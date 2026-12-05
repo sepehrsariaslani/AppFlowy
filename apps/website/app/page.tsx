@@ -1,5 +1,5 @@
 import '@/styles/product.scss';
-import GetStart from '@/components/product/get-start';
+import HambaftStart from '@/components/product/hambaft-start';
 import MainDownload from '@/components/product/main-download';
 import MainProducts from '@/components/product/main-products';
 import SecurityCompliance from '@/components/product/security-compliance';
@@ -62,7 +62,7 @@ export default function Page() {
       <ReviewsSection />
       <TestimonialSection />
       <SecurityCompliance />
-      <GetStart />
+      <HambaftStart />
     </div>
   );
 }

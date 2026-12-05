@@ -3,7 +3,7 @@
 import HeroDesc from '@/components/shared/hero-desc';
 import { Button } from '@/components/ui/button';
 import { useClient } from '@/lib/hooks/use-client';
-import { webApplicationUrl } from '@/lib/web-application';
+import { hambaftWorkspaceAction, webApplicationUrl } from '@/lib/web-application';
 import React, { useEffect, useRef } from 'react';
 import { useInView } from 'framer-motion';
 import { collectEvent, EventName } from '@/lib/collect';
@@ -55,19 +55,17 @@ function MainDownload({ showDesc = true, persian = false }: { showDesc?: boolean
             {persian ? 'راهنمای نصب روی سرور (AppFlowy)' : 'Self-host AppFlowy'}
           </Link>
         </Button>
-        <Button
-          onClick={() => {
-            collectEvent(EventName.homePageTryForFreeBtn, {
-              type: 'click',
-            });
-
-            window.open(webApplicationUrl, '_current');
-          }}
-          size={'xl'}
-          variant={'outline'}
-          className={'h-[48px] max-sm:w-full'}
-        >
-          {persian ? 'باز کردن نسخهٔ وب' : 'Get started free'}
+        <Button asChild size={'xl'} variant={'outline'} className={'h-[48px] max-sm:w-full'}>
+          <Link
+            href={persian ? hambaftWorkspaceAction.href : webApplicationUrl}
+            data-testid={persian ? 'hambaft-hero-workspace' : undefined}
+            onClick={() => {
+              if (persian && hambaftWorkspaceAction.href.startsWith('/#')) return;
+              collectEvent(EventName.homePageTryForFreeBtn, { type: 'click' });
+            }}
+          >
+            {persian ? hambaftWorkspaceAction.label : 'Get started free'}
+          </Link>
         </Button>
       </div>
 

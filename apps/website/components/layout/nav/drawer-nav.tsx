@@ -3,7 +3,7 @@
 import HambaftWordmark from '@/components/layout/hambaft-wordmark';
 import Close from '@/components/icons/close';
 import { navigation, type Item } from '@/lib/config/navigation';
-import { webApplicationUrl } from '@/lib/web-application';
+import { hambaftWorkspaceAction } from '@/lib/web-application';
 import Drawer from '@mui/material/Drawer';
 import Link from 'next/link';
 import * as React from 'react';
@@ -232,8 +232,8 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
           <div className={'drawer-nav-panel'}>
             <div className={'drawer-nav-main'}>{topLevelItems.map(renderTopLevelItem)}</div>
             <div className={'drawer-nav-actions'}>
-              <Link href={webApplicationUrl} className={'drawer-nav-actions__primary'} onClick={onClose}>
-                باز کردن نسخهٔ وب
+              <Link href={hambaftWorkspaceAction.href} className={'drawer-nav-actions__primary'} onClick={onClose}>
+                {hambaftWorkspaceAction.label}
               </Link>
               <button type='button' className={'drawer-nav-actions__secondary'} onClick={onContactSales}>
                 تماس با فروش AppFlowy

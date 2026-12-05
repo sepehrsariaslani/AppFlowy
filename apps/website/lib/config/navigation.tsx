@@ -1,3 +1,5 @@
+import { hambaftWorkspaceAction } from '@/lib/web-application';
+
 import {
   RequestResourcesIcon,
   VideoTutorialsIcon,
@@ -47,8 +49,8 @@ export const navigation: Item[] = [
           },
           {
             key: '3',
-            name: 'نسخهٔ وب',
-            href: '/app',
+            name: hambaftWorkspaceAction.label,
+            href: hambaftWorkspaceAction.href,
             icon: <WebAppIcon />,
             desc: '',
           },

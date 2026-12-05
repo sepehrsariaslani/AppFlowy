@@ -1,7 +1,7 @@
 import Twitter from '@/components/icons/twitter';
 import Github from '@/components/icons/github';
 import Discord from '@/components/icons/discord';
-import { webApplicationUrl } from '@/lib/web-application';
+import { hambaftWorkspaceAction } from '@/lib/web-application';
 import Youtube from '@/components/icons/youtube';
 
 export const externalLinks = [
@@ -99,8 +99,8 @@ export const links = [
         link: '/download#Linux',
       },
       {
-        name: 'نسخهٔ وب',
-        link: webApplicationUrl,
+        name: hambaftWorkspaceAction.label,
+        link: hambaftWorkspaceAction.href,
       },
     ],
   },

@@ -14,12 +14,18 @@ jobs:
   persian-home:
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        workspace_url: ['', 'https://workspace.example.invalid/app']
     defaults:
       run:
         working-directory: apps/website
     env:
       NEXT_PUBLIC_SITE_BASE_URL: http://127.0.0.1:3000
       NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_WEB_APPLICATION_URL: ${{ matrix.workspace_url }}
+      CYPRESS_HAMBAFT_WEB_URL: ${{ matrix.workspace_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4

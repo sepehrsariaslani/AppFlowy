@@ -1,5 +1,5 @@
 'use client';
-import { webApplicationUrl } from '@/lib/web-application';
+import { hambaftWorkspaceAction } from '@/lib/web-application';
 import React, { useEffect, useMemo, useState } from 'react';
 import HambaftWordmark from '@/components/layout/hambaft-wordmark';
 import { navigation } from '@/lib/config/navigation';
@@ -114,9 +114,10 @@ function Navbar() {
                   type: 'click',
                 });
               }}
-              href={webApplicationUrl}
+              data-testid='hambaft-header-workspace'
+              href={hambaftWorkspaceAction.href}
             >
-              باز کردن نسخهٔ وب
+              {hambaftWorkspaceAction.label}
             </Link>
           </Button>
         </div>

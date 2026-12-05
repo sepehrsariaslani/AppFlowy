@@ -23,6 +23,14 @@ load Inter, a custom Google Font.
 - `lib/config/home.tsx` - Home page content
 - `lib/config/pages.tsx` - Other pages content
 
+### Hambaft workspace entry
+
+Set `NEXT_PUBLIC_WEB_APPLICATION_URL` to the verified, public HTTPS address of the
+Hambaft app before building this website. The branded navigation and home
+CTAs show a product overview instead when it is absent, invalid, or one of
+the inherited AppFlowy hosts. This does not configure a payment provider or
+change the upstream links still used by legacy pages.
+
 ### Cloud pricing
 
 `/pricing` reads Cloud Pro prices on the server from the public

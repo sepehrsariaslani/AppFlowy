@@ -1,4 +1,7 @@
 describe('Persian Hambaft home introduction', () => {
+  const configuredUrl = Cypress.env('HAMBAFT_WEB_URL') || '';
+  const workspaceHref = configuredUrl || '/#hambaft-capabilities';
+  const workspaceLabel = configuredUrl ? 'باز کردن نسخهٔ وب هم‌بافت' : 'آشنایی با هم‌بافت';
   for (const width of [390, 1280]) {
     it(`renders Persian copy and keeps the entry links at ${width}px`, () => {
       cy.viewport(width, 900);
@@ -10,7 +13,9 @@ describe('Persian Hambaft home introduction', () => {
         });
       cy.get('[data-testid="hambaft-home-intro"]').within(() => {
         cy.get('h1').should('contain.text', 'هم‌بافت');
-        cy.contains('باز کردن نسخهٔ وب').should('be.visible');
+        cy.get('[data-testid="hambaft-hero-workspace"]')
+          .should('have.attr', 'href', workspaceHref);
+        cy.contains(workspaceLabel).should('be.visible');
         cy.contains('قالب‌های آماده').should('have.attr', 'href', '/templates');
         cy.contains('نسخه‌های دیگر').should('have.attr', 'href', '/download#across');
       });
@@ -32,11 +37,23 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'true');
     cy.get('#hambaft-mobile-menu').should('be.visible').within(() => {
       cy.contains('button', 'دانلود').click();
-      cy.contains('a', 'نسخهٔ وب').should('have.attr', 'href', '/app');
+      cy.get('.drawer-nav-submenu-list').contains('a', workspaceLabel).should('have.attr', 'href', workspaceHref');
       cy.get('button[aria-label="بستن منو"]').click();
     });
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'false');
     cy.get('#hambaft-mobile-menu').should('not.be.visible');
+  });
+
+  it('uses the same Hambaft destination in the hero, header and final signup section', () => {
+    cy.viewport(1280, 900);
+    cy.visit('/');
+    for (const id of ['hambaft-hero-workspace', 'hambaft-header-workspace', 'hambaft-bottom-workspace']) {
+      cy.get(`[data-testid="${id}"]`).should('have.attr', 'href', workspaceHref);
+    }
+    cy.get('[data-testid="hambaft-start"]').within(() => {
+      cy.contains('دیدن قالب‌ها').should('have.attr', 'href', '/templates');
+      if (!configuredUrl) cy.contains('لینک مستقیم ورود به هم‌بافت').should('exist');
+    });
   });
 
   it('explains verified product workflows in Persian and keeps the mobile examples usable', () => {
