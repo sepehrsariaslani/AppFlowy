@@ -84,3 +84,61 @@ export function partitionNativeSubgroups<Row extends { id: string }>(
 
   return [...sections.values()].filter(({ id, rows }) => rows.length > 0 || (id !== 'unknown' && !hideEmpty));
 }
+
+export interface NativeBoardLane<Row> {
+  id: string;
+  label?: string;
+  /** Sparse: the renderer treats an absent column as an empty intersection. */
+  rowsByColumn: ReadonlyMap<string, readonly Row[]>;
+  uniqueCount: number;
+}
+
+/**
+ * Project the installed Board's secondary groups across the current primary
+ * columns. Use the visible, filter-aware column IDs, not the row-doc cache,
+ * to decide which rows can appear. No loading or copy of any row is required.
+ */
+export function buildNativeBoardLanes<Row extends { id: string }>({
+  visibleColumnIds, groupResult, field, values, hideEmpty,
+}: {
+  visibleColumnIds: readonly string[];
+  groupResult: ReadonlyMap<string, readonly Row[]>;
+  field: NativeSubgroupField;
+  values: ReadonlyMap<string, boolean | readonly string[] | null>;
+  hideEmpty: boolean;
+}): NativeBoardLane<Row>[] {
+  const lanes = new Map<string, {
+    label?: string;
+    rowsByColumn: Map<string, Row[]>;
+    uniqueRows: Set<string>;
+  }>();
+  const addLane = (id: string, label?: string) => {
+    const lane = { label, rowsByColumn: new Map<string, Row[]>(), uniqueRows: new Set<string>() };
+
+    lanes.set(id, lane);
+    return lane;
+  };
+
+  // Seed in property option order, even if the first column has no matches.
+  for (const { id, label } of partitionNativeSubgroups<Row>([], field, values, false)) addLane(id, label);
+
+  for (const columnId of new Set(visibleColumnIds)) {
+    const rows = groupResult.get(columnId);
+
+    if (!rows?.length) continue;
+
+    for (const section of partitionNativeSubgroups(rows, field, values, true)) {
+      // Only 'unknown' is absent from the seed; it stays last.
+      const lane = lanes.get(section.id) ?? addLane(section.id, section.label);
+
+      lane.rowsByColumn.set(columnId, section.rows);
+      for (const row of section.rows) lane.uniqueRows.add(row.id);
+    }
+  }
+
+  return [...lanes]
+    .filter(([, lane]) => !hideEmpty || lane.uniqueRows.size > 0)
+    .map(([id, { label, rowsByColumn, uniqueRows }]) => ({
+      id, label, rowsByColumn, uniqueCount: uniqueRows.size,
+    }));
+}

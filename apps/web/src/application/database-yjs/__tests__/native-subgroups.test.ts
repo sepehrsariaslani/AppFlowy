@@ -1,4 +1,4 @@
-import { partitionNativeSubgroups, readNativeSubgroupSettings } from '../native-subgroups';
+import { buildNativeBoardLanes, partitionNativeSubgroups, readNativeSubgroupSettings } from '../native-subgroups';
 
 const rows = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
 const select = {
@@ -46,4 +46,53 @@ it('keeps configured empty sections only when requested and handles checkbox and
   expect(checks.map(({ id, rows }) => [id, rows.map((row) => row.id)])).toEqual([
     ['checked', ['a']], ['unchecked', ['b', 'c']], ['unknown', ['d']],
   ]);
+});
+
+it('aligns secondary lanes across visible columns and counts each task once per lane', () => {
+  const [a, b, c, d] = rows;
+  const values = new Map<string, readonly string[] | null>([
+    ['a', ['review', 'to-do', 'to-do']],
+    ['b', ['to-do']],
+    ['c', ['done']],
+  ]);
+  const groupResult = new Map([
+    ['backlog', [b, a, a]],
+    ['in-progress', [d, a]],
+    ['hidden', [c]],
+  ]);
+
+  const lanes = buildNativeBoardLanes({
+    visibleColumnIds: ['in-progress', 'backlog'],
+    groupResult,
+    field: select,
+    values,
+    hideEmpty: true,
+  });
+
+  expect(lanes.map(({ id, uniqueCount }) => [id, uniqueCount])).toEqual([
+    ['option:to-do', 2],
+    ['option:review', 1],
+    ['unknown', 1],
+  ]);
+  expect([...lanes[0].rowsByColumn]).toEqual([['in-progress', [a]], ['backlog', [b, a]]]);
+  expect([...lanes[1].rowsByColumn]).toEqual([['in-progress', [a]], ['backlog', [a]]]);
+  expect([...lanes[2].rowsByColumn]).toEqual([['in-progress', [d]]]);
+});
+
+it('keeps configured empty lanes when requested but never creates a false unknown lane', () => {
+  const values = new Map<string, boolean | null>([['a', null], ['b', true]]);
+  const lanes = buildNativeBoardLanes({
+    visibleColumnIds: ['one', 'empty'],
+    groupResult: new Map([['one', rows.slice(0, 1)]]),
+    field: { kind: 'checkbox' },
+    values,
+    hideEmpty: false,
+  });
+
+  expect(lanes.map(({ id, uniqueCount }) => [id, uniqueCount])).toEqual([
+    ['checked', 0],
+    ['unchecked', 1],
+  ]);
+  expect(lanes[0].rowsByColumn.size).toBe(0);
+  expect(lanes[1].rowsByColumn.get('one')).toEqual([rows[0]]);
 });
