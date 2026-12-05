@@ -37,7 +37,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'true');
     cy.get('#hambaft-mobile-menu').should('be.visible').within(() => {
       cy.contains('button', 'دانلود').click();
-      cy.get('.drawer-nav-submenu-list').contains('a', workspaceLabel).should('have.attr', 'href', workspaceHref');
+      cy.get('.drawer-nav-submenu-list').contains('a', workspaceLabel).should('have.attr', 'href', workspaceHref);
       cy.get('button[aria-label="بستن منو"]').click();
     });
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'false');
