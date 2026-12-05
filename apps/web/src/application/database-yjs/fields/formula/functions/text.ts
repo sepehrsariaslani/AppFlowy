@@ -389,7 +389,7 @@ export const textFunctions: FormulaFunctionSpec[] = [
     ],
     params: [{ name: 'value', type: 'any' }],
     returnType: 'number',
-    impl: ([value], position, ctx) => {
+    impl: ([value], ctx, _nodes, position) => {
       switch (value.type) {
         case 'number':
           return value;
