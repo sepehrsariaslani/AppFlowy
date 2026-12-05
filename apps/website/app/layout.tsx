@@ -74,13 +74,18 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const ua = getUAFromServer();
   const gitData = await getGitData();
+  const hasPeydaWebFont = process.env.HAMBAFT_PEYDA_WEBFONT === '1';
 
   return (
     <html
       lang='en'
+      data-hambaft-peyda={hasPeydaWebFont ? 'enabled' : 'disabled'}
       className={inter.variable}
     >
       <body id={'body'}>
+        {hasPeydaWebFont ? (
+          <style>{"@font-face{font-family:'Peyda Website';src:url('/fonts/hambaft/peyda-variable.woff2') format('woff2');font-style:normal;font-weight:100 900;font-display:swap;}"}</style>
+        ) : null}
         <ChunkLoadErrorBoundary>
           <App ua={ua} gitData={gitData}>
             {children}

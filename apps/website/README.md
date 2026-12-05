@@ -125,3 +125,24 @@ passes the built-in Actions token automatically).
 
 Feel free to update this README with more details as the project evolves. If you have any questions or need further
 assistance, please don't hesitate to reach out. Happy coding!
+
+### Peyda for the Persian website
+
+Use the original licensed variable Web WOFF2 for the marketing site's domain.
+Supply it at `public/fonts/hambaft/peyda-variable.woff2` from the deployment's
+private build input, or mount it into the runner's `/app/public/fonts/hambaft`
+directory. Do not commit the commercial font or repurpose app-only TTFs.
+Set `HAMBAFT_PEYDA_WEBFONT=1` for the website only after the file is in place.
+Without opt-in the website never requests it; with a missing file the font stack
+falls back. The public WOFF2 URL is served from the same site as the page.
+
+### Website images and static assets
+
+By default production serves `/_next/static` and `/public` assets on the site's
+own origin. `NEXT_PUBLIC_SITE_BASE_URL` is not a CDN setting. If you have a CDN
+with the built `.next/static` directory, set the separate
+`NEXT_PUBLIC_WEBSITE_ASSET_PREFIX` before building, using an explicit HTTPS URL.
+Public paths such as `/hambaft-mark.svg` and images in `public/images` stay on
+the marketing site origin. When running Next standalone outside the included
+Dockerfile, ship both `.next/static` and `public` alongside the standalone app.
+The Hambaft home project example is HTML, not a missing AppFlowy screenshot.

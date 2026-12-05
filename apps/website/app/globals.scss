@@ -2,6 +2,11 @@
 @tailwind components;
 @tailwind utilities;
 
+html[data-hambaft-peyda='enabled'] :lang(fa) {
+  --font-family-sans: 'Peyda Website', Tahoma, var(--font-inter), sans-serif;
+  font-family: var(--font-family-sans);
+}
+
 /* Custom Scrollbar */
 .custom-scrollbar {
   scrollbar-width: thin;

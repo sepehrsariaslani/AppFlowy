@@ -23,6 +23,23 @@ describe('Persian Hambaft home introduction', () => {
     });
   }
 
+  it('loads the branded mark from the site and opts in to the same-origin Persian font', () => {
+    const enabled = String(Cypress.env('HAMBAFT_PEYDA_EXPECTED')) === '1';
+    cy.intercept('GET', '/fonts/hambaft/peyda-variable.woff2', { statusCode: 404 }).as('optionalPeyda');
+    cy.viewport(1280, 900);
+    cy.visit('/');
+    cy.document().its('documentElement').should('have.attr', 'data-hambaft-peyda', enabled ? 'enabled' : 'disabled');
+    cy.get('.appflowy-navbar .logo img').should(($mark) => {
+      expect($mark).to.have.attr('src', '/hambaft-mark.svg');
+      expect(($mark[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0);
+    });
+    cy.get('[data-testid="hambaft-home-intro"] h1').should(($heading) => {
+      const font = $heading.css('font-family');
+      expect(font.includes('Peyda Website')).to.equal(enabled);
+    });
+    if (enabled) cy.wait('@optionalPeyda');
+  });
+
   it('shows the Persian Hambaft navigation and shared footer on desktop and mobile', () => {
     cy.viewport(1280, 900);
     cy.visit('/');

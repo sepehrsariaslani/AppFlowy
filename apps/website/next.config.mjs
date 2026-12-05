@@ -5,6 +5,7 @@ const path = require('path');
 const __dirname = path.dirname(new URL(import.meta.url).pathname);
 
 import remarkGfm from 'remark-gfm';
+import { resolveStaticAssetPrefix } from './lib/static-asset-prefix.mjs';
 
 const withMDX = require('@next/mdx')({
   transpilePackages: ['next-mdx-remote'],
@@ -25,11 +26,7 @@ try {
 
 const isProd = process.env.NODE_ENV === 'production';
 
-let assetPrefix = undefined;
-
-if (isProd) {
-  assetPrefix = process.env.NEXT_PUBLIC_SITE_BASE_URL;
-}
+const assetPrefix = resolveStaticAssetPrefix(isProd, process.env.NEXT_PUBLIC_WEBSITE_ASSET_PREFIX);
 
 const securityHeaders = [
   {
@@ -120,7 +117,7 @@ const nextConfig = {
     includePaths: [path.join(__dirname, 'styles')],
   },
 
-  // Use the CDN in production and localhost for development.
+  // Same origin by default. An explicitly configured CDN serves _next/static only.
   assetPrefix,
   redirects,
   rewrites,

@@ -37,6 +37,8 @@ jobs:
       CYPRESS_HAMBAFT_WEB_URL: ${{ matrix.workspace_url }}
       NEXT_PUBLIC_HAMBAFT_SITE_URL: ${{ matrix.site_origin }}
       CYPRESS_HAMBAFT_SITE_EXPECTED: ${{ matrix.expected_origin }}
+      HAMBAFT_PEYDA_WEBFONT: ${{ matrix.workspace_url != '' && '1' || '0' }}
+      CYPRESS_HAMBAFT_PEYDA_EXPECTED: ${{ matrix.workspace_url != '' && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -50,6 +52,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify the production and preview crawler policy
         run: env -u NEXT_PUBLIC_HAMBAFT_SITE_URL node --experimental-strip-types --test scripts/tests/hambaft-search-policy.test.mjs
+      - name: Verify same-origin asset fallback and explicit HTTPS CDN
+        run: node --test scripts/tests/static-asset-prefix.test.mjs
       - name: Verify cached legacy publishing assets separately
         if: matrix.site_origin == ''
         run: |
