@@ -1,5 +1,14 @@
 import 'dart:collection';
 
+typedef TaskScheduleDates = ({
+  DateTime start,
+  DateTime end,
+  bool startTimed,
+  bool endTimed,
+});
+
+typedef TaskScheduleConflict = ({String prerequisiteId, String taskId});
+
 /// Finish-to-start dependency graph: each task maps to its prerequisites.
 /// Stored row IDs refer to existing database rows, not copies of tasks.
 class TaskDependencyGraph {
@@ -115,6 +124,30 @@ class TaskDependencyGraph {
     final start = DateTime.utc(taskStart.year, taskStart.month, taskStart.day);
     final end = DateTime.utc(prerequisiteEnd.year, prerequisiteEnd.month, prerequisiteEnd.day);
     return !start.isAfter(end);
+  }
+
+  /// Only dated tasks represented in the current projection can be reported.
+  /// A missing or filtered prerequisite stays unknown rather than being exposed.
+  List<TaskScheduleConflict> scheduleConflicts(
+    Map<String, TaskScheduleDates> visibleDates,
+  ) {
+    if (!enabled) return const [];
+    final conflicts = <TaskScheduleConflict>[];
+    for (final entry in visibleDates.entries) {
+      final task = entry.value;
+      for (final id in before(entry.key)) {
+        final prerequisite = visibleDates[id];
+        if (prerequisite != null &&
+            overlaps(
+              task.start,
+              prerequisite.end,
+              timed: task.startTimed && prerequisite.endTimed,
+            )) {
+          conflicts.add((prerequisiteId: id, taskId: entry.key));
+        }
+      }
+    }
+    return conflicts;
   }
 
   TaskDependencyGraph setEnabled(bool value) => TaskDependencyGraph._(prerequisites, enabled: value);

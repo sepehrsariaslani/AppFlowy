@@ -1,7 +1,27 @@
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 
 void main() {
   const evaluator = FormulaExpressionEvaluator();
+  check('projects only visible dated dependency conflicts without changing the graph', () {
+    final graph = TaskDependencyGraph.empty()
+        .change('task', 'before', add: true)
+        .change('task', 'hidden', add: true);
+    final morning = DateTime(2026, 12, 4, 9);
+    final noon = DateTime(2026, 12, 4, 12);
+    final dates = <String, TaskScheduleDates>{
+      'before': (start: morning, end: noon, startTimed: true, endTimed: true),
+      'task': (start: morning, end: noon, startTimed: true, endTimed: true),
+    };
+    expect(graph.scheduleConflicts(dates).length, 1);
+    expect(graph.scheduleConflicts(dates).single, (prerequisiteId: 'before', taskId: 'task'));
+    dates['task'] = (start: noon, end: noon, startTimed: true, endTimed: true);
+    expect(graph.scheduleConflicts(dates).length, 0);
+    dates['task'] = (start: noon, end: noon, startTimed: false, endTimed: false);
+    expect(graph.scheduleConflicts(dates).length, 1);
+    expect(graph.setEnabled(false).scheduleConflicts(dates).length, 0);
+    expect(graph.before('task').contains('hidden'), true);
+  });
 
   Object? evaluate(String source) => evaluator.evaluate(
         source,

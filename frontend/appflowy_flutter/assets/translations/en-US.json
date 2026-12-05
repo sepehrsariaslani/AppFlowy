@@ -4485,6 +4485,9 @@
     "connectNextTask": "Drag to connect the next task",
     "dependencySummary": "{} prerequisites, {} date conflicts, {} unknown dates",
     "dependencyDateConflict": "Dependency date conflict",
+    "scheduleConflicts": "Schedule conflicts ({})",
+    "conflictPrerequisite": "Prerequisite: {}",
+    "conflictTask": "Dependent task: {}",
     "hasPrerequisite": "Has prerequisite"
   },
   "databaseChart": {

@@ -3280,6 +3280,9 @@
     "connectNextTask": "برای اتصال به وظیفهٔ بعدی بکشید",
     "dependencySummary": "{} پیش‌نیاز، {} تداخل تاریخ، {} تاریخ نامشخص",
     "dependencyDateConflict": "تداخل تاریخ پیش‌نیاز",
+    "scheduleConflicts": "تداخل‌های زمان‌بندی ({})",
+    "conflictPrerequisite": "پیش‌نیاز: {}",
+    "conflictTask": "کار وابسته: {}",
     "hasPrerequisite": "دارای پیش‌نیاز"
   },
   "databaseChart": {

@@ -410,6 +410,9 @@ class _TimelinePageState extends State<TimelinePage> {
     }).toList();
     final sections = _projectGroups(datedCandidates, state.fields);
     final datedRows = sections.expand((section) => section.rows).toList();
+    final scheduleConflicts = !widget.shrinkWrap && !isLoadingDates && selectedField != null
+        ? _timelineScheduleConflicts(datedRows)
+        : const <TaskScheduleConflict>[];
     final undatedRows = matchingRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return _dateByRowId.containsKey(row.rowId) && range == null;
@@ -435,6 +438,23 @@ class _TimelinePageState extends State<TimelinePage> {
             if (_searchQuery.isNotEmpty) unawaited(_loadTitles(state));
           }, decoration: InputDecoration(hintText: 'databaseTimeline.searchHint'.tr(), prefixIcon: const Icon(Icons.search), isDense: true))),
         if (_searchVisible && _searchLoading) const LinearProgressIndicator(minHeight: 2),
+        if (scheduleConflicts.isNotEmpty)
+          ListenableBuilder(
+            listenable: _rowSelectionController,
+            builder: (context, _) => Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const ValueKey('timeline-schedule-conflicts'),
+                onPressed: _rowSelectionController.isSelecting
+                    ? null
+                    : () => unawaited(_showScheduleConflicts(context, scheduleConflicts)),
+                icon: Icon(Icons.warning_amber, color: Theme.of(context).colorScheme.error),
+                label: Text('databaseTimeline.scheduleConflicts'.tr(args: [
+                  _localizedDigits(scheduleConflicts.length.toString()),
+                ])),
+              ),
+            ),
+          ),
         if (_dateReadErrors.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
           Expanded(child: Text('databaseTimeline.readDateFailed'.tr(args: [_localizedDigits(_dateReadErrors.length.toString())]))),
           TextButton(onPressed: _refreshDates, child: Text('databaseTimeline.retry'.tr())),
@@ -680,6 +700,104 @@ class _TimelinePageState extends State<TimelinePage> {
     context: context, initialDate: initial, firstDate: DateTime(1900), lastDate: DateTime(2200),
     forcePersian: _usesPersianCalendar,
   );
+
+  List<TaskScheduleConflict> _timelineScheduleConflicts(List<RowInfo> rows) {
+    final dependencies = _dependencies;
+    if (dependencies == null || !dependencies.enabled) return const [];
+    final visibleDates = <String, TaskScheduleDates>{};
+    for (final row in rows) {
+      final date = _dateByRowId[row.rowId];
+      if (date == null) continue;
+      visibleDates[row.rowId] = (
+        start: date.start,
+        end: date.end,
+        startTimed: date.includeTime,
+        endTimed: date.hasSeparateEndDate ? date.endIncludeTime : date.includeTime,
+      );
+    }
+    return dependencies.scheduleConflicts(visibleDates);
+  }
+
+  Future<void> _showScheduleConflicts(
+    BuildContext pageContext,
+    List<TaskScheduleConflict> conflicts,
+  ) async {
+    final viewId = widget.view.id;
+    final repository = RustPageAccessLevelRepositoryImpl();
+    if (!await repository.canReadPage(viewId) ||
+        !mounted || !pageContext.mounted || viewId != widget.view.id) return;
+    final primary = _gridBloc.state.fields.firstWhereOrNull((field) => field.isPrimary);
+    final titles = <String, Future<String?>>{};
+
+    Future<String?> readTitle(String rowId) async {
+      if (primary == null || !mounted || viewId != widget.view.id) return null;
+      try {
+        if (!await repository.canReadPage(viewId) || !mounted || viewId != widget.view.id) return null;
+        final title = await _readTitle(rowId, primary.id);
+        if (!await repository.canReadPage(viewId) || !mounted || viewId != widget.view.id) return null;
+        return title.trim();
+      } catch (_) {
+        return null;
+      }
+    }
+
+    await showDatabaseFeatureDialog<void>(
+      context: pageContext,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('databaseTimeline.scheduleConflicts'.tr(args: [
+          _localizedDigits(conflicts.length.toString()),
+        ])),
+        content: SizedBox(
+          width: 440,
+          height: 340,
+          child: ListView.builder(
+            itemCount: conflicts.length,
+            itemBuilder: (_, index) {
+              final conflict = conflicts[index];
+
+              Widget endpoint(String rowId, String label) => TextButton(
+                onPressed: () async {
+                  if (!await repository.canReadPage(viewId) ||
+                      !mounted || !pageContext.mounted || !dialogContext.mounted ||
+                      viewId != widget.view.id || _rowSelectionController.isSelecting ||
+                      _dependencies?.enabled != true ||
+                      _dependencies?.has(conflict.taskId, conflict.prerequisiteId) != true ||
+                      !_gridBloc.state.rowInfos.take(_gridBloc.state.visibleRows).any((row) => row.rowId == rowId)) return;
+                  Navigator.pop(dialogContext);
+                  _openRow(pageContext, rowId);
+                },
+                child: FutureBuilder<String?>(
+                  future: titles.putIfAbsent(rowId, () => readTitle(rowId)),
+                  builder: (context, snapshot) => Text(label.tr(args: [
+                    snapshot.data?.isNotEmpty == true
+                        ? snapshot.data!
+                        : 'databaseTimeline.untitled'.tr(),
+                  ])),
+                ),
+              );
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Wrap(
+                  spacing: 6,
+                  children: [
+                    endpoint(conflict.prerequisiteId, 'databaseTimeline.conflictPrerequisite'),
+                    endpoint(conflict.taskId, 'databaseTimeline.conflictTask'),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('databaseTimeline.close'.tr()),
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<void> _showUndated(List<RowInfo> rows, FieldInfo field, bool editable, bool more) async {
     final pageContext = context;
