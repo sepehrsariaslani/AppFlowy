@@ -3199,6 +3199,9 @@
     "colorByNone": "بدون رنگ",
     "colorByPropertyHint": "رنگ گزینهٔ انتخاب‌شده برای ردیف استفاده می‌شود؛ در چندانتخابی، نخستین گزینه به‌کار می‌رود."
   },
+  "databaseViewLink": {
+    "copy": "کپی پیوند این نما"
+  },
   "databaseTimeline": {
     "name": "خط زمانی",
     "createView": "ایجاد نمای خط زمانی",

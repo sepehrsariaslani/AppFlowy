@@ -1,8 +1,21 @@
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
+import 'package:appflowy/plugins/database/tab_bar/database_view_clipboard_policy.dart';
 
 void main() {
   const evaluator = FormulaExpressionEvaluator();
+  check('accepts only the private route to the exact database tab', () {
+    String? validate(String url) => validateDatabaseViewClipboardUrl(
+      url, workspaceId: 'private-workspace', viewId: 'timeline-tab',
+    );
+    expect(validate('https://workspace.example.test/app/private-workspace/timeline-tab'),
+        'https://workspace.example.test/app/private-workspace/timeline-tab');
+    expect(validate('https://workspace.example.test/app/private-workspace/parent'), null);
+    expect(validate('https://workspace.example.test/app/another/timeline-tab'), null);
+    expect(validate('https://workspace.example.test/app/private-workspace/timeline-tab?token=x'), null);
+    expect(validate('https://user@workspace.example.test/app/private-workspace/timeline-tab'), null);
+    expect(validate('javascript:alert(1)'), null);
+  });
   check('projects only visible dated dependency conflicts without changing the graph', () {
     final graph = TaskDependencyGraph.empty()
         .change('task', 'before', add: true)

@@ -1,4 +1,5 @@
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/plugins/database/tab_bar/database_view_clipboard.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/show_transition_bottom_sheet.dart';
@@ -165,6 +166,8 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
           return const SizedBox.shrink();
         }
 
+        final canCopyLink = showDatabaseViewCopyLink(context);
+
         return TextButton(
           style: ButtonStyle(
             padding: const WidgetStatePropertyAll(
@@ -219,7 +222,11 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
                     if (context.read<PageAccessLevelBloc?>() case final access?)
                       BlocProvider<PageAccessLevelBloc>.value(value: access),
                   ],
-                  child: const MobileDatabaseViewList(),
+                  child: MobileDatabaseViewList(
+                    onCopyViewLink: canCopyLink
+                        ? (id) => copyDatabaseViewLink(context, id)
+                        : null,
+                  ),
                 );
               },
             );

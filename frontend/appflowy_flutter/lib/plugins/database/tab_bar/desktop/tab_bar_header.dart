@@ -27,6 +27,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
+import '../database_view_clipboard.dart';
 import 'tab_bar_add_button.dart';
 
 class TabBarHeader extends StatelessWidget {
@@ -289,6 +290,7 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
     final colors = Theme.of(context).colorScheme;
     final color =
         widget.isSelected ? colors.onSurface : colors.onSurfaceVariant;
+    final canCopyLink = showDatabaseViewCopyLink(context);
     return AppFlowyPopover(
       controller: menuController,
       constraints: const BoxConstraints(
@@ -352,6 +354,15 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
                     );
                   },
                 ),
+                if (canCopyLink)
+                  ActionCellWidget(
+                    action: TabBarViewAction.copyLink,
+                    itemHeight: ActionListSizes.itemHeight,
+                    onSelected: (_) {
+                      menuController.close();
+                      unawaited(copyDatabaseViewLink(context, widget.view.id));
+                    },
+                  ),
                 ActionCellWidget(
                   action: TabBarViewAction.delete,
                   itemHeight: ActionListSizes.itemHeight,
@@ -472,6 +483,7 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
 enum TabBarViewAction implements ActionCell {
   rename,
   changeIcon,
+  copyLink,
   delete;
 
   @override
@@ -481,6 +493,8 @@ enum TabBarViewAction implements ActionCell {
         return LocaleKeys.disclosureAction_rename.tr();
       case TabBarViewAction.changeIcon:
         return LocaleKeys.disclosureAction_changeIcon.tr();
+      case TabBarViewAction.copyLink:
+        return 'databaseViewLink.copy'.tr();
       case TabBarViewAction.delete:
         return LocaleKeys.disclosureAction_delete.tr();
     }
@@ -492,6 +506,8 @@ enum TabBarViewAction implements ActionCell {
         return const FlowySvg(FlowySvgs.edit_s);
       case TabBarViewAction.changeIcon:
         return const FlowySvg(FlowySvgs.change_icon_s);
+      case TabBarViewAction.copyLink:
+        return Icon(Icons.link, size: 16, color: iconColor);
       case TabBarViewAction.delete:
         return const FlowySvg(FlowySvgs.delete_s);
     }

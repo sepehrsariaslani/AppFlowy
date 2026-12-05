@@ -30,13 +30,18 @@ import 'database_view_quick_actions.dart';
 /// [MobileDatabaseViewList] shows a list of all the views in the database and
 /// adds a button to create a new database view.
 class MobileDatabaseViewList extends StatelessWidget {
-  const MobileDatabaseViewList({super.key});
+  const MobileDatabaseViewList({super.key, this.onCopyViewLink});
+
+  final Future<void> Function(String viewId)? onCopyViewLink;
 
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<ViewBloc, ViewState>(
       builder: (context, state) {
         final views = [state.view, ...state.view.childViews];
+        final tabs = context.watch<DatabaseTabBarBloc>().state;
+        final index = tabs.selectedIndex;
+        final selected = index >= 0 && index < tabs.tabBars.length ? tabs.tabBars[index] : null;
 
         return Column(
           children: [
@@ -63,6 +68,16 @@ class MobileDatabaseViewList extends StatelessWidget {
                       showTopBorder: index == 0,
                     ),
                   ),
+                  if (onCopyViewLink != null && selected != null)
+                    ListTile(
+                      key: const ValueKey('mobile-copy-database-view-link'),
+                      leading: const Icon(Icons.link),
+                      title: Text('databaseViewLink.copy'.tr()),
+                      onTap: () async {
+                        await onCopyViewLink?.call(selected.viewId);
+                        if (context.mounted) Navigator.pop(context);
+                      },
+                    ),
                   const VSpace(20),
                   if (context.watch<PageAccessLevelBloc?>()?.state.isEditable ==
                           true &&

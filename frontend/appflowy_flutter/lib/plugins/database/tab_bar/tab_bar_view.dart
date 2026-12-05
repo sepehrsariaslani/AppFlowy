@@ -35,6 +35,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 import 'package:universal_platform/universal_platform.dart';
 
+import 'database_view_clipboard.dart';
 import 'desktop/tab_bar_header.dart';
 import 'mobile/mobile_tab_bar_header.dart';
 
@@ -192,9 +193,12 @@ class _DatabaseTabBarViewState extends State<DatabaseTabBarView> {
                         return const SizedBox.shrink();
                       }
 
-                      Widget child = UniversalPlatform.isDesktop
-                          ? const TabBarHeader()
-                          : const MobileTabBarHeader();
+                      Widget child = Provider<DatabaseViewClipboardScope>.value(
+                        value: DatabaseViewClipboardScope(standalone: !widget.shrinkWrap),
+                        child: UniversalPlatform.isDesktop
+                            ? const TabBarHeader()
+                            : const MobileTabBarHeader(),
+                      );
 
                       if (innerContext.watch<ViewBloc>().state.view.isLocked) {
                         child = IgnorePointer(

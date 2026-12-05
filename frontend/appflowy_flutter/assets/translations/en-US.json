@@ -4404,6 +4404,9 @@
     "colorByNone": "No color",
     "colorByPropertyHint": "Rows use the selected option’s color. Multi-select uses its first selected option."
   },
+  "databaseViewLink": {
+    "copy": "Copy link to view"
+  },
   "databaseTimeline": {
     "name": "Timeline",
     "createView": "Create Timeline view",
