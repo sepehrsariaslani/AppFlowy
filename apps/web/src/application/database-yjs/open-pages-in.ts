@@ -65,6 +65,7 @@ const NATIVE_OPEN_SETTINGS_KEYS = {
   grid: 'appflowy_grid_view_settings',
   board: 'appflowy_board_view_settings',
   calendar: 'appflowy_calendar_view_settings',
+  gallery: 'appflowy_gallery_view_settings',
   timeline: 'appflowy_timeline_view_settings',
 } as const;
 
@@ -85,6 +86,12 @@ export function readNativeRowOpeningMode(extra: unknown, layout: NativeRowOpenin
   const settings = isRecord(extra) ? extra[NATIVE_OPEN_SETTINGS_KEYS[layout]] : null;
 
   if (!isRecord(settings)) return null;
+
+  // Gallery's native parser checked the old boolean only until an
+  // open_mode string was present. Unknown strings are not preferences.
+  if (layout === 'gallery' && typeof settings.open_mode !== 'string' && typeof settings.side_peek === 'boolean') {
+    return settings.side_peek ? 'side_peek' : 'center_peek';
+  }
 
   switch (settings.open_mode) {
     case 'center': return 'center_peek';

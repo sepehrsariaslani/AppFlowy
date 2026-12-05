@@ -54,8 +54,11 @@ jest.mock('react-i18next', () => ({
 
 jest.mock('../GalleryCard', () => ({
   __esModule: true,
-  default: ({ fields, rowId }: { fields: Array<{ fieldId: string }>; rowId: string }) => (
-    <div data-field-ids={fields.map((field) => field.fieldId).join(',')} data-testid={`mock-gallery-card-${rowId}`} />
+  default: ({ fields, rowId, onOpenRow }: {
+    fields: Array<{ fieldId: string }>; rowId: string; onOpenRow?: (rowId: string) => void;
+  }) => (
+    <div data-field-ids={fields.map((field) => field.fieldId).join(',')} data-testid={`mock-gallery-card-${rowId}`}
+      onClick={() => onOpenRow?.(rowId)} />
   ),
 }));
 const mockUseGalleryView = jest.fn();
@@ -386,6 +389,46 @@ describe('Gallery pagination lifecycle', () => {
       },
     });
   }
+
+  it('opens both flat and grouped Gallery cards in the native mode unless web has its own preference', () => {
+    const doc = new Y.Doc() as YDoc;
+    const database = new Y.Map();
+    const views = new Y.Map();
+    const view = new Y.Map();
+    const navigateToRow = jest.fn();
+
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database, database);
+    database.set(YjsDatabaseKey.views, views);
+    views.set('gallery-view', view);
+    const context = { activeViewId: 'gallery-view', databaseDoc: doc, navigateToRow } as ReturnType<typeof useDatabaseContext>;
+
+    mockUseDatabaseContext.mockReturnValue(context);
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-view', extra: { appflowy_gallery_view_settings: { open_mode: 'fullPage' } },
+    });
+    const { rerender, unmount } = render(<Gallery />);
+
+    fireEvent.click(screen.getByTestId('mock-gallery-card-row-0'));
+    expect(navigateToRow).toHaveBeenLastCalledWith('row-0', undefined, { openPagesIn: 'full_page' });
+
+    mockGroupedView([{ id: 'open', rows: groupRows('task', 2) }]);
+    rerender(<Gallery />);
+    fireEvent.click(screen.getByTestId('mock-gallery-card-task-0'));
+    expect(navigateToRow).toHaveBeenLastCalledWith('task-0', undefined, { openPagesIn: 'full_page' });
+
+    act(() => view.set(YjsDatabaseKey.open_pages_in, 'center_peek'));
+    fireEvent.click(screen.getByTestId('mock-gallery-card-task-0'));
+    expect(navigateToRow).toHaveBeenLastCalledWith('task-0', undefined, undefined);
+
+    act(() => view.delete(YjsDatabaseKey.open_pages_in));
+    mockUseDatabaseContext.mockReturnValue({ ...context, variant: UIVariant.Publish });
+    rerender(<Gallery />);
+    fireEvent.click(screen.getByTestId('mock-gallery-card-task-0'));
+    expect(navigateToRow).toHaveBeenLastCalledWith('task-0');
+
+    unmount();
+    doc.destroy();
+  });
 
   it('narrows only the native Gallery card fields and preserves search, grouping, and other surfaces', () => {
     mockUseDatabaseGroupFieldIdSelector.mockReturnValue('status');

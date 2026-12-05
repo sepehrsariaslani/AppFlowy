@@ -473,6 +473,7 @@ export interface GalleryCardProps {
   fitImage: boolean;
   onDropRow?: (sourceRowId: string, targetRowId: string, edge: Edge) => void;
   onKeyboardMoveRow?: (rowId: string, direction: -1 | 1) => void;
+  onOpenRow?: (rowId: string) => void;
   reorderable: boolean;
   rowId: string;
 }
@@ -487,6 +488,7 @@ export const GalleryCard = memo(function GalleryCard({
   fitImage,
   onDropRow,
   onKeyboardMoveRow,
+  onOpenRow,
   reorderable,
   rowId,
 }: GalleryCardProps) {
@@ -542,8 +544,8 @@ export const GalleryCard = memo(function GalleryCard({
 
   const navigateToRowDetail = useCallback(() => {
     setEditing(false);
-    navigateToRow?.(rowId);
-  }, [navigateToRow, rowId]);
+    (onOpenRow ?? navigateToRow)?.(rowId);
+  }, [navigateToRow, onOpenRow, rowId]);
 
   const minimumHeight = getGalleryMinimumCardHeight(cardSize);
   const tileMinimumHeight = minimumHeight + GALLERY_TILE_PADDING * 2;

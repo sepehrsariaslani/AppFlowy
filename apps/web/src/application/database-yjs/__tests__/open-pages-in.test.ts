@@ -261,3 +261,19 @@ it('opens Timeline rows using the native mode only when there is no explicit web
   result.current.navigateToRow?.('row');
   expect(navigateToRow).toHaveBeenLastCalledWith('row');
 });
+
+it.each([
+  [{ open_mode: 'center' }, 'center_peek'],
+  [{ open_mode: 'side' }, 'side_peek'],
+  [{ open_mode: 'fullPage', side_peek: true }, 'full_page'],
+  [{ side_peek: true }, 'side_peek'],
+  [{ side_peek: false }, 'center_peek'],
+  [{ open_mode: 'unknown', side_peek: true }, null],
+  [{ side_peek: 'true' }, null],
+  [{}, null],
+])('reads explicit Gallery opening metadata %p without changing other layouts', (settings, expected) => {
+  const extra = { appflowy_gallery_view_settings: settings };
+
+  expect(readNativeRowOpeningMode(extra, 'gallery')).toBe(expected);
+  expect(readNativeRowOpeningMode(extra, 'board')).toBeNull();
+});
