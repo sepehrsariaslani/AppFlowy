@@ -10,6 +10,15 @@ import type { YDatabaseField, YDoc } from '@/application/types';
 import { BoardSubgroupLayout } from '../BoardSubgroupLayout';
 
 jest.mock('@/application/database-yjs', () => ({
+  FieldVisibility: { AlwaysHidden: 2 },
+  isAIFieldType: (type: number) => type === 99,
+  useFieldsSelector: () => [
+    { fieldId: 'title', fieldType: 0, isPrimary: true },
+    { fieldId: 'status', fieldType: 3 },
+    { fieldId: 'due', fieldType: 2 },
+    { fieldId: 'hidden-property', fieldType: 0, visibility: 2 },
+    { fieldId: 'ai-property', fieldType: 99 },
+  ],
   useCellSelector: ({ rowId }: { rowId: string }) => ({ data: rowId }),
   useDatabaseContext: jest.fn(),
   useFieldSelector: jest.fn(),
@@ -17,6 +26,13 @@ jest.mock('@/application/database-yjs', () => ({
 }));
 
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
+jest.mock('@/components/app/app.hooks', () => ({ useAIEnabled: () => false }));
+jest.mock('@/components/database/components/field/CardField', () => ({
+  __esModule: true,
+  default: ({ fieldId, forceReadOnly }: { fieldId: string; forceReadOnly: boolean }) => (
+    <span data-readonly={forceReadOnly}>{fieldId}</span>
+  ),
+}));
 jest.mock('@/components/database/components/board/column/useRenderColumn', () => ({
   useRenderColumn: (id: string) => ({ header: id }),
 }));
@@ -66,6 +82,11 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   expect(checked.getByRole('button', { name: 'gallery.subgroups.checked 1' })).toBeTruthy();
   expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
   expect(screen.queryByText('hidden')).toBeNull();
+  expect(checked.getAllByText('due')).toHaveLength(2);
+  expect(checked.getAllByText('due').every((node) => node.dataset.readonly === 'true')).toBe(true);
+  expect(screen.queryByText('hidden-property')).toBeNull();
+  expect(screen.queryByText('ai-property')).toBeNull();
+  expect(screen.queryByText('status')).toBeNull();
   expect(within(screen.getByTestId('board-subgroup-unknown')).getByTestId('board-subgroup-task-pending')).toBeTruthy();
   expect(screen.queryByTestId('board-subgroup-unchecked')).toBeNull();
   fireEvent.click(checked.getAllByTestId('board-subgroup-task-shared')[0]);

@@ -22,6 +22,8 @@ on:
       - 'apps/web/src/components/database/components/board/group/Group.tsx'
       - 'apps/web/src/components/database/components/board/group/BoardSubgroupLayout.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx'
+      - 'apps/web/src/components/database/components/field/CardField.tsx'
+      - 'apps/web/src/components/database/components/field/__tests__/CardField.memo.test.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/Group.loading.test.tsx'
       - 'apps/web/src/components/database/feed/Feed.tsx'
       - 'apps/web/src/components/database/feed/FeedCard.tsx'
@@ -96,6 +98,8 @@ on:
       - 'apps/web/src/components/database/components/board/group/Group.tsx'
       - 'apps/web/src/components/database/components/board/group/BoardSubgroupLayout.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx'
+      - 'apps/web/src/components/database/components/field/CardField.tsx'
+      - 'apps/web/src/components/database/components/field/__tests__/CardField.memo.test.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/Group.loading.test.tsx'
       - 'apps/web/src/components/database/feed/Feed.tsx'
       - 'apps/web/src/components/database/feed/FeedCard.tsx'
@@ -200,6 +204,7 @@ jobs:
           src/components/database/timeline/__tests__/geometry.test.ts
           src/components/database/gallery/__tests__/Gallery.test.tsx
           src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx
+          src/components/database/components/field/__tests__/CardField.memo.test.tsx
           src/components/database/components/board/group/__tests__/Group.loading.test.tsx
           src/components/database/list/__tests__/List.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx

@@ -24,15 +24,18 @@ export function CardField({
   fieldId,
   editing,
   setEditing,
+  forceReadOnly = false,
 }: {
   editing?: boolean;
+  forceReadOnly?: boolean;
   setEditing?: (editing: boolean) => void;
   rowId: string;
   fieldId: string;
   index?: number;
 }) {
   const { field } = useFieldSelector(fieldId);
-  const readOnly = useReadOnly();
+  const viewReadOnly = useReadOnly();
+  const readOnly = viewReadOnly || forceReadOnly;
   const onUpdateCell = useUpdateCellDispatch(rowId, fieldId);
 
   const isPrimary = field?.get(YjsDatabaseKey.is_primary);
@@ -41,7 +44,7 @@ export function CardField({
   const type = field?.get(YjsDatabaseKey.type);
   const style = useMemo(() => {
     const styleProperties: CSSProperties = {
-      textAlign: 'left',
+      textAlign: forceReadOnly ? 'start' : 'left',
       minHeight: 20,
       display: 'flex',
       alignItems: 'center',
@@ -59,7 +62,7 @@ export function CardField({
     }
 
     return styleProperties;
-  }, [isPrimary, readOnly]);
+  }, [forceReadOnly, isPrimary, readOnly]);
 
   const renderCell = useCallback(
     (cell: CellType | undefined) => {

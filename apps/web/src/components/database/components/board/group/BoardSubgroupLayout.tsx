@@ -1,14 +1,16 @@
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useCellSelector, useDatabaseContext, useFieldSelector, usePrimaryFieldId } from '@/application/database-yjs';
+import { FieldVisibility, isAIFieldType, useCellSelector, useDatabaseContext, useFieldSelector, useFieldsSelector, usePrimaryFieldId } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
 import { getRenderedBoardColumns } from '@/application/database-yjs/board-grouping';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { buildNativeBoardLanes, readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import type { NativeSubgroupField } from '@/application/database-yjs/native-subgroups';
 import type { YDoc } from '@/application/types';
+import { useAIEnabled } from '@/components/app/app.hooks';
 import { useRenderColumn } from '@/components/database/components/board/column/useRenderColumn';
+import CardField from '@/components/database/components/field/CardField';
 import {
   readGallerySubgroupField,
   useNativeSubgroupValues,
@@ -93,6 +95,12 @@ function BoardLanes({
 }: Omit<BoardSubgroupProps, 'children'> & { model: NativeSubgroupField; secondaryFieldId: string; hideEmpty: boolean }) {
   const { t } = useTranslation();
   const primaryFieldId = usePrimaryFieldId();
+  const fields = useFieldsSelector();
+  const aiEnabled = useAIEnabled();
+  const propertyIds = useMemo(() => fields.filter((field) => (
+    !field.isPrimary && field.fieldId !== primaryFieldId && field.fieldId !== fieldId &&
+    field.visibility !== FieldVisibility.AlwaysHidden && (aiEnabled || !isAIFieldType(field.fieldType))
+  )).map(({ fieldId }) => fieldId), [aiEnabled, fieldId, fields, primaryFieldId]);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const columnIds = useMemo(() => columns.map(({ id }) => id), [columns]);
@@ -144,7 +152,7 @@ function BoardLanes({
               return (
                 <div className='min-w-0 space-y-2 rounded-md bg-surface-layer-01 p-2' data-column-id={id} key={id}>
                   {shown.map((row) => primaryFieldId ? (
-                    <SubgroupTask fieldId={primaryFieldId} key={row.id} rowId={row.id} />
+                    <SubgroupTask fieldId={primaryFieldId} key={row.id} propertyIds={propertyIds} rowId={row.id} />
                   ) : null)}
                 </div>
               );
@@ -178,21 +186,30 @@ function SubgroupColumnHeader({ fieldId, id }: { fieldId: string; id: string }) 
   return <div className='min-w-0 rounded-md bg-surface-layer-01 px-2 py-1 text-sm'>{header}</div>;
 }
 
-function SubgroupTask({ fieldId, rowId }: { fieldId: string; rowId: string }) {
+function SubgroupTask({ fieldId, propertyIds, rowId }: { fieldId: string; propertyIds: string[]; rowId: string }) {
   const { t } = useTranslation();
   const { navigateToRow } = useDatabaseContext();
   const cell = useCellSelector({ fieldId, rowId });
   const title = typeof cell?.data === 'string' && cell.data.trim() ? cell.data : t('grid.row.titlePlaceholder');
 
   return (
-    <button
-      className='block w-full truncate rounded-md bg-surface-primary px-2 py-2 text-start text-sm shadow-card disabled:cursor-default enabled:hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
-      data-testid={`board-subgroup-task-${rowId}`}
-      disabled={!navigateToRow}
-      onClick={() => navigateToRow?.(rowId)}
-      type='button'
-    >
-      {title}
-    </button>
+    <div className='overflow-hidden rounded-md bg-surface-primary shadow-card'>
+      <button
+        className='block w-full truncate px-2 py-2 text-start text-sm font-medium disabled:cursor-default enabled:hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+        data-testid={`board-subgroup-task-${rowId}`}
+        disabled={!navigateToRow}
+        onClick={() => navigateToRow?.(rowId)}
+        type='button'
+      >
+        {title}
+      </button>
+      {propertyIds.length ? (
+        <div className='flex min-w-0 flex-col gap-1 px-2 pb-2' data-testid={`board-subgroup-properties-${rowId}`}>
+          {propertyIds.map((propertyId) => (
+            <CardField fieldId={propertyId} forceReadOnly key={propertyId} rowId={rowId} />
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
