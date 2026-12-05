@@ -173,7 +173,7 @@ describe('List incremental rendering', () => {
     render(<List />);
 
     const list = screen.getByTestId('database-list');
-    const indicator = screen.getByRole('status', { name: 'Loading rows' });
+    const indicator = screen.getByRole('status', { name: 'grid.row.loadingRows' });
 
     expect(indicator.parentElement).toBe(list);
     expect(indicator.className).toContain('pt-[30px]');
@@ -192,7 +192,7 @@ describe('List incremental rendering', () => {
     } as ReturnType<typeof useDatabaseContext>);
     render(<List />);
 
-    const indicator = screen.getByRole('status', { name: 'Loading rows' });
+    const indicator = screen.getByRole('status', { name: 'grid.row.loadingRows' });
 
     expect(indicator.className).toContain('h-full');
     expect(indicator.className).toContain('items-center');
@@ -220,7 +220,7 @@ describe('List incremental rendering', () => {
     expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(50);
     fireEvent.scroll(list);
     expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(100);
-    expect(screen.queryByLabelText('Loading more rows')).toBeNull();
+    expect(screen.queryByRole('status', { name: 'grid.row.loadingRows' })).toBeNull();
   });
 
   it('fills a tall standalone viewport even when the initial 50 rows cannot emit a scroll event', () => {
