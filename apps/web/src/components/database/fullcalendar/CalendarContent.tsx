@@ -9,6 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useLayoutEffect, use
 import './FullCalendar.styles.scss';
 
 import { useDatabaseContext } from '@/application/database-yjs';
+import { UIVariant } from '@/application/types';
 import { RowsLoadingPill } from '@/components/database/components/loading/RowsLoadingRow';
 import { useConditionsContext } from '@/components/database/components/conditions/context';
 import { AddButton } from '@/components/database/fullcalendar/AddButton';
@@ -38,6 +39,7 @@ import { getTextDirection } from '@/i18n/document-locale';
 
 // CustomToolbar will be handled by parent component
 import { changeCalendarView, PERSIAN_MONTH_VIEW } from './calendarNavigation';
+import { CalendarBulkSelectionContext, CalendarBulkToolbar, useCalendarBulkSelection } from './CalendarBulkSelection';
 import { EventWithPopover } from './event/EventWithPopover';
 import { CALENDAR_CUSTOM_VIEWS, CalendarViewType, isTimeGridView } from './types';
 
@@ -138,7 +140,15 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
 
   // Time formatting hook
   const { formatSlotLabel } = useTimeFormat();
-  const { paddingStart, paddingEnd, isDocumentBlock, onRendered } = useDatabaseContext();
+  const { paddingStart, paddingEnd, isDocumentBlock, onRendered, activeViewId, databaseDoc,
+    canWrite, readOnly, dataSource, isDashboardWidget, variant } = useDatabaseContext();
+  const canSelectRows = Boolean(activeViewId && canWrite === true && !readOnly && !isDocumentBlock && !isDashboardWidget &&
+    variant !== UIVariant.Publish && dataSource?.type !== 'history' && !loading && !draft);
+  const rowIds = useMemo(() => new Set(events.map(({ rowId }) => rowId)), [events]);
+  const bulkScope = useMemo(() => ({ activeViewId, databaseDoc }), [activeViewId, databaseDoc]);
+  const bulk = useCalendarBulkSelection({ canSelect: canSelectRows, scope: bulkScope, rowIds });
+  const { active: bulkActive, busy: bulkBusy, changeRange, selection } = bulk;
+  const bulkContext = useMemo(() => bulkActive ? { selection, busy: bulkBusy, rowIds } : null, [bulkActive, bulkBusy, rowIds, selection]);
   const conditionsContext = useConditionsContext();
   const expanded = conditionsContext?.expanded ?? false;
 
@@ -368,10 +378,11 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
 
   const memoizedHandleDatesSet = useCallback(
     (dateInfo: Parameters<typeof handleDatesSet>[0]) => {
+      changeRange(JSON.stringify([dateInfo.view.type, dateInfo.startStr, dateInfo.endStr]));
       handleDatesSet(dateInfo, calendarApi);
       updateDayMaxEventRows();
     },
-    [handleDatesSet, calendarApi, updateDayMaxEventRows]
+    [changeRange, handleDatesSet, calendarApi, updateDayMaxEventRows]
   );
 
   // Memoized style object
@@ -527,8 +538,10 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
   );
 
   return (
+    <CalendarBulkSelectionContext.Provider value={bulkContext}>
     <CalendarDraftContext.Provider value={draftContext}>
       <EventContext.Provider value={eventContext}>
+        <CalendarBulkToolbar canSelect={canSelectRows} mode={bulk} />
         <div
           ref={setContainerRef}
           data-calendar={isPersianCalendar ? 'persian' : 'gregory'}
@@ -570,10 +583,10 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
             // eslint-disable-next-line
             eventOrder={isTimeGridView(currentView) ? TIME_GRID_EVENT_ORDER : (eventOrder as any)}
             eventOrderStrict={false}
-            editable={permissions.editable}
-            selectable={permissions.selectable}
-            droppable={permissions.droppable}
-            eventResizableFromStart={permissions.eventResizable}
+            editable={!bulkActive && permissions.editable}
+            selectable={!bulkActive && permissions.selectable}
+            droppable={!bulkActive && permissions.droppable}
+            eventResizableFromStart={!bulkActive && permissions.eventResizable}
             eventDrop={handleEventDrop}
             eventResize={handleEventResize}
             eventReceive={handleEventReceive}
@@ -586,7 +599,7 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
         </div>
         <AddButton
           ref={addButtonRef}
-          visible={addButtonState.visible}
+          visible={!bulkActive && addButtonState.visible}
           position={addButtonState.position}
           date={addButtonState.date}
           onClick={handleAddButtonClick}
@@ -595,5 +608,6 @@ export function CalendarContent({ onDataChange, normalToolbarRef, onDragEnd }: C
         />
       </EventContext.Provider>
     </CalendarDraftContext.Provider>
+    </CalendarBulkSelectionContext.Provider>
   );
 }

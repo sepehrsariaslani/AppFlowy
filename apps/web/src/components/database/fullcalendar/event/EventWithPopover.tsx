@@ -1,11 +1,12 @@
 import { EventApi, EventContentArg } from '@fullcalendar/core';
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 
 import { DatabaseContext, useNavigateToRow } from '@/application/database-yjs/context';
 import DeleteRowConfirm from '@/components/database/components/database-row/DeleteRowConfirm';
 import { Popover, PopoverTrigger } from '@/components/ui/popover';
 
+import { CalendarBulkSelectionContext, CalendarSelectionCard } from '../CalendarBulkSelection';
 import { useEventContext } from '../CalendarContent';
 
 import { useCalendarDraftContext } from './CalendarDraftContext';
@@ -138,6 +139,15 @@ export const EventWithPopover = memo((props: EventWithPopoverProps) => {
   const draftContext = useCalendarDraftContext();
   const navigateToRow = useNavigateToRow();
   const draft = draftContext?.draft;
+  const bulk = useContext(CalendarBulkSelectionContext);
+
+  if (bulk && !props.event.extendedProps.isDraft) {
+    const { rowId } = props.event.extendedProps;
+
+    return typeof rowId === 'string' && bulk.rowIds.has(rowId) ? (
+      <CalendarSelectionCard rowId={rowId} title={props.event.title} selection={bulk.selection} busy={bulk.busy} />
+    ) : null;
+  }
 
   if (props.event.extendedProps.isDraft) {
     // FullCalendar removes its React portal after the draft context updates.

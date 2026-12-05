@@ -63,6 +63,10 @@ on:
       - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
       - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
+      - 'apps/web/src/components/database/fullcalendar/CalendarBulkSelection.tsx'
+      - 'apps/web/src/components/database/fullcalendar/__tests__/CalendarBulkSelection.test.tsx'
+      - 'apps/web/src/components/database/grid/row-selection-store.ts'
+      - 'apps/web/src/components/database/fullcalendar/event/EventWithPopover.tsx'
       - 'apps/web/src/components/database/fullcalendar/hooks/useCalendarStickyWeekHeader.ts'
       - 'apps/web/src/components/database/fullcalendar/StickyWeekHeader.tsx'
       - 'apps/web/src/components/database/fullcalendar/FullCalendar.tsx'
@@ -167,6 +171,10 @@ on:
       - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
       - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
+      - 'apps/web/src/components/database/fullcalendar/CalendarBulkSelection.tsx'
+      - 'apps/web/src/components/database/fullcalendar/__tests__/CalendarBulkSelection.test.tsx'
+      - 'apps/web/src/components/database/grid/row-selection-store.ts'
+      - 'apps/web/src/components/database/fullcalendar/event/EventWithPopover.tsx'
       - 'apps/web/src/components/database/fullcalendar/hooks/useCalendarStickyWeekHeader.ts'
       - 'apps/web/src/components/database/fullcalendar/StickyWeekHeader.tsx'
       - 'apps/web/src/components/database/fullcalendar/FullCalendar.tsx'
@@ -249,6 +257,7 @@ jobs:
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
           src/components/database/fullcalendar/__tests__/FullCalendar.focus.test.tsx
+          src/components/database/fullcalendar/__tests__/CalendarBulkSelection.test.tsx
           src/components/database/fullcalendar/event/__tests__/CalendarEventPropertyPreview.test.tsx
           src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
           src/components/database/grid/__tests__/GridBulkFields.test.tsx
