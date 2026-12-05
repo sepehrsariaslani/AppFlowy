@@ -382,3 +382,31 @@ describe('Persian Hambaft missing pages', () => {
     cy.get('[data-testid="hambaft-home-intro"]').should('be.visible');
   });
 });
+
+describe('Persian Hambaft asset recovery', () => {
+  it('shows RTL recovery after a repeated chunk error without refreshing in a loop', () => {
+    cy.on('uncaught:exception', (error) => {
+      if (error.message === 'Hambaft smoke fixture chunk failure') return false;
+    });
+    cy.viewport(390, 844);
+    cy.visit('/hambaft-ci-chunk-recovery', {
+      onBeforeLoad(win) {
+        win.sessionStorage.setItem('hambaft-chunk-retry-v1', String(Date.now()));
+      },
+    });
+    cy.get('[data-testid="hambaft-test-chunk-trigger"]').click();
+    cy.get('[data-testid="hambaft-chunk-recovery"]')
+      .should(($recovery) => {
+        expect($recovery).to.have.attr('lang', 'fa');
+        expect($recovery).to.have.attr('dir', 'rtl');
+      })
+      .within(() => {
+        cy.contains('h1', 'صفحه کامل بارگذاری نشد').should('be.visible');
+        cy.contains('button', 'بارگذاری دوباره').should('be.enabled');
+        cy.contains('a', 'خانهٔ هم‌بافت').should('have.attr', 'href', '/');
+      });
+    cy.window().then((win) => {
+      expect(win.sessionStorage.getItem('hambaft-chunk-retry-v1')).not.to.equal(null);
+    });
+  });
+});

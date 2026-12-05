@@ -54,6 +54,8 @@ jobs:
         run: env -u NEXT_PUBLIC_HAMBAFT_SITE_URL node --experimental-strip-types --test scripts/tests/hambaft-search-policy.test.mjs
       - name: Verify same-origin asset fallback and explicit HTTPS CDN
         run: node --test scripts/tests/static-asset-prefix.test.mjs
+      - name: Verify bounded asset recovery
+        run: node --experimental-strip-types --test scripts/tests/chunk-retry.test.mjs
       - name: Verify cached legacy publishing assets separately
         if: matrix.site_origin == ''
         run: |
@@ -64,9 +66,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p app/hambaft-ci-chunk-recovery
+          cp cypress/fixtures/chunk-recovery-page.tsx app/hambaft-ci-chunk-recovery/page.tsx
           pnpm exec next dev --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/next-website.log" 2>&1 &
           server_pid=$!
-          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$server_pid" 2>/dev/null || true; rm -f app/hambaft-ci-chunk-recovery/page.tsx; rmdir app/hambaft-ci-chunk-recovery' EXIT
           for _ in {1..18}; do
             if curl -sf --max-time 10 http://127.0.0.1:3000/ -o /dev/null; then break; fi
             sleep 2

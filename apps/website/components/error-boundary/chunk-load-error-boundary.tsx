@@ -1,122 +1,65 @@
 'use client';
 
-import { Component, ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 
-interface Props {
-  children: ReactNode;
-}
+import { isChunkLoadFailure, markManualChunkRetry, shouldAutoRetryChunk } from '@/lib/chunk-retry';
 
-interface State {
-  hasError: boolean;
-  error?: Error;
-}
+type Props = { children: ReactNode };
+type State = { failure: { error: unknown } | null };
+const actionClass =
+  'inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-semibold ' +
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
 
-/**
- * Error boundary to handle ChunkLoadError
- * Automatically reloads the page once when chunk loading fails
- * This typically happens after deployments when cached HTML
- * tries to load new chunk files that have different hashes
- */
 export class ChunkLoadErrorBoundary extends Component<Props, State> {
-  constructor(props: Props) {
-    super(props);
-    this.state = { hasError: false };
+  state: State = { failure: null };
+
+  static getDerivedStateFromError(error: unknown): State {
+    return { failure: { error } };
   }
 
-  componentDidMount() {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    // Only clear the reload marker when we reach a clean render
-    if (!this.state.hasError && sessionStorage.getItem('chunk-load-error-reloaded')) {
-      sessionStorage.removeItem('chunk-load-error-reloaded');
+  componentDidCatch(error: unknown) {
+    if (isChunkLoadFailure(error) &&
+        shouldAutoRetryChunk(() => window.sessionStorage, Date.now())) {
+      window.location.reload();
     }
   }
 
   private handleManualReload = () => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    sessionStorage.removeItem('chunk-load-error-reloaded');
+    markManualChunkRetry(() => window.sessionStorage, Date.now());
     window.location.reload();
   };
 
-  static getDerivedStateFromError(error: Error): State {
-    // Check if it's a chunk loading error
-    const isChunkLoadError =
-      error.name === 'ChunkLoadError' ||
-      error.message.includes('Loading chunk') ||
-      error.message.includes('ChunkLoadError');
-
-    return { hasError: isChunkLoadError, error };
-  }
-
-  componentDidCatch(error: Error) {
-    // Only handle chunk load errors
-    const isChunkLoadError =
-      error.name === 'ChunkLoadError' ||
-      error.message.includes('Loading chunk') ||
-      error.message.includes('ChunkLoadError');
-
-    if (isChunkLoadError) {
-      console.warn('[ChunkLoadError] Detected chunk loading failure, reloading page...');
-
-      // Check if we've already reloaded (prevent infinite loops)
-      const hasReloaded = sessionStorage.getItem('chunk-load-error-reloaded');
-
-      if (!hasReloaded) {
-        // Mark that we're reloading
-        sessionStorage.setItem('chunk-load-error-reloaded', 'true');
-
-        // Reload the page to get fresh HTML and chunks
-        window.location.reload();
-      } else {
-        // Already reloaded once, don't loop
-        console.error('[ChunkLoadError] Already reloaded once, not reloading again');
-        sessionStorage.removeItem('chunk-load-error-reloaded');
-      }
-    }
-  }
-
   render() {
-    if (this.state.hasError) {
-      // Show a brief loading message while reloading
-      return (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '100vh',
-            flexDirection: 'column',
-            gap: '16px',
-            padding: '20px',
-            textAlign: 'center',
-          }}
-        >
-          <div style={{ fontSize: '18px', fontWeight: 500 }}>Updating...</div>
-          <div style={{ fontSize: '14px', color: '#666' }}>
-            Loading the latest version
-          </div>
-          <button
-            onClick={this.handleManualReload}
-            style={{
-              padding: '10px 16px',
-              borderRadius: '8px',
-              border: '1px solid #ccc',
-              background: '#fff',
-              fontSize: '14px',
-              cursor: 'pointer',
-            }}
-          >
-            Reload now
-          </button>
-        </div>
-      );
-    }
+    if (!this.state.failure) return this.props.children;
+    // Preserve the framework's handling of unrelated runtime failures.
+    if (!isChunkLoadFailure(this.state.failure.error)) throw this.state.failure.error;
 
-    return this.props.children;
+    return (
+      <main
+        lang='fa'
+        dir='rtl'
+        className='mx-auto grid min-h-[70vh] max-w-[720px] place-items-center px-4 py-16 sm:px-8'
+        data-testid='hambaft-chunk-recovery'
+      >
+        <section aria-labelledby='chunk-recovery-title' className='w-full rounded-2xl border border-border bg-white p-5 sm:p-8'>
+          <h1 id='chunk-recovery-title' className='text-style-h2 font-bold text-text-primary'>
+            صفحه کامل بارگذاری نشد
+          </h1>
+          <p role='status' className='mt-3 text-base leading-8 text-text-secondary'>
+            بخشی از صفحه در دسترس نبود. دوباره بارگذاری کنید یا از خانهٔ هم‌بافت ادامه دهید.
+          </p>
+          <div className='mt-6 flex flex-wrap gap-3'>
+            <button
+              type='button'
+              className={`${actionClass} bg-black text-white`}
+              onClick={this.handleManualReload}
+            >
+              بارگذاری دوباره
+            </button>
+            <a href='/' className={`${actionClass} border border-border text-text-primary`}>خانهٔ هم‌بافت</a>
+          </div>
+        </section>
+      </main>
+    );
   }
 }
