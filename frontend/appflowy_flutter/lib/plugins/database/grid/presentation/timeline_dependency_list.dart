@@ -1,0 +1,123 @@
+import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
+import 'package:flutter/material.dart';
+
+typedef TimelineDependency = ({String before, String after, bool conflict});
+
+/// Projects only relations whose two endpoints are in the rendered window.
+({List<TimelineDependency> pairs, bool limited}) timelineDependencies(
+  TaskDependencyGraph? graph,
+  Map<String, TaskScheduleDates> dates, {
+  int limit = 200,
+}) {
+  final pairs = <TimelineDependency>[];
+  if (graph == null || !graph.enabled) return (pairs: pairs, limited: false);
+  for (final task in dates.entries) {
+    for (final before in graph.before(task.key)) {
+      final prerequisite = dates[before];
+      if (prerequisite == null) continue;
+      if (pairs.length == limit) return (pairs: pairs, limited: true);
+      pairs.add((
+        before: before,
+        after: task.key,
+        conflict: TaskDependencyGraph.overlaps(
+          task.value.start,
+          prerequisite.end,
+          timed: task.value.startTimed && prerequisite.endTimed,
+        ),
+      ));
+    }
+  }
+  return (pairs: pairs, limited: false);
+}
+
+class TimelineDependencyList extends StatefulWidget {
+  const TimelineDependencyList({
+    super.key,
+    required this.pairs,
+    required this.titles,
+    required this.onOpen,
+    required this.searchLabel,
+    required this.emptyLabel,
+    required this.untitledLabel,
+    required this.conflictLabel,
+    required this.beforeLabel,
+    required this.afterLabel,
+    required this.moreLabel,
+    this.limitLabel,
+  });
+
+  final List<TimelineDependency> pairs;
+  final Map<String, String> titles;
+  final ValueChanged<String> onOpen;
+  final String searchLabel, emptyLabel, untitledLabel, conflictLabel, moreLabel;
+  final String Function(String) beforeLabel, afterLabel;
+  final String? limitLabel;
+
+  @override
+  State<TimelineDependencyList> createState() => _TimelineDependencyListState();
+}
+
+class _TimelineDependencyListState extends State<TimelineDependencyList> {
+  static const _pageSize = 20;
+  int _shown = _pageSize;
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = widget.pairs.where((pair) {
+      return _query.isEmpty ||
+          PersianSearch.matches(widget.titles[pair.before] ?? '', _query) ||
+          PersianSearch.matches(widget.titles[pair.after] ?? '', _query);
+    }).toList(growable: false);
+
+    Widget endpoint(String id, String Function(String) format) => TextButton(
+          onPressed: () => widget.onOpen(id),
+          child: Text(format(widget.titles[id] ?? widget.untitledLabel)),
+        );
+
+    final count = matches.length > _shown ? _shown : matches.length;
+    return Column(
+      children: [
+        TextField(
+          decoration: InputDecoration(labelText: widget.searchLabel),
+          onChanged: (text) => setState(() {
+            _query = PersianSearch.compact(text);
+            _shown = _pageSize;
+          }),
+        ),
+        if (widget.limitLabel != null) Text(widget.limitLabel!),
+        const SizedBox(height: 8),
+        if (matches.isEmpty)
+          Expanded(child: Center(child: Text(widget.emptyLabel)))
+        else
+          Expanded(
+            child: ListView.builder(
+              itemCount: count + (count < matches.length ? 1 : 0),
+              itemBuilder: (_, index) {
+                if (index == count) {
+                  return TextButton(
+                    onPressed: () => setState(() => _shown += _pageSize),
+                    child: Text(widget.moreLabel),
+                  );
+                }
+                final pair = matches[index];
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      endpoint(pair.before, widget.beforeLabel),
+                      endpoint(pair.after, widget.afterLabel),
+                      if (pair.conflict) Text(widget.conflictLabel),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}

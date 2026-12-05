@@ -1,0 +1,85 @@
+import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
+import 'package:appflowy/plugins/database/grid/presentation/timeline_dependency_list.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+TaskScheduleDates dates(int start, int end) => (
+      start: DateTime(2026, 12, start),
+      end: DateTime(2026, 12, end),
+      startTimed: false,
+      endTimed: false,
+    );
+
+void main() {
+  test('only projected endpoints appear, with conflict and bound', () {
+    final graph = TaskDependencyGraph.empty()
+        .change('task', 'earlier', add: true)
+        .change('task', 'overlap', add: true)
+        .change('task', 'filtered', add: true)
+        .change('filtered', 'earlier', add: true);
+    final projection = {
+      'earlier': dates(1, 2),
+      'overlap': dates(2, 4),
+      'task': dates(4, 7),
+    };
+
+    final projected = timelineDependencies(graph, projection);
+    expect(projected.limited, isFalse);
+    expect(projected.pairs, [
+      (before: 'earlier', after: 'task', conflict: false),
+      (before: 'overlap', after: 'task', conflict: true),
+    ]);
+    final limited = timelineDependencies(graph, projection, limit: 1);
+    expect(limited.pairs, projected.pairs.take(1).toList());
+    expect(limited.limited, isTrue);
+    expect(timelineDependencies(graph.setEnabled(false), projection).pairs, isEmpty);
+  });
+
+  testWidgets('RTL search matches both ends, Persian digits and half-space', (tester) async {
+    String? opened;
+    await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          body: TimelineDependencyList(
+            pairs: const [
+              (before: 'one', after: 'two', conflict: true),
+              (before: 'three', after: 'four', conflict: false),
+            ],
+            titles: const {
+              'one': 'پیش‌نویس ۱۲',
+              'two': 'بازبینی',
+              'three': 'تحویل',
+              'four': 'انتشار',
+            },
+            onOpen: (id) => opened = id,
+            searchLabel: 'جست‌وجو',
+            emptyLabel: 'نتیجه‌ای نیست',
+            untitledLabel: 'بی‌عنوان',
+            conflictLabel: 'هم‌پوشانی',
+            beforeLabel: (name) => 'پیش‌نیاز: $name',
+            afterLabel: (name) => 'کار بعدی: $name',
+            moreLabel: 'بیشتر',
+          ),
+        ),
+      ),
+    ));
+
+    expect(Directionality.of(tester.element(find.byType(TextField))), TextDirection.rtl);
+    await tester.enterText(find.byType(TextField), 'پيش نويس 12');
+    await tester.pump();
+    expect(find.text('هم‌پوشانی'), findsOneWidget);
+    expect(find.text('پیش‌نیاز: تحویل'), findsNothing);
+    await tester.tap(find.text('کار بعدی: بازبینی'));
+    expect(opened, 'two');
+
+    await tester.enterText(find.byType(TextField), 'انتشار');
+    await tester.pump();
+    expect(find.text('پیش‌نیاز: تحویل'), findsOneWidget);
+    expect(find.text('هم‌پوشانی'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'ناموجود');
+    await tester.pump();
+    expect(find.text('نتیجه‌ای نیست'), findsOneWidget);
+  });
+}

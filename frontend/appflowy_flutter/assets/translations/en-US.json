@@ -4410,6 +4410,15 @@
     "copy": "Copy link to view"
   },
   "databaseTimeline": {
+    "dependencyList": {
+      "title": "Dependencies in this view",
+      "search": "Search predecessor or successor titles",
+      "empty": "No matching dependencies.",
+      "overlap": "Schedule overlap",
+      "more": "Show more",
+      "limited": "Showing the first 200 dependencies. Narrow the timeline filters to review the rest.",
+      "unavailable": "The view or its access changed. Reopen the list."
+    },
     "displayLimit": {"label":"Timeline display limit","all":"All tasks","summary":"Reviewing {} of {} loaded tasks with dates. Choose All tasks to edit in the timeline."},
     "name": "Timeline",
     "createView": "Create Timeline view",

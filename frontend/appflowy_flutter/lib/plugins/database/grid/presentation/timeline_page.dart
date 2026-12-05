@@ -18,6 +18,7 @@ import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
+import 'package:appflowy/plugins/database/grid/presentation/timeline_dependency_list.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_display_window.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_geometry.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_calendar.dart';
@@ -457,6 +458,9 @@ class _TimelinePageState extends State<TimelinePage> {
     final datedRows = window == null ? dated :
         sections.expand((section) => section.rows).toList();
     final undatedRows = _displayReview ? const <RowInfo>[] : undated;
+    final relations = displayScope == null || isLoadingDates
+        ? (pairs: const <TimelineDependency>[], limited: false)
+        : timelineDependencies(_dependencies, _timelineVisibleDates(datedRows));
     final scheduleConflicts = !widget.shrinkWrap && !isLoadingDates && selectedField != null
         ? _timelineScheduleConflicts(datedRows)
         : const <TaskScheduleConflict>[];
@@ -512,6 +516,20 @@ class _TimelinePageState extends State<TimelinePage> {
             if (_searchQuery.isNotEmpty) unawaited(_loadTitles(state));
           }, decoration: InputDecoration(hintText: 'databaseTimeline.searchHint'.tr(), prefixIcon: const Icon(Icons.search), isDense: true))),
         if (_searchVisible && _searchLoading) const LinearProgressIndicator(minHeight: 2),
+        if (relations.pairs.isNotEmpty)
+          ListenableBuilder(
+            listenable: _rowSelectionController,
+            builder: (context, _) => Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _displayLimitBusy ? null : () => unawaited(
+                  _showTimelineDependencies(context, state, relations),
+                ),
+                icon: const Icon(Icons.account_tree_outlined),
+                label: Text('databaseTimeline.dependencyList.title'.tr()),
+              ),
+            ),
+          ),
         if (scheduleConflicts.isNotEmpty)
           ListenableBuilder(
             listenable: _rowSelectionController,
@@ -777,9 +795,7 @@ class _TimelinePageState extends State<TimelinePage> {
     forcePersian: _usesPersianCalendar,
   );
 
-  List<TaskScheduleConflict> _timelineScheduleConflicts(List<RowInfo> rows) {
-    final dependencies = _dependencies;
-    if (dependencies == null || !dependencies.enabled) return const [];
+  Map<String, TaskScheduleDates> _timelineVisibleDates(List<RowInfo> rows) {
     final visibleDates = <String, TaskScheduleDates>{};
     for (final row in rows) {
       final date = _dateByRowId[row.rowId];
@@ -791,7 +807,120 @@ class _TimelinePageState extends State<TimelinePage> {
         endTimed: date.hasSeparateEndDate ? date.endIncludeTime : date.includeTime,
       );
     }
-    return dependencies.scheduleConflicts(visibleDates);
+    return visibleDates;
+  }
+
+  List<TaskScheduleConflict> _timelineScheduleConflicts(List<RowInfo> rows) =>
+      _dependencies?.scheduleConflicts(_timelineVisibleDates(rows)) ?? const [];
+
+  Future<void> _showTimelineDependencies(
+    BuildContext pageContext,
+    GridState snapshot,
+    ({List<TimelineDependency> pairs, bool limited}) relations,
+  ) async {
+    final viewId = widget.view.id;
+    final controller = widget.databaseController;
+    final access = RustPageAccessLevelRepositoryImpl();
+    final graph = _dependencies;
+    final generation = _dateLoadGeneration;
+    final limit = _displayLimit;
+    final query = _searchQuery;
+    final workspaceBloc = pageContext.read<UserWorkspaceBloc?>();
+    final workspace = workspaceBloc?.state.currentWorkspace?.workspaceId;
+    final account = workspaceBloc?.state.userProfile.id;
+    final primary = snapshot.fields.firstWhereOrNull((field) => field.isPrimary);
+
+    bool current() => mounted && pageContext.mounted &&
+        workspace != null && account != null &&
+        workspaceBloc?.state.currentWorkspace?.workspaceId == workspace &&
+        workspaceBloc?.state.userProfile.id == account &&
+        widget.view.id == viewId && identical(widget.databaseController, controller) &&
+        identical(_gridBloc.state, snapshot) && identical(_dependencies, graph) &&
+        generation == _dateLoadGeneration && query == _searchQuery && limit == _displayLimit &&
+        !_displayLimitBusy;
+
+    Future<bool> allowed() async {
+      try {
+        return current() && await access.canReadPage(viewId) && current();
+      } catch (_) {
+        return false;
+      }
+    }
+
+    if (!await allowed() || !pageContext.mounted) return;
+    final ids = <String>{
+      ...relations.pairs.map((pair) => pair.before),
+      ...relations.pairs.map((pair) => pair.after),
+    }.toList();
+
+    Future<Map<String, String>?> loadTitles() async {
+      final titles = <String, String>{};
+      if (!await allowed()) return null;
+      if (primary == null) return titles;
+      for (var start = 0; start < ids.length; start += 12) {
+        if (!await allowed()) return null;
+        final values = await Future.wait(ids.skip(start).take(12).map((id) async {
+          try {
+            return MapEntry(id, (await _readTitle(id, primary.id)).trim());
+          } catch (_) {
+            return MapEntry(id, '');
+          }
+        }));
+        if (!current()) return null;
+        titles.addEntries(values.where((entry) => entry.value.isNotEmpty));
+      }
+      return await allowed() ? titles : null;
+    }
+
+    final titles = loadTitles();
+    await showDatabaseFeatureDialog<void>(
+      context: pageContext,
+      builder: (dialogContext) => AlertDialog(
+        title: Text('databaseTimeline.dependencyList.title'.tr()),
+        content: SizedBox(
+          width: 440,
+          height: 340,
+          child: BlocBuilder<GridBloc, GridState>(
+            bloc: _gridBloc,
+            builder: (_, __) => FutureBuilder<Map<String, String>?>(
+              future: titles,
+              builder: (_, result) {
+                if (!current() ||
+                    (result.connectionState == ConnectionState.done && result.data == null)) {
+                  return Text('databaseTimeline.dependencyList.unavailable'.tr());
+                }
+                if (result.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator.adaptive());
+                }
+                return TimelineDependencyList(
+                  pairs: relations.pairs,
+                  titles: result.data!,
+                  searchLabel: 'databaseTimeline.dependencyList.search'.tr(),
+                  emptyLabel: 'databaseTimeline.dependencyList.empty'.tr(),
+                  untitledLabel: 'databaseTimeline.untitled'.tr(),
+                  conflictLabel: 'databaseTimeline.dependencyList.overlap'.tr(),
+                  moreLabel: 'databaseTimeline.dependencyList.more'.tr(),
+                  limitLabel: relations.limited ? 'databaseTimeline.dependencyList.limited'.tr() : null,
+                  beforeLabel: (name) => 'databaseTimeline.conflictPrerequisite'.tr(args: [name]),
+                  afterLabel: (name) => 'databaseTimeline.conflictTask'.tr(args: [name]),
+                  onOpen: (id) async {
+                    if (!await allowed() || !dialogContext.mounted || !pageContext.mounted) return;
+                    Navigator.pop(dialogContext);
+                    _openRow(pageContext, id);
+                  },
+                );
+              },
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text('databaseTimeline.close'.tr()),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _showScheduleConflicts(
