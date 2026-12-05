@@ -1,0 +1,84 @@
+import Link from 'next/link';
+
+import SeoData from '@/components/layout/seo-data';
+import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
+import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
+
+const title = 'قالب‌های شروع هم‌بافت | Hambaft';
+const description = 'دو نمونهٔ فارسی برای مدیریت کارها و برنامه‌ریزی محتوا؛ فایل CSV را بگیرید و به کار خودتان تبدیل کنید.';
+
+export const metadata = hambaftPageMetadata('/starter-kits', title, description);
+
+const starters = [
+  {
+    id: 'projects',
+    title: 'مدیریت کارهای پروژه',
+    summary: 'با یک فهرست کوچک شروع کنید و معلوم کنید هر کار دست کیست و چه زمانی باید تحویل شود.',
+    fields: ['عنوان کار', 'وضعیت', 'مسئول', 'موعد', 'یادداشت'],
+    example: 'بازبینی صفحهٔ محصول، در حال انجام',
+    filename: 'hambaft-project-work.csv',
+  },
+  {
+    id: 'content',
+    title: 'برنامهٔ انتشار محتوا',
+    summary: 'ایده‌ها و وضعیت آماده‌سازی را کنار شبکهٔ انتشار و تاریخ برنامه‌ریزی نگه دارید.',
+    fields: ['عنوان محتوا', 'کانال', 'وضعیت', 'روز انتشار', 'یادداشت'],
+    example: 'راهنمای خرید، وبلاگ',
+    filename: 'hambaft-content-plan.csv',
+  },
+] as const;
+
+export default function HambaftStarterKitsPage() {
+  return (
+    <div lang='fa' dir='rtl' data-testid='hambaft-starters'
+      className='mx-auto w-full max-w-[1160px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
+    >
+      <SeoData id='hambaft-page-schema' data={hambaftPageSchema('/starter-kits', title, description)} />
+      <header className='mb-8 max-w-[660px]'>
+        <h1 className='text-style-h1 font-bold text-text-primary'>قالب‌های شروع هم‌بافت</h1>
+        <p className='mt-4 text-base leading-8 text-text-secondary'>
+          به‌جای جدول خالی، با یک نمونهٔ فارسی شروع کنید. این فایل‌ها رایگان‌اند و چند ردیف نمونه دارند که می‌توانید با کارهای خودتان جایگزین کنید.
+        </p>
+      </header>
+      <div className='grid min-w-0 gap-4 md:grid-cols-2'>
+        {starters.map(({ id, title, summary, fields, example, filename }) => (
+          <article data-testid={`starter-${id}`} aria-labelledby={`starter-${id}-title`} key={id}
+            className='flex min-w-0 flex-col items-start rounded-2xl border border-border bg-white p-5 sm:p-7'
+          >
+            <h2 id={`starter-${id}-title`} className='text-style-h4 font-bold text-text-primary'>{title}</h2>
+            <p className='mt-3 text-sm leading-7 text-text-secondary'>{summary}</p>
+            <ul aria-label='ستون‌های فایل' className='mt-4 flex flex-wrap gap-2'>
+              {fields.map((field) => <li key={field} className='rounded-full border border-border bg-gray-50 px-3 py-1 text-xs'>{field}</li>)}
+            </ul>
+            <p className='mt-4 text-sm leading-7 text-text-secondary'>نمونه: {example}</p>
+            <a href={`/starter-files/${filename}`} download={filename}
+              className='mt-5 rounded-lg bg-night-blue px-4 py-2.5 text-sm font-medium text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2'
+            >
+              دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
+            </a>
+          </article>
+        ))}
+      </div>
+      <section aria-labelledby='hambaft-starter-import' className='mt-9 rounded-xl border border-border bg-gray-50 p-5 sm:p-7'>
+        <h2 id='hambaft-starter-import' className='text-style-h4 font-bold text-text-primary'>چطور فایل را وارد کنم؟</h2>
+        <ol className='mt-3 list-decimal space-y-2 ps-5 text-sm leading-7 text-text-secondary'>
+          <li>فایل <bdi lang='en'>CSV</bdi> را دانلود کنید.</li>
+          <li>اگر فضای کار وب شما واردکردن <bdi lang='en'>CSV</bdi> را پشتیبانی می‌کند، با دسترسی ویرایش منوی صفحهٔ مقصد را باز کنید و «وارد کردن» ← <bdi lang='en'>CSV</bdi> را انتخاب کنید.</li>
+          <li>فایل یک جدول تازه می‌سازد. بعد از ورود، نوع ستون موعد و وضعیت را بررسی کنید و ردیف‌های نمونه را با دادهٔ خودتان عوض کنید.</li>
+        </ol>
+        <p className='mt-4 text-sm leading-7 text-text-secondary'>این فایل‌ها جدول داده‌اند؛ نما، یادآوری یا اتوماسیون را خودکار اضافه نمی‌کنند.</p>
+        {hambaftWorkspaceUrl ? (
+          <Link href={hambaftWorkspaceAction.href} data-testid='hambaft-starters-workspace'
+            className='mt-3 inline-block text-sm font-medium underline underline-offset-4'
+          >
+            {hambaftWorkspaceAction.label}
+          </Link>
+        ) : null}
+      </section>
+      <p className='mt-6 text-sm text-text-secondary'>
+        <Link href='/templates' className='font-medium underline underline-offset-4'>فهرست جداگانهٔ قالب‌های AppFlowy</Link>
+        {' '}مربوط به AppFlowy است، نه قالب‌های هم‌بافت.
+      </p>
+    </div>
+  );
+}

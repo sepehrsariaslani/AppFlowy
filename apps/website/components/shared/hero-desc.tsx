@@ -36,7 +36,7 @@ function HeroDesc({ inView, persian = false }: { inView?: boolean; persian?: boo
         href={'/what-is-new'}
       >{persian ? 'تازه‌های نسخه' : gitData?.lastVersion ? `What's new in ${gitData.lastVersion}` : "What's new"}</Link>
       <span className='text-gray-300 hidden sm:flex'>{`|`}</span>
-      <Link className='no-underline text-sm hover:text-[#6931E2]' onClick={() => onClick(EventName.homePageGetTemplatesLink)} href={'/templates'}>{persian ? 'قالب‌های آماده' : 'Get templates'}</Link>
+      <Link className='no-underline text-sm hover:text-[#6931E2]' onClick={() => onClick(EventName.homePageGetTemplatesLink)} href={persian ? '/starter-kits' : '/templates'}>{persian ? 'قالب‌های آماده' : 'Get templates'}</Link>
       <span className='text-gray-300 hidden sm:flex'>{`|`}</span>
       <Link
         className='no-underline text-sm hover:text-[#6931E2]'

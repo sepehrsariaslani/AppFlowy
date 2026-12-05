@@ -17,7 +17,7 @@ export default function HambaftStart() {
           یک قالب را ببینید و بررسی کنید چطور می‌توانید کارها، موعدها و یادداشت‌های تیم را یک‌جا نگه دارید.
         </p>
         <div className='mt-6 flex flex-wrap justify-center gap-3'>
-          <Link href='/templates' className='rounded-lg bg-night-blue px-4 py-2.5 text-sm font-medium text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2'>
+          <Link href='/starter-kits' className='rounded-lg bg-night-blue px-4 py-2.5 text-sm font-medium text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2'>
             دیدن قالب‌ها
           </Link>
           <Link href={hambaftWorkspaceAction.href} data-testid='hambaft-bottom-workspace'

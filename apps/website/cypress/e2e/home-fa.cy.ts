@@ -16,7 +16,7 @@ describe('Persian Hambaft home introduction', () => {
         cy.get('[data-testid="hambaft-hero-workspace"]')
           .should('have.attr', 'href', workspaceHref);
         cy.contains(workspaceLabel).should('be.visible');
-        cy.contains('قالب‌های آماده').should('have.attr', 'href', '/templates');
+        cy.contains('قالب‌های آماده').should('have.attr', 'href', '/starter-kits');
         cy.contains('نسخه‌های هم‌بافت').should('have.attr', 'href', '/download#across');
       });
       cy.title().should('contain', 'Hambaft');
@@ -29,7 +29,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('nav[aria-label="منوی اصلی هم‌بافت"]').should('have.attr', 'dir', 'rtl');
     cy.get('.appflowy-navbar .logo').should('contain.text', 'هم‌بافت');
     cy.get('.appflowy-footer').should('have.attr', 'dir', 'rtl');
-    cy.get('.appflowy-footer').contains('قالب‌های آماده').should('have.attr', 'href', '/templates');
+    cy.get('.appflowy-footer').contains('قالب‌های آماده').should('have.attr', 'href', '/starter-kits');
 
     cy.viewport(390, 844);
     cy.visit('/');
@@ -52,7 +52,7 @@ describe('Persian Hambaft home introduction', () => {
       cy.get(`[data-testid="${id}"]`).should('have.attr', 'href', workspaceHref);
     }
     cy.get('[data-testid="hambaft-start"]').within(() => {
-      cy.contains('دیدن قالب‌ها').should('have.attr', 'href', '/templates');
+      cy.contains('دیدن قالب‌ها').should('have.attr', 'href', '/starter-kits');
       if (!configuredUrl) cy.contains('لینک مستقیم ورود به هم‌بافت').should('exist');
     });
   });
@@ -91,7 +91,7 @@ describe('Persian Hambaft home introduction', () => {
   it('does not advertise upstream SEO identity on branded routes', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
 
-    for (const path of ['/', '/plans', '/download']) {
+    for (const path of ['/', '/plans', '/download', '/starter-kits']) {
       cy.visit(path);
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
       cy.get('head link[rel="icon"]').should('have.attr', 'href', '/hambaft-mark.svg');
@@ -143,6 +143,36 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('downloads original UTF-8 starter tables without pretending to install a template', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('[data-testid="hambaft-home-intro"]').contains('a', 'قالب‌های آماده').click();
+    cy.location('pathname', { timeout: 20000 }).should('eq', '/starter-kits');
+    cy.get('[data-testid="hambaft-starters"]').should(($page) => {
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+    });
+    for (const [id, file, header] of [
+      ['projects', 'hambaft-project-work.csv', 'عنوان کار,وضعیت,مسئول,موعد,یادداشت'],
+      ['content', 'hambaft-content-plan.csv', 'عنوان محتوا,کانال,وضعیت,روز انتشار,یادداشت'],
+    ]) {
+      const href = '/starter-files/' + file;
+      cy.get(`[data-testid="starter-${id}"] a[download]`).should(($download) => {
+        expect($download).to.have.attr('href', href);
+        expect($download).to.have.attr('download', file);
+      });
+      cy.request(href).then((response) => {
+        expect(response.status).to.equal(200);
+        const [first, ...samples] = response.body.trim().split(/\r?\n/);
+        expect(first).to.equal(header);
+        expect(samples).to.have.length(3);
+        expect(samples.every((sample: string) => sample.split(',').length === 5)).to.equal(true);
+      });
+    }
+    cy.get('[data-testid="hambaft-starters"]').contains('a', 'فهرست جداگانهٔ قالب‌های AppFlowy').should('have.attr', 'href', '/templates');
+  });
+
   it('uses a Persian sample and guide instead of upstream endorsements and claims', () => {
     cy.viewport(390, 844);
     cy.visit('/');
@@ -177,7 +207,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.visit('/');
     cy.get('#hambaft-capabilities').should('have.attr', 'dir', 'rtl').within(() => {
       cy.get('article').should('have.length', 3);
-      cy.contains('دیدن قالب‌های آماده').should('have.attr', 'href', '/templates');
+      cy.contains('دیدن قالب‌های آماده').should('have.attr', 'href', '/starter-kits');
       cy.get('[data-testid="hambaft-capability-projects"]').within(() => {
         cy.contains('نمونهٔ نمایشی').should('exist');
         cy.get('summary').click();

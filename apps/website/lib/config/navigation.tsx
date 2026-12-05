@@ -85,7 +85,7 @@ export const navigation: Item[] = [
             name: 'قالب‌های آماده',
             desc: 'صفحه‌های آماده برای شروع کار',
             icon: <TemplatesIcon />,
-            href: '/templates',
+            href: '/starter-kits',
           },
         ],
       },

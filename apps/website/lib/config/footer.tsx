@@ -117,7 +117,7 @@ export const links = [
       },
       {
         name: 'قالب‌های آماده',
-        link: '/templates',
+        link: '/starter-kits',
       },
       {
         name: 'ویدیوهای AppFlowy',

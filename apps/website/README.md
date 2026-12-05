@@ -43,6 +43,13 @@ remain `noindex` even with a configured address.
 The legacy publishing sitemap is not part of this metadata change; don't
 submit it as a Hambaft sitemap. Legacy pages keep their individual metadata.
 
+### Hambaft starter kits
+
+The Persian `/starter-kits` page publishes original UTF-8 sample CSV files from
+`public/starter-files`. It does not purchase, install, or provision a template.
+An authenticated Hambaft app deployment with CSV import may import either as a
+new Grid. The inherited `/templates` catalog is labeled separately as AppFlowy.
+
 ### Hambaft downloads
 
 The Persian `/download` page lists platform availability without offering
