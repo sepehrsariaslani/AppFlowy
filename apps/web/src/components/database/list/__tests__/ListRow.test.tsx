@@ -43,8 +43,10 @@ jest.mock('@/application/database-yjs/dispatch', () => ({
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { defaultValue?: string }) =>
-      key === 'grid.row.titlePlaceholder' ? 'Untitled' : options?.defaultValue ?? key,
+    i18n: { resolvedLanguage: 'fa' },
+    t: (key: string, options?: { defaultValue?: string; displayCount?: string }) =>
+      key === 'grid.row.titlePlaceholder' ? 'Untitled' :
+      key === 'grid.subItemInclude.count' ? `${options?.displayCount} زیرتسک مطابق فیلتر` : options?.defaultValue ?? key,
   }),
 }));
 
@@ -188,6 +190,18 @@ describe('ListRow Desktop parity', () => {
       />
     );
     expect(screen.queryByTestId('list-field-leading-row-1')).toBeNull();
+  });
+
+  it('renders the localized child count and keeps row navigation without the row action gutter', () => {
+    render(
+      <ListRow previewMode='none' fields={fields} reorderable={false} hideRowActions subItemCount={2}
+        rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />
+    );
+
+    expect(screen.getByText('۲ زیرتسک مطابق فیلتر').className).toBe('sr-only');
+    expect(screen.queryByTestId('list-row-actions-row-1')).toBeNull();
+    fireEvent.click(screen.getByTestId('list-row-open-row-1'));
+    expect(navigateToRow).toHaveBeenCalledWith('row-1', undefined, undefined);
   });
 
   it('database_list_field_display.dart: list view shows visible fields', () => {

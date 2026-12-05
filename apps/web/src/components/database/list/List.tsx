@@ -12,6 +12,10 @@ import {
   useFieldSelector,
   useReadOnly,
 } from '@/application/database-yjs';
+import { projectFlatSubItems, readNativeSubItems } from '@/application/database-yjs/native-sub-items';
+import type { FlatSubItemInclude, NativeSubItemTree } from '@/application/database-yjs/native-sub-items';
+import { UIVariant } from '@/application/types';
+import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import { useListViewSettings } from '@/application/database-yjs/list-view-settings';
@@ -46,8 +50,15 @@ const LIST_FIELD_VISIBILITIES = [
   FieldVisibility.AlwaysHidden,
 ];
 
+function filterRows(rows: Row[], tree: NativeSubItemTree, include: Exclude<FlatSubItemInclude, 'all'>) {
+  const projection = new Map(projectFlatSubItems(rows.map((row) => row.id), tree, include)
+    .map(({ id, childCount }) => [id, childCount] as const));
+
+  return { rows: rows.filter((row) => projection.has(row.id)), counts: projection };
+}
+
 function ListContent() {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
   const direction = i18n?.dir?.() === 'rtl' ? 'rtl' : 'ltr';
   const { showIcon, showCover } = useListDisplaySettings();
   const grouping = useListGrouping();
@@ -66,13 +77,21 @@ function ListContent() {
     [aiEnabled, allFields, listSettings.propertySelectionAvailable, listSettings.visiblePropertyIds]
   );
   const readOnly = useReadOnly();
-  const { activeViewId, dataSource, isDashboardWidget, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
+  const {
+    activeViewId, canWrite, databaseDoc, dataSource, isDashboardWidget, isDocumentBlock,
+    onRendered, paddingEnd, paddingStart, templateEditingRowId, variant, workspaceId,
+  } = useDatabaseContext();
+  const authenticated = useIsAuthenticatedOptional();
+  const accountId = useAuthenticatedUserIdOptional();
+  const canReadSubItems = authenticated && Boolean(accountId && activeViewId && workspaceId) &&
+    !readOnly && canWrite !== false && !isDashboardWidget && !isDocumentBlock &&
+    !templateEditingRowId && variant !== UIVariant.Publish && dataSource?.type !== 'history';
   const rowOrders = grouping.rowOrders;
   // Stay in grouped mode even when every group is hidden. Falling back to the
   // ungrouped row order would leak rows that the user explicitly hid.
   const useGroupedView = grouping.isGrouped;
   const canReadSubgroup = useGroupedView && dataSource?.type !== 'history';
-  const { extra, scope: subgroupScope } = useNativeViewExtra(canReadSubgroup);
+  const { extra, scope: subgroupScope } = useNativeViewExtra(canReadSubgroup || canReadSubItems);
   const subgroup = canReadSubgroup ? readNativeSubgroupSettings(extra) : null;
   const subgroupFieldId = subgroup?.fieldId !== grouping.fieldId ? subgroup?.fieldId : undefined;
   const { field: subgroupField, clock: subgroupFieldVersion } = useFieldSelector(subgroupFieldId ?? '');
@@ -80,6 +99,16 @@ function ListContent() {
     void subgroupFieldVersion;
     return readSubgroupField(subgroupFieldId ? subgroupField : undefined);
   }, [subgroupField, subgroupFieldId, subgroupFieldVersion]);
+  const tree = useMemo(() => canReadSubItems ? readNativeSubItems(extra) : null, [canReadSubItems, extra]);
+  const includeScope = useMemo(() => ({ accountId, databaseDoc, subgroupScope, groupId: grouping.groupId }),
+    [accountId, databaseDoc, subgroupScope, grouping.groupId]);
+  const [includeChoice, setIncludeChoice] = useState<{ scope: typeof includeScope; value: FlatSubItemInclude }>();
+  const showInclude = grouping.ready && !subgroupFieldId && Boolean(tree?.enabled && tree.parents.size);
+  const include = showInclude && includeChoice?.scope === includeScope ? includeChoice.value : 'all';
+  const subset = include !== 'all';
+  const filtered = useMemo(() => rowOrders && tree && include !== 'all' ? filterRows(rowOrders, tree, include) : undefined,
+    [rowOrders, tree, include]);
+  const displayRows = filtered?.rows ?? rowOrders;
   const [visibleRowLimit, setVisibleRowLimit] = useState(LIST_INITIAL_ROW_LIMIT);
   const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -89,14 +118,14 @@ function ListContent() {
   useEffect(() => {
     setVisibleRowLimit(LIST_INITIAL_ROW_LIMIT);
     setGroupLimits({});
-  }, [activeViewId, grouping.groupId, isDocumentBlock]);
+  }, [activeViewId, grouping.groupId, isDocumentBlock, include, includeScope]);
 
   useEffect(() => {
     if (rowOrders !== undefined && grouping.ready) onRendered?.();
   }, [grouping.ready, onRendered, rowOrders]);
 
-  const visibleRows = useMemo(() => getVisibleListRows(rowOrders, visibleRowLimit), [rowOrders, visibleRowLimit]);
-  const remainingRowCount = getListRemainingRowCount(rowOrders, visibleRowLimit);
+  const visibleRows = useMemo(() => getVisibleListRows(displayRows, visibleRowLimit), [displayRows, visibleRowLimit]);
+  const remainingRowCount = getListRemainingRowCount(displayRows, visibleRowLimit);
   const loadMoreRows = useCallback(() => {
     setVisibleRowLimit((current) => current + LIST_LOAD_MORE_INCREMENT);
   }, []);
@@ -146,7 +175,7 @@ function ListContent() {
 
   const handleDropRow = useCallback(
     (sourceRowId: string, targetRowId: string, closestEdgeOfTarget: Edge) => {
-      if (!rowOrders) return;
+      if (!rowOrders || subset) return;
 
       const startIndex = rowOrders.findIndex((row) => row.id === sourceRowId);
       const indexOfTarget = rowOrders.findIndex((row) => row.id === targetRowId);
@@ -167,7 +196,7 @@ function ListContent() {
 
       reorderRow(sourceRowId, previousRowId);
     },
-    [reorderRow, rowOrders]
+    [reorderRow, rowOrders, subset]
   );
 
   const effectivePaddingStart = paddingStart || LIST_DESKTOP_INLINE_PADDING;
@@ -203,8 +232,10 @@ function ListContent() {
     grouping.visibleGroups.map((group) => {
       const groupLimit = groupLimits[group.id] ?? LIST_INITIAL_ROW_LIMIT;
       const groupRowLimit = Math.min(groupLimit, remainingGroupedRowBudget);
-      const groupRows = group.collapsed ? [] : group.rows.slice(0, groupRowLimit);
-      const groupRemainingRowCount = group.collapsed ? 0 : Math.max(group.rows.length - groupRows.length, 0);
+      const filteredGroup = !group.collapsed && tree && include !== 'all' ? filterRows(group.rows, tree, include) : undefined;
+      const displayGroupRows = filteredGroup?.rows ?? group.rows;
+      const groupRows = group.collapsed ? [] : displayGroupRows.slice(0, groupRowLimit);
+      const groupRemainingRowCount = group.collapsed ? 0 : Math.max(displayGroupRows.length - groupRows.length, 0);
 
       remainingGroupedRowBudget -= groupRows.length;
 
@@ -213,6 +244,8 @@ function ListContent() {
           fields={fields}
           groupFieldId={grouping.fieldId}
           groupId={group.id}
+          hideRowActions={subset}
+          subItemCount={filteredGroup?.counts.get(row.id)}
           key={`${group.id}/${row.id}`}
           openMode={isDashboardWidget ? undefined : listSettings.openMode}
           previewMode={listSettings.cardPreview}
@@ -247,6 +280,8 @@ function ListContent() {
                     rows={groupRows}
                     testIdPrefix='list'
                   />
+                ) : subset && !displayGroupRows.length ? (
+                  <div className='py-2 ps-10 text-sm text-text-secondary'>{t('list.noMatchingSubItemRows')}</div>
                 ) : renderRows(groupRows)}
               </div>
               {groupRemainingRowCount > 0 ? (
@@ -262,7 +297,7 @@ function ListContent() {
                   remainingCount={groupRemainingRowCount}
                 />
               ) : null}
-              {!readOnly ? <ListGroupFooter fieldId={grouping.fieldId} groupId={group.id} /> : null}
+              {!readOnly && !subset ? <ListGroupFooter fieldId={grouping.fieldId} groupId={group.id} /> : null}
             </>
           ) : null}
 
@@ -281,7 +316,9 @@ function ListContent() {
           previewMode={listSettings.cardPreview}
           rowDensity={listSettings.rowDensity}
           colorFieldId={listSettings.colorFieldId}
-          reorderable={!readOnly}
+          reorderable={!readOnly && !subset}
+          hideRowActions={subset}
+          subItemCount={filtered?.counts.get(row.id)}
           rowId={row.id}
           rowOrders={rowOrders}
         />
@@ -290,7 +327,10 @@ function ListContent() {
       {remainingRowCount > 0 && isDocumentBlock ? (
         <ListLoadMore onLoadMore={loadMoreRows} remainingCount={remainingRowCount} />
       ) : null}
-      {!readOnly ? <ListNewRow /> : null}
+      {subset && displayRows?.length === 0 ? (
+        <p className='py-2 ps-10 text-sm text-text-secondary' role='status'>{t('list.noMatchingSubItemRows')}</p>
+      ) : null}
+      {!readOnly && !subset ? <ListNewRow /> : null}
       {remainingRowCount > 0 && !isDocumentBlock ? <ListLoadMoreIndicator /> : null}
     </>
   );
@@ -303,6 +343,26 @@ function ListContent() {
         showIcon={showIcon}
         style={contentStyle}
       >
+        {showInclude && (
+          <label className='mb-2 ms-10 flex min-w-0 flex-wrap items-center gap-2 text-sm text-text-secondary'>
+            {t('grid.subItemInclude.label')}
+            <select
+              className='max-w-full rounded-lg border border-border-primary bg-fill-content px-2 py-1 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
+              value={include}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+
+                if (value === 'all' || value === 'parents' || value === 'children') {
+                  setIncludeChoice({ scope: includeScope, value });
+                }
+              }}
+            >
+              <option value='all'>{t('grid.subItemInclude.all')}</option>
+              <option value='parents'>{t('grid.subItemInclude.parents')}</option>
+              <option value='children'>{t('grid.subItemInclude.children')}</option>
+            </select>
+          </label>
+        )}
         {readOnly ? rowsContent : <ListSortSubscription>{rowsContent}</ListSortSubscription>}
       </ListRowLayoutScope>
     </div>

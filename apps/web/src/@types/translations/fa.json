@@ -491,6 +491,7 @@
     "editContact": "ویرایش مخاطب"
   },
   "list": {
+    "noMatchingSubItemRows": "ردیفی با این نوع و فیلترهای فعلی پیدا نشد.",
     "editProperty": "ویرایش {{name}}",
     "propertyFallback": "ویژگی",
     "untitledProperty": "ویژگی بدون عنوان",

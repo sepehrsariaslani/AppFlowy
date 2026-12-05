@@ -5166,6 +5166,7 @@
     }
   },
   "list": {
+    "noMatchingSubItemRows": "No rows of this type match the current filters.",
     "editProperty": "Edit {{name}}",
     "propertyFallback": "property",
     "untitledProperty": "Untitled property",

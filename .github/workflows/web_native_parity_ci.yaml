@@ -89,6 +89,8 @@ on:
       - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
       - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
       - 'apps/web/src/components/database/list/List.tsx'
+      - 'apps/web/src/components/database/list/ListRow.tsx'
+      - 'apps/web/src/components/database/list/__tests__/ListRow.test.tsx'
       - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
       - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
@@ -227,6 +229,8 @@ on:
       - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
       - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
       - 'apps/web/src/components/database/list/List.tsx'
+      - 'apps/web/src/components/database/list/ListRow.tsx'
+      - 'apps/web/src/components/database/list/__tests__/ListRow.test.tsx'
       - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
       - 'apps/web/src/components/database/fullcalendar/CalendarContent.tsx'
@@ -351,6 +355,7 @@ jobs:
           src/components/database/components/field/__tests__/CardField.memo.test.tsx
           src/components/database/components/board/group/__tests__/Group.loading.test.tsx
           src/components/database/list/__tests__/List.test.tsx
+          src/components/database/list/__tests__/ListRow.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx
           src/components/database/feed/__tests__/FeedCardProperties.test.tsx
           src/components/database/feed/__tests__/FeedMediaThumbnails.test.tsx

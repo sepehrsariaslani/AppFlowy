@@ -21,6 +21,7 @@ const grouping = {
 };
 const mockCreateRow = jest.fn();
 let mockSearchQuery = '';
+let mockAccountId: string | undefined;
 
 jest.mock('@/application/database-yjs', () => ({
   FieldVisibility: { AlwaysHidden: 2, AlwaysShown: 0, HideWhenEmpty: 1 },
@@ -44,8 +45,13 @@ jest.mock('@/components/app/app.hooks', () => ({
   useAIEnabled: () => true,
 }));
 
+jest.mock('@/components/main/app.hooks', () => ({
+  useIsAuthenticatedOptional: () => Boolean(mockAccountId),
+  useAuthenticatedUserIdOptional: () => mockAccountId,
+}));
+
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => 'rtl' } }),
 }));
 
 // These settings are fetched independently; this suite models a settled List.
@@ -73,16 +79,22 @@ jest.mock('../ListRow', () => {
     ListRow: ({
       fields,
       reorderable,
+      hideRowActions,
+      subItemCount,
       rowId,
     }: {
       fields: Array<{ fieldId: string }>;
       reorderable: boolean;
+      hideRowActions?: boolean;
+      subItemCount?: number;
       rowId: string;
     }) => (
       <div
         data-field-ids={fields.map((field) => field.fieldId).join(',')}
         data-layout={useListRowLayout()}
         data-reorderable={String(reorderable)}
+        data-hide-actions={String(Boolean(hideRowActions))}
+        data-sub-item-count={subItemCount}
         data-testid={`list-row-${rowId}`}
       />
     ),
@@ -116,6 +128,7 @@ describe('List incremental rendering', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSearchQuery = '';
+    mockAccountId = undefined;
     jest.mocked(useNativeViewExtra).mockReturnValue({ extra: null, scope: 'list-view' });
     jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
     grouping.isGrouped = false;
@@ -134,6 +147,88 @@ describe('List incremental rendering', () => {
       typeof useFieldsSelector
     >);
     mockCreateRow.mockResolvedValue('new-row');
+  });
+
+  function setUpFlatFilter(parents: Record<string, string>) {
+    mockAccountId = 'account-1';
+    mockUseDatabaseContext.mockReturnValue({
+      activeViewId: 'list-view', isDocumentBlock: false, workspaceId: 'workspace',
+    } as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view', extra: { databaseSubItemsV1: { version: 1, parents } },
+    });
+  }
+
+  it('chooses parents or sub-items before the page slice and never adds back filtered rows', () => {
+    setUpFlatFilter({ 'row-60': 'row-1', 'row-61': 'missing-parent', 'missing-child': 'row-1' });
+    render(<List />);
+    const control = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
+
+    expect(screen.getByTestId('database-list').getAttribute('dir')).toBe('rtl');
+    expect(screen.getByTestId('list-new-row')).toBeTruthy();
+    expect(screen.queryByTestId('list-row-row-60')).toBeNull();
+
+    fireEvent.change(control, { target: { value: 'children' } });
+    expect(screen.getAllByTestId(/^list-row-row-/).map((row) => row.getAttribute('data-testid'))).toEqual([
+      'list-row-row-60', 'list-row-row-61',
+    ]);
+    expect(screen.getByTestId('list-row-row-60').getAttribute('data-hide-actions')).toBe('true');
+    expect(screen.queryByTestId('list-new-row')).toBeNull();
+
+    fireEvent.change(control, { target: { value: 'parents' } });
+    expect(screen.getByTestId('list-row-row-1').getAttribute('data-sub-item-count')).toBe('1');
+    expect(screen.queryByTestId('list-row-row-60')).toBeNull();
+
+    fireEvent.change(control, { target: { value: 'all' } });
+    expect(screen.getByTestId('list-row-row-1').getAttribute('data-reorderable')).toBe('true');
+    expect(screen.getByTestId('list-new-row')).toBeTruthy();
+  });
+
+  it('keeps group counts local and removes generic group creation in a subset', () => {
+    setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1' });
+    grouping.isGrouped = true;
+    grouping.rowOrders = grouping.rowOrders.slice(0, 3);
+    grouping.visibleGroups = [
+      { id: 'todo', rows: grouping.rowOrders.slice(0, 2) },
+      { id: 'doing', rows: [grouping.rowOrders[0], grouping.rowOrders[2]] },
+      { id: 'done', rows: [grouping.rowOrders[0]] },
+    ].map((group) => ({ ...group, label: group.id, collapsed: false, hidden: false, isDefault: false, visible: true }));
+    render(<List />);
+
+    const control = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
+    fireEvent.change(control, { target: { value: 'parents' } });
+    expect(screen.getAllByTestId('list-row-row-1').map((row) => row.getAttribute('data-sub-item-count')))
+      .toEqual(['1', '1', '0']);
+    expect(screen.getByTestId('list-group-header-done')).toBeTruthy();
+    expect(screen.queryByTestId('list-group-footer-todo')).toBeNull();
+
+    fireEvent.change(control, { target: { value: 'children' } });
+    expect(screen.getByText('list.noMatchingSubItemRows')).toBeTruthy();
+    expect(screen.queryByTestId('list-row-row-1')).toBeNull();
+  });
+
+  it('never applies an account’s choice to another or shows it for an embedded or read-only List', () => {
+    setUpFlatFilter({ 'row-2': 'row-1' });
+    const ctx = mockUseDatabaseContext.getMockImplementation()?.() as ReturnType<typeof useDatabaseContext>;
+    const { rerender } = render(<List />);
+    const selector = () => screen.queryByRole('combobox', { name: 'grid.subItemInclude.label' });
+
+    fireEvent.change(selector()!, { target: { value: 'children' } });
+    expect(screen.queryByTestId('list-row-row-1')).toBeNull();
+
+    mockAccountId = 'account-2';
+    rerender(<List />);
+    expect((selector() as HTMLSelectElement).value).toBe('all');
+    expect(screen.getByTestId('list-row-row-1')).toBeTruthy();
+
+    mockUseReadOnly.mockReturnValue(true);
+    rerender(<List />);
+    expect(selector()).toBeNull();
+    mockUseReadOnly.mockReturnValue(false);
+    mockUseDatabaseContext.mockReturnValue({ ...ctx, isDocumentBlock: true });
+    rerender(<List />);
+    expect(selector()).toBeNull();
+    expect(jest.mocked(useNativeViewExtra)).toHaveBeenLastCalledWith(false);
   });
 
   it('replaces the rows and the new row with "No results" when a search matches nothing (WP09)', () => {

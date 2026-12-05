@@ -210,6 +210,8 @@ export interface ListRowProps {
   groupId?: string;
   onDropRow?: (sourceRowId: string, targetRowId: string, edge: Edge) => void;
   reorderable: boolean;
+  hideRowActions?: boolean;
+  subItemCount?: number;
   rowId: string;
   rowOrders: Row[];
   previewMode?: ListCardPreviewMode;
@@ -228,6 +230,8 @@ function ListRowContent({
   groupId,
   onDropRow,
   reorderable,
+  hideRowActions,
+  subItemCount,
   rowId,
   rowOrders,
   previewMode = 'content',
@@ -235,7 +239,8 @@ function ListRowContent({
   rowDensity = 'compact',
   rowTint,
 }: ListRowContentProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const displaySubItemCount = subItemCount ? new Intl.NumberFormat(i18n?.resolvedLanguage || 'en').format(subItemCount) : undefined;
   const rowRef = useRef<HTMLDivElement | null>(null);
   const dragHandleRef = useRef<HTMLDivElement | null>(null);
   const readOnly = useReadOnly();
@@ -307,7 +312,7 @@ function ListRowContent({
           }}
           type='button'
         />
-        {readOnly ? (
+        {readOnly || hideRowActions ? (
           <div aria-hidden className='shrink-0' style={{ width: LIST_ROW_ACTIONS_WIDTH }} />
         ) : (
           <ListRowActions
@@ -351,6 +356,17 @@ function ListRowContent({
 
             {fieldGroups.primary ? <ListPrimaryField field={fieldGroups.primary} rowId={rowId} /> : null}
 
+            {subItemCount ? (
+              <span className='ms-2 shrink-0 rounded border border-border-primary px-1 text-xs text-text-secondary'>
+                <span aria-hidden='true'>{displaySubItemCount}</span>
+                <span className='sr-only'>
+                  {t('grid.subItemInclude.count', {
+                    count: subItemCount,
+                    displayCount: displaySubItemCount,
+                  })}
+                </span>
+              </span>
+            ) : null}
             <ListRowPeekButton rowId={rowId} />
           </div>
 
