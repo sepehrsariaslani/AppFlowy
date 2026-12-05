@@ -456,8 +456,11 @@ describe('Hambaft resources menu images', () => {
     openResources();
     cy.get('#hambaft-mobile-menu .drawer-nav-resource-banner').scrollIntoView().within(() => {
       cy.get('[data-testid="resource-nav-image"]').should(($image) => {
-        expect($image).to.have.attr('src', nativeImage);
-        expect(($image[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0);
+        const image = $image[0] as HTMLImageElement;
+        const documentUrl = new URL(image.ownerDocument.URL);
+
+        expect(new URL(image.currentSrc || image.src).href).to.equal(new URL(nativeImage, documentUrl).href);
+        expect(image.naturalWidth).to.be.greaterThan(0);
       });
     });
   });
