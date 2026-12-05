@@ -3,6 +3,10 @@
 
   font-family: var(--font-family-sans);
 
+  &.hambaft-home {
+    @apply w-full;
+  }
+
   .af-container {
     @apply flex w-full justify-center;
   }

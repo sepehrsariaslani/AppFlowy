@@ -88,6 +88,35 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('uses a Persian sample and guide instead of upstream endorsements and claims', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('[data-testid="hambaft-home"]').should(($home) => {
+      expect($home).to.have.attr('dir', 'rtl');
+      expect($home).to.have.attr('lang', 'fa');
+      expect($home[0].scrollWidth).to.be.lte($home[0].clientWidth);
+      expect($home.text()).not.to.match(/SOC 2|HIPAA|ISO\/IEC 27001|Docker Pulls|Community Members/);
+    }).within(() => {
+      cy.get('.main-product, .reviews-section, .testimonial-section, .compliance-container').should('not.exist');
+      cy.get('[data-testid="hambaft-project-preview"]').within(() => {
+        cy.contains('نمونهٔ نمایشی').should('be.visible');
+        cy.get('li').should('have.length', 3);
+      });
+      cy.get('#hambaft-guide').within(() => {
+        cy.contains('summary', 'برای اولین پروژه چه چیزهایی ثبت کنم؟').click();
+        cy.contains('a', 'دیدن نمونهٔ مدیریت پروژه').should('be.visible').and('have.attr', 'href', '#hambaft-capabilities');
+        cy.contains('summary', 'از کجا وارد نسخهٔ وب شوم؟').click();
+        if (configuredUrl) {
+          cy.get('[data-testid="hambaft-guide-workspace"]').should('be.visible').and('have.attr', 'href', workspaceHref);
+        } else {
+          cy.get('[data-testid="hambaft-guide-workspace-unavailable"]').should('be.visible');
+          cy.get('[data-testid="hambaft-guide-workspace"]').should('not.exist');
+        }
+      });
+    });
+    cy.get('.appflowy-footer').contains('Copyright © 2026, AppFlowy').should('exist');
+  });
+
   it('explains verified product workflows in Persian and keeps the mobile examples usable', () => {
     cy.viewport(390, 844);
     cy.visit('/');

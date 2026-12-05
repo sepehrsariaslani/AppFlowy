@@ -1,0 +1,76 @@
+import Link from 'next/link';
+
+import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
+
+const previewRows = [
+  { task: 'آماده‌سازی کاتالوگ', next: 'بازبینی عکس‌ها', status: 'در حال انجام' },
+  { task: 'بازبینی صفحهٔ محصول', next: 'تأیید متن و قیمت', status: 'در انتظار' },
+  { task: 'ثبت فهرست محصولات', next: 'فهرست بررسی شده', status: 'انجام شد' },
+] as const;
+
+export function HambaftProjectPreview() {
+  return (
+    <figure data-testid='hambaft-project-preview' aria-labelledby='hambaft-preview-title'
+      className='w-full max-w-[980px] rounded-2xl border border-border bg-white/95 p-4 shadow-sm sm:p-8'
+    >
+      <figcaption className='flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4'>
+        <h2 id='hambaft-preview-title' className='text-lg font-bold text-text-primary'>پروژهٔ آماده‌سازی فروشگاه</h2>
+        <span className='rounded-full border border-border bg-gray-50 px-3 py-1 text-xs text-text-secondary'>نمونهٔ نمایشی</span>
+      </figcaption>
+      <ul className='divide-y divide-border'>
+        {previewRows.map(({ task, next, status }) => (
+          <li key={task} className='grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 py-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto]'>
+            <p className='min-w-0 break-words font-medium text-text-primary'>{task}</p>
+            <p className='order-last col-span-2 min-w-0 text-sm text-text-secondary sm:order-none sm:col-span-1'>{next}</p>
+            <span className='rounded-full border border-border bg-gray-50 px-2.5 py-1 text-xs text-text-secondary'>{status}</span>
+          </li>
+        ))}
+      </ul>
+    </figure>
+  );
+}
+
+export default function HambaftHomeGuide() {
+  return (
+    <section id='hambaft-guide' aria-labelledby='hambaft-guide-title'
+      className='mx-auto w-full max-w-[1120px] px-4 py-10 sm:px-7 md:py-14'
+    >
+      <h2 id='hambaft-guide-title' className='text-style-h2 font-bold text-text-primary'>برای شروع با هم‌بافت</h2>
+      <div className='mt-6 grid gap-3'>
+        <details className='rounded-xl border border-border bg-white p-4 sm:p-5'>
+          <summary className='cursor-pointer rounded text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+            برای اولین پروژه چه چیزهایی ثبت کنم؟
+          </summary>
+          <p className='mt-3 text-sm leading-7 text-text-secondary'>
+            سه کار واقعی را در جدول پروژه ثبت کنید و به هرکدام وضعیت، مسئول و موعد بدهید. برای مرور کارها بر اساس وضعیت، همان جدول را در نمای برد باز کنید.
+          </p>
+          <Link className='mt-3 inline-block text-sm font-medium underline underline-offset-4' href='#hambaft-capabilities'>
+            دیدن نمونهٔ مدیریت پروژه
+          </Link>
+        </details>
+        <details className='rounded-xl border border-border bg-white p-4 sm:p-5'>
+          <summary className='cursor-pointer rounded text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+            از کجا وارد نسخهٔ وب شوم؟
+          </summary>
+          {hambaftWorkspaceUrl ? (
+            <Link data-testid='hambaft-guide-workspace' className='mt-3 inline-block text-sm font-medium underline underline-offset-4' href={hambaftWorkspaceAction.href}>
+              {hambaftWorkspaceAction.label}
+            </Link>
+          ) : (
+            <p data-testid='hambaft-guide-workspace-unavailable' className='mt-3 text-sm leading-7 text-text-secondary'>
+              لینک مستقیم ورود به هم‌بافت هنوز در این سایت فعال نشده است.
+            </p>
+          )}
+        </details>
+        <details className='rounded-xl border border-border bg-white p-4 sm:p-5'>
+          <summary className='cursor-pointer rounded text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+            تعرفه‌ها را از کجا ببینم؟
+          </summary>
+          <Link className='mt-3 inline-block text-sm font-medium underline underline-offset-4' href='/plans'>
+            دیدن وضعیت تعرفه‌های هم‌بافت
+          </Link>
+        </details>
+      </div>
+    </section>
+  );
+}

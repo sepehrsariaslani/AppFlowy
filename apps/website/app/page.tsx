@@ -1,17 +1,10 @@
 import '@/styles/product.scss';
+import HambaftHomeGuide, { HambaftProjectPreview } from '@/components/product/hambaft-home-guide';
 import HambaftStart from '@/components/product/hambaft-start';
 import MainDownload from '@/components/product/main-download';
-import MainProducts from '@/components/product/main-products';
-import SecurityCompliance from '@/components/product/security-compliance';
-import { TestimonialSection } from '@/components/product/testimonial-card';
-import ReviewsSection from '@/components/product/reviews-section';
-import IntegrationsSection from '@/components/product/integrations-section';
-import PlatformSection from '@/components/product/platform-section';
-import ScrollIcons from '@/components/shared/scroll-icons';
 import React from 'react';
 import type { Metadata } from 'next';
 import HambaftPricingNotice from '@/components/product/hambaft-pricing-notice';
-import DevInfoSection from '@/components/product/dev-info-section';
 import HambaftCapabilities from '@/components/product/hambaft-capabilities';
 import HeroUnderlineIcon from '@/components/product/hero-underline-icon';
 
@@ -27,7 +20,7 @@ export const metadata: Metadata = {
 
 export default function Page() {
   return (
-    <div className={'product-page'}>
+    <div lang='fa' dir='rtl' className='product-page hambaft-home' data-testid='hambaft-home'>
       <div className={'af-container'}>
         <div className={'af-box section-1'}>
           <div className={'hero-blob hero-blob-left'} />
@@ -45,23 +38,12 @@ export default function Page() {
             </div>
             <MainDownload persian />
           </div>
-          <div className={'flex w-full flex-col items-center'}>
-            <MainProducts />
-            <div className={'pointer-events-none w-full absolute inset-x-0 bottom-0 h-[90px] bg-gradient-to-b from-white/0 to-white sm:h-[180px]'} />
-          </div>
+          <HambaftProjectPreview />
         </div>
       </div>
-      <div className={'w-full bg-white pb-16 pt-24 max-md:py-5 max-md:pt-[60px]'}>
-        <ScrollIcons />
-      </div>
       <HambaftCapabilities />
-      <DevInfoSection />
-      <PlatformSection />
       <HambaftPricingNotice />
-      <IntegrationsSection />
-      <ReviewsSection />
-      <TestimonialSection />
-      <SecurityCompliance />
+      <HambaftHomeGuide />
       <HambaftStart />
     </div>
   );
