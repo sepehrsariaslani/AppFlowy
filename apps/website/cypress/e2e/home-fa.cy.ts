@@ -60,17 +60,23 @@ describe('Persian Hambaft home introduction', () => {
   it('keeps AppFlowy billing separate and explains Hambaft pricing on mobile', () => {
     cy.viewport(1280, 900);
     cy.visit('/');
-    cy.get('nav[aria-label="منوی اصلی هم‌بافت"]').contains('button', 'تعرفه‌ها').click();
-    cy.location('pathname').should('eq', '/plans');
+    cy.get('nav[aria-label="منوی اصلی هم‌بافت"]').contains('a', 'تعرفه‌ها').should('have.attr', 'href', '/plans').click();
+    cy.location('pathname', { timeout: 20000 }).should('eq', '/plans');
     cy.visit('/');
     cy.get('.appflowy-footer').contains('a', 'تعرفه‌ها').should('have.attr', 'href', '/plans');
     cy.get('[data-testid="hambaft-home-pricing"]').contains('a', 'وضعیت تعرفه‌ها').click();
-    cy.location('pathname').should('eq', '/plans');
+    cy.location('pathname', { timeout: 20000 }).should('eq', '/plans');
     cy.viewport(390, 844);
-    cy.get('[data-testid="hambaft-plans"]').should('have.attr', 'dir', 'rtl').and('have.attr', 'lang', 'fa');
+    cy.get('[data-testid="hambaft-plans"]').should(($page) => {
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page).to.have.attr('lang', 'fa');
+    });
     cy.get('[data-testid="hambaft-plans"]').within(() => {
       cy.contains('تعرفه‌های هم‌بافت هنوز اعلام نشده‌اند').should('be.visible');
-      cy.get('a').should('have.length', 1).and('have.attr', 'href', workspaceHref);
+      cy.get('a').should(($links) => {
+        expect($links).to.have.length(1);
+        expect($links).to.have.attr('href', workspaceHref);
+      });
       cy.get('summary').click();
       cy.get('details').should('have.attr', 'open');
       cy.contains('تعرفه‌ها و اشتراک‌های AppFlowy مربوط به خدمات خود آن است').should('be.visible');

@@ -1,4 +1,5 @@
 import React from 'react';
+import Link from 'next/link';
 import { Item } from '@/lib/config/navigation';
 import { useRouter } from 'next/navigation';
 import ExpandMore from '@/components/icons/expand-nav-icon';
@@ -16,6 +17,11 @@ function NavbarItem({
 }) {
   const { href, children } = item;
   const router = useRouter();
+  const className = `navigation-item navigation-item-${item.key} ${isPopoverOpen ? 'popover-open' : ''}`;
+
+  if (href && !children) {
+    return <Link href={href} className={className}>{item.name}</Link>;
+  }
 
   return (
     <button
@@ -28,7 +34,7 @@ function NavbarItem({
           }
           : children ? onMouseEnter : undefined
       }
-      className={`navigation-item navigation-item-${item.key} ${isPopoverOpen ? 'popover-open' : ''}`}
+      className={className}
       onMouseEnter={children ? onMouseEnter : undefined}
       onMouseLeave={children ? onMouseLeave : undefined}
     >
