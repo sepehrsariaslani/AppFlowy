@@ -312,6 +312,52 @@ Future<void> main() async {
     expect(identical(distinct[4], secondPage), true);
   });
 
+  check('moves both ends of a formula-created date range', () {
+    final value = 'dateRange(parseDate("2026-09-24T18:40"), parseDate("2026-09-26T09:15"))';
+    final shifted = evaluate('dateAdd($value, 2, "hours")') as FormulaDateRangeValue;
+
+    expect(shifted.start, DateTime(2026, 9, 24, 20, 40));
+    expect(shifted.end, DateTime(2026, 9, 26, 11, 15));
+    expect(evaluate('dateEnd(dateAdd($value, 2, "hours"))'), shifted.end);
+    final earlier = evaluate('dateSubtract($value, 30, "minutes")') as FormulaDateRangeValue;
+    expect(earlier.start, DateTime(2026, 9, 24, 18, 10));
+    expect(earlier.end, DateTime(2026, 9, 26, 8, 45));
+  });
+
+  check('ignores hidden times only for explicitly date-only range endpoints', () {
+    final stored = FormulaDateRangeValue(
+      start: DateTime(2026, 9, 24, 18, 40),
+      end: DateTime(2026, 9, 26, 9, 15),
+      includeTime: false,
+    );
+    final moved = evaluator.evaluate(
+      'dateSubtract(prop("Due"), 30, "minutes")',
+      propertyValue: (_) => stored,
+    ) as FormulaDateRangeValue;
+    expect(moved.start, DateTime(2026, 9, 23, 23, 30));
+    expect(moved.end, DateTime(2026, 9, 25, 23, 30));
+    expect(moved.includeTime, true);
+
+    final days = evaluator.evaluate(
+      'dateAdd(prop("Due"), 1, "days")',
+      propertyValue: (_) => stored,
+    ) as FormulaDateRangeValue;
+    expect(days.start, DateTime(2026, 9, 25));
+    expect(days.end, DateTime(2026, 9, 27));
+    expect(days.includeTime, false);
+    expect(stored.start.hour, 18);
+  });
+
+  check('out-of-range and missing date shifts return empty', () {
+    expect(evaluate('dateAdd(today(), 100000000, "years")'), null);
+    expect(evaluate('dateAdd(today(), 400000, "years")'), null);
+    expect(evaluate('dateSubtract(prop("missing"), 1, "hours")'), null);
+    expect(
+      evaluate('dateAdd(dateRange(today(), today()), 400000, "years")'),
+      null,
+    );
+  });
+
   check('matches the web minute boundary before and after the Unix epoch', () {
     expect(evaluate('timestamp(fromTimestamp(1689024959999))'), 1689024900000);
     expect(evaluate('timestamp(fromTimestamp(1000))'), 0);

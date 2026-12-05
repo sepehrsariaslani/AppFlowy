@@ -890,6 +890,7 @@ class RollupFieldService {
     return FormulaDateRangeValue(
       start: start,
       end: _dateFromSeconds(cell.endTimestamp.toInt()),
+      includeTime: cell.hasIncludeTime() ? cell.includeTime : null,
     );
   }
 

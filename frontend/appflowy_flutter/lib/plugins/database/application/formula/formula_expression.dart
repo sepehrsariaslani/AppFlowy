@@ -520,10 +520,13 @@ class FormulaRichText {
 }
 
 class FormulaDateRangeValue {
-  const FormulaDateRangeValue({required this.start, this.end});
+  const FormulaDateRangeValue({required this.start, this.end, this.includeTime});
 
   final DateTime start;
   final DateTime? end;
+
+  /// Null is a legacy/formula-created range whose precision is not known.
+  final bool? includeTime;
 }
 
 class FormulaPageReference {
@@ -1142,13 +1145,47 @@ class _FormulaParser {
       case 'dateadd':
       case 'datesubtract':
         _requireArgumentCount(name, arguments, 3);
-        final date = _date(arguments[0]);
-        if (date == null) {
-          throw FormatException('«${arguments[0]}» تاریخ معتبری نیست.');
+        final source = arguments[0];
+        if (source == null) return null;
+        final range = source is FormulaDateRangeValue ? source : null;
+        final DateTime? date;
+        try {
+          date = range?.start ?? _date(source);
+        } on ArgumentError {
+          return null;
         }
-        var amount = _number(arguments[1]).round();
-        if (name == 'datesubtract') amount = -amount;
-        return _addToDate(date, amount, _unit(arguments[2]));
+        if (date == null) {
+          throw FormatException('«$source» تاریخ معتبری نیست.');
+        }
+        final unit = _unit(arguments[2]);
+        final numeric = _number(arguments[1]);
+        if (!numeric.isFinite || numeric.abs() > _maxDateShift(unit)) {
+          return null;
+        }
+        final amount = name == 'datesubtract' ? -numeric.round() : numeric.round();
+        final isSubday = const {'hour', 'minute', 'second'}.contains(unit);
+
+        DateTime shift(DateTime value) {
+          final base = range?.includeTime == false
+              ? (value.isUtc
+                  ? DateTime.utc(value.year, value.month, value.day)
+                  : DateTime(value.year, value.month, value.day))
+              : value;
+          return _addToDate(base, amount, unit);
+        }
+
+        try {
+          final start = shift(date);
+          if (range == null) return start;
+          final end = range.end;
+          return FormulaDateRangeValue(
+            start: start,
+            end: end == null ? null : shift(end),
+            includeTime: isSubday ? true : range.includeTime,
+          );
+        } on ArgumentError {
+          return null;
+        }
       case 'datebetween':
         _requireArgumentCount(name, arguments, 3);
         final start = _date(arguments[0]);
@@ -1577,6 +1614,19 @@ class _FormulaParser {
       _ => throw FormatException('واحد تاریخ «$value» پشتیبانی نمی‌شود.'),
     };
   }
+
+  // Dart dates cover at most 200,000,000 days end to end. These
+  // conservative unit limits avoid overflow before constructing a date.
+  int _maxDateShift(String unit) => switch (unit) {
+        'year' => 600000,
+        'quarter' => 2400000,
+        'month' => 7200000,
+        'week' => 30000000,
+        'day' => 200000000,
+        'hour' => 4800000000,
+        'minute' => 288000000000,
+        _ => 17280000000000,
+      };
 
   DateTime _addToDate(DateTime date, int amount, String unit) {
     if (unit == 'year' || unit == 'quarter' || unit == 'month') {
