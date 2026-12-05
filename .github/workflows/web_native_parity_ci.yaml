@@ -57,6 +57,7 @@ on:
       - 'apps/web/src/components/database/components/tabs/DatabaseTabs.tsx'
       - 'apps/web/src/components/database/components/tabs/mobile-view-rename-policy.ts'
       - 'apps/web/src/components/database/components/tabs/__tests__/MobileDatabaseViewPill.test.tsx'
+      - 'apps/web/src/components/database/components/tabs/__tests__/DatabaseTabs.mobile-rename.test.tsx'
       - 'apps/web/src/components/database/components/tabs/__tests__/mobile-view-rename-policy.test.ts'
       - 'apps/web/src/components/database/components/tabs/ViewActions.tsx'
       - 'apps/web/src/application/view-utils.ts'
@@ -217,6 +218,7 @@ on:
       - 'apps/web/src/components/database/components/tabs/DatabaseTabs.tsx'
       - 'apps/web/src/components/database/components/tabs/mobile-view-rename-policy.ts'
       - 'apps/web/src/components/database/components/tabs/__tests__/MobileDatabaseViewPill.test.tsx'
+      - 'apps/web/src/components/database/components/tabs/__tests__/DatabaseTabs.mobile-rename.test.tsx'
       - 'apps/web/src/components/database/components/tabs/__tests__/mobile-view-rename-policy.test.ts'
       - 'apps/web/src/components/database/components/tabs/ViewActions.tsx'
       - 'apps/web/src/application/view-utils.ts'
@@ -391,6 +393,7 @@ jobs:
           src/application/database-yjs/__tests__/timeline-layout.test.ts
           src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx
           src/components/database/components/tabs/__tests__/MobileDatabaseViewPill.test.tsx
+          src/components/database/components/tabs/__tests__/DatabaseTabs.mobile-rename.test.tsx
           src/components/database/components/tabs/__tests__/mobile-view-rename-policy.test.ts
           src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts

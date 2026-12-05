@@ -32,6 +32,7 @@ const TAB_BAR_CLASS_NAME =
 
 interface MobileRenameAttempt {
   scope: object;
+  epoch: number;
   session: ReturnType<typeof captureTokenSession>;
   initialName?: string;
 }
@@ -111,7 +112,8 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
     const [duplicatingViewId, setDuplicatingViewId] = useState<string | null>(null);
     const mountedRef = useRef(true);
     const duplicateScopeRevisionRef = useRef(0);
-    const mobileRenameOpening = useRef(false);
+    const mobileRenameEpoch = useRef(0);
+    const mobileRenameOpening = useRef<MobileRenameAttempt | null>(null);
     const mobileRenameScope = useMemo(() => ({
       databasePageId, workspaceId: context.workspaceId, doc: context.databaseDoc, viewId: context.activeViewId,
     }), [databasePageId, context.workspaceId, context.databaseDoc, context.activeViewId]);
@@ -127,14 +129,22 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
       const current = mobileRenameRef.current;
 
       return mountedRef.current && current.canRenameOnMobile && current.scope === attempt.scope &&
+        mobileRenameEpoch.current === attempt.epoch &&
         Boolean(attempt.session.userId) && isTokenSessionCurrent(attempt.session);
     }, []);
     const openMobileRename = useCallback(async (viewId: string) => {
-      if (mobileRenameOpening.current || !loadViewMeta || viewId !== mobileRenameScope.viewId) return;
-      const attempt: MobileRenameAttempt = { scope: mobileRenameScope, session: captureTokenSession() };
+      if (!loadViewMeta || viewId !== mobileRenameScope.viewId) return;
+      const pending = mobileRenameOpening.current;
+
+      if (pending && stillCanRenameMobile(pending)) return;
+      const attempt: MobileRenameAttempt = {
+        scope: mobileRenameScope,
+        epoch: mobileRenameEpoch.current,
+        session: captureTokenSession(),
+      };
 
       if (!stillCanRenameMobile(attempt)) return;
-      mobileRenameOpening.current = true;
+      mobileRenameOpening.current = attempt;
       try {
         const latest = await readMobileViewForRename(viewId, mobileRenameScope.workspaceId,
           () => stillCanRenameMobile(attempt), (id) => loadViewMeta(id, undefined, { authoritative: true }));
@@ -146,7 +156,7 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
       } catch {
         if (stillCanRenameMobile(attempt)) toast.error(t('databaseMobileRename.unavailable'));
       } finally {
-        mobileRenameOpening.current = false;
+        if (mobileRenameOpening.current === attempt) mobileRenameOpening.current = null;
       }
     }, [loadViewMeta, mobileRenameScope, stillCanRenameMobile, t]);
 
@@ -154,13 +164,15 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
       setRenameTarget((previous) => previous?.mobile && !stillCanRenameMobile(previous.mobile) ? null : previous);
     }, [canRenameOnMobile, mobileRenameScope, stillCanRenameMobile]);
 
-    useEffect(
-      () => () => {
+    useEffect(() => {
+      mountedRef.current = true;
+
+      return () => {
         mountedRef.current = false;
+        mobileRenameEpoch.current += 1;
         duplicateScopeRevisionRef.current += 1;
-      },
-      []
-    );
+      };
+    }, []);
 
     // A duplicate belongs to the page it started on: only another page (or
     // unmounting) invalidates it. The duplicate callback itself is rebuilt as
@@ -698,7 +710,9 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
             title={renameTarget.mobile ? t('databaseMobileRename.action') : undefined}
             inputLabel={renameTarget.mobile ? t('databaseMobileRename.name') : undefined}
             onClose={() => {
-              setRenameTarget(null);
+              setRenameTarget((current) =>
+                current?.viewId === renameTarget.viewId && current.mobile === renameTarget.mobile ? null : current
+              );
             }}
             view={renameTarget}
             updatePage={async (viewId, payload) => {
