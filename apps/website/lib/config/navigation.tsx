@@ -94,6 +94,13 @@ export const navigation: Item[] = [
         name: 'آموزش',
         children: [
           {
+            key: 'hambaft-content-planning',
+            name: 'برنامه‌ریزی محتوا',
+            desc: 'نمونهٔ جدول انتشار برای تیم محتوا',
+            icon: <ProductGuideIcon />,
+            href: '/use-cases/content-planning',
+          },
+          {
             key: 'hambaft-help',
             name: 'راهنمای هم‌بافت',
             desc: 'ورود، شروع کار و رفع مشکل',

@@ -42,8 +42,8 @@ export default function HambaftStarterKitsPage() {
       </header>
       <div className='grid min-w-0 gap-4 md:grid-cols-2'>
         {starters.map(({ id, title, summary, fields, example, filename }) => (
-          <article data-testid={`starter-${id}`} aria-labelledby={`starter-${id}-title`} key={id}
-            className='flex min-w-0 flex-col items-start rounded-2xl border border-border bg-white p-5 sm:p-7'
+          <article id={`starter-${id}`} data-testid={`starter-${id}`} aria-labelledby={`starter-${id}-title`} key={id}
+            className='flex min-w-0 scroll-mt-28 flex-col items-start rounded-2xl border border-border bg-white p-5 sm:p-7'
           >
             <h2 id={`starter-${id}-title`} className='text-style-h4 font-bold text-text-primary'>{title}</h2>
             <p className='mt-3 text-sm leading-7 text-text-secondary'>{summary}</p>
@@ -56,6 +56,11 @@ export default function HambaftStarterKitsPage() {
             >
               دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
             </a>
+            {id === 'content' && (
+              <Link href='/use-cases/content-planning' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                نمونهٔ برنامه‌ریزی محتوا را ببینید
+              </Link>
+            )}
           </article>
         ))}
       </div>

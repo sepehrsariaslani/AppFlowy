@@ -19,6 +19,7 @@ test('production robots points to the Hambaft-only sitemap on the configured ori
     'https://hambaft.example.invalid/help/contact',
     'https://hambaft.example.invalid/compare/hambaft-vs-notion',
     'https://hambaft.example.invalid/use-cases/project-management',
+    'https://hambaft.example.invalid/use-cases/content-planning',
     'https://hambaft.example.invalid/about',
   ]);
 });
