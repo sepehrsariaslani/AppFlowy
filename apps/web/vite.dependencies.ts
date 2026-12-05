@@ -16,6 +16,8 @@ export const VITE_OPTIMIZED_DEPENDENCIES = [
   'react/jsx-dev-runtime',
   'react-dom',
   'react-dom/client',
+  '@mui/material/SwipeableDrawer',
+  '@mui/material/styles',
   'recharts',
   'react-beautiful-dnd',
   'react-katex',

@@ -11,7 +11,7 @@ import { dateToX, TimelineGeometry } from '../scale/geometry';
 import { getTimelinePreset } from '../scale/presets';
 import { limitTimelineItems, parseTimelineDisplayLimit } from '../timelineDisplayLimit';
 import { TimelineArrows } from '../TimelineArrows';
-import { TimelineDisplayLimitControl } from '../TimelineDisplayLimit';
+import { TimelineDisplayLimitControl } from '../TimelineDisplayLimitControl';
 
 const day = (date: number) => new Date(2026, 2, date);
 const rows: TimelineRowModel[] = ['a', 'b'].map((rowId, index) => ({
@@ -142,7 +142,7 @@ test('counts distinct timeline tasks, keeps group occurrences, and excludes foot
 test('the concrete timeline limit control offers only supported modes', () => {
   const change = jest.fn();
   const { rerender } = render(<TimelineDisplayLimitControl value='all' onChange={change} disabled={false} />);
-  const selector = screen.getByRole('combobox') as HTMLSelectElement;
+  const selector = screen.getByRole<HTMLSelectElement>('combobox');
 
   expect(Array.from(selector.options).map(({ value }) => value)).toEqual(['all', '10', '25', '50', '100']);
   fireEvent.change(selector, { target: { value: '25' } });

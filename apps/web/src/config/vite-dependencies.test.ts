@@ -44,14 +44,39 @@ describe('Vite React dependency graph', () => {
     `;
     const { stdout } = await execFileAsync(process.execPath, ['--input-type=module', '--eval', script], {
       cwd: process.cwd(),
+      env: { ...process.env, NODE_ENV: 'development', COVERAGE: 'false' },
     });
     const resolvedConfig = JSON.parse(stdout) as { dedupe?: string[]; include?: string[]; cacheDir?: string };
 
     expect(resolvedConfig.dedupe).toEqual(expect.arrayContaining(['react', 'react-dom']));
     expect(resolvedConfig.include).toEqual(expect.arrayContaining([
       'react', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'react-dom', 'react-dom/client',
-      'react-beautiful-dnd', 'recharts',
+      'react-beautiful-dnd', 'recharts', '@mui/material/SwipeableDrawer', '@mui/material/styles',
     ]));
     expect(resolvedConfig.cacheDir).toMatch(/\.vite-appflowy\/[a-f0-9]{16}$/);
+  });
+
+  it('resolves the timeline control separately from its similarly named data module', async () => {
+    const script = `
+      import { createServer } from 'vite';
+      import path from 'node:path';
+      const server = await createServer({
+        mode: 'test', logLevel: 'silent', server: { middlewareMode: true },
+      });
+      try {
+        const from = path.resolve('src/components/database/timeline/TimelineView.tsx');
+        const control = await server.pluginContainer.resolveId('./TimelineDisplayLimitControl', from);
+        const data = await server.pluginContainer.resolveId('./timelineDisplayLimit', from);
+        console.log(JSON.stringify({ control: control?.id, data: data?.id }));
+      } finally { await server.close(); }
+    `;
+    const { stdout } = await execFileAsync(process.execPath, ['--input-type=module', '--eval', script], {
+      cwd: process.cwd(),
+      env: { ...process.env, NODE_ENV: 'development', COVERAGE: 'false' },
+    });
+    const result = JSON.parse(stdout) as { control: string; data: string };
+
+    expect(result.control).toMatch(/\/TimelineDisplayLimitControl\.tsx$/);
+    expect(result.data).toMatch(/\/timelineDisplayLimit\.ts$/);
   });
 });

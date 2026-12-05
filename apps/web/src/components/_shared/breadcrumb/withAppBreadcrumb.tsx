@@ -26,25 +26,33 @@ export function withAppBreadcrumb (Component: React.ComponentType<BreadcrumbProp
     const isPrivate = crumbs?.some((crumb) => crumb.is_private);
 
     useEffect(() => {
-      if (!currentWorkspaceId || !currentUser || !crumbs || isTrash) return;
-      const loadShareDetail = async () => {
-        const viewId = crumbs[crumbs.length - 1].view_id;
-        const ancestorViewIds = crumbs.map((crumb) => crumb.view_id);
+      if (!currentWorkspaceId || !currentUser || !crumbs?.length || isTrash) {
+        setIsShared(false);
+        setLoading(false);
+        return;
+      }
 
+      let cancelled = false;
+      const viewId = crumbs[crumbs.length - 1].view_id;
+      const ancestorViewIds = crumbs.map((crumb) => crumb.view_id);
+
+      setIsShared(false);
+      setLoading(true);
+      const loadShareDetail = async () => {
         try {
-          setLoading(true);
           const res = await AccessService.getShareDetail(currentWorkspaceId, viewId, ancestorViewIds);
           const shared = res.shared_with.some((item) => item.email !== currentUser.email);
 
-          setIsShared(shared);
+          if (!cancelled) setIsShared(shared);
         } catch (error) {
-          setIsShared(false);
+          if (!cancelled) setIsShared(false);
         } finally {
-          setLoading(false);
+          if (!cancelled) setLoading(false);
         }
       };
 
       void loadShareDetail();
+      return () => { cancelled = true; };
     }, [currentWorkspaceId, currentUser, crumbs, isTrash]);
 
     return (
@@ -57,7 +65,7 @@ export function withAppBreadcrumb (Component: React.ComponentType<BreadcrumbProp
                 crumbs={crumbs}
                 variant={UIVariant.App}
               />
-              {!isPrivate && (
+              {crumbs.length > 0 && !isPrivate && (
                 <div className='ml-2 flex items-center gap-1 text-xs font-medium text-text-tertiary'>
                   <TeamIcon className='h-5 w-5 shrink-0 text-icon-tertiary' />
                   {t('teamSpace')}

@@ -367,7 +367,11 @@ export const useAppflowyWebSocket = (options: Options): AppflowyWebSocketType =>
       onClose: (event) => {
         sendWindow.disconnect();
         lastCloseCodeRef.current = event.code;
-        Log.info('❌ WebSocket connection closed', event);
+        // A clean close (including a close frame without a status code) is
+        // not itself an error. Reconnect eligibility is still decided by
+        // shouldReconnect; a clean server close can still need a retry.
+        if (event.wasClean) Log.info('WebSocket connection closed', event);
+        else Log.warn('WebSocket connection interrupted', event);
       },
 
       // React can coalesce lastMessage renders. Retire every transport ACK in the socket

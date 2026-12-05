@@ -5,6 +5,7 @@ import { getServerInfo } from '@/application/services/js-services/http/auth-api'
 import { refreshToken } from '@/application/services/js-services/http/gotrue';
 import { getTokenParsed, invalidToken } from '@/application/session/token';
 import { messages } from '@/proto/messages';
+import { Log } from '@/utils/log';
 
 import { useAppflowyWebSocket, Options } from '../useAppflowyWebSocket';
 
@@ -74,6 +75,7 @@ const lastSocketOptions = () => {
       shouldReconnect?: (event: CloseEvent) => boolean;
       reconnectInterval?: (attemptNumber: number) => number;
       onMessage?: (event: MessageEvent) => void;
+      onClose?: (event: CloseEvent) => void;
     }
   ][];
 
@@ -92,6 +94,38 @@ describe('useAppflowyWebSocket', () => {
     mockReadyState = 1;
     mockSessionGeneration = 0;
     setStoredToken('token-A');
+  });
+
+  it('reports a clean close without presenting it as an error while retaining retry eligibility', () => {
+    const info = jest.spyOn(Log, 'info').mockImplementation(() => undefined);
+    const warn = jest.spyOn(Log, 'warn').mockImplementation(() => undefined);
+
+    try {
+      renderHook(() => useAppflowyWebSocket(baseOptions));
+      const event = { code: 1005, reason: '', wasClean: true } as CloseEvent;
+
+      act(() => { lastSocketOptions().onClose?.(event); });
+      expect(info).toHaveBeenCalledWith('WebSocket connection closed', event);
+      expect(warn).not.toHaveBeenCalledWith('WebSocket connection interrupted', event);
+      expect(lastSocketOptions().shouldReconnect?.(event)).toBe(true);
+    } finally {
+      info.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
+  it('still reports an interrupted connection', () => {
+    const warn = jest.spyOn(Log, 'warn').mockImplementation(() => undefined);
+
+    try {
+      renderHook(() => useAppflowyWebSocket(baseOptions));
+      const event = { code: 1006, reason: '', wasClean: false } as CloseEvent;
+
+      act(() => { lastSocketOptions().onClose?.(event); });
+      expect(warn).toHaveBeenCalledWith('WebSocket connection interrupted', event);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('connects with the session token in the socket URL', async () => {

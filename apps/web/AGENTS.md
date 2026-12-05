@@ -310,6 +310,11 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 ## Form developer preview (2026-12-05)
 
 - Form authoring opens a lazy drag-and-drop dependency. When worktrees share `node_modules`, they must not share Vite's optimized cache: mixing the two module graphs can load separate React hook dispatchers and crash the form. Keep each real project root's cache isolated and verify the actual served dependency graph after restarting a preview server.
+- Lazy mobile drawers also need their MUI dependencies optimized consistently. A React component stack does not include the underlying exception: retain that distinction when diagnosing drawer failures.
+
+## Timeline imports and breadcrumb (2026-12-05)
+
+- Avoid module basenames that differ only by case: the TypeScript resolver and Vite on a case-insensitive macOS volume can load the wrong extension. Verify both imports using Vite's resolver. An empty breadcrumb has no current view, and stale share-detail responses must not update a later page.
 
 ## Persian number, history and comments (2026-12-05)
 

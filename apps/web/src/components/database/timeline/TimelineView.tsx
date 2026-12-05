@@ -114,7 +114,7 @@ import { useTimelineGrouping } from './TimelineGroupingContext';
 import { TimelineGroupFooter, TimelineGroupRow } from './TimelineGroupRow';
 import { TimelineHeader } from './TimelineHeader';
 import { limitTimelineItems, type TimelineDisplayLimit } from './timelineDisplayLimit';
-import { TimelineDisplayLimitControl } from './TimelineDisplayLimit';
+import { TimelineDisplayLimitControl } from './TimelineDisplayLimitControl';
 import { TimelineLinkEditor } from './TimelineLinkEditor';
 import { TimelineNativeConflicts } from './TimelineNativeConflicts';
 import { TimelineRow, TimelineRowActions } from './TimelineRow';
