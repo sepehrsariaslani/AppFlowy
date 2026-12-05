@@ -41,6 +41,9 @@ jest.mock('@/components/database/components/field/CardField', () => ({
 jest.mock('@/components/database/components/board/column/useRenderColumn', () => ({
   useRenderColumn: (id: string) => ({ header: id }),
 }));
+jest.mock('@/components/database/grid/GridBulkFields', () => ({
+  GridBulkFields: ({ ids }: { ids: () => string[] }) => <output data-testid='subgroup-selected-rows'>{ids().join(',')}</output>,
+}));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 function setFixture() {
@@ -245,6 +248,59 @@ it('narrows subgroup card fields without showing hidden fields or removing the t
   rerender(ui());
   expect(screen.getByTestId('board-subgroup-task-task').textContent).toBe('task');
   expect(screen.queryByText('due')).toBeNull();
+  unmount();
+  fieldDoc.destroy();
+});
+
+it('limits subgroup edits to displayed cards, deduplicates copies, and invalidates targets on collapse or revoked access', () => {
+  const { fieldDoc, navigateToRow } = setFixture();
+  const shared = { height: 36, id: 'shared' };
+  const rows = [shared, ...Array.from({ length: 49 }, (_, index) => ({ height: 36, id: `task-${index + 1}` }))];
+  const groupResult = new Map([['todo', [shared]], ['doing', rows]]);
+  const columns = [{ id: 'todo' }, { id: 'doing' }];
+  const groupingRows = {};
+  const ui = () => (
+    <BoardSubgroupLayout columns={columns} fieldId='status' groupResult={groupResult} groupingRows={groupingRows}>
+      <div data-testid='ordinary-board' />
+    </BoardSubgroupLayout>
+  );
+
+  jest.mocked(useDatabaseContext).mockReturnValue({
+    activeViewId: 'board-a', canWrite: true, readOnly: false, navigateToRow,
+  } as ReturnType<typeof useDatabaseContext>);
+  const { rerender, unmount } = render(ui());
+  const begin = () => fireEvent.click(screen.getByRole('button', { name: 'grid.rowSelection.begin' }));
+
+  begin();
+  const [first, second] = screen.getAllByRole<HTMLInputElement>('checkbox', { name: 'shared' });
+
+  fireEvent.click(first);
+  expect(second.checked).toBe(true);
+  expect(screen.getByTestId('subgroup-selected-rows').textContent).toBe('shared');
+  expect(screen.queryByRole('checkbox', { name: 'task-49' })).toBeNull();
+  expect(screen.getAllByTestId('board-subgroup-task-shared').every((node) => (node as HTMLButtonElement).disabled)).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'grid.row.loadMore' }));
+  expect(screen.getByRole('checkbox', { name: 'task-49' })).toBeTruthy();
+
+  const lane = within(screen.getByTestId('board-subgroup-unknown')).getByRole('button', { name: /50$/ });
+
+  fireEvent.click(lane);
+  expect(screen.queryByTestId('subgroup-selected-rows')).toBeNull();
+  fireEvent.click(lane);
+  expect(screen.getAllByRole<HTMLInputElement>('checkbox', { name: 'shared' }).every((node) => !node.checked)).toBe(true);
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'task-49' }));
+  fireEvent.click(screen.getByRole('button', { name: 'board.showRegularBoard' }));
+  fireEvent.click(screen.getByRole('button', { name: 'board.showSubgroupBoard' }));
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  begin();
+  jest.mocked(useDatabaseContext).mockReturnValue({
+    activeViewId: 'board-a', canWrite: false, readOnly: true, navigateToRow,
+  } as ReturnType<typeof useDatabaseContext>);
+  rerender(ui());
+  expect(screen.queryByTestId('board-subgroup-bulk-toolbar')).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+
   unmount();
   fieldDoc.destroy();
 });

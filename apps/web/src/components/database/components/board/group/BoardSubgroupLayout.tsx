@@ -10,8 +10,9 @@ import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeVi
 import { readNativeBoardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { buildNativeBoardLanes, readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import type { NativeSubgroupField } from '@/application/database-yjs/native-subgroups';
-import type { YDoc } from '@/application/types';
+import { UIVariant, type YDoc } from '@/application/types';
 import { useAIEnabled } from '@/components/app/app.hooks';
+import { BoardBulkCardCheckbox, BoardBulkSelectionContext } from '@/components/database/board/BoardBulkSelection';
 import { SubgroupBoardCover } from '@/components/database/components/board/card/SubgroupBoardCover';
 import { useRenderColumn } from '@/components/database/components/board/column/useRenderColumn';
 import CardField from '@/components/database/components/field/CardField';
@@ -19,6 +20,8 @@ import {
   readGallerySubgroupField,
   useNativeSubgroupValues,
 } from '@/components/database/gallery/GallerySubgroupCards';
+
+import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
 
 import { BoardCardPropertySelectionContext } from './board-display-context';
 
@@ -87,7 +90,6 @@ function BoardSubgroupMode({
         >
           {t(regular ? 'board.showSubgroupBoard' : 'board.showRegularBoard')}
         </button>
-        {!regular ? <span>{t('board.subgroupReadOnly')}</span> : null}
       </div>
       {regular ? children : (
         <BoardLanes
@@ -133,10 +135,44 @@ function BoardLanes({
   const lanes = useMemo(() => buildNativeBoardLanes({
     visibleColumnIds: columnIds, groupResult, field: model, values, hideEmpty,
   }), [columnIds, groupResult, hideEmpty, model, values]);
-  let remaining = limit;
-  let totalOpenPlacements = 0;
-  const sections = lanes.map((lane) => {
-    const expanded = !closed.has(lane.id);
+  const projection = useMemo(() => {
+    let remaining = limit;
+    let totalOpenPlacements = 0;
+    const rowIds = new Set<string>();
+    const sections = lanes.map((lane) => {
+      const expanded = !closed.has(lane.id);
+      const shownColumns = expanded ? columns.map(({ id }) => {
+        const rows = lane.rowsByColumn.get(id) ?? [];
+        const shown = rows.slice(0, remaining);
+
+        totalOpenPlacements += rows.length;
+        remaining -= shown.length;
+        if (primaryFieldId) {
+          for (const row of shown) {
+            if (row.id && row.id !== 'new_card') rowIds.add(row.id);
+          }
+        }
+
+        return { id, shown };
+      }) : [];
+
+      return { lane, expanded, shownColumns };
+    });
+
+    return { sections, rowIds, totalOpenPlacements };
+  }, [closed, columns, lanes, limit, primaryFieldId]);
+  const { activeViewId, databaseDoc, canWrite, readOnly, dataSource, isDocumentBlock,
+    isDashboardWidget, templateEditingRowId, variant } = useDatabaseContext();
+  const scope = useMemo(() => ({ activeViewId, databaseDoc, fieldId, secondaryFieldId }),
+    [activeViewId, databaseDoc, fieldId, secondaryFieldId]);
+  const canSelect = Boolean(activeViewId) && canWrite === true && readOnly === false &&
+    !isDocumentBlock && !isDashboardWidget && !templateEditingRowId &&
+    variant !== UIVariant.Publish && dataSource?.type !== 'history';
+  const mode = useDatabaseBulkSelection({ canSelect, rowIds: projection.rowIds, scope });
+  const bulkContext = useMemo(() => mode.active ? {
+    selection: mode.selection, busy: mode.busy, rowIds: projection.rowIds,
+  } : null, [mode.active, mode.selection, mode.busy, projection.rowIds]);
+  const sections = projection.sections.map(({ lane, expanded, shownColumns }) => {
 
     return (
       <section data-testid={`board-subgroup-${lane.id}`} key={lane.id}>
@@ -159,20 +195,13 @@ function BoardLanes({
         </h4>
         {expanded ? (
           <div className={COLUMN_LAYOUT}>
-            {columns.map(({ id }) => {
-              const rows = lane.rowsByColumn.get(id) ?? [];
-              const shown = rows.slice(0, remaining);
-
-              totalOpenPlacements += rows.length;
-              remaining -= shown.length;
-              return (
-                <div className='min-w-0 space-y-2 rounded-md bg-surface-layer-01 p-2' data-column-id={id} key={id}>
-                  {shown.map((row) => primaryFieldId ? (
-                    <SubgroupTask fieldId={primaryFieldId} key={row.id} propertyIds={propertyIds} rowId={row.id} />
-                  ) : null)}
-                </div>
-              );
-            })}
+            {shownColumns.map(({ id, shown }) => (
+              <div className='min-w-0 space-y-2 rounded-md bg-surface-layer-01 p-2' data-column-id={id} key={id}>
+                {primaryFieldId ? shown.map((row) => (
+                  <SubgroupTask fieldId={primaryFieldId} key={row.id} propertyIds={propertyIds} rowId={row.id} />
+                )) : null}
+              </div>
+            ))}
           </div>
         ) : null}
       </section>
@@ -180,19 +209,26 @@ function BoardLanes({
   });
 
   return (
-    <div className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3' data-testid='board-subgroups'>
-      <div className='w-fit min-w-full'>
-        <div className={COLUMN_LAYOUT}>
-          {columns.map(({ id }) => <SubgroupColumnHeader fieldId={fieldId} id={id} key={id} />)}
+    <>
+      <DatabaseBulkToolbar canSelect={canSelect} mode={mode} testId='board-subgroup-bulk-toolbar'
+        startDisabled={!projection.rowIds.size} />
+      {!canSelect ? <span className='px-3 text-sm text-text-secondary'>{t('board.subgroupReadOnly')}</span> : null}
+      <BoardBulkSelectionContext.Provider value={bulkContext}>
+        <div className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3' data-testid='board-subgroups'>
+          <div className='w-fit min-w-full'>
+            <div className={COLUMN_LAYOUT}>
+              {columns.map(({ id }) => <SubgroupColumnHeader fieldId={fieldId} id={id} key={id} />)}
+            </div>
+            {sections}
+            {projection.totalOpenPlacements > limit ? (
+              <button className='mt-2 rounded-md px-2 py-1 text-sm hover:bg-fill-content-hover' onClick={() => setLimit((n) => n + PAGE_SIZE)} type='button'>
+                {t('grid.row.loadMore')}
+              </button>
+            ) : null}
+          </div>
         </div>
-        {sections}
-        {totalOpenPlacements > limit ? (
-          <button className='mt-2 rounded-md px-2 py-1 text-sm hover:bg-fill-content-hover' onClick={() => setLimit((n) => n + PAGE_SIZE)} type='button'>
-            {t('grid.row.loadMore')}
-          </button>
-        ) : null}
-      </div>
-    </div>
+      </BoardBulkSelectionContext.Provider>
+    </>
   );
 }
 
@@ -205,17 +241,19 @@ function SubgroupColumnHeader({ fieldId, id }: { fieldId: string; id: string }) 
 function SubgroupTask({ fieldId, propertyIds, rowId }: { fieldId: string; propertyIds: string[]; rowId: string }) {
   const { t } = useTranslation();
   const { navigateToRow } = useDatabaseContext();
+  const selecting = useContext(BoardBulkSelectionContext) !== null;
   const cell = useCellSelector({ fieldId, rowId });
   const meta = useRowMetaSelector(rowId);
   const title = typeof cell?.data === 'string' && cell.data.trim() ? cell.data : t('grid.row.titlePlaceholder');
 
   return (
     <div className='overflow-hidden rounded-md bg-surface-primary shadow-card'>
+      <BoardBulkCardCheckbox rowId={rowId} />
       <button
         className='block w-full truncate px-2 py-2 text-start text-sm font-medium disabled:cursor-default enabled:hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
         data-testid={`board-subgroup-task-${rowId}`}
-        disabled={!navigateToRow}
-        onClick={() => navigateToRow?.(rowId)}
+        disabled={selecting || !navigateToRow}
+        onClick={() => { if (!selecting) navigateToRow?.(rowId); }}
         type='button'
       >
         <SubgroupBoardCover cover={meta?.cover} />
