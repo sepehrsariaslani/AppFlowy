@@ -115,10 +115,13 @@ describe('Persian Hambaft home introduction', () => {
       cy.get('head meta[name="robots"]').should('have.attr', 'content', 'noindex, nofollow');
       cy.get('head meta[property="og:image"]').should('not.exist');
       cy.get('#hambaft-page-schema').should(($script) => {
-        const graph = JSON.parse($script.text())['@graph'];
+        const graph = (JSON.parse($script.text()) as {
+          '@graph': Array<{ '@type': string; inLanguage?: string; url?: string }>;
+        })['@graph'];
         const page = graph.find((entry) => entry['@type'] === 'WebPage');
-        expect(page.inLanguage).to.equal('fa');
-        expect(page.url).to.equal(origin ? origin + path : undefined);
+
+        expect(page?.inLanguage).to.equal('fa');
+        expect(page?.url).to.equal(origin ? origin + path : undefined);
         expect(graph.some((entry) => entry['@type'] === 'Organization')).to.equal(false);
         expect($script.text()).not.to.contain('appflowy.com');
       });
