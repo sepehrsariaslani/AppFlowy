@@ -5528,6 +5528,9 @@
       "avoidWeekends": "از تعطیلات آخر هفته اجتناب کنید",
       "endDateField": "تاریخ پایان",
       "tableProperties": "ویژگی های جدول",
+      "columnOrder": "ترتیب ستون‌ها",
+      "moveColumnEarlier": "انتقال به قبل",
+      "moveColumnLater": "انتقال به بعد",
       "progress": "پیشرفت"
     },
     "zoom": {

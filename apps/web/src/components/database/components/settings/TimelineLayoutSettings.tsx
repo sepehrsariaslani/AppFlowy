@@ -13,6 +13,7 @@ import {
   usePropertiesSelector,
   useTimelineLayoutSetting,
 } from '@/application/database-yjs';
+import { useTimelineTableColumnAction } from '@/application/database-yjs/dispatch/timeline-table-fields';
 import { useUpdateTimelineSetting } from '@/application/database-yjs/dispatch';
 import { useSetUpTimelineDependenciesDispatch } from '@/application/database-yjs/dispatch/timeline-dependencies';
 import { YjsDatabaseKey } from '@/application/types';
@@ -29,6 +30,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
+import { TimelineTableColumnsMenu } from '@/components/database/components/settings/TimelineTableColumnsMenu';
 import { Switch } from '@/components/ui/switch';
 import { useAppLocale } from '@/i18n/useAppLocale';
 import { formatDateForLocale } from '@/utils/time';
@@ -65,6 +67,7 @@ function TimelineLayoutSettings() {
   const appLocale = useAppLocale();
   const setting = useTimelineLayoutSetting();
   const updateSetting = useUpdateTimelineSetting();
+  const columnAction = useTimelineTableColumnAction();
   const setUpDependencies = useSetUpTimelineDependenciesDispatch();
   const database = useDatabase();
   const fields = useDatabaseFields();
@@ -198,45 +201,7 @@ function TimelineLayoutSettings() {
             <Switch className={'ml-auto'} checked={setting.showTable} />
           </DropdownMenuItem>
 
-          {/* Notion configures the table's columns separately from the bar's properties. */}
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger data-testid='timeline-table-properties-trigger'>
-              {t('timeline.settings.tableProperties', { defaultValue: 'Table properties' })}
-              <span className='ml-auto text-xs text-text-tertiary'>{setting.tableFieldIds.length}</span>
-            </DropdownMenuSubTrigger>
-            <DropdownMenuPortal>
-              <DropdownMenuSubContent className={'appflowy-scroller max-h-[450px] max-w-[240px] overflow-y-auto'}>
-                {tableProperties.map((property) => {
-                  const shown = setting.tableFieldIds.includes(property.id);
-
-                  return (
-                    <DropdownMenuItem
-                      key={property.id}
-                      className={'w-full'}
-                      data-testid={`timeline-table-field-${property.id}`}
-                      onSelect={(e) => {
-                        e.preventDefault();
-                        updateSetting({
-                          tableFieldIds: shown
-                            ? setting.tableFieldIds.filter((id) => id !== property.id)
-                            : // Keep the view's property order rather than click order.
-                              tableProperties
-                                .filter(
-                                  (candidate) =>
-                                    candidate.id === property.id || setting.tableFieldIds.includes(candidate.id)
-                                )
-                                .map((candidate) => candidate.id),
-                        });
-                      }}
-                    >
-                      <FieldDisplay fieldId={property.id} className='min-w-0 flex-1' title={property.name} />
-                      <Switch className={'ml-auto'} checked={shown} />
-                    </DropdownMenuItem>
-                  );
-                })}
-              </DropdownMenuSubContent>
-            </DropdownMenuPortal>
-          </DropdownMenuSub>
+          <TimelineTableColumnsMenu properties={tableProperties} columnIds={setting.tableFieldIds} onAction={columnAction} />
 
           <DropdownMenuSeparator />
 

@@ -5262,6 +5262,9 @@
       "avoidWeekends": "Avoid weekends",
       "endDateField": "End date",
       "tableProperties": "Table properties",
+      "columnOrder": "Column order",
+      "moveColumnEarlier": "Move earlier",
+      "moveColumnLater": "Move later",
       "progress": "Progress"
     },
     "zoom": {

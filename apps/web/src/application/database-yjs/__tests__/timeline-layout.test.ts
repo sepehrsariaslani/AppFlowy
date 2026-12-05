@@ -9,6 +9,7 @@ import {
   TimelineLayout,
 } from '../database.type';
 import {
+  applyTimelineColumnAction,
   createTimelineLayoutStore,
   initializeTimelineLayoutSetting,
   readTimelineLayoutSetting,
@@ -358,4 +359,30 @@ test('desktop dependency metadata decodes from shared maps and follows nested re
   expect(notify).toHaveBeenCalledTimes(3);
   expect(store.getSnapshot().dependencyLinks).toEqual({});
   unsubscribe();
+});
+
+test('moves a table column against live known neighbors without replacing desktop Y.Array', () => {
+  const { doc, database, view } = createFixture();
+  const canUse = (id: string) => ['status', 'owner', 'due'].includes(id);
+
+  doc.transact(() => {
+    initializeTimelineLayoutSetting(view, 'date');
+    const setting = view.get(YjsDatabaseKey.layout_settings).get(TIMELINE_LAYOUT_KEY);
+    const columns = new Y.Array<string>();
+
+    setting.set(YjsDatabaseKey.table_field_ids, columns);
+    columns.push(['status', 'unavailable-field', 'owner']);
+    expect(applyTimelineColumnAction(view, canUse, { type: 'show', fieldId: 'title' })).toBe(false);
+    expect(applyTimelineColumnAction(view, canUse, { type: 'move', fieldId: 'status', direction: -1 })).toBe(false);
+    expect(applyTimelineColumnAction(view, canUse, { type: 'move', fieldId: 'owner', direction: -1 })).toBe(true);
+    expect(applyTimelineColumnAction(view, canUse, { type: 'show', fieldId: 'due' })).toBe(true);
+    expect(applyTimelineColumnAction(view, canUse, { type: 'hide', fieldId: 'status' })).toBe(true);
+    expect(setting.get(YjsDatabaseKey.table_field_ids)).toBe(columns);
+    expect(columns.toArray()).toEqual(['owner', 'unavailable-field', 'due']);
+  });
+
+  expect(readTimelineLayoutSetting(database, 'timeline', 0, false)).toMatchObject({
+    fieldId: 'date',
+    tableFieldIds: ['owner', 'unavailable-field', 'due'],
+  });
 });

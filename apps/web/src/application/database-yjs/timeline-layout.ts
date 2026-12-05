@@ -343,3 +343,63 @@ export function createTimelineLayoutStore(
 
   return { getSnapshot, subscribe };
 }
+
+export type TimelineColumnAction =
+  | { type: 'show' | 'hide'; fieldId: string }
+  | { type: 'move'; fieldId: string; direction: -1 | 1 };
+
+/** Mutate the chosen view's live order, keeping title and unresolved fields out of move candidates. */
+export function applyTimelineColumnAction(
+  view: YDatabaseView,
+  canUse: (fieldId: string) => boolean,
+  action: TimelineColumnAction
+): boolean {
+  if (!canUse(action.fieldId)) return false;
+  const setting = view.get(YjsDatabaseKey.layout_settings)?.get(TIMELINE_LAYOUT_KEY);
+  const stored = setting?.get(YjsDatabaseKey.table_field_ids);
+  const current = idList(stored);
+  const index = current.indexOf(action.fieldId);
+  let next: string[];
+
+  if (action.type === 'show') {
+    if (index >= 0) return false;
+    next = [...current, action.fieldId];
+  } else if (action.type === 'hide') {
+    if (index < 0) return false;
+    next = current.filter((id) => id !== action.fieldId);
+  } else if (action.type === 'move') {
+    if (index < 0 || (action.direction !== -1 && action.direction !== 1)) return false;
+    let neighbor = index + action.direction;
+    while (neighbor >= 0 && neighbor < current.length && !canUse(current[neighbor])) {
+      neighbor += action.direction;
+    }
+    if (neighbor < 0 || neighbor >= current.length || current[neighbor] === action.fieldId) return false;
+    next = [...current];
+    [next[index], next[neighbor]] = [next[neighbor], next[index]];
+  } else {
+    return false;
+  }
+
+  if (stored instanceof Y.Array) {
+    // Change only the involved items in a desktop-authored shared array.
+    const wire = stored.toArray();
+    if (action.type === 'show') {
+      stored.push([action.fieldId]);
+    } else if (action.type === 'hide') {
+      for (let cursor = wire.length - 1; cursor >= 0; cursor--) {
+        if (wire[cursor] === action.fieldId) stored.delete(cursor, 1);
+      }
+    } else {
+      const first = wire.indexOf(action.fieldId);
+      const second = wire.indexOf(next[index]);
+      if (first < 0 || second < 0) return false;
+      stored.delete(first, 1);
+      stored.insert(first, [next[index]]);
+      stored.delete(second, 1);
+      stored.insert(second, [action.fieldId]);
+    }
+  } else {
+    updateTimelineLayoutSetting(view, { tableFieldIds: next });
+  }
+  return true;
+}

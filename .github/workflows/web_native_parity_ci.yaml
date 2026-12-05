@@ -25,6 +25,12 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/application/database-yjs/timeline-layout.ts'
+      - 'apps/web/src/application/database-yjs/dispatch/timeline-table-fields.ts'
+      - 'apps/web/src/components/database/components/settings/TimelineLayoutSettings.tsx'
+      - 'apps/web/src/components/database/components/settings/TimelineTableColumnsMenu.tsx'
+      - 'apps/web/src/components/database/components/settings/__tests__/TimelineTableColumnsMenu.test.tsx'
+      - 'apps/web/src/application/database-yjs/__tests__/timeline-layout.test.ts'
       - 'apps/web/src/components/database/components/tabs/useCopyDatabaseViewLink.ts'
       - 'apps/web/src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx'
       - 'apps/web/src/components/database/components/tabs/MobileDatabaseViewPill.tsx'
@@ -153,6 +159,12 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/application/database-yjs/timeline-layout.ts'
+      - 'apps/web/src/application/database-yjs/dispatch/timeline-table-fields.ts'
+      - 'apps/web/src/components/database/components/settings/TimelineLayoutSettings.tsx'
+      - 'apps/web/src/components/database/components/settings/TimelineTableColumnsMenu.tsx'
+      - 'apps/web/src/components/database/components/settings/__tests__/TimelineTableColumnsMenu.test.tsx'
+      - 'apps/web/src/application/database-yjs/__tests__/timeline-layout.test.ts'
       - 'apps/web/src/components/database/components/tabs/useCopyDatabaseViewLink.ts'
       - 'apps/web/src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx'
       - 'apps/web/src/components/database/components/tabs/MobileDatabaseViewPill.tsx'
@@ -316,6 +328,8 @@ jobs:
           src/application/database-yjs/__tests__/native-subgroups.test.ts
           src/components/database/grid/__tests__/GridSprintOverview.test.tsx
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
+          src/components/database/components/settings/__tests__/TimelineTableColumnsMenu.test.tsx
+          src/application/database-yjs/__tests__/timeline-layout.test.ts
           src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx
           src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts
