@@ -58,3 +58,10 @@ describe.each([
     );
   });
 });
+
+it('returns Empty rather than Invalid Date for out-of-range shifts', () => {
+  const range = 'dateRange(parseDate("2026-11-09"), parseDate("2026-11-11"))';
+
+  expect(run('dateAdd(today(), 100000000, "years")')).toEqual(EMPTY);
+  expect(run(`dateSubtract(${range}, 100000000, "years")`)).toEqual(EMPTY);
+});

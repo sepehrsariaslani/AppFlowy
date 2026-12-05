@@ -98,3 +98,57 @@ describe('dateBetween with stored date cells', () => {
     ).toBe(2);
   });
 });
+
+function storedShift(expression: string, includeTime: boolean, includeRange = false) {
+  const fields = createFields([
+    { id: 'due', name: 'Due', type: FieldType.DateTime },
+    { id: 'computed', name: 'Computed', type: FieldType.Formula, typeOption: { expression } },
+  ]);
+  const rawStart = dayjs('2026-09-24T18:40').unix();
+  const { row } = createRow('task', {
+    due: {
+      type: FieldType.DateTime,
+      data: String(rawStart),
+      extra: {
+        include_time: includeTime,
+        ...(includeRange ? { is_range: true, end_timestamp: String(dayjs('2026-09-26T09:15').unix()) } : {}),
+      },
+    },
+  });
+  return evaluateFormulaCell({
+    schema: readFormulaSchema(fields),
+    field: fields.get('computed'),
+    fieldId: 'computed',
+    row,
+    rowId: 'task',
+  });
+}
+
+describe('date shifts on real stored date properties', () => {
+  it('ignores hidden time for hourly shifts and preserves an explicitly visible time', () => {
+    const expression = 'formatDate(dateAdd(prop("Due"), 2, "hours"), "YYYY-MM-DD HH:mm")';
+
+    expect(storedShift(expression, false).text).toBe('2026-09-24 02:00');
+    expect(storedShift(expression, true).text).toBe('2026-09-24 20:40');
+  });
+
+  it('subtracts minutes from midnight across a day boundary for date-only cells', () => {
+    const expression = 'formatDate(dateSubtract(prop("Due"), 30, "minutes"), "YYYY-MM-DD HH:mm")';
+
+    expect(storedShift(expression, false).text).toBe('2026-09-23 23:30');
+    expect(storedShift(expression, true).text).toBe('2026-09-24 18:10');
+  });
+
+  it('starts both date-only endpoints at midnight and keeps visible endpoints intact', () => {
+    const start = 'formatDate(dateStart(dateAdd(prop("Due"), 2, "hours")), "YYYY-MM-DD HH:mm")';
+    const end = 'formatDate(dateEnd(dateAdd(prop("Due"), 2, "hours")), "YYYY-MM-DD HH:mm")';
+
+    expect(storedShift(start, false, true).text).toBe('2026-09-24 02:00');
+    expect(storedShift(end, false, true).text).toBe('2026-09-26 02:00');
+    expect(storedShift(end, true, true).text).toBe('2026-09-26 11:15');
+    expect(storedShift('dateAdd(prop("Due"), 1, "days")', false).value).toMatchObject({
+      type: 'date',
+      value: { start: dayjs('2026-09-25T00:00').valueOf(), includeTime: false },
+    });
+  });
+});

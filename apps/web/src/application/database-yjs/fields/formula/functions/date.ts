@@ -153,13 +153,24 @@ function dateComponent(
   };
 }
 
-function shift(value: FormulaDate, amount: number, unit: ManipulateType, sign: 1 | -1): FormulaDate {
-  // An explicit sub-day shift makes the time meaningful even for a date-only input.
-  return {
-    start: dayjs(value.start).add(sign * amount, unit).valueOf(),
-    end: value.end === undefined ? undefined : dayjs(value.end).add(sign * amount, unit).valueOf(),
-    includeTime: value.includeTime || unit === 'hour' || unit === 'minute' || unit === 'second',
+function shift(value: FormulaDate, amount: number, unit: ManipulateType, sign: 1 | -1): FormulaValue {
+  const move = (instant: number) => {
+    const base = dayjs(instant);
+
+    return (value.includeTime ? base : base.startOf('day')).add(sign * amount, unit);
   };
+  // Hidden stored times aren't part of a date-only value. A sub-day shift
+  // materializes time, starting from local midnight rather than the hidden time.
+  const start = move(value.start);
+  const end = value.end === undefined ? undefined : move(value.end);
+
+  if (!start.isValid() || (end && !end.isValid())) return EMPTY;
+
+  return date({
+    start: start.valueOf(),
+    end: end?.valueOf(),
+    includeTime: value.includeTime || unit === 'hour' || unit === 'minute' || unit === 'second',
+  });
 }
 
 export const dateFunctions: FormulaFunctionSpec[] = [
@@ -246,7 +257,7 @@ export const dateFunctions: FormulaFunctionSpec[] = [
       const parsed = asDate(value, position);
 
       if (parsed === null) return EMPTY;
-      return date(shift(parsed, asNumber(amount, position), parseUnit(unit, position), 1));
+      return shift(parsed, asNumber(amount, position), parseUnit(unit, position), 1);
     },
   },
   {
@@ -265,7 +276,7 @@ export const dateFunctions: FormulaFunctionSpec[] = [
       const parsed = asDate(value, position);
 
       if (parsed === null) return EMPTY;
-      return date(shift(parsed, asNumber(amount, position), parseUnit(unit, position), -1));
+      return shift(parsed, asNumber(amount, position), parseUnit(unit, position), -1);
     },
   },
   {
