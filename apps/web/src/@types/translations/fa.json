@@ -3017,6 +3017,7 @@
         "menuLabel": "گزینه‌های خلاصه",
         "dismissError": "نپذیرفتن خطای خلاصه",
         "moreTemplates": "الگوهای بیشتر",
+        "languageApplyHint": "بعد از انتخاب زبان، دکمهٔ تولید یا بازتولید خلاصه را بزنید.",
         "languageMenu": "زبان",
         "moreActions": "عملکردهای بیشتر",
         "noSource": "رونوشت یا یادداشتی برای بازآفرینی خلاصه موجود نیست",
@@ -3035,6 +3036,7 @@
         },
         "language": {
           "english": "انگلیسی",
+          "persian": "فارسی",
           "chineseSimplified": "چینی (ساده شده)",
           "chineseTraditional": "چینی (سنتی)",
           "spanish": "اسپانیایی",

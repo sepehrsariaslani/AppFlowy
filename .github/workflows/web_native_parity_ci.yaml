@@ -18,6 +18,7 @@ on:
       - 'apps/web/src/application/database-yjs/hooks/useNativeRowOpeningContext.ts'
       - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
+      - 'apps/web/src/components/editor/components/blocks/ai-meeting/**'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/date-arithmetic.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/date-between.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/text.ts'
@@ -185,6 +186,7 @@ on:
       - 'apps/web/src/application/database-yjs/hooks/useNativeRowOpeningContext.ts'
       - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
+      - 'apps/web/src/components/editor/components/blocks/ai-meeting/**'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/date-arithmetic.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/date-between.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/text.ts'
@@ -375,6 +377,9 @@ jobs:
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
           src/application/database-yjs/fields/formula/__tests__/language.test.ts
+          src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx
+          src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.summary-regenerate.test.ts
+          src/components/editor/components/blocks/ai-meeting/__tests__/RegenerateMenu.test.tsx
           src/application/database-yjs/fields/formula/__tests__/date-arithmetic.test.ts
           src/application/database-yjs/fields/formula/__tests__/date-between.test.ts
           src/application/database-yjs/fields/formula/__tests__/result-cache.test.ts

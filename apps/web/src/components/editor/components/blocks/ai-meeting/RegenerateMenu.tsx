@@ -198,6 +198,9 @@ export const RegenerateMenu = memo(({
               sideOffset={6}
               className='max-h-[min(360px,var(--radix-dropdown-menu-content-available-height))] w-[240px] min-w-0 overflow-y-auto rounded-xl bg-surface-layer-04 ring-1 ring-inset ring-border-primary data-[side=right]:ml-0'
             >
+              <DropdownMenuLabel className='whitespace-normal px-2 py-1 text-xs font-normal text-text-secondary'>
+                {t('document.aiMeeting.regenerate.languageApplyHint')}
+              </DropdownMenuLabel>
               {languageOptions.map((option) => (
                 <DropdownMenuItem
                   key={option.code}

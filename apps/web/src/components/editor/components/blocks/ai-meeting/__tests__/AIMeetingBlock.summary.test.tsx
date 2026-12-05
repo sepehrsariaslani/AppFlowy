@@ -89,6 +89,22 @@ function renderMeeting(missingSummary = false) {
   return { ...render(<MeetingView />), sharedRoot, blockId, summaryId, transcriptId };
 }
 
+const originalResizeObserver = Object.getOwnPropertyDescriptor(window, 'ResizeObserver');
+
+beforeAll(() => {
+  if (!originalResizeObserver) Object.defineProperty(window, 'ResizeObserver', {
+    configurable: true,
+    value: class {
+      observe() { /* no layout in JSDOM */ }
+      unobserve() { /* no layout in JSDOM */ }
+      disconnect() { /* no layout in JSDOM */ }
+    },
+  });
+});
+afterAll(() => {
+  if (!originalResizeObserver) Reflect.deleteProperty(window, 'ResizeObserver');
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockReadOnly = false;
@@ -144,6 +160,39 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     docs.push(reopened);
     Y.applyUpdate(reopened, Y.encodeStateAsUpdate(sharedRoot.doc!));
     expect(traverseBlock(blockId, reopened.getMap(YjsEditorKey.data_section) as YSharedRoot)).toEqual(traverseBlock(blockId, sharedRoot));
+  });
+
+  it('saves the Persian language without submitting, then generates on deliberate click', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+    const transcriptBefore = traverseBlock(transcriptId, sharedRoot)!;
+    const sourceId = ((transcriptBefore.children[0] as Element).children[0] as Element).blockId!;
+    const previousSummary = traverseBlock(summaryId, sharedRoot);
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Summary options' }), { key: 'ArrowDown' });
+    const language = await screen.findByRole('menuitem', { name: 'Language English' });
+
+    fireEvent.click(language);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Persian' }));
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(traverseBlock(summaryId, sharedRoot)).toEqual(previousSummary);
+    expect(traverseBlock(blockId, sharedRoot)?.data.summary_language).toBe('fa');
+
+    mockFetch.mockImplementation(async (_payload, callback) => {
+      callback(`- پیگیری تسک {ref:${sourceId}}.`, '');
+      return { streamPromise: Promise.resolve() };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate summary' }));
+    expect(await screen.findByText('پیگیری تسک ^.')).toBeTruthy();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    expect(mockFetch.mock.calls[0][0].customPrompt).toContain('Output language: Persian (fa).');
+    const savedSummary = traverseBlock(summaryId, sharedRoot)!;
+
+    expect([...Node.texts(savedSummary)].find(([leaf]) => leaf.reference)?.[0].reference).toEqual({
+      blockIds: [sourceId],
+      number: 1,
+    });
+    expect(traverseBlock(transcriptId, sharedRoot)).toEqual(transcriptBefore);
   });
 
   it('keeps Summary available after an API failure and retries from the visible error banner', async () => {

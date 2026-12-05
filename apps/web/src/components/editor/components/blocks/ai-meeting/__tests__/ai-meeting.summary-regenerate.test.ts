@@ -64,6 +64,7 @@ describe('ai-meeting.summary-regenerate', () => {
     it('supports flutter parity languages', () => {
       expect(getSummaryLanguageCode('da')).toBe('da');
       expect(getSummaryLanguageCode('sv')).toBe('sv');
+      expect(getSummaryLanguageCode('FA-ir')).toBe('fa');
     });
   });
 
@@ -87,6 +88,21 @@ describe('ai-meeting.summary-regenerate', () => {
       expect(prompt).toContain('ONLY after the FINAL sentence');
       expect(prompt).toContain('Each block ID should only be used ONCE');
       expect(prompt).not.toContain('1. OVERVIEW');
+    });
+
+    it('requests Persian in both fallback and server-fixed templates', () => {
+      const selection = { templateId: 'action_focused', detailId: 'concise', languageCode: 'fa-IR' };
+
+      expect(buildSummaryRegeneratePrompt(selection)).toContain('Output language: Persian (fa).');
+      expect(buildSummaryRegeneratePrompt({
+        ...selection,
+        templateConfig: {
+          fixedPrompt: 'Language Code: ${LANGUAGE_CODE}',
+          templateOptions: [],
+          detailOptions: [],
+          templateSections: [],
+        },
+      })).toEqual(expect.stringContaining('Output language: Persian (fa).'));
     });
 
     it('falls back to defaults when options are invalid', () => {

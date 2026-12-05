@@ -91,6 +91,7 @@ export const SUMMARY_DETAIL_OPTIONS: SummaryDetailOption[] = [
 
 export const SUMMARY_LANGUAGE_OPTIONS: SummaryLanguageOption[] = [
   { code: 'en', labelKey: 'document.aiMeeting.regenerate.language.english', defaultLabel: 'English' },
+  { code: 'fa', labelKey: 'document.aiMeeting.regenerate.language.persian', defaultLabel: 'Persian' },
   { code: 'zh-CN', labelKey: 'document.aiMeeting.regenerate.language.chineseSimplified', defaultLabel: 'Chinese (Simplified)' },
   { code: 'zh-TW', labelKey: 'document.aiMeeting.regenerate.language.chineseTraditional', defaultLabel: 'Chinese (Traditional)' },
   { code: 'es', labelKey: 'document.aiMeeting.regenerate.language.spanish', defaultLabel: 'Spanish' },
@@ -458,6 +459,7 @@ export const buildSummaryRegeneratePrompt = ({
       `Detail Instruction: ${detailPrompt}`,
       '',
       `Meeting Type Template Prompt: ${templatePrompt}`,
+      normalizedLanguage === 'fa' ? `Output language: ${languageLabel} (${normalizedLanguage}).` : '',
       participantsSection ? `\n${participantsSection}` : '',
     ]
       .filter(Boolean)

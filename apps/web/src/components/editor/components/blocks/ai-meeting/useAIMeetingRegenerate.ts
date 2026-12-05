@@ -339,6 +339,10 @@ export function useAIMeetingRegenerate({
 
       updateSummaryOptions(updates);
 
+      // Selecting a language is a preference edit, not permission to send
+      // the meeting to the AI service or replace an existing summary.
+      if (updates.summary_language && !updates.summary_template && !updates.summary_detail) return;
+
       const templateId = getSummaryTemplateId(
         updates.summary_template ?? selectedSummaryTemplate,
         summaryTemplateConfig.templateOptions

@@ -2605,6 +2605,7 @@
         "menuLabel": "Summary options",
         "dismissError": "Dismiss summary error",
         "moreTemplates": "More templates",
+        "languageApplyHint": "After choosing a language, click Generate or Regenerate to apply it.",
         "languageMenu": "Language",
         "moreActions": "More actions",
         "noSource": "No transcript or notes available to regenerate summary",
@@ -2623,6 +2624,7 @@
         },
         "language": {
           "english": "English",
+          "persian": "Persian",
           "chineseSimplified": "Chinese (Simplified)",
           "chineseTraditional": "Chinese (Traditional)",
           "spanish": "Spanish",
