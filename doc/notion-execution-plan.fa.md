@@ -1,5 +1,7 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+> W01.03: زیرگروه‌های نمای فهرست و گالری وب به‌طور پیش‌فرض بازند و با دکمهٔ قابل استفاده از صفحه‌کلید، مستقل از زیرگروه‌های دیگر جمع و باز می‌شوند. وضعیت محلی است و در metadata ذخیره نمی‌شود؛ آزمون‌های List و Gallery جابه‌جایی زندهٔ ردیف و استقلال زیرگروه را می‌سنجند. تنظیم از وب، انتقال Board و آزمون مرورگر/Cloud بازند.
+
 ## همگام‌سازی تغییرات محلی native با main گیت‌هاب (۲۰۲۶-۱۲-۰۵)
 
 - تغییرات ثبت‌نشدهٔ فیلتر تاریخ Formula و ثبت اتمیک ردیف‌های نیازمند sync در شاخهٔ مستقل ثبت و با main ادغام شد؛ سندهای دو سمت حفظ شدند. `flutter test --no-pub test/bloc_test/grid_test/filter/filter_entities_test.dart` با ۸ تست و `cargo test --locked -p collab-integrate --lib --features flowy-error/impl_from_tantivy,flowy-error/impl_from_collab_document,flowy-error/impl_from_collab_persistence,flowy-error/impl_from_collab_database pending_row_sync::tests -- --nocapture` با ۴ تست موفق (۱ تست fixture غیرفعال) اجرا شدند. `git diff --check` موفق.

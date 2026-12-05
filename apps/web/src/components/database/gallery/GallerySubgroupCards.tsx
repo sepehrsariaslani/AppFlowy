@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useMemo, useSyncExternalStore } from 'react';
+import { ReactNode, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useDatabaseContext } from '@/application/database-yjs';
@@ -12,6 +12,9 @@ import type { NativeSubgroupField } from '@/application/database-yjs/native-subg
 import { createTimelineRowValuesStore } from '@/application/database-yjs/timeline-row-values-store';
 import type { YDatabaseField, YDoc, YSharedRoot } from '@/application/types';
 import { YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+
+import { ReactComponent as ArrowDownFilledIcon } from '@/assets/icons/arrow_down_filled.svg';
+import { ReactComponent as ArrowRightFilledIcon } from '@/assets/icons/arrow_right_filled.svg';
 
 const EMPTY_DOCS: Record<string, YDoc> = {};
 
@@ -41,6 +44,8 @@ export function GallerySubgroupCards({
 }) {
   const { t } = useTranslation();
   const { rowMap } = useDatabaseContext();
+  const panelPrefix = useId();
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const store = useMemo(() => createTimelineRowValuesStore<boolean | string[] | null>((_, doc) => {
     const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
     const cell = root.get(YjsEditorKey.database_row)?.get(YjsDatabaseKey.cells)?.get(fieldId);
@@ -65,12 +70,40 @@ export function GallerySubgroupCards({
 
   return (
     <>
-      {partitionNativeSubgroups(rows, field, snapshot.values, hideEmpty).map((section) => (
-        <div className='mt-2' data-testid={`${testIdPrefix}-subgroup-${section.id}`} key={section.id}>
-          <h4 className='text-xs font-medium text-text-secondary'>{section.label ?? t(`gallery.subgroups.${section.id}`)}</h4>
-          {renderCards(section.rows, section.id)}
-        </div>
-      ))}
+      {partitionNativeSubgroups(rows, field, snapshot.values, hideEmpty).map((section, index) => {
+        const expanded = !collapsed.has(section.id);
+        const panelId = `${panelPrefix}-subgroup-${index}`;
+
+        return (
+          <div className='mt-2' data-testid={`${testIdPrefix}-subgroup-${section.id}`} key={section.id}>
+            <h4 className='text-xs font-medium text-text-secondary'>
+              <button
+                aria-controls={panelId}
+                aria-expanded={expanded}
+                className='flex w-full items-center gap-1 rounded-md px-1 py-1 text-start hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+                onClick={() => setCollapsed((current) => {
+                  const next = new Set(current);
+
+                  if (next.has(section.id)) next.delete(section.id);
+                  else next.add(section.id);
+                  return next;
+                })}
+                type='button'
+              >
+                {expanded ? (
+                  <ArrowDownFilledIcon aria-hidden='true' className='h-4 w-4 shrink-0' />
+                ) : (
+                  <ArrowRightFilledIcon aria-hidden='true' className='h-4 w-4 shrink-0 rtl:rotate-180' />
+                )}
+                <span className='min-w-0 truncate'>{section.label ?? t(`gallery.subgroups.${section.id}`)}</span>
+              </button>
+            </h4>
+            <div hidden={!expanded} id={panelId}>
+              {expanded ? renderCards(section.rows, section.id) : null}
+            </div>
+          </div>
+        );
+      })}
     </>
   );
 }

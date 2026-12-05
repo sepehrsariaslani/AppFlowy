@@ -418,6 +418,16 @@ describe('Gallery pagination lifecycle', () => {
     expect(within(screen.getByTestId('gallery-subgroup-unknown')).getByTestId('mock-gallery-card-task-1')).toBeTruthy();
     expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
 
+    const checked = within(screen.getByTestId('gallery-subgroup-checked'));
+    const checkedToggle = checked.getByRole('button');
+    expect(checkedToggle.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(checkedToggle);
+    expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(checked.queryByTestId('mock-gallery-card-task-0')).toBeNull();
+    expect(within(screen.getByTestId('gallery-subgroup-unknown')).getByTestId('mock-gallery-card-task-1')).toBeTruthy();
+    fireEvent.click(checkedToggle);
+    expect(checked.getByTestId('mock-gallery-card-task-0')).toBeTruthy();
+
     await act(async () => { checkbox.set(YjsDatabaseKey.data, 'No'); });
     expect(within(screen.getByTestId('gallery-subgroup-unchecked')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
     expect(screen.queryByTestId('gallery-subgroup-checked')).toBeNull();

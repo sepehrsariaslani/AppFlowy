@@ -457,6 +457,15 @@ describe('List incremental rendering', () => {
     expect(within(screen.getByTestId('list-subgroup-checked')).getByTestId('list-row-row-51')).toBeTruthy();
     expect(screen.queryByTestId('list-subgroup-unchecked')).toBeNull();
 
+    const unknown = within(screen.getByTestId('list-subgroup-unknown'));
+    const unknownToggle = unknown.getByRole('button');
+    fireEvent.click(unknownToggle);
+    expect(unknownToggle.getAttribute('aria-expanded')).toBe('false');
+    expect(unknown.queryByTestId('list-row-row-1')).toBeNull();
+    expect(screen.getByTestId('list-row-row-51')).toBeTruthy();
+    fireEvent.click(unknownToggle);
+    expect(unknown.getByTestId('list-row-row-1')).toBeTruthy();
+
     await act(async () => { checkbox.set(YjsDatabaseKey.data, 'No'); });
     expect(within(screen.getByTestId('list-subgroup-unchecked')).getByTestId('list-row-row-51')).toBeTruthy();
     expect(screen.queryByTestId('list-subgroup-checked')).toBeNull();
