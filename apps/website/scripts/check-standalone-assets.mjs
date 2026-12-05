@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+
+const origin = new URL(process.env.WEBSITE_ASSET_TEST_ORIGIN || 'http://127.0.0.1:3000/');
+assert.ok(
+  origin.protocol === 'http:' && origin.hostname === '127.0.0.1' && origin.pathname === '/',
+  'This check only runs on the isolated loopback preview',
+);
+
+async function read(path, mime) {
+  const url = new URL(path, origin);
+  assert.equal(url.origin, origin.origin, 'Unexpected off-origin asset');
+  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(30_000) });
+  assert.equal(response.status, 200, url.pathname);
+  assert.match(response.headers.get('content-type') || '', mime, url.pathname);
+  const buffer = Buffer.from(await response.arrayBuffer());
+  assert.ok(buffer.length > 0, url.pathname + ' was empty');
+  console.log('PASS:', url.pathname, response.status, response.headers.get('content-type'), buffer.length + ' bytes');
+  return buffer;
+}
+
+const html = (await read('/', /^text\/html\b/i)).toString('utf8');
+assert.match(html, /هم‌بافت/);
+const sourcePaths = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)]
+  .map((match) => new URL(match[1].replaceAll('&amp;', '&'), origin))
+  .filter((url) => url.pathname.startsWith('/_next/static/'));
+
+for (const [extension, type] of [
+  ['.css', /^text\/css\b/i],
+  ['.js', /(?:application|text)\/javascript\b/i],
+]) {
+  const source = sourcePaths.find((url) => url.pathname.endsWith(extension));
+  assert.ok(source, 'Could not find a built ' + extension + ' asset in the home page');
+  await read(source.href, type);
+}
+
+const logo = await read('/hambaft-mark.svg', /^image\/svg\+xml\b/i);
+assert.match(logo.toString('utf8'), /<svg\b/);
+for (const file of ['getting-started.webp', 'self-hosting-appflowy.webp', 'how-to-contribute-to-appflowy.webp']) {
+  const data = await read('/images/' + file, /^image\/webp\b/i);
+  assert.equal(data.subarray(0, 4).toString(), 'RIFF');
+  assert.equal(data.subarray(8, 12).toString(), 'WEBP');
+}

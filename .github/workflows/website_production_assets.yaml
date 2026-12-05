@@ -1,0 +1,66 @@
+name: Website Production Asset Checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/website_production_assets.yaml'
+      - 'apps/website/scripts/check-standalone-assets.mjs'
+      - 'apps/website/Dockerfile'
+      - 'apps/website/next.config.mjs'
+      - 'apps/website/lib/static-asset-prefix.mjs'
+      - 'apps/website/public/hambaft-mark.svg'
+      - 'apps/website/public/images/**'
+
+permissions:
+  contents: read
+
+jobs:
+  standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/website
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_SITE_BASE_URL: http://127.0.0.1:3080
+      NEXT_PUBLIC_WEBSITE_ASSET_PREFIX: ''
+      NEXT_PUBLIC_HAMBAFT_SITE_URL: ''
+      NEXT_PUBLIC_WEB_APPLICATION_URL: ''
+      HAMBAFT_PEYDA_WEBFONT: '0'
+      WEBSITE_ASSET_TEST_ORIGIN: http://127.0.0.1:3080/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/website/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: apps/website/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Build the website in production mode
+        run: pnpm exec next build
+      - name: Verify image and script delivery in the standalone package
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .next/standalone/server.js
+          mkdir -p .next/standalone/.next
+          cp -a public .next/standalone/
+          cp -a _blog .next/standalone/
+          cp -a .next/static .next/standalone/.next/
+          HOSTNAME=127.0.0.1 PORT=3080 node .next/standalone/server.js > "$RUNNER_TEMP/website-standalone.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for _ in {1..8}; do
+            if curl -fsS --max-time 3 "$WEBSITE_ASSET_TEST_ORIGIN/hambaft-mark.svg" -o /dev/null; then break; fi
+            sleep 2
+          done
+          if ! node scripts/check-standalone-assets.mjs; then
+            tail -100 "$RUNNER_TEMP/website-standalone.log"
+            exit 1
+          fi
