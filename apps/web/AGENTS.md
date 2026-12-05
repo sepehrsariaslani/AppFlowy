@@ -282,3 +282,7 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 - Constrain editor width and height for narrow/short viewports, keep all properties reachable by scrolling, and cover wide anchors near viewport edges.
 
 - Follow-up (2026-11-06): the user still saw `data-side="left"`, a fixed `w-[360px]` draft editor and negative popup X after the first fix. The running main-checkout server had not received the worktree change. Verify the actual user-facing origin serves the changed component; a passing isolated wrapper test does not prove the real application loaded the fix.
+
+## Persian week-start regression (2026-12-05)
+
+- Calendar and account menus must offer all seven weekdays. Use Saturday as the Persian default only when no valid preference is stored; preserve explicit user and per-view values, including Sunday. Test the Yjs view setting and both menus.

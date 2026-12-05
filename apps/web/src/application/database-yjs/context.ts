@@ -40,6 +40,7 @@ import {
 } from '@/application/types';
 import { DefaultTimeSetting, MetadataKey } from '@/application/user-metadata';
 import { useCurrentUser } from '@/components/main/app.hooks';
+import { useWeekStart } from '@/i18n/useWeekStart';
 
 /** Where a record is opened from, for the "Open pages in" resolver (WP13 §3.8). */
 export interface NavigateToRowOptions {
@@ -614,10 +615,11 @@ export const useDatabaseSelectedView = (viewId: string) => {
 
 export const useDefaultTimeSetting = (): DefaultTimeSetting => {
   const currentUser = useCurrentUser();
+  const startWeekOn = useWeekStart(currentUser?.metadata?.[MetadataKey.StartWeekOn]);
 
   return {
     dateFormat: (currentUser?.metadata?.[MetadataKey.DateFormat] as DateFormat) ?? DateFormat.Local,
     timeFormat: (currentUser?.metadata?.[MetadataKey.TimeFormat] as TimeFormat) ?? TimeFormat.TwelveHour,
-    startWeekOn: (currentUser?.metadata?.[MetadataKey.StartWeekOn] as number) ?? 0,
+    startWeekOn,
   };
 };

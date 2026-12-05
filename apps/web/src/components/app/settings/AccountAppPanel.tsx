@@ -27,6 +27,7 @@ import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 import { getErrorMessage } from '@/utils/errors';
 import { formatDateForLocale } from '@/utils/time';
+import { resolveWeekStart } from '@/utils/week-start';
 
 import { SetupPasswordDialog } from './SetupPasswordDialog';
 
@@ -105,8 +106,8 @@ export function AccountAppPanel() {
   const [timeFormat, setTimeFormat] = useState(
     () => Number(currentUser?.metadata?.[MetadataKey.TimeFormat] as TimeFormat) || TimeFormat.TwelveHour
   );
-  const [startWeekOn, setStartWeekOn] = useState(
-    () => Number(currentUser?.metadata?.[MetadataKey.StartWeekOn]) || 0
+  const [startWeekOn, setStartWeekOn] = useState<number>(
+    () => resolveWeekStart(currentUser?.metadata?.[MetadataKey.StartWeekOn], i18nInstance.language)
   );
   const [language, setLanguage] = useState<string>(
     () => (currentUser?.metadata?.[MetadataKey.Language] as string) || i18nInstance.language || 'en'
@@ -193,9 +194,10 @@ export function AccountAppPanel() {
 
       setDateFormat(Number(user.metadata?.[MetadataKey.DateFormat] as DateFormat) || DateFormat.Local);
       setTimeFormat(Number(user.metadata?.[MetadataKey.TimeFormat] as TimeFormat) || TimeFormat.TwelveHour);
-      setStartWeekOn(Number(user.metadata?.[MetadataKey.StartWeekOn]) || 0);
       const savedLang = user.metadata?.[MetadataKey.Language] as string | undefined;
       const lang = savedLang || i18nInstance.language || 'en';
+
+      setStartWeekOn(resolveWeekStart(user.metadata?.[MetadataKey.StartWeekOn], lang));
 
       setLanguage(lang);
       // Apply a fresh profile preference if it differs from the cached startup value.
@@ -238,6 +240,7 @@ export function AccountAppPanel() {
   const handleSelectLanguage = useCallback(
     async (code: string) => {
       setLanguage(code);
+      setStartWeekOn(resolveWeekStart(metadataUpdateRef.current?.[MetadataKey.StartWeekOn] ?? currentUserRef.current?.metadata?.[MetadataKey.StartWeekOn], code));
       await i18nInstance.changeLanguage(code);
       await persist({ [MetadataKey.Language]: code });
     },
@@ -606,10 +609,11 @@ function StartWeekOnDropdown({
   const appLocale = useAppLocale();
   const [isOpen, setIsOpen] = useState(false);
   const items = useMemo(
-    () => [
-      { value: 0, label: formatDateForLocale(dayjs().day(0).toDate(), 'dddd', appLocale) },
-      { value: 1, label: formatDateForLocale(dayjs().day(1).toDate(), 'dddd', appLocale) },
-    ],
+    () => Array.from({ length: 7 }, (_, index) => {
+      const value = (resolveWeekStart(undefined, appLocale) + index) % 7;
+
+      return { value, label: formatDateForLocale(dayjs().day(value).toDate(), 'dddd', appLocale) };
+    }),
     [appLocale]
   );
   const current = items.find((i) => i.value === startWeekOn);

@@ -32,6 +32,7 @@ import { cn } from '@/lib/utils';
 import { normalizeDashboardText } from '@/utils/normalize-text';
 import { formatDateForLocale } from '@/utils/time';
 import { useAppLocale } from '@/i18n/useAppLocale';
+import { useWeekStart } from '@/i18n/useWeekStart';
 
 import {
   isDateFieldType,
@@ -55,7 +56,6 @@ const CLEAR_TEST_ID = 'dashboard-global-filter-clear-selection';
 const LIST_CLASS_NAME = 'max-h-[260px]';
 const NO_ENTRIES: MergedOptionEntry[] = [];
 
-type WeekStart = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /** What a value control reads: everything but the name and the mappings. */
 export type GlobalFilterValue = Pick<
@@ -234,8 +234,7 @@ function DateContent({ filter, onChange, autoFocus }: ContentProps & { autoFocus
   const dateFormat = useGlobalFilterDateFormat();
   const range = isDateRangeCondition(filter.condition);
   const value = useMemo(() => parseDateContent(filter.content), [filter.content]);
-  const startWeekOn = Number(currentUser?.metadata?.[MetadataKey.StartWeekOn]) || 0;
-  const weekStartsOn = (startWeekOn >= 0 && startWeekOn <= 6 ? startWeekOn : 0) as WeekStart;
+  const weekStartsOn = useWeekStart(currentUser?.metadata?.[MetadataKey.StartWeekOn]);
   const format = (unix?: number) =>
     unix === undefined ? '' : formatDateForLocale(dayjs(unix * 1000).toDate(), dateFormat, appLocale);
   const text = range

@@ -20,6 +20,7 @@ import { useCurrentUser } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useWeekStart } from '@/i18n/useWeekStart';
 import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
 import { useRelativeDateFilterWrites } from '../hooks/useRelativeDateFilterWrites';
@@ -47,8 +48,7 @@ export default function DateFilterValuePicker({
     [DateFilterRelativeDate.Tomorrow]: t('relativeDates.tomorrow'),
   };
   const currentUser = useCurrentUser();
-  const weekStart = Number(currentUser?.metadata?.[MetadataKey.StartWeekOn]) || 0;
-  const weekStartsOn = weekStart >= 0 && weekStart <= 6 ? (weekStart as 0 | 1 | 2 | 3 | 4 | 5 | 6) : 0;
+  const weekStartsOn = useWeekStart(currentUser?.metadata?.[MetadataKey.StartWeekOn]);
   const isRange = [DateFilterCondition.DateStartsBetween, DateFilterCondition.DateEndsBetween].includes(
     filter.condition
   );

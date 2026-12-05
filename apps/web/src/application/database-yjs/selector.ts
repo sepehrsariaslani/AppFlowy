@@ -169,6 +169,7 @@ import { MetadataKey } from '@/application/user-metadata';
 import { canonicalizeUserUid } from '@/application/user-uid';
 import { useMentionableUsersWithAutoFetch } from '@/components/database/components/cell/person/useMentionableUsers';
 import { useCurrentUser } from '@/components/main/app.hooks';
+import { useWeekStart } from '@/i18n/useWeekStart';
 import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
 import { sameChartExtendedSettings } from './chart-extended-settings';
@@ -4948,7 +4949,7 @@ export function useDateFieldEventsSelector(fieldId: string) {
 
 export function useCalendarLayoutSetting() {
   const currentUser = useCurrentUser();
-  const startWeekOn = Number(currentUser?.metadata?.[MetadataKey.StartWeekOn] || 0);
+  const startWeekOn = useWeekStart(currentUser?.metadata?.[MetadataKey.StartWeekOn]);
 
   const timeFormat = currentUser?.metadata?.[MetadataKey.TimeFormat] || TimeFormat.TwelveHour;
   const { databaseDoc } = useDatabaseContext();
@@ -4964,7 +4965,7 @@ export function useCalendarLayoutSetting() {
 
 export function useTimelineLayoutSetting() {
   const currentUser = useCurrentUser();
-  const startWeekOn = Number(currentUser?.metadata?.[MetadataKey.StartWeekOn] || 0);
+  const startWeekOn = useWeekStart(currentUser?.metadata?.[MetadataKey.StartWeekOn]);
   const timeFormat = currentUser?.metadata?.[MetadataKey.TimeFormat] || TimeFormat.TwelveHour;
   const { databaseDoc } = useDatabaseContext();
 

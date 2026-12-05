@@ -11,7 +11,7 @@ import { updateCalendarLayoutSetting } from '@/application/database-yjs/calendar
 import { DatabaseContext, DatabaseContextState } from '@/application/database-yjs/context';
 import { CalendarLayout } from '@/application/database-yjs/database.type';
 import { useUpdateCalendarSetting } from '@/application/database-yjs/dispatch';
-import { useCalendarLayoutSetting } from '@/application/database-yjs/selector';
+import { useCalendarLayoutSetting, useTimelineLayoutSetting } from '@/application/database-yjs/selector';
 import { YDatabase, YDatabaseView, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { AFConfigContext } from '@/components/main/app.hooks';
 
@@ -19,6 +19,8 @@ import { CalendarViewType } from '../../types';
 import { useCalendarHandlers } from '../useCalendarHandlers';
 
 jest.mock('../useCalendarEvents', () => ({ useCalendarEvents: () => ({}) }));
+let mockAppLocale = 'en-US';
+jest.mock('@/i18n/useAppLocale', () => ({ useAppLocale: () => mockAppLocale }));
 
 function wrapperFor(doc: YDoc, readOnly = false) {
   const context: DatabaseContextState = {
@@ -210,4 +212,27 @@ it('writes into the current replacement view even when its config values did not
       .get('2')
       .get(YjsDatabaseKey.day_count)
   ).toBe(6);
+});
+
+
+it('defaults calendar and timeline to Saturday in Persian without writing to the database', () => {
+  mockAppLocale = 'fa-IR';
+  const { doc, view, wrapper } = fixture();
+  const writes = jest.fn();
+
+  doc.on('afterTransaction', writes);
+  const { result, rerender, unmount } = renderHook(
+    () => ({ calendar: useCalendarLayoutSetting(), timeline: useTimelineLayoutSetting() }),
+    { wrapper }
+  );
+  expect(result.current.calendar.firstDayOfWeek).toBe(6);
+  expect(result.current.timeline.firstDayOfWeek).toBe(6);
+  expect(writes).not.toHaveBeenCalled();
+  act(() => updateCalendarLayoutSetting(view, { firstDayOfWeek: 0 }));
+  expect(result.current.calendar.firstDayOfWeek).toBe(0);
+  mockAppLocale = 'en-US';
+  rerender();
+  expect(result.current.calendar.firstDayOfWeek).toBe(0);
+  expect(result.current.timeline.firstDayOfWeek).toBe(0);
+  unmount();
 });

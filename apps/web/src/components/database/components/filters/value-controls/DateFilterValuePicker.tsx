@@ -7,6 +7,7 @@ import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useWeekStart } from '@/i18n/useWeekStart';
 import { cn } from '@/lib/utils';
 import { getDateFormat, getTimeFormat } from '@/utils/time';
 
@@ -15,8 +16,6 @@ export interface DateFilterSelection {
   from?: Date;
   to?: Date;
 }
-
-type WeekStart = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 export interface DateFilterValuePickerProps {
   /** A "between" condition: two days instead of one. */
@@ -55,8 +54,7 @@ export function DateFilterValuePicker({
   const currentUser = useCurrentUserOptional();
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState<Date | undefined>(undefined);
-  const startWeekOn = Number(currentUser?.metadata?.[MetadataKey.StartWeekOn]) || 0;
-  const weekStartsOn = (startWeekOn >= 0 && startWeekOn <= 6 ? startWeekOn : 0) as WeekStart;
+  const weekStartsOn = useWeekStart(currentUser?.metadata?.[MetadataKey.StartWeekOn]);
   const common = { defaultMonth: selected.from, showOutsideDays: true, month, onMonthChange: setMonth, weekStartsOn };
   const inputFormats = {
     dateFormat: getDateFormat(DateFormat.Local),

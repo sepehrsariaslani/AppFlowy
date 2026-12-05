@@ -18,6 +18,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { formatDateForLocale } from '@/utils/time';
+import { resolveWeekStart } from '@/utils/week-start';
 
 function CalendarLayoutSettings() {
   const { t } = useTranslation();
@@ -33,7 +34,10 @@ function CalendarLayoutSettings() {
   }, [allProperties]);
 
   const weekDays = useMemo(() => {
-    return Array.from({ length: 2 }, (_, i) => {
+    const first = resolveWeekStart(undefined, appLocale);
+
+    return Array.from({ length: 7 }, (_, index) => {
+      const i = (first + index) % 7;
       const day = dayjs().day(i);
 
       return {

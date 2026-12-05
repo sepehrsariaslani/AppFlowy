@@ -77,3 +77,12 @@ it('ignores a slow first read that finishes after the post-change refresh', asyn
   await act(async () => resolveFirstRead(authInfo(false)));
   expect(button.textContent).toBe('settings.accountPage.password.changeButton');
 });
+
+it('offers Saturday alongside every other weekday in account settings', async () => {
+  getUserAuthInfo.mockResolvedValueOnce(authInfo(true));
+  renderPanel();
+  fireEvent.click(screen.getByTestId('start-week-on-dropdown'));
+  for (let day = 0; day < 7; day += 1) {
+    expect(await screen.findByTestId(`start-week-${day}`)).toBeTruthy();
+  }
+});

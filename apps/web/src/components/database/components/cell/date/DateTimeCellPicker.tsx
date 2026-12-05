@@ -26,6 +26,7 @@ import { dropdownMenuItemVariants } from '@/components/ui/dropdown-menu';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
+import { useWeekStart } from '@/i18n/useWeekStart';
 import { cn } from '@/lib/utils';
 import { getDateFormat, getTimeFormat } from '@/utils/time';
 
@@ -79,11 +80,7 @@ function DateTimeCellPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [field, clock, currentUser?.metadata]);
 
-  const weekStartsOn = useMemo(() => {
-    const value = Number(currentUser?.metadata?.[MetadataKey.StartWeekOn]) || 0;
-
-    return value >= 0 && value <= 6 ? (value as 0 | 1 | 2 | 3 | 4 | 5 | 6) : 0;
-  }, [currentUser?.metadata]);
+  const weekStartsOn = useWeekStart(currentUser?.metadata?.[MetadataKey.StartWeekOn]);
 
   const dateInputsRef = useRef<HTMLDivElement>(null);
   const handleOpenChange = useCallback(
