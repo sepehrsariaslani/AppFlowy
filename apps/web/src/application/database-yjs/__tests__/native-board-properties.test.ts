@@ -16,3 +16,13 @@ it('reads Calendar and Board property lists independently', () => {
   expect(readNativeCardPropertyIds(extra, 'calendar')).toEqual(new Set(['priority']));
   expect(readNativeBoardPropertyIds(extra)).toBeNull();
 });
+
+it('uses only Timeline settings for its bars and distinguishes an empty list', () => {
+  const extra = {
+    appflowy_timeline_view_settings: { visible_property_ids: [] },
+    appflowy_board_view_settings: { visible_property_ids: ['owner'] },
+  };
+
+  expect(readNativeCardPropertyIds(extra, 'timeline')).toEqual(new Set());
+  expect(readNativeCardPropertyIds({ appflowy_board_view_settings: extra.appflowy_board_view_settings }, 'timeline')).toBeNull();
+});

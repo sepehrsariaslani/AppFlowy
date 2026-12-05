@@ -5,6 +5,7 @@ import * as Y from 'yjs';
 import drillFixture from '@/application/database-yjs/__fixtures__/dashboard-parity/drill-queries.json';
 import viewFixture from '@/application/database-yjs/__fixtures__/dashboard-parity/layouts/view-open-pages-in.json';
 import { DatabaseContext, type DatabaseContextState } from '@/application/database-yjs/context';
+import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { copyDatabaseViewConfiguration } from '@/application/database-yjs/database-view-doc-ops';
 import { useSetViewOpenPagesIn, useViewOpenPagesIn } from '@/application/database-yjs/dispatch/open-pages-in';
 import {
@@ -235,4 +236,28 @@ it('honors only the setting of the matching layout', () => {
   expect(readNativeRowOpeningMode(extra, 'calendar')).toBe('side_peek');
   expect(readNativeRowOpeningMode({ appflowy_board_view_settings: { open_mode: 'fullPage' } }, 'calendar')).toBeNull();
   expect(readNativeRowOpeningMode({ appflowy_grid_view_settings: { open_mode: 'side' } }, 'board')).toBeNull();
+});
+
+it('opens Timeline rows using the native mode only when there is no explicit web preference', () => {
+  const { view, doc } = createDatabase({});
+  const navigateToRow = jest.fn();
+  const context: DatabaseContextState = {
+    activeViewId: VIEW_ID, databasePageId: VIEW_ID, databaseDoc: doc, rowMap: null,
+    readOnly: false, workspaceId: 'workspace', navigateToRow,
+  };
+  const settings = { appflowy_timeline_view_settings: { open_mode: 'side' },
+    appflowy_board_view_settings: { open_mode: 'fullPage' } };
+  const { result, rerender } = renderHook(
+    ({ ctx }) => useNativeRowOpeningContext(ctx, settings, 'timeline'), { initialProps: { ctx: context } }
+  );
+
+  result.current.navigateToRow?.('row');
+  expect(navigateToRow).toHaveBeenLastCalledWith('row', undefined, { openPagesIn: 'side_peek' });
+  act(() => view.set(OPEN_PAGES_IN_KEY, 'center_peek'));
+  result.current.navigateToRow?.('row');
+  expect(navigateToRow).toHaveBeenLastCalledWith('row', undefined, undefined);
+
+  rerender({ ctx: { ...context, isDashboardWidget: true } });
+  result.current.navigateToRow?.('row');
+  expect(navigateToRow).toHaveBeenLastCalledWith('row');
 });

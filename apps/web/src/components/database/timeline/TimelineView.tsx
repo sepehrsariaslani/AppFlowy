@@ -18,9 +18,9 @@ import {
   useDatabaseFields,
   useDatabaseView,
   useFieldsSelector,
-  useNavigateToRow,
   usePrimaryFieldId,
 } from '@/application/database-yjs';
+import { DatabaseContext } from '@/application/database-yjs/context';
 import { useResizeColumnWidthDispatch, useUpdateTimelineSetting } from '@/application/database-yjs/dispatch';
 import {
   DateCellUpdate,
@@ -35,9 +35,11 @@ import {
 } from '@/application/database-yjs/dispatch/row';
 import { useSetUpTimelineDependenciesDispatch } from '@/application/database-yjs/dispatch/timeline-dependencies';
 import { getGroupRowCellsData } from '@/application/database-yjs/group-row';
+import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { readNativeCardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { readNativeTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
-import { YjsDatabaseKey } from '@/application/types';
+import { UIVariant, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as CollapseIcon } from '@/assets/icons/double_arrow_left.svg';
 import { ReactComponent as ExpandIcon } from '@/assets/icons/double_arrow_right.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
@@ -115,8 +117,7 @@ import { TimelineRow, TimelineRowActions } from './TimelineRow';
 import { TimelineTableProvider, TimelineTableViewport, timelineTableViewportWidth } from './TimelineTable';
 import { TimelineToolbar } from './TimelineToolbar';
 
-// Calendar cards carry only the title; a timeline bar adds chips solely for
-// properties the user set to "always shown" in this view's Properties menu.
+// A bar can render only already-visible properties; installed settings may narrow these further.
 const CARD_FIELD_VISIBILITIES = [FieldVisibility.AlwaysShown];
 
 function dragLabelFor(preview: TimelineDragPreview, persian: boolean, use24Hour: boolean): TimelineBarDragLabel {
@@ -145,7 +146,8 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
     scrollerRef.current = element;
     setScrollerEl(element);
   }, []);
-  const { dataSource, isDashboardWidget, isDocumentBlock, variant, paddingStart, paddingEnd, templateEditingRowId } = useDatabaseContext();
+  const databaseContext = useDatabaseContext();
+  const { dataSource, isDashboardWidget, isDocumentBlock, variant, paddingStart, paddingEnd, templateEditingRowId } = databaseContext;
   const fixedViewport = shouldUseFixedDatabaseViewport({ isDocumentBlock, variant });
   const updateSetting = useUpdateTimelineSetting();
   const resizeColumn = useResizeColumnWidthDispatch();
@@ -153,7 +155,6 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const updateAnyCell = useUpdateAnyCellDispatch();
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
   const newRow = useNewRowDispatch();
-  const navigateToRow = useNavigateToRow();
   const aiEnabled = useAIEnabled();
   const permissions = useTimelinePermissions(setting.fieldId, setting.endFieldId);
   // One subscription to the user's time format, shared by every bar.
@@ -291,8 +292,13 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
       }),
     [relations, rowIds, setting.dependencyDirection, setting.dependencyLinks]
   );
-  const { extra: nativeExtra } = useNativeViewExtra(!loading && Boolean(rowIds.length) &&
-    dataSource?.type !== 'history' && !isDocumentBlock && !isDashboardWidget && !templateEditingRowId);
+  const useNativeSettings = !loading && Boolean(rowIds.length || emptyEvents.length) && variant !== UIVariant.Publish &&
+    dataSource?.type !== 'history' && !isDocumentBlock && !isDashboardWidget && !templateEditingRowId;
+  const { extra } = useNativeViewExtra(useNativeSettings);
+  const nativeExtra = useNativeSettings ? extra : null;
+  const nativePropertyIds = useMemo(() => readNativeCardPropertyIds(nativeExtra, 'timeline'), [nativeExtra]);
+  const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, nativeExtra, 'timeline');
+  const { navigateToRow } = scopedDatabaseContext;
   const nativeTaskGraph = useMemo(() => readNativeTaskDependencies(nativeExtra), [nativeExtra]);
   const nativeArrows = useMemo(() => buildNativeTimelineOverlay(itemRowIds, nativeTaskGraph, graph), [
     graph, itemRowIds, nativeTaskGraph,
@@ -314,9 +320,10 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
           field.fieldId !== setting.dependencyFieldId &&
           field.fieldId !== setting.progressFieldId &&
           field.visibility === FieldVisibility.AlwaysShown &&
-          (aiEnabled || !isAIFieldType(field.fieldType))
+          (aiEnabled || !isAIFieldType(field.fieldType)) &&
+          (!nativePropertyIds || nativePropertyIds.has(field.fieldId))
       ),
-    [aiEnabled, fields, setting.dependencyFieldId, setting.fieldId, setting.progressFieldId]
+    [aiEnabled, fields, nativePropertyIds, setting.dependencyFieldId, setting.fieldId, setting.progressFieldId]
   );
 
   const canvasWidth = totalWidth(geometry);
@@ -670,7 +677,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const firstVisibleIndex = virtualItems[0]?.index ?? 0;
   const lastVisibleIndex = virtualItems[virtualItems.length - 1]?.index ?? -1;
 
-  return (
+  const content = (
     <TimelineTableProvider contentWidth={tableContentWidth} viewportWidth={sidebarWidth}>
       <div
         className={cn(
@@ -1024,6 +1031,8 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
       </div>
     </TimelineTableProvider>
   );
+
+  return <DatabaseContext.Provider value={scopedDatabaseContext}>{content}</DatabaseContext.Provider>;
 }
 
 export default TimelineView;

@@ -65,6 +65,7 @@ const NATIVE_OPEN_SETTINGS_KEYS = {
   grid: 'appflowy_grid_view_settings',
   board: 'appflowy_board_view_settings',
   calendar: 'appflowy_calendar_view_settings',
+  timeline: 'appflowy_timeline_view_settings',
 } as const;
 
 export type NativeRowOpeningLayout = keyof typeof NATIVE_OPEN_SETTINGS_KEYS;
