@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import * as Y from 'yjs';
 
 import { DatabaseViewLayout, ViewLayout, YDatabaseView, YjsDatabaseKey } from '@/application/types';
+import { mobileViewAppearanceKey } from '@/components/database/components/tabs/mobile-view-appearance';
 import { MobileDatabaseViewPill } from '@/components/database/components/tabs/MobileDatabaseViewPill';
 
 const mockAddView = jest.fn();
@@ -88,6 +89,7 @@ function renderPill({
   onViewAdded = jest.fn(),
   onRenameView,
   onDuplicateView,
+  appearanceKey,
 }: {
   readOnly?: boolean;
   selectedViewId?: string;
@@ -95,15 +97,17 @@ function renderPill({
   onViewAdded?: jest.Mock;
   onRenameView?: jest.Mock;
   onDuplicateView?: jest.Mock;
+  appearanceKey?: string;
 } = {}) {
   const created = createViews();
 
-  render(
+  const rendered = render(
     <MobileDatabaseViewPill
       databasePageId='view-grid'
       onViewAdded={onViewAdded}
       onRenameView={onRenameView}
       onDuplicateView={onDuplicateView}
+      appearanceKey={appearanceKey}
       readOnly={readOnly}
       selectedViewId={selectedViewId}
       setSelectedViewId={setSelectedViewId}
@@ -111,7 +115,7 @@ function renderPill({
       views={created.views}
     />
   );
-  return created;
+  return { ...created, unmount: rendered.unmount };
 }
 
 const pill = () => screen.getByTestId('database-view-pill');
@@ -151,7 +155,7 @@ describe('MobileDatabaseViewPill', () => {
     expect(screen.getByTestId('database-view-pill-name').textContent).toBe('Dashboard');
     expect(within(pill()).getByTestId('page-icon').getAttribute('data-layout')).toBeTruthy();
     expect(pill().querySelector('svg')).toBeTruthy();
-    for (const name of ['max-w-[200px]', 'rounded-[12px]', 'pl-3', 'pr-2', 'py-2', 'text-sm', 'font-medium']) {
+    for (const name of ['max-w-[200px]', 'rounded-[12px]', 'ps-3', 'pe-2', 'py-2', 'text-sm', 'font-medium']) {
       expect(pill().className).toContain(name);
     }
   });
@@ -289,5 +293,61 @@ describe('MobileDatabaseViewPill', () => {
     fireEvent.click(pill());
 
     expect(items().map((item) => item.getAttribute('data-item-id'))).toEqual(VIEW_IDS);
+  });
+});
+
+describe('MobileDatabaseViewPill appearance', () => {
+  const key = mobileViewAppearanceKey('user-a', 'workspace-a', 'database-a')!;
+  const other = mobileViewAppearanceKey('user-b', 'workspace-a', 'database-a')!;
+
+  beforeEach(() => {
+    localStorage.removeItem(key);
+    localStorage.removeItem(other);
+  });
+  afterEach(() => {
+    localStorage.removeItem(key);
+    localStorage.removeItem(other);
+  });
+
+  const setAppearance = (choice: 'both' | 'icon' | 'name') => {
+    fireEvent.click(pill());
+    fireEvent.click(items().find((item) => item.getAttribute('data-item-id') === 'view-appearance')!);
+    fireEvent.click(items().find((item) => item.getAttribute('data-item-id') === `view-appearance-${choice}`)!);
+  };
+
+  it('persists icon-only while keeping an accessible view name and isolates accounts', async () => {
+    const first = renderPill({ selectedViewId: 'view-board', appearanceKey: key, readOnly: true });
+    setAppearance('icon');
+    expect(pill().getAttribute('aria-label')).toBe('Board');
+    expect(within(pill()).queryByTestId('database-view-pill-name')).toBeNull();
+    expect(within(pill()).getByTestId('page-icon')).toBeTruthy();
+    expect(localStorage.getItem(key)).toBe('icon');
+    await waitFor(() => expect(screen.queryByTestId('mobile-sheet')).toBeNull());
+    first.unmount();
+
+    const restored = renderPill({ selectedViewId: 'view-board', appearanceKey: key });
+    expect(within(pill()).queryByTestId('database-view-pill-name')).toBeNull();
+    restored.unmount();
+
+    renderPill({ selectedViewId: 'view-board', appearanceKey: other });
+    expect(within(pill()).getByTestId('database-view-pill-name').textContent).toBe('Board');
+  });
+
+  it('shows name-only and resets to the unchanged default', async () => {
+    renderPill({ selectedViewId: 'view-board', appearanceKey: key });
+    setAppearance('name');
+    expect(within(pill()).queryByTestId('page-icon')).toBeNull();
+    expect(within(pill()).getByTestId('database-view-pill-name').textContent).toBe('Board');
+    await waitFor(() => expect(screen.queryByTestId('mobile-sheet')).toBeNull());
+
+    setAppearance('both');
+    expect(localStorage.getItem(key)).toBeNull();
+    expect(within(pill()).getByTestId('page-icon')).toBeTruthy();
+  });
+
+  it('does not offer the personal setting without an authorized browser scope', () => {
+    renderPill({ selectedViewId: 'view-board' });
+    fireEvent.click(pill());
+    expect(items().some((item) => item.getAttribute('data-item-id') === 'view-appearance')).toBe(false);
   });
 });

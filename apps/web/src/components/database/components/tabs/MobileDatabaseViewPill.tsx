@@ -19,6 +19,7 @@ import { ViewIcon } from '@/components/_shared/view-icon';
 import PageIcon from '@/components/_shared/view-icon/PageIcon';
 import { useCopyDatabaseViewLink } from '@/components/database/components/tabs/useCopyDatabaseViewLink';
 import { useAddDatabaseViewMenu } from '@/components/database/components/tabs/AddViewButton';
+import { mobileViewAppearances, useMobileViewAppearance } from '@/components/database/components/tabs/mobile-view-appearance';
 import { Progress } from '@/components/ui/progress';
 import { isLimitedDatabaseViewLayout } from '@/utils/subscription';
 
@@ -38,6 +39,7 @@ export interface MobileDatabaseViewPillProps {
   onRenameView?: (viewId: string) => void;
   onDuplicateView?: (viewId: string) => void;
   duplicateDisabled?: boolean;
+  appearanceKey?: string;
 }
 
 const NO_VIEW_SNAPSHOT = JSON.stringify([null, null]);
@@ -106,7 +108,7 @@ function ViewRow({
   );
 }
 
-type SheetScreen = 'views' | 'layouts';
+type SheetScreen = 'views' | 'layouts' | 'appearance';
 
 /**
  * The view switcher of a database in a mobile context (WP14 §1.4.2, W-11), in
@@ -132,6 +134,7 @@ export function MobileDatabaseViewPill({
   onRenameView,
   onDuplicateView,
   duplicateDisabled,
+  appearanceKey,
 }: MobileDatabaseViewPillProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -139,6 +142,7 @@ export function MobileDatabaseViewPill({
   const activeViewId =
     selectedViewId && viewIds.includes(selectedViewId) ? selectedViewId : viewIds[0] ?? databasePageId;
   const active = useViewLabel(views?.get(activeViewId), viewNameById?.[activeViewId]);
+  const { mode, setMode } = useMobileViewAppearance(appearanceKey);
   const { canCopyViewLink, copyViewLink } = useCopyDatabaseViewLink();
   const canAddView = !readOnly && Boolean(onViewAdded);
   const handleViewAdded = useCallback((viewId: string) => onViewAdded?.(viewId), [onViewAdded]);
@@ -176,6 +180,8 @@ export function MobileDatabaseViewPill({
   const title =
     screen === 'layouts'
       ? t('dashboard.picker.newView', { defaultValue: 'New view' })
+      : screen === 'appearance' && appearanceKey
+      ? t('databaseMobileAppearance.title')
       : t('dashboard.mobile.viewCount', {
           count: viewCount,
           defaultValue_one: '{{count}} view',
@@ -186,28 +192,53 @@ export function MobileDatabaseViewPill({
     <>
       <button
         aria-haspopup='dialog'
+        aria-label={active.name}
         aria-expanded={open}
-        className='inline-flex min-w-0 max-w-[200px] shrink items-center gap-1.5 rounded-[12px] bg-fill-content-hover py-2 pl-3 pr-2 text-sm font-medium leading-5 text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick'
+        title={active.name}
+        className='inline-flex min-h-11 min-w-0 max-w-[200px] shrink items-center gap-1.5 rounded-[12px] bg-fill-content-hover py-2 ps-3 pe-2 text-sm font-medium leading-5 text-text-primary outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick'
         data-state={open ? 'open' : 'closed'}
         data-testid='database-view-pill'
         data-view-id={activeViewId}
         onClick={() => handleOpenChange(true)}
         type='button'
       >
-        <PageIcon className='!h-4 !w-4 shrink-0 text-sm' iconSize={16} view={{ layout: active.layout }} />
-        <span className='min-w-0 truncate' data-testid='database-view-pill-name'>
-          {active.name}
-        </span>
+        {mode !== 'name' && (
+          <PageIcon className='!h-4 !w-4 shrink-0 text-sm' iconSize={16} view={{ layout: active.layout }} />
+        )}
+        {mode !== 'icon' && (
+          <span className='min-w-0 truncate' data-testid='database-view-pill-name'>{active.name}</span>
+        )}
         <ChevronDownIcon aria-hidden='true' className='h-2.5 w-2.5 shrink-0 text-icon-secondary' />
       </button>
       <MobileSheet
-        onBack={screen === 'layouts' ? () => showScreen('views') : undefined}
+        onBack={screen !== 'views' ? () => showScreen('views') : undefined}
         onOpenChange={handleOpenChange}
         open={open}
         sheet='views'
         title={title}
       >
-        {screen === 'views' ? (
+        {screen === 'appearance' && appearanceKey ? (
+          <>
+            <p className='pb-3 pt-1 text-sm leading-6 text-text-secondary'>{t('databaseMobileAppearance.browserOnly')}</p>
+            {mobileViewAppearances.map((option) => (
+              <MobileSheetItem
+                key={option}
+                id={`view-appearance-${option}`}
+                label={t(`databaseMobileAppearance.${option}`)}
+                onSelect={() => {
+                  setMode(option);
+                  handleOpenChange(false);
+                }}
+                trailing={mode === option ? (
+                  <>
+                    <CheckIcon aria-hidden='true' className='h-5 w-5 shrink-0 text-icon-primary' />
+                    <span className='sr-only'>{t('databaseMobileAppearance.current')}</span>
+                  </>
+                ) : undefined}
+              />
+            ))}
+          </>
+        ) : screen !== 'layouts' ? (
           <>
             {viewIds.map((viewId) => {
               const view = views?.get(viewId);
@@ -227,6 +258,13 @@ export function MobileDatabaseViewPill({
                 />
               );
             })}
+            {appearanceKey && (
+              <MobileSheetItem
+                id='view-appearance'
+                label={t('databaseMobileAppearance.action')}
+                onSelect={() => showScreen('appearance')}
+              />
+            )}
             {!readOnly && onRenameView && views?.has(activeViewId) ? (
               <MobileSheetItem
                 icon={<EditIcon aria-hidden='true' />}

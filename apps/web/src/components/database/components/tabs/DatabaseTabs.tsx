@@ -22,6 +22,7 @@ import { DatabaseViewTabs } from '@/components/database/components/tabs/Database
 import DeleteViewConfirm from '@/components/database/components/tabs/DeleteViewConfirm';
 import { MobileDatabaseViewPill } from '@/components/database/components/tabs/MobileDatabaseViewPill';
 import { readMobileViewForRename } from '@/components/database/components/tabs/mobile-view-rename-policy';
+import { mobileViewAppearanceKey } from '@/components/database/components/tabs/mobile-view-appearance';
 import { useOpenDatabaseAsPage } from '@/components/database/hooks';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -109,6 +110,11 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
     const duplicateView = useDuplicateDatabaseView();
     // Below 768px (or on a mobile browser) a view pill replaces the tab strip (WP14 W-11).
     const mobileContext = useMobileContext();
+    const mobileAppearanceKey = mobileContext && context.workspaceId &&
+      context.variant !== UIVariant.Publish && context.dataSource?.type !== 'history' &&
+      !context.isDocumentBlock && !context.isDashboardWidget && !context.templateEditingRowId
+      ? mobileViewAppearanceKey(captureTokenSession().userId ?? '', context.workspaceId, databasePageId)
+      : undefined;
     const [meta, setMeta] = useState<View | null>(null);
     const [pendingEmbeddedName, setPendingEmbeddedName] = useState<{ viewId: string; name: string } | null>(null);
     const scrollLeftPadding = context.paddingStart;
@@ -711,6 +717,7 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
                   ? (id) => void duplicateMobileView(id)
                   : undefined}
                 duplicateDisabled={Boolean(duplicatingViewId)}
+                appearanceKey={mobileAppearanceKey}
               />
             </div>
           ) : (
