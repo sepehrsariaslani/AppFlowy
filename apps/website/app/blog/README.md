@@ -127,14 +127,14 @@ Canonical categories are: `Announcement`, `Company`, `Comparisons`, `Developers`
 `Knowledge management`, `Open source`, `Private AI`, `Product`, `Productivity`, `Project management`,
 `Self-hosting`, and `Using AppFlowy`.
 
-`pnpm run build` validates the blog taxonomy and regenerates `public/sitemap.xml` before Next.js builds. A publishing
+`pnpm run build` validates the blog taxonomy and regenerates `scripts/legacy-seo/sitemap.xml` before Next.js builds. A publishing
 build fails if a post introduces a non-canonical category or if the template API cannot be included in the sitemap.
 For local work without network access, `pnpm run generate-sitemap:cached` preserves the existing template URLs while
 regenerating static and blog routes. Publishing builds always fetch fresh template data.
 
 Before opening a pull request, run `pnpm run check-blog-taxonomy`, `pnpm run generate-sitemap:cached`, and
 `pnpm run check-seo-publishing`, then commit the regenerated sitemap with the article. CI repeats these checks and fails
-when `public/sitemap.xml` is stale, a published article or topic hub is missing, an archived article is indexed, or a
+when `scripts/legacy-seo/sitemap.xml` is stale, a published article or topic hub is missing, an archived article is indexed, or a
 curated contextual link points to a URL outside the sitemap. Sitemap entries use article or template publication
 timestamps when available and omit invented modification dates for pages without a trustworthy timestamp.
 

@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, MetadataRoute } from 'next';
 
 const upstreamHosts = ['appflowy.com', 'appflowy.io', 'appflowy.cloud'];
 const brandName = 'هم‌بافت';
@@ -28,7 +28,21 @@ export const isMarketingPreview =
   process.env.VERCEL_ENV === 'preview' ||
   process.env.NODE_ENV !== 'production';
 
-type HambaftPath = '/' | '/plans' | '/download' | '/starter-kits';
+const hambaftPaths = ['/', '/plans', '/download', '/starter-kits'] as const;
+type HambaftPath = (typeof hambaftPaths)[number];
+
+export function hambaftSitemap(origin = hambaftSiteOrigin): MetadataRoute.Sitemap {
+  return origin ? hambaftPaths.map((path) => ({ url: new URL(path, origin).href })) : [];
+}
+
+export function hambaftRobots(origin = hambaftSiteOrigin, preview = isMarketingPreview): MetadataRoute.Robots {
+  if (!origin || preview) return { rules: { userAgent: '*', disallow: '/' } };
+
+  return {
+    rules: { userAgent: '*', allow: '/' },
+    sitemap: new URL('/sitemap.xml', origin).href,
+  };
+}
 
 function hambaftCanonical(path: HambaftPath): string | undefined {
   return hambaftSiteOrigin ? new URL(path, hambaftSiteOrigin).href : undefined;

@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { hambaftRobots, hambaftSitemap, resolveHambaftSiteOrigin } from '../../lib/hambaft-site-metadata.ts';
+
+test('production robots points to the Hambaft-only sitemap on the configured origin', () => {
+  const origin = resolveHambaftSiteOrigin('https://hambaft.example.invalid/');
+
+  assert.deepEqual(hambaftRobots(origin, false), {
+    rules: { userAgent: '*', allow: '/' },
+    sitemap: 'https://hambaft.example.invalid/sitemap.xml',
+  });
+  assert.deepEqual(hambaftSitemap(origin).map(({ url }) => url), [
+    'https://hambaft.example.invalid/',
+    'https://hambaft.example.invalid/plans',
+    'https://hambaft.example.invalid/download',
+    'https://hambaft.example.invalid/starter-kits',
+  ]);
+});
+
+test('preview rules do not announce a sitemap and upstream origins are not accepted', () => {
+  assert.deepEqual(hambaftRobots('https://hambaft.example.invalid', true), {
+    rules: { userAgent: '*', disallow: '/' },
+  });
+  for (const invalid of ['https://help.appflowy.com', 'https://appflowy.cloud', 'http://example.test', 'https://example.test/sales']) {
+    assert.equal(resolveHambaftSiteOrigin(invalid), undefined);
+  }
+  assert.deepEqual(hambaftSitemap(), []);
+  assert.deepEqual(hambaftRobots(undefined, false), { rules: { userAgent: '*', disallow: '/' } });
+});

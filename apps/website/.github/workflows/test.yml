@@ -41,7 +41,7 @@ jobs:
           pnpm run check-blog-taxonomy
           pnpm run generate-sitemap:cached
           pnpm run check-seo-publishing
-          git diff --exit-code -- public/sitemap.xml
+          git diff --exit-code -- scripts/legacy-seo/sitemap.xml
       - name: Build
         run: |
           NODE_ENV=test pnpm run build

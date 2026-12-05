@@ -173,6 +173,21 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-starters"]').contains('a', 'فهرست جداگانهٔ قالب‌های AppFlowy').should('have.attr', 'href', '/templates');
   });
 
+  it('serves independent robots and sitemap without upstream URLs', () => {
+    const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
+    cy.request('/sitemap.xml').then(({ status, body }) => {
+      expect(status).to.equal(200);
+      const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits'].map((path) => origin + path) : []);
+    });
+    cy.request('/robots.txt').then(({ status, body }) => {
+      expect(status).to.equal(200);
+      expect(String(body)).to.contain('Disallow: /');
+      expect(String(body)).not.to.contain('Sitemap:');
+      expect(String(body)).not.to.contain('appflowy.com');
+    });
+  });
+
   it('uses a Persian sample and guide instead of upstream endorsements and claims', () => {
     cy.viewport(390, 844);
     cy.visit('/');

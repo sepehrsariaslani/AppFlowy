@@ -7,7 +7,7 @@ const { readRegistry } = require('./template-slug-registry');
  *
  * The build-time checks prove the registry was never trimmed; this proves the deployed site
  * honours it. It requests:
- *   - every /templates/* URL in public/sitemap.xml — must be a 200 with a self canonical;
+ *   - every /templates/* URL in scripts/legacy-seo/sitemap.xml — must be a 200 with a self canonical;
  *   - every registered slug and alias — must reach a 200, and a sitemap-listed template
  *     slug must render a template rather than a category that took its URL;
  *   - every legacy /templates/<category>/<view_id> URL — must 308 to the registered slug;
@@ -23,7 +23,7 @@ const CONCURRENCY = 8;
 const errors = [];
 
 const sitemapPaths = () => {
-  const sitemap = fs.readFileSync(path.join(process.cwd(), 'public', 'sitemap.xml'), 'utf8');
+  const sitemap = fs.readFileSync(path.join(process.cwd(), 'scripts', 'legacy-seo', 'sitemap.xml'), 'utf8');
 
   return [...sitemap.matchAll(/<loc[^>]*>([\s\S]*?)<\/loc\s*>/g)]
     .map((match) => new URL(match[1].trim()).pathname)

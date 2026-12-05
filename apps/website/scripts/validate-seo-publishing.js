@@ -4,8 +4,8 @@ const matter = require('gray-matter');
 const { REGISTRY_FILE, readRegistry, readRegistryAtRef, validateRegistry } = require('./template-slug-registry');
 
 const SITE_URL = 'https://appflowy.com';
-const sitemapPath = path.join(process.cwd(), 'public', 'sitemap.xml');
-const robotsPath = path.join(process.cwd(), 'public', 'robots.txt');
+const sitemapPath = path.join(process.cwd(), 'scripts', 'legacy-seo', 'sitemap.xml');
+const robotsPath = path.join(process.cwd(), 'scripts', 'legacy-seo', 'robots.txt');
 const postsDirectory = path.join(process.cwd(), '_blog');
 const errors = [];
 const BLOG_PAGE_SIZE = 12;

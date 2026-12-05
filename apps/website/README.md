@@ -40,8 +40,14 @@ is valid. When it is missing or rejected, those pages remain available but use
 `noindex` and don't announce an upstream canonical. Test and preview builds
 remain `noindex` even with a configured address.
 
-The legacy publishing sitemap is not part of this metadata change; don't
-submit it as a Hambaft sitemap. Legacy pages keep their individual metadata.
+The public `/sitemap.xml` lists only Hambaft routes with the configured origin.
+Public `/robots.txt` advertises that map only on production with a valid origin.
+Previews remain disallowed for crawlers. If the origin is missing or rejected,
+the public map lists no URLs.
+
+Inherited blog/template publishing scripts maintain their separate AppFlowy
+fixtures under `scripts/legacy-seo/`, not under the public routes. Legacy pages
+keep their individual metadata.
 
 ### Hambaft starter kits
 

@@ -206,7 +206,7 @@ const getTemplateRoutes = async (registry = readRegistry()) => {
  * template data cannot be fetched.
  */
 const getExistingTemplateRoutes = () => {
-  const sitemapPath = path.join(process.cwd(), 'public', 'sitemap.xml');
+  const sitemapPath = path.join(process.cwd(), 'scripts', 'legacy-seo', 'sitemap.xml');
 
   if (!fs.existsSync(sitemapPath)) {
     throw new Error(`No existing sitemap found at ${sitemapPath}`);
@@ -287,7 +287,7 @@ const generateSitemap = async () => {
   } else if (reuseExistingTemplates) {
     try {
       templateRoutes = getExistingTemplateRoutes();
-      console.warn(`Reusing ${templateRoutes.length} template URLs from public/sitemap.xml.`);
+      console.warn(`Reusing ${templateRoutes.length} template URLs from scripts/legacy-seo/sitemap.xml.`);
     } catch (error) {
       console.error(`Failed to reuse existing template URLs: ${error.message}`);
       process.exitCode = 1;
@@ -340,10 +340,10 @@ const generateSitemap = async () => {
     parser: 'html',
   });
 
-  fs.writeFileSync('public/sitemap.xml', formatted);
+  fs.writeFileSync('scripts/legacy-seo/sitemap.xml', formatted);
 
   console.log(
-    `Wrote public/sitemap.xml: ${routes.length} URLs ` +
+    `Wrote scripts/legacy-seo/sitemap.xml: ${routes.length} URLs ` +
       `(${staticRoutes.length} static, ${blogRoutes.length} blog, ${templateRoutes.length} template; deduplicated).`
   );
 };

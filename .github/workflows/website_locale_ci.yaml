@@ -48,6 +48,13 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/website/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Verify the production and preview crawler policy
+        run: env -u NEXT_PUBLIC_HAMBAFT_SITE_URL node --experimental-strip-types --test scripts/tests/hambaft-search-policy.test.mjs
+      - name: Verify cached legacy publishing assets separately
+        if: matrix.site_origin == ''
+        run: |
+          pnpm run generate-sitemap:cached
+          pnpm run check-seo-publishing
       - run: pnpm exec cypress install
       - name: Run Persian homepage and navigation in the browser
         shell: bash
