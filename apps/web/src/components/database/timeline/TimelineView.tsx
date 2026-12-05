@@ -68,7 +68,7 @@ import {
   TIMELINE_TODAY_ANCHOR,
 } from './constants';
 import { useScrollWindow } from './hooks/useScrollWindow';
-import { TimelineDragMode, TimelineDragPreview, TimelineDragSpan, useTimelineDrag } from './hooks/useTimelineDrag';
+import { TimelineDragMode, TimelineDragPreview, TimelineDragSpan, useTimelineDrag, webTimelineConflicts } from './hooks/useTimelineDrag';
 import {
   parseProgressPercent,
   parseRelationRowIds,
@@ -85,7 +85,7 @@ import { useTimelineSavedColumnWidths } from './hooks/useTimelineSavedColumnWidt
 import { useTimelineTableFieldIds, useTimelineTableFieldTypes } from './hooks/useTimelineTableFieldIds';
 import { useTimelineVirtualizer } from './hooks/useTimelineVirtualizer';
 import { timelinePersianEndpoint, timelineUpperText, timelineUsesPersianCalendar } from './scale/presets';
-import { buildDependencyGraph, buildNativeTimelineOverlay, collectDependents, linkOf, nativeTimelineConflicts } from './scale/dependencies';
+import { buildDependencyGraph, buildNativeTimelineOverlay, collectDependents, linkOf, nativeTimelineConflicts, timelineConflictGraph } from './scale/dependencies';
 import {
   buildHeaderColumns,
   buildHeaderSegments,
@@ -312,6 +312,14 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
     graph, itemRowIds, nativeTaskGraph,
   ]);
   const nativeConflictKeys = useMemo(() => nativeTimelineConflicts(nativeArrows, rows), [nativeArrows, rows]);
+  const webConflictKeys = useMemo(
+    () => useNativeSettings ? webTimelineConflicts(graph, rows, selectableRows) : new Set<string>(),
+    [graph, rows, selectableRows, useNativeSettings]
+  );
+  const conflictKeys = useMemo(() => new Set([...nativeConflictKeys, ...webConflictKeys]), [nativeConflictKeys, webConflictKeys]);
+  const conflictGraph = useMemo(() => timelineConflictGraph([
+    { graph, keys: webConflictKeys }, { graph: nativeArrows, keys: nativeConflictKeys },
+  ]), [graph, nativeArrows, nativeConflictKeys, webConflictKeys]);
   const { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns } = useTimelineRange({
     layout,
     scrollerRef,
@@ -709,8 +717,8 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
         />
         <DatabaseBulkToolbar canSelect={canSelectTasks} mode={bulkMode} testId='timeline-bulk-toolbar'
           startDisabled={!selectableRows.size || dragging || Boolean(link) || Boolean(activeColumnResize) || creatingRow} />
-        {nativeConflictKeys.size > 0 && (
-          <TimelineNativeConflicts key={viewId} graph={nativeArrows} conflictKeys={nativeConflictKeys}
+        {conflictKeys.size > 0 && (
+          <TimelineNativeConflicts key={viewId} graph={conflictGraph} conflictKeys={conflictKeys}
             rows={rows} onOpen={!selectingTasks && navigateToRow ? handleOpen : undefined} />
         )}
         <div
@@ -842,6 +850,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
               {graph.predecessors.size > 0 || link ? (
                 <TimelineArrows
                   pending={link}
+                  conflictKeys={webConflictKeys}
                   rowIds={itemRowIds}
                   groupIds={itemGroupIds}
                   rects={rects}

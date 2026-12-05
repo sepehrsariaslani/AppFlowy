@@ -99,6 +99,25 @@ export function buildNativeTimelineOverlay(
   return buildDependencyGraph([...visible], edges);
 }
 
+/** Combine only the edges that already failed their source-specific date check. */
+export function timelineConflictGraph(sources: readonly { graph: DependencyGraph; keys: ReadonlySet<string> }[]) {
+  const rows = new Set<string>();
+  const edges = new Map<string, string[]>();
+
+  for (const { graph, keys } of sources) {
+    graph.predecessors.forEach((before, to) => {
+      for (const from of before) {
+        if (!keys.has(timelineLinkKey(from, to))) continue;
+        rows.add(from);
+        rows.add(to);
+        push(edges, to, from);
+      }
+    });
+  }
+
+  return buildDependencyGraph([...rows], edges);
+}
+
 type NativeTimelineDate = { rowId: string; start?: Date; end?: Date; allDay: boolean };
 
 function calendarDayKey(date: Date): number {

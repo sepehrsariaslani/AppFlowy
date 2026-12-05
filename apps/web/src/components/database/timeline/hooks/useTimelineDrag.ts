@@ -16,9 +16,10 @@
  */
 import { PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
 
-import { TimelineDependencyLink, TimelineDependencyShift, TimelineDependencyType } from '@/application/database-yjs';
+import { TimelineDependencyLink, TimelineDependencyShift, TimelineDependencyType, timelineLinkKey } from '@/application/database-yjs';
 
-import { calendarDaysBetween, dateToX, snapDate, startOfDay, TimelineGeometry, xToDate } from '../scale/geometry';
+import { type DependencyGraph, linkOf } from '../scale/dependencies';
+import { calendarDaysBetween, dateToX, getBarSpan, snapDate, startOfDay, TimelineGeometry, xToDate } from '../scale/geometry';
 
 export type TimelineDragMode = 'move' | 'resize-start' | 'resize-end' | 'progress';
 
@@ -155,6 +156,50 @@ export function constraintStart(
   return successor.allDay
     ? addCalendarDays(withLag, -calendarDaysBetween(successor.start, successor.endExclusive))
     : new Date(withLag.getTime() - (successor.endExclusive.getTime() - successor.start.getTime()));
+}
+
+type DependencyDateRow = { rowId: string; start?: Date; end?: Date; allDay: boolean };
+
+/** Check the same link types and lag as the drag constraint, without moving any dates. */
+export function webTimelineConflicts(
+  graph: DependencyGraph,
+  rows: readonly DependencyDateRow[],
+  visibleRowIds: ReadonlySet<string>
+): ReadonlySet<string> {
+  const spans = new Map<string, TimelineDragSpan>();
+
+  for (const { rowId, start, end, allDay } of rows) {
+    if (!visibleRowIds.has(rowId) || !start || !Number.isFinite(start.getTime()) ||
+        (end && (!Number.isFinite(end.getTime()) || end < start))) continue;
+    // Do not turn the visual 30-minute width of a timed milestone into a
+    // stored finish time. A date-only milestone spans its whole calendar day.
+    const span = allDay ? getBarSpan(start, end, true) : { start, endExclusive: end ?? start };
+
+    spans.set(rowId, { rowId, allDay, ...span });
+  }
+
+  const conflicts = new Set<string>();
+
+  graph.predecessors.forEach((before, to) => {
+    const successor = spans.get(to);
+
+    if (!successor) return;
+    for (const from of before) {
+      const predecessor = spans.get(from);
+
+      if (!predecessor) continue;
+      const link = linkOf(graph, from, to);
+
+      if (!Number.isInteger(link.lag)) continue;
+      const earliest = constraintStart(link, predecessor, successor).getTime();
+
+      if (Number.isFinite(earliest) && successor.start.getTime() < earliest) {
+        conflicts.add(timelineLinkKey(from, to));
+      }
+    }
+  });
+
+  return conflicts;
 }
 
 /** Move a span so it starts at `start`, keeping its length (calendar days for all-day rows). */

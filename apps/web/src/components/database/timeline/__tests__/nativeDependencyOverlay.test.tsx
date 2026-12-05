@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
+import { TimelineDependencyType } from '@/application/database-yjs/database.type';
 import { readNativeTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
 
-import { buildDependencyGraph, buildNativeTimelineOverlay, nativeTimelineConflicts } from '../scale/dependencies';
+import { buildDependencyGraph, buildNativeTimelineOverlay, nativeTimelineConflicts, timelineConflictGraph } from '../scale/dependencies';
+import { webTimelineConflicts } from '../hooks/useTimelineDrag';
 import { TimelineArrows } from '../TimelineArrows';
 import { TimelineNativeConflicts } from '../TimelineNativeConflicts';
 
@@ -67,5 +69,41 @@ describe('native dependency overlay', () => {
     expect(nativeTimelineConflicts(graph, [before, { ...after, allDay: true, start: new Date(2026, 11, 5) }]).size).toBe(0);
     expect(nativeTimelineConflicts(graph, [before]).size).toBe(0);
     expect(nativeTimelineConflicts(graph, [{ ...before, end: undefined }, { ...after, start }]).size).toBe(0);
+  });
+});
+
+describe('web-managed schedule conflicts', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour);
+  const a = { rowId: 'a', start: at(4, 9), end: at(4, 12), allDay: false };
+  const b = { rowId: 'b', start: at(4, 11), end: at(4, 14), allDay: false };
+  const visible = new Set(['a', 'b']);
+  const graphFor = (type: TimelineDependencyType, lag = 0) => buildDependencyGraph(
+    ['a', 'b'], new Map([['b', ['a']]]), { links: { 'a:b': { type, lag } } }
+  );
+
+  it('uses the link type, calendar lag and actual endpoint times', () => {
+    expect(webTimelineConflicts(graphFor(TimelineDependencyType.FinishToStart), [a, b], visible)).toEqual(new Set(['a:b']));
+    expect(webTimelineConflicts(graphFor(TimelineDependencyType.StartToStart), [a, b], visible).size).toBe(0);
+    expect(webTimelineConflicts(graphFor(TimelineDependencyType.FinishToFinish), [a, b], visible).size).toBe(0);
+    expect(webTimelineConflicts(graphFor(TimelineDependencyType.StartToFinish, 1), [a, b], visible)).toEqual(new Set(['a:b']));
+    expect(webTimelineConflicts(graphFor(TimelineDependencyType.FinishToStart, -1), [a, b], visible).size).toBe(0);
+    expect(webTimelineConflicts(graphFor(TimelineDependencyType.FinishToStart), [{ ...a, end: undefined }, b], visible).size).toBe(0);
+    expect(webTimelineConflicts(graphFor(TimelineDependencyType.FinishToStart), [
+      { ...a, start: at(4, 0), end: at(4, 0), allDay: true }, b,
+    ], visible)).toEqual(new Set(['a:b']));
+    expect(webTimelineConflicts(graphFor(TimelineDependencyType.FinishToStart), [a, b], new Set(['b'])).size).toBe(0);
+  });
+
+  it('combines the warning once while leaving the web arrow editable', () => {
+    const graph = graphFor(TimelineDependencyType.FinishToStart);
+    const keys = webTimelineConflicts(graph, [a, b], visible);
+    const combined = timelineConflictGraph([{ graph, keys }, { graph, keys }]);
+
+    expect(combined.predecessors).toEqual(new Map([['b', ['a']]]));
+    const { container } = render(<TimelineArrows graph={graph} rowIds={['a', 'b']}
+      conflictKeys={keys} rects={[{ left: 10, width: 40 }, { left: 30, width: 30 }]}
+      firstVisibleIndex={0} lastVisibleIndex={1} canvasWidth={200} bodyHeight={120} left={0} />);
+    expect(screen.getByTestId('timeline-arrow').getAttribute('data-conflict')).toBe('true');
+    expect(container.querySelector('[data-hit-link="a:b"]')).not.toBeNull();
   });
 });
