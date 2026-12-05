@@ -24,6 +24,8 @@ on:
       - 'apps/web/src/components/database/grid/GridBulkFields.tsx'
       - 'apps/web/src/components/database/grid/__tests__/GridBulkFields.test.tsx'
       - 'apps/web/src/components/database/grid/__tests__/GridBulkMultiSelect.test.tsx'
+      - 'apps/web/src/components/database/grid/grid-bulk-number.ts'
+      - 'apps/web/src/components/database/grid/__tests__/GridBulkNumber.test.tsx'
       - 'apps/web/src/application/database-yjs/dispatch/cell.ts'
       - 'apps/web/src/application/database-yjs/dispatch/__tests__/bulk-multi-select-write.test.ts'
       - 'apps/web/src/components/database/components/board/card/SubgroupBoardCover.tsx'
@@ -106,6 +108,8 @@ on:
       - 'apps/web/src/components/database/grid/GridBulkFields.tsx'
       - 'apps/web/src/components/database/grid/__tests__/GridBulkFields.test.tsx'
       - 'apps/web/src/components/database/grid/__tests__/GridBulkMultiSelect.test.tsx'
+      - 'apps/web/src/components/database/grid/grid-bulk-number.ts'
+      - 'apps/web/src/components/database/grid/__tests__/GridBulkNumber.test.tsx'
       - 'apps/web/src/application/database-yjs/dispatch/cell.ts'
       - 'apps/web/src/application/database-yjs/dispatch/__tests__/bulk-multi-select-write.test.ts'
       - 'apps/web/src/components/database/components/board/card/SubgroupBoardCover.tsx'
@@ -206,6 +210,7 @@ jobs:
           src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
           src/components/database/grid/__tests__/GridBulkFields.test.tsx
           src/components/database/grid/__tests__/GridBulkMultiSelect.test.tsx
+          src/components/database/grid/__tests__/GridBulkNumber.test.tsx
           src/application/database-yjs/dispatch/__tests__/bulk-multi-select-write.test.ts
           src/components/database/components/grid/grid-row/__tests__/useRenderRows.test.tsx
           src/components/database/components/grid/grid-cell/__tests__/GridSubItemLeading.test.tsx
