@@ -204,6 +204,9 @@ describe('GridProvider interaction isolation', () => {
           <output data-testid='display-tree'>
             {rows.filter((row) => row.type === RenderRowType.Row).map((row) => `${row.rowId}:${row.subItem?.depth}`).join(',')}
           </output>
+          <output data-testid='display-child-count'>{rows.find((row) => row.rowId === 'parent')?.subItem?.childCount}</output>
+          <output data-testid='display-footer'>{rows.filter((row) => row.type === RenderRowType.NewRow ||
+            row.type === RenderRowType.CalculateRow).map((row) => row.type).join(',')}</output>
           <button type='button' disabled={!toggle} onClick={() => toggle?.('parent')}>Fold parent</button>
         </>
       );
@@ -232,9 +235,27 @@ describe('GridProvider interaction isolation', () => {
     expect(fold().disabled).toBe(true);
     expect(tree()).toBe('other:undefined,child:undefined,parent:undefined');
 
+    const include = () => screen.getByRole('combobox');
+    fireEvent.change(include(), { target: { value: 'parents' } });
+    expect(tree()).toBe('other:undefined,parent:0');
+    expect(screen.getByTestId('display-child-count').textContent).toBe('1');
+    expect(screen.getByTestId('display-footer').textContent).toBe('new-row');
+
+    rerender(grid(['parent'], 'والد'));
+    expect(tree()).toBe('parent:undefined');
+    expect(screen.getByTestId('display-child-count').textContent).toBe('');
+
     rerender(grid(['child'], 'زیرتسک'));
+    expect(tree()).toBe('');
+    fireEvent.change(include(), { target: { value: 'children' } });
     expect(tree()).toBe('child:undefined');
+    expect(screen.getByTestId('display-footer').textContent).toBe('');
+
     rerender(grid(ids));
+    expect(tree()).toBe('child:undefined');
+    fireEvent.change(include(), { target: { value: 'all' } });
+    expect(tree()).toBe('other:undefined,child:undefined,parent:undefined');
+    expect(screen.getByTestId('display-footer').textContent).toBe('new-row,calculate-row');
     fireEvent.click(display());
     expect(display().getAttribute('aria-pressed')).toBe('false');
     expect(tree()).toBe('other:0,parent:0');
@@ -310,6 +331,12 @@ describe('GridProvider interaction isolation', () => {
     fireEvent.click(display);
     expect(children()).toBe('alpha,beta');
     expect(button.disabled).toBe(true);
+    const include = screen.getByRole('combobox');
+
+    fireEvent.change(include, { target: { value: 'parents' } });
+    expect(children()).toBe('');
+    fireEvent.change(include, { target: { value: 'children' } });
+    expect(children()).toBe('alpha,beta');
     fireEvent.click(display);
     expect(children()).toBe('beta');
     fireEvent.click(button);

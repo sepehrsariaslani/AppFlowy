@@ -89,3 +89,29 @@ export function projectNativeSubItems(
 
   return result;
 }
+
+export type FlatSubItemInclude = 'all' | 'parents' | 'children';
+
+/** Classify only the authorized, filtered rows of the supplied view/group. */
+export function projectFlatSubItems(
+  rowIds: Iterable<string>,
+  tree: NativeSubItemTree,
+  include: Exclude<FlatSubItemInclude, 'all'>
+): ProjectedSubItem[] {
+  const visible = new Set([...rowIds].filter(Boolean));
+  const counts = new Map<string, number>();
+  const entries: ProjectedSubItem[] = [];
+
+  for (const id of visible) {
+    const parent = tree.parents.get(id);
+
+    if (include === 'parents' && parent && visible.has(parent)) {
+      counts.set(parent, (counts.get(parent) ?? 0) + 1);
+    }
+    if (include === 'parents' ? !parent : Boolean(parent)) {
+      entries.push({ id, depth: 0, childCount: 0 });
+    }
+  }
+
+  return include === 'parents' ? entries.map((entry) => ({ ...entry, childCount: counts.get(entry.id) ?? 0 })) : entries;
+}

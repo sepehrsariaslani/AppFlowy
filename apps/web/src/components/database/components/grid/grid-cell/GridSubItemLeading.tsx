@@ -8,11 +8,24 @@ interface GridSubItemLeadingProps {
   depth: number;
   childCount: number;
   expanded: boolean;
+  countOnly?: boolean;
   onToggle?: (rowId: string) => void;
 }
 
-export function GridSubItemLeading({ rowId, depth, childCount, expanded, onToggle }: GridSubItemLeadingProps) {
-  const { t } = useTranslation();
+export function GridSubItemLeading({ rowId, depth, childCount, expanded, countOnly, onToggle }: GridSubItemLeadingProps) {
+  const { t, i18n } = useTranslation();
+
+  if (countOnly) {
+    const displayCount = new Intl.NumberFormat(i18n?.resolvedLanguage || 'en').format(childCount);
+    const description = t('grid.subItemInclude.count', { count: childCount, displayCount });
+
+    return (
+      <span className='me-1 shrink-0 rounded border border-border-primary px-1 text-xs text-text-secondary' title={description}>
+        <span aria-hidden='true'>{displayCount}</span>
+        <span className='sr-only'>{description}</span>
+      </span>
+    );
+  }
 
   return (
     <span

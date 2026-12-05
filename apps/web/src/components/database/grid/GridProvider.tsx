@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 
 import { useDatabaseContext, useDatabaseSearchQuery } from '@/application/database-yjs';
 import type { GridGrouping } from '@/application/database-yjs';
+import type { FlatSubItemInclude } from '@/application/database-yjs/native-sub-items';
 import { DatabaseContext } from '@/application/database-yjs/context';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
@@ -114,13 +115,17 @@ function GridProviderContent({
   const nativeMetadata = useNativeViewExtra(!isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history');
   const subItems = useNativeGridSubItems(nativeMetadata, grouping.isGrouped ? grouping.groupId : undefined);
   const [flatScope, setFlatScope] = useState<string>();
+  const [includeChoice, setIncludeChoice] = useState<{ scope: string; value: FlatSubItemInclude }>();
   const canChooseSubItemDisplay = Boolean(subItems && subItems.tree.parents.size > 0) && !hydrating &&
     !databaseContext.readOnly && databaseContext.canWrite !== false && !databaseContext.templateEditingRowId;
   const flat = canChooseSubItemDisplay && flatScope === nativeMetadata.scope;
+  const include = flat && includeChoice?.scope === nativeMetadata.scope ? includeChoice.value : 'all';
   const display = useMemo(() => canChooseSubItemDisplay ? {
     flat,
+    include,
+    chooseIncluded: (value: FlatSubItemInclude) => setIncludeChoice({ scope: nativeMetadata.scope, value }),
     toggleFlat: () => setFlatScope((previous) => previous === nativeMetadata.scope ? undefined : nativeMetadata.scope),
-  } : undefined, [canChooseSubItemDisplay, flat, nativeMetadata.scope]);
+  } : undefined, [canChooseSubItemDisplay, flat, include, nativeMetadata.scope]);
   const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, nativeMetadata.extra, 'grid');
   const projectedSubItems = useMemo(() => {
     if (hydrating || !subItems) return undefined;
@@ -147,6 +152,7 @@ function GridProviderContent({
     visibleRowLimit: embeddedVisibleRowLimit,
     subItems: projectedSubItems,
     flattenSubItems: flat,
+    flatSubItemInclude: include,
   });
   const initialRowsRef = useRef(initialRows);
 

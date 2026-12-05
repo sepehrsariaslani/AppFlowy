@@ -1,7 +1,13 @@
 import { useMemo, useRef } from 'react';
 
 import { FieldType, useReadOnly } from '@/application/database-yjs';
-import { projectNativeSubItems, type NativeSubItemTree } from '@/application/database-yjs/native-sub-items';
+import {
+  type FlatSubItemInclude,
+  type NativeSubItemTree,
+  type ProjectedSubItem,
+  projectFlatSubItems,
+  projectNativeSubItems,
+} from '@/application/database-yjs/native-sub-items';
 import type { GridGrouping, Row, RowOrdersHydration, SelectOption } from '@/application/database-yjs';
 
 const EXPANDED_GROUP_SUB_ITEMS: ReadonlySet<string> = new Set();
@@ -31,7 +37,7 @@ export type RenderRow = {
   groupFieldName?: string;
   groupFieldType?: FieldType;
   groupOption?: SelectOption;
-  subItem?: { depth: number; childCount: number; expanded: boolean };
+  subItem?: { depth: number; childCount: number; expanded: boolean; countOnly?: boolean };
 };
 
 export function getRenderRowKey(row: RenderRow): string {
@@ -58,6 +64,7 @@ export function useRenderRows(
     grouping?: GridGrouping;
     hydrating?: RowOrdersHydration;
     flattenSubItems?: boolean;
+    flatSubItemInclude?: FlatSubItemInclude;
     subItems?: {
       tree: NativeSubItemTree;
       collapsed: ReadonlySet<string>;
@@ -67,7 +74,9 @@ export function useRenderRows(
 ) {
   const readOnly = useReadOnly();
   const visibleRowLimit = options?.visibleRowLimit;
-  const subItems = options?.flattenSubItems ? undefined : options?.subItems;
+  const subItems = options?.subItems;
+  const flat = options?.flattenSubItems === true;
+  const include = flat && subItems ? options?.flatSubItemInclude ?? 'all' : 'all';
   // An ungrouped stream only reads `rows`; a new grouping object must not rebuild it.
   const grouping = options?.grouping?.isGrouped ? options.grouping : undefined;
   const hydrating = Boolean(options?.hydrating);
@@ -94,6 +103,23 @@ export function useRenderRows(
       return { rows: placeholderRows, remainingRowCount: 0, lastVisibleRowId: undefined };
     }
 
+    const project = (rowIds: string[], folded: ReadonlySet<string>) => {
+      if (!subItems || hydrating) return undefined;
+      if (include !== 'all') return projectFlatSubItems(rowIds, subItems.tree, include);
+
+      return flat ? undefined : projectNativeSubItems(rowIds, subItems.tree, folded);
+    };
+    const leading = (entry: ProjectedSubItem, folded: ReadonlySet<string>): RenderRow['subItem'] => {
+      if (include === 'children' || (include === 'parents' && entry.childCount === 0)) return undefined;
+
+      return {
+        depth: entry.depth,
+        childCount: entry.childCount,
+        expanded: include === 'all' && !folded.has(entry.id),
+        countOnly: include === 'parents' || undefined,
+      };
+    };
+
     if (grouping?.isGrouped) {
       let visibleRowsRemaining = visibleRowLimit ?? Number.POSITIVE_INFINITY;
       let hiddenRowCount = 0;
@@ -101,9 +127,9 @@ export function useRenderRows(
         // Project each group independently: MultiSelect can repeat a row, and
         // a parent from another group must never pull a row out of this one.
         const folded = subItems?.groupCollapsed?.get(group.id) ?? EXPANDED_GROUP_SUB_ITEMS;
-        const entries = group.collapsed || !subItems || hydrating
-          ? undefined
-          : projectNativeSubItems(group.rows.map(({ id }) => id), subItems.tree, folded);
+        const entries = (!group.collapsed || include !== 'all') && subItems && (!flat || include !== 'all')
+          ? project(group.rows.map(({ id }) => id), folded)
+          : undefined;
         const visibleRows = group.collapsed
           ? []
           : (entries ?? group.rows).slice(0, visibleRowsRemaining);
@@ -120,7 +146,7 @@ export function useRenderRows(
             groupId: group.id,
             groupConfigId: grouping.groupId,
             groupLabel: group.label,
-            groupRowCount: group.rows.length,
+            groupRowCount: include === 'all' ? group.rows.length : entries?.length ?? 0,
             groupCollapsed: group.collapsed,
             groupFieldId: grouping.fieldId,
             groupFieldName: grouping.fieldName,
@@ -140,11 +166,12 @@ export function useRenderRows(
                 groupId: group.id,
                 groupFieldId: grouping.fieldId,
                 ...('depth' in row && {
-                  subItem: { depth: row.depth, childCount: row.childCount, expanded: !folded.has(row.id) },
+                  subItem: leading(row, folded),
                 }),
               }))
             : []),
           !group.collapsed &&
+            include !== 'children' &&
             !readOnly && {
               key: `group:${group.id}:new`,
               type: RenderRowType.NewRow,
@@ -167,7 +194,7 @@ export function useRenderRows(
         });
       }
 
-      groupedRows.push({ key: 'group:calculate', type: RenderRowType.CalculateRow });
+      if (include === 'all') groupedRows.push({ key: 'group:calculate', type: RenderRowType.CalculateRow });
 
       let lastVisibleRowId: string | undefined;
 
@@ -181,8 +208,8 @@ export function useRenderRows(
       return { rows: groupedRows, remainingRowCount: hiddenRowCount, lastVisibleRowId };
     }
 
-    const entries = subItems
-      ? projectNativeSubItems(rows.map(({ id }) => id), subItems.tree, subItems.collapsed)
+    const entries = subItems && (!flat || include !== 'all')
+      ? project(rows.map(({ id }) => id), subItems.collapsed)
       : undefined;
     const orderedIds = entries?.map(({ id }) => id) ?? rows.map(({ id }) => id);
     const visibleIds = visibleRowLimit === undefined ? orderedIds : orderedIds.slice(0, visibleRowLimit);
@@ -192,14 +219,15 @@ export function useRenderRows(
     const visibleRowItems = visibleIds.map((rowId, index) => {
       const entry = entries?.[index];
       const subItem = entry && subItems
-        ? { depth: entry.depth, childCount: entry.childCount, expanded: !subItems.collapsed.has(rowId) }
+        ? leading(entry, subItems.collapsed)
         : undefined;
       const previous = previousDataRows.get(rowId);
       const unchanged = previous &&
         Boolean(previous.subItem) === Boolean(subItem) &&
         previous.subItem?.depth === subItem?.depth &&
         previous.subItem?.childCount === subItem?.childCount &&
-        previous.subItem?.expanded === subItem?.expanded;
+        previous.subItem?.expanded === subItem?.expanded &&
+        previous.subItem?.countOnly === subItem?.countOnly;
       const item: RenderRow = unchanged && previous ? previous : { type: RenderRowType.Row, rowId, subItem };
 
       dataRows.set(rowId, item);
@@ -224,16 +252,16 @@ export function useRenderRows(
           type: RenderRowType.PlaceholderRow,
         },
 
-        !readOnly && {
+        !readOnly && include !== 'children' && {
           type: RenderRowType.NewRow,
         },
         // Calculations summarize the complete result only.
-        !hydrating && {
+        !hydrating && include === 'all' && {
           type: RenderRowType.CalculateRow,
         },
       ].filter(Boolean) as RenderRow[],
       remainingRowCount,
       lastVisibleRowId: visibleIds[visibleIds.length - 1],
     };
-  }, [grouping, hydrating, readOnly, rows, subItems, visibleRowLimit]);
+  }, [flat, grouping, hydrating, include, readOnly, rows, subItems, visibleRowLimit]);
 }
