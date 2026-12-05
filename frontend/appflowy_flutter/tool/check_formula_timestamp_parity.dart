@@ -378,7 +378,10 @@ Future<void> main() async {
     expect(formula(format, stored), '2026-09-24 18:40:12');
     expect(formula(timestamp, dateOnly), stored.millisecondsSinceEpoch);
     expect(
-      formula(format, FormulaDateRangeValue(start: stored, end: stored)),
+      formula(
+        'formatDate(dateStart(prop("Due")), "YYYY-MM-DD HH:mm:ss")',
+        FormulaDateRangeValue(start: stored, end: stored),
+      ),
       '2026-09-24 18:40:12',
     );
   });
