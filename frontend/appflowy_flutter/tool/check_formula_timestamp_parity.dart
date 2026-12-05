@@ -1,9 +1,35 @@
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
+import 'package:appflowy/plugins/database/calendar/application/calendar_month_memory.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/plugins/database/tab_bar/database_view_clipboard_policy.dart';
 
 void main() {
+  check('restores a calendar civil month without crossing account or workspace boundaries', () {
+    final key = calendarMonthKey(accountId: '5', workspaceId: 'ws', viewId: 'calendar')!;
+    final next = calendarMonthKey(accountId: '9', workspaceId: 'ws', viewId: 'calendar')!;
+    expect(calendarMonthKey(accountId: '0', workspaceId: 'ws', viewId: 'calendar'), null);
+    expect(calendarMonthKey(accountId: '5', workspaceId: null, viewId: 'calendar'), null);
+    final session = CalendarMonthSession();
+    expect(session.observe(null), false);
+    expect(session.observe(key), true);
+    final initial = session.revision;
+    expect(session.matches(key, initial), true);
+    session.navigate();
+    expect(session.matches(key, initial), false);
+    expect(session.canRestore, false);
+    expect(session.observe(next), false);
+    expect(session.key, null);
+    expect(session.observe(key), false);
+
+    final day = parseCalendarMonthAnchor('2026-03-21')!;
+    expect(formatCalendarMonthAnchor(day), '2026-03-21');
+    expect(calendarPageForMonthAnchor(day, isPersian: true, lastPage: 99999), (1405 - 1) * 12);
+    expect(calendarPageForMonthAnchor(day, isPersian: false, lastPage: 99999), (2026 - 1) * 12 + 2);
+    expect(calendarPageForMonthAnchor(day, isPersian: false, lastPage: 10), null);
+    expect(parseCalendarMonthAnchor('2026-02-29'), null);
+  });
+
   check('flattens the existing visible sub-items in input order without changing folds', () {
     final tree = SubItemTree.empty().move('child', 'parent');
     final folded = {'parent'};

@@ -8,6 +8,7 @@ import 'package:appflowy/mobile/presentation/presentation.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/calendar/application/calendar_bloc.dart';
 import 'package:appflowy/plugins/database/calendar/application/calendar_grid_date.dart';
+import 'package:appflowy/plugins/database/calendar/application/calendar_month_memory.dart';
 import 'package:appflowy/plugins/database/calendar/application/unschedule_event_bloc.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_event_card.dart';
 import 'package:appflowy/plugins/database/calendar/presentation/calendar_open_mode_settings.dart';
@@ -28,6 +29,7 @@ import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:universal_platform/universal_platform.dart';
 
@@ -109,6 +111,8 @@ class _CalendarPageState extends State<CalendarPage> {
   final _eventController = EventController<CalendarDayEvent>();
   final _rowSelectionController = CalendarRowSelectionController();
   final _mobileRouteLifecycle = CalendarRouteLifecycle();
+  final _monthSession = CalendarMonthSession();
+  late final String _monthViewId = widget.view.id;
   late final VoidCallback _onDatabaseControllerDisposed =
       _mobileRouteLifecycle.invalidate;
   late final CalendarBloc _calendarBloc;
@@ -160,10 +164,12 @@ class _CalendarPageState extends State<CalendarPage> {
       _mobileRouteLifecycle.observeWorkspaceId(
         workspaceBloc.state.currentWorkspace?.workspaceId,
       );
+      _observeCalendarMonthScope(workspaceBloc.state);
       _workspaceSubscription = workspaceBloc.stream.listen((state) {
         _mobileRouteLifecycle.observeWorkspaceId(
           state.currentWorkspace?.workspaceId,
         );
+        _observeCalendarMonthScope(state);
       });
     }
     _viewListener.start(onViewUpdated: (view) {
@@ -175,7 +181,7 @@ class _CalendarPageState extends State<CalendarPage> {
     });
     _currentPageIndex = _pageIndexForDate(DateTime.now(), isPersian: false);
     _calendarPageController =
-        PageController(initialPage: _currentPageIndex);
+        PageController(initialPage: _currentPageIndex, keepPage: widget.shrinkWrap);
     _calendarBloc = CalendarBloc(
       databaseController: widget.databaseController,
     )..add(const CalendarEvent.initial());
@@ -199,7 +205,76 @@ class _CalendarPageState extends State<CalendarPage> {
     } else {
       _calendarPageController.dispose();
       _calendarPageController =
-          PageController(initialPage: _currentPageIndex);
+          PageController(initialPage: _currentPageIndex, keepPage: widget.shrinkWrap);
+    }
+  }
+
+  void _observeCalendarMonthScope(UserWorkspaceState state) {
+    final key = !widget.shrinkWrap && _mobileRouteLifecycle.isActive &&
+            _monthViewId == widget.view.id && widget.databaseController.viewId == _monthViewId
+        ? calendarMonthKey(
+            accountId: state.userProfile.id.toString(),
+            workspaceId: state.currentWorkspace?.workspaceId,
+            viewId: _monthViewId,
+          )
+        : null;
+    if (_monthSession.observe(key) && key != null && _monthSession.canRestore) {
+      unawaited(_restoreCalendarMonth(key, _monthSession.revision));
+    }
+  }
+
+  Future<void> _restoreCalendarMonth(String key, int revision) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!mounted || !_mobileRouteLifecycle.isActive ||
+          !_monthSession.matches(key, revision)) return;
+      final date = parseCalendarMonthAnchor(preferences.getString(key));
+      final isPersian = _isPersianCalendar;
+      if (date == null || isPersian == null) return;
+      final index = calendarPageForMonthAnchor(
+        date,
+        isPersian: isPersian,
+        lastPage: _lastCalendarPage(isPersian),
+      );
+      if (index == null || index == _currentPageIndex) return;
+      if (_calendarPageController.hasClients &&
+          _calendarPageController.position.isScrollingNotifier.value) return;
+
+      setState(() {
+        _currentPageIndex = index;
+        if (!_calendarPageController.hasClients) {
+          _calendarPageController.dispose();
+          _calendarPageController = PageController(initialPage: index, keepPage: false);
+        }
+      });
+      if (_calendarPageController.hasClients) {
+        _calendarPageController.jumpToPage(index);
+      }
+    } catch (_) {
+      // A broken or inaccessible local preference never blocks the calendar.
+    }
+  }
+
+  void _calendarMonthChanged(int index, bool isPersian) {
+    if (index == _currentPageIndex) return;
+    setState(() => _currentPageIndex = index);
+    _monthSession.navigate();
+    final key = _monthSession.key;
+    if (key == null || !_mobileRouteLifecycle.isActive) return;
+    final value = formatCalendarMonthAnchor(_monthAtPage(index, isPersian));
+    if (value != null) unawaited(_rememberCalendarMonth(key, _monthSession.revision, value));
+  }
+
+  Future<void> _rememberCalendarMonth(String key, int revision, String value) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      if (!mounted || !_mobileRouteLifecycle.isActive ||
+          !_monthSession.matches(key, revision)) return;
+      if (preferences.getString(key) != value) {
+        await preferences.setString(key, value);
+      }
+    } catch (_) {
+      // The date remains visible for this visit even if storage is unavailable.
     }
   }
 
@@ -210,10 +285,15 @@ class _CalendarPageState extends State<CalendarPage> {
         oldWidget.view.extra != widget.view.extra) {
       _currentView = widget.view;
     }
+    if (oldWidget.view.id != widget.view.id || widget.shrinkWrap ||
+        oldWidget.databaseController != widget.databaseController) {
+      _monthSession.detach();
+    }
   }
 
   @override
   void dispose() {
+    _monthSession.detach();
     _mobileRouteLifecycle.invalidate();
     widget.databaseController
         .removeOnDisposeListener(_onDatabaseControllerDisposed);
@@ -390,9 +470,7 @@ class _CalendarPageState extends State<CalendarPage> {
                     builder: (context, _) => PageView.builder(
                       controller: _calendarPageController,
                       itemCount: _lastCalendarPage(isPersianCalendar) + 1,
-                      onPageChanged: (index) => setState(
-                        () => _currentPageIndex = index,
-                      ),
+                      onPageChanged: (index) => _calendarMonthChanged(index, isPersianCalendar),
                       itemBuilder: (context, index) => _buildMonth(
                         context,
                         _monthAtPage(index, isPersianCalendar),
