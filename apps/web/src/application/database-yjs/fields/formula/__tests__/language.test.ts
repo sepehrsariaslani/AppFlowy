@@ -418,6 +418,22 @@ describe('formula language: functions', () => {
     expect(run('fromTimestamp(prop("EmptyNumber"))')).toEqual(EMPTY);
   });
 
+  it('parses valid ISO dates and offsets without shifting impossible calendar dates', () => {
+    expect(run('formatDate(parseDate("2024-02-29"), "YYYY-MM-DD")')).toEqual(text('2024-02-29'));
+    expect(run('timestamp(parseDate("2024-07-10T17:35:10.123+03:30"))')).toEqual(
+      num(Date.parse('2024-07-10T14:05:10.123Z')),
+    );
+    expect(run('timestamp(parseDate("2024-07-10T17:35-0400"))')).toEqual(
+      num(Date.parse('2024-07-10T21:35Z')),
+    );
+    expect(run('date(parseDate("2024-04-30"))')).toEqual(num(30));
+    expect(run('parseDate("2023-02-29")')).toEqual(EMPTY);
+    expect(run('parseDate("2024-04-31T12:00Z")')).toEqual(EMPTY);
+    expect(run('parseDate("2024-06-15T24:01Z")')).toEqual(EMPTY);
+    expect(run('parseDate("2024-06-15T09:30+02:80")')).toEqual(EMPTY);
+    expect(run('parseDate("04/30/2024")')).toEqual(EMPTY);
+  });
+
   it('propagates empty dates instead of failing', () => {
     expect(run('dateAdd(prop("NoDate"), 1, "days")')).toEqual(EMPTY);
     expect(run('dateBetween(prop("NoDate"), now(), "days")')).toEqual(EMPTY);

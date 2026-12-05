@@ -18,6 +18,51 @@ dayjs.extend(quarterOfYear);
 dayjs.extend(weekOfYear);
 dayjs.extend(weekYear);
 
+/** Parse extended calendar dates while refusing overflow instead of moving a deadline. */
+function parseIsoCalendarDate(source: string): FormulaDate | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$/i.exec(source);
+
+  if (!match) return null;
+  const [, yearText, monthText, dayText, hourText, minuteText, secondText, fraction, zone] = match;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText ?? 0);
+  const minute = Number(minuteText ?? 0);
+  const second = Number(secondText ?? 0);
+  const millis = Number((fraction ?? '').padEnd(3, '0').slice(0, 3));
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+
+  if (!monthDays || day < 1 || day > monthDays || hour > 24 || minute > 59 || second > 59 ||
+      (hour === 24 && (minute || second || /[1-9]/.test(fraction ?? '')))) return null;
+
+  const value = new Date(0);
+
+  if (zone) {
+    value.setUTCFullYear(year, month - 1, day);
+    value.setUTCHours(hour, minute, second, millis);
+    let offset = 0;
+
+    if (zone.toUpperCase() !== 'Z') {
+      const digits = zone.replace(':', '');
+      const offsetHours = Number(digits.slice(1, 3));
+      const offsetMinutes = Number(digits.slice(3, 5));
+
+      if (offsetHours > 23 || offsetMinutes > 59) return null;
+      offset = (digits[0] === '-' ? -1 : 1) * (offsetHours * 60 + offsetMinutes);
+    }
+
+    return { start: value.getTime() - offset * 60_000, includeTime: true };
+  }
+
+  // Unzoned inputs are local, including date-only values. setFullYear avoids
+  // the JS numeric Date constructor mapping years 0000–0099 into the 1900s.
+  value.setFullYear(year, month - 1, day);
+  value.setHours(hour, minute, second, millis);
+  return { start: value.getTime(), includeTime: hourText !== undefined };
+}
+
 const UNITS: Record<string, ManipulateType> = {
   year: 'year',
   years: 'year',
@@ -299,18 +344,14 @@ export const dateFunctions: FormulaFunctionSpec[] = [
     name: 'parseDate',
     category: 'date',
     signature: 'parseDate(text)',
-    description: 'Parses a date from ISO 8601 text such as "2024-03-01" or "2024-03-01T09:30:00".',
+    description: 'Parses a calendar date from ISO 8601 text such as "2024-03-01" or "2024-03-01T09:30:00".',
     examples: [{ expression: 'parseDate("2024-03-01")', result: 'March 1, 2024' }],
     params: [{ name: 'text', type: 'text' }],
     returnType: 'date',
     impl: ([value]) => {
-      const source = asText(value).trim();
+      const parsed = parseIsoCalendarDate(asText(value).trim());
 
-      if (source === '') return EMPTY;
-      const parsed = dayjs(source);
-
-      if (!parsed.isValid()) return EMPTY;
-      return date({ start: parsed.valueOf(), includeTime: /\d:\d/.test(source) });
+      return parsed ? date(parsed) : EMPTY;
     },
   },
   {
