@@ -227,9 +227,12 @@ it('honors only the setting of the matching layout', () => {
   const extra = {
     appflowy_grid_view_settings: { open_mode: 'fullPage' },
     appflowy_board_view_settings: { open_mode: 'center' },
+    appflowy_calendar_view_settings: { open_mode: 'side' },
   };
 
   expect(readNativeRowOpeningMode(extra, 'grid')).toBe('full_page');
   expect(readNativeRowOpeningMode(extra, 'board')).toBe('center_peek');
+  expect(readNativeRowOpeningMode(extra, 'calendar')).toBe('side_peek');
+  expect(readNativeRowOpeningMode({ appflowy_board_view_settings: { open_mode: 'fullPage' } }, 'calendar')).toBeNull();
   expect(readNativeRowOpeningMode({ appflowy_grid_view_settings: { open_mode: 'side' } }, 'board')).toBeNull();
 });

@@ -61,7 +61,13 @@ export function readViewOpenPagesIn(doc: YDoc | null | undefined, viewId: string
   return database?.get(YjsDatabaseKey.views)?.get(viewId)?.get(OPEN_PAGES_IN_KEY);
 }
 
-export type NativeRowOpeningLayout = 'grid' | 'board';
+const NATIVE_OPEN_SETTINGS_KEYS = {
+  grid: 'appflowy_grid_view_settings',
+  board: 'appflowy_board_view_settings',
+  calendar: 'appflowy_calendar_view_settings',
+} as const;
+
+export type NativeRowOpeningLayout = keyof typeof NATIVE_OPEN_SETTINGS_KEYS;
 
 /** Explicit opening mode from the matching installed layout's ViewPB.extra. */
 export function readNativeRowOpeningMode(extra: unknown, layout: NativeRowOpeningLayout): OpenPagesIn | null {
@@ -75,8 +81,7 @@ export function readNativeRowOpeningMode(extra: unknown, layout: NativeRowOpenin
 
   const isRecord = (value: unknown): value is Record<string, unknown> =>
     Boolean(value && typeof value === 'object' && !Array.isArray(value));
-  const key = layout === 'grid' ? 'appflowy_grid_view_settings' : 'appflowy_board_view_settings';
-  const settings = isRecord(extra) ? extra[key] : null;
+  const settings = isRecord(extra) ? extra[NATIVE_OPEN_SETTINGS_KEYS[layout]] : null;
 
   if (!isRecord(settings)) return null;
 

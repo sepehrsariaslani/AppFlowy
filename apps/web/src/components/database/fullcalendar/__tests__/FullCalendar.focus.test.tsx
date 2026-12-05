@@ -1,39 +1,52 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 
+import { useContext } from 'react';
+
+import { DatabaseContext } from '@/application/database-yjs/context';
+
 import { Calendar } from '../FullCalendar';
 
-let mockViewport: { isDocumentBlock?: boolean; embeddedHeight?: number; variant?: string } = {};
+let mockViewport: { isDocumentBlock?: boolean; embeddedHeight?: number; variant?: string; activeViewId?: string; navigateToRow?: jest.Mock } = {};
+let mockNativeExtra: unknown = null;
 
 jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => mockViewport }));
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
+  useNativeViewExtra: (enabled: boolean) => ({ extra: enabled ? mockNativeExtra : null }),
+}));
 jest.mock('@/utils/platform', () => ({ getPlatform: () => ({ isMobile: false }) }));
 jest.mock('../CalendarUnsupportedPage', () => ({ CalendarUnsupportedPage: () => null }));
 jest.mock('../StickyCalendarToolbar', () => ({ StickyCalendarToolbar: () => null }));
 jest.mock('../StickyWeekHeader', () => ({ StickyWeekHeader: () => null }));
 jest.mock('../CalendarContent', () => ({
-  CalendarContent: () => (
-    <div>
-      <div data-testid='blank-calendar-cell'>Empty day</div>
-      <input aria-label='Event title' />
-      <div role='dialog'>
-        <div data-testid='dialog-content'>Event details</div>
-        <button type='button'>Dialog action</button>
+  CalendarContent: () => {
+    const context = useContext(DatabaseContext);
+
+    return (
+      <div>
+        <button type='button' onClick={() => context?.navigateToRow?.('event-id')}>Open event page</button>
+        <div data-testid='blank-calendar-cell'>Empty day</div>
+        <input aria-label='Event title' />
+        <div role='dialog'>
+          <div data-testid='dialog-content'>Event details</div>
+          <button type='button'>Dialog action</button>
+        </div>
+        {jest.requireActual('react-dom').createPortal(
+          <>
+            <div role='menu'>
+              <div role='menuitem' data-testid='portal-menu-item'>Menu action</div>
+            </div>
+            <div role='dialog'>
+              <div data-testid='portal-dialog-content'>Portal dialog content</div>
+            </div>
+          </>,
+          document.body
+        )}
       </div>
-      {jest.requireActual('react-dom').createPortal(
-        <>
-          <div role='menu'>
-            <div role='menuitem' data-testid='portal-menu-item'>Menu action</div>
-          </div>
-          <div role='dialog'>
-            <div data-testid='portal-dialog-content'>Portal dialog content</div>
-          </div>
-        </>,
-        document.body
-      )}
-    </div>
-  ),
+    );
+  },
 }));
 
-afterEach(() => { cleanup(); mockViewport = {}; });
+afterEach(() => { cleanup(); mockViewport = {}; mockNativeExtra = null; });
 
 it.each(['textbox', 'dialog'] as const)('focuses a calendar inside a containing %s without scrolling', (role) => {
   render(
@@ -92,4 +105,20 @@ it.each([
 
   expect(wrapper?.classList.contains('overflow-y-auto')).toBe(scrollable);
   expect(wrapper?.classList.contains('appflowy-scroll-container')).toBe(scrollable);
+});
+
+it('uses the installed Calendar mode for event pages, but not for a published calendar', () => {
+  const navigateToRow = jest.fn();
+
+  mockViewport = { activeViewId: 'calendar', navigateToRow };
+  mockNativeExtra = { appflowy_calendar_view_settings: { open_mode: 'fullPage' } };
+  const { rerender } = render(<Calendar />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Open event page' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('event-id', undefined, { openPagesIn: 'full_page' });
+
+  mockViewport = { ...mockViewport, variant: 'publish' };
+  rerender(<Calendar />);
+  fireEvent.click(screen.getByRole('button', { name: 'Open event page' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('event-id');
 });

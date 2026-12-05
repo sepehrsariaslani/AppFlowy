@@ -1,6 +1,10 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 
 import { CalendarEvent, useDatabaseContext } from '@/application/database-yjs';
+import { DatabaseContext } from '@/application/database-yjs/context';
+import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { UIVariant } from '@/application/types';
 import DatabaseStickyTopOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyTopOverlay';
 import { shouldUseFixedDatabaseViewport } from '@/components/database/layout';
 import { Log } from '@/utils/log';
@@ -62,7 +66,12 @@ function Calendar() {
 
   // Mobile detection
   const [isMobile, setIsMobile] = useState(false);
-  const { onRendered, embeddedHeight, isDocumentBlock, variant } = useDatabaseContext();
+  const databaseContext = useDatabaseContext();
+  const { onRendered, embeddedHeight, isDocumentBlock, variant, isDashboardWidget, dataSource } = databaseContext;
+  const useNativeSettings = !isMobile && !isDocumentBlock && !isDashboardWidget &&
+    variant !== UIVariant.Publish && dataSource?.type !== 'history';
+  const { extra } = useNativeViewExtra(useNativeSettings);
+  const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, useNativeSettings ? extra : null, 'calendar');
   const fixedViewport = shouldUseFixedDatabaseViewport({ embeddedHeight, isDocumentBlock, variant });
   const appLocale = useAppLocale();
 
@@ -113,7 +122,7 @@ function Calendar() {
     return <CalendarUnsupportedPage />;
   }
 
-  return (
+  const content = (
     <div
       className={`calendar-wrapper pb-5 outline-none ${fixedViewport ? 'appflowy-scroll-container min-h-0 flex-1 overflow-y-auto' : ''}`}
       tabIndex={0}
@@ -188,6 +197,8 @@ function Calendar() {
       )}
     </div>
   );
+
+  return <DatabaseContext.Provider value={scopedDatabaseContext}>{content}</DatabaseContext.Provider>;
 }
 
 // Export the memoized component
