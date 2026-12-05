@@ -14,6 +14,7 @@ import {
 } from '@/components/database/components/grid/grid-row';
 import type { RenderRow } from '@/components/database/components/grid/grid-row';
 import { GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
+import { GridSubItemDisplayContext } from '@/components/database/grid/GridSubItemDisplay';
 import { useNativeGridSubItems } from '@/components/database/grid/useNativeGridSubItems';
 import { createRowSelection, GridRowSelectionContext } from '@/components/database/grid/GridRowSelection';
 import { useDatabaseHistoryScopeContext } from '@/components/database/DatabaseHistoryScope';
@@ -112,6 +113,14 @@ function GridProviderContent({
   const searching = useDatabaseSearchQuery() !== '';
   const nativeMetadata = useNativeViewExtra(!isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history');
   const subItems = useNativeGridSubItems(nativeMetadata, grouping.isGrouped ? grouping.groupId : undefined);
+  const [flatScope, setFlatScope] = useState<string>();
+  const canChooseSubItemDisplay = Boolean(subItems && subItems.tree.parents.size > 0) && !hydrating &&
+    !databaseContext.readOnly && databaseContext.canWrite !== false && !databaseContext.templateEditingRowId;
+  const flat = canChooseSubItemDisplay && flatScope === nativeMetadata.scope;
+  const display = useMemo(() => canChooseSubItemDisplay ? {
+    flat,
+    toggleFlat: () => setFlatScope((previous) => previous === nativeMetadata.scope ? undefined : nativeMetadata.scope),
+  } : undefined, [canChooseSubItemDisplay, flat, nativeMetadata.scope]);
   const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, nativeMetadata.extra, 'grid');
   const projectedSubItems = useMemo(() => {
     if (hydrating || !subItems) return undefined;
@@ -137,6 +146,7 @@ function GridProviderContent({
     hydrating,
     visibleRowLimit: embeddedVisibleRowLimit,
     subItems: projectedSubItems,
+    flattenSubItems: flat,
   });
   const initialRowsRef = useRef(initialRows);
 
@@ -297,9 +307,11 @@ function GridProviderContent({
               data-database-history-scope={ownsHistoryScope ? historyScopeId : undefined}
               className={'flex min-h-0 flex-1 flex-col'}
             >
-              <GridSubItemToggleContext.Provider value={searching || !projectedSubItems ? undefined : subItems?.toggle}>
-                <DatabaseContext.Provider value={scopedDatabaseContext}>{children}</DatabaseContext.Provider>
-              </GridSubItemToggleContext.Provider>
+              <GridSubItemDisplayContext.Provider value={display}>
+                <GridSubItemToggleContext.Provider value={flat || searching || !projectedSubItems ? undefined : subItems?.toggle}>
+                  <DatabaseContext.Provider value={scopedDatabaseContext}>{children}</DatabaseContext.Provider>
+                </GridSubItemToggleContext.Provider>
+              </GridSubItemDisplayContext.Provider>
             </div>
             </GridRowSelectionContext.Provider>
           </GridInteractionContext.Provider>

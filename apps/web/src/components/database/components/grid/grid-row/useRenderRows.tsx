@@ -57,6 +57,7 @@ export function useRenderRows(
     visibleRowLimit?: number;
     grouping?: GridGrouping;
     hydrating?: RowOrdersHydration;
+    flattenSubItems?: boolean;
     subItems?: {
       tree: NativeSubItemTree;
       collapsed: ReadonlySet<string>;
@@ -66,7 +67,7 @@ export function useRenderRows(
 ) {
   const readOnly = useReadOnly();
   const visibleRowLimit = options?.visibleRowLimit;
-  const subItems = options?.subItems;
+  const subItems = options?.flattenSubItems ? undefined : options?.subItems;
   // An ungrouped stream only reads `rows`; a new grouping object must not rebuild it.
   const grouping = options?.grouping?.isGrouped ? options.grouping : undefined;
   const hydrating = Boolean(options?.hydrating);

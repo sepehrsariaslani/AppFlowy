@@ -10,6 +10,7 @@ import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope
 import { useIsDatabaseHistoryScopeActive } from '@/components/database/databaseHistoryScopeCoordinator';
 import { GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
 import { RenderRowType } from '@/components/database/components/grid/grid-row/useRenderRows';
+import { GridSubItemDisplay } from '@/components/database/grid/GridSubItemDisplay';
 import { GridProvider } from '@/components/database/grid/GridProvider';
 import {
   createGridInteractionStore,
@@ -184,6 +185,66 @@ describe('GridProvider interaction isolation', () => {
     expect(updatePage).not.toHaveBeenCalled();
   });
 
+  it('shows sub-items as separate rows without changing filters, folds or metadata', async () => {
+    const view = {
+      view_id: 'view-id',
+      workspace_id: 'workspace-id',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } },
+    } as View;
+    const updatePage = jest.fn();
+    const database = { ...createContextValue(), loadViewMeta: jest.fn().mockResolvedValue(view), updatePage };
+
+    function Probe() {
+      const { rows } = useGridContext();
+      const toggle = useContext(GridSubItemToggleContext);
+
+      return (
+        <>
+          <GridSubItemDisplay />
+          <output data-testid='display-tree'>
+            {rows.filter((row) => row.type === RenderRowType.Row).map((row) => `${row.rowId}:${row.subItem?.depth}`).join(',')}
+          </output>
+          <button type='button' disabled={!toggle} onClick={() => toggle?.('parent')}>Fold parent</button>
+        </>
+      );
+    }
+
+    const grid = (ids: string[], query = '', readOnly = false) => (
+      <DatabaseContext.Provider value={{ ...database, readOnly }}>
+        <DatabaseSearchQueryContext.Provider value={query}>
+          <GridProvider grouping={{ ...grouping, rowOrders: ids.map((id) => ({ id, height: 36 })) }}>
+            <Probe />
+          </GridProvider>
+        </DatabaseSearchQueryContext.Provider>
+      </DatabaseContext.Provider>
+    );
+    const ids = ['other', 'child', 'parent'];
+    const { rerender } = render(grid(ids));
+    const tree = () => screen.getByTestId('display-tree').textContent;
+    const display = () => screen.getByRole('button', { name: /flatSubItems|separate rows/i });
+    const fold = () => (screen.getByRole('button', { name: 'Fold parent' }) as HTMLButtonElement);
+
+    await waitFor(() => expect(tree()).toBe('other:0,parent:0,child:1'));
+    fireEvent.click(fold());
+    expect(tree()).toBe('other:0,parent:0');
+    fireEvent.click(display());
+    expect(display().getAttribute('aria-pressed')).toBe('true');
+    expect(fold().disabled).toBe(true);
+    expect(tree()).toBe('other:undefined,child:undefined,parent:undefined');
+
+    rerender(grid(['child'], 'زیرتسک'));
+    expect(tree()).toBe('child:undefined');
+    rerender(grid(ids));
+    fireEvent.click(display());
+    expect(display().getAttribute('aria-pressed')).toBe('false');
+    expect(tree()).toBe('other:0,parent:0');
+
+    rerender(grid(ids, '', true));
+    expect(screen.queryByRole('button', { name: /flatSubItems|separate rows/i })).toBeNull();
+    expect(view.extra).toEqual({ databaseSubItemsV1: { version: 1, enabled: true, parents: { child: 'parent' } } });
+    expect(updatePage).not.toHaveBeenCalled();
+  });
+
   it('folds one grouped branch without hiding the same sub-item in another group', async () => {
     const loadViewMeta = jest.fn().mockResolvedValue({
       view_id: 'view-id',
@@ -212,6 +273,7 @@ describe('GridProvider interaction isolation', () => {
 
       return (
         <>
+          <GridSubItemDisplay />
           <output data-testid='grouped-tree'>
             {stream.filter((row) => row.type === RenderRowType.Row && row.rowId === 'child').map((row) => row.groupId).join(',')}
           </output>
@@ -243,6 +305,13 @@ describe('GridProvider interaction isolation', () => {
     fireEvent.click(button);
     expect(children()).toBe('beta');
     expect(selected()).toBe('false');
+    const display = screen.getByRole('button', { name: /flatSubItems|separate rows/i });
+
+    fireEvent.click(display);
+    expect(children()).toBe('alpha,beta');
+    expect(button.disabled).toBe(true);
+    fireEvent.click(display);
+    expect(children()).toBe('beta');
     fireEvent.click(button);
     expect(children()).toBe('alpha,beta');
     expect(updatePage).not.toHaveBeenCalled();

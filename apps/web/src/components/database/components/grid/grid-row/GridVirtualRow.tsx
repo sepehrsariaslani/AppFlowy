@@ -3,7 +3,7 @@ import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element
 import { attachClosestEdge, extractClosestEdge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
 import { VirtualItem } from '@tanstack/react-virtual';
 import { uniqBy } from 'lodash-es';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDatabaseContext, useReadOnly, useSortsSelector } from '@/application/database-yjs';
 import { DropRowIndicator } from '@/components/database/components/drag-and-drop/DropRowIndicator';
@@ -25,6 +25,7 @@ import {
   useIsGridRowActive,
 } from '@/components/database/grid/useGridContext';
 import { cn } from '@/lib/utils';
+import { GridSubItemDisplayContext } from '@/components/database/grid/GridSubItemDisplay';
 import { GridRowCheckbox } from '@/components/database/grid/GridRowSelection';
 
 const idleState: ItemState = { type: GridDragState.IDLE };
@@ -56,7 +57,9 @@ function GridVirtualRow({
   const rowKey = getRenderRowKey(rowData);
   const rowType = rowData.type;
   const { isGrouped } = useGridContext();
-  const disableReorder = isGrouped || rowData.subItem !== undefined;
+  const subItemDisplay = useContext(GridSubItemDisplayContext);
+  // Flattening is visual only: it must not unlock an otherwise disabled row reorder.
+  const disableReorder = isGrouped || rowData.subItem !== undefined || Boolean(subItemDisplay?.flat);
   const { setHoverRowKey } = useGridInteractionActions();
   const hasActiveCell = useIsGridRowActive(rowKey);
   const readOnly = useReadOnly();
