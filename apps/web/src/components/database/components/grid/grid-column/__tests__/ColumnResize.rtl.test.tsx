@@ -1,0 +1,85 @@
+import { act, fireEvent, render } from '@testing-library/react';
+
+import { ResizeHandle } from '../ResizeHandle';
+import { useColumnResize } from '../useColumnResize';
+import type { RenderColumn } from '../useRenderFields';
+
+const mockResize = jest.fn();
+let mockReadOnly = false;
+
+jest.mock('@/application/database-yjs', () => ({ useDatabaseContext: () => ({ readOnly: mockReadOnly }) }));
+jest.mock('@/application/database-yjs/dispatch', () => ({ useResizeColumnWidthDispatch: () => mockResize }));
+
+function Fixture({ direction }: { direction: 'ltr' | 'rtl' }) {
+  const columns = [{ fieldId: 'title', width: 100 }] as RenderColumn[];
+  const { handleResizeStart } = useColumnResize(columns);
+
+  return <div data-column-id='title'><ResizeHandle fieldId='title' style={{ direction }} onResizeStart={handleResizeStart} /></div>;
+}
+
+function move(delta: number) {
+  const event = new MouseEvent('mousemove', { bubbles: true });
+
+  Object.defineProperty(event, 'movementX', { value: delta });
+  act(() => { document.dispatchEvent(event); });
+}
+
+beforeEach(() => { mockResize.mockReset(); mockReadOnly = false; });
+afterEach(() => { document.body.style.cursor = ''; document.body.classList.remove('resize-active'); });
+
+test.each([
+  ['ltr', 30],
+  ['rtl', -30],
+] as const)('dragging the outward edge increases the width in %s', (direction, delta) => {
+  const { container } = render(<Fixture direction={direction} />);
+  const handle = container.querySelector<HTMLElement>('.column-resize-handle')!;
+  const cell = container.querySelector<HTMLElement>('[data-column-id]')!;
+
+  expect(handle.style.insetInlineEnd).toBe('-3px');
+  expect(handle.style.right).toBe('');
+  fireEvent.mouseDown(handle, { button: 0 });
+  move(delta);
+  expect(cell.style.width).toBe('130px');
+  fireEvent.mouseUp(document);
+  expect(mockResize).toHaveBeenCalledWith('title', 130);
+});
+
+test('RTL dragging toward the column shrinks it and respects the minimum width', () => {
+  const { container } = render(<Fixture direction='rtl' />);
+  const handle = container.querySelector<HTMLElement>('.column-resize-handle')!;
+  const cell = container.querySelector<HTMLElement>('[data-column-id]')!;
+
+  fireEvent.mouseDown(handle, { button: 0 });
+  move(90);
+  expect(cell.style.width).toBe('50px');
+  fireEvent.mouseUp(document);
+  expect(mockResize).toHaveBeenCalledWith('title', 50);
+});
+
+test('read-only and secondary-button gestures do not write', () => {
+  mockReadOnly = true;
+  const { container, rerender } = render(<Fixture direction='rtl' />);
+  const handle = container.querySelector<HTMLElement>('.column-resize-handle')!;
+
+  fireEvent.mouseDown(handle, { button: 0 });
+  move(-30);
+  fireEvent.mouseUp(document);
+  expect(mockResize).not.toHaveBeenCalled();
+  mockReadOnly = false;
+  rerender(<Fixture direction='rtl' />);
+  fireEvent.mouseDown(handle, { button: 2 });
+  move(-30);
+  fireEvent.mouseUp(document);
+  expect(mockResize).not.toHaveBeenCalled();
+});
+
+test('keeps the edge direction chosen at the start of the drag', () => {
+  const { container, rerender } = render(<Fixture direction='rtl' />);
+  const handle = container.querySelector<HTMLElement>('.column-resize-handle')!;
+
+  fireEvent.mouseDown(handle, { button: 0 });
+  rerender(<Fixture direction='ltr' />);
+  move(-25);
+  fireEvent.mouseUp(document);
+  expect(mockResize).toHaveBeenCalledWith('title', 125);
+});

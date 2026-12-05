@@ -18,6 +18,7 @@ export function useColumnResize (
     fieldId: string;
     initialWidth: number;
     currentDelta: number;
+    direction: 1 | -1;
     element: HTMLElement | null;
   } | null>(null);
 
@@ -28,7 +29,7 @@ export function useColumnResize (
 
     const { movementX } = e;
 
-    dragState.currentDelta += movementX;
+    dragState.currentDelta += movementX * dragState.direction;
 
     const newWidth = Math.max(MIN_COLUMN_WIDTH, dragState.initialWidth + dragState.currentDelta);
 
@@ -75,6 +76,10 @@ export function useColumnResize (
       fieldId,
       initialWidth: column.width,
       currentDelta: 0,
+      // A column grows towards the logical end of its own grid, including
+      // embedded LTR grids inside an RTL application. Keep the edge fixed
+      // for this gesture even if a locale change happens mid-drag.
+      direction: window.getComputedStyle(element).direction === 'rtl' ? -1 : 1,
       element,
     };
 

@@ -286,3 +286,7 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 ## Persian week-start regression (2026-12-05)
 
 - Calendar and account menus must offer all seven weekdays. Use Saturday as the Persian default only when no valid preference is stored; preserve explicit user and per-view values, including Sunday. Test the Yjs view setting and both menus.
+
+## Grid column resize in RTL (2026-12-05)
+
+- Place the Grid resize handle on inline-end and read the actual grid direction for pointer delta, not the application locale. Test both directions, embedded overrides, minimum width and stored width; the Timeline table currently has its own LTR axis.

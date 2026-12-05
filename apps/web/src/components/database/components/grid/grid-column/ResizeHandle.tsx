@@ -18,6 +18,7 @@ export function ResizeHandle ({
   const handleRef = useRef<HTMLDivElement>(null);
 
   const handleMouseDown = (e: React.MouseEvent) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     e.stopPropagation();
     e.nativeEvent.stopImmediatePropagation();
@@ -40,7 +41,7 @@ export function ResizeHandle ({
       onMouseDown={handleMouseDown}
       style={{
         position: 'absolute',
-        right: -3,
+        insetInlineEnd: -3,
         top: 0,
         bottom: 0,
         width: '4px',
