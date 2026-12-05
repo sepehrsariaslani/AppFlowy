@@ -5,7 +5,7 @@ import * as Y from 'yjs';
 
 import { DatabaseContext, DatabaseSearchQueryContext } from '@/application/database-yjs';
 import type { DatabaseContextState, GridGrouping } from '@/application/database-yjs';
-import type { View, YDoc } from '@/application/types';
+import { type View, type YDoc, YjsEditorKey } from '@/application/types';
 import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope';
 import { useIsDatabaseHistoryScopeActive } from '@/components/database/databaseHistoryScopeCoordinator';
 import { GridSubItemToggleContext } from '@/components/database/components/grid/grid-row/GridRowContext';
@@ -607,4 +607,57 @@ describe('GridProvider interaction isolation', () => {
 
     expect(removeEventListener.mock.calls.filter(([type]) => type === 'pointerdown')).toHaveLength(1);
   });
+});
+
+it('uses the native Grid opening mode for its own rows without overriding explicit or other-view navigation', async () => {
+  const loadViewMeta = jest.fn().mockResolvedValue({
+    view_id: 'view-id', workspace_id: 'workspace-id',
+    extra: { appflowy_grid_view_settings: { open_mode: 'fullPage' } },
+  } as View);
+  const navigateToRow = jest.fn();
+  const updatePage = jest.fn();
+  const database = { ...createContextValue(), loadViewMeta, navigateToRow, updatePage };
+  const view = new Y.Map();
+  const views = new Y.Map();
+  const databaseMap = new Y.Map();
+
+  views.set('view-id', view);
+  databaseMap.set('views', views);
+  database.databaseDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database, databaseMap);
+
+  function Probe() {
+    const navigate = useContext(DatabaseContext)?.navigateToRow;
+
+    return (
+      <>
+        <output>{navigate !== navigateToRow ? 'scoped' : 'default'}</output>
+        <button type='button' onClick={() => navigate?.('row')}>Open row</button>
+        <button type='button' onClick={() => navigate?.('row', 'other')}>Open other view</button>
+        <button type='button' onClick={() => navigate?.('row', 'view-id', { openPagesIn: 'side_peek' })}>Open explicitly</button>
+      </>
+    );
+  }
+
+  const renderGrid = (activeViewId: string) => (
+    <DatabaseContext.Provider value={{ ...database, activeViewId }}>
+      <GridProvider grouping={grouping}><Probe /></GridProvider>
+    </DatabaseContext.Provider>
+  );
+  const { rerender } = render(renderGrid('view-id'));
+
+  await screen.findByText('scoped');
+  fireEvent.click(screen.getByRole('button', { name: 'Open row' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('row', undefined, { openPagesIn: 'full_page' });
+  fireEvent.click(screen.getByRole('button', { name: 'Open other view' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('row', 'other', undefined);
+  fireEvent.click(screen.getByRole('button', { name: 'Open explicitly' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('row', 'view-id', { openPagesIn: 'side_peek' });
+
+  act(() => view.set('open_pages_in', 'center_peek'));
+  fireEvent.click(screen.getByRole('button', { name: 'Open row' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('row', undefined, undefined);
+  expect(updatePage).not.toHaveBeenCalled();
+
+  await act(async () => { rerender(renderGrid('other')); });
+  expect(screen.getByText('default')).toBeTruthy();
 });

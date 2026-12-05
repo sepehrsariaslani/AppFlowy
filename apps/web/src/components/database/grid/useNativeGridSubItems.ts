@@ -1,13 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import { readNativeSubItems } from '@/application/database-yjs/native-sub-items';
-import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 
 const EMPTY_COLLAPSED: ReadonlySet<string> = new Set();
 const EMPTY_GROUPS: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 
-export function useNativeGridSubItems(enabled: boolean, groupConfigId?: string) {
-  const { scope, extra } = useNativeViewExtra(enabled);
+export function useNativeGridSubItems({ scope, extra }: { scope: string; extra: unknown }, groupConfigId?: string) {
   const tree = useMemo(() => readNativeSubItems(extra), [extra]);
   const [folded, setFolded] = useState<{ scope: string; ids: ReadonlySet<string> }>();
   const collapsed = folded?.scope === scope ? folded.ids : EMPTY_COLLAPSED;

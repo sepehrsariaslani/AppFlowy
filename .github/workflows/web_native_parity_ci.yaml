@@ -14,6 +14,11 @@ on:
       - 'apps/web/src/components/database/components/cell/relation/**'
       - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
       - 'apps/web/src/application/database-yjs/native-sub-items.ts'
+      - 'apps/web/src/application/database-yjs/open-pages-in.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
+      - 'apps/web/src/components/database/grid/GridProvider.tsx'
+      - 'apps/web/src/components/database/grid/useNativeGridSubItems.ts'
+      - 'apps/web/src/components/database/grid/__tests__/GridProvider.interactions.test.tsx'
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
@@ -103,6 +108,11 @@ on:
       - 'apps/web/src/components/database/components/cell/relation/**'
       - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
       - 'apps/web/src/application/database-yjs/native-sub-items.ts'
+      - 'apps/web/src/application/database-yjs/open-pages-in.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
+      - 'apps/web/src/components/database/grid/GridProvider.tsx'
+      - 'apps/web/src/components/database/grid/useNativeGridSubItems.ts'
+      - 'apps/web/src/components/database/grid/__tests__/GridProvider.interactions.test.tsx'
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
@@ -217,6 +227,7 @@ jobs:
           src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts
           src/components/database/components/cell/rollup/RollupCell.test.tsx
           src/application/database-yjs/__tests__/native-sub-items.test.ts
+          src/application/database-yjs/__tests__/open-pages-in.test.ts
           src/components/database/grid/__tests__/GridProvider.interactions.test.tsx
           src/components/database/grid/__tests__/GridBulkFields.test.tsx
           src/components/database/grid/__tests__/GridBulkMultiSelect.test.tsx

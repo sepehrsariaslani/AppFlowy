@@ -12,6 +12,7 @@ import {
   OpenRecordSource,
   leavesPage,
   parseOpenPagesIn,
+  readNativeGridOpenMode,
   readViewOpenPagesIn,
   resolveOpenPagesIn,
   resolveRecordOpening,
@@ -204,4 +205,20 @@ describe('useViewOpenPagesIn', () => {
     expect(result.current).toBe('bogus');
     expect(resolveOpenPagesIn(result.current, 'dashboard_widget')).toBe('side_peek');
   });
+});
+
+it.each([
+  ['center', 'center_peek'], ['side', 'side_peek'], ['fullPage', 'full_page'],
+  ['full_page', null], ['future', null], [null, null],
+])('reads the installed Grid mode %s without inventing a default', (mode, expected) => {
+  const extra = { appflowy_grid_view_settings: { open_mode: mode } };
+
+  expect(readNativeGridOpenMode(extra)).toBe(expected);
+  expect(readNativeGridOpenMode(JSON.stringify(extra))).toBe(expected);
+});
+
+it('does not use malformed metadata or another layout’s settings', () => {
+  expect(readNativeGridOpenMode('broken{')).toBeNull();
+  expect(readNativeGridOpenMode({ appflowy_grid_view_settings: ['center'] })).toBeNull();
+  expect(readNativeGridOpenMode({ appflowy_list_view_settings: { open_mode: 'side' } })).toBeNull();
 });

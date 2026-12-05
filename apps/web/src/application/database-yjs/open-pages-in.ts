@@ -61,6 +61,30 @@ export function readViewOpenPagesIn(doc: YDoc | null | undefined, viewId: string
   return database?.get(YjsDatabaseKey.views)?.get(viewId)?.get(OPEN_PAGES_IN_KEY);
 }
 
+/** Explicit opening mode from the installed Grid's ViewPB.extra. */
+export function readNativeGridOpenMode(extra: unknown): OpenPagesIn | null {
+  if (typeof extra === 'string') {
+    try {
+      extra = JSON.parse(extra);
+    } catch {
+      return null;
+    }
+  }
+
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    Boolean(value && typeof value === 'object' && !Array.isArray(value));
+  const settings = isRecord(extra) ? extra.appflowy_grid_view_settings : null;
+
+  if (!isRecord(settings)) return null;
+
+  switch (settings.open_mode) {
+    case 'center': return 'center_peek';
+    case 'side': return 'side_peek';
+    case 'fullPage': return 'full_page';
+    default: return null;
+  }
+}
+
 /**
  * How a record opens, before any UI: the read-only row page of a published
  * (or read-only standalone) database, a local peek for a locked document's
