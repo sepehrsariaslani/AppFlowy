@@ -1,0 +1,42 @@
+name: Installed UI Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/installed_ui_checks.yaml'
+      - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
+      - 'frontend/appflowy_flutter/lib/workspace/presentation/settings/shared/settings_radio_select.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/row_card_keyboard_activation_test.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
+  pull_request:
+    paths:
+      - '.github/workflows/installed_ui_checks.yaml'
+      - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
+      - 'frontend/appflowy_flutter/lib/workspace/presentation/settings/shared/settings_radio_select.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/row_card_keyboard_activation_test.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
+
+permissions:
+  contents: read
+
+jobs:
+  widgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend/appflowy_flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.27.4'
+          cache: true
+      - run: flutter pub get
+      - name: Check desktop and mobile row semantics and settings widgets
+        run: >-
+          flutter test
+          test/unit_test/row_card_keyboard_activation_test.dart
+          test/widget_test/settings_radio_select_test.dart

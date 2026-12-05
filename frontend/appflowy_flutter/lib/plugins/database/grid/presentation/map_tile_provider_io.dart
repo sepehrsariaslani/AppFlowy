@@ -10,7 +10,7 @@ const _osmTileHost = 'tile.openstreetmap.org';
 const _osmUserAgent = 'AppFlowy/0.11.4 (+https://appflowy.io)';
 const _defaultTileMaxAge = Duration(days: 7);
 
-http.BaseClient createOsmTileClient() => _OsmTileCacheClient();
+http.Client createOsmTileClient() => _OsmTileCacheClient();
 
 ICache createOsmTileCache() => _OsmTileCacheManager.instance;
 

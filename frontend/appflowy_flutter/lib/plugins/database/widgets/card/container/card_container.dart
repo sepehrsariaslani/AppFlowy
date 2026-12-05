@@ -40,21 +40,26 @@ class RowCardContainer extends StatelessWidget {
 
           return Material(
             type: MaterialType.transparency,
-            child: InkWell(
-              canRequestFocus: true,
-              focusColor:
-                  Theme.of(context).colorScheme.primary.withValues(alpha: .12),
-              hoverColor: Colors.transparent,
-              highlightColor: Colors.transparent,
-              splashColor: Colors.transparent,
+            child: Semantics(
+              button: true,
               onTap: activate,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 36),
-                child: _CardEnterRegion(
-                  shouldBuildAccessory: shouldBuildAccessory,
-                  accessories: accessories,
-                  onTapAccessory: openAccessory,
-                  child: child,
+              child: InkWell(
+                canRequestFocus: true,
+                excludeFromSemantics: true,
+                focusColor:
+                    Theme.of(context).colorScheme.primary.withValues(alpha: .12),
+                hoverColor: Colors.transparent,
+                highlightColor: Colors.transparent,
+                splashColor: Colors.transparent,
+                onTap: activate,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  child: _CardEnterRegion(
+                    shouldBuildAccessory: shouldBuildAccessory,
+                    accessories: accessories,
+                    onTapAccessory: openAccessory,
+                    child: child,
+                  ),
                 ),
               ),
             ),

@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind, SemanticsAction, SemanticsFlag;
+
 import 'package:appflowy/plugins/database/widgets/card/container/accessory.dart';
 import 'package:appflowy/plugins/database/widgets/card/container/card_container.dart';
 import 'package:appflowy/plugins/database/widgets/card/container/mobile_row_card_tap_target.dart';
@@ -8,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('row cards expose a button and activate with Enter and Space',
       (tester) async {
-    final semantics = SemanticsTester(tester);
+    final semantics = tester.ensureSemantics();
     addTearDown(semantics.dispose);
     var activationCount = 0;
 
@@ -26,10 +28,10 @@ void main() {
       ),
     );
 
-    expect(
-      semantics,
-      includesNodeWith(label: 'List row', isButton: true, hasTapAction: true),
-    );
+    final row = tester.getSemantics(find.text('List row')).getSemanticsData();
+    expect(row.label, 'List row');
+    expect(row.hasFlag(SemanticsFlag.isButton), isTrue);
+    expect(row.hasAction(SemanticsAction.tap), isTrue);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
@@ -77,7 +79,7 @@ void main() {
 
   testWidgets('mobile row exposes a button role with its existing tap action',
       (tester) async {
-    final semantics = SemanticsTester(tester);
+    final semantics = tester.ensureSemantics();
     addTearDown(semantics.dispose);
     var activationCount = 0;
 
@@ -92,14 +94,11 @@ void main() {
       ),
     );
 
-    expect(
-      semantics,
-      includesNodeWith(
-        label: 'Mobile List row',
-        isButton: true,
-        hasTapAction: true,
-      ),
-    );
+    final row =
+        tester.getSemantics(find.text('Mobile List row')).getSemanticsData();
+    expect(row.label, 'Mobile List row');
+    expect(row.hasFlag(SemanticsFlag.isButton), isTrue);
+    expect(row.hasAction(SemanticsAction.tap), isTrue);
 
     await tester.tap(find.text('Mobile List row'));
     await tester.pump();

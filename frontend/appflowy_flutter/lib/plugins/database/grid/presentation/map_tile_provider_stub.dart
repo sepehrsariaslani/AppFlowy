@@ -1,7 +1,7 @@
 import 'package:appflowy/shared/appflowy_cache_manager.dart';
 import 'package:http/http.dart' as http;
 
-http.BaseClient createOsmTileClient() => http.Client();
+http.Client createOsmTileClient() => http.Client();
 
 ICache createOsmTileCache() => _BrowserTileCache();
 

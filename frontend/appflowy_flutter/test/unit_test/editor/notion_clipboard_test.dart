@@ -77,9 +77,9 @@ void main() {
     addTearDown(state.dispose);
     final old = Selection.collapsed(Position(path: [1]));
     state.selection = Selection.collapsed(Position(path: [0]));
-    expect(await state.insertImageNode('example.png', selection: old,
+    expect(await PasteFromImage(state).insertImageNode('example.png', selection: old,
       type: CustomImageType.local), isFalse);
-    expect(await state.insertImageNode('example.png', type: CustomImageType.local), isTrue);
+    expect(await PasteFromImage(state).insertImageNode('example.png', type: CustomImageType.local), isTrue);
     expect(state.getNodeAtPath([0, 0])!.delta!.toPlainText(), 'فرزند');
     expect(state.getNodeAtPath([2])!.delta!.toPlainText(), 'دوم');
   });
