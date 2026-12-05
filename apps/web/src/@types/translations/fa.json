@@ -2002,6 +2002,12 @@
       "fullPage": "صفحه کامل"
     },
     "rowPage": {
+      "temporaryTabs": "نمای زبانه‌ای (موقت)",
+      "temporaryTabsHint": "فقط برای همین صفحهٔ باز است و ذخیره نمی‌شود.",
+      "tabChangeFailed": "ذخیرهٔ ویرایش انجام نشد. ویرایش را کامل کنید و دوباره تلاش کنید.",
+      "sections": "بخش‌های صفحه",
+      "contentTab": "محتوا",
+      "propertiesTab": "ویژگی‌ها",
       "openInCenterPeek": "باز کردن در پنجره میانی",
       "resizeSidePeek": "تغییر اندازه پنل کناری",
       "newField": "افزودن فیلد جدید",

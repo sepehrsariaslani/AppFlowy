@@ -11,10 +11,9 @@ import DatabaseRowHeader from '@/components/database/components/header/DatabaseR
 import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope';
 import { FeedMembersProvider } from '@/components/database/feed/FeedMembersContext';
 import { FeedRowReactions } from '@/components/database/feed/FeedRowReactions';
+import { RowPageSections } from '@/components/database/components/database-row/RowPageSections';
 import { useRowPeekNavigationGuard } from '@/components/database/row-peek/RowPeekNavigation';
 import { cn } from '@/lib/utils';
-
-import { Separator } from '../ui/separator';
 
 import type { CSSProperties } from 'react';
 
@@ -51,35 +50,33 @@ export function DatabaseRow({
       <div className={cn('row-page-content relative flex w-[952px] min-w-0 max-w-full flex-col gap-4')}>
         <DatabaseRowHeader appendBreadcrumb={appendBreadcrumb} rowId={rowId} />
 
-        <div className={'row-page-body flex w-full flex-1 flex-col gap-4'}>
-          <Suspense fallback={<TableSkeleton columns={2} rows={4} />}>
-            <DatabaseRowProperties rowId={rowId} />
-          </Suspense>
-          <div className={'row-properties-divider px-[var(--row-page-inset,96px)] max-sm:px-6'}>
-            <Separator />
-          </div>
-
-          <Suspense
-            fallback={<div className={'px-24 py-4 text-center text-sm text-text-tertiary max-sm:px-6'}>...</div>}
-          >
-            <div className={'row-comments px-[var(--row-page-inset,96px)] max-sm:px-6'}>
-              <FeedMembersProvider>
-                <FeedRowReactions rowId={rowId} testIdPrefix='detail' showAddReaction={false} />
-              </FeedMembersProvider>
-              <RowCommentList rowId={rowId} />
-            </div>
-          </Suspense>
-
-          <div className={'row-document-divider px-[var(--row-page-inset,96px)] max-sm:px-6'}>
-            <Separator />
-          </div>
-
-          <Suspense fallback={<EditorSkeleton />}>
-            <div className={'min-h-[300px]'}>
-              <RowSubDocument rowId={rowId} onRegisterPendingMetaFlush={registerMetaFlush} />
-            </div>
-          </Suspense>
-        </div>
+        <RowPageSections
+          key={rowId}
+          properties={
+            <Suspense fallback={<TableSkeleton columns={2} rows={4} />}>
+              <DatabaseRowProperties rowId={rowId} />
+            </Suspense>
+          }
+          discussion={
+            <Suspense
+              fallback={<div className={'px-24 py-4 text-center text-sm text-text-tertiary max-sm:px-6'}>...</div>}
+            >
+              <div className={'row-comments px-[var(--row-page-inset,96px)] max-sm:px-6'}>
+                <FeedMembersProvider>
+                  <FeedRowReactions rowId={rowId} testIdPrefix='detail' showAddReaction={false} />
+                </FeedMembersProvider>
+                <RowCommentList rowId={rowId} />
+              </div>
+            </Suspense>
+          }
+          content={
+            <Suspense fallback={<EditorSkeleton />}>
+              <div className={'min-h-[300px]'}>
+                <RowSubDocument rowId={rowId} onRegisterPendingMetaFlush={registerMetaFlush} />
+              </div>
+            </Suspense>
+          }
+        />
       </div>
     </DatabaseHistoryScope>
   );

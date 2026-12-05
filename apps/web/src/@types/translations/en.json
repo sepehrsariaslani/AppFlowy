@@ -2157,6 +2157,12 @@
       "formulaFieldName": "Formula"
     },
     "rowPage": {
+      "temporaryTabs": "Tabbed view (temporary)",
+      "temporaryTabsHint": "Only for this open page; layout is not saved.",
+      "tabChangeFailed": "Could not save an edit. Finish editing and try again.",
+      "sections": "Page sections",
+      "contentTab": "Content",
+      "propertiesTab": "Properties",
       "newField": "Add a new field",
       "fieldDragElementTooltip": "Click to open menu",
       "showHiddenFields_one": "Show {{count}} hidden field",
