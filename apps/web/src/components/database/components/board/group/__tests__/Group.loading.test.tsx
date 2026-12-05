@@ -22,6 +22,12 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
   useNativeViewExtra: () => ({ extra: null, scope: 'test-board' }),
 }));
 
+// Loading tests exercise the regular board, not the subgroup card editor tree.
+jest.mock('@/components/database/components/field/CardField', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
 jest.mock('@/components/database/board/useBoardGroupCalculations', () => ({
   useBoardGroupCalculations: () => null,
 }));
