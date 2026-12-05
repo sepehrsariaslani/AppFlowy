@@ -25,6 +25,11 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/components/tabs/useCopyDatabaseViewLink.ts'
+      - 'apps/web/src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx'
+      - 'apps/web/src/components/database/components/tabs/MobileDatabaseViewPill.tsx'
+      - 'apps/web/src/components/database/components/tabs/ViewActions.tsx'
+      - 'apps/web/src/application/view-utils.ts'
       - 'apps/web/src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
       - 'apps/web/src/application/database-yjs/native-gallery-settings.ts'
@@ -148,6 +153,11 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/components/tabs/useCopyDatabaseViewLink.ts'
+      - 'apps/web/src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx'
+      - 'apps/web/src/components/database/components/tabs/MobileDatabaseViewPill.tsx'
+      - 'apps/web/src/components/database/components/tabs/ViewActions.tsx'
+      - 'apps/web/src/application/view-utils.ts'
       - 'apps/web/src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
       - 'apps/web/src/application/database-yjs/native-gallery-settings.ts'
@@ -306,6 +316,7 @@ jobs:
           src/application/database-yjs/__tests__/native-subgroups.test.ts
           src/components/database/grid/__tests__/GridSprintOverview.test.tsx
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
+          src/components/database/components/tabs/__tests__/useCopyDatabaseViewLink.test.tsx
           src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts
           src/components/database/gallery/__tests__/Gallery.test.tsx

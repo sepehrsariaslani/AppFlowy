@@ -9,11 +9,13 @@ import {
 import { DatabaseViewLayout, ViewLayout, YDatabaseView, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as ChevronDownIcon } from '@/assets/icons/alt_arrow_down.svg';
 import { ReactComponent as CheckIcon } from '@/assets/icons/check.svg';
+import { ReactComponent as LinkIcon } from '@/assets/icons/link.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { DatabaseViewCreationHint, DatabaseViewProBadge } from '@/components/_shared/DatabaseViewCreationItem';
 import { MobileSheet, MobileSheetItem } from '@/components/_shared/mobile-drawer/MobileSheet';
 import { ViewIcon } from '@/components/_shared/view-icon';
 import PageIcon from '@/components/_shared/view-icon/PageIcon';
+import { useCopyDatabaseViewLink } from '@/components/database/components/tabs/useCopyDatabaseViewLink';
 import { useAddDatabaseViewMenu } from '@/components/database/components/tabs/AddViewButton';
 import { Progress } from '@/components/ui/progress';
 import { isLimitedDatabaseViewLayout } from '@/utils/subscription';
@@ -129,6 +131,7 @@ export function MobileDatabaseViewPill({
   const activeViewId =
     selectedViewId && viewIds.includes(selectedViewId) ? selectedViewId : viewIds[0] ?? databasePageId;
   const active = useViewLabel(views?.get(activeViewId), viewNameById?.[activeViewId]);
+  const { canCopyViewLink, copyViewLink } = useCopyDatabaseViewLink();
   const canAddView = !readOnly && Boolean(onViewAdded);
   const handleViewAdded = useCallback((viewId: string) => onViewAdded?.(viewId), [onViewAdded]);
   const addMenu = useAddDatabaseViewMenu({
@@ -216,6 +219,17 @@ export function MobileDatabaseViewPill({
                 />
               );
             })}
+            {canCopyViewLink && views?.has(activeViewId) ? (
+              <MobileSheetItem
+                icon={<LinkIcon aria-hidden='true' />}
+                id='copy-view-link'
+                label={t('databaseViewLink.copy')}
+                onSelect={() => {
+                  void copyViewLink(activeViewId);
+                  handleOpenChange(false);
+                }}
+              />
+            ) : null}
             {canAddView ? (
               <MobileSheetItem
                 icon={<PlusIcon aria-hidden='true' />}

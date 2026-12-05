@@ -3999,6 +3999,9 @@
     "databaseRestoredDescription": "این پایگاه داده به نسخه قبلی بازیابی شد. می توانید به ویرایش نسخه بازیابی شده ادامه دهید.",
     "revertedDismiss": "متوجه شدم"
   },
+  "databaseViewLink": {
+    "copy": "کپی پیوند این نما"
+  },
   "databaseViewCreation": {
     "duplicateLimitExceeded": "این پایگاه داده بیش از حد مجاز بازدید {{limit}} دارد و نمی توان آن را تکرار کرد. نماها را قبل از کپی برداری حذف کنید.",
     "onlineRequired": "برای ایجاد نمای فرم یا نمودار به اینترنت وصل شوید.",

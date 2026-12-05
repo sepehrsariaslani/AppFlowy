@@ -7,6 +7,9 @@
   "nativeSubItems": { "expand": "Expand sub-items", "collapse": "Collapse sub-items", "parent": "Parent task", "children": "Subtasks" },
   "showPassword": "show password",
   "hidePassword": "hide password",
+  "databaseViewLink": {
+    "copy": "Copy link to view"
+  },
   "databaseViewCreation": {
     "duplicateLimitExceeded": "This database has more than the limit of {{limit}} views and cannot be duplicated. Remove views before duplicating it.",
     "onlineRequired": "Connect to the internet to create Form or Chart views.",

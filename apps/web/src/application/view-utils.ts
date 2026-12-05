@@ -359,7 +359,7 @@ export function resolveActiveDatabaseViewId({
  *
  * Returns `null` when no workspace can be determined.
  */
-export function getViewUrl(view: View, currentWorkspaceId?: string): string | null {
+export function getViewUrl(view: Pick<View, 'view_id' | 'workspace_id'>, currentWorkspaceId?: string): string | null {
   const workspaceId = view.workspace_id || currentWorkspaceId;
 
   return workspaceId ? `/app/${workspaceId}/${view.view_id}` : null;

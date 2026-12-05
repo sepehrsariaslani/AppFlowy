@@ -3,9 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { View } from '@/application/types';
 import { ReactComponent as DeleteIcon } from '@/assets/icons/delete.svg';
 import { ReactComponent as DuplicateIcon } from '@/assets/icons/duplicate.svg';
+import { ReactComponent as LinkIcon } from '@/assets/icons/link.svg';
 import { ReactComponent as EditIcon } from '@/assets/icons/edit.svg';
 import { DatabaseViewCreationHint } from '@/components/_shared/DatabaseViewCreationItem';
 import { DropdownMenuGroup, DropdownMenuItem } from '@/components/ui/dropdown-menu';
+
+import { useCopyDatabaseViewLink } from './useCopyDatabaseViewLink';
 
 export function DatabaseViewActions({
   onOpenRenameModal,
@@ -25,6 +28,7 @@ export function DatabaseViewActions({
   onOpenDeleteModal: (viewId: string) => void;
 }) {
   const { t } = useTranslation();
+  const { canCopyViewLink, copyViewLink } = useCopyDatabaseViewLink();
 
   return (
     <DropdownMenuGroup>
@@ -50,6 +54,12 @@ export function DatabaseViewActions({
             {t('button.duplicate')}
           </DropdownMenuItem>
         </DatabaseViewCreationHint>
+      ) : null}
+      {canCopyViewLink ? (
+        <DropdownMenuItem data-testid='database-view-action-copy-link' onSelect={() => void copyViewLink(view.view_id)}>
+          <LinkIcon />
+          {t('databaseViewLink.copy')}
+        </DropdownMenuItem>
       ) : null}
       <DropdownMenuItem
         data-testid='database-view-action-delete'
