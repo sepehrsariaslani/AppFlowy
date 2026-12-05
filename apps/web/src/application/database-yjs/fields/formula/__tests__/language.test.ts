@@ -188,7 +188,7 @@ describe('formula evaluation work limit', () => {
     'xs.filter(xs.every(xs.every(true)))',
     'xs.find(xs.some(xs.some(false)))',
     'xs.findIndex(xs.some(xs.some(false)))',
-    'xs.map(index).unique()',
+    'xs.map([index]).unique()',
     'xs.map(xs).flat().flat()',
     'xs.map(xs.map(xs)).join(",")',
   ])('bounds aggregate nested list work: %s', (body) => {
