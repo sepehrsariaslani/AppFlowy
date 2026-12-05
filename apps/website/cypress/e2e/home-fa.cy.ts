@@ -410,3 +410,29 @@ describe('Persian Hambaft asset recovery', () => {
     });
   });
 });
+
+describe('Persian Hambaft project management guide', () => {
+  it('opens the guide from home and reaches the real starter kits on mobile', () => {
+    const appUrl = Cypress.env('HAMBAFT_WEB_URL') || '';
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('[data-testid="hambaft-project-guide-link"]').click();
+    cy.location('pathname').should('eq', '/use-cases/project-management');
+    cy.get('[data-testid="hambaft-project-use-case"]').should(($page) => {
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page).to.have.attr('lang', 'fa');
+    }).within(() => {
+      cy.contains('h1', 'مدیریت پروژه از درخواست تا تحویل').should('be.visible');
+      cy.get('[data-testid^="project-step-"]').should('have.length', 3);
+      cy.contains('دادهٔ نمایشی').should('exist');
+      if (appUrl) {
+        cy.contains('a', 'باز کردن نسخهٔ وب هم‌بافت').should('have.attr', 'href', appUrl);
+      } else {
+        cy.contains('a', 'باز کردن نسخهٔ وب هم‌بافت').should('not.exist');
+      }
+      cy.contains('a', 'دریافت قالب شروع پروژه').click();
+    });
+    cy.location('pathname').should('eq', '/starter-kits');
+    cy.get('[data-testid="starter-projects"]').should('be.visible');
+  });
+});

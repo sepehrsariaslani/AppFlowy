@@ -1,0 +1,83 @@
+import SeoData from '@/components/layout/seo-data';
+import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
+import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
+
+const path = '/use-cases/project-management';
+const title = 'مدیریت پروژه در هم‌بافت | Hambaft';
+const description = 'نمونهٔ فارسی برنامه‌ریزی پروژه، از ثبت کار و تعیین مسئول تا بازبینی و تحویل.';
+export const metadata = hambaftPageMetadata(path, title, description);
+
+const actions = 'inline-flex min-h-11 items-center rounded-lg px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
+const surface = 'rounded-2xl border border-border bg-white p-5 sm:p-7';
+const steps = [
+  {
+    id: 'collect',
+    title: 'درخواست‌ها را به کار تبدیل کنید',
+    text: 'برای هر خروجی یک ردیف بسازید. عنوان را با کاری قابل بررسی بنویسید و متن درخواست یا چک‌لیست پذیرش را در همان صفحه نگه دارید.',
+  },
+  {
+    id: 'review',
+    title: 'وضعیت و مسئول را شفاف کنید',
+    text: 'در جدول، وضعیت، مسئول و موعد را ثبت کنید. همان کارها را در نمای برد بر اساس وضعیت مرور کنید تا بفهمید کدام مورد منتظر بازبینی است.',
+  },
+  {
+    id: 'deliver',
+    title: 'تحویل را با معیار پایان ثبت کنید',
+    text: 'قبل از بستن کار، نتیجه را با چک‌لیست داخل صفحه تطبیق دهید. اگر منتظر مشتری هستید، در یادداشت بنویسید چه کسی باید چه چیزی را تأیید کند.',
+  },
+];
+const sample = [
+  { task: 'نهایی‌کردن متن صفحهٔ محصول', owner: 'تیم محتوا', stage: 'در حال انجام' },
+  { task: 'بازبینی نسخهٔ موبایل', owner: 'تیم طراحی', stage: 'در انتظار بازبینی' },
+  { task: 'ارسال نسخهٔ تأییدشده برای مشتری', owner: 'مدیر پروژه', stage: 'برای انجام' },
+];
+
+export default function ProjectManagementUseCase() {
+  return (
+    <div lang='fa' dir='rtl' data-testid='hambaft-project-use-case'
+      className='mx-auto w-full max-w-[1040px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
+    >
+      <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
+      <header className='max-w-[660px]'>
+        <p className='text-sm font-semibold text-text-secondary'>نمونهٔ کاربردی هم‌بافت</p>
+        <h1 className='mt-3 text-style-h1 font-bold text-text-primary'>مدیریت پروژه از درخواست تا تحویل</h1>
+        <p className='mt-4 text-base leading-8 text-text-secondary'>
+          فرض کنید قرار است فروشگاه یک مشتری را آماده کنید. با یک جدول مشترک شروع کنید تا معلوم باشد هر کار دست چه کسی است، چه چیزی برای بازبینی آماده است و چه چیزی هنوز تحویل نشده.
+        </p>
+      </header>
+      <ol aria-label='مراحل مدیریت پروژه' className='mt-8 grid list-none gap-3 md:grid-cols-3'>
+        {steps.map(({ id, title, text }, index) => (
+          <li className={surface} key={id} data-testid={`project-step-${id}`}>
+            <p className='text-sm text-text-secondary'>مرحلهٔ {['۱', '۲', '۳'][index]}</p>
+            <h2 className='mt-2 text-lg font-bold text-text-primary'>{title}</h2>
+            <p className='mt-3 text-sm leading-7 text-text-secondary'>{text}</p>
+          </li>
+        ))}
+      </ol>
+      <figure aria-labelledby='hambaft-project-sample-title' className={`mt-5 ${surface}`}>
+        <figcaption id='hambaft-project-sample-title' className='mb-3 flex flex-wrap items-center gap-3'>
+          <span className='text-lg font-bold text-text-primary'>نمونهٔ پروژهٔ فروشگاه</span>
+          <span className='rounded-full border border-border px-3 py-1 text-xs text-text-secondary'>دادهٔ نمایشی</span>
+        </figcaption>
+        <ul className='divide-y divide-border'>
+          {sample.map(({ task, owner, stage }) => (
+            <li key={task} className='grid min-w-0 gap-1 py-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]'>
+              <span className='font-medium text-text-primary'>{task}</span>
+              <span className='text-sm text-text-secondary'>{owner}</span>
+              <span className='text-sm text-text-secondary'>{stage}</span>
+            </li>
+          ))}
+        </ul>
+      </figure>
+      <div className='mt-6 flex flex-wrap gap-3'>
+        <a href='/starter-kits' className={`${actions} bg-black text-white`}>دریافت قالب شروع پروژه</a>
+        <a href='/help#first-project' className={`${actions} border border-border text-text-primary`}>راهنمای اولین پروژه</a>
+        {hambaftWorkspaceUrl && (
+          <a href={hambaftWorkspaceAction.href} className={`${actions} border border-border text-text-primary`}>
+            {hambaftWorkspaceAction.label}
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -71,9 +71,15 @@ export default function HambaftHomeGuide() {
           </Link>
         </details>
       </div>
-      <Link href='/help' className='mt-5 inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
-        دیدن راهنمای کامل هم‌بافت
-      </Link>
+      <div className='mt-5 flex flex-wrap gap-x-5 gap-y-2'>
+        <a href='/use-cases/project-management' data-testid='hambaft-project-guide-link'
+          className='inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+          راهنمای مدیریت پروژه
+        </a>
+        <Link href='/help' className='inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+          دیدن راهنمای کامل هم‌بافت
+        </Link>
+      </div>
     </section>
   );
 }
