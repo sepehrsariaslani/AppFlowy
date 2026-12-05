@@ -1,0 +1,114 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import * as Y from 'yjs';
+
+import { useDatabaseContext, useFieldSelector } from '@/application/database-yjs';
+import { FieldType } from '@/application/database-yjs/database.type';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import type { YDatabaseField, YDoc } from '@/application/types';
+
+import { BoardSubgroupLayout } from '../BoardSubgroupLayout';
+
+jest.mock('@/application/database-yjs', () => ({
+  useCellSelector: ({ rowId }: { rowId: string }) => ({ data: rowId }),
+  useDatabaseContext: jest.fn(),
+  useFieldSelector: jest.fn(),
+  usePrimaryFieldId: () => 'title',
+}));
+
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
+jest.mock('@/components/database/components/board/column/useRenderColumn', () => ({
+  useRenderColumn: (id: string) => ({ header: id }),
+}));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+
+function setFixture() {
+  const fieldDoc = new Y.Doc();
+  const field = fieldDoc.getMap('field') as YDatabaseField;
+  const navigateToRow = jest.fn();
+
+  field.set(YjsDatabaseKey.type, FieldType.Checkbox);
+  jest.mocked(useDatabaseContext).mockReturnValue({ navigateToRow } as ReturnType<typeof useDatabaseContext>);
+  jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
+  jest.mocked(useNativeViewExtra).mockReturnValue({
+    scope: 'board-a', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } },
+  });
+  return { fieldDoc, navigateToRow };
+}
+
+it('opens visible tasks, counts duplicates once per lane and separates unloaded rows', async () => {
+  const { fieldDoc, navigateToRow } = setFixture();
+  const doc = new Y.Doc() as YDoc;
+  const pendingDoc = new Y.Doc() as YDoc;
+  const row = new Y.Map();
+  const cells = new Y.Map();
+  const cell = new Y.Map();
+  const shared = { id: 'shared', height: 36 };
+
+  doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+  row.set(YjsDatabaseKey.cells, cells);
+  cells.set('complete', cell);
+  cell.set(YjsDatabaseKey.field_type, FieldType.Checkbox);
+  cell.set(YjsDatabaseKey.data, 'Yes');
+
+  const { unmount } = render(
+    <BoardSubgroupLayout
+      columns={[{ id: 'todo' }, { id: 'hidden' }, { id: 'done' }]}
+      fieldId='status'
+      groupResult={new Map([['todo', [shared, { id: 'pending', height: 36 }]], ['done', [shared]]])}
+      groupingRows={{ shared: doc, pending: pendingDoc }}
+    >
+      <div data-testid='ordinary-board' />
+    </BoardSubgroupLayout>
+  );
+  const checked = within(screen.getByTestId('board-subgroup-checked'));
+
+  expect(checked.getByRole('button', { name: 'gallery.subgroups.checked 1' })).toBeTruthy();
+  expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  expect(screen.queryByText('hidden')).toBeNull();
+  expect(within(screen.getByTestId('board-subgroup-unknown')).getByTestId('board-subgroup-task-pending')).toBeTruthy();
+  expect(screen.queryByTestId('board-subgroup-unchecked')).toBeNull();
+  fireEvent.click(checked.getAllByTestId('board-subgroup-task-shared')[0]);
+  expect(navigateToRow).toHaveBeenCalledWith('shared');
+
+  await act(async () => { cell.set(YjsDatabaseKey.data, 'No'); });
+  expect(screen.queryByTestId('board-subgroup-checked')).toBeNull();
+  expect(within(screen.getByTestId('board-subgroup-unchecked')).getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'board.showRegularBoard' }));
+  expect(screen.getByTestId('ordinary-board')).toBeTruthy();
+  expect(screen.queryByTestId('board-subgroups')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'board.showSubgroupBoard' }));
+  expect(screen.getByTestId('board-subgroups')).toBeTruthy();
+
+  unmount();
+  fieldDoc.destroy();
+  doc.destroy();
+  pendingDoc.destroy();
+});
+
+it('bounds card placements and preserves the historical board without live metadata', () => {
+  const { fieldDoc } = setFixture();
+  const rows = Array.from({ length: 51 }, (_, index) => ({ height: 36, id: `task-${index + 1}` }));
+  const ui = () => (
+    <BoardSubgroupLayout columns={[{ id: 'todo' }]} fieldId='status' groupResult={new Map([['todo', rows]])} groupingRows={{}}>
+      <div data-testid='ordinary-board' />
+    </BoardSubgroupLayout>
+  );
+  const { rerender, unmount } = render(ui());
+
+  expect(screen.getAllByTestId(/^board-subgroup-task-/)).toHaveLength(50);
+  expect(screen.queryByTestId('board-subgroup-task-task-51')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'grid.row.loadMore' }));
+  expect(screen.getByTestId('board-subgroup-task-task-51')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'grid.row.loadMore' })).toBeNull();
+
+  jest.mocked(useDatabaseContext).mockReturnValue({
+    dataSource: { type: 'history', id: 'snapshot' },
+  } as ReturnType<typeof useDatabaseContext>);
+  rerender(ui());
+  expect(jest.mocked(useNativeViewExtra)).toHaveBeenLastCalledWith(false);
+  expect(screen.getByTestId('ordinary-board')).toBeTruthy();
+  expect(screen.queryByTestId('board-subgroups')).toBeNull();
+  unmount();
+  fieldDoc.destroy();
+});

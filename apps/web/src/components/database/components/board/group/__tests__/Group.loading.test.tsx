@@ -12,9 +12,14 @@ jest.mock('@/application/database-yjs', () => ({
   useBoardLayoutSettings: () => ({ groupCalculation: undefined, showColorColumns: false }),
   useDatabaseContext: () => ({ navigateToRow: jest.fn(), paddingEnd: 0, paddingStart: 0 }),
   useDatabaseSearchQuery: () => mockSearchQuery,
+  useFieldSelector: () => ({ field: undefined, clock: 0 }),
   useReadOnly: () => false,
   useRowsByGroup: jest.fn(),
   useSortsSelector: () => mockSorts,
+}));
+
+jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
+  useNativeViewExtra: () => ({ extra: null, scope: 'test-board' }),
 }));
 
 jest.mock('@/components/database/board/useBoardGroupCalculations', () => ({

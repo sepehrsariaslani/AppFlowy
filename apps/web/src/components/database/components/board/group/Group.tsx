@@ -33,6 +33,7 @@ import DatabaseStickyTopOverlay from '@/components/database/components/sticky-ov
 import { getScrollParent } from '@/components/global-comment/utils';
 import { TooltipGroupProvider } from '@/components/ui/tooltip';
 
+import { BoardSubgroupLayout } from './BoardSubgroupLayout';
 import { useNavigationKey } from './useNavigationKey';
 
 export interface GroupProps {
@@ -57,14 +58,16 @@ export const Group = ({ groupId }: GroupProps) => {
   }
 
   return (
-    <HydratedGroup
-      groupId={groupId}
-      columns={columns}
-      groupResult={groupResult}
-      groupingRows={groupingRows}
-      fieldId={fieldId}
-      groupRowsReady={groupRowsReady}
-    />
+    <BoardSubgroupLayout columns={columns} fieldId={fieldId} groupResult={groupResult} groupingRows={groupingRows}>
+      <HydratedGroup
+        groupId={groupId}
+        columns={columns}
+        groupResult={groupResult}
+        groupingRows={groupingRows}
+        fieldId={fieldId}
+        groupRowsReady={groupRowsReady}
+      />
+    </BoardSubgroupLayout>
   );
 };
 

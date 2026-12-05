@@ -1,0 +1,198 @@
+import { type ReactNode, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { useCellSelector, useDatabaseContext, useFieldSelector, usePrimaryFieldId } from '@/application/database-yjs';
+import type { Row } from '@/application/database-yjs';
+import { getRenderedBoardColumns } from '@/application/database-yjs/board-grouping';
+import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
+import { buildNativeBoardLanes, readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
+import type { NativeSubgroupField } from '@/application/database-yjs/native-subgroups';
+import type { YDoc } from '@/application/types';
+import { useRenderColumn } from '@/components/database/components/board/column/useRenderColumn';
+import {
+  readGallerySubgroupField,
+  useNativeSubgroupValues,
+} from '@/components/database/gallery/GallerySubgroupCards';
+
+const PAGE_SIZE = 50;
+const COLUMN_LAYOUT = 'grid auto-cols-[16rem] grid-flow-col gap-2';
+
+type BoardSubgroupProps = {
+  children: ReactNode;
+  columns: readonly { id: string }[];
+  fieldId: string;
+  groupResult: ReadonlyMap<string, Row[]>;
+  groupingRows: Record<string, YDoc>;
+};
+
+export function BoardSubgroupLayout({ children, ...props }: BoardSubgroupProps) {
+  const { dataSource, isDashboardWidget } = useDatabaseContext();
+  const enabled = dataSource?.type !== 'history' && !isDashboardWidget;
+  const { extra, scope } = useNativeViewExtra(enabled);
+  const settings = enabled ? readNativeSubgroupSettings(extra) : null;
+  const fieldId = settings?.fieldId !== props.fieldId ? settings?.fieldId : undefined;
+  const { field, clock } = useFieldSelector(fieldId ?? '');
+  const model = useMemo(() => {
+    void clock;
+    return readGallerySubgroupField(fieldId ? field : undefined);
+  }, [clock, field, fieldId]);
+
+  if (!settings || !fieldId || !model) return <>{children}</>;
+
+  return (
+    <BoardSubgroupMode
+      {...props}
+      key={JSON.stringify([scope, fieldId, props.fieldId])}
+      secondaryFieldId={fieldId}
+      model={model}
+      hideEmpty={settings.hideEmpty}
+    >
+      {children}
+    </BoardSubgroupMode>
+  );
+}
+
+function BoardSubgroupMode({
+  children, columns, fieldId, groupResult, groupingRows, model, secondaryFieldId, hideEmpty,
+}: BoardSubgroupProps & { model: NativeSubgroupField; secondaryFieldId: string; hideEmpty: boolean }) {
+  const { t } = useTranslation();
+  const [regular, setRegular] = useState(false);
+  const visible = useMemo(() => getRenderedBoardColumns(columns, groupResult), [columns, groupResult]);
+
+  if (!visible.length) return <>{children}</>;
+
+  return (
+    <div className='flex h-full min-h-0 flex-col'>
+      <div className='flex flex-wrap items-center gap-2 px-3 py-2 text-sm text-text-secondary'>
+        <button
+          className='rounded-md px-2 py-1 text-text-primary hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+          onClick={() => setRegular((value) => !value)}
+          type='button'
+        >
+          {t(regular ? 'board.showSubgroupBoard' : 'board.showRegularBoard')}
+        </button>
+        {!regular ? <span>{t('board.subgroupReadOnly')}</span> : null}
+      </div>
+      {regular ? children : (
+        <BoardLanes
+          columns={visible}
+          fieldId={fieldId}
+          groupResult={groupResult}
+          groupingRows={groupingRows}
+          model={model}
+          secondaryFieldId={secondaryFieldId}
+          hideEmpty={hideEmpty}
+        />
+      )}
+    </div>
+  );
+}
+
+function BoardLanes({
+  columns, fieldId, groupResult, groupingRows, model, secondaryFieldId, hideEmpty,
+}: Omit<BoardSubgroupProps, 'children'> & { model: NativeSubgroupField; secondaryFieldId: string; hideEmpty: boolean }) {
+  const { t } = useTranslation();
+  const primaryFieldId = usePrimaryFieldId();
+  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
+  const columnIds = useMemo(() => columns.map(({ id }) => id), [columns]);
+  const visibleRows = useMemo(() => {
+    const unique = new Map<string, Row>();
+
+    for (const id of columnIds) {
+      for (const row of groupResult.get(id) ?? []) unique.set(row.id, row);
+    }
+
+    return [...unique.values()];
+  }, [columnIds, groupResult]);
+  const values = useNativeSubgroupValues(model.kind, secondaryFieldId, visibleRows, groupingRows);
+  const lanes = useMemo(() => buildNativeBoardLanes({
+    visibleColumnIds: columnIds, groupResult, field: model, values, hideEmpty,
+  }), [columnIds, groupResult, hideEmpty, model, values]);
+  let remaining = limit;
+  let totalOpenPlacements = 0;
+  const sections = lanes.map((lane) => {
+    const expanded = !closed.has(lane.id);
+
+    return (
+      <section data-testid={`board-subgroup-${lane.id}`} key={lane.id}>
+        <h4>
+          <button
+            aria-expanded={expanded}
+            className='my-2 flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+            onClick={() => setClosed((current) => {
+              const next = new Set(current);
+
+              if (next.has(lane.id)) next.delete(lane.id);
+              else next.add(lane.id);
+              return next;
+            })}
+            type='button'
+          >
+            {lane.label ?? t(`gallery.subgroups.${lane.id}`)}
+            <span className='text-text-secondary'>{lane.uniqueCount}</span>
+          </button>
+        </h4>
+        {expanded ? (
+          <div className={COLUMN_LAYOUT}>
+            {columns.map(({ id }) => {
+              const rows = lane.rowsByColumn.get(id) ?? [];
+              const shown = rows.slice(0, remaining);
+
+              totalOpenPlacements += rows.length;
+              remaining -= shown.length;
+              return (
+                <div className='min-w-0 space-y-2 rounded-md bg-surface-layer-01 p-2' data-column-id={id} key={id}>
+                  {shown.map((row) => primaryFieldId ? (
+                    <SubgroupTask fieldId={primaryFieldId} key={row.id} rowId={row.id} />
+                  ) : null)}
+                </div>
+              );
+            })}
+          </div>
+        ) : null}
+      </section>
+    );
+  });
+
+  return (
+    <div className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3' data-testid='board-subgroups'>
+      <div className='w-fit min-w-full'>
+        <div className={COLUMN_LAYOUT}>
+          {columns.map(({ id }) => <SubgroupColumnHeader fieldId={fieldId} id={id} key={id} />)}
+        </div>
+        {sections}
+        {totalOpenPlacements > limit ? (
+          <button className='mt-2 rounded-md px-2 py-1 text-sm hover:bg-fill-content-hover' onClick={() => setLimit((n) => n + PAGE_SIZE)} type='button'>
+            {t('grid.row.loadMore')}
+          </button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function SubgroupColumnHeader({ fieldId, id }: { fieldId: string; id: string }) {
+  const { header } = useRenderColumn(id, fieldId);
+
+  return <div className='min-w-0 rounded-md bg-surface-layer-01 px-2 py-1 text-sm'>{header}</div>;
+}
+
+function SubgroupTask({ fieldId, rowId }: { fieldId: string; rowId: string }) {
+  const { t } = useTranslation();
+  const { navigateToRow } = useDatabaseContext();
+  const cell = useCellSelector({ fieldId, rowId });
+  const title = typeof cell?.data === 'string' && cell.data.trim() ? cell.data : t('grid.row.titlePlaceholder');
+
+  return (
+    <button
+      className='block w-full truncate rounded-md bg-surface-primary px-2 py-2 text-start text-sm shadow-card disabled:cursor-default enabled:hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+      data-testid={`board-subgroup-task-${rowId}`}
+      disabled={!navigateToRow}
+      onClick={() => navigateToRow?.(rowId)}
+      type='button'
+    >
+      {title}
+    </button>
+  );
+}

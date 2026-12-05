@@ -3106,6 +3106,9 @@
     }
   },
   "board": {
+    "showRegularBoard": "نمایش برد معمولی",
+    "showSubgroupBoard": "نمایش زیرگروه‌ها",
+    "subgroupReadOnly": "برای ویرایش، تسک را باز کنید یا به برد معمولی برگردید.",
     "column": {
       "createNewCard": "ایجاد",
       "calculate": "محاسبه",

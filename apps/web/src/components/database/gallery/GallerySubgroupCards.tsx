@@ -46,31 +46,11 @@ export function GallerySubgroupCards({
   const { rowMap } = useDatabaseContext();
   const panelPrefix = useId();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  const store = useMemo(() => createTimelineRowValuesStore<boolean | string[] | null>((_, doc) => {
-    const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
-    const cell = root.get(YjsEditorKey.database_row)?.get(YjsDatabaseKey.cells)?.get(fieldId);
-    const data = cell?.get(YjsDatabaseKey.data);
-    const type = field.kind === 'checkbox' ? FieldType.Checkbox
-      : field.kind === 'singleSelect' ? FieldType.SingleSelect : FieldType.MultiSelect;
-
-    if (cell && getStoredCellFieldType(cell, type) !== type) return undefined;
-    if (data == null || data === '') return null;
-    if (field.kind !== 'checkbox') return typeof data === 'string' ? data.split(',').map((id) => id.trim()).filter(Boolean) : undefined;
-    if (typeof data !== 'string' && typeof data !== 'boolean' && typeof data !== 'number') return undefined;
-    if (parseCheckboxValue(data)) return true;
-
-    return /^(no|false|0|unchecked|off)$/i.test(String(data).trim()) ? false : undefined;
-  }), [field.kind, fieldId]);
-  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
-  const ids = useMemo(() => rows.map(({ id }) => id), [rows]);
-
-  useEffect(() => () => store.dispose(), [store]);
-  // Observe only cached documents for the current primary group's visible page.
-  useEffect(() => store.syncRows(ids, rowMap ?? EMPTY_DOCS), [ids, rowMap, store]);
+  const values = useNativeSubgroupValues(field.kind, fieldId, rows, rowMap);
 
   return (
     <>
-      {partitionNativeSubgroups(rows, field, snapshot.values, hideEmpty).map((section, index) => {
+      {partitionNativeSubgroups(rows, field, values, hideEmpty).map((section, index) => {
         const expanded = !collapsed.has(section.id);
         const panelId = `${panelPrefix}-subgroup-${index}`;
 
@@ -106,4 +86,42 @@ export function GallerySubgroupCards({
       })}
     </>
   );
+}
+
+/** Observe only supplied, authorized row documents; never start a loader. */
+export function useNativeSubgroupValues(
+  kind: NativeSubgroupField['kind'],
+  fieldId: string,
+  rows: readonly Row[],
+  rowMap: Record<string, YDoc> | null | undefined
+) {
+  const store = useMemo(() => createTimelineRowValuesStore<boolean | string[] | null>((_, doc) => {
+    if (!doc.share.has(YjsEditorKey.data_section)) return undefined;
+
+    const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+    const row = root.get(YjsEditorKey.database_row);
+
+    if (!row) return undefined;
+
+    const cell = row.get(YjsDatabaseKey.cells)?.get(fieldId);
+    const data = cell?.get(YjsDatabaseKey.data);
+    const type = kind === 'checkbox' ? FieldType.Checkbox
+      : kind === 'singleSelect' ? FieldType.SingleSelect : FieldType.MultiSelect;
+
+    if (cell && getStoredCellFieldType(cell, type) !== type) return undefined;
+    if (data == null || data === '') return null;
+    if (kind !== 'checkbox') return typeof data === 'string' ? data.split(',').map((id) => id.trim()).filter(Boolean) : undefined;
+    if (typeof data !== 'string' && typeof data !== 'boolean' && typeof data !== 'number') return undefined;
+    if (parseCheckboxValue(data)) return true;
+
+    return /^(no|false|0|unchecked|off)$/i.test(String(data).trim()) ? false : undefined;
+  }), [kind, fieldId]);
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const ids = useMemo(() => rows.map(({ id }) => id), [rows]);
+
+  useEffect(() => () => store.dispose(), [store]);
+  // Row membership comes from the caller's visible view, not the cache.
+  useEffect(() => store.syncRows(ids, rowMap ?? EMPTY_DOCS), [ids, rowMap, store]);
+
+  return snapshot.values;
 }

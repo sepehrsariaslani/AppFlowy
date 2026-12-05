@@ -3332,6 +3332,9 @@
     }
   },
   "board": {
+    "showRegularBoard": "Show regular board",
+    "showSubgroupBoard": "Show subgroups",
+    "subgroupReadOnly": "Open a task or switch to the regular board to edit.",
     "column": {
       "label": "Column",
       "createNewCard": "New",

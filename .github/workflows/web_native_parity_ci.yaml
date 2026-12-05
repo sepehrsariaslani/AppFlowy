@@ -19,6 +19,10 @@ on:
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
       - 'apps/web/src/components/database/gallery/GallerySubgroupCards.tsx'
+      - 'apps/web/src/components/database/components/board/group/Group.tsx'
+      - 'apps/web/src/components/database/components/board/group/BoardSubgroupLayout.tsx'
+      - 'apps/web/src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx'
+      - 'apps/web/src/components/database/components/board/group/__tests__/Group.loading.test.tsx'
       - 'apps/web/src/components/database/feed/Feed.tsx'
       - 'apps/web/src/components/database/feed/FeedCard.tsx'
       - 'apps/web/src/components/database/feed/FeedCardProperties.tsx'
@@ -89,6 +93,10 @@ on:
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
       - 'apps/web/src/components/database/gallery/GallerySubgroupCards.tsx'
+      - 'apps/web/src/components/database/components/board/group/Group.tsx'
+      - 'apps/web/src/components/database/components/board/group/BoardSubgroupLayout.tsx'
+      - 'apps/web/src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx'
+      - 'apps/web/src/components/database/components/board/group/__tests__/Group.loading.test.tsx'
       - 'apps/web/src/components/database/feed/Feed.tsx'
       - 'apps/web/src/components/database/feed/FeedCard.tsx'
       - 'apps/web/src/components/database/feed/FeedCardProperties.tsx'
@@ -191,6 +199,8 @@ jobs:
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts
           src/components/database/gallery/__tests__/Gallery.test.tsx
+          src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx
+          src/components/database/components/board/group/__tests__/Group.loading.test.tsx
           src/components/database/list/__tests__/List.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx
           src/components/database/feed/__tests__/FeedCardProperties.test.tsx
