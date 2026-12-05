@@ -106,8 +106,12 @@ describe('Persian Hambaft home introduction', () => {
         expect($script.text()).not.to.contain('appflowy.com');
       });
       if (origin) {
-        cy.get('head link[rel="canonical"]').should('have.attr', 'href', origin + path);
-        cy.get('head meta[property="og:url"]').should('have.attr', 'content', origin + path);
+        cy.get('head link[rel="canonical"]').should(($canonical) => {
+          expect(new URL($canonical.attr('href') || 'invalid').href).to.equal(origin + path);
+        });
+        cy.get('head meta[property="og:url"]').should(($preview) => {
+          expect(new URL($preview.attr('content') || 'invalid').href).to.equal(origin + path);
+        });
       } else {
         cy.get('head link[rel="canonical"], head meta[property="og:url"]').should('not.exist');
       }
