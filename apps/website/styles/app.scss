@@ -257,7 +257,7 @@ body {
 }
 
 .drawer-nav-resource-banner {
-  @apply relative mt-3 flex h-[220px] w-full overflow-hidden rounded-[12px] bg-cover bg-center bg-no-repeat;
+  @apply relative mt-3 flex h-[220px] w-full overflow-hidden rounded-[12px] bg-night-blue;
 
   &__overlay {
     @apply absolute inset-0;

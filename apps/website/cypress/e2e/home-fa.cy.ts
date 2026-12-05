@@ -436,3 +436,42 @@ describe('Persian Hambaft project management guide', () => {
     cy.get('[data-testid="starter-projects"]').should('be.visible');
   });
 });
+
+describe('Hambaft resources menu images', () => {
+  const nativeImage = '/images/self-hosting-appflowy.webp';
+  const openResources = () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('button[aria-controls="hambaft-mobile-menu"]').should('be.enabled').click();
+    cy.get('#hambaft-mobile-menu').contains('button', 'منابع').click();
+  };
+
+  it('serves the three original resource images locally and renders the mobile illustration', () => {
+    for (const path of ['/images/getting-started.webp', nativeImage, '/images/how-to-contribute-to-appflowy.webp']) {
+      cy.request(path).then((response) => {
+        expect(response.status).to.equal(200);
+        expect(response.headers['content-type']).to.include('image/webp');
+      });
+    }
+    openResources();
+    cy.get('#hambaft-mobile-menu .drawer-nav-resource-banner').scrollIntoView().within(() => {
+      cy.get('[data-testid="resource-nav-image"]').should(($image) => {
+        expect($image).to.have.attr('src', nativeImage);
+        expect(($image[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0);
+      });
+    });
+  });
+
+  it('preserves a legible and actionable resource link when the image returns 404', () => {
+    cy.intercept('GET', nativeImage, { statusCode: 404 }).as('missingResourceImage');
+    openResources();
+    cy.get('#hambaft-mobile-menu .drawer-nav-resource-banner').scrollIntoView();
+    cy.wait('@missingResourceImage');
+    cy.get('#hambaft-mobile-menu .drawer-nav-resource-banner').should('have.attr', 'href')
+      .and('include', 'appflowy.com/docs/');
+    cy.get('#hambaft-mobile-menu .drawer-nav-resource-banner').within(() => {
+      cy.get('[data-testid="resource-nav-image-fallback"]').should('exist');
+      cy.contains('نصب AppFlowy Cloud روی سرور شخصی').scrollIntoView().should('be.visible');
+    });
+  });
+});

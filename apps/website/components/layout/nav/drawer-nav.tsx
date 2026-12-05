@@ -2,6 +2,7 @@
 
 import HambaftWordmark from '@/components/layout/hambaft-wordmark';
 import Close from '@/components/icons/close';
+import { ResourceNavImage } from '@/components/layout/nav/resource-nav-image';
 import { navigation, type Item } from '@/lib/config/navigation';
 import { hambaftWorkspaceAction } from '@/lib/web-application';
 import Drawer from '@mui/material/Drawer';
@@ -166,8 +167,8 @@ export default function DrawerNavbar({ onClose, onContactSales, onExited, active
           href={featuredResource.href ?? '/resources'}
           className={'drawer-nav-resource-banner'}
           onClick={onClose}
-          style={{ backgroundImage: `url(${featuredResource.image.src})` }}
         >
+          <ResourceNavImage key={featuredResource.image.src} src={featuredResource.image.src} sizes='100vw' />
           <span className={'drawer-nav-resource-banner__overlay'} />
           <span className={'drawer-nav-resource-banner__content'}>
             <span className={'drawer-nav-resource-banner__title'}>{featuredResource.name}</span>

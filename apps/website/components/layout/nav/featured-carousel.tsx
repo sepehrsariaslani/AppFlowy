@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Item } from '@/lib/config/navigation';
+import { ResourceNavImage } from '@/components/layout/nav/resource-nav-image';
 
 const AUTO_ROTATE_MS = 4000;
 
@@ -27,19 +28,21 @@ function FeaturedCarousel({ items, onNavigate }: { items: Item[]; onNavigate?: (
       href={current.href || ''}
       target={current.href?.startsWith('https') ? '_blank' : ''}
       onClick={onNavigate}
-      className={'relative block h-full w-[320px] shrink-0 overflow-hidden rounded-[12px]'}
+      className={'relative block h-full w-[320px] shrink-0 overflow-hidden rounded-[12px] bg-night-blue'}
     >
       <AnimatePresence mode={'wait'}>
-        <motion.img
-          key={current.image?.src}
-          src={current.image?.src}
-          alt={current.image?.alt}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.4 }}
-          className={'absolute inset-0 h-full w-full object-cover'}
-        />
+        {current.image && (
+          <motion.div
+            key={current.image.src}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.4 }}
+            className={'absolute inset-0'}
+          >
+            <ResourceNavImage key={current.image.src} src={current.image.src} sizes='320px' />
+          </motion.div>
+        )}
       </AnimatePresence>
       <div
         className={'absolute inset-0'}
