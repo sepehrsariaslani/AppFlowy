@@ -1247,7 +1247,7 @@ class _FormulaParser {
         return date;
       case 'formatdate':
         _requireArgumentCount(name, arguments, 2);
-        final date = _date(arguments[0]);
+        final date = _visibleDate(arguments[0]);
         if (date == null) {
           throw FormatException('«${arguments[0]}» تاریخ معتبری نیست.');
         }
@@ -1264,7 +1264,7 @@ class _FormulaParser {
       case 'minute':
       case 'second':
         _requireArgumentCount(name, arguments, 1);
-        final date = _date(arguments.single);
+        final date = _visibleDate(arguments.single);
         if (date == null) {
           throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
         }
@@ -1631,6 +1631,20 @@ class _FormulaParser {
     }
     if (value is String) return DateTime.tryParse(value.trim())?.toLocal();
     return null;
+  }
+
+  /// Explicit date-only fields may retain a hidden time in the raw instant.
+  /// Display and clock extraction use midnight without rewriting that value.
+  DateTime? _visibleDate(Object? value) {
+    final date = _date(value);
+    if (date == null ||
+        value is! FormulaDateRangeValue ||
+        value.includeTime != false) {
+      return date;
+    }
+    return date.isUtc
+        ? DateTime.utc(date.year, date.month, date.day)
+        : DateTime(date.year, date.month, date.day);
   }
 
   String _unit(Object? value) {

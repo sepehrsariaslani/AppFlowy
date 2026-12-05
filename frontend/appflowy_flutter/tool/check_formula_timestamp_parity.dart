@@ -366,6 +366,49 @@ Future<void> main() async {
     expect(label.contains(':'), false);
   });
 
+  check('formats stored date-only deadlines at midnight without changing timestamps', () {
+    final stored = DateTime(2026, 9, 24, 18, 40, 12);
+    const format = 'formatDate(prop("Due"), "YYYY-MM-DD HH:mm:ss")';
+    const timestamp = 'timestamp(prop("Due"))';
+    Object? formula(String source, Object value) =>
+        evaluator.evaluate(source, propertyValue: (_) => value);
+    final dateOnly = formulaDateFromStorage(stored, includeTime: false);
+
+    expect(formula(format, dateOnly), '2026-09-24 00:00:00');
+    expect(formula(format, stored), '2026-09-24 18:40:12');
+    expect(formula(timestamp, dateOnly), stored.millisecondsSinceEpoch);
+    expect(
+      formula(format, FormulaDateRangeValue(start: stored, end: stored)),
+      '2026-09-24 18:40:12',
+    );
+  });
+
+  check('returns an enabled clock otherwise midnight components', () {
+    final raw = DateTime(2026, 9, 24, 18, 40, 12);
+    final dateOnly = formulaDateFromStorage(raw, includeTime: false);
+    for (final (component, expected) in [('hour', 18), ('minute', 40), ('second', 12)]) {
+      final expression = '${component}(prop("Due"))';
+      expect(evaluator.evaluate(expression, propertyValue: (_) => dateOnly), 0);
+      expect(evaluator.evaluate(expression, propertyValue: (_) => raw), expected);
+    }
+  });
+
+  check('date-only formatting retains the end calendar date of a stored range', () {
+    final start = DateTime(2026, 9, 24, 18, 40);
+    final end = DateTime(2026, 9, 26, 9, 15);
+    const format = 'formatDate(dateEnd(prop("Due")), "YYYY-MM-DD HH:mm")';
+    Object? result(bool includeTime) => evaluator.evaluate(
+          format,
+          propertyValue: (_) => FormulaDateRangeValue(
+            start: start,
+            end: end,
+            includeTime: includeTime,
+          ),
+        );
+    expect(result(false), '2026-09-26 00:00');
+    expect(result(true), '2026-09-26 09:15');
+  });
+
   check('moves both ends of a formula-created date range', () {
     final value = 'dateRange(parseDate("2026-09-24T18:40"), parseDate("2026-09-26T09:15"))';
     final shifted = evaluate('dateAdd($value, 2, "hours")') as FormulaDateRangeValue;
