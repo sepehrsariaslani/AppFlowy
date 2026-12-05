@@ -12,7 +12,7 @@ import {
   OpenRecordSource,
   leavesPage,
   parseOpenPagesIn,
-  readNativeGridOpenMode,
+  readNativeRowOpeningMode,
   readViewOpenPagesIn,
   resolveOpenPagesIn,
   resolveRecordOpening,
@@ -213,12 +213,23 @@ it.each([
 ])('reads the installed Grid mode %s without inventing a default', (mode, expected) => {
   const extra = { appflowy_grid_view_settings: { open_mode: mode } };
 
-  expect(readNativeGridOpenMode(extra)).toBe(expected);
-  expect(readNativeGridOpenMode(JSON.stringify(extra))).toBe(expected);
+  expect(readNativeRowOpeningMode(extra, 'grid')).toBe(expected);
+  expect(readNativeRowOpeningMode(JSON.stringify(extra), 'grid')).toBe(expected);
 });
 
 it('does not use malformed metadata or another layout’s settings', () => {
-  expect(readNativeGridOpenMode('broken{')).toBeNull();
-  expect(readNativeGridOpenMode({ appflowy_grid_view_settings: ['center'] })).toBeNull();
-  expect(readNativeGridOpenMode({ appflowy_list_view_settings: { open_mode: 'side' } })).toBeNull();
+  expect(readNativeRowOpeningMode('broken{', 'grid')).toBeNull();
+  expect(readNativeRowOpeningMode({ appflowy_grid_view_settings: ['center'] }, 'grid')).toBeNull();
+  expect(readNativeRowOpeningMode({ appflowy_list_view_settings: { open_mode: 'side' } }, 'grid')).toBeNull();
+});
+
+it('honors only the setting of the matching layout', () => {
+  const extra = {
+    appflowy_grid_view_settings: { open_mode: 'fullPage' },
+    appflowy_board_view_settings: { open_mode: 'center' },
+  };
+
+  expect(readNativeRowOpeningMode(extra, 'grid')).toBe('full_page');
+  expect(readNativeRowOpeningMode(extra, 'board')).toBe('center_peek');
+  expect(readNativeRowOpeningMode({ appflowy_grid_view_settings: { open_mode: 'side' } }, 'board')).toBeNull();
 });

@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { FieldVisibility, isAIFieldType, useCellSelector, useDatabaseContext, useFieldSelector, useFieldsSelector, usePrimaryFieldId, useRowMetaSelector } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
 import { getRenderedBoardColumns } from '@/application/database-yjs/board-grouping';
+import { DatabaseContext } from '@/application/database-yjs/context';
+import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { buildNativeBoardLanes, readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
 import type { NativeSubgroupField } from '@/application/database-yjs/native-subgroups';
@@ -29,9 +31,11 @@ type BoardSubgroupProps = {
 };
 
 export function BoardSubgroupLayout({ children, ...props }: BoardSubgroupProps) {
-  const { dataSource, isDashboardWidget } = useDatabaseContext();
+  const databaseContext = useDatabaseContext();
+  const { dataSource, isDashboardWidget } = databaseContext;
   const enabled = dataSource?.type !== 'history' && !isDashboardWidget;
   const { extra, scope } = useNativeViewExtra(enabled);
+  const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, extra, 'board');
   const settings = enabled ? readNativeSubgroupSettings(extra) : null;
   const fieldId = settings?.fieldId !== props.fieldId ? settings?.fieldId : undefined;
   const { field, clock } = useFieldSelector(fieldId ?? '');
@@ -40,18 +44,20 @@ export function BoardSubgroupLayout({ children, ...props }: BoardSubgroupProps) 
     return readGallerySubgroupField(fieldId ? field : undefined);
   }, [clock, field, fieldId]);
 
-  if (!settings || !fieldId || !model) return <>{children}</>;
-
   return (
-    <BoardSubgroupMode
-      {...props}
-      key={JSON.stringify([scope, fieldId, props.fieldId])}
-      secondaryFieldId={fieldId}
-      model={model}
-      hideEmpty={settings.hideEmpty}
-    >
-      {children}
-    </BoardSubgroupMode>
+    <DatabaseContext.Provider value={scopedDatabaseContext}>
+      {settings && fieldId && model ? (
+        <BoardSubgroupMode
+          {...props}
+          key={JSON.stringify([scope, fieldId, props.fieldId])}
+          secondaryFieldId={fieldId}
+          model={model}
+          hideEmpty={settings.hideEmpty}
+        >
+          {children}
+        </BoardSubgroupMode>
+      ) : children}
+    </DatabaseContext.Provider>
   );
 }
 

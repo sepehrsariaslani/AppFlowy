@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useContext } from 'react';
 import * as Y from 'yjs';
+
+import { DatabaseContext, type DatabaseContextState } from '@/application/database-yjs/context';
 
 import { useDatabaseContext, useFieldSelector, useRowMetaSelector } from '@/application/database-yjs';
 import { FieldType } from '@/application/database-yjs/database.type';
@@ -154,4 +157,60 @@ it('accepts theme gradients but ignores arbitrary color values', () => {
   expect(screen.getByTestId('board-subgroup-cover-paint').getAttribute('aria-hidden')).toBe('true');
   rerender(<SubgroupBoardCover cover={{ cover_type: RowCoverType.ColorCover, data: 'url(https://invalid.example/color.png)' }} />);
   expect(screen.queryByTestId('board-subgroup-cover-paint')).toBeNull();
+});
+
+it('applies the native Board mode in subgroup and ordinary cards without changing history or dashboard navigation', () => {
+  const { fieldDoc, navigateToRow } = setFixture();
+  const doc = new Y.Doc() as YDoc;
+  const base: DatabaseContextState = {
+    activeViewId: 'board-a', databaseDoc: doc, databasePageId: 'database-a',
+    navigateToRow, readOnly: false, rowMap: {}, workspaceId: 'workspace-a',
+  };
+
+  jest.mocked(useDatabaseContext).mockImplementation(() => {
+    const value = useContext(DatabaseContext);
+
+    if (!value) throw new Error('Board context is required');
+    return value;
+  });
+  jest.mocked(useNativeViewExtra).mockReturnValue({
+    scope: 'board-a',
+    extra: {
+      appflowy_board_view_settings: { open_mode: 'side' },
+      databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true },
+    },
+  });
+
+  function OrdinaryCard() {
+    const context = useContext(DatabaseContext);
+
+    return <button type='button' onClick={() => context?.navigateToRow?.('ordinary')}>Open ordinary card</button>;
+  }
+
+  const ui = (value: DatabaseContextState) => (
+    <DatabaseContext.Provider value={value}>
+      <BoardSubgroupLayout columns={[{ id: 'todo' }]} fieldId='status'
+        groupResult={new Map([['todo', [{ id: 'task', height: 36 }]]])} groupingRows={{}}>
+        <OrdinaryCard />
+      </BoardSubgroupLayout>
+    </DatabaseContext.Provider>
+  );
+  const { rerender, unmount } = render(ui(base));
+
+  fireEvent.click(screen.getByTestId('board-subgroup-task-task'));
+  expect(navigateToRow).toHaveBeenLastCalledWith('task', undefined, { openPagesIn: 'side_peek' });
+  fireEvent.click(screen.getByRole('button', { name: 'board.showRegularBoard' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open ordinary card' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('ordinary', undefined, { openPagesIn: 'side_peek' });
+
+  rerender(ui({ ...base, dataSource: { type: 'history', id: 'snapshot' } }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open ordinary card' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('ordinary');
+  rerender(ui({ ...base, isDashboardWidget: true }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open ordinary card' }));
+  expect(navigateToRow).toHaveBeenLastCalledWith('ordinary');
+
+  unmount();
+  fieldDoc.destroy();
+  doc.destroy();
 });

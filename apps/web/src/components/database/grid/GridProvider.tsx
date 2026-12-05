@@ -2,9 +2,9 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 
 import { useDatabaseContext, useDatabaseSearchQuery } from '@/application/database-yjs';
 import type { GridGrouping } from '@/application/database-yjs';
-import { DatabaseContext, type NavigateToRowOptions } from '@/application/database-yjs/context';
+import { DatabaseContext } from '@/application/database-yjs/context';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
-import { parseOpenPagesIn, readNativeGridOpenMode, readViewOpenPagesIn } from '@/application/database-yjs/open-pages-in';
+import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import {
   EMBEDDED_GRID_INITIAL_ROW_LIMIT,
   EMBEDDED_GRID_LOAD_MORE_INCREMENT,
@@ -108,26 +108,11 @@ function GridProviderContent({
     setActiveProperty(fieldId ? { fieldId, rowKey } : undefined);
   }, []);
   const databaseContext = useDatabaseContext();
-  const { isDocumentBlock, activeViewId, isDashboardWidget, dataSource, navigateToRow, databaseDoc } = databaseContext;
+  const { isDocumentBlock, activeViewId, isDashboardWidget, dataSource } = databaseContext;
   const searching = useDatabaseSearchQuery() !== '';
   const nativeMetadata = useNativeViewExtra(!isDocumentBlock && !isDashboardWidget && dataSource?.type !== 'history');
   const subItems = useNativeGridSubItems(nativeMetadata, grouping.isGrouped ? grouping.groupId : undefined);
-  const nativeOpenMode = useMemo(() => readNativeGridOpenMode(nativeMetadata.extra), [nativeMetadata.extra]);
-  const scopedDatabaseContext = useMemo(() => {
-    if (!nativeOpenMode || !activeViewId || !navigateToRow) return databaseContext;
-
-    return {
-      ...databaseContext,
-      navigateToRow: (rowId: string, viewId?: string, options?: NavigateToRowOptions) => {
-        // Preserve explicit actions and other views. A live web preference wins
-        // without requiring a subscription or duplicating the metadata request.
-        const useNative = (!viewId || viewId === activeViewId) && !options?.openPagesIn &&
-          options?.source !== 'drilldown' && !parseOpenPagesIn(readViewOpenPagesIn(databaseDoc, activeViewId));
-
-        return navigateToRow(rowId, viewId, useNative ? { ...options, openPagesIn: nativeOpenMode } : options);
-      },
-    };
-  }, [activeViewId, databaseContext, databaseDoc, nativeOpenMode, navigateToRow]);
+  const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, nativeMetadata.extra, 'grid');
   const projectedSubItems = useMemo(() => {
     if (hydrating || !subItems) return undefined;
 
