@@ -34,10 +34,12 @@ class MobileDatabaseViewList extends StatelessWidget {
     super.key,
     this.onCopyViewLink,
     this.allowRenameSelectedView = false,
+    this.appearanceControl,
   });
 
   final Future<void> Function(String viewId)? onCopyViewLink;
   final bool allowRenameSelectedView;
+  final Widget? appearanceControl;
 
   @override
   Widget build(BuildContext context) {
@@ -73,6 +75,7 @@ class MobileDatabaseViewList extends StatelessWidget {
                       showTopBorder: index == 0,
                     ),
                   ),
+                  if (appearanceControl case final control?) control,
                   if (allowRenameSelectedView &&
                       selected != null &&
                       selected.viewId != tabs.parentView.id &&

@@ -1,4 +1,6 @@
+import 'package:appflowy/core/config/kv.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/database/tab_bar/database_view_clipboard.dart';
 import 'package:appflowy/plugins/database/tab_bar/database_view_rename.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
@@ -10,6 +12,9 @@ import 'package:appflowy/plugins/database/board/presentation/board_view_settings
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/presentation/gallery_view_settings.dart';
 import 'package:appflowy/plugins/database/tab_bar/mobile/mobile_open_mode_settings.dart';
+import 'package:appflowy/plugins/database/tab_bar/mobile/mobile_view_appearance.dart';
+import 'package:appflowy/plugins/database/tab_bar/mobile/mobile_view_appearance_menu.dart';
+import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/plugins/database/templates/presentation/database_templates_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/setting/mobile_database_controls.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/header/emoji_icon_widget.dart';
@@ -152,8 +157,51 @@ class MobileTabBarHeader extends StatelessWidget {
   }
 }
 
-class _DatabaseViewSelectorButton extends StatelessWidget {
+class _DatabaseViewSelectorButton extends StatefulWidget {
   const _DatabaseViewSelectorButton();
+
+  @override
+  State<_DatabaseViewSelectorButton> createState() =>
+      _DatabaseViewSelectorButtonState();
+}
+
+class _DatabaseViewSelectorButtonState extends State<_DatabaseViewSelectorButton> {
+  String? _appearanceKey;
+  Future<MobileViewAppearance>? _storedAppearance;
+  MobileViewAppearance? _chosenAppearance;
+  Future<void> _pendingWrite = Future.value();
+
+  Future<MobileViewAppearance> _readAppearance(String key) async {
+    try {
+      return MobileViewAppearance.read(await getIt<KeyValueStorage>().get(key));
+    } catch (_) {
+      return MobileViewAppearance.both;
+    }
+  }
+
+  void _bindAppearance(String? key) {
+    if (key == _appearanceKey) return;
+    _appearanceKey = key;
+    _chosenAppearance = null;
+    _storedAppearance = key == null ? null : _readAppearance(key);
+  }
+
+  void _chooseAppearance(String key, MobileViewAppearance mode) {
+    if (!mounted || key != _appearanceKey) return;
+    setState(() => _chosenAppearance = mode);
+    _pendingWrite = _pendingWrite.then((_) async {
+      try {
+        final storage = getIt<KeyValueStorage>();
+        if (mode == MobileViewAppearance.both) {
+          await storage.remove(key);
+        } else {
+          await storage.set(key, mode.storageValue);
+        }
+      } catch (_) {
+        // Keep the local choice while this screen is mounted.
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,73 +217,108 @@ class _DatabaseViewSelectorButton extends StatelessWidget {
 
         final canCopyLink = showDatabaseViewCopyLink(context);
         final canRename = showDatabaseViewRename(context);
+        final workspace = context.watch<UserWorkspaceBloc?>()?.state;
+        final standalone = context.read<DatabaseViewClipboardScope?>()?.standalone == true;
+        final key = standalone
+            ? mobileViewAppearanceKey(
+                account: workspace?.userProfile.id.toString(),
+                workspace: workspace?.currentWorkspace?.workspaceId,
+                database: state.parentView.id,
+              )
+            : null;
+        _bindAppearance(key);
 
-        return TextButton(
-          style: ButtonStyle(
-            padding: const WidgetStatePropertyAll(
-              EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
-            ),
-            maximumSize: const WidgetStatePropertyAll(Size(200, 48)),
-            minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
-            shape: const WidgetStatePropertyAll(
-              RoundedRectangleBorder(
-                borderRadius: BorderRadius.all(Radius.circular(6)),
-              ),
-            ),
-            backgroundColor: WidgetStatePropertyAll(
-              Theme.of(context).colorScheme.surfaceContainerLow,
-            ),
-            overlayColor: WidgetStatePropertyAll(
-              Theme.of(context).colorScheme.onSurface.withValues(alpha: .08),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildViewIconButton(context, tabBar.view),
-              const HSpace(6),
-              Flexible(
-                child: FlowyText.medium(
-                  tabBar.view.nameOrDefault,
-                  fontSize: 14,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const HSpace(8),
-              const FlowySvg(
-                FlowySvgs.arrow_tight_s,
-                size: Size.square(10),
-              ),
-            ],
-          ),
-          onPressed: () async {
-            final renameId = await showTransitionMobileBottomSheet<String>(
-              context,
-              showDivider: false,
-              builder: (_) {
-                return MultiBlocProvider(
-                  providers: [
-                    BlocProvider<ViewBloc>.value(
-                      value: context.read<ViewBloc>(),
-                    ),
-                    BlocProvider<DatabaseTabBarBloc>.value(
-                      value: context.read<DatabaseTabBarBloc>(),
-                    ),
-                    if (context.read<PageAccessLevelBloc?>() case final access?)
-                      BlocProvider<PageAccessLevelBloc>.value(value: access),
-                  ],
-                  child: MobileDatabaseViewList(
-                    allowRenameSelectedView: canRename,
-                    onCopyViewLink: canCopyLink
-                        ? (id) => copyDatabaseViewLink(context, id)
-                        : null,
+        return FutureBuilder<MobileViewAppearance>(
+          future: _storedAppearance,
+          builder: (context, snapshot) {
+            final mode = _chosenAppearance ??
+                (snapshot.connectionState == ConnectionState.done ? snapshot.data : null) ??
+                MobileViewAppearance.both;
+            return Semantics(
+              label: mode.showsName ? null : tabBar.view.nameOrDefault,
+              child: TextButton(
+                style: ButtonStyle(
+                  padding: const WidgetStatePropertyAll(
+                    EdgeInsetsDirectional.fromSTEB(12, 8, 8, 8),
                   ),
-                );
-              },
+                  maximumSize: const WidgetStatePropertyAll(Size(200, 48)),
+                  minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
+                  shape: const WidgetStatePropertyAll(
+                    RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(6)),
+                    ),
+                  ),
+                  backgroundColor: WidgetStatePropertyAll(
+                    Theme.of(context).colorScheme.surfaceContainerLow,
+                  ),
+                  overlayColor: WidgetStatePropertyAll(
+                    Theme.of(context).colorScheme.onSurface.withValues(alpha: .08),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (mode.showsIcon) _buildViewIconButton(context, tabBar.view),
+                    if (mode == MobileViewAppearance.both) const HSpace(6),
+                    if (mode.showsName)
+                      Flexible(
+                        child: FlowyText.medium(
+                          tabBar.view.nameOrDefault,
+                          fontSize: 14,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    const HSpace(8),
+                    const FlowySvg(
+                      FlowySvgs.arrow_tight_s,
+                      size: Size.square(10),
+                    ),
+                  ],
+                ),
+                onPressed: () async {
+                  final renameId = await showTransitionMobileBottomSheet<String>(
+                    context,
+                    showDivider: false,
+                    builder: (sheetContext) {
+                      return MultiBlocProvider(
+                        providers: [
+                          BlocProvider<ViewBloc>.value(
+                            value: context.read<ViewBloc>(),
+                          ),
+                          BlocProvider<DatabaseTabBarBloc>.value(
+                            value: context.read<DatabaseTabBarBloc>(),
+                          ),
+                          if (context.read<PageAccessLevelBloc?>() case final access?)
+                            BlocProvider<PageAccessLevelBloc>.value(value: access),
+                        ],
+                        child: MobileDatabaseViewList(
+                          allowRenameSelectedView: canRename,
+                          appearanceControl: key == null ? null : MobileViewAppearanceMenu(
+                            mode: mode,
+                            title: 'databaseMobileAppearance.title'.tr(),
+                            hint: 'databaseMobileAppearance.deviceOnly'.tr(),
+                            labels: {
+                              for (final option in MobileViewAppearance.values)
+                                option: 'databaseMobileAppearance.${option.storageValue}'.tr(),
+                            },
+                            onSelected: (value) {
+                              _chooseAppearance(key, value);
+                              if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                            },
+                          ),
+                          onCopyViewLink: canCopyLink
+                              ? (id) => copyDatabaseViewLink(context, id)
+                              : null,
+                        ),
+                      );
+                    },
+                  );
+                  if (renameId != null && context.mounted) {
+                    await renameSelectedDatabaseView(context, renameId);
+                  }
+                },
+              ),
             );
-            if (renameId != null && context.mounted) {
-              await renameSelectedDatabaseView(context, renameId);
-            }
           },
         );
       },

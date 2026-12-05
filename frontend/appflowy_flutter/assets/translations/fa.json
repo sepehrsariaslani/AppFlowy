@@ -3201,6 +3201,13 @@
     "colorByNone": "بدون رنگ",
     "colorByPropertyHint": "رنگ گزینهٔ انتخاب‌شده برای ردیف استفاده می‌شود؛ در چندانتخابی، نخستین گزینه به‌کار می‌رود."
   },
+  "databaseMobileAppearance": {
+    "title": "ظاهر انتخابگر نما",
+    "deviceOnly": "فقط روی همین دستگاه",
+    "both": "نام و آیکن",
+    "icon": "فقط آیکن",
+    "name": "فقط نام"
+  },
   "databaseViewRename": {
     "title": "تغییر نام این نما",
     "name": "نام نما",

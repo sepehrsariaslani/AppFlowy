@@ -4406,6 +4406,13 @@
     "colorByNone": "No color",
     "colorByPropertyHint": "Rows use the selected option’s color. Multi-select uses its first selected option."
   },
+  "databaseMobileAppearance": {
+    "title": "View selector appearance",
+    "deviceOnly": "Only on this device",
+    "both": "Name and icon",
+    "icon": "Icon only",
+    "name": "Name only"
+  },
   "databaseViewRename": {
     "title": "Rename this view",
     "name": "View name",
