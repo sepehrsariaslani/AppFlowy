@@ -32,6 +32,28 @@ void main() {
     expect(evaluate('fromTimestamp(-8640000000000001)'), null);
     expect(evaluate('timestamp(fromTimestamp(8640000000000001))'), null);
   });
+  check('matches the web parser for valid ISO dates and rejects rollover', () {
+    final local = evaluate('parseDate("2024-02-29")') as DateTime;
+    expect(local.year, 2024);
+    expect(local.month, 2);
+    expect(local.day, 29);
+    expect(local.hour, 0);
+    expect(
+      evaluate('timestamp(parseDate("2024-07-10T17:35:10.123+03:30"))'),
+      DateTime.utc(2024, 7, 10, 14, 5, 10, 123).millisecondsSinceEpoch,
+    );
+    expect(
+      evaluate('timestamp(parseDate("2024-07-10T17:35-0400"))'),
+      DateTime.utc(2024, 7, 10, 21, 35).millisecondsSinceEpoch,
+    );
+    expect(evaluate('parseDate("2023-02-29")'), null);
+    expect(evaluate('parseDate("2024-04-31T12:00Z")'), null);
+    expect(evaluate('parseDate("2024-06-15T24:01Z")'), null);
+    expect(evaluate('parseDate("2024-06-15T09:30+02:80")'), null);
+    expect(evaluate('parseDate("04/30/2024")'), null);
+    expect(evaluate('parseDate(prop("missing"))'), null);
+    expect(evaluate('parseDate(1710000000000)'), null);
+  });
 }
 
 void expect(Object? actual, Object? expected) {

@@ -3,6 +3,60 @@ import 'dart:math' as math;
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
+final _isoCalendarDate = RegExp(
+  r'^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?(Z|[+-]\d{2}:?\d{2})?)?$',
+  caseSensitive: false,
+);
+
+/// Match the web formula's extended ISO calendar input. Other date
+/// coercions keep their existing behavior and are not changed here.
+DateTime? _parseIsoCalendarDate(String source) {
+  final match = _isoCalendarDate.firstMatch(source.trim());
+  if (match == null) return null;
+  int number(int group) => int.parse(match[group] ?? '0');
+
+  final year = number(1);
+  final month = number(2);
+  final day = number(3);
+  final hour = number(4);
+  final minute = number(5);
+  final second = number(6);
+  final fraction = match[7] ?? '';
+  final milliseconds = int.parse(fraction.padRight(3, '0').substring(0, 3));
+  final zone = match[8];
+  final leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+  final days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+  if (month < 1 ||
+      month > 12 ||
+      day < 1 ||
+      day > days[month - 1] ||
+      hour > 24 ||
+      minute > 59 ||
+      second > 59 ||
+      (hour == 24 &&
+          (minute != 0 || second != 0 || RegExp(r'[1-9]').hasMatch(fraction)))) {
+    return null;
+  }
+
+  if (zone == null) {
+    return DateTime(year, month, day, hour, minute, second, milliseconds);
+  }
+
+  var offset = 0;
+  if (zone.toUpperCase() != 'Z') {
+    final digits = zone.replaceAll(':', '');
+    final hours = int.parse(digits.substring(1, 3));
+    final minutes = int.parse(digits.substring(3, 5));
+    if (hours > 23 || minutes > 59) return null;
+    offset = (digits.startsWith('-') ? -1 : 1) * (hours * 60 + minutes);
+  }
+
+  return DateTime.utc(year, month, day, hour, minute, second, milliseconds)
+      .subtract(Duration(minutes: offset))
+      .toLocal();
+}
+
 enum FormulaExpressionType { number, date, text, boolean, other }
 
 /// A local expression evaluator for database formula cells.
@@ -1002,11 +1056,8 @@ class _FormulaParser {
         return DateTime(now.year, now.month, now.day);
       case 'parsedate':
         _requireArgumentCount(name, arguments, 1);
-        final date = _date(arguments.single);
-        if (date == null) {
-          throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
-        }
-        return date;
+        final source = arguments.single;
+        return source is String ? _parseIsoCalendarDate(source) : null;
       case 'dateadd':
       case 'datesubtract':
         _requireArgumentCount(name, arguments, 3);
