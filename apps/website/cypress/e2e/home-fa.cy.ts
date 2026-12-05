@@ -386,7 +386,7 @@ describe('Persian Hambaft missing pages', () => {
 describe('Persian Hambaft asset recovery', () => {
   it('shows RTL recovery after a repeated chunk error without refreshing in a loop', () => {
     cy.on('uncaught:exception', (error) => {
-      if (error.message === 'Hambaft smoke fixture chunk failure') return false;
+      if (error.message.includes('Hambaft smoke fixture chunk failure')) return false;
     });
     cy.viewport(390, 844);
     cy.visit('/hambaft-ci-chunk-recovery', {
