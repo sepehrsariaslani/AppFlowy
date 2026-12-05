@@ -13,6 +13,10 @@ jest.mock('@/application/database-yjs/dispatch', () => ({
   useAddDatabaseView: () => mockAddView,
 }));
 
+jest.mock('@/components/database/components/tabs/useCopyDatabaseViewLink', () => ({
+  useCopyDatabaseViewLink: () => ({ canCopyViewLink: false, copyViewLink: jest.fn() }),
+}));
+
 jest.mock('@/application/database-yjs/context', () => ({
   useDatabaseContext: () => ({ workspaceId: 'workspace-id' }),
 }));
@@ -82,11 +86,13 @@ function renderPill({
   selectedViewId = 'view-dashboard',
   setSelectedViewId = jest.fn(),
   onViewAdded = jest.fn(),
+  onRenameView,
 }: {
   readOnly?: boolean;
   selectedViewId?: string;
   setSelectedViewId?: jest.Mock;
   onViewAdded?: jest.Mock;
+  onRenameView?: jest.Mock;
 } = {}) {
   const created = createViews();
 
@@ -94,6 +100,7 @@ function renderPill({
     <MobileDatabaseViewPill
       databasePageId='view-grid'
       onViewAdded={onViewAdded}
+      onRenameView={onRenameView}
       readOnly={readOnly}
       selectedViewId={selectedViewId}
       setSelectedViewId={setSelectedViewId}
@@ -123,6 +130,27 @@ describe('MobileDatabaseViewPill', () => {
     for (const name of ['max-w-[200px]', 'rounded-[12px]', 'pl-3', 'pr-2', 'py-2', 'text-sm', 'font-medium']) {
       expect(pill().className).toContain(name);
     }
+  });
+
+  it('asks to rename only the active tab and closes its sheet without switching views', async () => {
+    const onRenameView = jest.fn();
+    const setSelectedViewId = jest.fn();
+    renderPill({ selectedViewId: 'view-board', onRenameView, setSelectedViewId });
+    fireEvent.click(pill());
+    const action = items().find((item) => item.getAttribute('data-item-id') === 'rename-current-view');
+
+    expect(action).toBeDefined();
+    fireEvent.click(action!);
+    expect(onRenameView).toHaveBeenCalledWith('view-board');
+    expect(setSelectedViewId).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByTestId('mobile-sheet')).toBeNull());
+  });
+
+  it('does not show rename in a read-only view even if a callback was supplied', () => {
+    renderPill({ readOnly: true, onRenameView: jest.fn() });
+    fireEvent.click(pill());
+
+    expect(items().some((item) => item.getAttribute('data-item-id') === 'rename-current-view')).toBe(false);
   });
 
   it('follows a rename of the selected view', () => {

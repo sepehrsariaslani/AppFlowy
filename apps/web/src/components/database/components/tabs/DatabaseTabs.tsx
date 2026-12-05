@@ -5,7 +5,8 @@ import { toast } from 'sonner';
 import { APP_EVENTS } from '@/application/constants';
 import { useDatabase, useDatabaseContext } from '@/application/database-yjs';
 import { useDuplicateDatabaseView, useUpdateDatabaseView } from '@/application/database-yjs/dispatch';
-import { View, YjsDatabaseKey } from '@/application/types';
+import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
+import { UIVariant, View, YjsDatabaseKey } from '@/application/types';
 import {
   getDatabaseIdFromExtra,
   isDatabaseContainer,
@@ -20,6 +21,7 @@ import { DatabaseActions } from '@/components/database/components/conditions';
 import { DatabaseViewTabs } from '@/components/database/components/tabs/DatabaseViewTabs';
 import DeleteViewConfirm from '@/components/database/components/tabs/DeleteViewConfirm';
 import { MobileDatabaseViewPill } from '@/components/database/components/tabs/MobileDatabaseViewPill';
+import { readMobileViewForRename } from '@/components/database/components/tabs/mobile-view-rename-policy';
 import { useOpenDatabaseAsPage } from '@/components/database/hooks';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -28,10 +30,17 @@ import { getErrorMessage } from '@/utils/errors';
 const TAB_BAR_CLASS_NAME =
   '-mb-[0.5px] flex items-center  text-text-primary flex-col  max-sm:!px-6 min-w-0 overflow-hidden';
 
+interface MobileRenameAttempt {
+  scope: object;
+  session: ReturnType<typeof captureTokenSession>;
+  initialName?: string;
+}
+
 interface RenameTarget {
   viewId: string;
   name: string;
   isContainer: boolean;
+  mobile?: MobileRenameAttempt;
 }
 
 export interface DatabaseTabBarProps {
@@ -102,6 +111,48 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
     const [duplicatingViewId, setDuplicatingViewId] = useState<string | null>(null);
     const mountedRef = useRef(true);
     const duplicateScopeRevisionRef = useRef(0);
+    const mobileRenameOpening = useRef(false);
+    const mobileRenameScope = useMemo(() => ({
+      databasePageId, workspaceId: context.workspaceId, doc: context.databaseDoc, viewId: context.activeViewId,
+    }), [databasePageId, context.workspaceId, context.databaseDoc, context.activeViewId]);
+    const canRenameOnMobile = Boolean(mobileContext && !readOnly && context.canWrite === true &&
+      mobileRenameScope.workspaceId && mobileRenameScope.doc && loadViewMeta && updateContainerPage &&
+      mobileRenameScope.viewId && viewIds.includes(mobileRenameScope.viewId) && views?.has(mobileRenameScope.viewId) &&
+      context.variant !== UIVariant.Publish && context.dataSource?.type !== 'history' &&
+      !context.isDocumentBlock && !context.isDashboardWidget && !context.templateEditingRowId);
+    const mobileRenameRef = useRef({ scope: mobileRenameScope, canRenameOnMobile });
+    mobileRenameRef.current = { scope: mobileRenameScope, canRenameOnMobile };
+
+    const stillCanRenameMobile = useCallback((attempt: MobileRenameAttempt) => {
+      const current = mobileRenameRef.current;
+
+      return mountedRef.current && current.canRenameOnMobile && current.scope === attempt.scope &&
+        Boolean(attempt.session.userId) && isTokenSessionCurrent(attempt.session);
+    }, []);
+    const openMobileRename = useCallback(async (viewId: string) => {
+      if (mobileRenameOpening.current || !loadViewMeta || viewId !== mobileRenameScope.viewId) return;
+      const attempt: MobileRenameAttempt = { scope: mobileRenameScope, session: captureTokenSession() };
+
+      if (!stillCanRenameMobile(attempt)) return;
+      mobileRenameOpening.current = true;
+      try {
+        const latest = await readMobileViewForRename(viewId, mobileRenameScope.workspaceId,
+          () => stillCanRenameMobile(attempt), (id) => loadViewMeta(id, undefined, { authoritative: true }));
+        if (latest) {
+          setRenameTarget({ viewId, name: latest.name, isContainer: false, mobile: { ...attempt, initialName: latest.name } });
+        } else if (stillCanRenameMobile(attempt)) {
+          toast.error(t('databaseMobileRename.unavailable'));
+        }
+      } catch {
+        if (stillCanRenameMobile(attempt)) toast.error(t('databaseMobileRename.unavailable'));
+      } finally {
+        mobileRenameOpening.current = false;
+      }
+    }, [loadViewMeta, mobileRenameScope, stillCanRenameMobile, t]);
+
+    useEffect(() => {
+      setRenameTarget((previous) => previous?.mobile && !stillCanRenameMobile(previous.mobile) ? null : previous);
+    }, [canRenameOnMobile, mobileRenameScope, stillCanRenameMobile]);
 
     useEffect(
       () => () => {
@@ -604,6 +655,7 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
                 onBeforeViewAdded={onBeforeViewAddedToDatabase}
                 onAfterViewAdded={onAfterViewAddedToDatabase}
                 onViewAdded={handleViewAdded}
+                onRenameView={canRenameOnMobile ? (id) => void openMobileRename(id) : undefined}
               />
             </div>
           ) : (
@@ -640,14 +692,34 @@ export const DatabaseTabs = forwardRef<HTMLDivElement, DatabaseTabBarProps>(
           </div>
         </div>
 
-        {renameTarget && (
+        {renameTarget && (!renameTarget.mobile || stillCanRenameMobile(renameTarget.mobile)) && (
           <RenameModal
             open
+            title={renameTarget.mobile ? t('databaseMobileRename.action') : undefined}
+            inputLabel={renameTarget.mobile ? t('databaseMobileRename.name') : undefined}
             onClose={() => {
               setRenameTarget(null);
             }}
             view={renameTarget}
             updatePage={async (viewId, payload) => {
+              if (renameTarget.mobile) {
+                const attempt = renameTarget.mobile;
+                const name = payload.name?.trim();
+
+                if (!name || !loadViewMeta || !updateContainerPage || viewId !== mobileRenameScope.viewId) {
+                  throw new Error(t('databaseMobileRename.unavailable'));
+                }
+                const latest = await readMobileViewForRename(viewId, mobileRenameScope.workspaceId,
+                  () => stillCanRenameMobile(attempt), (id) => loadViewMeta(id, undefined, { authoritative: true }));
+                if (!latest) throw new Error(t('databaseMobileRename.unavailable'));
+                if (latest.name === name) return;
+                if (latest.name !== attempt.initialName) throw new Error(t('databaseMobileRename.changed'));
+
+                // The folder is the source of truth; do not separately write a Yjs name after the request.
+                await updateContainerPage(viewId, { name });
+                if (stillCanRenameMobile(attempt)) void reloadView();
+                return;
+              }
               if (renameTarget.isContainer) {
                 if (!updateContainerPage) {
                   throw new Error('Database container rename is unavailable');

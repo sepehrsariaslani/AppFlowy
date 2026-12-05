@@ -13,12 +13,16 @@ function RenameModal({
   onClose,
   viewId,
   updatePage,
+  title,
+  inputLabel,
 }: {
   open: boolean;
   onClose: () => void;
   viewId: string;
   view?: Pick<View, 'name'>;
   updatePage: (viewId: string, payload: UpdatePagePayload) => Promise<void>;
+  title?: string;
+  inputLabel?: string;
 }) {
   const { t } = useTranslation();
 
@@ -100,11 +104,12 @@ function RenameModal({
         }}
       >
         <DialogHeader>
-          <DialogTitle>{t('button.rename')}</DialogTitle>
+          <DialogTitle>{title ?? t('button.rename')}</DialogTitle>
         </DialogHeader>
         <Input
           data-testid='rename-modal-input'
-          placeholder={'Enter new name'}
+          placeholder={inputLabel ?? 'Enter new name'}
+          aria-label={inputLabel}
           value={newValue}
           ref={inputRef}
           onChange={(e) => {

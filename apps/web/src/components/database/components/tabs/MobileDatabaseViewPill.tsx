@@ -10,6 +10,7 @@ import { DatabaseViewLayout, ViewLayout, YDatabaseView, YjsDatabaseKey } from '@
 import { ReactComponent as ChevronDownIcon } from '@/assets/icons/alt_arrow_down.svg';
 import { ReactComponent as CheckIcon } from '@/assets/icons/check.svg';
 import { ReactComponent as LinkIcon } from '@/assets/icons/link.svg';
+import { ReactComponent as EditIcon } from '@/assets/icons/edit.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { DatabaseViewCreationHint, DatabaseViewProBadge } from '@/components/_shared/DatabaseViewCreationItem';
 import { MobileSheet, MobileSheetItem } from '@/components/_shared/mobile-drawer/MobileSheet';
@@ -33,6 +34,7 @@ export interface MobileDatabaseViewPillProps {
   onBeforeViewAdded?: () => void;
   onAfterViewAdded?: () => void;
   onViewAdded?: (viewId: string) => void;
+  onRenameView?: (viewId: string) => void;
 }
 
 const NO_VIEW_SNAPSHOT = JSON.stringify([null, null]);
@@ -110,8 +112,8 @@ type SheetScreen = 'views' | 'layouts';
  * radius 12, at most 200 wide, 14px medium). It opens a "{count} views" sheet
  * that lists the views with a check on the current one. Writers also get
  * "+ New view", which lists the layouts in the same sheet, never Dashboard (a
- * phone creates no dashboard). Renaming, reordering and deleting views stay
- * with the tab strip of a wider window.
+ * phone creates no dashboard). The active view can be renamed with the
+ * parent's permission checks; reordering and deletion stay on the wider tab strip.
  */
 export function MobileDatabaseViewPill({
   viewIds,
@@ -124,6 +126,7 @@ export function MobileDatabaseViewPill({
   onBeforeViewAdded,
   onAfterViewAdded,
   onViewAdded,
+  onRenameView,
 }: MobileDatabaseViewPillProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -219,6 +222,17 @@ export function MobileDatabaseViewPill({
                 />
               );
             })}
+            {!readOnly && onRenameView && views?.has(activeViewId) ? (
+              <MobileSheetItem
+                icon={<EditIcon aria-hidden='true' />}
+                id='rename-current-view'
+                label={t('databaseMobileRename.action')}
+                onSelect={() => {
+                  handleOpenChange(false);
+                  onRenameView(activeViewId);
+                }}
+              />
+            ) : null}
             {canCopyViewLink && views?.has(activeViewId) ? (
               <MobileSheetItem
                 icon={<LinkIcon aria-hidden='true' />}
