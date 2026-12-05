@@ -127,10 +127,10 @@ describe('formula link rendering', () => {
       </div>
     );
     const link = screen.getByRole('link', { name: 'شرح کار' });
-    expect(link).toHaveAttribute('href', 'https://example.com/brief');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(screen.getByText('بدون پیوند')).not.toHaveAttribute('href');
+    expect(link.getAttribute('href')).toBe('https://example.com/brief');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(screen.getByText('بدون پیوند').hasAttribute('href')).toBe(false);
     fireEvent.keyDown(link, { key: 'Enter' });
     fireEvent.click(link);
     expect(onSelect).not.toHaveBeenCalled();
@@ -140,7 +140,7 @@ describe('formula link rendering', () => {
     render(<FormulaTextContent text={'شرح کار'} runs={[{
       text: 'شرح کار', styles: [], href: 'https://example.com/brief',
     }]} />);
-    expect(screen.getByText('شرح کار')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText('شرح کار')).not.toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
   });
 });

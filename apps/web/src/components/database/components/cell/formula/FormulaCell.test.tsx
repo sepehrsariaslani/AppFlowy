@@ -41,10 +41,10 @@ describe('FormulaCell', () => {
       runs: [{ text: 'شرح پروژه', styles: [], href: 'https://example.com/brief' }],
     });
     const { rerender } = render(<FormulaCell cell={cell} rowId={'r1'} fieldId={'f1'} wrap={false} readOnly />);
-    expect(screen.getByRole('link', { name: 'شرح پروژه' })).toHaveAttribute('href', 'https://example.com/brief');
+    expect(screen.getByRole('link', { name: 'شرح پروژه' }).getAttribute('href')).toBe('https://example.com/brief');
     rerender(<FormulaCell cell={cell} rowId={'r1'} fieldId={'f1'} wrap={false} isCardCell />);
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-    expect(screen.getByText('شرح پروژه')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByText('شرح پروژه')).not.toBeNull();
   });
 
   it('renders number results right-aligned with the formatted text', () => {

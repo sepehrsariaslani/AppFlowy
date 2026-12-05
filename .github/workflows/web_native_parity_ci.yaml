@@ -27,6 +27,9 @@ on:
       - 'apps/web/src/components/database/components/cell/formula/**'
       - 'apps/web/src/utils/persian-number.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/language.test.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/__tests__/result-cache.test.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/__tests__/styling.test.ts'
+      - 'apps/web/playwright/fixtures/database/csv/notion_formula_conversion_test_data.csv'
       - 'apps/web/src/components/database/grid/GridProvider.tsx'
       - 'apps/web/src/components/database/grid/useNativeGridSubItems.ts'
       - 'apps/web/src/components/database/grid/__tests__/GridProvider.interactions.test.tsx'
@@ -183,6 +186,9 @@ on:
       - 'apps/web/src/components/database/components/cell/formula/**'
       - 'apps/web/src/utils/persian-number.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/language.test.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/__tests__/result-cache.test.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/__tests__/styling.test.ts'
+      - 'apps/web/playwright/fixtures/database/csv/notion_formula_conversion_test_data.csv'
       - 'apps/web/src/components/database/grid/GridProvider.tsx'
       - 'apps/web/src/components/database/grid/useNativeGridSubItems.ts'
       - 'apps/web/src/components/database/grid/__tests__/GridProvider.interactions.test.tsx'
@@ -353,6 +359,8 @@ jobs:
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
           src/application/database-yjs/fields/formula/__tests__/language.test.ts
+          src/application/database-yjs/fields/formula/__tests__/result-cache.test.ts
+          src/application/database-yjs/fields/formula/__tests__/styling.test.ts
           src/components/database/components/cell/formula/FormulaTextContent.test.tsx
           src/components/database/components/cell/formula/FormulaCell.test.tsx
           src/components/database/fullcalendar/__tests__/FullCalendar.focus.test.tsx

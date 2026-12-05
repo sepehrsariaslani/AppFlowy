@@ -98,6 +98,22 @@ describe('saved formula result cache', () => {
     expect(evaluateAst).toHaveBeenCalledTimes(1);
   });
 
+  it('preserves and refreshes destinations without sharing cached link runs', () => {
+    const f = fixture('link("شرح پروژه", if(prop("input") > 0, "https://example.com/one", "https://example.com/two"))');
+    const first = f.evaluate();
+
+    expect(first.runs).toEqual([{ text: 'شرح پروژه', styles: [], href: 'https://example.com/one' }]);
+    first.runs![0].href = 'https://example.com/mutated';
+    expect(f.evaluate().runs?.[0].href).toBe('https://example.com/one');
+    expect(evaluateAst).toHaveBeenCalledTimes(1);
+    f.cell.set(YjsDatabaseKey.data, '-1');
+    expect(f.evaluate()).toMatchObject({
+      text: 'شرح پروژه',
+      runs: [{ text: 'شرح پروژه', styles: [], href: 'https://example.com/two' }],
+    });
+    expect(evaluateAst).toHaveBeenCalledTimes(2);
+  });
+
   it('isolates styled runs in cached results and nested values from caller mutation', () => {
     const f = fixture('[[style("A", "red")]]');
     const first = f.evaluate();
