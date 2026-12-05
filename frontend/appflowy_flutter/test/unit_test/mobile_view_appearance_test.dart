@@ -2,6 +2,7 @@ import 'package:appflowy/plugins/database/tab_bar/desktop/desktop_tab_appearance
 import 'package:appflowy/plugins/database/tab_bar/mobile/mobile_view_appearance.dart';
 import 'package:appflowy/plugins/database/tab_bar/mobile/mobile_view_appearance_menu.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -115,6 +116,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('کارهای من'), findsOneWidget);
     expect(choose, isNull);
+  });
+
+
+  testWidgets('desktop keyboard opens only the scoped focused tab menu',
+      (tester) async {
+    final first = FocusNode();
+    final second = FocusNode();
+    final opened = <String>[];
+    int activated = 0;
+
+    Widget tab(String name, FocusNode node, VoidCallback? open) {
+      return DesktopTabMenuShortcuts(
+        onOpenMenu: open,
+        child: TextButton(
+          focusNode: node,
+          onPressed: () => activated++,
+          child: Text(name),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Column(
+              children: [
+                tab('کارهای من', first, () => opened.add('task')),
+                tab('نمای تعبیه‌شده', second, null),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    first.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    expect(opened, isEmpty);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    expect(opened, ['task', 'task']);
+
+    second.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.contextMenu);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(opened, ['task', 'task']);
+    expect(activated, 1);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    first.dispose();
+    second.dispose();
   });
 
 }

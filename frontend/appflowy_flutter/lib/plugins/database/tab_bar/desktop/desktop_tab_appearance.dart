@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../mobile/mobile_view_appearance.dart';
 
@@ -75,9 +76,11 @@ class _DesktopTabAppearanceState extends State<DesktopTabAppearance> {
       }
     });
     _pending[key] = pending;
-    unawaited(pending.whenComplete(() {
-      if (identical(_pending[key], pending)) _pending.remove(key);
-    }));
+    unawaited(
+      pending.whenComplete(() {
+        if (identical(_pending[key], pending)) _pending.remove(key);
+      }),
+    );
   }
 
   @override
@@ -93,6 +96,39 @@ class _DesktopTabAppearanceState extends State<DesktopTabAppearance> {
           key == null ? null : (mode) => _choose(key, revision, mode),
         );
       },
+    );
+  }
+}
+
+/// The focused database tab owns the context-menu shortcut, not the page.
+class DesktopTabMenuShortcuts extends StatelessWidget {
+  const DesktopTabMenuShortcuts({
+    super.key,
+    required this.onOpenMenu,
+    required this.child,
+  });
+
+  final VoidCallback? onOpenMenu;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final openMenu = onOpenMenu;
+    return CallbackShortcuts(
+      bindings: {
+        if (openMenu != null) ...{
+          const SingleActivator(
+            LogicalKeyboardKey.f10,
+            shift: true,
+            includeRepeats: false,
+          ): openMenu,
+          const SingleActivator(
+            LogicalKeyboardKey.contextMenu,
+            includeRepeats: false,
+          ): openMenu,
+        },
+      },
+      child: child,
     );
   }
 }

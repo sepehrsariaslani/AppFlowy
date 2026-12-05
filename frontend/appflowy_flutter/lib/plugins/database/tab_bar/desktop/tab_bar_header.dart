@@ -448,30 +448,33 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
           child: Semantics(
             selected: widget.isSelected,
             label: mode.showsName ? null : widget.view.nameOrDefault,
-            child: FlowyButton(
-              radius: Corners.s4Border,
-              hoverColor: AFThemeExtension.of(context).greyHover,
-              onTap: () {
-                if (widget.isSelected) menuController.show();
-                widget.onTap.call();
-              },
-              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              onSecondaryTap: () {
-                menuController.show();
-              },
-              leftIcon: mode.showsIcon ? _buildViewIcon() : null,
-              iconPadding: mode.showsName ? 6 : 0,
-              text: !mode.showsName
-                  ? const SizedBox.shrink()
-                  : FlowyText(
-                      widget.view.nameOrDefault,
-                      lineHeight: 1.2,
-                      fontSize: 13,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      color: color,
-                      fontWeight: widget.isSelected ? FontWeight.w500 : FontWeight.w400,
-                    ),
+            child: DesktopTabMenuShortcuts(
+              onOpenMenu: choose == null ? null : () => menuController.show(),
+              child: FlowyButton(
+                radius: Corners.s4Border,
+                hoverColor: AFThemeExtension.of(context).greyHover,
+                onTap: () {
+                  if (widget.isSelected) menuController.show();
+                  widget.onTap.call();
+                },
+                margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                onSecondaryTap: () {
+                  menuController.show();
+                },
+                leftIcon: mode.showsIcon ? _buildViewIcon() : null,
+                iconPadding: mode.showsName ? 6 : 0,
+                text: !mode.showsName
+                    ? const SizedBox.shrink()
+                    : FlowyText(
+                        widget.view.nameOrDefault,
+                        lineHeight: 1.2,
+                        fontSize: 13,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        color: color,
+                        fontWeight: widget.isSelected ? FontWeight.w500 : FontWeight.w400,
+                      ),
+              ),
             ),
           ),
         ),
