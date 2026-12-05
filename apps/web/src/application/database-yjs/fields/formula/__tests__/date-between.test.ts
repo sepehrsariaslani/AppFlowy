@@ -152,3 +152,27 @@ describe('date shifts on real stored date properties', () => {
     });
   });
 });
+
+describe('visible formula output from stored date properties', () => {
+  it('formats a date-only deadline at local midnight without changing its timestamp', () => {
+    const format = 'formatDate(prop("Due"), "YYYY-MM-DD HH:mm")';
+
+    expect(storedShift(format, false).text).toBe('2026-09-24 00:00');
+    expect(storedShift(format, true).text).toBe('2026-09-24 18:40');
+    expect(storedShift('timestamp(prop("Due"))', false).rawNumeric).toBe(dayjs('2026-09-24T18:40').valueOf());
+  });
+
+  it('extracts hours and minutes only when they are enabled', () => {
+    expect(storedShift('hour(prop("Due"))', false).rawNumeric).toBe(0);
+    expect(storedShift('minute(prop("Due"))', false).rawNumeric).toBe(0);
+    expect(storedShift('hour(prop("Due"))', true).rawNumeric).toBe(18);
+    expect(storedShift('minute(prop("Due"))', true).rawNumeric).toBe(40);
+  });
+
+  it('preserves the range calendar end and strips only hidden clocks', () => {
+    const format = 'formatDate(dateEnd(prop("Due")), "YYYY-MM-DD HH:mm")';
+
+    expect(storedShift(format, false, true).text).toBe('2026-09-26 00:00');
+    expect(storedShift(format, true, true).text).toBe('2026-09-26 09:15');
+  });
+});

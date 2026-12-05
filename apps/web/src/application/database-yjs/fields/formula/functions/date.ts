@@ -130,6 +130,12 @@ function parseUnit(value: FormulaValue, position: SourcePosition): ManipulateTyp
   return unit;
 }
 
+function visibleDateStart(value: FormulaDate): dayjs.Dayjs {
+  const start = dayjs(value.start);
+
+  return value.includeTime ? start : start.startOf('day');
+}
+
 function dateComponent(
   name: string,
   description: string,
@@ -148,7 +154,7 @@ function dateComponent(
     impl: ([value], _ctx, _nodes, position) => {
       const parsed = asDate(value, position);
 
-      return parsed === null ? EMPTY : num(compute(dayjs(parsed.start)));
+      return parsed === null ? EMPTY : num(compute(visibleDateStart(parsed)));
     },
   };
 }
@@ -297,8 +303,8 @@ export const dateFunctions: FormulaFunctionSpec[] = [
 
       if (first === null || second === null) return EMPTY;
       // Date-only cells may retain hidden times; compare them at local midnight.
-      const firstStart = first.includeTime ? dayjs(first.start) : dayjs(first.start).startOf('day');
-      const secondStart = second.includeTime ? dayjs(second.start) : dayjs(second.start).startOf('day');
+      const firstStart = visibleDateStart(first);
+      const secondStart = visibleDateStart(second);
 
       return num(firstStart.diff(secondStart, parseUnit(unit, position) as OpUnitType));
     },
@@ -383,7 +389,7 @@ export const dateFunctions: FormulaFunctionSpec[] = [
     impl: ([value, pattern], _ctx, _nodes, position) => {
       const parsed = asDate(value, position);
 
-      return parsed === null ? text('') : text(formatMomentDate(dayjs(parsed.start), asText(pattern)));
+      return parsed === null ? text('') : text(formatMomentDate(visibleDateStart(parsed), asText(pattern)));
     },
   },
 ];
