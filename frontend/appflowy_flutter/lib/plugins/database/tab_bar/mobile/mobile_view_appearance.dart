@@ -38,3 +38,20 @@ String? mobileViewAppearanceKey({
   }
   return 'hambaft:mobile-view-appearance:v1:${jsonEncode([account, workspace, database])}';
 }
+
+String? desktopTabAppearanceKey({
+  required String? account,
+  required String? workspace,
+  required String? database,
+  required String view,
+}) {
+  if (mobileViewAppearanceKey(
+        account: account,
+        workspace: workspace,
+        database: database,
+      ) ==
+      null || view.isEmpty) {
+    return null;
+  }
+  return 'hambaft:desktop-tab-appearance:v1:${jsonEncode([account, workspace, database, view])}';
+}

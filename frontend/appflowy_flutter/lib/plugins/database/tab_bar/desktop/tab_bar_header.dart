@@ -1,4 +1,7 @@
+import 'package:appflowy/core/config/kv.dart';
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
+import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
@@ -28,6 +31,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:provider/provider.dart';
 
 import '../database_view_clipboard.dart';
+import '../mobile/mobile_view_appearance.dart';
+import '../mobile/mobile_view_appearance_menu.dart';
+import 'desktop_tab_appearance.dart';
 import 'tab_bar_add_button.dart';
 
 class TabBarHeader extends StatelessWidget {
@@ -124,6 +130,9 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
 
   @override
   Widget build(BuildContext context) {
+    final workspace = context.watch<UserWorkspaceBloc?>()?.state;
+    final standalone =
+        context.read<DatabaseViewClipboardScope?>()?.standalone == true;
     return BlocBuilder<DatabaseTabBarBloc, DatabaseTabBarState>(
       builder: (context, state) {
         return ListView.separated(
@@ -199,6 +208,14 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
               : DatabaseTabBarItem(
                   key: ValueKey(state.tabBars[index].viewId),
                   view: state.tabBars[index].view,
+                  appearanceKey: standalone
+                      ? desktopTabAppearanceKey(
+                          account: workspace?.userProfile.id.toString(),
+                          workspace: workspace?.currentWorkspace?.workspaceId,
+                          database: state.parentView.id,
+                          view: state.tabBars[index].viewId,
+                        )
+                      : null,
                   isSelected: state.selectedIndex == index,
                   onTap: (selectedView) {
                     context
@@ -225,8 +242,10 @@ class DatabaseTabBarItem extends StatelessWidget {
     required this.view,
     required this.isSelected,
     required this.onTap,
+    this.appearanceKey,
   });
 
+  final String? appearanceKey;
   final ViewPB view;
   final bool isSelected;
   final Function(ViewPB) onTap;
@@ -243,6 +262,7 @@ class DatabaseTabBarItem extends StatelessWidget {
               height: 28,
               child: TabBarItemButton(
                 view: view,
+                appearanceKey: appearanceKey,
                 isSelected: isSelected,
                 onTap: () => onTap(view),
               ),
@@ -271,8 +291,10 @@ class TabBarItemButton extends StatefulWidget {
     required this.view,
     required this.isSelected,
     required this.onTap,
+    this.appearanceKey,
   });
 
+  final String? appearanceKey;
   final ViewPB view;
   final bool isSelected;
   final VoidCallback onTap;
@@ -291,6 +313,28 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
     final color =
         widget.isSelected ? colors.onSurface : colors.onSurfaceVariant;
     final canCopyLink = showDatabaseViewCopyLink(context);
+    return DesktopTabAppearance(
+      storageKey: widget.appearanceKey,
+      read: (key) => getIt<KeyValueStorage>().get(key),
+      write: (key, value) async {
+        final storage = getIt<KeyValueStorage>();
+        if (value == MobileViewAppearance.both) {
+          await storage.remove(key);
+        } else {
+          await storage.set(key, value.storageValue);
+        }
+      },
+      builder: (mode, choose) => _buildMenu(context, color, canCopyLink, mode, choose),
+    );
+  }
+
+  Widget _buildMenu(
+    BuildContext context,
+    Color color,
+    bool canCopyLink,
+    MobileViewAppearance mode,
+    ValueChanged<MobileViewAppearance>? choose,
+  ) {
     return AppFlowyPopover(
       controller: menuController,
       constraints: const BoxConstraints(
@@ -305,6 +349,20 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
           child: IntrinsicWidth(
             child: Column(
               children: [
+                if (choose != null)
+                  MobileViewAppearanceMenu(
+                    mode: mode,
+                    title: 'databaseMobileAppearance.desktopTitle'.tr(),
+                    hint: 'databaseMobileAppearance.deviceOnly'.tr(),
+                    labels: {
+                      for (final option in MobileViewAppearance.values)
+                        option: 'databaseMobileAppearance.${option.storageValue}'.tr(),
+                    },
+                    onSelected: (value) {
+                      choose(value);
+                      menuController.close();
+                    },
+                  ),
                 ActionCellWidget(
                   action: TabBarViewAction.rename,
                   itemHeight: ActionListSizes.itemHeight,
@@ -387,27 +445,33 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
         child: FlowyTooltip(
           message: widget.view.nameOrDefault,
           preferBelow: false,
-          child: FlowyButton(
-            radius: Corners.s4Border,
-            hoverColor: AFThemeExtension.of(context).greyHover,
-            onTap: () {
-              if (widget.isSelected) menuController.show();
-              widget.onTap.call();
-            },
-            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            iconPadding: 6,
-            onSecondaryTap: () {
-              menuController.show();
-            },
-            leftIcon: _buildViewIcon(),
-            text: FlowyText(
-              widget.view.nameOrDefault,
-              lineHeight: 1.2,
-              fontSize: 13,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
-              color: color,
-              fontWeight: widget.isSelected ? FontWeight.w500 : FontWeight.w400,
+          child: Semantics(
+            selected: widget.isSelected,
+            label: mode.showsName ? null : widget.view.nameOrDefault,
+            child: FlowyButton(
+              radius: Corners.s4Border,
+              hoverColor: AFThemeExtension.of(context).greyHover,
+              onTap: () {
+                if (widget.isSelected) menuController.show();
+                widget.onTap.call();
+              },
+              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              onSecondaryTap: () {
+                menuController.show();
+              },
+              leftIcon: mode.showsIcon ? _buildViewIcon() : null,
+              iconPadding: mode.showsName ? 6 : 0,
+              text: !mode.showsName
+                  ? const SizedBox.shrink()
+                  : FlowyText(
+                      widget.view.nameOrDefault,
+                      lineHeight: 1.2,
+                      fontSize: 13,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      color: color,
+                      fontWeight: widget.isSelected ? FontWeight.w500 : FontWeight.w400,
+                    ),
             ),
           ),
         ),

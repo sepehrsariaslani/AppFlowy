@@ -4407,6 +4407,7 @@
     "colorByPropertyHint": "Rows use the selected option’s color. Multi-select uses its first selected option."
   },
   "databaseMobileAppearance": {
+    "desktopTitle": "Display this tab as",
     "title": "View selector appearance",
     "deviceOnly": "Only on this device",
     "both": "Name and icon",

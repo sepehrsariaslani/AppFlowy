@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/tab_bar/desktop/desktop_tab_appearance.dart';
 import 'package:appflowy/plugins/database/tab_bar/mobile/mobile_view_appearance.dart';
 import 'package:appflowy/plugins/database/tab_bar/mobile/mobile_view_appearance_menu.dart';
 import 'package:flutter/material.dart';
@@ -52,4 +53,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected, MobileViewAppearance.iconOnly);
   });
+
+  testWidgets('desktop tab remembers its own choice and rejects a stale chooser',
+      (tester) async {
+    final stored = <String, String>{};
+    ValueChanged<MobileViewAppearance>? choose;
+    String key(String account, String view) => desktopTabAppearanceKey(
+          account: account,
+          workspace: 'ops',
+          database: 'projects',
+          view: view,
+        )!;
+
+    Widget harness(String? scope) => MaterialApp(
+          home: Scaffold(
+            body: DesktopTabAppearance(
+              storageKey: scope,
+              read: (key) async => stored[key],
+              write: (key, mode) async {
+                stored[key] = mode.storageValue;
+              },
+              builder: (mode, onSelected) {
+                choose = onSelected;
+                return Row(
+                  children: [
+                    if (mode.showsName) const Text('کارهای من'),
+                    if (mode.showsIcon) const Icon(Icons.table_rows),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+
+    final first = key('5', 'task');
+    await tester.pumpWidget(harness(first));
+    await tester.pumpAndSettle();
+    choose!(MobileViewAppearance.iconOnly);
+    await tester.pumpAndSettle();
+    expect(find.text('کارهای من'), findsNothing);
+    expect(find.byIcon(Icons.table_rows), findsOneWidget);
+    expect(stored[first], 'icon');
+    final stale = choose!;
+
+    await tester.pumpWidget(harness(key('5', 'sprint')));
+    await tester.pumpAndSettle();
+    expect(find.text('کارهای من'), findsOneWidget);
+    await tester.pumpWidget(harness(key('8', 'task')));
+    await tester.pumpAndSettle();
+    stale(MobileViewAppearance.nameOnly);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.table_rows), findsOneWidget);
+    expect(stored, {first: 'icon'});
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpWidget(harness(first));
+    await tester.pumpAndSettle();
+    expect(find.text('کارهای من'), findsNothing);
+
+    await tester.pumpWidget(harness(null));
+    await tester.pumpAndSettle();
+    expect(find.text('کارهای من'), findsOneWidget);
+    expect(choose, isNull);
+  });
+
 }
