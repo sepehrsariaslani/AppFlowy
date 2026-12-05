@@ -158,6 +158,10 @@ export const links = [
     name: 'پشتیبانی',
     children: [
       {
+        name: 'راهنمای هم‌بافت',
+        link: '/help',
+      },
+      {
         name: 'پشتیبانی AppFlowy',
         link: 'mailto:support@appflowy.io',
       },

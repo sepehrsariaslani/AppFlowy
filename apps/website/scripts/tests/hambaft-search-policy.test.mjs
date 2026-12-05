@@ -15,6 +15,7 @@ test('production robots points to the Hambaft-only sitemap on the configured ori
     'https://hambaft.example.invalid/plans',
     'https://hambaft.example.invalid/download',
     'https://hambaft.example.invalid/starter-kits',
+    'https://hambaft.example.invalid/help',
   ]);
 });
 

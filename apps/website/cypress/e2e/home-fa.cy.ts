@@ -91,7 +91,7 @@ describe('Persian Hambaft home introduction', () => {
   it('does not advertise upstream SEO identity on branded routes', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
 
-    for (const path of ['/', '/plans', '/download', '/starter-kits']) {
+    for (const path of ['/', '/plans', '/download', '/starter-kits', '/help']) {
       cy.visit(path);
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
       cy.get('head link[rel="icon"]').should('have.attr', 'href', '/hambaft-mark.svg');
@@ -173,12 +173,45 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-starters"]').contains('a', 'فهرست جداگانهٔ قالب‌های AppFlowy').should('have.attr', 'href', '/templates');
   });
 
+  it('opens the Persian help from mobile resources and offers only verified Hambaft links', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('.appflowy-footer').contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help');
+    cy.get('#hambaft-guide').contains('a', 'دیدن راهنمای کامل هم‌بافت').should('have.attr', 'href', '/help');
+    cy.get('button[aria-controls="hambaft-mobile-menu"]').should('be.enabled').click();
+    cy.get('#hambaft-mobile-menu').should('be.visible').within(() => {
+      cy.contains('button', 'منابع').click();
+      cy.contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help').click();
+    });
+    cy.location('pathname', { timeout: 20000 }).should('eq', '/help');
+    cy.get('#hambaft-mobile-menu').should('not.be.visible');
+    cy.get('[data-testid="hambaft-help"]').should(($page) => {
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+    }).within(() => {
+      cy.get('h1').should('contain.text', 'راهنمای هم‌بافت');
+      cy.contains('a', 'وارد کردن قالب').click();
+      cy.location('hash').should('eq', '#starter-csv');
+      cy.get('#starter-csv').contains('UTF-8').should('exist');
+      cy.get('#starter-csv a').should('have.attr', 'href', '/starter-kits#hambaft-starter-import');
+      if (configuredUrl) {
+        cy.get('[data-testid="hambaft-help-workspace"]').should('have.attr', 'href', workspaceHref);
+      } else {
+        cy.get('[data-testid="hambaft-help-login-unavailable"]').should('exist');
+        cy.get('[data-testid="hambaft-help-workspace"]').should('not.exist');
+      }
+      cy.get('[data-testid="hambaft-help-support"]').contains('راه تماس مستقیم با پشتیبانی').should('exist');
+      cy.get('form, [href^="mailto:"], [href*="appflowy.com"]').should('not.exist');
+    });
+  });
+
   it('serves independent robots and sitemap without upstream URLs', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);

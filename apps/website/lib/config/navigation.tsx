@@ -94,6 +94,13 @@ export const navigation: Item[] = [
         name: 'آموزش',
         children: [
           {
+            key: 'hambaft-help',
+            name: 'راهنمای هم‌بافت',
+            desc: 'ورود، شروع کار و رفع مشکل',
+            icon: <ProductGuideIcon />,
+            href: '/help',
+          },
+          {
             key: '1',
             name: 'راهنمای AppFlowy',
             desc: 'راهنمای پروژهٔ بالادست',

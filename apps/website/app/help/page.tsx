@@ -1,0 +1,102 @@
+import Link from 'next/link';
+
+import SeoData from '@/components/layout/seo-data';
+import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
+import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
+
+const title = 'راهنمای هم‌بافت | Hambaft';
+const description = 'راهنمای فارسی ورود به هم‌بافت، شروع اولین پروژه، وارد کردن قالب، نصب و تعرفه‌ها.';
+const topics = [
+  { id: 'login', label: 'ورود و دسترسی' },
+  { id: 'first-project', label: 'اولین پروژه' },
+  { id: 'starter-csv', label: 'وارد کردن قالب' },
+  { id: 'availability', label: 'نصب و تعرفه‌ها' },
+] as const;
+const actionClass = 'inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
+const sectionClass = 'scroll-mt-28 rounded-2xl border border-border bg-white p-5 text-sm leading-7 text-text-secondary sm:p-7';
+const headingClass = 'text-style-h4 font-bold text-text-primary';
+
+export const metadata = hambaftPageMetadata('/help', title, description);
+
+export default function HambaftHelpPage() {
+  return (
+    <div lang='fa' dir='rtl' data-testid='hambaft-help'
+      className='mx-auto w-full max-w-[960px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
+    >
+      <SeoData id='hambaft-page-schema' data={hambaftPageSchema('/help', title, description)} />
+      <header className='mb-7 max-w-[680px]'>
+        <h1 className='text-style-h1 font-bold text-text-primary'>راهنمای هم‌بافت</h1>
+        <p className='mt-4 text-base leading-8 text-text-secondary'>
+          از باز کردن فضای کار تا ساخت اولین جدول پروژه، مسیر هر کار را اینجا پیدا کنید.
+        </p>
+      </header>
+      <nav className='mb-8' aria-label='موضوع‌های راهنمای هم‌بافت'>
+        <ul className='flex flex-wrap gap-2'>
+          {topics.map(({ id, label }) => (
+            <li key={id}>
+              <a href={`#${id}`}
+                className='inline-flex rounded-full border border-border px-3 py-1.5 text-sm font-medium text-text-primary hover:bg-gray-50 focus-visible:outline focus-visible:outline-2'
+              >{label}</a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <div className='grid min-w-0 gap-4'>
+        <section id='login' aria-labelledby='help-login-title' className={sectionClass}>
+          <h2 id='help-login-title' className={headingClass}>ورود و دسترسی</h2>
+          {hambaftWorkspaceUrl ? (
+            <p className='mt-3'>
+              نسخهٔ وب را از همین صفحه باز کنید. اگر برای فضای کاری سازمانی دعوت شده‌اید، از همان حسابی استفاده کنید که دعوت برایش فرستاده شده.
+            </p>
+          ) : (
+            <p data-testid='hambaft-help-login-unavailable' className='mt-3'>
+              نشانی مستقیم ورود به هم‌بافت هنوز در این سایت فعال نشده است. این صفحه شما را به سرویس دیگری برای ورود نمی‌فرستد.
+            </p>
+          )}
+          {hambaftWorkspaceUrl && (
+            <Link data-testid='hambaft-help-workspace' href={hambaftWorkspaceAction.href} className={`mt-3 ${actionClass}`}>
+              {hambaftWorkspaceAction.label}
+            </Link>
+          )}
+          <p className='mt-3'>اگر فضای کار باز می‌شود ولی صفحه‌ای را نمی‌بینید، از صاحب همان صفحه بخواهید دسترسی حساب شما را بررسی کند.</p>
+        </section>
+
+        <section id='first-project' aria-labelledby='help-project-title' className={sectionClass}>
+          <h2 id='help-project-title' className={headingClass}>اولین پروژه</h2>
+          <ol className='mt-3 list-decimal space-y-2 ps-5'>
+            <li>برای هر کار یک ردیف بسازید و نتیجهٔ مورد انتظار را در عنوان بنویسید.</li>
+            <li>وضعیت، مسئول و موعد را در ستون‌های جدا بگذارید. برای مرور کارها، نمای برد را بر اساس وضعیت تنظیم کنید.</li>
+            <li>بعد از جلسهٔ تیمی، وضعیت همان ردیف‌ها را به‌روز کنید تا جدول و برد از هم جدا نشوند.</li>
+          </ol>
+          <Link className={`mt-3 ${actionClass}`} href='/#hambaft-capabilities'>دیدن نمونهٔ مدیریت پروژه</Link>
+        </section>
+
+        <section id='starter-csv' aria-labelledby='help-csv-title' className={sectionClass}>
+          <h2 id='help-csv-title' className={headingClass}>وارد کردن قالب</h2>
+          <p className='mt-3'>
+            قالب‌های شروع فایل داده‌اند، نه بستهٔ نصب. اگر نسخهٔ وب شما وارد کردن <bdi lang='en'>CSV</bdi> را دارد، با دسترسی ویرایش فایل را وارد کنید تا یک جدول تازه ساخته شود.
+          </p>
+          <p className='mt-3'>
+            اگر همهٔ داده‌ها در یک ستون افتادند یا فارسی به‌هم‌ریخت، قبل از وارد کردن دوباره، جداکنندهٔ ویرگول و قالب <bdi lang='en'>UTF-8</bdi> فایل را بررسی کنید. اگر نوع «موعد» یا «مسئول» درست نیست، نوع ستون را بعد از ورود بررسی کنید.
+          </p>
+          <Link className={`mt-3 ${actionClass}`} href='/starter-kits#hambaft-starter-import'>دریافت قالب و مراحل وارد کردن</Link>
+        </section>
+
+        <section id='availability' aria-labelledby='help-availability-title' className={sectionClass}>
+          <h2 id='help-availability-title' className={headingClass}>نصب و تعرفه‌ها</h2>
+          <p className='mt-3'>برای هر سیستم‌عامل، وضعیت انتشار را در صفحهٔ دانلود ببینید. قیمت‌ها و خرید احتمالی هم‌بافت فقط در صفحهٔ تعرفه‌های خود هم‌بافت اعلام می‌شود.</p>
+          <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
+            <Link className={actionClass} href='/download'>وضعیت نسخه‌های نصبی</Link>
+            <Link className={actionClass} href='/plans'>وضعیت تعرفه‌های هم‌بافت</Link>
+          </div>
+        </section>
+
+        <section aria-labelledby='help-support-title' className={sectionClass} data-testid='hambaft-help-support'>
+          <h2 id='help-support-title' className={headingClass}>اگر مشکل حل نشد</h2>
+          <p className='mt-3'>هنوز راه تماس مستقیم با پشتیبانی هم‌بافت در این سایت فعال نیست. فرم و نشانی‌های AppFlowy مربوط به همان پروژه‌اند و به هم‌بافت پیام نمی‌فرستند.</p>
+          <p className='mt-3'>برای پیگیری، متن خطا، نام مرورگر یا نسخهٔ برنامه، و آخرین کاری که قبل از خطا انجام دادید را یادداشت کنید. رمز، کد ورود و اطلاعات خصوصی را در گزارش نگذارید.</p>
+        </section>
+      </div>
+    </div>
+  );
+}

@@ -71,6 +71,9 @@ export default function HambaftHomeGuide() {
           </Link>
         </details>
       </div>
+      <Link href='/help' className='mt-5 inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+        دیدن راهنمای کامل هم‌بافت
+      </Link>
     </section>
   );
 }
