@@ -244,7 +244,7 @@ describe('Outline navigation context hydration', () => {
     expect(screen.getByText('Target sibling')).toBeTruthy();
     expect(screen.getByText('Root sibling')).toBeTruthy();
     expect(screen.getByTestId(`page-${targetId}`).getAttribute('data-selected')).toBe('true');
-    expect(JSON.parse(localStorage.getItem('outline_expanded') || '{}')).toEqual({
+    expect(JSON.parse(localStorage.getItem('outline_expanded.v1.["account-a","workspace-id"]') || '{}')).toEqual({
       [spaceId]: true,
       [rootId]: true,
       [parentId]: true,

@@ -31,6 +31,11 @@ This is a regression checklist and record of user expectations, not a claim that
 - The grid's bottom scrollbar must relay trackpad, wheel, touch and keyboard scrolls without requiring a mouse-down. Keep the existing board behavior unless its separate geometry has been verified. Guard synchronization against redundant scroll writes.
 - Cancel column resizing on Escape, window blur, unmount or loss of edit access, clean up listeners/cursor, restore only the unchanged preview, and never persist after access is revoked. Test actual scroll windows with wide RTL and LTR grids and both embedded and page layouts; Cloud and authenticated QA are separate.
 
+## Large imported workspaces (2026-12-05)
+
+- Collapsed sidebar branches may contain thousands of descendants. `AnimatedCollapse` must avoid mounting closed subtrees, retain the exit transition, handle close before the first frame and re-opening while exiting, and leave the underlying folder tree and search data intact.
+- A successful Notion import report is not proof of intact hierarchy or links. CSV-linked databases can be present as native data while the imported Markdown still points at a CSV; folder projection may also contain self-parented views. Compare source paths, row identity and permissions before any repair. Names and row counts alone are ambiguous, so do not bulk-move, reimport or rewrite documents based solely on them.
+
 ## OAuth signup restriction messages (2026-11-17)
 
 - GoTrue wraps signup-whitelist hook rejections in `access_denied` with an empty `error_code`. Resolve the exact reviewed whitelist diagnostic through the shared error catalog; do not display a generic `Error -1` or infer whitelist rejection from every OAuth denial.

@@ -1,5 +1,5 @@
 import { Collapse } from '@mui/material';
-import React, { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 /**
  * A height-animated container for sidebar children.
@@ -22,7 +22,7 @@ export function AnimatedCollapse({
 }: {
   expanded: boolean;
   className?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   // `armed` latches one frame after `expanded` turns true, so the content has a
   // committed height-0 frame before `in` opens. It resets when collapsed so a
@@ -30,21 +30,41 @@ export function AnimatedCollapse({
   // `in` itself is derived during render — collapsing is immediate, only the
   // open is deferred.
   const [armed, setArmed] = useState(expanded);
+  // Keep the content during the exit animation, but do not mount entire
+  // collapsed subtrees. Imported workspaces can contain tens of thousands of
+  // views even when only a handful of sidebar branches are open.
+  const [keepContent, setKeepContent] = useState(expanded);
+  const expandedRef = useRef(expanded);
+  const armedRef = useRef(armed);
+
+  expandedRef.current = expanded;
+  armedRef.current = armed;
 
   useEffect(() => {
     if (!expanded) {
       setArmed(false);
+      // If the user closed the branch before its first animation frame, there
+      // is no exit transition and therefore no onExited callback.
+      if (!armedRef.current) setKeepContent(false);
       return;
     }
 
+    setKeepContent(true);
     const id = requestAnimationFrame(() => setArmed(true));
 
     return () => cancelAnimationFrame(id);
   }, [expanded]);
 
   return (
-    <Collapse in={expanded && armed} className={className}>
-      {children}
+    <Collapse
+      in={expanded && armed}
+      className={className}
+      onExited={() => {
+        // A branch may have reopened while the previous transition was exiting.
+        if (!expandedRef.current) setKeepContent(false);
+      }}
+    >
+      {expanded || keepContent ? children : null}
     </Collapse>
   );
 }
