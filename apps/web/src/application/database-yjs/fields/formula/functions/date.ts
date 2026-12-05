@@ -156,12 +156,21 @@ export const dateFunctions: FormulaFunctionSpec[] = [
     name: 'fromTimestamp',
     category: 'date',
     signature: 'fromTimestamp(number)',
-    description: 'Returns the date for a number of milliseconds since January 1, 1970.',
+    description: 'Converts a Unix timestamp in milliseconds to a date, discarding seconds and milliseconds.',
     examples: [{ expression: 'fromTimestamp(0)', result: 'January 1, 1970' }],
     params: [{ name: 'number', type: 'number' }],
     returnType: 'date',
-    impl: ([value], _ctx, _nodes, position) =>
-      value.type === 'empty' ? EMPTY : date({ start: asNumber(value, position), includeTime: true }),
+    impl: ([value], _ctx, _nodes, position) => {
+      if (value.type === 'empty') return EMPTY;
+      const timestamp = new Date(asNumber(value, position)).getTime();
+
+      if (!Number.isFinite(timestamp)) return EMPTY;
+      // Use the start of the actual UTC minute, including before the epoch.
+      // Local setSeconds() can jump to an earlier instant in a repeated DST hour.
+      const start = Math.floor(timestamp / 60_000) * 60_000;
+
+      return date({ start, includeTime: true });
+    },
   },
   dateComponent('minute', 'Returns the minute of the date, from 0 to 59.', 'minute(now())', '0 to 59', (value) => value.minute()),
   dateComponent('hour', 'Returns the hour of the date, from 0 to 23.', 'hour(now())', '0 to 23', (value) => value.hour()),

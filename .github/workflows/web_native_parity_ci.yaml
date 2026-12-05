@@ -17,6 +17,8 @@ on:
       - 'apps/web/src/application/database-yjs/open-pages-in.ts'
       - 'apps/web/src/application/database-yjs/hooks/useNativeRowOpeningContext.ts'
       - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/__tests__/language.test.ts'
       - 'apps/web/src/components/database/grid/GridProvider.tsx'
       - 'apps/web/src/components/database/grid/useNativeGridSubItems.ts'
       - 'apps/web/src/components/database/grid/__tests__/GridProvider.interactions.test.tsx'
@@ -137,6 +139,8 @@ on:
       - 'apps/web/src/application/database-yjs/open-pages-in.ts'
       - 'apps/web/src/application/database-yjs/hooks/useNativeRowOpeningContext.ts'
       - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/__tests__/language.test.ts'
       - 'apps/web/src/components/database/grid/GridProvider.tsx'
       - 'apps/web/src/components/database/grid/useNativeGridSubItems.ts'
       - 'apps/web/src/components/database/grid/__tests__/GridProvider.interactions.test.tsx'
@@ -280,6 +284,7 @@ jobs:
           src/components/database/components/cell/rollup/RollupCell.test.tsx
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
+          src/application/database-yjs/fields/formula/__tests__/language.test.ts
           src/components/database/fullcalendar/__tests__/FullCalendar.focus.test.tsx
           src/components/database/fullcalendar/__tests__/CalendarBulkSelection.test.tsx
           src/components/database/fullcalendar/event/__tests__/CalendarEventPropertyPreview.test.tsx

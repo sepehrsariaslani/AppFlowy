@@ -396,7 +396,7 @@ describe('formula language: functions', () => {
     expect(run('formatDate(prop("Due"), "MMM D, YYYY")')).toEqual(text('Mar 10, 2024'));
     expect(run('formatDate(prop("Due"), "[Week] W")')).toEqual(text('Week 10'));
     expect(run('formatDate(prop("Due"), "Do")')).toEqual(text('10th'));
-    expect(run('timestamp(fromTimestamp(1000))')).toEqual(num(1000));
+    expect(run('timestamp(fromTimestamp(1000))')).toEqual(num(0));
     expect(run('prop("Due") > now()')).toEqual(bool(true));
     expect(
       run('dateStart(dateRange(parseDate("2024-01-01"), parseDate("2024-01-05"))) == parseDate("2024-01-01")')
@@ -407,6 +407,15 @@ describe('formula language: functions', () => {
     expect(run('format(parseDate("2024-03-01"))')).toEqual(text('Mar 1, 2024'));
     expect(run('format(parseDate("2024-03-01T14:05:00"))')).toEqual(text('Mar 1, 2024 2:05 PM'));
     expectError('dateAdd(now(), 1, "fortnights")', /Unknown date unit/);
+  });
+
+  it('matches minute precision for fromTimestamp, including before 1970 and invalid values', () => {
+    expect(run('timestamp(fromTimestamp(1689024900000))')).toEqual(num(1689024900000));
+    expect(run('timestamp(fromTimestamp(1689024959999))')).toEqual(num(1689024900000));
+    expect(run('timestamp(fromTimestamp(-1))')).toEqual(num(-60000));
+    expect(run('timestamp(fromTimestamp(-60001))')).toEqual(num(-120000));
+    expect(run('fromTimestamp(8640000000000001)')).toEqual(EMPTY);
+    expect(run('fromTimestamp(prop("EmptyNumber"))')).toEqual(EMPTY);
   });
 
   it('propagates empty dates instead of failing', () => {
