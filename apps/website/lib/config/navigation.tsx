@@ -68,15 +68,15 @@ export const navigation: Item[] = [
         children: [
           {
             key: 'menu.updates',
-            name: 'تازه‌های نسخه',
-            desc: 'آخرین تغییرات و قابلیت‌ها',
+            name: 'تازه‌های AppFlowy',
+            desc: 'انتشارهای پروژهٔ بالادست',
             icon: <WhatsNewIcon />,
             href: '/what-is-new',
           },
           {
             key: 'menu.newsletter',
-            name: 'وبلاگ',
-            desc: 'مطالب و خبرهای محصول',
+            name: 'وبلاگ AppFlowy',
+            desc: 'مقاله‌ها و خبرهای پروژهٔ بالادست',
             icon: <BlogIcon />,
             href: '/blog',
           },

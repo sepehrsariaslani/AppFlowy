@@ -288,7 +288,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/compare/hambaft-vs-notion', '/use-cases/project-management'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/compare/hambaft-vs-notion', '/use-cases/project-management', '/about'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);
@@ -475,6 +475,28 @@ describe('Hambaft resources menu images', () => {
     cy.get('#hambaft-mobile-menu .drawer-nav-resource-banner').within(() => {
       cy.get('[data-testid="resource-nav-image-fallback"]').should('exist');
       cy.contains('نصب AppFlowy Cloud روی سرور شخصی').scrollIntoView().should('be.visible');
+    });
+  });
+});
+
+describe('Persian Hambaft product attribution', () => {
+  it('opens a branded About page and distinguishes inherited AppFlowy material', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('.appflowy-footer').contains('a', 'تازه‌های AppFlowy').should('have.attr', 'href', '/what-is-new');
+    cy.get('.appflowy-footer').contains('a', 'دربارهٔ هم‌بافت').scrollIntoView().click();
+    cy.location('pathname').should('eq', '/about');
+    cy.title().should('contain', 'هم‌بافت');
+    cy.get('[data-testid="hambaft-about"]').should(($page) => {
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page.find('img')).to.have.length(0);
+    }).within(() => {
+      cy.contains('h1', 'دربارهٔ هم‌بافت').should('be.visible');
+      cy.contains('مربوط به همان پروژه است، نه هم‌بافت').should('be.visible');
+      cy.contains('a', 'دیدن پروژهٔ AppFlowy در گیت‌هاب')
+        .should('have.attr', 'href', 'https://github.com/AppFlowy-IO/AppFlowy');
+      cy.contains('a', 'دیدن نمونهٔ مدیریت پروژه').should('have.attr', 'href', '/use-cases/project-management');
     });
   });
 });

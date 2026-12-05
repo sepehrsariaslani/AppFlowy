@@ -53,7 +53,7 @@ export const links = [
         link: 'mailto:support@appflowy.io',
       },
       {
-        name: 'دربارهٔ محصول',
+        name: 'دربارهٔ هم‌بافت',
         link: '/about',
       },
       {
@@ -65,7 +65,7 @@ export const links = [
         link: '/terms',
       },
       {
-        name: 'فرصت‌های شغلی',
+        name: 'فرصت‌های شغلی AppFlowy',
         link: '/join',
         badge: 1,
       },
@@ -124,7 +124,7 @@ export const links = [
         link: 'https://www.youtube.com/@AppFlowyHQ',
       },
       {
-        name: 'تازه‌های نسخه',
+        name: 'تازه‌های AppFlowy',
         link: '/what-is-new',
       },
       {
@@ -136,7 +136,7 @@ export const links = [
         link: '/appflowy-blocks',
       },
       {
-        name: 'RSS',
+        name: 'خوراک خبرهای AppFlowy',
         link: '/blog/feed.xml',
       },
     ],
