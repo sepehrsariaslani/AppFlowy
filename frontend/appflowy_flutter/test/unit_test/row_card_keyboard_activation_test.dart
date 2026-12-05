@@ -10,8 +10,6 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   testWidgets('row cards expose a button and activate with Enter and Space',
       (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     var activationCount = 0;
 
     await tester.pumpWidget(
@@ -79,8 +77,6 @@ void main() {
 
   testWidgets('mobile row exposes a button role with its existing tap action',
       (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     var activationCount = 0;
 
     await tester.pumpWidget(

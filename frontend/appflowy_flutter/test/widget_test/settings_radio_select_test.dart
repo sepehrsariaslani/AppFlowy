@@ -18,8 +18,6 @@ void main() {
 
   testWidgets('settings radio options expose accessible 44dp controls',
       (tester) async {
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     String? selectedValue;
 
     await tester.pumpWidget(

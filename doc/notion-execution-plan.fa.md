@@ -1733,3 +1733,5 @@ flutter build macos --debug
 ## نسخهٔ نصبی — رفع موانع بررسی Flutter
 - در Flutter-CI روی `d7a1e093` مرحلهٔ تحلیل macOS به ۱۱ خطای موجود رسید: تعارض TextDirection دعوت، نوع کلاینت نقشه، ابهام extension درج تصویر در آزمون و helperهای در دسترس نبودۀ semantics یا PointerDeviceKind. واردکردن نوع‌ها و قرارداد Client و آزمون‌ها با API عمومی SDK اصلاح شد؛ کارت دسکتاپ همان کنش قبلی را با نقش معنایی دکمه ارائه می‌کند. هیچ assertion یا بررسی build حذف یا نادیده گرفته نشده است.
 - مسیر مستقل Installed UI Checks با Flutter 3.27.4 آزمون‌های نقش و فعال‌سازی کارت و گزینه‌های تنظیمات را بدون وابستگی به بیلد Rust اجرا می‌کند. Flutter-CI کامل جداست؛ مشکل RocksDB در Linux و ناسازگاری ابزار cargo-lipo در iOS در این مرحله تغییر نکردند. تأیید خروجی نصب یا اجرا روی دستگاه باز است.
+
+- اجرای نخست Installed UI Checks به assertهای رابط رسید، ولی ثبت SemanticsHandle اضافه باعث خطای پایان تست شد. handle پیش‌فرض Flutter 3.27.4 فعال است؛ handle اضافی حذف شد و بررسی‌های نقش، label، Tap و کلیدها باقی ماندند.
