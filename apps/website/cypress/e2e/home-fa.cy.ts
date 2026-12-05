@@ -113,7 +113,13 @@ describe('Persian Hambaft home introduction', () => {
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
       cy.get('head link[rel="icon"]').should('have.attr', 'href', '/hambaft-mark.svg');
       cy.get('head meta[name="robots"]').should('have.attr', 'content', 'noindex, nofollow');
-      cy.get('head meta[property="og:image"]').should('not.exist');
+      if (origin) {
+        cy.get('head meta[property="og:image"]').should('have.attr', 'content', origin + '/hambaft-share');
+        cy.get('head meta[property="og:image:alt"]').should('have.attr', 'content', 'هم‌بافت، فضای کار و مدیریت پروژه');
+        cy.get('head meta[name="twitter:card"]').should('have.attr', 'content', 'summary_large_image');
+      } else {
+        cy.get('head meta[property="og:image"], head meta[name="twitter:image"]').should('not.exist');
+      }
       cy.get('#hambaft-page-schema').should(($script) => {
         const graph = (JSON.parse($script.text()) as {
           '@graph': Array<{ '@type': string; inLanguage?: string; url?: string }>;
@@ -501,5 +507,13 @@ describe('Persian Hambaft product attribution', () => {
         .should('have.attr', 'href', 'https://github.com/AppFlowy-IO/AppFlowy');
       cy.contains('a', 'دیدن نمونهٔ مدیریت پروژه').should('have.attr', 'href', '/use-cases/project-management');
     });
+  });
+});
+
+it('serves the original Hambaft sharing image as a PNG independently of the live host', () => {
+  cy.request({ url: '/hambaft-share', encoding: 'binary' }).then((response) => {
+    expect(response.status).to.equal(200);
+    expect(response.headers['content-type']).to.include('image/png');
+    expect(response.body.byteLength ?? response.body.length).to.be.greaterThan(1000);
   });
 });

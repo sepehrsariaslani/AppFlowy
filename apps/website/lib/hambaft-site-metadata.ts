@@ -51,6 +51,8 @@ function hambaftCanonical(path: HambaftPath): string | undefined {
 export function hambaftPageMetadata(path: HambaftPath, title: string, description: string): Metadata {
   const canonical = hambaftCanonical(path);
   const index = Boolean(canonical) && !isMarketingPreview;
+  const image = hambaftSiteOrigin ? new URL('/hambaft-share', hambaftSiteOrigin).href : undefined;
+  const images = image ? [{ url: image, width: 1200, height: 630, alt: 'هم‌بافت، فضای کار و مدیریت پروژه' }] : [];
 
   return {
     title,
@@ -58,8 +60,8 @@ export function hambaftPageMetadata(path: HambaftPath, title: string, descriptio
     alternates: canonical ? { canonical } : null,
     robots: { index, follow: index },
     icons: { icon: [{ url: icon, type: 'image/svg+xml', sizes: 'any' }] },
-    openGraph: { type: 'website', locale: 'fa_IR', siteName: brandName, title, description, url: canonical, images: [] },
-    twitter: { card: 'summary', title, description, images: [] },
+    openGraph: { type: 'website', locale: 'fa_IR', siteName: brandName, title, description, url: canonical, images },
+    twitter: { card: image ? 'summary_large_image' : 'summary', title, description, images },
   };
 }
 

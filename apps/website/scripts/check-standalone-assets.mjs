@@ -40,3 +40,8 @@ for (const file of ['getting-started.webp', 'self-hosting-appflowy.webp', 'how-t
   assert.equal(data.subarray(0, 4).toString(), 'RIFF');
   assert.equal(data.subarray(8, 12).toString(), 'WEBP');
 }
+
+const share = await read('/hambaft-share', /^image\/png\b/i);
+assert.equal(share.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+assert.equal(share.readUInt32BE(16), 1200);
+assert.equal(share.readUInt32BE(20), 630);
