@@ -22,7 +22,7 @@ void main() {
       .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
 
-  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, ValueChanged<String>? onOpen}) =>
+  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, ValueChanged<String>? onOpen}) =>
       tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -42,6 +42,7 @@ void main() {
                 emptyLabel: 'نمای جاری تسکی ندارد',
                 noMatchLabel: 'تسکی مطابق جست‌وجو نیست',
                 searchBySprintName: bySprint,
+                persianCalendar: persian,
                 noSprintMatchLabel: 'اسپرینت هم‌نام در این نما نیست',
                 onOpen: onOpen,
               ),
@@ -64,6 +65,18 @@ void main() {
     await show(tester, {'backlog-row'});
     expect(find.text('آماده‌سازی ۱۲'), findsNothing);
     expect(find.text('ارسال'), findsOneWidget);
+  });
+
+  testWidgets('renders civil dates in Jalali only for rows in this review', (tester) async {
+    await show(tester, {'in-sprint', 'backlog-row'}, persian: true);
+    expect(find.text('۱۴۰۵/۰۹/۱۵ – ۱۴۰۵/۰۹/۲۲'), findsOneWidget);
+    expect(find.textContaining('۱۴۰۵/۰۹/۲۹'), findsNothing);
+    expect(plan.fingerprint, initialPlan);
+
+    await show(tester, {'in-sprint'});
+    expect(find.text('2026-12-06 – 2026-12-13'), findsOneWidget);
+    expect(find.text('۱۴۰۵/۰۹/۱۵ – ۱۴۰۵/۰۹/۲۲'), findsNothing);
+    expect(formatSprintReviewDay('2026-02-31', persian: true), isNull);
   });
 
   testWidgets('opens the exact visible row and uses no mutation callback', (tester) async {

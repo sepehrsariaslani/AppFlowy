@@ -531,6 +531,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               emptyLabel: 'sprintVisibleReview.empty'.tr(),
               noMatchLabel: 'sprintVisibleReview.noMatch'.tr(),
               searchBySprintName: _reviewBySprintName,
+              persianCalendar: context.locale.languageCode == 'fa',
               noSprintMatchLabel: 'sprintVisibleReview.noSprintMatch'.tr(),
               onOpen: widget.canOpen == null || _busy || _openingRow ? null : _openReviewRow,
             )
