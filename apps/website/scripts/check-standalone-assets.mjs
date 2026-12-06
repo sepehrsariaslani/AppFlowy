@@ -103,3 +103,13 @@ const help = (await read('/help', /^text\/html\b/i)).toString('utf8');
 assert.match(help, /id="site-display"/);
 assert.match(help, /data-testid="hambaft-display-checks"/);
 assert.match(help, /مشکل نمایش عکس یا فونت/);
+
+const cashStarter = await read('/starter-files/hambaft-income-expense.csv', /^text\/csv\b/i);
+const [cashHeader, ...cashRows] = cashStarter.toString('utf8').trim().split(/\r?\n/);
+assert.equal(cashHeader, 'شرح,نوع گردش,مبلغ,تاریخ ثبت,دسته,یادداشت');
+assert.equal(cashRows.length, 3);
+assert.deepEqual(cashRows.map((row) => row.split(',')[1]), ['دریافت', 'هزینه', 'هزینه']);
+assert.ok(cashRows.every((row) => {
+  const fields = row.split(',');
+  return fields.length === 6 && /^[1-9]\d*$/.test(fields[2]) && /^\d{4}-\d{2}-\d{2}$/.test(fields[3]);
+}), 'Income and expense starter must use positive amounts and ISO dates');

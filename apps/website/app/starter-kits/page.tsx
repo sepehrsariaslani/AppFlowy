@@ -5,7 +5,7 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
 
 const title = 'قالب‌های شروع هم‌بافت | Hambaft';
-const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری و اقدام‌های جلسه؛ فایل CSV را بگیرید و جدول شروع بسازید.';
+const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری، اقدام‌های جلسه و ثبت دخل‌وخرج؛ فایل CSV را بگیرید و جدول شروع بسازید.';
 
 export const metadata = hambaftPageMetadata('/starter-kits', title, description);
 
@@ -41,6 +41,14 @@ const starters = [
     fields: ['اقدام', 'مسئول', 'موعد', 'وضعیت', 'تصمیم جلسه'],
     example: 'بازبینی طرح صفحهٔ ورود، تیم طراحی',
     filename: 'hambaft-meeting-follow-up.csv',
+  },
+  {
+    id: 'income-expense',
+    title: 'ثبت دخل‌وخرج ساده',
+    summary: 'دریافتی‌ها و هزینه‌های کوچک را در یک جدول ثبت کنید و گروه هر ردیف را جدا مشخص کنید.',
+    fields: ['شرح', 'نوع گردش', 'مبلغ', 'تاریخ ثبت', 'دسته', 'یادداشت'],
+    example: 'چاپ پوستر، هزینه، ۲۵۰٬۰۰۰',
+    filename: 'hambaft-income-expense.csv',
   },
 ] as const;
 
@@ -86,6 +94,12 @@ export default function HambaftStarterKitsPage() {
               <Link href='/use-cases/meeting-follow-up' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
                 نمونهٔ پیگیری جلسه را ببینید
               </Link>
+            )}
+            {id === 'income-expense' && (
+              <div className='mt-3 text-sm leading-7 text-text-secondary' data-testid='starter-income-expense-notes'>
+                <p>برای هر ردیف یک مبلغ مثبت ثبت کنید و «دریافت» یا «هزینه» را در ستون نوع گردش بنویسید. واحد مبلغ را برای کل جدول یکسان نگه دارید.</p>
+                <p className='mt-1'>این فقط فایل ثبت نمونه است؛ مانده را خودکار حساب نمی‌کند، به بانک وصل نمی‌شود و جای نرم‌افزار حسابداری نیست.</p>
+              </div>
             )}
             {id === 'content' && (
               <Link href='/use-cases/content-planning' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>

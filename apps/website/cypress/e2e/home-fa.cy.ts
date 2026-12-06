@@ -245,6 +245,7 @@ describe('Persian Hambaft home introduction', () => {
       ['content', 'hambaft-content-plan.csv', 'عنوان محتوا,کانال,وضعیت,روز انتشار,یادداشت'],
       ['meeting-follow-up', 'hambaft-meeting-follow-up.csv', 'اقدام,مسئول,موعد,وضعیت,تصمیم جلسه'],
       ['customer-follow-up', 'hambaft-customer-follow-up.csv', 'عنوان درخواست,کانال,وضعیت,موعد پیگیری,یادداشت'],
+      ['income-expense', 'hambaft-income-expense.csv', 'شرح,نوع گردش,مبلغ,تاریخ ثبت,دسته,یادداشت'],
     ]) {
       const href = '/starter-files/' + file;
       cy.get(`[data-testid="starter-${id}"] a[download]`).should(($download) => {
@@ -256,7 +257,7 @@ describe('Persian Hambaft home introduction', () => {
         const [first, ...samples] = response.body.trim().split(/\r?\n/);
         expect(first).to.equal(header);
         expect(samples).to.have.length(3);
-        expect(samples.every((sample: string) => sample.split(',').length === 5)).to.equal(true);
+        expect(samples.every((sample: string) => sample.split(',').length === header.split(',').length)).to.equal(true);
       });
     }
     cy.get('[data-testid="starter-customer-follow-up"]').contains('تماس خودکار راه نمی‌اندازد').should('be.visible');
@@ -923,5 +924,15 @@ describe('Hambaft public site display troubleshooting', () => {
     cy.location('pathname').should('eq', '/help/contact');
     cy.get('[data-testid="hambaft-contact"]').contains('a', 'راهنمای رفع مشکل عکس یا فونت')
       .should('have.attr', 'href', '/help#site-display');
+  });
+});
+
+it('describes the income and expense CSV as an offline starter, not a financial service', () => {
+  cy.viewport(390, 844);
+  cy.visit('/starter-kits#starter-income-expense');
+  cy.get('[data-testid="starter-income-expense"]').within(() => {
+    cy.contains('h2', 'ثبت دخل‌وخرج ساده').should('be.visible');
+    cy.get('[data-testid="starter-income-expense-notes"]').contains('به بانک وصل نمی‌شود').should('be.visible');
+    cy.get('a[download]').should('have.attr', 'download', 'hambaft-income-expense.csv');
   });
 });
