@@ -667,7 +667,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/use-cases/income-expense', '/updates', '/about'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/use-cases/income-expense', '/use-cases/client-approval', '/updates', '/about'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);
@@ -1097,4 +1097,22 @@ it('finds and serves the fictional client-approval starter for agencies', () => 
     expect(body).to.include('طرح صفحهٔ محصول,فروشگاه نمونه,منتظر تأیید');
     expect(body.trim().split('\n')).to.have.length(4);
   });
+});
+
+it('opens the Persian delivery guide on mobile and connects it to the issued starter', () => {
+  cy.viewport(375, 812);
+  cy.visit('/use-cases');
+  cy.contains('a', 'نمونهٔ تأیید تحویل مشتری').click();
+  cy.location('pathname').should('eq', '/use-cases/client-approval');
+  cy.get('[data-testid="hambaft-client-approval"]').should('have.attr', 'dir', 'rtl').within(() => {
+    cy.contains('h1', 'پیگیری تأیید تحویل مشتری').should('be.visible');
+    cy.contains('dd', 'انتخاب چیدمان نهایی').should('be.visible');
+    cy.contains('جای تأیید رسمی نیست').should('be.visible');
+    cy.contains('a', 'دانلود قالب تأیید تحویل')
+      .should('have.attr', 'href', '/starter-files/hambaft-client-approval.csv');
+    cy.contains('a', 'راهنمای ورود فایل').should('have.attr', 'href', '/starter-kits#hambaft-starter-import');
+  });
+  cy.visit('/starter-kits#starter-client-approval');
+  cy.get('#starter-client-approval').contains('a', 'نمونهٔ پیگیری تحویل را ببینید')
+    .should('have.attr', 'href', '/use-cases/client-approval');
 });

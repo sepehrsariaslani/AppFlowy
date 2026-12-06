@@ -115,7 +115,14 @@ export default function HambaftStarterKitsPage() {
               دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
             </a>
             {id === 'projects' && <ProjectSamplePreview />}
-            {id === 'client-approval' && <p className='mt-3 text-sm leading-7 text-text-secondary'>این فایل فقط برای ثبت دستی است؛ برای مشتری پیام نمی‌فرستد و جای تأیید رسمی یا قرارداد نیست.</p>}
+            {id === 'client-approval' && (
+              <div className='mt-3 text-sm leading-7 text-text-secondary'>
+                <p>این فایل فقط برای ثبت دستی است؛ برای مشتری پیام نمی‌فرستد و جای تأیید رسمی یا قرارداد نیست.</p>
+                <Link href='/use-cases/client-approval' className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                  نمونهٔ پیگیری تحویل را ببینید
+                </Link>
+              </div>
+            )}
             {id === 'customer-follow-up' && (
               <p className='mt-3 text-sm leading-7 text-text-secondary'>
                 این فایل نمونه هیچ نام یا شماره‌ای ندارد و یادآوری، پیام یا تماس خودکار راه نمی‌اندازد.
