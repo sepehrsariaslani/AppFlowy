@@ -4,8 +4,13 @@ import type { GridGrouping } from '@/application/database-yjs';
 
 import { GridSprintOverview } from '../GridSprintOverview';
 
+let mockLocale = 'en';
+
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string, options?: { value: string }) => options ? `${key}:${options.value}` : key }),
+  useTranslation: () => ({
+    t: (key: string, options?: { value: string }) => options ? `${key}:${options.value}` : key,
+    i18n: { resolvedLanguage: mockLocale },
+  }),
 }));
 const mockNavigate = jest.fn();
 jest.mock('@/application/database-yjs', () => ({
@@ -37,6 +42,9 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
 }));
 
 describe('GridSprintOverview', () => {
+  beforeEach(() => {
+    mockLocale = 'en';
+  });
   it('counts matched rows once even across groups, without including hidden or out-of-filter rows', () => {
     const group = (id: string, ids: string[]) => ({
       id, label: id, rows: ids.map((id) => ({ id, height: 0 })), isDefault: false, visible: true,
@@ -80,6 +88,26 @@ describe('GridSprintOverview', () => {
 
     rerender(<GridSprintOverview grouping={{ ...grouping, hydrating: { ready: 1, total: 3 } }} />);
     expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
+
+  it('shows stored sprint dates in the Persian calendar without shifting the civil day', () => {
+    mockLocale = 'fa';
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: [{ id: 'matched', height: 0 }],
+    };
+
+    render(<GridSprintOverview grouping={grouping} />);
+    const overview = screen.getByText('Visible release').closest('li')!;
+    const times = Array.from(overview.querySelectorAll('time'));
+    const formatter = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'medium', timeZone: 'UTC' });
+
+    expect(times.map((time) => time.getAttribute('datetime'))).toEqual(['2026-12-01', '2026-12-08']);
+    expect(times.map((time) => time.textContent)).toEqual([
+      formatter.format(new Date('2026-12-01T00:00:00Z')),
+      formatter.format(new Date('2026-12-08T00:00:00Z')),
+    ]);
+    expect(screen.queryByText('Outside release')).toBeNull();
   });
 
   it('searches only visible sprint names using Persian or Arabic keyboard variants', () => {
