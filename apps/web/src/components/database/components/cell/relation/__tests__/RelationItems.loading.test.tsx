@@ -360,6 +360,55 @@ describe('RelationItems loading state', () => {
     expect(screen.queryByText('relatedSubtables.untitledRow')).toBeNull();
   });
 
+  it('shows a destination URL field only when its column is visible, without making it a link', async () => {
+    const target = createRelatedDatabaseDoc(['expense']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const field = new Y.Map();
+    field.set(YjsDatabaseKey.name, 'پیوست هزینه');
+    field.set(YjsDatabaseKey.type, FieldType.URL);
+    db.get(YjsDatabaseKey.fields).set('receipt-url', field as YDatabaseField);
+    const orders = new Y.Array();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'receipt-url' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    const settings = new Y.Map();
+    const visibility = new Y.Map();
+    visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden);
+    settings.set('receipt-url', visibility);
+    view.set(YjsDatabaseKey.field_settings, settings);
+
+    const rowDoc = new Y.Doc() as YDoc;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const title = new Y.Map();
+    const url = new Y.Map();
+    title.set(YjsDatabaseKey.field_type, FieldType.RichText);
+    title.set(YjsDatabaseKey.data, 'چاپ پوستر');
+    url.set(YjsDatabaseKey.field_type, FieldType.URL);
+    url.set(YjsDatabaseKey.data, 'https://example.invalid/receipt-12');
+    cells.set(PRIMARY_FIELD_ID, title);
+    cells.set('receipt-url', url);
+    row.set(YjsDatabaseKey.cells, cells);
+    rowDoc.getMap(YjsEditorKey.data_section).set(YjsDatabaseKey.database_row, row);
+
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockResolvedValue(rowDoc);
+    render(<RelationItems cell={createRelationCell(['expense'])} fieldId='relation-field' wrap subtable />);
+    await screen.findByText('چاپ پوستر');
+    expect(screen.queryByText('https://example.invalid/receipt-12')).toBeNull();
+    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysShown));
+    expect(await screen.findByRole('columnheader', { name: 'پیوست هزینه' })).toBeTruthy();
+    expect(await screen.findByText('https://example.invalid/receipt-12')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'relatedSubtables.searchLoadedRows' }),
+      { target: { value: 'receipt-۱۲' } });
+    expect(screen.getByText('چاپ پوستر')).toBeTruthy();
+    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden));
+    expect(screen.queryByText('https://example.invalid/receipt-12')).toBeNull();
+    expect(screen.queryByText('چاپ پوستر')).toBeNull();
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
+  });
+
   it('does not expose the original-table navigation for nonmatching loaded metadata', async () => {
     mockDatabaseContext.loadView.mockResolvedValue(createRelatedDatabaseDoc(['linked'], RELATED_VIEW_ID, 'different-db'));
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);

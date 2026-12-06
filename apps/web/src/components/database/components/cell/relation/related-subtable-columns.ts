@@ -3,7 +3,7 @@ import type { YDatabase, YDatabaseField } from '@/application/types';
 import { DatabaseViewLayout, YjsDatabaseKey as K } from '@/application/types';
 
 const DISPLAYABLE = new Set<FieldType>([
-  FieldType.RichText, FieldType.Number, FieldType.Checkbox, FieldType.DateTime, FieldType.SingleSelect, FieldType.MultiSelect,
+  FieldType.RichText, FieldType.Number, FieldType.Checkbox, FieldType.DateTime, FieldType.SingleSelect, FieldType.MultiSelect, FieldType.URL,
 ]);
 
 export function getRelatedSubtableColumns(database: YDatabase, targetViewId: string | null): Array<{id: string; name: string; field: YDatabaseField}> {
