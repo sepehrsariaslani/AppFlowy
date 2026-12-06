@@ -74,3 +74,7 @@ assert.equal(meetingRows.length, 3);
 assert.ok(meetingRows.every((row) => row.split(',').length === 5), 'Meeting starter CSV columns do not match');
 const meetingPage = (await read('/use-cases/meeting-follow-up', /^text\/html\b/i)).toString('utf8');
 assert.match(meetingPage, /data-testid="hambaft-meeting-follow-up"/);
+
+const pilotHtml = (await read('/compare/hambaft-vs-notion', /^text\/html\b/i)).toString('utf8');
+assert.match(pilotHtml, /data-testid="hambaft-csv-migration-pilot"/);
+assert.match(pilotHtml, /پاک‌کردن تیک‌ها/);

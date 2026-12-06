@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import MigrationPilotChecklist from './migration-pilot-checklist';
+
 import HambaftBreadcrumbs from '@/components/layout/hambaft-breadcrumbs';
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
@@ -12,18 +14,22 @@ const linkClass = 'inline-flex rounded text-sm font-medium underline underline-o
 
 const migrationSteps = [
   {
+    id: 'sample',
     title: 'با چند ردیف غیرحساس شروع کنید',
     text: 'از یک دیتابیس کوچک خروجی Markdown و CSV بگیرید. فایل اصلی را نگه دارید و صرفاً یک کپی نمونه را برای آزمون وارد کنید.',
   },
   {
+    id: 'compare',
     title: 'ردیف‌ها و ستون‌ها را مقایسه کنید',
     text: 'تعداد ردیف‌ها، چند عنوان فارسی، وضعیت‌ها و تاریخ‌ها را در دو طرف ببینید. اگر کارتان موعد دقیق دارد، ساعت و منطقهٔ زمانی را هم روی همان چند ردیف بررسی کنید.',
   },
   {
+    id: 'rebuild',
     title: 'رفتارهای خارج از CSV را جداگانه امتحان کنید',
     text: 'یک رابطه، فرمول یا نمای مهم را در فضای آزمایشی بازسازی و نتیجه را مقایسه کنید. فایل CSV جای انتقال دسترسی‌ها، تاریخچه و فایل‌های پیوست نیست.',
   },
   {
+    id: 'trial',
     title: 'قبل از جابه‌جایی کل تیم، یک کار واقعی را تمام کنید',
     text: 'یک نفر مسئول و موعد را تغییر دهد و نفر بعدی کار را از نمای پروژه پیدا کند. تا وقتی این مسیر درست کار نمی‌کند، فضای قبلی را کنار نگذارید.',
   },
@@ -121,14 +127,7 @@ export default function CompareHambaftWithNotionPage() {
         <p className='mt-3 max-w-[720px] text-sm leading-7 text-text-secondary'>
           این چک‌لیست برای یک انتقال آزمایشی است؛ این صفحه فایل شما را دریافت نمی‌کند و ابزار انتقال کامل فضای کار نیست.
         </p>
-        <ol className='mt-4 list-decimal space-y-4 ps-5 text-sm leading-7 text-text-secondary'>
-          {migrationSteps.map(({ title, text }) => (
-            <li key={title}>
-              <h3 className='font-bold text-text-primary'>{title}</h3>
-              <p>{text}</p>
-            </li>
-          ))}
-        </ol>
+        <MigrationPilotChecklist steps={migrationSteps} />
         <div className='mt-5 flex flex-wrap gap-x-5 gap-y-2'>
           <a className={linkClass} href='https://www.notion.com/help/export-your-content'>مستند رسمی خروجی گرفتن از Notion</a>
           <Link className={linkClass} href='/starter-kits#hambaft-starter-import'>راهنمای وارد کردن جدول در هم‌بافت</Link>

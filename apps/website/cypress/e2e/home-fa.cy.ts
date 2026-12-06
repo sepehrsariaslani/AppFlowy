@@ -276,12 +276,34 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-csv-migration-pilot"]').within(() => {
       cy.get('ol li').should('have.length', 4);
       cy.contains('منطقهٔ زمانی').should('be.visible');
-      cy.get('input, form').should('not.exist');
+      cy.get('input[type="file"], form').should('not.exist');
+      cy.get('input[type="checkbox"]').should('have.length', 4);
       cy.contains('a', 'مستند رسمی خروجی گرفتن از Notion')
         .should('have.attr', 'href', 'https://www.notion.com/help/export-your-content');
       cy.contains('a', 'راهنمای وارد کردن جدول در هم‌بافت')
         .should('have.attr', 'href', '/starter-kits#hambaft-starter-import');
     });
+  });
+
+  it('keeps migration checks in the current tab and clears just that checklist', () => {
+    cy.viewport(390, 844);
+    cy.visit('/compare/hambaft-vs-notion#csv-migration-pilot');
+    const pilot = '[data-testid="hambaft-csv-migration-pilot"]';
+    cy.get(pilot).within(() => {
+      cy.get('input[type="checkbox"]').eq(0).should('be.enabled').check();
+      cy.get('input[type="checkbox"]').eq(2).check();
+      cy.get('[role="status"]').should('contain.text', '۲ از ۴ مرحله');
+    });
+    cy.reload();
+    cy.get(pilot).within(() => {
+      cy.get('input[type="checkbox"]').eq(0).should('be.checked');
+      cy.get('input[type="checkbox"]').eq(1).should('not.be.checked');
+      cy.get('input[type="checkbox"]').eq(2).should('be.checked');
+      cy.contains('button', 'پاک‌کردن تیک‌ها').click();
+      cy.get('[role="status"]').should('contain.text', '۰ از ۴ مرحله');
+    });
+    cy.reload();
+    cy.get(pilot).find('input:checked').should('not.exist');
   });
 
   it('keeps AppFlowy terms and privacy identifiable, even when the DOCX preview fails', () => {
