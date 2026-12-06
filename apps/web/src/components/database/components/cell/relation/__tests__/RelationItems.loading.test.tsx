@@ -346,13 +346,8 @@ describe('RelationItems loading state', () => {
     expect(await screen.findByRole('columnheader', { name: 'Internal note' })).toBeTruthy();
     expect(await screen.findByText('https://example.invalid/receipt-12')).toBeTruthy();
     expect(screen.queryByRole('link')).toBeNull();
-    const search = screen.getByRole('searchbox', { name: 'relatedSubtables.searchLoadedRows' });
-    fireEvent.change(search, { target: { value: 'receipt-۱۲' } });
-    expect(screen.getByText('Poster printing')).toBeTruthy();
     act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden));
     expect(screen.queryByText('https://example.invalid/receipt-12')).toBeNull();
-    expect(screen.queryByText('Poster printing')).toBeNull();
-    fireEvent.change(search, { target: { value: '' } });
     expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
     const openTable = screen.getByRole('button', { name: 'relatedSubtables.openOriginalTable' });
     fireEvent.click(openTable);
@@ -450,7 +445,7 @@ describe('RelationItems loading state', () => {
     const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
     const extra = new Y.Map();
     extra.set(YjsDatabaseKey.name, 'یادداشت');
-    extra.set(YjsDatabaseKey.type, FieldType.RichText);
+    extra.set(YjsDatabaseKey.type, FieldType.URL);
     db.get(YjsDatabaseKey.fields).set('note', extra as YDatabaseField);
     const orders = new Y.Array();
     orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'note' }]);
@@ -468,8 +463,8 @@ describe('RelationItems loading state', () => {
       const note = new Y.Map();
       title.set(YjsDatabaseKey.field_type, FieldType.RichText);
       title.set(YjsDatabaseKey.data, id === 'expense-1' ? 'چاپ کارت ۱۲' : id === 'expense-21' ? 'ردیف بعدی' : id);
-      note.set(YjsDatabaseKey.field_type, FieldType.RichText);
-      note.set(YjsDatabaseKey.data, id === 'expense-1' ? 'یادداشت پنهان' : 'عادی');
+      note.set(YjsDatabaseKey.field_type, FieldType.URL);
+      note.set(YjsDatabaseKey.data, id === 'expense-1' ? 'https://example.invalid/receipt-12' : '');
       cells.set(PRIMARY_FIELD_ID, title);
       cells.set('note', note);
       row.set(YjsDatabaseKey.cells, cells);
@@ -491,7 +486,7 @@ describe('RelationItems loading state', () => {
     act(() => fixtures.get('expense-1')?.title.set(YjsDatabaseKey.data, 'عنوان تازه'));
     expect(screen.getByText('relatedSubtables.noSearchMatches')).toBeTruthy();
 
-    fireEvent.change(input, { target: { value: 'یادداشت پنهان' } });
+    fireEvent.change(input, { target: { value: 'receipt-۱۲' } });
     expect(screen.getByText('relatedSubtables.noSearchMatches')).toBeTruthy();
     act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysShown));
     expect(await screen.findByRole('button', { name: /عنوان تازه/ })).toBeTruthy();
