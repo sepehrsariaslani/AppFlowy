@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { WriterOriginalSelection } from '@/components/chat/writer/context';
@@ -60,12 +61,25 @@ function compareText(before: string, after: string) {
   return [a, b] as const;
 }
 
-function PreviewText({ text, parts }: { text: string; parts?: ReviewChunk[] }) {
+function PreviewText({
+  text, parts, compact = false, omittedLabel, emptyLabel,
+}: {
+  text: string;
+  parts?: ReviewChunk[];
+  compact?: boolean;
+  omittedLabel: string;
+  emptyLabel: string;
+}) {
+  const hasLocalChange = parts?.some(({ changed }) => changed);
   return (
     <p dir='auto' className='mt-2 max-h-36 select-text overflow-auto whitespace-pre-wrap break-words text-start'>
-      {parts ? parts.map(({ text: part, changed }, index) => changed ? (
+      {compact && !hasLocalChange ? (
+        <span className='text-text-secondary'>{emptyLabel}</span>
+      ) : parts ? parts.map(({ text: part, changed }, index) => changed ? (
         <mark key={index} className='rounded-sm border border-border-primary bg-fill-content-hover text-text-primary'>{part}</mark>
-      ) : <span key={index}>{part}</span>) : text}
+      ) : compact ? <span key={index} className='text-text-secondary'>
+        <span className='sr-only'>{omittedLabel}</span><span aria-hidden='true'> … </span>
+      </span> : <span key={index}>{part}</span>) : text}
     </p>
   );
 }
@@ -75,6 +89,7 @@ export function WriterOriginalReview({ original, proposal }: {
   proposal?: string;
 }) {
   const { t } = useTranslation();
+  const [compactPair, setCompactPair] = useState<{ before: string; after: string }>();
 
   if (!original) return null;
   const hasProposal = Boolean(proposal?.trim());
@@ -84,19 +99,36 @@ export function WriterOriginalReview({ original, proposal }: {
   const after = proposal?.slice(0, previewLimit) ?? '';
   const canCompare = hasProposal && !originalTruncated && !proposalTruncated;
   const parts = canCompare ? compareText(before, after) : undefined;
+  const hasChanges = Boolean(parts?.some((pane) => pane.some(({ changed }) => changed)));
+  const compact = hasChanges && compactPair?.before === before && compactPair?.after === after;
+  const previewMode = {
+    compact,
+    omittedLabel: t('chat.writer.unchangedExcerptHidden'),
+    emptyLabel: t('chat.writer.noChangesOnThisSide'),
+  };
 
   return (
     <details className='w-full min-w-0 rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground'>
       <summary className='cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2'>
         {t(hasProposal ? 'chat.writer.compareProposal' : 'chat.writer.reviewOriginal')}
       </summary>
+      {hasChanges && (
+        <label className='mt-2 flex w-fit items-center gap-2 text-sm text-text-secondary'>
+          <input type='checkbox' checked={compact}
+            onChange={(event) => setCompactPair(event.currentTarget.checked ? { before, after } : undefined)} />
+          {t('chat.writer.showChangesOnly')}
+        </label>
+      )}
+      {parts && !hasChanges && (
+        <div role='status' className='mt-2 text-xs text-text-secondary'>{t('chat.writer.noTextChanges')}</div>
+      )}
       {canCompare && !parts && (
         <p className='mt-2 text-xs text-text-secondary'>{t('chat.writer.comparisonTooComplex')}</p>
       )}
       <div className={hasProposal ? 'mt-2 grid min-w-0 gap-3 sm:grid-cols-2' : ''}>
         <div className='min-w-0'>
           {hasProposal && <h3 className='text-xs font-medium text-text-secondary'>{t('chat.writer.originalPreviewLabel')}</h3>}
-          <PreviewText text={before} parts={parts?.[0]} />
+          <PreviewText text={before} parts={parts?.[0]} {...previewMode} />
           {originalTruncated && (
             <p className='mt-1 text-xs text-text-secondary'>{t('chat.writer.reviewOriginalTruncated')}</p>
           )}
@@ -104,7 +136,7 @@ export function WriterOriginalReview({ original, proposal }: {
         {hasProposal && (
           <div className='min-w-0'>
             <h3 className='text-xs font-medium text-text-secondary'>{t('chat.writer.proposalPreviewLabel')}</h3>
-            <PreviewText text={after} parts={parts?.[1]} />
+            <PreviewText text={after} parts={parts?.[1]} {...previewMode} />
             {proposalTruncated && (
               <p className='mt-1 text-xs text-text-secondary'>{t('chat.writer.proposalPreviewTruncated')}</p>
             )}

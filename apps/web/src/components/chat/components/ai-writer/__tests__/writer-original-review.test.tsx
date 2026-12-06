@@ -31,6 +31,31 @@ describe('WriterOriginalReview', () => {
     expect(panes).toEqual([before, after]);
   });
 
+  it('hides only unchanged context on request and restores complete text for a new proposal', () => {
+    const before = 'پروژه قدیمی با تیم طراحی و موعد دوشنبه';
+    const after = 'پروژه جدید با تیم طراحی و موعد جمعه';
+    const original = { text: before, truncated: false };
+    const { container, rerender } = render(<WriterOriginalReview original={original} proposal={after} />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const control = screen.getByRole('checkbox', { name: 'chat.writer.showChangesOnly' });
+    expect(container.querySelector('p')?.textContent).toBe(before);
+    fireEvent.click(control);
+    expect(container.textContent).not.toContain('با تیم طراحی');
+    expect(screen.getAllByText('chat.writer.unchangedExcerptHidden').length).toBeGreaterThan(0);
+    expect(Array.from(container.querySelectorAll('mark')).map((item) => item.textContent))
+      .toEqual(['قدیمی', 'دوشنبه', 'جدید', 'جمعه']);
+    rerender(<WriterOriginalReview original={original} proposal='پروژه فعال با تیم طراحی و موعد یکشنبه' />);
+    expect((control as HTMLInputElement).checked).toBe(false);
+    expect(container.querySelector('p')?.textContent).toBe(before);
+  });
+
+  it('indicates identical complete text without offering a changes-only filter', () => {
+    render(<WriterOriginalReview original={{ text: 'متن ثابت', truncated: false }} proposal='متن ثابت' />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    expect(screen.getByRole('status').textContent).toBe('chat.writer.noTextChanges');
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
   it('shows both complete texts without highlighting when the alignment would be too costly', () => {
     const before = Array.from({ length: 100 }, (_, index) => 'اصل' + index).join(' ');
     const after = Array.from({ length: 100 }, (_, index) => 'جدید' + index).join(' ');
