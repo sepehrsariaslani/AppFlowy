@@ -330,6 +330,45 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     }
   });
 
+  it('copies chosen follow-ups only and clears selection after a summary edit', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockResolvedValue(undefined);
+
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      const replaceSummary = (actions: string) => act(() => {
+        replaceBlockChildrenWithMarkdown({
+          editor: mockEditor, blockId: summaryId, markdown: `## اقدام‌های بعدی\n\n${actions}`,
+        });
+      });
+
+      replaceSummary('- بازبینی طرح\n- تماس با مسئول\n- تحویل فایل');
+      const preview = within(await screen.findByTestId('meeting-action-preview'));
+      fireEvent.click(preview.getByText('Review action items'));
+      const copySelected = preview.getByRole('button', { name: 'Copy selected actions' }) as HTMLButtonElement;
+      const before = traverseBlock(blockId, sharedRoot);
+
+      expect(copySelected.disabled).toBe(true);
+      fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
+      fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
+      expect(copySelected.disabled).toBe(false);
+      fireEvent.click(copySelected);
+      await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
+      expect(writeText).toHaveBeenCalledWith('• بازبینی طرح\n• تحویل فایل');
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+
+      replaceSummary('- مورد تازه\n- تماس با مسئول');
+      expect(copySelected.disabled).toBe(true);
+      expect((preview.getByRole('checkbox', { name: 'مورد تازه' }) as HTMLInputElement).checked).toBe(false);
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('does not turn an ordinary summary bullet into a task preview', () => {
     const { summaryId } = renderMeeting();
 

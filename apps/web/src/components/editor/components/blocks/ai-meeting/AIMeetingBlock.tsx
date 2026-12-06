@@ -279,6 +279,15 @@ export const AIMeetingBlock = memo(
         return getMeetingActionPreview(sectionNodes.summaryNode);
       }, [reviewCounts, sectionNodes.summaryNode]);
 
+      const [actionSelection, setActionSelection] = useState<{
+        preview: NonNullable<typeof actionPreview>;
+        indices: ReadonlySet<number>;
+      }>();
+      const selectedActions = actionSelection && actionSelection.preview === actionPreview
+        ? actionSelection.indices
+        : undefined;
+      const selectedItems = actionPreview?.items.filter((_, index) => selectedActions?.has(index)) ?? [];
+
       const openReviewSource = (key: 'notes' | 'transcript') => {
         if (!availableTabs.some((tab) => tab.key === key)) return;
         pendingReviewFocus.current = key;
@@ -616,23 +625,56 @@ export const AIMeetingBlock = memo(
                   {t('document.aiMeeting.actionPreview.title')}
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.actionPreview.explanation')}</p>
-                <ul className='mt-2 list-disc space-y-2 ps-5 text-sm leading-6 text-text-primary'>
+                <ul className='mt-2 space-y-2 text-sm leading-6 text-text-primary'>
                   {actionPreview.items.map((action, index) => (
-                    <li key={index} dir='auto' className='break-words'>{action}</li>
+                    <li key={index}>
+                      <label className='flex min-h-8 cursor-pointer items-start gap-2 rounded px-1 focus-within:outline focus-within:outline-2'>
+                        <input
+                          type='checkbox'
+                          checked={selectedActions?.has(index) ?? false}
+                          className='mt-1.5 shrink-0'
+                          onChange={(event) => {
+                            const checked = event.currentTarget.checked;
+
+                            setActionSelection((previous) => {
+                              const indices = new Set(previous && previous.preview === actionPreview ? previous.indices : undefined);
+
+                              if (checked) indices.add(index);
+                              else indices.delete(index);
+                              return { preview: actionPreview, indices };
+                            });
+                          }}
+                        />
+                        <span dir='auto' className='min-w-0 break-words'>{action}</span>
+                      </label>
+                    </li>
                   ))}
                 </ul>
-                <Button
-                  type='button'
-                  variant='outline'
-                  size='sm'
-                  className='mt-2'
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    void handleCopyActions(actionPreview.items);
-                  }}
-                >
-                  {t('document.aiMeeting.actionPreview.copy')}
-                </Button>
+                <div className='mt-2 flex flex-wrap gap-2'>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleCopyActions(actionPreview.items);
+                    }}
+                  >
+                    {t('document.aiMeeting.actionPreview.copy')}
+                  </Button>
+                  <Button
+                    type='button'
+                    variant='outline'
+                    size='sm'
+                    disabled={selectedItems.length === 0}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void handleCopyActions(selectedItems);
+                    }}
+                  >
+                    {t('document.aiMeeting.actionPreview.copySelected')}
+                  </Button>
+                </div>
                 {actionPreview.hasMore && (
                   <p className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.actionPreview.more')}</p>
                 )}

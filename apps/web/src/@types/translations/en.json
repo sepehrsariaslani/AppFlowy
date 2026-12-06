@@ -2608,6 +2608,7 @@
       },
       "actionPreview": {
         "copy": "Copy shown actions",
+        "copySelected": "Copy selected actions",
         "copySuccess": "Action items copied.",
         "copyFailed": "Could not copy action items.",
         "title": "Review action items",
