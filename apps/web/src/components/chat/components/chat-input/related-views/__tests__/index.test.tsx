@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { RelatedViews } from '@/components/chat/components/chat-input/related-views';
-import { ViewLayout } from '@/components/chat/types';
+import { ViewLayout, type View } from '@/components/chat/types';
 
 import type { ReactNode } from 'react';
 
@@ -27,7 +27,7 @@ const mockMessagesContext = {
       icon: null,
       layout: ViewLayout.Document,
       extra: { is_space: false },
-      children: [],
+      children: [] as View[],
       is_private: false,
     },
     scopedSettings: null,
@@ -106,6 +106,8 @@ describe('RelatedViews persistence', () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     mockMessagesContext.questionSending = false;
+    mockMessagesContext.chatSettings.rag_ids = ['row-id'];
+    mockMessagesContext.ragScopeState.parentView.children = [];
   });
 
   afterEach(() => {
@@ -138,6 +140,36 @@ describe('RelatedViews persistence', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Search sources' }), { target: { value: 'Parent' } });
     fireEvent.click(screen.getByTestId('close-popover'));
     expect((screen.getByRole('textbox', { name: 'Search sources' }) as HTMLInputElement).value).toBe('');
+    expect(updateChatSettings).not.toHaveBeenCalled();
+  });
+
+  it('reviews selected names without displaying opaque IDs or changing saved sources', async () => {
+    const parent = mockMessagesContext.ragScopeState.parentView;
+    parent.children = [
+      { ...parent, view_id: 'chosen', name: 'پکیج ۱۲', children: [] },
+      { ...parent, view_id: 'not-chosen', name: 'یادداشت دیگر', children: [] },
+    ];
+    mockMessagesContext.chatSettings.rag_ids = ['chosen', 'row-id'];
+
+    const { unmount } = render(<RelatedViews />);
+    await act(async () => { fireEvent.click(screen.getByTestId('open-popover')); });
+    const review = screen.getByRole('button', { name: 'chat.sources.reviewSelected' });
+    fireEvent.click(review);
+
+    expect(review.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('list', { name: 'chat.sources.selectedNames' }).textContent).toBe('پکیج ۱۲');
+    expect(screen.queryByText('یادداشت دیگر')).toBeNull();
+    expect(document.body.textContent).not.toContain('row-id');
+    expect(screen.queryByText('Toggle source')).toBeNull();
+    const search = screen.getByRole('textbox', { name: 'Search sources' });
+    fireEvent.change(search, { target: { value: 'پكيج ١٢' } });
+    expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
+    fireEvent.change(search, { target: { value: 'یادداشت' } });
+    expect(screen.getByRole('status').textContent).toBe('chat.sources.noSelectedMatches');
+
+    fireEvent.click(screen.getByTestId('close-popover'));
+    expect(review.getAttribute('aria-pressed')).toBe('false');
+    unmount();
     expect(updateChatSettings).not.toHaveBeenCalled();
   });
 

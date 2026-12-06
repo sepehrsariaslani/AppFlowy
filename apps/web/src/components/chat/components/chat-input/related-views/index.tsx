@@ -3,6 +3,7 @@ import debounce from 'lodash-es/debounce';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { ReactComponent as DocIcon } from '@/assets/icons/page.svg';
 import { ReactComponent as ChevronDown } from '@/assets/icons/triangle_down.svg';
 import { collectScopedRagIds, resolveScopedRagIds } from '@/components/ai-chat/rag-scope';
@@ -23,6 +24,7 @@ export function RelatedViews() {
   const { t, i18n } = useTranslation();
   const [searchValue, setSearchValue] = useState('');
   const [open, setOpen] = useState(false);
+  const [reviewSelected, setReviewSelected] = useState(false);
   const openGenerationRef = useRef(0);
 
   const {
@@ -63,6 +65,22 @@ export function RelatedViews() {
   const visibleCount = [...selected].filter((id) => selectableIds.has(id)).length;
   const format = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
   const visibleLabel = t('chat.sources.selectedVisible', { value: format.format(visibleCount) });
+  const selectedPages = useMemo(() => {
+    if (!reviewSelected) return [];
+    const terms = normalizeDatabaseSearchText(searchValue).split(/\s+/).filter(Boolean);
+    const result = new Map<string, View>();
+    const visit = (view: View) => {
+      if (selectableIds.has(view.view_id) && selected.has(view.view_id) &&
+        terms.every((term) => normalizeDatabaseSearchText(view.name).includes(term))) {
+        result.set(view.view_id, view);
+      }
+
+      view.children.forEach(visit);
+    };
+
+    scopedRoots.forEach(visit);
+    return [...result.values()];
+  }, [reviewSelected, scopedRoots, searchValue, selectableIds, selected]);
 
   const handleToggle = useMemo(() => {
     const scopedIds = new Set(selectableViewIds);
@@ -104,6 +122,7 @@ export function RelatedViews() {
 
       if (!nextOpen) {
         setSearchValue('');
+        setReviewSelected(false);
         void flushPendingToggle();
         return;
       }
@@ -147,6 +166,13 @@ export function RelatedViews() {
           {!viewsLoading && (
             <div className='shrink-0 px-3 pb-2 text-sm text-text-secondary'>
               <p className='font-medium text-text-primary'>{visibleLabel}</p>
+              <Button type='button' variant={reviewSelected ? 'secondary' : 'ghost'} size='sm'
+                className='mt-1 px-2'
+                aria-pressed={reviewSelected}
+                onClick={() => setReviewSelected((previous) => !previous)}
+              >
+                {t('chat.sources.reviewSelected')}
+              </Button>
               {preservedRagIds.length > 0 && (
                 <p className='mt-1 text-xs'>
                   {t('chat.sources.storedNotVisible', { value: format.format(preservedRagIds.length) })}
@@ -156,19 +182,35 @@ export function RelatedViews() {
           )}
           <Separator />
           <div className={'appflowy-scrollbar flex-1 overflow-y-auto overflow-x-hidden p-2'}>
-            <Spaces
-              getInitialExpand={getInitialExpand}
-              spaces={filteredSpaces}
-              viewsLoading={viewsLoading}
-              getCheckStatus={getCheckStatus}
-              onToggle={(view: View) => {
-                if (questionSending) return;
+            {!viewsLoading && reviewSelected ? (
+              selectedPages.length === 0 ? (
+                <p className='px-2 py-3 text-sm text-text-secondary' role='status'>
+                  {t(visibleCount === 0 ? 'chat.sources.noSelectedPages' : 'chat.sources.noSelectedMatches')}
+                </p>
+              ) : (
+                <ul className='space-y-1 px-2 py-1 text-sm text-text-primary' aria-label={t('chat.sources.selectedNames')}>
+                  {selectedPages.map((view) => (
+                    <li key={view.view_id} dir='auto' className='break-words'>
+                      {view.name.trim() || t('chat.view.placeholder')}
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <Spaces
+                getInitialExpand={getInitialExpand}
+                spaces={filteredSpaces}
+                viewsLoading={viewsLoading}
+                getCheckStatus={getCheckStatus}
+                onToggle={(view: View) => {
+                  if (questionSending) return;
 
-                const ids = toggleNode(view);
+                  const ids = toggleNode(view);
 
-                void handleToggle(Array.from(ids));
-              }}
-            />
+                  void handleToggle(Array.from(ids));
+                }}
+              />
+            )}
           </div>
         </motion.div>
       </PopoverContent>
