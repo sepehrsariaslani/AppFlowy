@@ -249,6 +249,32 @@ describe('RelationItems loading state', () => {
     expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('mine', RELATED_VIEW_ID);
   });
 
+  it('distinguishes a temporarily unreadable linked row from an empty subtable and retries only its scope', async () => {
+    const target = createRelatedDatabaseDoc(['linked', 'not-linked']);
+    const doc = new Y.Doc() as YDoc;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const cell = new Y.Map();
+    cell.set(YjsDatabaseKey.field_type, FieldType.RichText);
+    cell.set(YjsDatabaseKey.data, 'Restored expense');
+    cells.set(PRIMARY_FIELD_ID, cell);
+    row.set(YjsDatabaseKey.cells, cells);
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockRejectedValueOnce(new Error('not readable yet')).mockResolvedValue(doc);
+    render(<RelationItems cell={createRelationCell(['linked'])} fieldId='relation-field' wrap subtable />);
+    const retry = await screen.findByRole('button', { name: 'relatedSubtables.retryRows' });
+    expect(screen.getByText('relatedSubtables.unavailableRows')).toBeTruthy();
+    expect(screen.queryByText('relatedSubtables.empty')).toBeNull();
+    fireEvent.click(retry);
+    expect(await screen.findByText('Restored expense')).toBeTruthy();
+    expect(screen.queryByText('relatedSubtables.unavailableRows')).toBeNull();
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(2);
+    expect(mockDatabaseContext.createRow.mock.calls[0][0]).toBe(mockDatabaseContext.createRow.mock.calls[1][0]);
+    expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).not.toContain('not-linked');
+  });
+
   it('waits for actual membership and does not fetch unknown subtable row documents', async () => {
     mockDatabaseContext.loadView.mockResolvedValue(createRelatedDatabaseDoc());
     render(<RelationItems cell={createRelationCell(['cannot-prove'])} fieldId='relation-field' wrap subtable />);

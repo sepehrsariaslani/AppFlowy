@@ -102,6 +102,7 @@ function RelationItemsForDatabase({
   const [databaseDoc, setDatabaseDoc] = useState<YDoc | null>(null);
   const [columns, setColumns] = useState<ReturnType<typeof getRelatedSubtableColumns>>([]);
   const [limit, setLimit] = useState(20);
+  const [retryRows, setRetryRows] = useState(0);
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -311,7 +312,7 @@ function RelationItemsForDatabase({
       rowObserverCleanups.forEach((cleanup) => cleanup());
       rowObserverCleanups.clear();
     };
-  }, [createRow, docGuid, hasRelatedRows, liveRelatedRowIds, relatedFieldId, relatedViewId, rowIds, restoreRevision, subtable, limit]);
+  }, [createRow, docGuid, hasRelatedRows, liveRelatedRowIds, relatedFieldId, relatedViewId, rowIds, restoreRevision, subtable, limit, retryRows]);
 
   useEffect(() => {
     handleUpdateRowIds();
@@ -486,15 +487,30 @@ function RelationItemsForDatabase({
 
   if (subtable) {
     const scoped = scopedSubtableRows(rowIds, liveRelatedRowIds);
-    const displayed = scoped.slice(0, limit).filter((rowId) => rows?.[rowId]);
+    const page = scoped.slice(0, limit);
+    const displayed = page.filter((rowId) => rows?.[rowId]);
+    const canRetryRows = displayed.length < page.length;
+    const hasUnavailableRows = canRetryRows || scoped.length < new Set(rowIds).size;
 
     if (noAccess) return <p role='status' className='text-text-secondary'>{t('relatedSubtables.targetUnavailable')}</p>;
     if (!hasRelatedRows) return <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>;
     if (loading || liveRelatedRowIds === null) return <p role='status'>{t('loading')}</p>;
-    if (!displayed.length || !columns.length) return <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>;
+    const unavailable = hasUnavailableRows ? (
+      <div className='flex flex-wrap items-center gap-2 text-sm text-text-secondary'>
+        <p role='status'>{t('relatedSubtables.unavailableRows')}</p>
+        {canRetryRows && (
+          <button type='button' className='rounded px-2 py-1 text-text-action'
+            onClick={() => setRetryRows((n) => n + 1)}>{t('relatedSubtables.retryRows')}</button>
+        )}
+      </div>
+    ) : null;
+    if (!displayed.length || !columns.length) {
+      return unavailable ?? <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>;
+    }
 
     return (
       <div className='max-w-full overflow-x-auto'>
+        {unavailable}
         <table className='w-full border-collapse text-start text-sm'>
           <caption className='sr-only'>{t('relatedSubtables.title')}</caption>
           <thead><tr>{columns.map(({ id, name }) => (
