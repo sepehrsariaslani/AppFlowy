@@ -669,6 +669,30 @@ describe('Persian Hambaft home introduction', () => {
     cy.location('pathname').should('eq', '/use-cases');
   });
 
+  it('switches desktop resource images manually and keeps the selected link when an image fails', () => {
+    cy.viewport(1440, 900);
+    cy.intercept('GET', '/images/hambaft-resource-help.svg', { statusCode: 404 }).as('desktopResource404');
+    cy.visit('/');
+    cy.get('button.navigation-item-resources').should('not.be.disabled').focus()
+      .trigger('keydown', { eventConstructor: 'KeyboardEvent', key: 'ArrowDown', code: 'ArrowDown', bubbles: true });
+    cy.get('[data-testid="hambaft-featured-resources"]').within(() => {
+      cy.get('a').should('have.attr', 'href', '/use-cases/project-management');
+      cy.get('img').should(($image) => {
+        expect(($image[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0);
+      });
+      cy.get('button[aria-label*="راهنمای شروع"]').focus().click().should('have.attr', 'aria-pressed', 'true');
+      cy.get('a').should('have.attr', 'href', '/help');
+      cy.get('[data-testid="resource-nav-image-fallback"]').should('be.visible');
+      cy.get('button[aria-label*="قالب‌های فارسی"]').click().should('have.attr', 'aria-pressed', 'true');
+      cy.get('a').should('have.attr', 'href', '/starter-kits');
+      cy.get('img').should(($image) => {
+        expect(($image[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0);
+      });
+      cy.get('a button').should('not.exist');
+    });
+    cy.wait('@desktopResource404');
+  });
+
   it('opens the Persian meeting workflow and its free starter file on mobile', () => {
     cy.viewport(390, 844);
     cy.visit('/use-cases');

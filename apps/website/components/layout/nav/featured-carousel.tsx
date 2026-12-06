@@ -1,76 +1,50 @@
 'use client';
-import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { AnimatePresence, motion } from 'framer-motion';
-import { Item } from '@/lib/config/navigation';
-import { ResourceNavImage } from '@/components/layout/nav/resource-nav-image';
 
-const AUTO_ROTATE_MS = 4000;
+import Link from 'next/link';
+import { useState } from 'react';
+
+import { ResourceNavImage } from '@/components/layout/nav/resource-nav-image';
+import type { Item } from '@/lib/config/navigation';
 
 function FeaturedCarousel({ items, onNavigate }: { items: Item[]; onNavigate?: () => void }) {
-  const [active, setActive] = useState(0);
-
-  useEffect(() => {
-    if (items.length <= 1) return;
-    const timer = setInterval(() => {
-      setActive((prev) => (prev + 1) % items.length);
-    }, AUTO_ROTATE_MS);
-
-    return () => clearInterval(timer);
-  }, [items.length]);
-
+  const [selected, setSelected] = useState(0);
+  const active = selected < items.length ? selected : 0;
   const current = items[active];
-
   if (!current) return null;
 
   return (
-    <Link
-      href={current.href || ''}
-      target={current.href?.startsWith('https') ? '_blank' : ''}
-      onClick={onNavigate}
-      className={'relative block h-full w-[320px] shrink-0 overflow-hidden rounded-[12px] bg-night-blue'}
+    <div className='relative block h-full w-[320px] max-w-full shrink-0 rounded-[12px] bg-night-blue'
+      data-testid='hambaft-featured-resources'
     >
-      <AnimatePresence mode={'wait'}>
+      <Link
+        href={current.href || ''}
+        target={current.href?.startsWith('https') ? '_blank' : ''}
+        onClick={onNavigate}
+        className='absolute inset-0 overflow-hidden rounded-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
+      >
         {current.image && (
-          <motion.div
-            key={current.image.src}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.4 }}
-            className={'absolute inset-0'}
-          >
-            <ResourceNavImage key={current.image.src} src={current.image.src} sizes='320px' />
-          </motion.div>
+          <ResourceNavImage key={current.image.src} src={current.image.src} sizes='320px' />
         )}
-      </AnimatePresence>
-      <div
-        className={'absolute inset-0'}
-        style={{ background: 'linear-gradient(180deg, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.75) 100%)' }}
-      />
-      <p className={'absolute bottom-10 left-4 right-4 text-style-h5 font-semibold text-white'}>
-        {current.name}
-      </p>
+        <div className='absolute inset-0 pointer-events-none'
+          style={{ background: 'linear-gradient(180deg, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.75) 100%)' }} />
+        <p className='absolute bottom-12 inset-x-4 text-style-h5 font-semibold text-white'>
+          {current.name}
+        </p>
+      </Link>
       {items.length > 1 && (
-        <div
-          className={'absolute bottom-[14px] left-[16px] flex items-center gap-2'}
-          onClick={(e) => e.preventDefault()}
-        >
+        <div role='group' aria-label='انتخاب پیشنهاد' className='absolute bottom-2 start-3 flex items-center gap-1'>
           {items.map((item, index) => (
-            <span
-              key={item.key}
-              className={`h-2 cursor-pointer rounded-full transition-all ${index === active ? 'w-10 bg-white' : 'w-2 bg-white/40'
-                }`}
-              onClick={(e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setActive(index);
-              }}
-            />
+            <button type='button' key={item.key}
+              aria-pressed={index === active} aria-label={'نمایش «' + item.name + '»'}
+              onClick={() => setSelected(index)}
+              className='flex size-8 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-white'
+            >
+              <span aria-hidden='true' className={index === active ? 'h-2 w-5 rounded-full bg-white' : 'size-2 rounded-full bg-white/70'} />
+            </button>
           ))}
         </div>
       )}
-    </Link>
+    </div>
   );
 }
 
