@@ -165,6 +165,60 @@ mod tests {
         assert!(html.contains(r#"id="admin-invite-copy-status" role="status""#));
     }
 
+    #[derive(Template)]
+    #[template(path = "components/admin_sso_create.html")]
+    struct AdminSsoCreateFixture;
+
+    #[test]
+    fn keeps_original_sso_form_fields_and_target_when_localized() {
+        let html = AdminSsoCreateFixture.render().unwrap();
+        assert!(html.contains(r#"<section lang="fa" dir="rtl""#));
+        assert!(html.contains("نوع ورود یکپارچه"));
+        assert!(html.contains(r##"hx-post="../../web-api/admin/sso" hx-target="#none""##));
+        assert!(html.contains(r#"name="type" class="input" dir="ltr""#));
+        assert!(html.contains(r#"<option value="saml">SAML</option>"#));
+        assert!(html.contains(r#"name="metadata_url""#));
+        assert!(html.contains(r#"inputmode="url""#));
+        assert!(!html.contains(r#"type="url""#));
+        assert!(html.contains(r#"type="submit">افزودن ارائه‌دهنده"#));
+    }
+
+    #[derive(Template)]
+    #[template(path = "components/admin_sso_list.html")]
+    struct AdminSsoListFixture<'a> {
+        sso_providers: &'a [SsoRow],
+    }
+
+    struct SsoRow {
+        id: &'static str,
+        saml: SsoSaml,
+        created_at: &'static str,
+    }
+
+    struct SsoSaml {
+        entity_id: &'static str,
+    }
+
+    #[test]
+    fn shows_sso_list_and_empty_state_without_changing_action_routes() {
+        let html = AdminSsoListFixture {
+            sso_providers: &[SsoRow {
+                id: "synthetic-sso",
+                saml: SsoSaml { entity_id: "<x>fixture" },
+                created_at: "2026-12-06T09:00:00Z",
+            }],
+        }.render().unwrap();
+        assert!(html.contains(r#"<div id="sso-list" lang="fa" dir="rtl""#));
+        assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture</bdi>"#));
+        assert!(html.contains(r#"hx-get="../../web/components/admin/sso/synthetic-sso""#));
+        assert!(html.contains(r#"hx-delete="../../web-api/admin/sso/synthetic-sso""#));
+        assert!(html.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟""#));
+        assert!(html.contains(r#"hx-target="closest tr" hx-swap="delete""#));
+        let empty = AdminSsoListFixture { sso_providers: &[] }.render().unwrap();
+        assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
+        assert!(!empty.contains("hx-delete"));
+    }
+
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
         let css = include_str!("../assets/console.css");
