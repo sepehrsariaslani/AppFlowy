@@ -32,6 +32,9 @@ mod tests {
         assert!(html.contains(r#"href="/console-test/assets/console.css""#));
         assert!(html.contains("کنسول مدیریت هم‌بافت"));
         assert!(html.contains("فهرست کاربران"));
+        assert!(html.contains(r#"src="/console-test/assets/console-navigation.js""#));
+        assert!(html.contains(r#"data-console-section="tools""#));
+        assert_eq!(html.matches(r#"aria-current="true""#).count(), 1);
         assert!(html.contains(r##"hx-target="#sidebar-content""##));
         assert!(html.contains(r#"hx-get="../../web/components/admin/users""#));
         assert!(html.contains(r#"hx-post="../../web-api/logout""#));

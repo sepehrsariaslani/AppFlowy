@@ -345,6 +345,31 @@ try {
       await setSsoSearch('');
       assert.equal((await readSso()).visible.length, 2);
       console.log('Persian console local SSO search checks passed');
+
+      const currentItems = () => execute(`
+        return Array.from(document.querySelectorAll('#sidebar [aria-current=true]'),
+          (item) => item.getAttribute('data-console-nav'));
+      `);
+      for (const [file, expected] of [['', 'tools'], ['user-times.html', 'users'],
+        ['create-user.html', 'create-user'], ['sso-table.html', 'sso'],
+        ['create-sso.html', 'create-sso'], ['sso-detail-scroll.html', 'sso']]) {
+        await run(`/session/${session}/url`, 'POST', { url: file ? new URL(file, page).href : page });
+        assert.deepEqual(await currentItems(), [expected]);
+      }
+      await execute(`
+        const panel = document.getElementById('sidebar-content');
+        const section = panel.querySelector(':scope > [data-console-section]');
+        section.setAttribute('data-console-section', 'users');
+        panel.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true }));
+      `);
+      assert.deepEqual(await currentItems(), ['users']);
+      await execute(`
+        const panel = document.getElementById('sidebar-content');
+        panel.replaceChildren();
+        panel.dispatchEvent(new CustomEvent('htmx:afterSettle', { bubbles: true }));
+      `);
+      assert.deepEqual(await currentItems(), []);
+      console.log('Persian console current-section checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;
