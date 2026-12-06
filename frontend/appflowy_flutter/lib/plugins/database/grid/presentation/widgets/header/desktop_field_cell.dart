@@ -1,3 +1,5 @@
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
+import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/plugins/database/application/field/field_cell_bloc.dart';
 import 'package:appflowy/plugins/database/application/field/field_controller.dart';
@@ -19,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../layout/sizes.dart';
+import 'grid_column_resize_handle.dart';
 
 class GridFieldCell extends StatefulWidget {
   const GridFieldCell({
@@ -50,6 +53,10 @@ class _GridFieldCellState extends State<GridFieldCell> {
   final PopoverController popoverController = PopoverController();
   late final FieldCellBloc _bloc;
   late final DatabaseController _databaseController;
+  int _resizeRevision = 0;
+
+  (String, String, num?) get _resizeScope =>
+      (widget.viewId, widget.fieldInfo.id, widget.fieldInfo.width);
 
   @override
   void initState() {
@@ -72,6 +79,7 @@ class _GridFieldCellState extends State<GridFieldCell> {
   @override
   void didUpdateWidget(covariant oldWidget) {
     if (widget.fieldInfo != oldWidget.fieldInfo && !_bloc.isClosed) {
+      _resizeRevision++;
       _bloc.add(FieldCellEvent.onFieldChanged(widget.fieldInfo));
     }
     if (widget.isEditing) {
@@ -82,8 +90,37 @@ class _GridFieldCellState extends State<GridFieldCell> {
     super.didUpdateWidget(oldWidget);
   }
 
+  bool get _mayResize {
+    final access = context.read<PageAccessLevelBloc?>()?.state;
+    return access != null && access.isEditable && !access.isLoadingLockStatus;
+  }
+
+  void _cancelResize() {
+    _resizeRevision++;
+    if (!_bloc.isClosed) {
+      _bloc.add(FieldCellEvent.onFieldChanged(widget.fieldInfo));
+    }
+  }
+
+  Future<void> _commitResize() async {
+    final revision = _resizeRevision;
+    final scope = _resizeScope;
+    final allowed = _mayResize && await canWriteView(scope.$1);
+    if (!mounted || revision != _resizeRevision || scope != _resizeScope) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!allowed || !_mayResize ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed)) {
+      _cancelResize();
+      return;
+    }
+    _bloc.add(const FieldCellEvent.endUpdateWidth());
+  }
+
   @override
   Widget build(BuildContext context) {
+    final access = context.watch<PageAccessLevelBloc?>()?.state;
+    final canResize = access != null && access.isEditable && !access.isLoadingLockStatus;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
     return BlocProvider.value(
       value: _bloc,
       child: BlocBuilder<FieldCellBloc, FieldCellState>(
@@ -143,17 +180,40 @@ class _GridFieldCellState extends State<GridFieldCell> {
             ),
           );
 
-          const line = Positioned(
+          final line = PositionedDirectional(
             top: 0,
             bottom: 0,
-            right: 0,
-            child: DragToExpandLine(),
+            end: 0,
+            child: GridColumnResizeHandle(
+              enabled: canResize,
+              scope: _resizeScope,
+              onStart: () {
+                _resizeRevision++;
+                _bloc.add(FieldCellEvent.onFieldChanged(widget.fieldInfo));
+                _bloc.add(const FieldCellEvent.onResizeStart());
+              },
+              onOffset: (offset) =>
+                  _bloc.add(FieldCellEvent.startUpdateWidth(offset)),
+              onCommit: _commitResize,
+              onCancel: _cancelResize,
+              child: canResize ? FlowyHover(
+                cursor: SystemMouseCursors.resizeLeftRight,
+                style: HoverStyle(
+                  hoverColor: Theme.of(context).colorScheme.primary,
+                  borderRadius: BorderRadius.zero,
+                  contentMargin: rtl
+                      ? const EdgeInsets.only(right: 6)
+                      : const EdgeInsets.only(left: 6),
+                ),
+                child: const SizedBox(width: 4),
+              ) : const SizedBox.shrink(),
+            ),
           );
 
           return _GridHeaderCellContainer(
             width: state.width,
             child: Stack(
-              alignment: Alignment.centerRight,
+              alignment: AlignmentDirectional.centerStart,
               children: [button, line],
             ),
           );
@@ -195,47 +255,6 @@ class _GridHeaderCellContainer extends StatelessWidget {
       width: width,
       decoration: decoration,
       child: child,
-    );
-  }
-}
-
-@visibleForTesting
-class DragToExpandLine extends StatelessWidget {
-  const DragToExpandLine({
-    super.key,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () {},
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragStart: (details) {
-          context
-              .read<FieldCellBloc>()
-              .add(const FieldCellEvent.onResizeStart());
-        },
-        onHorizontalDragUpdate: (value) {
-          context
-              .read<FieldCellBloc>()
-              .add(FieldCellEvent.startUpdateWidth(value.localPosition.dx));
-        },
-        onHorizontalDragEnd: (end) {
-          context
-              .read<FieldCellBloc>()
-              .add(const FieldCellEvent.endUpdateWidth());
-        },
-        child: FlowyHover(
-          cursor: SystemMouseCursors.resizeLeftRight,
-          style: HoverStyle(
-            hoverColor: Theme.of(context).colorScheme.primary,
-            borderRadius: BorderRadius.zero,
-            contentMargin: const EdgeInsets.only(left: 6),
-          ),
-          child: const SizedBox(width: 4),
-        ),
-      ),
     );
   }
 }

@@ -26,10 +26,12 @@ class FieldCellBloc extends Bloc<FieldCellEvent, FieldCellState> {
           onResizeStart: () =>
               emit(state.copyWith(isResizing: true, resizeStart: state.width)),
           startUpdateWidth: (offset) {
+            if (!state.isResizing) return;
             final width = max(offset + state.resizeStart, 50).toDouble();
             emit(state.copyWith(width: width));
           },
           endUpdateWidth: () {
+            if (!state.isResizing) return;
             if (state.width != state.fieldInfo.width) {
               _fieldSettingsService.updateFieldSettings(
                 fieldId: state.fieldInfo.id,
