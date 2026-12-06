@@ -435,6 +435,36 @@ try {
       await press('\uE004'); // Second service
       assert.equal(await execute("return document.activeElement.getAttribute('href')"), '/minio');
       console.log('Persian console service cards checks passed');
+
+      const selfButton = await execute(`
+        const profile = document.querySelector('.admin-self-profile-button');
+        return { label: profile.getAttribute('aria-label'), path: profile.getAttribute('hx-get'),
+          text: profile.querySelector('span').textContent, emailDirection: getComputedStyle(profile.querySelector('bdi')).direction };
+      `);
+      assert.deepEqual(selfButton, {
+        label: 'مشاهدهٔ حساب من', path: '../../web/components/user/user', text: 'حساب من', emailDirection: 'ltr',
+      });
+      await run(`/session/${session}/url`, 'POST', { url: new URL('self-profile.html', page).href });
+      const selfProfile = await execute(`
+        const profile = document.querySelector('.console-profile');
+        const date = profile.querySelector('time');
+        return { language: document.documentElement.lang, direction: getComputedStyle(profile).direction,
+          missing: [...profile.querySelectorAll('dd .console-profile-fa')].filter((node) => getComputedStyle(node).display !== 'none').length,
+          english: [...profile.querySelectorAll('.console-profile-en')].filter((node) => getComputedStyle(node).display !== 'none').length,
+          datetime: date.getAttribute('datetime'),
+          localized: date.querySelector('[data-console-local-time]').textContent,
+          originalDirection: getComputedStyle(date.querySelector('bdi')).direction,
+          width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth };
+      `);
+      assert.equal(selfProfile.language, 'fa');
+      assert.equal(selfProfile.direction, 'rtl');
+      assert.equal(selfProfile.missing, 3);
+      assert.equal(selfProfile.english, 0);
+      assert.equal(selfProfile.datetime, '2026-12-06T12:00:00Z');
+      assert.match(selfProfile.localized, /UTC/);
+      assert.equal(selfProfile.originalDirection, 'ltr');
+      assert.ok(selfProfile.scrollWidth <= selfProfile.width + 1);
+      console.log('Persian console self-profile date checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;

@@ -7,8 +7,10 @@
       type="button"
       hx-target="#sidebar-content"
       hx-get="../../web/components/user/user"
-      class="button red"
+      class="button red admin-self-profile-button"
+      aria-label="مشاهدهٔ حساب من"
     >
+      <span>حساب من</span>
       <bdi dir="ltr">{{ user.email|escape }}</bdi>
     </button>
   </div>

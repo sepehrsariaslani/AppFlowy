@@ -24,6 +24,13 @@ button, input, select, textarea {
   overflow-wrap: anywhere;
 }
 
+.admin-self-profile-button {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
+  max-inline-size: 100%;
+}
+
 .admin-console-body {
   border-block-start: 1px solid var(--line-divider);
 }

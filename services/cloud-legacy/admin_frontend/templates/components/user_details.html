@@ -18,25 +18,49 @@
     <span class="console-profile-en" lang="en">Email confirmed at</span>
     <span class="console-profile-fa" lang="fa">زمان تأیید ایمیل</span>
   </dt>
-  <dd><bdi dir="ltr">{{ user.email_confirmed_at|default("-")|escape }}</bdi></dd>
+  <dd>
+    {% match user.email_confirmed_at %}
+    {% when Some with (stamp) %}
+      <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+    {% when None %}
+      <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
+      <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
+    {% endmatch %}
+  </dd>
   <dt>
     <span class="console-profile-en" lang="en">Phone confirmed at</span>
     <span class="console-profile-fa" lang="fa">زمان تأیید تلفن</span>
   </dt>
-  <dd><bdi dir="ltr">{{ user.phone_confirmed_at|default("-")|escape }}</bdi></dd>
+  <dd>
+    {% match user.phone_confirmed_at %}
+    {% when Some with (stamp) %}
+      <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+    {% when None %}
+      <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
+      <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
+    {% endmatch %}
+  </dd>
   <dt>
     <span class="console-profile-en" lang="en">Last sign-in</span>
     <span class="console-profile-fa" lang="fa">آخرین ورود</span>
   </dt>
-  <dd><bdi dir="ltr">{{ user.last_sign_in_at|default("-")|escape }}</bdi></dd>
+  <dd>
+    {% match user.last_sign_in_at %}
+    {% when Some with (stamp) %}
+      <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+    {% when None %}
+      <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
+      <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
+    {% endmatch %}
+  </dd>
   <dt>
     <span class="console-profile-en" lang="en">Created at</span>
     <span class="console-profile-fa" lang="fa">زمان ایجاد</span>
   </dt>
-  <dd><bdi dir="ltr">{{ user.created_at|escape }}</bdi></dd>
+  <dd><time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time></dd>
   <dt>
     <span class="console-profile-en" lang="en">Updated at</span>
     <span class="console-profile-fa" lang="fa">آخرین به‌روزرسانی</span>
   </dt>
-  <dd><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></dd>
+  <dd><time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time></dd>
 </dl>

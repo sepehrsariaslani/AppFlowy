@@ -71,6 +71,7 @@ mod tests {
             ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
             ("sso-detail-scroll.html", render_sso_without_entries(Some("<synthetic/>"), &scroll_mapping)),
             ("admin-role.html", render_admin_user_role("authenticated")),
+            ("self-profile.html", render_self_profile()),
             ("sso-table.html", AdminSsoListFixture { sso_providers: &[
                 SsoRow {
                     id: "fixture-sso",
@@ -461,9 +462,8 @@ mod tests {
         user: &'a DetailedUser,
     }
 
-    #[test]
-    fn keeps_the_self_profile_read_only_with_one_value_and_both_locale_labels() {
-        let html = ConsoleSelfProfileFixture {
+    fn render_self_profile() -> String {
+        ConsoleSelfProfileFixture {
             user: &DetailedUser {
                 id: "fixture",
                 email: "fixture-profile@example.invalid",
@@ -475,7 +475,15 @@ mod tests {
                 created_at: "2026-12-06T12:00:00Z",
                 updated_at: "2026-12-06T12:15:00Z",
             },
-        }.render().unwrap();
+        }.render().unwrap()
+    }
+
+    #[test]
+    fn keeps_the_self_profile_read_only_with_one_value_and_both_locale_labels() {
+        let html = render_self_profile();
+        assert_eq!(html.matches("data-console-time").count(), 2);
+        assert!(html.contains(r#"datetime="2026-12-06T12:15:00Z""#));
+        assert_eq!(html.matches("زمانی ثبت نشده است.").count(), 3);
         assert!(html.contains(r#"<span class="console-profile-fa" lang="fa">ایمیل</span>"#));
         assert!(html.contains(r#"<span class="console-profile-en" lang="en">Email</span>"#));
         assert!(html.contains(r#"<bdi dir="ltr">fixture-profile@example.invalid</bdi>"#));
