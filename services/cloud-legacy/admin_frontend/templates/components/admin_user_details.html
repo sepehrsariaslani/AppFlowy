@@ -82,28 +82,50 @@
   </div>
 
   <script>
-    document
-      .getElementById("copyInviteLinkBtn")
-      .addEventListener("click", function () {
-        const textarea = document.getElementById("inviteLink");
-        const status = document.getElementById("admin-invite-copy-status");
-        status.textContent = "";
-        if (!textarea.value.trim()) {
+    (() => {
+      const button = document.getElementById("copyInviteLinkBtn");
+      const textarea = document.getElementById("inviteLink");
+      const status = document.getElementById("admin-invite-copy-status");
+      if (!button || !textarea || !status) return;
+      let copying = false;
+
+      button.addEventListener("click", async () => {
+        if (copying) return;
+        const text = textarea.value;
+        if (!text.trim()) {
           status.textContent = "هنوز پیوند دعوتی برای کپی وجود ندارد.";
           return;
         }
-        textarea.select();
-        let copied = false;
+        const current = () => button.isConnected && textarea.isConnected &&
+          status.isConnected && textarea.value === text;
+        copying = true;
+        button.setAttribute("aria-busy", "true");
+        status.textContent = "";
         try {
-          copied = document.execCommand("copy");
-        } catch (_) {
-          // Keep the text selected for a manual copy.
-        }
-        if (copied) {
-          displaySuccess("پیوند دعوت کپی شد.");
-        } else {
-          status.textContent = "کپی خودکار انجام نشد. پیوند انتخاب‌شده را دستی کپی کنید.";
+          try {
+            if (typeof navigator.clipboard?.writeText === "function") {
+              await navigator.clipboard.writeText(text);
+              if (current()) status.textContent = "پیوند دعوت کپی شد.";
+              return;
+            }
+          } catch (_) {
+            // Permissions can block the clipboard API; try the local fallback.
+          }
+          if (!current()) return;
+          textarea.select();
+          let copied = false;
+          try {
+            copied = document.execCommand("copy");
+          } catch (_) {
+            // Keep the text selected for a manual copy.
+          }
+          status.textContent = copied ? "پیوند دعوت کپی شد."
+            : "کپی خودکار انجام نشد. پیوند انتخاب‌شده را دستی کپی کنید.";
+        } finally {
+          copying = false;
+          button.removeAttribute("aria-busy");
         }
       });
+    })();
   </script>
 </section>

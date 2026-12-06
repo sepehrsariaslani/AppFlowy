@@ -214,6 +214,44 @@ try {
         assert.ok(after < before, file + ': arrow key must scroll the focused RTL table');
       }
       console.log('Persian console RTL table keyboard scroll checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('admin-role.html', page).href });
+      await execute(`
+        const state = window.consoleCopyFixture = { values: [], mode: 'ok', fallbackCount: 0 };
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText(text) {
+            state.values.push(text);
+            return state.mode === 'ok' ? Promise.resolve() : Promise.reject(new Error('Fixture permission denied'));
+          } },
+        });
+        document.execCommand = () => { state.fallbackCount++; return false; };
+      `);
+      const readCopy = () => execute(`
+        const textarea = document.getElementById('inviteLink');
+        return {
+          status: document.getElementById('admin-invite-copy-status').textContent,
+          selected: textarea.value.substring(textarea.selectionStart, textarea.selectionEnd),
+          calls: window.consoleCopyFixture.values,
+          fallbacks: window.consoleCopyFixture.fallbackCount,
+        };
+      `);
+      await execute("document.getElementById('copyInviteLinkBtn').click()");
+      assert.match((await readCopy()).status, /هنوز پیوند دعوتی/u);
+      const fixtureLink = 'https://example.invalid/synthetic-invitation';
+      await execute('document.getElementById("inviteLink").value = ' + JSON.stringify(fixtureLink) +
+        '; document.getElementById("copyInviteLinkBtn").click();');
+      const success = await readCopy();
+      assert.match(success.status, /پیوند دعوت کپی شد/u);
+      assert.deepEqual(success.calls, [fixtureLink]);
+      assert.equal(success.fallbacks, 0);
+      await execute("window.consoleCopyFixture.mode = 'denied'; document.getElementById('copyInviteLinkBtn').click()");
+      const denied = await readCopy();
+      assert.match(denied.status, /دستی کپی کنید/u);
+      assert.deepEqual(denied.calls, [fixtureLink, fixtureLink]);
+      assert.equal(denied.fallbacks, 1);
+      assert.equal(denied.selected, fixtureLink);
+      console.log('Persian console invite clipboard fixture checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;
