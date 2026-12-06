@@ -527,6 +527,10 @@
     },
     "writer": {
       "selectionChanged": "The selected text or your edit access changed. The suggestion was not applied.",
+      "compareProposal": "Compare original and proposal",
+      "originalPreviewLabel": "Original text",
+      "proposalPreviewLabel": "Proposal (plain-text preview)",
+      "proposalPreviewTruncated": "This preview shows only the beginning of the proposal.",
       "reviewOriginal": "Review original text",
       "reviewOriginalTruncated": "This preview shows only the beginning of the original text.",
       "continue": "Continue writing",

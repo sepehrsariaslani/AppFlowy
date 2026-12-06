@@ -32,6 +32,7 @@ export function withComment(WrappedComponent: React.ComponentType<{
     const {
       comment,
       originalSelection,
+      placeholderContent,
       applyingState,
       askAIAnythingWithRequest,
     } = useWriterContext();
@@ -61,7 +62,7 @@ export function withComment(WrappedComponent: React.ComponentType<{
 
     if(!comment) {
       return <div className={'flex flex-col gap-1'}>
-        {showToolbar && <WriterOriginalReview original={originalSelection} />}
+        {showToolbar && <WriterOriginalReview original={originalSelection} proposal={placeholderContent} />}
         {showToolbar &&
           <div className={'flex rounded-lg py-1 px-1 items-center w-fit gap-1 bg-background text-foreground border border-input shadow-menu'}>
             {renderToolbar}
@@ -74,7 +75,7 @@ export function withComment(WrappedComponent: React.ComponentType<{
     }
 
     return <div className={'writer-anchor pb-[150px] gap-1 flex flex-col'}>
-      {showToolbar && <WriterOriginalReview original={originalSelection} />}
+      {showToolbar && <WriterOriginalReview original={originalSelection} proposal={placeholderContent} />}
       {showToolbar &&
         <div className={'flex rounded-lg py-1 px-1 items-center w-fit gap-1 bg-background text-foreground border border-input shadow-menu'}>
           {renderToolbar}
