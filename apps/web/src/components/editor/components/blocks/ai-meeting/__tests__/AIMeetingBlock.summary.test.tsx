@@ -674,6 +674,39 @@ it('filters the transcript by recorded start time with both endpoints included',
   expect(mockFetch).not.toHaveBeenCalled();
 });
 
+it('copies a single transcript result and keeps the editor unchanged when copying fails', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  const writeText = jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Fixture clipboard denied'));
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  try {
+    const f = renderMeeting();
+    act(() => applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+      speakerNames: { A: 'Annie' },
+      segments: [
+        { speaker: 'A', start: 5, end: 7, text: 'First project phrase ^17' },
+        { speaker: 'A', start: 9, end: 10, text: 'Second project phrase' },
+      ],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+    const before = traverseBlock(f.blockId, f.sharedRoot);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search transcript' }), { target: { value: 'project' } });
+    const first = screen.getByRole('button', { name: /First project phrase/ }).closest('li');
+    if (!first) throw new Error('Missing transcript result');
+    const copy = within(first).getByRole('button', { name: 'Copy this excerpt' });
+    fireEvent.click(copy);
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Excerpt copied.'));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith('[00:05] Annie: First project phrase');
+    fireEvent.click(copy);
+    await waitFor(() => expect(notify.error).toHaveBeenCalledWith('Could not copy the excerpt.'));
+    expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
+    expect(mockFetch).not.toHaveBeenCalled();
+  } finally {
+    if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
+});
+
 it('downloads only visible transcript search results and never notes or unmatched speech', async () => {
   const previousCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
   const previousRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');

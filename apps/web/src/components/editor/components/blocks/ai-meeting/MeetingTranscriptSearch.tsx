@@ -5,6 +5,7 @@ import { Element, type Node } from 'slate';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { BlockType } from '@/application/types';
+import { notify } from '@/components/_shared/notify';
 import { Input } from '@/components/ui/input';
 import { useAppLocale } from '@/i18n/useAppLocale';
 
@@ -21,6 +22,12 @@ function parseMeetingOffset(text: string): number | undefined {
   const seconds = Number(match[3]);
   if (minutes > 59 || seconds > 59) return;
   return hours * 3600 + minutes * 60 + seconds;
+}
+
+function formatTranscriptResult(name: string, transcript: string, timestamp?: string) {
+  const label = stripTranscriptReferences(name).replace(/\s+/g, ' ').trim();
+  const time = timestamp ? '[' + timestamp + '] ' : '';
+  return time + (label ? label + ': ' + transcript : transcript);
 }
 
 export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDownloadVisible }: {
@@ -159,12 +166,23 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
           <>
             <ul className='mt-2 max-h-64 space-y-1 overflow-auto'>
               {visible.map(({ id, name, transcript, timestamp }) => (
-                <li key={id}>
-                  <button type='button' className='block w-full rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+                <li key={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>
+                  <button type='button' className='block min-w-0 flex-1 basis-44 rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
                     onClick={() => onJump(id)}>
                     <bdi className='font-medium'>{name}</bdi>
                     {timestamp && <bdi className='ms-2 text-text-secondary' dir='ltr'>{timestamp}</bdi>}
                     <span dir='auto' className='line-clamp-3 break-words text-text-secondary'>{transcript}</span>
+                  </button>
+                  <button type='button' className='min-h-8 rounded px-2 text-xs text-text-action focus-visible:outline focus-visible:outline-2'
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(formatTranscriptResult(name, transcript, timestamp));
+                        notify.success(t('document.aiMeeting.transcriptSearch.excerptCopied'));
+                      } catch {
+                        notify.error(t('document.aiMeeting.transcriptSearch.excerptCopyFailed'));
+                      }
+                    }}>
+                    {t('document.aiMeeting.transcriptSearch.copyExcerpt')}
                   </button>
                 </li>
               ))}
@@ -179,11 +197,9 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 </label>
               )}
               <button type='button' className='rounded p-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2'
-                onClick={() => onDownloadVisible(visible.map(({ name, transcript, timestamp }) => {
-                  const label = stripTranscriptReferences(name).replace(/\s+/g, ' ').trim();
-                  const time = includeTimes && timestamp ? '[' + timestamp + '] ' : '';
-                  return time + (label ? label + ': ' + transcript : transcript);
-                }).join('\n') + '\n')}>
+                onClick={() => onDownloadVisible(visible.map(({ name, transcript, timestamp }) =>
+                  formatTranscriptResult(name, transcript, includeTimes ? timestamp : undefined)
+                ).join('\n') + '\n')}>
                 {t('document.aiMeeting.transcriptSearch.downloadVisible')}
               </button>
             </div>
