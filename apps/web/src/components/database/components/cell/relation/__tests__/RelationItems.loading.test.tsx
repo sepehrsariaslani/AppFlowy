@@ -386,6 +386,18 @@ describe('RelationItems loading state', () => {
     expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']);
     expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(3);
+
+    expect(screen.queryByText('relatedSubtables.totalsScope')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.showTotals' }));
+    const total = () => screen.getByText('relatedSubtables.totalsScope').parentElement?.querySelector('dd')?.textContent;
+    expect(total()).toBe('12');
+    const input = screen.getByRole('searchbox', { name: 'relatedSubtables.searchLoadedRows' });
+    fireEvent.change(input, { target: { value: 'ده' } });
+    expect(total()).toBe('10');
+    fireEvent.change(input, { target: { value: 'بدون مبلغ' } });
+    expect(total()).toBe('relatedSubtables.totalsNoNumbers');
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(3);
+    expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
   });
 
   it('waits for actual membership and does not fetch unknown subtable row documents', async () => {

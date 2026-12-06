@@ -12,6 +12,7 @@ import {
 } from '@/application/database-yjs';
 import type { RelationCell, RelationCellData } from '@/application/database-yjs/cell.type';
 import { decodeCellForSort, decodeCellToText } from '@/application/database-yjs/decode';
+import { arithmeticSum } from '@/application/database-yjs/fields/number/finite-aggregates';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseDependencyRestoreRevision } from '@/application/database-yjs/restore-dependencies';
 import { scopedSubtableRows } from '@/application/database-yjs/related-subtables';
@@ -119,6 +120,7 @@ function RelationItemsForDatabase({
   const [retryRows, setRetryRows] = useState(0);
   const [subtableQuery, setSubtableQuery] = useState('');
   const [subtableSort, setSubtableSort] = useState<SubtableSort | null>(null);
+  const [showTotals, setShowTotals] = useState(false);
   const locale = useAppLocale();
   const collator = useMemo(() => subtable
     ? new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
@@ -128,7 +130,7 @@ function RelationItemsForDatabase({
   const [, refreshSubtableProjection] = useState(0);
   const searchNeedle = subtable ? normalizeDatabaseSearchText(subtableQuery.trim()) : '';
   const searchActive = searchNeedle.length > 0;
-  const viewProjectionActive = searchActive || Boolean(sortColumn);
+  const viewProjectionActive = searchActive || Boolean(sortColumn) || (Boolean(subtable) && showTotals);
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -572,6 +574,18 @@ function RelationItemsForDatabase({
       return subtableSort.direction === 'ascending' ? order : -order;
     }).map(({ id }) => id) : visible;
 
+    const numericColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Number);
+    const totals = showTotals ? numericColumns.map(({ id, field, name }) => {
+      const values = visible.flatMap((rowId) => {
+        const cell = relatedRowCells(rows?.[rowId])?.get(id);
+        const value = cell ? decodeCellForSort(cell, field) : '';
+        return typeof value === 'number' && Number.isFinite(value) ? [value] : [];
+      });
+      const total = values.length ? arithmeticSum(values) : null;
+      return { id, name, total };
+    }) : [];
+    const formatTotal = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
+
     const rotateSort = (id: string) => setSubtableSort((current) =>
       current?.id !== id ? { id, direction: 'ascending' }
         : current.direction === 'ascending' ? { id, direction: 'descending' } : null
@@ -631,6 +645,28 @@ function RelationItemsForDatabase({
             );
           })}</tbody>
         </table>
+        {numericColumns.length > 0 && (
+          <div className='mt-2 text-sm'>
+            <button type='button' aria-expanded={showTotals} onClick={() => setShowTotals((shown) => !shown)}
+              className='rounded px-2 py-1 text-text-action focus-visible:outline focus-visible:outline-2'>
+              {t(showTotals ? 'relatedSubtables.hideTotals' : 'relatedSubtables.showTotals')}
+            </button>
+            {showTotals && (
+              <div className='rounded border border-border-primary p-2 text-start' role='status'>
+                <p className='text-xs text-text-secondary'>{t('relatedSubtables.totalsScope')}</p>
+                <dl className='mt-1 flex flex-wrap gap-x-4 gap-y-2'>
+                  {totals.map(({ id, name, total }) => (
+                    <div key={id} className='flex items-baseline gap-1.5'>
+                      <dt><bdi>{name || t('relatedSubtables.untitledField')}</bdi></dt>
+                      <dd><bdi>{total === null ? t('relatedSubtables.totalsNoNumbers')
+                        : Number.isFinite(total) ? formatTotal.format(total) : t('relatedSubtables.totalsOverflow')}</bdi></dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            )}
+          </div>
+        )}
         {scoped.length > limit && (
           <button type='button' onClick={() => setLimit((n) => n + 20)}
             className='mt-2 rounded px-2 py-1 text-text-action'>{t('relatedSubtables.moreRows')}</button>
