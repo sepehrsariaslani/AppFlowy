@@ -44,6 +44,29 @@ void main() {
     expect(tree.parents['other-child'], 'outside-parent');
   });
 
+  test('secondary group folds only within the same primary group and field', () {
+    final tree = SubItemTree.empty().move('child', 'parent');
+    final folds = GroupedListCollapse();
+    const a = (fieldId: 'teams', sectionId: 'a');
+    const b = (fieldId: 'teams', sectionId: 'b');
+    const anotherField = (fieldId: 'version', sectionId: 'a');
+    const rows = ['parent', 'child'];
+    List<(String, int)> project(String primary, ListSubgroupScope subgroup, List<String> page) =>
+        folds.project(tree, primary, page, subgroup: subgroup)
+            .map((row) => (row.id, row.depth))
+            .toList();
+
+    folds.toggle('open', 'parent', subgroup: a);
+    expect(project('open', a, rows), [('parent', 0)]);
+    expect(project('open', b, rows), [('parent', 0), ('child', 1)]);
+    expect(project('closed', a, rows), [('parent', 0), ('child', 1)]);
+    expect(project('open', anotherField, rows), [('parent', 0), ('child', 1)]);
+    expect(project('open', a, ['child']), [('child', 0)]);
+    expect(folds.project(tree, 'open', rows).length, 2);
+    folds.remove('open');
+    expect(project('open', a, rows), [('parent', 0), ('child', 1)]);
+  });
+
   testWidgets('RTL disclosure has a separate tap and caps indentation', (tester) async {
     var folded = 0;
     var opened = 0;

@@ -44,27 +44,32 @@ class ListNestedSubItem extends StatelessWidget {
 }
 
 
-/// Local disclosure state only. Each primary group supplies its own visible IDs.
-class GroupedListCollapse {
-  final _collapsed = <String, Set<String>>{};
+typedef ListSubgroupScope = ({String fieldId, String sectionId});
 
-  bool isCollapsed(String groupId, String rowId) =>
-      _collapsed[groupId]?.contains(rowId) ?? false;
+/// Local disclosure state only. Each group or subgroup supplies its visible IDs.
+class GroupedListCollapse {
+  final _collapsed = <(String, ListSubgroupScope?), Set<String>>{};
+
+  bool isCollapsed(String groupId, String rowId, {ListSubgroupScope? subgroup}) =>
+      _collapsed[(groupId, subgroup)]?.contains(rowId) ?? false;
 
   List<SubItemEntry> project(
     SubItemTree tree,
     String groupId,
-    Iterable<String> rowIds,
-  ) =>
-      tree.project(rowIds, _collapsed[groupId] ?? const <String>{});
+    Iterable<String> rowIds, {
+    ListSubgroupScope? subgroup,
+  }) =>
+      tree.project(rowIds, _collapsed[(groupId, subgroup)] ?? const <String>{});
 
-  void toggle(String groupId, String rowId) {
-    final group = _collapsed.putIfAbsent(groupId, () => <String>{});
+  void toggle(String groupId, String rowId, {ListSubgroupScope? subgroup}) {
+    final scope = (groupId, subgroup);
+    final group = _collapsed.putIfAbsent(scope, () => <String>{});
     if (!group.add(rowId)) group.remove(rowId);
-    if (group.isEmpty) _collapsed.remove(groupId);
+    if (group.isEmpty) _collapsed.remove(scope);
   }
 
-  void remove(String groupId) => _collapsed.remove(groupId);
+  void remove(String groupId) =>
+      _collapsed.removeWhere((scope, _) => scope.$1 == groupId);
 
   void clear() => _collapsed.clear();
 }

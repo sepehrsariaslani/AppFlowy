@@ -228,13 +228,14 @@ class _SubgroupSettingsDialogState extends State<_SubgroupSettingsDialog>{
 class SubgroupSections<T> extends StatefulWidget{
   const SubgroupSections({super.key,required this.controller,required this.field,
     required this.rows,required this.rowId,required this.hideEmpty,
-    required this.buildRows});
+    required this.buildRows,this.buildScopedRows});
   final DatabaseController controller;
   final FieldPB field;
   final List<T> rows;
   final String Function(T) rowId;
   final bool hideEmpty;
   final Widget Function(BuildContext,List<T>) buildRows;
+  final Widget Function(BuildContext,List<T>,String?)? buildScopedRows;
   @override
   State<SubgroupSections<T>> createState()=>_SubgroupSectionsState<T>();
 }
@@ -242,12 +243,16 @@ class _SubgroupSectionsState<T> extends State<SubgroupSections<T>>{
   Map<String,Set<String>> _values={};
   bool _loading=false;
   bool _error=false;
+  bool _membershipReady=false;
   int _generation=0;
   Timer? _timer;
   late final DatabaseCallbacks _callbacks=DatabaseCallbacks(
     onRowsUpdated:(ids,_){
       final current=widget.rows.map(widget.rowId).toSet();
-      if(ids.any(current.contains))_schedule();
+      if(ids.any(current.contains)){
+        if(_membershipReady)setState(()=>_membershipReady=false);
+        _schedule();
+      }
     },
   );
 
@@ -267,6 +272,7 @@ class _SubgroupSectionsState<T> extends State<SubgroupSections<T>>{
     if(old.controller!=widget.controller||old.field!=widget.field||
       !listEquals(old.rows.map(old.rowId).toList(),widget.rows.map(widget.rowId).toList())){
       _values={};
+      _membershipReady=false;
       _schedule();
     }
   }
@@ -282,10 +288,10 @@ class _SubgroupSectionsState<T> extends State<SubgroupSections<T>>{
     final controller=widget.controller;
     final ids=widget.rows.map(widget.rowId).toList();
     bool valid()=>mounted&&generation==_generation&&controller==widget.controller&&field==widget.field;
-    setState((){_loading=true;_error=false;});
+    setState((){_loading=true;_error=false;_membershipReady=false;});
     try{
       final values=await SubgroupService.readRows(viewId:controller.viewId,field:field,ids:ids,stillValid:valid);
-      if(valid())setState(()=>_values=values);
+      if(valid())setState((){_values=values;_membershipReady=true;});
     }catch(_){if(valid())setState((){_values={};_error=true;});}
     finally{if(valid())setState(()=>_loading=false);}
   }
@@ -321,7 +327,9 @@ class _SubgroupSectionsState<T> extends State<SubgroupSections<T>>{
           title:Text(_name(group.bucket),style:Theme.of(context).textTheme.labelLarge),
           trailing:null,
           subtitle:Text(subgroupText(context,'${group.rows.length} ردیف بارگیری‌شده','${group.rows.length} loaded rows')),
-          children:[if(group.rows.isNotEmpty)widget.buildRows(context,group.rows)],
+          children:[if(group.rows.isNotEmpty)
+            widget.buildScopedRows?.call(context,group.rows,_membershipReady?group.bucket.id:null)
+              ?? widget.buildRows(context,group.rows)],
         ),
     ]);
   }

@@ -12,6 +12,7 @@ import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_service.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
+import 'package:appflowy/plugins/database/application/row/subgroup_model.dart';
 import 'package:appflowy/plugins/database/board/application/group_controller.dart';
 import 'package:appflowy/plugins/database/board/group_ext.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
@@ -270,7 +271,7 @@ class _GalleryPageState extends State<GalleryPage> {
 
     final gallerySettings = GalleryViewSettings.fromExtra(_galleryExtra);
     final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
-    final tree = _eligibleListTree(context, editable, subgroupField);
+    final tree = _eligibleListTree(context, editable);
     final groupFieldConfigured = widget.databaseController.fieldController
         .fieldInfos.any((field) => field.isGroupField);
     if (_groups.isNotEmpty) {
@@ -284,7 +285,8 @@ class _GalleryPageState extends State<GalleryPage> {
       );
     }
     final rows = state.rowInfos.take(state.visibleRows).toList();
-    final showHierarchyControl = tree != null && !groupFieldConfigured;
+    final showHierarchyControl = tree != null &&
+        !groupFieldConfigured && subgroupField == null;
     final nested = showHierarchyControl && _listNested;
     final entries = nested
         ? tree.project(rows.map((row) => row.rowId), _listCollapsed)
@@ -396,12 +398,10 @@ class _GalleryPageState extends State<GalleryPage> {
   SubItemTree? _eligibleListTree(
     BuildContext context,
     bool editable,
-    FieldPB? subgroupField,
   ) {
     final tree = _listSubItems;
     if (!widget.isListView || widget.shrinkWrap || !editable ||
-        tree == null || !tree.enabled || tree.parents.isEmpty ||
-        subgroupField != null) {
+        tree == null || !tree.enabled || tree.parents.isEmpty) {
       return null;
     }
     final scope = context.watch<UserWorkspaceBloc?>()?.state;
@@ -472,6 +472,19 @@ class _GalleryPageState extends State<GalleryPage> {
           // Suppress empty buckets only once the primary group is complete.
           hideEmpty: hideEmptySubgroups && _groupHasMore[group.groupId] != true,
           buildRows: (context, rows) => _buildGroupedCards(context, rows, gallerySettings),
+          buildScopedRows: !_listNested || listTree == null
+              ? null
+              : (context, rows, bucket) {
+                  final section = bucket == SubgroupModel.unknown ? null : bucket;
+                  return _buildGroupedCards(
+                    context,
+                    rows,
+                    gallerySettings,
+                    groupId: group.groupId,
+                    subgroup: section == null ? null : (fieldId: subgroupField.id, sectionId: section),
+                    tree: section == null ? null : listTree,
+                  );
+                },
         ));
       } else {
         groupChildren.add(
@@ -589,13 +602,14 @@ class _GalleryPageState extends State<GalleryPage> {
     List<RowMetaPB> rows,
     GalleryViewSettings gallerySettings, {
     String? groupId,
+    ListSubgroupScope? subgroup,
     SubItemTree? tree,
   }) {
     if (widget.isListView) {
       final byId = {for (final row in rows) row.id: row};
       // Project only this group's validated loaded page(s), never sibling rows.
       final entries = groupId != null && tree != null
-          ? _groupedListCollapse.project(tree, groupId, byId.keys)
+          ? _groupedListCollapse.project(tree, groupId, byId.keys, subgroup: subgroup)
           : null;
       Widget wrapRow(RowMetaPB row, SubItemEntry? entry) {
         final card = _buildRowCard(context, row, gallerySettings: gallerySettings);
@@ -608,7 +622,7 @@ class _GalleryPageState extends State<GalleryPage> {
               ? card
               : ListNestedSubItem(
                   depth: entry.depth,
-                  expanded: !_groupedListCollapse.isCollapsed(groupId, row.id),
+                  expanded: !_groupedListCollapse.isCollapsed(groupId, row.id, subgroup: subgroup),
                   expandLabel: 'databaseList.expandSubItems'.tr(),
                   collapseLabel: 'databaseList.collapseSubItems'.tr(),
                   onToggle: entry.childCount == 0 ? null : () {
@@ -616,7 +630,7 @@ class _GalleryPageState extends State<GalleryPage> {
                         !context.read<PageAccessLevelBloc>().state.isEditable) {
                       return;
                     }
-                    setState(() => _groupedListCollapse.toggle(groupId, row.id));
+                    setState(() => _groupedListCollapse.toggle(groupId, row.id, subgroup: subgroup));
                   },
                   child: card,
                 ),
