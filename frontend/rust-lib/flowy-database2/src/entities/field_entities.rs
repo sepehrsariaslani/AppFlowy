@@ -4,6 +4,7 @@ use std::fmt::{Display, Formatter};
 use std::sync::Arc;
 
 use collab_database::fields::Field;
+use collab_database::fields::relation_type_option::RelationTypeOption;
 use collab_database::views::{FieldOrder, OrderObjectPosition};
 use serde_repr::*;
 use strum_macros::{EnumCount as EnumCountMacro, EnumIter};
@@ -38,6 +39,10 @@ pub struct FieldPB {
 
   #[pb(index = 6)]
   pub type_option_data: Vec<u8>,
+
+  /// An empty value means the Relation should use its normal presentation.
+  #[pb(index = 7)]
+  pub related_subtable_target_id: String,
 }
 
 impl FieldPB {
@@ -53,7 +58,49 @@ impl FieldPB {
       field_type,
       is_primary: field.is_primary,
       type_option_data: type_option_to_pb(type_option, &field_type).to_vec(),
+      related_subtable_target_id: String::new(),
     }
+  }
+
+  pub(crate) fn from_field_and_subtable_marker(field: Field, marker: Option<&str>) -> Self {
+    let target = marker.filter(|target| {
+      !target.is_empty()
+        && FieldType::from(field.field_type) == FieldType::Relation
+        && field
+          .get_type_option::<RelationTypeOption>(FieldType::Relation)
+          .is_some_and(|relation| relation.database_id == *target)
+    });
+    let mut descriptor = Self::new(field);
+    if let Some(target) = target {
+      descriptor.related_subtable_target_id = target.to_owned();
+    }
+    descriptor
+  }
+}
+
+#[cfg(test)]
+mod related_subtable_tests {
+  use super::*;
+
+  #[test]
+  fn exposes_only_a_nonempty_marker_matching_the_existing_relation() {
+    let relation = Field::new("relation".into(), "Costs".into(), FieldType::Relation.into(), false)
+      .with_type_option_data(
+        FieldType::Relation,
+        RelationTypeOption { database_id: "confirmed-target".into() }.into(),
+      );
+    let ordinary = FieldPB::new(relation.clone());
+    let subtable = FieldPB::from_field_and_subtable_marker(relation.clone(), Some("confirmed-target"));
+    assert_eq!(subtable.related_subtable_target_id, "confirmed-target");
+    assert_eq!(subtable.type_option_data, ordinary.type_option_data);
+    for marker in [None, Some(""), Some("different-target")] {
+      assert!(FieldPB::from_field_and_subtable_marker(relation.clone(), marker)
+        .related_subtable_target_id.is_empty());
+    }
+    let mut changed_type = relation;
+    changed_type.field_type = FieldType::RichText.into();
+    assert!(FieldPB::from_field_and_subtable_marker(changed_type, Some("confirmed-target"))
+      .related_subtable_target_id.is_empty());
   }
 }
 

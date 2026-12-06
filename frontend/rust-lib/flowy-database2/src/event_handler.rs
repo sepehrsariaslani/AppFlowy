@@ -241,11 +241,8 @@ pub(crate) async fn get_fields_handler(
     .get_database_editor_with_view_id(&params.view_id)
     .await?;
   let fields = database_editor
-    .get_fields(&params.view_id, params.field_ids)
+    .get_field_descriptors(&params.view_id, params.field_ids)
     .await
-    .into_iter()
-    .map(FieldPB::new)
-    .collect::<Vec<FieldPB>>()
     .into();
   data_result_ok(fields)
 }
