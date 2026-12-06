@@ -497,7 +497,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
       if (mounted) setState(() => _isEditingTemplate = false);
     }
     if (!mounted) return;
-    if (contents == null || contents.trim().isEmpty) {
+    if (contents.trim().isEmpty) {
       setState(() => _error = 'databaseTemplates.importEmpty'.tr());
       return;
     }
@@ -901,7 +901,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
     return candidates.length == 1 ? candidates.single : null;
   }
 
-  dynamic? _remapPortableFieldValue({
+  dynamic _remapPortableFieldValue({
     required String sourceFieldId,
     required Map<String, dynamic> sourceSchema,
     required FieldInfo targetField,
