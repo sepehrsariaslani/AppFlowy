@@ -53,7 +53,8 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
   }, [activePageKey, open]);
 
   const resourceItem = useMemo(() => navigation.find((item) => item.key === 'resources'), []);
-  const featuredResource = resourceItem?.children?.find((group) => group.key === 'featured')?.children?.[1];
+  const featuredResource = resourceItem?.children?.find((group) => group.key === 'featured')
+    ?.children?.find((item) => item.key === 'hambaft-featured-help');
 
   const resourceGroups = useMemo(
     () =>
@@ -168,11 +169,6 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
           <span className={'drawer-nav-resource-banner__overlay'} />
           <span className={'drawer-nav-resource-banner__content'}>
             <span className={'drawer-nav-resource-banner__title'}>{featuredResource.name}</span>
-            <span className={'drawer-nav-resource-banner__indicators'} aria-hidden>
-              <span className={'active'} />
-              <span />
-              <span />
-            </span>
           </span>
         </Link>
       ) : null}

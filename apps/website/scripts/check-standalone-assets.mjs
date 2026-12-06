@@ -41,6 +41,11 @@ for (const file of ['getting-started.webp', 'self-hosting-appflowy.webp', 'how-t
   assert.equal(data.subarray(8, 12).toString(), 'WEBP');
 }
 
+for (const file of ['project', 'help', 'templates']) {
+  const art = await read('/images/hambaft-resource-' + file + '.svg', /^image\/svg\+xml\b/i);
+  assert.match(art.toString('utf8'), /viewBox="0 0 480 272"/);
+}
+
 const share = await read('/hambaft-share', /^image\/png\b/i);
 assert.equal(share.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
 assert.equal(share.readUInt32BE(16), 1200);

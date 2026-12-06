@@ -153,34 +153,25 @@ export const navigation: Item[] = [
       },
       {
         key: 'featured',
-        name: 'پیشنهادها',
+        name: 'پیشنهادهای هم‌بافت',
         children: [
           {
-            key: '1',
-            name: 'شروع کار با AppFlowy',
-            href: 'https://appflowy.com/guide/getting-started-with-appflowy',
-            image: {
-              src: '/images/getting-started.webp',
-              alt: 'شروع کار با AppFlowy',
-            },
+            key: 'hambaft-featured-project',
+            name: 'یک پروژهٔ نمونه',
+            href: '/use-cases/project-management',
+            image: { src: '/images/hambaft-resource-project.svg', alt: '' },
           },
           {
-            key: '2',
-            name: 'نصب AppFlowy Cloud روی سرور شخصی',
-            href: 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production',
-            image: {
-              src: '/images/self-hosting-appflowy.webp',
-              alt: 'نصب AppFlowy Cloud روی سرور شخصی',
-            },
+            key: 'hambaft-featured-help',
+            name: 'راهنمای شروع به کار با هم‌بافت',
+            href: '/help',
+            image: { src: '/images/hambaft-resource-help.svg', alt: '' },
           },
           {
-            key: '3',
-            name: 'مشارکت در توسعهٔ AppFlowy',
-            href: '/blog/how-to-contribute-to-appflowy/',
-            image: {
-              src: '/images/how-to-contribute-to-appflowy.webp',
-              alt: 'مشارکت در توسعهٔ AppFlowy',
-            },
+            key: 'hambaft-featured-templates',
+            name: 'قالب‌های فارسی برای شروع',
+            href: '/starter-kits',
+            image: { src: '/images/hambaft-resource-templates.svg', alt: '' },
           },
         ],
       },
