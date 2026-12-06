@@ -91,3 +91,10 @@ const downloadedHtml = (await read('/downloaded', /^text\/html\b/i)).toString('u
 assert.match(downloadedHtml, /data-testid="hambaft-legacy-download-notice"/);
 assert.match(downloadedHtml, /<link rel="canonical" href="https:\/\/appflowy\.com\/download"/);
 assert.doesNotMatch(downloadedHtml, /data-testid="upstream-download-start"/);
+
+const legacyNewsletter = (await read('/subscribe-newsletter', /^text\/html\b/i)).toString('utf8');
+assert.match(legacyNewsletter, /<meta name="robots" content="noindex(?:, (?:no)?follow)?"/);
+assert.match(legacyNewsletter, /<link rel="canonical" href="https:\/\/appflowy\.com\/subscribe-newsletter"/);
+assert.match(legacyNewsletter, /data-testid="hambaft-legacy-newsletter"/);
+assert.match(legacyNewsletter, /href="\/updates"[^>]*>خواندن تازه‌های هم‌بافت/);
+assert.doesNotMatch(legacyNewsletter, /subscribe-newsletter-form/);

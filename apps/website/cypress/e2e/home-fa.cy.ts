@@ -880,3 +880,24 @@ it('serves the original Hambaft sharing image as a PNG independently of the live
     expect(response.body.byteLength ?? response.body.length).to.be.greaterThan(1000);
   });
 });
+
+describe('Hambaft legacy newsletter attribution', () => {
+  it('keeps the legacy URL read-only and reaches real Hambaft updates on mobile', () => {
+    cy.viewport(390, 844);
+    cy.visit('/subscribe-newsletter');
+    cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+    cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/subscribe-newsletter');
+    cy.get('[data-testid="hambaft-legacy-newsletter"]').should(($page) => {
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page.find('input, form')).to.have.length(0);
+      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+    }).within(() => {
+      cy.contains('a', 'رفتن به خبرنامه در سایت AppFlowy')
+        .should('have.attr', 'href', 'https://appflowy.com/subscribe-newsletter');
+      cy.contains('a', 'خواندن تازه‌های هم‌بافت').click();
+    });
+    cy.location('pathname').should('eq', '/updates');
+    cy.get('[data-testid="hambaft-updates"]').should('be.visible');
+  });
+});

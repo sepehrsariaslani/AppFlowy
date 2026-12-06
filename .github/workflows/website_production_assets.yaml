@@ -13,6 +13,7 @@ on:
       - 'apps/website/lib/hambaft-site-metadata.ts'
       - 'apps/website/app/what-is-new/**'
       - 'apps/website/app/downloaded/**'
+      - 'apps/website/app/subscribe-newsletter/**'
       - 'apps/website/components/shared/downloading.tsx'
       - 'apps/website/lib/legacy-download-handoff.ts'
       - 'apps/website/app/hambaft-share/**'
