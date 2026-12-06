@@ -60,6 +60,11 @@ mod tests {
         for (filename, fragment) in [
             ("create-user.html", CreateUserFixture.render().unwrap()),
             ("create-sso.html", AdminSsoCreateFixture.render().unwrap()),
+            ("user-times.html", AdminUsersFixture { users: &[
+                AdminRow { id: "valid", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
+                AdminRow { id: "offset", email: "offset@example.invalid", created_at: "2026-12-06T12:30:00+03:30" },
+                AdminRow { id: "invalid", email: "invalid@example.invalid", created_at: "2026-02-31T09:00:00Z" },
+            ] }.render().unwrap()),
         ] {
             let rendered = format!("{}{}{}", &html[..content], fragment, &html[end..]);
             std::fs::write(output.with_file_name(filename), rendered).unwrap();
@@ -105,6 +110,7 @@ mod tests {
         assert!(html.contains(r#"<th scope="col">ایمیل</th>"#));
         assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture@example.invalid</bdi>"#));
         assert!(html.contains(r#"<bdi dir="ltr">2026-12-06T09:00:00Z</bdi>"#));
+        assert!(html.contains(r#"data-console-time datetime="2026-12-06T09:00:00Z""#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/users/synthetic-id""#));
         assert!(html.contains(r#"hx-delete="../../web-api/admin/user/synthetic-id""#));
         assert!(html.contains(r#"hx-confirm="از حذف این کاربر مطمئنید؟""#));

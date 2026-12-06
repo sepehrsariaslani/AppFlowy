@@ -22,9 +22,9 @@
       </ul>
     </dd>
     <dt>زمان ایجاد</dt>
-    <dd><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></dd>
+    <dd><time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time></dd>
     <dt>آخرین به‌روزرسانی</dt>
-    <dd><bdi dir="ltr">{{ sso_provider.updated_at|escape }}</bdi></dd>
+    <dd><time class="console-date" data-console-time datetime="{{ sso_provider.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.updated_at|escape }}</bdi></time></dd>
   </dl>
   <section aria-labelledby="admin-sso-xml-heading">
     <h3 id="admin-sso-xml-heading">فرادادهٔ <bdi lang="en" dir="ltr">XML</bdi></h3>

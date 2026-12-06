@@ -261,3 +261,11 @@ button, input, select, textarea {
   outline: 2px solid currentColor;
   outline-offset: 2px;
 }
+
+.console-date [data-console-local-time]:not([hidden]) {
+  display: block;
+}
+
+.console-date [data-console-local-time]:not([hidden]) + bdi {
+  font-size: 0.875em;
+}

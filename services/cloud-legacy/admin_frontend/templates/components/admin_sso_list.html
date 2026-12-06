@@ -12,7 +12,7 @@
       {% for sso_provider in sso_providers %}
       <tr>
         <td><bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi></td>
-        <td><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></td>
+        <td><time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time></td>
         <td>
           <div class="admin-user-actions">
             <button type="button" class="button cyan"

@@ -10,11 +10,11 @@
     <dt>ایمیل</dt><dd><bdi dir="ltr">{{ user.email|escape }}</bdi></dd>
     <dt>نقش</dt><dd><bdi dir="auto">{{ user.role|escape }}</bdi></dd>
     <dt>شمارهٔ تلفن</dt><dd><bdi dir="ltr">{{ user.phone|escape }}</bdi></dd>
-    <dt>زمان تأیید ایمیل</dt><dd><bdi dir="ltr">{{ user.email_confirmed_at|default("-")|escape }}</bdi></dd>
-    <dt>زمان تأیید تلفن</dt><dd><bdi dir="ltr">{{ user.phone_confirmed_at|default("-")|escape }}</bdi></dd>
-    <dt>آخرین ورود</dt><dd><bdi dir="ltr">{{ user.last_sign_in_at|default("-")|escape }}</bdi></dd>
-    <dt>زمان ایجاد</dt><dd><bdi dir="ltr">{{ user.created_at|escape }}</bdi></dd>
-    <dt>آخرین به‌روزرسانی</dt><dd><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></dd>
+    <dt>زمان تأیید ایمیل</dt><dd><time class="console-date" data-console-time datetime="{{ user.email_confirmed_at|default("-")|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.email_confirmed_at|default("-")|escape }}</bdi></time></dd>
+    <dt>زمان تأیید تلفن</dt><dd><time class="console-date" data-console-time datetime="{{ user.phone_confirmed_at|default("-")|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.phone_confirmed_at|default("-")|escape }}</bdi></time></dd>
+    <dt>آخرین ورود</dt><dd><time class="console-date" data-console-time datetime="{{ user.last_sign_in_at|default("-")|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.last_sign_in_at|default("-")|escape }}</bdi></time></dd>
+    <dt>زمان ایجاد</dt><dd><time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time></dd>
+    <dt>آخرین به‌روزرسانی</dt><dd><time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time></dd>
   </dl>
 
   <form class="admin-user-form" hx-put="../../web-api/admin/user/{{ user.id|escape }}" hx-target="#none">

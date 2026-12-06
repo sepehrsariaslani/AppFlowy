@@ -124,6 +124,23 @@ try {
         assert.equal(await execute('return document.activeElement.id'), second);
       }
       console.log(`Persian forms ${mobile ? '390px mobile' : 'desktop'} browser checks passed`);
+      await run(`/session/${session}/url`, 'POST', { url: new URL('user-times.html', page).href });
+      const dates = await execute(`
+        return Array.from(document.querySelectorAll('time[data-console-time]')).map((entry) => ({
+          raw: entry.getAttribute('datetime'), text: entry.querySelector('bdi').textContent,
+          shown: !entry.querySelector('[data-console-local-time]').hidden,
+          local: entry.querySelector('[data-console-local-time]').textContent,
+        }));
+      `);
+      assert.equal(dates.length, 3);
+      assert.equal(dates[0].text, '2026-12-06T09:00:00Z');
+      assert.equal(dates[1].raw, '2026-12-06T12:30:00+03:30');
+      assert.equal(dates[0].local, dates[1].local);
+      assert.ok(dates[0].shown && dates[1].shown);
+      assert.match(dates[0].local, /۱۴۰۵.*UTC/u);
+      assert.equal(dates[2].shown, false, 'invalid server dates should remain raw');
+      assert.equal(dates[2].text, '2026-02-31T09:00:00Z');
+      console.log('Persian console UTC timestamp checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;
