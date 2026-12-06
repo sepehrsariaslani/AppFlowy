@@ -33,6 +33,7 @@ export function ChatInput() {
   const [message, setMessage] = useState('');
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composing = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -55,6 +56,7 @@ export function ChatInput() {
   }, [webSearchEnabled, updateChatSettings]);
 
   const disabled = questionSending || ragScopeState.status !== 'ready';
+  const showWebNotice = webSearchEnabled && ragScopeState.status === 'ready';
 
   useEffect(() => {
     return () => {
@@ -96,6 +98,8 @@ export function ChatInput() {
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter can confirm the current input-method choice rather than send it.
+    if (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void handleSubmit();
@@ -191,12 +195,15 @@ export function ChatInput() {
           onChange={handleChange}
           onInput={handleInput}
           onKeyDown={handleKeyDown}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={() => { composing.current = false; }}
           ref={textareaRef}
           onFocus={() => {
             setFocused(true);
           }}
           placeholder={t('chat.input.placeholder')}
           onBlur={() => {
+            composing.current = false;
             setFocused(false);
           }}
           rows={1}
@@ -240,10 +247,11 @@ export function ChatInput() {
                   size={'icon'}
                   disabled={disabled || answerApplying}
                   aria-pressed={webSearchEnabled}
+                  aria-label={t('chat.webSearch.label')}
                   data-testid='chat-input-web-search-toggle'
                   onClick={handleToggleWebSearch}
                 >
-                  <EarthIcon className={`h-5 w-5 ${webSearchEnabled ? 'text-primary' : 'text-icon-secondary'}`} />
+                  <EarthIcon aria-hidden='true' className={`h-5 w-5 ${webSearchEnabled ? 'text-primary' : 'text-icon-secondary'}`} />
                 </Button>
               </TooltipTrigger>
               <TooltipContent>
@@ -308,6 +316,9 @@ export function ChatInput() {
           </div>
         </div>
       </div>
+      <p role='status' className={showWebNotice ? 'mt-1 px-2 text-xs text-text-secondary' : 'sr-only'}>
+        {showWebNotice ? t('chat.webSearch.composerNotice') : ''}
+      </p>
     </motion.div>
   );
 }

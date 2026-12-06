@@ -485,6 +485,7 @@
       "noSpacesFound": "No spaces found"
     },
     "webSearch": {
+      "composerNotice": "Web search is enabled for this conversation.",
       "label": "Web Search",
       "active": "Web Search On"
     },
