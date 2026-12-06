@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import { initializeMeetingSections } from './ai-meeting.import';
-import { getMeetingActionPreview, getMeetingReviewCounts } from './ai-meeting.references';
+import { getMeetingActionPreview, getMeetingDecisionPreview, getMeetingReviewCounts } from './ai-meeting.references';
 import {
   buildCopyText,
   buildTranscriptCopyText,
@@ -282,6 +282,11 @@ export const AIMeetingBlock = memo(
       const actionPreview = useMemo(() => {
         if (!reviewCounts || !sectionNodes.summaryNode) return null;
         return getMeetingActionPreview(sectionNodes.summaryNode);
+      }, [reviewCounts, sectionNodes.summaryNode]);
+
+      const decisionPreview = useMemo(() => {
+        if (!reviewCounts || !sectionNodes.summaryNode) return null;
+        return getMeetingDecisionPreview(sectionNodes.summaryNode);
       }, [reviewCounts, sectionNodes.summaryNode]);
 
       const [actionSelection, setActionSelection] = useState<{
@@ -665,6 +670,29 @@ export const AIMeetingBlock = memo(
                   <p className='mt-1 text-sm leading-6 text-text-secondary' data-testid='meeting-review-unavailable'>
                     {t('document.aiMeeting.review.unavailable')} <bdi>{reviewCounts.unavailable}</bdi>
                   </p>
+                )}
+              </details>
+            )}
+            {decisionPreview && decisionPreview.items.length > 0 && (
+              <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
+                data-testid='meeting-decision-preview'>
+                <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
+                  {t('document.aiMeeting.decisionPreview.title')}
+                </summary>
+                <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.decisionPreview.explanation')}</p>
+                <ul className='mt-2 list-disc space-y-1 ps-5 text-sm text-text-primary'>
+                  {decisionPreview.items.map((decision, index) => <li key={index} dir='auto'>{decision}</li>)}
+                </ul>
+                <Button type='button' variant='outline' size='sm' className='mt-2'
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void handleCopyActions(decisionPreview.items, 'text', 'decisionPreview');
+                  }}>
+                  {t('document.aiMeeting.decisionPreview.copy')}
+                </Button>
+                {decisionPreview.hasMore && (
+                  <p className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.decisionPreview.more')}</p>
                 )}
               </details>
             )}

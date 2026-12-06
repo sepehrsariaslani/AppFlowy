@@ -135,9 +135,13 @@ const ACTION_SECTION_HEADINGS = new Set([
   'action items', 'follow-up actions', 'next steps',
   'کارهای پیگیری', 'کارهای بعدی', 'اقدام های بعدی', 'اقدامات بعدی', 'گام های بعدی',
 ]);
-const ACTION_PREVIEW_LIMIT = 20;
+const DECISION_SECTION_HEADINGS = new Set([
+  'decisions', 'key decisions', 'decisions made', 'تصمیم ها', 'تصمیمات',
+  'تصمیم های جلسه', 'تصمیم های کلیدی', 'تصمیم های گرفته شده', 'تصمیمات جلسه',
+]);
+const SECTION_PREVIEW_LIMIT = 20;
 
-function actionBlockText(block: Element) {
+function sectionItemText(block: Element) {
   return block.children
     .filter((child) => Text.isText(child) || (Element.isElement(child) && child.type === YjsEditorKey.text))
     .flatMap((child) => [...Node.texts(child)].map(([text]) => text.reference ? '' : text.text))
@@ -146,32 +150,35 @@ function actionBlockText(block: Element) {
 }
 
 /** This previews explicit list blocks, not inferred tasks or executable input. */
-export function getMeetingActionPreview(summary: Node) {
+function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
   const items: string[] = [];
   if (!Element.isElement(summary)) return { items, hasMore: false };
-  let inActionSection = false;
+  let inSection = false;
 
   for (const child of summary.children) {
     if (!Element.isElement(child)) continue;
     if (child.type === BlockType.HeadingBlock) {
-      const heading = actionBlockText(child).toLowerCase()
+      const heading = sectionItemText(child).toLowerCase()
         .replace(/^[0-9۰-۹٠-٩]+[.):\-]\s*/, '')
         .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
         .replace(/\u200c/g, ' ').replace(/\s+/g, ' ')
         .replace(/[:：]\s*$/, '').trim();
 
-      inActionSection = ACTION_SECTION_HEADINGS.has(heading);
+      inSection = headings.has(heading);
       continue;
     }
 
-    if (!inActionSection || (child.type !== BlockType.BulletedListBlock &&
+    if (!inSection || (child.type !== BlockType.BulletedListBlock &&
         child.type !== BlockType.NumberedListBlock && child.type !== BlockType.TodoListBlock)) continue;
-    const text = actionBlockText(child);
+    const text = sectionItemText(child);
 
     if (!text) continue;
-    if (items.length === ACTION_PREVIEW_LIMIT) return { items, hasMore: true };
+    if (items.length === SECTION_PREVIEW_LIMIT) return { items, hasMore: true };
     items.push(text.length > 400 ? `${text.slice(0, 399).trimEnd()}…` : text);
   }
 
   return { items, hasMore: false };
 }
+
+export const getMeetingActionPreview = (summary: Node) => getMeetingListPreview(summary, ACTION_SECTION_HEADINGS);
+export const getMeetingDecisionPreview = (summary: Node) => getMeetingListPreview(summary, DECISION_SECTION_HEADINGS);

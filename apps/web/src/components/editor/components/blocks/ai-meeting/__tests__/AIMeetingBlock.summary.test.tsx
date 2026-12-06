@@ -307,6 +307,33 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
   });
 
+  it('reviews and copies only explicit decisions in the saved summary', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      act(() => replaceBlockChildrenWithMarkdown({
+        editor: mockEditor, blockId: summaryId,
+        markdown: [
+          '## بحث', '- پیشنهاد اولیه', '', '## ۲. تصمیم‌های جلسه:', '- انتشار در دو مرحله',
+          '- استفاده از طرح دوم', '', '## اقدام‌های بعدی', '- پیام به تیم',
+        ].join('\n'),
+      }));
+      const preview = within(await screen.findByTestId('meeting-decision-preview'));
+      fireEvent.click(preview.getByText('Review recorded decisions'));
+      expect(preview.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['انتشار در دو مرحله', 'استفاده از طرح دوم']);
+      const before = traverseBlock(blockId, sharedRoot);
+      fireEvent.click(preview.getByRole('button', { name: 'Copy shown decisions' }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('• انتشار در دو مرحله\n• استفاده از طرح دوم'));
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it.each([true, false])('copies only visible follow-ups as plain text and reports the result (%s)', async (works) => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = works ? jest.fn().mockResolvedValue(undefined) : jest.fn().mockRejectedValue(new Error('Denied'));

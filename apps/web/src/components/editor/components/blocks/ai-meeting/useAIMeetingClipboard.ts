@@ -240,7 +240,11 @@ export function useAIMeetingClipboard({
     writePayloadToClipboard,
   ]);
 
-  const handleCopyActions = useCallback(async (items: readonly string[], format: 'text' | 'checklist' = 'text') => {
+  const handleCopyActions = useCallback(async (
+    items: readonly string[],
+    format: 'text' | 'checklist' = 'text',
+    kind: 'actionPreview' | 'decisionPreview' = 'actionPreview'
+  ) => {
     if (items.length === 0) return false;
     // Copy only the text already disclosed in the review, never meeting
     // citations, the transcript, or hidden formatting.
@@ -262,8 +266,8 @@ export function useAIMeetingClipboard({
       isProgrammaticCopyRef.current = false;
     }
 
-    if (copied) notify.success(t('document.aiMeeting.actionPreview.copySuccess'));
-    else notify.error(t('document.aiMeeting.actionPreview.copyFailed'));
+    if (copied) notify.success(t(`document.aiMeeting.${kind}.copySuccess`));
+    else notify.error(t(`document.aiMeeting.${kind}.copyFailed`));
 
     return copied;
   }, [fallbackCopyWithExecCommand, t, writePayloadToClipboard]);
