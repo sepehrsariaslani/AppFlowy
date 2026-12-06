@@ -184,6 +184,22 @@ Future<void> main() async {
     );
   });
 
+  check('retains a small amount between large cancelling formula values', () {
+    const expression = 'sum(toNumber("1e16"), prop("Price"), -toNumber("1e16"))';
+    expect(evaluator.evaluate(expression, propertyValue: (_) => 3.25), 3.25);
+    expect(evaluator.evaluate(expression, propertyValue: (_) => null), 0);
+    expect(evaluate('sum([-toNumber("1e16"), toNumber("1e16"), toNumber("۳")])'), 3);
+    expect(evaluate('sum([])'), 0);
+  });
+
+  check('cancels a temporary overflow in sum without showing infinity', () {
+    expect(
+      evaluate('sum(toNumber("1e308"), toNumber("1e308"), -toNumber("1e308"), -toNumber("1e308"), 3)'),
+      3,
+    );
+    expect(evaluate('sum(toNumber("1e308"), toNumber("1e308"))'), null);
+  });
+
   check('does not overflow a finite median or round subnormal inputs twice', () {
     expect(evaluate('median([1, 2, 3], 4)'), 2.5);
     expect(evaluate('median([toNumber("1e308"), toNumber("1e308")])'), 1e308);

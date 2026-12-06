@@ -1135,9 +1135,13 @@ class _FormulaParser {
           _number(arguments[0]),
           arguments.length == 2 ? _number(arguments[1]) : 0,
         );
+      case 'sum':
+        if (arguments.isEmpty) {
+          throw FormatException('تابع $name دست‌کم یک ورودی می‌گیرد.');
+        }
+        return _arithmeticSum(_numericArguments(arguments));
       case 'min':
       case 'max':
-      case 'sum':
       case 'mean':
       case 'average':
       case 'median':
@@ -1152,7 +1156,6 @@ class _FormulaParser {
         return switch (name) {
           'min' => numbers.first,
           'max' => numbers.last,
-          'sum' => numbers.reduce((left, right) => left + right),
           'mean' || 'average' => _arithmeticMean(numbers),
           'median' => numbers.length.isOdd
               ? numbers[numbers.length ~/ 2]
@@ -1609,6 +1612,16 @@ class _FormulaParser {
       sum = next;
     }
     return sum + correction;
+  }
+
+  double? _arithmeticSum(List<double> numbers) {
+    final total = _compensatedSum(numbers);
+    if (total.isFinite) return total;
+
+    // Match the web power-of-two scaling when a partial sum overflows.
+    final scale = math.pow(2, (numbers.length - 1).bitLength).toDouble();
+    final result = _compensatedSum(numbers, scale) * scale;
+    return result.isFinite ? result : null;
   }
 
   double _arithmeticMean(List<double> numbers) {
