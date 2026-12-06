@@ -57,10 +57,12 @@ mod tests {
         let start = html.find(r#"<main id="sidebar-content""#).unwrap();
         let content = start + html[start..].find('>').unwrap() + 1;
         let end = content + html[content..].find("</main>").unwrap();
+        let scroll_mapping = format!("[\n{}\"fixture-last\"\n]", "\"fixture-item\",\n".repeat(55));
         for (filename, fragment) in [
             ("create-user.html", CreateUserFixture.render().unwrap()),
             ("create-sso.html", AdminSsoCreateFixture.render().unwrap()),
             ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
+            ("sso-detail-scroll.html", render_sso_without_entries(Some("<synthetic/>"), &scroll_mapping)),
             ("admin-role.html", render_admin_user_role("authenticated")),
             ("sso-table.html", AdminSsoListFixture { sso_providers: &[
                 SsoRow {
@@ -401,7 +403,9 @@ mod tests {
         assert!(html.contains(r##"hx-get="../../web/components/admin/sso" hx-target="#sidebar-content" hx-swap="innerHTML""##));
         assert!(html.contains("بازگشت به فهرست ورود یکپارچه"));
         assert!(html.contains(r#"<bdi dir="ltr">domain.example.invalid</bdi>"#));
-        assert!(html.contains("<pre class=\"admin-sso-code\" dir=\"ltr\"><code>&lt;synthetic/&gt;\nline two</code>"));
+        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading">"#));
+        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading">"#));
+        assert!(html.contains("<code>&lt;synthetic/&gt;\nline two</code>"));
         assert!(html.contains("&lt;example&gt;"));
         assert!(!html.contains("data-admin-sso-metadata-empty"));
         assert!(!html.contains("data-admin-sso-mapping-empty"));

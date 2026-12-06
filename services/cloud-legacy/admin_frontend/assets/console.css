@@ -231,6 +231,11 @@ button, input, select, textarea {
   text-align: start;
 }
 
+.admin-sso-code:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
 /* Keep the Persian skip link available to keyboard and assistive technology. */
 .admin-console-skip {
   position: absolute;

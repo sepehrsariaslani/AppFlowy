@@ -165,6 +165,39 @@ try {
       assert.equal(metadata.overflowing, false);
       console.log('Persian console SSO empty metadata checks passed');
 
+      await run(`/session/${session}/url`, 'POST', { url: new URL('sso-detail-scroll.html', page).href });
+      await press('\uE004'); // Skip link
+      await press('\uE007'); // Main
+      await press('\uE004'); // Back
+      await press('\uE004'); // XML
+      assert.equal(await execute("return document.activeElement.getAttribute('aria-labelledby')"), 'admin-sso-xml-heading');
+      await press('\uE004'); // JSON
+      const codeRegion = await execute(`
+        const region = document.activeElement;
+        const id = region.getAttribute('aria-labelledby');
+        return {
+          name: document.getElementById(id)?.textContent,
+          role: region.getAttribute('role'),
+          dir: getComputedStyle(region).direction,
+          outline: getComputedStyle(region).outlineStyle,
+          overflow: region.scrollHeight > region.clientHeight,
+          before: region.scrollTop,
+        };
+      `);
+      assert.match(codeRegion.name, /نگاشت ویژگی‌ها/u);
+      assert.equal(codeRegion.role, 'region');
+      assert.equal(codeRegion.dir, 'ltr');
+      assert.notEqual(codeRegion.outline, 'none');
+      assert.equal(codeRegion.overflow, true);
+      await press('\uE015'); // Down: scroll the focused JSON, not the page alone.
+      let codeScroll = codeRegion.before;
+      for (let attempt = 0; attempt < 10 && codeScroll === codeRegion.before; attempt += 1) {
+        await pause(40);
+        codeScroll = await execute('return document.activeElement.scrollTop');
+      }
+      assert.ok(codeScroll > codeRegion.before);
+      console.log('Persian console SSO code keyboard scroll checks passed');
+
       await run(`/session/${session}/url`, 'POST', { url: new URL('admin-role.html', page).href });
       const role = await execute(`
         const value = document.querySelector('[data-admin-auth-role]');
