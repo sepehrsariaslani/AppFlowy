@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title: 'Your Download Is Starting | AppFlowy',
     description:
-      'Choose an original AppFlowy installer, or visit Hambaft's separate downloads page.',
+      'Choose an original AppFlowy installer, or visit the separate Hambaft downloads page.',
     alternates: {
       canonical: upstreamDownload,
     },
