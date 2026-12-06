@@ -1,0 +1,29 @@
+/* Hambaft Mail styles extend Roundcube Elastic. Message content stays isolated. */
+@font-face { font-family: HambaftPeyda; src: url('Peyda-Regular.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+@font-face { font-family: HambaftPeyda; src: url('Peyda-SemiBold.ttf') format('truetype'); font-weight: 600 800; font-display: swap; }
+body, button, input, select, textarea { font-family: HambaftPeyda, Tahoma, sans-serif; }
+html:not(.dark-mode) body { color: #182b28; }
+html:not(.dark-mode) #layout-menu { background: #f4f6f3; border-color: #e4e9e5; }
+html:not(.dark-mode) #layout-menu .special-buttons, html:not(.dark-mode) #layout-sidebar { background: #f7f9f6; }
+html:not(.dark-mode) #layout-menu a, html:not(.dark-mode) #layout-sidebar a { color: #314741; }
+html:not(.dark-mode) #layout-menu a.selected, html:not(.dark-mode) #layout-menu a:hover, html:not(.dark-mode) #layout-sidebar .selected { color: #174b3e; background: #e4eee8; }
+html:not(.dark-mode) #layout-sidebar, html:not(.dark-mode) #layout-list, html:not(.dark-mode) #layout-content { border-color: #e4e9e5; }
+html:not(.dark-mode) #layout-list .header, html:not(.dark-mode) #layout-content .header, html:not(.dark-mode) #layout-sidebar .header { background: #fff; border-color: #e4e9e5; }
+.header-title { font-weight: 700; }
+html:not(.dark-mode) .button.mainaction, html:not(.dark-mode) .btn-primary { background: #1d5b4b; border-color: #1d5b4b; }
+html:not(.dark-mode) .button.mainaction:hover, html:not(.dark-mode) .btn-primary:hover { background: #16483b; border-color: #16483b; }
+html:not(.dark-mode) #messagelist tbody tr.selected, html:not(.dark-mode) #messagelist tbody tr.selected > td { background: #eaf3ed; color: #182b28; }
+html:not(.dark-mode) #messagelist tbody tr:hover { background: #f5f8f5; }
+body.task-login { direction: rtl; }
+#layout-content #logo { max-width: 230px; width: min(230px, 70vw); height: auto; }
+html:not(.dark-mode) body.task-login { background: #f3f6f2; }
+html:not(.dark-mode) body.task-login #layout-content { border: 1px solid #e4e9e5; border-radius: 20px; box-shadow: 0 18px 55px rgba(24,43,40,.08); background: white; }
+body.task-login .form-control { border-radius: 9px; min-height: 44px; direction: ltr; text-align: left; }
+body.task-login button { border-radius: 9px; min-height: 44px; }
+@media (min-width: 769px) { #layout { flex-direction: row-reverse; } #layout-sidebar .scroller { direction: rtl; } }
+@media (max-width: 767px) { body.task-login #layout-content { border: 0; border-radius: 0; box-shadow: none; } }
+@media (min-width: 769px) {
+  #taskmenu .special-buttons { right: 0; left: auto; }
+  #layout-sidebar, #layout-list { border-left: 1px solid #e4e9e5; border-right: 0; }
+  #layout-sidebar > .column-resizer, #layout-list > .column-resizer { left: -3px; right: auto; }
+}
