@@ -66,7 +66,7 @@ function TemplateView({
   const about = parseAbout(template.about);
 
   return (
-    <div className={'template-center'}>
+    <div className='template-center' lang='en' dir='ltr' data-testid='upstream-template-catalog-content'>
       <SeoData id='template-ld-json' data={generateTemplateSchema(template, slug)} />
       <TemplateSlugProvider slugs={templateSlugs}>
         <TemplateSection template={template} />

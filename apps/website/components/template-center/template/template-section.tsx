@@ -1,3 +1,4 @@
+import UpstreamCatalogNotice from '@/components/template-center/upstream-catalog-notice';
 import CreatorAvatar from '@/components/template-center/creator-avatar';
 import {
   getTemplateIframeUrl,
@@ -33,6 +34,7 @@ function TemplateSection({ template }: { template: Template }) {
             <h1>{template.name}</h1>
             <p className='template-hero__description'>{template.description}</p>
           </div>
+          <UpstreamCatalogNotice type='template' />
           <div className='template-hero__content'>
             <div className='template-hero__copy'>
               <div className='template-hero__creator'>

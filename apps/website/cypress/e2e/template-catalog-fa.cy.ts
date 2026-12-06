@@ -18,5 +18,25 @@ describe('Hambaft links next to the upstream template catalog', () => {
       cy.location('pathname').should('eq', '/starter-kits');
       cy.get('[data-testid="hambaft-starters"]').should('be.visible');
     });
+
+    it(`explains upstream ownership on category and individual template landings at ${width}px`, () => {
+      cy.viewport(width, 900);
+      cy.visit('/templates/project-management-fixture');
+      cy.get('[data-testid="upstream-template-catalog-notice"]').should('have.attr', 'dir', 'rtl');
+      cy.get('[data-testid="upstream-template-catalog-content"]').should('have.attr', 'lang', 'en')
+        .find('h1').should('contain.text', 'Project Management Fixture');
+      cy.contains('a', 'Agency Planning Fixture').click();
+      cy.location('pathname').should('eq', '/templates/agency-planning-fixture');
+      cy.get('[data-testid="upstream-template-catalog-notice"]').should('have.attr', 'dir', 'rtl')
+        .within(() => {
+          cy.contains('این قالب در کاتالوگ').should('be.visible');
+          cy.contains('قالب‌های شروع هم‌بافت').should('have.attr', 'href', '/starter-kits');
+        });
+      cy.get('.template-hero__actions').within(() => {
+        cy.contains('a', 'Use this template')
+          .should('have.attr', 'href', 'http://127.0.0.1:3911/fixture/agency-planning?action=duplicate');
+        cy.contains('a', 'Preview').should('have.attr', 'href', 'http://127.0.0.1:3911/fixture/agency-planning');
+      });
+    });
   }
 });

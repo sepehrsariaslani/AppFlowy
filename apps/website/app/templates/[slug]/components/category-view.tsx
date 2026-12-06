@@ -1,3 +1,4 @@
+import UpstreamCatalogNotice from '@/components/template-center/upstream-catalog-notice';
 import SeoData from '@/components/layout/seo-data';
 import TemplateHome from '@/components/template-center/template-home';
 import { TemplateSlugProvider } from '@/components/template-center/template-slug-context';
@@ -80,16 +81,21 @@ function CategoryView({
           ],
         }}
       />
-      <TemplateSlugProvider slugs={templateSlugs}>
-        <TemplatesProvider
-          key={category.id}
-          selectedCategoryId={category.id}
-          categoryTemplates={templates}
-          categories={categories}
-        >
-          <TemplateHome />
-        </TemplatesProvider>
-      </TemplateSlugProvider>
+      <div className='mx-auto w-[calc(100%_-_32px)] max-w-[1160px] md:w-[calc(100%_-_48px)]'>
+        <UpstreamCatalogNotice type='category' />
+      </div>
+      <div lang='en' dir='ltr' className='w-full' data-testid='upstream-template-catalog-content'>
+        <TemplateSlugProvider slugs={templateSlugs}>
+          <TemplatesProvider
+            key={category.id}
+            selectedCategoryId={category.id}
+            categoryTemplates={templates}
+            categories={categories}
+          >
+            <TemplateHome />
+          </TemplatesProvider>
+        </TemplateSlugProvider>
+      </div>
     </div>
   );
 }

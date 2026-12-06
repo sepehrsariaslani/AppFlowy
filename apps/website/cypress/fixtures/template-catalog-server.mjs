@@ -7,14 +7,35 @@ const category = {
   category_type: 0, rank: 0,
 };
 
+const templateId = 'c0ffee00-1000-4000-8000-000000000001';
+const template = {
+  view_id: templateId, created_at: '2026-01-01T00:00:00Z',
+  name: 'Agency Planning Fixture', description: 'Synthetic agency project template.',
+  view_url: 'http://127.0.0.1:3911/fixture/agency-planning',
+  categories: [category], primary_category_id: category.id,
+  creator: { id: 'fixture-creator', name: 'Fixture Creator', avatar_url: '' },
+  is_new_template: false, featured: false,
+  publish_info: {
+    namespace: 'fixture', publish_name: 'agency-planning', view_id: templateId,
+    publisher_email: 'fixture@example.invalid', publish_timestamp: '2026-01-01T00:00:00Z',
+  },
+  about: '## About the fixture\nA synthetic catalog entry.',
+  related_templates: [],
+};
+
 const catalog = new Map([
   ['/api/template-center/category', { categories: [category] }],
-  ['/api/template-center/template', { templates: [] }],
+  ['/api/template-center/template', { templates: [template] }],
+  ['/api/template-center/template/' + templateId, template],
   ['/api/template-center/homepage', { featured_templates: [], new_templates: [], template_groups: [] }],
 ]);
 
 createServer((request, response) => {
   const { pathname } = new URL(request.url, 'http://127.0.0.1:3911');
+  if (request.method === 'GET' && pathname === '/fixture/agency-planning') {
+    response.writeHead(200, { 'Content-Type': 'text/html' }).end('<!doctype html><title>Fixture preview</title>');
+    return;
+  }
   const data = catalog.get(pathname);
   if (request.method !== 'GET' || !data) {
     response.writeHead(404).end();
