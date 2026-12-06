@@ -52,52 +52,49 @@ export function getAppFlowySourceTarget(source: ChatMessageMetadata): { viewId: 
 export function useResolvedMessageSources(sources?: ChatMessageMetadata[]): ResolvedMessageSource[] {
   const { getView } = useViewLoader();
   const sourceList = sources ?? EMPTY_MESSAGE_SOURCES;
-  const [viewNames, setViewNames] = useState<Record<string, string>>({});
-
-  const appflowySourceIds = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          sourceList
-            .filter((source) => isAppFlowySource(source) && !source.title?.trim())
-            .map((source) => getAppFlowySourceTarget(source).viewId)
-        )
-      ),
+  const sourceKey = useMemo(
+    () => JSON.stringify(Array.from(new Set(sourceList
+      .filter((source) => isAppFlowySource(source) && !source.title?.trim())
+      .map((source) => getAppFlowySourceTarget(source).viewId)
+      .filter(Boolean))).sort()),
     [sourceList]
   );
+  const lookup = useMemo(() => ({ getView, ids: JSON.parse(sourceKey) as string[] }), [getView, sourceKey]);
+  const [resolved, setResolved] = useState<{ lookup: typeof lookup; names: ReadonlyMap<string, string> }>();
 
   useEffect(() => {
     let cancelled = false;
 
-    if (appflowySourceIds.length === 0) {
-      setViewNames((current) => (Object.keys(current).length === 0 ? current : {}));
-      return;
+    for (const id of lookup.ids) {
+      void (async () => {
+        try {
+          const view = await lookup.getView(id, false);
+          const name = view?.name?.trim();
+          if (!name || cancelled) return;
+          setResolved((current) => {
+            const names = new Map(current && current.lookup === lookup ? current.names : undefined);
+            names.set(id, name);
+            return { lookup, names };
+          });
+        } catch {
+          // Keep this citation's own label; a failed lookup must not block other sources.
+        }
+      })();
     }
-
-    void Promise.all(
-      appflowySourceIds.map(async (sourceId) => {
-        const view = await getView(sourceId, false);
-
-        return [sourceId, view?.name || ''] as const;
-      })
-    ).then((entries) => {
-      if (!cancelled) {
-        setViewNames(Object.fromEntries(entries));
-      }
-    });
 
     return () => {
       cancelled = true;
     };
-  }, [appflowySourceIds, getView]);
+  }, [lookup]);
 
+  const viewNames = resolved && resolved.lookup === lookup ? resolved.names : undefined;
   return useMemo(
     () =>
       sourceList.map((metadata) => {
         const appflowyTarget = isAppFlowySource(metadata) ? getAppFlowySourceTarget(metadata) : undefined;
         const sourceLabel = getMessageSourceLabel(metadata);
         const label =
-          (metadata.title?.trim() ? sourceLabel : appflowyTarget && viewNames[appflowyTarget.viewId]) || sourceLabel;
+          (metadata.title?.trim() ? sourceLabel : appflowyTarget && viewNames?.get(appflowyTarget.viewId)) || sourceLabel;
 
         return { metadata, label };
       }),

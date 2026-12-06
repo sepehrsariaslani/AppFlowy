@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 
 import MessageSources, {
   getAppFlowySourceTarget,
@@ -120,6 +120,32 @@ describe('message sources', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Loaded roadmap' })).not.toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Loaded roadmap' }));
     expect(mockOpenView).toHaveBeenCalledWith('page-id');
+  });
+
+  it('labels ready sources independently and ignores lookups for the previous list', async () => {
+    let resolveSlow!: (view: { name: string }) => void;
+    const slow = new Promise<{ name: string }>((resolve) => { resolveSlow = resolve; });
+    mockGetView.mockImplementation((id) => {
+      if (id === 'slow') return slow;
+      if (id === 'unavailable') return Promise.reject(new Error('Fixture lookup unavailable'));
+      return Promise.resolve({ name: 'عنوان آماده' });
+    });
+    const ready = { id: 'ready', name: 'عنوان پایه', source: 'appflowy' };
+    const pending = { id: 'slow', name: 'منبع در انتظار', source: 'appflowy' };
+    const unavailable = { id: 'unavailable', name: 'عنوان جایگزین', source: 'appflowy' };
+    const { rerender } = render(<MessageSources sources={[ready, pending, unavailable]} />);
+    expect(await screen.findByRole('button', { name: 'عنوان آماده' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'منبع در انتظار' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'عنوان جایگزین' })).toBeTruthy();
+
+    rerender(<MessageSources sources={[{ ...ready }, { ...pending }, { ...unavailable }]} />);
+    expect(mockGetView).toHaveBeenCalledTimes(3);
+
+    rerender(<MessageSources sources={[{ id: 'new', name: 'منبع جدید', title: 'منبع جدید', source: 'appflowy' }]} />);
+    await act(async () => { resolveSlow({ name: 'نام دیررس' }); });
+    expect(screen.getByRole('button', { name: 'منبع جدید' })).toBeTruthy();
+    expect(screen.queryByText('نام دیررس')).toBeNull();
+    expect(mockOpenView).not.toHaveBeenCalled();
   });
 
   it('opens cited database rows through their owning database view', async () => {
