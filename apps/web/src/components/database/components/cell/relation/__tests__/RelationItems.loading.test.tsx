@@ -413,6 +413,25 @@ describe('RelationItems loading state', () => {
     fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.rangeClear' }));
     expect(total()).toBe('12');
     expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']);
+    expect(screen.queryByRole('group', { name: 'relatedSubtables.rangeApplied' })).toBeNull();
+
+    // The closed editor shows the applied bound, not a later unsubmitted draft.
+    fireEvent.change(upper, { target: { value: '۳' } });
+    fireEvent.click(apply);
+    fireEvent.change(upper, { target: { value: '۱۰' } });
+    const toggle = screen.getByRole('button', { name: 'relatedSubtables.rangeFilter' });
+    fireEvent.click(toggle);
+    const summary = screen.getByRole('group', { name: 'relatedSubtables.rangeApplied' });
+    expect(summary.textContent).toContain('مبلغ');
+    expect(summary.textContent).toContain('relatedSubtables.rangeMaximum: 3');
+    expect(summary.textContent).not.toContain('relatedSubtables.rangeMinimum');
+    expect(bodyTitles()).toEqual(['دو']);
+    fireEvent.change(input, { target: { value: 'ده' } });
+    fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.rangeRemoveApplied' }));
+    expect(document.activeElement).toBe(toggle);
+    expect(screen.queryByRole('group', { name: 'relatedSubtables.rangeApplied' })).toBeNull();
+    expect(bodyTitles()).toEqual(['ده']);
+    expect(total()).toBe('10');
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(3);
     expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
   });

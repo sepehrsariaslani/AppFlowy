@@ -1,5 +1,5 @@
 import CircularProgress from '@mui/material/CircularProgress';
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Y from 'yjs';
 
@@ -131,6 +131,7 @@ function RelationItemsForDatabase({
   const [subtableSort, setSubtableSort] = useState<SubtableSort | null>(null);
   const [showTotals, setShowTotals] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
+  const rangeToggleRef = useRef<HTMLButtonElement>(null);
   const [rangeDraft, setRangeDraft] = useState({ id: '', minimum: '', maximum: '' });
   const [rangeInvalid, setRangeInvalid] = useState(false);
   const [range, setRange] = useState<NumericRange | null>(null);
@@ -631,6 +632,7 @@ function RelationItemsForDatabase({
       return { id, name, total };
     }) : [];
     const formatTotal = new Intl.NumberFormat(locale, { maximumSignificantDigits: 15 });
+    const formatRangeLimit = rangeColumn ? new Intl.NumberFormat(locale, { maximumSignificantDigits: 17 }) : null;
 
     const rotateSort = (id: string) => setSubtableSort((current) =>
       current?.id !== id ? { id, direction: 'ascending' }
@@ -649,11 +651,22 @@ function RelationItemsForDatabase({
         )}
         {numericColumns.length > 0 && (
           <div className='my-2'>
-            <button type='button' aria-expanded={rangeOpen} onClick={() => setRangeOpen((open) => !open)}
+            <button type='button' ref={rangeToggleRef} aria-expanded={rangeOpen} onClick={() => setRangeOpen((open) => !open)}
               className='rounded px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2'>
               {t('relatedSubtables.rangeFilter')}
-              {rangeColumn && <span className='ms-2'>({t('relatedSubtables.rangeActive')})</span>}
             </button>
+            {range && rangeColumn && formatRangeLimit && (
+              <div role='group' aria-label={t('relatedSubtables.rangeApplied')}
+                className='my-1 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded border border-border-primary px-2 py-1 text-xs text-text-secondary'>
+                <span>{t('relatedSubtables.rangeApplied')}: <bdi>{rangeColumn.name || t('relatedSubtables.untitledField')}</bdi></span>
+                {range.minimum !== null && <span>{t('relatedSubtables.rangeMinimum')}: <bdi>{formatRangeLimit.format(range.minimum)}</bdi></span>}
+                {range.maximum !== null && <span>{t('relatedSubtables.rangeMaximum')}: <bdi>{formatRangeLimit.format(range.maximum)}</bdi></span>}
+                <button type='button' onClick={() => { rangeToggleRef.current?.focus(); resetRange(); }}
+                  className='min-h-7 rounded px-1 text-text-action focus-visible:outline focus-visible:outline-2'>
+                  {t('relatedSubtables.rangeRemoveApplied')}
+                </button>
+              </div>
+            )}
             {rangeOpen && (
               <fieldset className='mt-2 flex min-w-0 flex-wrap items-end gap-2 rounded border border-border-primary p-2 text-sm'>
                 <legend className='px-1'>{t('relatedSubtables.rangeScope')}</legend>
