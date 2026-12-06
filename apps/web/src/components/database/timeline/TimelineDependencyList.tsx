@@ -1,19 +1,29 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { timelineLinkKey } from '@/application/database-yjs/database.type';
+import { TimelineDependencyType, timelineLinkKey, type TimelineDependencyLink } from '@/application/database-yjs/database.type';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { normalizeDashboardText } from '@/utils/normalize-text';
 
-import type { DependencyGraph } from './scale/dependencies';
+import { linkOf, type DependencyGraph } from './scale/dependencies';
 
 const PAGE_SIZE = 20;
+const DEPENDENCY_TYPES = [
+  [TimelineDependencyType.FinishToStart, 'timeline.link.finishToStart'],
+  [TimelineDependencyType.StartToStart, 'timeline.link.startToStart'],
+  [TimelineDependencyType.FinishToFinish, 'timeline.link.finishToFinish'],
+  [TimelineDependencyType.StartToFinish, 'timeline.link.startToFinish'],
+] as const;
+const typeLabels = new Map<TimelineDependencyType, (typeof DEPENDENCY_TYPES)[number][1]>(DEPENDENCY_TYPES);
 
 type DependencyRow = { rowId: string; title: string; start?: Date | null };
-type Entry = { from: string; to: string; fromTitle: string; toTitle: string; source: 'web' | 'native'; key: string };
+type Entry = {
+  from: string; to: string; fromTitle: string; toTitle: string;
+  source: 'web' | 'native'; key: string; link: TimelineDependencyLink;
+};
 
 export function visibleTimelineDependencies(
   rows: readonly DependencyRow[],
@@ -38,7 +48,7 @@ export function visibleTimelineDependencies(
         const key = timelineLinkKey(from, to);
 
         if (from !== to && fromTitle !== undefined && !result.has(key)) {
-          result.set(key, { from, to, fromTitle, toTitle, source, key });
+          result.set(key, { from, to, fromTitle, toTitle, source, key, link: linkOf(graph, from, to) });
         }
       }
     });
@@ -62,15 +72,18 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const { t, i18n } = useTranslation();
   const searchId = useId();
   const conflictsId = useId();
+  const typeId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [onlyConflicts, setOnlyConflicts] = useState(false);
+  const [relationType, setRelationType] = useState<TimelineDependencyType>();
   const [limit, setLimit] = useState(PAGE_SIZE);
   const navigating = useRef(false);
   const untitled = t('nativeTaskDependencies.untitled');
   const conflicts = useMemo(() => entries.filter(({ key }) => conflictKeys.has(key)), [entries, conflictKeys]);
   const results = useMemo(() => {
-    const source = onlyConflicts ? conflicts : entries;
+    const eligible = onlyConflicts ? conflicts : entries;
+    const source = relationType === undefined ? eligible : eligible.filter(({ link }) => link.type === relationType);
     const terms = searchText(query).split(' ').filter(Boolean);
 
     if (terms.length === 0) return source;
@@ -79,7 +92,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
 
       return terms.every((term) => label.includes(term));
     });
-  }, [conflicts, entries, onlyConflicts, query, untitled]);
+  }, [conflicts, entries, onlyConflicts, query, relationType, untitled]);
   const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
 
   const changeOpen = (next: boolean) => {
@@ -87,6 +100,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
       navigating.current = false;
       setQuery('');
       setOnlyConflicts(false);
+      setRelationType(undefined);
       setLimit(PAGE_SIZE);
     }
     setOpen(next);
@@ -129,6 +143,19 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
           setQuery(event.target.value);
           setLimit(PAGE_SIZE);
         }} />
+        <div className='mt-2 flex min-w-0 flex-wrap items-center gap-2 text-sm'>
+          <label htmlFor={typeId} className='text-text-secondary'>{t('timeline.link.type')}</label>
+          <select id={typeId} value={relationType ?? ''}
+            className='max-w-full rounded-200 border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+            onChange={(event) => {
+              setRelationType(DEPENDENCY_TYPES.find(([type]) => String(type) === event.currentTarget.value)?.[0]);
+              setLimit(PAGE_SIZE);
+            }}
+          >
+            <option value=''>{t('timeline.dependencyList.allTypes')}</option>
+            {DEPENDENCY_TYPES.map(([type, label]) => <option key={type} value={type}>{t(label)}</option>)}
+          </select>
+        </div>
         <div className='mt-2 flex w-fit items-center gap-2 text-sm text-text-primary'>
           <Switch id={conflictsId} checked={onlyConflicts} onCheckedChange={(checked) => {
             setOnlyConflicts(checked);
@@ -162,12 +189,18 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
                   <dd>{endpoint(entry.to, entry.toTitle)}</dd>
                 </div>
               </dl>
-              {(entry.source === 'native' || conflictKeys.has(entry.key)) && (
-                <div className='mt-2 flex flex-wrap gap-2 text-xs'>
-                  {entry.source === 'native' && <span className='text-text-secondary'>{t('timeline.dependencyList.installed')}</span>}
-                  {conflictKeys.has(entry.key) && <span className='text-text-error'>{t('timeline.dependencyList.conflict')}</span>}
-                </div>
-              )}
+              <div className='mt-2 flex flex-wrap gap-2 text-xs'>
+                {typeLabels.has(entry.link.type) && (
+                  <span className='text-text-secondary'>{t(typeLabels.get(entry.link.type)!)}</span>
+                )}
+                {Number.isFinite(entry.link.lag) && entry.link.lag !== 0 && (
+                  <span className='text-text-secondary'>
+                    {t('timeline.link.lag')}: <bdi>{entry.link.lag > 0 ? '+' : ''}{formatNumber.format(entry.link.lag)}</bdi>
+                  </span>
+                )}
+                {entry.source === 'native' && <span className='text-text-secondary'>{t('timeline.dependencyList.installed')}</span>}
+                {conflictKeys.has(entry.key) && <span className='text-text-error'>{t('timeline.dependencyList.conflict')}</span>}
+              </div>
             </li>
           ))}
         </ul>

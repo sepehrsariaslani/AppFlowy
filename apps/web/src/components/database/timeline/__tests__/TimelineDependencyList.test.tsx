@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
+import { TimelineDependencyType } from '@/application/database-yjs/database.type';
+
 import { buildDependencyGraph } from '../scale/dependencies';
 import { TimelineDependencyList, visibleTimelineDependencies } from '../TimelineDependencyList';
 
@@ -21,7 +23,7 @@ const rows = [
 const ids = rows.map(({ rowId }) => rowId);
 const web = buildDependencyGraph(ids, new Map([
   ['review', ['design', 'design', 'hidden', 'undated']],
-]));
+]), { links: { 'design:review': { type: TimelineDependencyType.StartToStart, lag: 2 } } });
 const native = buildDependencyGraph(ids, new Map([
   ['review', ['design']],
   ['publish', ['review']],
@@ -111,6 +113,30 @@ it('filters visible conflicts locally, combines the filter with search, and rese
   const reopened = screen.getByRole('dialog');
   expect(within(reopened).getByRole('switch').getAttribute('aria-checked')).toBe('false');
   expect(within(reopened).getAllByRole('listitem')).toHaveLength(2);
+});
+
+it('reviews the recorded dependency type and lag while filtering only visible conflicts', () => {
+  render(<TimelineDependencyList entries={entries} conflictKeys={new Set(['design:review'])} />);
+  openList();
+  const dialog = within(screen.getByRole('dialog'));
+  const select = dialog.getByRole('combobox', { name: 'timeline.link.type' });
+
+  fireEvent.change(select, { target: { value: String(TimelineDependencyType.StartToStart) } });
+  let card = within(dialog.getByRole('listitem'));
+
+  expect(card.getByText('timeline.link.startToStart')).toBeTruthy();
+  expect(card.getByText('+۲')).toBeTruthy();
+  expect(card.getByText('timeline.dependencyList.conflict')).toBeTruthy();
+  expect(card.queryByText('انتشار')).toBeNull();
+
+  fireEvent.change(select, { target: { value: String(TimelineDependencyType.FinishToStart) } });
+  card = within(dialog.getByRole('listitem'));
+  expect(card.getByText('timeline.link.finishToStart')).toBeTruthy();
+  expect(card.getByText('انتشار')).toBeTruthy();
+  expect(card.queryByText('+۲')).toBeNull();
+
+  fireEvent.click(dialog.getByRole('switch'));
+  expect(dialog.getByRole('status').textContent).toBe('timeline.dependencyList.noMatchingConflicts');
 });
 
 it('does not count off-screen conflicts and responds to current visible conflict data', () => {
