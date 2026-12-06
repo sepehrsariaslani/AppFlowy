@@ -8,11 +8,13 @@ function NavbarItem({
   item,
   onMouseEnter,
   onMouseLeave,
+  onOpen,
   isPopoverOpen,
 }: {
   item: Item;
   onMouseEnter: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onMouseLeave: (event: React.MouseEvent<HTMLButtonElement>) => void;
+  onOpen: (anchor: HTMLButtonElement, keyboard: boolean) => void;
   isPopoverOpen?: boolean;
 }) {
   const { href, children } = item;
@@ -27,12 +29,18 @@ function NavbarItem({
     <button
       type='button'
       aria-expanded={children ? Boolean(isPopoverOpen) : undefined}
+      aria-controls={children && isPopoverOpen ? `hambaft-nav-panel-${item.key}` : undefined}
+      onKeyDown={(event) => {
+        if (!children || event.key !== 'ArrowDown') return;
+        event.preventDefault();
+        onOpen(event.currentTarget, true);
+      }}
       onClick={
         href
           ? () => {
             router.push(href);
           }
-          : children ? onMouseEnter : undefined
+          : children ? (event) => onOpen(event.currentTarget, event.detail === 0) : undefined
       }
       className={className}
       onMouseEnter={children ? onMouseEnter : undefined}

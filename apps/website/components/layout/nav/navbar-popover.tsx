@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import Popover from '@/components/shared/popover';
 import { navigation } from '@/lib/config/navigation';
 import { DebouncedFunc } from 'lodash-es';
@@ -7,23 +7,45 @@ import FeaturedCarousel from '@/components/layout/nav/featured-carousel';
 
 function NavbarPopover({
   anchorEl,
-  setAnchorEl,
+  keyboardMenu,
+  onClose,
+  onExited,
   debounceClose,
   type,
 }: {
   debounceClose: DebouncedFunc<() => void>;
-  setAnchorEl: (anchorEl?: HTMLButtonElement) => void;
+  keyboardMenu: boolean;
+  onClose: (restoreFocus: boolean) => void;
+  onExited: () => void;
   anchorEl?: HTMLButtonElement;
   type?: string;
 }) {
   const open = Boolean(anchorEl);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const pendingKeyboardFocus = useRef(false);
+  const focusFirstLink = useCallback(() => {
+    if (!pendingKeyboardFocus.current) return;
+    const link = panelRef.current?.querySelector<HTMLAnchorElement>('a[href]');
+
+    if (!link) return;
+    pendingKeyboardFocus.current = false;
+    link.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    pendingKeyboardFocus.current = open && keyboardMenu;
+    if (!pendingKeyboardFocus.current) return;
+    const frame = requestAnimationFrame(focusFirstLink);
+
+    return () => cancelAnimationFrame(frame);
+  }, [open, keyboardMenu, anchorEl, focusFirstLink]);
   const item = useMemo(() => navigation.find((item) => item.key === type), [type]);
   const horizontal = item?.placement === 'left' ? 'right' : item?.placement === 'right' ? 'left' : 'center';
   const renderPopoverContent = useCallback(() => {
     const children = item?.children;
 
     return (
-      <div lang='fa' dir='rtl' className={'menu-popover-content'}>
+      <div ref={panelRef} id={`hambaft-nav-panel-${type}`} lang='fa' dir='rtl' className='menu-popover-content'>
         {children?.map((group) =>
           group.key === 'featured' ? (
             <div
@@ -32,7 +54,7 @@ function NavbarPopover({
             >
               <FeaturedCarousel
                 items={group.children || []}
-                onNavigate={debounceClose}
+                onNavigate={() => onClose(false)}
               />
             </div>
           ) : (
@@ -46,7 +68,7 @@ function NavbarPopover({
                   target={item.href?.startsWith('https') ? '_blank' : ''}
                   href={item.href || ''}
                   key={item.name}
-                  onClick={debounceClose}
+                  onClick={() => onClose(false)}
                   className={`group-item ${item.desc ? '' : 'items-center'}`}
                 >
                   {item.icon && <div className='flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#d6d6d6] bg-white'>{item.icon}</div>}
@@ -62,7 +84,7 @@ function NavbarPopover({
         )}
       </div>
     );
-  }, [item, debounceClose]);
+  }, [item, onClose, type]);
 
   return (
     <Popover
@@ -78,9 +100,10 @@ function NavbarPopover({
         horizontal,
       }}
       anchorEl={anchorEl}
-      onClose={() => setAnchorEl(undefined)}
+      onClose={(_, reason) => onClose(reason === 'escapeKeyDown' && keyboardMenu)}
       onMouseEnterPaper={() => debounceClose.cancel()}
-      onMouseLeavePaper={() => debounceClose()}
+      onMouseLeavePaper={() => { if (!keyboardMenu) debounceClose(); }}
+      TransitionProps={{ onEntered: focusFirstLink, onExited }}
     >
       {renderPopoverContent()}
     </Popover>

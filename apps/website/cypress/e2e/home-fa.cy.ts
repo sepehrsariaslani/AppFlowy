@@ -380,6 +380,21 @@ describe('Persian Hambaft home introduction', () => {
     }
   });
 
+  it('opens desktop resources from the keyboard and restores focus on Escape', () => {
+    cy.viewport(1440, 900);
+    cy.visit('/');
+    cy.get('button.navigation-item-resources').as('resources').focus()
+      .trigger('keydown', { key: 'ArrowDown', code: 'ArrowDown' });
+    cy.get('@resources').should('have.attr', 'aria-expanded', 'true');
+    cy.get('#hambaft-nav-panel-resources').should('be.visible').find('a[href]').first()
+      .then(($first) => { cy.focused().should('have.attr', 'href', $first.attr('href')); });
+    cy.focused().trigger('keydown', { key: 'Escape', code: 'Escape' });
+    cy.get('@resources').should('have.attr', 'aria-expanded', 'false').and('be.focused');
+    cy.get('@resources').trigger('keydown', { key: 'ArrowDown', code: 'ArrowDown' });
+    cy.get('#hambaft-nav-panel-resources').contains('a', 'برنامه‌ریزی محتوا').click();
+    cy.location('pathname').should('eq', '/use-cases/content-planning');
+  });
+
   it('serves independent robots and sitemap without upstream URLs', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
     cy.request('/sitemap.xml').then(({ status, body }) => {

@@ -25,7 +25,26 @@ function Navbar() {
   const scrolled = useScroll();
   const [popoverType, setPopoverType] = useState<string | undefined>();
   const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | undefined>();
+  const [keyboardMenu, setKeyboardMenu] = useState(false);
   const debounceClose = useMemo(() => debounce(() => setAnchorEl(undefined), closeDuration), []);
+  const restoreFocus = React.useRef<HTMLButtonElement>();
+
+  useEffect(() => () => debounceClose.cancel(), [debounceClose]);
+
+  const openPopover = (key: string, anchor: HTMLButtonElement, keyboard: boolean) => {
+    debounceClose.cancel();
+    restoreFocus.current = undefined;
+    setPopoverType(key);
+    setAnchorEl(anchor);
+    setKeyboardMenu(keyboard);
+  };
+
+  const closePopover = (restore: boolean) => {
+    debounceClose.cancel();
+    restoreFocus.current = restore ? anchorEl : undefined;
+    setAnchorEl(undefined);
+    setKeyboardMenu(false);
+  };
   const [openDrawer, setOpenDrawer] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -56,12 +75,13 @@ function Navbar() {
         {navigation.map((item) => (
           <NavbarItem
             item={item}
-            onMouseEnter={(e) => {
-              debounceClose.cancel();
-              setPopoverType(item.key);
-              setAnchorEl(e.currentTarget);
+            onMouseEnter={(event) => {
+              if (!keyboardMenu) openPopover(item.key, event.currentTarget, false);
             }}
-            onMouseLeave={debounceClose}
+            onMouseLeave={() => {
+              if (!keyboardMenu) debounceClose();
+            }}
+            onOpen={(anchor, keyboard) => openPopover(item.key, anchor, keyboard)}
             key={item.key}
             isPopoverOpen={item.key === popoverType && anchorEl !== undefined}
           />
@@ -117,7 +137,14 @@ function Navbar() {
       <NavbarPopover
         type={popoverType}
         anchorEl={anchorEl}
-        setAnchorEl={setAnchorEl}
+        keyboardMenu={keyboardMenu}
+        onClose={closePopover}
+        onExited={() => {
+          const target = restoreFocus.current;
+
+          restoreFocus.current = undefined;
+          if (target?.isConnected) target.focus({ preventScroll: true });
+        }}
         debounceClose={debounceClose}
       />
       <DrawerNavbar
