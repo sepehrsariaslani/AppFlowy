@@ -42,6 +42,20 @@ mod tests {
     }
 
     #[test]
+    fn exports_synthetic_persian_console_for_isolated_browser() {
+        let Some(output) = std::env::var_os("CONSOLE_BROWSER_FIXTURE") else { return; };
+        let user = UserFixture { email: "long-console-fixture-preferred-name-and-role@example.invalid" };
+        let mut html = AdminFixture { user: &user, path_prefix: "../.." }.render().unwrap();
+        let remote_source = r#"src="https://unpkg.com/htmx.org@1.9.6""#;
+        if let Some(src) = html.find(remote_source) {
+            let start = html[..src].rfind("<script").unwrap();
+            let end = src + html[src..].find("</script>").unwrap() + "</script>".len();
+            html.replace_range(start..end, "");
+        }
+        std::fs::write(output, html).unwrap();
+    }
+
+    #[test]
     fn offers_a_native_keyboard_skip_link_only_in_the_administrator_shell() {
         let user = UserFixture { email: "fixture@example.invalid" };
         let admin = AdminFixture { user: &user, path_prefix: "/console-test" }.render().unwrap();

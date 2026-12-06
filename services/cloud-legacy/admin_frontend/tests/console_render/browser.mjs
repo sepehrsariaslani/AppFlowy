@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { setTimeout as pause } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
+
+const page = pathToFileURL(process.argv[2]).href;
+const driverPath = process.env.CHROMEWEBDRIVER
+  ? join(process.env.CHROMEWEBDRIVER, 'chromedriver') : 'chromedriver';
+const port = 9515;
+const driver = spawn(driverPath, [`--port=${port}`, '--allowed-ips=127.0.0.1'], { stdio: 'inherit' });
+let driverError;
+driver.on('error', (error) => { driverError = error; });
+const host = `http://127.0.0.1:${port}`;
+let session;
+
+async function run(route, method = 'GET', data) {
+  const response = await fetch(host + route, {
+    method, signal: AbortSignal.timeout(15000),
+    ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
+  });
+  const { value } = await response.json();
+  if (!response.ok) throw new Error(value?.message ?? `Driver: ${response.status}`);
+  return value;
+}
+
+async function press(key) {
+  await run(`/session/${session}/actions`, 'POST', {
+    actions: [{ type: 'key', id: 'physical-keys', actions: [
+      { type: 'keyDown', value: key }, { type: 'keyUp', value: key },
+    ] }],
+  });
+}
+
+try {
+  let ready = false;
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    if (driverError) throw driverError;
+    if (await run('/status').then((status) => status.ready).catch(() => false)) { ready = true; break; }
+    await pause(200);
+  }
+  assert.ok(ready, 'isolated ChromeDriver did not start');
+
+  for (const mobile of [false, true]) {
+    const options = {
+      args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking', '--window-size=1120,850'],
+      ...(mobile ? { mobileEmulation: { deviceMetrics: { width: 390, height: 844, pixelRatio: 1, mobile: true, touch: true } } } : {}),
+    };
+    const started = await run('/session', 'POST', {
+      capabilities: { alwaysMatch: { browserName: 'chrome', 'goog:chromeOptions': options } },
+    });
+    session = started.sessionId;
+    try {
+      await run(`/session/${session}/url`, 'POST', { url: page });
+      const execute = (script) => run(`/session/${session}/execute/sync`, 'POST', { script, args: [] });
+      const geometry = await execute(`
+        const root = document.documentElement;
+        const menu = document.querySelector('.admin-console-nav').getBoundingClientRect();
+        const main = document.querySelector('#sidebar-content').getBoundingClientRect();
+        const skip = document.querySelector('.admin-console-skip');
+        return {
+          language: root.lang, direction: getComputedStyle(root).direction,
+          email: getComputedStyle(document.querySelector('#top-menu-bar bdi')).direction,
+          menuX: menu.left, mainX: main.left, menuBottom: menu.bottom, mainTop: main.top,
+          width: root.clientWidth, scrollWidth: root.scrollWidth,
+          unfocusedSkipWidth: skip.getBoundingClientRect().width,
+        };
+      `);
+      assert.equal(geometry.language, 'fa');
+      assert.equal(geometry.direction, 'rtl');
+      assert.equal(geometry.email, 'ltr');
+      assert.ok(geometry.scrollWidth <= geometry.width + 1, 'page has horizontal overflow');
+      assert.ok(geometry.unfocusedSkipWidth <= 1, 'skip link should be visually hidden until focused');
+      if (mobile) {
+        assert.equal(geometry.width, 390);
+        assert.ok(geometry.menuBottom <= geometry.mainTop + 1, 'mobile menu should be above content');
+      } else {
+        assert.ok(geometry.width > 640);
+        assert.ok(geometry.menuX > geometry.mainX, 'desktop menu should be on the right');
+      }
+
+      await press('\uE004');
+      assert.ok(await execute(`
+        const skip = document.querySelector('.admin-console-skip');
+        return document.activeElement === skip && skip.getBoundingClientRect().width > 40;
+      `), 'first Tab should reveal the skip link');
+      await press('\uE007');
+      assert.equal(await execute('return document.activeElement.id'), 'sidebar-content');
+      console.log(`Persian console ${mobile ? '390px mobile' : 'desktop'} browser checks passed`);
+    } finally {
+      await run(`/session/${session}`, 'DELETE');
+      session = null;
+    }
+  }
+} finally {
+  driver.kill();
+}

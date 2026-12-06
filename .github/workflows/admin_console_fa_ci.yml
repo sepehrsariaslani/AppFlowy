@@ -35,7 +35,10 @@ jobs:
           cp -a "$source/templates" "$source/assets" "$fixture/"
           cp -a "$source/tests/console_render/main.rs" "$fixture/src/"
           cp -a "$source/tests/console_render/Cargo.toml" "$fixture/"
+          mkdir -p "$fixture/web/admin"
+          export CONSOLE_BROWSER_FIXTURE="$fixture/web/admin/home.html"
           cargo test --manifest-path "$fixture/Cargo.toml"
+          node "$source/tests/console_render/browser.mjs" "$CONSOLE_BROWSER_FIXTURE"
 
       - name: Check localized console notifications without a server
         run: node --test services/cloud-legacy/admin_frontend/tests/console_render/message.test.cjs
