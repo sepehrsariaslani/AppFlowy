@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -33,6 +33,7 @@ export function ChatInput() {
   const [message, setMessage] = useState('');
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const draftRevision = useRef(0);
   const composing = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -47,7 +48,7 @@ export function ChatInput() {
   } = useMessagesHandlerContext();
   const { responseFormat, responseMode, setResponseFormat, setResponseMode } = useResponseFormatContext();
   const { openModal, currentPromptId, updateCurrentPromptId, reloadDatabasePrompts } = usePromptModal();
-  const { chatId } = useChatContext();
+  const { chatId, workspaceId } = useChatContext();
 
   const webSearchEnabled = chatSettings?.web_search_enabled ?? false;
 
@@ -58,11 +59,12 @@ export function ChatInput() {
   const disabled = questionSending || ragScopeState.status !== 'ready';
   const showWebNotice = webSearchEnabled && ragScopeState.status === 'ready';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    setMessage('');
     return () => {
-      setMessage('');
+      draftRevision.current++;
     };
-  }, [chatId]);
+  }, [chatId, workspaceId]);
 
   const adjustHeight = useCallback(() => {
     const textarea = textareaRef.current;
@@ -93,6 +95,7 @@ export function ChatInput() {
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    draftRevision.current++;
     setMessage(e.target.value);
     adjustHeight();
   };
@@ -117,15 +120,15 @@ export function ChatInput() {
       return;
     }
 
-    setMessage('');
-    adjustHeight();
+    const revision = draftRevision.current;
 
     try {
       await submitQuestion(message);
-    } catch (e) {
-      console.error(e);
-    } finally {
+      if (revision !== draftRevision.current) return;
+      setMessage('');
       updateCurrentPromptId(null);
+    } catch {
+      // The provider reports the failure. Keep the draft available for a manual retry.
     }
   };
 
@@ -152,6 +155,7 @@ export function ChatInput() {
     (prompt: AiPrompt) => {
       updateCurrentPromptId(prompt.id);
       setResponseMode(ChatInputMode.Auto);
+      draftRevision.current++;
       setMessage(prompt.content);
     },
     [setResponseMode, updateCurrentPromptId]

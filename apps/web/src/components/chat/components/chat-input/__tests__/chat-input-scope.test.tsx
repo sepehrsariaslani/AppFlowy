@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 
 import { ChatInput } from '../index';
@@ -73,4 +73,32 @@ it('does not send when Enter confirms an input-method choice', async () => {
   fireEvent.keyDown(input, { key: 'Enter' });
   await waitFor(() => expect(mockSubmitQuestion).toHaveBeenCalledWith('کارهای امروز'));
   expect(mockSubmitQuestion).toHaveBeenCalledTimes(1);
+});
+
+it('keeps a failed draft and clears it only after an explicit successful retry', async () => {
+  mockSubmitQuestion.mockRejectedValueOnce(new Error('Could not send'));
+  render(<ChatInput />);
+  const input = screen.getByPlaceholderText('chat.input.placeholder') as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: 'پیش‌نویس امروز' } });
+
+  await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+  expect(input.value).toBe('پیش‌نویس امروز');
+  expect(mockSubmitQuestion).toHaveBeenCalledTimes(1);
+
+  await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+  expect(mockSubmitQuestion).toHaveBeenCalledTimes(2);
+  expect(input.value).toBe('');
+});
+
+it('does not erase a newer edit when a previous question is accepted', async () => {
+  let accept!: () => void;
+  mockSubmitQuestion.mockReturnValueOnce(new Promise<void>((resolve) => { accept = resolve; }));
+  render(<ChatInput />);
+  const input = screen.getByPlaceholderText('chat.input.placeholder') as HTMLTextAreaElement;
+  fireEvent.change(input, { target: { value: 'Previous draft' } });
+  fireEvent.keyDown(input, { key: 'Enter' });
+  fireEvent.change(input, { target: { value: 'New text' } });
+
+  await act(async () => accept());
+  expect(input.value).toBe('New text');
 });

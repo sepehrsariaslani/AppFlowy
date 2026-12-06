@@ -24,6 +24,7 @@ const toastError = jest.fn();
 const waitUntilReady = jest.fn<Promise<boolean>, []>();
 const waitForPendingChatSettings = jest.fn<Promise<boolean>, []>();
 const insertMessage = jest.fn();
+const removeMessages = jest.fn(() => []);
 const requestInstance = {
   submitQuestion: jest.fn().mockResolvedValue({
     message_id: 10,
@@ -73,7 +74,7 @@ jest.mock('@/components/chat/provider/messages-provider', () => ({
     messageIds: [1],
     addMessages: jest.fn(),
     insertMessage,
-    removeMessages: jest.fn(() => []),
+    removeMessages,
     saveMessageContent: jest.fn(),
     getMessage: jest.fn(),
   }),
@@ -143,6 +144,25 @@ describe('MessagesHandlerProvider RAG scope readiness', () => {
       prompt_id: undefined,
       model_name: undefined,
     });
+  });
+
+  it('removes the optimistic bubble when the service rejects the question', async () => {
+    waitUntilReady.mockResolvedValue(true);
+    requestInstance.submitQuestion.mockRejectedValueOnce(new Error('Could not send'));
+    render(
+      <MessagesHandlerProvider>
+        <ContextProbe />
+      </MessagesHandlerProvider>
+    );
+
+    await act(async () => {
+      await expect(messagesContext.submitQuestion('Still a draft')).rejects.toThrow('Could not send');
+    });
+
+    expect(insertMessage).toHaveBeenCalledTimes(1);
+    expect(removeMessages).toHaveBeenCalledWith([insertMessage.mock.calls[0][0].message_id]);
+    expect(toastError).toHaveBeenCalledWith('Could not send');
+    expect(messagesContext.questionSending).toBe(false);
   });
 
   it('fails closed when scope validation fails', async () => {

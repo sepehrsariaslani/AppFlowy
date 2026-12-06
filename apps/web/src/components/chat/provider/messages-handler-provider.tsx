@@ -225,6 +225,7 @@ function useMessagesHandler() {
 
   const submitQuestion = useCallback(
     async (message: string) => {
+      if (streamScope.disposed) return;
       if (questionSendingRef.current) {
         const error = new Error('A question is already being sent');
 
@@ -233,6 +234,8 @@ function useMessagesHandler() {
       }
 
       questionSendingRef.current = true;
+      let optimisticMessageId: number | undefined;
+
       try {
         setQuestionSending(true);
 
@@ -240,10 +243,13 @@ function useMessagesHandler() {
           throw new Error('Unable to validate the AI chat context');
         }
 
+        if (streamScope.disposed) return;
         await flushChatSettings();
         if (!(await waitForPendingChatSettings())) {
           throw new Error('Unable to save the AI chat context');
         }
+
+        if (streamScope.disposed) return;
 
         // Capture whether this is the first message BEFORE we insert anything,
         // so the rename-from-first-prompt logic works correctly.
@@ -251,6 +257,8 @@ function useMessagesHandler() {
 
         // insert fake message to show user message
         const fakeMessageId = Date.now();
+
+        optimisticMessageId = fakeMessageId;
         const author = {
           author_uuid: currentUser?.uuid || '',
           author_type: AuthorType.Human,
@@ -275,10 +283,12 @@ function useMessagesHandler() {
           model_name: selectedModelNameRef.current,
         });
 
+        if (streamScope.disposed) return;
         const answerId = question.reply_message_id || question.message_id + 1;
 
         // remove fake message
         removeMessages([fakeMessageId]);
+        optimisticMessageId = undefined;
 
         insertMessage(
           {
@@ -293,30 +303,35 @@ function useMessagesHandler() {
 
         // create assistant message after user message
         setTimeout(() => {
-          createAssistantMessage(answerId, 0);
+          if (!streamScope.disposed) createAssistantMessage(answerId, 0);
         }, 200);
 
         void (async () => {
           try {
             const view = await requestInstance.getCurrentView();
 
-            if (isFirstMessage && view) {
+            if (!streamScope.disposed && isFirstMessage && view) {
               await requestInstance.updateViewName(view, message);
             }
             // eslint-disable-next-line
           } catch (e: any) {
-            toast.error(e.message);
+            if (!streamScope.disposed) toast.error(e.message);
           }
         })();
 
         // eslint-disable-next-line
       } catch (e: any) {
-        toast.error(e.message);
+        if (!streamScope.disposed) {
+          if (optimisticMessageId !== undefined) removeMessages([optimisticMessageId]);
+          toast.error(e.message);
+        }
 
         return Promise.reject(e);
       } finally {
-        questionSendingRef.current = false;
-        setQuestionSending(false);
+        if (!streamScope.disposed) {
+          questionSendingRef.current = false;
+          setQuestionSending(false);
+        }
       }
     },
     [
@@ -331,6 +346,7 @@ function useMessagesHandler() {
       flushChatSettings,
       waitForPendingChatSettings,
       waitUntilRagScopeReady,
+      streamScope,
     ]
   );
 
