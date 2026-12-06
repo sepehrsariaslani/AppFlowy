@@ -13,6 +13,7 @@ const topics = [
   { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
   { id: 'availability', label: 'نصب و تعرفه‌ها', terms: 'نسخه دانلود قیمت خرید اشتراک ویندوز مک لینوکس اندروید iOS' },
+  { id: 'site-display', label: 'مشکل نمایش عکس یا فونت', terms: 'تصویر لود بارگذاری عکس فونت قلم پیدا ظاهر سفید خراب مرورگر' },
   { id: 'support', label: 'راهنمای رفع مشکل', terms: 'پشتیبانی تماس خطا باگ گزارش مرورگر' },
 ] as const;
 const actionClass = 'inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
@@ -96,6 +97,32 @@ export default function HambaftHelpPage() {
             <Link className={actionClass} href='/download'>وضعیت نسخه‌های نصبی</Link>
             <Link className={actionClass} href='/plans'>وضعیت تعرفه‌های هم‌بافت</Link>
           </div>
+        </section>
+
+        <section id='site-display' aria-labelledby='help-display-title' className={sectionClass}>
+          <h2 id='help-display-title' className={headingClass}>مشکل نمایش عکس یا فونت</h2>
+          <p className='mt-3'>این راهنما برای ظاهر سایت فروش هم‌بافت است. اگر عکس داخل یک پروژه دیده نمی‌شود، ابتدا دسترسی همان فایل را از صاحب پروژه بپرسید.</p>
+          <div className='mt-3 grid gap-2' data-testid='hambaft-display-checks'>
+            <details className='rounded-lg border border-border p-3'>
+              <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+                فقط بعضی عکس‌ها نمی‌آیند
+              </summary>
+              <p className='mt-2'>ببینید مشکل در یک صفحه است یا در همهٔ صفحات. اگر فقط یک تصویر باز نمی‌شود، عنوان همان بخش را یادداشت کنید. بازشدن تصویر مشابه در صفحهٔ دیگر، سالم بودن تصویر اول را ثابت نمی‌کند.</p>
+            </details>
+            <details className='rounded-lg border border-border p-3'>
+              <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+                نوشته خواناست ولی ظاهر فونت فرق دارد
+              </summary>
+              <p className='mt-2'>وقتی فایل فونت اصلی در دسترس نیست، مرورگر می‌تواند متن را با قلم جایگزین نشان دهد. اگر ظاهر نسخهٔ موبایل و رایانه فرق می‌کند، نام مرورگر و نوع دستگاه را یادداشت کنید. برای این بررسی نیازی به نصب فونت یا نرم‌افزار نیست.</p>
+            </details>
+            <details className='rounded-lg border border-border p-3'>
+              <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+                صفحه کامل بارگذاری نمی‌شود
+              </summary>
+              <p className='mt-2'>اگر در حال نوشتن هستید اول متن‌تان را نگه دارید. صفحهٔ عمومی را یک بار در زبانهٔ تازه باز کنید یا در مرورگر دیگری امتحان کنید. تنظیمات امنیتی را خاموش نکنید و برای امتحان نیازی به پاک‌کردن همهٔ داده‌های مرورگر نیست.</p>
+            </details>
+          </div>
+          <Link className={`mt-3 ${actionClass}`} href='/help/contact'>چه اطلاعاتی برای گزارش خطا لازم است؟</Link>
         </section>
 
         <section id='support' aria-labelledby='help-support-title' className={sectionClass} data-testid='hambaft-help-support'>

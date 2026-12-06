@@ -901,3 +901,27 @@ describe('Hambaft legacy newsletter attribution', () => {
     cy.get('[data-testid="hambaft-updates"]').should('be.visible');
   });
 });
+
+describe('Hambaft public site display troubleshooting', () => {
+  it('finds the Persian guide and opens the font and loading checks on mobile', () => {
+    cy.viewport(390, 844);
+    cy.visit('/help');
+    cy.get('[data-testid="hambaft-help-search"]').within(() => {
+      cy.get('input[type="search"]').should('be.enabled').type('فونت پیدا');
+      cy.get('[role="status"]').should('contain.text', '۱ موضوع');
+      cy.contains('a', 'مشکل نمایش عکس یا فونت').should('have.attr', 'href', '#site-display').click();
+    });
+    cy.location('hash').should('eq', '#site-display');
+    cy.get('[data-testid="hambaft-display-checks"]').within(() => {
+      cy.get('details').should('have.length', 3);
+      cy.contains('summary', 'نوشته خواناست ولی ظاهر فونت فرق دارد').click();
+      cy.contains('قلم جایگزین').should('be.visible');
+      cy.contains('summary', 'صفحه کامل بارگذاری نمی‌شود').click();
+      cy.contains('تنظیمات امنیتی را خاموش نکنید').should('be.visible');
+    });
+    cy.get('#site-display').contains('a', 'چه اطلاعاتی برای گزارش خطا لازم است؟').click();
+    cy.location('pathname').should('eq', '/help/contact');
+    cy.get('[data-testid="hambaft-contact"]').contains('a', 'راهنمای رفع مشکل عکس یا فونت')
+      .should('have.attr', 'href', '/help#site-display');
+  });
+});

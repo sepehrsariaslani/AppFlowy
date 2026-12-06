@@ -42,7 +42,10 @@ export default function HambaftSupportPage() {
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
             نام مرورگر یا نسخهٔ برنامه، کاری که قبل از خطا انجام دادید و متن خطا را برای پیگیری نزد خودتان نگه دارید. رمز، کد ورود یا اطلاعات خصوصی پروژه را وارد گزارش نکنید.
           </p>
-          <Link href='/help' className={`mt-3 ${linkClass}`}>همهٔ موضوع‌های راهنما</Link>
+          <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
+            <Link href='/help#site-display' className={linkClass}>راهنمای رفع مشکل عکس یا فونت</Link>
+            <Link href='/help' className={linkClass}>همهٔ موضوع‌های راهنما</Link>
+          </div>
         </section>
       </div>
     </div>

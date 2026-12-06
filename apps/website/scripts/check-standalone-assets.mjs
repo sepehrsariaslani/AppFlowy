@@ -98,3 +98,8 @@ assert.match(legacyNewsletter, /<link rel="canonical" href="https:\/\/appflowy\.
 assert.match(legacyNewsletter, /data-testid="hambaft-legacy-newsletter"/);
 assert.match(legacyNewsletter, /href="\/updates"[^>]*>خواندن تازه‌های هم‌بافت/);
 assert.doesNotMatch(legacyNewsletter, /subscribe-newsletter-form/);
+
+const help = (await read('/help', /^text\/html\b/i)).toString('utf8');
+assert.match(help, /id="site-display"/);
+assert.match(help, /data-testid="hambaft-display-checks"/);
+assert.match(help, /مشکل نمایش عکس یا فونت/);
