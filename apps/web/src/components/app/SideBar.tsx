@@ -6,6 +6,7 @@ import { useUserWorkspaceInfo } from '@/components/app/app.hooks';
 import NewPage from '@/components/app/view-actions/NewPage';
 import { Workspaces } from '@/components/app/workspaces';
 import { NotificationBell } from '@/components/notifications';
+import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
 import { SidebarRecents } from '@/components/app/SidebarRecents';
 
 import Outline from 'src/components/app/outline/Outline';
@@ -52,6 +53,7 @@ function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWi
           className={'sticky top-12 z-[1] mx-1 flex-col items-center justify-around gap-2 bg-surface-container-layer-00'}
         >
           <Search />
+          <LibraryNavButton />
           {role === Role.Guest ? null : (
             <div
               style={{

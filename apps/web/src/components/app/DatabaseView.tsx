@@ -1,3 +1,4 @@
+import { EmbeddedDatabaseDetails } from '@/components/app/library/EmbeddedDatabaseDetails';
 import { Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
@@ -563,6 +564,9 @@ function DatabaseView(props: DatabaseViewProps) {
             updatePageName={props.updatePageName}
             uploadFile={uploadFile}
           />
+          {workspaceId && typeof database?.get(YjsDatabaseKey.id) === 'string' && databasePageId && (
+            <div className='mx-24 mb-3 max-md:mx-4'><EmbeddedDatabaseDetails databaseId={database.get(YjsDatabaseKey.id) as string} viewId={databasePageId} /></div>
+          )}
           {isLegacyDatabase && !props.readOnly && props.canWrite !== false ? (
             <div
               className='mx-24 mb-3 flex items-center justify-between gap-4 rounded-300 border border-border-primary bg-fill-content px-4 py-3'

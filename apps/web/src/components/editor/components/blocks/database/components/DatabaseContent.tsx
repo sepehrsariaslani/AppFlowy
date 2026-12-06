@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 
 import { DatabaseContextState, DatabaseRowPeekSource } from '@/application/database-yjs';
 import { getPublishedDatabaseRenderRowMap } from '@/application/publish-snapshot/database-yjs-render-bridge';
-import { LoadView, LoadViewMeta, UIVariant, YDoc } from '@/application/types';
+import { LoadView, LoadViewMeta, UIVariant, YDatabase, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { Database } from '@/components/database';
+import { EmbeddedDatabaseDetails } from '@/components/app/library/EmbeddedDatabaseDetails';
 import { getTextDirection } from '@/i18n/document-locale';
 
 const EMBEDDED_DATABASE_FIXED_HEIGHT = 600;
@@ -84,6 +85,8 @@ export const DatabaseContent = ({
   const rtl = getTextDirection(i18n?.resolvedLanguage ?? i18n?.language) === 'rtl';
   const isPublishVariant = context?.variant === UIVariant.Publish;
   const initialRowMap = isPublishVariant ? getPublishedDatabaseRenderRowMap(doc) : undefined;
+  const database = doc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase | undefined;
+  const databaseId = database?.get(YjsDatabaseKey.id);
 
   if (selectedViewId && doc && hasDatabase && !notFound && deletionStatus === 'none') {
     return (
@@ -94,6 +97,9 @@ export const DatabaseContent = ({
           width,
         }}
       >
+        {context.variant === UIVariant.App && typeof databaseId === 'string' && (
+          <EmbeddedDatabaseDetails databaseId={databaseId as string} viewId={baseViewId} />
+        )}
         <Database
           {...context}
           embeddedPermissionSource={permissionSource}

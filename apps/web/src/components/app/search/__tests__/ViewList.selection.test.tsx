@@ -4,7 +4,8 @@ import { useLayoutEffect } from 'react';
 
 import { ViewLayout } from '@/application/types';
 
-import ViewList, { SearchViewListItem } from '../ViewList';
+import ViewList, { SearchViewListItem, recentGroup } from '../ViewList';
+import { SearchPreviewContext } from '../SearchPreviewContext';
 
 const mockNavigateToView = jest.fn();
 const mockOnClose = jest.fn();
@@ -17,10 +18,12 @@ jest.mock('@/components/app/app.hooks', () => ({
   useToView: () => mockNavigateToView,
 }));
 
+jest.mock('@/components/_shared/view-icon/PageIcon', () => ({ __esModule: true, default: () => <span /> }));
+
 jest.mock('@/components/app/search/ListItem', () => ({
   __esModule: true,
-  default: ({ itemId, selected }: { itemId: string; selected: boolean }) => (
-    <div data-item-id={itemId} data-testid={itemId} aria-selected={selected} />
+  default: ({ itemId, selected, onPreview }: { itemId: string; selected: boolean; onPreview?: () => void }) => (
+    <div data-item-id={itemId} data-testid={itemId} aria-selected={selected} onMouseEnter={onPreview} />
   ),
 }));
 
@@ -145,4 +148,24 @@ describe('ViewList keyboard selection', () => {
     expect(mockNavigateToView).not.toHaveBeenCalled();
     expect(mockOnClose).not.toHaveBeenCalled();
   });
+});
+
+
+it('previews the hovered or keyboard-selected authorized result without opening it', () => {
+  mockNavigateToView.mockClear();
+  const a = { ...item('a'), preview: 'A real search excerpt' };
+  const b = { ...item('b'), preview: 'Another result excerpt' };
+  render(<SearchPreviewContext.Provider value><ViewList title='Results' items={[a, b]} loading={false} onClose={mockOnClose} /></SearchPreviewContext.Provider>);
+  expect(screen.getByTestId('search-result-preview').textContent).toContain('A real search excerpt');
+  fireEvent.mouseEnter(screen.getByTestId('b'));
+  expect(screen.getByTestId('search-result-preview').textContent).toContain('Another result excerpt');
+  expect(mockNavigateToView).not.toHaveBeenCalled();
+});
+
+it('groups recents by local calendar day', () => {
+  const now = new Date(2026, 11, 6, 12);
+  expect(recentGroup(new Date(2026, 11, 6, 1).toISOString(), now)).toBe('today');
+  expect(recentGroup(new Date(2026, 11, 5, 23).toISOString(), now)).toBe('yesterday');
+  expect(recentGroup(new Date(2026, 11, 2, 12).toISOString(), now)).toBe('pastWeek');
+  expect(recentGroup(undefined, now)).toBe('older');
 });

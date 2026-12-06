@@ -22,6 +22,7 @@ function ListItem({
   title,
   view,
   onClick,
+  onPreview,
   onClose,
 }: {
   itemId: string;
@@ -33,6 +34,7 @@ function ListItem({
   title?: string;
   view: View;
   onClick: () => void;
+  onPreview?: () => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -141,6 +143,7 @@ function ListItem({
         backgroundColor: selected ? 'var(--fill-list-active)' : undefined,
       }}
       onClick={onClick}
+      onMouseEnter={onPreview}
       className={'flex w-full cursor-pointer gap-3 px-4 py-3 hover:bg-fill-list-active'}
     >
       <div className={'flex h-[22px] w-5 shrink-0 items-center justify-center'}>

@@ -1,11 +1,13 @@
 import CircularProgress from '@mui/material/CircularProgress';
-import { type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { View } from '@/application/types';
 import { useToView } from '@/components/app/app.hooks';
 import ListItem from '@/components/app/search/ListItem';
 import type { SearchResultEvidence } from '@/components/app/search/search-evidence';
+import PageIcon from '@/components/_shared/view-icon/PageIcon';
+import { SearchPreviewContext } from './SearchPreviewContext';
 import { createHotkey, HOT_KEY_NAME } from '@/utils/hotkeys';
 
 export interface SearchViewListItem {
@@ -19,6 +21,19 @@ export interface SearchViewListItem {
   preview?: string;
   /** Shown instead of the preview when the result matched through an image or PDF. */
   evidence?: SearchResultEvidence;
+}
+
+/** Calendar-day groups follow the user's local timezone. */
+export function recentGroup(value?: string, now = new Date()): 'today' | 'yesterday' | 'pastWeek' | 'older' {
+  const date = value ? new Date(value) : null;
+  if (!date || Number.isNaN(date.getTime())) return 'older';
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterday = new Date(today); yesterday.setDate(yesterday.getDate() - 1);
+  const week = new Date(today); week.setDate(week.getDate() - 7);
+  if (date >= today) return 'today';
+  if (date >= yesterday) return 'yesterday';
+  if (date >= week) return 'pastWeek';
+  return 'older';
 }
 
 /** Open a result at its row, or at the block that matched. */
@@ -39,6 +54,7 @@ function ViewList({
   selectionKey = query,
   onLoadMore,
   onSelectResult,
+  groupByRecent = false,
 }: {
   title: string;
   items?: SearchViewListItem[];
@@ -54,8 +70,10 @@ function ViewList({
   onLoadMore?: () => void;
   /** Optional verified navigation for results in another workspace. */
   onSelectResult?: (item: SearchViewListItem) => void;
+  groupByRecent?: boolean;
 }) {
   const { t } = useTranslation();
+  const showPreview = useContext(SearchPreviewContext);
   const [selection, setSelection] = useState<{ key?: string; id: string }>();
   const navigateToView = useToView();
   const ref = useRef<HTMLDivElement>(null);
@@ -70,6 +88,8 @@ function ViewList({
 
   const selectedItemId =
     selection?.key === selectionKey && listItems?.some((item) => item.id === selection?.id) ? selection?.id : '';
+
+  const previewItem = listItems?.find((item) => item.id === selectedItemId) ?? listItems?.[0];
 
   // A snapshot can change rank without changing the target. Forget removed targets
   // immediately so a later snapshot cannot restore an obsolete keyboard selection.
@@ -148,8 +168,11 @@ function ViewList({
           </>
         )}
       </div>
-      <div className={'appflowy-scroller flex max-h-[min(360px,45dvh)] min-h-[min(280px,30dvh)] flex-col overflow-y-auto'}>
-        {listItems?.map((item) => (
+      <div className='flex min-h-0 gap-4 px-2'>
+      <div className={'appflowy-scroller flex max-h-[min(460px,55dvh)] min-h-[min(280px,30dvh)] min-w-0 flex-1 flex-col overflow-y-auto'}>
+        {listItems?.map((item, index) => (
+          <div key={item.id}>
+          {groupByRecent && (index === 0 || recentGroup(item.view.last_viewed_at) !== recentGroup(listItems[index - 1].view.last_viewed_at)) && <h3 className='px-4 pb-1 pt-4 text-xs font-medium text-text-secondary'>{t(`navigationSearch.${recentGroup(item.view.last_viewed_at)}`)}</h3>}
           <ListItem
             key={item.id}
             itemId={item.id}
@@ -160,6 +183,7 @@ function ViewList({
             evidence={item.evidence}
             query={query}
             view={item.view}
+            onPreview={() => setSelection({ key: selectionKey, id: item.id })}
             onClick={() => {
               setSelection({ key: selectionKey, id: item.id });
               if (onSelectResult) onSelectResult(item);
@@ -170,6 +194,7 @@ function ViewList({
             }}
             onClose={onClose}
           />
+          </div>
         ))}
         {hasMore && (
           <button
@@ -190,6 +215,17 @@ function ViewList({
                 })}
           </button>
         )}
+      </div>
+      {showPreview && previewItem && <aside aria-label={t('navigationSearch.preview')} data-testid='search-result-preview' className='hidden max-h-[min(460px,55dvh)] w-[36%] shrink-0 overflow-y-auto rounded-lg border border-border-primary bg-background-primary p-5 md:block'>
+        <PageIcon view={previewItem.view} className='mb-4 flex h-9 w-9 items-center justify-center' />
+        {previewItem.subtitle && <p className='mb-1 text-xs text-text-secondary'>{previewItem.subtitle}</p>}
+        <h3 className='break-words text-xl font-semibold text-text-primary'>{previewItem.title || previewItem.view.name || t('menuAppHeader.defaultNewPageName')}</h3>
+        {(previewItem.preview || previewItem.evidence?.matchedText) ? <p className='mt-4 whitespace-pre-line break-words text-sm text-text-secondary'>{previewItem.preview || previewItem.evidence?.matchedText}</p> : <p className='mt-4 text-sm text-text-secondary'>{t('navigationSearch.previewNoExcerpt')}</p>}
+        <button type='button' className='mt-5 rounded px-2 py-1 text-sm text-text-primary hover:bg-fill-content-hover' onClick={() => {
+          if (onSelectResult) onSelectResult(previewItem);
+          else { void navigateToView(previewItem.view.view_id, resultTarget(previewItem)); onClose(); }
+        }}>{t('navigationSearch.openResult')}</button>
+      </aside>}
       </div>
       <div className={'flex w-full items-center gap-2 p-4 text-xs text-text-secondary'}>
         <span dir='ltr' className={'rounded bg-fill-content-hover p-1'}>↑ ↓</span>

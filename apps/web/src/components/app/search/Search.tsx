@@ -23,6 +23,7 @@ import { AuthInternalContext } from '@/components/app/contexts/AuthInternalConte
 import ViewList from '@/components/app/search/ViewList';
 import TitleMatch from '@/components/app/search/TitleMatch';
 import { SearchFilterControls } from './SearchFilterControls';
+import { SearchPreviewContext } from './SearchPreviewContext';
 import { defaultSearchFilters, hasSearchFilters, type SearchFilters } from './search-filters';
 import { findAncestors } from '@/components/chat/lib/views';
 import { useAuthenticatedUserIdOptional } from '@/components/main/app.hooks';
@@ -43,6 +44,7 @@ function getFallbackAIChatParent(outline: View[] | undefined) {
 
 export function Search() {
   const [open, setOpen] = useState<boolean>(false);
+  const [showPreview, setShowPreview] = useState(true);
   const { t } = useTranslation();
   const [searchValue, setSearchValue] = useState<string>('');
   const [searchMode, setSearchMode] = useState<'all' | 'title'>('all');
@@ -213,11 +215,12 @@ export function Search() {
 
       <Dialog
         aria-label={t('navigationSearch.dialogLabel')}
+        maxWidth={false}
         open={open}
         onClose={handleClose}
         classes={{
           container: 'items-start max-md:mt-auto max-md:items-center mt-[10%]',
-          paper: 'overflow-y-auto w-[600px] max-w-[calc(100vw-32px)] max-h-[85dvh] max-md:mx-4',
+          paper: 'overflow-y-auto w-[960px] max-w-[calc(100vw-32px)] max-h-[85dvh] max-md:mx-4 rounded-xl',
         }}
       >
         <form
@@ -273,6 +276,7 @@ export function Search() {
             >
               <CloseIcon className={'h-3 w-3'} />
             </button>
+            <button type='button' aria-label={t('navigationSearch.togglePreview')} aria-pressed={showPreview} className='hidden rounded px-2 py-1 text-xs text-text-secondary hover:bg-fill-content-hover md:block' onClick={() => setShowPreview((value) => !value)}>{t('navigationSearch.preview')}</button>
             <Button type='submit' size='sm' disabled={searchMode === 'title' || crossWorkspace || filtered || !searchValue.trim() || composing}>
               {t('button.search')}
             </Button>
@@ -309,6 +313,7 @@ export function Search() {
             setSubmittedWorkspace(undefined);
             setFilters(next);
           }} />}
+        <SearchPreviewContext.Provider value={showPreview}>
         {composing ? null : crossWorkspace ? (
           <Suspense fallback={<ViewList loading title={t('navigationSearch.allWorkspaces')} onClose={handleClose} />}>
             <CrossWorkspaceSearch key={JSON.stringify([accountId, currentWorkspaceId, searchValue.trim(), workspaces.map(workspace => workspace.id)])}
@@ -346,6 +351,7 @@ export function Search() {
             />
           </Suspense>
         )}
+        </SearchPreviewContext.Provider>
       </Dialog>
     </>
   );
