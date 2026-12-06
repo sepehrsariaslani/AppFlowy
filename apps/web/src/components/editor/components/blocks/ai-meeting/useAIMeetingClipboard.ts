@@ -112,9 +112,11 @@ export function useAIMeetingClipboard({
       event.preventDefault();
       event.stopPropagation();
       event.stopImmediatePropagation();
-      event.clipboardData?.setData('text/plain', payload.plainText);
+      if (!event.clipboardData) return;
+
+      event.clipboardData.setData('text/plain', payload.plainText);
       if (payload.html) {
-        event.clipboardData?.setData('text/html', payload.html);
+        event.clipboardData.setData('text/html', payload.html);
       }
 
       captured = true;
@@ -128,18 +130,20 @@ export function useAIMeetingClipboard({
       commandSucceeded = document.execCommand('copy');
     } catch {
       commandSucceeded = false;
+    } finally {
+      document.removeEventListener('copy', handler, true);
     }
 
-    document.removeEventListener('copy', handler, true);
-    return captured || commandSucceeded;
+    // A browser may report that copy ran without accepting our payload.
+    return captured && commandSucceeded;
   }, []);
 
   const writePayloadToClipboard = useCallback(async (payload: ClipboardPayload) => {
     if (!payload.plainText) return false;
     if (!navigator.clipboard) return false;
 
-    try {
-      if (typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
+    if (typeof navigator.clipboard.write === 'function' && typeof ClipboardItem !== 'undefined') {
+      try {
         const item: Record<string, Blob> = {
           'text/plain': new Blob([payload.plainText], { type: 'text/plain' }),
         };
@@ -150,8 +154,13 @@ export function useAIMeetingClipboard({
 
         await navigator.clipboard.write([new ClipboardItem(item)]);
         return true;
+      } catch {
+        // Some browsers allow copying text but decline the richer HTML item.
       }
+    }
 
+    try {
+      if (typeof navigator.clipboard.writeText !== 'function') return false;
       await navigator.clipboard.writeText(payload.plainText);
       return true;
     } catch {
@@ -216,6 +225,8 @@ export function useAIMeetingClipboard({
 
     if (copied) {
       notify.success(t(activeCopyItem.successKey));
+    } else {
+      notify.error(t('document.aiMeeting.copy.failed'));
     }
 
     return copied;

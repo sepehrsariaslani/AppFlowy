@@ -37,7 +37,9 @@ jest.mock('@/components/editor/EditorContext', () => ({ useEditorContext: () => 
 jest.mock('@/components/chat/request/writer-request', () => ({ WriterRequest: jest.fn().mockImplementation(() => ({ fetchAIAssistant: mockFetch })) }));
 jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn(), success: jest.fn() } }));
 jest.mock('../AIMeetingRecording', () => ({ AIMeetingRecording: () => null }));
-jest.mock('../AIMeetingMoreMenu', () => ({ AIMeetingMoreMenu: () => null }));
+jest.mock('@/components/_shared/popover', () => ({
+  Popover: ({ open, children }: { open: boolean; children: React.ReactNode }) => open ? children : null,
+}));
 jest.mock('../useAIMeetingImport', () => ({
   useAIMeetingImport: () => ({ available: !mockReadOnly, busy: false, stage: 'idle', language: 'en', setLanguage: jest.fn() }),
 }));
@@ -422,5 +424,56 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     await act(async () => { finish(); await streamPromise; });
     expect(traverseBlock(summaryId, sharedRoot)).toEqual(savedSummary);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('AI meeting transcript copy from the actual menu', () => {
+  it.each(['rich-fallback', 'no-payload'])('confirms the transcript clipboard result: %s', async (mode) => {
+    const clip = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const item = Object.getOwnPropertyDescriptor(window, 'ClipboardItem');
+    const exec = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    const write = jest.fn().mockRejectedValue(new Error('HTML not permitted'));
+    const writeText = mode === 'rich-fallback'
+      ? jest.fn().mockResolvedValue(undefined)
+      : jest.fn().mockRejectedValue(new Error('Clipboard denied'));
+    // Returning true alone doesn't prove the legacy command accepted our payload.
+    const execCommand = jest.fn(() => {
+      document.dispatchEvent(new Event('copy', { cancelable: true }));
+      return true;
+    });
+
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { write, writeText } });
+    Object.defineProperty(window, 'ClipboardItem', { configurable: true, value: class ClipboardItemStub {} });
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: execCommand });
+
+    try {
+      const { sharedRoot, transcriptId } = renderMeeting();
+      const before = traverseBlock(transcriptId, sharedRoot);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+      fireEvent.click(screen.getByRole('button', { name: translations.document.aiMeeting.regenerate.moreActions }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Copy transcript' }));
+
+      if (mode === 'rich-fallback') {
+        await waitFor(() => expect(notify.success).toHaveBeenCalledWith(translations.document.aiMeeting.copy.transcriptSuccess));
+        expect(notify.error).not.toHaveBeenCalled();
+        expect(execCommand).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(notify.error).toHaveBeenCalledWith(translations.document.aiMeeting.copy.failed));
+        expect(notify.success).not.toHaveBeenCalled();
+        expect(execCommand).toHaveBeenCalledTimes(1);
+      }
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Annie: Fix the search shortcut.'));
+      expect(traverseBlock(transcriptId, sharedRoot)).toEqual(before);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      if (clip) Object.defineProperty(navigator, 'clipboard', clip);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+      if (item) Object.defineProperty(window, 'ClipboardItem', item);
+      else Reflect.deleteProperty(window, 'ClipboardItem');
+      if (exec) Object.defineProperty(document, 'execCommand', exec);
+      else Reflect.deleteProperty(document, 'execCommand');
+    }
   });
 });
