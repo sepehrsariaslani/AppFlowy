@@ -1,4 +1,5 @@
 use std::ops::Deref;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use collab::entity::EncodedCollab;
@@ -30,10 +31,19 @@ pub struct DocumentTest {
   #[allow(dead_code)]
   builder: Arc<AppFlowyCollabBuilder>,
   inner: DocumentManager,
+  snapshot_access_calls: Arc<AtomicUsize>,
 }
 
 impl DocumentTest {
   pub fn new() -> Self {
+    Self::build(None)
+  }
+
+  pub fn revoke_on_authorization_call(call: usize) -> Self {
+    Self::build(Some(call))
+  }
+
+  fn build(revoke_on_call: Option<usize>) -> Self {
     let user = FakeUser::new();
     let workspace_id = user.workspace_id;
     let cloud_service = Arc::new(LocalTestDocumentCloudServiceImpl());
@@ -42,12 +52,15 @@ impl DocumentTest {
 
     let builder = Arc::new(AppFlowyCollabBuilder::new(
       DefaultCollabStorageProvider(),
-      WorkspaceCollabIntegrateImpl {
-        workspace_id,
-      },
+      WorkspaceCollabIntegrateImpl { workspace_id },
       None,
     ));
-    let snapshot_access = Arc::new(DocumentTestSnapshotAccess { workspace_id });
+    let snapshot_access_calls = Arc::new(AtomicUsize::new(0));
+    let snapshot_access = Arc::new(DocumentTestSnapshotAccess {
+      workspace_id,
+      revoke_on_call,
+      calls: snapshot_access_calls.clone(),
+    });
 
     let manager = DocumentManager::new(
       Arc::new(user),
@@ -60,17 +73,28 @@ impl DocumentTest {
     Self {
       inner: manager,
       builder,
+      snapshot_access_calls,
     }
+  }
+
+  pub fn snapshot_authorization_call_count(&self) -> usize {
+    self.snapshot_access_calls.load(Ordering::SeqCst)
   }
 }
 
 struct DocumentTestSnapshotAccess {
   workspace_id: Uuid,
+  revoke_on_call: Option<usize>,
+  calls: Arc<AtomicUsize>,
 }
 
 #[async_trait]
 impl DocumentSnapshotAccessService for DocumentTestSnapshotAccess {
   async fn authorize_snapshot_read(&self, _document_id: &Uuid) -> FlowyResult<Uuid> {
+    let call = self.calls.fetch_add(1, Ordering::SeqCst) + 1;
+    if self.revoke_on_call == Some(call) {
+      return Err(FlowyError::record_not_found());
+    }
     Ok(self.workspace_id)
   }
 
@@ -304,7 +328,7 @@ impl DocumentSnapshotService for DocumentTestSnapshot {
     _document_id: &str,
     _snapshot_id: &str,
   ) -> FlowyResult<usize> {
-    todo!()
+    Ok(1)
   }
 
   fn create_document_snapshot(
