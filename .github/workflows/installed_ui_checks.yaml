@@ -11,6 +11,9 @@ on:
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_sub_item_include_menu.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_display_window.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_geometry.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_page.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/timeline_geometry_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_page.dart'
       - 'frontend/appflowy_flutter/test/unit_test/timeline_display_window_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_dependency_list.dart'
@@ -32,6 +35,9 @@ on:
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_sub_item_include_menu.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_display_window.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_geometry.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_page.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/timeline_geometry_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_page.dart'
       - 'frontend/appflowy_flutter/test/unit_test/timeline_display_window_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_dependency_list.dart'
@@ -71,6 +77,7 @@ jobs:
           test/widget_test/settings_radio_select_test.dart
           test/unit_test/grid_sub_item_include_menu_test.dart
           test/unit_test/timeline_display_window_test.dart
+          test/unit_test/timeline_geometry_test.dart
           test/unit_test/timeline_dependency_list_test.dart
           test/unit_test/mobile_view_appearance_test.dart
       - name: Verify the tile provider contract

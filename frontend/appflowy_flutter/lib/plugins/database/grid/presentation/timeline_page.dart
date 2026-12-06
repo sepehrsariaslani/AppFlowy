@@ -120,6 +120,7 @@ class _TimelinePageState extends State<TimelinePage> {
   bool _creatingRow = false;
   double? _creationAnchor, _creationCursor;
   bool _calendarBusy = false;
+  bool _dateJumpBusy = false;
   String? _sourceTitle;
   bool _searchVisible = false;
   String _searchQuery = '';
@@ -673,10 +674,8 @@ class _TimelinePageState extends State<TimelinePage> {
             IconButton(
               tooltip: 'databaseTimeline.goToDate'.tr(),
               icon: const Icon(Icons.calendar_today_outlined, size: 18),
-              onPressed: () async {
-                final date = await _pickDate(_rangeStart);
-                if (mounted && date != null) _goToDate(date);
-              }),
+              onPressed: _canJumpDate ? _chooseTimelineDate : null,
+            ),
             IconButton(
               tooltip: 'databaseTimeline.layoutSettings'.tr(),
               icon: const Icon(Icons.tune, size: 20),
@@ -788,6 +787,43 @@ class _TimelinePageState extends State<TimelinePage> {
         setState(() => _rowTitles.addEntries(batch));
       }
     } finally { if (mounted && generation == _searchGeneration) setState(() => _searchLoading = false); }
+  }
+
+  bool get _canJumpDate =>
+      !_displayLimitBusy && !_savingLayout && !_savingScale && !_dateJumpBusy;
+
+  Future<void> _chooseTimelineDate() async {
+    if (!_canJumpDate) return;
+    final viewId = widget.view.id;
+    final controller = widget.databaseController;
+    final workspaces = context.read<UserWorkspaceBloc?>();
+    final account = workspaces?.state.userProfile.id;
+    final workspace = workspaces?.state.currentWorkspace?.workspaceId;
+    final offset = _chartScrollController.hasClients
+        ? _chartScrollController.offset
+        : null;
+    final initial = _geometry.dayAtOffset(offset);
+
+    setState(() => _dateJumpBusy = true);
+    DateTime? chosen;
+    try {
+      chosen = await _pickDate(initial);
+    } catch (_) {
+      return;
+    } finally {
+      if (mounted) setState(() => _dateJumpBusy = false);
+    }
+
+    if (!mounted || chosen == null || !_canJumpDate ||
+        widget.view.id != viewId || !identical(widget.databaseController, controller)) {
+      return;
+    }
+    final current = context.read<UserWorkspaceBloc?>()?.state;
+    if (current?.userProfile.id != account ||
+        current?.currentWorkspace?.workspaceId != workspace) {
+      return;
+    }
+    _goToDate(chosen);
   }
 
   Future<DateTime?> _pickDate(DateTime initial) => showAppFlowyDatePicker(

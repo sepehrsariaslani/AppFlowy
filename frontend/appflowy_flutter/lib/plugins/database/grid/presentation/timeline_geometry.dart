@@ -17,6 +17,16 @@ class TimelineGeometry {
       DateTime.utc(b.year, b.month, b.day)
           .difference(DateTime.utc(a.year, a.month, a.day)).inDays;
 
+  /// Civil day at the visible chart's physical left edge (the time axis is LTR).
+  DateTime dayAtOffset(double? offset) {
+    if (offset == null || !offset.isFinite || offset <= 0 ||
+        !dayWidth.isFinite || dayWidth <= 0 || dayCount < 1) {
+      return DateTime(start.year, start.month, start.day);
+    }
+    final index = (offset / dayWidth).clamp(0.0, (dayCount - 1).toDouble()).floor();
+    return DateTime(start.year, start.month, start.day + index);
+  }
+
   double? centerOfDay(DateTime date) {
     final index = daysBetween(start, date);
     return index >= 0 && index < dayCount ? (index + .5) * dayWidth : null;
