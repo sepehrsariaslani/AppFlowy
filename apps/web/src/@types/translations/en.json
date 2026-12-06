@@ -4017,6 +4017,7 @@
     "aiSearchSourceNames": "Search cited source names",
     "aiNoSourceNameMatches": "No openable source matches this name.",
     "aiAskFollowUp": "Ask follow-up",
+    "aiCheckingRecentSources": "Checking links to cited sources…",
     "recentOverviews": "Recent AI overviews",
     "overviewGeneratedAt": "Generated {{time}}",
     "placeholder": "Type to search...",

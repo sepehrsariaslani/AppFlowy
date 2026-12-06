@@ -13,6 +13,8 @@ import { loadSummarySourceViews } from '@/components/app/search/summary-source-v
 import { toIntlLocale } from '@/i18n/intl-locale';
 import { useAppLocale } from '@/i18n/useAppLocale';
 
+const EMPTY_OUTLINE: View[] = [];
+
 const MarkdownSummary = lazy(() =>
   import('./SearchAIOverview').then(({ MarkdownSummary }) => ({ default: MarkdownSummary }))
 );
@@ -27,25 +29,32 @@ function TopicSummary({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const outline = useAppOutline();
-  const [fetched, setFetched] = useState<Map<string, View>>();
+  const outline = useAppOutline() ?? EMPTY_OUTLINE;
+  const sourceIds = useMemo(() => Array.from(new Set(topic.summary.sources.filter((id) =>
+    typeof id === 'string' && id.trim().length > 0
+  ))), [topic.summary.sources]);
+  const [lookup, setLookup] = useState<{
+    workspaceId: string; sourceIds: string[]; outline: View[]; views: Map<string, View>;
+  }>();
+  const fetched = lookup && lookup.workspaceId === workspaceId && lookup.sourceIds === sourceIds && lookup.outline === outline
+    ? lookup.views : undefined;
 
   useEffect(() => {
     let active = true;
 
-    void loadSummarySourceViews(outline || [], workspaceId, topic.summary.sources).then((views) => {
-      if (active) setFetched(views);
+    void loadSummarySourceViews(outline, workspaceId, sourceIds).then((views) => {
+      if (active) setLookup({ workspaceId, sourceIds, outline, views });
     });
     return () => {
       active = false;
     };
-  }, [outline, workspaceId, topic]);
+  }, [outline, workspaceId, sourceIds]);
 
   const sources = useMemo(() => {
     const resolved: SearchOverviewSource[] = [];
 
-    for (const id of new Set(topic.summary.sources)) {
-      const view = findView(outline || [], id) || fetched?.get(id);
+    for (const id of sourceIds) {
+      const view = findView(outline, id) || fetched?.get(id);
 
       if (view && !isSpaceView(view)) {
         resolved.push({
@@ -60,12 +69,22 @@ function TopicSummary({
     }
 
     return resolved;
-  }, [fetched, outline, topic, t]);
+  }, [fetched, outline, sourceIds, t]);
+  const checkingSources = fetched === undefined && sourceIds.length > sources.length;
 
   return (
-    <Suspense fallback={null}>
-      <MarkdownSummary content={topic.summary.content} sources={sources} onClose={onClose} />
-    </Suspense>
+    <>
+      <Suspense fallback={null}>
+        <MarkdownSummary content={topic.summary.content} sources={sources} onClose={onClose}
+          reportedSourceCount={checkingSources ? undefined : sourceIds.length}
+        />
+      </Suspense>
+      {checkingSources && (
+        <p role='status' className='mt-1 text-sm text-text-secondary'>
+          {t('commandPalette.aiCheckingRecentSources')}
+        </p>
+      )}
+    </>
   );
 }
 

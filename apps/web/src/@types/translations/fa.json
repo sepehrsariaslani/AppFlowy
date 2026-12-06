@@ -4698,6 +4698,7 @@
     "aiSearchSourceNames": "جست‌وجوی نام منابع پاسخ",
     "aiNoSourceNameMatches": "منبع قابل بازکردنی با این نام پیدا نشد.",
     "aiAskFollowUp": "پرسش تکمیلی",
+    "aiCheckingRecentSources": "در حال بررسی پیوندِ منابع پاسخ…",
     "recentOverviews": "مرورهای اجمالی اخیر هوش مصنوعی",
     "overviewGeneratedAt": "{{time}} تولید شده",
     "placeholder": "برای جستجو تایپ کنید...",

@@ -14,6 +14,7 @@ const mockUpdateChatSettings = jest.fn();
 const mockChatRequest = jest.fn();
 const mockLoadRecentViews = jest.fn();
 const mockReadOverviews = jest.fn();
+const mockReadOverviewViews = jest.fn();
 const mockOutline: View[] = [];
 let mockWorkspaceId = 'workspace-id';
 let mockAccountId = 'member-a';
@@ -25,10 +26,13 @@ jest.mock('@/components/main/app.hooks', () => ({
 
 jest.mock('@/application/services/domains', () => ({
   SearchService: { getRecentOverviews: (...args: unknown[]) => mockReadOverviews(...args) },
+  ViewService: { getMultiple: (...args: unknown[]) => mockReadOverviewViews(...args) },
 }));
 
 jest.mock('@/components/app/search/SearchAIOverview', () => ({
-  MarkdownSummary: ({ content }: { content: string }) => <p>{content}</p>,
+  MarkdownSummary: ({ content, reportedSourceCount, sources }: {
+    content: string; reportedSourceCount?: number; sources: unknown[];
+  }) => <p data-testid='prepared-answer' data-citation-count={reportedSourceCount} data-openable-count={sources.length}>{content}</p>,
 }));
 
 jest.mock('@mui/material', () => ({
@@ -151,7 +155,7 @@ jest.mock('@/utils/hotkeys', () => ({
 
 function preparedOverview(title: string) {
   return {
-    topics: [{ title, generated_at: '2026-11-19T08:00:00Z', summary: { content: `Answer for ${title}`, sources: [] } }],
+    topics: [{ title, generated_at: '2026-11-19T08:00:00Z', summary: { content: `Answer for ${title}`, sources: [] as string[] } }],
   };
 }
 
@@ -163,6 +167,7 @@ describe('workspace search', () => {
     mockAccountId = 'member-a';
     mockOutline.length = 0;
     mockReadOverviews.mockReset().mockResolvedValue(preparedOverview('Release checklist'));
+    mockReadOverviewViews.mockReset().mockResolvedValue([]);
     const currentPage = {
       view_id: 'current-page-id',
       name: 'Current page',
@@ -335,6 +340,30 @@ describe('workspace search', () => {
     expect(screen.queryByText('Ben checklist')).toBeNull();
     expect(screen.getByText('Answer for Casey checklist')).toBeTruthy();
     expect(mockReadOverviews.mock.calls.map(([workspace]) => workspace)).toEqual(Array(3).fill('workspace-id'));
+  });
+
+  it('distinguishes unresolved versus unavailable sources for a prepared AI overview', async () => {
+    const overview = preparedOverview('Release checklist');
+    overview.topics[0].summary.sources = ['available-source', 'unavailable-source', 'unavailable-source'];
+    mockReadOverviews.mockResolvedValueOnce(overview);
+    let resolveSources!: (value: View[]) => void;
+    mockReadOverviewViews.mockReturnValueOnce(new Promise<View[]>((resolve) => { resolveSources = resolve; }));
+
+    render(<Search />);
+    fireEvent.click(screen.getByText('button.search'));
+    expect(await screen.findByText('commandPalette.aiCheckingRecentSources')).toBeTruthy();
+    expect(mockReadOverviewViews).toHaveBeenCalledWith('workspace-id', ['available-source', 'unavailable-source'], 0);
+    const answer = await screen.findByTestId('prepared-answer');
+
+    expect(answer.getAttribute('data-citation-count')).toBeNull();
+    await act(async () => resolveSources([{
+      view_id: 'available-source', name: 'Openable source', layout: 0, icon: null, extra: null,
+      children: [], is_private: false,
+    } as View]));
+    expect(screen.queryByText('commandPalette.aiCheckingRecentSources')).toBeNull();
+    expect(answer.getAttribute('data-citation-count')).toBe('2');
+    expect(answer.getAttribute('data-openable-count')).toBe('1');
+    expect(mockReadOverviews).toHaveBeenCalledTimes(1);
   });
 
   it('passes the typed query to the search panel after a prepared read fails and retries on reopen', async () => {
