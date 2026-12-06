@@ -3,24 +3,25 @@ import TemplateHome from '@/components/template-center/template-home';
 import { TemplateSlugProvider } from '@/components/template-center/template-slug-context';
 import { TemplatesProvider } from '@/components/template-center/templates-context';
 import { getTemplateIndex } from '@/lib/template-slugs';
+import { isMarketingPreview } from '@/lib/hambaft-site-metadata';
 import { getCategories, getTemplateHomeList } from '@/lib/templateAPI';
 import { Metadata } from 'next';
 import React from 'react';
 import '@/styles/template.scss';
 import '@/styles/template-home.scss';
 
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+const upstreamTemplates = 'https://appflowy.com/templates';
+const title = 'کاتالوگ قالب‌های AppFlowy و فایل‌های شروع هم‌بافت';
+const description = 'قالب‌های پروژهٔ اصلی AppFlowy را از فایل‌های نمونهٔ رایگان و فارسی هم‌بافت جدا ببینید.';
 
-export async function generateMetadata(): Promise<Metadata> {
-  return {
-    title: 'Free Templates for Docs, Wikis and Projects | AppFlowy',
-    description:
-      'Browse free AppFlowy templates for documents, team wikis, project boards and databases. Add a ready-made setup to your workspace and start working right away.',
-    alternates: {
-      canonical: `${site_url}/templates`,
-    },
-  };
-}
+export const metadata: Metadata = {
+  title,
+  description,
+  alternates: { canonical: upstreamTemplates },
+  robots: { index: false, follow: !isMarketingPreview },
+  openGraph: { type: 'website', url: upstreamTemplates, title, description, siteName: 'AppFlowy' },
+  twitter: { card: 'summary', title, description },
+};
 
 async function Page() {
   if(process.env.NODE_ENV === 'production' && process.env.NEXT_PHASE === 'phase-production-build') {

@@ -3,6 +3,10 @@ describe('Hambaft links next to the upstream template catalog', () => {
     it(`separates the catalog from Persian starter files at ${width}px`, () => {
       cy.viewport(width, 900);
       cy.visit('/templates');
+      cy.title().should('include', 'کاتالوگ قالب‌های AppFlowy و فایل‌های شروع هم‌بافت');
+      cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/templates');
+      cy.get('head meta[name="robots"]').its('0.content').should('include', 'noindex');
+      cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'AppFlowy');
       cy.get('[data-testid="upstream-template-catalog-notice"]')
         .should('have.attr', 'lang', 'fa').and('have.attr', 'dir', 'rtl');
       cy.get('[data-testid="upstream-template-catalog-content"]')
