@@ -37,6 +37,14 @@
     "openMenuTooltip": "برای باز کردن منو کلیک کنید"
   },
   "signUp": {
+    "personalName": "نام شما",
+    "workspaceName": "نام فضای کاری",
+    "namesRequired": "نام خود و نام فضای کاری را وارد کنید.",
+    "onboardingTitle": "فضای کاری خود را آماده کنید",
+    "onboardingDescription": "نام خود و فضای کاری‌تان را بررسی کنید. بعداً هم می‌توانید آن‌ها را تغییر دهید.",
+    "onboardingContinue": "شروع کار",
+    "onboardingError": "آماده‌سازی فضای کاری انجام نشد. لطفاً دوباره تلاش کنید.",
+    "onboardingWorkspaceError": "فضای کاری شخصی شما پیدا نشد. لطفاً دوباره تلاش کنید.",
     "buttonText": "ثبت نام",
     "title": "ساخت حساب با رمز عبور",
     "getStartedText": "شروع کنید",

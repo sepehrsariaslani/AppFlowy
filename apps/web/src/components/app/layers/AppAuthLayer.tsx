@@ -13,6 +13,7 @@ import { Log } from '@/utils/log';
 import { ClientCompatibilityProvider } from '../compatibility/ClientCompatibility';
 import { AuthInternalContext, AuthInternalContextType } from '../contexts/AuthInternalContext';
 import { useServerInfo } from '../hooks/useServerInfo';
+import { SignupOnboardingGate } from './SignupOnboardingGate';
 
 interface AppAuthLayerProps {
   children: React.ReactNode;
@@ -412,6 +413,7 @@ export const AppAuthLayer: React.FC<AppAuthLayerProps> = ({ children }) => {
     <AuthInternalContext.Provider value={authContextValue}>
       <ClientCompatibilityProvider serverInfo={serverInfo.info} serverUrl={defaultConfig.baseURL}>
         {children}
+        <SignupOnboardingGate isAuthenticated={!!isAuthenticated} workspaceInfo={userWorkspaceInfo} />
       </ClientCompatibilityProvider>
     </AuthInternalContext.Provider>
   );

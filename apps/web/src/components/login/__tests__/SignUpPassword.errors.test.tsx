@@ -26,12 +26,15 @@ it.each([
     parseGoTrueError({ status: 422, error_code, msg: diagnostic })
   );
   render(<SignUpPassword redirectTo='/app' />);
+  fireEvent.change(screen.getByTestId('signup-name-input'), { target: { value: 'Sara' } });
+  fireEvent.change(screen.getByTestId('signup-workspace-input'), { target: { value: 'Team' } });
   fireEvent.change(screen.getByTestId('signup-email-input'), { target: { value: 'user@example.com' } });
   fireEvent.change(screen.getByTestId('signup-password-input'), { target: { value: 'Example-password123!' } });
   fireEvent.change(screen.getByTestId('signup-confirm-password-input'), { target: { value: 'Example-password123!' } });
   fireEvent.click(screen.getByTestId('signup-submit-button'));
 
   await waitFor(() => expect(screen.getByText(expected)).toBeTruthy());
+  expect(AuthService.signUpWithPassword).toHaveBeenCalledWith({ email: 'user@example.com', password: 'Example-password123!', redirectTo: '/app', name: 'Sara', workspaceName: 'Team' });
   expect(screen.queryByText(diagnostic)).toBeNull();
   if (error_code !== 'email_exists') expect(screen.queryByText('signUp.emailAlreadyRegistered')).toBeNull();
 });
@@ -49,7 +52,11 @@ it.each(['signup', 'change'])('keeps server wording separate from %s password-co
   const password = screen.getByPlaceholderText('changePassword.placeholder');
   const confirm = screen.getByPlaceholderText(form === 'signup' ? 'signUp.repeatPasswordHint' : 'changePassword.confirmPassword');
 
-  if (form === 'signup') fireEvent.change(screen.getByTestId('signup-email-input'), { target: { value: 'user@example.com' } });
+  if (form === 'signup') {
+    fireEvent.change(screen.getByTestId('signup-name-input'), { target: { value: 'Sara' } });
+    fireEvent.change(screen.getByTestId('signup-workspace-input'), { target: { value: 'Team' } });
+    fireEvent.change(screen.getByTestId('signup-email-input'), { target: { value: 'user@example.com' } });
+  }
   fireEvent.change(password, { target: { value: 'Example-password123!' } });
   fireEvent.change(confirm, { target: { value: 'Example-password123!' } });
   fireEvent.click(screen.getByRole('button', { name: form === 'signup' ? 'signUp.buttonText' : 'changePassword.submit' }));
