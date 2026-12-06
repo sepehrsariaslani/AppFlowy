@@ -729,11 +729,16 @@ function RelationItemsForDatabase({
           {t('relatedSubtables.openOriginalTable')}
         </button>
       ) : null;
+    const moreRows = columns.length > 0 && scoped.length > limit ? (
+      <button type='button' onClick={() => setLimit((n) => n + 20)}
+        className='mt-2 rounded px-2 py-1 text-text-action'>{t('relatedSubtables.moreRows')}</button>
+    ) : null;
     if (!displayed.length || !columns.length) {
       return (
         <div>
           {sourceTable}
           {unavailable ?? <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>}
+          {moreRows}
         </div>
       );
     }
@@ -1148,10 +1153,7 @@ function RelationItemsForDatabase({
             )}
           </div>
         )}
-        {scoped.length > limit && (
-          <button type='button' onClick={() => setLimit((n) => n + 20)}
-            className='mt-2 rounded px-2 py-1 text-text-action'>{t('relatedSubtables.moreRows')}</button>
-        )}
+        {moreRows}
       </div>
     );
   }

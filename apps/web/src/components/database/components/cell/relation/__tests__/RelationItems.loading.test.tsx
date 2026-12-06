@@ -391,6 +391,36 @@ describe('RelationItems loading state', () => {
     expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).not.toContain('not-linked');
   });
 
+  it('allows the next linked row batch even if every row in the first batch is unavailable', async () => {
+    const ids = Array.from({ length: 21 }, (_, index) => `batch-expense-${index + 1}`);
+    const target = createRelatedDatabaseDoc([...ids, 'other-project']);
+    const doc = new Y.Doc() as YDoc;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const cell = new Y.Map();
+    cell.set(YjsDatabaseKey.field_type, FieldType.RichText);
+    cell.set(YjsDatabaseKey.data, 'Readable next expense');
+    cells.set(PRIMARY_FIELD_ID, cell);
+    row.set(YjsDatabaseKey.cells, cells);
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation(async (key: string) => {
+      if (key.endsWith('_rows_batch-expense-21')) return doc;
+      throw new Error('row unavailable');
+    });
+    render(<RelationItems cell={createRelationCell(ids)} fieldId='relation-field' wrap subtable />);
+    const more = await screen.findByRole('button', { name: 'relatedSubtables.moreRows' });
+    expect(screen.getByText('relatedSubtables.unavailableRows')).toBeTruthy();
+    expect(screen.queryByText('relatedSubtables.empty')).toBeNull();
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(20);
+    fireEvent.click(more);
+    expect(await screen.findByText('Readable next expense')).toBeTruthy();
+    expect(screen.getByText('relatedSubtables.unavailableRows')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'relatedSubtables.moreRows' })).toBeNull();
+    expect(mockDatabaseContext.createRow.mock.calls.some(([key]) => String(key).includes('other-project'))).toBe(false);
+  });
+
   it('searches only loaded, linked rows and visible columns without loading more rows', async () => {
     const ids = Array.from({ length: 21 }, (_, index) => `expense-${index + 1}`);
     const target = createRelatedDatabaseDoc([...ids, 'other-project']);
