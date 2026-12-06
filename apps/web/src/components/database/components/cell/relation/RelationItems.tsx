@@ -66,7 +66,41 @@ function parseRangeLimit(input: string): number | null {
   const value = Number(normalized);
   return Number.isFinite(value) ? value : NaN;
 }
-const sortableTypes = new Set([FieldType.RichText, FieldType.Number, FieldType.DateTime]);
+const sortableTypes = new Set([FieldType.RichText, FieldType.Number, FieldType.DateTime, FieldType.SingleSelect]);
+
+function readRegisteredOptions(field: YDatabaseField) {
+  const valid = new Map<string, string>();
+  const catalog = parseSelectOptionTypeOptions(field)?.options;
+  if (Array.isArray(catalog)) {
+    for (const option of catalog) {
+      if (typeof option?.id === 'string' && option.id && typeof option.name === 'string' && !valid.has(option.id)) {
+        valid.set(option.id, option.name);
+      }
+    }
+  }
+  return valid;
+}
+
+function readSubtableSortKey(
+  cell: YDatabaseCell | undefined,
+  field: YDatabaseField,
+  type: number,
+  ranks?: ReadonlyMap<string, number>,
+) {
+  if (!cell) return null;
+  if (type === FieldType.SingleSelect) {
+    if (Number(cell.get(YjsDatabaseKey.field_type)) !== type) return null;
+    const id = cell.get(YjsDatabaseKey.data);
+    return typeof id === 'string' && !id.includes(',') ? ranks?.get(id) ?? null : null;
+  }
+  const value = decodeCellForSort(cell, field);
+  if (type === FieldType.DateTime) {
+    // Match date rendering's time range without sorting localized labels.
+    return typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 8_640_000_000_000 ? value : null;
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return typeof value === 'string' && value.trim() ? normalizeDatabaseSearchText(value.trim()) : null;
+}
 
 function relatedRowCells(rowDoc?: YDoc) {
   const row = rowDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow | undefined;
@@ -656,15 +690,7 @@ function RelationItemsForDatabase({
       const cells = relatedRowCells(rows?.[id]);
       return Boolean(cells && readSubtableCheckbox(cells.get(checkColumn.id)) === checkState);
     }) : matchedText;
-    const catalog = selectColumn ? parseSelectOptionTypeOptions(selectColumn.field)?.options : undefined;
-    const validOptions = new Map<string, string>();
-    if (Array.isArray(catalog)) {
-      for (const option of catalog) {
-        if (typeof option?.id === 'string' && option.id && typeof option.name === 'string' && !validOptions.has(option.id)) {
-          validOptions.set(option.id, option.name);
-        }
-      }
-    }
+    const validOptions = selectColumn ? readRegisteredOptions(selectColumn.field) : new Map<string, string>();
     const optionNameCounts = new Map<string, number>();
     const displayedOptions = Array.from(validOptions, ([id, rawName]) => {
       const name = rawName || t('relatedSubtables.untitledField');
@@ -694,17 +720,13 @@ function RelationItemsForDatabase({
         (range.minimum === null || value >= range.minimum) && (range.maximum === null || value <= range.maximum);
     }) : matchedOptions;
 
-    const ordered = sortColumn && subtableSort && collator ? visible.map((id) => {
+    const sortType = sortColumn ? Number(sortColumn.field.get(YjsDatabaseKey.type)) : undefined;
+    const ranks = sortColumn && sortType === FieldType.SingleSelect
+      ? new Map(Array.from(readRegisteredOptions(sortColumn.field).keys(), (id, index) => [id, index] as const))
+      : undefined;
+    const ordered = sortColumn && subtableSort && collator && sortType !== undefined ? visible.map((id) => {
       const cell = relatedRowCells(rows?.[id])?.get(sortColumn.id);
-      const value = cell ? decodeCellForSort(cell, sortColumn.field) : '';
-      const isDate = Number(sortColumn.field.get(YjsDatabaseKey.type)) === FieldType.DateTime;
-      const key = isDate
-        // The shared grid decoder returns the stored start time in Unix seconds.
-        // Match date rendering's time range and never sort by localized labels.
-        ? typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 8_640_000_000_000 ? value : null
-        : typeof value === 'number' && Number.isFinite(value) ? value
-          : typeof value === 'string' && value.trim() ? normalizeDatabaseSearchText(value.trim()) : null;
-      return { id, key };
+      return { id, key: readSubtableSortKey(cell, sortColumn.field, sortType, ranks) };
     }).sort((first, second) => {
       if (first.key === null || second.key === null) {
         return first.key === second.key ? 0 : first.key === null ? 1 : -1;
