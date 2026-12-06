@@ -72,7 +72,9 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
                 await DatabaseEventGetRelatedRowDatas(payload).send();
             if (emit.isDone || sequence != _rowRequest ||
                 state.relatedDatabaseMeta?.databaseId != target || _currentTarget != target ||
-                !const ListEquality<String>().equals(ids, cellController.getCellData()?.rowIds)) return;
+                !const ListEquality<String>().equals(ids, cellController.getCellData()?.rowIds)) {
+              return;
+            }
             final rows = result.fold(
               (data) => data.rows,
               (err) {

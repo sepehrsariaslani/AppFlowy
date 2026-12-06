@@ -2216,6 +2216,8 @@
       "loadingRows": "Loading related pages…",
       "loadRowsFailed": "Could not load related pages.",
       "retryLoadRows": "Try again",
+      "subtableSearchNames": "Search linked titles",
+      "subtableNoMatches": "No title matches that search.",
       "subtableNames": "Subtable row titles",
       "subtableNamesUnavailable": "No linked titles are available.",
       "subtableManageLinks": "Manage row links",
