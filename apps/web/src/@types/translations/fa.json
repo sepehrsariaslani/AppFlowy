@@ -515,6 +515,7 @@
       "previewLoading": "در حال بارگیری پیش‌نمایش…",
       "searchProperties": "جست‌وجوی ویژگی‌ها",
       "noMatchingProperties": "ویژگی مرتبطی پیدا نشد",
+      "keyboardOrder": "برای تغییر ترتیب، روی ویژگی با صفحه‌کلید بروید و Alt + بالا یا پایین را بزنید.",
       "cardProperties": "ویژگی‌های کارت",
       "followViewProperties": "پیروی از نمایش نمای جدول",
       "colorByProperty": "رنگ‌آمیزی ردیف بر اساس",

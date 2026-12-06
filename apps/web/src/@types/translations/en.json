@@ -5223,6 +5223,7 @@
       "previewLoading": "Loading preview…",
       "searchProperties": "Search properties",
       "noMatchingProperties": "No matching properties",
+      "keyboardOrder": "Focus a property and press Alt + Up or Down to change its order.",
       "cardProperties": "Card properties",
       "followViewProperties": "Follow view visibility",
       "colorByProperty": "Color rows by",

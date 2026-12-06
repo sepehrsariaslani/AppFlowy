@@ -2,7 +2,7 @@ import { DatabaseViewLayout } from '@/application/types';
 import Layout from '@/components/database/components/settings/Layout';
 import ListSettingGroup from '@/components/database/components/settings/ListSettingGroup';
 import ListLayoutSettings from '@/components/database/components/settings/ListLayoutSettings';
-import Properties from '@/components/database/components/settings/Properties';
+import ListKeyboardProperties from '@/components/database/components/settings/ListKeyboardProperties';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -16,7 +16,7 @@ import type { ReactNode } from 'react';
 export function ListSettingsItems() {
   return (
     <>
-      <Properties />
+      <ListKeyboardProperties />
       <Layout currentLayout={DatabaseViewLayout.List}>
         <ListLayoutSettings />
       </Layout>

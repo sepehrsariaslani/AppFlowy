@@ -36,11 +36,15 @@ const draggingState: ItemState = { type: DragState.DRAGGING };
 
 function Property({
   property,
+  orderHintId,
+  onKeyboardMove,
 }: {
   property: {
     id: string;
     visible: boolean;
   };
+  orderHintId?: string;
+  onKeyboardMove?: (id: string, direction: -1 | 1) => void;
 }) {
   const { registerProperty, instanceId } = usePropertyDragContext();
   const { field } = useFieldSelector(property.id);
@@ -52,6 +56,7 @@ function Property({
   const innerRef = useRef<HTMLDivElement>(null);
   const dragHandleRef = useRef<HTMLDivElement | null>(null);
   const readOnly = useReadOnly();
+  const keyboardEnabled = Boolean(onKeyboardMove && !readOnly && field?.get(YjsDatabaseKey.is_primary) === false);
   const [state, setState] = useState<ItemState>(idleState);
 
   useEffect(() => {
@@ -117,6 +122,20 @@ function Property({
     <DropdownMenuItem
       data-testid={`database-property-${id}`}
       ref={innerRef}
+      aria-describedby={keyboardEnabled ? orderHintId : undefined}
+      aria-keyshortcuts={keyboardEnabled ? 'Alt+ArrowUp Alt+ArrowDown' : undefined}
+      onKeyDown={keyboardEnabled ? (event) => {
+        if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat ||
+            (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const menuItem = event.currentTarget;
+
+        onKeyboardMove?.(id, event.key === 'ArrowUp' ? -1 : 1);
+        requestAnimationFrame(() => {
+          if (menuItem.isConnected && document.activeElement === document.body) menuItem.focus();
+        });
+      } : undefined}
       onSelect={(e) => {
         e.preventDefault();
         if (visible) {
