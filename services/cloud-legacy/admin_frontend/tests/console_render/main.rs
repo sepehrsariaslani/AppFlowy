@@ -351,7 +351,8 @@ mod tests {
         assert!(html.contains(r#"<div id="sso-list" lang="fa" dir="rtl""#));
         assert!(html.contains(r#"role="region" aria-labelledby="admin-sso-list-caption" tabindex="0""#));
         assert!(html.contains(r#"<caption id="admin-sso-list-caption">ارائه‌دهندگان ورود یکپارچه</caption>"#));
-        assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture</bdi>"#));
+        assert!(html.contains(r#"<bdi id="console-sso-entity-1" dir="ltr">&lt;x&gt;fixture</bdi>"#));
+        assert_eq!(html.matches(r#"aria-describedby="console-sso-entity-1""#).count(), 2);
         assert!(html.contains("data-console-sso-filter hidden"));
         assert!(html.contains(r#"aria-controls="admin-sso-table""#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/sso/synthetic-sso""#));
