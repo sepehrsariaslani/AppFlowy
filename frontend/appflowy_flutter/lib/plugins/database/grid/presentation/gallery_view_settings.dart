@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
+import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
+import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/domain/group_service.dart';
 import 'package:appflowy/plugins/database/board/group_ext.dart';
 import 'package:appflowy/plugins/database/widgets/setting/field_visibility_extension.dart';
@@ -17,6 +20,8 @@ import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:universal_platform/universal_platform.dart';
+
+import 'list_property_keyboard_order.dart';
 
 class GalleryViewSettingsPopover extends StatefulWidget {
   const GalleryViewSettingsPopover({
@@ -39,6 +44,7 @@ class _GalleryViewSettingsPopoverState
   ListViewSettings _listSettings = const ListViewSettings();
   bool _isLoading = true;
   bool _isSaving = false;
+  bool _movingProperty = false;
   bool _groupSummariesLoading = false;
   bool _groupSummariesFailed = false;
   bool _loaded = false;
@@ -101,11 +107,71 @@ class _GalleryViewSettingsPopoverState
         unawaited(_loadSettings());
       }
     });
+    widget.databaseController.fieldController.addListener(
+      onReceiveFields: _onFieldOrderChanged,
+    );
     unawaited(_loadSettings());
   }
 
   @override
+  void didUpdateWidget(covariant GalleryViewSettingsPopover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.databaseController != widget.databaseController) {
+      oldWidget.databaseController.fieldController.removeListener(
+        onFieldsListener: _onFieldOrderChanged,
+      );
+      widget.databaseController.fieldController.addListener(
+        onReceiveFields: _onFieldOrderChanged,
+      );
+    }
+  }
+
+  void _onFieldOrderChanged(List<FieldInfo> _) {
+    if (mounted && _isList) setState(() {});
+  }
+
+  Future<void> _moveListProperty(String id, int direction) async {
+    if (_disabled || !_isList || _movingProperty) return;
+    final controller = widget.databaseController;
+    final viewId = controller.viewId;
+    String? neighbor() => adjacentListProperty(
+      controller.fieldController.fieldInfos
+          .map((field) => (id: field.id, primary: field.isPrimary))
+          .toList(growable: false),
+      id,
+      direction,
+    );
+    final target = neighbor();
+    if (target == null) return;
+
+    _movingProperty = true;
+    try {
+      final allowed = await canWriteView(viewId);
+      if (!mounted || widget.databaseController != controller ||
+          controller.viewId != viewId || !_isList) return;
+      if (!allowed) {
+        setState(() => _editable = false);
+        return;
+      }
+      if (_disabled || neighbor() != target) return;
+
+      final result = await FieldBackendService.moveField(
+        viewId: viewId,
+        fromFieldId: id,
+        toFieldId: target,
+      );
+      if (!mounted || widget.databaseController != controller) return;
+      setState(() => _error = result.isFailure ? _saveFailedMessage : null);
+    } finally {
+      _movingProperty = false;
+    }
+  }
+
+  @override
   void dispose() {
+    widget.databaseController.fieldController.removeListener(
+      onFieldsListener: _onFieldOrderChanged,
+    );
     _loadRevision++;
     unawaited(_viewListener.stop());
     super.dispose();
@@ -766,6 +832,8 @@ class _GalleryViewSettingsPopoverState
                   'databaseGallery.titleAlwaysVisible'.tr(),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                if (_isList && !_disabled)
+                  Text('databaseList.keyboardPropertyOrder'.tr(), style: Theme.of(context).textTheme.bodySmall),
                 if (availableProperties.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   TextField(
@@ -784,27 +852,31 @@ class _GalleryViewSettingsPopoverState
                   )
                 else
                   for (final field in matchingProperties)
-                    CheckboxListTile.adaptive(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(
-                        field.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                    ListPropertyKeyboardOrder(
+                      key: ValueKey(field.id),
+                      onMove: _isList && !_disabled ? (direction) => _moveListProperty(field.id, direction) : null,
+                      child: CheckboxListTile.adaptive(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          field.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        value: selectedPropertyIds.contains(field.id),
+                        onChanged: _disabled
+                            ? null
+                            : (visible) => _save((current) {
+                                final next = Set<String>.from(current.visiblePropertyIds ??
+                                    defaultVisiblePropertyIds);
+                                if (visible ?? false) {
+                                  next.add(field.id);
+                                } else {
+                                  next.remove(field.id);
+                                }
+                                return current.copyWith(visiblePropertyIds: next);
+                              }),
                       ),
-                      value: selectedPropertyIds.contains(field.id),
-                      onChanged: _disabled
-                          ? null
-                          : (visible) => _save((current) {
-                              final next = Set<String>.from(current.visiblePropertyIds ??
-                                  defaultVisiblePropertyIds);
-                              if (visible ?? false) {
-                                next.add(field.id);
-                              } else {
-                                next.remove(field.id);
-                              }
-                              return current.copyWith(visiblePropertyIds: next);
-                            }),
                     ),
                 if (_isSaving) ...[
                   const SizedBox(height: 4),

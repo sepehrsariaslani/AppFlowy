@@ -4391,6 +4391,7 @@
     "loadingGroupRows": "Loading items..."
   },
   "databaseList": {
+    "keyboardPropertyOrder": "Focus a property and press Alt + Up or Down to change its order.",
     "name": "List",
     "createView": "Create List view",
     "layout": "List display",
