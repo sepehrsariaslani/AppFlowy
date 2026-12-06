@@ -41,6 +41,19 @@ mod tests {
         assert!(html.contains(r#"href="/minio""#));
     }
 
+    #[test]
+    fn offers_a_native_keyboard_skip_link_only_in_the_administrator_shell() {
+        let user = UserFixture { email: "fixture@example.invalid" };
+        let admin = AdminFixture { user: &user, path_prefix: "/console-test" }.render().unwrap();
+        let ordinary = UserFixturePage { user: &user, is_admin: false, path_prefix: "/console-test" }.render().unwrap();
+        let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
+        let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1">"#;
+        assert!(admin.find(skip).unwrap() < admin.find(r#"id="top-menu-bar""#).unwrap());
+        assert!(admin.contains(target));
+        assert_eq!(admin.matches(r#"id="sidebar-content""#).count(), 1);
+        assert!(!ordinary.contains("admin-console-skip"));
+    }
+
     #[derive(Template)]
     #[template(path = "components/admin_users.html")]
     struct AdminUsersFixture<'a> {

@@ -201,3 +201,32 @@ button, input, select, textarea {
   overflow-wrap: anywhere;
   text-align: start;
 }
+
+/* Keep the Persian skip link available to keyboard and assistive technology. */
+.admin-console-skip {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 10;
+  padding: 0.5rem 0.75rem;
+}
+
+.admin-console-skip:not(:focus) {
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.admin-console-skip:focus {
+  background: Canvas;
+  color: LinkText;
+  outline: 2px solid currentColor;
+}
+
+.admin-console-content:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 0.25rem;
+}
