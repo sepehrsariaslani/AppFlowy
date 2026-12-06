@@ -1,5 +1,7 @@
 {
   "sprintVisibleReview": {
+    "searchBySprintName": "جست‌وجوی نام اسپرینت",
+    "noSprintMatch": "اسپرینتی با این نام در نمای فعلی پیدا نشد.",
     "all": "همهٔ تسک‌های این نما",
     "backlog": "بک‌لاگ",
     "untitled": "بدون عنوان",

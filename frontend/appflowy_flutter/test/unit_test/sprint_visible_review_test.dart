@@ -7,16 +7,22 @@ void main() {
   final plan = SprintPlan.empty()
       .create(const Sprint(
         id: 'sprint',
-        name: 'اسپرینت یک',
+        name: 'اسپرینت ۱۲',
         start: '2026-12-06',
         end: '2026-12-13',
       ))
       .start('sprint')
+      .create(const Sprint(
+        id: 'hidden',
+        name: 'اسپرینت پنهان',
+        start: '2026-12-13',
+        end: '2026-12-20',
+      ))
       .assign('in-sprint', 'sprint')
-      .assign('outside', 'sprint');
+      .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
 
-  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', ValueChanged<String>? onOpen}) =>
+  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, ValueChanged<String>? onOpen}) =>
       tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -35,6 +41,8 @@ void main() {
                 untitledLabel: 'بدون عنوان',
                 emptyLabel: 'نمای جاری تسکی ندارد',
                 noMatchLabel: 'تسکی مطابق جست‌وجو نیست',
+                searchBySprintName: bySprint,
+                noSprintMatchLabel: 'اسپرینت هم‌نام در این نما نیست',
                 onOpen: onOpen,
               ),
             ),
@@ -45,7 +53,7 @@ void main() {
   testWidgets('shows only current rows, with sprint and backlog labels', (tester) async {
     await show(tester, {'in-sprint', 'backlog-row', 'unloaded'});
     expect(find.text('آماده‌سازی ۱۲'), findsOneWidget);
-    expect(find.text('اسپرینت یک'), findsOneWidget);
+    expect(find.text('اسپرینت ۱۲'), findsOneWidget);
     expect(find.text('ارسال'), findsOneWidget);
     expect(find.text('بک‌لاگ'), findsNWidgets(2));
     expect(find.text('بدون عنوان'), findsOneWidget);
@@ -69,6 +77,20 @@ void main() {
     await show(tester, {'in-sprint'});
     await tester.tap(find.text('آماده‌سازی ۱۲'), warnIfMissed: false);
     expect(opened, ['backlog-row']);
+    expect(plan.fingerprint, initialPlan);
+  });
+
+  testWidgets('searches visible sprint names without trying task titles or hidden sprints', (tester) async {
+    await show(tester, {'in-sprint', 'backlog-row'}, bySprint: true, query: 'اسپرينت ١٢');
+    expect(find.text('آماده‌سازی ۱۲'), findsOneWidget);
+    expect(find.text('ارسال'), findsNothing);
+    expect(find.text('نباید دیده شود'), findsNothing);
+
+    await show(tester, {'in-sprint'}, bySprint: true, query: 'آماده سازی');
+    expect(find.text('اسپرینت هم‌نام در این نما نیست'), findsOneWidget);
+    await show(tester, {'in-sprint'}, bySprint: true, query: 'پنهان');
+    expect(find.text('اسپرینت هم‌نام در این نما نیست'), findsOneWidget);
+    expect(find.text('اسپرینت پنهان'), findsNothing);
     expect(plan.fingerprint, initialPlan);
   });
 

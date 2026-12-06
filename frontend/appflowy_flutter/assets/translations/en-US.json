@@ -1,5 +1,7 @@
 {
   "sprintVisibleReview": {
+    "searchBySprintName": "Search sprint names",
+    "noSprintMatch": "No visible sprint matches this name.",
     "all": "All tasks in this view",
     "backlog": "Backlog",
     "untitled": "Untitled",

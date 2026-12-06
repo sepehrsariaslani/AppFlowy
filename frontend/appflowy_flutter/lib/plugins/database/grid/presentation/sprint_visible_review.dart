@@ -15,6 +15,8 @@ class SprintVisibleReview extends StatelessWidget {
     required this.untitledLabel,
     required this.emptyLabel,
     required this.noMatchLabel,
+    this.searchBySprintName = false,
+    this.noSprintMatchLabel,
     this.onOpen,
   });
 
@@ -23,6 +25,8 @@ class SprintVisibleReview extends StatelessWidget {
   final Map<String, String> titles;
   final String query;
   final String backlogLabel, untitledLabel, emptyLabel, noMatchLabel;
+  final bool searchBySprintName;
+  final String? noSprintMatchLabel;
   final ValueChanged<String>? onOpen;
 
   @override
@@ -35,11 +39,16 @@ class SprintVisibleReview extends StatelessWidget {
     for (final id in visibleIds) {
       final loadedTitle = titles[id]?.trim();
       final title = loadedTitle == null || loadedTitle.isEmpty ? untitledLabel : loadedTitle;
-      if (needle.isEmpty || PersianSearch.compact(title).contains(needle)) {
+      final sprintName = sprintNames[plan.assignments[id]];
+      final searchLabel = searchBySprintName ? sprintName : title;
+      if (needle.isEmpty ||
+          (searchLabel != null && PersianSearch.compact(searchLabel).contains(needle))) {
         results.add((id: id, title: title));
       }
     }
-    if (results.isEmpty) return Center(child: Text(noMatchLabel));
+    if (results.isEmpty) {
+      return Center(child: Text(searchBySprintName ? noSprintMatchLabel ?? noMatchLabel : noMatchLabel));
+    }
 
     return ListView.builder(
       key: const ValueKey('sprint-visible-review'),

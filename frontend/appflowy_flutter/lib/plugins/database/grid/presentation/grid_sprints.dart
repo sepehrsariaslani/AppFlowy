@@ -131,6 +131,8 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   String? _selected;
   String _query='';
   bool _reviewVisible = false;
+  bool _reviewBySprintName = false;
+  int _reviewQueryEpoch = 0;
   bool _openingRow = false;
   bool _openRowError = false;
   final _titles=<String,String>{};
@@ -213,9 +215,23 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   Future<void> _select(String? id) async {
     if (_busy||!_valid) return;
-    setState((){_openRowError=false;_reviewVisible=false;_selected=id;_status={};_busy=true;_statusError=false;});
+    setState(() {
+      _openRowError = false;
+      _leaveReview();
+      _selected = id;
+      _status = {};
+      _busy = true;
+      _statusError = false;
+    });
     try {await _refreshProgress();}
     finally {if (_valid) setState(()=>_busy=false);}
+  }
+
+  void _leaveReview() {
+    _reviewVisible = false;
+    if (_reviewBySprintName) _query = '';
+    _reviewBySprintName = false;
+    _reviewQueryEpoch++;
   }
 
   Future<void> _run(Future<SprintPlan> Function(SprintPlan) action,
@@ -229,7 +245,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       setState(() {
         _plan=next;
         if(selectNew) {
-          _reviewVisible = false;
+          _leaveReview();
           _selected=selectAfter;
         }
         _status={};
@@ -249,11 +265,11 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       _openingRow = true;
       _openRowError = false;
     });
-    final initialQuery = _query;
+    final initialQueryEpoch = _reviewQueryEpoch;
     final allowed = await canOpen(rowId);
     if (!_valid) return;
     setState(() => _openingRow = false);
-    if (!_reviewVisible || initialQuery != _query) return;
+    if (!_reviewVisible || initialQueryEpoch != _reviewQueryEpoch) return;
     if (!allowed || !_visible.contains(rowId)) {
       setState(() => _openRowError = true);
       return;
@@ -476,9 +492,31 @@ class _SprintsDialogState extends State<_SprintsDialog> {
           if (_reviewVisible && _openRowError)
             Text('sprintVisibleReview.openFailed'.tr(),
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          TextField(onChanged:(value)=>setState(()=>_query=value),
-            decoration:InputDecoration(prefixIcon:const Icon(Icons.search),
-              hintText:_tr(context,'جست‌وجوی وظایف','Search tasks'))),
+          if (_reviewVisible)
+            SwitchListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('sprintVisibleReview.searchBySprintName'.tr()),
+              value: _reviewBySprintName,
+              onChanged: _busy ? null : (value) => setState(() {
+                _reviewBySprintName = value;
+                _query = '';
+                _reviewQueryEpoch++;
+              }),
+            ),
+          TextField(
+            key: ValueKey(_reviewBySprintName),
+            onChanged: (value) => setState(() {
+              _query = value;
+              _reviewQueryEpoch++;
+            }),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              labelText: _reviewBySprintName
+                  ? 'sprintVisibleReview.searchBySprintName'.tr()
+                  : _tr(context,'جست‌وجوی وظایف','Search tasks'),
+            ),
+          ),
         ],
         Expanded(child:plan==null
           ?Center(child:Text(_tr(context,'اسپرینت‌ها در دسترس نیستند','Sprints unavailable')))
@@ -492,6 +530,8 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               untitledLabel: 'sprintVisibleReview.untitled'.tr(),
               emptyLabel: 'sprintVisibleReview.empty'.tr(),
               noMatchLabel: 'sprintVisibleReview.noMatch'.tr(),
+              searchBySprintName: _reviewBySprintName,
+              noSprintMatchLabel: 'sprintVisibleReview.noSprintMatch'.tr(),
               onOpen: widget.canOpen == null || _busy || _openingRow ? null : _openReviewRow,
             )
           :Builder(builder:(c){
