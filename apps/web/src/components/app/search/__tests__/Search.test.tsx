@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import type { View } from '@/application/types';
 import { RAG_SOURCE_OWNERS_METADATA_KEY } from '@/components/ai-chat/rag-scope';
@@ -225,7 +225,7 @@ describe('workspace search', () => {
 
     fireEvent.click(screen.getByText('button.search'));
     const input = screen.getByRole('textbox');
-    const submitButton = screen.getByRole('button', { name: 'button.search' });
+    const submitButton = within(screen.getByRole('textbox').closest('form')!).getByRole('button', { name: 'button.search' });
 
     expect(submitButton.hasAttribute('disabled')).toBe(true);
     fireEvent.change(input, { target: { value: 'invoice' } });
@@ -264,7 +264,7 @@ describe('workspace search', () => {
     fireEvent.click(screen.getByRole('button', { name: 'navigationSearch.title' }));
     expect(screen.getByText('كتاب‌های من')).toBeTruthy();
     expect(screen.queryByText('Ask AI')).toBeNull();
-    expect(screen.getByRole('button', { name: 'button.search' }).hasAttribute('disabled')).toBe(true);
+    expect(within(screen.getByRole('textbox').closest('form')!).getByRole('button', { name: 'button.search' }).hasAttribute('disabled')).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'navigationSearch.all' }));
     expect((await screen.findByText('Ask AI')).dataset.submitted).toBe('false');
   });
@@ -279,7 +279,7 @@ describe('workspace search', () => {
     fireEvent.keyDown(input, { key: 'Enter', keyCode: 229, isComposing: true });
     fireEvent.submit(input.closest('form')!);
     expect(screen.queryByText('Ask AI')).toBeNull();
-    expect(screen.getByRole('button', { name: 'button.search' }).hasAttribute('disabled')).toBe(true);
+    expect(within(screen.getByRole('textbox').closest('form')!).getByRole('button', { name: 'button.search' }).hasAttribute('disabled')).toBe(true);
     fireEvent.compositionEnd(input);
     expect((await screen.findByText('Ask AI')).dataset.submitted).toBe('false');
     expect(screen.getByText('Ask AI').dataset.query).toBe('输入');
