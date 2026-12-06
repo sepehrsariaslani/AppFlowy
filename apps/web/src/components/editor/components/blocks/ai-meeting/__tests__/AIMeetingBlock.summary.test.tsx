@@ -26,10 +26,12 @@ const docs: Y.Doc[] = [];
 const mockT = (key: string, options?: Record<string, unknown>) => {
   const value = key.split('.').reduce<unknown>((current, part) => (current as Record<string, unknown>)?.[part], translations);
 
-  return typeof value === 'string' ? value : options?.defaultValue ?? key;
+  return typeof value === 'string'
+    ? value.replace(/\{\{(\w+)\}\}/g, (token, variable: string) => String(options?.[variable] ?? token))
+    : options?.defaultValue ?? key;
 };
 
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT }) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }) }));
 jest.mock('slate-react', () => ({ useReadOnly: () => mockReadOnly, useSlateStatic: () => mockEditor }));
 jest.mock('@/components/app/app.hooks', () => ({ useAIEnabled: () => true }));
 jest.mock('@/components/app/hooks/useServerInfo', () => ({ useIsOfficialHosted: () => true, useServerInfoState: () => ({ info: { enable_meeting: true } }) }));
