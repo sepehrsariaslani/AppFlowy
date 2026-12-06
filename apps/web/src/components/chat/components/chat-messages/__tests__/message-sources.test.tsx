@@ -126,6 +126,28 @@ describe('message sources', () => {
     expect(mockOpenView).toHaveBeenCalledWith('database-view-id', 'database-row-id');
   });
 
+  it('filters only names already shown on this answer, without looking up or opening a source', () => {
+    const sources = [
+      { id: 'release-id', source: 'appflowy', name: 'پکیج ۱۲', title: 'پکیج ۱۲', database_view_id: 'db', database_row_id: 'row' },
+      { id: 'roadmap-id', source: 'appflowy', name: 'برنامه', title: 'برنامه' },
+      { id: 'budget-id', source: 'appflowy', name: 'بودجه', title: 'بودجه' },
+      { id: 'opaque-id', source: 'local_file', name: '' },
+    ];
+    render(<MessageSources sources={sources} />);
+    const search = screen.getByRole('searchbox', { name: 'chat.sources.searchName' });
+    fireEvent.change(search, { target: { value: 'پكيج ١٢' } });
+    expect(screen.queryByRole('button', { name: 'بودجه' })).toBeNull();
+    expect(mockGetView).not.toHaveBeenCalled();
+    expect(mockOpenView).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'پکیج ۱۲' }));
+    expect(mockOpenView).toHaveBeenLastCalledWith('db', 'row');
+    fireEvent.change(search, { target: { value: 'opaque-id' } });
+    expect(screen.getByRole('status').textContent).toBe('chat.sources.noNameMatches');
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'بودجه' })).toBeTruthy();
+    expect(mockGetView).not.toHaveBeenCalled();
+  });
+
   it('keeps one responsive list, with the mobile disclosure initially collapsed', () => {
     render(<MessageSources sources={[{ id: 'task-view', source: 'appflowy', name: 'پیگیری مشتری', title: 'پیگیری مشتری' }]} />);
     const mobile = screen.getByTestId('chat-source-toggle-mobile');
