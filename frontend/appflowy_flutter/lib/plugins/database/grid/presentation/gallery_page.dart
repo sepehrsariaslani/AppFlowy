@@ -10,12 +10,15 @@ import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/application/request_generation.dart';
 import 'package:appflowy/plugins/database/application/row/row_controller.dart';
 import 'package:appflowy/plugins/database/application/row/row_service.dart';
+import 'package:appflowy/plugins/database/application/row/sub_item_service.dart';
+import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/board/application/group_controller.dart';
 import 'package:appflowy/plugins/database/board/group_ext.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
+import 'package:appflowy/plugins/database/grid/presentation/list_nested_sub_item.dart';
 import 'package:appflowy/plugins/database/widgets/card/card.dart';
 import 'package:appflowy/plugins/database/widgets/card/list_row_conditional_color.dart';
 import 'package:appflowy/plugins/database/widgets/subgroup/subgroup_view.dart';
@@ -74,6 +77,12 @@ class _GalleryPageState extends State<GalleryPage> {
     shrinkWrapped: widget.shrinkWrap,
   )..add(const GridEvent.initial());
   bool _didOpenInitialRow = false;
+  SubItemTree? _listSubItems;
+  String? _listTreeWorkspace;
+  String? _listTreeAccount;
+  bool _listNested = false;
+  final _listCollapsed = <String>{};
+  int _listTreeRevision = 0;
   final _previewRevisions = <String, int>{};
   final List<GroupPB> _groups = [];
   final Map<String, SingleGroupListener> _groupListeners = {};
@@ -104,6 +113,7 @@ class _GalleryPageState extends State<GalleryPage> {
   @override
   void initState() {
     super.initState();
+    unawaited(_loadListSubItems());
     widget.databaseController.addListener(
       onDatabaseChanged: _databaseCallbacks,
       onGroupChanged: _groupCallbacks,
@@ -113,7 +123,9 @@ class _GalleryPageState extends State<GalleryPage> {
       setState(() {
         _galleryExtra = view.extra;
         _listSettings = ListViewSettings.fromExtra(view.extra);
+        _listSubItems = null;
       });
+      unawaited(_loadListSubItems());
     });
   }
 
@@ -123,11 +135,41 @@ class _GalleryPageState extends State<GalleryPage> {
     if (oldWidget.view.extra != widget.view.extra) {
       _galleryExtra = widget.view.extra;
       _listSettings = ListViewSettings.fromExtra(widget.view.extra);
+      _listSubItems = null;
+      unawaited(_loadListSubItems());
+    }
+  }
+
+  Future<void> _loadListSubItems() async {
+    if (!widget.isListView || widget.shrinkWrap) return;
+    final revision = ++_listTreeRevision;
+    final viewId = widget.view.id;
+    final controller = widget.databaseController;
+    final workspaces = context.read<UserWorkspaceBloc?>();
+    final account = workspaces?.state.userProfile.id;
+    final workspace = workspaces?.state.currentWorkspace?.workspaceId;
+
+    try {
+      final tree = await SubItemService.load(viewId);
+      if (!mounted || revision != _listTreeRevision ||
+          widget.view.id != viewId || widget.databaseController != controller ||
+          workspaces?.state.userProfile.id != account ||
+          workspaces?.state.currentWorkspace?.workspaceId != workspace) {
+        return;
+      }
+      setState(() {
+        _listSubItems = tree;
+        _listTreeWorkspace = workspace;
+        _listTreeAccount = account?.toString();
+      });
+    } catch (_) {
+      // An unavailable hierarchy leaves the existing flat list in place.
     }
   }
 
   @override
   void dispose() {
+    _listTreeRevision++;
     widget.databaseController.removeListener(
       onDatabaseChanged: _databaseCallbacks,
       onGroupChanged: _groupCallbacks,
@@ -237,10 +279,22 @@ class _GalleryPageState extends State<GalleryPage> {
         hideEmptySubgroups: hideEmptySubgroups,
       );
     }
-    final showCreateCard = editable;
+    final tree = _listSubItems;
+    final projectScope = widget.isListView && !widget.shrinkWrap
+        ? context.watch<UserWorkspaceBloc?>()?.state
+        : null;
+    final showHierarchyControl = widget.isListView && !widget.shrinkWrap &&
+        editable && tree != null && tree.enabled && tree.parents.isNotEmpty && subgroupField == null &&
+        projectScope?.currentWorkspace?.workspaceId == _listTreeWorkspace &&
+        projectScope?.userProfile.id.toString() == _listTreeAccount &&
+        !widget.databaseController.fieldController.fieldInfos.any((field) => field.isGroupField);
+    final nested = showHierarchyControl && _listNested;
+    final entries = nested ? tree!.project(rows.map((row) => row.rowId), _listCollapsed) : null;
+    final displayedCount = entries?.length ?? rows.length;
+    final showCreateCard = editable && !nested;
     final showLoadMoreCard = state.visibleRows < state.rowInfos.length;
     final itemCount =
-        rows.length + (showCreateCard ? 1 : 0) + (showLoadMoreCard ? 1 : 0);
+        displayedCount + (showCreateCard ? 1 : 0) + (showLoadMoreCard ? 1 : 0);
 
     if (itemCount == 0) {
       return Center(
@@ -256,7 +310,7 @@ class _GalleryPageState extends State<GalleryPage> {
       final rowSpacing = _listSettings.rowDensity == ListRowDensity.comfortable
           ? 8.0
           : 4.0;
-      return ListView.separated(
+      final list = ListView.separated(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 24),
         shrinkWrap: widget.shrinkWrap,
         physics:
@@ -264,24 +318,64 @@ class _GalleryPageState extends State<GalleryPage> {
         itemCount: itemCount,
         separatorBuilder: (_, __) => SizedBox(height: rowSpacing),
         itemBuilder: (context, index) {
-          if (index < rows.length) {
-            final rowMeta =
-                _gridBloc.rowCache.getRow(rows[index].rowId)?.rowMeta;
+          if (index < displayedCount) {
+            final entry = entries?[index];
+            final id = entry?.id ?? rows[index].rowId;
+            final rowMeta = _gridBloc.rowCache.getRow(id)?.rowMeta;
             if (rowMeta == null) return const SizedBox.shrink();
-            return _buildRowCard(
-              context,
-              rowMeta,
-              gallerySettings: gallerySettings,
+            final card = _buildRowCard(context, rowMeta, gallerySettings: gallerySettings);
+            if (entry == null) return card;
+
+            return ListNestedSubItem(
+              key: ValueKey(entry.id),
+              depth: entry.depth,
+              expanded: !_listCollapsed.contains(id),
+              expandLabel: 'databaseList.expandSubItems'.tr(),
+              collapseLabel: 'databaseList.collapseSubItems'.tr(),
+              onToggle: entry.childCount > 0 ? () {
+                if (_rowSelectionController.isSelecting ||
+                    !context.read<PageAccessLevelBloc>().state.isEditable) return;
+                setState(() {
+                  if (!_listCollapsed.add(id)) _listCollapsed.remove(id);
+                });
+              } : null,
+              child: card,
             );
           }
 
-          final actionIndex = index - rows.length;
+          final actionIndex = index - displayedCount;
           if (showCreateCard && actionIndex == 0) {
             return _buildCreateCard(context, compact: true);
           }
 
           return _buildLoadMoreCard(context);
         },
+      );
+      if (!showHierarchyControl) return list;
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 16),
+              child: FilterChip(
+                label: Text('databaseList.nestedSubItems'.tr()),
+                selected: nested,
+                onSelected: (value) {
+                  if (_rowSelectionController.isSelecting ||
+                      !context.read<PageAccessLevelBloc>().state.isEditable) return;
+                  setState(() {
+                    _listNested = value;
+                    if (!value) _listCollapsed.clear();
+                  });
+                },
+              ),
+            ),
+          ),
+          Expanded(child: list),
+        ],
       );
     }
 
