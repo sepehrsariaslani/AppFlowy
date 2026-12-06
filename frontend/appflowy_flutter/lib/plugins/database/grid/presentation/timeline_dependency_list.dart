@@ -1,6 +1,7 @@
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 typedef TimelineDependency = ({String before, String after, bool conflict});
 
@@ -63,19 +64,28 @@ class TimelineDependencyList extends StatefulWidget {
 class _TimelineDependencyListState extends State<TimelineDependencyList> {
   static const _pageSize = 20;
   int _shown = _pageSize;
-  String _query = '';
+  List<String> _terms = const [];
 
   @override
   Widget build(BuildContext context) {
-    final matches = widget.pairs.where((pair) {
-      return _query.isEmpty ||
-          PersianSearch.matches(widget.titles[pair.before] ?? '', _query) ||
-          PersianSearch.matches(widget.titles[pair.after] ?? '', _query);
-    }).toList(growable: false);
+    String titleFor(String id) {
+      final title = widget.titles[id]?.trim() ?? '';
+      return title.isEmpty ? widget.untitledLabel : title;
+    }
+
+    final matches = _terms.isEmpty
+        ? widget.pairs
+        : widget.pairs.where((pair) {
+            final before = PersianSearch.compact(titleFor(pair.before));
+            final after = PersianSearch.compact(titleFor(pair.after));
+            return _terms.every(
+              (term) => before.contains(term) || after.contains(term),
+            );
+          }).toList(growable: false);
 
     Widget endpoint(String id, String Function(String) format) => TextButton(
           onPressed: () => widget.onOpen(id),
-          child: Text(format(widget.titles[id] ?? widget.untitledLabel)),
+          child: Text(format(titleFor(id))),
         );
 
     final count = matches.length > _shown ? _shown : matches.length;
@@ -83,8 +93,10 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
       children: [
         TextField(
           decoration: InputDecoration(labelText: widget.searchLabel),
+          inputFormatters: [LengthLimitingTextInputFormatter(120)],
           onChanged: (text) => setState(() {
-            _query = PersianSearch.compact(text);
+            final normalized = PersianSearch.normalize(text);
+            _terms = normalized.isEmpty ? const [] : normalized.split(' ');
             _shown = _pageSize;
           }),
         ),

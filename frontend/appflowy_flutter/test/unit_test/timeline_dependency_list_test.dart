@@ -35,7 +35,7 @@ void main() {
     expect(timelineDependencies(graph.setEnabled(false), projection).pairs, isEmpty);
   });
 
-  testWidgets('RTL search matches both ends, Persian digits and half-space', (tester) async {
+  testWidgets('RTL search spans both ends with Persian digits and half-space', (tester) async {
     String? opened;
     await tester.pumpWidget(
       MaterialApp(
@@ -46,12 +46,15 @@ void main() {
             pairs: const [
               (before: 'one', after: 'two', conflict: true),
               (before: 'three', after: 'four', conflict: false),
+              (before: 'blank', after: 'five', conflict: false),
             ],
             titles: const {
               'one': 'پیش‌نویس ۱۲',
               'two': 'بازبینی',
               'three': 'تحویل',
               'four': 'انتشار',
+              'blank': '   ',
+              'five': 'کنترل نهایی',
             },
             onOpen: (id) => opened = id,
             searchLabel: 'جست‌وجو',
@@ -68,7 +71,7 @@ void main() {
     );
 
     expect(Directionality.of(tester.element(find.byType(TextField))), TextDirection.rtl);
-    await tester.enterText(find.byType(TextField), 'پيش نويس 12');
+    await tester.enterText(find.byType(TextField), 'بازبيني پيش نويس 12');
     await tester.pump();
     expect(find.text('هم‌پوشانی'), findsOneWidget);
     expect(find.text('پیش‌نیاز: تحویل'), findsNothing);
@@ -80,8 +83,20 @@ void main() {
     expect(find.text('پیش‌نیاز: تحویل'), findsOneWidget);
     expect(find.text('هم‌پوشانی'), findsNothing);
 
-    await tester.enterText(find.byType(TextField), 'ناموجود');
+    await tester.enterText(find.byType(TextField), 'کنترل بی عنوان');
+    await tester.pump();
+    expect(find.text('پیش‌نیاز: بی‌عنوان'), findsOneWidget);
+    expect(find.text('کار بعدی: کنترل نهایی'), findsOneWidget);
+
+    // Terms are not collected across different dependency pairs.
+    await tester.enterText(find.byType(TextField), 'تحویل بازبینی');
     await tester.pump();
     expect(find.text('نتیجه‌ای نیست'), findsOneWidget);
+
+    final longQuery = List.filled(130, 'ا').join();
+    await tester.enterText(find.byType(TextField), longQuery);
+    await tester.pump();
+    expect(tester.widget<EditableText>(find.byType(EditableText))
+        .controller.text.length, 120);
   });
 }

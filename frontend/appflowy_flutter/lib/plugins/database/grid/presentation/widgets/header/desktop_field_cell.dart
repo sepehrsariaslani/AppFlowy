@@ -157,8 +157,11 @@ class _GridFieldCellState extends State<GridFieldCell> {
                 onEditComputed: formula || rollup ? () {
                   final fieldId = widget.fieldInfo.id;
                   PopoverContainer.of(context).closeAll();
-                  editComputedField(context: this.context,
-                    controller: _databaseController, fieldId: fieldId);
+                  editComputedField(
+                    context: this.context,
+                    controller: _databaseController,
+                    fieldId: fieldId,
+                  );
                 } : null,
               );
             },
