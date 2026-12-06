@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 
+import { copyRichChatAnswer } from '../answer-clipboard';
 import { MessageActions } from '../message-actions';
 
 const mockGetMessage = jest.fn();
@@ -32,6 +33,7 @@ jest.mock('@/components/ui/tooltip', () => ({
 }));
 
 const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+const originalExecCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -42,6 +44,9 @@ beforeEach(() => {
 afterEach(() => {
   if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
   else Reflect.deleteProperty(navigator, 'clipboard');
+  if (originalExecCommand) Object.defineProperty(document, 'execCommand', originalExecCommand);
+  else Reflect.deleteProperty(document, 'execCommand');
+  jest.restoreAllMocks();
 });
 
 it('copies an older answer without hover or rich editor access', async () => {
@@ -75,4 +80,51 @@ it('does not offer copying when selecting messages or for whitespace-only answer
   mockGetMessage.mockReturnValue({ content: '   ' });
   rerender(<MessageActions id={2} isHovered={false} />);
   expect(screen.queryByTestId('chat-copy-answer-mobile')).toBeNull();
+});
+
+it('requires a real copy event before reporting the formatted payload as copied', () => {
+  const write = jest.fn();
+  const event = new Event('copy', { cancelable: true });
+
+  Object.defineProperty(event, 'clipboardData', { value: { setData: write } });
+  Object.defineProperty(document, 'execCommand', {
+    configurable: true,
+    value: jest.fn(() => {
+      document.dispatchEvent(event);
+      return true;
+    }),
+  });
+
+  expect(copyRichChatAnswer([
+    ['text/plain', 'پاسخ'],
+    ['application/json', '{"nodes":[]}'],
+  ])).toBe(true);
+  expect(write.mock.calls).toEqual([['text/plain', 'پاسخ'], ['application/json', '{"nodes":[]}']]);
+  expect(event.defaultPrevented).toBe(true);
+});
+
+it('cleans up its listener when the browser provides no clipboard event', () => {
+  const added = jest.spyOn(document, 'addEventListener');
+  const removed = jest.spyOn(document, 'removeEventListener');
+
+  Object.defineProperty(document, 'execCommand', { configurable: true, value: jest.fn(() => true) });
+
+  expect(copyRichChatAnswer([['text/plain', 'پاسخ']])).toBe(false);
+  const listener = added.mock.calls.find(([name]) => name === 'copy')?.[1];
+
+  expect(listener).toBeDefined();
+  expect(removed).toHaveBeenCalledWith('copy', listener);
+});
+
+it('copies only text if the desktop answer editor is not available', async () => {
+  const writeText = jest.fn().mockResolvedValue(undefined);
+
+  mockGetEditor.mockReturnValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+  render(<MessageActions id={1} isHovered={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'chat.button.copyClipboard' }));
+
+  expect(writeText).toHaveBeenCalledWith('پاسخ شما\nمتن دوم');
+  await waitFor(() => expect(toast.success).toHaveBeenCalled());
 });

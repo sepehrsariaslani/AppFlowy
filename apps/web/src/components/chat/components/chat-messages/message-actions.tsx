@@ -15,6 +15,8 @@ import { cn } from '@/lib/utils';
 import AddMessageTo from '../chat-messages/add-message-to';
 import Regenerations from '../chat-messages/regenerations';
 
+import { copyRichChatAnswer, copyPlainChatAnswer } from './answer-clipboard';
+
 
 export function MessageActions({ id, isHovered }: { id: number; isHovered: boolean }) {
   const { getMessage, messageIds } = useChatMessagesContext();
@@ -40,59 +42,43 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
 
   const message = getMessage(id);
 
+  const reportCopy = useCallback((copied: boolean) => {
+    if (copied) toast.success(t('chat.success.copied'), { duration: 2000 });
+    else toast.error(t('chat.errors.copied'), { duration: 2000 });
+  }, [t]);
+
   const handleCopy = useCallback(async () => {
-    const message = getMessage(id);
+    const answer = getMessage(id)?.content;
 
-    if (!message) {
-      return;
-    }
+    if (typeof answer !== 'string' || !answer.trim()) return;
 
-    const editor = getEditor(id);
-
-    if (!editor) return;
+    let copied = false;
     try {
-      const data = editor?.getData();
+      const editor = getEditor(id);
 
-      const newJson = convertToPageData(data);
+      if (editor) {
+        const data = editor.getData();
+        const appflowy = convertToAppFlowyFragment(data);
+        const json = JSON.stringify(convertToPageData(data), null, 2);
 
-      const stringifies = JSON.stringify(newJson, null, 2);
-
-      document.addEventListener(
-        'copy',
-        (e: ClipboardEvent) => {
-          e.preventDefault();
-          e.clipboardData?.setData('text/plain', message.content);
-          e.clipboardData?.setData('application/json', stringifies);
-
-          const { key, value } = convertToAppFlowyFragment(data);
-
-          e.clipboardData?.setData(key, value);
-        },
-        { once: true }
-      );
-
-      document.execCommand('copy');
-
-      toast.success(t('chat.success.copied'), { duration: 2000 });
-      // eslint-disable-next-line
-    } catch (e: any) {
-      console.error(e);
-      toast.error(t('chat.errors.copied'), { duration: 2000 });
+        copied = copyRichChatAnswer([
+          ['text/plain', answer],
+          ['application/json', json],
+          [appflowy.key, appflowy.value],
+        ]);
+      }
+    } catch {
+      // If editor data cannot be serialized, allow the user to copy the text.
     }
-  }, [getEditor, getMessage, id, t]);
+    reportCopy(copied || await copyPlainChatAnswer(answer));
+  }, [getEditor, getMessage, id, reportCopy]);
 
   const handleCopyText = useCallback(async () => {
     const answer = getMessage(id)?.content;
 
     if (typeof answer !== 'string' || !answer.trim()) return;
-    try {
-      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-      await navigator.clipboard.writeText(answer);
-      toast.success(t('chat.success.copied'), { duration: 2000 });
-    } catch {
-      toast.error(t('chat.errors.copied'), { duration: 2000 });
-    }
-  }, [getMessage, id, t]);
+    reportCopy(await copyPlainChatAnswer(answer));
+  }, [getMessage, id, reportCopy]);
 
   if (selectionMode) return null;
 
@@ -130,8 +116,10 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
                   onMouseDown={(e) => {
                     e.preventDefault();
                   }}
+                  type='button'
                   variant={'ghost'}
                   size={'icon'}
+                  aria-label={t('chat.button.copyClipboard')}
                   onClick={handleCopy}
                 >
                   <CopyIcon className='h-5 w-5 text-icon-secondary' />
