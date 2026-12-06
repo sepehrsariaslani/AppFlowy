@@ -604,6 +604,60 @@ describe('RelationItems loading state', () => {
     expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
   });
 
+  it('sorts a single-select column by stored option order and refreshes when the order changes', async () => {
+    const ids = ['one', 'empty', 'two', 'not-an-id', 'many'];
+    const target = createRelatedDatabaseDoc([...ids, 'other-project']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const field = new Y.Map();
+    const typeOptions = new Y.Map();
+    const typeConfig = new Y.Map();
+    const options = [{ id: 'b', name: 'بازبینی', color: 'Pink' }, { id: 'a', name: 'بازبینی', color: 'Blue' }];
+    typeConfig.set(YjsDatabaseKey.content, JSON.stringify({ options }));
+    typeOptions.set(String(FieldType.SingleSelect), typeConfig);
+    field.set(YjsDatabaseKey.name, 'مرحله');
+    field.set(YjsDatabaseKey.type, FieldType.SingleSelect);
+    field.set(YjsDatabaseKey.type_option, typeOptions);
+    db.get(YjsDatabaseKey.fields).set('stage', field as YDatabaseField);
+    const orders = new Y.Array();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'stage' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    const fixtures = new Map(ids.map((id, index) => {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const name = new Y.Map();
+      name.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      name.set(YjsDatabaseKey.data, id);
+      cells.set(PRIMARY_FIELD_ID, name);
+      const option = new Y.Map();
+      option.set(YjsDatabaseKey.field_type, FieldType.SingleSelect);
+      option.set(YjsDatabaseKey.data, ['a', '', 'b', 'بازبینی', 'a,b'][index]);
+      cells.set('stage', option);
+      row.set(YjsDatabaseKey.cells, cells);
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return [id, doc] as const;
+    }));
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation((key: string) => Promise.resolve(fixtures.get(key.split('_rows_')[1])));
+    const relation = createRelationCell(ids);
+    render(<RelationItems cell={relation} fieldId='relation-field' wrap subtable />);
+    const sort = await screen.findByRole('button', { name: 'مرحله' });
+    const rowTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
+      .map((row) => row.querySelector('td button div')?.textContent);
+
+    fireEvent.click(sort);
+    expect(rowTitles()).toEqual(['two', 'one', 'empty', 'not-an-id', 'many']);
+    act(() => typeConfig.set(YjsDatabaseKey.content, JSON.stringify({ options: [options[1], options[0]] })));
+    expect(rowTitles()).toEqual(['one', 'two', 'empty', 'not-an-id', 'many']);
+    fireEvent.click(sort);
+    expect(rowTitles()).toEqual(['two', 'one', 'empty', 'not-an-id', 'many']);
+    fireEvent.click(sort);
+    expect(rowTitles()).toEqual(ids);
+    expect((relation.data as Y.Array<string>).toArray()).toEqual(ids);
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(ids.length);
+  });
+
   it('filters only exact selected option IDs and never broadens on option removal', async () => {
     const ids = ['first', 'second', 'legacy-name'];
     const target = createRelatedDatabaseDoc([...ids, 'other-project']);
