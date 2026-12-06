@@ -2596,6 +2596,7 @@
       "notesPlaceholder": "Add your notes… AI will turn them into a clean, share-ready summary.",
       "speakerUnknown": "Unknown speaker",
       "speakerFallback": "Speaker {{id}}",
+      "speakerNameNotSet": "Name not set",
       "draft": {
         "preview": "Preview a new summary",
         "explanation": "This draft is not saved. Check it before replacing the current summary.",

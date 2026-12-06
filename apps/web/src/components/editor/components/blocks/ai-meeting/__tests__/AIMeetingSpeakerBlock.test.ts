@@ -1,98 +1,7 @@
 import { expect, describe, it } from '@jest/globals';
 
-/**
- * Test helpers - replicating the logic from AIMeetingSpeakerBlock.tsx
- */
-
-const parseSpeakerInfoMap = (raw: unknown) => {
-  if (!raw) return null;
-
-  if (typeof raw === 'string') {
-    try {
-      const parsed = JSON.parse(raw) as Record<string, Record<string, unknown>>;
-
-      if (parsed && typeof parsed === 'object') return parsed;
-    } catch {
-      return null;
-    }
-  }
-
-  if (typeof raw === 'object') {
-    return raw as Record<string, Record<string, unknown>>;
-  }
-
-  return null;
-};
-
-const getBaseSpeakerId = (speakerId: string) => {
-  const [base] = speakerId.split('_');
-
-  return base || speakerId;
-};
-
-interface SpeakerInfo {
-  name: string;
-  email: string;
-  avatarUrl: string;
-}
-
-const resolveSpeakerInfo = (
-  speakerId?: string,
-  infoMap?: Record<string, Record<string, unknown>> | null,
-  unknownLabel?: string,
-  fallbackLabel?: (id: string) => string
-): SpeakerInfo => {
-  const resolvedUnknownLabel = unknownLabel ?? 'Unknown speaker';
-
-  if (!speakerId) {
-    return {
-      name: resolvedUnknownLabel,
-      email: '',
-      avatarUrl: '',
-    };
-  }
-
-  const baseId = getBaseSpeakerId(speakerId);
-  const info = infoMap?.[speakerId] ?? infoMap?.[baseId];
-  const name = typeof info?.name === 'string' ? info?.name?.trim() : '';
-  const email = typeof info?.email === 'string' ? info?.email?.trim() : '';
-  const avatarUrl = typeof info?.avatar_url === 'string' ? info?.avatar_url?.trim() : '';
-
-  if (name) {
-    return {
-      name,
-      email,
-      avatarUrl,
-    };
-  }
-
-  if (!baseId) {
-    return {
-      name: resolvedUnknownLabel,
-      email,
-      avatarUrl,
-    };
-  }
-
-  return {
-    name: fallbackLabel ? fallbackLabel(baseId) : `Speaker ${baseId}`,
-    email,
-    avatarUrl,
-  };
-};
-
-const getAvatarLabel = (
-  speakerName: string,
-  speakerId: string | undefined,
-  unknownLabel: string
-): string => {
-  if (speakerName && speakerName !== unknownLabel) {
-    return speakerName.trim().charAt(0).toUpperCase();
-  }
-
-  if (speakerId) return getBaseSpeakerId(speakerId).charAt(0).toUpperCase();
-  return '?';
-};
+import { getAvatarLabel, resolveSpeakerInfo } from '../ai-meeting.speaker-display';
+import { getBaseSpeakerId, parseSpeakerInfoMap } from '../ai-meeting.utils';
 
 describe('AIMeetingSpeakerBlock Logic', () => {
   const unknownLabel = 'Unknown speaker';
@@ -162,7 +71,23 @@ describe('AIMeetingSpeakerBlock Logic', () => {
       const result = resolveSpeakerInfo('speaker1', infoMap, unknownLabel, getFallbackLabel);
 
       expect(result.name).toBe('Speaker speaker1');
-      expect(result.email).toBe('alice@example.com');
+      expect(result.email).toBe('');
+      expect(result.hasName).toBe(false);
+    });
+
+    it('treats persisted placeholders as unnamed, without using their person metadata', () => {
+      const resolve = (name: string) => resolveSpeakerInfo(
+        'A_2',
+        { A: { name, email: 'participant@example.invalid', avatar_url: 'https://example.invalid/avatar.png' } },
+        'گویندهٔ ناشناس',
+        (id) => `گوینده ${id}`
+      );
+
+      for (const name of ['Speaker A', 'بلندگو A', 'گوینده A', '']) {
+        expect(resolve(name)).toEqual({ name: 'گوینده A', hasName: false, email: '', avatarUrl: '' });
+      }
+      expect(resolve('سارا').hasName).toBe(true);
+      expect(resolve('سارا').name).toBe('سارا');
     });
 
     it('should handle empty name as fallback', () => {

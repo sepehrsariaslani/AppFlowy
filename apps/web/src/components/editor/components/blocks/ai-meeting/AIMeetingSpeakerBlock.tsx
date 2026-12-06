@@ -5,12 +5,14 @@ import { ReactEditor, useSlateStatic } from 'slate-react';
 
 import { getUserIconUrl } from '@/application/user-metadata';
 import { BlockType } from '@/application/types';
-import { formatTimestamp, getBaseSpeakerId, parseSpeakerInfoMap } from '@/components/editor/components/blocks/ai-meeting/ai-meeting.utils';
+import { formatTimestamp, parseSpeakerInfoMap } from '@/components/editor/components/blocks/ai-meeting/ai-meeting.utils';
 import { useMentionableUsersWithAutoFetch } from '@/components/database/components/cell/person/useMentionableUsers';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { AIMeetingNode, AIMeetingSpeakerNode, EditorElementProps } from '@/components/editor/editor.type';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { cn } from '@/lib/utils';
+
+import { getAvatarLabel, resolveSpeakerInfo } from './ai-meeting.speaker-display';
 
 // Returns true only for actual image/URL sources (not emojis or non-URL strings)
 const isImageSource = (value?: string) => {
@@ -18,59 +20,13 @@ const isImageSource = (value?: string) => {
   return /^https?:\/\//i.test(value) || value.startsWith('data:') || value.startsWith('blob:') || value.startsWith('/');
 };
 
-const resolveSpeakerInfo = (
-  speakerId?: string,
-  infoMap?: Record<string, Record<string, unknown>> | null,
-  unknownLabel?: string,
-  fallbackLabel?: (id: string) => string
-) => {
-  const resolvedUnknownLabel = unknownLabel ?? 'Unknown speaker';
-
-  if (!speakerId) {
-    return {
-      name: resolvedUnknownLabel,
-      email: '',
-      avatarUrl: '',
-    };
-  }
-
-  const baseId = getBaseSpeakerId(speakerId);
-  const info = infoMap?.[speakerId] ?? infoMap?.[baseId];
-  const name = typeof info?.name === 'string' ? info?.name?.trim() : '';
-  const email = typeof info?.email === 'string' ? info?.email?.trim() : '';
-  const avatarUrl = typeof info?.avatar_url === 'string' ? info?.avatar_url?.trim() : '';
-
-  if (name) {
-    return {
-      name,
-      email,
-      avatarUrl,
-    };
-  }
-
-  if (!baseId) {
-    return {
-      name: resolvedUnknownLabel,
-      email,
-      avatarUrl,
-    };
-  }
-
-  return {
-    name: fallbackLabel ? fallbackLabel(baseId) : `Speaker ${baseId}`,
-    email,
-    avatarUrl,
-  };
-};
-
 export const AIMeetingSpeakerBlock = memo(
   forwardRef<HTMLDivElement, EditorElementProps<AIMeetingSpeakerNode>>(({ node, children, className, ...attributes }, ref) => {
     const { t } = useTranslation();
     const editor = useSlateStatic();
 
-    const speakerId = (node.data?.speaker_id || (node.data as Record<string, unknown>)?.speakerId) as
-      | string
-      | undefined;
+    const rawSpeaker = node.data?.speaker_id || (node.data as Record<string, unknown>)?.speakerId;
+    const speakerId = typeof rawSpeaker === 'string' ? rawSpeaker.trim() || undefined : undefined;
     const timestampRaw = node.data?.timestamp ?? (node.data as Record<string, unknown>)?.timestamp;
     const timestamp = typeof timestampRaw === 'number' ? timestampRaw : Number(timestampRaw);
 
@@ -111,7 +67,7 @@ export const AIMeetingSpeakerBlock = memo(
     const displayTimestamp = useMemo(() => formatTimestamp(timestamp), [timestamp]);
 
     const currentUser = useCurrentUserOptional();
-    const { users: mentionableUsers } = useMentionableUsersWithAutoFetch(true);
+    const { users: mentionableUsers } = useMentionableUsersWithAutoFetch(Boolean(speakerInfo.email && !speakerInfo.avatarUrl));
 
     // Resolve the raw avatar value: may be an image URL, an emoji, or empty
     const resolvedAvatar = useMemo(() => {
@@ -136,14 +92,7 @@ export const AIMeetingSpeakerBlock = memo(
     }, [speakerInfo.avatarUrl, speakerInfo.email, mentionableUsers, currentUser]);
 
     const avatarColorKey = speakerName || speakerId || unknownSpeakerLabel;
-    const avatarLabel = useMemo(() => {
-      if (speakerName && speakerName !== unknownSpeakerLabel) {
-        return speakerName.trim().charAt(0).toUpperCase();
-      }
-
-      if (speakerId) return getBaseSpeakerId(speakerId).charAt(0).toUpperCase();
-      return '?';
-    }, [speakerId, speakerName, unknownSpeakerLabel]);
+    const avatarLabel = getAvatarLabel(speakerName, speakerId, unknownSpeakerLabel);
 
     return (
       <div
@@ -167,7 +116,14 @@ export const AIMeetingSpeakerBlock = memo(
               )}
             </AvatarFallback>
           </Avatar>
-          <div className="ai-meeting-speaker__name">{speakerName}</div>
+          <div className="ai-meeting-speaker__name">
+            <bdi>{speakerName}</bdi>
+            {speakerId && !speakerInfo.hasName && (
+              <span className="ms-2 text-xs font-normal text-text-secondary">
+                {t('document.aiMeeting.speakerNameNotSet')}
+              </span>
+            )}
+          </div>
           {displayTimestamp && <div className="ai-meeting-speaker__timestamp">{displayTimestamp}</div>}
         </div>
         <div className="ai-meeting-speaker__content">{children}</div>
