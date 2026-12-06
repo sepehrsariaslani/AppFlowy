@@ -594,6 +594,27 @@ pub(crate) async fn update_cell_handler(
   Ok(())
 }
 
+#[tracing::instrument(level = "debug", skip_all, err)]
+pub(crate) async fn bulk_update_cells_handler(
+  data: AFPluginData<BulkCellUpdatePB>,
+  manager: AFPluginState<Weak<DatabaseManager>>,
+) -> DataResult<BulkCellUpdateResultPB, FlowyError> {
+  let manager = upgrade_manager(manager)?;
+  let params = data.into_inner();
+  let database_editor = manager
+    .get_database_editor_with_view_id(&params.view_id)
+    .await?;
+  let result = database_editor
+    .bulk_update_cells(
+      &params.view_id,
+      &params.field_id,
+      &params.row_ids,
+      &params.cell_changeset,
+    )
+    .await?;
+  data_result_ok(result)
+}
+
 #[tracing::instrument(level = "trace", skip_all, err)]
 pub(crate) async fn new_select_option_handler(
   data: AFPluginData<CreateSelectOptionPayloadPB>,

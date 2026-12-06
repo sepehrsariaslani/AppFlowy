@@ -158,6 +158,41 @@ pub struct CellChangesetPB {
   pub cell_changeset: String,
 }
 
+/// Applies the same cell changeset to one field across multiple rows.
+///
+/// The request is preflighted for every distinct row before any update is written.
+/// Writes then happen one row at a time; a storage failure can therefore leave a
+/// partial result, which is reported in [BulkCellUpdateResultPB].
+#[derive(Debug, Clone, Default, ProtoBuf)]
+pub struct BulkCellUpdatePB {
+  #[pb(index = 1)]
+  pub view_id: String,
+
+  #[pb(index = 2)]
+  pub field_id: String,
+
+  #[pb(index = 3)]
+  pub row_ids: Vec<String>,
+
+  #[pb(index = 4)]
+  pub cell_changeset: String,
+}
+
+/// Result of a non-atomic bulk cell update.
+///
+/// Each distinct requested row ID appears in exactly one list. A row is listed
+/// as failed when it is not in the view, its changeset cannot be applied, or its
+/// write fails. The lists let callers report and retry partial outcomes without
+/// assuming that the batch was rolled back.
+#[derive(Debug, Clone, Default, ProtoBuf)]
+pub struct BulkCellUpdateResultPB {
+  #[pb(index = 1)]
+  pub updated_row_ids: Vec<String>,
+
+  #[pb(index = 2)]
+  pub failed_row_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, Default, ProtoBuf)]
 pub struct CellChangesetNotifyPB {
   #[pb(index = 1)]
