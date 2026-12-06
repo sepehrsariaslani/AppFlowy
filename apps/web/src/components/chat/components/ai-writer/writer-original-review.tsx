@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { WriterOriginalSelection } from '@/components/chat/writer/context';
@@ -62,25 +62,47 @@ function compareText(before: string, after: string) {
 }
 
 function PreviewText({
-  text, parts, compact = false, omittedLabel, emptyLabel,
+  text, parts, compact = false, omittedLabel, emptyLabel, title, firstChangeLabel,
 }: {
   text: string;
   parts?: ReviewChunk[];
   compact?: boolean;
   omittedLabel: string;
   emptyLabel: string;
+  title?: string;
+  firstChangeLabel: string;
 }) {
-  const hasLocalChange = parts?.some(({ changed }) => changed);
+  const headingId = useId();
+  const firstMark = useRef<HTMLElement>(null);
+  const firstChange = parts?.findIndex(({ changed }) => changed) ?? -1;
+
   return (
-    <p dir='auto' className='mt-2 max-h-36 select-text overflow-auto whitespace-pre-wrap break-words text-start'>
-      {compact && !hasLocalChange ? (
-        <span className='text-text-secondary'>{emptyLabel}</span>
-      ) : parts ? parts.map(({ text: part, changed }, index) => changed ? (
-        <mark key={index} className='rounded-sm border border-border-primary bg-fill-content-hover text-text-primary'>{part}</mark>
-      ) : compact ? <span key={index} className='text-text-secondary'>
-        <span className='sr-only'>{omittedLabel}</span><span aria-hidden='true'> … </span>
-      </span> : <span key={index}>{part}</span>) : text}
-    </p>
+    <section aria-labelledby={title ? headingId : undefined} className='min-w-0'>
+      {title && (
+        <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
+          <h3 id={headingId} className='text-xs font-medium text-text-secondary'>{title}</h3>
+          {firstChange >= 0 && (
+            <button type='button' onClick={() => firstMark.current?.focus()}
+              className='min-h-7 rounded px-1 text-xs text-text-action focus-visible:outline focus-visible:outline-2'>
+              {firstChangeLabel}
+            </button>
+          )}
+        </div>
+      )}
+      <p dir='auto' className='mt-2 max-h-36 select-text overflow-auto whitespace-pre-wrap break-words text-start'>
+        {compact && firstChange < 0 ? (
+          <span className='text-text-secondary'>{emptyLabel}</span>
+        ) : parts ? parts.map(({ text: part, changed }, index) => changed ? (
+          <mark key={index} ref={index === firstChange ? firstMark : undefined}
+            tabIndex={index === firstChange ? -1 : undefined}
+            className='rounded-sm border border-border-primary bg-fill-content-hover text-text-primary focus:outline focus:outline-2'>
+            {part}
+          </mark>
+        ) : compact ? <span key={index} className='text-text-secondary'>
+          <span className='sr-only'>{omittedLabel}</span><span aria-hidden='true'> … </span>
+        </span> : <span key={index}>{part}</span>) : text}
+      </p>
+    </section>
   );
 }
 
@@ -105,6 +127,7 @@ export function WriterOriginalReview({ original, proposal }: {
     compact,
     omittedLabel: t('chat.writer.unchangedExcerptHidden'),
     emptyLabel: t('chat.writer.noChangesOnThisSide'),
+    firstChangeLabel: t('chat.writer.firstTextChange'),
   };
 
   return (
@@ -127,16 +150,16 @@ export function WriterOriginalReview({ original, proposal }: {
       )}
       <div className={hasProposal ? 'mt-2 grid min-w-0 gap-3 sm:grid-cols-2' : ''}>
         <div className='min-w-0'>
-          {hasProposal && <h3 className='text-xs font-medium text-text-secondary'>{t('chat.writer.originalPreviewLabel')}</h3>}
-          <PreviewText text={before} parts={parts?.[0]} {...previewMode} />
+          <PreviewText text={before} parts={parts?.[0]}
+            title={hasProposal ? t('chat.writer.originalPreviewLabel') : undefined} {...previewMode} />
           {originalTruncated && (
             <p className='mt-1 text-xs text-text-secondary'>{t('chat.writer.reviewOriginalTruncated')}</p>
           )}
         </div>
         {hasProposal && (
           <div className='min-w-0'>
-            <h3 className='text-xs font-medium text-text-secondary'>{t('chat.writer.proposalPreviewLabel')}</h3>
-            <PreviewText text={after} parts={parts?.[1]} {...previewMode} />
+            <PreviewText text={after} parts={parts?.[1]}
+              title={t('chat.writer.proposalPreviewLabel')} {...previewMode} />
             {proposalTruncated && (
               <p className='mt-1 text-xs text-text-secondary'>{t('chat.writer.proposalPreviewTruncated')}</p>
             )}

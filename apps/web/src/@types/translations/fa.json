@@ -4274,6 +4274,7 @@
       "proposalPreviewTruncated": "این پیش‌نمایش فقط بخش آغازین پیشنهاد را نشان می‌دهد.",
       "comparisonTooComplex": "این دو متن کنار هم نشان داده می‌شوند، بدون علامت‌گذاری تغییرها.",
       "showChangesOnly": "فقط تغییرها را نشان بده",
+      "firstTextChange": "رفتن به اولین تغییر",
       "unchangedExcerptHidden": "متن بدون تغییر پنهان شده",
       "noChangesOnThisSide": "در این سمت تغییری در متن نیست.",
       "noTextChanges": "متن اصلی و پیشنهاد یکسان‌اند.",

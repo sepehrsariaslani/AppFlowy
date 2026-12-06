@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import { WriterOriginalReview } from '../writer-original-review';
 
@@ -47,6 +47,25 @@ describe('WriterOriginalReview', () => {
     rerender(<WriterOriginalReview original={original} proposal='پروژه فعال با تیم طراحی و موعد یکشنبه' />);
     expect((control as HTMLInputElement).checked).toBe(false);
     expect(container.querySelector('p')?.textContent).toBe(before);
+  });
+
+  it('focuses the first changed text in the chosen pane without applying the proposal', () => {
+    const { rerender } = render(<WriterOriginalReview
+      original={{ text: 'پروژه قدیمی با تیم طراحی و موعد دوشنبه', truncated: false }}
+      proposal='پروژه جدید با تیم طراحی و موعد جمعه'
+    />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const original = screen.getByRole('region', { name: 'chat.writer.originalPreviewLabel' });
+    const suggestion = screen.getByRole('region', { name: 'chat.writer.proposalPreviewLabel' });
+    fireEvent.click(within(original).getByRole('button', { name: 'chat.writer.firstTextChange' }));
+    expect(document.activeElement).toBe(within(original).getByText('قدیمی'));
+    fireEvent.click(within(suggestion).getByRole('button', { name: 'chat.writer.firstTextChange' }));
+    expect(document.activeElement).toBe(within(suggestion).getByText('جدید'));
+
+    rerender(<WriterOriginalReview original={{ text: 'پروژه', truncated: false }} proposal='پروژه جدید' />);
+    expect(within(original).queryByRole('button', { name: 'chat.writer.firstTextChange' })).toBeNull();
+    fireEvent.click(within(suggestion).getByRole('button', { name: 'chat.writer.firstTextChange' }));
+    expect(document.activeElement?.textContent?.trim()).toBe('جدید');
   });
 
   it('indicates identical complete text without offering a changes-only filter', () => {
