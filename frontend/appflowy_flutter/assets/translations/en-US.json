@@ -4442,6 +4442,8 @@
   },
   "databaseTimeline": {
     "dependencyList": {
+      "finishToStartOnly": "These are finish-to-start dependencies.",
+      "conflictDates": "Predecessor ends: {} · Successor starts: {}",
       "onlyConflicts": "Only conflicts ({})",
       "noVisibleConflicts": "No conflicts were found among the dependencies shown in this list.",
       "noMatchingConflicts": "No conflicts match this search.",

@@ -57,6 +57,25 @@ void main() {
               'five': 'کنترل نهایی',
             },
             onOpen: (id) => opened = id,
+            linkTypeLabel: 'پایان به شروع',
+            schedule: {
+              'one': (
+                start: DateTime(2026, 12, 1, 9),
+                end: DateTime(2026, 12, 2, 13),
+                startTimed: true,
+                endTimed: true,
+              ),
+              'two': (
+                start: DateTime(2026, 12, 2, 10),
+                end: DateTime(2026, 12, 3, 11),
+                startTimed: true,
+                endTimed: true,
+              ),
+              'three': dates(1, 2),
+              'four': dates(3, 4),
+            },
+            formatConflict: (before, after, timed) =>
+                'پایان ${before.hour}؛ شروع ${after.hour}؛ ساعت: $timed',
             searchLabel: 'جست‌وجو',
             emptyLabel: 'نتیجه‌ای نیست',
             untitledLabel: 'بی‌عنوان',
@@ -74,10 +93,12 @@ void main() {
     );
 
     expect(Directionality.of(tester.element(find.byType(TextField))), TextDirection.rtl);
+    expect(find.text('پایان به شروع'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'بازبيني پيش نويس 12');
     await tester.pump();
     expect(find.text('هم‌پوشانی'), findsOneWidget);
     expect(find.text('پیش‌نیاز: تحویل'), findsNothing);
+    expect(find.text('پایان 13؛ شروع 10؛ ساعت: true'), findsOneWidget);
     await tester.tap(find.text('کار بعدی: بازبینی'));
     expect(opened, 'two');
 
@@ -85,6 +106,7 @@ void main() {
     await tester.pump();
     expect(find.text('پیش‌نیاز: تحویل'), findsOneWidget);
     expect(find.text('هم‌پوشانی'), findsNothing);
+    expect(find.text('پایان 13؛ شروع 10؛ ساعت: true'), findsNothing);
 
     await tester.enterText(find.byType(TextField), 'کنترل بی عنوان');
     await tester.pump();

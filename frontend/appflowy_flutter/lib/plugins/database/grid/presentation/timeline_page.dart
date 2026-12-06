@@ -485,9 +485,10 @@ class _TimelinePageState extends State<TimelinePage> {
     final datedRows = window == null ? dated :
         sections.expand((section) => section.rows).toList();
     final undatedRows = _displayReview ? const <RowInfo>[] : undated;
-    final relations = displayScope == null || isLoadingDates
-        ? (pairs: const <TimelineDependency>[], limited: false)
-        : timelineDependencies(_dependencies, _timelineVisibleDates(datedRows));
+    final relationDates = displayScope == null || isLoadingDates
+        ? const <String, TaskScheduleDates>{}
+        : _timelineVisibleDates(datedRows);
+    final relations = timelineDependencies(_dependencies, relationDates);
     final scheduleConflicts = !widget.shrinkWrap && !isLoadingDates && selectedField != null
         ? _timelineScheduleConflicts(datedRows)
         : const <TaskScheduleConflict>[];
@@ -550,7 +551,7 @@ class _TimelinePageState extends State<TimelinePage> {
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
                 onPressed: _displayLimitBusy ? null : () => unawaited(
-                  _showTimelineDependencies(context, state, relations),
+                  _showTimelineDependencies(context, state, relations, relationDates),
                 ),
                 icon: const Icon(Icons.account_tree_outlined),
                 label: Text('databaseTimeline.dependencyList.title'.tr()),
@@ -880,6 +881,7 @@ class _TimelinePageState extends State<TimelinePage> {
     BuildContext pageContext,
     GridState snapshot,
     ({List<TimelineDependency> pairs, bool limited}) relations,
+    Map<String, TaskScheduleDates> dates,
   ) async {
     final viewId = widget.view.id;
     final controller = widget.databaseController;
@@ -964,6 +966,22 @@ class _TimelinePageState extends State<TimelinePage> {
                   emptyLabel: 'databaseTimeline.dependencyList.empty'.tr(),
                   untitledLabel: 'databaseTimeline.untitled'.tr(),
                   conflictLabel: 'databaseTimeline.dependencyList.overlap'.tr(),
+                  linkTypeLabel: 'databaseTimeline.dependencyList.finishToStartOnly'.tr(),
+                  schedule: dates,
+                  formatConflict: (before, after, timed) {
+                    final locale = dialogContext.locale.toLanguageTag();
+                    String format(DateTime value) {
+                      if (_usesPersianCalendar) {
+                        return TimelineCalendar.dateLabel(value, includeTime: timed);
+                      }
+                      final date = DateFormat.yMd(locale).format(value);
+                      return timed ? '$date ${DateFormat.jm(locale).format(value)}' : date;
+                    }
+
+                    return 'databaseTimeline.dependencyList.conflictDates'.tr(
+                      args: [format(before), format(after)],
+                    );
+                  },
                   onlyConflictsLabel: (count) => 'databaseTimeline.dependencyList.onlyConflicts'.tr(
                     args: [NumberFormat.decimalPattern(dialogContext.locale.toLanguageTag()).format(count)],
                   ),

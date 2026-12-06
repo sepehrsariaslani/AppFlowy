@@ -51,6 +51,9 @@ class TimelineDependencyList extends StatefulWidget {
     required this.afterLabel,
     required this.moreLabel,
     this.limitLabel,
+    this.linkTypeLabel,
+    this.schedule = const {},
+    this.formatConflict,
   });
 
   final List<TimelineDependency> pairs;
@@ -61,6 +64,9 @@ class TimelineDependencyList extends StatefulWidget {
   final String Function(int) onlyConflictsLabel;
   final String noVisibleConflictsLabel, noMatchingConflictsLabel;
   final String? limitLabel;
+  final String? linkTypeLabel;
+  final Map<String, TaskScheduleDates> schedule;
+  final String Function(DateTime beforeEnd, DateTime afterStart, bool timed)? formatConflict;
 
   @override
   State<TimelineDependencyList> createState() => _TimelineDependencyListState();
@@ -125,6 +131,7 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
                   _shown = _pageSize;
                 }),
               ),
+              if (widget.linkTypeLabel != null) Text(widget.linkTypeLabel!),
               if (widget.limitLabel != null) Text(widget.limitLabel!),
               const SizedBox(height: 8),
             ],
@@ -147,15 +154,34 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
                   );
                 }
                 final pair = matches[index];
+                final before = widget.schedule[pair.before];
+                final after = widget.schedule[pair.after];
+                final evidence = pair.conflict && before != null && after != null
+                    ? widget.formatConflict?.call(
+                        before.end,
+                        after.start,
+                        before.endTimed && after.startTimed,
+                      )
+                    : null;
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      endpoint(pair.before, widget.beforeLabel),
-                      endpoint(pair.after, widget.afterLabel),
-                      if (pair.conflict) Text(widget.conflictLabel),
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 6,
+                        children: [
+                          endpoint(pair.before, widget.beforeLabel),
+                          endpoint(pair.after, widget.afterLabel),
+                          if (pair.conflict) Text(widget.conflictLabel),
+                        ],
+                      ),
+                      if (evidence != null)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 12),
+                          child: Text(evidence, style: Theme.of(context).textTheme.bodySmall),
+                        ),
                     ],
                   ),
                 );
