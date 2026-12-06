@@ -394,6 +394,21 @@ describe('formula language: functions', () => {
     expect(run(expression)).toEqual(num(expected));
   });
 
+  it.each([
+    ['mean([1, 2, 3], 4, 5)', 3],
+    ['median([1, 2, 3], 4)', 2.5],
+    ['mean(10000000000000000, toNumber("۳"), -10000000000000000)', 1],
+    ['mean(1e308, 1e308, -1e308, -1e308)', 0],
+    ['mean(1e308, 1e308)', 1e308],
+    ['mean(-1.7976931348623157e308, -1.7976931348623157e308, -1.7976931348623157e308)', -Number.MAX_VALUE],
+    ['median([1e308, 1e308])', 1e308],
+    ['median([-1e308, -1e308])', -1e308],
+    ['median([-1e308, 1e308])', 0],
+    ['median([5e-324, 5e-324])', Number.MIN_VALUE],
+  ])('evaluates numeric summaries without intermediate loss: %s', (expression, expected) => {
+    expect(run(expression)).toEqual(num(expected));
+  });
+
   it('number', () => {
     expect(run('add(1, 2) + subtract(5, 2) + multiply(2, 3) + divide(8, 2) + mod(7, 3) + pow(2, 3)')).toEqual(num(25));
     expect(run('abs(-3) + ceil(1.2) + floor(1.8) + sign(-9)')).toEqual(num(5));

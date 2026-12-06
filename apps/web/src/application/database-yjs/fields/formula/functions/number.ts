@@ -19,6 +19,42 @@ function collectNumbers(args: FormulaValue[], position: SourcePosition): number[
   return numbers;
 }
 
+/** Keeps small terms when much larger positive and negative terms cancel. */
+function compensatedSum(numbers: number[], scale = 1): number {
+  let sum = 0;
+  let correction = 0;
+
+  for (const value of numbers) {
+    const term = value / scale;
+    const next = sum + term;
+
+    if (!Number.isFinite(next)) return next;
+    correction += Math.abs(sum) >= Math.abs(term) ? (sum - next) + term : (term - next) + sum;
+    sum = next;
+  }
+
+  return sum + correction;
+}
+
+function arithmeticMean(numbers: number[]): number {
+  const total = compensatedSum(numbers);
+
+  if (Number.isFinite(total)) return total / numbers.length;
+
+  // The sum can exceed a double's range even though the mean is bounded.
+  const scale = numbers.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+  const unitMean = compensatedSum(numbers, scale) / numbers.length;
+
+  return Math.max(-1, Math.min(1, unitMean)) * scale;
+}
+
+function midpoint(left: number, right: number): number {
+  const sum = left + right;
+
+  // In the normal path, sum first to avoid rounding subnormal inputs twice.
+  return Number.isFinite(sum) ? sum / 2 : left / 2 + right / 2;
+}
+
 function unary(
   name: string,
   description: string,
@@ -279,7 +315,7 @@ export const numberFunctions: FormulaFunctionSpec[] = [
     impl: (args, _ctx, _nodes, position) => {
       const numbers = collectNumbers(args, position);
 
-      return numbers.length === 0 ? EMPTY : num(numbers.reduce((total, value) => total + value, 0) / numbers.length);
+      return numbers.length === 0 ? EMPTY : num(arithmeticMean(numbers));
     },
   },
   {
@@ -296,7 +332,7 @@ export const numberFunctions: FormulaFunctionSpec[] = [
       if (numbers.length === 0) return EMPTY;
       const middle = Math.floor(numbers.length / 2);
 
-      return num(numbers.length % 2 === 0 ? (numbers[middle - 1] + numbers[middle]) / 2 : numbers[middle]);
+      return num(numbers.length % 2 === 0 ? midpoint(numbers[middle - 1], numbers[middle]) : numbers[middle]);
     },
   },
   {
