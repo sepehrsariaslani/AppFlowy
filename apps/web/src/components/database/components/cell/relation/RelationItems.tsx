@@ -43,6 +43,12 @@ type SortDirection = 'ascending' | 'descending';
 type SubtableSort = { id: string; direction: SortDirection };
 type NumericRange = { id: string; minimum: number | null; maximum: number | null; emptyOnly: boolean };
 const emptyRangeDraft = { id: '', minimum: '', maximum: '', emptyOnly: false };
+type DatePresence = 'recorded' | 'missing' | 'invalid';
+const datePresenceLabels = {
+  recorded: 'relatedSubtables.dateRecorded',
+  missing: 'relatedSubtables.dateMissing',
+  invalid: 'relatedSubtables.dateInvalid',
+} as const;
 type CheckboxState = 'checked' | 'unchecked' | 'unknown';
 const checkboxLabels = {
   checked: 'relatedSubtables.checkboxChecked',
@@ -100,6 +106,15 @@ function readSubtableSortKey(
   }
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   return typeof value === 'string' && value.trim() ? normalizeDatabaseSearchText(value.trim()) : null;
+}
+
+function readDatePresence(cell: YDatabaseCell | undefined, field: YDatabaseField): DatePresence {
+  if (!cell) return 'missing';
+  if (Number(cell.get(YjsDatabaseKey.field_type)) !== FieldType.DateTime) return 'invalid';
+  const stored = cell.get(YjsDatabaseKey.data);
+  if (stored === undefined || stored === null || (typeof stored === 'string' && !stored.trim())) return 'missing';
+  if (typeof stored === 'string' && !/^-?\d+$/u.test(stored.trim())) return 'invalid';
+  return readSubtableSortKey(cell, field, FieldType.DateTime) === null ? 'invalid' : 'recorded';
 }
 
 function relatedRowCells(rowDoc?: YDoc) {
@@ -194,6 +209,10 @@ function RelationItemsForDatabase({
   const [checkState, setCheckState] = useState<CheckboxState | ''>('');
   const checkboxColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Checkbox);
   const checkColumn = checkColumnId ? checkboxColumns.find(({ id }) => id === checkColumnId) : checkboxColumns[0];
+  const [dateColumnId, setDateColumnId] = useState('');
+  const [datePresence, setDatePresence] = useState<DatePresence | ''>('');
+  const dateColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.DateTime);
+  const dateColumn = dateColumnId ? dateColumns.find(({ id }) => id === dateColumnId) : dateColumns[0];
   const [selectFieldId, setSelectFieldId] = useState('');
   const [selectOptionId, setSelectOptionId] = useState('');
   const selectColumns = columns.filter(({ field }) => {
@@ -212,7 +231,7 @@ function RelationItemsForDatabase({
   const [, refreshSubtableProjection] = useState(0);
   const searchNeedle = subtable ? normalizeDatabaseSearchText(subtableQuery.trim()) : '';
   const searchActive = searchNeedle.length > 0;
-  const viewProjectionActive = searchActive || Boolean(sortColumn) || Boolean(rangeColumn) || (Boolean(subtable) && (showTotals || checkboxColumns.length > 0 || selectColumns.length > 0));
+  const viewProjectionActive = searchActive || Boolean(sortColumn) || Boolean(rangeColumn) || (Boolean(subtable) && (showTotals || checkboxColumns.length > 0 || Boolean(datePresence && dateColumn) || selectColumns.length > 0));
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -615,6 +634,13 @@ function RelationItemsForDatabase({
   }, [checkColumn, checkColumnId]);
 
   useEffect(() => {
+    if (dateColumnId && !dateColumn) {
+      setDateColumnId('');
+      setDatePresence('');
+    }
+  }, [dateColumn, dateColumnId]);
+
+  useEffect(() => {
     if (selectFieldId && !selectColumn) {
       setSelectFieldId('');
       setSelectOptionId('');
@@ -690,6 +716,10 @@ function RelationItemsForDatabase({
       const cells = relatedRowCells(rows?.[id]);
       return Boolean(cells && readSubtableCheckbox(cells.get(checkColumn.id)) === checkState);
     }) : matchedText;
+    const matchedDates = datePresence && dateColumn ? matchedChecks.filter((id) => {
+      const cells = relatedRowCells(rows?.[id]);
+      return Boolean(cells && readDatePresence(cells.get(dateColumn.id), dateColumn.field) === datePresence);
+    }) : matchedChecks;
     const validOptions = selectColumn ? readRegisteredOptions(selectColumn.field) : new Map<string, string>();
     const optionNameCounts = new Map<string, number>();
     const displayedOptions = Array.from(validOptions, ([id, rawName]) => {
@@ -698,13 +728,13 @@ function RelationItemsForDatabase({
       optionNameCounts.set(name, occurrence);
       return { id, name, occurrence };
     });
-    const matchedOptions = selectColumn && selectOptionId ? matchedChecks.filter((id) => {
+    const matchedOptions = selectColumn && selectOptionId ? matchedDates.filter((id) => {
       if (!validOptions.has(selectOptionId)) return false;
       const cell = relatedRowCells(rows?.[id])?.get(selectColumn.id);
       if (!cell || Number(cell.get(YjsDatabaseKey.field_type)) !== Number(selectColumn.field.get(YjsDatabaseKey.type))) return false;
       const stored = cell.get(YjsDatabaseKey.data);
       return typeof stored === 'string' && stored.split(',').includes(selectOptionId);
-    }) : matchedChecks;
+    }) : matchedDates;
     const visible = rangeColumn && range ? matchedOptions.filter((id) => {
       const cells = relatedRowCells(rows?.[id]);
       if (!cells) return false;
@@ -759,7 +789,8 @@ function RelationItemsForDatabase({
       setRange(null);
     };
 
-    const hasFilters = searchActive || Boolean(rangeColumn || (checkColumn && checkState) || (selectColumn && selectOptionId));
+    const hasFilters = searchActive || Boolean(rangeColumn || (checkColumn && checkState) ||
+      (dateColumn && datePresence) || (selectColumn && selectOptionId));
     const formatCount = new Intl.NumberFormat(locale);
     const clearFilters = () => {
       resultCountRef.current?.focus();
@@ -767,6 +798,8 @@ function RelationItemsForDatabase({
       resetRange();
       setCheckColumnId('');
       setCheckState('');
+      setDateColumnId('');
+      setDatePresence('');
       setSelectFieldId('');
       setSelectOptionId('');
     };
@@ -901,6 +934,38 @@ function RelationItemsForDatabase({
             </label>
           </fieldset>
         )}
+        {dateColumn && (
+          <details className='my-2 rounded border border-border-primary p-2 text-sm'>
+            <summary className='cursor-pointer text-text-action'>
+              {t('relatedSubtables.datePresenceFilter')}
+              {datePresence && <span className='ms-2'>{t(datePresenceLabels[datePresence])}</span>}
+            </summary>
+            <div className='mt-2 flex min-w-0 flex-wrap gap-2'>
+              <label className='grid min-w-0 gap-1'>
+                {t('relatedSubtables.dateColumn')}
+                <select value={dateColumn.id} className='max-w-full rounded border border-border-primary bg-transparent p-1'
+                  onChange={(event) => { setDateColumnId(event.target.value); setDatePresence(''); }}>
+                  {dateColumns.map(({ id, name }) => <option key={id} value={id}>{name || t('relatedSubtables.untitledField')}</option>)}
+                </select>
+              </label>
+              <label className='grid min-w-0 gap-1'>
+                {t('relatedSubtables.datePresence')}
+                <select value={datePresence} className='max-w-full rounded border border-border-primary bg-transparent p-1'
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === '' || value === 'recorded' || value === 'missing' || value === 'invalid') {
+                      setDateColumnId(dateColumn.id);
+                      setDatePresence(value);
+                    }
+                  }}>
+                  <option value=''>{t('relatedSubtables.datePresenceAll')}</option>
+                  {(['recorded', 'missing', 'invalid'] as const).map((value) =>
+                    <option value={value} key={value}>{t(datePresenceLabels[value])}</option>)}
+                </select>
+              </label>
+            </div>
+          </details>
+        )}
         {selectColumn && (
           <details className='my-2 rounded border border-border-primary p-2 text-sm'>
             <summary className='cursor-pointer text-text-action'>
@@ -931,9 +996,9 @@ function RelationItemsForDatabase({
             </div>
           </details>
         )}
-        {(searchActive || rangeColumn || (checkColumn && checkState) || (selectColumn && selectOptionId)) && visible.length === 0 && (
+        {hasFilters && visible.length === 0 && (
           <p role='status' className='text-sm text-text-secondary'>
-            {t(rangeColumn || checkState || selectOptionId ? 'relatedSubtables.rangeNoMatches' : 'relatedSubtables.noSearchMatches')}
+            {t(rangeColumn || checkState || datePresence || selectOptionId ? 'relatedSubtables.rangeNoMatches' : 'relatedSubtables.noSearchMatches')}
           </p>
         )}
         {sortColumn && (

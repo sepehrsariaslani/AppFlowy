@@ -356,6 +356,60 @@ describe('RelationItems loading state', () => {
     expect(mockDatabaseContext.createRow.mock.calls.some(([key]) => String(key).includes('other-project'))).toBe(false);
   });
 
+  it('filters genuinely missing dates separately from invalid values and refreshes a loaded date edit', async () => {
+    const ids = ['dated', 'missing', 'invalid', 'unavailable'];
+    const target = createRelatedDatabaseDoc([...ids, 'other-project']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const dateField = new Y.Map();
+    dateField.set(YjsDatabaseKey.name, 'موعد');
+    dateField.set(YjsDatabaseKey.type, FieldType.DateTime);
+    db.get(YjsDatabaseKey.fields).set('due', dateField as YDatabaseField);
+    const orders = new Y.Array();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'due' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    const fixtures = new Map(ids.slice(0, 3).map((id, index) => {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const name = new Y.Map();
+      name.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      name.set(YjsDatabaseKey.data, id);
+      cells.set(PRIMARY_FIELD_ID, name);
+      const date = new Y.Map();
+      date.set(YjsDatabaseKey.field_type, FieldType.DateTime);
+      date.set(YjsDatabaseKey.data, ['1797033600', '', '0xbeef'][index]);
+      cells.set('due', date);
+      row.set(YjsDatabaseKey.cells, cells);
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return [id, { doc, date }] as const;
+    }));
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation((key: string) => {
+      const row = fixtures.get(key.split('_rows_')[1]);
+      return row ? Promise.resolve(row.doc) : Promise.reject(Error('fixture unavailable'));
+    });
+    const relation = createRelationCell(ids);
+    render(<RelationItems cell={relation} fieldId='relation-field' wrap subtable />);
+    fireEvent.click(await screen.findByText('relatedSubtables.datePresenceFilter'));
+    const control = screen.getByRole('combobox', { name: 'relatedSubtables.datePresence' });
+    const titles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
+      .map((row) => row.querySelector('td button div')?.textContent);
+    expect(screen.getByText('relatedSubtables.unavailableRows')).toBeTruthy();
+    fireEvent.change(control, { target: { value: 'missing' } });
+    expect(titles()).toEqual(['missing']);
+    fireEvent.change(control, { target: { value: 'invalid' } });
+    expect(titles()).toEqual(['invalid']);
+    act(() => fixtures.get('invalid')?.date.set(YjsDatabaseKey.data, '1797033600'));
+    expect(screen.getByText('relatedSubtables.rangeNoMatches')).toBeTruthy();
+    fireEvent.change(control, { target: { value: 'recorded' } });
+    expect(titles()).toEqual(['dated', 'invalid']);
+    fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.clearAllFilters' }));
+    expect(titles()).toEqual(['dated', 'missing', 'invalid']);
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(ids.length);
+    expect((relation.data as Y.Array<string>).toArray()).toEqual(ids);
+  });
+
   it('sorts visible date properties by their stored start time and keeps undefined dates last', async () => {
     const ids = ['late', 'blank', 'range', 'bad', 'tie'];
     const target = createRelatedDatabaseDoc([...ids, 'unrelated']);
