@@ -167,6 +167,12 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
       {hasCriteria && (
         matches.length ? (
           <>
+            <p role='status' className='mt-2 text-sm text-text-secondary'>
+              {t('document.aiMeeting.transcriptSearch.visibleCount', {
+                shown: visible.length.toLocaleString(locale),
+                total: matches.length.toLocaleString(locale),
+              })}
+            </p>
             <ul className='mt-2 max-h-64 space-y-1 overflow-auto'>
               {visible.map(({ id, name, transcript, timestamp }) => (
                 <li key={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>

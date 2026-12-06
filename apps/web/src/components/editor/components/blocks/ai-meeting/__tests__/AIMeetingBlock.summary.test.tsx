@@ -751,6 +751,7 @@ it('downloads only visible transcript search results and never notes or unmatche
     expect(screen.queryByRole('button', { name: 'Download visible results (TXT)' })).toBeNull();
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search transcript' }), { target: { value: 'Project item' } });
     const download = screen.getByRole('button', { name: 'Download visible results (TXT)' });
+    expect(screen.getByText('Showing 20 of 21 matching sections')).not.toBeNull();
     fireEvent.click(download);
     expect(filename).toBe('meeting-search-results.txt');
     const page = await read(create.mock.calls[0][0]);
@@ -770,12 +771,14 @@ it('downloads only visible transcript search results and never notes or unmatche
     expect(timedPage).not.toContain('[00:40]');
     expect(timedPage).not.toContain('Unmatched speech');
     fireEvent.click(screen.getByRole('button', { name: 'Show more matches' }));
+    expect(screen.getByText('Showing 21 of 21 matching sections')).not.toBeNull();
     fireEvent.click(download);
     const allVisible = await read(create.mock.calls[2][0]);
     expect(allVisible.trimEnd().split('\n')).toHaveLength(21);
     expect(allVisible).toContain('[00:40] Annie: Project item 21');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search transcript' }), { target: { value: 'Project item 21' } });
     expect((times as HTMLInputElement).checked).toBe(false);
+    expect(screen.getByText('Showing 1 of 1 matching sections')).not.toBeNull();
     expect(allVisible).not.toContain('Unmatched speech');
     expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
     expect(mockFetch).not.toHaveBeenCalled();
