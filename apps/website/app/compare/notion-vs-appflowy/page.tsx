@@ -1,6 +1,4 @@
 import { RelatedComparisons } from '../components/related-comparisons';
-import GetStart from '@/components/product/get-start';
-import ImportLink from '../components/import-link';
 import NotionImage from '@/assets/images/vs-notion/notion.svg';
 import { Metadata } from 'next';
 import SeoData from '@/components/layout/seo-data';
@@ -15,7 +13,8 @@ import { HeroApps } from '../components/hero-apps';
 import { HeroFeaturePills } from '../components/hero-feature-pills';
 import { FeatureCards } from '../components/feature-cards';
 
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL;
+const site_url = 'https://appflowy.com';
+const upstreamImportGuide = 'https://docs.appflowy.io/docs/guides/import-from-notion';
 const title = 'Notion vs AppFlowy | The #1 Self-Hosted, Open-Core Notion Alternative is AppFlowy';
 const description = 'Discover why AppFlowy is the best self-hosted, open-core Notion alternative. Compare offline mode, self-hosting, local AI, and full data ownership.';
 
@@ -68,7 +67,7 @@ export async function generateMetadata(): Promise<Metadata> {
       canonical: `${site_url}/compare/notion-vs-appflowy`,
     },
     robots: {
-      index: true,
+      index: false,
       follow: true,
       'max-snippet': -1,
       'max-image-preview': 'large',
@@ -302,13 +301,11 @@ const points = [
   },
 ];
 
-const importBaseURL: string = `${process.env.NEXT_PUBLIC_SITE_BASE_URL}/app`;
-
 function Page() {
   return (
     <>
       <SeoData id='ld-json' data={generateListSchema()} />
-      <div className={'vs-notion-page'}>
+      <div lang='en' dir='ltr' className={'vs-notion-page'}>
         <div className={'af-container'}>
           <aside lang='fa' dir='rtl' data-testid='upstream-comparison-notice' className='mx-auto mb-4 w-full max-w-[960px] rounded-xl border border-border bg-white p-4 text-start text-sm text-text-primary'>
             این صفحه دربارهٔ AppFlowy است، نه هم‌بافت.{' '}
@@ -326,7 +323,20 @@ function Page() {
                 items={['Open-core', 'Self-hosted', 'Local & on-prem AI', 'Cross-platform', 'Data control',]}
               />
             </div>
-            <ImportLink importBaseURL={importBaseURL} source='notion' />
+            <div lang='fa' dir='rtl' data-testid='hambaft-comparison-import-options'
+              className='w-full rounded-xl border border-border bg-white p-4 text-start text-sm text-text-primary'
+            >
+              <h2 className='font-semibold'>برای انتقال از Notion کدام مسیر را می‌خواهید؟</h2>
+              <p className='mt-2 leading-7'>این صفحه فایل نمی‌گیرد و انتقالی را شروع نمی‌کند.</p>
+              <div className='mt-2 flex flex-wrap gap-x-5 gap-y-1'>
+                <Link href='/compare/hambaft-vs-notion#csv-migration-pilot'
+                  className='inline-flex min-h-11 items-center rounded font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+                >چک‌لیست آزمون انتقال به هم‌بافت</Link>
+                <a href={upstreamImportGuide}
+                  className='inline-flex min-h-11 items-center rounded font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+                >راهنمای رسمی انتقال به AppFlowy</a>
+              </div>
+            </div>
           </div>
         </div>
         <div className={'af-container'}>
@@ -371,7 +381,6 @@ function Page() {
         </div>
 
         <RelatedComparisons currentSlug='notion-vs-appflowy' />
-        <GetStart />
       </div>
     </>
   );

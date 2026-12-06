@@ -329,6 +329,25 @@ describe('Persian Hambaft home introduction', () => {
       .should('have.attr', 'href', '/compare/hambaft-vs-notion');
   });
 
+  it('keeps the legacy comparison from starting an import or implying that one is running', () => {
+    cy.viewport(390, 844);
+    cy.visit('/compare/notion-vs-appflowy?importing=true');
+    cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/compare/notion-vs-appflowy');
+    cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+    cy.contains('Importing...').should('not.exist');
+    cy.get('a[href*="redirectToImport"], input[type="file"]').should('not.exist');
+    cy.get('[data-testid="hambaft-comparison-import-options"]').should(($choices) => {
+      expect($choices).to.have.attr('lang', 'fa');
+      expect($choices).to.have.attr('dir', 'rtl');
+    }).within(() => {
+      cy.contains('a', 'راهنمای رسمی انتقال به AppFlowy')
+        .should('have.attr', 'href', 'https://docs.appflowy.io/docs/guides/import-from-notion');
+      cy.contains('a', 'چک‌لیست آزمون انتقال به هم‌بافت').click();
+    });
+    cy.location('pathname').should('eq', '/compare/hambaft-vs-notion');
+    cy.location('hash').should('eq', '#csv-migration-pilot');
+  });
+
   it('opens the four-step trial migration checklist without accepting uploaded data', () => {
     cy.viewport(390, 844);
     cy.visit('/help#starter-csv');

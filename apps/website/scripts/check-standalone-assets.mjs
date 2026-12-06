@@ -80,6 +80,10 @@ assert.ok(meetingRows.every((row) => row.split(',').length === 5), 'Meeting star
 const meetingPage = (await read('/use-cases/meeting-follow-up', /^text\/html\b/i)).toString('utf8');
 assert.match(meetingPage, /data-testid="hambaft-meeting-follow-up"/);
 
+const legacyComparison = (await read('/compare/notion-vs-appflowy', /^text\/html\b/i)).toString('utf8');
+assert.match(legacyComparison, /data-testid="hambaft-comparison-import-options"/);
+assert.match(legacyComparison, /href="https:\/\/docs\.appflowy\.io\/docs\/guides\/import-from-notion"/);
+assert.doesNotMatch(legacyComparison, /href="[^"]*redirectToImport/);
 const pilotHtml = (await read('/compare/hambaft-vs-notion', /^text\/html\b/i)).toString('utf8');
 assert.match(pilotHtml, /data-testid="hambaft-csv-migration-pilot"/);
 assert.match(pilotHtml, /پاک‌کردن تیک‌ها/);
