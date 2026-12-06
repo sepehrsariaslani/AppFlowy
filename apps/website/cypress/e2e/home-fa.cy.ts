@@ -598,6 +598,12 @@ describe('Persian Hambaft home introduction', () => {
   it('routes an old AppFlowy release link back to Hambaft updates on mobile', () => {
     cy.viewport(390, 844);
     cy.visit('/what-is-new');
+    cy.contains('h1', 'آرشیو نسخه‌های AppFlowy').closest('header').should('have.attr', 'dir', 'rtl');
+    cy.get('[data-testid="upstream-release-list"], [data-testid="upstream-release-unavailable"]').should(($content) => {
+      expect($content).to.have.length(1);
+      expect($content.attr('lang')).to.equal($content.is('[data-testid="upstream-release-list"]') ? 'en' : 'fa');
+    });
+    cy.get('.get-started-section').should('not.exist');
     cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
     cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/what-is-new');
     cy.get('[data-testid="upstream-releases-notice"]')

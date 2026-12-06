@@ -47,6 +47,9 @@ const legacyReleases = (await read('/what-is-new', /^text\/html\b/i)).toString('
 assert.match(legacyReleases, /<meta name="robots" content="noindex(?:, (?:no)?follow)?"/);
 assert.match(legacyReleases, /<link rel="canonical" href="https:\/\/appflowy\.com\/what-is-new"/);
 assert.match(legacyReleases, /data-testid="upstream-releases-notice"/);
+assert.match(legacyReleases, /آرشیو نسخه‌های <bdi lang="en" dir="ltr">AppFlowy/);
+assert.match(legacyReleases, /data-testid="upstream-release-(?:list|unavailable)"/);
+assert.doesNotMatch(legacyReleases, /class="get-started-section\b/);
 
 const logo = await read('/hambaft-mark.svg', /^image\/svg\+xml\b/i);
 assert.match(logo.toString('utf8'), /<svg\b/);
