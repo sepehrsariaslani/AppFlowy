@@ -6,6 +6,12 @@ on:
     paths:
       - 'apps/web/src/application/database-yjs/relation/**'
       - 'apps/web/src/application/database-yjs/rollup/**'
+      - 'apps/web/src/application/database-yjs/related-subtables.ts'
+      - 'apps/web/src/components/database/components/cell/relation/__tests__/RelationItems.loading.test.tsx'
+      - 'apps/web/src/components/database/components/cell/relation/RelationItems.tsx'
+      - 'apps/web/src/components/database/components/database-row/RowRelatedSubtables.tsx'
+      - 'apps/web/src/components/database/components/settings/RelatedSubtableSetup.tsx'
+      - 'apps/web/src/components/database/components/settings/__tests__/RelatedSubtableSetup.test.tsx'
       - 'apps/web/src/application/database-yjs/sort.ts'
       - 'apps/web/src/application/database-yjs/filter.ts'
       - 'apps/web/src/components/database/components/cell/rollup/**'
@@ -227,6 +233,12 @@ on:
     paths:
       - 'apps/web/src/application/database-yjs/relation/**'
       - 'apps/web/src/application/database-yjs/rollup/**'
+      - 'apps/web/src/application/database-yjs/related-subtables.ts'
+      - 'apps/web/src/components/database/components/cell/relation/__tests__/RelationItems.loading.test.tsx'
+      - 'apps/web/src/components/database/components/cell/relation/RelationItems.tsx'
+      - 'apps/web/src/components/database/components/database-row/RowRelatedSubtables.tsx'
+      - 'apps/web/src/components/database/components/settings/RelatedSubtableSetup.tsx'
+      - 'apps/web/src/components/database/components/settings/__tests__/RelatedSubtableSetup.test.tsx'
       - 'apps/web/src/application/database-yjs/sort.ts'
       - 'apps/web/src/application/database-yjs/filter.ts'
       - 'apps/web/src/components/database/components/cell/rollup/**'
@@ -555,6 +567,8 @@ jobs:
           src/components/database/components/settings/__tests__/list-keyboard-property.test.tsx
           src/components/database/components/settings/__tests__/list-property-search.test.tsx
           src/components/database/components/cell/relation/__tests__/RelationCellMenu.isolated.test.tsx
+          src/components/database/components/cell/relation/__tests__/RelationItems.loading.test.tsx
+          src/components/database/components/settings/__tests__/RelatedSubtableSetup.test.tsx
           src/components/database/components/cell/relation/__tests__/RelationCellMenuContent.loading.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx
           src/application/database-yjs/__tests__/database-search.test.ts

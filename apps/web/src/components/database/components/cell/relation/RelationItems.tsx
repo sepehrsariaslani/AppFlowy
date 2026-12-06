@@ -11,6 +11,7 @@ import {
 } from '@/application/database-yjs';
 import type { RelationCell, RelationCellData } from '@/application/database-yjs/cell.type';
 import { useDatabaseDependencyRestoreRevision } from '@/application/database-yjs/restore-dependencies';
+import { scopedSubtableRows } from '@/application/database-yjs/related-subtables';
 import { getRowKey } from '@/application/database-yjs/row_meta';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
 import {
@@ -24,6 +25,7 @@ import {
 import { notify } from '@/components/_shared/notify';
 import { RelationPrimaryValue } from '@/components/database/components/cell/relation/RelationPrimaryValue';
 import { getLiveDatabaseRowIds } from '@/components/database/components/cell/relation/relationRowOrders';
+import { getRelatedSubtableColumns } from './related-subtable-columns';
 import { cn } from '@/lib/utils';
 
 const rowDocSearchIdentities = new WeakMap<YDoc, symbol>();
@@ -70,6 +72,7 @@ interface RelationItemsProps {
   onTextChange?: (text: string) => void;
   style?: CSSProperties;
   wrap: boolean;
+  subtable?: boolean;
 }
 
 function RelationItemsForDatabase({
@@ -77,6 +80,7 @@ function RelationItemsForDatabase({
   cell,
   onTextChange,
   wrap,
+  subtable,
   relatedDatabaseId,
 }: RelationItemsProps & { relatedDatabaseId: string | undefined }) {
   const { t } = useTranslation();
@@ -96,6 +100,8 @@ function RelationItemsForDatabase({
   const [relatedViewId, setRelatedViewId] = useState<string | null>(null);
 
   const [databaseDoc, setDatabaseDoc] = useState<YDoc | null>(null);
+  const [columns, setColumns] = useState<ReturnType<typeof getRelatedSubtableColumns>>([]);
+  const [limit, setLimit] = useState(20);
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -205,7 +211,7 @@ function RelationItemsForDatabase({
 
         if (cancelled) return;
 
-        if (!viewDoc) {
+        if (!viewDoc || (subtable && (viewDoc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase | undefined)?.get(YjsDatabaseKey.id) !== relatedDatabaseId)) {
           throw new Error('No access');
         }
 
@@ -222,7 +228,7 @@ function RelationItemsForDatabase({
     return () => {
       cancelled = true;
     };
-  }, [getViewIdFromDatabaseId, hasRelatedRows, loadView, relatedDatabaseId, restoreRevision]);
+  }, [getViewIdFromDatabaseId, hasRelatedRows, loadView, relatedDatabaseId, restoreRevision, subtable]);
 
   useEffect(() => {
     if (!hasRelatedRows) {
@@ -242,7 +248,7 @@ function RelationItemsForDatabase({
     let cancelled = false;
     const rowObserverCleanups = new Map<string, () => void>();
     const liveRelatedRowIdSet = liveRelatedRowIds === null ? null : new Set(liveRelatedRowIds);
-    const targetRowIds =
+    const targetRowIds = subtable ? scopedSubtableRows(rowIds, liveRelatedRowIds).slice(0, limit) :
       liveRelatedRowIdSet === null ? rowIds : rowIds.filter((rowId) => liveRelatedRowIdSet.has(rowId));
 
     if (targetRowIds.length === 0) {
@@ -305,7 +311,7 @@ function RelationItemsForDatabase({
       rowObserverCleanups.forEach((cleanup) => cleanup());
       rowObserverCleanups.clear();
     };
-  }, [createRow, docGuid, hasRelatedRows, liveRelatedRowIds, relatedFieldId, relatedViewId, rowIds, restoreRevision]);
+  }, [createRow, docGuid, hasRelatedRows, liveRelatedRowIds, relatedFieldId, relatedViewId, rowIds, restoreRevision, subtable, limit]);
 
   useEffect(() => {
     handleUpdateRowIds();
@@ -333,6 +339,7 @@ function RelationItemsForDatabase({
         return;
       }
 
+      if (subtable) setColumns(getRelatedSubtableColumns(observedDatabase));
       const primaryFieldId = getPrimaryFieldId(observedDatabase);
 
       setRelatedFieldId(primaryFieldId);
@@ -458,7 +465,53 @@ function RelationItemsForDatabase({
       cleanupFields?.();
       detachMembership();
     };
-  }, [databaseDoc, hasRelatedRows, rowIds]);
+  }, [databaseDoc, hasRelatedRows, rowIds, subtable]);
+
+  if (subtable) {
+    const scoped = scopedSubtableRows(rowIds, liveRelatedRowIds);
+    const displayed = scoped.slice(0, limit).filter((rowId) => rows?.[rowId]);
+
+    if (noAccess) return <p role='status' className='text-text-secondary'>{t('relatedSubtables.targetUnavailable')}</p>;
+    if (!hasRelatedRows) return <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>;
+    if (loading || liveRelatedRowIds === null) return <p role='status'>{t('loading')}</p>;
+    if (!displayed.length || !columns.length) return <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>;
+
+    return (
+      <div className='max-w-full overflow-x-auto'>
+        <table className='w-full border-collapse text-start text-sm'>
+          <caption className='sr-only'>{t('relatedSubtables.title')}</caption>
+          <thead><tr>{columns.map(({ id, name }) => (
+            <th key={id} scope='col' className='border-b border-border-primary p-2 text-start'>
+              <bdi>{name || t('relatedSubtables.untitledField')}</bdi>
+            </th>
+          ))}</tr></thead>
+          <tbody>{displayed.map((id) => {
+            const rowDoc = rows?.[id];
+            if (!rowDoc) return null;
+            return (
+              <tr key={id}>{columns.map((column, index) => {
+                const value = <RelationPrimaryValue rowDoc={rowDoc} fieldId={column.id} field={column.field} />;
+                return (
+                  <td key={column.id} dir='auto' className='min-w-24 break-words border-b border-border-primary p-2'>
+                    {index === 0 && navigateToRow && relatedViewId ? (
+                      <button type='button' className='text-start underline'
+                        onClick={() => navigateToRow(id, relatedViewId !== viewId ? relatedViewId : undefined)}>
+                        <span className='sr-only'>{t('relatedSubtables.openRow')} </span>{value}
+                      </button>
+                    ) : value}
+                  </td>
+                );
+              })}</tr>
+            );
+          })}</tbody>
+        </table>
+        {scoped.length > limit && (
+          <button type='button' onClick={() => setLimit((n) => n + 20)}
+            className='mt-2 rounded px-2 py-1 text-text-action'>{t('relatedSubtables.moreRows')}</button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div

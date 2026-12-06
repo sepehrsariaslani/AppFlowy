@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import { FieldType } from '@/application/database-yjs';
@@ -205,6 +205,38 @@ describe('RelationItems loading state', () => {
 
     await waitFor(() => expect(screen.getByText('Design system')).toBeTruthy());
     expect(onTextChange).toHaveBeenLastCalledWith('Design system');
+  });
+
+  it('renders only the current parent’s live linked subtable rows and opens the exact target', async () => {
+    const target = createRelatedDatabaseDoc(['mine', 'another-parent']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    db.get(YjsDatabaseKey.fields).get(PRIMARY_FIELD_ID).set(YjsDatabaseKey.name, 'Cost item');
+    const doc = new Y.Doc() as YDoc;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const cell = new Y.Map();
+    cell.set(YjsDatabaseKey.field_type, FieldType.RichText);
+    cell.set(YjsDatabaseKey.data, 'Poster printing');
+    cells.set(PRIMARY_FIELD_ID, cell);
+    row.set(YjsDatabaseKey.cells, cells);
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockResolvedValue(doc);
+    render(<RelationItems cell={createRelationCell(['mine', 'removed'])} fieldId='relation-field' wrap subtable />);
+    expect(await screen.findByRole('columnheader', { name: 'Cost item' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Poster printing/ }));
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
+    expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).toContain('mine');
+    expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('mine', RELATED_VIEW_ID);
+  });
+
+  it('waits for actual membership and does not fetch unknown subtable row documents', async () => {
+    mockDatabaseContext.loadView.mockResolvedValue(createRelatedDatabaseDoc());
+    render(<RelationItems cell={createRelationCell(['cannot-prove'])} fieldId='relation-field' wrap subtable />);
+    await waitFor(() => expect(mockDatabaseContext.loadView).toHaveBeenCalledTimes(1));
+    expect(mockDatabaseContext.createRow).not.toHaveBeenCalled();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('does not load the related database for an empty relation cell', async () => {

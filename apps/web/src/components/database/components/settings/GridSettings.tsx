@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { useDatabaseContext } from '@/application/database-yjs';
 import { DatabaseViewLayout } from '@/application/types';
 import GridSettingGroup from '@/components/database/components/settings/GridSettingGroup';
 import Layout from '@/components/database/components/settings/Layout';
@@ -6,8 +10,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+
+import RelatedSubtableSetup from './RelatedSubtableSetup';
 
 import type { ReactNode } from 'react';
 
@@ -26,7 +33,14 @@ export function GridSettingsItems() {
 }
 
 function GridSettings({ children }: { children: ReactNode }) {
+  const [adding, setAdding] = useState(false);
+  const { t } = useTranslation();
+  const context = useDatabaseContext();
+  const canConfigure = context.canWrite === true && !context.readOnly && Boolean(context.loadViewMeta) &&
+    !context.isDashboardWidget && !context.isDocumentBlock && context.dataSource?.type !== 'history';
+
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <div className={'h-7 w-7'}>{children}</div>
@@ -39,9 +53,12 @@ function GridSettings({ children }: { children: ReactNode }) {
       >
         <DropdownMenuGroup>
           <GridSettingsItems />
+          {canConfigure && <DropdownMenuItem onSelect={() => setAdding(true)}>{t('relatedSubtables.add')}</DropdownMenuItem>}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+    {adding && <RelatedSubtableSetup onClose={() => setAdding(false)} />}
+    </>
   );
 }
 
