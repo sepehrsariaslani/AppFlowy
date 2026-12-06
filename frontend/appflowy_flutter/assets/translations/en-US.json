@@ -2226,6 +2226,9 @@
       "subtableNoMatches": "No title matches that search.",
       "subtableNames": "Subtable row titles",
       "subtableNamesUnavailable": "No linked titles are available.",
+      "subtableLoadingRows": "Loading linked rows…",
+      "subtableRowsLoadFailed": "Linked rows could not be loaded.",
+      "subtableRetryRows": "Retry loading rows",
       "subtableManageLinks": "Manage row links",
       "showMoreRows": "Show more pages"
     },

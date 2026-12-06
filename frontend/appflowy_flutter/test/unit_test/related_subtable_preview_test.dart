@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  Widget fixture(List<String> names) => MaterialApp(
+  Widget fixture(List<String> names, {
+    bool loading = false, bool failed = false, VoidCallback? onRetry,
+  }) => MaterialApp(
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: Scaffold(
@@ -15,6 +17,10 @@ void main() {
                 sortOriginal: 'عنوان: ترتیب اصلی',
                 sortAscending: 'عنوان: صعودی',
                 sortDescending: 'عنوان: نزولی',
+                loading: loading, failed: failed, onRetry: onRetry,
+                loadingLabel: 'در حال بارگیری ردیف‌ها',
+                failureLabel: 'بارگیری ردیف‌ها انجام نشد',
+                retryLabel: 'تلاش دوباره',
               ),
             ),
           ),
@@ -72,6 +78,25 @@ void main() {
     await tester.pump();
     expect(top('هزینه ۱۰'), lessThan(top('هزینه ٠٢')));
     expect(original, ['هزینه ۱۰', '', 'هزینه ۲', 'هزینه ٠٢', 'پوستر']);
+  });
+
+  testWidgets('shows failure, explicit retry, then loading and recovery without showing stale titles', (tester) async {
+    var retries = 0;
+    await tester.pumpWidget(fixture(const ['عنوان قبلی'], failed: true, onRetry: () => retries++));
+    expect(find.text('بارگیری ردیف‌ها انجام نشد'), findsOneWidget);
+    expect(find.text('عنوان قبلی'), findsNothing);
+    expect(find.text('عنوانی در دسترس نیست'), findsNothing);
+    await tester.tap(find.text('تلاش دوباره'));
+    expect(retries, 1);
+
+    await tester.pumpWidget(fixture(const ['عنوان قبلی'], loading: true, onRetry: () => retries++));
+    expect(find.text('در حال بارگیری ردیف‌ها'), findsOneWidget);
+    expect(find.text('تلاش دوباره'), findsNothing);
+    expect(find.text('عنوان قبلی'), findsNothing);
+
+    await tester.pumpWidget(fixture(const ['ردیف مرتبط']));
+    expect(find.text('ردیف مرتبط'), findsOneWidget);
+    expect(find.text('بارگیری ردیف‌ها انجام نشد'), findsNothing);
   });
 
   testWidgets('does not display a count or guess when no linked names are readable', (tester) async {

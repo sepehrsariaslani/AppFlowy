@@ -3,8 +3,20 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-Widget relatedSubtablePreview(List<String> names) => RelatedSubtablePreview(
+Widget relatedSubtablePreview(
+  List<String> names, {
+  required bool loading,
+  required bool failed,
+  required VoidCallback onRetry,
+}) =>
+    RelatedSubtablePreview(
       names: names,
+      loading: loading,
+      failed: failed,
+      onRetry: onRetry,
+      loadingLabel: 'grid.relation.subtableLoadingRows'.tr(),
+      failureLabel: 'grid.relation.subtableRowsLoadFailed'.tr(),
+      retryLabel: 'grid.relation.subtableRetryRows'.tr(),
       title: 'grid.relation.subtableNames'.tr(),
       empty: 'grid.relation.subtableNamesUnavailable'.tr(),
       untitled: 'grid.row.titlePlaceholder'.tr(),
@@ -19,7 +31,7 @@ Widget relatedSubtablePreview(List<String> names) => RelatedSubtablePreview(
 enum _RelatedTitleSort { original, ascending, descending }
 
 final _titleTokens = RegExp(r'\d+|\D+');
-final _leadingZeroes = RegExp(r'^0+');
+final _leadingZeroes = RegExp('^0+');
 
 int _compareTitleTokens(List<String> first, List<String> second) {
   for (var index = 0; index < first.length && index < second.length; index++) {
@@ -71,11 +83,20 @@ class RelatedSubtablePreview extends StatefulWidget {
     required this.sortOriginal,
     required this.sortAscending,
     required this.sortDescending,
+    required this.loadingLabel,
+    required this.failureLabel,
+    required this.retryLabel,
+    this.loading = false,
+    this.failed = false,
+    this.onRetry,
   });
 
   final List<String> names;
   final String title, empty, untitled, more, search, noMatches;
   final String sortOriginal, sortAscending, sortDescending;
+  final String loadingLabel, failureLabel, retryLabel;
+  final bool loading, failed;
+  final VoidCallback? onRetry;
 
   @override
   State<RelatedSubtablePreview> createState() => _RelatedSubtablePreviewState();
@@ -85,11 +106,19 @@ class _RelatedSubtablePreviewState extends State<RelatedSubtablePreview> {
   static const pageSize = 20;
   int shown = pageSize;
   String query = '';
+  final _queryController = TextEditingController();
   _RelatedTitleSort sort = _RelatedTitleSort.original;
+
+  @override
+  void dispose() {
+    _queryController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final showRows = !widget.loading && !widget.failed;
     final terms = PersianSearch.normalize(query).split(' ').where((part) => part.isNotEmpty).toList(growable: false);
     final visible = terms.isEmpty
         ? widget.names
@@ -112,8 +141,23 @@ class _RelatedSubtablePreviewState extends State<RelatedSubtablePreview> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(header: true, child: Text(widget.title, style: theme.textTheme.labelLarge)),
-            if (widget.names.length > 1 || query.isNotEmpty)
+            if (widget.loading || widget.failed) ...[
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  widget.loading ? widget.loadingLabel : widget.failureLabel,
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+              if (widget.failed && !widget.loading && widget.onRetry != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton(onPressed: widget.onRetry, child: Text(widget.retryLabel)),
+                ),
+            ],
+            if (showRows && (widget.names.length > 1 || query.isNotEmpty))
               TextField(
+                controller: _queryController,
                 decoration: InputDecoration(labelText: widget.search),
                 inputFormatters: [LengthLimitingTextInputFormatter(100)],
                 onChanged: (text) => setState(() {
@@ -121,7 +165,7 @@ class _RelatedSubtablePreviewState extends State<RelatedSubtablePreview> {
                   shown = pageSize;
                 }),
               ),
-            if (widget.names.length > 1)
+            if (showRows && widget.names.length > 1)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(
@@ -131,18 +175,18 @@ class _RelatedSubtablePreviewState extends State<RelatedSubtablePreview> {
                   child: Text(sortLabel),
                 ),
               ),
-            if (visible.isEmpty)
+            if (showRows && visible.isEmpty)
               Semantics(
                 liveRegion: true,
                 child: Text(widget.names.isEmpty ? widget.empty : widget.noMatches, style: theme.textTheme.bodySmall),
               ),
-            ...projected.take(shown).map(
+            if (showRows) ...projected.take(shown).map(
               (name) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Text(name.trim().isEmpty ? widget.untitled : name, textAlign: TextAlign.start),
               ),
             ),
-            if (visible.length > shown)
+            if (showRows && visible.length > shown)
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: TextButton(onPressed: () => setState(() => shown += pageSize), child: Text(widget.more)),

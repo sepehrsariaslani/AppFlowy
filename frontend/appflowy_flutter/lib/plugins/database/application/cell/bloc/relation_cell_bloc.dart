@@ -39,6 +39,12 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
     return state.rows.where((row) => linked.contains(row.rowId)).map((row) => row.name).toList(growable: false);
   }
 
+  void retrySubtableRows() {
+    if (state.rowsFailed && !state.rowsLoading && subtableRowLabels != null) {
+      _loadCellData();
+    }
+  }
+
   @override
   Future<void> close() async {
     if (_onCellChangedFn != null) {
@@ -59,14 +65,14 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
             if (cellData == null ||
                 cellData.rowIds.isEmpty ||
                 state.relatedDatabaseMeta == null) {
-              emit(state.copyWith(rows: const []));
+              emit(state.copyWith(rows: const [], rowsLoading: false, rowsFailed: false));
               return;
             }
             final target = state.relatedDatabaseMeta!.databaseId;
             if (target != _currentTarget) return;
             final ids = cellData.rowIds.toList(growable: false);
             final retained = state.rows.where((row) => ids.contains(row.rowId)).toList(growable: false);
-            if (retained.length != state.rows.length) emit(state.copyWith(rows: retained));
+            emit(state.copyWith(rows: retained, rowsLoading: true, rowsFailed: false));
             final payload = GetRelatedRowDataPB(databaseId: target, rowIds: ids);
             final result =
                 await DatabaseEventGetRelatedRowDatas(payload).send();
@@ -75,14 +81,18 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
                 !const ListEquality<String>().equals(ids, cellController.getCellData()?.rowIds)) {
               return;
             }
-            final rows = result.fold(
+            final rows = result.fold<List<RelatedRowDataPB>?>(
               (data) => data.rows,
               (err) {
                 Log.error(err);
-                return const <RelatedRowDataPB>[];
+                return null;
               },
             );
-            emit(state.copyWith(rows: rows));
+            emit(state.copyWith(
+              rows: rows ?? const [],
+              rowsLoading: false,
+              rowsFailed: rows == null,
+            ));
           },
           didUpdateField: (FieldInfo fieldInfo) async {
             final wrap = fieldInfo.wrapCellContent;
@@ -93,12 +103,19 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
             final target = _currentTarget;
             if (state.relatedDatabaseMeta?.databaseId != target) {
               _rowRequest++;
-              emit(state.copyWith(relatedDatabaseMeta: null, rows: const []));
+              emit(state.copyWith(
+                relatedDatabaseMeta: null, rows: const [], rowsLoading: false, rowsFailed: false,
+              ));
             }
             if (target.isEmpty) return;
             final meta = await _loadDatabaseMeta(target);
             if (emit.isDone || request != _metadataRequest || target != _currentTarget) return;
-            emit(state.copyWith(relatedDatabaseMeta: meta, rows: meta == null ? const [] : state.rows));
+            emit(state.copyWith(
+              relatedDatabaseMeta: meta,
+              rows: meta == null ? const [] : state.rows,
+              rowsLoading: meta != null && state.rowsLoading,
+              rowsFailed: meta != null && state.rowsFailed,
+            ));
             _loadCellData();
           },
           selectDatabaseId: (databaseId) async {
@@ -212,6 +229,8 @@ class RelationCellState with _$RelationCellState {
     required DatabaseMeta? relatedDatabaseMeta,
     required List<RelatedRowDataPB> rows,
     required bool wrap,
+    @Default(false) bool rowsLoading,
+    @Default(false) bool rowsFailed,
   }) = _RelationCellState;
 
   factory RelationCellState.initial(RelationCellController cellController) {

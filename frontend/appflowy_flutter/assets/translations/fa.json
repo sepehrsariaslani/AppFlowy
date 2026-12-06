@@ -2015,6 +2015,9 @@
       "subtableNoMatches": "عنوانی با این جست‌وجو پیدا نشد.",
       "subtableNames": "عنوان‌های زیرجدول",
       "subtableNamesUnavailable": "عنوانی از ردیف‌های مرتبط در دسترس نیست.",
+      "subtableLoadingRows": "در حال بارگیری ردیف‌های مرتبط…",
+      "subtableRowsLoadFailed": "ردیف‌های مرتبط بارگیری نشدند.",
+      "subtableRetryRows": "تلاش دوباره برای بارگیری",
       "subtableManageLinks": "مدیریت پیوند ردیف‌ها",
       "showMoreRows": "نمایش ردیف‌های بیشتر"
     },

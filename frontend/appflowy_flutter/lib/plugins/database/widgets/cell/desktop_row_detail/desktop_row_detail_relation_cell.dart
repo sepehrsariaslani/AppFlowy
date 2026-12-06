@@ -54,7 +54,10 @@ class DesktopRowDetailRelationCellSkin extends IEditableRelationCellSkin {
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [relatedSubtablePreview(labels), chooser],
+      children: [
+        relatedSubtablePreview(labels, loading: state.rowsLoading, failed: state.rowsFailed, onRetry: bloc.retrySubtableRows),
+        chooser,
+      ],
     );
   }
 

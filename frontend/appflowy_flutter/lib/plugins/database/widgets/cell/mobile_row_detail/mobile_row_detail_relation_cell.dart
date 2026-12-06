@@ -17,7 +17,9 @@ class MobileRowDetailRelationCellSkin extends IEditableRelationCellSkin {
     PopoverController popoverController,
   ) {
     final labels = bloc.subtableRowLabels;
-    if (labels != null) return relatedSubtablePreview(labels);
+    if (labels != null) {
+      return relatedSubtablePreview(labels, loading: state.rowsLoading, failed: state.rowsFailed, onRetry: bloc.retrySubtableRows);
+    }
     return InkWell(
       borderRadius: const BorderRadius.all(Radius.circular(14)),
       onTap: () => showMobileBottomSheet(
