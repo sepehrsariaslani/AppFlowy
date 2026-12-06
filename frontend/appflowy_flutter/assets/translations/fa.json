@@ -280,6 +280,9 @@
     "editTooltip": "ویرایش Rollup"
   },
   "sprintVisibleReview": {
+    "doneAtClose": "انجام‌شده هنگام بستن اسپرینت",
+    "unfinishedAtClose": "ناتمام هنگام بستن اسپرینت",
+    "unknownAtClose": "وضعیت هنگام بستن اسپرینت ثبت نشده",
     "searchBySprintName": "جست‌وجوی نام اسپرینت",
     "noSprintMatch": "اسپرینتی با این نام در نمای فعلی پیدا نشد.",
     "all": "همهٔ تسک‌های این نما",

@@ -280,6 +280,9 @@
     "editTooltip": "Edit Rollup"
   },
   "sprintVisibleReview": {
+    "doneAtClose": "Completed when sprint closed",
+    "unfinishedAtClose": "Unfinished when sprint closed",
+    "unknownAtClose": "Status at sprint close wasn’t recorded",
     "searchBySprintName": "Search sprint names",
     "noSprintMatch": "No visible sprint matches this name.",
     "all": "All tasks in this view",

@@ -22,14 +22,15 @@ void main() {
       .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
 
-  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, ValueChanged<String>? onOpen}) =>
+  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintPlan? reviewPlan, ValueChanged<String>? onOpen}) =>
       tester.pumpWidget(
         MaterialApp(
           home: Directionality(
             textDirection: TextDirection.rtl,
             child: Scaffold(
               body: SprintVisibleReview(
-                plan: plan,
+                plan: reviewPlan ?? plan,
+                closedResultLabels: (done: 'انجام‌شده در زمان بستن', unfinished: 'ناتمام در زمان بستن', unknown: 'نتیجه ثبت نشده'),
                 visibleIds: ids,
                 titles: const {
                   'in-sprint': 'آماده‌سازی ۱۲',
@@ -77,6 +78,38 @@ void main() {
     expect(find.text('2026-12-06 – 2026-12-13'), findsOneWidget);
     expect(find.text('۱۴۰۵/۰۹/۱۵ – ۱۴۰۵/۰۹/۲۲'), findsNothing);
     expect(formatSprintReviewDay('2026-02-31', persian: true), isNull);
+  });
+
+  testWidgets('shows only saved closed results in RTL, without assuming missing history', (tester) async {
+    final closed = SprintPlan.read({
+      SprintPlan.metadataKey: {
+        'version': 1,
+        'sprints': [
+          {
+            'id': 'closed', 'name': 'اسپرینت بسته', 'phase': 'closed',
+            'start': '2026-12-06', 'end': '2026-12-13',
+            'closedTotal': 3, 'closedDone': 2,
+            'closedCompletion': {'done': true, 'unfinished': false, 'outside': true},
+          },
+        ],
+        'assignments': {
+          'done': 'closed', 'unfinished': 'closed', 'unknown': 'closed', 'outside': 'closed',
+        },
+      },
+    });
+    final before = closed.fingerprint;
+    await tester.binding.setSurfaceSize(const Size(320, 620));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await show(tester, {'done', 'unfinished', 'unknown', 'backlog-row'}, reviewPlan: closed, persian: true);
+
+    Finder row(String id) => find.byKey(ValueKey(id));
+    expect(find.descendant(of: row('done'), matching: find.text('انجام‌شده در زمان بستن')), findsOneWidget);
+    expect(find.descendant(of: row('unfinished'), matching: find.text('ناتمام در زمان بستن')), findsOneWidget);
+    expect(find.descendant(of: row('unknown'), matching: find.text('نتیجه ثبت نشده')), findsOneWidget);
+    expect(find.descendant(of: row('backlog-row'), matching: find.text('نتیجه ثبت نشده')), findsNothing);
+    expect(row('outside'), findsNothing);
+    expect(tester.takeException(), isNull);
+    expect(closed.fingerprint, before);
   });
 
   testWidgets('opens the exact visible row and uses no mutation callback', (tester) async {

@@ -533,6 +533,11 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               searchBySprintName: _reviewBySprintName,
               persianCalendar: context.locale.languageCode == 'fa',
               noSprintMatchLabel: 'sprintVisibleReview.noSprintMatch'.tr(),
+              closedResultLabels: (
+                done: 'sprintVisibleReview.doneAtClose'.tr(),
+                unfinished: 'sprintVisibleReview.unfinishedAtClose'.tr(),
+                unknown: 'sprintVisibleReview.unknownAtClose'.tr(),
+              ),
               onOpen: widget.canOpen == null || _busy || _openingRow ? null : _openReviewRow,
             )
           :Builder(builder:(c){

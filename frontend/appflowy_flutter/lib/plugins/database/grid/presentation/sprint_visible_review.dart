@@ -44,6 +44,7 @@ class SprintVisibleReview extends StatelessWidget {
     required this.noMatchLabel,
     this.searchBySprintName = false,
     this.noSprintMatchLabel,
+    this.closedResultLabels,
     this.persianCalendar = false,
     this.onOpen,
   });
@@ -55,6 +56,7 @@ class SprintVisibleReview extends StatelessWidget {
   final String backlogLabel, untitledLabel, emptyLabel, noMatchLabel;
   final bool searchBySprintName;
   final String? noSprintMatchLabel;
+  final ({String done, String unfinished, String unknown})? closedResultLabels;
   final bool persianCalendar;
   final ValueChanged<String>? onOpen;
 
@@ -92,18 +94,30 @@ class SprintVisibleReview extends StatelessWidget {
         final sprint = sprints[plan.assignments[row.id]];
         final period = sprint == null ? null : periodFor(sprint);
 
+        final labels = closedResultLabels;
+        String? closedResult;
+        if (sprint != null && sprint.phase == SprintPhase.closed && labels != null) {
+          closedResult = switch (sprint.closedCompletion?[row.id]) {
+            true => labels.done,
+            false => labels.unfinished,
+            null => labels.unknown,
+          };
+        }
+
         return ListTile(
           key: ValueKey(row.id),
           onTap: onOpen == null ? null : () => onOpen?.call(row.id),
           dense: true,
           title: Text(row.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          isThreeLine: period != null,
+          isThreeLine: period != null || closedResult != null,
           subtitle: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(sprint?.name ?? backlogLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
               if (period != null)
                 Text(period, maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (closedResult != null) Text(closedResult),
             ],
           ),
         );
