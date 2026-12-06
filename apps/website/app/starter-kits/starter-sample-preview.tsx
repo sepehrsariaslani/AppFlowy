@@ -85,7 +85,9 @@ export default function StarterSamplePreview({ filename, fields, label, testId }
         </div>
       )}
       {expanded && preview.kind === 'ready' && (
-        <div tabIndex={0} role='region' aria-label={label}
+        <>
+          <p className='mt-2 text-xs text-text-secondary sm:hidden'>برای دیدن بقیهٔ ستون‌ها، جدول را افقی حرکت دهید.</p>
+          <div tabIndex={0} role='region' aria-label={label}
           className='mt-2 max-w-full overflow-x-auto rounded focus-visible:outline focus-visible:outline-2'>
           <table className='w-full border-collapse text-start text-sm'>
             <caption className='mb-2 text-start text-text-secondary'>ردیف‌های نمایشیِ فایل قابل‌دانلود</caption>
@@ -106,7 +108,8 @@ export default function StarterSamplePreview({ filename, fields, label, testId }
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       )}
     </details>
   );

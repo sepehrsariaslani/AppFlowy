@@ -1132,7 +1132,9 @@ it('previews the exact local delivery and cash files only when expanded', () => 
     cy.get('thead th').should('have.length', 6).eq(4).should('have.text', 'موعد پاسخ');
     cy.get('tbody tr').should('have.length', 3);
     cy.contains('bdi', '2027-01-07').should('have.attr', 'dir', 'ltr');
-    cy.contains('td', 'انتخاب چیدمان نهایی').should('be.visible');
+    cy.contains('برای دیدن بقیهٔ ستون‌ها').should('be.visible');
+    cy.get('[role="region"]').should('have.attr', 'tabindex', '0');
+    cy.contains('td', 'انتخاب چیدمان نهایی').scrollIntoView().should('be.visible');
   });
   cy.get('@cashPreview.all').should('have.length', 0);
   cy.get('[data-testid="hambaft-income-expense-csv-preview"] summary').click();
