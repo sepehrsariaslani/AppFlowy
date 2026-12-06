@@ -3067,7 +3067,6 @@ pub async fn update_field_type_option_fn(
   Ok(())
 }
 
-#[tracing::instrument(level = "trace", skip_all, err)]
 fn fields_in_descriptor_order(
   database: &Database,
   view_id: &str,
@@ -3090,15 +3089,20 @@ fn field_descriptor(database: &Database, field: Field) -> FieldPB {
     return FieldPB::new(field);
   }
   let txn = database.collab.context.transact();
-  let field_map: Option<MapRef> =
-    database.collab.data.get_with_path(&txn, [DATABASE, "fields", field.id.as_str()]);
-  let marker = field_map.and_then(|entry| match entry.get(&txn, "hambaftRelatedSubtableV1") {
-    Some(YrsValue::Any(Any::String(text))) => Some(text),
-    _ => None,
-  });
+  let fields: Option<MapRef> = database.collab.data.get_with_path(&txn, [DATABASE, "fields"]);
+  let marker = fields
+    .and_then(|fields| match fields.get(&txn, field.id.as_str()) {
+      Some(YrsValue::YMap(field_map)) => field_map.get(&txn, "hambaftRelatedSubtableV1"),
+      _ => None,
+    })
+    .and_then(|value| match value {
+      YrsValue::Any(Any::String(text)) => Some(text),
+      _ => None,
+    });
   FieldPB::from_field_and_subtable_marker(field, marker.as_deref())
 }
 
+#[tracing::instrument(level = "trace", skip_all, err)]
 fn notify_did_update_database_field(database: &Database, field_id: &str) -> FlowyResult<()> {
   let (database_id, field, views) = {
     let database_id = database.get_database_id();
