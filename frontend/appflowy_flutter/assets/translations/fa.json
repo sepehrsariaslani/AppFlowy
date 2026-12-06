@@ -3195,6 +3195,7 @@
   },
   "databaseList": {
     "keyboardPropertyOrder": "برای تغییر ترتیب، روی ویژگی فوکوس کنید و Alt + بالا یا پایین را بزنید.",
+    "noPropertiesMatch": "ویژگی مطابق جست‌وجو پیدا نشد.",
     "name": "فهرست",
     "createView": "ایجاد نمای فهرست",
     "layout": "نمایش فهرست",

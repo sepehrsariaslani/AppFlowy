@@ -4400,6 +4400,7 @@
   },
   "databaseList": {
     "keyboardPropertyOrder": "Focus a property and press Alt + Up or Down to change its order.",
+    "noPropertiesMatch": "No properties match your search.",
     "name": "List",
     "createView": "Create List view",
     "layout": "List display",

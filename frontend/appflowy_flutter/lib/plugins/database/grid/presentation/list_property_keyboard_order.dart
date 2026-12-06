@@ -21,6 +21,20 @@ String? adjacentListProperty(
   return other;
 }
 
+
+final _propertyDigits = RegExp('[٠-٩۰-۹]');
+final _propertyJoiners = RegExp(r'([\u0600-\u06ff])[\u200c\u200d ]+(?=[\u0600-\u06ff])');
+
+/// Search only; names and field identifiers remain unchanged.
+String listPropertySearchKey(String value) => value
+    .trim()
+    .toLowerCase()
+    .replaceAll('ي', 'ی')
+    .replaceAll('ى', 'ی')
+    .replaceAll('ك', 'ک')
+    .replaceAllMapped(_propertyDigits, (match) => (match[0]!.codeUnitAt(0) & 0xf).toString())
+    .replaceAllMapped(_propertyJoiners, (match) => '${match[1]} ');
+
 class ListPropertyKeyboardOrder extends StatelessWidget {
   const ListPropertyKeyboardOrder({
     super.key,

@@ -131,7 +131,7 @@ class _GalleryViewSettingsPopoverState
   }
 
   Future<void> _moveListProperty(String id, int direction) async {
-    if (_disabled || !_isList || _movingProperty) return;
+    if (_disabled || !_isList || _movingProperty || _query.trim().isNotEmpty) return;
     final controller = widget.databaseController;
     final viewId = controller.viewId;
     String? neighbor() => adjacentListProperty(
@@ -153,7 +153,7 @@ class _GalleryViewSettingsPopoverState
         setState(() => _editable = false);
         return;
       }
-      if (_disabled || neighbor() != target) return;
+      if (_disabled || _query.trim().isNotEmpty || neighbor() != target) return;
 
       final result = await FieldBackendService.moveField(
         viewId: viewId,
@@ -545,10 +545,14 @@ class _GalleryViewSettingsPopoverState
     final isGrouped = widget.databaseController.fieldController.fieldInfos
         .any((field) => field.isGroupField);
 
-    final normalizedQuery = _query.trim().toLowerCase();
-    final matchingProperties = availableProperties
-        .where((field) => field.name.toLowerCase().contains(normalizedQuery))
-        .toList();
+    final normalizedQuery =
+        _isList ? listPropertySearchKey(_query) : _query.trim().toLowerCase();
+    final listOrderEnabled = _isList && !_disabled && normalizedQuery.isEmpty;
+    final matchingProperties = availableProperties.where((field) {
+      final name =
+          _isList ? listPropertySearchKey(field.name) : field.name.toLowerCase();
+      return name.contains(normalizedQuery);
+    }).toList();
     final spacing = AppFlowyTheme.of(context).spacing;
     return SizedBox(
       width: widget.useFullWidth ? double.infinity : 300,
@@ -832,8 +836,11 @@ class _GalleryViewSettingsPopoverState
                   'databaseGallery.titleAlwaysVisible'.tr(),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
-                if (_isList && !_disabled)
-                  Text('databaseList.keyboardPropertyOrder'.tr(), style: Theme.of(context).textTheme.bodySmall),
+                if (listOrderEnabled)
+                  Text(
+                    'databaseList.keyboardPropertyOrder'.tr(),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 if (availableProperties.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   TextField(
@@ -848,13 +855,19 @@ class _GalleryViewSettingsPopoverState
                 if (matchingProperties.isEmpty)
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text('databaseGallery.noVisibleProperties'.tr()),
+                    child: Text(
+                      _isList && normalizedQuery.isNotEmpty && availableProperties.isNotEmpty
+                          ? 'databaseList.noPropertiesMatch'.tr()
+                          : 'databaseGallery.noVisibleProperties'.tr(),
+                    ),
                   )
                 else
                   for (final field in matchingProperties)
                     ListPropertyKeyboardOrder(
                       key: ValueKey(field.id),
-                      onMove: _isList && !_disabled ? (direction) => _moveListProperty(field.id, direction) : null,
+                      onMove: listOrderEnabled
+                          ? (direction) => _moveListProperty(field.id, direction)
+                          : null,
                       child: CheckboxListTile.adaptive(
                         dense: true,
                         contentPadding: EdgeInsets.zero,

@@ -20,6 +20,15 @@ void main() {
     expect(adjacentListProperty([...fields, fields[2]], 'due', 1), isNull);
   });
 
+  test('matches Persian property name variants without changing word boundaries', () {
+    const name = 'پیگیری‌کیفیت ۱۲';
+    expect(listPropertySearchKey(name), listPropertySearchKey('  پيگيري كيفيت 12 '));
+    expect(listPropertySearchKey(name).contains(listPropertySearchKey('كيفيت ١٢')), isTrue);
+    expect(listPropertySearchKey(name).contains('پیگیریکیفیت 12'), isFalse);
+    expect(listPropertySearchKey('Owner  12'), 'owner  12');
+    expect(name, 'پیگیری‌کیفیت ۱۲');
+  });
+
   testWidgets('Alt arrows act only on the focused property and preserve ordinary activation', (tester) async {
     final focus = FocusNode();
     final movements = <int>[];
