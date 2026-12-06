@@ -51,3 +51,22 @@ test('success remains a status notice and keeps the existing lifetime', () => {
   timers[0].callback();
   assert.equal(messages[0].removed, true);
 });
+
+test('only known admin success messages are localized in the Persian shell', () => {
+  const fa = fixture('fa');
+  for (const [original, translated] of [
+    ['User created', 'کاربر ساخته شد.'],
+    ['Password changed', 'رمز عبور تغییر کرد.'],
+    ['SSO Added', 'ارائه‌دهندهٔ ورود یکپارچه اضافه شد.'],
+    ['SSO Deleted', 'ارائه‌دهندهٔ ورود یکپارچه حذف شد.'],
+    ['success', 'عملیات انجام شد.'],
+    ['<new> result', '<new> result'],
+  ]) {
+    fa.context.displaySuccess(original);
+    assert.equal(fa.messages.at(-1).textContent, translated);
+    assert.equal(fa.messages.at(-1).attributes.role, 'status');
+  }
+  const en = fixture('en');
+  en.context.displaySuccess('User created');
+  assert.equal(en.messages[0].textContent, 'User created');
+});

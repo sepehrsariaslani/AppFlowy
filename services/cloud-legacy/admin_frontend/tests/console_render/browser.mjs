@@ -465,6 +465,16 @@ try {
       assert.equal(selfProfile.originalDirection, 'ltr');
       assert.ok(selfProfile.scrollWidth <= selfProfile.width + 1);
       console.log('Persian console self-profile date checks passed');
+
+      const toast = await execute(`
+        const target = document.getElementById('none');
+        const detail = { failed: false, target, xhr: { responseText: JSON.stringify({ message: 'User created' }) } };
+        target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
+        const notice = document.querySelector('.message[role=status]');
+        return { text: notice?.textContent, dir: notice ? getComputedStyle(notice).direction : null };
+      `);
+      assert.deepEqual(toast, { text: 'کاربر ساخته شد.', dir: 'rtl' });
+      console.log('Persian console known notification checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;

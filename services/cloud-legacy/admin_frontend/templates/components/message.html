@@ -36,8 +36,17 @@
     displayFail([summary, status, responseText].filter(Boolean).join("\n"));
   }
 
+  const persianConsoleSuccess = new Map([
+    ["User created", "کاربر ساخته شد."],
+    ["Password changed", "رمز عبور تغییر کرد."],
+    ["SSO Added", "ارائه‌دهندهٔ ورود یکپارچه اضافه شد."],
+    ["SSO Deleted", "ارائه‌دهندهٔ ورود یکپارچه حذف شد."],
+    ["success", "عملیات انجام شد."],
+  ]);
+
   function displaySuccess(message) {
-    displayMessage(message, getAfColor("--af-dark-cyan"));
+    const localized = isPersianConsole() ? persianConsoleSuccess.get(message) ?? message : message;
+    displayMessage(localized, getAfColor("--af-dark-cyan"));
   }
 
   function displayFail(message) {
