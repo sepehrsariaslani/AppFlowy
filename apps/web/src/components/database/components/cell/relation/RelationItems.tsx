@@ -151,6 +151,7 @@ function RelationItemsForDatabase({
   const [showTotals, setShowTotals] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
   const rangeToggleRef = useRef<HTMLButtonElement>(null);
+  const resultCountRef = useRef<HTMLParagraphElement>(null);
   const [rangeDraft, setRangeDraft] = useState(emptyRangeDraft);
   const [rangeInvalid, setRangeInvalid] = useState(false);
   const [range, setRange] = useState<NumericRange | null>(null);
@@ -706,6 +707,18 @@ function RelationItemsForDatabase({
       setRange(null);
     };
 
+    const hasFilters = searchActive || Boolean(rangeColumn || (checkColumn && checkState) || (selectColumn && selectOptionId));
+    const formatCount = new Intl.NumberFormat(locale);
+    const clearFilters = () => {
+      resultCountRef.current?.focus();
+      setSubtableQuery('');
+      resetRange();
+      setCheckColumnId('');
+      setCheckState('');
+      setSelectFieldId('');
+      setSelectOptionId('');
+    };
+
     const totals = showTotals ? numericColumns.map(({ id, field, name }) => {
       const values = visible.flatMap((rowId) => {
         const cell = relatedRowCells(rows?.[rowId])?.get(id);
@@ -726,6 +739,20 @@ function RelationItemsForDatabase({
     return (
       <div className='max-w-full overflow-x-auto'>
         {unavailable}
+        <div className='my-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary'>
+          <p ref={resultCountRef} tabIndex={-1} aria-live='polite' aria-atomic='true' data-testid='subtable-result-count'>
+            {t('relatedSubtables.loadedResultCount', {
+              visible: formatCount.format(visible.length),
+              loaded: formatCount.format(displayed.length),
+            })}
+          </p>
+          {hasFilters && (
+            <button type='button' onClick={clearFilters}
+              className='min-h-7 rounded px-1 text-text-action focus-visible:outline focus-visible:outline-2'>
+              {t('relatedSubtables.clearAllFilters')}
+            </button>
+          )}
+        </div>
         {(displayed.length > 1 || subtableQuery.length > 0) && (
           <input type='search' dir='auto' value={subtableQuery} maxLength={256}
             aria-label={t('relatedSubtables.searchLoadedRows')}

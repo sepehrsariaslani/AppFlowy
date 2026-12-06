@@ -28,7 +28,10 @@ jest.mock('@/application/database-yjs', () => ({
 }));
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { visible?: string; loaded?: string }) =>
+      key === 'relatedSubtables.loadedResultCount' ? `${values?.visible}/${values?.loaded}` : key,
+  }),
 }));
 
 const RELATED_VIEW_ID = 'related-view';
@@ -449,6 +452,16 @@ describe('RelationItems loading state', () => {
     expect(bodyTitles()).toEqual(['بدون مبلغ']);
     expect(screen.getByRole('group', { name: 'relatedSubtables.rangeApplied' }).textContent).toContain('relatedSubtables.rangeModeEmpty');
     expect(total()).toBe('relatedSubtables.totalsNoNumbers');
+    const count = screen.getByTestId('subtable-result-count');
+    expect(count.textContent).toBe('1/3');
+    fireEvent.click(sortByAmount);
+    fireEvent.change(input, { target: { value: 'نمی‌خورد' } });
+    expect(count.textContent).toBe('0/3');
+    fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.clearAllFilters' }));
+    expect(document.activeElement).toBe(count);
+    expect(count.textContent).toBe('3/3');
+    expect(screen.getByRole('columnheader', { name: 'مبلغ' }).getAttribute('aria-sort')).toBe('ascending');
+    expect(total()).toBe('0');
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(3);
     expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
   });
