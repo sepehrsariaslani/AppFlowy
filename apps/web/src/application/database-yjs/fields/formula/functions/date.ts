@@ -328,7 +328,17 @@ export const dateFunctions: FormulaFunctionSpec[] = [
 
       if (start === null) return EMPTY;
       if (end === null) return date({ start: start.start, includeTime: start.includeTime });
-      return date({ start: start.start, end: end.start, includeTime: start.includeTime || end.includeTime });
+      if (start.includeTime === end.includeTime) {
+        return date({ start: start.start, end: end.start, includeTime: start.includeTime });
+      }
+
+      // A mixed range shows times at both ends. Don't expose a hidden clock
+      // from its date-only endpoint just because the other endpoint is timed.
+      return date({
+        start: visibleDateStart(start).valueOf(),
+        end: visibleDateStart(end).valueOf(),
+        includeTime: true,
+      });
     },
   },
   {

@@ -176,3 +176,26 @@ describe('visible formula output from stored date properties', () => {
     expect(storedShift(format, true, true).text).toBe('2026-09-26 09:15');
   });
 });
+
+describe('mixed date-only and timed endpoints in dateRange', () => {
+  it('uses midnight for a hidden start time and retains an explicit end time', () => {
+    const range = 'dateRange(prop("Due"), parseDate("2026-09-26T09:15"))';
+
+    expect(storedShift(`formatDate(dateStart(${range}), "YYYY-MM-DD HH:mm")`, false).text)
+      .toBe('2026-09-24 00:00');
+    expect(storedShift(`formatDate(dateEnd(${range}), "YYYY-MM-DD HH:mm")`, false).text)
+      .toBe('2026-09-26 09:15');
+    expect(storedShift(`formatDate(dateStart(dateAdd(${range}, 2, "hours")), "HH:mm")`, false).text)
+      .toBe('02:00');
+    expect(storedShift(`formatDate(dateStart(${range}), "HH:mm")`, true).text).toBe('18:40');
+  });
+
+  it('uses midnight at the other end without rewriting the raw source instant', () => {
+    const range = 'dateRange(parseDate("2026-09-23T09:15"), prop("Due"))';
+
+    expect(storedShift(`formatDate(dateStart(${range}), "HH:mm")`, false).text).toBe('09:15');
+    expect(storedShift(`formatDate(dateEnd(${range}), "YYYY-MM-DD HH:mm")`, false).text)
+      .toBe('2026-09-24 00:00');
+    expect(storedShift('timestamp(prop("Due"))', false).rawNumeric).toBe(dayjs('2026-09-24T18:40').valueOf());
+  });
+});
