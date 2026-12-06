@@ -4061,6 +4061,7 @@
     "image": "Image"
   },
   "commandPalette": {
+    "aiCollapseOverview": "Collapse overview",
     "aiOpenableSources": "Open sources ({{total}})",
     "aiUnavailableSources": "Some cited sources currently cannot be opened ({{total}}).",
     "aiNoCitedSources": "No sources were reported for this answer.",

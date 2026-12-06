@@ -60,6 +60,7 @@ export function MarkdownSummary({
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const locale = useAppLocale();
   const listId = useId();
+  const summaryId = useId();
   const formatCount = new Intl.NumberFormat(locale);
   const missing = Math.max(0, (reportedSourceCount ?? sources.length) - sources.length);
   const isLong = content.length > 520;
@@ -67,6 +68,7 @@ export function MarkdownSummary({
   return (
     <>
       <div
+        id={summaryId}
         className={cn(
           'break-words text-sm leading-[22px] text-text-primary',
           !expanded && isLong && 'max-h-[110px] overflow-hidden'
@@ -76,13 +78,17 @@ export function MarkdownSummary({
           <AnswerMd mdContent={content} />
         </EditorProvider>
       </div>
-      {isLong && !expanded && (
+      {isLong && (
         <button
           type='button'
-          className='mt-2 text-sm text-text-secondary hover:underline'
-          onClick={() => setExpanded(true)}
+          aria-expanded={expanded}
+          aria-controls={summaryId}
+          className='mt-2 rounded text-sm text-text-secondary hover:underline focus-visible:outline focus-visible:outline-2'
+          onClick={() => setExpanded((open) => !open)}
         >
-          {` ...${t('search.seeMore', { defaultValue: 'See more' })}`}
+          {expanded
+            ? t('commandPalette.aiCollapseOverview', { defaultValue: 'Collapse overview' })
+            : t('search.seeMore', { defaultValue: 'See more' })}
         </button>
       )}
       {sources.length > 0 && (

@@ -158,7 +158,19 @@ describe('SearchAIOverview', () => {
     );
 
     expect(screen.getByRole('status').textContent).toContain('(۱)');
-    expect(screen.getByRole('button', { name: /See more/ })).toBeTruthy();
+    const show = screen.getByRole('button', { name: 'See more' });
+    const answer = document.getElementById(show.getAttribute('aria-controls') ?? '');
+    expect(show.getAttribute('aria-expanded')).toBe('false');
+    expect(answer?.classList.contains('overflow-hidden')).toBe(true);
+    show.focus();
+    fireEvent.click(show);
+    expect(screen.getByRole('button', { name: 'Collapse overview' })).toBe(show);
+    expect(show.getAttribute('aria-expanded')).toBe('true');
+    expect(answer?.classList.contains('overflow-hidden')).toBe(false);
+    fireEvent.click(show);
+    expect(document.activeElement).toBe(show);
+    expect(show.getAttribute('aria-expanded')).toBe('false');
+    expect(answer?.classList.contains('overflow-hidden')).toBe(true);
     expect(screen.queryByText('Ask follow-up')).toBeNull();
     const trigger = screen.getByRole('button', { name: 'Open sources (۱)' });
 
