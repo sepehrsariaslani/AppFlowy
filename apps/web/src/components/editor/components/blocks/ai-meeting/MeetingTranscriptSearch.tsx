@@ -11,6 +11,17 @@ import { useAppLocale } from '@/i18n/useAppLocale';
 import { formatTimestamp, stripTranscriptReferences } from './ai-meeting.utils';
 
 const ENTRY_LIMIT = 20;
+const emptyTimeDraft = { from: '', to: '' };
+
+function parseMeetingOffset(text: string): number | undefined {
+  const match = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})$/u.exec(normalizeDatabaseSearchText(text.trim()));
+  if (!match) return;
+  const hours = Number(match[1] ?? 0);
+  const minutes = Number(match[2]);
+  const seconds = Number(match[3]);
+  if (minutes > 59 || seconds > 59) return;
+  return hours * 3600 + minutes * 60 + seconds;
+}
 
 export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDownloadVisible }: {
   node: Node;
@@ -26,6 +37,9 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(ENTRY_LIMIT);
   const [includeTimes, setIncludeTimes] = useState(false);
+  const [timeDraft, setTimeDraft] = useState(emptyTimeDraft);
+  const [timeError, setTimeError] = useState(false);
+  const [timeFilter, setTimeFilter] = useState<{ start: number; end: number } | null>(null);
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const entries = useMemo(() => {
     if (!Element.isElement(node)) return [];
@@ -42,10 +56,11 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
       ).trim();
       if (!transcript) return [];
       const start = data?.timestamp;
-      const timestamp = typeof start === 'number' && start >= 0 && Number.isSafeInteger(Math.floor(start))
-        ? formatTimestamp(start) : '';
+      const startSecond = typeof start === 'number' && start >= 0 && Number.isSafeInteger(Math.floor(start))
+        ? Math.floor(start) : null;
+      const timestamp = startSecond === null ? '' : formatTimestamp(startSecond);
       return [{ id: child.blockId, speakerKey, name, transcript, indexed: normalizeDatabaseSearchText(`${name} ${transcript}`),
-        timestamp }];
+        timestamp, startSecond }];
     });
   }, [node, resolveSpeakerName]);
   const speakers = useMemo(() => {
@@ -63,11 +78,13 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
       return { key, name, occurrence: (nameCounts.get(name) ?? 0) > 1 ? occurrence : null };
     });
   }, [entries]);
-  if (!entries.length && !speakerFilter) return null;
-  const hasCriteria = terms.length > 0 || Boolean(speakerFilter);
+  if (!entries.length && !speakerFilter && !timeFilter) return null;
+  const hasRecordedTimes = entries.some(({ startSecond }) => startSecond !== null);
+  const hasCriteria = terms.length > 0 || Boolean(speakerFilter || timeFilter);
   const staleSpeaker = Boolean(speakerFilter) && !speakers.some(({ key }) => key === speakerFilter);
-  const matches = hasCriteria ? entries.filter(({ indexed, speakerKey }) =>
-    (!speakerFilter || speakerFilter === speakerKey) && terms.every((term) => indexed.includes(term))
+  const matches = hasCriteria ? entries.filter(({ indexed, speakerKey, startSecond }) =>
+    (!speakerFilter || speakerFilter === speakerKey) && terms.every((term) => indexed.includes(term)) &&
+    (!timeFilter || (startSecond !== null && startSecond >= timeFilter.start && startSecond <= timeFilter.end))
   ) : [];
   const visible = matches.slice(0, limit);
   const hasVisibleTimes = visible.some(({ timestamp }) => Boolean(timestamp));
@@ -91,6 +108,51 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
             ))}
           </select>
         </div>
+      )}
+      {(hasRecordedTimes || timeFilter) && (
+        <details className='mt-2 text-sm'>
+          <summary className='cursor-pointer rounded text-text-action focus-visible:outline focus-visible:outline-2'>
+            {t('document.aiMeeting.transcriptSearch.timeFilter')}
+            {timeFilter && <bdi dir='ltr' className='ms-2'>{formatTimestamp(timeFilter.start)} – {formatTimestamp(timeFilter.end)}</bdi>}
+          </summary>
+          <div className='mt-2 flex min-w-0 flex-wrap items-end gap-2'>
+            {(['from', 'to'] as const).map((edge) => (
+              <label key={edge} className='grid min-w-0 gap-1'>
+                {t('document.aiMeeting.transcriptSearch.' + (edge === 'from' ? 'timeFrom' : 'timeTo'))}
+                <Input dir='ltr' placeholder='00:00' maxLength={9}
+                  className='h-8 max-w-28' value={timeDraft[edge]} aria-invalid={timeError || undefined}
+                  onChange={(event) => {
+                    setTimeDraft((draft) => ({ ...draft, [edge]: event.target.value }));
+                    setTimeError(false);
+                  }} />
+              </label>
+            ))}
+            <button type='button' className='min-h-8 rounded px-2 text-text-action focus-visible:outline focus-visible:outline-2'
+              onClick={() => {
+                const start = parseMeetingOffset(timeDraft.from);
+                const end = parseMeetingOffset(timeDraft.to);
+                if (start === undefined || end === undefined || start > end) {
+                  setTimeError(true);
+                  return;
+                }
+                setTimeFilter({ start, end });
+                setTimeError(false);
+                setIncludeTimes(false);
+                setLimit(ENTRY_LIMIT);
+              }}>{t('document.aiMeeting.transcriptSearch.timeApply')}</button>
+            {timeFilter && <button type='button' className='min-h-8 rounded px-2 text-text-action focus-visible:outline focus-visible:outline-2'
+              onClick={() => {
+                setTimeFilter(null);
+                setTimeDraft(emptyTimeDraft);
+                setTimeError(false);
+                setIncludeTimes(false);
+                setLimit(ENTRY_LIMIT);
+              }}>{t('document.aiMeeting.transcriptSearch.timeClear')}</button>}
+            {timeError && <p role='alert' className='basis-full text-text-error'>
+              {t('document.aiMeeting.transcriptSearch.timeInvalid')}
+            </p>}
+          </div>
+        </details>
       )}
       {hasCriteria && (
         matches.length ? (

@@ -2913,7 +2913,7 @@
     },
     "aiMeeting": {
       "downloadTranscript": {"subtitles":"دریافت زیرنویس (WebVTT)","label":"دریافت متن جلسه","failed":"فایل متن جلسه آماده نشد."},
-      "transcriptSearch": {"includeTimes":"زمان‌های ثبت‌شده را در فایل TXT بیاور","title":"جست‌وجو در متن جلسه","empty":"بخشی از این متن مطابق جست‌وجو نیست.","more":"نتیجه‌های بیشتر","speakerFilter":"برچسب گوینده","allSpeakers":"همهٔ برچسب‌ها","speakerUnavailable":"برچسب انتخاب‌شده دیگر در دسترس نیست","downloadVisible":"دریافت نتیجه‌های نمایش‌داده‌شده (TXT)"},
+      "transcriptSearch": {"timeFilter":"فیلتر بر اساس زمان ثبت‌شده","timeFrom":"از زمان","timeTo":"تا زمان","timeApply":"اعمال فیلتر زمان","timeClear":"پاک‌کردن فیلتر زمان","timeInvalid":"دو زمان معتبر با قالب دقیقه:ثانیه یا ساعت:دقیقه:ثانیه و به‌ترتیب وارد کنید.","includeTimes":"زمان‌های ثبت‌شده را در فایل TXT بیاور","title":"جست‌وجو در متن جلسه","empty":"بخشی از این متن مطابق جست‌وجو نیست.","more":"نتیجه‌های بیشتر","speakerFilter":"برچسب گوینده","allSpeakers":"همهٔ برچسب‌ها","speakerUnavailable":"برچسب انتخاب‌شده دیگر در دسترس نیست","downloadVisible":"دریافت نتیجه‌های نمایش‌داده‌شده (TXT)"},
       "titleDefault": "جلسه",
       "notesUnavailable": "یادداشت های جلسه هوش مصنوعی در دسترس نیست. برای فعال کردن AssemblyAI با سرپرست فضای کاری خود تماس بگیرید.",
       "transcriptionUnavailable": "رونویسی جلسه در دسترس نیست. برای فعال کردن AssemblyAI با سرپرست فضای کاری خود تماس بگیرید.",

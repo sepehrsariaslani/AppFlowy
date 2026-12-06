@@ -640,6 +640,40 @@ it('filters by exact recorded speaker label and cannot silently broaden a remove
   expect(mockFetch).not.toHaveBeenCalled();
 });
 
+it('filters the transcript by recorded start time with both endpoints included', () => {
+  const f = renderMeeting();
+  act(() => applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+    speakerNames: { A: 'Annie' },
+    segments: [
+      { speaker: 'A', start: 0, end: 1, text: 'Start phrase' },
+      { speaker: 'A', start: 8, end: 9, text: 'Later phrase' },
+      { speaker: 'A', start: 10, end: 11, text: 'Outside phrase' },
+    ],
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+  const search = screen.getByRole('region', { name: 'Search transcript' });
+  fireEvent.click(within(search).getByText('Filter by recorded time'));
+  const from = within(search).getByRole('textbox', { name: 'From time' });
+  const to = within(search).getByRole('textbox', { name: 'Through time' });
+  const apply = within(search).getByRole('button', { name: 'Apply time filter' });
+  fireEvent.change(from, { target: { value: '۰۰:۰۰' } });
+  fireEvent.change(to, { target: { value: '۰۰:۰۸' } });
+  fireEvent.click(apply);
+  expect(within(search).getByRole('button', { name: /Start phrase/ })).toBeTruthy();
+  expect(within(search).getByRole('button', { name: /Later phrase/ })).toBeTruthy();
+  expect(within(search).queryByRole('button', { name: /Outside phrase/ })).toBeNull();
+
+  fireEvent.change(to, { target: { value: '00:60' } });
+  fireEvent.click(apply);
+  expect(within(search).getByRole('alert')).toBeTruthy();
+  expect(within(search).getByRole('button', { name: /Later phrase/ })).toBeTruthy();
+  fireEvent.change(within(search).getByRole('searchbox'), { target: { value: 'Outside' } });
+  expect(within(search).queryByRole('button', { name: /Outside phrase/ })).toBeNull();
+  fireEvent.click(within(search).getByRole('button', { name: 'Clear time filter' }));
+  expect(within(search).getByRole('button', { name: /Outside phrase/ })).toBeTruthy();
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
 it('downloads only visible transcript search results and never notes or unmatched speech', async () => {
   const previousCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
   const previousRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
