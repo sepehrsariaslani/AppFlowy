@@ -35,7 +35,9 @@ env:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Keep a running main build long enough to finish diagnostics. New pushes
+  # still replace the pending run; PR and release branch cancellation is unchanged.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   prepare-linux:
