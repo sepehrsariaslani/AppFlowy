@@ -11,6 +11,7 @@ on:
       - 'apps/website/next.config.mjs'
       - 'apps/website/lib/static-asset-prefix.mjs'
       - 'apps/website/lib/hambaft-site-metadata.ts'
+      - 'apps/website/app/what-is-new/**'
       - 'apps/website/app/hambaft-share/**'
       - 'apps/website/public/hambaft-mark.svg'
       - 'apps/website/public/images/**'

@@ -443,6 +443,26 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('routes an old AppFlowy release link back to Hambaft updates on mobile', () => {
+    cy.viewport(390, 844);
+    cy.visit('/what-is-new');
+    cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+    cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/what-is-new');
+    cy.get('[data-testid="upstream-releases-notice"]')
+      .should(($notice) => {
+        expect($notice).to.have.attr('dir', 'rtl');
+        expect($notice).to.have.attr('lang', 'fa');
+      })
+      .within(() => {
+        cy.contains('این تغییرها مربوط به AppFlowy است، نه هم‌بافت').should('be.visible');
+        cy.contains('a', 'صفحهٔ رسمی تازه‌های AppFlowy')
+          .should('have.attr', 'href', 'https://appflowy.com/what-is-new');
+        cy.contains('a', 'رفتن به تازه‌های هم‌بافت').click();
+      });
+    cy.location('pathname').should('eq', '/updates');
+    cy.get('[data-testid="hambaft-updates"]').contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
+  });
+
   it('clearly separates a direct legacy pricing visit from Hambaft pricing', () => {
     cy.viewport(390, 844);
     cy.visit('/pricing');

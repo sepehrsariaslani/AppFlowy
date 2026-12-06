@@ -38,6 +38,11 @@ assert.match(legacyPricing, /<meta name="robots" content="noindex(?:, follow)?"/
 assert.match(legacyPricing, /<link rel="canonical" href="https:\/\/appflowy\.com\/pricing"/);
 assert.match(legacyPricing, /data-testid="upstream-pricing-notice"/);
 
+const legacyReleases = (await read('/what-is-new', /^text\/html\b/i)).toString('utf8');
+assert.match(legacyReleases, /<meta name="robots" content="noindex(?:, (?:no)?follow)?"/);
+assert.match(legacyReleases, /<link rel="canonical" href="https:\/\/appflowy\.com\/what-is-new"/);
+assert.match(legacyReleases, /data-testid="upstream-releases-notice"/);
+
 const logo = await read('/hambaft-mark.svg', /^image\/svg\+xml\b/i);
 assert.match(logo.toString('utf8'), /<svg\b/);
 for (const file of ['getting-started.webp', 'self-hosting-appflowy.webp', 'how-to-contribute-to-appflowy.webp']) {
