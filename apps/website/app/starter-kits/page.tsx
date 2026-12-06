@@ -69,6 +69,11 @@ export default function HambaftStarterKitsPage() {
                 این فایل نمونه هیچ نام یا شماره‌ای ندارد و یادآوری، پیام یا تماس خودکار راه نمی‌اندازد.
               </p>
             )}
+            {id === 'customer-follow-up' && (
+              <Link href='/use-cases/customer-follow-up' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                نمونهٔ پیگیری مشتری را ببینید
+              </Link>
+            )}
             {id === 'content' && (
               <Link href='/use-cases/content-planning' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
                 نمونهٔ برنامه‌ریزی محتوا را ببینید

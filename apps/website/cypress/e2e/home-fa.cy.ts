@@ -365,6 +365,34 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('shows a Persian follow-up example from the applications and templates', () => {
+    cy.viewport(390, 844);
+    cy.visit('/use-cases');
+    cy.get('a[href="/use-cases/customer-follow-up"]').click();
+    cy.get('[data-testid="hambaft-customer-follow-up"]').should(($page) => {
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+    }).within(() => {
+      cy.contains('h1', 'پیگیری درخواست‌های مشتری').should('be.visible');
+      cy.contains('دادهٔ نمایشی').should('be.visible');
+      cy.contains('پیام یا یادآوری خودکار نمی‌فرستد').should('be.visible');
+      cy.get('tbody th[scope="row"]').should('have.length', 3);
+      cy.get('[data-testid="hambaft-follow-up-csv"]')
+        .should('have.attr', 'download', 'hambaft-customer-follow-up.csv')
+        .and('have.attr', 'href', '/starter-files/hambaft-customer-follow-up.csv');
+      cy.contains('a', 'راهنمای وارد کردن جدول').click();
+    });
+    cy.location('pathname').should('eq', '/starter-kits');
+    cy.location('hash').should('eq', '#hambaft-starter-import');
+    cy.get('[data-testid="starter-customer-follow-up"]').contains('a', 'نمونهٔ پیگیری مشتری را ببینید').click();
+    cy.location('pathname').should('eq', '/use-cases/customer-follow-up');
+    cy.request('/starter-files/hambaft-customer-follow-up.csv').then(({ status, body }) => {
+      expect(status).to.equal(200);
+      expect(String(body)).to.contain('ارسال راهنمای انتخاب مدل');
+    });
+  });
+
   it('skips repeated navigation to the main landmark on home and plans', () => {
     for (const page of ['/', '/plans']) {
       cy.viewport(390, 844);
@@ -419,7 +447,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/about'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/about'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);

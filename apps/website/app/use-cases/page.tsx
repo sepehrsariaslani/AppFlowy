@@ -6,7 +6,7 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 
 const path = '/use-cases';
 const title = 'کاربردهای هم‌بافت | Hambaft';
-const description = 'با دو نمونهٔ فارسی، مدیریت پروژه و برنامه‌ریزی انتشار محتوا را در هم‌بافت امتحان کنید.';
+const description = 'با نمونه‌های فارسی، مدیریت پروژه، برنامه‌ریزی انتشار محتوا و پیگیری مشتری را در هم‌بافت امتحان کنید.';
 const cases = [
   {
     href: '/use-cases/project-management',
@@ -19,6 +19,12 @@ const cases = [
     label: 'برنامه‌ریزی محتوا',
     question: 'این هفته چه چیزی آمادهٔ انتشار است؟',
     description: 'ایده‌ها، کانال انتشار و وضعیت بازبینی را کنار هم نگه دارید و با یک جدول فارسی شروع کنید.',
+  },
+  {
+    href: '/use-cases/customer-follow-up',
+    label: 'پیگیری مشتری',
+    question: 'کدام درخواست هنوز پاسخ نگرفته؟',
+    description: 'درخواست‌ها را یک‌جا ثبت کنید و با موعد پیگیری، مشخص کنید اقدام بعدی چیست.',
   },
 ] as const;
 
