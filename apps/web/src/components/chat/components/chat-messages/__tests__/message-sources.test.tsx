@@ -148,6 +148,38 @@ describe('message sources', () => {
     expect(mockGetView).not.toHaveBeenCalled();
   });
 
+  it('filters only citation types already returned and combines with local name search', () => {
+    const sources = [
+      { id: 'release-id', source: 'appflowy', name: 'پکیج ۱۲', title: 'پکیج ۱۲' },
+      { id: 'https://example.invalid/release', source: 'web', name: 'خبر ۱۲', title: 'خبر ۱۲' },
+      { id: 'budget-file', source: 'local_file', name: 'فایل بودجه', title: 'فایل بودجه' },
+      { id: 'legacy-id', source: '', name: 'منبع قبلی', title: 'منبع قبلی' },
+    ];
+    const { rerender } = render(<MessageSources sources={sources} />);
+    const type = screen.getByRole('combobox', { name: 'chat.sources.filterKind' });
+    fireEvent.change(type, { target: { value: 'web' } });
+    expect(screen.getByRole('link', { name: 'خبر ۱۲' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'پکیج ۱۲' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'فایل بودجه' })).toBeNull();
+    expect(mockGetView).not.toHaveBeenCalled();
+    expect(mockOpenView).not.toHaveBeenCalled();
+
+    const search = screen.getByRole('searchbox', { name: 'chat.sources.searchName' });
+    fireEvent.change(search, { target: { value: 'پكيج ١٢' } });
+    expect(screen.getByRole('status').textContent).toBe('chat.sources.noFilteredMatches');
+    fireEvent.change(type, { target: { value: 'workspace' } });
+    expect(screen.getByRole('button', { name: 'پکیج ۱۲' })).toBeTruthy();
+    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.change(type, { target: { value: 'web' } });
+    rerender(<MessageSources sources={sources.filter(({ source }) => source !== 'web')} />);
+    expect(screen.getByRole('status').textContent).toBe('chat.sources.noFilteredMatches');
+    expect(screen.queryByRole('button', { name: 'پکیج ۱۲' })).toBeNull();
+    fireEvent.change(type, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'منبع قبلی' })).toBeTruthy();
+    expect(mockGetView).not.toHaveBeenCalled();
+    expect(mockOpenView).not.toHaveBeenCalled();
+  });
+
   it('keeps one responsive list, with the mobile disclosure initially collapsed', () => {
     render(<MessageSources sources={[{ id: 'task-view', source: 'appflowy', name: 'پیگیری مشتری', title: 'پیگیری مشتری' }]} />);
     const mobile = screen.getByTestId('chat-source-toggle-mobile');

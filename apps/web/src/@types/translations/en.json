@@ -485,6 +485,12 @@
       "storedNotVisible": "Extra references in settings: {{value}}. They cannot be reviewed here, and this does not mean they will be used in the answer.",
       "searchName": "Search answer source names",
       "noNameMatches": "No source on this answer matches that name.",
+      "filterKind": "Filter cited sources by type",
+      "kindAll": "All source types",
+      "kindWorkspace": "Workspace sources",
+      "kindWeb": "Web sources",
+      "kindLocal": "Local files",
+      "noFilteredMatches": "No cited source matches these filters.",
       "label": "{{sourceCount}} sources found"
     },
     "search": {

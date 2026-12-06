@@ -103,6 +103,18 @@ export function useResolvedMessageSources(sources?: ChatMessageMetadata[]): Reso
   );
 }
 
+const sourceKinds = ['workspace', 'web', 'local'] as const;
+type SourceKind = (typeof sourceKinds)[number];
+const sourceKindLabel = {
+  workspace: 'chat.sources.kindWorkspace',
+  web: 'chat.sources.kindWeb',
+  local: 'chat.sources.kindLocal',
+} as const;
+
+function getSourceKind(source: ChatMessageMetadata): SourceKind {
+  return source.source === 'web' ? 'web' : source.source === 'local_file' ? 'local' : 'workspace';
+}
+
 export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSource[] }) {
   const { onOpenView } = useChatContext();
   const { t } = useTranslation();
@@ -110,9 +122,13 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
   const [desktopExpanded, setDesktopExpanded] = useState(true);
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<SourceKind | ''>('');
   const isExpanded = mobileExpanded || desktopExpanded;
+  const availableKinds = new Set(sources.map(({ metadata }) => getSourceKind(metadata)));
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
-  const visibleSources = terms.length === 0 ? sources : sources.filter(({ label, metadata }) => {
+  const visibleSources = sources.filter(({ label, metadata }) => {
+    if (kind && getSourceKind(metadata) !== kind) return false;
+    if (terms.length === 0) return true;
     if (!label || label === metadata.id) return false;
     const name = normalizeDatabaseSearchText(label);
     return terms.every((term) => name.includes(term));
@@ -149,6 +165,22 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
           desktopExpanded ? 'sm:flex' : 'sm:hidden'
         )}
       >
+        {isExpanded && (availableKinds.size > 1 || kind) && (
+          <label className='flex basis-full flex-wrap items-center gap-2 text-sm text-text-secondary'>
+            {t('chat.sources.filterKind')}
+            <select value={kind}
+              className='h-8 max-w-full rounded border border-border-primary bg-transparent px-2 text-text-primary'
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (value === '' || value === 'workspace' || value === 'web' || value === 'local') setKind(value);
+              }}>
+              <option value=''>{t('chat.sources.kindAll')}</option>
+              {sourceKinds.filter((value) => availableKinds.has(value) || kind === value).map((value) => (
+                <option key={value} value={value} disabled={!availableKinds.has(value)}>{t(sourceKindLabel[value])}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {isExpanded && (sources.length >= 4 || query) && (
           <div className='basis-full'>
             <label htmlFor={`${id}-source-search`} className='sr-only'>{t('chat.sources.searchName')}</label>
@@ -158,8 +190,10 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
             />
           </div>
         )}
-        {isExpanded && terms.length > 0 && visibleSources.length === 0 && (
-          <p role='status' className='basis-full text-sm text-text-secondary'>{t('chat.sources.noNameMatches')}</p>
+        {isExpanded && (terms.length > 0 || kind) && visibleSources.length === 0 && (
+          <p role='status' className='basis-full text-sm text-text-secondary'>
+            {t(kind ? 'chat.sources.noFilteredMatches' : 'chat.sources.noNameMatches')}
+          </p>
         )}
         {isExpanded && visibleSources.map(({ metadata: source, label }) => {
             const webUrl = getSafeWebSourceUrl(source);
