@@ -6,6 +6,7 @@ import { decodeCellToText } from '@/application/database-yjs/decode';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { readHistoricalRelationText } from '@/application/database-yjs/relation/history';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { getRowKey } from '@/application/database-yjs/row_meta';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
 import {
@@ -289,8 +290,8 @@ export function createFeedSearchIndex() {
             return '';
           }
         })
-        .join(' ')
-        .toLocaleLowerCase();
+        .map(normalizeDatabaseSearchText)
+        .join(' ');
 
       next.set(rowId, text);
     }

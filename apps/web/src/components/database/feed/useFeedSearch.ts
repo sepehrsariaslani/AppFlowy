@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore } from 'react
 
 import { useDatabaseContext, useDatabaseSelector } from '@/application/database-yjs/context';
 import { useDatabaseFieldsVersion } from '@/application/database-yjs/hooks/useDatabaseFieldsVersion';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import type { Column, Row } from '@/application/database-yjs/selector';
 import { YDatabase, YDoc, YjsDatabaseKey } from '@/application/types';
 import { useMentionableUsersWithAutoFetch } from '@/components/database/components/cell/person/useMentionableUsers';
@@ -39,7 +40,7 @@ export function useFeedSearch({
     dataSource,
   } = useDatabaseContext();
   const isHistory = dataSource?.type === 'history';
-  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const normalizedQuery = normalizeDatabaseSearchText(query.trim());
   const searchActive = normalizedQuery.length > 0;
   const fieldsVersion = useDatabaseFieldsVersion(searchActive);
   const { users } = useMentionableUsersWithAutoFetch(searchActive);

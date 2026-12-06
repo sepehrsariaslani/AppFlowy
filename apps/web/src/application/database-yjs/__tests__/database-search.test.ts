@@ -8,7 +8,7 @@ import {
   searchRows,
 } from '@/application/database-yjs/database-search';
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
-import { RowId, YDatabaseField, YDatabaseFields, YDatabaseView, YDoc, YjsDatabaseKey } from '@/application/types';
+import { RowId, YDatabaseField, YDatabaseFields, YDatabaseView, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 
 import { loadParityFixture } from './dashboard-parity-helpers';
 import { createCell, createField, createRowDoc } from './test-helpers';
@@ -157,6 +157,28 @@ describe('database search (layouts/search.json)', () => {
     expect(normalizeSearchQuery('  ACME  ')).toBe('acme');
     expect(normalizeSearchQuery(undefined)).toBe('');
     expect(normalizeSearchQuery('   ')).toBe('');
+  });
+
+  it('finds matching Persian titles and values without searching hidden columns', () => {
+    const rows = [{ id: 'visible' }, { id: 'different' }];
+    const rowDocs = {
+      visible: createRowDoc('visible', 'search-db', {
+        f_name: createCell(FieldType.RichText, 'پیش‌نویس کتاب ۱۲'),
+        f_notes: createCell(FieldType.RichText, 'بررسی کیفیت ۳'),
+      }),
+      different: createRowDoc('different', 'search-db', {
+        f_name: createCell(FieldType.RichText, 'جلسهٔ طراحی'),
+        f_hidden: createCell(FieldType.RichText, 'پیش‌نویس کتاب ۱۲'),
+      }),
+    };
+    const find = (query: string) => searchRows(rows, query, db.fields, db.view, rowDocs).map(({ id }) => id);
+
+    expect(find('پيش نويس كتاب 12')).toEqual(['visible']);
+    expect(find('بررسي كيفيت ٣')).toEqual(['visible']);
+    expect(find('كتاب 12 بررسي')).toEqual([]);
+
+    const snapshot = rowDocs.visible.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row);
+    expect(snapshot?.get(YjsDatabaseKey.cells)?.get('f_name')?.get(YjsDatabaseKey.data)).toBe('پیش‌نویس کتاب ۱۲');
   });
 
   it('does not match a row whose data is not read yet, and matches everything without a query', () => {

@@ -26,6 +26,18 @@ function databaseFixture() {
 
 const users = [{ uid: '42', person_id: 'alice', name: 'Alice', email: 'alice@example.com' }] as MentionablePerson[];
 
+it('indexes Persian half-spaces, keyboard letters and digit variants', () => {
+  const { database } = databaseFixture();
+  const row = createRowDoc('row', 'database', {
+    title: { fieldType: FieldType.RichText, data: 'پيگيری برنامه‌ریزی ۴۲' },
+  });
+  const index = createFeedSearchIndex();
+
+  index.configure({ database, rows: { row }, fieldIds: ['title'], users: [] });
+  expect(index.getSnapshot().get('row')).toBe('پیگیری برنامه ریزی 42');
+  index.dispose();
+});
+
 it('indexes visible resolved values and metadata, observes edits, and releases removed source documents', async () => {
   const { database, fields } = databaseFixture();
 

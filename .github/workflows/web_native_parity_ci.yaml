@@ -129,6 +129,12 @@ on:
       - 'apps/web/src/components/database/components/field/__tests__/CardField.memo.test.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/Group.loading.test.tsx'
       - 'apps/web/src/components/database/feed/Feed.tsx'
+      - 'apps/web/src/application/database-yjs/search-normalization.ts'
+      - 'apps/web/src/application/database-yjs/database-search.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/database-search.test.ts'
+      - 'apps/web/src/components/database/feed/feed-search.ts'
+      - 'apps/web/src/components/database/feed/useFeedSearch.ts'
+      - 'apps/web/src/components/database/feed/__tests__/feed-search.test.ts'
       - 'apps/web/src/components/database/feed/FeedCard.tsx'
       - 'apps/web/src/components/database/feed/FeedCardProperties.tsx'
       - 'apps/web/src/components/database/feed/FeedMediaThumbnails.tsx'
@@ -328,6 +334,12 @@ on:
       - 'apps/web/src/components/database/components/field/__tests__/CardField.memo.test.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/Group.loading.test.tsx'
       - 'apps/web/src/components/database/feed/Feed.tsx'
+      - 'apps/web/src/application/database-yjs/search-normalization.ts'
+      - 'apps/web/src/application/database-yjs/database-search.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/database-search.test.ts'
+      - 'apps/web/src/components/database/feed/feed-search.ts'
+      - 'apps/web/src/components/database/feed/useFeedSearch.ts'
+      - 'apps/web/src/components/database/feed/__tests__/feed-search.test.ts'
       - 'apps/web/src/components/database/feed/FeedCard.tsx'
       - 'apps/web/src/components/database/feed/FeedCardProperties.tsx'
       - 'apps/web/src/components/database/feed/FeedMediaThumbnails.tsx'
@@ -503,6 +515,8 @@ jobs:
           src/components/database/components/cell/relation/__tests__/RelationCellMenu.isolated.test.tsx
           src/components/database/components/cell/relation/__tests__/RelationCellMenuContent.loading.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx
+          src/application/database-yjs/__tests__/database-search.test.ts
+          src/components/database/feed/__tests__/feed-search.test.ts
           src/components/database/feed/__tests__/FeedCardProperties.test.tsx
           src/components/database/feed/__tests__/FeedMediaThumbnails.test.tsx
           src/components/database/feed/__tests__/FeedCard.test.tsx

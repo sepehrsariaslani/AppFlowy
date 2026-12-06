@@ -18,6 +18,8 @@ import {
 } from '@/application/types';
 import { canonicalizeUserUid } from '@/application/user-uid';
 
+import { normalizeDatabaseSearchText } from './search-normalization';
+
 /**
  * Row search of a database view (WP09 §1.2, WAVES §4.1 item 10). Desktop keeps
  * its Tantivy search, a superset; both clients agree on every query of
@@ -35,11 +37,11 @@ export const SEARCH_RULES = {
 } as const;
 
 /**
- * The query as it is compared: trimmed and lower-cased with `toLocaleLowerCase`
- * (no diacritic folding). `''` means no search.
+ * Trim and fold case plus Persian/Arabic keyboard variants. Accents and
+ * searchable fields are unchanged. An empty key means no search.
  */
 export function normalizeSearchQuery(query?: string | null): string {
-  return (query ?? '').trim().toLocaleLowerCase();
+  return normalizeDatabaseSearchText((query ?? '').trim());
 }
 
 /**
@@ -215,7 +217,7 @@ export function rowMatchesSearch(
   if (!snapshot) return false;
 
   return searchableFields.some((searchable) =>
-    getSearchCellText(rowId, snapshot, searchable, options).toLocaleLowerCase().includes(normalizedQuery)
+    normalizeDatabaseSearchText(getSearchCellText(rowId, snapshot, searchable, options)).includes(normalizedQuery)
   );
 }
 
