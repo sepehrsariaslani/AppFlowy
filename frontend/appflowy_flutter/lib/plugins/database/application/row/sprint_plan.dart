@@ -62,8 +62,10 @@ class Sprint {
 }
 
 /// Saved counters describe the sprint, not any particular row.
-bool? sprintCompletionAtClose(Sprint? sprint, String rowId) =>
-    sprint?.phase == SprintPhase.closed ? sprint?.closedCompletion?[rowId] : null;
+bool? sprintCompletionAtClose(Sprint? sprint, String rowId) {
+  if (sprint == null || sprint.phase != SprintPhase.closed) return null;
+  return sprint.closedCompletion?[rowId];
+}
 
 /// Each real row belongs to at most one sprint; missing assignments are backlog.
 /// Closed sprints retain completed rows and an immutable historical count.
