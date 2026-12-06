@@ -103,11 +103,12 @@ function ListContent() {
     return readSubgroupField(subgroupFieldId ? subgroupField : undefined);
   }, [subgroupField, subgroupFieldId, subgroupFieldVersion]);
   const tree = useMemo(() => canReadSubItems ? readNativeSubItems(extra) : null, [canReadSubItems, extra]);
-  const includeScope = useMemo(() => ({ accountId, databaseDoc, subgroupScope, groupId: grouping.groupId }),
-    [accountId, databaseDoc, subgroupScope, grouping.groupId]);
+  const includeScope = useMemo(() => ({ accountId, databaseDoc, subgroupScope, subgroupFieldId, groupId: grouping.groupId }),
+    [accountId, databaseDoc, subgroupScope, subgroupFieldId, grouping.groupId]);
   const [includeChoice, setIncludeChoice] = useState<{ scope: typeof includeScope; value: ListHierarchyMode }>();
   const [collapsedRows, setCollapsedRows] = useState<{ scope: typeof includeScope; groups: ReadonlyMap<string | null, ReadonlySet<string>> }>();
-  const showInclude = grouping.ready && !subgroupFieldId && Boolean(tree?.enabled && tree.parents.size);
+  const showInclude = grouping.ready && (!subgroupFieldId || Boolean(subgroupModel)) &&
+    Boolean(tree?.enabled && tree.parents.size);
   const preferred = showInclude && includeChoice?.scope === includeScope ? includeChoice.value : 'all';
   const nested = preferred === 'nested';
   const include = preferred === 'nested' ? 'all' : preferred;
@@ -298,9 +299,14 @@ function ListContent() {
       const groupLimit = groupLimits[group.id] ?? LIST_INITIAL_ROW_LIMIT;
       const groupRowLimit = Math.min(groupLimit, remainingGroupedRowBudget);
       const filteredGroup = !group.collapsed && tree && include !== 'all' ? filterRows(group.rows, tree, include) : undefined;
-      const groupCollapsedRows = searchQuery ? NO_COLLAPSED : savedGroups?.get(group.id) ?? NO_COLLAPSED;
-      const nestedCandidates = nested && !group.collapsed && tree
-        ? new Map(group.rows.filter(({ id }) => visibleIds.has(id)).map((row) => [row.id, row] as const))
+      const hasSubgroups = Boolean(subgroupModel && subgroupFieldId);
+      const groupScope = JSON.stringify([group.id]);
+      const groupCollapsedRows = searchQuery ? NO_COLLAPSED : savedGroups?.get(groupScope) ?? NO_COLLAPSED;
+      const visibleNestedRows = nested && !group.collapsed
+        ? group.rows.filter(({ id }) => visibleIds.has(id))
+        : undefined;
+      const nestedCandidates = visibleNestedRows && !hasSubgroups && tree
+        ? new Map(visibleNestedRows.map((row) => [row.id, row] as const))
         : undefined;
       const groupEntries = nestedCandidates && tree
         ? projectNativeSubItems(nestedCandidates.keys(), tree, groupCollapsedRows)
@@ -310,14 +316,19 @@ function ListContent() {
         const row = nestedCandidates.get(id);
 
         return row ? [row] : [];
-      }) : filteredGroup?.rows ?? group.rows;
+      }) : visibleNestedRows ?? filteredGroup?.rows ?? group.rows;
       const groupRows = group.collapsed ? [] : displayGroupRows.slice(0, groupRowLimit);
       const groupRemainingRowCount = group.collapsed ? 0 : Math.max(displayGroupRows.length - groupRows.length, 0);
 
       remainingGroupedRowBudget -= groupRows.length;
 
-      const renderRows = (rows: Row[]) => rows.map((row) => {
-        const hierarchy = groupHierarchy.get(row.id);
+      const renderRows = (
+        rows: Row[],
+        hierarchies: ReadonlyMap<string, ProjectedSubItem> = groupHierarchy,
+        collapseScope = groupScope,
+        collapsed = groupCollapsedRows,
+      ) => rows.map((row) => {
+        const hierarchy = hierarchies.get(row.id);
         const rowView = (
           <ListRow
             fields={fields}
@@ -336,8 +347,25 @@ function ListContent() {
           />
         );
 
-        return hierarchy ? renderNestedRow(hierarchy, rowView, group.id, groupCollapsedRows) : rowView;
+        return hierarchy ? renderNestedRow(hierarchy, rowView, collapseScope, collapsed) : rowView;
       });
+      const renderSubgroupRows = (rows: Row[], sectionId: string) => {
+        // Unknown cell data does not establish membership in a real subgroup.
+        if (!nested || !tree || sectionId === 'unknown') return renderRows(rows);
+
+        const scope = JSON.stringify([group.id, sectionId]);
+        const collapsed = searchQuery ? NO_COLLAPSED : savedGroups?.get(scope) ?? NO_COLLAPSED;
+        const byId = new Map(rows.map((row) => [row.id, row] as const));
+        const projection = projectNativeSubItems(byId.keys(), tree, collapsed);
+        const hierarchy = new Map(projection.map((entry) => [entry.id, entry] as const));
+        const projectedRows = projection.flatMap(({ id }) => {
+          const row = byId.get(id);
+
+          return row ? [row] : [];
+        });
+
+        return renderRows(projectedRows, hierarchy, scope, collapsed);
+      };
 
       return (
         <section data-group-id={group.id} key={group.id}>
@@ -358,7 +386,7 @@ function ListContent() {
                     field={subgroupModel}
                     fieldId={subgroupFieldId}
                     hideEmpty={Boolean(subgroup?.hideEmpty && groupRemainingRowCount === 0)}
-                    renderCards={renderRows}
+                    renderCards={renderSubgroupRows}
                     rows={groupRows}
                     testIdPrefix='list'
                   />
@@ -439,7 +467,8 @@ function ListContent() {
               onChange={(event) => {
                 const value = event.currentTarget.value;
 
-                if (value === 'all' || value === 'parents' || value === 'children' || value === 'nested') {
+                if (value === 'all' || value === 'nested' ||
+                  (!subgroupFieldId && (value === 'parents' || value === 'children'))) {
                   if (value !== 'nested') setCollapsedRows(undefined);
                   setIncludeChoice({ scope: includeScope, value });
                 }
@@ -447,8 +476,12 @@ function ListContent() {
             >
               <option value='all'>{t('grid.subItemInclude.all')}</option>
               <option value='nested'>{t('list.nestedSubItems')}</option>
-              <option value='parents'>{t('grid.subItemInclude.parents')}</option>
-              <option value='children'>{t('grid.subItemInclude.children')}</option>
+              {!subgroupFieldId && (
+                <>
+                  <option value='parents'>{t('grid.subItemInclude.parents')}</option>
+                  <option value='children'>{t('grid.subItemInclude.children')}</option>
+                </>
+              )}
             </select>
           </label>
         )}

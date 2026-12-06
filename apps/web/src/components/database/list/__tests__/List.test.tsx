@@ -570,6 +570,80 @@ describe('List incremental rendering', () => {
     expect(screen.queryByTestId('list-load-more')).toBeNull();
   });
 
+  it('folds a repeated parent only in its known secondary subgroup', () => {
+    setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1', 'row-4': 'row-1', 'row-5': 'row-1' });
+    const fieldDoc = new Y.Doc();
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+    const typeOptions = new Y.Map();
+    const option = new Y.Map();
+    const kind = FieldType.MultiSelect;
+
+    field.set(YjsDatabaseKey.type, kind);
+    field.set(YjsDatabaseKey.type_option, typeOptions);
+    typeOptions.set(String(kind), option);
+    option.set(YjsDatabaseKey.content, JSON.stringify({ options: [
+      { id: 'a', name: 'Team A' }, { id: 'b', name: 'Team B' }, { id: 'c', name: 'Team C' },
+    ] }));
+
+    function rowDoc(data: string) {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const cell = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      row.set(YjsDatabaseKey.cells, cells);
+      cells.set('team', cell);
+      cell.set(YjsDatabaseKey.field_type, kind);
+      cell.set(YjsDatabaseKey.data, data);
+      return doc;
+    }
+
+    grouping.isGrouped = true;
+    const [parent, childA, childB, orphan, filtered] = grouping.rowOrders.slice(0, 5);
+
+    grouping.rowOrders = [parent, childA, childB, orphan];
+    grouping.visibleGroups = [{
+      collapsed: false, hidden: false, id: 'open', isDefault: false, label: 'Open',
+      rows: [parent, childA, childB, orphan, filtered], visible: true,
+    }];
+    const rowMap = {
+      'row-1': rowDoc('a,b'), 'row-2': rowDoc('a'), 'row-3': rowDoc('b'),
+      'row-4': rowDoc('c'), 'row-5': rowDoc('a'),
+    };
+    const context = mockUseDatabaseContext.getMockImplementation()?.() as ReturnType<typeof useDatabaseContext>;
+    const { extra } = jest.mocked(useNativeViewExtra).getMockImplementation()?.(true) ?? {};
+    mockUseDatabaseContext.mockReturnValue({ ...context, rowMap });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view',
+      extra: { ...extra, databaseSubgroupV1: { version: 1, fieldId: 'team', hideEmpty: true } },
+    });
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
+
+    const { unmount } = render(<List />);
+    const control = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
+
+    expect(within(control).queryByRole('option', { name: 'grid.subItemInclude.parents' })).toBeNull();
+    fireEvent.change(control, { target: { value: 'nested' } });
+
+    const a = within(screen.getByTestId('list-subgroup-option:a'));
+    const b = within(screen.getByTestId('list-subgroup-option:b'));
+    const c = within(screen.getByTestId('list-subgroup-option:c'));
+
+    expect(a.getByTestId('list-tree-row-row-2').getAttribute('data-depth')).toBe('1');
+    expect(b.getByTestId('list-tree-row-row-3').getAttribute('data-depth')).toBe('1');
+    expect(c.getByTestId('list-tree-row-row-4').getAttribute('data-depth')).toBe('0');
+    expect(screen.queryByTestId('list-row-row-5')).toBeNull();
+    fireEvent.click(a.getByRole('button', { name: 'list.collapseSubItems' }));
+    expect(a.queryByTestId('list-row-row-2')).toBeNull();
+    expect(b.getByTestId('list-row-row-3')).toBeTruthy();
+    expect(screen.queryByTestId('list-group-footer-open')).toBeNull();
+
+    unmount();
+    fieldDoc.destroy();
+    Object.values(rowMap).forEach((doc) => doc.destroy());
+  });
+
   it('places only the rendered page into native subgroups and keeps unloaded data separate', async () => {
     const doc = new Y.Doc() as YDoc;
     const fieldDoc = new Y.Doc();
