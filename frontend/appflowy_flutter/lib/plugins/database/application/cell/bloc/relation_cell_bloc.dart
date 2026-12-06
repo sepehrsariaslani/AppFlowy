@@ -40,7 +40,9 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
   }
 
   void retrySubtableRows() {
-    if (state.rowsFailed && !state.rowsLoading && subtableRowLabels != null) {
+    if ((state.rowsFailed || state.rowsIncomplete) &&
+        !state.rowsLoading &&
+        subtableRowLabels != null) {
       _loadCellData();
     }
   }
@@ -65,14 +67,28 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
             if (cellData == null ||
                 cellData.rowIds.isEmpty ||
                 state.relatedDatabaseMeta == null) {
-              emit(state.copyWith(rows: const [], rowsLoading: false, rowsFailed: false));
+              emit(
+                state.copyWith(
+                  rows: const [],
+                  rowsLoading: false,
+                  rowsFailed: false,
+                  rowsIncomplete: false,
+                ),
+              );
               return;
             }
             final target = state.relatedDatabaseMeta!.databaseId;
             if (target != _currentTarget) return;
             final ids = cellData.rowIds.toList(growable: false);
             final retained = state.rows.where((row) => ids.contains(row.rowId)).toList(growable: false);
-            emit(state.copyWith(rows: retained, rowsLoading: true, rowsFailed: false));
+            emit(
+              state.copyWith(
+                rows: retained,
+                rowsLoading: true,
+                rowsFailed: false,
+                rowsIncomplete: false,
+              ),
+            );
             final payload = GetRelatedRowDataPB(databaseId: target, rowIds: ids);
             final result =
                 await DatabaseEventGetRelatedRowDatas(payload).send();
@@ -88,11 +104,16 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
                 return null;
               },
             );
-            emit(state.copyWith(
-              rows: rows ?? const [],
-              rowsLoading: false,
-              rowsFailed: rows == null,
-            ));
+            final loadedIds = rows?.map((row) => row.rowId).toSet();
+            emit(
+              state.copyWith(
+                rows: rows ?? const [],
+                rowsLoading: false,
+                rowsFailed: rows == null,
+                rowsIncomplete: loadedIds != null &&
+                    ids.any((rowId) => !loadedIds.contains(rowId)),
+              ),
+            );
           },
           didUpdateField: (FieldInfo fieldInfo) async {
             final wrap = fieldInfo.wrapCellContent;
@@ -103,19 +124,28 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
             final target = _currentTarget;
             if (state.relatedDatabaseMeta?.databaseId != target) {
               _rowRequest++;
-              emit(state.copyWith(
-                relatedDatabaseMeta: null, rows: const [], rowsLoading: false, rowsFailed: false,
-              ));
+              emit(
+                state.copyWith(
+                  relatedDatabaseMeta: null,
+                  rows: const [],
+                  rowsLoading: false,
+                  rowsFailed: false,
+                  rowsIncomplete: false,
+                ),
+              );
             }
             if (target.isEmpty) return;
             final meta = await _loadDatabaseMeta(target);
             if (emit.isDone || request != _metadataRequest || target != _currentTarget) return;
-            emit(state.copyWith(
-              relatedDatabaseMeta: meta,
-              rows: meta == null ? const [] : state.rows,
-              rowsLoading: meta != null && state.rowsLoading,
-              rowsFailed: meta != null && state.rowsFailed,
-            ));
+            emit(
+              state.copyWith(
+                relatedDatabaseMeta: meta,
+                rows: meta == null ? const [] : state.rows,
+                rowsLoading: meta != null && state.rowsLoading,
+                rowsFailed: meta != null && state.rowsFailed,
+                rowsIncomplete: meta != null && state.rowsIncomplete,
+              ),
+            );
             _loadCellData();
           },
           selectDatabaseId: (databaseId) async {
@@ -231,6 +261,7 @@ class RelationCellState with _$RelationCellState {
     required bool wrap,
     @Default(false) bool rowsLoading,
     @Default(false) bool rowsFailed,
+    @Default(false) bool rowsIncomplete,
   }) = _RelationCellState;
 
   factory RelationCellState.initial(RelationCellController cellController) {

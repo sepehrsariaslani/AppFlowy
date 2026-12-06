@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   Widget fixture(List<String> names, {
-    bool loading = false, bool failed = false, VoidCallback? onRetry,
+    bool loading = false, bool failed = false, bool incomplete = false, VoidCallback? onRetry,
   }) => MaterialApp(
         home: Directionality(
           textDirection: TextDirection.rtl,
@@ -17,9 +17,10 @@ void main() {
                 sortOriginal: 'عنوان: ترتیب اصلی',
                 sortAscending: 'عنوان: صعودی',
                 sortDescending: 'عنوان: نزولی',
-                loading: loading, failed: failed, onRetry: onRetry,
+                loading: loading, failed: failed, incomplete: incomplete, onRetry: onRetry,
                 loadingLabel: 'در حال بارگیری ردیف‌ها',
                 failureLabel: 'بارگیری ردیف‌ها انجام نشد',
+                incompleteLabel: 'بعضی ردیف‌های مرتبط در دسترس نیستند',
                 retryLabel: 'تلاش دوباره',
               ),
             ),
@@ -97,6 +98,23 @@ void main() {
     await tester.pumpWidget(fixture(const ['ردیف مرتبط']));
     expect(find.text('ردیف مرتبط'), findsOneWidget);
     expect(find.text('بارگیری ردیف‌ها انجام نشد'), findsNothing);
+  });
+
+  testWidgets('keeps readable linked titles while warning about an incomplete read', (tester) async {
+    var retries = 0;
+    await tester.pumpWidget(fixture(const ['ردیف قابل خواندن'], incomplete: true, onRetry: () => retries++));
+    expect(find.text('ردیف قابل خواندن'), findsOneWidget);
+    expect(find.text('بعضی ردیف‌های مرتبط در دسترس نیستند'), findsOneWidget);
+    expect(find.text('بارگیری ردیف‌ها انجام نشد'), findsNothing);
+    await tester.tap(find.text('تلاش دوباره'));
+    expect(retries, 1);
+
+    await tester.pumpWidget(fixture(const [], incomplete: true, onRetry: () => retries++));
+    expect(find.text('عنوانی در دسترس نیست'), findsNothing);
+    expect(find.text('بعضی ردیف‌های مرتبط در دسترس نیستند'), findsOneWidget);
+    await tester.pumpWidget(fixture(const ['ردیف قابل خواندن', 'ردیف بازیابی‌شده']));
+    expect(find.text('ردیف بازیابی‌شده'), findsOneWidget);
+    expect(find.text('بعضی ردیف‌های مرتبط در دسترس نیستند'), findsNothing);
   });
 
   testWidgets('does not display a count or guess when no linked names are readable', (tester) async {

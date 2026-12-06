@@ -2017,6 +2017,7 @@
       "subtableNamesUnavailable": "عنوانی از ردیف‌های مرتبط در دسترس نیست.",
       "subtableLoadingRows": "در حال بارگیری ردیف‌های مرتبط…",
       "subtableRowsLoadFailed": "ردیف‌های مرتبط بارگیری نشدند.",
+      "subtableRowsIncomplete": "بعضی ردیف‌های مرتبط در دسترس نیستند.",
       "subtableRetryRows": "تلاش دوباره برای بارگیری",
       "subtableManageLinks": "مدیریت پیوند ردیف‌ها",
       "showMoreRows": "نمایش ردیف‌های بیشتر"

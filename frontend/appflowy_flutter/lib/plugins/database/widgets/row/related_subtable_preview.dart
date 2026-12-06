@@ -7,15 +7,18 @@ Widget relatedSubtablePreview(
   List<String> names, {
   required bool loading,
   required bool failed,
+  required bool incomplete,
   required VoidCallback onRetry,
 }) =>
     RelatedSubtablePreview(
       names: names,
       loading: loading,
       failed: failed,
+      incomplete: incomplete,
       onRetry: onRetry,
       loadingLabel: 'grid.relation.subtableLoadingRows'.tr(),
       failureLabel: 'grid.relation.subtableRowsLoadFailed'.tr(),
+      incompleteLabel: 'grid.relation.subtableRowsIncomplete'.tr(),
       retryLabel: 'grid.relation.subtableRetryRows'.tr(),
       title: 'grid.relation.subtableNames'.tr(),
       empty: 'grid.relation.subtableNamesUnavailable'.tr(),
@@ -85,17 +88,19 @@ class RelatedSubtablePreview extends StatefulWidget {
     required this.sortDescending,
     required this.loadingLabel,
     required this.failureLabel,
+    required this.incompleteLabel,
     required this.retryLabel,
     this.loading = false,
     this.failed = false,
+    this.incomplete = false,
     this.onRetry,
   });
 
   final List<String> names;
   final String title, empty, untitled, more, search, noMatches;
   final String sortOriginal, sortAscending, sortDescending;
-  final String loadingLabel, failureLabel, retryLabel;
-  final bool loading, failed;
+  final String loadingLabel, failureLabel, incompleteLabel, retryLabel;
+  final bool loading, failed, incomplete;
   final VoidCallback? onRetry;
 
   @override
@@ -141,15 +146,17 @@ class _RelatedSubtablePreviewState extends State<RelatedSubtablePreview> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(header: true, child: Text(widget.title, style: theme.textTheme.labelLarge)),
-            if (widget.loading || widget.failed) ...[
+            if (widget.loading || widget.failed || widget.incomplete) ...[
               Semantics(
                 liveRegion: true,
                 child: Text(
-                  widget.loading ? widget.loadingLabel : widget.failureLabel,
+                  widget.loading
+                      ? widget.loadingLabel
+                      : widget.failed ? widget.failureLabel : widget.incompleteLabel,
                   style: theme.textTheme.bodySmall,
                 ),
               ),
-              if (widget.failed && !widget.loading && widget.onRetry != null)
+              if (!widget.loading && (widget.failed || widget.incomplete) && widget.onRetry != null)
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: TextButton(onPressed: widget.onRetry, child: Text(widget.retryLabel)),
@@ -175,7 +182,7 @@ class _RelatedSubtablePreviewState extends State<RelatedSubtablePreview> {
                   child: Text(sortLabel),
                 ),
               ),
-            if (showRows && visible.isEmpty)
+            if (showRows && visible.isEmpty && (!widget.incomplete || widget.names.isNotEmpty))
               Semantics(
                 liveRegion: true,
                 child: Text(widget.names.isEmpty ? widget.empty : widget.noMatches, style: theme.textTheme.bodySmall),

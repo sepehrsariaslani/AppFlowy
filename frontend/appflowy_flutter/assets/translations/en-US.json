@@ -2228,6 +2228,7 @@
       "subtableNamesUnavailable": "No linked titles are available.",
       "subtableLoadingRows": "Loading linked rows…",
       "subtableRowsLoadFailed": "Linked rows could not be loaded.",
+      "subtableRowsIncomplete": "Some linked rows are not available.",
       "subtableRetryRows": "Retry loading rows",
       "subtableManageLinks": "Manage row links",
       "showMoreRows": "Show more pages"
