@@ -82,3 +82,48 @@ it('pages the search results rather than mounting all their task controls', () =
   fireEvent.click(within(dialog).getByRole('button', { name: 'timeline.dependencyList.more' }));
   expect(within(dialog).getAllByRole('listitem')).toHaveLength(22);
 });
+
+it('filters visible conflicts locally, combines the filter with search, and resets on reopening', () => {
+  render(<TimelineDependencyList entries={entries} conflictKeys={new Set(['design:review', 'hidden:other'])} />);
+  openList();
+  const dialog = screen.getByRole('dialog');
+  const toggle = within(dialog).getByRole('switch', { name: 'timeline.dependencyList.onlyConflicts' });
+  const search = within(dialog).getByRole('textbox');
+
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  expect(within(dialog).getAllByRole('listitem')).toHaveLength(2);
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-checked')).toBe('true');
+  expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+  expect(within(dialog).getByText('بازبینی')).toBeTruthy();
+  expect(within(dialog).queryByText('انتشار')).toBeNull();
+
+  fireEvent.change(search, { target: { value: 'انتشار' } });
+  expect(within(dialog).getByRole('status').textContent).toBe('timeline.dependencyList.noMatchingConflicts');
+  fireEvent.click(toggle);
+  expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+  expect(within(dialog).getByText('انتشار')).toBeTruthy();
+
+  fireEvent.click(toggle);
+  fireEvent.keyDown(search, { key: 'Escape' });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  openList();
+  const reopened = screen.getByRole('dialog');
+  expect(within(reopened).getByRole('switch').getAttribute('aria-checked')).toBe('false');
+  expect(within(reopened).getAllByRole('listitem')).toHaveLength(2);
+});
+
+it('does not count off-screen conflicts and responds to current visible conflict data', () => {
+  const { rerender } = render(
+    <TimelineDependencyList entries={entries} conflictKeys={new Set(['hidden:other'])} />
+  );
+  openList();
+  const dialog = screen.getByRole('dialog');
+
+  fireEvent.click(within(dialog).getByRole('switch'));
+  expect(within(dialog).getByRole('status').textContent).toBe('timeline.dependencyList.noVisibleConflicts');
+  expect(within(dialog).queryAllByRole('listitem')).toHaveLength(0);
+  rerender(<TimelineDependencyList entries={entries} conflictKeys={new Set(['review:publish'])} />);
+  expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+  expect(within(dialog).getByText('انتشار')).toBeTruthy();
+});

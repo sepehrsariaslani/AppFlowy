@@ -5,6 +5,7 @@ import { timelineLinkKey } from '@/application/database-yjs/database.type';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { normalizeDashboardText } from '@/utils/normalize-text';
 
 import type { DependencyGraph } from './scale/dependencies';
@@ -60,26 +61,32 @@ type Props = {
 export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpenTask }: Props) {
   const { t, i18n } = useTranslation();
   const searchId = useId();
+  const conflictsId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [onlyConflicts, setOnlyConflicts] = useState(false);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const navigating = useRef(false);
   const untitled = t('nativeTaskDependencies.untitled');
+  const conflicts = useMemo(() => entries.filter(({ key }) => conflictKeys.has(key)), [entries, conflictKeys]);
   const results = useMemo(() => {
+    const source = onlyConflicts ? conflicts : entries;
     const terms = searchText(query).split(' ').filter(Boolean);
 
-    if (terms.length === 0) return entries;
-    return entries.filter(({ fromTitle, toTitle }) => {
+    if (terms.length === 0) return source;
+    return source.filter(({ fromTitle, toTitle }) => {
       const label = searchText(`${fromTitle.trim() || untitled} ${toTitle.trim() || untitled}`);
 
       return terms.every((term) => label.includes(term));
     });
-  }, [entries, query, untitled]);
+  }, [conflicts, entries, onlyConflicts, query, untitled]);
+  const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
 
   const changeOpen = (next: boolean) => {
     if (next) {
       navigating.current = false;
       setQuery('');
+      setOnlyConflicts(false);
       setLimit(PAGE_SIZE);
     }
     setOpen(next);
@@ -122,11 +129,24 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
           setQuery(event.target.value);
           setLimit(PAGE_SIZE);
         }} />
+        <div className='mt-2 flex w-fit items-center gap-2 text-sm text-text-primary'>
+          <Switch id={conflictsId} checked={onlyConflicts} onCheckedChange={(checked) => {
+            setOnlyConflicts(checked);
+            setLimit(PAGE_SIZE);
+          }} />
+          <label htmlFor={conflictsId} className='cursor-pointer'>
+            {t('timeline.dependencyList.onlyConflicts', { value: formatNumber.format(conflicts.length) })}
+          </label>
+        </div>
         <p role='status' className='mt-2 text-sm text-text-secondary'>
           {results.length === 0
-            ? t('timeline.dependencyList.empty')
+            ? onlyConflicts
+              ? conflicts.length === 0
+                ? t('timeline.dependencyList.noVisibleConflicts')
+                : t('timeline.dependencyList.noMatchingConflicts')
+              : t('timeline.dependencyList.empty')
             : t('timeline.dependencyList.count', {
-                value: new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language).format(results.length),
+                value: formatNumber.format(results.length),
               })}
         </p>
         <ul className='mt-2 space-y-2'>
