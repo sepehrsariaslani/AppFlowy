@@ -362,7 +362,9 @@ export const AIMeetingBlock = memo(
         }
       }, [activeTabKey, handleRegenerateMenuClose]);
 
-      const showSummaryRegenerate = activeTabKey === 'summary' && activeCopyItem.hasContent;
+      const showSummaryRegenerate = activeTabKey === 'summary' && activeCopyItem.hasContent && !regenerate.draftMarkdown;
+      const canRequestDraft = showSummaryRegenerate && hasSource && !readOnly && meetingEnabled &&
+        regenerate.isAIEnabled && !importer.busy && !regenerate.isRegeneratingSummary;
       const summaryControl = !readOnly && regenerate.isAIEnabled && !importer.busy && !regenerate.isRegeneratingSummary && (hasSource || hasSummary) ? (
         <RegenerateMenu
           action={hasSummary ? 'regenerate' : 'generate'}
@@ -499,6 +501,13 @@ export const AIMeetingBlock = memo(
                         onChange={importer.setLanguage}
                       />
                     )}
+                    {canRequestDraft && (
+                      <Button type='button' size='sm' variant='outline'
+                        onClick={() => { void regenerate.handleRegenerateSummary({ previewOnly: true }); }}
+                      >
+                        {t('document.aiMeeting.draft.preview')}
+                      </Button>
+                    )}
                     {showSummaryRegenerate && summaryControl}
                     <AIMeetingMoreMenu activeCopyItem={activeCopyItem} onCopy={handleCopy} />
                   </div>
@@ -546,6 +555,24 @@ export const AIMeetingBlock = memo(
             ) : regenerate.isRegeneratingSummary && activeTabKey === 'summary' ? (
               <AIMeetingImportProgress stage={regenerate.isPreprocessingSpeakers ? 'analyzing' : 'summarizing'} />
             ) : null}
+            {activeTabKey === 'summary' && regenerate.draftMarkdown && (
+              <section contentEditable={false} className='mx-4 mb-3 rounded-lg border border-border-primary p-3'
+                aria-label={t('document.aiMeeting.draft.preview')} data-testid='meeting-summary-draft'
+              >
+                <p className='text-sm font-medium text-text-primary'>{t('document.aiMeeting.draft.explanation')}</p>
+                <pre dir='auto' className='my-3 max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-sm text-text-primary'>
+                  {regenerate.draftMarkdown.replace(/\{ref:[^}]+\}/g, '')}
+                </pre>
+                <div className='flex flex-wrap gap-2'>
+                  <Button type='button' size='sm' onClick={regenerate.applyDraft}>
+                    {t('document.aiMeeting.draft.apply')}
+                  </Button>
+                  <Button type='button' variant='outline' size='sm' onClick={regenerate.dismissDraft}>
+                    {t('document.aiMeeting.draft.discard')}
+                  </Button>
+                </div>
+              </section>
+            )}
             {reviewCounts && (
               <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
                 data-testid='meeting-summary-review'

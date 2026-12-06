@@ -11,6 +11,7 @@ import { CustomEditor } from '@/application/slate-yjs/command';
 import { traverseBlock } from '@/application/slate-yjs/utils/convert';
 import { createBlock, deleteBlock, getBlock, getChildrenArray, initializeDocumentStructure, updateBlockParent } from '@/application/slate-yjs/utils/yjs';
 import { AIMeetingBlockData, BlockType, SubscriptionInterval, SubscriptionPlan, YjsEditorKey, YSharedRoot } from '@/application/types';
+import { notify } from '@/components/_shared/notify';
 import { AIMeetingNode } from '@/components/editor/editor.type';
 
 import { applyAudioTranscript, initializeMeetingSections, updateMeetingData } from '../ai-meeting.import';
@@ -223,6 +224,51 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     fireEvent.click(within(screen.getByTestId('meeting-summary-review')).getByText('Review summary sources'));
     expect(screen.getByTestId('meeting-review-unavailable').textContent).toContain('1');
     expect(screen.queryByRole('button', { name: /Open transcript/ })).toBeNull();
+  });
+
+  it('keeps the saved summary until a draft is explicitly applied', async () => {
+    const { sharedRoot, summaryId } = renderMeeting();
+
+    act(() => { replaceBlockChildrenWithMarkdown({ editor: mockEditor, blockId: summaryId, markdown: 'Saved version.' }); });
+    const original = traverseBlock(summaryId, sharedRoot);
+
+    mockFetch.mockImplementation(async (_payload, callback) => {
+      callback('Candidate replacement.', '');
+      return { streamPromise: Promise.resolve() };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview a new summary' }));
+    let draft = await screen.findByTestId('meeting-summary-draft');
+    expect(within(draft).getByText('Candidate replacement.')).toBeTruthy();
+    expect(traverseBlock(summaryId, sharedRoot)).toEqual(original);
+
+    fireEvent.click(within(draft).getByRole('button', { name: 'Discard draft' }));
+    expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
+    expect(traverseBlock(summaryId, sharedRoot)).toEqual(original);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Preview a new summary' }));
+    draft = await screen.findByTestId('meeting-summary-draft');
+    fireEvent.click(within(draft).getByRole('button', { name: 'Replace saved summary' }));
+    expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
+    expect(Node.string(traverseBlock(summaryId, sharedRoot)!)).toBe('Candidate replacement.');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not apply a draft over an edited saved summary', async () => {
+    const { sharedRoot, summaryId } = renderMeeting();
+
+    act(() => { replaceBlockChildrenWithMarkdown({ editor: mockEditor, blockId: summaryId, markdown: 'Saved version.' }); });
+    mockFetch.mockImplementation(async (_payload, callback) => {
+      callback('Proposed replacement.', '');
+      return { streamPromise: Promise.resolve() };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview a new summary' }));
+    const draft = await screen.findByTestId('meeting-summary-draft');
+
+    act(() => { replaceBlockChildrenWithMarkdown({ editor: mockEditor, blockId: summaryId, markdown: 'Collaborator edit.' }); });
+    fireEvent.click(within(draft).getByRole('button', { name: 'Replace saved summary' }));
+    expect(Node.string(traverseBlock(summaryId, sharedRoot)!)).toBe('Collaborator edit.');
+    expect(notify.error).toHaveBeenCalledWith(translations.document.aiMeeting.draft.changed);
+    expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
   });
 
   it('keeps Summary available after an API failure and retries from the visible error banner', async () => {

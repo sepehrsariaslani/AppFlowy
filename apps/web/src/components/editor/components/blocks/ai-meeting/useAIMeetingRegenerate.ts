@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Element } from 'slate';
 import { useReadOnly, useSlateStatic } from 'slate-react';
 
+import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { traverseBlock } from '@/application/slate-yjs/utils/convert';
@@ -42,6 +43,23 @@ import type { SummaryRegenerateTemplateConfig, SummaryTemplateOption } from './a
 
 export { SUMMARY_LANGUAGE_OPTIONS, type SummaryTemplateOption };
 
+interface MeetingSummaryDraft {
+  editor: YjsEditor;
+  meetingId: string;
+  viewId: string;
+  workspaceId: string;
+  summaryId: string;
+  session: ReturnType<typeof captureTokenSession>;
+  priorSummary: string;
+  sourceSnapshot: string;
+  markdown: string;
+}
+
+function reviewInputs(sections: Element[]) {
+  return JSON.stringify(sections.filter((section) =>
+    section.type === BlockType.AIMeetingNotesBlock || section.type === BlockType.AIMeetingTranscriptionBlock));
+}
+
 export function useAIMeetingRegenerate({
   node,
   meetingEnabled,
@@ -63,6 +81,8 @@ export function useAIMeetingRegenerate({
   );
   const [isRegeneratingSummary, setIsRegeneratingSummary] = useState(false);
   const [isPreprocessingSpeakers, setIsPreprocessingSpeakers] = useState(false);
+  const [draft, setDraft] = useState<MeetingSummaryDraft | null>(null);
+  const dismissDraft = useCallback(() => setDraft(null), []);
   const [summaryError, setSummaryError] = useState<{ message: string; code?: number }>();
   const dismissSummaryError = useCallback(() => setSummaryError(undefined), []);
   const isRegeneratingRef = useRef(false);
@@ -83,6 +103,7 @@ export function useAIMeetingRegenerate({
 
   useEffect(() => {
     setSummaryError(undefined);
+    setDraft(null);
     setRegenerateMenuOpen(false);
     return handleCancelSummary;
   }, [editor, handleCancelSummary, canGenerate, node.blockId, readOnly, viewId, workspaceId]);
@@ -127,16 +148,24 @@ export function useAIMeetingRegenerate({
     detailId?: string;
     languageCode?: string;
     skipSummaryIfPresent?: boolean;
+    previewOnly?: boolean;
   }) => {
     if (!canGenerate || readOnly || isRegeneratingRef.current) return;
 
     // Transcription writes to Yjs before Slate's next render. Read that current
     // tree so automatic summaries include the new paragraphs and their IDs.
     if (!getBlock(node.blockId, editor.sharedRoot)) return;
-    initializeMeetingSections(editor, node.blockId);
+    const previewOnly = overrides?.previewOnly === true;
+    if (!previewOnly) initializeMeetingSections(editor, node.blockId);
     let meeting = traverseBlock(node.blockId, editor.sharedRoot);
     let sections = meeting?.children.filter(Element.isElement) ?? [];
-    const summaryBlockId = sections.find((section) => section.type === BlockType.AIMeetingSummaryBlock)?.blockId;
+    const summarySection = sections.find((section) => section.type === BlockType.AIMeetingSummaryBlock);
+    const summaryBlockId = summarySection?.blockId;
+    const priorSummary = previewOnly ? JSON.stringify(summarySection) ?? '' : '';
+    const session = captureTokenSession();
+    const sourceSnapshot = previewOnly ? reviewInputs(sections) : '';
+
+    if (previewOnly && !buildCopyText(summarySection)) return;
 
     if (!summaryBlockId) return;
     const transcriptNode = sections.find((section) => section.type === BlockType.AIMeetingTranscriptionBlock);
@@ -170,7 +199,7 @@ export function useAIMeetingRegenerate({
     const languageCode = getSummaryLanguageCode(overrides?.languageCode ?? currentData.summary_language ?? selectedSummaryLanguage);
     const defaultSpeakers = getDefaultSpeakers(transcriptNode, speakerInfoMap, speakerLabel);
     const title = currentData.title?.trim() ?? '';
-    const shouldInfer = Boolean(transcript && (Object.keys(defaultSpeakers).length || !title || title === defaultTitle));
+    const shouldInfer = !previewOnly && Boolean(transcript && (Object.keys(defaultSpeakers).length || !title || title === defaultTitle));
     const hasSummary = () => Boolean(buildCopyText(sections.find((section) => section.type === BlockType.AIMeetingSummaryBlock)));
 
     if (!shouldInfer && overrides?.skipSummaryIfPresent && hasSummary()) return;
@@ -181,7 +210,8 @@ export function useAIMeetingRegenerate({
     isRegeneratingRef.current = true;
     setSummaryError(undefined);
     setIsRegeneratingSummary(true);
-    CustomEditor.setBlockData(editor, node.blockId, { selected_tab_index: 0, show_notes_directly: false });
+    setDraft(null);
+    if (!previewOnly) CustomEditor.setBlockData(editor, node.blockId, { selected_tab_index: 0, show_notes_directly: false });
     handleRegenerateMenuClose();
 
     try {
@@ -230,6 +260,10 @@ export function useAIMeetingRegenerate({
       currentData = (meeting?.data ?? {}) as AIMeetingBlockData;
       speakerInfoMap = readSpeakerInfoMap(currentData.speaker_info_map);
       if (overrides?.skipSummaryIfPresent && hasSummary()) return;
+      if (previewOnly && (!isTokenSessionCurrent(session) || reviewInputs(sections) !== sourceSnapshot)) {
+        notify.error(t('document.aiMeeting.draft.changed'));
+        return;
+      }
       const templateId = getSummaryTemplateId(
         overrides?.templateId ?? currentData.summary_template ?? selectedSummaryTemplate,
         activeTemplateConfig.templateOptions
@@ -273,6 +307,13 @@ export function useAIMeetingRegenerate({
 
       if (!normalizedMarkdown) {
         throw new Error('Empty generated summary');
+      }
+
+      if (previewOnly) {
+        if (!isTokenSessionCurrent(session)) return;
+        setDraft({ editor, meetingId: node.blockId, viewId, workspaceId, summaryId: summaryBlockId,
+          session, priorSummary, sourceSnapshot, markdown: normalizedMarkdown });
+        return;
       }
 
       const replaced = replaceBlockChildrenWithMarkdown({
@@ -327,6 +368,46 @@ export function useAIMeetingRegenerate({
     viewId,
     workspaceId,
   ]);
+
+  const applyDraft = useCallback(() => {
+    if (readOnly || !canGenerate || isRegeneratingRef.current || !draft ||
+        draft.editor !== editor || draft.meetingId !== node.blockId ||
+        draft.viewId !== viewId || draft.workspaceId !== workspaceId || !isTokenSessionCurrent(draft.session)) return;
+
+    // Both the destination and the source must still be the versions the
+    // user reviewed. Do not overwrite collaborator edits or reattach stale citations.
+    const meeting = getBlock(node.blockId, editor.sharedRoot)
+      ? traverseBlock(node.blockId, editor.sharedRoot)
+      : null;
+    const sections = meeting?.children.filter(Element.isElement) ?? [];
+    const summary = sections.find((section) => section.type === BlockType.AIMeetingSummaryBlock);
+    const transcript = sections.find((section) => section.type === BlockType.AIMeetingTranscriptionBlock);
+    const notes = sections.find((section) => section.type === BlockType.AIMeetingNotesBlock);
+
+    setDraft(null);
+    if (!meeting || editor.isElementReadOnly?.(meeting as Element) || summary?.blockId !== draft.summaryId ||
+        JSON.stringify(summary) !== draft.priorSummary || reviewInputs(sections) !== draft.sourceSnapshot) {
+      notify.error(t('document.aiMeeting.draft.changed'));
+      return;
+    }
+
+    const sources = extractMeetingSummarySources({
+      transcriptNode: transcript,
+      notesNode: notes,
+      resolveSpeakerName: () => '',
+    });
+
+    if (replaceBlockChildrenWithMarkdown({
+      editor,
+      blockId: draft.summaryId,
+      markdown: draft.markdown,
+      referenceBlockIds: new Set(sources.map((source) => source.blockId)),
+    })) {
+      notify.success(t('document.aiMeeting.regenerate.success'));
+    } else {
+      notify.error(t('document.aiMeeting.regenerate.failed'));
+    }
+  }, [canGenerate, draft, editor, node.blockId, readOnly, t, viewId, workspaceId]);
 
   const handleTranscriptReady = useCallback(
     () => handleRegenerateSummary({ skipSummaryIfPresent: true }),
@@ -387,6 +468,11 @@ export function useAIMeetingRegenerate({
   return {
     isRegeneratingSummary,
     isPreprocessingSpeakers,
+    draftMarkdown: !readOnly && canGenerate && draft && draft.editor === editor && draft.meetingId === node.blockId &&
+      draft.viewId === viewId && draft.workspaceId === workspaceId && isTokenSessionCurrent(draft.session)
+      ? draft.markdown : undefined,
+    dismissDraft,
+    applyDraft,
     summaryError: summaryError?.message,
     summaryErrorCode: summaryError?.code,
     dismissSummaryError,

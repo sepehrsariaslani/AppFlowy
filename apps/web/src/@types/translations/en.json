@@ -2582,6 +2582,13 @@
       "notesPlaceholder": "Add your notes… AI will turn them into a clean, share-ready summary.",
       "speakerUnknown": "Unknown speaker",
       "speakerFallback": "Speaker {{id}}",
+      "draft": {
+        "preview": "Preview a new summary",
+        "explanation": "This draft is not saved. Check it before replacing the current summary.",
+        "apply": "Replace saved summary",
+        "discard": "Discard draft",
+        "changed": "The summary or its sources changed. The saved summary was not replaced."
+      },
       "review": {
         "title": "Review summary sources",
         "followSources": "Use the numbered references in the summary to inspect individual excerpts.",
