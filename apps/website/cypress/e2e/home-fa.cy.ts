@@ -556,8 +556,10 @@ describe('Persian Hambaft home introduction', () => {
       expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
     }).within(() => {
       cy.contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
-      cy.get('time').should('have.attr', 'datetime', '2026-12-06').and('contain.text', '۱۵ آذر ۱۴۰۵');
-      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 7);
+      cy.get('time[datetime="2026-12-06"]').should('contain.text', '۱۵ آذر');
+      cy.get('time[datetime="2026-12-07"]').should('contain.text', '۱۶ آذر ۱۴۰۵');
+      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 8);
+      cy.contains('فیلتر موعد با').should('be.visible');
       cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
       cy.get('[download], a[href*="github.com"]').should('not.exist');
       cy.contains('a', 'تازه‌های AppFlowy').should('have.attr', 'href', '/what-is-new');
@@ -1151,6 +1153,9 @@ it('filters verified update notes by product area without implying a deployment'
   });
   cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 1).and('contain.text', 'جزئیات ورود یکپارچه');
   cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
+  cy.contains('button', 'نسخهٔ نصبی').click().should('have.attr', 'aria-pressed', 'true');
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 2);
+  cy.contains('پیش‌نمایش فقط‌خواندنی است، نه فایل نصب منتشرشده').should('be.visible');
   cy.contains('button', 'برنامهٔ وب').click().should('have.attr', 'aria-pressed', 'true');
   cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 4);
   cy.contains('a', 'راهنمای زیرجدول پروژه').click();

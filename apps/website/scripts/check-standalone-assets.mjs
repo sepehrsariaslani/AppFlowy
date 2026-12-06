@@ -20,6 +20,10 @@ async function read(path, mime) {
 
 const html = (await read('/', /^text\/html\b/i)).toString('utf8');
 assert.match(html, /هم‌بافت/);
+const hambaftUpdates = (await read('/updates', /^text\/html\b/i)).toString('utf8');
+assert.match(hambaftUpdates, /در نسخهٔ نصبی نتیجه‌های زیرجدول را بشمارید/);
+assert.match(hambaftUpdates, /پیش‌نمایش فقط‌خواندنی است، نه فایل نصب منتشرشده/);
+assert.match(hambaftUpdates, /بازهٔ زمانی پیدا کنید/);
 const sourcePaths = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)]
   .map((match) => new URL(match[1].replaceAll('&amp;', '&'), origin))
   .filter((url) => url.pathname.startsWith('/_next/static/'));
