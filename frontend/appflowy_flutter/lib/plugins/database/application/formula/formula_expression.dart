@@ -1130,10 +1130,11 @@ class _FormulaParser {
         if (arguments.isEmpty || arguments.length > 2) {
           throw const FormatException('تابع round یک یا دو ورودی می‌گیرد.');
         }
-        final places =
-            arguments.length == 2 ? _number(arguments[1]).toInt() : 0;
-        final scale = math.pow(10, places).toDouble();
-        return (_number(arguments[0]) * scale).round() / scale;
+        if (arguments[0] == null) return null;
+        return _roundToDecimal(
+          _number(arguments[0]),
+          arguments.length == 2 ? _number(arguments[1]) : 0,
+        );
       case 'min':
       case 'max':
       case 'sum':
@@ -1959,6 +1960,29 @@ class _FormulaParser {
     if (left is String && right is String) return left.compareTo(right);
     return FormulaExpressionEvaluator.displayValue(left)
         .compareTo(FormulaExpressionEvaluator.displayValue(right));
+  }
+
+  // Match the Web evaluator's decimal rounding instead of scaling a
+  // binary float (which moves close half ties and can overflow Dart int).
+  double? _roundToDecimal(double value, double precision) {
+    if (!value.isFinite || !precision.isFinite) return null;
+    if (value == 0) return value;
+    final places = precision.clamp(-309.0, 15.0).truncate();
+    final notation = value.abs().toStringAsExponential().split('e');
+    final digits = notation[0].replaceAll('.', '');
+    final keep = int.parse(notation[1]) + 1 + places;
+    if (keep >= digits.length) return value;
+    if (keep < 0) return value < 0 ? -0.0 : 0.0;
+    final discarded = digits.substring(keep);
+    final first = discarded.codeUnitAt(0);
+    final increase = first > 53 ||
+        (first == 53 &&
+            (value > 0 || RegExp(r'[1-9]').hasMatch(discarded.substring(1))));
+    final retained =
+        keep == 0 ? BigInt.zero : BigInt.parse(digits.substring(0, keep));
+    final rounded = retained + (increase ? BigInt.one : BigInt.zero);
+    final result = double.parse('${value < 0 ? '-' : ''}${rounded}e${-places}');
+    return result.isFinite ? result : null;
   }
 
   double _number(Object? value) {

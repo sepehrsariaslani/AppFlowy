@@ -161,6 +161,27 @@ Future<void> main() async {
         propertyValue: (_) => null,
       );
 
+  check('rounds to whole-number places and uses the same half ties as Web', () {
+    expect(evaluate('round(1234, -2)'), 1200);
+    expect(evaluate('round(1250, -2)'), 1300);
+    expect(evaluate('round(-1250, -2)'), -1200);
+    expect(evaluate('round(-1250.1, -2)'), -1300);
+    expect(evaluate('round(49.99, -2)'), 0);
+    expect(evaluate('round(1234567890123456, -3)'), 1234567890123000);
+    expect(evaluate('round(toNumber("۱۲۳۴"), -2)'), 1200);
+    expect(evaluate('round(toNumber("1e308"), -308)'), 1e308);
+    expect(evaluate('round(toNumber("1e308"), -100000)'), 0);
+  });
+
+  check('preserves precise decimal cases and the sign of rounded zero', () {
+    expect(evaluate('round(1.005, 2)'), 1.01);
+    expect(evaluate('round(-1.005, 2)'), -1);
+    expect(evaluate('round(-2.5)'), -2);
+    expect(evaluate('round(9007199254740991, 15)'), 9007199254740991);
+    expect((evaluate('round(-50, -2)') as double).isNegative, true);
+    expect(evaluate('round(prop("missing"), -2)'), null);
+  });
+
   check('converts imported Persian and Arabic numeric text as Web does', () {
     expect(evaluate('toNumber("۱٬۲۵۰٫۵")'), 1250.5);
     expect(evaluate('toNumber("  −١٢٣٫٤٥  ")'), -123.45);
