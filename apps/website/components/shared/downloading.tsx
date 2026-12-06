@@ -1,7 +1,7 @@
 'use client';
 
 import { useClient } from '@/lib/hooks/use-client';
-import { getDownloadSteps, getOsFromName } from '@/components/download/download-steps';
+import { getDownloadSteps, getOsFromName, type DesktopOS } from '@/components/download/download-steps';
 import React, { useEffect, useMemo, useState } from 'react';
 import { download } from '@/lib/download';
 import Image from 'next/image';
@@ -10,7 +10,9 @@ import MobileAppBanner from '@/components/shared/mobile-app-banner';
 
 function Downloading() {
   const { os } = useClient();
-  const steps = useMemo(() => getDownloadSteps(getOsFromName(os?.name)), [os]);
+  const [guide, setGuide] = useState<DesktopOS | null>(null);
+  const guideOs = guide ?? getOsFromName(os?.name);
+  const steps = useMemo(() => getDownloadSteps(guideOs), [guideOs]);
   const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
@@ -46,8 +48,22 @@ function Downloading() {
             )}
           </div>
 
-          <ol lang='en' dir='ltr' className={'mt-20 grid w-full grid-cols-1 gap-5 max-sm:mt-12 max-sm:gap-10 md:grid-cols-3'}>
-            {steps.map((step, index) => (
+          <label lang='fa' dir='rtl' className='mt-10 flex min-w-0 flex-wrap items-center justify-center gap-2 text-sm font-medium'>
+            سیستم‌عامل راهنمای نصب
+            <select dir='ltr' lang='en' value={guideOs}
+              className='min-h-11 rounded-lg border border-border bg-white px-3 focus-visible:outline focus-visible:outline-2'
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (value === 'macos' || value === 'windows' || value === 'linux') setGuide(value);
+              }}>
+              <option value='macos'>macOS</option>
+              <option value='windows'>Windows</option>
+              <option value='linux'>Linux</option>
+            </select>
+          </label>
+          <ol lang='fa' dir='rtl' data-testid='upstream-download-guide'
+            className='mt-8 grid w-full grid-cols-1 gap-5 text-start max-sm:gap-10 md:grid-cols-3'>
+            {steps.map((step) => (
               <li key={step.title} className={'flex flex-col'}>
                 {step.image ? (
                   <Image
@@ -61,7 +77,7 @@ function Downloading() {
                 <h2 className={'text-[18px] font-semibold leading-[1.4] tracking-[-0.02em] text-text-primary'}>
                   {step.title}
                 </h2>
-                <p className={'mt-1 text-[15px] leading-[1.5] text-text-secondary'}>{index === 0 ? 'Choose an official installer using the controls above.' : step.description}</p>
+                <p className={'mt-1 text-[15px] leading-[1.5] text-text-secondary'}>{step.description}</p>
               </li>
             ))}
           </ol>

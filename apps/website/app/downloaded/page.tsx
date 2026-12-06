@@ -8,9 +8,8 @@ const upstreamDownload = 'https://appflowy.com/download';
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: 'Your Download Is Starting | AppFlowy',
-    description:
-      'Choose an original AppFlowy installer, or visit the separate Hambaft downloads page.',
+    title: 'راهنمای دریافت نسخهٔ اصلی AppFlowy',
+    description: 'راهنمای فارسی نصب AppFlowy و پیوندِ جداگانهٔ وضعیت نسخه‌های هم‌بافت.'
     alternates: {
       canonical: upstreamDownload,
     },

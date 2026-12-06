@@ -20,8 +20,8 @@ export interface DownloadStep {
 }
 
 const manualDownloadStep = {
-  title: '1. Download AppFlowy',
-  description: `Your download should start automatically. If it doesn't, you can download it manually.`,
+  title: '۱. انتخاب بسته',
+  description: 'بستهٔ مناسب سیستم‌عامل‌تان را از بخش بالا یا صفحهٔ رسمی AppFlowy انتخاب کنید.'
 };
 
 export function getOsFromName(name?: string): DesktopOS {
@@ -41,13 +41,13 @@ export function getDownloadSteps(os: DesktopOS): DownloadStep[] {
           image: winImg1,
         },
         {
-          title: '2. Install AppFlowy',
-          description: `Open the installer (.exe) from your downloads folder and follow the setup wizard.`,
+          title: '۲. نصب AppFlowy',
+          description: `فایل نصب ویندوز با پسوند ‎.exe را از پوشهٔ دریافت‌ها باز کنید و مراحل نصب را دنبال کنید.`,
           image: winImg2,
         },
         {
-          title: '3. Launch AppFlowy',
-          description: `Open AppFlowy from your Start menu to get started.`,
+          title: '۳. باز کردن AppFlowy',
+          description: `از منوی Start ویندوز، AppFlowy را باز کنید.`,
           image: winImg3,
         },
       ];
@@ -58,13 +58,13 @@ export function getDownloadSteps(os: DesktopOS): DownloadStep[] {
           image: linuxImg1,
         },
         {
-          title: '2. Install AppFlowy',
-          description: `Install the package (AppImage, .deb, or .rpm) using your preferred method.`,
+          title: '۲. نصب AppFlowy',
+          description: `بستهٔ لینوکس را متناسب با توزیع خود انتخاب و نصب کنید: AppImage، ‎.deb یا ‎.rpm.`,
           image: linuxImg2,
         },
         {
-          title: '3. Launch AppFlowy',
-          description: `Open AppFlowy from your applications menu to get started.`,
+          title: '۳. باز کردن AppFlowy',
+          description: `از فهرست برنامه‌های لینوکس، AppFlowy را باز کنید.`,
           image: linuxImg3,
         },
       ];
@@ -73,13 +73,13 @@ export function getDownloadSteps(os: DesktopOS): DownloadStep[] {
       return [
         { ...manualDownloadStep, image: macImg1 },
         {
-          title: '2. Install AppFlowy',
-          description: `Open AppFlowy.dmg, then drag AppFlowy into your Applications folder.`,
+          title: '۲. نصب AppFlowy',
+          description: `فایل AppFlowy.dmg را باز کنید و AppFlowy را به پوشهٔ Applications بکشید.`,
           image: macImg2,
         },
         {
-          title: '3. Launch AppFlowy',
-          description: `Open AppFlowy from your Applications folder to get started.`,
+          title: '۳. باز کردن AppFlowy',
+          description: `از پوشهٔ Applications مک، AppFlowy را باز کنید.`,
           image: macImg3,
         },
       ];

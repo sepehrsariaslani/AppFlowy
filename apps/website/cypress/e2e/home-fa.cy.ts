@@ -225,6 +225,13 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-legacy-download-notice"]').should('have.attr', 'dir', 'rtl');
     cy.get('[data-testid="upstream-download-action"]').contains('دریافت خودکار شروع نمی‌شود').should('be.visible');
     cy.get('[data-testid="upstream-download-start"]').should('not.exist');
+    cy.title().should('include', 'راهنمای دریافت نسخهٔ اصلی AppFlowy');
+    cy.contains('label', 'سیستم‌عامل راهنمای نصب').find('select').select('windows');
+    cy.get('[data-testid="upstream-download-guide"]').should('have.attr', 'dir', 'rtl')
+      .and('have.attr', 'lang', 'fa').contains('منوی Start ویندوز').should('be.visible');
+    cy.contains('label', 'سیستم‌عامل راهنمای نصب').find('select').select('linux');
+    cy.get('[data-testid="upstream-download-guide"]').contains('فهرست برنامه‌های لینوکس').should('be.visible');
+    cy.get('[data-testid="upstream-download-start"]').should('not.exist');
     cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/download');
     cy.get('[data-testid="hambaft-legacy-download-notice"]').contains('a', 'دیدن وضعیت نسخه‌های هم‌بافت').click();
     cy.location('pathname').should('eq', '/download');
