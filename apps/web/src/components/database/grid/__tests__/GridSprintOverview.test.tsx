@@ -20,13 +20,14 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
     extra: enabled ? {
       databaseSprintsV1: {
         version: 1,
-        assignments: { matched: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2' },
+        assignments: { matched: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3' },
         sprints: [
           {
             id: 's1', name: 'Visible release', phase: 'closed', start: '2026-12-01', end: '2026-12-08',
             closedDone: 2, closedTotal: 2, closedCompletion: { matched: true, hidden: true },
           },
           { id: 's2', name: 'Outside release', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
+          { id: 's3', name: 'Active release', phase: 'active', start: '2026-12-01', end: '2026-12-08' },
         ],
       },
     } : null,
@@ -77,5 +78,33 @@ describe('GridSprintOverview', () => {
 
     rerender(<GridSprintOverview grouping={{ ...grouping, hydrating: { ready: 1, total: 3 } }} />);
     expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
+
+  it('focuses the panel on active sprint or backlog without adding tasks outside this view', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false,
+      hideEmptyGroups: false,
+      ready: true,
+      groups: [],
+      rowOrders: ['matched', 'active', 'backlog'].map((id) => ({ id, height: 0 })),
+      visibleGroups: [],
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('nativeSprint.reviewModes.active'));
+    expect(screen.getByText('nativeSprint.reviewModes.active').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByText('Visible release')).toBeNull();
+    expect(screen.queryByText('Outside release')).toBeNull();
+    expect(screen.queryByText('nativeSprint.backlog')).toBeNull();
+    fireEvent.click(screen.getByText('Active release'));
+    fireEvent.click(screen.getByText('Task active'));
+    expect(mockNavigate).toHaveBeenCalledWith('active');
+
+    rerender(<GridSprintOverview grouping={{ ...grouping, rowOrders: [{ id: 'backlog', height: 0 }] }} />);
+    expect(screen.getByRole('status').textContent).toBe('nativeSprint.noActiveInView');
+    fireEvent.click(screen.getByText('nativeSprint.reviewModes.backlog'));
+    expect(screen.queryByText('Active release')).toBeNull();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
   });
 });

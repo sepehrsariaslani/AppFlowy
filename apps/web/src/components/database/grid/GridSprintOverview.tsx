@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { listVisibleSprintRows, readNativeSprintPlan } from '@/application/database-yjs/native-sprint-plan';
+import { Button } from '@/components/ui/button';
 
 const TASK_PAGE_SIZE = 20;
 
@@ -87,48 +88,83 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
       rowOrders.filter(({ id }) => !groupedIds || groupedIds.has(id)).map(({ id }) => id)
     );
   }, [enabled, isGrouped, plan, rowOrders, visibleGroups]);
-  const locale = i18n?.resolvedLanguage ?? i18n?.language ?? 'en';
-  const number = useMemo(() => new Intl.NumberFormat(locale), [locale]);
-
   if (!summary || (!summary.sprints.length && (!summary.backlog.length || !plan?.sprints.size))) return null;
 
   return (
-    <details key={scope} className='mx-2 mb-1 shrink-0 rounded border border-border-primary px-2 py-1 text-sm'>
+    <ScopedSprintOverview
+      key={scope}
+      summary={summary}
+      navigateToRow={navigateToRow}
+      locale={i18n?.resolvedLanguage ?? i18n?.language ?? 'en'}
+    />
+  );
+}
+
+const reviewModes = ['all', 'active', 'backlog'] as const;
+type SprintReviewMode = (typeof reviewModes)[number];
+
+function ScopedSprintOverview({ summary, navigateToRow, locale }: {
+  summary: ReturnType<typeof listVisibleSprintRows>;
+  navigateToRow?: (id: string) => void;
+  locale: string;
+}) {
+  const { t } = useTranslation();
+  const number = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const [mode, setMode] = useState<SprintReviewMode>('all');
+  const sprints = mode === 'backlog' ? [] :
+    mode === 'active' ? summary.sprints.filter(({ sprint }) => sprint.phase === 'active') : summary.sprints;
+  const backlog = mode === 'active' ? [] : summary.backlog;
+
+  return (
+    <details className='mx-2 mb-1 shrink-0 rounded border border-border-primary px-2 py-1 text-sm'>
       <summary className='cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2'>
         {t('nativeSprint.overview')}
       </summary>
       <p className='mt-1 text-text-secondary'>{t('nativeSprint.visibleOnly')}</p>
-      <ul className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
-        {summary.sprints.map(({ sprint, rows, atClose }) => (
-          <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow}
-            heading={(
-              <>
-                <span className='max-w-full truncate'>{sprint.name}</span>
-                <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
-                <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(rows.length) })}</span>
-                {atClose && (
-                  <span className='text-text-secondary'>
-                    {t('nativeSprint.visibleCompletedAtClose', { value: number.format(atClose.completed) })}
-                    {atClose.unknown > 0 && (
-                      <> · {t('nativeSprint.visibleUnknownAtClose', { value: number.format(atClose.unknown) })}</>
-                    )}
-                  </span>
-                )}
-              </>
-            )}
-          />
+      <div role='group' aria-label={t('nativeSprint.reviewScope')} className='my-1 flex flex-wrap gap-1'>
+        {reviewModes.map((choice) => (
+          <Button key={choice} type='button' size='sm' variant={mode === choice ? 'secondary' : 'ghost'}
+            aria-pressed={mode === choice} onClick={() => setMode(choice)}
+          >{t(`nativeSprint.reviewModes.${choice}`)}</Button>
         ))}
-        {summary.backlog.length > 0 && (
-          <SprintOverviewEntry key='backlog' rows={summary.backlog} onOpen={navigateToRow}
-            heading={(
-              <>
-                <span>{t('nativeSprint.backlog')}</span>
-                <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(summary.backlog.length) })}</span>
-              </>
-            )}
-          />
-        )}
-      </ul>
+      </div>
+      {sprints.length === 0 && backlog.length === 0 ? (
+        <p role='status' className='my-2 text-text-secondary'>
+          {t(mode === 'active' ? 'nativeSprint.noActiveInView' : 'nativeSprint.noBacklogInView')}
+        </p>
+      ) : (
+        <ul key={mode} className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
+          {sprints.map(({ sprint, rows, atClose }) => (
+            <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow}
+              heading={(
+                <>
+                  <span className='max-w-full truncate'>{sprint.name}</span>
+                  <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
+                  <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(rows.length) })}</span>
+                  {atClose && (
+                    <span className='text-text-secondary'>
+                      {t('nativeSprint.visibleCompletedAtClose', { value: number.format(atClose.completed) })}
+                      {atClose.unknown > 0 && (
+                        <> · {t('nativeSprint.visibleUnknownAtClose', { value: number.format(atClose.unknown) })}</>
+                      )}
+                    </span>
+                  )}
+                </>
+              )}
+            />
+          ))}
+          {backlog.length > 0 && (
+            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow}
+              heading={(
+                <>
+                  <span>{t('nativeSprint.backlog')}</span>
+                  <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(backlog.length) })}</span>
+                </>
+              )}
+            />
+          )}
+        </ul>
+      )}
     </details>
   );
 }
