@@ -96,6 +96,20 @@ export default function ProjectManagementUseCase() {
             این راهنما مربوط به اپ وب است؛ ممکن است نسخهٔ فعلی فضای کارتان هنوز این گزینه‌ها را نداشته باشد.
           </p>
         </div>
+        <details id='project-cost-review' data-testid='project-cost-review'
+          className='mt-4 scroll-mt-28 rounded-lg border border-border bg-gray-50 p-4'>
+          <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+            مبلغ‌های جاافتاده را پیدا کنید و جمع را بررسی کنید
+          </summary>
+          <ol className='mt-3 list-decimal space-y-2 ps-5 text-sm leading-7 text-text-secondary'>
+            <li>برای پیدا کردن هزینه‌های بدون مبلغ، در «فیلتر عددی» ستون «مبلغ» را انتخاب کنید و شرط «فقط خانه‌های خالی» را اعمال کنید. مبلغ صفر، خالی نیست.</li>
+            <li>برای جمع هزینه‌های یک دسته یا وضعیت، اول همان دسته یا وضعیت را فیلتر کنید. بعد «نمایش جمع ستون‌های عددی» را بزنید.</li>
+            <li>جمع فقط برای ردیف‌های نمایان و بارگیری‌شده است. اگر ردیف دیگری مانده، «نمایش ردیف‌های بیشتر» را بزنید؛ اگر پیغام عدم دسترسی دیدید، جمع را کامل در نظر نگیرید.</li>
+          </ol>
+          <p className='mt-3 text-sm leading-7 text-text-secondary'>
+            مثلاً اگر دو ردیف ۲۵۰٬۰۰۰ و ۱۸۰٬۰۰۰ را ببینید، جمعِ همین دو ردیف ۴۳۰٬۰۰۰ است؛ نه لزوماً جمع کل پروژه.
+          </p>
+        </details>
         <a href='/starter-kits#starter-project-costs'
           className='me-4 mt-3 inline-flex min-h-11 items-center font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
           دریافت قالب ثبت هزینه‌های پروژه

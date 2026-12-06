@@ -1199,3 +1199,16 @@ it('previews the project-cost sample and explains that its project name is not a
     cy.get('tbody tr').should('have.length', 3).last().find('td').eq(2).find('bdi').should('have.text', '');
   });
 });
+
+it('distinguishes visible cost totals from full project totals in the Persian guide', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/project-management#project-cost-review');
+  cy.get('[data-testid="project-cost-review"]').should('not.have.attr', 'open').within(() => {
+    cy.get('summary').scrollIntoView().click();
+    cy.contains('فقط خانه‌های خالی').should('be.visible');
+    cy.contains('مبلغ صفر، خالی نیست').should('be.visible');
+    cy.contains('نمایش جمع ستون‌های عددی').should('be.visible');
+    cy.contains('ردیف‌های نمایان و بارگیری‌شده').should('be.visible');
+    cy.contains('۴۳۰٬۰۰۰').should('be.visible');
+  });
+});
