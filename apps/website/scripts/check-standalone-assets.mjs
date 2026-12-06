@@ -117,6 +117,9 @@ const help = (await read('/help', /^text\/html\b/i)).toString('utf8');
 assert.match(help, /id="site-display"/);
 assert.match(help, /data-testid="hambaft-display-checks"/);
 assert.match(help, /مشکل نمایش عکس یا فونت/);
+const displayReport = (await read('/help/contact', /^text\/html\b/i)).toString('utf8');
+assert.match(displayReport, /data-testid="hambaft-display-report-template"/);
+assert.match(displayReport, /نام صفحه و بخش:/);
 
 const cashStarter = await read('/starter-files/hambaft-income-expense.csv', /^text\/csv\b/i);
 const [cashHeader, ...cashRows] = cashStarter.toString('utf8').trim().split(/\r?\n/);

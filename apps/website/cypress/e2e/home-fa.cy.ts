@@ -976,6 +976,34 @@ describe('Hambaft public site display troubleshooting', () => {
   });
 });
 
+it('copies a static display report template and falls back to local selection', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help/contact', {
+    onBeforeLoad(window) {
+      const writeText = cy.stub().as('reportCopy');
+      writeText.onFirstCall().resolves(undefined);
+      writeText.onSecondCall().rejects(new Error('Fixture clipboard denied'));
+      Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } });
+    },
+  });
+  cy.get('[data-testid="hambaft-display-report-template"]').within(() => {
+    cy.contains('summary', 'الگوی گزارش مشکل نمایش').click();
+    cy.contains('بخش بعد از علامت سؤال یا پیوند دعوت را نفرستید').should('be.visible');
+    cy.get('textarea[readonly]').should(($text) => {
+      expect($text.val()).to.contain('نام صفحه و بخش:');
+      expect($text.val()).to.contain('دستگاه و مرورگر:');
+    });
+    cy.contains('button', 'کپی متن الگو').should('be.enabled').click();
+    cy.get('[role="status"]').should('contain.text', 'متن الگو کپی شد');
+    cy.contains('button', 'کپی متن الگو').click();
+    cy.get('[role="status"]').should('contain.text', 'متن انتخاب‌شده را دستی کپی کنید');
+    cy.get('textarea[readonly]').should('be.focused');
+    cy.get('form, input, iframe').should('not.exist');
+  });
+  cy.get('@reportCopy').should('have.been.calledTwice');
+  cy.location('pathname').should('eq', '/help/contact');
+});
+
 it('describes the income and expense CSV as an offline starter, not a financial service', () => {
   cy.viewport(390, 844);
   cy.visit('/starter-kits#starter-income-expense');

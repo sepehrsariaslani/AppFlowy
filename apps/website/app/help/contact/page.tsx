@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import DisplayIssueTemplate from './display-issue-template';
+
 import HambaftBreadcrumbs from '@/components/layout/hambaft-breadcrumbs';
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
@@ -42,6 +44,7 @@ export default function HambaftSupportPage() {
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
             نام مرورگر یا نسخهٔ برنامه، کاری که قبل از خطا انجام دادید و متن خطا را برای پیگیری نزد خودتان نگه دارید. رمز، کد ورود یا اطلاعات خصوصی پروژه را وارد گزارش نکنید.
           </p>
+          <DisplayIssueTemplate />
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
             <Link href='/help#site-display' className={linkClass}>راهنمای رفع مشکل عکس یا فونت</Link>
             <Link href='/help' className={linkClass}>همهٔ موضوع‌های راهنما</Link>
