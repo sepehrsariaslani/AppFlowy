@@ -201,7 +201,11 @@ mod tests {
         assert!(html.contains("بازگشت به فهرست کاربران"));
         assert!(html.contains(r#"<bdi dir="auto">&lt;x&gt;fixture-role</bdi>"#));
         assert!(!html.contains("<x>fixture-role"));
-        assert!(html.contains(r#"<bdi dir="ltr">-</bdi>"#));
+        assert!(html.contains("زمان تأیید ایمیل ثبت نشده"));
+        assert!(html.contains("زمان تأیید تلفن ثبت نشده"));
+        assert!(!html.contains("زمان آخرین ورود ثبت نشده"));
+        assert!(html.contains(r#"data-console-time datetime="2026-12-06T09:00:00Z""#));
+        assert!(!html.contains(r#"datetime="-""#));
         assert!(html.contains(r##"hx-put="../../web-api/admin/user/synthetic-id" hx-target="#none""##));
         assert!(html.contains(r#"type="password" name="password""#));
         assert!(html.contains(r#"dir="ltr" autocomplete="new-password" placeholder="***" required"#));
@@ -209,6 +213,31 @@ mod tests {
         assert!(html.contains(r##"hx-target="#inviteLink" hx-trigger="click""##));
         assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly></textarea>"#));
         assert!(html.contains(r#"id="admin-invite-copy-status" role="status""#));
+    }
+
+    #[test]
+    fn distinguishes_missing_contact_and_sign_in_from_recorded_confirmation() {
+        let html = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture@example.invalid",
+                role: "fixture-role",
+                phone: " ",
+                email_confirmed_at: Some("2026-12-06T12:30:00+03:30"),
+                phone_confirmed_at: None,
+                last_sign_in_at: None,
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T08:30:00Z",
+            },
+        }.render().unwrap();
+
+        assert!(html.contains("شماره‌ای ثبت نشده"));
+        assert!(html.contains("زمان آخرین ورود ثبت نشده"));
+        assert!(html.contains("زمان تأیید تلفن ثبت نشده"));
+        assert!(!html.contains("زمان تأیید ایمیل ثبت نشده"));
+        assert!(html.contains(r#"datetime="2026-12-06T12:30:00+03:30""#));
+        assert!(html.contains(r#"<bdi dir="ltr">2026-12-06T12:30:00+03:30</bdi>"#));
+        assert_eq!(html.matches("data-console-time").count(), 3);
     }
 
     #[derive(Template)]
