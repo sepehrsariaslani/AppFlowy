@@ -206,7 +206,7 @@ export async function signInWithPassword(params: { email: string; password: stri
   }
 }
 
-export async function signUpWithPassword(params: { email: string; password: string; redirectTo: string }) {
+export async function signUpWithPassword(params: { email: string; password: string; redirectTo: string; name?: string; workspaceName?: string }) {
   Log.info('[Auth] signUpWithPassword: starting', { email: params.email });
   try {
     const response = await axiosInstance?.post<{
@@ -218,6 +218,9 @@ export async function signUpWithPassword(params: { email: string; password: stri
     }>('/signup', {
       email: params.email,
       password: params.password,
+      ...(params.name && params.workspaceName ? {
+        data: { name: params.name, hambaft_onboarding: { version: 1, workspace_name: params.workspaceName } },
+      } : {}),
     });
 
     const data = response?.data;

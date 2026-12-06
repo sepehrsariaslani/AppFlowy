@@ -1,10 +1,12 @@
 import { memo } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useSearchParams } from 'react-router-dom';
+import { LibraryPage } from '@/components/app/library/LibraryPage';
 
 function Main() {
+  const [search] = useSearchParams();
   return (
     <main className={'flex-1'}>
-      <Outlet />
+      {search.get('library') === '1' ? <LibraryPage /> : <Outlet />}
     </main>
   );
 }

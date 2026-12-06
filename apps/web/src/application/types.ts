@@ -2135,6 +2135,8 @@ export interface RowDocumentSourceExtra {
 }
 
 export interface ViewExtra extends SpaceInfo, DatabaseViewExtra {
+  /** Hambaft's per-database library details, stored on the database folder view. */
+  hambaft_library?: { version: 1; owner: string; status: string; description: string; properties: { id: string; name: string; value: string }[] };
   /** Page width shared with Desktop; absent means the client's default. */
   document_width?: import('./document-width').DocumentWidth;
 

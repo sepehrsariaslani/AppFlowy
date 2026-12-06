@@ -17,6 +17,7 @@ function RecentViews ({
 
   return (
     <ViewList
+      groupByRecent
       loading={loading}
       views={recentViews}
       title={t('recentPages')}

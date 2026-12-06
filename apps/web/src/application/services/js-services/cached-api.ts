@@ -875,7 +875,7 @@ export async function signInWithPasswordWithRedirect(params: { email: string; pa
   return finishAuthFlow('signInWithPassword', () => signInWithPassword(params));
 }
 
-export async function signUpWithPasswordWithRedirect(params: { email: string; password: string; redirectTo: string }) {
+export async function signUpWithPasswordWithRedirect(params: { email: string; password: string; redirectTo: string; name?: string; workspaceName?: string }) {
   saveRedirectTo(params.redirectTo);
   return finishAuthFlow('signUpWithPassword', () => signUpWithPassword(params));
 }
