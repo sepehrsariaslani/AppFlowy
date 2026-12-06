@@ -73,7 +73,10 @@ export default function HambaftHelpPage() {
             <li>وضعیت، مسئول و موعد را در ستون‌های جدا بگذارید. برای مرور کارها، نمای برد را بر اساس وضعیت تنظیم کنید.</li>
             <li>بعد از جلسهٔ تیمی، وضعیت همان ردیف‌ها را به‌روز کنید تا جدول و برد از هم جدا نشوند.</li>
           </ol>
-          <Link className={`mt-3 ${actionClass}`} href='/#hambaft-capabilities'>دیدن نمونهٔ مدیریت پروژه</Link>
+          <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
+            <Link className={actionClass} href='/#hambaft-capabilities'>دیدن نمونهٔ مدیریت پروژه</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-missing-costs'>اگر ردیفی در زیرجدول هزینه‌ها دیده نمی‌شود</Link>
+          </div>
         </section>
 
         <section id='starter-csv' aria-labelledby='help-csv-title' className={sectionClass}>

@@ -1215,6 +1215,23 @@ it('distinguishes visible cost totals from full project totals in the Persian gu
   });
 });
 
+it('links the Persian help page to troubleshooting missing project-cost rows', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('#first-project').contains('a', 'اگر ردیفی در زیرجدول هزینه‌ها دیده نمی‌شود').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-missing-costs');
+  cy.get('[data-testid="project-missing-costs"]').should(($details) => {
+    expect($details).not.to.have.attr('open');
+  }).within(() => {
+    cy.get('summary').scrollIntoView().click();
+    cy.contains('پاک‌کردن همهٔ فیلترهای زیرجدول').should('be.visible');
+    cy.contains('ردیف تازه‌ای هم بارگیری نمی‌کند').should('be.visible');
+    cy.contains('تلاش دوباره برای خواندن ردیف‌ها').should('be.visible');
+    cy.contains('باز کردن جدول اصلی').should('be.visible');
+  });
+});
+
 it('localizes the expired invitation without showing unverified names or fetching invite pictures', () => {
   cy.viewport(390, 844);
   cy.intercept('https://invite-img.example.invalid/**').as('externalInviteAsset');

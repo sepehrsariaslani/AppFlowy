@@ -110,6 +110,17 @@ export default function ProjectManagementUseCase() {
             مثلاً اگر دو ردیف ۲۵۰٬۰۰۰ و ۱۸۰٬۰۰۰ را ببینید، جمعِ همین دو ردیف ۴۳۰٬۰۰۰ است؛ نه لزوماً جمع کل پروژه.
           </p>
         </details>
+        <details id='project-missing-costs' data-testid='project-missing-costs'
+          className='mt-4 scroll-mt-28 rounded-lg border border-border bg-gray-50 p-4'>
+          <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+            اگر ردیف هزینه‌ای را نمی‌بینید
+          </summary>
+          <ul className='mt-3 list-disc space-y-2 ps-5 text-sm leading-7 text-text-secondary'>
+            <li>اگر شمارنده مثلاً «۲ ردیف از ۵ ردیف بارگیری‌شده» نشان می‌دهد، «پاک‌کردن همهٔ فیلترهای زیرجدول» را بزنید. این کار داده یا پیوندی را حذف نمی‌کند و ردیف تازه‌ای هم بارگیری نمی‌کند.</li>
+            <li>اگر گزینهٔ «نمایش ردیف‌های بیشتر» هست، آن را بزنید. اگر پیام «بعضی از ردیف‌های پیوندخورده فعلاً در دسترس نیستند» می‌بینید، نتیجه را کامل ندانید. اگر دکمهٔ «تلاش دوباره برای خواندن ردیف‌ها» هست، از همان استفاده کنید.</li>
+            <li>اگر «باز کردن جدول اصلی» را می‌بینید، از آن برای بررسی جدول مشترک هزینه‌ها استفاده کنید. پیدا شدن یک هزینه در جدول اصلی به این معنی نیست که به همین پروژه پیوند خورده.</li>
+          </ul>
+        </details>
         <a href='/starter-kits#starter-project-costs'
           className='me-4 mt-3 inline-flex min-h-11 items-center font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
           دریافت قالب ثبت هزینه‌های پروژه
