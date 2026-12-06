@@ -574,3 +574,42 @@ it('searches the current transcript locally by Persian text or speaker and jumps
   expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
   expect(mockFetch).not.toHaveBeenCalled();
 });
+
+it('downloads only the current transcript as a local plain-text file', async () => {
+  const prevCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const prevRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  const create = jest.fn((_blob: Blob) => 'blob:local-fixture');
+  const revoke = jest.fn();
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+  let filename: string | undefined;
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    filename = this.download;
+  });
+  try {
+    const { blockId, sharedRoot } = renderMeeting();
+    fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+    const before = traverseBlock(blockId, sharedRoot);
+    fireEvent.click(screen.getByRole('button', { name: translations.document.aiMeeting.regenerate.moreActions }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Download transcript as text' }));
+    expect(filename).toBe('meeting-transcript.txt');
+    expect(create).toHaveBeenCalledTimes(1);
+    const blob = create.mock.calls[0][0] as Blob;
+    const contents = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(blob);
+    });
+    expect(contents).toBe('Annie: Fix the search shortcut.\n');
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    expect(mockFetch).not.toHaveBeenCalled();
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:local-fixture'), { timeout: 2000 });
+  } finally {
+    click.mockRestore();
+    if (prevCreate) Object.defineProperty(URL, 'createObjectURL', prevCreate);
+    else Reflect.deleteProperty(URL, 'createObjectURL');
+    if (prevRevoke) Object.defineProperty(URL, 'revokeObjectURL', prevRevoke);
+    else Reflect.deleteProperty(URL, 'revokeObjectURL');
+  }
+});

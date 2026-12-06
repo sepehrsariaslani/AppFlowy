@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Element, Node } from 'slate';
 import { useReadOnly, useSlateStatic } from 'slate-react';
 
+import { notify } from '@/components/_shared/notify';
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { BlockType } from '@/application/types';
@@ -21,6 +22,8 @@ import { initializeMeetingSections } from './ai-meeting.import';
 import { getMeetingActionPreview, getMeetingReviewCounts } from './ai-meeting.references';
 import {
   buildCopyText,
+  buildTranscriptCopyText,
+  stripTranscriptReferences,
   COPY_META,
   type CopyMeta,
   type TabKey,
@@ -361,6 +364,33 @@ export const AIMeetingBlock = memo(
         };
       }, [activeTabKey, sectionNodes.notesNode, sectionNodes.summaryNode, sectionNodes.transcriptNode]);
 
+      const downloadTranscript = () => {
+        const transcript = sectionNodes.transcriptNode;
+        if (activeTabKey !== 'transcript' || !transcript) return;
+        const text = (buildTranscriptCopyText(transcript, resolveSpeakerName) ||
+          stripTranscriptReferences(buildCopyText(transcript))).trim();
+        if (!text) return;
+        let url: string | undefined;
+        let anchor: HTMLAnchorElement | undefined;
+        try {
+          url = URL.createObjectURL(new Blob([text + '\n'], { type: 'text/plain;charset=utf-8' }));
+          anchor = document.createElement('a');
+          anchor.href = url;
+          anchor.download = 'meeting-transcript.txt';
+          anchor.hidden = true;
+          document.body.appendChild(anchor);
+          anchor.click();
+        } catch {
+          notify.error(t('document.aiMeeting.downloadTranscript.failed'));
+        } finally {
+          anchor?.remove();
+          if (url) {
+            const downloadUrl = url;
+            window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+          }
+        }
+      };
+
       // --- Clipboard hook ---
       const { handleCopy, handleCopyActions } = useAIMeetingClipboard({
         contentRef,
@@ -524,7 +554,8 @@ export const AIMeetingBlock = memo(
                       </Button>
                     )}
                     {showSummaryRegenerate && summaryControl}
-                    <AIMeetingMoreMenu activeCopyItem={activeCopyItem} onCopy={handleCopy} />
+                    <AIMeetingMoreMenu activeCopyItem={activeCopyItem} onCopy={handleCopy}
+                      onDownloadTranscript={activeTabKey === 'transcript' && hasTranscript ? downloadTranscript : undefined} />
                   </div>
                 </div>
               </div>
