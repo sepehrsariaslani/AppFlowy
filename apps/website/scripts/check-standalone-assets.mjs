@@ -113,3 +113,8 @@ assert.ok(cashRows.every((row) => {
   const fields = row.split(',');
   return fields.length === 6 && /^[1-9]\d*$/.test(fields[2]) && /^\d{4}-\d{2}-\d{2}$/.test(fields[3]);
 }), 'Income and expense starter must use positive amounts and ISO dates');
+
+const starterKits = (await read('/starter-kits', /^text\/html\b/i)).toString('utf8');
+assert.match(starterKits, /data-testid="hambaft-starter-search"/);
+assert.match(starterKits, /id="starter-income-expense"/);
+assert.match(starterKits, /href="\/starter-files\/hambaft-income-expense\.csv"/);

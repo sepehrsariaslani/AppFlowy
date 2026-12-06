@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import SeoData from '@/components/layout/seo-data';
+import LocalTopicFinder from '@/components/shared/local-topic-finder';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
 
@@ -8,6 +9,14 @@ const title = 'قالب‌های شروع هم‌بافت | Hambaft';
 const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری، اقدام‌های جلسه و ثبت دخل‌وخرج؛ فایل CSV را بگیرید و جدول شروع بسازید.';
 
 export const metadata = hambaftPageMetadata('/starter-kits', title, description);
+
+const searchKeywords = {
+  projects: 'پروژه کار تسک کانبان مسئول',
+  content: 'محتوا وبلاگ انتشار شبکه اجتماعی',
+  'customer-follow-up': 'مشتری فروش پیام تماس پاسخ',
+  'meeting-follow-up': 'جلسه تصمیم پیگیری صورت جلسه',
+  'income-expense': 'مالی بودجه درآمد دریافت هزینه دخل خرج',
+} as const;
 
 const starters = [
   {
@@ -64,6 +73,20 @@ export default function HambaftStarterKitsPage() {
           به‌جای جدول خالی، با یک نمونهٔ فارسی شروع کنید. این فایل‌ها رایگان‌اند و چند ردیف نمونه دارند که می‌توانید با کارهای خودتان جایگزین کنید.
         </p>
       </header>
+      <LocalTopicFinder
+        topics={starters.map(({ id, title, fields, summary }) => ({
+          id: `starter-${id}`, label: title, terms: `${searchKeywords[id]} ${fields.join(' ')} ${summary}`,
+        }))}
+        testId='hambaft-starter-search'
+        labels={{
+          title: 'قالب مناسب کارتان را پیدا کنید',
+          placeholder: 'مثلاً پروژه، جلسه یا هزینه',
+          results: 'قالب‌های مطابق جست‌وجو',
+          empty: 'قالبی پیدا نشد. واژهٔ کوتاه‌تری وارد کنید یا فهرست پایین را ببینید.',
+          count: '{count} قالب پیدا شد.',
+          clear: 'پاک کردن جست‌وجو',
+        }}
+      />
       <div className='grid min-w-0 gap-4 md:grid-cols-2'>
         {starters.map(({ id, title, summary, fields, example, filename }) => (
           <article id={`starter-${id}`} data-testid={`starter-${id}`} aria-labelledby={`starter-${id}-title`} key={id}
