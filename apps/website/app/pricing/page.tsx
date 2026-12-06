@@ -1,8 +1,8 @@
 import { Metadata } from 'next';
 import React from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import SeoData from '@/components/layout/seo-data';
-import { generateBreadcrumbSchema } from '@/lib/schema';
 import { PricingHeroContainer } from './components/pricing-hero-container';
 import { AiPowerSection } from './components/ai-power-section';
 import { QuestionsSection } from './components/questions-section';
@@ -16,7 +16,8 @@ import { CloudProPricing, getCloudProOffers } from './lib/cloud-pricing';
 
 export const revalidate = 300;
 
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL!;
+const upstreamOrigin = 'https://appflowy.com';
+const upstreamPricingUrl = `${upstreamOrigin}/pricing`;
 const title = 'AppFlowy Pricing - Cloud & Self-hosted Plans';
 const description =
   'Choose the perfect AppFlowy plan for your team.\nOpen source, true offline support, self-hosted, snappy performance, easy to use, and cross-platform.';
@@ -25,10 +26,11 @@ export async function generateMetadata(): Promise<Metadata> {
   return {
     title,
     description,
+    robots: { index: false, follow: true },
     openGraph: {
       title,
       description,
-      url: `${site_url}/pricing`,
+      url: upstreamPricingUrl,
       type: 'website',
       siteName: 'AppFlowy',
       images: [
@@ -47,7 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
       images: [OpenGraphImage.src],
     },
     alternates: {
-      canonical: `${site_url}/pricing`,
+      canonical: upstreamPricingUrl,
     },
     keywords: [
       'AppFlowy pricing',
@@ -69,12 +71,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Generate structured data for pricing page
-function generatePricingSchema(siteUrl: string, pricing: CloudProPricing | null) {
+function generatePricingSchema(pricing: CloudProPricing | null) {
   const webPageSchema = {
     '@type': 'WebPage',
     name: title,
     description,
-    url: `${siteUrl}/pricing`,
+    url: upstreamPricingUrl,
     mainEntity: {
       '@type': 'Product',
       name: 'AppFlowy',
@@ -117,22 +119,20 @@ function generatePricingSchema(siteUrl: string, pricing: CloudProPricing | null)
       name: 'AppFlowy',
       logo: {
         '@type': 'ImageObject',
-        url: `${siteUrl}/appflowy.ico`,
+        url: `${upstreamOrigin}/appflowy.ico`,
       },
     },
-    datePublished: new Date().toISOString(),
-    dateModified: new Date().toISOString(),
   };
 
   return {
     '@context': 'https://schema.org',
-    '@graph': [webPageSchema, generateBreadcrumbSchema([{ name: 'Pricing', path: '/pricing' }])],
+    '@graph': [webPageSchema],
   };
 }
 
 async function PricingPage() {
   const cloudProPricing = await getCloudProPricing();
-  const pricingSchema = generatePricingSchema(site_url, cloudProPricing);
+  const pricingSchema = generatePricingSchema(cloudProPricing);
 
   return (
     <>
@@ -140,9 +140,18 @@ async function PricingPage() {
       <PricingStateProvider cloudProPricing={cloudProPricing}>
         {/* Opaque so the global body gradient in globals.scss does not show through. */}
         <div className='pricing-page bg-white pt-[72px]'>
-          <p lang='en' dir='ltr' className='mx-auto mb-2 px-4 text-center text-sm text-text-secondary'>
-            These are upstream AppFlowy plans, not Hambaft plans.
-          </p>
+          <aside lang='fa' dir='rtl' data-testid='upstream-pricing-notice' aria-labelledby='upstream-pricing-title'
+            className='mx-auto mb-4 max-w-[960px] border-b border-border bg-gray-50 px-4 py-4 text-start sm:px-6'
+          >
+            <h2 id='upstream-pricing-title' className='font-semibold text-text-primary'>این تعرفه‌ها برای AppFlowy است، نه هم‌بافت</h2>
+            <p className='mt-1 text-sm leading-7 text-text-secondary'>
+              قیمت‌ها و اشتراک‌های پایین مربوط به خدمات AppFlowy است و برای حساب هم‌بافت معتبر نیست.
+            </p>
+            <div className='mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm'>
+              <Link href='/plans' className='font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>رفتن به تعرفه‌های هم‌بافت</Link>
+              <a href={upstreamPricingUrl} className='font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>صفحهٔ رسمی تعرفه‌های AppFlowy</a>
+            </div>
+          </aside>
           <PricingHeroContainer>
             <h1 className='pricing-hero-title mx-auto mb-0 flex h-[72px] flex-col items-center justify-center sm:h-[136px]'>
               <span className='w-full font-inter text-[28px] font-bold leading-9 tracking-[-0.03em] text-[#140F28] sm:hidden'>

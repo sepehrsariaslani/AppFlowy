@@ -443,6 +443,20 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('clearly separates a direct legacy pricing visit from Hambaft pricing', () => {
+    cy.viewport(390, 844);
+    cy.visit('/pricing');
+    cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+    cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/pricing');
+    cy.get('[data-testid="upstream-pricing-notice"]').should('have.attr', 'dir', 'rtl').within(() => {
+      cy.contains('قیمت‌ها و اشتراک‌های پایین').should('be.visible');
+      cy.contains('a', 'صفحهٔ رسمی تعرفه‌های AppFlowy').should('have.attr', 'href', 'https://appflowy.com/pricing');
+      cy.get('a[href="/plans"]').click();
+    });
+    cy.location('pathname').should('eq', '/plans');
+    cy.get('[data-testid="hambaft-plans"]').should('contain.text', 'فعلاً از این صفحه نمی‌شود اشتراک یا قالب خرید');
+  });
+
   it('skips repeated navigation to the main landmark on home and plans', () => {
     for (const page of ['/', '/plans']) {
       cy.viewport(390, 844);
