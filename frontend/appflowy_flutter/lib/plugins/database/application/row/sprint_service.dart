@@ -36,7 +36,7 @@ class SprintService {
   /// Use the actual checkbox cells; failed reads stay unknown rather than
   /// being misclassified as unfinished. Include assignments outside filters.
   static Future<Map<String,bool?>> completion(String viewId,SprintPlan plan,
-      Iterable<String> ids) async {
+      Iterable<String> ids,) async {
     await SubItemService.checkRead(viewId);
     final field = plan.doneField;
     final rows = ids.toSet().toList();
@@ -48,20 +48,20 @@ class SprintService {
         try {
           await _checkRow(viewId,id);
           final cell = (await CellBackendService.getCell(viewId:viewId,
-            cellContext:CellContext(rowId:id,fieldId:field))).getOrThrow();
+            cellContext:CellContext(rowId:id,fieldId:field),)).getOrThrow();
           return MapEntry<String,bool?>(id,cell.data.isNotEmpty &&
-              CheckboxCellDataPB.fromBuffer(cell.data).isChecked);
+              CheckboxCellDataPB.fromBuffer(cell.data).isChecked,);
         } catch (_) {
           return MapEntry<String,bool?>(id,null);
         }
-      }));
+      }),);
       result.addEntries(entries);
     }
     return result;
   }
 
   static Future<SprintPlan> _save(String viewId,SprintPlan expected,
-      SprintPlan Function(SprintPlan) update,bool Function() valid) async {
+      SprintPlan Function(SprintPlan) update,bool Function() valid,) async {
     await SubItemService.checkWrite(viewId);
     if (!valid()) throw StateError('View changed');
     final result = await ViewBackendService.updateViewExtra(viewId:viewId,
@@ -70,19 +70,19 @@ class SprintService {
         final current = SprintPlan.read(extra);
         if (current.fingerprint != expected.fingerprint) throw StateError('Sprint changed');
         update(current).write(extra);
-      });
+      },);
     return decode(result.getOrThrow().extra);
   }
 
   static Future<SprintPlan> create(String viewId,SprintPlan expected,Sprint draft,
-    bool Function() valid) => _save(viewId,expected,(p)=>p.create(draft),valid);
+    bool Function() valid,) => _save(viewId,expected,(p)=>p.create(draft),valid);
 
   static Future<SprintPlan> edit(String viewId,SprintPlan expected,Sprint draft,
-    bool Function() valid) => _save(viewId,expected,(p)=>p.edit(draft),valid);
+    bool Function() valid,) => _save(viewId,expected,(p)=>p.edit(draft),valid);
 
   /// Writes the same checkbox property shown by the normal database editor.
   static Future<void> setDone(String viewId,SprintPlan expected,String row,
-      bool done,bool Function() valid) async {
+      bool done,bool Function() valid,) async {
     await SubItemService.checkWrite(viewId);
     final field=expected.doneField;
     final id=expected.assignments[row];
@@ -99,21 +99,21 @@ class SprintService {
     if (!valid()) throw StateError('View changed');
     (await CellBackendService.updateCell(viewId:viewId,
       cellContext:CellContext(rowId:row,fieldId:field),
-      data:done?'Yes':'No')).getOrThrow();
+      data:done?'Yes':'No',)).getOrThrow();
   }
 
   static Future<SprintPlan> start(String viewId,SprintPlan expected,String sprintId,
-    bool Function() valid) => _save(viewId,expected,(p)=>p.start(sprintId),valid);
+    bool Function() valid,) => _save(viewId,expected,(p)=>p.start(sprintId),valid);
 
   static Future<SprintPlan> configure(String viewId,SprintPlan expected,String field,
-    bool Function() valid) async {
+    bool Function() valid,) async {
     await SubItemService.checkWrite(viewId);
     await _checkField(viewId,field);
     return _save(viewId,expected,(p)=>p.configure(field),valid);
   }
 
   static Future<SprintPlan> assign(String viewId,SprintPlan expected,String row,
-    String? sprintId,bool Function() valid) async {
+    String? sprintId,bool Function() valid,) async {
     await SubItemService.checkWrite(viewId);
     // Moving to backlog only removes metadata. This also repairs a stale
     // assignment to a deleted row without deleting or changing any cell.
@@ -123,7 +123,7 @@ class SprintService {
 
   static Future<SprintPlan> finishAndAdvance(String viewId,SprintPlan expected,String sprintId,
       Map<String,bool?> confirmed,Sprint nextDraft,String destination,Sprint futureDraft,
-      bool Function() valid) async {
+      bool Function() valid,) async {
     await SubItemService.checkWrite(viewId);
     final fresh = await completion(viewId,expected,expected.rows(sprintId));
     if (fresh.length != confirmed.length ||
@@ -131,11 +131,11 @@ class SprintService {
       throw StateError('Completion changed; confirm again');
     }
     return _save(viewId,expected,(p)=>p.finishAndAdvance(sprintId,fresh,
-      nextDraft:nextDraft,unfinishedDestination:destination,futureDraft:futureDraft),valid);
+      nextDraft:nextDraft,unfinishedDestination:destination,futureDraft:futureDraft,),valid,);
   }
 
   static Future<SprintPlan> finish(String viewId,SprintPlan expected,String sprintId,
-      Map<String,bool?> confirmed,String? rollover,bool Function() valid) async {
+      Map<String,bool?> confirmed,String? rollover,bool Function() valid,) async {
     await SubItemService.checkWrite(viewId);
     final fresh = await completion(viewId,expected,expected.rows(sprintId));
     if (fresh.length != confirmed.length ||

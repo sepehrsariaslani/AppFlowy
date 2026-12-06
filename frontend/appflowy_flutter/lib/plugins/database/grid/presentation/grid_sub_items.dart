@@ -74,7 +74,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
   int _loadGeneration = 0;
   late final DatabaseCallbacks _callbacks = DatabaseCallbacks(onNumOfRowsChanged: (_,__,___) {
     if (_valid) { setState(() {}); if (_tree != null) unawaited(_loadTitles()); }
-  });
+  },);
 
   bool _protectsTitle(FieldInfo field) =>
       field.fieldType == FieldType.RichText &&
@@ -178,7 +178,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
         } catch (_) {
           return MapEntry(id, '');
         }
-      }));
+      }),);
       if (!_valid || generation != _loadGeneration) return;
       if (_protectsTitle(primary)) {
         setState(() {
@@ -225,7 +225,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
       });
     } catch (_) {
       _notice('تغییر ذخیره نشد. ساختار و دسترسی را دوباره بررسی کنید.',
-        'Change was not saved. Refresh the tree and check access.');
+        'Change was not saved. Refresh the tree and check access.',);
     } finally {
       if (_valid) setState(() => _busy = false);
     }
@@ -235,13 +235,13 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     final tree = _tree;
     if (tree == null || _busy) return;
     final candidates = _ids.where((id) =>
-        tree.canMove(child, id) && tree.parents[child] != id).toList();
+        tree.canMove(child, id) && tree.parents[child] != id,).toList();
     final selected = await showDatabaseFeatureDialog<String>(
       context: context,
       builder: (_) => _ParentPicker(ids: candidates,
         titles: {for (final id in candidates) id: _title(id)},
         controller: widget.controller, primary: widget.controller.fieldController
-            .fieldInfos.where((field) => field.isPrimary).firstOrNull),
+            .fieldInfos.where((field) => field.isPrimary).firstOrNull,),
     );
     if (_valid && selected != null) {
       await _move(child, selected, expectedParent: tree.parents[child]);
@@ -258,7 +258,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     String? created;
     try {
       final row = await SubItemService.createChildRow(_viewId, parent,
-        stillValid: () => _valid && _ids.contains(parent));
+        stillValid: () => _valid && _ids.contains(parent),);
       created = row.id;
       if (!_valid) return;
       final updated = await SubItemService.move(
@@ -273,7 +273,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     } catch (_) {
       if (created != null) {
         _notice('ردیف ساخته شد، اما اتصال آن ذخیره نشد. ردیف را می‌توانید دوباره متصل کنید.',
-          'The row was created but could not be attached. You can attach it again.');
+          'The row was created but could not be attached. You can attach it again.',);
       } else {
         _notice('ایجاد زیرمجموعه انجام نشد.', 'Unable to create a sub-item.');
       }
@@ -298,15 +298,15 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
             final searching = PersianSearch.compact(query).isNotEmpty;
             final entries = tree?.project(ids, searching ? {} : _collapsed)
                 .where((entry) => !searching ||
-                    PersianSearch.matches(_title(entry.id), query)).toList()
+                    PersianSearch.matches(_title(entry.id), query),).toList()
                 ?? <SubItemEntry>[];
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(_text(context,
                   'ارتباط والد و فرزند در همین نما ذخیره می‌شود. حذف ارتباط، ردیف را حذف نمی‌کند.',
-                  'Parent relationships are stored in this view. Detaching never deletes a row.'),
-                  style: Theme.of(context).textTheme.bodySmall),
+                  'Parent relationships are stored in this view. Detaching never deletes a row.',),
+                  style: Theme.of(context).textTheme.bodySmall,),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _search,
@@ -334,7 +334,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
                             final parent = tree?.parents[entry.id];
                             return Padding(
                               padding: EdgeInsetsDirectional.only(
-                                start: (entry.depth.clamp(0, 8) * 14).toDouble()),
+                                start: (entry.depth.clamp(0, 8) * 14).toDouble(),),
                               child: ListTile(
                                 dense: true,
                                 leading: entry.childCount > 0
@@ -344,11 +344,11 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
                                         if (!_collapsed.add(entry.id)) _collapsed.remove(entry.id);
                                       }),
                                       icon: Icon(_collapsed.contains(entry.id)
-                                        ? Icons.chevron_right : Icons.expand_more))
+                                        ? Icons.chevron_right : Icons.expand_more,),)
                                   : const Icon(Icons.description_outlined),
                                 title: Text(_title(entry.id), maxLines: 1, overflow: TextOverflow.ellipsis),
                                 subtitle: entry.childCount == 0 ? null : Text(_text(context,
-                                  '${entry.childCount} زیرمجموعه', '${entry.childCount} sub-items')),
+                                  '${entry.childCount} زیرمجموعه', '${entry.childCount} sub-items',),),
                                 onTap: _busy ? null : () => Navigator.pop(context, entry.id),
                                 trailing: !widget.editable ? null : PopupMenuButton<_Action>(
                                   enabled: !_busy,
@@ -362,12 +362,12 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
                                   },
                                   itemBuilder: (_) => [
                                     PopupMenuItem(value: _Action.create,
-                                      child: Text(_text(context, 'ایجاد زیرمجموعه', 'Create sub-item'))),
+                                      child: Text(_text(context, 'ایجاد زیرمجموعه', 'Create sub-item')),),
                                     PopupMenuItem(value: _Action.move,
-                                      child: Text(_text(context, 'انتقال به زیرمجموعه', 'Move under parent'))),
+                                      child: Text(_text(context, 'انتقال به زیرمجموعه', 'Move under parent')),),
                                     if (parent != null)
                                       PopupMenuItem(value: _Action.detach,
-                                        child: Text(_text(context, 'تبدیل به ردیف مستقل', 'Detach from parent'))),
+                                        child: Text(_text(context, 'تبدیل به ردیف مستقل', 'Detach from parent')),),
                                   ],
                                 ),
                               ),
@@ -382,9 +382,9 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : _reload,
-          child: Text(_text(context, 'تازه‌سازی', 'Refresh'))),
+          child: Text(_text(context, 'تازه‌سازی', 'Refresh')),),
         TextButton(onPressed: () => Navigator.pop(context),
-          child: Text(_text(context, 'بستن', 'Close'))),
+          child: Text(_text(context, 'بستن', 'Close')),),
       ],
     );
   }
@@ -392,7 +392,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
 
 class _ParentPicker extends StatefulWidget {
   const _ParentPicker({required this.ids, required this.titles,
-    required this.controller, required this.primary});
+    required this.controller, required this.primary,});
   final List<String> ids;
   final Map<String, String> titles;
   final DatabaseController controller;
@@ -413,7 +413,7 @@ class _ParentPickerState extends State<_ParentPicker> {
         final titles = protect ? const <String, String>{} : widget.titles;
         final ids = widget.ids.where((id) =>
             PersianSearch.matches(titles[id] ?? id, _query) ||
-            PersianSearch.compact(_query).isEmpty).toList();
+            PersianSearch.compact(_query).isEmpty,).toList();
         return AlertDialog(
           title: Text(_text(context, 'انتخاب ردیف والد', 'Choose parent row')),
           content: SizedBox(
@@ -429,12 +429,12 @@ class _ParentPickerState extends State<_ParentPicker> {
                 : ListView.builder(itemCount: ids.length, itemBuilder: (context, index) {
                   final id = ids[index];
                   return ListTile(title: Text(titles[id] ?? id),
-                    onTap: () => Navigator.pop(context, id));
-                })),
-            ]),
+                    onTap: () => Navigator.pop(context, id),);
+                },),),
+            ],),
           ),
           actions: [TextButton(onPressed: () => Navigator.pop(context),
-            child: Text(_text(context, 'انصراف', 'Cancel')))],
+            child: Text(_text(context, 'انصراف', 'Cancel')),),],
         );
       },
     );

@@ -138,7 +138,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
           } catch (_) {
             return MapEntry(id, '');
           }
-        }));
+        }),);
         if (!_valid || generation != _generation) return;
         if (_protectsTitle(primary)) {
           setState(() {
@@ -239,14 +239,14 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
               children: [
                 Text(dependencyText(context,
                   'پایان به شروع؛ ارتباط‌ها در همین نما ذخیره می‌شوند. تاریخ‌ها خودکار تغییر نمی‌کنند.',
-                  'Finish-to-start; links are stored in this view. Dates are not changed automatically.'),
-                  style: Theme.of(context).textTheme.bodySmall),
+                  'Finish-to-start; links are stored in this view. Dates are not changed automatically.',),
+                  style: Theme.of(context).textTheme.bodySmall,),
                 const SizedBox(height: 8),
                 if (_busy || _loadingTitles) const LinearProgressIndicator(),
                 if (_error) Text(dependencyText(context,
                   'عملیات تأیید نشد. دسترسی یا تغییر هم‌زمان داده را بررسی و تازه‌سازی کنید.',
-                  'Operation not confirmed. Refresh and check access or concurrent changes.'),
-                  style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                  'Operation not confirmed. Refresh and check access or concurrent changes.',),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),),
                 OutlinedButton(
                   onPressed: graph == null || _busy ? null : _pickTask,
                   child: Text(current ? _title(task) : dependencyText(context, 'انتخاب وظیفه', 'Choose task')),
@@ -259,7 +259,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
                       icon: const Icon(Icons.add, size: 16),
                       label: Text(dependencyText(context, 'افزودن', 'Add')),
                     ),
-                  ]),
+                  ],),
                   Expanded(child: ListView(
                     children: [
                       if (before.isEmpty) Text(dependencyText(context, 'بدون پیش‌نیاز', 'No prerequisites')),
@@ -269,7 +269,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
                           leading: const Icon(Icons.link),
                           title: Text(_title(id)),
                           subtitle: !_ids.contains(id) ? Text(dependencyText(context,
-                            'خارج از نمای جاری یا حذف‌شده', 'Outside current view or deleted')) : null,
+                            'خارج از نمای جاری یا حذف‌شده', 'Outside current view or deleted',),) : null,
                           trailing: widget.editable ? IconButton(
                             tooltip: dependencyText(context,'حذف ارتباط','Remove link'),
                             onPressed: _busy ? null : () => _change(task,id,false),
@@ -287,7 +287,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
                           onTap: _busy || !_ids.contains(id) ? null : () => setState(() => _task = id),
                         ),
                     ],
-                  )),
+                  ),),
                 ],
               ],
             );
@@ -296,9 +296,9 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
       ),
       actions: [
         TextButton(onPressed: _busy ? null : _reload,
-          child: Text(dependencyText(context,'تازه‌سازی','Refresh'))),
+          child: Text(dependencyText(context,'تازه‌سازی','Refresh')),),
         TextButton(onPressed: () => Navigator.pop(context),
-          child: Text(dependencyText(context,'بستن','Close'))),
+          child: Text(dependencyText(context,'بستن','Close')),),
       ],
     );
   }
@@ -306,7 +306,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
 
 class _DependencyRowPicker extends StatefulWidget {
   const _DependencyRowPicker({required this.ids, required this.titles, required this.title,
-    required this.controller, required this.primary});
+    required this.controller, required this.primary,});
   final List<String> ids;
   final Map<String,String> titles;
   final String title;
@@ -327,22 +327,22 @@ class _DependencyRowPickerState extends State<_DependencyRowPicker> {
             widget.controller.shouldProtectRichTextField(widget.primary!.id);
         final titles = protect ? const <String, String>{} : widget.titles;
         final ids = widget.ids.where((id) => PersianSearch.compact(_query).isEmpty ||
-            PersianSearch.matches(titles[id] ?? id,_query)).toList();
+            PersianSearch.matches(titles[id] ?? id,_query),).toList();
         return AlertDialog(
       title: Text(widget.title),
       content: SizedBox(width: 420, height: 300, child: Column(children: [
         TextField(autofocus: true, onChanged: (v) => setState(() => _query = v),
-          decoration: InputDecoration(hintText: dependencyText(context,'جست‌وجو','Search'))),
+          decoration: InputDecoration(hintText: dependencyText(context,'جست‌وجو','Search')),),
         Expanded(child: ids.isEmpty
           ? Center(child: Text(dependencyText(context,'ردیف معتبری یافت نشد','No eligible rows')))
           : ListView.builder(itemCount: ids.length,itemBuilder: (context,index) {
             final id = ids[index];
             return ListTile(title: Text(titles[id] ?? id),
-              onTap: () => Navigator.pop(context,id));
-          })),
-      ])),
+              onTap: () => Navigator.pop(context,id),);
+          },),),
+      ],),),
       actions: [TextButton(onPressed: () => Navigator.pop(context),
-        child: Text(dependencyText(context,'انصراف','Cancel')))],
+        child: Text(dependencyText(context,'انصراف','Cancel')),),],
         );
       },
     );

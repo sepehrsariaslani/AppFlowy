@@ -119,7 +119,7 @@ class InlineSubItemsController extends ChangeNotifier{
       }catch(_){_tree=null;}
       _invalidateProjection();
       notifyListeners();
-    });
+    },);
     unawaited(_load());
   }
   Future<void> _load() async{
@@ -171,9 +171,9 @@ class InlineSubItemsController extends ChangeNotifier{
     busy=true;notifyListeners();
     try{
       final child=await SubItemService.createChildRow(viewId,parent,
-        stillValid:()=>!_disposed&&valid());
+        stillValid:()=>!_disposed&&valid(),);
       final updated=await SubItemService.move(viewId:viewId,child:child.id,
-        parent:parent,expectedParent:null,stillValid:()=>!_disposed&&valid());
+        parent:parent,expectedParent:null,stillValid:()=>!_disposed&&valid(),);
       if(!_disposed){
         _tree=updated;
         _collapsed.remove(parent);
@@ -190,7 +190,7 @@ class InlineSubItemsController extends ChangeNotifier{
     busy=true;notifyListeners();
     try{
       final updated=await SubItemService.move(viewId:viewId,child:child,parent:parent,
-        expectedParent:expectedParent,stillValid:()=>!_disposed&&ready&&valid());
+        expectedParent:expectedParent,stillValid:()=>!_disposed&&ready&&valid(),);
       if(!_disposed){
         _tree=updated;
         if(parent!=null)_collapsed.remove(parent);
@@ -301,13 +301,13 @@ class InlineSubItemLeading extends StatelessWidget{
       child:SizedBox(width:22,child:entry.childCount==0?null:
         IconButton(
           tooltip:subItemText(context,closed?'نمایش زیرمجموعه‌ها':'جمع کردن زیرمجموعه‌ها',
-            closed?'Expand sub-items':'Collapse sub-items'),
+            closed?'Expand sub-items':'Collapse sub-items',),
           padding:EdgeInsets.zero,
           constraints:const BoxConstraints.tightFor(width:22,height:32),
           iconSize:16,
           icon:Icon(closed?(rtl?Icons.chevron_left:Icons.chevron_right):Icons.expand_more),
           onPressed:()=>controller.toggle(rowId,ids,selection),
-        )),
+        ),),
     );
   }
 }
@@ -330,12 +330,12 @@ class InlineAddSubItem extends StatelessWidget{
       onPressed:controller.busy?null:()async{
         try{
           await controller.createChild(rowId,()=>!bloc.isClosed&&
-            bloc.state.rowInfos.any((r)=>r.rowId==rowId));
+            bloc.state.rowInfos.any((r)=>r.rowId==rowId),);
         }catch(_){
           if(context.mounted)ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
             content:Text(subItemText(context,
               'اتصال زیرمجموعه تأیید نشد؛ ردیف جدید در صورت ایجاد حفظ می‌شود.',
-              'Sub-item attachment was not confirmed; any created row is retained.'))));
+              'Sub-item attachment was not confirmed; any created row is retained.',),),),);
         }
       },
     );
@@ -343,7 +343,7 @@ class InlineAddSubItem extends StatelessWidget{
 }
 
 Future<void> performInlineSubItemAction(BuildContext context,
-    InlineSubItemsController controller, GridBloc bloc, String rowId, String action) async {
+    InlineSubItemsController controller, GridBloc bloc, String rowId, String action,) async {
   bool valid()=>context.mounted&&!bloc.isClosed&&controller.ready&&
     bloc.state.rowInfos.any((r)=>r.rowId==rowId);
   if(!valid()||controller.busy)return;
@@ -357,14 +357,14 @@ Future<void> performInlineSubItemAction(BuildContext context,
       final candidates=bloc.state.rowInfos.map((r)=>r.rowId)
         .where((id)=>controller.canMove(rowId,id)).toList();
       final parent=await showDatabaseFeatureDialog<String>(context:context,
-        builder:(_)=>_InlineParentPicker(bloc:bloc,ids:candidates));
+        builder:(_)=>_InlineParentPicker(bloc:bloc,ids:candidates),);
       if(parent==null||!valid()||!controller.canMove(rowId,parent))return;
       await controller.move(rowId,parent,expected,()=>valid()&&
-        bloc.state.rowInfos.any((r)=>r.rowId==parent));
+        bloc.state.rowInfos.any((r)=>r.rowId==parent),);
     }
   }catch(_){
     if(context.mounted)ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-      content:Text(subItemText(context,'تغییر زیرمجموعه تأیید نشد','Sub-item change was not confirmed'))));
+      content:Text(subItemText(context,'تغییر زیرمجموعه تأیید نشد','Sub-item change was not confirmed')),),);
   }
 }
 
@@ -404,10 +404,10 @@ class _InlineParentPickerState extends State<_InlineParentPicker>{
         final results=await Future.wait(widget.ids.skip(i).take(12).map((id)async{
           try{
             final cell=(await CellBackendService.getCell(viewId:widget.bloc.viewId,
-              cellContext:CellContext(rowId:id,fieldId:primary.id))).getOrThrow();
+              cellContext:CellContext(rowId:id,fieldId:primary.id),)).getOrThrow();
             return MapEntry(id,utf8.decode(cell.data,allowMalformed:true));
           }catch(_){return MapEntry(id,'');}
-        }));
+        }),);
         if(!mounted)return;
         if(_protectsTitle(primary)){
           setState(()=>_titles.clear());
@@ -430,19 +430,19 @@ class _InlineParentPickerState extends State<_InlineParentPicker>{
   }
   Widget _buildPicker(BuildContext context){
     final ids=widget.ids.where((id)=>PersianSearch.compact(_query).isEmpty||
-      PersianSearch.matches(_title(id),_query)).toList();
+      PersianSearch.matches(_title(id),_query),).toList();
     return AlertDialog(title:Text(subItemText(context,'انتخاب والد','Select parent')),
       content:SizedBox(width:400,height:320,child:Column(children:[
         TextField(autofocus:true,onChanged:(value)=>setState(()=>_query=value),
           decoration:InputDecoration(prefixIcon:const Icon(Icons.search),
-            hintText:subItemText(context,'جست‌وجوی ردیف','Search rows'))),
+            hintText:subItemText(context,'جست‌وجوی ردیف','Search rows'),),),
         if(_loading)const LinearProgressIndicator(minHeight:2),
         Expanded(child:ListView.builder(itemCount:ids.length,itemBuilder:(context,index){
           final id=ids[index];
           return ListTile(dense:true,title:Text(_title(id)),onTap:()=>Navigator.pop(context,id));
-        })),
-      ])),
+        },),),
+      ],),),
       actions:[TextButton(onPressed:()=>Navigator.pop(context),
-        child:Text(subItemText(context,'انصراف','Cancel')))]);
+        child:Text(subItemText(context,'انصراف','Cancel')),),],);
   }
 }
