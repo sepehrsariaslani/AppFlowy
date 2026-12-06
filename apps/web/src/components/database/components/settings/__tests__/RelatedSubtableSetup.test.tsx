@@ -94,7 +94,17 @@ it('fails closed without adding a field if write access is gone at submission', 
   const f = fixture({ canWrite: false });
   expect(await screen.findByRole('option', { name: 'هزینه‌ها' })).toBeTruthy();
   chooseTarget();
-  expect(await screen.findByRole('alert')).toHaveTextContent('relatedSubtables.setupFailed');
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.setupFailed');
   expect(f.loadView).not.toHaveBeenCalled();
   expect(f.source.fields.size).toBe(0);
+});
+
+it('does not attach a table if a loader returns a different database identity', async () => {
+  const wrong = database('wrong');
+  const f = fixture({ loadView: jest.fn(async () => wrong.doc) });
+  expect(await screen.findByRole('option', { name: 'هزینه‌ها' })).toBeTruthy();
+  chooseTarget();
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.setupFailed');
+  expect(f.source.fields.size).toBe(0);
+  expect(f.addPage).not.toHaveBeenCalled();
 });
