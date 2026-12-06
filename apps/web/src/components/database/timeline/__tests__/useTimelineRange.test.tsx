@@ -54,3 +54,23 @@ test('resizing keeps navigation callbacks stable and uses the current canvas wid
   act(() => scrollToDate(target, 0.25));
   expect(scroller.scrollTo).toHaveBeenLastCalledWith({ left: x - 200, behavior: 'smooth' });
 });
+
+test.each([2020, 2033])('rebases the hourly canvas instead of filling the years before %i', (year) => {
+  const scroller = document.createElement('div');
+
+  Object.defineProperty(scroller, 'clientWidth', { value: 1280 });
+  scroller.scrollTo = jest.fn();
+  const ref = { current: scroller };
+  const { result } = renderHook(() =>
+    useTimelineRange({ layout: TimelineLayout.Hours, scrollerRef: ref, sidebarWidth: 280 })
+  );
+  const date = new Date(year, 2, 21, 0);
+  const previousColumnCount = result.current.geometry.columnCount;
+
+  act(() => result.current.jumpToDate(date));
+  const geometry = result.current.geometry;
+
+  expect(geometry.columnCount).toBe(previousColumnCount);
+  expect(geometry.preset.zoom).toBe(TimelineLayout.Hours);
+  expect(scroller.scrollTo).toHaveBeenLastCalledWith({ left: dateToX(geometry, date) - 250, behavior: 'auto' });
+});

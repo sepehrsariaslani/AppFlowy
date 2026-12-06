@@ -120,6 +120,7 @@ import { TimelineLinkEditor } from './TimelineLinkEditor';
 import { TimelineNativeConflicts } from './TimelineNativeConflicts';
 import { TimelineRow, TimelineRowActions } from './TimelineRow';
 import { TimelineTableProvider, TimelineTableViewport, timelineTableViewportWidth } from './TimelineTable';
+import { TimelineDateJump } from './TimelineDateJump';
 import { TimelineToolbar } from './TimelineToolbar';
 
 // A bar can render only already-visible properties; installed settings may narrow these further.
@@ -340,7 +341,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const dependencyEntries = useMemo(() => canUseDisplayLimit && !loading
     ? visibleTimelineDependencies(rows, selectableRows, graph, nativeArrows) : [],
   [canUseDisplayLimit, graph, loading, nativeArrows, rows, selectableRows]);
-  const { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns } = useTimelineRange({
+  const { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns, jumpToDate } = useTimelineRange({
     layout,
     scrollerRef,
     sidebarWidth,
@@ -383,9 +384,13 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const showToday = todayX >= 0 && todayX <= canvasWidth;
   // The toolbar names the month (or day) at the left edge, as the calendar's title does.
   const anchorColumn = Math.max(0, Math.floor(viewLeft / columnWidth));
+  const anchorDate = useMemo(
+    () => xToDate(geometry, anchorColumn * columnWidth),
+    [anchorColumn, columnWidth, geometry]
+  );
   const title = useMemo(
-    () => timelineUpperText(geometry.preset, xToDate(geometry, anchorColumn * columnWidth), persianDates),
-    [anchorColumn, columnWidth, geometry, persianDates]
+    () => timelineUpperText(geometry.preset, anchorDate, persianDates),
+    [anchorDate, geometry.preset, persianDates]
   );
 
   const handleOpen = useCallback((rowId: string) => navigateToRow?.(rowId), [navigateToRow]);
@@ -742,6 +747,9 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
           layout={layout}
           onLayoutChange={handleLayoutChange}
           onToday={handleToday}
+          jumpDateControl={<TimelineDateJump anchorDate={anchorDate}
+            disabled={dragging || Boolean(link) || selectingTasks || Boolean(activeColumnResize) || creatingRow}
+            onJump={jumpToDate} />}
           onStep={handleStep}
           emptyEvents={selectingTasks || limited ? [] : emptyEvents}
           dependencyListControl={canUseDisplayLimit && !selectingTasks && (dependencyEntries.length > 0) ? (

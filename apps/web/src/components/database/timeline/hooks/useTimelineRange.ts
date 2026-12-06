@@ -140,6 +140,25 @@ export function useTimelineRange({ layout, scrollerRef, sidebarWidth }: UseTimel
     [chunksToContain, grow, scrollerRef, visibleCanvasWidth]
   );
 
+  const jumpToDate = useCallback(
+    (date: Date, anchor = 0.25) => {
+      if (!scrollerRef.current || !Number.isFinite(date.getTime())) return;
+      const { prepend, append } = chunksToContain(date);
+
+      if (prepend === 0 && append === 0) {
+        scrollToDate(date, anchor, 'auto');
+        return;
+      }
+
+      // A direct date jump should not allocate a canvas spanning every
+      // intervening hour. Rebase around the target, keeping the current zoom.
+      growingRef.current = true;
+      pendingRef.current = { deltaX: 0, target: { date, anchor, behavior: 'auto' } };
+      setRange(buildRange(geometryRef.current.preset.zoom, date));
+    },
+    [chunksToContain, scrollToDate, scrollerRef]
+  );
+
   const scrollByColumns = useCallback(
     (columns: number) => {
       const scroller = scrollerRef.current;
@@ -205,5 +224,5 @@ export function useTimelineRange({ layout, scrollerRef, sidebarWidth }: UseTimel
     scroller.scrollLeft = Math.max(0, x);
   }, [geometry, scrollerRef, sidebarWidth]);
 
-  return { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns };
+  return { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns, jumpToDate };
 }

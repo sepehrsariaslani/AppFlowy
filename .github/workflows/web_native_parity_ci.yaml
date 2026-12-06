@@ -40,6 +40,11 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineDateJump.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineToolbar.tsx'
+      - 'apps/web/src/components/database/timeline/hooks/useTimelineRange.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/TimelineDateJump.test.tsx'
+      - 'apps/web/src/components/database/timeline/__tests__/useTimelineRange.test.tsx'
       - 'apps/web/src/components/database/timeline/TimelineLinkEditor.tsx'
       - 'apps/web/src/components/database/timeline/__tests__/TimelineLinkEditor.test.tsx'
       - 'apps/web/src/components/database/timeline/TimelineToolbar.tsx'
@@ -208,6 +213,11 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/native-sub-items.test.ts'
       - 'apps/web/src/components/database/grid/**'
       - 'apps/web/src/components/database/timeline/TimelineView.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineDateJump.tsx'
+      - 'apps/web/src/components/database/timeline/TimelineToolbar.tsx'
+      - 'apps/web/src/components/database/timeline/hooks/useTimelineRange.ts'
+      - 'apps/web/src/components/database/timeline/__tests__/TimelineDateJump.test.tsx'
+      - 'apps/web/src/components/database/timeline/__tests__/useTimelineRange.test.tsx'
       - 'apps/web/src/components/database/timeline/TimelineLinkEditor.tsx'
       - 'apps/web/src/components/database/timeline/__tests__/TimelineLinkEditor.test.tsx'
       - 'apps/web/src/components/database/timeline/TimelineToolbar.tsx'
@@ -417,6 +427,8 @@ jobs:
           src/components/database/components/tabs/__tests__/mobile-view-rename-policy.test.ts
           src/components/database/timeline/__tests__/TimelineColumnResizeRendering.test.tsx
           src/components/database/timeline/__tests__/geometry.test.ts
+          src/components/database/timeline/__tests__/TimelineDateJump.test.tsx
+          src/components/database/timeline/__tests__/useTimelineRange.test.tsx
           src/components/database/gallery/__tests__/Gallery.test.tsx
           src/components/database/components/settings/__tests__/GalleryLayoutSettings.test.tsx
           src/application/database-yjs/__tests__/gallery-selector.test.tsx
