@@ -1,10 +1,13 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import { FieldType, FieldVisibility } from '@/application/database-yjs';
 import { RelationCell } from '@/application/database-yjs/cell.type';
+import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
+import { getRelatedSubtableSnapshot, markRelatedSubtable, readRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { invalidateDatabaseDependenciesAfterRestore } from '@/application/database-yjs/restore-dependencies';
-import { YDatabase, YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import { YDatabase, YDatabaseCell, YDatabaseField, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import RelationItems from '@/components/database/components/cell/relation/RelationItems';
 
 jest.mock('@/utils/runtime-config', () => ({
@@ -148,6 +151,98 @@ describe('RelationItems loading state', () => {
 
   afterEach(() => {
     consoleError.mockRestore();
+  });
+
+  it('reloads two project subtables without mixing rows that reference the same catalog item', async () => {
+    const expenseMembers = ['expense-a', 'expense-b'];
+    const projects = createRelatedDatabaseDoc(['project-a', 'project-b'], 'projects-view', 'projects');
+    const expenses = createRelatedDatabaseDoc(expenseMembers);
+    const catalog = createRelatedDatabaseDoc(['catalog-item'], 'catalog-view', 'catalog');
+    const databaseOf = (doc: YDoc) =>
+      doc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const projectField = createRelationField('project-expenses', {
+      name: 'هزینه‌های پروژه', database_id: 'related-database', is_two_way: false,
+    });
+    const catalogField = createRelationField('expense-item', {
+      name: 'کالا', database_id: 'catalog', is_two_way: false,
+    });
+    const amount = new Y.Map() as YDatabaseField;
+    amount.set(YjsDatabaseKey.name, 'مبلغ');
+    amount.set(YjsDatabaseKey.type, FieldType.Number);
+    databaseOf(projects).get(YjsDatabaseKey.fields).set('project-expenses', projectField);
+    markRelatedSubtable(projectField, 'related-database');
+    databaseOf(expenses).get(YjsDatabaseKey.fields).set('expense-item', catalogField);
+    databaseOf(expenses).get(YjsDatabaseKey.fields).set('amount', amount);
+    const expenseView = databaseOf(expenses).get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const orderedFields = new Y.Array<{ id: string }>();
+    orderedFields.push([{ id: PRIMARY_FIELD_ID }, { id: 'amount' }]);
+    expenseView.set(YjsDatabaseKey.field_orders, orderedFields);
+
+    const makeRow = (title: string, relation: { id: string; links: string[] }, price?: string) => {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const makeCell = (type: FieldType, value: string | Y.Array<string>) => {
+        const cell = new Y.Map();
+        cell.set(YjsDatabaseKey.field_type, type);
+        cell.set(YjsDatabaseKey.data, value);
+        return cell;
+      };
+      cells.set(PRIMARY_FIELD_ID, makeCell(FieldType.RichText, title));
+      const ids = new Y.Array<string>();
+      ids.push(relation.links);
+      cells.set(relation.id, makeCell(FieldType.Relation, ids));
+      if (price !== undefined) cells.set('amount', makeCell(FieldType.Number, price));
+      row.set(YjsDatabaseKey.cells, cells);
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return doc;
+    };
+    const reload = (doc: YDoc) => {
+      const fresh = new Y.Doc({ guid: doc.guid }) as YDoc;
+      Y.applyUpdate(fresh, Y.encodeStateAsUpdate(doc));
+      return fresh;
+    };
+    const cellOf = (doc: YDoc, id: string) => {
+      const row = doc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow;
+      return row.get(YjsDatabaseKey.cells).get(id) as YDatabaseCell;
+    };
+
+    const projectA = reload(makeRow('پروژه الف', { id: 'project-expenses', links: ['expense-a'] }));
+    const projectB = reload(makeRow('پروژه ب', { id: 'project-expenses', links: ['expense-b'] }));
+    const expenseA = reload(makeRow('هزینهٔ الف', { id: 'expense-item', links: ['catalog-item'] }, '250'));
+    const expenseB = reload(makeRow('هزینهٔ ب', { id: 'expense-item', links: ['catalog-item'] }, '400'));
+    const reloadedProjects = databaseOf(reload(projects));
+    expect(getRelatedSubtableSnapshot(reloadedProjects)).toBe('["project-expenses"]');
+    expect(readRelatedSubtable(reloadedProjects.get(YjsDatabaseKey.fields).get('project-expenses'))).toBe('related-database');
+    expect(getRelationRowIdsFromCell(cellOf(expenseA, 'expense-item'))).toEqual(['catalog-item']);
+    expect(getRelationRowIdsFromCell(cellOf(expenseB, 'expense-item'))).toEqual(['catalog-item']);
+    expect(databaseOf(reload(catalog)).get(YjsDatabaseKey.views).get('catalog-view')
+      .get(YjsDatabaseKey.row_orders).toArray()).toEqual([{ id: 'catalog-item' }]);
+
+    const expenseSnapshot = reload(expenses);
+    expect(databaseOf(expenseSnapshot).get(YjsDatabaseKey.views).get(RELATED_VIEW_ID)
+      .get(YjsDatabaseKey.row_orders).toArray().map(({ id }) => id)).toEqual(expenseMembers);
+    mockDatabaseContext.loadView.mockResolvedValue(expenseSnapshot);
+    mockDatabaseContext.createRow.mockImplementation((key: string) =>
+      Promise.resolve(key.endsWith('_expense-a') ? expenseA : expenseB));
+    const show = (doc: YDoc) => ({ createdAt: 0, fieldType: FieldType.Relation, lastModified: 0,
+      data: cellOf(doc, 'project-expenses').get(YjsDatabaseKey.data) }) as RelationCell;
+    render(<>
+      <section aria-label='پروژه الف'><RelationItems cell={show(projectA)} fieldId='project-expenses' wrap subtable /></section>
+      <section aria-label='پروژه ب'><RelationItems cell={show(projectB)} fieldId='project-expenses' wrap subtable /></section>
+    </>);
+    const first = within(screen.getByRole('region', { name: 'پروژه الف' }));
+    const second = within(screen.getByRole('region', { name: 'پروژه ب' }));
+    const openA = await first.findByRole('button', { name: /هزینهٔ الف/ });
+    await second.findByRole('button', { name: /هزینهٔ ب/ });
+    expect(first.queryByText('هزینهٔ ب')).toBeNull();
+    expect(second.queryByText('هزینهٔ الف')).toBeNull();
+    expect(first.queryByRole('spinbutton')).toBeNull();
+    fireEvent.click(openA);
+    expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('expense-a', RELATED_VIEW_ID);
+    expect(mockDatabaseContext.createRow.mock.calls.map(([key]) => key).sort())
+      .toEqual(expenseMembers.map((id) => RELATED_VIEW_ID + '_rows_' + id));
+    expect(mockDatabaseContext.getViewIdFromDatabaseId.mock.calls.every(([id]) => id === 'related-database')).toBe(true);
   });
 
   it('shows an indicator until the related database and linked row are loaded', async () => {
