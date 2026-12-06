@@ -2589,6 +2589,11 @@
         "discard": "Discard draft",
         "changed": "The summary or its sources changed. The saved summary was not replaced."
       },
+      "actionPreview": {
+        "title": "Review action items",
+        "explanation": "These are items already written in this summary. No tasks were created.",
+        "more": "See the full summary for additional items."
+      },
       "review": {
         "title": "Review summary sources",
         "followSources": "Use the numbered references in the summary to inspect individual excerpts.",

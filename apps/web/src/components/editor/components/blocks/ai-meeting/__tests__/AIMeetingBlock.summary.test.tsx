@@ -271,6 +271,45 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
   });
 
+  it('shows only explicit action-section list blocks without requesting AI or adding tasks', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const sourceId = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+    act(() => {
+      replaceBlockChildrenWithMarkdown({
+        editor: mockEditor,
+        blockId: summaryId,
+        markdown: [
+          '## گفت‌وگو', '- این مورد فقط گفت‌وگوست', '', '## ۵. اقدام‌های بعدی:',
+          `- بازبینی طرح {ref:${sourceId}}`, '- [ ] تماس با مسئول پروژه',
+          '', '## نتیجه', '- این جمله اقدام نیست',
+        ].join('\n'),
+        referenceBlockIds: new Set([sourceId]),
+      });
+    });
+    const before = traverseBlock(blockId, sharedRoot);
+    const preview = await screen.findByTestId('meeting-action-preview');
+
+    fireEvent.click(within(preview).getByText('Review action items'));
+    expect(within(preview).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'بازبینی طرح', 'تماس با مسئول پروژه',
+    ]);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+  });
+
+  it('does not turn an ordinary summary bullet into a task preview', () => {
+    const { summaryId } = renderMeeting();
+
+    act(() => { replaceBlockChildrenWithMarkdown({
+      editor: mockEditor,
+      blockId: summaryId,
+      markdown: '## Decisions\n\n- An observation, not an action.',
+    }); });
+    expect(screen.queryByTestId('meeting-action-preview')).toBeNull();
+  });
+
   it('keeps Summary available after an API failure and retries from the visible error banner', async () => {
     jest.spyOn(console, 'error').mockImplementation(jest.fn());
     const { container } = renderMeeting();

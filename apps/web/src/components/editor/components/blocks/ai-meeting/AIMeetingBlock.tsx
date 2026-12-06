@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import { initializeMeetingSections } from './ai-meeting.import';
-import { getMeetingReviewCounts } from './ai-meeting.references';
+import { getMeetingActionPreview, getMeetingReviewCounts } from './ai-meeting.references';
 import {
   buildCopyText,
   COPY_META,
@@ -273,6 +273,11 @@ export const AIMeetingBlock = memo(
             !sectionNodes.summaryNode) return null;
         return getMeetingReviewCounts(sectionNodes.summaryNode, sectionNodes.notesNode, sectionNodes.transcriptNode);
       }, [activeTabKey, hasSummary, importer.busy, regenerate.isRegeneratingSummary, sectionNodes]);
+
+      const actionPreview = useMemo(() => {
+        if (!reviewCounts || !sectionNodes.summaryNode) return null;
+        return getMeetingActionPreview(sectionNodes.summaryNode);
+      }, [reviewCounts, sectionNodes.summaryNode]);
 
       const openReviewSource = (key: 'notes' | 'transcript') => {
         if (!availableTabs.some((tab) => tab.key === key)) return;
@@ -600,6 +605,24 @@ export const AIMeetingBlock = memo(
                   <p className='mt-1 text-sm leading-6 text-text-secondary' data-testid='meeting-review-unavailable'>
                     {t('document.aiMeeting.review.unavailable')} <bdi>{reviewCounts.unavailable}</bdi>
                   </p>
+                )}
+              </details>
+            )}
+            {actionPreview && actionPreview.items.length > 0 && (
+              <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
+                data-testid='meeting-action-preview'
+              >
+                <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
+                  {t('document.aiMeeting.actionPreview.title')}
+                </summary>
+                <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.actionPreview.explanation')}</p>
+                <ul className='mt-2 list-disc space-y-2 ps-5 text-sm leading-6 text-text-primary'>
+                  {actionPreview.items.map((action, index) => (
+                    <li key={index} dir='auto' className='break-words'>{action}</li>
+                  ))}
+                </ul>
+                {actionPreview.hasMore && (
+                  <p className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.actionPreview.more')}</p>
                 )}
               </details>
             )}

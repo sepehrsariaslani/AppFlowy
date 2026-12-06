@@ -130,3 +130,48 @@ export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?:
   for (const id of ids) counts[matches.get(id) ?? 'unavailable'] += 1;
   return counts;
 }
+
+const ACTION_SECTION_HEADINGS = new Set([
+  'action items', 'follow-up actions', 'next steps',
+  'کارهای پیگیری', 'کارهای بعدی', 'اقدام های بعدی', 'اقدامات بعدی', 'گام های بعدی',
+]);
+const ACTION_PREVIEW_LIMIT = 20;
+
+function actionBlockText(block: Element) {
+  return block.children
+    .filter((child) => Text.isText(child) || (Element.isElement(child) && child.type === YjsEditorKey.text))
+    .flatMap((child) => [...Node.texts(child)].map(([text]) => text.reference ? '' : text.text))
+    .join('')
+    .trim();
+}
+
+/** This previews explicit list blocks, not inferred tasks or executable input. */
+export function getMeetingActionPreview(summary: Node) {
+  const items: string[] = [];
+  if (!Element.isElement(summary)) return { items, hasMore: false };
+  let inActionSection = false;
+
+  for (const child of summary.children) {
+    if (!Element.isElement(child)) continue;
+    if (child.type === BlockType.HeadingBlock) {
+      const heading = actionBlockText(child).toLowerCase()
+        .replace(/^[0-9۰-۹٠-٩]+[.):\-]\s*/, '')
+        .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
+        .replace(/\u200c/g, ' ').replace(/\s+/g, ' ')
+        .replace(/[:：]\s*$/, '').trim();
+
+      inActionSection = ACTION_SECTION_HEADINGS.has(heading);
+      continue;
+    }
+
+    if (!inActionSection || (child.type !== BlockType.BulletedListBlock &&
+        child.type !== BlockType.NumberedListBlock && child.type !== BlockType.TodoListBlock)) continue;
+    const text = actionBlockText(child);
+
+    if (!text) continue;
+    if (items.length === ACTION_PREVIEW_LIMIT) return { items, hasMore: true };
+    items.push(text.length > 400 ? `${text.slice(0, 399).trimEnd()}…` : text);
+  }
+
+  return { items, hasMore: false };
+}
