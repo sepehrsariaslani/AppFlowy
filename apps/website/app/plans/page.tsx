@@ -9,6 +9,35 @@ const description = 'وضعیت تعرفه‌ها، اشتراک و خرید ه�
 
 export const metadata = hambaftPageMetadata('/plans', title, description);
 
+const questions = [
+  {
+    id: 'upstream',
+    question: 'قیمت‌های AppFlowy برای هم‌بافت هم معتبرند؟',
+    answer: 'نه. تعرفه‌ها و اشتراک‌های AppFlowy مربوط به خدمات خود آن است و به حساب هم‌بافت منتقل نمی‌شود.',
+  },
+  {
+    id: 'starters',
+    question: 'بدون خرید چطور یک نمونه امتحان کنم؟',
+    answer: 'فایل‌های نمونهٔ CSV رایگان‌اند و برای دریافت فایل لازم نیست چیزی بخرید یا حساب بسازید. برای واردکردن فایل به فضای کار، از نسخهٔ پشتیبانی‌شده و دسترسی ویرایش استفاده کنید.',
+    href: '/starter-kits',
+    link: 'دیدن قالب‌های رایگان',
+  },
+  {
+    id: 'versions',
+    question: 'از کجا بفهمم نسخهٔ وب یا نصبی آماده است؟',
+    answer: 'صفحهٔ نسخه‌ها نشان می‌دهد الان کدام مسیر وب یا لینک نصب برای هم‌بافت اعلام شده است. فایل‌های پروژهٔ اصلی AppFlowy، فایل نصب هم‌بافت نیستند.',
+    href: '/download',
+    link: 'دیدن وضعیت نسخه‌ها',
+  },
+  {
+    id: 'billing',
+    question: 'آیا الان برای هم‌بافت پرداخت یا تمدید خودکار انجام می‌شود؟',
+    answer: 'از این صفحه هیچ خرید، پرداخت یا تمدیدی انجام نمی‌شود. شرایط تمدید و لغو هنوز منتشر نشده است؛ بخش «پیش از خرید» وضعیت فعلی را توضیح می‌دهد.',
+    href: '#hambaft-purchase-status',
+    link: 'خواندن وضعیت خرید',
+  },
+] as const;
+
 export default function HambaftPlansPage() {
   return (
     <section lang='fa' dir='rtl' aria-labelledby='hambaft-plans-title' data-testid='hambaft-plans'
@@ -30,21 +59,32 @@ export default function HambaftPlansPage() {
       <section aria-labelledby='hambaft-purchase-status' data-testid='hambaft-purchase-status'
         className='mt-6 rounded-xl border border-border bg-gray-50 p-4 text-sm leading-7 text-text-secondary sm:p-5'
       >
-        <h2 id='hambaft-purchase-status' className='text-style-h4 font-bold text-text-primary'>پیش از خرید چه چیزهایی اعلام می‌شود؟</h2>
+        <h2 id='hambaft-purchase-status' className='scroll-mt-28 text-style-h4 font-bold text-text-primary'>پیش از خرید چه چیزهایی اعلام می‌شود؟</h2>
         <p className='mt-2'>
           شرایط خرید و اشتراک هم‌بافت در این سایت هنوز منتشر نشده است. هنگام فعال شدن خرید، مبلغ، دورهٔ اشتراک و شرایط تمدید و لغو باید در مسیر خرید هم‌بافت مشخص باشند. اسناد AppFlowy در پاورقی جای این اطلاعات را نمی‌گیرند.
         </p>
       </section>
       <section aria-labelledby='hambaft-plans-faq' className='mt-9'>
         <h2 id='hambaft-plans-faq' className='text-style-h4 font-bold text-text-primary'>پرسش‌های متداول</h2>
-        <details className='mt-4 rounded-xl border border-border bg-white p-4'>
-          <summary className='cursor-pointer rounded text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
-            قیمت‌های AppFlowy برای هم‌بافت هم معتبرند؟
-          </summary>
-          <p className='mt-3 text-sm leading-7 text-text-secondary'>
-            نه. تعرفه‌ها و اشتراک‌های AppFlowy مربوط به خدمات خود آن است و به حساب هم‌بافت منتقل نمی‌شود.
-          </p>
-        </details>
+        <div className='mt-4 grid gap-2' data-testid='hambaft-plans-faq'>
+          {questions.map((entry) => (
+            <details key={entry.id} data-testid={`hambaft-plan-faq-${entry.id}`}
+              className='min-w-0 rounded-xl border border-border bg-white px-4'
+            >
+              <summary className='min-h-11 cursor-pointer rounded py-3 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+                {entry.question}
+              </summary>
+              <p className='mb-3 text-sm leading-7 text-text-secondary'>{entry.answer}</p>
+              {'href' in entry && (
+                <Link href={entry.href}
+                  className='mb-3 inline-flex min-h-9 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+                >
+                  {entry.link}
+                </Link>
+              )}
+            </details>
+          ))}
+        </div>
       </section>
     </section>
   );

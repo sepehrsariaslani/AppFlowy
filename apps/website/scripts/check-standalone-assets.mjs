@@ -78,3 +78,7 @@ assert.match(meetingPage, /data-testid="hambaft-meeting-follow-up"/);
 const pilotHtml = (await read('/compare/hambaft-vs-notion', /^text\/html\b/i)).toString('utf8');
 assert.match(pilotHtml, /data-testid="hambaft-csv-migration-pilot"/);
 assert.match(pilotHtml, /پاک‌کردن تیک‌ها/);
+
+const plans = (await read('/plans', /^text\/html\b/i)).toString('utf8');
+assert.match(plans, /data-testid="hambaft-plans-faq"/);
+assert.match(plans, /href="\/starter-kits"[^>]*>دیدن قالب‌های رایگان/);

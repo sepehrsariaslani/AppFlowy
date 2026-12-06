@@ -306,6 +306,30 @@ describe('Persian Hambaft home introduction', () => {
     cy.get(pilot).find('input:checked').should('not.exist');
   });
 
+  it('answers common buying questions and links to actual free starter files', () => {
+    cy.viewport(390, 844);
+    cy.visit('/plans');
+    cy.get('[data-testid="hambaft-plans-faq"]').within(() => {
+      cy.get('details').should('have.length', 4);
+      cy.get('form, input, a[href*="checkout"]').should('not.exist');
+      cy.get('[data-testid="hambaft-plan-faq-billing"]').within(() => {
+        cy.get('summary').click();
+        cy.contains('هیچ خرید، پرداخت یا تمدیدی انجام نمی‌شود').should('be.visible');
+        cy.contains('a', 'خواندن وضعیت خرید').should('have.attr', 'href', '#hambaft-purchase-status');
+      });
+      cy.get('[data-testid="hambaft-plan-faq-versions"]').within(() => {
+        cy.get('summary').click();
+        cy.contains('a', 'دیدن وضعیت نسخه‌ها').should('have.attr', 'href', '/download');
+      });
+      cy.get('[data-testid="hambaft-plan-faq-starters"]').within(() => {
+        cy.get('summary').click();
+        cy.contains('a', 'دیدن قالب‌های رایگان').click();
+      });
+    });
+    cy.location('pathname').should('eq', '/starter-kits');
+    cy.get('[data-testid="hambaft-starters"] a[download]').should('have.length.at.least', 1);
+  });
+
   it('keeps AppFlowy terms and privacy identifiable, even when the DOCX preview fails', () => {
     cy.viewport(390, 844);
     cy.visit('/plans');
