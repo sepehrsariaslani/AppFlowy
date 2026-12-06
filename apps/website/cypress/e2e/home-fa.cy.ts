@@ -667,7 +667,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/updates', '/about'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/use-cases/income-expense', '/updates', '/about'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);
@@ -993,4 +993,25 @@ describe('Public project CSV preview', () => {
     cy.get('[data-testid="hambaft-project-csv-preview"]').contains('button', 'تلاش دوباره').click();
     cy.get('[data-testid="hambaft-project-csv-preview"]').find('tbody tr').should('have.length', 3);
   });
+});
+
+it('reaches the Persian income and expense example and downloads the real offline starter', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases');
+  cy.contains('a', 'نمونهٔ ثبت دخل‌وخرج').click();
+  cy.location('pathname').should('eq', '/use-cases/income-expense');
+  cy.get('[data-testid="hambaft-income-expense"]').should(($page) => {
+    expect($page).to.have.attr('lang', 'fa');
+    expect($page).to.have.attr('dir', 'rtl');
+    expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+  }).within(() => {
+    cy.get('tbody tr').should('have.length', 3);
+    cy.contains('به بانک وصل نمی‌شود').should('be.visible');
+    cy.contains('a', 'دانلود قالب دخل‌وخرج').should('have.attr', 'href', '/starter-files/hambaft-income-expense.csv')
+      .and('have.attr', 'download', 'hambaft-income-expense.csv');
+    cy.contains('a', 'راهنمای ورود فایل به فضای کار').click();
+  });
+  cy.location('pathname').should('eq', '/starter-kits');
+  cy.location('hash').should('eq', '#hambaft-starter-import');
+  cy.request('/starter-files/hambaft-income-expense.csv').its('body').should('contain', 'چاپ پوستر,هزینه,250000');
 });

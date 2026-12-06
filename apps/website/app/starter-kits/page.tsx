@@ -125,6 +125,7 @@ export default function HambaftStarterKitsPage() {
               <div className='mt-3 text-sm leading-7 text-text-secondary' data-testid='starter-income-expense-notes'>
                 <p>برای هر ردیف یک مبلغ مثبت ثبت کنید و «دریافت» یا «هزینه» را در ستون نوع گردش بنویسید. واحد مبلغ را برای کل جدول یکسان نگه دارید.</p>
                 <p className='mt-1'>این فقط فایل ثبت نمونه است؛ مانده را خودکار حساب نمی‌کند، به بانک وصل نمی‌شود و جای نرم‌افزار حسابداری نیست.</p>
+                <Link href='/use-cases/income-expense' className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>نمونهٔ ثبت دخل‌وخرج را ببینید</Link>
               </div>
             )}
             {id === 'content' && (
