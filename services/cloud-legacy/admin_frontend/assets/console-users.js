@@ -18,6 +18,8 @@
     const list = input.closest(filter.list);
     const status = panel?.querySelector(filter.status);
     if (!list || !status) return;
+    const clear = panel.querySelector('[data-console-filter-clear]');
+    if (clear) clear.hidden = input.value.length === 0;
     const query = input.value.trim().toLowerCase();
     let shown = 0;
     for (const cell of list.querySelectorAll(filter.cell)) {
@@ -46,6 +48,19 @@
     if (!(event.target instanceof HTMLInputElement)) return;
     const filter = filters.find(({ input }) => event.target.matches(input));
     if (filter) filterRows(event.target, filter);
+  });
+  document.body.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest('[data-console-filter-clear]');
+    if (!button) return;
+    for (const filter of filters) {
+      const field = button.closest(filter.panel)?.querySelector(filter.input);
+      if (!field) continue;
+      field.value = '';
+      field.focus();
+      filterRows(field, filter);
+      break;
+    }
   });
   document.body.addEventListener('htmx:afterSettle', enhance);
   enhance();

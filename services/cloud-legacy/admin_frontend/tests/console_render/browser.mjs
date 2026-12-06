@@ -311,7 +311,17 @@ try {
       const missing = await readUsers();
       assert.equal(missing.visible, 0);
       assert.match(missing.status, /در این فهرست پیدا نشد/u);
-      await setSearch('');
+      const clearSearch = (listId, inputId) => execute(`
+        const list = document.getElementById(${JSON.stringify(listId)});
+        const clear = list.querySelector('[data-console-filter-clear]');
+        const input = document.getElementById(${JSON.stringify(inputId)});
+        const label = clear.textContent;
+        const wasVisible = !clear.hidden;
+        clear.click();
+        return { label, wasVisible, hidden: clear.hidden, focused: document.activeElement === input, value: input.value };
+      `);
+      const cleared = { label: 'پاک‌کردن جست‌وجو', wasVisible: true, hidden: true, focused: true, value: '' };
+      assert.deepEqual(await clearSearch('admin-users', 'admin-user-filter'), cleared);
       assert.equal((await readUsers()).visible, 3);
       console.log('Persian console local user search checks passed');
 
@@ -342,7 +352,7 @@ try {
       const ssoMissing = await readSso();
       assert.deepEqual(ssoMissing.visible, []);
       assert.match(ssoMissing.status, /در این فهرست پیدا نشد/u);
-      await setSsoSearch('');
+      assert.deepEqual(await clearSearch('sso-list', 'admin-sso-filter'), cleared);
       assert.equal((await readSso()).visible.length, 2);
       console.log('Persian console local SSO search checks passed');
 
