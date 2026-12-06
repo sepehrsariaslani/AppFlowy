@@ -1050,3 +1050,17 @@ it('credits upstream contributors without treating their names as Hambaft endors
   });
   cy.location('pathname').should('eq', '/about');
 });
+
+it('explains the project subtable setup only for web workspaces that have the control', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/project-management#project-subtables');
+  cy.get('[data-testid="project-subtables-guide"]').should(($section) => {
+    expect($section[0].scrollWidth).to.be.lte($section[0].clientWidth);
+  }).within(() => {
+    cy.contains('اگر در نسخهٔ وب فضای کارتان').should('be.visible');
+    cy.get('ol li').should('have.length', 3);
+    cy.contains('دریافت فایل نمونهٔ پروژه این ارتباط را خودکار تنظیم نمی‌کند').should('be.visible');
+    cy.contains('a', 'دیدن نمونهٔ ثبت دخل‌وخرج').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases/income-expense');
+});

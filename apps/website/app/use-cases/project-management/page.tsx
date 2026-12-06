@@ -71,6 +71,24 @@ export default function ProjectManagementUseCase() {
           ))}
         </ul>
       </figure>
+      <section id='project-subtables' aria-labelledby='project-subtables-title' data-testid='project-subtables-guide'
+        className={`mt-5 scroll-mt-28 ${surface}`}>
+        <h2 id='project-subtables-title' className='text-lg font-bold text-text-primary'>هزینه‌های هر پروژه را همان‌جا ببینید</h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر در نسخهٔ وب فضای کارتان «افزودن زیرجدول» را می‌بینید، کافی است این تنظیم را یک‌بار برای جدول پروژه‌ها انجام دهید. هر پروژه فقط هزینه‌های مرتبط با خودش را نشان می‌دهد و برای گزارش کلی همان جدول مشترک هزینه‌ها را دارید.
+        </p>
+        <ol className='mt-3 list-decimal space-y-2 ps-5 text-sm leading-7 text-text-secondary'>
+          <li>در تنظیمات نمای جدولی پروژه‌ها، «افزودن زیرجدول» را بزنید و جدول هزینه‌ها را انتخاب کنید یا یک جدول جدید بسازید.</li>
+          <li>صفحهٔ یک پروژه را باز کنید و بخش «زیرجدول» را باز کنید تا ردیف‌های مرتبط را ببینید.</li>
+          <li>«افزودن یا پیوند ردیف» را بزنید. اگر ردیف تازه بسازید، به همین پروژه پیوند می‌خورد.</li>
+        </ol>
+        <p className='mt-3 text-sm leading-7 text-text-secondary'>
+          برای ویرایش سلول‌ها، ردیف هزینه را باز کنید. دریافت فایل نمونهٔ پروژه این ارتباط را خودکار تنظیم نمی‌کند.
+        </p>
+        <a href='/use-cases/income-expense' className='mt-3 inline-flex min-h-11 items-center font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+          دیدن نمونهٔ ثبت دخل‌وخرج
+        </a>
+      </section>
       <div className='mt-6 flex flex-wrap gap-3'>
         <a href='/starter-kits' className={`${actions} bg-black text-white`}>دریافت قالب شروع پروژه</a>
         <a href='/help#first-project' className={`${actions} border border-border text-text-primary`}>راهنمای اولین پروژه</a>
