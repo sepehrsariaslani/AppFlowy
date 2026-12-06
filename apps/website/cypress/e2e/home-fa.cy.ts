@@ -445,8 +445,15 @@ describe('Persian Hambaft home introduction', () => {
     });
 
     cy.visit('/contact');
-    cy.get('[data-testid="appflowy-legacy-contact"]')
-      .contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help/contact');
+    cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/contact');
+    cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+    cy.get('[data-testid="appflowy-legacy-contact"]').should('have.attr', 'dir', 'rtl').within(() => {
+      cy.get('form, input, iframe').should('not.exist');
+      cy.contains('a', 'رفتن به فرم رسمی AppFlowy').should('have.attr', 'href', 'https://appflowy.com/contact');
+      cy.contains('a', 'وضعیت تعرفه‌های هم‌بافت').should('have.attr', 'href', '/plans');
+      cy.contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help/contact').click();
+    });
+    cy.location('pathname').should('eq', '/help/contact');
   });
 
   it('opens the content-planning guide and downloads the matching starter', () => {

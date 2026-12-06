@@ -123,3 +123,10 @@ assert.match(starterKits, /data-testid="hambaft-project-csv-preview"/);
 const projectStarter = await read('/starter-files/hambaft-project-work.csv', /^text\/csv\b/i);
 assert.match(projectStarter.toString('utf8'), /عنوان کار,وضعیت,مسئول,موعد,یادداشت/);
 assert.match(projectStarter.toString('utf8'), /بازبینی صفحهٔ محصول,در حال انجام/);
+
+const legacyContact = (await read('/contact', /^text\/html\b/i)).toString('utf8');
+assert.match(legacyContact, /<link rel="canonical" href="https:\/\/appflowy\.com\/contact"/);
+assert.match(legacyContact, /<meta name="robots" content="noindex(?:, (?:no)?follow)?"/);
+assert.match(legacyContact, /data-testid="appflowy-legacy-contact"/);
+assert.match(legacyContact, /href="\/help\/contact"[^>]*>راهنمای هم‌بافت/);
+assert.doesNotMatch(legacyContact, /<(?:form|input|iframe)\b/i);
