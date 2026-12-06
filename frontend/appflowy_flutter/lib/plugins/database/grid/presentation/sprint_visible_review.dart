@@ -30,6 +30,19 @@ String? _formatPeriod(Sprint sprint, bool persian) {
 }
 
 enum SprintReviewScope { all, active, backlog }
+enum SprintCloseOutcome { all, finished, unfinished, unknown }
+
+bool sprintCloseOutcomeIncludes(Sprint? sprint, String rowId, SprintCloseOutcome outcome) {
+  if (outcome == SprintCloseOutcome.all) return true;
+  if (sprint == null || sprint.phase != SprintPhase.closed) return false;
+  final result = sprintCompletionAtClose(sprint, rowId);
+  return switch (outcome) {
+    SprintCloseOutcome.all => true,
+    SprintCloseOutcome.finished => result == true,
+    SprintCloseOutcome.unfinished => result == false,
+    SprintCloseOutcome.unknown => result == null,
+  };
+}
 
 bool sprintReviewIncludes(SprintPlan plan, String id, SprintReviewScope scope) =>
     switch (scope) {
@@ -54,6 +67,8 @@ class SprintVisibleReview extends StatelessWidget {
     this.searchBySprintName = false,
     this.scope = SprintReviewScope.all,
     this.scopeEmptyLabel,
+    this.outcome = SprintCloseOutcome.all,
+    this.outcomeEmptyLabel,
     this.noSprintMatchLabel,
     this.closedResultLabels,
     this.persianCalendar = false,
@@ -68,6 +83,8 @@ class SprintVisibleReview extends StatelessWidget {
   final bool searchBySprintName;
   final SprintReviewScope scope;
   final String? scopeEmptyLabel;
+  final SprintCloseOutcome outcome;
+  final String? outcomeEmptyLabel;
   final String? noSprintMatchLabel;
   final ({String done, String unfinished, String unknown})? closedResultLabels;
   final bool persianCalendar;
@@ -85,13 +102,17 @@ class SprintVisibleReview extends StatelessWidget {
         );
     final needle = PersianSearch.compact(query);
     var eligible = 0;
+    var matchingOutcome = 0;
     final results = <({String id, String title})>[];
     for (final id in visibleIds) {
       if (!sprintReviewIncludes(plan, id, scope)) continue;
       eligible++;
+      final sprint = sprints[plan.assignments[id]];
+      if (!sprintCloseOutcomeIncludes(sprint, id, outcome)) continue;
+      matchingOutcome++;
       final loadedTitle = titles[id]?.trim();
       final title = loadedTitle == null || loadedTitle.isEmpty ? untitledLabel : loadedTitle;
-      final sprintName = sprints[plan.assignments[id]]?.name;
+      final sprintName = sprint?.name;
       final searchLabel = searchBySprintName ? sprintName : title;
       if (needle.isEmpty ||
           (searchLabel != null && PersianSearch.compact(searchLabel).contains(needle))) {
@@ -101,6 +122,7 @@ class SprintVisibleReview extends StatelessWidget {
     if (results.isEmpty) {
       final message = eligible == 0
           ? scopeEmptyLabel ?? emptyLabel
+          : matchingOutcome == 0 ? outcomeEmptyLabel ?? noMatchLabel
           : searchBySprintName ? noSprintMatchLabel ?? noMatchLabel : noMatchLabel;
       return Center(child: Text(message));
     }

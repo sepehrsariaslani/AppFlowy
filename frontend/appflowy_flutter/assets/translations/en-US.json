@@ -280,6 +280,9 @@
     "editTooltip": "Edit Rollup"
   },
   "sprintVisibleReview": {
+    "outcomeLabel": "Result at sprint close",
+    "outcomeEmpty": "No visible task has this recorded sprint result.",
+    "outcome": {"all":"All results","finished":"Done at close","unfinished":"Unfinished at close","unknown":"Not recorded"},
     "scope": {"all":"All","active":"Active sprint","backlog":"Backlog only"},
     "scopeEmpty": {"active":"No active sprint tasks are visible in this view.","backlog":"No backlog tasks are visible in this view."},
     "doneAtClose": "Completed when sprint closed",

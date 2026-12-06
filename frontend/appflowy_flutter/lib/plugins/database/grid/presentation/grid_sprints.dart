@@ -132,6 +132,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   bool _reviewVisible = false;
   bool _reviewBySprintName = false;
   SprintReviewScope _reviewScope = SprintReviewScope.all;
+  SprintCloseOutcome _reviewOutcome = SprintCloseOutcome.all;
   int _reviewQueryEpoch = 0;
   bool _openingRow = false;
   bool _openRowError = false;
@@ -230,6 +231,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   void _leaveReview() {
     _reviewVisible = false;
     _reviewScope = SprintReviewScope.all;
+    _reviewOutcome = SprintCloseOutcome.all;
     if (_reviewBySprintName) _query = '';
     _reviewBySprintName = false;
     _reviewQueryEpoch++;
@@ -258,7 +260,11 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   bool _reviewContains(String rowId) {
     final plan = _plan;
-    return plan != null && _visible.contains(rowId) && sprintReviewIncludes(plan, rowId, _reviewScope);
+    if (plan == null || !_visible.contains(rowId) || !sprintReviewIncludes(plan, rowId, _reviewScope)) {
+      return false;
+    }
+    final sprintId = plan.assignments[rowId];
+    return sprintCloseOutcomeIncludes(sprintId == null ? null : plan.find(sprintId), rowId, _reviewOutcome);
   }
 
   Future<void> _openReviewRow(String rowId) async {
@@ -509,6 +515,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                     onSelected: _busy ? null : (_) => setState(() {
                       if (_reviewScope == scope) return;
                       _reviewScope = scope;
+                      _reviewOutcome = SprintCloseOutcome.all;
                       _openRowError = false;
                       if (scope == SprintReviewScope.backlog && _reviewBySprintName) {
                         _reviewBySprintName = false;
@@ -518,6 +525,33 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                     }),
                   ),
               ],
+            ),
+          if (_reviewVisible && _reviewScope == SprintReviewScope.all &&
+              (_reviewOutcome != SprintCloseOutcome.all || _visible.any((id) {
+                final sprintId = plan.assignments[id];
+                return sprintId != null && plan.find(sprintId)?.phase == SprintPhase.closed;
+              })))
+            InputDecorator(
+              decoration: InputDecoration(labelText: 'sprintVisibleReview.outcomeLabel'.tr()),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<SprintCloseOutcome>(
+                  value: _reviewOutcome,
+                  isExpanded: true,
+                  isDense: true,
+                  items: SprintCloseOutcome.values.map((outcome) => DropdownMenuItem(
+                    value: outcome,
+                    child: Text('sprintVisibleReview.outcome.${outcome.name}'.tr()),
+                  )).toList(growable: false),
+                  onChanged: _busy ? null : (outcome) {
+                    if (outcome == null || _reviewOutcome == outcome) return;
+                    setState(() {
+                      _reviewOutcome = outcome;
+                      _openRowError = false;
+                      _reviewQueryEpoch++;
+                    });
+                  },
+                ),
+              ),
             ),
           if (_reviewVisible && _reviewScope != SprintReviewScope.backlog)
             SwitchListTile(
@@ -554,6 +588,8 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               titles: _titles,
               query: _query,
               scope: _reviewScope,
+              outcome: _reviewOutcome,
+              outcomeEmptyLabel: 'sprintVisibleReview.outcomeEmpty'.tr(),
               scopeEmptyLabel: switch (_reviewScope) {
                 SprintReviewScope.active => 'sprintVisibleReview.scopeEmpty.active'.tr(),
                 SprintReviewScope.backlog => 'sprintVisibleReview.scopeEmpty.backlog'.tr(),

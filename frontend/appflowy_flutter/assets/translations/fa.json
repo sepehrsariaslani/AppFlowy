@@ -280,6 +280,9 @@
     "editTooltip": "ویرایش Rollup"
   },
   "sprintVisibleReview": {
+    "outcomeLabel": "نتیجه هنگام بستن اسپرینت",
+    "outcomeEmpty": "تسکی با این نتیجهٔ ثبت‌شده در نما نیست.",
+    "outcome": {"all":"همهٔ نتایج","finished":"انجام‌شده هنگام بستن","unfinished":"ناتمام هنگام بستن","unknown":"ثبت‌نشده"},
     "scope": {"all":"همه","active":"اسپرینت فعال","backlog":"فقط بک‌لاگ"},
     "scopeEmpty": {"active":"از اسپرینت فعال تسکی در این نما دیده نمی‌شود.","backlog":"از بک‌لاگ تسکی در این نما دیده نمی‌شود."},
     "doneAtClose": "انجام‌شده هنگام بستن اسپرینت",

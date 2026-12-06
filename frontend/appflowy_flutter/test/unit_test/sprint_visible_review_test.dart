@@ -22,7 +22,7 @@ void main() {
       .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
 
-  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintReviewScope scope = SprintReviewScope.all, SprintPlan? reviewPlan, ValueChanged<String>? onOpen}) =>
+  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintReviewScope scope = SprintReviewScope.all, SprintCloseOutcome outcome = SprintCloseOutcome.all, SprintPlan? reviewPlan, ValueChanged<String>? onOpen}) =>
       tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -39,6 +39,8 @@ void main() {
                 },
                 query: query,
                 scope: scope,
+                outcome: outcome,
+                outcomeEmptyLabel: 'نتیجه‌ای در این نما نیست',
                 scopeEmptyLabel: scope == SprintReviewScope.all ? null : 'این محدوده کار ندارد',
                 backlogLabel: 'بک‌لاگ',
                 untitledLabel: 'بدون عنوان',
@@ -128,6 +130,23 @@ void main() {
     expect(find.descendant(of: row('backlog-row'), matching: find.text('نتیجه ثبت نشده')), findsNothing);
     expect(row('outside'), findsNothing);
     expect(tester.takeException(), isNull);
+    final opened = <String>[];
+    await show(tester, {'done', 'unfinished', 'unknown', 'backlog-row'},
+        reviewPlan: closed, outcome: SprintCloseOutcome.unfinished, onOpen: opened.add);
+    expect(row('done'), findsNothing);
+    expect(row('unfinished'), findsOneWidget);
+    expect(row('unknown'), findsNothing);
+    expect(row('backlog-row'), findsNothing);
+    await tester.tap(row('unfinished'));
+    expect(opened, ['unfinished']);
+
+    await show(tester, {'done', 'unfinished', 'unknown'},
+        reviewPlan: closed, outcome: SprintCloseOutcome.unknown);
+    expect(row('unknown'), findsOneWidget);
+    expect(row('done'), findsNothing);
+
+    await show(tester, {'done'}, reviewPlan: closed, outcome: SprintCloseOutcome.unknown);
+    expect(find.text('نتیجه‌ای در این نما نیست'), findsOneWidget);
     expect(closed.fingerprint, before);
   });
 
