@@ -84,7 +84,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       }
       _readRevision++;
       setState(() => _read(view.extra));
-    });
+    },);
     unawaited(_reload());
   }
 
@@ -125,7 +125,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     for (final id in ids) {
       _sources.putIfAbsent(id, () => DashboardSourceSession(
         viewId: id, access: _sourceAccess,
-      )..start());
+      )..start(),);
     }
   }
 
@@ -206,7 +206,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         if (_hostInvalidated || revision != _readRevision) return false;
         _read(view.extra);
         return _settings != null;
-      }, (_) => false);
+      }, (_) => false,);
     } catch (_) {
       // Dispatch or metadata reading can fail before the result is returned.
       success = false;
@@ -259,7 +259,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   Future<void> _add(DatabaseChartType? type) async {
     if (!_editable || _settings!.cards.length >= DashboardViewSettings.maxCards) return;
     final selected = await showDatabaseFeatureDialog<String>(context: context,
-      builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: widget.view.id));
+      builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: widget.view.id),);
     if (!_editable || selected == null ||
         _settings!.cards.length >= DashboardViewSettings.maxCards) return;
     final source = await _sourceAccess.getAuthorizedView(selected);
@@ -274,7 +274,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       DashboardCardSettings(id: const Uuid().v4(), title: type == null ? source.name : _typeName(type),
         linkedView: type == null,
         sourceViewId: selected == widget.view.id ? null : selected,
-        chart: ChartViewSettings(chartType: type ?? DatabaseChartType.bar)),
+        chart: ChartViewSettings(chartType: type ?? DatabaseChartType.bar),),
     ]);
   }
 
@@ -282,7 +282,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     if (!_editable) return;
     final previous = _sourceId(card);
     final selected = await showDatabaseFeatureDialog<String>(context: context,
-      builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: previous));
+      builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: previous),);
     if (!_editable || selected == null || selected == previous) return;
     final confirmed = await showDatabaseFeatureDialog<bool>(
       context: context,
@@ -291,9 +291,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         content: Text('databaseDashboard.sourceReset'.tr()),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false),
-            child: Text('databaseDashboard.cancel'.tr())),
+            child: Text('databaseDashboard.cancel'.tr()),),
           FilledButton(onPressed: () => Navigator.pop(context, true),
-            child: Text('databaseDashboard.save'.tr())),
+            child: Text('databaseDashboard.save'.tr()),),
         ],
       ),
     );
@@ -310,8 +310,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         aggregation: item.chart.aggregation, dateBucket: item.chart.dateBucket,
         donutHoleSize: item.chart.donutHoleSize,
         donutPalette: item.chart.donutPalette,
-        colorByValue: item.chart.colorByValue),
-    ));
+        colorByValue: item.chart.colorByValue,),
+    ),);
   }
 
   Future<void> _rename(DashboardCardSettings card) async {
@@ -322,12 +322,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       builder: (context) => AlertDialog(
         title: Text('databaseDashboard.editName'.tr()),
         content: TextFormField(initialValue: card.title, autofocus: true,
-          maxLength: 80, onChanged: (value) => draft = value),
+          maxLength: 80, onChanged: (value) => draft = value,),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context),
-            child: Text('databaseDashboard.cancel'.tr())),
+            child: Text('databaseDashboard.cancel'.tr()),),
           FilledButton(onPressed: () => Navigator.pop(context, draft.trim()),
-            child: Text('databaseDashboard.save'.tr())),
+            child: Text('databaseDashboard.save'.tr()),),
         ],
       ),
     );
@@ -344,9 +344,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         content: Text('databaseDashboard.deleteConfirm'.tr()),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false),
-            child: Text('databaseDashboard.cancel'.tr())),
+            child: Text('databaseDashboard.cancel'.tr()),),
           FilledButton(onPressed: () => Navigator.pop(context, true),
-            child: Text('databaseDashboard.delete'.tr())),
+            child: Text('databaseDashboard.delete'.tr()),),
         ],
       ),
     );
@@ -378,7 +378,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         cards.insert(index + 1, DashboardCardSettings(
           id: const Uuid().v4(), title: current.title,
           chart: current.chart, wide: current.wide, height: current.height, linkedView: current.linkedView, sourceViewId: current.sourceViewId,
-        ));
+        ),);
         await _save(cards);
     }
   }
@@ -391,10 +391,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Text('${height.round()} px'),
           Slider(value: height.clamp(240, 720).toDouble(), min: 240, max: 720,
-            divisions: 24, onChanged: (value) => update(() => height = value)),
-        ]), actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseDashboard.cancel'.tr())),
-          FilledButton(onPressed: () => Navigator.pop(context, height), child: Text('databaseDashboard.save'.tr()))],
-      )));
+            divisions: 24, onChanged: (value) => update(() => height = value),),
+        ],), actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text('databaseDashboard.cancel'.tr())),
+          FilledButton(onPressed: () => Navigator.pop(context, height), child: Text('databaseDashboard.save'.tr())),],
+      ),),);
     if (next != null && _editable && _editMode) {
       await _replaceCard(card.id, (current) => current.copyWith(height: next));
     }
@@ -439,13 +439,13 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 decoration: BoxDecoration(
                   color: active ? color.withValues(alpha: .18) : Colors.transparent,
                   border: Border(top: BorderSide(color: active ? color : Theme.of(context).dividerColor,
-                    width: active ? 3 : 1)),
+                    width: active ? 3 : 1,),),
                 ),
                 child: Text('databaseDashboard.dropHere'.tr(),
-                  style: Theme.of(context).textTheme.labelSmall),
+                  style: Theme.of(context).textTheme.labelSmall,),
               ),
             child,
-          ]);
+          ],);
         },
       );
 
@@ -492,7 +492,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final data = _DashboardDrag(_dragOwner, card.id, _order(_settings!.cards));
     final handle = Tooltip(message: 'databaseDashboard.drag'.tr(),
       child: const MouseRegion(cursor: SystemMouseCursors.grab,
-        child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_indicator))));
+        child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_indicator)),),);
     return LongPressDraggable<_DashboardDrag>(
       data: data,
       maxSimultaneousDrags: 1,
@@ -506,7 +506,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
         child: SizedBox(width: 200, child: ListTile(
           leading: const Icon(Icons.drag_indicator),
           title: Text(card.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ))),
+        ),),),
       child: handle,
     );
   }
@@ -554,7 +554,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
         Text('databaseDashboard.invalid'.tr()),
         TextButton(onPressed: _reload, child: Text('databaseDashboard.retry'.tr())),
-      ]));
+      ],),);
     }
     final editable = _editable && _editMode;
     return Padding(
@@ -579,16 +579,16 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 ],
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.add), Text('databaseDashboard.addCard'.tr()),
-                ]),
+                ],),
               ),
             if (settings.cards.length >= DashboardViewSettings.maxCards)
               Text('databaseDashboard.limit'.tr()),
-          ]),
+          ],),
         if (_saving || _loading) const LinearProgressIndicator(minHeight: 2),
         const SizedBox(height: 12),
         if (settings.cards.isEmpty)
           Padding(padding: const EdgeInsets.all(24),
-            child: Text('databaseDashboard.empty'.tr(), textAlign: TextAlign.center)),
+            child: Text('databaseDashboard.empty'.tr(), textAlign: TextAlign.center),),
         LayoutBuilder(builder: (context, constraints) {
           final width = constraints.maxWidth;
           final columns = width >= 1600 ? 4 : width >= 1160 ? 3 : width >= 720 ? 2 : 1;
@@ -597,23 +597,23 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               SizedBox(key: ValueKey(settings.cards[index].id),
                 width: !settings.cards[index].wide ? (width - 12 * (columns - 1)) / columns : width,
                 child: _dropTarget(settings.cards[index].id,
-                  child: _buildCard(settings.cards[index], index, settings.cards.length, editable))),
+                  child: _buildCard(settings.cards[index], index, settings.cards.length, editable),),),
             if (editable && settings.cards.length < DashboardViewSettings.maxCards)
               SizedBox(width: width, child: PopupMenuButton<String>(
                 tooltip: 'databaseDashboard.addCard'.tr(), onSelected: (type) => unawaited(_add(type == 'linked' ? null : DatabaseChartType.values.firstWhere((v) => v.name == type))),
                 itemBuilder: (_) => [for (final type in DatabaseChartType.values)
                   PopupMenuItem(value: type.name, child: Text(_typeName(type))),
-                  PopupMenuItem(value: 'linked', child: Text('databaseDashboard.linkedView'.tr()))],
+                  PopupMenuItem(value: 'linked', child: Text('databaseDashboard.linkedView'.tr())),],
                 child: Container(height: 44, alignment: Alignment.center,
                   decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-                    borderRadius: BorderRadius.circular(8)), child: const Icon(Icons.add)),
-              )),
+                    borderRadius: BorderRadius.circular(8),), child: const Icon(Icons.add),),
+              ),),
             if (_dragging && settings.cards.isNotEmpty)
               SizedBox(width: width,
-                child: _dropTarget(null, child: const SizedBox(height: 12))),
-          ]);
-        }),
-      ]),
+                child: _dropTarget(null, child: const SizedBox(height: 12)),),
+          ],);
+        },),
+      ],),
     );
   }
 
@@ -621,7 +621,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final source = _sources[_sourceId(card)];
     if (source == null) {
       return Padding(padding: const EdgeInsets.all(24),
-        child: Text('databaseDashboard.sourceUnavailable'.tr()));
+        child: Text('databaseDashboard.sourceUnavailable'.tr()),);
     }
     return BlocBuilder<DashboardSourceSession, GridState>(
       bloc: source,
@@ -634,8 +634,8 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               : Column(mainAxisSize: MainAxisSize.min, children: [
                   Text('databaseDashboard.sourceUnavailable'.tr()),
                   TextButton(onPressed: source.refresh,
-                    child: Text('databaseDashboard.retry'.tr())),
-                ]));
+                    child: Text('databaseDashboard.retry'.tr()),),
+                ],),);
         }
         final ready = source.isReady && !state.loadingState.isLoading();
         if (card.linkedView) return ready ? DashboardLinkedView(
@@ -648,10 +648,10 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
               const Icon(Icons.storage_outlined, size: 16),
               const SizedBox(width: 8),
               Expanded(child: Text(ready ? view.name : 'databaseDashboard.checkingSource'.tr(),
-                maxLines: 1, overflow: TextOverflow.ellipsis)),
+                maxLines: 1, overflow: TextOverflow.ellipsis,),),
               IconButton(tooltip: 'databaseDashboard.retry'.tr(),
-                onPressed: ready ? source.refresh : null, icon: const Icon(Icons.refresh, size: 18)),
-            ])),
+                onPressed: ready ? source.refresh : null, icon: const Icon(Icons.refresh, size: 18),),
+            ],),),
           ChartPage(
             key: ValueKey((card.id, source.viewId)),
             view: view,
@@ -675,7 +675,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
             plotHeight: card.height,
             compactToolbar: true,
           ),
-        ]);
+        ],);
       },
     );
   }
@@ -685,7 +685,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     elevation: 0,
     color: editable ? Theme.of(context).colorScheme.primary.withValues(alpha: .05) : Theme.of(context).colorScheme.surface,
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12),
-      side: BorderSide(color: editable ? Theme.of(context).colorScheme.primary.withValues(alpha: .22) : Theme.of(context).colorScheme.outlineVariant)),
+      side: BorderSide(color: editable ? Theme.of(context).colorScheme.primary.withValues(alpha: .22) : Theme.of(context).colorScheme.outlineVariant),),
     clipBehavior: Clip.antiAlias,
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       ListTile(
@@ -708,6 +708,6 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       ),
       const Divider(height: 1),
       _buildSourceChart(card, editable),
-    ]),
+    ],),
   );
 }

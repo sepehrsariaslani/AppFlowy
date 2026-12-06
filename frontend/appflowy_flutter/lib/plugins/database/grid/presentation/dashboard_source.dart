@@ -96,7 +96,7 @@ class DashboardSourceAccess {
     if (result.isFailure) throw StateError('Unable to list database views');
     final views = <String, ViewPB>{for (final view in result.getOrThrow().items) view.id: view, host.id: host};
     final candidates = views.values.where((view) =>
-        view.id == host.id || (isDashboardSourceView(view) && !isDashboardDatabaseView(view)));
+        view.id == host.id || (isDashboardSourceView(view) && !isDashboardDatabaseView(view)),);
     String breadcrumb(ViewPB view) {
       final names = <String>[];
       final seen = <String>{view.id};
@@ -191,7 +191,7 @@ class DashboardSourceSession extends Cubit<GridState> {
           default:
             break;
         }
-      });
+      },);
     // Also covers missed notifications, field changes and changed access.
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       // A periodic tick is not a data change. A slow snapshot must be able to
@@ -244,8 +244,8 @@ class DashboardSourceSession extends Cubit<GridState> {
     emit(GridState.initial(viewId).copyWith(
       loadingState: LoadingState.finish(FlowyResult.failure(
         FlowyError(msg: 'Source unavailable'),
-      )),
-    ));
+      ),),
+    ),);
   }
 
   void _disposeRows() {
@@ -316,7 +316,7 @@ class DashboardSourceSession extends Cubit<GridState> {
       computedFieldIds = computed;
       emit(state.copyWith(fields: fields, rowInfos: List.of(_ownedRows),
         rowCount: _ownedRows.length, reason: const ChangedReason.didFetchRow(),
-        loadingState: LoadingState.finish(FlowyResult.success(null))));
+        loadingState: LoadingState.finish(FlowyResult.success(null)),),);
       });
     } catch (error) {
       Log.error(error);
@@ -370,7 +370,7 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker> {
     content: SizedBox(width: 440, height: 360, child: Column(children: [
       TextField(onChanged: (value) => setState(() => _search = value.trim().toLowerCase()),
         decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
-          hintText: 'databaseDashboard.searchSource'.tr())),
+          hintText: 'databaseDashboard.searchSource'.tr(),),),
       if (_checking) const LinearProgressIndicator(),
       if (_failed) Text('databaseDashboard.sourceUnavailable'.tr()),
       Expanded(child: FutureBuilder<List<DashboardSourceChoice>>(
@@ -382,11 +382,11 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker> {
           if (snapshot.hasError) {
             return Center(child: TextButton(
               onPressed: () => setState(() => _sources = widget.access.listSources()),
-              child: Text('databaseDashboard.retry'.tr())));
+              child: Text('databaseDashboard.retry'.tr()),),);
           }
           final visible = (snapshot.data ?? []).where((choice) =>
               choice.view.name.toLowerCase().contains(_search) ||
-              choice.path.toLowerCase().contains(_search)).toList();
+              choice.path.toLowerCase().contains(_search),).toList();
           if (visible.isEmpty) return Center(child: Text('databaseDashboard.noSources'.tr()));
           return ListView.builder(itemCount: visible.length, itemBuilder: (_, index) {
             final choice = visible[index];
@@ -397,15 +397,15 @@ class _DashboardSourcePickerState extends State<DashboardSourcePicker> {
               title: Text(view.name.isEmpty ? 'databaseDashboard.unnamedSource'.tr() : view.name),
               subtitle: current ? Text('databaseDashboard.thisSource'.tr()) :
                 Text(choice.path.isEmpty ? view.id : choice.path,
-                  maxLines: 2, overflow: TextOverflow.ellipsis),
+                  maxLines: 2, overflow: TextOverflow.ellipsis,),
               trailing: view.id == widget.selectedId ? const Icon(Icons.check) : null,
               enabled: !_checking, onTap: () => unawaited(_choose(view.id)),
             );
-          });
+          },);
         },
-      )),
-    ])),
+      ),),
+    ],),),
     actions: [TextButton(onPressed: () => Navigator.pop(context),
-      child: Text('databaseDashboard.cancel'.tr()))],
+      child: Text('databaseDashboard.cancel'.tr()),),],
   );
 }

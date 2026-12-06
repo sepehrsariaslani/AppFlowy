@@ -23,7 +23,7 @@ import 'package:flutter/material.dart';
 /// another database controller that could close the main workspace's view.
 class DashboardLinkedView extends StatefulWidget {
   const DashboardLinkedView({super.key, required this.source, required this.state,
-    required this.view, required this.height});
+    required this.view, required this.height,});
   final DashboardSourceSession source;
   final GridState state;
   final ViewPB view;
@@ -70,7 +70,7 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
       if (result.isFailure) throw StateError('Groups unavailable');
       final groups = result.getOrThrow().items;
       if (groups.any((group) =>
-          widget.source.computedFieldIds.contains(group.fieldId))) {
+          widget.source.computedFieldIds.contains(group.fieldId),)) {
         throw StateError('A computed property cannot group this view');
       }
       final writable = await canWriteView(widget.view.id);
@@ -91,7 +91,7 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
     }
     if (!await widget.source.authorize() || !mounted || revision != _revision) throw StateError('Source unavailable');
     final result = await CellBackendService.getCell(viewId: widget.view.id,
-      cellContext: CellContext(fieldId: primary.id, rowId: rowId));
+      cellContext: CellContext(fieldId: primary.id, rowId: rowId),);
     if (result.isFailure || !mounted || revision != _revision) throw StateError('Cell unavailable');
     final title = utf8.decode(result.getOrThrow().data);
     return title.trim().isEmpty
@@ -108,9 +108,9 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
     getIt<TabsBloc>().add(TabsEvent.openPlugin(
       plugin: DatabaseDocumentPlugin(
         data: DatabaseDocumentContext(view: widget.view, databaseId: result.getOrThrow(),
-          rowId: row.rowId, documentId: row.rowMeta.documentId),
+          rowId: row.rowId, documentId: row.rowMeta.documentId,),
         pluginType: PluginType.databaseDocument,
-      ), setLatest: false));
+      ), setLatest: false,),);
   }
 
   String _groupName(GroupPB group) {
@@ -139,7 +139,7 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
       if (!groups.any((g) => g.groupId == drag.groupId && g.rows.any((r) => r.id == drag.rowId)) ||
           !groups.any((g) => g.groupId == target.groupId)) return;
       final result = await DatabaseViewBackendService(viewId: widget.view.id).moveGroupRow(
-        fromRowId: drag.rowId, fromGroupId: drag.groupId, toGroupId: target.groupId);
+        fromRowId: drag.rowId, fromGroupId: drag.groupId, toGroupId: target.groupId,);
       if (result.isFailure) throw StateError('Move failed');
       await widget.source.refresh();
     } catch (_) {
@@ -168,13 +168,13 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
                       : state.data ?? '…';
               return Text(title, maxLines: 2, overflow: TextOverflow.ellipsis);
             },
-          )),
-        ]))));
+          ),),
+        ],),),),);
     if (!_canMove || _moving || groupId == null) return child;
     return LongPressDraggable<_LinkedRowDrag>(
       data: _LinkedRowDrag(_owner, _revision, row.rowId, groupId),
       feedback: Material(elevation: 3, child: SizedBox(width: 190, child: child)),
-      child: child);
+      child: child,);
   }
 
   Widget _board() {
@@ -194,19 +194,19 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
               builder: (context, accepted, rejected) => Container(
                 decoration: BoxDecoration(color: accepted.isNotEmpty
                   ? colors.primary.withValues(alpha: .10) : colors.surfaceContainerHighest.withValues(alpha: .35),
-                  borderRadius: BorderRadius.circular(8)),
+                  borderRadius: BorderRadius.circular(8),),
                 padding: const EdgeInsets.all(8), child: Column(children: [
                   Row(children: [Expanded(child: Text(_groupName(group), style: Theme.of(context).textTheme.titleSmall)),
-                    Text('${group.rows.where((r) => byId.containsKey(r.id)).length}')]),
+                    Text('${group.rows.where((r) => byId.containsKey(r.id)).length}'),],),
                   const SizedBox(height: 8),
                   Expanded(child: ListView(children: [
                     for (final row in group.rows.where((r) => byId.containsKey(r.id)).take(_limit))
                       Padding(padding: const EdgeInsets.only(bottom: 6), child: _row(byId[row.id]!, groupId: group.groupId)),
                     if (group.rows.length > _limit) TextButton(onPressed: () => setState(() => _limit += 20), child: const Text('نمایش بیشتر')),
-                  ])),
-                ])),
-            ))),
-      ]));
+                  ],),),
+                ],),),
+            ),),),
+      ],),);
   }
 
   @override
@@ -217,8 +217,8 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
       : ListView(children: [
         for (final row in widget.state.rowInfos.take(_limit)) ...[_row(row), const Divider(height: 1)],
         if (widget.state.rowInfos.length > _limit) TextButton(onPressed: () => setState(() => _limit += 20),
-          child: const Text('نمایش بیشتر')),
-      ])));
+          child: const Text('نمایش بیشتر'),),
+      ],),),);
   }
 }
 
