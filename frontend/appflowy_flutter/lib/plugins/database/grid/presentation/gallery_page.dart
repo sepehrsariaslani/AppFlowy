@@ -82,6 +82,7 @@ class _GalleryPageState extends State<GalleryPage> {
   String? _listTreeAccount;
   bool _listNested = false;
   final _listCollapsed = <String>{};
+  final _groupedListCollapse = GroupedListCollapse();
   int _listTreeRevision = 0;
   final _previewRevisions = <String, int>{};
   final List<GroupPB> _groups = [];
@@ -269,7 +270,9 @@ class _GalleryPageState extends State<GalleryPage> {
 
     final gallerySettings = GalleryViewSettings.fromExtra(_galleryExtra);
     final editable = context.watch<PageAccessLevelBloc>().state.isEditable;
-    final rows = state.rowInfos.take(state.visibleRows).toList();
+    final tree = _eligibleListTree(context, editable, subgroupField);
+    final groupFieldConfigured = widget.databaseController.fieldController
+        .fieldInfos.any((field) => field.isGroupField);
     if (_groups.isNotEmpty) {
       return _buildGroupedGallery(
         context,
@@ -277,19 +280,15 @@ class _GalleryPageState extends State<GalleryPage> {
         editable: editable,
         subgroupField: subgroupField,
         hideEmptySubgroups: hideEmptySubgroups,
+        listTree: groupFieldConfigured ? tree : null,
       );
     }
-    final tree = _listSubItems;
-    final projectScope = widget.isListView && !widget.shrinkWrap
-        ? context.watch<UserWorkspaceBloc?>()?.state
-        : null;
-    final showHierarchyControl = widget.isListView && !widget.shrinkWrap &&
-        editable && tree != null && tree.enabled && tree.parents.isNotEmpty && subgroupField == null &&
-        projectScope?.currentWorkspace?.workspaceId == _listTreeWorkspace &&
-        projectScope?.userProfile.id.toString() == _listTreeAccount &&
-        !widget.databaseController.fieldController.fieldInfos.any((field) => field.isGroupField);
+    final rows = state.rowInfos.take(state.visibleRows).toList();
+    final showHierarchyControl = tree != null && !groupFieldConfigured;
     final nested = showHierarchyControl && _listNested;
-    final entries = nested ? tree!.project(rows.map((row) => row.rowId), _listCollapsed) : null;
+    final entries = nested
+        ? tree.project(rows.map((row) => row.rowId), _listCollapsed)
+        : null;
     final displayedCount = entries?.length ?? rows.length;
     final showCreateCard = editable && !nested;
     final showLoadMoreCard = state.visibleRows < state.rowInfos.length;
@@ -356,24 +355,7 @@ class _GalleryPageState extends State<GalleryPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Padding(
-              padding: const EdgeInsetsDirectional.only(start: 16),
-              child: FilterChip(
-                label: Text('databaseList.nestedSubItems'.tr()),
-                selected: nested,
-                onSelected: (value) {
-                  if (_rowSelectionController.isSelecting ||
-                      !context.read<PageAccessLevelBloc>().state.isEditable) return;
-                  setState(() {
-                    _listNested = value;
-                    if (!value) _listCollapsed.clear();
-                  });
-                },
-              ),
-            ),
-          ),
+          _buildHierarchyControl(context),
           Expanded(child: list),
         ],
       );
@@ -411,12 +393,57 @@ class _GalleryPageState extends State<GalleryPage> {
     );
   }
 
+  SubItemTree? _eligibleListTree(
+    BuildContext context,
+    bool editable,
+    FieldPB? subgroupField,
+  ) {
+    final tree = _listSubItems;
+    if (!widget.isListView || widget.shrinkWrap || !editable ||
+        tree == null || !tree.enabled || tree.parents.isEmpty ||
+        subgroupField != null) {
+      return null;
+    }
+    final scope = context.watch<UserWorkspaceBloc?>()?.state;
+    return scope?.currentWorkspace?.workspaceId == _listTreeWorkspace &&
+            scope?.userProfile.id.toString() == _listTreeAccount
+        ? tree
+        : null;
+  }
+
+  Widget _buildHierarchyControl(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Padding(
+        padding: const EdgeInsetsDirectional.only(start: 16),
+        child: FilterChip(
+          label: Text('databaseList.nestedSubItems'.tr()),
+          selected: _listNested,
+          onSelected: (value) {
+            if (_rowSelectionController.isSelecting ||
+                !context.read<PageAccessLevelBloc>().state.isEditable) {
+              return;
+            }
+            setState(() {
+              _listNested = value;
+              if (!value) {
+                _listCollapsed.clear();
+                _groupedListCollapse.clear();
+              }
+            });
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildGroupedGallery(
     BuildContext context, {
     required GalleryViewSettings gallerySettings,
     required bool editable,
     FieldPB? subgroupField,
     bool hideEmptySubgroups = false,
+    SubItemTree? listTree,
   }) {
     final groups = _groups.where((group) {
       return (group.isVisible || group.isDefault) &&
@@ -447,7 +474,15 @@ class _GalleryPageState extends State<GalleryPage> {
           buildRows: (context, rows) => _buildGroupedCards(context, rows, gallerySettings),
         ));
       } else {
-        groupChildren.add(_buildGroupedCards(context, visibleRows.toList(), gallerySettings));
+        groupChildren.add(
+          _buildGroupedCards(
+            context,
+            visibleRows.toList(),
+            gallerySettings,
+            groupId: group.groupId,
+            tree: _listNested ? listTree : null,
+          ),
+        );
       }
       if (visibleRows.isEmpty && rowCount > 0 && isLoading) {
         groupChildren.add(const Padding(
@@ -517,13 +552,13 @@ class _GalleryPageState extends State<GalleryPage> {
       );
     }
 
-    if (editable) {
+    if (editable && !(listTree != null && _listNested)) {
       children.add(Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
         child: _buildCreateCard(context, compact: widget.isListView),
       ));
     }
-    if (children.isEmpty) {
+    if (children.isEmpty && listTree == null) {
       return Center(
         child: Text(
           widget.isListView
@@ -533,31 +568,69 @@ class _GalleryPageState extends State<GalleryPage> {
       );
     }
 
-    return ListView(
+    final list = ListView(
       padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 8, 24),
       shrinkWrap: widget.shrinkWrap,
       physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
       children: children,
+    );
+    if (listTree == null) return list;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildHierarchyControl(context),
+        Expanded(child: list),
+      ],
     );
   }
 
   Widget _buildGroupedCards(
     BuildContext context,
     List<RowMetaPB> rows,
-    GalleryViewSettings gallerySettings,
-  ) {
+    GalleryViewSettings gallerySettings, {
+    String? groupId,
+    SubItemTree? tree,
+  }) {
     if (widget.isListView) {
+      final byId = {for (final row in rows) row.id: row};
+      // Project only this group's validated loaded page(s), never sibling rows.
+      final entries = groupId != null && tree != null
+          ? _groupedListCollapse.project(tree, groupId, byId.keys)
+          : null;
+      Widget wrapRow(RowMetaPB row, SubItemEntry? entry) {
+        final card = _buildRowCard(context, row, gallerySettings: gallerySettings);
+        return Padding(
+          key: ValueKey(row.id),
+          padding: EdgeInsetsDirectional.fromSTEB(
+            16, 0, 16, _listSettings.rowDensity == ListRowDensity.comfortable ? 8 : 4,
+          ),
+          child: entry == null || groupId == null
+              ? card
+              : ListNestedSubItem(
+                  depth: entry.depth,
+                  expanded: !_groupedListCollapse.isCollapsed(groupId, row.id),
+                  expandLabel: 'databaseList.expandSubItems'.tr(),
+                  collapseLabel: 'databaseList.collapseSubItems'.tr(),
+                  onToggle: entry.childCount == 0 ? null : () {
+                    if (_rowSelectionController.isSelecting ||
+                        !context.read<PageAccessLevelBloc>().state.isEditable) {
+                      return;
+                    }
+                    setState(() => _groupedListCollapse.toggle(groupId, row.id));
+                  },
+                  child: card,
+                ),
+        );
+      }
+
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          for (final row in rows)
-            Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
-                16, 0, 16, _listSettings.rowDensity == ListRowDensity.comfortable ? 8 : 4,
-              ),
-              child: _buildRowCard(context, row, gallerySettings: gallerySettings),
-            ),
+          if (entries == null)
+            for (final row in rows) wrapRow(row, null)
+          else
+            for (final entry in entries) wrapRow(byId[entry.id]!, entry),
         ],
       );
     }
@@ -599,6 +672,7 @@ class _GalleryPageState extends State<GalleryPage> {
       _groupRowCounts.remove(removedGroupId);
       _groupHasMore.remove(removedGroupId);
       _groupRevisions.remove(removedGroupId);
+      _groupedListCollapse.remove(removedGroupId);
       unawaited(_groupListeners.remove(removedGroupId)?.stop());
     }
 

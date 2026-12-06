@@ -1,3 +1,4 @@
+import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:flutter/material.dart';
 
 /// Indentation and disclosure for a row already returned by the visible list.
@@ -40,4 +41,30 @@ class ListNestedSubItem extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Local disclosure state only. Each primary group supplies its own visible IDs.
+class GroupedListCollapse {
+  final _collapsed = <String, Set<String>>{};
+
+  bool isCollapsed(String groupId, String rowId) =>
+      _collapsed[groupId]?.contains(rowId) ?? false;
+
+  List<SubItemEntry> project(
+    SubItemTree tree,
+    String groupId,
+    Iterable<String> rowIds,
+  ) =>
+      tree.project(rowIds, _collapsed[groupId] ?? const <String>{});
+
+  void toggle(String groupId, String rowId) {
+    final group = _collapsed.putIfAbsent(groupId, () => <String>{});
+    if (!group.add(rowId)) group.remove(rowId);
+    if (group.isEmpty) _collapsed.remove(groupId);
+  }
+
+  void remove(String groupId) => _collapsed.remove(groupId);
+
+  void clear() => _collapsed.clear();
 }
