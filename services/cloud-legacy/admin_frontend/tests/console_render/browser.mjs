@@ -164,6 +164,26 @@ try {
       assert.equal(metadata.rawDirection, 'ltr');
       assert.equal(metadata.overflowing, false);
       console.log('Persian console SSO empty metadata checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('admin-role.html', page).href });
+      const role = await execute(`
+        const value = document.querySelector('[data-admin-auth-role]');
+        const raw = value.querySelector('bdi');
+        return {
+          direction: getComputedStyle(value).direction,
+          label: value.textContent,
+          raw: raw.textContent,
+          rawDirection: getComputedStyle(raw).direction,
+          overflowing: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        };
+      `);
+      assert.equal(role.direction, 'rtl');
+      assert.match(role.label, /کاربر احرازشده/u);
+      assert.match(role.label, /فضای کاری را نشان نمی‌دهد/u);
+      assert.equal(role.raw, 'authenticated');
+      assert.equal(role.rawDirection, 'ltr');
+      assert.equal(role.overflowing, false);
+      console.log('Persian console auth role checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;

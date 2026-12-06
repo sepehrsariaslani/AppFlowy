@@ -8,7 +8,22 @@
   </header>
   <dl class="admin-user-facts">
     <dt>ایمیل</dt><dd><bdi dir="ltr">{{ user.email|escape }}</bdi></dd>
-    <dt>نقش</dt><dd><bdi dir="auto">{{ user.role|escape }}</bdi></dd>
+    <dt>نقش احراز هویت</dt>
+    <dd data-admin-auth-role>
+      {% let role = user.role.trim() %}
+      {% if role.is_empty() %}
+      نقشی ثبت نشده است.
+      {% else if role == "authenticated" %}
+      کاربر احرازشده (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
+      {% else if role == "anon" %}
+      نقش ناشناس (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
+      {% else if role == "service_role" %}
+      نقش سرویس (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
+      {% else %}
+      <bdi dir="auto">{{ user.role|escape }}</bdi>
+      {% endif %}
+      <p><small>این کد، نقش عضویت یا دسترسی کاربر در فضای کاری را نشان نمی‌دهد.</small></p>
+    </dd>
     <dt>شمارهٔ تلفن</dt>
     <dd>{% if user.phone.trim().is_empty() %}شماره‌ای ثبت نشده{% else %}<bdi dir="ltr">{{ user.phone|escape }}</bdi>{% endif %}</dd>
     <dt>زمان تأیید ایمیل</dt>

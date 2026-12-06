@@ -61,6 +61,7 @@ mod tests {
             ("create-user.html", CreateUserFixture.render().unwrap()),
             ("create-sso.html", AdminSsoCreateFixture.render().unwrap()),
             ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
+            ("admin-role.html", render_admin_user_role("authenticated")),
             ("user-times.html", AdminUsersFixture { users: &[
                 AdminRow { id: "valid", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
                 AdminRow { id: "offset", email: "offset@example.invalid", created_at: "2026-12-06T12:30:00+03:30" },
@@ -214,6 +215,40 @@ mod tests {
         assert!(html.contains(r##"hx-target="#inviteLink" hx-trigger="click""##));
         assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly></textarea>"#));
         assert!(html.contains(r#"id="admin-invite-copy-status" role="status""#));
+    }
+
+    fn render_admin_user_role(role: &'static str) -> String {
+        AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture@example.invalid",
+                role,
+                phone: "",
+                email_confirmed_at: None,
+                phone_confirmed_at: None,
+                last_sign_in_at: None,
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T08:30:00Z",
+            },
+        }.render().unwrap()
+    }
+
+    #[test]
+    fn translates_only_known_auth_roles_without_relabeling_workspace_access() {
+        for (role, label) in [
+            ("authenticated", "کاربر احرازشده"),
+            ("anon", "نقش ناشناس"),
+            ("service_role", "نقش سرویس"),
+        ] {
+            let html = render_admin_user_role(role);
+            assert!(html.contains(label));
+            assert!(html.contains(&format!(r#"<bdi dir="ltr">{}</bdi>"#, role)));
+            assert!(html.contains("نقش عضویت یا دسترسی کاربر در فضای کاری را نشان نمی‌دهد"));
+        }
+        let unknown = render_admin_user_role("custom<role>");
+        assert!(unknown.contains(r#"<bdi dir="auto">custom&lt;role&gt;</bdi>"#));
+        assert!(!unknown.contains("نقش سرویس"));
+        assert!(render_admin_user_role(" ").contains("نقشی ثبت نشده است."));
     }
 
     #[test]
