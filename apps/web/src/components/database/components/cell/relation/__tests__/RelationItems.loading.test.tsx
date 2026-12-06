@@ -432,6 +432,23 @@ describe('RelationItems loading state', () => {
     expect(screen.queryByRole('group', { name: 'relatedSubtables.rangeApplied' })).toBeNull();
     expect(bodyTitles()).toEqual(['ده']);
     expect(total()).toBe('10');
+
+    fireEvent.change(input, { target: { value: '' } });
+    const rowValues = (doc: YDoc) => doc.getMap(YjsEditorKey.data_section)
+      .get(YjsEditorKey.database_row) as Y.Map<unknown>;
+    act(() => {
+      for (const [doc, value] of [[fixtures.ten, '0'], [fixtures.two, 'not-a-number']] as const) {
+        const cells = rowValues(doc).get(YjsDatabaseKey.cells) as Y.Map<Y.Map<unknown>>;
+        cells.get('amount')?.set(YjsDatabaseKey.data, value);
+      }
+    });
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByRole('combobox', { name: 'relatedSubtables.rangeMode' }), { target: { value: 'empty' } });
+    expect(screen.queryByRole('textbox', { name: 'relatedSubtables.rangeMinimum' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.rangeApply' }));
+    expect(bodyTitles()).toEqual(['بدون مبلغ']);
+    expect(screen.getByRole('group', { name: 'relatedSubtables.rangeApplied' }).textContent).toContain('relatedSubtables.rangeModeEmpty');
+    expect(total()).toBe('relatedSubtables.totalsNoNumbers');
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(3);
     expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
   });

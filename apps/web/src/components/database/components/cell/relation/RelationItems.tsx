@@ -38,7 +38,8 @@ const rowDocSearchIdentities = new WeakMap<YDoc, symbol>();
 
 type SortDirection = 'ascending' | 'descending';
 type SubtableSort = { id: string; direction: SortDirection };
-type NumericRange = { id: string; minimum: number | null; maximum: number | null };
+type NumericRange = { id: string; minimum: number | null; maximum: number | null; emptyOnly: boolean };
+const emptyRangeDraft = { id: '', minimum: '', maximum: '', emptyOnly: false };
 
 function parseRangeLimit(input: string): number | null {
   const normalized = normalizeDatabaseSearchText(input.trim()).replace(/٫/g, '.').replace(/−/g, '-');
@@ -132,7 +133,7 @@ function RelationItemsForDatabase({
   const [showTotals, setShowTotals] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
   const rangeToggleRef = useRef<HTMLButtonElement>(null);
-  const [rangeDraft, setRangeDraft] = useState({ id: '', minimum: '', maximum: '' });
+  const [rangeDraft, setRangeDraft] = useState(emptyRangeDraft);
   const [rangeInvalid, setRangeInvalid] = useState(false);
   const [range, setRange] = useState<NumericRange | null>(null);
   const numericColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Number);
@@ -536,7 +537,7 @@ function RelationItemsForDatabase({
   useEffect(() => {
     if (range && !rangeColumn) {
       setRange(null);
-      setRangeDraft({ id: '', minimum: '', maximum: '' });
+      setRangeDraft(emptyRangeDraft);
       setRangeInvalid(false);
     }
   }, [range, rangeColumn]);
@@ -583,7 +584,15 @@ function RelationItemsForDatabase({
       });
     }) : displayed;
     const visible = rangeColumn && range ? matchedText.filter((id) => {
-      const cell = relatedRowCells(rows?.[id])?.get(rangeColumn.id);
+      const cells = relatedRowCells(rows?.[id]);
+      if (!cells) return false;
+      const cell = cells.get(rangeColumn.id);
+      if (range.emptyOnly) {
+        if (!cell) return true;
+        if (Number(cell.get(YjsDatabaseKey.field_type)) !== FieldType.Number) return false;
+        const stored = cell.get(YjsDatabaseKey.data);
+        return stored === undefined || stored === null || (typeof stored === 'string' && !stored.trim());
+      }
       const value = cell ? decodeCellForSort(cell, rangeColumn.field) : '';
       return typeof value === 'number' && Number.isFinite(value) &&
         (range.minimum === null || value >= range.minimum) && (range.maximum === null || value <= range.maximum);
@@ -606,6 +615,11 @@ function RelationItemsForDatabase({
 
     const selectedRangeColumn = numericColumns.find((column) => column.id === rangeDraft.id) ?? numericColumns[0];
     const applyRange = () => {
+      if (selectedRangeColumn && rangeDraft.emptyOnly) {
+        setRangeInvalid(false);
+        setRange({ id: selectedRangeColumn.id, minimum: null, maximum: null, emptyOnly: true });
+        return;
+      }
       const minimum = parseRangeLimit(rangeDraft.minimum);
       const maximum = parseRangeLimit(rangeDraft.maximum);
       if (!selectedRangeColumn || Number.isNaN(minimum) || Number.isNaN(maximum) ||
@@ -614,10 +628,10 @@ function RelationItemsForDatabase({
         return;
       }
       setRangeInvalid(false);
-      setRange(minimum === null && maximum === null ? null : { id: selectedRangeColumn.id, minimum, maximum });
+      setRange(minimum === null && maximum === null ? null : { id: selectedRangeColumn.id, minimum, maximum, emptyOnly: false });
     };
     const resetRange = () => {
-      setRangeDraft({ id: '', minimum: '', maximum: '' });
+      setRangeDraft(emptyRangeDraft);
       setRangeInvalid(false);
       setRange(null);
     };
@@ -659,6 +673,7 @@ function RelationItemsForDatabase({
               <div role='group' aria-label={t('relatedSubtables.rangeApplied')}
                 className='my-1 flex w-fit max-w-full flex-wrap items-center gap-x-3 gap-y-1 rounded border border-border-primary px-2 py-1 text-xs text-text-secondary'>
                 <span>{t('relatedSubtables.rangeApplied')}: <bdi>{rangeColumn.name || t('relatedSubtables.untitledField')}</bdi></span>
+                {range.emptyOnly && <span>{t('relatedSubtables.rangeModeEmpty')}</span>}
                 {range.minimum !== null && <span>{t('relatedSubtables.rangeMinimum')}: <bdi>{formatRangeLimit.format(range.minimum)}</bdi></span>}
                 {range.maximum !== null && <span>{t('relatedSubtables.rangeMaximum')}: <bdi>{formatRangeLimit.format(range.maximum)}</bdi></span>}
                 <button type='button' onClick={() => { rangeToggleRef.current?.focus(); resetRange(); }}
@@ -673,11 +688,23 @@ function RelationItemsForDatabase({
                 <label className='grid min-w-0 gap-1'>
                   {t('relatedSubtables.rangeColumn')}
                   <select value={selectedRangeColumn?.id ?? ''} className='max-w-full rounded border border-border-primary bg-transparent p-1'
-                    onChange={(event) => { setRangeDraft({ id: event.target.value, minimum: '', maximum: '' }); setRangeInvalid(false); }}>
+                    onChange={(event) => { setRangeDraft((draft) => ({ ...draft, id: event.target.value, minimum: '', maximum: '' })); setRangeInvalid(false); }}>
                     {numericColumns.map(({ id, name }) => <option key={id} value={id}>{name || t('relatedSubtables.untitledField')}</option>)}
                   </select>
                 </label>
-                {(['minimum', 'maximum'] as const).map((key) => (
+                <label className='grid min-w-0 gap-1'>
+                  {t('relatedSubtables.rangeMode')}
+                  <select value={rangeDraft.emptyOnly ? 'empty' : 'range'}
+                    className='max-w-full rounded border border-border-primary bg-transparent p-1'
+                    onChange={(event) => {
+                      setRangeDraft((draft) => ({ ...draft, emptyOnly: event.target.value === 'empty' }));
+                      setRangeInvalid(false);
+                    }}>
+                    <option value='range'>{t('relatedSubtables.rangeModeBetween')}</option>
+                    <option value='empty'>{t('relatedSubtables.rangeModeEmpty')}</option>
+                  </select>
+                </label>
+                {!rangeDraft.emptyOnly && (['minimum', 'maximum'] as const).map((key) => (
                   <label key={key} className='grid gap-1'>
                     {t(key === 'minimum' ? 'relatedSubtables.rangeMinimum' : 'relatedSubtables.rangeMaximum')}
                     <input inputMode='decimal' dir='ltr' value={rangeDraft[key]} maxLength={32}
