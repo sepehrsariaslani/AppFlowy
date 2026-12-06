@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:easy_localization/easy_localization.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
@@ -100,6 +101,12 @@ DateTime? _parseIsoCalendarDate(String source) {
 
 enum FormulaExpressionType { number, date, text, boolean, other }
 
+String _formulaError(
+  String key, {
+  Map<String, String> namedArgs = const {},
+}) =>
+    key.tr(namedArgs: namedArgs);
+
 /// A local expression evaluator for database formula cells.
 ///
 /// Time functions read the device clock; all other functions operate on their
@@ -148,9 +155,12 @@ class FormulaExpressionEvaluator {
             .map((field) => field.key)
             .toList();
         if (matches.length != 1) {
-          throw FormatException(matches.isEmpty
-              ? 'ویژگی «$reference» پیدا نشد.'
-              : 'نام ویژگی «$reference» تکراری است.');
+          final errorKey = matches.isEmpty
+              ? 'databaseFormulaError.propertyMissing'
+              : 'databaseFormulaError.propertyNameAmbiguous';
+          throw FormatException(
+            _formulaError(errorKey, namedArgs: {'property': reference}),
+          );
         }
         return matches.single;
       });
@@ -610,10 +620,17 @@ class _FormulaParser {
   int _index = 0;
 
   Object? parse() {
-    if (_tokens.isEmpty) throw const FormatException('فرمول خالی است.');
+    if (_tokens.isEmpty) {
+      throw FormatException(_formulaError('databaseFormulaError.emptyExpression'));
+    }
     final value = _parseExpression(0);
     if (!_isAtEnd) {
-      throw FormatException('عبارت «${_peek.text}» شناخته نشد.');
+      throw FormatException(
+        _formulaError(
+          'databaseFormulaError.unknownExpression',
+          namedArgs: {'expression': _peek.text},
+        ),
+      );
     }
     return value;
   }
@@ -624,34 +641,43 @@ class _FormulaParser {
       if (_match('.')) {
         final method = _advance();
         if (method.kind != _TokenKind.identifier) {
-          throw const FormatException('نام تابع بعد از نقطه معتبر نیست.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.invalidMethodName'),
+          );
         }
         final methodName = method.text.toLowerCase();
         if (methodName == 'length' && !_check('(')) {
           left = _applyMethod(methodName, left, const []);
           continue;
         }
-        _consume('(', 'پرانتز تابع بعد از نقطه باز نشده است.');
+        _consume('(', 'databaseFormulaError.missingMethodOpenParen');
         if (methodName == 'prop') {
           if (left is! FormulaPageReference) {
-            throw const FormatException(
-              'فقط صفحهٔ داخل Relation می‌تواند property داشته باشد.',
+            throw FormatException(
+              _formulaError('databaseFormulaError.propertyRequiresPage'),
             );
           }
           final fieldId = _advance();
           if (fieldId.kind != _TokenKind.string) {
-            throw const FormatException('شناسهٔ ویژگی باید داخل کوتیشن باشد.');
+            throw FormatException(
+              _formulaError('databaseFormulaError.propertyIdMustBeQuoted'),
+            );
           }
-          _consume(')', 'پرانتز تابع prop بسته نشده است.');
+          _consume(')', 'databaseFormulaError.missingPropCloseParen');
           left = left.property(fieldId.text);
           continue;
         }
 
         if (methodName == 'id' || methodName == 'name') {
           if (left is! FormulaPageReference) {
-            throw FormatException('تابع $methodName فقط برای صفحهٔ مرتبط است.');
+            throw FormatException(
+              _formulaError(
+                'databaseFormulaError.methodRequiresPage',
+                namedArgs: {'name': methodName},
+              ),
+            );
           }
-          _consume(')', 'پرانتز تابع $methodName بسته نشده است.');
+          _consume(')', 'databaseFormulaError.missingMethodCloseParen');
           left = methodName == 'id' ? left.id : left.primaryValue;
           continue;
         }
@@ -672,7 +698,7 @@ class _FormulaParser {
             arguments.add(_parseExpression(0));
           } while (_match(','));
         }
-        _consume(')', 'پرانتز تابع بعد از نقطه بسته نشده است.');
+        _consume(')', 'databaseFormulaError.missingMethodCloseParen');
         left = _applyMethod(methodName, left, arguments);
         continue;
       }
@@ -681,11 +707,11 @@ class _FormulaParser {
         _advance();
         if (condition) {
           left = _parseExpression(0);
-          _consume(':', 'بخش دوم عملگر شرطی پیدا نشد.');
+          _consume(':', 'databaseFormulaError.missingTernarySeparator');
           _skipUntilTopLevel({',', ')', ']'});
         } else {
           _skipUntilTopLevel({':'}, stopAtTernarySeparator: true);
-          _consume(':', 'بخش دوم عملگر شرطی پیدا نشد.');
+          _consume(':', 'databaseFormulaError.missingTernarySeparator');
           left = _parseExpression(0);
         }
         continue;
@@ -711,7 +737,12 @@ class _FormulaParser {
         if (token.text == '-') return -_number(_parseExpression(6));
         if (token.text == '+') return _number(_parseExpression(6));
         if (token.text == '!') return !_boolean(_parseExpression(7));
-        throw FormatException('عملگر «${token.text}» در اینجا مجاز نیست.');
+        throw FormatException(
+          _formulaError(
+            'databaseFormulaError.invalidPrefixOperator',
+            namedArgs: {'operator': token.text},
+          ),
+        );
       case _TokenKind.identifier:
         if (token.text.toLowerCase() == 'true') return true;
         if (token.text.toLowerCase() == 'false') return false;
@@ -723,10 +754,15 @@ class _FormulaParser {
           return !_boolean(_parseExpression(7));
         }
         if (_match('(')) return _parseFunction(token.text);
-        throw FormatException('نام «${token.text}» شناخته نشد.');
+        throw FormatException(
+          _formulaError(
+            'databaseFormulaError.unknownIdentifier',
+            namedArgs: {'identifier': token.text},
+          ),
+        );
       case _TokenKind.leftParen:
         final value = _parseExpression(0);
-        _consume(')', 'پرانتز بسته نشده است.');
+        _consume(')', 'databaseFormulaError.missingCloseParen');
         return value;
       case _TokenKind.leftBracket:
         final values = <Object?>[];
@@ -735,11 +771,13 @@ class _FormulaParser {
             values.add(_parseExpression(0));
           } while (_match(','));
         }
-        _consume(']', 'کروشهٔ فهرست بسته نشده است.');
+        _consume(']', 'databaseFormulaError.missingCloseBracket');
         return values;
       case _TokenKind.rightParen:
       case _TokenKind.rightBracket:
-        throw const FormatException('عبارت ناقص است.');
+        throw FormatException(
+          _formulaError('databaseFormulaError.incompleteExpression'),
+        );
     }
   }
 
@@ -748,9 +786,11 @@ class _FormulaParser {
     if (name == 'prop') {
       final fieldId = _advance();
       if (fieldId.kind != _TokenKind.string) {
-        throw const FormatException('شناسهٔ ویژگی باید داخل کوتیشن باشد.');
+        throw FormatException(
+          _formulaError('databaseFormulaError.propertyIdMustBeQuoted'),
+        );
       }
-      _consume(')', 'پرانتز تابع prop بسته نشده است.');
+      _consume(')', 'databaseFormulaError.missingPropCloseParen');
       return propertyValue(fieldId.text);
     }
     if (name == 'if') return _parseIf();
@@ -768,7 +808,7 @@ class _FormulaParser {
         arguments.add(_parseExpression(0));
       } while (_match(','));
     }
-    _consume(')', 'پرانتز تابع بسته نشده است.');
+    _consume(')', 'databaseFormulaError.missingFunctionCloseParen');
     return _evaluateFunction(name, arguments, functionName);
   }
 
@@ -781,7 +821,12 @@ class _FormulaParser {
       case 'and':
       case 'or':
         if (arguments.isEmpty) {
-          throw FormatException('تابع $name دست‌کم یک ورودی می‌گیرد.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.functionNeedsArgument',
+              namedArgs: {'name': name},
+            ),
+          );
         }
         final values = arguments.map(_boolean);
         return name == 'and'
@@ -795,7 +840,9 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         final page = arguments.single;
         if (page is! FormulaPageReference) {
-          throw const FormatException('تابع id به یک صفحهٔ مرتبط نیاز دارد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.idRequiresPage'),
+          );
         }
         return page.id;
       case 'equal':
@@ -806,12 +853,22 @@ class _FormulaParser {
       case 'style':
       case 'unstyle':
         if (arguments.isEmpty || (name == 'style' && arguments.length < 2)) {
-          throw FormatException('تابع $name به متن و سبک معتبر نیاز دارد.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.styleRequiresTextAndStyle',
+              namedArgs: {'name': name},
+            ),
+          );
         }
         final value = FormulaRichText.fromValue(arguments.first);
         final requested = arguments.skip(1).map((style) {
           if (style is! String || !FormulaRichText.isStyle(style)) {
-            throw FormatException('سبک «$style» پشتیبانی نمی‌شود.');
+            throw FormatException(
+              _formulaError(
+                'databaseFormulaError.unsupportedStyle',
+                namedArgs: {'style': '$style'},
+              ),
+            );
           }
           return style;
         }).toList();
@@ -843,7 +900,9 @@ class _FormulaParser {
         if (value is FormulaRichText) return value.text.runes.length;
         if (value is String) return value.runes.length;
         if (value is Iterable) return value.length;
-        throw const FormatException('تابع length متن یا فهرست می‌خواهد.');
+        throw FormatException(
+          _formulaError('databaseFormulaError.lengthNeedsTextOrList'),
+        );
       case 'contains':
       case 'includes':
       case 'startswith':
@@ -856,7 +915,9 @@ class _FormulaParser {
           return source.any((value) => _sameValue(value, arguments[1]));
         }
         if (name == 'includes') {
-          throw const FormatException('ورودی اول includes باید فهرست باشد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.includesNeedsList'),
+          );
         }
         final value = FormulaExpressionEvaluator.formulaText(arguments[0]);
         final search = FormulaExpressionEvaluator.formulaText(arguments[1]);
@@ -878,7 +939,9 @@ class _FormulaParser {
               ? value.replaceFirst(RegExp(search), replacement)
               : value.replaceAll(RegExp(search), replacement);
         } on FormatException {
-          throw const FormatException('الگوی عبارت منظم معتبر نیست.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.invalidRegex'),
+          );
         }
       case 'test':
       case 'match':
@@ -893,7 +956,9 @@ class _FormulaParser {
               .map((match) => match.group(0)!)
               .toList(growable: false);
         } on FormatException {
-          throw const FormatException('الگوی عبارت منظم معتبر نیست.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.invalidRegex'),
+          );
         }
       case 'split':
         _requireArgumentCount(name, arguments, 2);
@@ -908,7 +973,9 @@ class _FormulaParser {
         final value = FormulaExpressionEvaluator.formulaText(arguments[0]);
         final count = _number(arguments[1]).toInt();
         if (count < 0 || count > 10000) {
-          throw const FormatException('تعداد تکرار باید بین ۰ تا ۱۰۰۰۰ باشد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.repeatCountOutOfRange'),
+          );
         }
         return List<String>.filled(count, value).join();
       case 'trim':
@@ -918,7 +985,9 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 2);
         final value = arguments[0];
         if (value is! Iterable || value is String) {
-          throw const FormatException('ورودی اول join باید فهرست باشد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.joinNeedsList'),
+          );
         }
         final separator = FormulaExpressionEvaluator.formulaText(arguments[1]);
         return value
@@ -937,11 +1006,21 @@ class _FormulaParser {
           if (value.isEmpty) return null;
           return name == 'first' ? value.first : value.last;
         }
-        throw FormatException('تابع $name متن یا فهرست می‌خواهد.');
+        throw FormatException(
+          _formulaError(
+            'databaseFormulaError.functionNeedsTextOrList',
+            namedArgs: {'name': name},
+          ),
+        );
       case 'slice':
       case 'substring':
         if (arguments.length < 2 || arguments.length > 3) {
-          throw FormatException('تابع $name دو یا سه ورودی می‌گیرد.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.functionNeedsTwoOrThreeArguments',
+              namedArgs: {'name': name},
+            ),
+          );
         }
         final source = arguments[0];
         final start = _number(arguments[1]).toInt();
@@ -955,15 +1034,19 @@ class _FormulaParser {
           return _sliceList(source.toList(), start, end);
         }
         throw FormatException(
-          name == 'slice'
-              ? 'ورودی اول slice باید متن یا فهرست باشد.'
-              : 'ورودی اول substring باید متن باشد.',
+          _formulaError(
+            name == 'slice'
+                ? 'databaseFormulaError.sliceNeedsTextOrList'
+                : 'databaseFormulaError.substringNeedsText',
+          ),
         );
       case 'at':
         _requireArgumentCount(name, arguments, 2);
         final list = arguments[0];
         if (list is! Iterable || list is String) {
-          throw const FormatException('ورودی اول at باید فهرست باشد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.atNeedsList'),
+          );
         }
         final index = _number(arguments[1]).toInt();
         final values = list.toList(growable: false);
@@ -974,7 +1057,12 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         final value = arguments.single;
         if (value is! Iterable || value is String) {
-          throw FormatException('ورودی $name باید فهرست باشد.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.functionNeedsList',
+              namedArgs: {'name': name},
+            ),
+          );
         }
         final values = value.toList();
         if (name == 'sort') {
@@ -987,7 +1075,9 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         final value = arguments.single;
         if (value is! Iterable || value is String) {
-          throw const FormatException('ورودی unique باید فهرست باشد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.uniqueNeedsList'),
+          );
         }
         final values = <Object?>[];
         // Plain and styled strings compare by label, not by style or URL.
@@ -1013,7 +1103,9 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         final value = arguments.single;
         if (value is! Iterable || value is String) {
-          throw const FormatException('ورودی flat باید فهرست باشد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.flatNeedsList'),
+          );
         }
         return _flatten(value);
       case 'tonumber':
@@ -1025,8 +1117,8 @@ class _FormulaParser {
         return FormulaExpressionEvaluator.formulaText(arguments.single);
       case 'formatnumber':
         if (arguments.isEmpty || arguments.length > 3) {
-          throw const FormatException(
-            'تابع formatNumber یک تا سه ورودی می‌گیرد.',
+          throw FormatException(
+            _formulaError('databaseFormulaError.formatNumberArgumentCount'),
           );
         }
         final number = _number(arguments[0]);
@@ -1039,7 +1131,9 @@ class _FormulaParser {
             arguments.length == 3 ? _number(arguments[2]).toInt() : null;
         if (decimalPlaces != null &&
             (decimalPlaces < 0 || decimalPlaces > 10)) {
-          throw const FormatException('تعداد رقم اعشار باید بین ۰ تا ۱۰ باشد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.decimalPlacesOutOfRange'),
+          );
         }
         final NumberFormat numberFormat;
         if (style == 'percent' || style == '%') {
@@ -1067,7 +1161,9 @@ class _FormulaParser {
         final left = _number(arguments[0]);
         final right = _number(arguments[1]);
         if ((name == 'divide' || name == 'mod') && right == 0) {
-          throw const FormatException('تقسیم بر صفر ممکن نیست.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.divisionByZero'),
+          );
         }
         return switch (name) {
           'add' => left + right,
@@ -1090,7 +1186,9 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         final value = _number(arguments.single);
         if (value < 0) {
-          throw const FormatException('ریشهٔ عدد منفی تعریف نشده است.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.negativeSquareRoot'),
+          );
         }
         return math.sqrt(value);
       case 'cbrt':
@@ -1106,7 +1204,9 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         final value = _number(arguments.single);
         if (value <= 0) {
-          throw const FormatException('لگاریتم باید عدد مثبت بگیرد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.logarithmNeedsPositive'),
+          );
         }
         return switch (name) {
           'ln' => math.log(value),
@@ -1128,7 +1228,9 @@ class _FormulaParser {
         return math.e;
       case 'round':
         if (arguments.isEmpty || arguments.length > 2) {
-          throw const FormatException('تابع round یک یا دو ورودی می‌گیرد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.roundArgumentCount'),
+          );
         }
         if (arguments[0] == null) return null;
         return _roundToDecimal(
@@ -1146,12 +1248,22 @@ class _FormulaParser {
       case 'average':
       case 'median':
         if (arguments.isEmpty) {
-          throw FormatException('تابع $name دست‌کم یک ورودی می‌گیرد.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.functionNeedsArgument',
+              namedArgs: {'name': name},
+            ),
+          );
         }
         final numbers = _numericArguments(arguments);
         if (name != 'mean' && name != 'average') numbers.sort();
         if (numbers.isEmpty) {
-          throw FormatException('تابع $name دست‌کم یک عدد می‌گیرد.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.functionNeedsNumber',
+              namedArgs: {'name': name},
+            ),
+          );
         }
         return switch (name) {
           'min' => numbers.first,
@@ -1201,7 +1313,7 @@ class _FormulaParser {
           return null;
         }
         if (date == null) {
-          throw FormatException('«$source» تاریخ معتبری نیست.');
+          throw FormatException(_formulaError('databaseFormulaError.invalidDate'));
         }
         final unit = _unit(arguments[2]);
         final numeric = _number(arguments[1]);
@@ -1237,8 +1349,8 @@ class _FormulaParser {
         final start = _date(arguments[0]);
         final end = _date(arguments[1]);
         if (start == null || end == null) {
-          throw const FormatException(
-            'dateBetween به دو تاریخ معتبر نیاز دارد.',
+          throw FormatException(
+            _formulaError('databaseFormulaError.dateBetweenNeedsTwoDates'),
           );
         }
         return _dateDifference(end, start, _unit(arguments[2]));
@@ -1249,7 +1361,9 @@ class _FormulaParser {
         final start = _date(startValue);
         final end = _date(endValue);
         if (start == null || end == null) {
-          throw const FormatException('dateRange به دو تاریخ معتبر نیاز دارد.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.dateRangeNeedsTwoDates'),
+          );
         }
         bool dateOnly(Object? value) =>
             value is FormulaDateRangeValue && value.includeTime == false;
@@ -1273,14 +1387,24 @@ class _FormulaParser {
         }
         final date = _date(value);
         if (date == null) {
-          throw FormatException('«$value» تاریخ معتبری نیست.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.invalidDate',
+              namedArgs: {'value': '$value'},
+            ),
+          );
         }
         return date;
       case 'formatdate':
         _requireArgumentCount(name, arguments, 2);
         final date = _visibleDate(arguments[0]);
         if (date == null) {
-          throw FormatException('«${arguments[0]}» تاریخ معتبری نیست.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.invalidDate',
+              namedArgs: {'value': '${arguments[0]}'},
+            ),
+          );
         }
         return _formatDate(
           date,
@@ -1297,7 +1421,12 @@ class _FormulaParser {
         _requireArgumentCount(name, arguments, 1);
         final date = _visibleDate(arguments.single);
         if (date == null) {
-          throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.invalidDate',
+              namedArgs: {'value': '${arguments.single}'},
+            ),
+          );
         }
         return switch (name) {
           'year' => date.year,
@@ -1318,7 +1447,12 @@ class _FormulaParser {
         if (arguments.single == null) return null;
         final date = _date(arguments.single);
         if (date == null) {
-          throw FormatException('«${arguments.single}» تاریخ معتبری نیست.');
+          throw FormatException(
+            _formulaError(
+              'databaseFormulaError.invalidDate',
+              namedArgs: {'value': '${arguments.single}'},
+            ),
+          );
         }
         return date.millisecondsSinceEpoch;
       case 'fromtimestamp':
@@ -1336,7 +1470,12 @@ class _FormulaParser {
           timestamp - timestamp % minute,
         );
       default:
-        throw FormatException('تابع «$functionName» پشتیبانی نمی‌شود.');
+        throw FormatException(
+          _formulaError(
+            'databaseFormulaError.unsupportedFunction',
+            namedArgs: {'function': functionName},
+          ),
+        );
     }
   }
 
@@ -1354,35 +1493,39 @@ class _FormulaParser {
 
   Object? _parseIf() {
     final condition = _parseExpression(0);
-    _consume(',', 'تابع if به سه ورودی نیاز دارد.');
+    _consume(',', 'databaseFormulaError.ifNeedsThreeArguments');
     if (_boolean(condition)) {
       final value = _parseExpression(0);
-      _consume(',', 'تابع if به سه ورودی نیاز دارد.');
+      _consume(',', 'databaseFormulaError.ifNeedsThreeArguments');
       _skipUntilTopLevel({',', ')'});
-      _consume(')', 'تابع if دقیقاً سه ورودی می‌گیرد.');
+      _consume(')', 'databaseFormulaError.ifNeedsExactlyThreeArguments');
       return value;
     }
 
     _skipUntilTopLevel({','});
-    _consume(',', 'تابع if به سه ورودی نیاز دارد.');
+    _consume(',', 'databaseFormulaError.ifNeedsThreeArguments');
     final value = _parseExpression(0);
-    _consume(')', 'تابع if دقیقاً سه ورودی می‌گیرد.');
+    _consume(')', 'databaseFormulaError.ifNeedsExactlyThreeArguments');
     return value;
   }
 
   Object? _parseLet() {
     final variableName = _readVariableName();
-    _consume(',', 'تابع let بعد از نام متغیر به مقدار نیاز دارد.');
+    _consume(',', 'databaseFormulaError.letNeedsValue');
     final valueTokens = _takeUntilTopLevel({','});
     if (valueTokens.isEmpty) {
-      throw const FormatException('مقدار متغیر let خالی است.');
+      throw FormatException(
+        _formulaError('databaseFormulaError.letValueEmpty'),
+      );
     }
-    _consume(',', 'تابع let به مقدار و عبارت پایانی نیاز دارد.');
+    _consume(',', 'databaseFormulaError.letNeedsFinalExpression');
     final bodyTokens = _takeUntilTopLevel({')'});
     if (bodyTokens.isEmpty) {
-      throw const FormatException('عبارت پایانی let خالی است.');
+      throw FormatException(
+        _formulaError('databaseFormulaError.letFinalExpressionEmpty'),
+      );
     }
-    _consume(')', 'پرانتز تابع let بسته نشده است.');
+    _consume(')', 'databaseFormulaError.letMissingCloseParen');
 
     final variables = Map<String, Object?>.from(_variables)
       ..[variableName] = _parseTokens(valueTokens, _variables);
@@ -1397,39 +1540,47 @@ class _FormulaParser {
           _index + 1 < _tokens.length && _tokens[_index + 1].text == ',';
       if (_peek.kind == _TokenKind.identifier && nextIsComma) {
         final variableName = _readVariableName();
-        _consume(',', 'بعد از نام متغیر باید ویرگول بیاید.');
+        _consume(',', 'databaseFormulaError.letsNeedsCommaAfterName');
         final valueTokens = _takeUntilTopLevel({',', ')'});
         if (valueTokens.isEmpty) {
-          throw const FormatException('مقدار متغیر در تابع lets خالی است.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.letsValueEmpty'),
+          );
         }
         variables[variableName] = _parseTokens(valueTokens, variables);
         variableCount++;
         if (_match(',')) continue;
-        throw const FormatException(
-          'تابع lets بعد از تعریف متغیرها به عبارت پایانی نیاز دارد.',
+        throw FormatException(
+          _formulaError('databaseFormulaError.letsNeedsFinalExpression'),
         );
       }
 
       if (variableCount == 0) {
-        throw const FormatException(
-          'تابع lets دست‌کم یک جفت نام و مقدار می‌خواهد.',
+        throw FormatException(
+          _formulaError('databaseFormulaError.letsNeedsNameValuePair'),
         );
       }
       final bodyTokens = _takeUntilTopLevel({')'});
       if (bodyTokens.isEmpty) {
-        throw const FormatException('عبارت پایانی lets خالی است.');
+        throw FormatException(
+          _formulaError('databaseFormulaError.letsFinalExpressionEmpty'),
+        );
       }
-      _consume(')', 'پرانتز تابع lets بسته نشده است.');
+      _consume(')', 'databaseFormulaError.letsMissingCloseParen');
       return _parseTokens(bodyTokens, variables);
     }
-    throw const FormatException('پرانتز تابع lets بسته نشده است.');
+    throw FormatException(
+      _formulaError('databaseFormulaError.letsMissingCloseParen'),
+    );
   }
 
   String _readVariableName() {
     final token = _advance();
     if (token.kind != _TokenKind.identifier ||
         {'true', 'false', 'null'}.contains(token.text.toLowerCase())) {
-      throw const FormatException('نام متغیر باید یک شناسهٔ معتبر باشد.');
+      throw FormatException(
+        _formulaError('databaseFormulaError.invalidVariableName'),
+      );
     }
     return token.text.toLowerCase();
   }
@@ -1448,19 +1599,21 @@ class _FormulaParser {
     while (!_isAtEnd && !_check(')')) {
       final conditionOrDefault = _parseExpression(0);
       if (_match(')')) return conditionOrDefault;
-      _consume(',', 'تابع ifs به جفت‌های شرط و مقدار نیاز دارد.');
+      _consume(',', 'databaseFormulaError.ifsNeedsConditionValuePair');
       if (_boolean(conditionOrDefault)) {
         final value = _parseExpression(0);
         _skipUntilTopLevel({')'});
-        _consume(')', 'پرانتز تابع ifs بسته نشده است.');
+        _consume(')', 'databaseFormulaError.ifsMissingCloseParen');
         return value;
       }
 
       _skipUntilTopLevel({',', ')'});
       if (_match(')')) return null;
-      _consume(',', 'تابع ifs به جفت‌های شرط و مقدار نیاز دارد.');
+      _consume(',', 'databaseFormulaError.ifsNeedsConditionValuePair');
     }
-    throw const FormatException('تابع ifs دست‌کم یک شرط می‌خواهد.');
+    throw FormatException(
+      _formulaError('databaseFormulaError.ifsNeedsCondition'),
+    );
   }
 
   Object? _parseListLambdaFunction(
@@ -1470,21 +1623,36 @@ class _FormulaParser {
   }) {
     final listSource = sourceProvided ? source : _parseExpression(0);
     if (listSource is! Iterable || listSource is String) {
-      throw FormatException('ورودی اول $name باید فهرست باشد.');
+      throw FormatException(
+        _formulaError(
+          'databaseFormulaError.lambdaNeedsList',
+          namedArgs: {'name': name},
+        ),
+      );
     }
     if (!sourceProvided) {
-      _consume(',', 'تابع $name به یک عبارت برای هر عضو فهرست نیاز دارد.');
+      _consume(',', 'databaseFormulaError.lambdaNeedsExpression');
     }
     final bodyStart = _index;
     _skipUntilTopLevel({',', ')'});
     final bodyEnd = _index;
     if (bodyStart == bodyEnd) {
-      throw FormatException('عبارت تابع $name خالی است.');
+      throw FormatException(
+        _formulaError(
+          'databaseFormulaError.lambdaExpressionEmpty',
+          namedArgs: {'name': name},
+        ),
+      );
     }
     if (_check(',')) {
-      throw FormatException('تابع $name دقیقاً دو ورودی می‌گیرد.');
+      throw FormatException(
+        _formulaError(
+          'databaseFormulaError.functionNeedsExactlyTwoArguments',
+          namedArgs: {'name': name},
+        ),
+      );
     }
-    _consume(')', 'پرانتز تابع $name بسته نشده است.');
+    _consume(')', 'databaseFormulaError.lambdaMissingCloseParen');
 
     final body = _tokens.sublist(bodyStart, bodyEnd);
     final items = listSource.toList(growable: false);
@@ -1733,7 +1901,12 @@ class _FormulaParser {
       'h' || 'hour' || 'hours' || 'ساعت' => 'hour',
       'm' || 'minute' || 'minutes' || 'دقیقه' => 'minute',
       's' || 'second' || 'seconds' || 'ثانیه' => 'second',
-      _ => throw FormatException('واحد تاریخ «$value» پشتیبانی نمی‌شود.'),
+      _ => throw FormatException(
+          _formulaError(
+            'databaseFormulaError.unsupportedDateUnit',
+            namedArgs: {'unit': '$value'},
+          ),
+        ),
     };
   }
 
@@ -1801,7 +1974,10 @@ class _FormulaParser {
       'hour' => Duration.microsecondsPerHour,
       'minute' => Duration.microsecondsPerMinute,
       'second' => Duration.microsecondsPerSecond,
-      _ => throw FormatException('واحد تاریخ «$unit» پشتیبانی نمی‌شود.'),
+      _ => throw FormatException(_formulaError(
+          'databaseFormulaError.unsupportedDateUnit',
+          namedArgs: {'unit': unit},
+        )),
     };
     return _boundedDateShift(date, amount, microseconds);
   }
@@ -1825,7 +2001,12 @@ class _FormulaParser {
       'month' => _calendarMonthsBetween(start, end),
       'quarter' => _calendarMonthsBetween(start, end) ~/ 3,
       'year' => _calendarMonthsBetween(start, end) ~/ 12,
-      _ => throw FormatException('واحد تاریخ «$unit» پشتیبانی نمی‌شود.'),
+      _ => throw FormatException(
+          _formulaError(
+            'databaseFormulaError.unsupportedDateUnit',
+            namedArgs: {'unit': unit},
+          ),
+        ),
     };
   }
 
@@ -1958,13 +2139,17 @@ class _FormulaParser {
       case '/':
         final divisor = _number(right);
         if (divisor == 0) {
-          throw const FormatException('تقسیم بر صفر ممکن نیست.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.divisionByZero'),
+          );
         }
         return _number(left) / divisor;
       case '%':
         final divisor = _number(right);
         if (divisor == 0) {
-          throw const FormatException('باقی‌مانده بر صفر ممکن نیست.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.remainderByZero'),
+          );
         }
         return _number(left) % divisor;
       case '^':
@@ -1994,7 +2179,12 @@ class _FormulaParser {
       case 'unequal':
         return !_sameValue(left, right);
       default:
-        throw FormatException('عملگر «$operator» پشتیبانی نمی‌شود.');
+        throw FormatException(
+          _formulaError(
+            'databaseFormulaError.unsupportedOperator',
+            namedArgs: {'operator': operator},
+          ),
+        );
     }
   }
 
@@ -2034,7 +2224,12 @@ class _FormulaParser {
   double _number(Object? value) {
     final parsed = FormulaExpressionEvaluator.parseNumber(value);
     if (parsed == null) {
-      throw FormatException('«$value» عدد نیست.');
+      throw FormatException(
+        _formulaError(
+          'databaseFormulaError.invalidNumber',
+          namedArgs: {'value': '$value'},
+        ),
+      );
     }
     return parsed;
   }
@@ -2063,7 +2258,12 @@ class _FormulaParser {
 
   void _requireArgumentCount(String name, List<Object?> arguments, int count) {
     if (arguments.length != count) {
-      throw FormatException('تابع $name دقیقاً $count ورودی می‌گیرد.');
+      throw FormatException(
+        _formulaError(
+          'databaseFormulaError.functionNeedsExactArgumentCount',
+          namedArgs: {'name': name, 'count': '$count'},
+        ),
+      );
     }
   }
 
@@ -2071,7 +2271,9 @@ class _FormulaParser {
   _Token get _peek => _tokens[_index];
 
   _Token _advance() {
-    if (_isAtEnd) throw const FormatException('فرمول ناقص است.');
+    if (_isAtEnd) {
+      throw FormatException(_formulaError('databaseFormulaError.incompleteExpression'));
+    }
     return _tokens[_index++];
   }
 
@@ -2084,8 +2286,8 @@ class _FormulaParser {
     return true;
   }
 
-  void _consume(String text, String message) {
-    if (!_match(text)) throw FormatException(message);
+  void _consume(String text, String messageKey) {
+    if (!_match(text)) throw FormatException(_formulaError(messageKey));
   }
 
   static List<_Token> _tokenize(String input) {
@@ -2103,7 +2305,9 @@ class _FormulaParser {
       if (input.startsWith('/*', index)) {
         final end = input.indexOf('*/', index + 2);
         if (end < 0) {
-          throw const FormatException('توضیح فرمول بسته نشده است.');
+          throw FormatException(
+            _formulaError('databaseFormulaError.unclosedComment'),
+          );
         }
         index = end + 2;
         continue;
@@ -2126,7 +2330,11 @@ class _FormulaParser {
             value.write(current);
           }
         }
-        if (!closed) throw const FormatException('کوتیشن بسته نشده است.');
+        if (!closed) {
+          throw FormatException(
+            _formulaError('databaseFormulaError.unclosedString'),
+          );
+        }
         tokens.add(_Token(_TokenKind.string, value.toString(), start, index));
         continue;
       }
@@ -2183,7 +2391,12 @@ class _FormulaParser {
         index++;
         continue;
       }
-      throw FormatException('نویسهٔ «$character» پشتیبانی نمی‌شود.');
+      throw FormatException(
+        _formulaError(
+          'databaseFormulaError.unsupportedCharacter',
+          namedArgs: {'character': character},
+        ),
+      );
     }
     return tokens;
   }
