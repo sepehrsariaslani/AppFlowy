@@ -66,7 +66,7 @@ function parseRangeLimit(input: string): number | null {
   const value = Number(normalized);
   return Number.isFinite(value) ? value : NaN;
 }
-const sortableTypes = new Set([FieldType.RichText, FieldType.Number]);
+const sortableTypes = new Set([FieldType.RichText, FieldType.Number, FieldType.DateTime]);
 
 function relatedRowCells(rowDoc?: YDoc) {
   const row = rowDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow | undefined;
@@ -697,8 +697,13 @@ function RelationItemsForDatabase({
     const ordered = sortColumn && subtableSort && collator ? visible.map((id) => {
       const cell = relatedRowCells(rows?.[id])?.get(sortColumn.id);
       const value = cell ? decodeCellForSort(cell, sortColumn.field) : '';
-      const key = typeof value === 'number' && Number.isFinite(value) ? value
-        : typeof value === 'string' && value.trim() ? normalizeDatabaseSearchText(value.trim()) : null;
+      const isDate = Number(sortColumn.field.get(YjsDatabaseKey.type)) === FieldType.DateTime;
+      const key = isDate
+        // The shared grid decoder returns the stored start time in Unix seconds.
+        // Match date rendering's time range and never sort by localized labels.
+        ? typeof value === 'number' && Number.isSafeInteger(value) && Math.abs(value) <= 8_640_000_000_000 ? value : null
+        : typeof value === 'number' && Number.isFinite(value) ? value
+          : typeof value === 'string' && value.trim() ? normalizeDatabaseSearchText(value.trim()) : null;
       return { id, key };
     }).sort((first, second) => {
       if (first.key === null || second.key === null) {

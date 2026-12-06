@@ -356,6 +356,68 @@ describe('RelationItems loading state', () => {
     expect(mockDatabaseContext.createRow.mock.calls.some(([key]) => String(key).includes('other-project'))).toBe(false);
   });
 
+  it('sorts visible date properties by their stored start time and keeps undefined dates last', async () => {
+    const ids = ['late', 'blank', 'range', 'bad', 'tie'];
+    const target = createRelatedDatabaseDoc([...ids, 'unrelated']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const dateField = new Y.Map();
+    dateField.set(YjsDatabaseKey.name, 'موعد');
+    dateField.set(YjsDatabaseKey.type, FieldType.DateTime);
+    db.get(YjsDatabaseKey.fields).set('due', dateField as YDatabaseField);
+    const orders = new Y.Array();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'due' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    const makeRow = (title: string, value?: string, end?: string) => {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const name = new Y.Map();
+      name.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      name.set(YjsDatabaseKey.data, title);
+      cells.set(PRIMARY_FIELD_ID, name);
+      if (value !== undefined) {
+        const date = new Y.Map();
+        date.set(YjsDatabaseKey.field_type, FieldType.DateTime);
+        date.set(YjsDatabaseKey.data, value);
+        if (end) {
+          date.set(YjsDatabaseKey.is_range, true);
+          date.set(YjsDatabaseKey.end_timestamp, end);
+        }
+        cells.set('due', date);
+      }
+      row.set(YjsDatabaseKey.cells, cells);
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return doc;
+    };
+    const fixtures = {
+      late: makeRow('دیرتر', '1797033600'),
+      blank: makeRow('بدون موعد'),
+      range: makeRow('بازه', '1796860800', '1797206400'),
+      bad: makeRow('موعد نامعتبر', 'broken'),
+      tie: makeRow('هم‌زمان', '1796860800'),
+    };
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation((key: string) =>
+      Promise.resolve(fixtures[key.split('_rows_')[1] as keyof typeof fixtures])
+    );
+    const cell = createRelationCell(ids);
+    render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
+    const sort = await screen.findByRole('button', { name: 'موعد' });
+    const bodyTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
+      .map((row) => row.querySelector('td button div')?.textContent);
+
+    fireEvent.click(sort);
+    expect(screen.getByRole('columnheader', { name: 'موعد' }).getAttribute('aria-sort')).toBe('ascending');
+    expect(bodyTitles()).toEqual(['بازه', 'هم‌زمان', 'دیرتر', 'بدون موعد', 'موعد نامعتبر']);
+    fireEvent.click(sort);
+    expect(bodyTitles()).toEqual(['دیرتر', 'بازه', 'هم‌زمان', 'بدون موعد', 'موعد نامعتبر']);
+    fireEvent.click(sort);
+    expect(bodyTitles()).toEqual(['دیرتر', 'بدون موعد', 'بازه', 'موعد نامعتبر', 'هم‌زمان']);
+    expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(ids.length);
+  });
+
   it('sorts numeric subtable columns without reordering Relation data, and restores original order', async () => {
     const ids = ['ten', 'blank', 'two'];
     const target = createRelatedDatabaseDoc([...ids, 'unrelated']);
