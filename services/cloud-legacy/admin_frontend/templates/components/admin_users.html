@@ -1,6 +1,14 @@
 <div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl"
   {% if !users.is_empty() %}role="region" aria-labelledby="admin-users-caption" tabindex="0"{% endif %}>
-  <table class="admin-users-table">
+  {% if !users.is_empty() %}
+  <div class="admin-user-search" data-console-user-filter hidden>
+    <label for="admin-user-filter">جست‌وجوی ایمیل در همین فهرست</label>
+    <input id="admin-user-filter" data-console-user-query type="search" dir="ltr"
+      autocomplete="off" spellcheck="false" maxlength="254" aria-controls="admin-users-table" />
+    <p data-console-user-filter-status role="status" aria-atomic="true"></p>
+  </div>
+  {% endif %}
+  <table id="admin-users-table" class="admin-users-table">
     <caption id="admin-users-caption">فهرست کاربران</caption>
     <thead>
       <tr>
@@ -12,7 +20,7 @@
     <tbody>
       {% for user in users %}
       <tr>
-        <td><bdi dir="ltr">{{ user.email|escape }}</bdi></td>
+        <td data-console-user-email><bdi dir="ltr">{{ user.email|escape }}</bdi></td>
         <td><time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time></td>
         <td>
           <div class="admin-user-actions">

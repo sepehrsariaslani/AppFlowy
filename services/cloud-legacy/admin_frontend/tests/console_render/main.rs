@@ -119,6 +119,9 @@ mod tests {
         assert!(html.contains(r#"role="region" aria-labelledby="admin-users-caption" tabindex="0""#));
         assert!(html.contains(r#"<caption id="admin-users-caption">فهرست کاربران</caption>"#));
         assert!(html.contains(r#"<th scope="col">ایمیل</th>"#));
+        assert!(html.contains(r#"data-console-user-filter hidden"#));
+        assert!(html.contains(r#"type="search" dir="ltr""#));
+        assert!(html.contains(r#"data-console-user-filter-status role="status""#));
         assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture@example.invalid</bdi>"#));
         assert!(html.contains(r#"<bdi dir="ltr">2026-12-06T09:00:00Z</bdi>"#));
         assert!(html.contains(r#"data-console-time datetime="2026-12-06T09:00:00Z""#));
@@ -135,6 +138,7 @@ mod tests {
     fn renders_a_persian_empty_user_list_without_any_row_action() {
         let html = AdminUsersFixture { users: &[] }.render().unwrap();
         assert!(html.contains("کاربری برای نمایش وجود ندارد."));
+        assert!(!html.contains("data-console-user-query"));
         assert!(!html.contains(r#"tabindex="0""#));
         assert!(!html.contains("hx-delete"));
         assert!(!html.contains("hx-get"));

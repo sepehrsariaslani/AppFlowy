@@ -252,6 +252,35 @@ try {
       assert.equal(denied.fallbacks, 1);
       assert.equal(denied.selected, fixtureLink);
       console.log('Persian console invite clipboard fixture checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('user-times.html', page).href });
+      const setSearch = (value) => execute('const input = document.getElementById("admin-user-filter");' +
+        'input.value = ' + JSON.stringify(value) + '; input.dispatchEvent(new Event("input", { bubbles: true }));');
+      const readUsers = () => execute(`
+        const list = document.getElementById('admin-users');
+        const input = list.querySelector('input');
+        return {
+          direction: getComputedStyle(input).direction,
+          visible: Array.from(list.querySelectorAll('tbody tr')).filter((row) => !row.hidden && getComputedStyle(row).display !== 'none').length,
+          stored: list.querySelectorAll('tbody tr').length,
+          status: list.querySelector('[data-console-user-filter-status]').textContent,
+          deleteRoute: list.querySelector('tbody tr button[hx-delete]').getAttribute('hx-delete'),
+        };
+      `);
+      await setSearch('  OFFSET@EXAMPLE ');
+      const match = await readUsers();
+      assert.equal(match.direction, 'ltr');
+      assert.equal(match.visible, 1);
+      assert.equal(match.stored, 3);
+      assert.match(match.status, /۱ کاربر/u);
+      assert.equal(match.deleteRoute, '../../web-api/admin/user/valid');
+      await setSearch('no matching address');
+      const missing = await readUsers();
+      assert.equal(missing.visible, 0);
+      assert.match(missing.status, /در این فهرست پیدا نشد/u);
+      await setSearch('');
+      assert.equal((await readUsers()).visible, 3);
+      console.log('Persian console local user search checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;
