@@ -4111,6 +4111,8 @@
     "shared": "Shared with me"
   },
   "jalaliDatePicker": {
+    "typedDate": "Enter Persian calendar date (year/month/day)",
+    "invalidTypedDate": "Enter a valid Persian calendar date within the available range.",
     "title": "Select date",
     "today": "Today",
     "month": "Month",

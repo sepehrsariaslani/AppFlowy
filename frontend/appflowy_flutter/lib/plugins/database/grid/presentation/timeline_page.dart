@@ -829,6 +829,7 @@ class _TimelinePageState extends State<TimelinePage> {
   Future<DateTime?> _pickDate(DateTime initial) => showAppFlowyDatePicker(
     context: context, initialDate: initial, firstDate: DateTime(1900), lastDate: DateTime(2200),
     forcePersian: _usesPersianCalendar,
+    allowJalaliTextInput: true,
   );
 
   Map<String, TaskScheduleDates> _timelineVisibleDates(List<RowInfo> rows) {

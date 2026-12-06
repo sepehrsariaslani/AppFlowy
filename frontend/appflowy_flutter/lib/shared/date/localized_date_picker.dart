@@ -8,6 +8,7 @@ Future<DateTime?> showAppFlowyDatePicker({
   required DateTime firstDate,
   required DateTime lastDate,
   bool forcePersian = false,
+  bool allowJalaliTextInput = false,
 }) {
   final firstDateOnly = _dateOnly(firstDate);
   final lastDateOnly = _dateOnly(lastDate);
@@ -32,8 +33,40 @@ Future<DateTime?> showAppFlowyDatePicker({
       initialDate: safeInitialDate,
       firstDate: firstDateOnly,
       lastDate: lastDateOnly,
+      allowTextInput: allowJalaliTextInput,
     ),
   );
+}
+
+/// Parse an explicitly Jalali civil date without normalizing invalid days.
+DateTime? parseAppFlowyJalaliDay(
+  String input, {
+  required DateTime firstDate,
+  required DateTime lastDate,
+}) {
+  final text = input.trim();
+  if (text.length > 10) return null;
+  final ascii = text.replaceAllMapped(RegExp('[۰-۹٠-٩]'), (match) {
+    final digit = match.group(0)!.codeUnitAt(0);
+    return String.fromCharCode(0x30 + digit - (digit >= 0x06f0 ? 0x06f0 : 0x0660));
+  });
+  final match = RegExp(r'^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$').firstMatch(ascii);
+  if (match == null) return null;
+  final year = int.parse(match[1]!);
+  final month = int.parse(match[2]!);
+  final day = int.parse(match[3]!);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  try {
+    final date = _dateOnly(Jalali(year, month, day).toDateTime());
+    final roundTrip = Jalali.fromDateTime(date);
+    if (roundTrip.year != year || roundTrip.month != month || roundTrip.day != day ||
+        date.isBefore(_dateOnly(firstDate)) || date.isAfter(_dateOnly(lastDate))) {
+      return null;
+    }
+    return date;
+  } catch (_) {
+    return null;
+  }
 }
 
 String formatAppFlowyDate(BuildContext context, DateTime date) {
@@ -66,11 +99,13 @@ class _JalaliDatePickerDialog extends StatefulWidget {
     required this.initialDate,
     required this.firstDate,
     required this.lastDate,
+    required this.allowTextInput,
   });
 
   final DateTime initialDate;
   final DateTime firstDate;
   final DateTime lastDate;
+  final bool allowTextInput;
 
   @override
   State<_JalaliDatePickerDialog> createState() =>
@@ -109,6 +144,8 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
   late final Jalali _lastJalali;
   late DateTime _selectedDate;
   late Jalali _visibleMonth;
+  final _typedDate = TextEditingController();
+  bool _invalidTypedDate = false;
 
   int get _firstMonthIndex => _firstJalali.year * 12 + _firstJalali.month - 1;
 
@@ -128,6 +165,29 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
     _selectedDate = _clampDate(widget.initialDate, _firstDate, _lastDate);
     final selectedJalali = Jalali.fromDateTime(_selectedDate);
     _visibleMonth = Jalali(selectedJalali.year, selectedJalali.month);
+  }
+
+  @override
+  void dispose() {
+    _typedDate.dispose();
+    super.dispose();
+  }
+
+  void _confirmDate() {
+    if (!widget.allowTextInput || _typedDate.text.trim().isEmpty) {
+      Navigator.of(context).pop(_selectedDate);
+      return;
+    }
+    final date = parseAppFlowyJalaliDay(
+      _typedDate.text,
+      firstDate: _firstDate,
+      lastDate: _lastDate,
+    );
+    if (date == null) {
+      setState(() => _invalidTypedDate = true);
+      return;
+    }
+    Navigator.of(context).pop(date);
   }
 
   List<int> _monthsForYear(int year) {
@@ -163,6 +223,28 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.allowTextInput) ...[
+              TextField(
+                key: const ValueKey('jalali-date-input'),
+                controller: _typedDate,
+                textDirection: TextDirection.ltr,
+                textInputAction: TextInputAction.done,
+                maxLength: 10,
+                decoration: InputDecoration(
+                  labelText: 'jalaliDatePicker.typedDate'.tr(),
+                  hintText: '۱۴۰۴/۰۱/۰۱',
+                  counterText: '',
+                  errorText: _invalidTypedDate
+                      ? 'jalaliDatePicker.invalidTypedDate'.tr()
+                      : null,
+                ),
+                onChanged: (_) {
+                  if (_invalidTypedDate) setState(() => _invalidTypedDate = false);
+                },
+                onSubmitted: (_) => _confirmDate(),
+              ),
+              const SizedBox(height: 12),
+            ],
             Row(
               children: [
                 Expanded(
@@ -275,7 +357,7 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
           child: Text('jalaliDatePicker.cancel'.tr()),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(context).pop(_selectedDate),
+          onPressed: _confirmDate,
           child: Text('jalaliDatePicker.select'.tr()),
         ),
       ],
@@ -318,7 +400,11 @@ class _JalaliDatePickerDialogState extends State<_JalaliDatePickerDialog> {
                   child: InkWell(
                     borderRadius: BorderRadius.circular(20),
                     onTap: isEnabled
-                        ? () => setState(() => _selectedDate = date)
+                        ? () => setState(() {
+                              _selectedDate = date;
+                              _typedDate.clear();
+                              _invalidTypedDate = false;
+                            })
                         : null,
                     child: Container(
                       width: 36,
