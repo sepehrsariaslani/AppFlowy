@@ -186,11 +186,11 @@ class _TimelinePageState extends State<TimelinePage> {
     try {
       final graph = await TaskDependencyService.change(viewId: viewId,
         task: target, prerequisite: source, add: true,
-        stillValid: () => mounted && widget.view.id == viewId && !_gridBloc.isClosed);
+        stillValid: () => mounted && widget.view.id == viewId && !_gridBloc.isClosed,);
       if (mounted && widget.view.id == viewId) setState(() => _dependencies = graph);
     } catch (_) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-        content: Text('databaseTimeline.dependencySaveFailed'.tr())));
+        content: Text('databaseTimeline.dependencySaveFailed'.tr()),),);
     } finally { if (mounted) setState(() => _savingDependency = false); }
   }
 
@@ -268,7 +268,7 @@ class _TimelinePageState extends State<TimelinePage> {
           target,
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-        ));
+        ),);
       } else {
         _chartScrollController.jumpTo(target);
         _syncHeaderScroll();
@@ -316,7 +316,7 @@ class _TimelinePageState extends State<TimelinePage> {
         _settings = newSettings;
         _openMode = _readOpenMode(view.extra);
       });
-    });
+    },);
     unawaited(_loadSourceTitle());
     _databaseCallbacks = DatabaseCallbacks(
       onRowsUpdated: (rowIds, _) {
@@ -484,7 +484,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final protectsPrimaryTitle = primary != null && _protectsTitle(primary);
     final matchingRows = _searchQuery.isEmpty ? visibleRows : visibleRows.where((row) =>
       !protectsPrimaryTitle &&
-          PersianSearch.matches(_rowTitles[row.rowId] ?? '', _searchQuery)).toList();
+          PersianSearch.matches(_rowTitles[row.rowId] ?? '', _searchQuery),).toList();
     final datedCandidates = matchingRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return range != null;
@@ -559,14 +559,14 @@ class _TimelinePageState extends State<TimelinePage> {
               child: Text('databaseTimeline.displayLimit.summary'.tr(args: [
                 _localizedDigits(display.shown.toString()),
                 _localizedDigits(display.total.toString()),
-              ])),
+              ],),),
             ),
           ),
         if (_searchVisible) Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           child: TextField(autofocus: true, onChanged: (value) {
             setState(() => _searchQuery = value.trim());
             if (_searchQuery.isNotEmpty) unawaited(_loadTitles(state));
-          }, decoration: InputDecoration(hintText: 'databaseTimeline.searchHint'.tr(), prefixIcon: const Icon(Icons.search), isDense: true))),
+          }, decoration: InputDecoration(hintText: 'databaseTimeline.searchHint'.tr(), prefixIcon: const Icon(Icons.search), isDense: true),),),
         if (_searchVisible && _searchLoading) const LinearProgressIndicator(minHeight: 2),
         if (relations.pairs.isNotEmpty)
           ListenableBuilder(
@@ -595,14 +595,14 @@ class _TimelinePageState extends State<TimelinePage> {
                 icon: Icon(Icons.warning_amber, color: Theme.of(context).colorScheme.error),
                 label: Text('databaseTimeline.scheduleConflicts'.tr(args: [
                   _localizedDigits(scheduleConflicts.length.toString()),
-                ])),
+                ],),),
               ),
             ),
           ),
         if (_dateReadErrors.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
           Expanded(child: Text('databaseTimeline.readDateFailed'.tr(args: [_localizedDigits(_dateReadErrors.length.toString())]))),
           TextButton(onPressed: _refreshDates, child: Text('databaseTimeline.retry'.tr())),
-        ])),
+        ],),),
         if (selectedField == null)
           if (widget.shrinkWrap)
             SizedBox(
@@ -678,7 +678,7 @@ class _TimelinePageState extends State<TimelinePage> {
             if (_settings.showSourceTitle) Text(_sourceTitle ?? _currentView.name, style: Theme.of(context).textTheme.titleSmall),
             Text(_activeDateDrag == null ? _formatRangeLabel() :
               '${_formatTaskDate(_activeDateDrag!.preview.start)} – ${_formatTaskDate(_activeDateDrag!.preview.end)}',
-              style: Theme.of(context).textTheme.bodySmall),
+              style: Theme.of(context).textTheme.bodySmall,),
             PopupMenuButton<TimelineScale>(
               enabled: !_savingLayout &&
                   !_savingScale &&
@@ -690,10 +690,10 @@ class _TimelinePageState extends State<TimelinePage> {
                 PopupMenuItem(value: scale, child: Row(children: [
                   SizedBox(width: 20, child: scale == _settings.scale ? Icon(Icons.check, size: 16, color: colors.primary) : null),
                   Text(_scaleLabel(scale)),
-                ]))],
+                ],),),],
               child: Padding(padding: const EdgeInsets.all(8), child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(_scaleLabel(_settings.scale)), const Icon(Icons.expand_more, size: 16),
-              ]))),
+              ],),),),
             IconButton(
               tooltip: 'databaseTimeline.previousRange'.tr(),
               onPressed: () => _moveRange(-1),
@@ -715,13 +715,13 @@ class _TimelinePageState extends State<TimelinePage> {
               child: Text('databaseTimeline.noDateCount'.tr(args: [
                 _localizedDigits(undatedRows.length.toString()),
                 moreDates ? '+' : '',
-              ]))),
+              ],),),),
             IconButton(
               tooltip: 'databaseTimeline.search'.tr(),
               icon: Icon(_searchVisible ? Icons.close : Icons.search, size: 18),
-              onPressed: () => setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _searchQuery = ''; })),
+              onPressed: () => setState(() { _searchVisible = !_searchVisible; if (!_searchVisible) _searchQuery = ''; }),),
             TextButton.icon(onPressed: _calendarBusy ? null : _openCalendar,
-              icon: const Icon(Icons.calendar_month_outlined, size: 16), label: Text('databaseTimeline.openCalendar'.tr())),
+              icon: const Icon(Icons.calendar_month_outlined, size: 16), label: Text('databaseTimeline.openCalendar'.tr()),),
             IconButton(
               tooltip: 'databaseTimeline.goToDate'.tr(),
               icon: const Icon(Icons.calendar_today_outlined, size: 18),
@@ -730,7 +730,7 @@ class _TimelinePageState extends State<TimelinePage> {
             IconButton(
               tooltip: 'databaseTimeline.layoutSettings'.tr(),
               icon: const Icon(Icons.tune, size: 20),
-              onPressed: _savingLayout ? null : () => _showTimelineSettings(dateFields, selectedField, selectedEndField, editable)),
+              onPressed: _savingLayout ? null : () => _showTimelineSettings(dateFields, selectedField, selectedEndField, editable),),
             if (!_displayReview && !UniversalPlatform.isMobile)
               AppFlowyPopover(
                 controller: _propertySettingsController,
@@ -751,8 +751,8 @@ class _TimelinePageState extends State<TimelinePage> {
               ),
             FilledButton.icon(onPressed: editable && selectedField != null && !_creatingRow
                 ? () => _createRowOnDate(context, selectedField, _startOfDay(DateTime.now())) : null,
-              icon: const Icon(Icons.add, size: 16), label: Text('databaseTimeline.newTask'.tr())),
-          ])),
+              icon: const Icon(Icons.add, size: 16), label: Text('databaseTimeline.newTask'.tr()),),
+          ],),),
     );
   }
 
@@ -796,8 +796,8 @@ class _TimelinePageState extends State<TimelinePage> {
         await showDatabaseFeatureDialog<ViewPB>(context: context, builder: (context) => AlertDialog(
           title: Text('databaseTimeline.chooseCalendarView'.tr()), content: SizedBox(width: 350, height: 260,
             child: ListView(children: [for (final view in matches) ListTile(title: Text(view.name),
-              leading: const Icon(Icons.calendar_month), onTap: () => Navigator.pop(context, view))])),
-        ));
+              leading: const Icon(Icons.calendar_month), onTap: () => Navigator.pop(context, view),),],),),
+        ),);
       if (selected == null || !mounted || !await access.canReadPage(selected.id) || !mounted) return;
       final fresh = await ViewBackendService.getView(selected.id);
       if (fresh.isFailure || !mounted) return;
@@ -815,7 +815,7 @@ class _TimelinePageState extends State<TimelinePage> {
   Future<String> _readTitle(String rowId, FieldInfo field) async {
     if (_protectsTitle(field)) return '';
     final result = await CellBackendService.getCell(viewId: widget.view.id,
-      cellContext: CellContext(fieldId: field.id, rowId: rowId));
+      cellContext: CellContext(fieldId: field.id, rowId: rowId),);
     if (result.isFailure) throw StateError('Title unavailable');
     final title = utf8.decode(result.getOrThrow().data, allowMalformed: true);
     return _protectsTitle(field) ? '' : title;
@@ -842,7 +842,7 @@ class _TimelinePageState extends State<TimelinePage> {
         final batch = await Future.wait(rows.skip(index).take(12).map((row) async {
           try { return MapEntry(row.rowId, await _readTitle(row.rowId, primary)); }
           catch (_) { return MapEntry(row.rowId, ''); }
-        }));
+        }),);
         if (!mounted || generation != _searchGeneration) return;
         if (_protectsTitle(primary)) {
           setState(() {
@@ -1079,7 +1079,7 @@ class _TimelinePageState extends State<TimelinePage> {
       builder: (dialogContext) => AlertDialog(
         title: Text('databaseTimeline.scheduleConflicts'.tr(args: [
           _localizedDigits(conflicts.length.toString()),
-        ])),
+        ],),),
         content: SizedBox(
           width: 440,
           height: 340,
@@ -1105,7 +1105,7 @@ class _TimelinePageState extends State<TimelinePage> {
                     snapshot.data?.isNotEmpty == true
                         ? snapshot.data!
                         : 'databaseTimeline.untitled'.tr(),
-                  ])),
+                  ],),),
                 ),
               );
 
@@ -1140,7 +1140,7 @@ class _TimelinePageState extends State<TimelinePage> {
       title: Text('databaseTimeline.noDateCount'.tr(args: [
         _localizedDigits(rows.length.toString()),
         more ? '+' : '',
-      ])),
+      ],),),
       content: SizedBox(width: 440, height: 360, child: Column(children: [
         if (more) Text('databaseTimeline.undatedRowsHint'.tr()),
         Expanded(child: rows.isEmpty ? Center(child: Text('databaseTimeline.undatedEmpty'.tr()))
@@ -1159,8 +1159,8 @@ class _TimelinePageState extends State<TimelinePage> {
                       : snap.data?.isNotEmpty == true
                           ? snap.data!
                           : 'databaseTimeline.untitled'.tr(),
-                )),
-                onTap: () { Navigator.pop(dialogContext); _openRow(pageContext, row.rowId); })),
+                ),),
+                onTap: () { Navigator.pop(dialogContext); _openRow(pageContext, row.rowId); },),),
               if (editable) IconButton(
                 tooltip: 'databaseTimeline.setDate'.tr(),
                 icon: const Icon(Icons.event_available, size: 18),
@@ -1179,13 +1179,13 @@ class _TimelinePageState extends State<TimelinePage> {
                   if (!mounted) return;
                   if (result.isFailure) _restoreTimelineDateAfterSaveFailure();
                   else { _refreshDates(); _goToDate(date); }
-                }),
-            ]);
-          })),
+                },),
+            ],);
+          },),),
         if (more) TextButton(onPressed: () { Navigator.pop(dialogContext); _gridBloc.add(const GridEvent.loadMoreRows()); }, child: Text('databaseTimeline.loadMoreRows'.tr())),
-      ])),
+      ],),),
       actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text('databaseTimeline.close'.tr()))],
-    ));
+    ),);
   }
 
   Future<void> _showTimelineSettings(List<FieldInfo> fields, FieldInfo? selected, FieldInfo? end, bool editable) async {
@@ -1202,49 +1202,49 @@ class _TimelinePageState extends State<TimelinePage> {
           content: SizedBox(width: 380, child: SingleChildScrollView(child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.view_timeline_outlined),
-                title: Text('databaseTimeline.layout'.tr()), trailing: Text('databaseTimeline.name'.tr())),
+                title: Text('databaseTimeline.layout'.tr()), trailing: Text('databaseTimeline.name'.tr()),),
               const Divider(),
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showSourceTitle'.tr()), value: draft.showSourceTitle,
-                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showSourceTitle: v)) : null),
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showSourceTitle: v)) : null,),
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showPageIcon'.tr()), value: draft.showPageIcon,
-                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showPageIcon: v)) : null),
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showPageIcon: v)) : null,),
               DropdownButtonFormField<String>(value: startId, isExpanded: true,
                 decoration: InputDecoration(labelText: 'databaseTimeline.timelineBy'.tr()),
                 items: [for (final field in fields) DropdownMenuItem(value: field.id, child: Text(field.name))],
-                onChanged: editable ? (id) => update(() { startId = id; if (endId == id) endId = null; }) : null),
+                onChanged: editable ? (id) => update(() { startId = id; if (endId == id) endId = null; }) : null,),
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.separateStartEndDates'.tr()), value: endId != null,
                 onChanged: editable && fields.any((f) => f.id != startId) && startId != null ? (v) => update(() {
                   endId = v ? fields.firstWhere((f) => f.id != startId).id : null;
-                }) : null),
+                }) : null,),
               if (endId != null) DropdownButtonFormField<String>(value: endId, isExpanded: true,
                 decoration: InputDecoration(labelText: 'databaseTimeline.endDateProperty'.tr()),
                 items: [for (final field in fields.where((f) => f.id != startId)) DropdownMenuItem(value: field.id, child: Text(field.name))],
-                onChanged: editable ? (id) => update(() => endId = id) : null),
+                onChanged: editable ? (id) => update(() => endId = id) : null,),
               SwitchListTile(contentPadding: EdgeInsets.zero, title: Text('databaseTimeline.showTable'.tr()), value: draft.showTable,
-                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showTable: v)) : null),
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(showTable: v)) : null,),
               DropdownButtonFormField<DatabasePageOpenMode>(value: mode, isExpanded: true,
                 decoration: InputDecoration(labelText: 'databaseTimeline.openPagesIn'.tr()),
                 items: [for (final item in DatabasePageOpenMode.values)
-                  DropdownMenuItem(value: item, child: Text('databaseFeed.openMode.${item.name}'.tr()))],
-                onChanged: editable ? (v) { if (v != null) update(() => mode = v); } : null),
+                  DropdownMenuItem(value: item, child: Text('databaseFeed.openMode.${item.name}'.tr())),],
+                onChanged: editable ? (v) { if (v != null) update(() => mode = v); } : null,),
               DropdownButtonFormField<String>(value: categoryFields.any((f) => f.id == draft.groupFieldId) ? draft.groupFieldId! : '', isExpanded: true,
                 decoration: InputDecoration(labelText: 'databaseTimeline.groupBy'.tr()),
                 items: [DropdownMenuItem(value: '', child: Text('databaseTimeline.noGrouping'.tr())), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
-                onChanged: editable ? (v) => update(() => draft = draft.copyWith(groupFieldId: v, clearGroupFieldId: v == null || v.isEmpty)) : null),
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(groupFieldId: v, clearGroupFieldId: v == null || v.isEmpty)) : null,),
               DropdownButtonFormField<String>(value: categoryFields.any((f) => f.id == draft.colorFieldId) ? draft.colorFieldId! : '', isExpanded: true,
                 decoration: InputDecoration(labelText: 'databaseTimeline.colorByProperty'.tr()),
                 items: [DropdownMenuItem(value: '', child: Text('databaseTimeline.defaultValue'.tr())), for (final f in categoryFields) DropdownMenuItem(value: f.id, child: Text(f.name))],
-                onChanged: editable ? (v) => update(() => draft = draft.copyWith(colorFieldId: v, clearColorFieldId: v == null || v.isEmpty)) : null),
+                onChanged: editable ? (v) => update(() => draft = draft.copyWith(colorFieldId: v, clearColorFieldId: v == null || v.isEmpty)) : null,),
               const Divider(),
               ProjectDatabaseSettings(controller: widget.databaseController),
-            ]))),
+            ],),),),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text('databaseTimeline.close'.tr())),
             if (editable) FilledButton(onPressed: () => Navigator.pop(dialogContext, (
-              draft.copyWith(dateFieldId: startId, endDateFieldId: endId, clearEndDateFieldId: endId == null), mode)),
-              child: Text('databaseTimeline.save'.tr())),
+              draft.copyWith(dateFieldId: startId, endDateFieldId: endId, clearEndDateFieldId: endId == null), mode),),
+              child: Text('databaseTimeline.save'.tr()),),
           ],
-        )));
+        ),),);
     if (result == null || !mounted || _savingLayout) return;
     if (!await canWriteView(widget.view.id) || !mounted) return;
     final (next, openMode) = result;
@@ -1264,8 +1264,8 @@ class _TimelinePageState extends State<TimelinePage> {
           if (next.groupFieldId != null) 'group_field_id': next.groupFieldId,
           if (next.colorFieldId != null) 'color_field_id': next.colorFieldId,
         }, removeKeys: {if (next.endDateFieldId == null) 'end_date_field_id',
-          if (next.groupFieldId == null) 'group_field_id', if (next.colorFieldId == null) 'color_field_id'});
-      });
+          if (next.groupFieldId == null) 'group_field_id', if (next.colorFieldId == null) 'color_field_id',},);
+      },);
       if (!mounted) return;
       if (saved.isFailure) throw StateError('Save failed');
       setState(() {
@@ -1345,7 +1345,7 @@ class _TimelinePageState extends State<TimelinePage> {
         if (!position.hasContentDimensions) return;
         _chartScrollController.jumpTo(_scrollForDate(
           DateTime.now(), position.viewportDimension, position.maxScrollExtent,
-        ));
+        ),);
         _syncHeaderScroll();
       });
     }
@@ -1359,7 +1359,7 @@ class _TimelinePageState extends State<TimelinePage> {
         decoration: BoxDecoration(border: BorderDirectional(
           end: BorderSide(color: colors.outlineVariant),
           bottom: BorderSide(color: colors.outlineVariant),
-        )),
+        ),),
         alignment: AlignmentDirectional.centerStart,
         child: child,
       );
@@ -1391,33 +1391,33 @@ class _TimelinePageState extends State<TimelinePage> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     for (final section in sections) ...[
                       if (section.category != null) SizedBox(width: chartWidth, height: _laneHeight,
-                        child: tableWidth == 0 ? _groupHeader(section) : ColoredBox(color: colors.surfaceContainerHighest.withValues(alpha: .25))),
+                        child: tableWidth == 0 ? _groupHeader(section) : ColoredBox(color: colors.surfaceContainerHighest.withValues(alpha: .25)),),
                       for (final row in section.rows)
                         _buildTimelineLane(context, row, _dateByRowId[row.rowId]!, totalWidth, editable),
                     ],
-                  ]),
+                  ],),
                 ),
                 if (tableWidth > 0) for (var index = 0; index < undatedRows.length; index++)
                   SizedBox(height: _laneHeight, width: chartWidth, child: Stack(children: [
                     _buildLaneGrid(context),
                     // Undated rows are scheduled from the toolbar.
-                  ])),
+                  ],),),
                 if (editable) _buildCreationLane(context, state, totalWidth, chartWidth),
                 if (allRows.isEmpty && !isLoadingDates)
                   Padding(padding: const EdgeInsets.all(16),
-                    child: Text('databaseTimeline.empty'.tr())),
+                    child: Text('databaseTimeline.empty'.tr()),),
                 if (showLoadMore)
                   TextButton(
                     onPressed: () => _gridBloc.add(const GridEvent.loadMoreRows()),
                     child: Text('databaseTimeline.loadMore'.tr()),
                   ),
-              ]),
+              ],),
               if (todayX != null)
                 Positioned(top: 0, bottom: 0, left: todayX,
                   child: IgnorePointer(child: Container(
                     width: 1.5, color: colors.error,
-                  ))),
-            ])),
+                  ),),),
+            ],),),
           ),
         ),
       );
@@ -1427,11 +1427,11 @@ class _TimelinePageState extends State<TimelinePage> {
           if (tableWidth > 0) tableCell(
             Padding(padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text('databaseTimeline.taskName'.tr(),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),),),
             height: _headerHeight,
           ),
           Expanded(child: chartHeader()),
-        ]),
+        ],),
         Expanded(child: Scrollbar(
           controller: _verticalScrollController,
           child: SingleChildScrollView(
@@ -1444,13 +1444,13 @@ class _TimelinePageState extends State<TimelinePage> {
                     for (final row in section.rows) tableCell(_buildTaskTableRow(context, row)),
                   ],
                   for (final row in undatedRows) tableCell(_buildTaskTableRow(context, row)),
-                ]),
+                ],),
               Expanded(child: chartBody()),
-            ]),
+            ],),
           ),
-        )),
-      ]);
-    });
+        ),),
+      ],);
+    },);
   }
 
   Widget _buildCreationLane(BuildContext context, GridState state, double totalWidth, double chartWidth) {
@@ -1494,11 +1494,11 @@ class _TimelinePageState extends State<TimelinePage> {
             left: (lo / step).floor() * step, top: 4, bottom: 4,
             width: math.min(totalWidth - (lo / step).floor() * step, ((hi / step).floor() - (lo / step).floor() + 1) * step),
             child: DecoratedBox(decoration: BoxDecoration(color: colors.primary.withValues(alpha: .22),
-              border: Border.all(color: colors.primary), borderRadius: BorderRadius.circular(4)))),
+              border: Border.all(color: colors.primary), borderRadius: BorderRadius.circular(4),),),),
           if (first == null) PositionedDirectional(start: 8, top: 4, bottom: 4, child: IgnorePointer(
             child: Row(children: [Icon(Icons.add, size: 16, color: colors.onSurfaceVariant), const SizedBox(width: 4),
-              Text('databaseTimeline.creationHint'.tr(), style: TextStyle(color: colors.onSurfaceVariant))]))),
-        ]))),
+              Text('databaseTimeline.creationHint'.tr(), style: TextStyle(color: colors.onSurfaceVariant)),],),),),
+        ],),),),
     );
   }
 
@@ -1531,7 +1531,7 @@ class _TimelinePageState extends State<TimelinePage> {
           final batch = await Future.wait(missing.skip(start).take(12).map((row) async {
             try {
               final result = await CellBackendService.getCell(viewId: widget.view.id,
-                cellContext: CellContext(fieldId: field.id, rowId: row.rowId));
+                cellContext: CellContext(fieldId: field.id, rowId: row.rowId),);
               if (result.isFailure) {
                 return MapEntry(
                   row.rowId,
@@ -1544,18 +1544,18 @@ class _TimelinePageState extends State<TimelinePage> {
                 return MapEntry(row.rowId, _TimelineCategory(checked ? 'yes' : 'no', checked
                     ? 'databaseTimeline.completed'.tr()
                     : 'databaseTimeline.notCompleted'.tr(),
-                  checked ? SelectOptionColorPB.Green : null));
+                  checked ? SelectOptionColorPB.Green : null,),);
               }
               final option = data.isEmpty ? null : SelectOptionCellDataPB.fromBuffer(data).selectOptions.firstOrNull;
               return MapEntry(row.rowId, option == null ? _TimelineCategory('__empty', 'databaseTimeline.noValue'.tr()) :
-                _TimelineCategory(option.id, option.name, option.color));
+                _TimelineCategory(option.id, option.name, option.color),);
             } catch (_) {
               return MapEntry(
                 row.rowId,
                 _TimelineCategory('__error', 'databaseTimeline.categoryReadFailed'.tr()),
               );
             }
-          }));
+          }),);
           if (!mounted || generation != _categoryGeneration) return;
           setState(() => map.addEntries(batch));
         }
@@ -1584,7 +1584,7 @@ class _TimelinePageState extends State<TimelinePage> {
       members.putIfAbsent(cat.id, () => []).add(row);
     }
     return [for (final entry in members.entries) _TimelineGroupSection(labels[entry.key],
-      _collapsedGroups.contains('$groupId:${entry.key}') ? const [] : project(entry.value), entry.value.length)];
+      _collapsedGroups.contains('$groupId:${entry.key}') ? const [] : project(entry.value), entry.value.length,),];
   }
 
   Widget _groupHeader(_TimelineGroupSection section) {
@@ -1599,7 +1599,7 @@ class _TimelinePageState extends State<TimelinePage> {
         ],
         Flexible(child: Text(category.name, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleSmall)),
         const SizedBox(width: 8), Text(_localizedDigits(section.count.toString()), style: Theme.of(context).textTheme.bodySmall),
-      ])));
+      ],),),);
   }
 
   Widget _buildTaskTableRow(BuildContext context, RowInfo row) {
@@ -1610,7 +1610,7 @@ class _TimelinePageState extends State<TimelinePage> {
         if (entry != null && entry.childCount > 0) _expandTaskButton(entry)
         else if (_subItems.enabled) const SizedBox(width: 24),
         Expanded(child: _buildRowCard(context, _gridBloc.rowCache.getRow(row.rowId)?.rowMeta ?? row.rowMeta, primaryOnly: true)),
-      ]),
+      ],),
     );
   }
 
@@ -1626,8 +1626,8 @@ class _TimelinePageState extends State<TimelinePage> {
         ? (Directionality.of(context) == TextDirection.rtl
             ? Icons.chevron_right
             : Icons.chevron_left)
-        : Icons.expand_more),
-  ));
+        : Icons.expand_more,),
+  ),);
 
   Widget _buildLaneGrid(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -1642,7 +1642,7 @@ class _TimelinePageState extends State<TimelinePage> {
         hourly: _hourly,
         gridColor: colors.outlineVariant.withValues(alpha: .55),
         weekendColor: colors.surfaceContainerHighest.withValues(alpha: .25),
-      )),
+      ),),
     );
   }
 
@@ -1689,10 +1689,10 @@ class _TimelinePageState extends State<TimelinePage> {
         decoration: BoxDecoration(border: BorderDirectional(
           end: BorderSide(color: colors.outlineVariant),
           bottom: BorderSide(color: colors.outlineVariant),
-        )),
+        ),),
         child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600)),
-      ));
+          style: theme.textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),),
+      ),);
       start = end;
     }
     return SizedBox(height: _headerHeight, child: ColoredBox(
@@ -1706,7 +1706,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 Container(width: _dayWidth / 24, alignment: Alignment.center,
                   decoration: BoxDecoration(border: Border(bottom: BorderSide(color: colors.outlineVariant))),
                   child: Text(_localizedDigits('${hour.toString().padLeft(2, '0')}:00'),
-                    style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant))),
+                    style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),),),
           if (_settings.scale == TimelineScale.fiveYears)
             for (var month = 0; month < 60; month++)
               Builder(builder: (context) {
@@ -1714,8 +1714,8 @@ class _TimelinePageState extends State<TimelinePage> {
                 final end = _addCalendarMonths(date, 1);
                 return Container(width: _calendarDaysBetween(date, end) * _dayWidth,
                   alignment: Alignment.center, child: Text(_calendarMonthName(date),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall));
-              }),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelSmall,),);
+              },),
           if (!_hourly && _settings.scale != TimelineScale.fiveYears)
           for (var index = 0; index < _visibleDays; index += step)
             Builder(builder: (context) {
@@ -1740,12 +1740,12 @@ class _TimelinePageState extends State<TimelinePage> {
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: isToday ? colors.error : colors.onSurfaceVariant,
                     fontWeight: isToday ? FontWeight.w700 : FontWeight.w400,
-                  )),
+                  ),),
               );
-            }),
-        ])),
-      ]),
-    ));
+            },),
+        ],),),
+      ],),
+    ),);
   }
 
   (double, double) _dependencyBarBounds(_TimelineDateRange range, double totalWidth) {
@@ -1800,14 +1800,14 @@ class _TimelinePageState extends State<TimelinePage> {
         final (fromLeft, fromWidth) = _dependencyBarBounds(prior, totalWidth);
         final conflict = TaskDependencyGraph.overlaps(range.start, prior.end,
           timed: range.includeTime &&
-              (prior.hasSeparateEndDate ? prior.endIncludeTime : prior.includeTime));
+              (prior.hasSeparateEndDate ? prior.endIncludeTime : prior.includeTime),);
         result.add(_TimelineDependencyLink(
           Offset((fromLeft + fromWidth - 4).clamp(0.0, totalWidth).toDouble(),
-              (index + .5) * _laneHeight),
+              (index + .5) * _laneHeight,),
           Offset((left + 4).clamp(0.0, totalWidth).toDouble(),
-              (indices[row.rowId]! + .5) * _laneHeight),
+              (indices[row.rowId]! + .5) * _laneHeight,),
           conflict,
-        ));
+        ),);
       }
     }
     return result;
@@ -1833,7 +1833,7 @@ class _TimelinePageState extends State<TimelinePage> {
       final prior = _dateByRowId[id];
       if (prior == null) return false;
       return TaskDependencyGraph.overlaps(range.start, prior.end,
-        timed: range.includeTime && (prior.hasSeparateEndDate ? prior.endIncludeTime : prior.includeTime));
+        timed: range.includeTime && (prior.hasSeparateEndDate ? prior.endIncludeTime : prior.includeTime),);
     }).length;
     final unknown = prerequisites.where((id) => _dateByRowId[id] == null).length;
     return SizedBox(
@@ -1854,7 +1854,7 @@ class _TimelinePageState extends State<TimelinePage> {
                       onTap: () => _goToDate(range.start),
                       child: Icon(range.end.isBefore(_rangeStart)
                           ? Icons.arrow_back : Icons.arrow_forward,
-                        size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                        size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant,),
                     ),
                   )
                 : DragTarget<_DependencyDragPayload>(
@@ -1865,7 +1865,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 position: DecorationPosition.foreground,
                 decoration: BoxDecoration(color: color?.withValues(alpha: .17), border: candidates.isEmpty ? (color == null ? null : Border.all(color: color.withValues(alpha: .75))) :
                   Border.all(color:Theme.of(context).colorScheme.primary,width:2),
-                  borderRadius:BorderRadius.circular(4)),
+                  borderRadius:BorderRadius.circular(4),),
                 child: width < 40
                     ? Tooltip(
                         message: '${_formatTaskDate(range.start)} – ${_formatTaskDate(range.end)}',
@@ -1897,7 +1897,7 @@ class _TimelinePageState extends State<TimelinePage> {
                 if ((_hierarchy[row.rowId]?.childCount ?? 0) > 0)
                   _expandTaskButton(_hierarchy[row.rowId]!),
                 Expanded(child: _buildRowCard(context, rowMeta, primaryOnly: true)),
-              ])),
+              ],),),
           if (editable && _intersectsVisibleRange(range) && _dependencies?.enabled == true && !_rowSelectionController.isSelecting)
             Positioned(
               top: (_laneHeight - 22) / 2,
@@ -1906,14 +1906,14 @@ class _TimelinePageState extends State<TimelinePage> {
                 data: _DependencyDragPayload(widget.view.id,row.rowId),
                 maxSimultaneousDrags: _savingDependency ? 0 : 1,
                 feedback: Material(type:MaterialType.transparency,child:Icon(Icons.link,
-                  color:Theme.of(context).colorScheme.primary,size:24)),
+                  color:Theme.of(context).colorScheme.primary,size:24,),),
                 child: Tooltip(
                   message: 'databaseTimeline.connectNextTask'.tr(),
                   child: IconButton(
                     padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:22,height:22),
                     iconSize:16,icon:const Icon(Icons.link),
                     onPressed:_savingDependency?null:()=>showDependenciesManager(context,
-                      widget.databaseController,editable,taskId:row.rowId),
+                      widget.databaseController,editable,taskId:row.rowId,),
                   ),
                 ),
               ),
@@ -1929,7 +1929,7 @@ class _TimelinePageState extends State<TimelinePage> {
                     _localizedDigits(prerequisites.length.toString()),
                     _localizedDigits(conflicts.toString()),
                     _localizedDigits(unknown.toString()),
-                  ]),
+                  ],),
                   child: Semantics(
                     label: conflicts > 0
                         ? 'databaseTimeline.dependencyDateConflict'.tr()
@@ -1945,7 +1945,7 @@ class _TimelinePageState extends State<TimelinePage> {
                         child: Icon(conflicts > 0 ? Icons.warning_amber : Icons.link,
                           size: 14, color: conflicts > 0
                             ? Theme.of(context).colorScheme.onErrorContainer
-                            : Theme.of(context).colorScheme.onSecondaryContainer),
+                            : Theme.of(context).colorScheme.onSecondaryContainer,),
                       ),
                     ),
                   ),
@@ -1969,7 +1969,7 @@ class _TimelinePageState extends State<TimelinePage> {
     final card = Row(children: [
       if (entry != null && entry.childCount > 0) _expandTaskButton(entry),
       Expanded(child: _buildRowCard(context, rowMeta)),
-    ]);
+    ],);
     if (selectionController.isSelecting) return card;
     if (!editable) return card;
 
@@ -2091,7 +2091,7 @@ class _TimelinePageState extends State<TimelinePage> {
   _TimelineDateRange _previewDateRange(
     _TimelineDateRange range,
     _TimelineDateDragMode mode,
-    int dayDelta, {bool hourly = false}
+    int dayDelta, {bool hourly = false,}
   ) {
     DateTime shift(DateTime date, int amount) => TimelineCalendar.shift(date, amount, hourly: hourly);
     switch (mode) {
@@ -2538,7 +2538,7 @@ class _TimelinePageState extends State<TimelinePage> {
   Future<void> _createRowOnDate(
     BuildContext context,
     FieldInfo dateField,
-    DateTime date, {DateTime? endDate, bool includeTime = false}
+    DateTime date, {DateTime? endDate, bool includeTime = false,}
   ) async {
     if (_displayReview || _creatingRow || !await canWriteView(widget.view.id) ||
         !mounted || !context.mounted || _displayReview || _creatingRow) return;
@@ -2560,7 +2560,7 @@ class _TimelinePageState extends State<TimelinePage> {
             _effectiveEndDateFieldId(_gridBloc.state.fields) == separateEnd) {
           final start = await DateCellBackendService(viewId: widget.view.id, fieldId: dateField.id, rowId: row.id)
             .update(date: date, includeTime: includeTime, isRange: endDate != null && separateEnd == null,
-              endDate: separateEnd == null ? endDate : null);
+              endDate: separateEnd == null ? endDate : null,);
           complete = start.isSuccess;
           if (complete && endDate != null && separateEnd != null) {
             complete = mounted && await canWriteView(widget.view.id) && mounted;
@@ -2732,7 +2732,7 @@ class _TimelinePageState extends State<TimelinePage> {
   void _mergeTimelineSettings(
     Map<String, dynamic> extra,
     Map<String, Object?> updates,
-    {Set<String> removeKeys = const {}}
+    {Set<String> removeKeys = const {},}
   ) {
     final raw = extra[appFlowyTimelineViewSettingsKey];
     if (extra.containsKey(appFlowyTimelineViewSettingsKey) && raw is! Map) {

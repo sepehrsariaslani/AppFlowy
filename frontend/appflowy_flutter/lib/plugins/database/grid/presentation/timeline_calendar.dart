@@ -88,12 +88,12 @@ class TimelineCalendar {
   }
 
   static String digits(String value) => value.replaceAllMapped(RegExp(r'[0-9]'),
-      (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m.group(0)!)]);
+      (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m.group(0)!)],);
 
   /// Keep date-only tasks date-only. Hourly edits preserve the minute offset.
   static DateTime shift(DateTime date, int delta, {required bool hourly}) =>
       DateTime(date.year, date.month, date.day + (hourly ? 0 : delta),
-        date.hour + (hourly ? delta : 0), date.minute, date.second);
+        date.hour + (hourly ? delta : 0), date.minute, date.second,);
 
   static String dateLabel(
     DateTime date, {
