@@ -622,3 +622,5 @@
 
 - P13: [قرارداد پیشنهادی append AI](notion-ai-append-contract.fa.md) مرزهای anchor و مجوز و lease و idempotency و نتیجهٔ نامشخص را تعریف می‌کند؛ backend اتمیک و QA و persistence واقعی هنوز غایب یا تأییدنشده‌اند. رابط فعلی تغییری نکرده است.
 - ۱ دسامبر — P08.01: نتیجهٔ FilePicker پس از dispose یا آغاز submit اعمال نمی‌شود؛ لغو بدون mutation است و خطای picker/XFile به پیام fa/en تبدیل می‌شود. در Web فایل معتبر از bytes خوانده می‌شود، زیرا path آن object URL است و نباید به native filesystem فرستاده شود. Cloud از مسیر authenticated chunked upload و Local بومی از فایل مدیریت‌شده استفاده می‌کند؛ Local Web پیش از ایجاد پاسخ متوقف می‌شود. schema `field_id/value`، ACL و پاسخ‌های قبلی حفظ‌اند؛ تست/build/Cloud runtime و codegen در صف اجرا نشده‌اند و QA upload باز است.
+
+- ۱ دسامبر — بازبینی P08 upload: native path payload مقدارهای خالی `fileName/fileBytes` می‌فرستد؛ همهٔ مصرف‌کننده‌های native همچنان از `DocumentService.uploadFile` استفاده می‌کنند. stageهای temp یکتا هستند و در خطاهای پیش از enqueue و duplicate record cleanup best-effort می‌گیرند؛ duplicate رکورد/فایل قبلی را حذف نمی‌کند. تست/build/codegen اجرا نشده‌اند و QA runtime باز است.

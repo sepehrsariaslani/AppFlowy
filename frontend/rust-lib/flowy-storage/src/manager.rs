@@ -293,44 +293,68 @@ impl StorageServiceImpl {
     parent_dir: String,
     local_file_path: String,
   ) -> Result<(CreatedUpload, Option<FileProgressReceiver>), FlowyError> {
-    let record = create_upload_record(workspace_id, parent_dir, local_file_path.clone()).await?;
-    let conn = self
-      .user_service
-      .sqlite_connection(self.user_service.user_id()?)?;
-    let workspace_id = Uuid::from_str(&record.workspace_id)?;
-    let url = self
-      .cloud_service
-      .get_object_url_v1(&workspace_id, &record.parent_dir, &record.file_id)
+    let result = async {
+      let record = create_upload_record(
+        workspace_id.clone(),
+        parent_dir.clone(),
+        local_file_path.clone(),
+      )
       .await?;
-    let file_id = record.file_id.clone();
-    match insert_upload_file(conn, &record) {
-      Ok(_) => {
-        self
-          .task_queue
-          .queue_task(UploadTask::Task {
-            local_file_path,
-            record,
-            retry_count: 3,
-          })
-          .await;
+      let conn = self
+        .user_service
+        .sqlite_connection(self.user_service.user_id()?)?;
+      let workspace_uuid = Uuid::from_str(&record.workspace_id)?;
+      let url = self
+        .cloud_service
+        .get_object_url_v1(&workspace_uuid, &record.parent_dir, &record.file_id)
+        .await?;
+      let file_id = record.file_id.clone();
+      match insert_upload_file(conn, &record) {
+        Ok(_) => {
+          self
+            .task_queue
+            .queue_task(UploadTask::Task {
+              local_file_path: local_file_path.clone(),
+              record,
+              retry_count: 3,
+            })
+            .await;
 
-        let notifier = ProgressNotifier::new(file_id.to_string());
-        let receiver = notifier.subscribe();
-        trace!("[File] create upload progress notifier: {}", file_id);
-        self
-          .progress_notifiers
-          .insert(file_id.to_string(), notifier);
-        Ok((CreatedUpload { url, file_id }, Some(receiver)))
-      },
-      Err(err) => {
-        if matches!(err.code, ErrorCode::DuplicateSqliteRecord) {
-          info!("[File] upload record already exists, skip creating new upload task");
-          Ok((CreatedUpload { url, file_id }, None))
-        } else {
-          Err(err)
-        }
-      },
+          let notifier = ProgressNotifier::new(file_id.to_string());
+          let receiver = notifier.subscribe();
+          trace!("[File] create upload progress notifier: {}", file_id);
+          self
+            .progress_notifiers
+            .insert(file_id.to_string(), notifier);
+          Ok((CreatedUpload { url, file_id }, Some(receiver)))
+        },
+        Err(err) => {
+          if matches!(err.code, ErrorCode::DuplicateSqliteRecord) {
+            info!("[File] upload record already exists, skip creating new upload task");
+            Ok((CreatedUpload { url, file_id }, None))
+          } else {
+            Err(err)
+          }
+        },
+      }
     }
+    .await;
+
+    // The staged copy belongs to this attempt until a new task is queued.
+    // A duplicate record already owns its own source path, so discard this copy.
+    if !matches!(&result, Ok((_, Some(_)))) {
+      if let Err(err) = self.temp_storage.delete_temp_file(&local_file_path).await {
+        if err.kind() != std::io::ErrorKind::NotFound {
+          warn!(
+            "failed to clean staged upload file {}: {}",
+            local_file_path,
+            err
+          );
+        }
+      }
+    }
+
+    result
   }
 }
 

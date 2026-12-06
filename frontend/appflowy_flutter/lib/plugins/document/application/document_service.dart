@@ -183,6 +183,9 @@ class DocumentService {
           workspaceId: l.id,
           localFilePath: localFilePath,
           documentId: documentId,
+          // Keep the native path route compatible with the additive bytes fields.
+          fileName: '',
+          fileBytes: const <int>[],
         );
         return DocumentEventUploadFile(payload).send();
       },
