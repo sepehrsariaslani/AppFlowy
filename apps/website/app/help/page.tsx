@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import HelpTopicSearch from './help-topic-search';
+
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
@@ -7,10 +9,11 @@ import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-applicati
 const title = 'راهنمای هم‌بافت | Hambaft';
 const description = 'راهنمای فارسی ورود به هم‌بافت، شروع اولین پروژه، وارد کردن قالب، نصب و تعرفه‌ها.';
 const topics = [
-  { id: 'login', label: 'ورود و دسترسی' },
-  { id: 'first-project', label: 'اولین پروژه' },
-  { id: 'starter-csv', label: 'وارد کردن قالب' },
-  { id: 'availability', label: 'نصب و تعرفه‌ها' },
+  { id: 'login', label: 'ورود و دسترسی', terms: 'حساب دعوت فضای کاری کاربری لاگین رمز' },
+  { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان' },
+  { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
+  { id: 'availability', label: 'نصب و تعرفه‌ها', terms: 'نسخه دانلود قیمت خرید اشتراک ویندوز مک لینوکس اندروید iOS' },
+  { id: 'support', label: 'راهنمای رفع مشکل', terms: 'پشتیبانی تماس خطا باگ گزارش مرورگر' },
 ] as const;
 const actionClass = 'inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
 const sectionClass = 'scroll-mt-28 rounded-2xl border border-border bg-white p-5 text-sm leading-7 text-text-secondary sm:p-7';
@@ -30,6 +33,7 @@ export default function HambaftHelpPage() {
           از باز کردن فضای کار تا ساخت اولین جدول پروژه، مسیر هر کار را اینجا پیدا کنید.
         </p>
       </header>
+      <HelpTopicSearch topics={topics} />
       <nav className='mb-8' aria-label='موضوع‌های راهنمای هم‌بافت'>
         <ul className='flex flex-wrap gap-2'>
           {topics.map(({ id, label }) => (
@@ -94,7 +98,7 @@ export default function HambaftHelpPage() {
           </div>
         </section>
 
-        <section aria-labelledby='help-support-title' className={sectionClass} data-testid='hambaft-help-support'>
+        <section id='support' aria-labelledby='help-support-title' className={sectionClass} data-testid='hambaft-help-support'>
           <h2 id='help-support-title' className={headingClass}>اگر مشکل حل نشد</h2>
           <p className='mt-3'>هنوز راه تماس مستقیم با پشتیبانی هم‌بافت در این سایت فعال نیست. فرم و نشانی‌های AppFlowy مربوط به همان پروژه‌اند و به هم‌بافت پیام نمی‌فرستند.</p>
           <p className='mt-3'>برای پیگیری، متن خطا، نام مرورگر یا نسخهٔ برنامه، و آخرین کاری که قبل از خطا انجام دادید را یادداشت کنید. رمز، کد ورود و اطلاعات خصوصی را در گزارش نگذارید.</p>

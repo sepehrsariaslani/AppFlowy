@@ -414,6 +414,35 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('.appflowy-footer').contains('a', 'تازه‌های هم‌بافت').should('have.attr', 'href', '/updates');
   });
 
+  it('finds help topics with Persian or Arabic spelling without a search request', () => {
+    cy.viewport(390, 844);
+    cy.visit('/help');
+    cy.window().then((window) => {
+      cy.spy(window, 'fetch').as('helpFetch');
+    });
+    cy.get('[data-testid="hambaft-help-search"]').should(($region) => {
+      expect($region[0].scrollWidth).to.be.lte($region[0].clientWidth);
+    }).within(() => {
+      cy.get('input[type="search"]').as('search').type('فايل CSV');
+      cy.get('[role="status"]').should('contain.text', '۱ موضوع');
+      cy.get('ul a').should('have.length', 1).and('have.attr', 'href', '#starter-csv').click();
+      cy.get('@search').clear().type('موضوع ناموجود');
+      cy.get('[role="status"]').should('contain.text', 'موضوعی پیدا نشد');
+      cy.get('ul a').should('not.exist');
+      cy.contains('button', 'پاک کردن جست‌وجو').click();
+      cy.get('@search').should('have.value', '').and('be.focused');
+    });
+    cy.location('hash').should('eq', '#starter-csv');
+    cy.get('section#starter-csv').should('be.visible');
+    cy.get('@helpFetch').should((observed) => {
+      const { args } = observed as unknown as { args: unknown[][] };
+      const requests = args.map((call) => call.map((part) => String(part)).join(' ')).join(' ');
+      expect(requests).not.to.contain('فايل');
+      expect(requests).not.to.contain(encodeURIComponent('فايل'));
+      expect(requests).not.to.contain(encodeURIComponent('موضوع ناموجود'));
+    });
+  });
+
   it('skips repeated navigation to the main landmark on home and plans', () => {
     for (const page of ['/', '/plans']) {
       cy.viewport(390, 844);
