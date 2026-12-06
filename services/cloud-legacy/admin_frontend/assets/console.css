@@ -93,3 +93,38 @@ button, input, select, textarea {
     width: auto;
   }
 }
+
+.admin-users-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.admin-users-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+.admin-users-table :is(caption, th, td) {
+  padding: 0.5rem;
+  text-align: start;
+}
+
+.admin-users-table caption {
+  font-weight: 600;
+}
+
+.admin-users-table :is(th, td) {
+  border-block-end: 1px solid var(--line-divider);
+  overflow-wrap: anywhere;
+}
+
+.admin-user-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.admin-user-actions .button:focus-visible {
+  outline: 2px solid var(--af-cyan);
+  outline-offset: 2px;
+}

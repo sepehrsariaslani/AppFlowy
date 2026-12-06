@@ -1,34 +1,47 @@
-<div id="admin-users">
-  <table>
-    <tr>
-      <th>Email</th>
-      <th>Created At</th>
-      <th>Actions</th>
-    </tr>
-
-    {% for user in users %}
-    <tr>
-      <td>{{ user.email|escape }}</td>
-      <td>{{ user.created_at|escape }}</td>
-      <td>
-        <button
-          class="button cyan"
-          hx-target="#admin-users"
-          hx-get="../../web/components/admin/users/{{ user.id|escape }}"
-        >
-          More Info
-        </button>
-        <button
-          class="deleteUserBtn button red"
-          hx-delete="../../web-api/admin/user/{{ user.id|escape }}"
-          hx-confirm="Are you sure?"
-          hx-target="closest tr"
-          hx-swap="delete"
-        >
-          Delete
-        </button>
-      </td>
-    </tr>
-    {% endfor %}
+<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl">
+  <table class="admin-users-table">
+    <caption>فهرست کاربران</caption>
+    <thead>
+      <tr>
+        <th scope="col">ایمیل</th>
+        <th scope="col">زمان ایجاد</th>
+        <th scope="col">عملیات</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for user in users %}
+      <tr>
+        <td><bdi dir="ltr">{{ user.email|escape }}</bdi></td>
+        <td><bdi dir="ltr">{{ user.created_at|escape }}</bdi></td>
+        <td>
+          <div class="admin-user-actions">
+            <button
+              type="button"
+              class="button cyan"
+              hx-target="#admin-users"
+              hx-get="../../web/components/admin/users/{{ user.id|escape }}"
+              aria-label="جزئیات {{ user.email|escape }}"
+            >
+              جزئیات
+            </button>
+            <button
+              type="button"
+              class="deleteUserBtn button red"
+              hx-delete="../../web-api/admin/user/{{ user.id|escape }}"
+              hx-confirm="از حذف این کاربر مطمئنید؟"
+              hx-target="closest tr"
+              hx-swap="delete"
+              aria-label="حذف {{ user.email|escape }}"
+            >
+              حذف
+            </button>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
   </table>
+  {% if users.is_empty() %}
+  <p>کاربری برای نمایش وجود ندارد.</p>
+  {% endif %}
 </div>

@@ -41,6 +41,49 @@ mod tests {
         assert!(html.contains(r#"href="/minio""#));
     }
 
+    #[derive(Template)]
+    #[template(path = "components/admin_users.html")]
+    struct AdminUsersFixture<'a> {
+        users: &'a [AdminRow],
+    }
+
+    struct AdminRow {
+        id: &'static str,
+        email: &'static str,
+        created_at: &'static str,
+    }
+
+    #[test]
+    fn renders_farsi_user_list_without_changing_user_action_contracts() {
+        let html = AdminUsersFixture {
+            users: &[AdminRow {
+                id: "synthetic-id",
+                email: "<x>fixture@example.invalid",
+                created_at: "2026-12-06T09:00:00Z",
+            }],
+        }.render().unwrap();
+
+        assert!(html.contains(r#"<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl">"#));
+        assert!(html.contains(r#"<th scope="col">ایمیل</th>"#));
+        assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture@example.invalid</bdi>"#));
+        assert!(html.contains(r#"<bdi dir="ltr">2026-12-06T09:00:00Z</bdi>"#));
+        assert!(html.contains(r#"hx-get="../../web/components/admin/users/synthetic-id""#));
+        assert!(html.contains(r#"hx-delete="../../web-api/admin/user/synthetic-id""#));
+        assert!(html.contains(r#"hx-confirm="از حذف این کاربر مطمئنید؟""#));
+        assert!(html.contains(r#"hx-target="closest tr""#));
+        assert!(html.contains(r#"hx-swap="delete""#));
+        assert!(!html.contains("<x>fixture@example.invalid"));
+        assert!(!html.contains("کاربری برای نمایش وجود ندارد."));
+    }
+
+    #[test]
+    fn renders_a_persian_empty_user_list_without_any_row_action() {
+        let html = AdminUsersFixture { users: &[] }.render().unwrap();
+        assert!(html.contains("کاربری برای نمایش وجود ندارد."));
+        assert!(!html.contains("hx-delete"));
+        assert!(!html.contains("hx-get"));
+    }
+
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
         let css = include_str!("../assets/console.css");
