@@ -35,6 +35,10 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_sprints.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/sprint_visible_review.dart'
       - 'frontend/appflowy_flutter/test/unit_test/sprint_visible_review_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_numeric_aggregation.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_field_service.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/rollup_numeric_aggregation_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/mobile/mobile_view_appearance*.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/desktop/desktop_tab_appearance.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/desktop/tab_bar_header.dart'
@@ -76,6 +80,10 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_sprints.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/sprint_visible_review.dart'
       - 'frontend/appflowy_flutter/test/unit_test/sprint_visible_review_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_numeric_aggregation.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_field_service.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/rollup_numeric_aggregation_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/mobile/mobile_view_appearance*.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/desktop/desktop_tab_appearance.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/tab_bar/desktop/tab_bar_header.dart'
@@ -119,6 +127,7 @@ jobs:
           test/unit_test/timeline_dependency_list_test.dart
           test/unit_test/import_panel_operation_test.dart
           test/unit_test/sprint_visible_review_test.dart
+          test/unit_test/rollup_numeric_aggregation_test.dart
           test/unit_test/mobile_view_appearance_test.dart
       - name: Verify the tile provider contract
         id: map
