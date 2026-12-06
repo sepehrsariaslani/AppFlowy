@@ -315,7 +315,7 @@ export function Search() {
               query={searchValue.trim()} workspaces={workspaces} onClose={handleClose} />
           </Suspense>
         ) : searchMode === 'title' || (filtered && !searchValue.trim()) ? (
-          <TitleMatch key={JSON.stringify([accountId, currentWorkspaceId])} searchValue={searchValue} filters={filters} onClose={handleClose} />
+          <TitleMatch key={JSON.stringify(['title-match', accountId, currentWorkspaceId])} searchValue={searchValue} filters={filters} onClose={handleClose} />
         ) : !searchValue.trim() ? (
           <>
             {open && aiEnabled && accountId && currentWorkspaceId && (

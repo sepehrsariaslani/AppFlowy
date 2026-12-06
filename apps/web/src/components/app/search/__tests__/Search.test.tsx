@@ -351,6 +351,9 @@ describe('workspace search', () => {
 
     render(<Search />);
     fireEvent.click(screen.getByText('button.search'));
+    const review = await screen.findByRole('button', { name: 'commandPalette.aiCheckRecentSources' });
+    expect(mockReadOverviewViews).not.toHaveBeenCalled();
+    fireEvent.click(review);
     expect(await screen.findByText('commandPalette.aiCheckingRecentSources')).toBeTruthy();
     expect(mockReadOverviewViews).toHaveBeenCalledWith('workspace-id', ['available-source', 'unavailable-source'], 0);
     const answer = await screen.findByTestId('prepared-answer');
