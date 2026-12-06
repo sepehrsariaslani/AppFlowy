@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import TemplateHome from '@/components/template-center/template-home';
 import { TemplateSlugProvider } from '@/components/template-center/template-slug-context';
 import { TemplatesProvider } from '@/components/template-center/templates-context';
@@ -32,11 +33,27 @@ async function Page() {
 
   return (
     <div className='template-center template-home'>
-      <TemplateSlugProvider slugs={templateSlugs}>
-        <TemplatesProvider homepageTemplates={homepageTemplates} categories={categories}>
-          <TemplateHome />
-        </TemplatesProvider>
-      </TemplateSlugProvider>
+      <aside lang='fa' dir='rtl' data-testid='upstream-template-catalog-notice'
+        aria-labelledby='upstream-template-catalog-title'
+        className='mx-auto w-[calc(100%_-_32px)] max-w-[1160px] rounded-xl border border-border bg-gray-50 p-4 text-start md:w-[calc(100%_-_48px)] md:p-5'>
+        <h2 id='upstream-template-catalog-title' className='font-semibold text-text-primary'>
+          این فهرست، کاتالوگ قالب‌های <bdi lang='en' dir='ltr'>AppFlowy</bdi> است
+        </h2>
+        <p className='mt-1 text-sm leading-7 text-text-secondary'>
+          قالب‌ها و دسته‌بندی‌های پایین مربوط به پروژهٔ اصلی‌اند. فایل‌های فارسی هم‌بافت را جداگانه می‌توانید ببینید و دریافت کنید.
+        </p>
+        <div className='mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm'>
+          <Link href='/starter-kits' className='font-medium underline underline-offset-4'>قالب‌های شروع هم‌بافت</Link>
+          <a href='https://appflowy.com/templates' className='font-medium underline underline-offset-4'>کاتالوگ رسمی AppFlowy</a>
+        </div>
+      </aside>
+      <div lang='en' dir='ltr' data-testid='upstream-template-catalog-content'>
+        <TemplateSlugProvider slugs={templateSlugs}>
+          <TemplatesProvider homepageTemplates={homepageTemplates} categories={categories}>
+            <TemplateHome />
+          </TemplatesProvider>
+        </TemplateSlugProvider>
+      </div>
     </div>
   );
 }
