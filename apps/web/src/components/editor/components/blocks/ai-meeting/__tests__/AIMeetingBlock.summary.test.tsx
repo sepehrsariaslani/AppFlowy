@@ -595,7 +595,17 @@ it('searches the current transcript locally by Persian text or speaker and jumps
   Object.defineProperty(transcript, 'scrollIntoView', { configurable: true, value: scrollIntoView });
   fireEvent.click(result);
   expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+  expect(result.getAttribute('aria-current')).toBe('location');
+  expect(within(result).getByText('Last opened section')).toBeTruthy();
+  Object.defineProperty(transcript, 'scrollIntoView', { configurable: true, value: undefined });
+  fireEvent.click(result);
+  expect(result.hasAttribute('aria-current')).toBe(false);
+  expect(notify.error).toHaveBeenCalledWith('This part of the transcript is not available here.');
+  Object.defineProperty(transcript, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+  fireEvent.click(result);
+  expect(result.getAttribute('aria-current')).toBe('location');
   fireEvent.change(search, { target: { value: 'Annie' } });
+  expect(screen.queryByText('Last opened section')).toBeNull();
   expect(screen.getAllByRole('button', { name: /Annie/ }).length).toBeGreaterThan(0);
   fireEvent.change(search, { target: { value: 'نام نامرتبط' } });
   expect(screen.getByText('No parts of this transcript match.')).toBeTruthy();

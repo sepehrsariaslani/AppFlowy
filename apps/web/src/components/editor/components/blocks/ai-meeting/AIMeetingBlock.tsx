@@ -641,7 +641,9 @@ export const AIMeetingBlock = memo(
                 onJump={(id) => {
                   const candidates = contentRef.current?.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]');
                   const segment = Array.from(candidates ?? []).find((element) => element.dataset.meetingSpeakerBlock === id);
-                  segment?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+                  if (!segment?.scrollIntoView) return false;
+                  segment.scrollIntoView({ block: 'center', behavior: 'auto' });
+                  return true;
                 }} />
             )}
             {reviewCounts && (

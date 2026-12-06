@@ -33,7 +33,7 @@ function formatTranscriptResult(name: string, transcript: string, timestamp?: st
 export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDownloadVisible }: {
   node: Node;
   resolveSpeakerName: (id?: string) => string;
-  onJump: (id: string) => void;
+  onJump: (id: string) => boolean;
   onDownloadVisible: (text: string) => void;
 }) {
   const { t } = useTranslation();
@@ -44,6 +44,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(ENTRY_LIMIT);
   const [includeTimes, setIncludeTimes] = useState(false);
+  const [openedId, setOpenedId] = useState<string>();
   const [timeDraft, setTimeDraft] = useState(emptyTimeDraft);
   const [timeError, setTimeError] = useState(false);
   const [timeFilter, setTimeFilter] = useState<{ start: number; end: number } | null>(null);
@@ -101,13 +102,13 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
       aria-label={t('document.aiMeeting.transcriptSearch.title')} onKeyDown={(event) => event.stopPropagation()}>
       <label htmlFor={inputId} className='mb-1 block text-sm font-medium'>{t('document.aiMeeting.transcriptSearch.title')}</label>
       <Input id={inputId} type='search' dir='auto' className='h-8 max-w-sm' value={query} maxLength={100}
-        onChange={(event) => { setQuery(event.currentTarget.value); setLimit(ENTRY_LIMIT); setIncludeTimes(false); }} />
+        onChange={(event) => { setQuery(event.currentTarget.value); setLimit(ENTRY_LIMIT); setIncludeTimes(false); setOpenedId(undefined); }} />
       {(speakers.length > 1 || speakerFilter) && (
         <div className='mt-2 flex flex-wrap items-center gap-2 text-sm'>
           <label htmlFor={speakerInputId}>{t('document.aiMeeting.transcriptSearch.speakerFilter')}</label>
           <select id={speakerInputId} value={speakerFilter} dir='auto'
             className='h-8 min-w-0 max-w-full rounded border border-border-primary bg-transparent px-2'
-            onChange={(event) => { setSpeakerFilter(event.currentTarget.value); setLimit(ENTRY_LIMIT); setIncludeTimes(false); }}>
+            onChange={(event) => { setSpeakerFilter(event.currentTarget.value); setLimit(ENTRY_LIMIT); setIncludeTimes(false); setOpenedId(undefined); }}>
             <option value=''>{t('document.aiMeeting.transcriptSearch.allSpeakers')}</option>
             {staleSpeaker && <option value={speakerFilter} disabled>{t('document.aiMeeting.transcriptSearch.speakerUnavailable')}</option>}
             {speakers.map(({ key, name, occurrence }) => (
@@ -145,6 +146,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 setTimeFilter({ start, end });
                 setTimeError(false);
                 setIncludeTimes(false);
+                setOpenedId(undefined);
                 setLimit(ENTRY_LIMIT);
               }}>{t('document.aiMeeting.transcriptSearch.timeApply')}</button>
             {timeFilter && <button type='button' className='min-h-8 rounded px-2 text-text-action focus-visible:outline focus-visible:outline-2'
@@ -153,6 +155,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 setTimeDraft(emptyTimeDraft);
                 setTimeError(false);
                 setIncludeTimes(false);
+                setOpenedId(undefined);
                 setLimit(ENTRY_LIMIT);
               }}>{t('document.aiMeeting.transcriptSearch.timeClear')}</button>}
             {timeError && <p role='alert' className='basis-full text-text-error'>
@@ -167,9 +170,17 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
             <ul className='mt-2 max-h-64 space-y-1 overflow-auto'>
               {visible.map(({ id, name, transcript, timestamp }) => (
                 <li key={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>
-                  <button type='button' className='block min-w-0 flex-1 basis-44 rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
-                    onClick={() => onJump(id)}>
+                  <button type='button' aria-current={openedId === id ? 'location' : undefined}
+                    className='block min-w-0 flex-1 basis-44 rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+                    onClick={() => {
+                      if (onJump(id)) setOpenedId(id);
+                      else {
+                        setOpenedId(undefined);
+                        notify.error(t('document.aiMeeting.transcriptSearch.jumpUnavailable'));
+                      }
+                    }}>
                     <bdi className='font-medium'>{name}</bdi>
+                    {openedId === id && <span className='ms-2 text-xs text-text-action'>{t('document.aiMeeting.transcriptSearch.openedSegment')}</span>}
                     {timestamp && <bdi className='ms-2 text-text-secondary' dir='ltr'>{timestamp}</bdi>}
                     <span dir='auto' className='line-clamp-3 break-words text-text-secondary'>{transcript}</span>
                   </button>
