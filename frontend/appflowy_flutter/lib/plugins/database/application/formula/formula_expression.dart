@@ -1,10 +1,11 @@
 import 'dart:math' as math;
 
-import 'package:easy_localization/easy_localization.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
 import 'finite_aggregates.dart';
+import 'formula_error_message.dart'
+    if (dart.library.ui) 'formula_error_message_localized.dart' as messages;
 
 final _formulaWebLink = RegExp('^https?://[^/?#]', caseSensitive: false);
 
@@ -107,7 +108,7 @@ String _formulaError(
   String key, {
   Map<String, String> namedArgs = const {},
 }) =>
-    key.tr(namedArgs: namedArgs);
+    messages.formulaErrorMessage(key, namedArgs: namedArgs);
 
 /// A local expression evaluator for database formula cells.
 ///

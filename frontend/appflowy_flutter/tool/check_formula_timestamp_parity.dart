@@ -124,6 +124,20 @@ Future<void> main() async {
   });
 
   const evaluator = FormulaExpressionEvaluator();
+  check('reports stable formula diagnostic keys and arguments in plain Dart', () {
+    try {
+      evaluator.bindPropertyNames('prop("هزینه")', const {});
+      throw StateError('Expected an unknown property error');
+    } on FormatException catch (error) {
+      expect(error.message, 'databaseFormulaError.propertyMissing: property=هزینه');
+    }
+    try {
+      evaluator.evaluate('1 / 0', propertyValue: (_) => null);
+      throw StateError('Expected a division-by-zero error');
+    } on FormatException catch (error) {
+      expect(error.message, 'databaseFormulaError.divisionByZero');
+    }
+  });
   check('accepts only the private route to the exact database tab', () {
     String? validate(String url) => validateDatabaseViewClipboardUrl(
       url, workspaceId: 'private-workspace', viewId: 'timeline-tab',
