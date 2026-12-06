@@ -31,7 +31,7 @@ import {
   YjsEditorKey,
 } from '@/application/types';
 import { notify } from '@/components/_shared/notify';
-import { customSearchDateBounds } from '@/components/app/search/search-calendar';
+import { parseSearchDay } from '@/components/app/search/search-calendar';
 import { RelationPrimaryValue } from '@/components/database/components/cell/relation/RelationPrimaryValue';
 import { getLiveDatabaseRowIds } from '@/components/database/components/cell/relation/relationRowOrders';
 import { getRelatedSubtableColumns } from './related-subtable-columns';
@@ -48,6 +48,19 @@ type NumericRange = { id: string; minimum: number | null; maximum: number | null
 const emptyRangeDraft = { id: '', minimum: '', maximum: '', emptyOnly: false };
 type DatePresence = 'recorded' | 'missing' | 'invalid' | 'between';
 const emptyDateRange = { from: '', to: '' };
+
+function parseSubtableDateBounds(input: typeof emptyDateRange, persian: boolean) {
+  const from = input.from.trim();
+  const to = input.to.trim();
+  if (!from && !to) return;
+  const calendar = persian ? 'persian' : 'gregory';
+  const first = from ? parseSearchDay(from, calendar) : undefined;
+  const last = to ? parseSearchDay(to, calendar) : undefined;
+  if ((from && !first) || (to && !last) || (first && last && first.getTime() > last.getTime())) return;
+  // Advance by a calendar day, not 24 hours, to cover local daylight transitions.
+  if (last) last.setDate(last.getDate() + 1);
+  return { from, to, start: first?.getTime() ?? null, end: last?.getTime() ?? null, persian };
+}
 const datePresenceLabels = {
   recorded: 'relatedSubtables.dateRecorded',
   missing: 'relatedSubtables.dateMissing',
@@ -218,9 +231,7 @@ function RelationItemsForDatabase({
   const [datePresence, setDatePresence] = useState<DatePresence | ''>('');
   const [dateRangeDraft, setDateRangeDraft] = useState(emptyDateRange);
   const [dateRangeError, setDateRangeError] = useState(false);
-  const [dateBounds, setDateBounds] = useState<(NonNullable<ReturnType<typeof customSearchDateBounds>> & {
-    from: string; to: string; persian: boolean;
-  }) | null>(null);
+  const [dateBounds, setDateBounds] = useState<NonNullable<ReturnType<typeof parseSubtableDateBounds>> | null>(null);
   const dateColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.DateTime);
   const dateColumn = dateColumnId ? dateColumns.find(({ id }) => id === dateColumnId) : dateColumns[0];
   const [selectFieldId, setSelectFieldId] = useState('');
@@ -746,7 +757,9 @@ function RelationItemsForDatabase({
       if (!activeDateBounds) return presence === datePresence;
       if (presence !== 'recorded') return false;
       const seconds = readSubtableSortKey(cell, dateColumn.field, FieldType.DateTime);
-      return typeof seconds === 'number' && seconds * 1000 >= activeDateBounds.start && seconds * 1000 < activeDateBounds.end;
+      return typeof seconds === 'number' &&
+        (activeDateBounds.start === null || seconds * 1000 >= activeDateBounds.start) &&
+        (activeDateBounds.end === null || seconds * 1000 < activeDateBounds.end);
     }) : matchedChecks;
     const validOptions = selectColumn ? readRegisteredOptions(selectColumn.field) : new Map<string, string>();
     const optionNameCounts = new Map<string, number>();
@@ -970,7 +983,12 @@ function RelationItemsForDatabase({
             <summary className='cursor-pointer text-text-action'>
               {t('relatedSubtables.datePresenceFilter')}
               {datePresence && <span className='ms-2'>{t(datePresenceLabels[datePresence])}</span>}
-              {activeDateBounds && <bdi dir='ltr' className='ms-2'>{activeDateBounds.from} – {activeDateBounds.to}</bdi>}
+              {activeDateBounds && (
+                <span className='ms-2'>
+                  {activeDateBounds.from && <>{t('relatedSubtables.dateFrom')} <bdi dir='ltr'>{activeDateBounds.from}</bdi></>}
+                  {activeDateBounds.to && <span className='ms-2'>{t('relatedSubtables.dateTo')} <bdi dir='ltr'>{activeDateBounds.to}</bdi></span>}
+                </span>
+              )}
             </summary>
             <div className='mt-2 flex min-w-0 flex-wrap gap-2'>
               <label className='grid min-w-0 gap-1'>
@@ -1021,9 +1039,9 @@ function RelationItemsForDatabase({
                 ))}
                 <button type='button' className='min-h-8 rounded px-2 text-text-action focus-visible:outline focus-visible:outline-2'
                   onClick={() => {
-                    const result = customSearchDateBounds(dateRangeDraft.from, dateRangeDraft.to, persianDates ? 'persian' : 'gregory');
+                    const result = parseSubtableDateBounds(dateRangeDraft, persianDates);
                     setDateRangeError(!result);
-                    if (result) setDateBounds({ ...result, from: dateRangeDraft.from.trim(), to: dateRangeDraft.to.trim(), persian: persianDates });
+                    if (result) setDateBounds(result);
                   }}>{t('relatedSubtables.dateApply')}</button>
                 {dateRangeError && <p role='alert' className='basis-full text-text-error'>{t('relatedSubtables.dateRangeInvalid')}</p>}
               </div>

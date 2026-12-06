@@ -424,6 +424,20 @@ describe('RelationItems loading state', () => {
     fireEvent.click(applyDates);
     expect(screen.getByRole('alert').textContent).toBe('relatedSubtables.dateRangeInvalid');
     expect(titles()).toEqual(['dated']);
+
+    fireEvent.change(from, { target: { value: '2026-12-07' } });
+    fireEvent.change(to, { target: { value: '' } });
+    fireEvent.click(applyDates);
+    expect(titles()).toEqual(['invalid']);
+    fireEvent.change(from, { target: { value: '' } });
+    fireEvent.change(to, { target: { value: '2026-12-06' } });
+    fireEvent.click(applyDates);
+    expect(titles()).toEqual(['dated']);
+    fireEvent.change(to, { target: { value: '' } });
+    fireEvent.click(applyDates);
+    expect(screen.getByRole('alert').textContent).toBe('relatedSubtables.dateRangeInvalid');
+    expect(titles()).toEqual(['dated']);
+
     fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.clearAllFilters' }));
     expect(titles()).toEqual(['dated', 'missing', 'invalid']);
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(ids.length);
