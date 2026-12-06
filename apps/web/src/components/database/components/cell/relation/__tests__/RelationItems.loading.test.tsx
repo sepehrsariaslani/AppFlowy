@@ -335,6 +335,59 @@ describe('RelationItems loading state', () => {
     expect(mockDatabaseContext.createRow.mock.calls.some(([key]) => String(key).includes('other-project'))).toBe(false);
   });
 
+  it('sorts numeric subtable columns without reordering Relation data, and restores original order', async () => {
+    const ids = ['ten', 'blank', 'two'];
+    const target = createRelatedDatabaseDoc([...ids, 'unrelated']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const amount = new Y.Map();
+    amount.set(YjsDatabaseKey.name, 'مبلغ');
+    amount.set(YjsDatabaseKey.type, FieldType.Number);
+    db.get(YjsDatabaseKey.fields).set('amount', amount as YDatabaseField);
+    const orders = new Y.Array();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'amount' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    const makeRow = (title: string, value?: string) => {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const name = new Y.Map();
+      name.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      name.set(YjsDatabaseKey.data, title);
+      cells.set(PRIMARY_FIELD_ID, name);
+      if (value !== undefined) {
+        const number = new Y.Map();
+        number.set(YjsDatabaseKey.field_type, FieldType.Number);
+        number.set(YjsDatabaseKey.data, value);
+        cells.set('amount', number);
+      }
+      row.set(YjsDatabaseKey.cells, cells);
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return doc;
+    };
+    const fixtures = { ten: makeRow('ده', '10'), blank: makeRow('بدون مبلغ'), two: makeRow('دو', '2') };
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation((key: string) =>
+      Promise.resolve(fixtures[key.split('_rows_')[1] as keyof typeof fixtures])
+    );
+    const cell = createRelationCell(ids);
+    render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
+    const sortByAmount = await screen.findByRole('button', { name: 'مبلغ' });
+    const bodyTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
+      .map((row) => row.querySelector('td button div')?.textContent);
+
+    expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']);
+    fireEvent.click(sortByAmount);
+    expect(screen.getByRole('columnheader', { name: 'مبلغ' }).getAttribute('aria-sort')).toBe('ascending');
+    expect(bodyTitles()).toEqual(['دو', 'ده', 'بدون مبلغ']);
+    fireEvent.click(sortByAmount);
+    expect(bodyTitles()).toEqual(['ده', 'دو', 'بدون مبلغ']);
+    fireEvent.click(sortByAmount);
+    expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']);
+    expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(3);
+  });
+
   it('waits for actual membership and does not fetch unknown subtable row documents', async () => {
     mockDatabaseContext.loadView.mockResolvedValue(createRelatedDatabaseDoc());
     render(<RelationItems cell={createRelationCell(['cannot-prove'])} fieldId='relation-field' wrap subtable />);

@@ -1,16 +1,17 @@
 import CircularProgress from '@mui/material/CircularProgress';
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import * as Y from 'yjs';
 
 import {
   type DatabaseContextState,
+  FieldType,
   getPrimaryFieldId,
   useDatabaseContextOptional,
   useDatabaseIdFromField,
 } from '@/application/database-yjs';
 import type { RelationCell, RelationCellData } from '@/application/database-yjs/cell.type';
-import { decodeCellToText } from '@/application/database-yjs/decode';
+import { decodeCellForSort, decodeCellToText } from '@/application/database-yjs/decode';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseDependencyRestoreRevision } from '@/application/database-yjs/restore-dependencies';
 import { scopedSubtableRows } from '@/application/database-yjs/related-subtables';
@@ -29,9 +30,19 @@ import { notify } from '@/components/_shared/notify';
 import { RelationPrimaryValue } from '@/components/database/components/cell/relation/RelationPrimaryValue';
 import { getLiveDatabaseRowIds } from '@/components/database/components/cell/relation/relationRowOrders';
 import { getRelatedSubtableColumns } from './related-subtable-columns';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
 const rowDocSearchIdentities = new WeakMap<YDoc, symbol>();
+
+type SortDirection = 'ascending' | 'descending';
+type SubtableSort = { id: string; direction: SortDirection };
+const sortableTypes = new Set([FieldType.RichText, FieldType.Number]);
+
+function relatedRowCells(rowDoc?: YDoc) {
+  const row = rowDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow | undefined;
+  return row?.get(YjsDatabaseKey.cells);
+}
 
 function getRowDocSearchIdentity(rowDoc: YDoc): symbol {
   let identity = rowDocSearchIdentities.get(rowDoc);
@@ -107,9 +118,17 @@ function RelationItemsForDatabase({
   const [limit, setLimit] = useState(20);
   const [retryRows, setRetryRows] = useState(0);
   const [subtableQuery, setSubtableQuery] = useState('');
-  const [, refreshSubtableSearch] = useState(0);
+  const [subtableSort, setSubtableSort] = useState<SubtableSort | null>(null);
+  const locale = useAppLocale();
+  const collator = useMemo(() => subtable
+    ? new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
+    : null, [locale, subtable]);
+  const sortColumn = subtableSort && columns.find(({ id, field }) =>
+    id === subtableSort.id && sortableTypes.has(Number(field.get(YjsDatabaseKey.type))));
+  const [, refreshSubtableProjection] = useState(0);
   const searchNeedle = subtable ? normalizeDatabaseSearchText(subtableQuery.trim()) : '';
   const searchActive = searchNeedle.length > 0;
+  const viewProjectionActive = searchActive || Boolean(sortColumn);
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -493,15 +512,19 @@ function RelationItemsForDatabase({
   }, [databaseDoc, hasRelatedRows, relatedViewId, rowIds, subtable]);
 
   useEffect(() => {
-    if (!searchActive || !rows || noAccess) return;
+    if (subtableSort && !sortColumn) setSubtableSort(null);
+  }, [sortColumn, subtableSort]);
+
+  useEffect(() => {
+    if (!viewProjectionActive || !rows || noAccess) return;
     // Only watch documents already loaded by the bounded, linked-row page.
-    const refresh = () => refreshSubtableSearch((revision) => revision + 1);
+    const refresh = () => refreshSubtableProjection((revision) => revision + 1);
     const cleanups = Object.values(rows).map((rowDoc) =>
       subscribeSharedYjsDeep(rowDoc.getMap(YjsEditorKey.data_section), refresh)
     );
     columns.forEach(({ field }) => cleanups.push(subscribeSharedYjsDeep(field, refresh)));
     return () => cleanups.forEach((unsubscribe) => unsubscribe());
-  }, [columns, noAccess, rows, searchActive]);
+  }, [columns, noAccess, rows, viewProjectionActive]);
 
   if (subtable) {
     const scoped = scopedSubtableRows(rowIds, liveRelatedRowIds);
@@ -527,13 +550,32 @@ function RelationItemsForDatabase({
     }
 
     const visible = searchActive ? displayed.filter((id) => {
-      const row = rows?.[id]?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow | undefined;
-      const cells = row?.get(YjsDatabaseKey.cells);
+      const cells = relatedRowCells(rows?.[id]);
       return columns.some((column) => {
         const cell = cells?.get(column.id);
         return Boolean(cell && normalizeDatabaseSearchText(decodeCellToText(cell, column.field)).includes(searchNeedle));
       });
     }) : displayed;
+
+    const ordered = sortColumn && subtableSort && collator ? visible.map((id) => {
+      const cell = relatedRowCells(rows?.[id])?.get(sortColumn.id);
+      const value = cell ? decodeCellForSort(cell, sortColumn.field) : '';
+      const key = typeof value === 'number' && Number.isFinite(value) ? value
+        : typeof value === 'string' && value.trim() ? normalizeDatabaseSearchText(value.trim()) : null;
+      return { id, key };
+    }).sort((first, second) => {
+      if (first.key === null || second.key === null) {
+        return first.key === second.key ? 0 : first.key === null ? 1 : -1;
+      }
+      const order = typeof first.key === 'number' && typeof second.key === 'number'
+        ? first.key - second.key : collator.compare(String(first.key), String(second.key));
+      return subtableSort.direction === 'ascending' ? order : -order;
+    }).map(({ id }) => id) : visible;
+
+    const rotateSort = (id: string) => setSubtableSort((current) =>
+      current?.id !== id ? { id, direction: 'ascending' }
+        : current.direction === 'ascending' ? { id, direction: 'descending' } : null
+    );
 
     return (
       <div className='max-w-full overflow-x-auto'>
@@ -548,14 +590,28 @@ function RelationItemsForDatabase({
         {searchActive && visible.length === 0 && (
           <p role='status' className='text-sm text-text-secondary'>{t('relatedSubtables.noSearchMatches')}</p>
         )}
+        {sortColumn && (
+          <p className='text-xs text-text-secondary'>{t('relatedSubtables.sortLoadedRows')}</p>
+        )}
         <table className='w-full border-collapse text-start text-sm'>
           <caption className='sr-only'>{t('relatedSubtables.title')}</caption>
-          <thead><tr>{columns.map(({ id, name }) => (
-            <th key={id} scope='col' className='border-b border-border-primary p-2 text-start'>
-              <bdi>{name || t('relatedSubtables.untitledField')}</bdi>
-            </th>
-          ))}</tr></thead>
-          <tbody>{visible.map((id) => {
+          <thead><tr>{columns.map(({ id, name, field }) => {
+            const title = <bdi>{name || t('relatedSubtables.untitledField')}</bdi>;
+            const direction = sortColumn?.id === id ? subtableSort?.direction : undefined;
+            return (
+              <th key={id} scope='col' aria-sort={direction} className='border-b border-border-primary p-2 text-start'>
+                {sortableTypes.has(Number(field.get(YjsDatabaseKey.type))) ? (
+                  <button type='button' onClick={() => rotateSort(id)} title={t('relatedSubtables.sortLoadedRows')}
+                    className='inline-flex min-h-7 items-center gap-1 rounded px-1 text-start hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'>
+                    {title}<span aria-hidden='true' className='text-text-action'>
+                      {direction === 'ascending' ? '↑' : direction === 'descending' ? '↓' : '↕'}
+                    </span>
+                  </button>
+                ) : title}
+              </th>
+            );
+          })}</tr></thead>
+          <tbody>{ordered.map((id) => {
             const rowDoc = rows?.[id];
             if (!rowDoc) return null;
             return (
