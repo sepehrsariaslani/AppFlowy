@@ -341,7 +341,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
   const dependencyEntries = useMemo(() => canUseDisplayLimit && !loading
     ? visibleTimelineDependencies(rows, selectableRows, graph, nativeArrows) : [],
   [canUseDisplayLimit, graph, loading, nativeArrows, rows, selectableRows]);
-  const { geometry, handleScroll, scrollToDate, scrollToX, scrollByColumns, jumpToDate } = useTimelineRange({
+  const { geometry, handleScroll, scrollToX, scrollByColumns, jumpToDate } = useTimelineRange({
     layout,
     scrollerRef,
     sidebarWidth,
@@ -699,7 +699,7 @@ export function TimelineView({ setting }: { setting: TimelineLayoutSetting }) {
     },
     [permissions.readOnly, updateSetting, viewId]
   );
-  const handleToday = useCallback(() => scrollToDate(new Date(), TIMELINE_TODAY_ANCHOR), [scrollToDate]);
+  const handleToday = useCallback(() => jumpToDate(new Date(), TIMELINE_TODAY_ANCHOR, 'smooth'), [jumpToDate]);
   const handleStep = useCallback(
     (direction: -1 | 1) => scrollByColumns(direction * geometry.preset.stepColumns),
     [geometry.preset.stepColumns, scrollByColumns]

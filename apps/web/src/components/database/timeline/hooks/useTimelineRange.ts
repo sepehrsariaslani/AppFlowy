@@ -141,12 +141,12 @@ export function useTimelineRange({ layout, scrollerRef, sidebarWidth }: UseTimel
   );
 
   const jumpToDate = useCallback(
-    (date: Date, anchor = 0.25) => {
+    (date: Date, anchor = 0.25, nearbyBehavior: ScrollBehavior = 'auto') => {
       if (!scrollerRef.current || !Number.isFinite(date.getTime())) return;
       const { prepend, append } = chunksToContain(date);
 
       if (prepend === 0 && append === 0) {
-        scrollToDate(date, anchor, 'auto');
+        scrollToDate(date, anchor, nearbyBehavior);
         return;
       }
 
@@ -172,9 +172,14 @@ export function useTimelineRange({ layout, scrollerRef, sidebarWidth }: UseTimel
     [scrollToDate, scrollerRef]
   );
 
+  // Offscreen row arrows can point years away. Rebase a distant reveal
+  // rather than growing the canvas across the entire intervening interval.
   const scrollToX = useCallback(
-    (x: number, anchor = 0) => scrollToDate(xToDate(geometryRef.current, x), anchor),
-    [scrollToDate]
+    (x: number, anchor = 0) => {
+      if (!Number.isFinite(x)) return;
+      jumpToDate(xToDate(geometryRef.current, x), anchor, 'smooth');
+    },
+    [jumpToDate]
   );
 
   /** Call from the scroller's scroll handler to grow the range near the edges. */
