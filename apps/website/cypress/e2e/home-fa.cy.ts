@@ -521,7 +521,7 @@ describe('Persian Hambaft home introduction', () => {
     }).within(() => {
       cy.contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
       cy.get('time').should('have.attr', 'datetime', '2026-12-06').and('contain.text', '۱۵ آذر ۱۴۰۵');
-      cy.get('section li').should('have.length', 4);
+      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 7);
       cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
       cy.get('[download], a[href*="github.com"]').should('not.exist');
       cy.contains('a', 'تازه‌های AppFlowy').should('have.attr', 'href', '/what-is-new');
@@ -1063,4 +1063,19 @@ it('explains the project subtable setup only for web workspaces that have the co
     cy.contains('a', 'دیدن نمونهٔ ثبت دخل‌وخرج').click();
   });
   cy.location('pathname').should('eq', '/use-cases/income-expense');
+});
+
+it('filters verified update notes by product area without implying a deployment', () => {
+  cy.viewport(390, 844);
+  cy.visit('/updates');
+  cy.get('[role="group"][aria-label="فیلتر تازه‌ها بر اساس بخش"]').within(() => {
+    cy.contains('button', 'کنسول مدیریتی').click().should('have.attr', 'aria-pressed', 'true');
+  });
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 1).and('contain.text', 'جزئیات ورود یکپارچه');
+  cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
+  cy.contains('button', 'برنامهٔ وب').click().should('have.attr', 'aria-pressed', 'true');
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 4);
+  cy.contains('a', 'راهنمای زیرجدول پروژه').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-subtables');
 });
