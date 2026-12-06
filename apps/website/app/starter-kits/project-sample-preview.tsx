@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const file = '/starter-files/hambaft-project-work.csv';
 const expectedHeaders = ['عنوان کار', 'وضعیت', 'مسئول', 'موعد', 'یادداشت'];
@@ -25,9 +25,22 @@ function parseProjectSample(fileText: string) {
 }
 
 export default function ProjectSamplePreview() {
+  const details = useRef<HTMLDetailsElement>(null);
+  const [ready, setReady] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [preview, setPreview] = useState<Preview>({ kind: 'loading' });
+
+  useEffect(() => {
+    const element = details.current;
+    if (!element) return;
+    const sync = () => setExpanded(element.open);
+
+    element.addEventListener('toggle', sync);
+    sync();
+    setReady(true);
+    return () => element.removeEventListener('toggle', sync);
+  }, []);
 
   useEffect(() => {
     if (!expanded) return;
@@ -36,7 +49,7 @@ export default function ProjectSamplePreview() {
     setPreview({ kind: 'loading' });
     void (async () => {
       try {
-        const response = await fetch(file, { signal: controller.signal, redirect: 'error' });
+        const response = await fetch(file, { signal: controller.signal, redirect: 'error', cache: 'no-store' });
         if (!response.ok || !response.headers.get('content-type')?.includes('text/csv')) {
           throw new Error('Sample file unavailable');
         }
@@ -51,8 +64,8 @@ export default function ProjectSamplePreview() {
   }, [expanded, attempt]);
 
   return (
-    <details data-testid='hambaft-project-csv-preview' className='mt-4 w-full min-w-0 rounded-lg border border-border p-3'
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
+    <details ref={details} data-testid='hambaft-project-csv-preview' data-ready={ready}
+      className='mt-4 w-full min-w-0 rounded-lg border border-border p-3'
     >
       <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
         پیش‌نمایش فایل پروژه

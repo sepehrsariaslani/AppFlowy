@@ -962,7 +962,8 @@ describe('Public project CSV preview', () => {
     cy.viewport(390, 844);
     cy.intercept('GET', sample).as('projectSample');
     cy.visit('/starter-kits#starter-projects');
-    cy.get('#starter-projects').contains('summary', 'پیش‌نمایش فایل پروژه').click();
+    cy.get('[data-testid="hambaft-project-csv-preview"]').should('have.attr', 'data-ready', 'true')
+      .contains('summary', 'پیش‌نمایش فایل پروژه').click();
     cy.wait('@projectSample').its('response.statusCode').should('eq', 200);
     cy.get('[data-testid="hambaft-project-csv-preview"]').within(() => {
       cy.get('thead th').should('have.length', 5);
@@ -976,7 +977,8 @@ describe('Public project CSV preview', () => {
   it('keeps the download link and retries safely when the preview read fails', () => {
     cy.intercept({ method: 'GET', url: sample, times: 1 }, { statusCode: 404 }).as('failedProjectSample');
     cy.visit('/starter-kits');
-    cy.get('#starter-projects').contains('summary', 'پیش‌نمایش فایل پروژه').click();
+    cy.get('[data-testid="hambaft-project-csv-preview"]').should('have.attr', 'data-ready', 'true')
+      .contains('summary', 'پیش‌نمایش فایل پروژه').click();
     cy.wait('@failedProjectSample');
     cy.get('[data-testid="hambaft-project-csv-preview"]').find('[role="status"]')
       .should('contain.text', 'پیش‌نمایش بارگذاری نشد');
