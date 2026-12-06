@@ -967,7 +967,7 @@ class _TimelinePageState extends State<TimelinePage> {
         final values = await Future.wait(
           ids.skip(start).take(12).map((id) async {
             try {
-              return MapEntry(id, (await _readTitle(id, primary.id)).trim());
+              return MapEntry(id, (await _readTitle(id, primary)).trim());
             } catch (_) {
               return MapEntry(id, '');
             }
@@ -1066,7 +1066,7 @@ class _TimelinePageState extends State<TimelinePage> {
       if (primary == null || !mounted || viewId != widget.view.id) return null;
       try {
         if (!await repository.canReadPage(viewId) || !mounted || viewId != widget.view.id) return null;
-        final title = await _readTitle(rowId, primary.id);
+        final title = await _readTitle(rowId, primary);
         if (!await repository.canReadPage(viewId) || !mounted || viewId != widget.view.id) return null;
         return title.trim();
       } catch (_) {
@@ -1152,7 +1152,7 @@ class _TimelinePageState extends State<TimelinePage> {
                   if (primary == null || !await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id)) {
                     return 'databaseTimeline.untitled'.tr();
                   }
-                  return _readTitle(row.rowId, primary.id);
+                  return _readTitle(row.rowId, primary);
                 }), builder: (context, snap) => Text(
                   snap.hasError
                       ? 'databaseTimeline.readTitleFailed'.tr()
