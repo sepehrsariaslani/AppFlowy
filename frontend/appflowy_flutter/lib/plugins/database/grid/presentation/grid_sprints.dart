@@ -8,6 +8,7 @@ import 'package:appflowy/plugins/database/application/row/sprint_plan.dart';
 import 'package:appflowy/plugins/database/application/row/sprint_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/grid/presentation/sprint_visible_review.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_result/appflowy_result.dart';
@@ -62,13 +63,20 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   SprintPlan? _plan;
   String? _selected;
   String _query='';
+  bool _reviewVisible = false;
   final _titles=<String,String>{};
   Map<String,bool?> _status={};
   bool _busy=false;
   bool _error=false;
   bool _statusError=false;
   int _titlesGeneration=0;
-  late final DatabaseCallbacks _callbacks = DatabaseCallbacks(onNumOfRowsChanged: (_,__,___) { if (_valid) setState(() {}); });
+  late final DatabaseCallbacks _callbacks = DatabaseCallbacks(
+    onNumOfRowsChanged: (_, __, ___) {
+      if (!_valid) return;
+      setState(() {});
+      if (_reviewVisible && _plan != null) _loadTitles();
+    },
+  );
 
   bool get _valid=>mounted&&!widget.controller.isDisposed&&widget.controller.viewId==_viewId;
   Set<String> get _visible=>widget.controller.rowCache.rowInfos.map((r)=>r.rowId).toSet();
@@ -102,7 +110,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
     final generation=++_titlesGeneration;
     final primary=widget.controller.fieldController.fieldInfos.where((f)=>f.isPrimary).firstOrNull;
     if (primary==null) return;
-    final ids=_visible.toList();
+    final ids = _visible.where((id) => !_titles.containsKey(id)).toList();
     for(var i=0;i<ids.length;i+=12){
       if (!_valid||generation!=_titlesGeneration) return;
       final results=await Future.wait(ids.skip(i).take(12).map((id) async {
@@ -136,7 +144,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   Future<void> _select(String? id) async {
     if (_busy||!_valid) return;
-    setState((){_selected=id;_status={};_busy=true;_statusError=false;});
+    setState((){_reviewVisible=false;_selected=id;_status={};_busy=true;_statusError=false;});
     try {await _refreshProgress();}
     finally {if (_valid) setState(()=>_busy=false);}
   }
@@ -151,7 +159,10 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       if (!_valid) return;
       setState(() {
         _plan=next;
-        if(selectNew) _selected=selectAfter;
+        if(selectNew) {
+          _reviewVisible = false;
+          _selected=selectAfter;
+        }
         _status={};
       });
       await _refreshProgress();
@@ -331,11 +342,19 @@ class _SprintsDialogState extends State<_SprintsDialog> {
           style:TextStyle(color:Theme.of(context).colorScheme.error)),
         if(plan!=null)...[
           SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-            ChoiceChip(label:Text(_tr(context,'بک‌لاگ','Backlog')),selected:selected==null,
+            ChoiceChip(
+              label: Text('sprintVisibleReview.all'.tr()),
+              selected: _reviewVisible,
+              onSelected: _busy ? null : (_) {
+                setState(() => _reviewVisible = true);
+                _loadTitles();
+              },
+            ),
+            ChoiceChip(label:Text(_tr(context,'بک‌لاگ','Backlog')),selected:!_reviewVisible&&selected==null,
               onSelected:_busy?null:(_)=>_select(null)),
             for(final sprint in plan.sprints)
               ChoiceChip(label:Text('${sprint.name} · ${_phase(context,sprint.phase)}'),
-                selected:selected?.id==sprint.id,onSelected:_busy?null:(_)=>_select(sprint.id)),
+                selected:!_reviewVisible&&selected?.id==sprint.id,onSelected:_busy?null:(_)=>_select(sprint.id)),
             if(widget.editable) TextButton.icon(onPressed:_canEdit?_create:null,
               icon:const Icon(Icons.add,size:16),label:Text(_tr(context,'اسپرینت جدید','New sprint'))),
           ])),
@@ -343,7 +362,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
             icon:const Icon(Icons.check_box_outlined,size:16),
             label:Text(field==null?_tr(context,'انتخاب ویژگی تکمیل','Choose completion property'):
               _tr(context,'تکمیل: ${field.name}','Done: ${field.name}'))),
-          if(selected!=null)...[
+          if(selected!=null && !_reviewVisible)...[
             Text('${_day(context,selected.start)} — ${_day(context,selected.end)}'),
             Text(_tr(context,'$done از $total انجام شده${unknown>0?' · $unknown نامشخص':''}',
               '$done of $total completed${unknown>0?' · $unknown unknown':''}')),
@@ -369,6 +388,17 @@ class _SprintsDialogState extends State<_SprintsDialog> {
         ],
         Expanded(child:plan==null
           ?Center(child:Text(_tr(context,'اسپرینت‌ها در دسترس نیستند','Sprints unavailable')))
+          :_reviewVisible
+          ? SprintVisibleReview(
+              plan: plan,
+              visibleIds: _visible,
+              titles: _titles,
+              query: _query,
+              backlogLabel: 'sprintVisibleReview.backlog'.tr(),
+              untitledLabel: 'sprintVisibleReview.untitled'.tr(),
+              emptyLabel: 'sprintVisibleReview.empty'.tr(),
+              noMatchLabel: 'sprintVisibleReview.noMatch'.tr(),
+            )
           :Builder(builder:(c){
             final visible=_visible;
             final rows=(selected==null?visible.where((id)=>!plan.assignments.containsKey(id)):

@@ -1,4 +1,11 @@
 {
+  "sprintVisibleReview": {
+    "all": "All tasks in this view",
+    "backlog": "Backlog",
+    "untitled": "Untitled",
+    "empty": "No tasks in this view",
+    "noMatch": "No tasks match your search"
+  },
   "notionUi": {
     "sharedSectionEmptyTitle": "Nothing shared with you",
     "sharedSectionEmptyDescription": "Pages shared with you will show here",
