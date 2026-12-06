@@ -5239,6 +5239,8 @@
       "searchProperties": "Search properties",
       "noMatchingProperties": "No matching properties",
       "keyboardOrder": "Focus a property and press Alt + Up or Down to change its order.",
+      "searchProperties": "Search properties",
+      "noPropertiesMatch": "No properties match your search.",
       "cardProperties": "Card properties",
       "followViewProperties": "Follow view visibility",
       "colorByProperty": "Color rows by",

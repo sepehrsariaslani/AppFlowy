@@ -516,6 +516,8 @@
       "searchProperties": "جست‌وجوی ویژگی‌ها",
       "noMatchingProperties": "ویژگی مرتبطی پیدا نشد",
       "keyboardOrder": "برای تغییر ترتیب، روی ویژگی با صفحه‌کلید بروید و Alt + بالا یا پایین را بزنید.",
+      "searchProperties": "جست‌وجوی ویژگی‌ها",
+      "noPropertiesMatch": "ویژگی مطابق جست‌وجو پیدا نشد.",
       "cardProperties": "ویژگی‌های کارت",
       "followViewProperties": "پیروی از نمایش نمای جدول",
       "colorByProperty": "رنگ‌آمیزی ردیف بر اساس",

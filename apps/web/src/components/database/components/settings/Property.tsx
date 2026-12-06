@@ -38,12 +38,14 @@ function Property({
   property,
   orderHintId,
   onKeyboardMove,
+  dragEnabled = true,
 }: {
   property: {
     id: string;
     visible: boolean;
   };
   orderHintId?: string;
+  dragEnabled?: boolean;
   onKeyboardMove?: (id: string, direction: -1 | 1) => void;
 }) {
   const { registerProperty, instanceId } = usePropertyDragContext();
@@ -63,7 +65,7 @@ function Property({
     const element = innerRef.current;
     const dragHandle = dragHandleRef.current;
 
-    if (!element || !dragHandle || readOnly) return;
+    if (!element || !dragHandle || readOnly || !dragEnabled) return;
 
     const data = {
       instanceId,
@@ -116,7 +118,7 @@ function Property({
         },
       })
     );
-  }, [readOnly, instanceId, registerProperty, id]);
+  }, [readOnly, instanceId, registerProperty, id, dragEnabled]);
 
   return (
     <DropdownMenuItem
@@ -146,8 +148,8 @@ function Property({
       }}
       className={cn('relative', state.type === DragState.DRAGGING && 'opacity-40')}
     >
-      <div ref={dragHandleRef} className={'flex w-full cursor-grab items-center gap-[10px] overflow-hidden'}>
-        <DragIcon className={'!text-icon-secondary'} />
+      <div ref={dragHandleRef} className={cn('flex w-full items-center gap-[10px] overflow-hidden', dragEnabled && 'cursor-grab')}>
+        {dragEnabled && <DragIcon className='!text-icon-secondary' />}
         <Tooltip delayDuration={1000}>
           <TooltipTrigger className={'w-full overflow-hidden text-left'}>
             <FieldDisplay className={'flex-1 gap-[10px]  truncate'} fieldId={property.id} />

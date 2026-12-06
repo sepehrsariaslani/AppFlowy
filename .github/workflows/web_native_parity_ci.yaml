@@ -154,6 +154,7 @@ on:
       - 'apps/web/src/components/database/components/settings/Properties.tsx'
       - 'apps/web/src/components/database/components/settings/Property.tsx'
       - 'apps/web/src/components/database/components/settings/__tests__/list-keyboard-property.test.tsx'
+      - 'apps/web/src/components/database/components/settings/__tests__/list-property-search.test.tsx'
       - 'apps/web/src/components/database/list/__tests__/ListRow.test.tsx'
       - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
@@ -360,6 +361,7 @@ on:
       - 'apps/web/src/components/database/components/settings/Properties.tsx'
       - 'apps/web/src/components/database/components/settings/Property.tsx'
       - 'apps/web/src/components/database/components/settings/__tests__/list-keyboard-property.test.tsx'
+      - 'apps/web/src/components/database/components/settings/__tests__/list-property-search.test.tsx'
       - 'apps/web/src/components/database/list/__tests__/ListRow.test.tsx'
       - 'apps/web/src/components/database/list/__tests__/List.test.tsx'
       - 'apps/web/src/components/database/fullcalendar/utils/persianTimeGrid.ts'
@@ -516,6 +518,7 @@ jobs:
           src/components/database/list/__tests__/ListRow.test.tsx
           src/application/database-yjs/__tests__/list-property-order.test.ts
           src/components/database/components/settings/__tests__/list-keyboard-property.test.tsx
+          src/components/database/components/settings/__tests__/list-property-search.test.tsx
           src/components/database/components/cell/relation/__tests__/RelationCellMenu.isolated.test.tsx
           src/components/database/components/cell/relation/__tests__/RelationCellMenuContent.loading.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx

@@ -27,5 +27,5 @@ export default function ListKeyboardProperties() {
     executeDatabaseOperations(root, [() => { moveListProperty(view, database, id, direction); }], 'reorderListProperty');
   }, [canOrder, context, database, root, view]);
 
-  return <Properties onKeyboardMove={canOrder ? move : undefined} />;
+  return <Properties searchable onKeyboardMove={canOrder ? move : undefined} />;
 }
