@@ -7,6 +7,8 @@ on:
       - 'apps/web/src/application/database-yjs/relation/**'
       - 'apps/web/src/application/database-yjs/rollup/**'
       - 'apps/web/src/application/database-yjs/related-subtables.ts'
+      - 'apps/web/src/components/database/components/property/relation/RelatedSubtableToggle.tsx'
+      - 'apps/web/src/components/database/components/property/relation/RelatedSubtableToggle.test.tsx'
       - 'apps/web/src/components/database/components/cell/relation/__tests__/RelationItems.loading.test.tsx'
       - 'apps/web/src/components/database/components/cell/relation/RelationItems.tsx'
       - 'apps/web/src/components/database/components/database-row/RowRelatedSubtables.tsx'
@@ -234,6 +236,8 @@ on:
       - 'apps/web/src/application/database-yjs/relation/**'
       - 'apps/web/src/application/database-yjs/rollup/**'
       - 'apps/web/src/application/database-yjs/related-subtables.ts'
+      - 'apps/web/src/components/database/components/property/relation/RelatedSubtableToggle.tsx'
+      - 'apps/web/src/components/database/components/property/relation/RelatedSubtableToggle.test.tsx'
       - 'apps/web/src/components/database/components/cell/relation/__tests__/RelationItems.loading.test.tsx'
       - 'apps/web/src/components/database/components/cell/relation/RelationItems.tsx'
       - 'apps/web/src/components/database/components/database-row/RowRelatedSubtables.tsx'
@@ -569,6 +573,7 @@ jobs:
           src/components/database/components/cell/relation/__tests__/RelationCellMenu.isolated.test.tsx
           src/components/database/components/cell/relation/__tests__/RelationItems.loading.test.tsx
           src/components/database/components/settings/__tests__/RelatedSubtableSetup.test.tsx
+          src/components/database/components/property/relation/RelatedSubtableToggle.test.tsx
           src/components/database/components/cell/relation/__tests__/RelationCellMenuContent.loading.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx
           src/application/database-yjs/__tests__/database-search.test.ts

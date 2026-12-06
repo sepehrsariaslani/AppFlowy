@@ -18,6 +18,11 @@ export function markRelatedSubtable(field: YDatabaseField, target: string) {
   (field as Y.Map<unknown>).set(RELATED_SUBTABLE_KEY, target);
 }
 
+/** Turning the presentation off deliberately leaves field settings and data alone. */
+export function unmarkRelatedSubtable(field: YDatabaseField) {
+  (field as Y.Map<unknown>).delete(RELATED_SUBTABLE_KEY);
+}
+
 export function getRelatedSubtableSnapshot(database?: YDatabase): string {
   const fields: string[] = [];
   database?.get(K.fields)?.forEach((field, id) => {
