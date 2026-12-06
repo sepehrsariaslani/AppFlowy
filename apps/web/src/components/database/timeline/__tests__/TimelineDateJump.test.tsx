@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { TimelineDateJump } from '../TimelineDateJump';
 
-jest.mock('@/i18n/useAppLocale', () => ({ useAppLocale: () => 'fa-IR-u-ca-persian' }));
+let mockLocale = 'fa-IR-u-ca-persian';
+jest.mock('@/i18n/useAppLocale', () => ({ useAppLocale: () => mockLocale }));
 jest.mock('react-i18next', () => ({
   ...jest.requireActual('react-i18next'),
   useTranslation: () => ({ t: (key: string) => key }),
@@ -39,4 +40,41 @@ it('disables opening while an incompatible interaction is active', () => {
   fireEvent.click(trigger);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(onJump).not.toHaveBeenCalled();
+});
+
+it('jumps directly from a Persian calendar date and does not roll over invalid days', async () => {
+  const onJump = jest.fn();
+
+  render(<TimelineDateJump anchorDate={new Date(2026, 11, 4)} onJump={onJump} />);
+  fireEvent.click(screen.getByRole('button', { name: 'timeline.jumpToDate' }));
+  const field = await screen.findByRole('textbox', { name: 'timeline.jumpDatePersian' });
+  const submit = screen.getByRole('button', { name: 'timeline.jumpDateApply' });
+
+  fireEvent.change(field, { target: { value: '۱۴۰۴/۰۷/۳۱' } });
+  fireEvent.click(submit);
+  expect(screen.getByRole('alert').textContent).toContain('timeline.jumpDateInvalid');
+  expect(document.activeElement).toBe(field);
+  expect(onJump).not.toHaveBeenCalled();
+
+  fireEvent.change(field, { target: { value: '۱۴۰۴/۰۱/۰۱' } });
+  fireEvent.click(submit);
+  expect(onJump).toHaveBeenCalledTimes(1);
+  expect(onJump).toHaveBeenCalledWith(new Date(2025, 2, 21));
+});
+
+it('explicitly uses the Gregorian calendar when the interface is English', async () => {
+  mockLocale = 'en-US';
+  try {
+    const onJump = jest.fn();
+
+    render(<TimelineDateJump anchorDate={new Date(2026, 11, 4)} onJump={onJump} />);
+    fireEvent.click(screen.getByRole('button', { name: 'timeline.jumpToDate' }));
+    const field = await screen.findByRole('textbox', { name: 'timeline.jumpDateGregorian' });
+
+    fireEvent.change(field, { target: { value: '2025-03-21' } });
+    fireEvent.click(screen.getByRole('button', { name: 'timeline.jumpDateApply' }));
+    expect(onJump).toHaveBeenCalledWith(new Date(2025, 2, 21));
+  } finally {
+    mockLocale = 'fa-IR-u-ca-persian';
+  }
 });

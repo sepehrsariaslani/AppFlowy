@@ -5525,6 +5525,11 @@
   },
   "timeline": {
     "jumpToDate": "رفتن به تاریخ",
+    "jumpDatePersian": "تاریخ شمسی",
+    "jumpDateGregorian": "تاریخ میلادی",
+    "jumpDateApply": "برو",
+    "jumpDateFormat": "تاریخ را به‌ترتیب سال، ماه و روز وارد کنید.",
+    "jumpDateInvalid": "تاریخ معتبر نیست. سال، ماه و روز را بررسی کنید.",
     "displayLimit": {"label":"تعداد کارهای نمایان","all":"همه","description":"{{shown}} کار از {{total}} کار نمایش داده می‌شود. برای ویرایش در تایم‌لاین، «همه» را انتخاب کنید."},
     "menuName": "خط زمانی",
     "creationRequiresPro": "ایجاد نمای Timeline به یک فضای کاری حرفه ای نیاز دارد.",

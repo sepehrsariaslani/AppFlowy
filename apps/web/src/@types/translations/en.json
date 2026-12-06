@@ -5259,6 +5259,11 @@
   },
   "timeline": {
     "jumpToDate": "Go to date",
+    "jumpDatePersian": "Persian calendar date",
+    "jumpDateGregorian": "Gregorian calendar date",
+    "jumpDateApply": "Go",
+    "jumpDateFormat": "Enter the year, month, then day.",
+    "jumpDateInvalid": "Invalid date. Check the year, month, and day.",
     "displayLimit": {"label":"Show tasks","all":"All","description":"Showing {{shown}} of {{total}} tasks. Choose All to edit here."},
     "menuName": "Timeline",
     "creationRequiresPro": "Creating a Timeline view requires a Pro workspace.",
