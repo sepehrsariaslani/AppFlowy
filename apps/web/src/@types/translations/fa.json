@@ -4695,6 +4695,8 @@
     "aiUnavailableSources": "برخی از منابع ذکرشده فعلاً قابل بازکردن نیستند ({{total}}).",
     "aiNoCitedSources": "برای این پاسخ منبعی گزارش نشده است.",
     "aiOverviewSource": "منابع پاسخ",
+    "aiSearchSourceNames": "جست‌وجوی نام منابع پاسخ",
+    "aiNoSourceNameMatches": "منبع قابل بازکردنی با این نام پیدا نشد.",
     "aiAskFollowUp": "پرسش تکمیلی",
     "recentOverviews": "مرورهای اجمالی اخیر هوش مصنوعی",
     "overviewGeneratedAt": "{{time}} تولید شده",

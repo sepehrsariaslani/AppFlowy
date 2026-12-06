@@ -163,6 +163,36 @@ describe('SearchAIOverview', () => {
     expect(onAskAI).not.toHaveBeenCalled();
   });
 
+  it('filters only already openable sources by their displayed names without asking AI', () => {
+    const onAskAI = jest.fn();
+    const onClose = jest.fn();
+    const sources = ['پکیج ۱۲', 'شرح پروژه', 'بودجه', 'یادداشت جلسه'].map((name, index) => ({
+      id: `source-${index}`, name, targetViewId: `view-${index}`, targetRowId: `row-${index}`, ragId: `source-${index}`,
+    }));
+
+    render(<SearchAIOverview askingAI={false} canAskFollowUp={false} loading={false} query='project'
+      summary={{ content: 'Existing answer.' }} sources={sources} onAskAI={onAskAI} onClose={onClose}
+    />);
+    const trigger = screen.getByRole('button', { name: 'Open sources (4)' });
+
+    jest.spyOn(trigger, 'getBoundingClientRect').mockReturnValue({
+      x: 10, y: 10, left: 10, top: 10, right: 110, bottom: 40, width: 100, height: 30, toJSON: () => ({}),
+    });
+    fireEvent.click(trigger);
+    const input = screen.getByRole('searchbox', { name: 'Search cited source names' });
+
+    fireEvent.change(input, { target: { value: 'view-0' } });
+    expect(screen.getByRole('status').textContent).toBe('No openable source matches this name.');
+    fireEvent.change(input, { target: { value: 'پكيج ١٢' } });
+    expect(screen.getByRole('button', { name: 'پکیج ۱۲' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'بودجه' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'پکیج ۱۲' }));
+
+    expect(mockNavigateToView).toHaveBeenCalledWith('view-0', 'row-0');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onAskAI).not.toHaveBeenCalled();
+  });
+
   it('distinguishes no reported citations from citations without routes', () => {
     const common = {
       askingAI: false,

@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { View } from '@/application/types';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { ReactComponent as AISearchingIcon } from '@/assets/icons/ai_searching_icon.svg';
 import { ReactComponent as ChatAIPageIcon } from '@/assets/icons/chat_ai_page.svg';
 import { ReactComponent as HomeAIChatIcon } from '@/assets/icons/m_home_ai_chat_icon.svg';
@@ -12,6 +13,7 @@ import PageIcon from '@/components/_shared/view-icon/PageIcon';
 import type { AIChatRagSource } from '@/components/ai-chat/rag-scope';
 import { useToView } from '@/components/app/app.hooks';
 import { AnswerMd } from '@/components/chat/components/chat-messages/answer-md';
+import { Input } from '@/components/ui/input';
 import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
@@ -136,19 +138,34 @@ function ReferenceSources({
   onCloseSearch: () => void;
   sources: SearchOverviewSource[];
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigateToView = useToView();
+  const [query, setQuery] = useState('');
+  const searchId = useId();
   const open = Boolean(anchorEl);
+  const direction = i18n?.dir?.() === 'rtl' ? 'rtl' : 'ltr';
+  const horizontal = direction === 'rtl' ? 'right' : 'left';
+  const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
+  const visibleSources = terms.length === 0 ? sources : sources.filter(({ name }) => {
+    const normalized = normalizeDatabaseSearchText(name);
+
+    return terms.every((term) => normalized.includes(term));
+  });
+  const handleClose = () => {
+    setQuery('');
+    onClosePopover();
+  };
 
   return (
     <Popover
       open={open}
       anchorEl={anchorEl}
-      onClose={onClosePopover}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-      transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+      onClose={handleClose}
+      anchorOrigin={{ vertical: 'bottom', horizontal }}
+      transformOrigin={{ vertical: 'top', horizontal }}
       slotProps={{
         paper: {
+          dir: direction,
           className: 'mt-1 max-h-[420px] w-[360px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[8px] bg-surface-primary p-2 shadow-menu',
         },
       }}
@@ -156,14 +173,30 @@ function ReferenceSources({
       <div className='px-2 py-1 text-sm font-medium text-text-secondary'>
         {t('commandPalette.aiOverviewSource', { defaultValue: 'Reference sources' })}
       </div>
-      <ul id={listId} className='appflowy-scroller m-0 max-h-[360px] list-none overflow-y-auto p-0'>
-        {sources.map((source) => (
+      {(sources.length >= 4 || query.length > 0) && (
+        <div className='px-2 pb-2'>
+          <label htmlFor={searchId} className='mb-1 block text-xs text-text-secondary'>
+            {t('commandPalette.aiSearchSourceNames', { defaultValue: 'Search cited source names' })}
+          </label>
+          <Input id={searchId} type='search' dir='auto' maxLength={120} aria-controls={listId} value={query}
+            onChange={(event) => setQuery(event.currentTarget.value)}
+            className='h-8'
+          />
+        </div>
+      )}
+      {visibleSources.length === 0 && (
+        <p role='status' className='px-2 pb-2 text-sm text-text-secondary'>
+          {t('commandPalette.aiNoSourceNameMatches', { defaultValue: 'No openable source matches this name.' })}
+        </p>
+      )}
+      <ul id={listId} className='appflowy-scroller m-0 max-h-[320px] list-none overflow-y-auto p-0'>
+        {visibleSources.map((source) => (
           <li key={source.id}>
             <button
               type='button'
               className='flex w-full items-start gap-2 rounded-[8px] px-2 py-3 text-start hover:bg-fill-content-hover'
               onClick={() => {
-                onClosePopover();
+                handleClose();
                 onCloseSearch();
                 void navigateToView(source.targetViewId, source.targetRowId || undefined);
               }}
