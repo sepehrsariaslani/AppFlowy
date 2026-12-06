@@ -139,3 +139,8 @@ const [approvalHeader, ...approvalRows] = approvalStarter.toString('utf8').trim(
 assert.equal(approvalHeader, 'خروجی,پروژه,مرحلهٔ تأیید,مسئول پیگیری,موعد پاسخ,بازخورد');
 assert.equal(approvalRows.length, 3);
 assert.ok(approvalRows.every((row) => row.split(',').length === 6), 'Approval starter CSV columns do not match');
+
+const upstreamBlog = (await read('/blog', /^text\/html\b/i)).toString('utf8');
+assert.match(upstreamBlog, /data-testid="appflowy-blog-index"/);
+assert.match(upstreamBlog, /data-testid="hambaft-blog-guide"/);
+assert.match(upstreamBlog, /\/blog\/feed\.xml/);

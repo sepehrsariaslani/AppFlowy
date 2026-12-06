@@ -1151,3 +1151,19 @@ it('previews the exact local delivery and cash files only when expanded', () => 
   });
   cy.get('#starter-income-expense a[download]').should('have.attr', 'href', '/starter-files/hambaft-income-expense.csv');
 });
+
+it('distinguishes the English upstream blog from original Persian Hambaft help', () => {
+  cy.viewport(390, 844);
+  cy.visit('/blog');
+  cy.get('[data-testid="appflowy-blog-index"]').should('have.attr', 'lang', 'en').within(() => {
+    cy.contains('h1', 'In the Flow').should('be.visible');
+    cy.get('a[href^="/blog/"]').should('have.length.at.least', 1);
+    cy.get('[data-testid="hambaft-blog-guide"]').should('have.attr', 'dir', 'rtl').within(() => {
+      cy.contains('متعلق به پروژهٔ اصلی').should('be.visible');
+      cy.contains('a', 'تازه‌های هم‌بافت').should('have.attr', 'href', '/updates');
+      cy.contains('a', 'راهنمای فارسی هم‌بافت').should('have.attr', 'href', '/help').click();
+    });
+  });
+  cy.location('pathname').should('eq', '/help');
+  cy.get('[data-testid="hambaft-help"]').should('be.visible');
+});

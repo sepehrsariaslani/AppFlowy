@@ -167,7 +167,7 @@ export default function BlogIndexPage({ currentPage }: { currentPage: number }) 
   return (
     <>
       <SeoData id={`blog-page-${currentPage}-ld-json`} data={listSchema} />
-      <div className='bg-white'>
+      <div lang='en' dir='ltr' className='bg-white' data-testid='appflowy-blog-index'>
         <header className='mx-auto flex w-full max-w-[1160px] flex-col gap-3 px-6 pb-20 pt-[148px] max-sm:pb-12 max-sm:pt-[112px] xl:px-0'>
           <div className='flex items-start gap-1 whitespace-nowrap'>
             <h1 className='text-[56px] font-bold leading-[68px] text-[#140F28] max-sm:text-[40px] max-sm:leading-[48px]'>
@@ -180,6 +180,17 @@ export default function BlogIndexPage({ currentPage }: { currentPage: number }) 
           <p className='text-base font-normal leading-6 text-[#5A5A5A]'>
             {blogDescription}
           </p>
+          <aside lang='fa' dir='rtl' className='mt-2 max-w-[720px] rounded-xl border border-border bg-gray-50 p-4 text-start'
+            aria-labelledby='hambaft-blog-guide' data-testid='hambaft-blog-guide'>
+            <h2 id='hambaft-blog-guide' className='font-semibold text-text-primary'>دنبال راهنمای فارسی هم‌بافتید؟</h2>
+            <p className='mt-2 text-sm leading-7 text-text-secondary'>
+              مقاله‌های این بخش به زبان انگلیسی و متعلق به پروژهٔ اصلی <bdi lang='en'>AppFlowy</bdi> هستند. راهنما و تازه‌های هم‌بافت جدا هستند.
+            </p>
+            <div className='mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium'>
+              <a href='/help' className='inline-flex min-h-11 items-center rounded underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>راهنمای فارسی هم‌بافت</a>
+              <a href='/updates' className='inline-flex min-h-11 items-center rounded underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>تازه‌های هم‌بافت</a>
+            </div>
+          </aside>
         </header>
 
         {currentPage === 1 && featuredPost ? <FeaturedPost post={featuredPost} /> : null}
