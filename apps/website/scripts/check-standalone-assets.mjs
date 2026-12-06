@@ -118,3 +118,8 @@ const starterKits = (await read('/starter-kits', /^text\/html\b/i)).toString('ut
 assert.match(starterKits, /data-testid="hambaft-starter-search"/);
 assert.match(starterKits, /id="starter-income-expense"/);
 assert.match(starterKits, /href="\/starter-files\/hambaft-income-expense\.csv"/);
+
+assert.match(starterKits, /data-testid="hambaft-project-csv-preview"/);
+const projectStarter = await read('/starter-files/hambaft-project-work.csv', /^text\/csv\b/i);
+assert.match(projectStarter.toString('utf8'), /عنوان کار,وضعیت,مسئول,موعد,یادداشت/);
+assert.match(projectStarter.toString('utf8'), /بازبینی صفحهٔ محصول,در حال انجام/);

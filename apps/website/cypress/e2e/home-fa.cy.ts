@@ -954,3 +954,34 @@ it('finds a starter template by Persian keyboard variants and jumps to the actua
   });
   cy.get('#starter-projects').should('exist');
 });
+
+describe('Public project CSV preview', () => {
+  const sample = '/starter-files/hambaft-project-work.csv';
+
+  it('renders the actual project CSV rows on demand in Persian mobile layout', () => {
+    cy.viewport(390, 844);
+    cy.intercept('GET', sample).as('projectSample');
+    cy.visit('/starter-kits#starter-projects');
+    cy.get('#starter-projects').contains('summary', 'پیش‌نمایش فایل پروژه').click();
+    cy.wait('@projectSample').its('response.statusCode').should('eq', 200);
+    cy.get('[data-testid="hambaft-project-csv-preview"]').within(() => {
+      cy.get('thead th').should('have.length', 5);
+      cy.get('tbody tr').should('have.length', 3);
+      cy.contains('td', 'بازبینی صفحهٔ محصول').should('be.visible');
+      cy.contains('bdi', '2027-01-05').should('have.attr', 'dir', 'ltr');
+    });
+    cy.get('#starter-projects a[download]').should('have.attr', 'href', sample);
+  });
+
+  it('keeps the download link and retries safely when the preview read fails', () => {
+    cy.intercept({ method: 'GET', url: sample, times: 1 }, { statusCode: 404 }).as('failedProjectSample');
+    cy.visit('/starter-kits');
+    cy.get('#starter-projects').contains('summary', 'پیش‌نمایش فایل پروژه').click();
+    cy.wait('@failedProjectSample');
+    cy.get('[data-testid="hambaft-project-csv-preview"]').find('[role="status"]')
+      .should('contain.text', 'پیش‌نمایش بارگذاری نشد');
+    cy.get('#starter-projects a[download]').should('have.attr', 'href', sample);
+    cy.get('[data-testid="hambaft-project-csv-preview"]').contains('button', 'تلاش دوباره').click();
+    cy.get('[data-testid="hambaft-project-csv-preview"]').find('tbody tr').should('have.length', 3);
+  });
+});

@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import ProjectSamplePreview from './project-sample-preview';
+
 import SeoData from '@/components/layout/seo-data';
 import LocalTopicFinder from '@/components/shared/local-topic-finder';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
@@ -103,6 +105,7 @@ export default function HambaftStarterKitsPage() {
             >
               دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
             </a>
+            {id === 'projects' && <ProjectSamplePreview />}
             {id === 'customer-follow-up' && (
               <p className='mt-3 text-sm leading-7 text-text-secondary'>
                 این فایل نمونه هیچ نام یا شماره‌ای ندارد و یادآوری، پیام یا تماس خودکار راه نمی‌اندازد.
