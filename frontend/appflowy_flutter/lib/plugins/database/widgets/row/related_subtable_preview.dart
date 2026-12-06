@@ -26,6 +26,9 @@ Widget relatedSubtablePreview(
       more: 'grid.relation.showMoreRows'.tr(),
       search: 'grid.relation.subtableSearchNames'.tr(),
       noMatches: 'grid.relation.subtableNoMatches'.tr(),
+      clearSearch: 'grid.relation.subtableClearSearch'.tr(),
+      describeCount: (displayed, loaded) => 'grid.relation.subtableLoadedCount'
+          .tr(args: [displayed, loaded]),
       sortOriginal: 'grid.relation.subtableSortOriginal'.tr(),
       sortAscending: 'grid.relation.subtableSortAscending'.tr(),
       sortDescending: 'grid.relation.subtableSortDescending'.tr(),
@@ -83,6 +86,8 @@ class RelatedSubtablePreview extends StatefulWidget {
     required this.more,
     required this.search,
     required this.noMatches,
+    required this.clearSearch,
+    required this.describeCount,
     required this.sortOriginal,
     required this.sortAscending,
     required this.sortDescending,
@@ -97,7 +102,8 @@ class RelatedSubtablePreview extends StatefulWidget {
   });
 
   final List<String> names;
-  final String title, empty, untitled, more, search, noMatches;
+  final String title, empty, untitled, more, search, noMatches, clearSearch;
+  final String Function(String displayed, String loaded) describeCount;
   final String sortOriginal, sortAscending, sortDescending;
   final String loadingLabel, failureLabel, incompleteLabel, retryLabel;
   final bool loading, failed, incomplete;
@@ -129,6 +135,8 @@ class _RelatedSubtablePreviewState extends State<RelatedSubtablePreview> {
         ? widget.names
         : widget.names.where((name) => terms.every((term) => PersianSearch.matches(name, term))).toList(growable: false);
     final projected = _projectRelatedTitles(visible, sort);
+    final displayedCount = visible.length < shown ? visible.length : shown;
+    final numbers = MaterialLocalizations.of(context);
     final sortLabel = switch (sort) {
       _RelatedTitleSort.original => widget.sortOriginal,
       _RelatedTitleSort.ascending => widget.sortAscending,
@@ -171,6 +179,31 @@ class _RelatedSubtablePreviewState extends State<RelatedSubtablePreview> {
                   query = text;
                   shown = pageSize;
                 }),
+              ),
+            if (showRows && widget.names.isNotEmpty)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  widget.describeCount(
+                    numbers.formatDecimal(displayedCount),
+                    numbers.formatDecimal(widget.names.length),
+                  ),
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            if (showRows && query.isNotEmpty)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton(
+                  onPressed: () {
+                    _queryController.clear();
+                    setState(() {
+                      query = '';
+                      shown = pageSize;
+                    });
+                  },
+                  child: Text(widget.clearSearch),
+                ),
               ),
             if (showRows && widget.names.length > 1)
               Align(

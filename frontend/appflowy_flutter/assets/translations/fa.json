@@ -2019,6 +2019,8 @@
       "subtableRowsLoadFailed": "ردیف‌های مرتبط بارگیری نشدند.",
       "subtableRowsIncomplete": "بعضی ردیف‌های مرتبط در دسترس نیستند.",
       "subtableRetryRows": "تلاش دوباره برای بارگیری",
+      "subtableLoadedCount": "{} ردیف از {} ردیف بارگیری‌شده نمایش داده می‌شود",
+      "subtableClearSearch": "پاک‌کردن جست‌وجوی زیرجدول",
       "subtableManageLinks": "مدیریت پیوند ردیف‌ها",
       "showMoreRows": "نمایش ردیف‌های بیشتر"
     },

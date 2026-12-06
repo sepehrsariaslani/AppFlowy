@@ -2230,6 +2230,8 @@
       "subtableRowsLoadFailed": "Linked rows could not be loaded.",
       "subtableRowsIncomplete": "Some linked rows are not available.",
       "subtableRetryRows": "Retry loading rows",
+      "subtableLoadedCount": "Showing {} of {} loaded rows",
+      "subtableClearSearch": "Clear subtable search",
       "subtableManageLinks": "Manage row links",
       "showMoreRows": "Show more pages"
     },
