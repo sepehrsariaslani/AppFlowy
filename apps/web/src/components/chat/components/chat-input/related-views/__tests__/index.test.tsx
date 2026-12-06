@@ -36,6 +36,7 @@ const mockMessagesContext = {
 };
 
 jest.mock('react-i18next', () => ({
+  ...jest.requireActual('react-i18next'),
   useTranslation: () => ({
     i18n: { resolvedLanguage: 'fa' },
     t: (key: string, options?: { value?: string }) => options?.value !== undefined ? `${key}: ${options.value}` : key,
