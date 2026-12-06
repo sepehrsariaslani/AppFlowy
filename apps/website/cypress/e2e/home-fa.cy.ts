@@ -90,9 +90,15 @@ describe('Persian Hambaft home introduction', () => {
     });
     cy.get('[data-testid="hambaft-plans"]').within(() => {
       cy.contains('تعرفه‌های هم‌بافت هنوز اعلام نشده‌اند').should('be.visible');
+      cy.get('[data-testid="hambaft-plans-workspace"]').should('have.attr', 'href', workspaceHref);
       cy.get('a').should(($links) => {
-        expect($links).to.have.length(1);
-        expect($links).to.have.attr('href', workspaceHref);
+        const guidance = new Set(['/starter-kits', '/download', '#hambaft-purchase-status']);
+        for (const link of $links) {
+          const href = link.getAttribute('href');
+          if (link.getAttribute('data-testid') !== 'hambaft-plans-workspace') {
+            expect(guidance.has(href || ''), href || 'missing href').to.equal(true);
+          }
+        }
       });
       cy.get('[data-testid="hambaft-plan-faq-upstream"]').within(() => {
         cy.get('summary').click();
