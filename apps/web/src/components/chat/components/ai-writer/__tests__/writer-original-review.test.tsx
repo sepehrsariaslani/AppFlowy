@@ -20,6 +20,28 @@ describe('WriterOriginalReview', () => {
     expect(screen.getByText('chat.writer.proposalPreviewLabel')).toBeTruthy();
   });
 
+  it('distinguishes separated changes without marking unchanged words between them', () => {
+    const before = 'پروژه قدیمی با تیم طراحی و موعد دوشنبه';
+    const after = 'پروژه جدید با تیم طراحی و موعد جمعه';
+    const { container } = render(<WriterOriginalReview original={{ text: before, truncated: false }} proposal={after} />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const marks = Array.from(container.querySelectorAll('mark')).map((item) => item.textContent);
+    expect(marks).toEqual(['قدیمی', 'دوشنبه', 'جدید', 'جمعه']);
+    const panes = Array.from(container.querySelectorAll('p')).map((item) => item.textContent);
+    expect(panes).toEqual([before, after]);
+  });
+
+  it('shows both complete texts without highlighting when the alignment would be too costly', () => {
+    const before = Array.from({ length: 100 }, (_, index) => 'اصل' + index).join(' ');
+    const after = Array.from({ length: 100 }, (_, index) => 'جدید' + index).join(' ');
+    const { container } = render(<WriterOriginalReview original={{ text: before, truncated: false }} proposal={after} />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    expect(screen.getByText('chat.writer.comparisonTooComplex')).toBeTruthy();
+    expect(screen.getByText(before)).toBeTruthy();
+    expect(screen.getByText(after)).toBeTruthy();
+    expect(container.querySelector('mark')).toBeNull();
+  });
+
   it('does not imply a complete comparison when either preview is truncated', () => {
     const long = 'ب'.repeat(1830);
     const { container } = render(<WriterOriginalReview original={{ text: 'آغاز متن', truncated: true }} proposal={long} />);

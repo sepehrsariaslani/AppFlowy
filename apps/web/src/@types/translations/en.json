@@ -540,6 +540,7 @@
       "originalPreviewLabel": "Original text",
       "proposalPreviewLabel": "Proposal (plain-text preview)",
       "proposalPreviewTruncated": "This preview shows only the beginning of the proposal.",
+      "comparisonTooComplex": "These texts are shown side by side without change highlighting.",
       "reviewOriginal": "Review original text",
       "reviewOriginalTruncated": "This preview shows only the beginning of the original text.",
       "continue": "Continue writing",

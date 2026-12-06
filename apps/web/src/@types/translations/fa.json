@@ -4272,6 +4272,7 @@
       "originalPreviewLabel": "متن اصلی",
       "proposalPreviewLabel": "پیشنهاد (پیش‌نمایش متن ساده)",
       "proposalPreviewTruncated": "این پیش‌نمایش فقط بخش آغازین پیشنهاد را نشان می‌دهد.",
+      "comparisonTooComplex": "این دو متن کنار هم نشان داده می‌شوند، بدون علامت‌گذاری تغییرها.",
       "reviewOriginal": "دیدن متن اولیه برای مقایسه",
       "reviewOriginalTruncated": "این پیش‌نمایش فقط بخش آغازین متن اولیه را نشان می‌دهد.",
       "continue": "ادامه نوشتن",
