@@ -453,6 +453,64 @@ describe('RelationItems loading state', () => {
     expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
   });
 
+  it('filters visible checkbox status without counting unsaved or inaccessible rows as unchecked', async () => {
+    const ids = ['paid', 'unpaid', 'unknown'];
+    const target = createRelatedDatabaseDoc([...ids, 'other-project']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const field = new Y.Map();
+    field.set(YjsDatabaseKey.name, 'تأیید پرداخت');
+    field.set(YjsDatabaseKey.type, FieldType.Checkbox);
+    db.get(YjsDatabaseKey.fields).set('paid-field', field as YDatabaseField);
+    const columns = new Y.Array();
+    columns.push([{ id: PRIMARY_FIELD_ID }, { id: 'paid-field' }]);
+    view.set(YjsDatabaseKey.field_orders, columns);
+    const settings = new Y.Map();
+    const visibility = new Y.Map();
+    settings.set('paid-field', visibility);
+    view.set(YjsDatabaseKey.field_settings, settings);
+    const fixtures = new Map(ids.map((id) => {
+      const rowDoc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const title = new Y.Map();
+      title.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      title.set(YjsDatabaseKey.data, id);
+      cells.set(PRIMARY_FIELD_ID, title);
+      const checkbox = new Y.Map();
+      if (id !== 'unknown') {
+        checkbox.set(YjsDatabaseKey.field_type, FieldType.Checkbox);
+        checkbox.set(YjsDatabaseKey.data, id === 'paid' ? 'Yes' : 'No');
+        cells.set('paid-field', checkbox);
+      }
+      row.set(YjsDatabaseKey.cells, cells);
+      rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return [id, { rowDoc, checkbox }] as const;
+    }));
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation((key: string) =>
+      Promise.resolve(fixtures.get(key.split('_rows_')[1])?.rowDoc)
+    );
+
+    const cell = createRelationCell(ids);
+    render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
+    const filter = await screen.findByRole('combobox', { name: 'relatedSubtables.checkboxState' });
+    const rowTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
+      .map((row) => row.querySelector('td button div')?.textContent);
+    expect(screen.getAllByText('relatedSubtables.checkboxChecked')).toHaveLength(2); // option and cell
+    fireEvent.change(filter, { target: { value: 'unchecked' } });
+    expect(rowTitles()).toEqual(['unpaid']);
+    act(() => fixtures.get('unpaid')?.checkbox.set(YjsDatabaseKey.data, 'Yes'));
+    expect(rowTitles()).toEqual([]);
+    fireEvent.change(filter, { target: { value: 'unknown' } });
+    expect(rowTitles()).toEqual(['unknown']);
+    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden));
+    expect(screen.queryByRole('combobox', { name: 'relatedSubtables.checkboxState' })).toBeNull();
+    expect(rowTitles()).toEqual(ids);
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(3);
+    expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
+  });
+
   it('waits for actual membership and does not fetch unknown subtable row documents', async () => {
     mockDatabaseContext.loadView.mockResolvedValue(createRelatedDatabaseDoc());
     render(<RelationItems cell={createRelationCell(['cannot-prove'])} fieldId='relation-field' wrap subtable />);

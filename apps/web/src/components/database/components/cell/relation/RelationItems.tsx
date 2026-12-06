@@ -13,6 +13,7 @@ import {
 import type { RelationCell, RelationCellData } from '@/application/database-yjs/cell.type';
 import { decodeCellForSort, decodeCellToText } from '@/application/database-yjs/decode';
 import { arithmeticSum } from '@/application/database-yjs/fields/number/finite-aggregates';
+import { parseCheckboxValue } from '@/application/database-yjs/fields/text/utils';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseDependencyRestoreRevision } from '@/application/database-yjs/restore-dependencies';
 import { scopedSubtableRows } from '@/application/database-yjs/related-subtables';
@@ -20,6 +21,7 @@ import { getRowKey } from '@/application/database-yjs/row_meta';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
 import {
   type YDatabase,
+  type YDatabaseCell,
   type YDatabaseField,
   type YDatabaseRow,
   type YDatabaseView,
@@ -40,6 +42,21 @@ type SortDirection = 'ascending' | 'descending';
 type SubtableSort = { id: string; direction: SortDirection };
 type NumericRange = { id: string; minimum: number | null; maximum: number | null; emptyOnly: boolean };
 const emptyRangeDraft = { id: '', minimum: '', maximum: '', emptyOnly: false };
+type CheckboxState = 'checked' | 'unchecked' | 'unknown';
+const checkboxLabels = {
+  checked: 'relatedSubtables.checkboxChecked',
+  unchecked: 'relatedSubtables.checkboxUnchecked',
+  unknown: 'relatedSubtables.checkboxUnknown',
+} as const;
+
+function readSubtableCheckbox(cell?: YDatabaseCell): CheckboxState {
+  if (!cell || Number(cell.get(YjsDatabaseKey.field_type)) !== FieldType.Checkbox) return 'unknown';
+  const value = cell.get(YjsDatabaseKey.data);
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') return 'unknown';
+  if (parseCheckboxValue(value)) return 'checked';
+  const normalized = String(value).trim().toLowerCase();
+  return ['false', 'no', '0', 'unchecked', 'off', '[ ]'].includes(normalized) ? 'unchecked' : 'unknown';
+}
 
 function parseRangeLimit(input: string): number | null {
   const normalized = normalizeDatabaseSearchText(input.trim()).replace(/٫/g, '.').replace(/−/g, '-');
@@ -136,6 +153,10 @@ function RelationItemsForDatabase({
   const [rangeDraft, setRangeDraft] = useState(emptyRangeDraft);
   const [rangeInvalid, setRangeInvalid] = useState(false);
   const [range, setRange] = useState<NumericRange | null>(null);
+  const [checkColumnId, setCheckColumnId] = useState('');
+  const [checkState, setCheckState] = useState<CheckboxState | ''>('');
+  const checkboxColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Checkbox);
+  const checkColumn = checkColumnId ? checkboxColumns.find(({ id }) => id === checkColumnId) : checkboxColumns[0];
   const numericColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Number);
   const rangeColumn = range && numericColumns.find((column) => column.id === range.id);
   const locale = useAppLocale();
@@ -147,7 +168,7 @@ function RelationItemsForDatabase({
   const [, refreshSubtableProjection] = useState(0);
   const searchNeedle = subtable ? normalizeDatabaseSearchText(subtableQuery.trim()) : '';
   const searchActive = searchNeedle.length > 0;
-  const viewProjectionActive = searchActive || Boolean(sortColumn) || Boolean(rangeColumn) || (Boolean(subtable) && showTotals);
+  const viewProjectionActive = searchActive || Boolean(sortColumn) || Boolean(rangeColumn) || (Boolean(subtable) && (showTotals || checkboxColumns.length > 0));
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -543,6 +564,13 @@ function RelationItemsForDatabase({
   }, [range, rangeColumn]);
 
   useEffect(() => {
+    if (checkColumnId && !checkColumn) {
+      setCheckColumnId('');
+      setCheckState('');
+    }
+  }, [checkColumn, checkColumnId]);
+
+  useEffect(() => {
     if (!viewProjectionActive || !rows || noAccess) return;
     // Only watch documents already loaded by the bounded, linked-row page.
     const refresh = () => refreshSubtableProjection((revision) => revision + 1);
@@ -583,7 +611,11 @@ function RelationItemsForDatabase({
         return Boolean(cell && normalizeDatabaseSearchText(decodeCellToText(cell, column.field)).includes(searchNeedle));
       });
     }) : displayed;
-    const visible = rangeColumn && range ? matchedText.filter((id) => {
+    const matchedChecks = checkState && checkColumn ? matchedText.filter((id) => {
+      const cells = relatedRowCells(rows?.[id]);
+      return Boolean(cells && readSubtableCheckbox(cells.get(checkColumn.id)) === checkState);
+    }) : matchedText;
+    const visible = rangeColumn && range ? matchedChecks.filter((id) => {
       const cells = relatedRowCells(rows?.[id]);
       if (!cells) return false;
       const cell = cells.get(rangeColumn.id);
@@ -596,7 +628,7 @@ function RelationItemsForDatabase({
       const value = cell ? decodeCellForSort(cell, rangeColumn.field) : '';
       return typeof value === 'number' && Number.isFinite(value) &&
         (range.minimum === null || value >= range.minimum) && (range.maximum === null || value <= range.maximum);
-    }) : matchedText;
+    }) : matchedChecks;
 
     const ordered = sortColumn && subtableSort && collator ? visible.map((id) => {
       const cell = relatedRowCells(rows?.[id])?.get(sortColumn.id);
@@ -724,9 +756,36 @@ function RelationItemsForDatabase({
             )}
           </div>
         )}
-        {(searchActive || rangeColumn) && visible.length === 0 && (
+        {checkColumn && (
+          <fieldset className='my-2 flex min-w-0 flex-wrap gap-2 rounded border border-border-primary p-2 text-sm'>
+            <legend className='px-1'>{t('relatedSubtables.checkboxFilter')}</legend>
+            <label className='grid min-w-0 gap-1'>
+              {t('relatedSubtables.checkboxColumn')}
+              <select value={checkColumn.id} className='max-w-full rounded border border-border-primary bg-transparent p-1'
+                onChange={(event) => { setCheckColumnId(event.target.value); setCheckState(''); }}>
+                {checkboxColumns.map(({ id, name }) => <option key={id} value={id}>{name || t('relatedSubtables.untitledField')}</option>)}
+              </select>
+            </label>
+            <label className='grid min-w-0 gap-1'>
+              {t('relatedSubtables.checkboxState')}
+              <select value={checkState} className='max-w-full rounded border border-border-primary bg-transparent p-1'
+                onChange={(event) => {
+                  const value = event.target.value;
+                  if (value === '' || value === 'checked' || value === 'unchecked' || value === 'unknown') {
+                    setCheckColumnId(checkColumn.id);
+                    setCheckState(value);
+                  }
+                }}>
+                <option value=''>{t('relatedSubtables.checkboxAll')}</option>
+                {(['checked', 'unchecked', 'unknown'] as const).map((value) =>
+                  <option value={value} key={value}>{t(checkboxLabels[value])}</option>)}
+              </select>
+            </label>
+          </fieldset>
+        )}
+        {(searchActive || rangeColumn || (checkColumn && checkState)) && visible.length === 0 && (
           <p role='status' className='text-sm text-text-secondary'>
-            {t(rangeColumn ? 'relatedSubtables.rangeNoMatches' : 'relatedSubtables.noSearchMatches')}
+            {t(rangeColumn || checkState ? 'relatedSubtables.rangeNoMatches' : 'relatedSubtables.noSearchMatches')}
           </p>
         )}
         {sortColumn && (
@@ -755,7 +814,9 @@ function RelationItemsForDatabase({
             if (!rowDoc) return null;
             return (
               <tr key={id}>{columns.map((column, index) => {
-                const value = <RelationPrimaryValue rowDoc={rowDoc} fieldId={column.id} field={column.field} />;
+                const value = Number(column.field.get(YjsDatabaseKey.type)) === FieldType.Checkbox
+                  ? t(checkboxLabels[readSubtableCheckbox(relatedRowCells(rowDoc)?.get(column.id))])
+                  : <RelationPrimaryValue rowDoc={rowDoc} fieldId={column.id} field={column.field} />;
                 return (
                   <td key={column.id} dir='auto' className='min-w-24 break-words border-b border-border-primary p-2'>
                     {index === 0 && navigateToRow && relatedViewId ? (
