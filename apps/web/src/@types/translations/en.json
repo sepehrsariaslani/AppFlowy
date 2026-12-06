@@ -5804,6 +5804,8 @@
       "scopeWriteDescription": "New pages, content, database rows, properties and comments",
       "scopeAdminTitle": "Edit and delete",
       "scopeAdminDescription": "Change or remove existing pages, blocks, rows, properties and comments",
+      "decisionWorkspace": "Selected workspace:",
+      "decisionRequestOnly": "This only asks a workspace owner to review the access. It doesn't connect the app.",
       "accessNote": "The app can only access what you can access in this workspace. You can disconnect it anytime in Settings → MCP.",
       "readOnlyHint": "{{name}} asked only to view and search. To let it make changes, tick Create and add.",
       "learnMore": "Learn more about AppFlowy MCP",

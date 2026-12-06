@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { MCP_SETUP_PAGE_PATH, type McpScope } from '@/application/mcp/setup';
+import { MCP_SCOPES, MCP_SETUP_PAGE_PATH, type McpScope } from '@/application/mcp/setup';
 import type { McpClientInfo, McpMemberStatus } from '@/application/services/domains/mcp';
 import type { Workspace } from '@/application/types';
 import { ReactComponent as CheckIcon } from '@/assets/icons/check.svg';
@@ -28,7 +28,7 @@ import {
   McpConsentLayout,
 } from './McpConsentLayout';
 import { McpConsentNotice } from './McpConsentNotice';
-import { McpConsentScopes } from './McpConsentScopes';
+import { McpConsentScopes, SCOPE_TEXT } from './McpConsentScopes';
 import { McpConsentWorkspacePicker } from './McpConsentWorkspacePicker';
 import { type ConsentAction } from './useMcpConsent';
 
@@ -117,6 +117,7 @@ export function McpConsentView({
 }: McpConsentViewProps) {
   const { t } = useTranslation();
   const [acknowledged, setAcknowledged] = useState(false);
+  const decisionId = useId();
   const workspaceName = workspaces.find((workspace) => workspace.id === workspaceId)?.name ?? '';
   const values = { name, workspace: workspaceName, ...RAW_INTERPOLATION };
   const action = status ? consentPrimaryAction(status) : 'allow';
@@ -128,6 +129,9 @@ export function McpConsentView({
   const mustAcknowledge = Boolean(hostToAcknowledge && status) && action !== 'request-approval';
   const primaryDisabled = submitting || !status || requestPending || (mustAcknowledge && !acknowledged);
   const readOnly = isReadOnlyConsentRequest(requestedScope) && !scopes.some((scope) => scope !== 'read');
+  const decisionReady = Boolean(workspaceName && status && status.workspace_id === workspaceId && !statusLoading && !statusError);
+  const selectedScopes = MCP_SCOPES.filter((scope) => scope === 'read' || scopes.includes(scope));
+  const decisionDescription = decisionReady ? decisionId : undefined;
 
   return (
     <McpConsentLayout data-testid='mcp-consent-page' aria-busy={submitting || undefined}>
@@ -252,6 +256,25 @@ export function McpConsentView({
       )}
 
       <div className='flex flex-col gap-3'>
+        {decisionReady && (
+          <div id={decisionId} aria-live='polite' data-testid='mcp-consent-decision-summary'
+            className='min-w-0 rounded-400 border border-border-primary px-3 py-2 text-sm'
+          >
+            <p className='break-words text-text-primary'>
+              {t('mcp.consent.decisionWorkspace')}{' '}<bdi>{workspaceName}</bdi>
+            </p>
+            <ul aria-label={t('mcp.consent.permissions')} className='mt-1 flex flex-wrap gap-x-2 gap-y-1 text-text-secondary'>
+              {selectedScopes.map((scope) => (
+                <li key={scope} className='rounded-full bg-fill-content-visible px-2 py-px text-xs'>
+                  {t(SCOPE_TEXT[scope].title)}
+                </li>
+              ))}
+            </ul>
+            {action === 'request-approval' && (
+              <p className='mt-1 text-xs text-text-secondary'>{t('mcp.consent.decisionRequestOnly')}</p>
+            )}
+          </div>
+        )}
         {action === 'approve-and-allow' ? (
           <Button
             size='lg'
@@ -259,6 +282,7 @@ export function McpConsentView({
             onClick={onApproveAndAllow}
             disabled={primaryDisabled}
             loading={busy === 'approve-and-allow'}
+            aria-describedby={decisionDescription}
             data-testid='mcp-consent-approve-and-allow'
           >
             {busy === 'approve-and-allow' ? t('mcp.consent.submitting') : t('mcp.consent.approveAndAllow')}
@@ -270,6 +294,7 @@ export function McpConsentView({
             onClick={onRequestApproval}
             disabled={primaryDisabled}
             loading={busy === 'request-approval'}
+            aria-describedby={decisionDescription}
             data-testid='mcp-consent-request-approval'
           >
             {t('mcp.consent.requestApproval')}
@@ -281,6 +306,7 @@ export function McpConsentView({
             onClick={onAllow}
             disabled={primaryDisabled}
             loading={busy === 'allow'}
+            aria-describedby={decisionDescription}
             data-testid='mcp-consent-allow'
           >
             {busy === 'allow' ? t('mcp.consent.submitting') : t('mcp.consent.allow')}

@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 
 import { CONSENT_CHECK_MARK, CONSENT_CHECKBOX, CONSENT_CHECKBOX_TARGET } from './McpConsentLayout';
 
-const SCOPE_TEXT = {
+export const SCOPE_TEXT = {
   read: { title: 'mcp.consent.scopeReadTitle', description: 'mcp.consent.scopeReadDescription' },
   write: { title: 'mcp.consent.scopeWriteTitle', description: 'mcp.consent.scopeWriteDescription' },
   admin: { title: 'mcp.consent.scopeAdminTitle', description: 'mcp.consent.scopeAdminDescription' },
