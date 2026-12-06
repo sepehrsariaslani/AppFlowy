@@ -1,7 +1,6 @@
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_pipeline.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:easy_localization/easy_localization.dart';

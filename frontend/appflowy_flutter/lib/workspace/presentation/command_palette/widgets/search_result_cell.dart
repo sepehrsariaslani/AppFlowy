@@ -63,7 +63,6 @@ class _SearchResultCellState extends State<SearchResultCell> {
       LocaleKeys.menuAppHeader_defaultNewPageName.tr(),
     );
     final searchResultBloc = context.read<SearchResultListBloc>();
-    final hasHovered = searchResultBloc.state.hoveredResult != null;
 
     final theme = AppFlowyTheme.of(context);
     final titleStyle = theme.textStyle.body

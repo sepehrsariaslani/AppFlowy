@@ -14,7 +14,6 @@ import 'package:appflowy/plugins/database/grid/presentation/grid_sub_item_includ
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';

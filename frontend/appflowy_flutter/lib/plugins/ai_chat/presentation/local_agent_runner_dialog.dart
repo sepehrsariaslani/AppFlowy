@@ -16,9 +16,7 @@ import 'package:appflowy/user/application/user_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
-import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -284,7 +282,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       case LocalAgentRunStatus.approvalLimit:
         return 'agentRunner.historyApprovalLimit';
     }
-    throw StateError('Unrecognized local agent run status: $status');
   }
 
   void _retryHistoryEntry(LocalAgentRunHistoryEntry entry) {

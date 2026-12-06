@@ -108,7 +108,7 @@ class _AFMenuItemState extends State<AFMenuItem> {
             children: [
               // Leading widget (icon/avatar), if provided
               if (leading != null) ...[
-                leading!,
+                leading,
                 SizedBox(width: theme.spacing.s),
               ],
               // Main content: title and optional subtitle
@@ -120,14 +120,14 @@ class _AFMenuItemState extends State<AFMenuItem> {
                     // Title text
                     title,
                     // Subtitle text, if provided
-                    if (subtitle != null) subtitle!,
+                    if (subtitle != null) subtitle,
                   ],
                 ),
               ),
               // Trailing widget (e.g., icon), if provided
               if (trailing != null) ...[
                 SizedBox(width: theme.spacing.s),
-                trailing!,
+                trailing,
               ],
             ],
           );

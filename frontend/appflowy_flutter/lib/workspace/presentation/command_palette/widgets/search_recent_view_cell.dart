@@ -44,7 +44,7 @@ class _SearchRecentViewCellState extends State<SearchRecentViewCell> {
   Widget build(BuildContext context) {
     final theme = AppFlowyTheme.of(context);
     final bloc = context.read<RecentViewsBloc>(), state = bloc.state;
-    final hoveredView = state.hoveredView, hasHovered = hoveredView != null;
+    final hoveredView = state.hoveredView;
     final hovering = hoveredView == view;
 
     return GestureDetector(

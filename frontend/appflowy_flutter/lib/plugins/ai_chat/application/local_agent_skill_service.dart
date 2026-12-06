@@ -9,7 +9,6 @@ import 'package:appflowy/workspace/presentation/library/workspace_library.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart' show WorkspaceTypePB;
 import 'package:appflowy_editor/appflowy_editor.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 
 const maxLocalAgentSkillCharacters = 8000;
 

@@ -2,7 +2,6 @@ import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_web_search.dart';
 import 'package:appflowy/user/application/user_service.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
