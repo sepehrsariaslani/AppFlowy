@@ -77,6 +77,10 @@ export async function updateUserProfile(metadata: Record<string, unknown>): Prom
   );
 }
 
+export async function updateUserName(name: string): Promise<void> {
+  return executeAPIVoidRequest(() => getAxios()?.post<APIResponse>('/api/user/update', { name }));
+}
+
 export async function getWorkspaceMemberProfile(workspaceId: string): Promise<MentionablePerson> {
   const url = `/api/workspace/${workspaceId}/workspace-profile`;
 

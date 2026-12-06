@@ -68,6 +68,14 @@
     "openMenuTooltip": "Click to open menu"
   },
   "signUp": {
+    "personalName": "Your name",
+    "workspaceName": "Workspace name",
+    "namesRequired": "Enter your name and a workspace name.",
+    "onboardingTitle": "Set up your workspace",
+    "onboardingDescription": "Review your name and workspace name. You can change them later.",
+    "onboardingContinue": "Get started",
+    "onboardingError": "Could not set up your workspace. Please try again.",
+    "onboardingWorkspaceError": "Your personal workspace could not be found. Please try again.",
     "buttonText": "Sign Up",
     "title": "Create account with password",
     "getStartedText": "Get Started",

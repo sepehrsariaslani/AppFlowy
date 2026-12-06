@@ -20,6 +20,8 @@ export function SignUpPassword({ redirectTo }: { redirectTo: string }) {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [workspaceName, setWorkspaceName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [emailError, setEmailError] = useState('');
@@ -77,6 +79,11 @@ export function SignUpPassword({ redirectTo }: { redirectTo: string }) {
     e.preventDefault();
     if (submittingRef.current) return;
 
+    if (!name.trim() || !workspaceName.trim()) {
+      setError(t('signUp.namesRequired'));
+      return;
+    }
+
     // Validate email
     if (!email) {
       setEmailError(t('signIn.pleaseInputYourEmail'));
@@ -108,7 +115,7 @@ export function SignUpPassword({ redirectTo }: { redirectTo: string }) {
     setPasswordErrors([]);
 
     try {
-      await AuthService.signUpWithPassword({ email, password, redirectTo });
+      await AuthService.signUpWithPassword({ email, password, redirectTo, name: name.trim(), workspaceName: workspaceName.trim() });
       toast.success(t('signUp.signUpSuccess'));
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
@@ -148,7 +155,7 @@ export function SignUpPassword({ redirectTo }: { redirectTo: string }) {
   const hasConfirmError = Boolean(error) && password !== confirmPassword;
   const hasEmailError = !!emailError;
   const isFormValid =
-    email && password && confirmPassword && !hasPasswordErrors && !hasEmailError && password === confirmPassword;
+    email && name.trim() && workspaceName.trim() && password && confirmPassword && !hasPasswordErrors && !hasEmailError && password === confirmPassword;
 
   return (
     <div className={'flex w-[320px] flex-col items-center justify-center gap-5 text-text-primary'}>
@@ -163,6 +170,14 @@ export function SignUpPassword({ redirectTo }: { redirectTo: string }) {
       <div className={'text-xl font-semibold text-text-primary'}>{t('signUp.title')}</div>
 
       <div className={'flex w-full flex-col gap-3'}>
+        <div className={'flex flex-col gap-1'}>
+          <Label htmlFor='signup-name'>{t('signUp.personalName')}</Label>
+          <Input id='signup-name' size='md' value={name} onChange={(e) => setName(e.target.value)} maxLength={100} disabled={loading} data-testid='signup-name-input' />
+        </div>
+        <div className={'flex flex-col gap-1'}>
+          <Label htmlFor='signup-workspace'>{t('signUp.workspaceName')}</Label>
+          <Input id='signup-workspace' size='md' value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} maxLength={100} disabled={loading} data-testid='signup-workspace-input' />
+        </div>
         <div className={'flex flex-col gap-1'}>
           <Label>{t('signUp.emailHint')}</Label>
           <Input

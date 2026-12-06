@@ -6,6 +6,7 @@ const TOKEN_STORAGE_KEY = 'token';
 export interface GoTrueAuthUser {
   id: string;
   email?: string;
+  user_metadata?: Record<string, unknown>;
 }
 
 /**
