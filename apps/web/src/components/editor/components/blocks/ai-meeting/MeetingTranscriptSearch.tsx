@@ -6,6 +6,7 @@ import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-n
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { BlockType } from '@/application/types';
 import { Input } from '@/components/ui/input';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import { formatTimestamp, stripTranscriptReferences } from './ai-meeting.utils';
 
@@ -17,7 +18,10 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump }: {
   onJump: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const locale = useAppLocale();
   const inputId = useId();
+  const speakerInputId = useId();
+  const [speakerFilter, setSpeakerFilter] = useState('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(ENTRY_LIMIT);
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
@@ -28,17 +32,38 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump }: {
           typeof child.blockId !== 'string' || !child.blockId) return [];
       const data = child.data as Record<string, unknown> | undefined;
       const rawSpeaker = data?.speaker_id ?? data?.speakerId;
-      const name = resolveSpeakerName(typeof rawSpeaker === 'string' ? rawSpeaker : undefined);
+      const speakerId = typeof rawSpeaker === 'string' && rawSpeaker.trim() ? rawSpeaker : undefined;
+      const speakerKey = speakerId === undefined ? 'unlabeled' : `speaker:${speakerId}`;
+      const name = resolveSpeakerName(speakerId);
       const transcript = stripTranscriptReferences(
         child.children.map((block) => CustomEditor.getBlockTextContent(block).trim()).filter(Boolean).join(' ')
       ).trim();
       if (!transcript) return [];
-      return [{ id: child.blockId, name, transcript, indexed: normalizeDatabaseSearchText(`${name} ${transcript}`),
+      return [{ id: child.blockId, speakerKey, name, transcript, indexed: normalizeDatabaseSearchText(`${name} ${transcript}`),
         timestamp: typeof data?.timestamp === 'number' ? formatTimestamp(data.timestamp) : '' }];
     });
   }, [node, resolveSpeakerName]);
-  if (!entries.length) return null;
-  const matches = terms.length ? entries.filter(({ indexed }) => terms.every((term) => indexed.includes(term))) : [];
+  const speakers = useMemo(() => {
+    const known = new Map<string, string>();
+    const nameCounts = new Map<string, number>();
+    for (const { speakerKey, name } of entries) {
+      if (known.has(speakerKey)) continue;
+      known.set(speakerKey, name);
+      nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+    }
+    const seen = new Map<string, number>();
+    return Array.from(known, ([key, name]) => {
+      const occurrence = (seen.get(name) ?? 0) + 1;
+      seen.set(name, occurrence);
+      return { key, name, occurrence: (nameCounts.get(name) ?? 0) > 1 ? occurrence : null };
+    });
+  }, [entries]);
+  if (!entries.length && !speakerFilter) return null;
+  const hasCriteria = terms.length > 0 || Boolean(speakerFilter);
+  const staleSpeaker = Boolean(speakerFilter) && !speakers.some(({ key }) => key === speakerFilter);
+  const matches = hasCriteria ? entries.filter(({ indexed, speakerKey }) =>
+    (!speakerFilter || speakerFilter === speakerKey) && terms.every((term) => indexed.includes(term))
+  ) : [];
 
   return (
     <section contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
@@ -46,7 +71,21 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump }: {
       <label htmlFor={inputId} className='mb-1 block text-sm font-medium'>{t('document.aiMeeting.transcriptSearch.title')}</label>
       <Input id={inputId} type='search' dir='auto' className='h-8 max-w-sm' value={query} maxLength={100}
         onChange={(event) => { setQuery(event.currentTarget.value); setLimit(ENTRY_LIMIT); }} />
-      {terms.length > 0 && (
+      {(speakers.length > 1 || speakerFilter) && (
+        <div className='mt-2 flex flex-wrap items-center gap-2 text-sm'>
+          <label htmlFor={speakerInputId}>{t('document.aiMeeting.transcriptSearch.speakerFilter')}</label>
+          <select id={speakerInputId} value={speakerFilter} dir='auto'
+            className='h-8 min-w-0 max-w-full rounded border border-border-primary bg-transparent px-2'
+            onChange={(event) => { setSpeakerFilter(event.currentTarget.value); setLimit(ENTRY_LIMIT); }}>
+            <option value=''>{t('document.aiMeeting.transcriptSearch.allSpeakers')}</option>
+            {staleSpeaker && <option value={speakerFilter} disabled>{t('document.aiMeeting.transcriptSearch.speakerUnavailable')}</option>}
+            {speakers.map(({ key, name, occurrence }) => (
+              <option key={key} value={key}>{name}{occurrence === null ? '' : ` (${occurrence.toLocaleString(locale)})`}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      {hasCriteria && (
         matches.length ? (
           <>
             <ul className='mt-2 max-h-64 space-y-1 overflow-auto'>

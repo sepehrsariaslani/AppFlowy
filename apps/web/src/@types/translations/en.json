@@ -2525,7 +2525,7 @@
     "menuName": "Document",
     "aiMeeting": {
       "downloadTranscript": {"subtitles":"Download subtitles (WebVTT)","label":"Download transcript as text","failed":"The transcript file could not be prepared."},
-      "transcriptSearch": {"title":"Search transcript","empty":"No parts of this transcript match.","more":"Show more matches"},
+      "transcriptSearch": {"title":"Search transcript","empty":"No parts of this transcript match.","more":"Show more matches","speakerFilter":"Speaker label","allSpeakers":"All labels","speakerUnavailable":"Selected label no longer available"},
       "titleDefault": "Meeting",
       "notesUnavailable": "AI meeting notes are unavailable. Contact your workspace administrator to enable AssemblyAI.",
       "transcriptionUnavailable": "Meeting transcription is unavailable. Contact your workspace administrator to enable AssemblyAI.",

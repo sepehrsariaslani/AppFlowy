@@ -603,6 +603,43 @@ it('searches the current transcript locally by Persian text or speaker and jumps
   expect(mockFetch).not.toHaveBeenCalled();
 });
 
+it('filters by exact recorded speaker label and cannot silently broaden a removed selection', async () => {
+  mockReadOnly = true;
+  const f = renderMeeting();
+  act(() => {
+    updateMeetingData(mockEditor, f.blockId, { speaker_info_map: { A: { name: 'Annie' }, B: { name: 'Annie' } } });
+    applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+      id: 'two-entries', text: 'دو بخش', segments: [
+        { speaker: 'A', start: 5, end: 9, text: 'هزینه پروژه ۱۲' },
+        { speaker: 'B', start: 12, end: 15, text: 'برنامه پروژه ۱۲' },
+      ],
+    });
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+  const filter = screen.getByRole('combobox', { name: 'Speaker label' });
+  const first = within(filter).getByRole('option', { name: 'Annie (1)' });
+  expect(within(filter).getByRole('option', { name: 'Annie (2)' })).toBeTruthy();
+  const before = traverseBlock(f.blockId, f.sharedRoot);
+
+  fireEvent.change(filter, { target: { value: (first as HTMLOptionElement).value } });
+  expect(screen.getByRole('button', { name: /هزینه پروژه ۱۲/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /برنامه پروژه ۱۲/ })).toBeNull();
+  const search = screen.getByRole('searchbox', { name: 'Search transcript' });
+  fireEvent.change(search, { target: { value: 'پروژه ١٢' } });
+  expect(screen.getByRole('button', { name: /هزینه پروژه ۱۲/ })).toBeTruthy();
+  expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
+
+  act(() => applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+    id: 'updated-entries', text: 'برنامه پروژه ۱۲',
+    segments: [{ speaker: 'B', start: 12, end: 15, text: 'برنامه پروژه ۱۲' }],
+  }));
+  expect(within(filter).getByRole('option', { name: 'Selected label no longer available' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /برنامه پروژه ۱۲/ })).toBeNull();
+  fireEvent.change(filter, { target: { value: '' } });
+  expect(screen.getByRole('button', { name: /برنامه پروژه ۱۲/ })).toBeTruthy();
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
 it('downloads only the current transcript as a local plain-text file', async () => {
   const prevCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
   const prevRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
