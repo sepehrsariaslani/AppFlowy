@@ -5,7 +5,6 @@ import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 
 class SubgroupService {
   static Future<SubgroupSettings> load(String viewId) async {

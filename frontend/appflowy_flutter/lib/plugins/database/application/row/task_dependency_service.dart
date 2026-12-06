@@ -4,7 +4,6 @@ import 'package:appflowy/plugins/database/application/row/row_service.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_service.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 
 class TaskDependencyService {
   static TaskDependencyGraph decode(String raw) {
