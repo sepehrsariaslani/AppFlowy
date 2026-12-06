@@ -109,6 +109,62 @@ mod tests {
         assert!(html.contains(r#"type="submit">ساخت کاربر"#));
     }
 
+    mod filters {
+        pub fn default<T: std::fmt::Display>(
+            input: &Option<T>,
+            default_val: &str,
+        ) -> askama::Result<String> {
+            Ok(input.as_ref().map(ToString::to_string).unwrap_or_else(|| default_val.to_string()))
+        }
+    }
+
+    #[derive(Template)]
+    #[template(path = "components/admin_user_details.html")]
+    struct AdminUserDetailsFixture<'a> {
+        user: &'a DetailedUser,
+    }
+
+    struct DetailedUser {
+        id: &'static str,
+        email: &'static str,
+        role: &'static str,
+        phone: &'static str,
+        email_confirmed_at: Option<&'static str>,
+        phone_confirmed_at: Option<&'static str>,
+        last_sign_in_at: Option<&'static str>,
+        created_at: &'static str,
+        updated_at: &'static str,
+    }
+
+    #[test]
+    fn renders_persian_admin_user_detail_with_unchanged_password_and_invite_controls() {
+        let html = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "synthetic-id",
+                email: "fixture@example.invalid",
+                role: "<x>fixture-role",
+                phone: "+0000000",
+                email_confirmed_at: None,
+                phone_confirmed_at: None,
+                last_sign_in_at: Some("2026-12-06T09:00:00Z"),
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T08:30:00Z",
+            },
+        }.render().unwrap();
+        assert!(html.contains(r#"<section lang="fa" dir="rtl""#));
+        assert!(html.contains("جزئیات کاربر"));
+        assert!(html.contains(r#"<bdi dir="auto">&lt;x&gt;fixture-role</bdi>"#));
+        assert!(!html.contains("<x>fixture-role"));
+        assert!(html.contains(r#"<bdi dir="ltr">-</bdi>"#));
+        assert!(html.contains(r##"hx-put="../../web-api/admin/user/synthetic-id" hx-target="#none""##));
+        assert!(html.contains(r#"type="password" name="password""#));
+        assert!(html.contains(r#"dir="ltr" autocomplete="new-password" placeholder="***" required"#));
+        assert!(html.contains(r#"hx-post="../../web-api/admin/user/fixture@example.invalid/generate-link""#));
+        assert!(html.contains(r##"hx-target="#inviteLink" hx-trigger="click""##));
+        assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly></textarea>"#));
+        assert!(html.contains(r#"id="admin-invite-copy-status" role="status""#));
+    }
+
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
         let css = include_str!("../assets/console.css");
