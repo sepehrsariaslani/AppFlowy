@@ -286,17 +286,17 @@ describe('formula field type coverage', () => {
         typeOption: { calculation_type: CalculationType.Count, show_as: RollupDisplayMode.UniqueList },
       },
       {
-        id: 'r-text',
-        name: 't',
+        id: 'r-date',
+        name: 'd',
         type: FieldType.Rollup,
         typeOption: { calculation_type: CalculationType.DateRange, show_as: RollupDisplayMode.Calculated },
       },
     ]);
-    const [number, unique, textRollup] = readFormulaSchema(fields);
+    const [number, unique, dateRollup] = readFormulaSchema(fields);
 
     expect(typeToString(formulaTypeOfField(number))).toBe('number');
     expect(typeToString(formulaTypeOfField(unique))).toBe('list<text>');
-    expect(typeToString(formulaTypeOfField(textRollup))).toBe('text');
+    expect(typeToString(formulaTypeOfField(dateRollup))).toBe('date');
   });
 });
 
