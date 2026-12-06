@@ -246,10 +246,28 @@ describe('RelationItems loading state', () => {
     expect(await screen.findByRole('columnheader', { name: 'Internal note' })).toBeTruthy();
     act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden));
     expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
+    const openTable = screen.getByRole('button', { name: 'relatedSubtables.openOriginalTable' });
+    fireEvent.click(openTable);
+    await waitFor(() => expect(mockDatabaseContext.navigateToView).toHaveBeenCalledWith(RELATED_VIEW_ID));
+    expect(mockDatabaseContext.navigateToRow).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: /Poster printing/ }));
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
     expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).toContain('mine');
     expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('mine', RELATED_VIEW_ID);
+  });
+
+  it('does not expose the original-table navigation for nonmatching loaded metadata', async () => {
+    mockDatabaseContext.loadView.mockResolvedValue(createRelatedDatabaseDoc(['linked'], RELATED_VIEW_ID, 'different-db'));
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      render(<RelationItems cell={createRelationCell(['linked'])} fieldId='relation-field' wrap subtable />);
+      expect(await screen.findByText('relatedSubtables.targetUnavailable')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'relatedSubtables.openOriginalTable' })).toBeNull();
+      expect(mockDatabaseContext.navigateToView).not.toHaveBeenCalled();
+      expect(mockDatabaseContext.createRow).not.toHaveBeenCalled();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it('distinguishes a temporarily unreadable linked row from an empty subtable and retries only its scope', async () => {

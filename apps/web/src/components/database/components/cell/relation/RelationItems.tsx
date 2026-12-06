@@ -152,6 +152,7 @@ function RelationItemsForDatabase({
   const [rangeOpen, setRangeOpen] = useState(false);
   const rangeToggleRef = useRef<HTMLButtonElement>(null);
   const resultCountRef = useRef<HTMLParagraphElement>(null);
+  const openingOriginal = useRef(false);
   const [rangeDraft, setRangeDraft] = useState(emptyRangeDraft);
   const [rangeInvalid, setRangeInvalid] = useState(false);
   const [range, setRange] = useState<NumericRange | null>(null);
@@ -616,8 +617,32 @@ function RelationItemsForDatabase({
         )}
       </div>
     ) : null;
+    const sourceDatabase = databaseDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase | undefined;
+    const sourceTable = relatedViewId && navigateToView && relatedViewId !== viewId && relatedDatabaseId &&
+      sourceDatabase?.get(YjsDatabaseKey.id) === relatedDatabaseId ? (
+        <button type='button' className='min-h-7 rounded px-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2'
+          onClick={async (event) => {
+            event.stopPropagation();
+            if (openingOriginal.current || sourceDatabase?.get(YjsDatabaseKey.id) !== relatedDatabaseId) return;
+            openingOriginal.current = true;
+            try {
+              await navigateToView(relatedViewId);
+            } catch {
+              notify.error(t('relatedSubtables.openOriginalTableFailed'));
+            } finally {
+              openingOriginal.current = false;
+            }
+          }}>
+          {t('relatedSubtables.openOriginalTable')}
+        </button>
+      ) : null;
     if (!displayed.length || !columns.length) {
-      return unavailable ?? <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>;
+      return (
+        <div>
+          {sourceTable}
+          {unavailable ?? <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>}
+        </div>
+      );
     }
 
     const matchedText = searchActive ? displayed.filter((id) => {
@@ -746,6 +771,7 @@ function RelationItemsForDatabase({
               loaded: formatCount.format(displayed.length),
             })}
           </p>
+          {sourceTable}
           {hasFilters && (
             <button type='button' onClick={clearFilters}
               className='min-h-7 rounded px-1 text-text-action focus-visible:outline focus-visible:outline-2'>
