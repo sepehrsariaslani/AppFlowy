@@ -81,44 +81,72 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
     }
   }, [getEditor, getMessage, id, t]);
 
+  const handleCopyText = useCallback(async () => {
+    const answer = getMessage(id)?.content;
+
+    if (typeof answer !== 'string' || !answer.trim()) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(answer);
+      toast.success(t('chat.success.copied'), { duration: 2000 });
+    } catch {
+      toast.error(t('chat.errors.copied'), { duration: 2000 });
+    }
+  }, [getMessage, id, t]);
+
   if (selectionMode) return null;
 
   return (
-    <div
-      ref={ref}
-      className={cn(
-        'flex w-fit min-w-0 gap-2 max-sm:hidden',
-        isLast
-          ? `mt-2 min-h-[28px]`
-          : `absolute -bottom-[34px] ml-0.5 min-h-[34px] ${
-              isHovered ? 'rounded-[8px] border border-border-primary p-0.5 shadow-popover' : ''
-            }`
+    <>
+      {typeof message?.content === 'string' && message.content.trim() && (
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          className='mt-1 min-h-10 gap-2 px-2 text-text-secondary sm:hidden'
+          data-testid='chat-copy-answer-mobile'
+          onClick={handleCopyText}
+        >
+          <CopyIcon aria-hidden='true' className='h-4 w-4 text-icon-secondary' />
+          {t('chat.button.copyAnswerText')}
+        </Button>
       )}
-    >
-      {visible && message && (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                }}
-                variant={'ghost'}
-                size={'icon'}
-                onClick={handleCopy}
-              >
-                <CopyIcon className='h-5 w-5 text-icon-secondary' />
-              </Button>
-            </TooltipTrigger>
+      <div
+        ref={ref}
+        className={cn(
+          'flex w-fit min-w-0 gap-2 max-sm:hidden',
+          isLast
+            ? `mt-2 min-h-[28px]`
+            : `absolute -bottom-[34px] ml-0.5 min-h-[34px] ${
+                isHovered ? 'rounded-[8px] border border-border-primary p-0.5 shadow-popover' : ''
+              }`
+        )}
+      >
+        {visible && message && (
+          <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                  }}
+                  variant={'ghost'}
+                  size={'icon'}
+                  onClick={handleCopy}
+                >
+                  <CopyIcon className='h-5 w-5 text-icon-secondary' />
+                </Button>
+              </TooltipTrigger>
 
-            <TooltipContent align={'center'} side={'bottom'}>
-              {t('chat.button.copyClipboard')}
-            </TooltipContent>
-          </Tooltip>
-          <Regenerations id={id} sideOffset={isLast ? 4 : 8} />
-          <AddMessageTo id={id} />
-        </>
-      )}
-    </div>
+              <TooltipContent align={'center'} side={'bottom'}>
+                {t('chat.button.copyClipboard')}
+              </TooltipContent>
+            </Tooltip>
+            <Regenerations id={id} sideOffset={isLast ? 4 : 8} />
+            <AddMessageTo id={id} />
+          </>
+        )}
+      </div>
+    </>
   );
 }

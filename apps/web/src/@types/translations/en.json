@@ -460,6 +460,7 @@
       "wait": "Please wait for the current response to finish generating"
     },
     "button": {
+      "copyAnswerText": "Copy answer text",
       "copyClipboard": "Copy to clipboard",
       "tryAgain": "Try again",
       "changeFormat": "Change format",
