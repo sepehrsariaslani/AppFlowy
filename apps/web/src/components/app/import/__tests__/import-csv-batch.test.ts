@@ -274,6 +274,46 @@ describe('importCsvFilesAsDatabases', () => {
     expect(createTask).toHaveBeenCalledTimes(1);
   });
 
+  it('does not navigate or cancel a finished CSV when a status poll resolves after user cancellation', async () => {
+    stubHappyPath();
+    const controller = new AbortController();
+    getStatus.mockImplementationOnce(async () => {
+      controller.abort();
+      return { status: 'Completed', view_id: 'late-view' };
+    });
+
+    const result = await importCsvFilesAsDatabases({
+      workspaceId: WORKSPACE_ID,
+      parentViewId: PARENT_VIEW_ID,
+      files: [csvFile('project.csv'), csvFile('next.csv')],
+      signal: controller.signal,
+    });
+
+    expect(result).toEqual({ items: [], aborted: true });
+    expect(createTask).toHaveBeenCalledTimes(1);
+    expect(cancelTask).not.toHaveBeenCalled();
+  });
+
+  it('reports an unconfirmed completed CSV immediately and continues the rest of the batch', async () => {
+    stubHappyPath();
+    getStatus.mockResolvedValueOnce({ status: 'Completed', view_id: '  ' });
+
+    const result = await importCsvFilesAsDatabases({
+      workspaceId: WORKSPACE_ID,
+      parentViewId: PARENT_VIEW_ID,
+      files: [csvFile('project.csv'), csvFile('next.csv')],
+    });
+
+    expect(result.aborted).toBe(false);
+    expect(result.items[0]).toEqual({
+      fileName: 'project.csv',
+      error: 'Something went wrong. Contact support if this keeps happening.',
+    });
+    expect(result.items[1]).toEqual({ fileName: 'next.csv', viewId: 'view-task-next' });
+    expect(getStatus).toHaveBeenCalledTimes(2);
+    expect(cancelTask).not.toHaveBeenCalled();
+  });
+
   it('does not start anything when the signal is already aborted', async () => {
     stubHappyPath();
     const controller = new AbortController();

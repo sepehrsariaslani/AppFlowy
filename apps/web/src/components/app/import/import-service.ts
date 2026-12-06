@@ -191,6 +191,8 @@ export async function importCsvAsDatabase(input: ImportCsvInput): Promise<Import
     },
   });
 
+  let completed = false;
+
   try {
     throwIfAborted(signal);
     await uploadDatabaseCsvImportFile(task.presigned_url, file, onProgress, signal);
@@ -201,7 +203,14 @@ export async function importCsvAsDatabase(input: ImportCsvInput): Promise<Import
       throwIfAborted(signal);
       const status = await getDatabaseCsvImportStatus(workspaceId, task.task_id);
 
-      if (status.status === 'Completed' && status.view_id) {
+      completed = status.status === 'Completed';
+      // Closing/cancelling while a poll was inflight must not reopen a table.
+      throwIfAborted(signal);
+      if (completed) {
+        if (typeof status.view_id !== 'string' || !status.view_id.trim()) {
+          throw new Error('CSV import completed without a database reference');
+        }
+
         return { viewId: status.view_id };
       }
 
@@ -215,7 +224,7 @@ export async function importCsvAsDatabase(input: ImportCsvInput): Promise<Import
     throw new Error('CSV import timed out');
   } catch (err) {
     // Server task is still running — cancel it whether we aborted, timed out, or hit a hard failure.
-    void cancelDatabaseCsvImportTask(workspaceId, task.task_id).catch(noop);
+    if (!completed) void cancelDatabaseCsvImportTask(workspaceId, task.task_id).catch(noop);
     // An aborted upload surfaces as an axios `CanceledError`, not an `ImportAbortError`.
     // Normalise it so callers can tell "user cancelled" from "this file failed".
     throwIfAborted(signal);

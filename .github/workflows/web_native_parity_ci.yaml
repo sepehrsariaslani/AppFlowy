@@ -39,6 +39,8 @@ on:
       - 'apps/web/src/components/chat/components/ai-writer/**'
       - 'apps/web/src/components/chat/writer/context.ts'
       - 'apps/web/src/components/app/search/SearchAIOverview.tsx'
+      - 'apps/web/src/components/app/import/import-service.ts'
+      - 'apps/web/src/components/app/import/__tests__/import-csv-batch.test.ts'
       - 'apps/web/src/components/app/search/RecentOverviews.tsx'
       - 'apps/web/src/components/app/search/BestMatch.tsx'
       - 'apps/web/src/components/app/search/__tests__/SearchAIOverview.test.tsx'
@@ -254,6 +256,8 @@ on:
       - 'apps/web/src/components/chat/components/ai-writer/**'
       - 'apps/web/src/components/chat/writer/context.ts'
       - 'apps/web/src/components/app/search/SearchAIOverview.tsx'
+      - 'apps/web/src/components/app/import/import-service.ts'
+      - 'apps/web/src/components/app/import/__tests__/import-csv-batch.test.ts'
       - 'apps/web/src/components/app/search/RecentOverviews.tsx'
       - 'apps/web/src/components/app/search/BestMatch.tsx'
       - 'apps/web/src/components/app/search/__tests__/SearchAIOverview.test.tsx'
@@ -474,6 +478,7 @@ jobs:
           src/application/database-yjs/fields/formula/__tests__/language.test.ts
           src/application/database-yjs/fields/formula/__tests__/field-types.test.ts
           src/components/app/search/__tests__/SearchAIOverview.test.tsx
+          src/components/app/import/__tests__/import-csv-batch.test.ts
           src/components/app/search/__tests__/Search.test.tsx
           src/components/chat/provider/__tests__/ai-assistant-provider.test.tsx
           src/components/chat/components/chat-input/related-views/__tests__/index.test.tsx
