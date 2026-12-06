@@ -1,6 +1,6 @@
 import CircularProgress from '@mui/material/CircularProgress';
 import TextareaAutosize from '@mui/material/TextareaAutosize';
-import { forwardRef, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element, Node } from 'slate';
 import { useReadOnly, useSlateStatic } from 'slate-react';
@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import { initializeMeetingSections } from './ai-meeting.import';
+import { getMeetingReviewCounts } from './ai-meeting.references';
 import {
   buildCopyText,
   COPY_META,
@@ -95,6 +96,7 @@ export const AIMeetingBlock = memo(
       const { workspaceId, viewId } = useEditorContext();
       const containerRef = useRef<HTMLDivElement | null>(null);
       const contentRef = useRef<HTMLDivElement | null>(null);
+      const pendingReviewFocus = useRef<'notes' | 'transcript' | null>(null);
       const setRefs = useCallback(
         (element: HTMLDivElement | null) => {
           containerRef.current = element;
@@ -265,6 +267,26 @@ export const AIMeetingBlock = memo(
         },
         [availableTabs]
       );
+
+      const reviewCounts = useMemo(() => {
+        if (activeTabKey !== 'summary' || !hasSummary || importer.busy || regenerate.isRegeneratingSummary ||
+            !sectionNodes.summaryNode) return null;
+        return getMeetingReviewCounts(sectionNodes.summaryNode, sectionNodes.notesNode, sectionNodes.transcriptNode);
+      }, [activeTabKey, hasSummary, importer.busy, regenerate.isRegeneratingSummary, sectionNodes]);
+
+      const openReviewSource = (key: 'notes' | 'transcript') => {
+        if (!availableTabs.some((tab) => tab.key === key)) return;
+        pendingReviewFocus.current = key;
+        // Do not persist tab position for a source review.
+        handleLocalTabSwitch(key);
+      };
+
+      useLayoutEffect(() => {
+        if (pendingReviewFocus.current !== activeTabKey) return;
+        pendingReviewFocus.current = null;
+        containerRef.current?.querySelector<HTMLButtonElement>(`[data-ai-meeting-tab="${activeTabKey}"]`)
+          ?.focus({ preventScroll: true });
+      }, [activeTabKey]);
 
       // Listen for tab switch custom events (used by InlineReference in readonly mode)
       useEffect(() => {
@@ -447,6 +469,7 @@ export const AIMeetingBlock = memo(
                         <button
                           key={tab.key}
                           type="button"
+                          data-ai-meeting-tab={tab.key}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => handleTabChange(index)}
                           className={cn(
@@ -523,6 +546,36 @@ export const AIMeetingBlock = memo(
             ) : regenerate.isRegeneratingSummary && activeTabKey === 'summary' ? (
               <AIMeetingImportProgress stage={regenerate.isPreprocessingSpeakers ? 'analyzing' : 'summarizing'} />
             ) : null}
+            {reviewCounts && (
+              <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
+                data-testid='meeting-summary-review'
+              >
+                <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
+                  {t('document.aiMeeting.review.title')}
+                </summary>
+                <p className='mt-2 text-sm leading-6 text-text-secondary'>
+                  {reviewCounts.notes + reviewCounts.transcript > 0
+                    ? t('document.aiMeeting.review.followSources')
+                    : t('document.aiMeeting.review.noSources')}
+                </p>
+                <div className='mt-2 flex flex-wrap gap-2'>
+                  {(['transcript', 'notes'] as const).map((key) => {
+                    if (!reviewCounts[key] || !availableTabs.some((tab) => tab.key === key)) return null;
+                    return (
+                      <Button key={key} type='button' size='sm' variant='outline' onClick={() => openReviewSource(key)}>
+                        {t(`document.aiMeeting.review.${key}`)}
+                        <span data-testid={`meeting-review-${key}-count`}>{reviewCounts[key]}</span>
+                      </Button>
+                    );
+                  })}
+                </div>
+                {reviewCounts.unavailable > 0 && (
+                  <p className='mt-1 text-sm leading-6 text-text-secondary' data-testid='meeting-review-unavailable'>
+                    {t('document.aiMeeting.review.unavailable')} <bdi>{reviewCounts.unavailable}</bdi>
+                  </p>
+                )}
+              </details>
+            )}
             <div
               ref={contentRef}
               className={cn('ai-meeting-content px-4 pb-4 pt-2', (showWelcome || importer.busy) && 'hidden')}

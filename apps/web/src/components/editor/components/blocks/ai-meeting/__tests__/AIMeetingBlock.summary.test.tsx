@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useSyncExternalStore } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { Element, Node } from 'slate';
@@ -193,6 +193,36 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       number: 1,
     });
     expect(traverseBlock(transcriptId, sharedRoot)).toEqual(transcriptBefore);
+  });
+
+  it('reviews locally visible citations and flags a source that was removed', async () => {
+    const { sharedRoot, blockId, transcriptId } = renderMeeting();
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const source = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+    mockFetch.mockImplementation(async (_payload, callback) => {
+      callback(`- Send the brief {ref:${source}}.\n- Confirm the brief {ref:${source}}.`, '');
+      return { streamPromise: Promise.resolve() };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate summary' }));
+    const review = await screen.findByTestId('meeting-summary-review');
+
+    fireEvent.click(within(review).getByText('Review summary sources'));
+    expect(within(review).getByTestId('meeting-review-transcript-count').textContent).toBe('1');
+
+    const before = traverseBlock(blockId, sharedRoot);
+    const transcriptTab = screen.getByRole('button', { name: 'Transcript' });
+
+    fireEvent.click(within(review).getByRole('button', { name: /Open transcript/ }));
+    expect(document.activeElement).toBe(transcriptTab);
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+    act(() => { deleteBlock(sharedRoot, source); });
+    fireEvent.click(within(screen.getByTestId('meeting-summary-review')).getByText('Review summary sources'));
+    expect(screen.getByTestId('meeting-review-unavailable').textContent).toContain('1');
+    expect(screen.queryByRole('button', { name: /Open transcript/ })).toBeNull();
   });
 
   it('keeps Summary available after an API failure and retries from the visible error banner', async () => {

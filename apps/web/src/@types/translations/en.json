@@ -2582,6 +2582,14 @@
       "notesPlaceholder": "Add your notes… AI will turn them into a clean, share-ready summary.",
       "speakerUnknown": "Unknown speaker",
       "speakerFallback": "Speaker {{id}}",
+      "review": {
+        "title": "Review summary sources",
+        "followSources": "Use the numbered references in the summary to inspect individual excerpts.",
+        "noSources": "No available sources are linked here. Check the original notes before relying on the summary.",
+        "transcript": "Open transcript",
+        "notes": "Open notes",
+        "unavailable": "Unavailable sources:"
+      },
       "reference": {
         "sourcesTooltip": "View sources",
         "deletedTooltip": "Source deleted",

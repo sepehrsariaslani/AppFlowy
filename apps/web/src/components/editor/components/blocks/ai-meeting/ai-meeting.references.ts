@@ -98,3 +98,35 @@ export function parseSummaryReferences(
   copyRange(position, content.length);
   return result.length ? result : [{ text: '' }];
 }
+
+/** Resolve only citations pointing at blocks in this meeting's source sections. */
+export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?: Node) {
+  const ids = new Set<string>();
+
+  for (const [leaf] of Node.texts(summary)) {
+    const blockIds = leaf.reference?.blockIds;
+
+    if (!Array.isArray(blockIds)) continue;
+    for (const id of blockIds) {
+      if (typeof id === 'string' && id.trim()) ids.add(id);
+    }
+  }
+
+  const counts = { notes: 0, transcript: 0, unavailable: 0 };
+
+  if (!ids.size) return counts;
+  const matches = new Map<string, MeetingSummarySource['sourceType'] | null>();
+  const sections = [['notes', notes], ['transcript', transcript]] as const;
+
+  for (const [type, section] of sections) {
+    if (!section) continue;
+    for (const [child] of Node.descendants(section)) {
+      if (!Element.isElement(child) || !child.blockId || !ids.has(child.blockId)) continue;
+      // Repeated IDs don't yield a reliable review target.
+      matches.set(child.blockId, matches.has(child.blockId) ? null : type);
+    }
+  }
+
+  for (const id of ids) counts[matches.get(id) ?? 'unavailable'] += 1;
+  return counts;
+}
