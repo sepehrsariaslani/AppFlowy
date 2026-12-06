@@ -1214,3 +1214,27 @@ it('distinguishes visible cost totals from full project totals in the Persian gu
     cy.contains('۴۳۰٬۰۰۰').should('be.visible');
   });
 });
+
+it('localizes the expired invitation without showing unverified names or fetching invite pictures', () => {
+  cy.viewport(390, 844);
+  cy.intercept('https://invite-img.example.invalid/**').as('externalInviteAsset');
+  cy.visit('/invitation/expired?user_name=unverified-user&workspace_name=unverified-workspace&user_icon=https%3A%2F%2Finvite-img.example.invalid%2Fuser.png&workspace_icon=https%3A%2F%2Finvite-img.example.invalid%2Fteam.png');
+  cy.get('head meta[name="referrer"]').should('have.attr', 'content', 'no-referrer');
+  cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+  cy.get('[data-testid="hambaft-expired-invitation"]').should(($page) => {
+    expect($page).to.have.attr('lang', 'fa');
+    expect($page).to.have.attr('dir', 'rtl');
+    expect($page.text()).not.to.contain('unverified-user');
+    expect($page.text()).not.to.contain('unverified-workspace');
+  }).within(() => {
+    cy.contains('h1', 'پیوند دعوت منقضی شده است').should('be.visible');
+    cy.contains('دعوت را تمدید نمی‌کند').should('be.visible');
+    cy.contains('a', 'دانلود رسمی AppFlowy').should('have.attr', 'href', 'https://appflowy.com/download');
+    cy.contains('a', 'دیسکورد AppFlowy').should('have.attr', 'href', 'https://discord.gg/9Q2xaN37tV');
+    cy.get('img, form').should('not.exist');
+  });
+  cy.get('@externalInviteAsset.all').should('have.length', 0);
+  cy.contains('a', 'راهنمای ورود و دسترسی هم‌بافت').click();
+  cy.location('pathname').should('eq', '/help');
+  cy.location('hash').should('eq', '#login');
+});

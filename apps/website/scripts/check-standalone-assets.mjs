@@ -33,6 +33,11 @@ for (const [extension, type] of [
   await read(source.href, type);
 }
 
+const expiredInvite = (await read('/invitation/expired', /^text\/html\b/i)).toString('utf8');
+assert.match(expiredInvite, /data-testid="hambaft-expired-invitation"/);
+assert.match(expiredInvite, /<meta name="referrer" content="no-referrer"/);
+assert.match(expiredInvite, /https:\/\/appflowy\.com\/download/);
+
 const legacyPricing = (await read('/pricing', /^text\/html\b/i)).toString('utf8');
 assert.match(legacyPricing, /<meta name="robots" content="noindex(?:, follow)?"/);
 assert.match(legacyPricing, /<link rel="canonical" href="https:\/\/appflowy\.com\/pricing"/);

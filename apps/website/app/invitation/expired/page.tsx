@@ -1,56 +1,40 @@
-import LinkIcon from '@/assets/images/invitation/link_off.svg';
-import Logo from '@/components/icons/logo';
-import ExpireDescription from '@/components/invitation/expired-description';
-import InviteOwner from '@/components/invitation/invite-owner';
-import InviteWorkspace from '@/components/invitation/invite-workspace';
-import '@/styles/invitation.scss';
-import Image from 'next/image';
-import Link from 'next/link';
-import NextTopLoader from 'nextjs-toploader';
 import type { Metadata } from 'next';
+import Link from 'next/link';
+
+const upstreamDownload = 'https://appflowy.com/download';
+const upstreamDiscord = 'https://discord.gg/9Q2xaN37tV';
 
 export const metadata: Metadata = {
-  title: 'Invitation Expired | AppFlowy',
-  robots: {
-    index: false,
-    follow: true,
-  },
+  title: 'پیوند دعوت منقضی شده است',
+  robots: { index: false, follow: true },
+  referrer: 'no-referrer',
 };
 
-function Page() {
+const action = 'inline-flex min-h-11 items-center rounded font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
+
+export default function ExpiredInvitationPage() {
+  // Treat the old invite URL as presentation only. Its query cannot attest
+  // to a user's identity, workspace membership, or the source of an image.
   return (
-    <div className={`expired-page`}>
-      <NextTopLoader showSpinner={false} color={'#9327FF'} />
-      <div className={'header'}>
-        <div className={'logo-wrapper'}>
-          <Link href={'/'} className={'logo text-black dark:text-white'}>
-            <Logo />
-          </Link>
-        </div>
-      </div>
-      <div className={'content'}>
-        <div className={'content-wrapper'}>
-          <div className={'flex items-center justify-center gap-2 text-center text-[40px]'}>
-            <Image className={'logo'} src={LinkIcon.src} alt={''} width={44} height={44} />
-            Link expired.
+    <div lang='fa' dir='rtl' data-testid='hambaft-expired-invitation'
+      className='mx-auto flex min-h-screen w-full max-w-[640px] flex-col justify-center px-4 py-10 sm:px-8'
+    >
+      <div className='rounded-2xl border border-border bg-white p-5 sm:p-8'>
+        <h1 className='text-style-h1 font-bold text-text-primary'>پیوند دعوت منقضی شده است</h1>
+        <p className='mt-3 text-base leading-8 text-text-secondary'>
+          از کسی که دعوت را فرستاده بخواهید پیوند تازه‌ای بفرستد. این صفحه دعوت را تمدید نمی‌کند و عضویت در فضای کاری را تأیید نمی‌کند.
+        </p>
+        <Link href='/help#login' className={`mt-3 ${action}`}>راهنمای ورود و دسترسی هم‌بافت</Link>
+        <section aria-labelledby='upstream-invitation-help-title' className='mt-5 border-t border-border pt-4'>
+          <h2 id='upstream-invitation-help-title' className='font-semibold text-text-primary'>
+            اگر دعوت برای <bdi lang='en' dir='ltr'>AppFlowy</bdi> بوده
+          </h2>
+          <div className='mt-1 flex flex-wrap gap-x-5 gap-y-1 text-sm'>
+            <a href={upstreamDownload} referrerPolicy='no-referrer' className={action}>دانلود رسمی AppFlowy</a>
+            <a href={upstreamDiscord} referrerPolicy='no-referrer' className={action}>دیسکورد AppFlowy</a>
           </div>
-          <InviteOwner />
-          <ExpireDescription />
-          <InviteWorkspace />
-          <div className={'mb-4 h-[1px] w-[400px] max-w-full bg-[#BDBDBD] dark:bg-white '} />
-          <button className={'visited-btn mb-6 w-[400px] max-w-full rounded-2xl bg-[#00A1CE] py-4 text-white'}>
-            <Link href={'/download#pop'}>Download AppFlowy</Link>
-          </button>
-          <div className={'w-[400px] max-w-full whitespace-break-spaces break-words text-center text-[18px]'}>
-            Need help?{' '}
-            <a className={'font-semibold text-[#00A1CE] underline'} href={'https://discord.gg/9Q2xaN37tV'}>
-              Contact us on Discord
-            </a>
-          </div>
-        </div>
+        </section>
       </div>
     </div>
   );
 }
-
-export default Page;
