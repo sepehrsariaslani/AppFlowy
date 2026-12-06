@@ -24,7 +24,7 @@ import { ViewLoaderProvider } from './view-loader-provider';
 
 const WRITER_MODEL_STORAGE_KEY = 'writer_selected_model';
 const ORIGINAL_SELECTION_LIMIT = 4000;
-const selectionRewriteTypes = new Set([
+const selectionRewriteTypes = new Set<AIAssistantType>([
   AIAssistantType.ImproveWriting, AIAssistantType.FixSpelling, AIAssistantType.MakeLonger, AIAssistantType.MakeShorter,
 ]);
 
@@ -89,6 +89,10 @@ export const AIAssistantProvider = ({
   );
 
   const { currentPromptId, updateCurrentPromptId, prompts } = usePromptModal();
+
+  useEffect(() => {
+    setOriginalSelection((prior) => prior?.viewId === viewId && prior.request === request ? prior : undefined);
+  }, [request, viewId]);
 
   useEffect(() => {
     if (enabled) return;

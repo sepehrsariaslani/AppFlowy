@@ -159,6 +159,8 @@ describe('AI Writer original selection review', () => {
     rerender(<AIAssistantProvider isGlobalDocument={false} viewId='different' request={next.request}><Probe /></AIAssistantProvider>);
     expect(screen.queryByText(source)).toBeNull();
     expect(next.fetchAIAssistant).not.toHaveBeenCalled();
+    rerender(<AIAssistantProvider isGlobalDocument={false} viewId='original' request={fixture.request}><Probe /></AIAssistantProvider>);
+    expect(screen.queryByText(source)).toBeNull();
   });
 
   it.each([true, false])('bounds the preview and excludes whole-document mode (%s)', async (isGlobalDocument) => {
