@@ -9,7 +9,7 @@ const upstreamDownload = 'https://appflowy.com/download';
 export async function generateMetadata(): Promise<Metadata> {
   return {
     title: 'راهنمای دریافت نسخهٔ اصلی AppFlowy',
-    description: 'راهنمای فارسی نصب AppFlowy و پیوندِ جداگانهٔ وضعیت نسخه‌های هم‌بافت.'
+    description: 'راهنمای فارسی نصب AppFlowy و پیوندِ جداگانهٔ وضعیت نسخه‌های هم‌بافت.',
     alternates: {
       canonical: upstreamDownload,
     },
