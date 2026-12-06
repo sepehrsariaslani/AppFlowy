@@ -25,6 +25,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const [speakerFilter, setSpeakerFilter] = useState('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(ENTRY_LIMIT);
+  const [includeTimes, setIncludeTimes] = useState(false);
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const entries = useMemo(() => {
     if (!Element.isElement(node)) return [];
@@ -40,8 +41,11 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
         child.children.map((block) => CustomEditor.getBlockTextContent(block).trim()).filter(Boolean).join(' ')
       ).trim();
       if (!transcript) return [];
+      const start = data?.timestamp;
+      const timestamp = typeof start === 'number' && start >= 0 && Number.isSafeInteger(Math.floor(start))
+        ? formatTimestamp(start) : '';
       return [{ id: child.blockId, speakerKey, name, transcript, indexed: normalizeDatabaseSearchText(`${name} ${transcript}`),
-        timestamp: typeof data?.timestamp === 'number' ? formatTimestamp(data.timestamp) : '' }];
+        timestamp }];
     });
   }, [node, resolveSpeakerName]);
   const speakers = useMemo(() => {
@@ -66,19 +70,20 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
     (!speakerFilter || speakerFilter === speakerKey) && terms.every((term) => indexed.includes(term))
   ) : [];
   const visible = matches.slice(0, limit);
+  const hasVisibleTimes = visible.some(({ timestamp }) => Boolean(timestamp));
 
   return (
     <section contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
       aria-label={t('document.aiMeeting.transcriptSearch.title')} onKeyDown={(event) => event.stopPropagation()}>
       <label htmlFor={inputId} className='mb-1 block text-sm font-medium'>{t('document.aiMeeting.transcriptSearch.title')}</label>
       <Input id={inputId} type='search' dir='auto' className='h-8 max-w-sm' value={query} maxLength={100}
-        onChange={(event) => { setQuery(event.currentTarget.value); setLimit(ENTRY_LIMIT); }} />
+        onChange={(event) => { setQuery(event.currentTarget.value); setLimit(ENTRY_LIMIT); setIncludeTimes(false); }} />
       {(speakers.length > 1 || speakerFilter) && (
         <div className='mt-2 flex flex-wrap items-center gap-2 text-sm'>
           <label htmlFor={speakerInputId}>{t('document.aiMeeting.transcriptSearch.speakerFilter')}</label>
           <select id={speakerInputId} value={speakerFilter} dir='auto'
             className='h-8 min-w-0 max-w-full rounded border border-border-primary bg-transparent px-2'
-            onChange={(event) => { setSpeakerFilter(event.currentTarget.value); setLimit(ENTRY_LIMIT); }}>
+            onChange={(event) => { setSpeakerFilter(event.currentTarget.value); setLimit(ENTRY_LIMIT); setIncludeTimes(false); }}>
             <option value=''>{t('document.aiMeeting.transcriptSearch.allSpeakers')}</option>
             {staleSpeaker && <option value={speakerFilter} disabled>{t('document.aiMeeting.transcriptSearch.speakerUnavailable')}</option>}
             {speakers.map(({ key, name, occurrence }) => (
@@ -105,10 +110,17 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
             <div className='mt-2 flex flex-wrap items-center gap-2'>
               {matches.length > limit && <button type='button' className='rounded p-1 text-text-action focus-visible:outline focus-visible:outline-2'
                 onClick={() => setLimit((n) => n + ENTRY_LIMIT)}>{t('document.aiMeeting.transcriptSearch.more')}</button>}
+              {hasVisibleTimes && (
+                <label className='inline-flex items-center gap-2 text-sm text-text-secondary'>
+                  <input type='checkbox' checked={includeTimes} onChange={(event) => setIncludeTimes(event.currentTarget.checked)} />
+                  {t('document.aiMeeting.transcriptSearch.includeTimes')}
+                </label>
+              )}
               <button type='button' className='rounded p-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2'
-                onClick={() => onDownloadVisible(visible.map(({ name, transcript }) => {
+                onClick={() => onDownloadVisible(visible.map(({ name, transcript, timestamp }) => {
                   const label = stripTranscriptReferences(name).replace(/\s+/g, ' ').trim();
-                  return label ? label + ': ' + transcript : transcript;
+                  const time = includeTimes && timestamp ? '[' + timestamp + '] ' : '';
+                  return time + (label ? label + ': ' + transcript : transcript);
                 }).join('\n') + '\n')}>
                 {t('document.aiMeeting.transcriptSearch.downloadVisible')}
               </button>

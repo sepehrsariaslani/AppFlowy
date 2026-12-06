@@ -182,11 +182,8 @@ class SprintPlan {
       throw StateError('Incomplete close snapshot or invalid destination');
     }
     final next = Map<String,String>.of(assignments);
-    var done = 0;
     for (final row in members) {
-      if (completion[row] == true) {
-        done++;
-      } else if (keepUnfinished) {
+      if (completion[row] == true || keepUnfinished) {
         continue;
       } else if (rollover == null) {
         next.remove(row);

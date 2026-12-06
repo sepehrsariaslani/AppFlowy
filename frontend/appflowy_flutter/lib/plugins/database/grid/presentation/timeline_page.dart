@@ -85,7 +85,6 @@ class TimelinePage extends StatefulWidget {
 }
 
 class _TimelinePageState extends State<TimelinePage> {
-  static const _noEndDateField = '__no_end_date__';
   // Primary-only rows stay compact; additional visible card properties
   // reserve vertical space without losing alignment with the task table.
   double get _laneHeight {
@@ -1398,7 +1397,7 @@ class _TimelinePageState extends State<TimelinePage> {
                     ],
                   ]),
                 ),
-                if (tableWidth > 0) for (final row in undatedRows)
+                if (tableWidth > 0) for (var index = 0; index < undatedRows.length; index++)
                   SizedBox(height: _laneHeight, width: chartWidth, child: Stack(children: [
                     _buildLaneGrid(context),
                     // Undated rows are scheduled from the toolbar.
@@ -2317,7 +2316,6 @@ class _TimelinePageState extends State<TimelinePage> {
     final isSelecting = selectionController.isSelecting;
     final isSelected =
         selectionController.selectedRowIds.contains(rowMeta.id);
-    const isRtl = true;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Stack(
@@ -2346,12 +2344,7 @@ class _TimelinePageState extends State<TimelinePage> {
               cellStyleMap: desktopBoardCardCellStyleMap(context, showPageIcon: _settings.showPageIcon),
               showAccessory: false,
               cardPadding: isSelecting
-                  ? EdgeInsets.fromLTRB(
-                      isRtl ? 8 : 32,
-                      4,
-                      isRtl ? 32 : 8,
-                      4,
-                    )
+                  ? const EdgeInsets.fromLTRB(8, 4, 32, 4)
                   : const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               hoverStyle: HoverStyle(
                 hoverColor:

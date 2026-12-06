@@ -466,7 +466,7 @@ class _FeedPageState extends State<FeedPage> {
               ),
             ),
           ),
-        if (open && side != null)
+        if (open)
           PositionedDirectional(
             end: 0, top: 0, bottom: 0, width: actualWidth,
             child: Material(

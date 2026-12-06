@@ -68,7 +68,6 @@ class _MapPageState extends State<MapPage> {
   bool _didOpenInitialRow = false;
   String _placeSearch = '';
   final TextEditingController _placeSearchController = TextEditingController();
-  String? _selectedRowId;
   bool _showingPlacesOnCompactLayout = false;
 
   @override
@@ -705,7 +704,6 @@ class _MapPageState extends State<MapPage> {
     final location = record.location;
     if (location?.hasCoordinates != true) return;
     setState(() {
-      _selectedRowId = record.rowId;
       _showingPlacesOnCompactLayout = false;
     });
     final target = LatLng(location!.latitude!, location.longitude!);
