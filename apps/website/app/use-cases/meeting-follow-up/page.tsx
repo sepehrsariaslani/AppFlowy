@@ -1,0 +1,76 @@
+import Link from 'next/link';
+
+import HambaftBreadcrumbs from '@/components/layout/hambaft-breadcrumbs';
+import SeoData from '@/components/layout/seo-data';
+import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
+
+const path = '/use-cases/meeting-follow-up';
+const title = 'پیگیری اقدام‌های جلسه با هم‌بافت | Hambaft';
+const description = 'تصمیم‌های جلسه را به اقدام‌های مشخص با مسئول و موعد تبدیل کنید. با یک جدول رایگان فارسی شروع کنید.';
+const filename = 'hambaft-meeting-follow-up.csv';
+const examples = [
+  ['بازبینی طرح صفحهٔ ورود', 'تیم طراحی', 'در حال انجام'],
+  ['ارسال جمع‌بندی جلسه', 'مدیر پروژه', 'انجام‌شده'],
+  ['بررسی نتیجهٔ آزمون', 'تیم محصول', 'باز'],
+] as const;
+
+export const metadata = hambaftPageMetadata(path, title, description);
+
+export default function MeetingFollowUpPage() {
+  return (
+    <div lang='fa' dir='rtl' data-testid='hambaft-meeting-follow-up'
+      className='mx-auto w-full max-w-[1040px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
+    >
+      <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
+      <HambaftBreadcrumbs current='پیگیری جلسه' parents={[{ href: '/use-cases', label: 'کاربردها' }]} />
+      <header className='max-w-[700px]'>
+        <h1 className='text-style-h1 font-bold text-text-primary'>پیگیری اقدام‌های جلسه</h1>
+        <p className='mt-4 text-base leading-8 text-text-secondary'>
+          وقتی جلسه تمام شد، برای هر اقدام یک مسئول و موعد مشخص کنید تا جلسهٔ بعد معلوم باشد چه چیزی جلو رفته و چه چیزی هنوز باز است.
+        </p>
+      </header>
+      <div className='mt-8 grid min-w-0 gap-4 md:grid-cols-2'>
+        <section aria-labelledby='meeting-follow-up-steps' className='min-w-0 rounded-2xl border border-border bg-white p-5 sm:p-7'>
+          <h2 id='meeting-follow-up-steps' className='text-style-h4 font-bold text-text-primary'>بعد از جلسه چه کار کنیم؟</h2>
+          <ol className='mt-4 list-decimal space-y-3 ps-5 text-sm leading-7 text-text-secondary'>
+            <li>تصمیم‌ها را در یادداشت جلسه نگه دارید. فقط مواردی را وارد جدول کنید که اقدام مشخصی دارند.</li>
+            <li>برای هر اقدام یک ردیف بسازید و قبل از پایان جلسه، مسئول و موعد را با تیم مشخص کنید.</li>
+            <li>جلسهٔ بعد اول موارد باز را مرور کنید. نتیجه را در یادداشت همان ردیف ثبت کنید و وضعیت را به‌روز کنید.</li>
+          </ol>
+        </section>
+        <section aria-labelledby='meeting-follow-up-example' className='min-w-0 rounded-2xl border border-border bg-white p-5 sm:p-7'>
+          <h2 id='meeting-follow-up-example' className='text-style-h4 font-bold text-text-primary'>نمونهٔ اقدام‌ها</h2>
+          <p className='mt-2 text-xs text-text-secondary'>دادهٔ نمایشی</p>
+          <table className='mt-3 w-full table-fixed text-start text-xs leading-6 sm:text-sm'>
+            <caption className='sr-only'>سه اقدام نمونهٔ جلسه</caption>
+            <thead>
+              <tr>{['اقدام', 'مسئول', 'وضعیت'].map((label) => (
+                <th key={label} scope='col' className='border-b border-border pe-2 pb-2 text-start'>{label}</th>
+              ))}</tr>
+            </thead>
+            <tbody>{examples.map(([task, owner, status]) => (
+              <tr key={task} className='border-b border-border last:border-0'>
+                <th scope='row' className='break-words py-2 pe-2 text-start font-medium'>{task}</th>
+                <td className='break-words py-2 pe-2 text-text-secondary'>{owner}</td>
+                <td className='break-words py-2 pe-2 text-text-secondary'>{status}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </section>
+      </div>
+      <p className='mt-6 max-w-[720px] text-sm leading-7 text-text-secondary'>
+        این جدول برای ثبت دستی است. جلسه را ضبط نمی‌کند، خلاصه نمی‌سازد و به‌صورت خودکار به کسی پیام یا یادآوری نمی‌فرستد.
+      </p>
+      <div className='mt-4 flex flex-wrap gap-3'>
+        <a href={`/starter-files/${filename}`} download={filename} data-testid='hambaft-meeting-follow-up-csv'
+          className='inline-flex rounded-lg bg-night-blue px-4 py-2.5 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2'>
+          دانلود قالب اقدام‌های جلسه
+        </a>
+        <Link href='/starter-kits#starter-meeting-follow-up'
+          className='inline-flex rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+          دیدن قالب و راهنمای ورود فایل
+        </Link>
+      </div>
+    </div>
+  );
+}

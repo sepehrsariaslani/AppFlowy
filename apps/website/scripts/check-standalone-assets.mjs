@@ -66,3 +66,11 @@ const [customerHeader, ...customerRows] = customerStarter.toString('utf8').trim(
 assert.equal(customerHeader, 'عنوان درخواست,کانال,وضعیت,موعد پیگیری,یادداشت');
 assert.equal(customerRows.length, 3);
 assert.ok(customerRows.every((row) => row.split(',').length === 5), 'Starter CSV columns do not match');
+
+const meetingStarter = await read('/starter-files/hambaft-meeting-follow-up.csv', /^text\/csv\b/i);
+const [meetingHeader, ...meetingRows] = meetingStarter.toString('utf8').trim().split(/\r?\n/);
+assert.equal(meetingHeader, 'اقدام,مسئول,موعد,وضعیت,تصمیم جلسه');
+assert.equal(meetingRows.length, 3);
+assert.ok(meetingRows.every((row) => row.split(',').length === 5), 'Meeting starter CSV columns do not match');
+const meetingPage = (await read('/use-cases/meeting-follow-up', /^text\/html\b/i)).toString('utf8');
+assert.match(meetingPage, /data-testid="hambaft-meeting-follow-up"/);

@@ -182,6 +182,7 @@ describe('Persian Hambaft home introduction', () => {
     for (const [id, file, header] of [
       ['projects', 'hambaft-project-work.csv', 'عنوان کار,وضعیت,مسئول,موعد,یادداشت'],
       ['content', 'hambaft-content-plan.csv', 'عنوان محتوا,کانال,وضعیت,روز انتشار,یادداشت'],
+      ['meeting-follow-up', 'hambaft-meeting-follow-up.csv', 'اقدام,مسئول,موعد,وضعیت,تصمیم جلسه'],
       ['customer-follow-up', 'hambaft-customer-follow-up.csv', 'عنوان درخواست,کانال,وضعیت,موعد پیگیری,یادداشت'],
     ]) {
       const href = '/starter-files/' + file;
@@ -509,6 +510,26 @@ describe('Persian Hambaft home introduction', () => {
     cy.location('pathname').should('eq', '/use-cases');
   });
 
+  it('opens the Persian meeting workflow and its free starter file on mobile', () => {
+    cy.viewport(390, 844);
+    cy.visit('/use-cases');
+    cy.get('[data-testid="hambaft-use-cases"]').contains('a', 'نمونهٔ پیگیری جلسه').click();
+    cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+    cy.get('[data-testid="hambaft-meeting-follow-up"]').should(($page) => {
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+    }).within(() => {
+      cy.get('tbody th[scope="row"]').should('have.length', 3);
+      cy.contains('این جدول برای ثبت دستی است').should('be.visible');
+      cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
+      cy.contains('a', 'دیدن قالب و راهنمای ورود فایل').click();
+    });
+    cy.location('hash').should('eq', '#starter-meeting-follow-up');
+    cy.get('[data-testid="starter-meeting-follow-up"]').contains('a', 'نمونهٔ پیگیری جلسه را ببینید')
+      .should('have.attr', 'href', '/use-cases/meeting-follow-up');
+  });
+
   it('finds both use cases and navigates their Persian breadcrumb hierarchy on mobile', () => {
     cy.viewport(390, 844);
     cy.visit('/use-cases');
@@ -531,7 +552,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/updates', '/about'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/updates', '/about'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);

@@ -5,7 +5,7 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
 
 const title = 'قالب‌های شروع هم‌بافت | Hambaft';
-const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا و پیگیری مشتری؛ فایل CSV را بگیرید و جدول شروع بسازید.';
+const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری و اقدام‌های جلسه؛ فایل CSV را بگیرید و جدول شروع بسازید.';
 
 export const metadata = hambaftPageMetadata('/starter-kits', title, description);
 
@@ -33,6 +33,14 @@ const starters = [
     fields: ['عنوان درخواست', 'کانال', 'وضعیت', 'موعد پیگیری', 'یادداشت'],
     example: 'بررسی موجودی رنگ، در انتظار بررسی',
     filename: 'hambaft-customer-follow-up.csv',
+  },
+  {
+    id: 'meeting-follow-up',
+    title: 'پیگیری اقدام‌های جلسه',
+    summary: 'تصمیم‌های جلسه را به کارهایی با یک مسئول و موعد مشخص تبدیل کنید.',
+    fields: ['اقدام', 'مسئول', 'موعد', 'وضعیت', 'تصمیم جلسه'],
+    example: 'بازبینی طرح صفحهٔ ورود، تیم طراحی',
+    filename: 'hambaft-meeting-follow-up.csv',
   },
 ] as const;
 
@@ -72,6 +80,11 @@ export default function HambaftStarterKitsPage() {
             {id === 'customer-follow-up' && (
               <Link href='/use-cases/customer-follow-up' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
                 نمونهٔ پیگیری مشتری را ببینید
+              </Link>
+            )}
+            {id === 'meeting-follow-up' && (
+              <Link href='/use-cases/meeting-follow-up' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                نمونهٔ پیگیری جلسه را ببینید
               </Link>
             )}
             {id === 'content' && (
