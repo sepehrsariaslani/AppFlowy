@@ -30,7 +30,7 @@ function GooglePlayLogo() {
   );
 }
 
-function AppStoreBadges({ className }: { className?: string }) {
+function AppStoreBadges({ className, persianUpstream = false }: { className?: string; persianUpstream?: boolean }) {
   const { downloadIOS, downloadAndroid } = useDownload();
 
   useEffect(() => {
@@ -44,18 +44,18 @@ function AppStoreBadges({ className }: { className?: string }) {
 
   return (
     <div className={cn('flex flex-wrap items-center gap-2', className)}>
-      <button type='button' onClick={downloadIOS} className={badgeClassName} aria-label={'Download on the App Store'}>
+      <button type='button' onClick={downloadIOS} className={badgeClassName} aria-label={persianUpstream ? 'دریافت AppFlowy از App Store' : 'Download on the App Store'}>
         <AppleLogo />
         <span className='flex flex-col items-start leading-none'>
-          <span className='text-[9px] font-medium'>Download on the</span>
-          <span className='text-[17px] font-semibold tracking-[-0.02em]'>App Store</span>
+          <span className='text-[9px] font-medium'>{persianUpstream ? 'دریافت از' : 'Download on the'}</span>
+          <span className='text-[17px] font-semibold tracking-[-0.02em]' dir='ltr' lang='en'>App Store</span>
         </span>
       </button>
-      <button type='button' onClick={downloadAndroid} className={badgeClassName} aria-label={'Get it on Google Play'}>
+      <button type='button' onClick={downloadAndroid} className={badgeClassName} aria-label={persianUpstream ? 'دریافت AppFlowy از Google Play' : 'Get it on Google Play'}>
         <GooglePlayLogo />
         <span className='flex flex-col items-start leading-none'>
-          <span className='text-[9px] font-medium uppercase'>Get it on</span>
-          <span className='text-[17px] font-semibold tracking-[-0.02em]'>Google Play</span>
+          <span className='text-[9px] font-medium uppercase'>{persianUpstream ? 'دریافت از' : 'Get it on'}</span>
+          <span className='text-[17px] font-semibold tracking-[-0.02em]' dir='ltr' lang='en'>Google Play</span>
         </span>
       </button>
     </div>

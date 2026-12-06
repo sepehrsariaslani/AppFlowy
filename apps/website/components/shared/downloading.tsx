@@ -83,7 +83,7 @@ function Downloading() {
           </ol>
         </div>
       </section>
-      <MobileAppBanner className={'bg-transparent pt-[200px] pb-[160px] max-sm:py-[80px]'} />
+      <MobileAppBanner persianUpstream className={'bg-transparent pt-[200px] pb-[160px] max-sm:py-[80px]'} />
     </>
   );
 }
