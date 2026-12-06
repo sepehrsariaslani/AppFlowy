@@ -2508,6 +2508,7 @@
     },
     "menuName": "Document",
     "aiMeeting": {
+      "transcriptSearch": {"title":"Search transcript","empty":"No parts of this transcript match.","more":"Show more matches"},
       "titleDefault": "Meeting",
       "notesUnavailable": "AI meeting notes are unavailable. Contact your workspace administrator to enable AssemblyAI.",
       "transcriptionUnavailable": "Meeting transcription is unavailable. Contact your workspace administrator to enable AssemblyAI.",

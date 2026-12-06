@@ -40,6 +40,7 @@ import { AIMeetingLanguageBanner } from './AIMeetingLanguageBanner';
 import { AIMeetingMoreMenu } from './AIMeetingMoreMenu';
 import { AIMeetingRecording } from './AIMeetingRecording';
 import { AIMeetingSummaryErrorBanner } from './AIMeetingSummaryErrorBanner';
+import { MeetingTranscriptSearch } from './MeetingTranscriptSearch';
 import { RegenerateMenu } from './RegenerateMenu';
 import { useAIMeetingClipboard } from './useAIMeetingClipboard';
 import { useAIMeetingImport } from './useAIMeetingImport';
@@ -586,6 +587,14 @@ export const AIMeetingBlock = memo(
                   </Button>
                 </div>
               </section>
+            )}
+            {activeTabKey === 'transcript' && hasTranscript && !importer.busy && sectionNodes.transcriptNode && (
+              <MeetingTranscriptSearch node={sectionNodes.transcriptNode} resolveSpeakerName={resolveSpeakerName}
+                onJump={(id) => {
+                  const candidates = contentRef.current?.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]');
+                  const segment = Array.from(candidates ?? []).find((element) => element.dataset.meetingSpeakerBlock === id);
+                  segment?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+                }} />
             )}
             {reviewCounts && (
               <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'

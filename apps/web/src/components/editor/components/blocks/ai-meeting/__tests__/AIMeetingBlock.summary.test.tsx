@@ -81,7 +81,13 @@ function renderMeeting(missingSummary = false) {
       <MemoryRouter>
         <AIMeetingBlock node={node}>
           {node.children.filter(Element.isElement).map((section) => (
-            <div className='block-element' data-block-type={section.type} key={section.blockId}>{Node.string(section)}</div>
+            <div className='block-element' data-block-type={section.type} key={section.blockId}>
+              {section.type === BlockType.AIMeetingTranscriptionBlock
+                ? section.children.filter(Element.isElement).map((child) => (
+                    <div key={child.blockId} data-meeting-speaker-block={child.blockId}>{Node.string(child)}</div>
+                  ))
+                : Node.string(section)}
+            </div>
           ))}
         </AIMeetingBlock>
       </MemoryRouter>
@@ -543,4 +549,28 @@ describe('AI meeting transcript copy from the actual menu', () => {
       else Reflect.deleteProperty(document, 'execCommand');
     }
   });
+});
+
+it('searches the current transcript locally by Persian text or speaker and jumps without a model request', async () => {
+  const f = renderMeeting();
+  act(() => applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+    id: 'job-other', text: 'پيگيری پروژه ۱۲', segments: [{ speaker: 'A', start: 403, end: 410, text: 'پيگيری پروژه ۱۲' }],
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+  const search = await screen.findByRole('searchbox', { name: 'Search transcript' });
+  const before = traverseBlock(f.blockId, f.sharedRoot);
+  fireEvent.change(search, { target: { value: 'پیگیری پروژه ١٢' } });
+  const result = screen.getByRole('button', { name: /پيگيری پروژه ۱۲/ });
+  const transcript = Array.from(document.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]'))
+    .find((segment) => segment.textContent?.includes('پيگيری پروژه ۱۲'))!;
+  const scrollIntoView = jest.fn();
+  Object.defineProperty(transcript, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+  fireEvent.click(result);
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+  fireEvent.change(search, { target: { value: 'Annie' } });
+  expect(screen.getAllByRole('button', { name: /Annie/ }).length).toBeGreaterThan(0);
+  fireEvent.change(search, { target: { value: 'نام نامرتبط' } });
+  expect(screen.getByText('No parts of this transcript match.')).toBeTruthy();
+  expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
+  expect(mockFetch).not.toHaveBeenCalled();
 });
