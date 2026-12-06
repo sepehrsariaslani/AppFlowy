@@ -1,9 +1,7 @@
-import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'dart:async';
 import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
-import 'package:appflowy/plugins/database/application/row/sub_item_service.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
@@ -12,6 +10,9 @@ import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_sub_item_include_menu.dart';
 import 'package:appflowy/workspace/application/view/view_listener.dart';
+import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:appflowy_result/appflowy_result.dart';
+import 'package:collection/collection.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -376,6 +377,15 @@ class _InlineParentPickerState extends State<_InlineParentPicker>{
   final _titles=<String,String>{};
   String _query='';
   bool _loading=true;
+  bool _protectsTitle(FieldInfo field) =>
+      field.fieldType == FieldType.RichText &&
+      widget.bloc.databaseController.shouldProtectRichTextField(field.id);
+  bool get _protectPrimaryTitle {
+    final primary=widget.bloc.state.fields.where((f)=>f.isPrimary).firstOrNull;
+    return primary != null && _protectsTitle(primary);
+  }
+  String _fallbackTitle(String id)=>
+    '${subItemText(context,'بدون عنوان','Untitled')} · ${id.length>8?id.substring(0,8):id}';
   @override
   void initState(){super.initState();_load();}
   Future<void> _load()async{
@@ -383,6 +393,10 @@ class _InlineParentPickerState extends State<_InlineParentPicker>{
       await SubItemService.checkRead(widget.bloc.viewId);
       final primary=widget.bloc.state.fields.where((f)=>f.isPrimary).firstOrNull;
       if(primary==null)return;
+      if(_protectsTitle(primary)){
+        if(mounted)setState(()=>_loading=false);
+        return;
+      }
       for(var i=0;i<widget.ids.length;i+=12){
         if(!mounted||widget.bloc.isClosed)return;
         final results=await Future.wait(widget.ids.skip(i).take(12).map((id)async{
@@ -392,14 +406,27 @@ class _InlineParentPickerState extends State<_InlineParentPicker>{
             return MapEntry(id,utf8.decode(cell.data,allowMalformed:true));
           }catch(_){return MapEntry(id,'');}
         }));
-        if(mounted)setState(()=>_titles.addEntries(results));
+        if(!mounted)return;
+        if(_protectsTitle(primary)){
+          setState(()=>_titles.clear());
+          return;
+        }
+        setState(()=>_titles.addEntries(results));
       }
     }catch(_){}finally{if(mounted)setState(()=>_loading=false);}
   }
-  String _title(String id)=>_titles[id]?.trim().isNotEmpty==true?_titles[id]!:
-    '${subItemText(context,'بدون عنوان','Untitled')} · ${id.length>8?id.substring(0,8):id}';
+  String _title(String id) =>
+      !_protectPrimaryTitle && _titles[id]?.trim().isNotEmpty == true
+          ? _titles[id]!
+          : _fallbackTitle(id);
   @override
   Widget build(BuildContext context){
+    return ValueListenableBuilder<int>(
+      valueListenable:widget.bloc.databaseController.computedFieldsRevision,
+      builder:(context,_,__)=>_buildPicker(context),
+    );
+  }
+  Widget _buildPicker(BuildContext context){
     final ids=widget.ids.where((id)=>PersianSearch.compact(_query).isEmpty||
       PersianSearch.matches(_title(id),_query)).toList();
     return AlertDialog(title:Text(subItemText(context,'انتخاب والد','Select parent')),

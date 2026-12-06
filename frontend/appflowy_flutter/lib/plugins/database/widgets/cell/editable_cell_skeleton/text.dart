@@ -65,18 +65,43 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
       widget.databaseController,
       widget.cellContext,
     ).as(),
-    readOnly: widget.readOnly,
+    readOnly: _isReadOnly,
+    isReadOnly: () => _isReadOnly,
   );
+
+  // Hide only the legacy value behind a computed field or unsafe metadata.
+  bool get _protectsBacking => widget.databaseController
+      .shouldProtectRichTextField(widget.cellContext.fieldId);
+
+  // Ordinary read-only RichText remains visible, but cannot be edited.
+  bool get _isReadOnly => widget.readOnly || _protectsBacking;
 
   @override
   void initState() {
     super.initState();
-    _textEditingController =
-        TextEditingController(text: cellBloc.state.content);
+    _textEditingController = TextEditingController(
+      text: _protectsBacking ? "" : cellBloc.state.content,
+    );
+    widget.databaseController.computedFieldsRevision
+        .addListener(_onComputedFieldsChanged);
+  }
+
+  void _onComputedFieldsChanged() {
+    if (_protectsBacking) {
+      _textEditingController.clear();
+      focusNode.unfocus();
+      if (!cellBloc.isClosed) {
+        cellBloc.add(const TextCellEvent.enableEdit(false));
+      }
+    } else {
+      _textEditingController.text = cellBloc.state.content ?? "";
+    }
   }
 
   @override
   void dispose() {
+    widget.databaseController.computedFieldsRevision
+        .removeListener(_onComputedFieldsChanged);
     _textEditingController.dispose();
     cellBloc.close();
     super.dispose();
@@ -93,7 +118,8 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
           // If you don't, the old value in textEditingController will persist and
           // overwrite the correct value, leading to inconsistencies between the
           // displayed text and the actual data.
-          _textEditingController.text = state.content ?? "";
+          _textEditingController.text =
+              _protectsBacking ? "" : state.content ?? "";
         },
         child: Builder(
           builder: (context) {
@@ -153,15 +179,15 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
 
   @override
   void onRequestFocus() {
-    focusNode.requestFocus();
+    if (!_isReadOnly) focusNode.requestFocus();
   }
 
   @override
-  String? onCopy() => cellBloc.state.content;
+  String? onCopy() => _protectsBacking ? null : cellBloc.state.content;
 
   @override
   Future<void> focusChanged() {
-    if (!widget.readOnly &&
+    if (!_isReadOnly &&
         mounted &&
         !cellBloc.isClosed &&
         cellBloc.state.content != _textEditingController.text.trim()) {

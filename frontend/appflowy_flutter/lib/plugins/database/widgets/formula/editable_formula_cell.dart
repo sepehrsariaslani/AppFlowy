@@ -9,12 +9,12 @@ import 'package:appflowy/plugins/database/application/formula/formula_expression
 import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/formula/formula_field_service.dart';
 import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
-import 'package:easy_localization/easy_localization.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_field_service.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_builder.dart';
 import 'package:appflowy/plugins/database/widgets/formula/formula_editor_dialog.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:url_launcher/url_launcher.dart';

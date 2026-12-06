@@ -59,7 +59,7 @@ class _RollupEditorDialog extends StatefulWidget {
 class _RollupEditorDialogState extends State<_RollupEditorDialog> {
   final _formKey = GlobalKey<FormState>();
   late final _nameController = TextEditingController(
-    text: widget.initialName ?? 'Rollup جدید',
+    text: widget.initialName ?? 'databaseRollup.defaultName'.tr(),
   );
   late final List<FieldInfo> _relationFields = widget
       .databaseController.fieldController.fieldInfos
@@ -150,6 +150,8 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
       RollupAggregation.countAll,
       RollupAggregation.countValues,
       RollupAggregation.countUnique,
+      RollupAggregation.countEmpty,
+      RollupAggregation.countNotEmpty,
       RollupAggregation.percentEmpty,
       RollupAggregation.percentNotEmpty,
     ];

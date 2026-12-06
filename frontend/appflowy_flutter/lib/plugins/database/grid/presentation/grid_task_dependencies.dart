@@ -1,13 +1,14 @@
 import 'dart:convert';
-import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
-import 'package:appflowy/plugins/database/application/database_controller.dart';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -68,11 +69,22 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
   bool get _valid => mounted && !widget.controller.isDisposed && widget.controller.viewId == _viewId;
   List<String> get _ids => widget.controller.rowCache.rowInfos.map((r) => r.rowId).toList();
 
+  bool _protectsTitle(FieldInfo field) =>
+      field.fieldType == FieldType.RichText &&
+      widget.controller.shouldProtectRichTextField(field.id);
+
+  void _onComputedFieldsChanged() {
+    if (!_valid) return;
+    _titles.clear();
+    setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _task = widget.taskId;
     widget.controller.addListener(onDatabaseChanged: _callbacks);
+    widget.controller.computedFieldsRevision.addListener(_onComputedFieldsChanged);
     _reload();
   }
 
@@ -80,6 +92,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
   void dispose() {
     _generation++;
     widget.controller.removeListener(onDatabaseChanged: _callbacks);
+    widget.controller.computedFieldsRevision.removeListener(_onComputedFieldsChanged);
     super.dispose();
   }
 
@@ -104,6 +117,13 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
       widget.onChanged?.call(graph);
       final primary = widget.controller.fieldController.fieldInfos.where((f) => f.isPrimary).firstOrNull;
       if (primary == null) return;
+      if (_protectsTitle(primary)) {
+        setState(() {
+          _titles.clear();
+          _loadingTitles = false;
+        });
+        return;
+      }
       final ids = _ids;
       for (var offset = 0; offset < ids.length; offset += 12) {
         if (!_valid || generation != _generation) return;
@@ -119,6 +139,13 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
           }
         }));
         if (!_valid || generation != _generation) return;
+        if (_protectsTitle(primary)) {
+          setState(() {
+            _titles.clear();
+            _loadingTitles = false;
+          });
+          return;
+        }
         setState(() => _titles.addEntries(batch));
       }
     } catch (_) {
@@ -136,8 +163,9 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
   }
 
   String _title(String id) {
+    final primary = widget.controller.fieldController.fieldInfos.where((f) => f.isPrimary).firstOrNull;
     final name = _titles[id]?.trim() ?? '';
-    if (name.isNotEmpty) return name;
+    if (primary != null && !_protectsTitle(primary) && name.isNotEmpty) return name;
     return '${dependencyText(context, 'ردیف', 'Row')} · ${id.length > 8 ? id.substring(0,8) : id}';
   }
 
@@ -147,6 +175,8 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
         builder: (_) => _DependencyRowPicker(
           ids: ids, titles: {for (final id in ids) id: _title(id)},
           title: dependencyText(context, fa, en),
+          controller: widget.controller,
+          primary: widget.controller.fieldController.fieldInfos.where((f) => f.isPrimary).firstOrNull,
         ),
       );
 
@@ -274,10 +304,13 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
 }
 
 class _DependencyRowPicker extends StatefulWidget {
-  const _DependencyRowPicker({required this.ids, required this.titles, required this.title});
+  const _DependencyRowPicker({required this.ids, required this.titles, required this.title,
+    required this.controller, required this.primary});
   final List<String> ids;
   final Map<String,String> titles;
   final String title;
+  final DatabaseController controller;
+  final FieldInfo? primary;
   @override
   State<_DependencyRowPicker> createState() => _DependencyRowPickerState();
 }
@@ -286,9 +319,15 @@ class _DependencyRowPickerState extends State<_DependencyRowPicker> {
   String _query = '';
   @override
   Widget build(BuildContext context) {
-    final ids = widget.ids.where((id) => PersianSearch.compact(_query).isEmpty ||
-        PersianSearch.matches(widget.titles[id] ?? id,_query)).toList();
-    return AlertDialog(
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.controller.computedFieldsRevision,
+      builder: (context, _, __) {
+        final protect = widget.primary?.fieldType == FieldType.RichText &&
+            widget.controller.shouldProtectRichTextField(widget.primary!.id);
+        final titles = protect ? const <String, String>{} : widget.titles;
+        final ids = widget.ids.where((id) => PersianSearch.compact(_query).isEmpty ||
+            PersianSearch.matches(titles[id] ?? id,_query)).toList();
+        return AlertDialog(
       title: Text(widget.title),
       content: SizedBox(width: 420, height: 300, child: Column(children: [
         TextField(autofocus: true, onChanged: (v) => setState(() => _query = v),
@@ -297,12 +336,14 @@ class _DependencyRowPickerState extends State<_DependencyRowPicker> {
           ? Center(child: Text(dependencyText(context,'ردیف معتبری یافت نشد','No eligible rows')))
           : ListView.builder(itemCount: ids.length,itemBuilder: (context,index) {
             final id = ids[index];
-            return ListTile(title: Text(widget.titles[id] ?? id),
+            return ListTile(title: Text(titles[id] ?? id),
               onTap: () => Navigator.pop(context,id));
           })),
       ])),
       actions: [TextButton(onPressed: () => Navigator.pop(context),
         child: Text(dependencyText(context,'انصراف','Cancel')))],
+        );
+      },
     );
   }
 }

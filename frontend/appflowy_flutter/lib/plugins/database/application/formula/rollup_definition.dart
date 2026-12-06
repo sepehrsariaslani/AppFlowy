@@ -1,3 +1,5 @@
+import 'package:easy_localization/easy_localization.dart';
+
 enum RollupAggregation {
   showOriginal,
   showUnique,
@@ -15,6 +17,8 @@ enum RollupAggregation {
   earliestDate,
   latestDate,
   dateRange,
+  countEmpty,
+  countNotEmpty,
 }
 
 /// Logical result kinds are independent of the legacy physical backing field.
@@ -33,22 +37,35 @@ extension RollupAggregationLabel on RollupAggregation {
       };
 
   String get persianLabel => switch (this) {
-        RollupAggregation.showOriginal => 'نمایش مقدارها',
-        RollupAggregation.showUnique => 'نمایش مقدارهای یکتا',
-        RollupAggregation.countAll => 'شمارش همهٔ صفحه‌ها',
-        RollupAggregation.countValues => 'شمارش مقدارهای ثبت‌شده',
-        RollupAggregation.countUnique => 'شمارش مقدارهای یکتا',
-        RollupAggregation.percentEmpty => 'درصد مقدارهای خالی',
-        RollupAggregation.percentNotEmpty => 'درصد مقدارهای پر',
-        RollupAggregation.sum => 'جمع',
-        RollupAggregation.average => 'میانگین',
-        RollupAggregation.median => 'میانه',
-        RollupAggregation.minimum => 'کمترین مقدار',
-        RollupAggregation.maximum => 'بیشترین مقدار',
-        RollupAggregation.range => 'بازه',
-        RollupAggregation.earliestDate => 'قدیمی‌ترین تاریخ',
-        RollupAggregation.latestDate => 'جدیدترین تاریخ',
-        RollupAggregation.dateRange => 'بازهٔ تاریخ',
+        RollupAggregation.showOriginal =>
+          'databaseRollup.aggregation.showOriginal'.tr(),
+        RollupAggregation.showUnique =>
+          'databaseRollup.aggregation.showUnique'.tr(),
+        RollupAggregation.countAll => 'databaseRollup.aggregation.countAll'.tr(),
+        RollupAggregation.countValues =>
+          'databaseRollup.aggregation.countValues'.tr(),
+        RollupAggregation.countUnique =>
+          'databaseRollup.aggregation.countUnique'.tr(),
+        RollupAggregation.countEmpty =>
+          'databaseRollup.aggregation.countEmpty'.tr(),
+        RollupAggregation.countNotEmpty =>
+          'databaseRollup.aggregation.countNotEmpty'.tr(),
+        RollupAggregation.percentEmpty =>
+          'databaseRollup.aggregation.percentEmpty'.tr(),
+        RollupAggregation.percentNotEmpty =>
+          'databaseRollup.aggregation.percentNotEmpty'.tr(),
+        RollupAggregation.sum => 'databaseRollup.aggregation.sum'.tr(),
+        RollupAggregation.average => 'databaseRollup.aggregation.average'.tr(),
+        RollupAggregation.median => 'databaseRollup.aggregation.median'.tr(),
+        RollupAggregation.minimum => 'databaseRollup.aggregation.minimum'.tr(),
+        RollupAggregation.maximum => 'databaseRollup.aggregation.maximum'.tr(),
+        RollupAggregation.range => 'databaseRollup.aggregation.range'.tr(),
+        RollupAggregation.earliestDate =>
+          'databaseRollup.aggregation.earliestDate'.tr(),
+        RollupAggregation.latestDate =>
+          'databaseRollup.aggregation.latestDate'.tr(),
+        RollupAggregation.dateRange =>
+          'databaseRollup.aggregation.dateRange'.tr(),
       };
 
   bool get requiresNumbers => switch (this) {

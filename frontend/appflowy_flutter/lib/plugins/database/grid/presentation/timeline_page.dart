@@ -134,6 +134,24 @@ class _TimelinePageState extends State<TimelinePage> {
       _rowSelectionController.isSelecting || _savingDependency ||
       _activeDateDrag != null || _creationAnchor != null || _creatingRow;
   final _rowTitles = <String, String>{};
+
+  bool _protectsTitle(FieldInfo field) =>
+      field.fieldType == FieldType.RichText &&
+      widget.databaseController.shouldProtectRichTextField(field.id);
+
+  void _onComputedFieldsChanged() {
+    if (!mounted) return;
+    _searchGeneration++;
+    _rowTitles.clear();
+    _searchLoading = false;
+    setState(() {});
+    if (_searchQuery.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_loadTitles(_gridBloc.state));
+      });
+    }
+  }
+
   bool _didPositionInitialDate = false;
   final GridRowSelectionController _rowSelectionController =
       GridRowSelectionController();
@@ -328,6 +346,8 @@ class _TimelinePageState extends State<TimelinePage> {
     );
     widget.databaseController
         .addListener(onDatabaseChanged: _databaseCallbacks);
+    widget.databaseController.computedFieldsRevision
+        .addListener(_onComputedFieldsChanged);
   }
 
   @override
@@ -376,6 +396,8 @@ class _TimelinePageState extends State<TimelinePage> {
 
   @override
   void dispose() {
+    widget.databaseController.computedFieldsRevision
+        .removeListener(_onComputedFieldsChanged);
     widget.databaseController.removeListener(
       onDatabaseChanged: _databaseCallbacks,
     );
@@ -459,8 +481,11 @@ class _TimelinePageState extends State<TimelinePage> {
     final visibleRows = state.rowInfos.take(state.visibleRows).toList();
     final isLoadingDates = selectedField != null &&
         visibleRows.any((row) => !_dateByRowId.containsKey(row.rowId) && !_dateReadErrors.contains(row.rowId));
+    final primary = state.fields.firstWhereOrNull((field) => field.isPrimary);
+    final protectsPrimaryTitle = primary != null && _protectsTitle(primary);
     final matchingRows = _searchQuery.isEmpty ? visibleRows : visibleRows.where((row) =>
-      PersianSearch.matches(_rowTitles[row.rowId] ?? '', _searchQuery)).toList();
+      !protectsPrimaryTitle &&
+          PersianSearch.matches(_rowTitles[row.rowId] ?? '', _searchQuery)).toList();
     final datedCandidates = matchingRows.where((row) {
       final range = _dateByRowId[row.rowId];
       return range != null;
@@ -788,17 +813,26 @@ class _TimelinePageState extends State<TimelinePage> {
     } finally { if (mounted) setState(() => _calendarBusy = false); }
   }
 
-  Future<String> _readTitle(String rowId, String fieldId) async {
+  Future<String> _readTitle(String rowId, FieldInfo field) async {
+    if (_protectsTitle(field)) return '';
     final result = await CellBackendService.getCell(viewId: widget.view.id,
-      cellContext: CellContext(fieldId: fieldId, rowId: rowId));
+      cellContext: CellContext(fieldId: field.id, rowId: rowId));
     if (result.isFailure) throw StateError('Title unavailable');
-    return utf8.decode(result.getOrThrow().data, allowMalformed: true);
+    final title = utf8.decode(result.getOrThrow().data, allowMalformed: true);
+    return _protectsTitle(field) ? '' : title;
   }
 
   Future<void> _loadTitles(GridState state) async {
     if (_searchLoading || !mounted) return;
     final primary = state.fields.firstWhereOrNull((f) => f.isPrimary);
     if (primary == null) return;
+    if (_protectsTitle(primary)) {
+      setState(() {
+        _rowTitles.clear();
+        _searchLoading = false;
+      });
+      return;
+    }
     final rows = state.rowInfos.take(state.visibleRows).where((r) => !_rowTitles.containsKey(r.rowId)).toList();
     if (rows.isEmpty) return;
     final generation = _searchGeneration;
@@ -807,10 +841,17 @@ class _TimelinePageState extends State<TimelinePage> {
       if (!await RustPageAccessLevelRepositoryImpl().canReadPage(widget.view.id) || !mounted || generation != _searchGeneration) return;
       for (var index = 0; index < rows.length; index += 12) {
         final batch = await Future.wait(rows.skip(index).take(12).map((row) async {
-          try { return MapEntry(row.rowId, await _readTitle(row.rowId, primary.id)); }
+          try { return MapEntry(row.rowId, await _readTitle(row.rowId, primary)); }
           catch (_) { return MapEntry(row.rowId, ''); }
         }));
         if (!mounted || generation != _searchGeneration) return;
+        if (_protectsTitle(primary)) {
+          setState(() {
+            _rowTitles.clear();
+            _searchLoading = false;
+          });
+          return;
+        }
         setState(() => _rowTitles.addEntries(batch));
       }
     } finally { if (mounted && generation == _searchGeneration) setState(() => _searchLoading = false); }

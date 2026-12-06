@@ -1,14 +1,15 @@
-import 'dart:convert';
 import 'dart:async';
-import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
-import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'dart:convert';
 
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_service.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
+import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -74,6 +75,17 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     if (_valid) { setState(() {}); if (_tree != null) unawaited(_loadTitles()); }
   });
 
+  bool _protectsTitle(FieldInfo field) =>
+      field.fieldType == FieldType.RichText &&
+      widget.controller.shouldProtectRichTextField(field.id);
+
+  void _onComputedFieldsChanged() {
+    if (!_valid) return;
+    _titles.clear();
+    setState(() {});
+    if (_tree != null) unawaited(_loadTitles());
+  }
+
   bool get _valid => mounted && !widget.controller.isDisposed && widget.controller.viewId == _viewId;
   List<String> get _ids => widget.controller.rowCache.rowInfos.map((row) => row.rowId).toList();
 
@@ -81,6 +93,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
   void initState() {
     super.initState();
     widget.controller.addListener(onDatabaseChanged: _callbacks);
+    widget.controller.computedFieldsRevision.addListener(_onComputedFieldsChanged);
     _reload();
   }
 
@@ -88,6 +101,7 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
   void dispose() {
     _loadGeneration++;
     widget.controller.removeListener(onDatabaseChanged: _callbacks);
+    widget.controller.computedFieldsRevision.removeListener(_onComputedFieldsChanged);
     _search.dispose();
     super.dispose();
   }
@@ -144,6 +158,13 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
       return;
     }
     if (!_valid || generation != _loadGeneration) return;
+    if (_protectsTitle(primary)) {
+      setState(() {
+        _loadingTitles = false;
+        _titles.clear();
+      });
+      return;
+    }
     for (var offset = 0; offset < ids.length; offset += 12) {
       if (!_valid || generation != _loadGeneration) return;
       final batch = await Future.wait(ids.skip(offset).take(12).map((id) async {
@@ -158,6 +179,13 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
         }
       }));
       if (!_valid || generation != _loadGeneration) return;
+      if (_protectsTitle(primary)) {
+        setState(() {
+          _loadingTitles = false;
+          _titles.clear();
+        });
+        return;
+      }
       setState(() => _titles.addEntries(batch));
     }
     if (_valid && generation == _loadGeneration) {
@@ -166,9 +194,12 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
   }
 
   String _title(String id) {
+    final primary = widget.controller.fieldController.fieldInfos
+        .where((field) => field.isPrimary).firstOrNull;
     final title = _titles[id]?.trim() ?? '';
-    return title.isNotEmpty ? title :
-        '${_text(context, 'ردیف بدون عنوان', 'Untitled row')} · ${id.length > 8 ? id.substring(0, 8) : id}';
+    return primary != null && !_protectsTitle(primary) && title.isNotEmpty
+        ? title
+        : '${_text(context, 'ردیف بدون عنوان', 'Untitled row')} · ${id.length > 8 ? id.substring(0, 8) : id}';
   }
 
   Future<void> _move(String child, String? parent, {required String? expectedParent}) async {
@@ -207,7 +238,9 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
     final selected = await showDatabaseFeatureDialog<String>(
       context: context,
       builder: (_) => _ParentPicker(ids: candidates,
-        titles: {for (final id in candidates) id: _title(id)}),
+        titles: {for (final id in candidates) id: _title(id)},
+        controller: widget.controller, primary: widget.controller.fieldController
+            .fieldInfos.where((field) => field.isPrimary).firstOrNull),
     );
     if (_valid && selected != null) {
       await _move(child, selected, expectedParent: tree.parents[child]);
@@ -357,9 +390,12 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
 }
 
 class _ParentPicker extends StatefulWidget {
-  const _ParentPicker({required this.ids, required this.titles});
+  const _ParentPicker({required this.ids, required this.titles,
+    required this.controller, required this.primary});
   final List<String> ids;
   final Map<String, String> titles;
+  final DatabaseController controller;
+  final FieldInfo? primary;
   @override
   State<_ParentPicker> createState() => _ParentPickerState();
 }
@@ -368,30 +404,38 @@ class _ParentPickerState extends State<_ParentPicker> {
   String _query = '';
   @override
   Widget build(BuildContext context) {
-    final ids = widget.ids.where((id) =>
-        PersianSearch.matches(widget.titles[id] ?? id, _query) ||
-        PersianSearch.compact(_query).isEmpty).toList();
-    return AlertDialog(
-      title: Text(_text(context, 'انتخاب ردیف والد', 'Choose parent row')),
-      content: SizedBox(
-        width: 420, height: 320,
-        child: Column(children: [
-          TextField(
-            autofocus: true,
-            onChanged: (value) => setState(() => _query = value),
-            decoration: InputDecoration(hintText: _text(context, 'جست‌وجو', 'Search')),
+    return ValueListenableBuilder<int>(
+      valueListenable: widget.controller.computedFieldsRevision,
+      builder: (context, _, __) {
+        final protect = widget.primary?.fieldType == FieldType.RichText &&
+            widget.controller.shouldProtectRichTextField(widget.primary!.id);
+        final titles = protect ? const <String, String>{} : widget.titles;
+        final ids = widget.ids.where((id) =>
+            PersianSearch.matches(titles[id] ?? id, _query) ||
+            PersianSearch.compact(_query).isEmpty).toList();
+        return AlertDialog(
+          title: Text(_text(context, 'انتخاب ردیف والد', 'Choose parent row')),
+          content: SizedBox(
+            width: 420, height: 320,
+            child: Column(children: [
+              TextField(
+                autofocus: true,
+                onChanged: (value) => setState(() => _query = value),
+                decoration: InputDecoration(hintText: _text(context, 'جست‌وجو', 'Search')),
+              ),
+              Expanded(child: ids.isEmpty
+                ? Center(child: Text(_text(context, 'مقصد معتبری یافت نشد.', 'No valid destination.')))
+                : ListView.builder(itemCount: ids.length, itemBuilder: (context, index) {
+                  final id = ids[index];
+                  return ListTile(title: Text(titles[id] ?? id),
+                    onTap: () => Navigator.pop(context, id));
+                })),
+            ]),
           ),
-          Expanded(child: ids.isEmpty
-            ? Center(child: Text(_text(context, 'مقصد معتبری یافت نشد.', 'No valid destination.')))
-            : ListView.builder(itemCount: ids.length, itemBuilder: (context, index) {
-              final id = ids[index];
-              return ListTile(title: Text(widget.titles[id] ?? id),
-                onTap: () => Navigator.pop(context, id));
-            })),
-        ]),
-      ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context),
-        child: Text(_text(context, 'انصراف', 'Cancel')))],
+          actions: [TextButton(onPressed: () => Navigator.pop(context),
+            child: Text(_text(context, 'انصراف', 'Cancel')))],
+        );
+      },
     );
   }
 }

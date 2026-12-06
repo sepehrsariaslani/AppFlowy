@@ -59,18 +59,29 @@ class _TextCellState extends State<TextCardCell> {
       widget.databaseController,
       widget.cellContext,
     ).as(),
-    readOnly: widget.readOnly,
+    readOnly: _isReadOnly,
+    isReadOnly: () => _isReadOnly,
   );
   late final TextEditingController _textEditingController;
   final focusNode = SingleListenerFocusNode();
 
+  // Hide only the legacy value behind a computed field or unsafe metadata.
+  bool get _protectsBacking => widget.databaseController
+      .shouldProtectRichTextField(widget.cellContext.fieldId);
+
+  // Ordinary read-only RichText remains visible, but cannot be edited.
+  bool get _isReadOnly => widget.readOnly || _protectsBacking;
+
   @override
   void initState() {
     super.initState();
-    _textEditingController =
-        TextEditingController(text: cellBloc.state.content);
+    _textEditingController = TextEditingController(
+      text: _protectsBacking ? "" : cellBloc.state.content,
+    );
+    widget.databaseController.computedFieldsRevision
+        .addListener(_onComputedFieldsChanged);
 
-    if (!widget.readOnly &&
+    if (!_isReadOnly &&
         (widget.editableNotifier?.isCellEditing.value ?? false)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         focusNode.requestFocus();
@@ -85,11 +96,24 @@ class _TextCellState extends State<TextCardCell> {
     _bindEditableNotifier();
   }
 
+  void _onComputedFieldsChanged() {
+    if (_protectsBacking) {
+      _textEditingController.clear();
+      focusNode.unfocus();
+      widget.editableNotifier?.isCellEditing.value = false;
+      if (!cellBloc.isClosed) {
+        cellBloc.add(const TextCellEvent.enableEdit(false));
+      }
+    } else {
+      _textEditingController.text = cellBloc.state.content ?? "";
+    }
+  }
+
   void _onFocusChanged() {
     if (!focusNode.hasFocus) {
       widget.editableNotifier?.isCellEditing.value = false;
       cellBloc.add(const TextCellEvent.enableEdit(false));
-      if (!widget.readOnly) {
+      if (!_isReadOnly) {
         cellBloc.add(TextCellEvent.updateText(_textEditingController.text));
       }
     }
@@ -102,11 +126,11 @@ class _TextCellState extends State<TextCardCell> {
       }
 
       final isEditing = widget.editableNotifier?.isCellEditing.value ?? false;
-      if (isEditing && !widget.readOnly) {
+      if (isEditing && !_isReadOnly) {
         WidgetsBinding.instance
             .addPostFrameCallback((_) => focusNode.requestFocus());
       }
-      cellBloc.add(TextCellEvent.enableEdit(isEditing && !widget.readOnly));
+      cellBloc.add(TextCellEvent.enableEdit(isEditing && !_isReadOnly));
     });
   }
 
@@ -126,15 +150,26 @@ class _TextCellState extends State<TextCardCell> {
       child: BlocListener<TextCellBloc, TextCellState>(
         listenWhen: (previous, current) => previous.content != current.content,
         listener: (context, state) {
-          _textEditingController.text = state.content ?? "";
+          _textEditingController.text =
+              _protectsBacking ? "" : state.content ?? "";
         },
-        child: isTitle ? _buildTitle() : _buildText(),
+        child: ValueListenableBuilder<int>(
+          valueListenable: widget.databaseController.computedFieldsRevision,
+          builder: (context, _, __) {
+            // Card views share the RichText backing cell. Do not render it while
+            // computed-field metadata marks this field as protected.
+            if (_protectsBacking) return const SizedBox.shrink();
+            return isTitle ? _buildTitle() : _buildText();
+          },
+        ),
       ),
     );
   }
 
   @override
   void dispose() {
+    widget.databaseController.computedFieldsRevision
+        .removeListener(_onComputedFieldsChanged);
     _textEditingController.dispose();
     widget.editableNotifier?.isCellEditing
         .removeListener(_bindEditableNotifier);
@@ -221,7 +256,7 @@ class _TextCellState extends State<TextCardCell> {
       selector: (state) => state.enableEdit,
       builder: (context, isEditing) {
         return IgnorePointer(
-          ignoring: !isEditing || widget.readOnly,
+          ignoring: !isEditing || _isReadOnly,
           child: CallbackShortcuts(
             bindings: {
               const SingleActivator(LogicalKeyboardKey.escape): () =>
@@ -237,8 +272,8 @@ class _TextCellState extends State<TextCardCell> {
               maxLines: null,
               minLines: 1,
               textInputAction: TextInputAction.done,
-              readOnly: !isEditing || widget.readOnly,
-              enableInteractiveSelection: isEditing && !widget.readOnly,
+              readOnly: !isEditing || _isReadOnly,
+              enableInteractiveSelection: isEditing && !_isReadOnly,
               style: widget.style.titleTextStyle,
               decoration: InputDecoration(
                 contentPadding: widget.style.padding,

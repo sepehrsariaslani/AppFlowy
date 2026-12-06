@@ -727,12 +727,23 @@ class RollupFieldService {
 
     switch (aggregation) {
       case RollupAggregation.showOriginal:
-        return typed ? List<Object?>.of(nonEmpty) : nonEmpty.map(_display).join('، ');
+        return typed
+            ? List<Object?>.of(nonEmpty)
+            : nonEmpty
+                .map(_display)
+                .join(FormulaExpressionEvaluator.displayListSeparator);
       case RollupAggregation.showUnique:
         final unique = uniqueValues();
-        return typed ? unique : unique.map(_display).join('، ');
+        return typed
+            ? unique
+            : unique
+                .map(_display)
+                .join(FormulaExpressionEvaluator.displayListSeparator);
       case RollupAggregation.countAll:
         return totalRelatedRows;
+      case RollupAggregation.countEmpty:
+        return totalRelatedRows - nonEmpty.length;
+      case RollupAggregation.countNotEmpty:
       case RollupAggregation.countValues:
         return nonEmpty.length;
       case RollupAggregation.countUnique:

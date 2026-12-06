@@ -1,12 +1,13 @@
-import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
+import 'dart:async';
 import 'dart:convert';
-import 'package:appflowy/plugins/database/application/database_controller.dart';
 
 import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
 import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
 import 'package:appflowy/mobile/presentation/database/card/card_detail/mobile_card_detail_screen.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
+import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/application/field/field_info.dart';
 import 'package:appflowy/plugins/database/application/row/sprint_plan.dart';
 import 'package:appflowy/plugins/database/application/row/sprint_service.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
@@ -154,10 +155,32 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   Set<String> get _visible=>widget.controller.rowCache.rowInfos.map((r)=>r.rowId).toSet();
   bool get _canEdit=>widget.editable&&!_busy&&_plan!=null;
 
+  bool _protectsTitle(FieldInfo field) =>
+      field.fieldType == FieldType.RichText &&
+      widget.controller.shouldProtectRichTextField(field.id);
+
+  void _onComputedFieldsChanged() {
+    if (!_valid) return;
+    _titlesGeneration++;
+    _titles.clear();
+    setState(() {});
+    if (_plan != null) unawaited(_loadTitles());
+  }
+
   @override
-  void initState(){super.initState();widget.controller.addListener(onDatabaseChanged:_callbacks);_reload();}
+  void initState(){
+    super.initState();
+    widget.controller.addListener(onDatabaseChanged:_callbacks);
+    widget.controller.computedFieldsRevision.addListener(_onComputedFieldsChanged);
+    _reload();
+  }
   @override
-  void dispose(){_titlesGeneration++;widget.controller.removeListener(onDatabaseChanged:_callbacks);super.dispose();}
+  void dispose(){
+    _titlesGeneration++;
+    widget.controller.removeListener(onDatabaseChanged:_callbacks);
+    widget.controller.computedFieldsRevision.removeListener(_onComputedFieldsChanged);
+    super.dispose();
+  }
 
   Future<void> _reload() async {
     if (!_valid||_busy) return;
@@ -193,6 +216,10 @@ class _SprintsDialogState extends State<_SprintsDialog> {
         } catch (_){return MapEntry(id,'');}
       }));
       if (!_valid||generation!=_titlesGeneration) return;
+      if (_protectsTitle(primary)) {
+        setState(() => _titles.clear());
+        return;
+      }
       setState(()=>_titles.addEntries(results));
     }
   }
@@ -290,8 +317,11 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   }
 
   String _title(String id){
+    final primary=widget.controller.fieldController.fieldInfos.where((f)=>f.isPrimary).firstOrNull;
     final title=_titles[id]?.trim()??'';
-    return title.isNotEmpty?title:'${_tr(context,'ردیف','Row')} · ${id.length>8?id.substring(0,8):id}';
+    return primary != null && !_protectsTitle(primary) && title.isNotEmpty
+        ? title
+        : '${_tr(context,'ردیف','Row')} · ${id.length>8?id.substring(0,8):id}';
   }
 
   Future<void> _create() async {

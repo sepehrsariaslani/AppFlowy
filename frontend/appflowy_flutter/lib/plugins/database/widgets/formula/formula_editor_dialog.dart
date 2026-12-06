@@ -65,7 +65,7 @@ class _FormulaEditorDialog extends StatefulWidget {
 class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   final _formKey = GlobalKey<FormState>();
   late final _nameController = TextEditingController(
-    text: widget.initialName ?? 'فرمول جدید',
+    text: widget.initialName ?? 'databaseFormulaEditor.defaultName'.tr(),
   );
   static const _evaluator = FormulaExpressionEvaluator();
 
@@ -84,9 +84,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     final current = _currentPropertyNames;
     for (final id in _evaluator.referencedFieldIds(bound)) {
       if (!current.containsKey(id) || current[id] != _propertyNames[id]) {
-        throw const FormatException(
-          'ویژگی‌ها تغییر کرده‌اند؛ ویرایشگر فرمول را دوباره باز کن.',
-        );
+        throw FormatException('databaseFormulaEditor.propertyChanged'.tr());
       }
     }
     return bound;
@@ -115,6 +113,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
   bool _isSaving = false;
   String _query = '';
   (String, String, String)? _activeHelp;
+  String _functionLabel(String name) =>
+      'databaseFormulaEditor.functions.$name'.tr();
   late final List<FieldInfo> _availableFields =
       widget.databaseController.fieldController.fieldInfos
           .where(
@@ -367,7 +367,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                           offset: match.start + entry.$1.length + 1),
                     );
                     _formulaFocus.requestFocus();
-                    setState(() => _activeHelp = entry);
+                    setState(() => _activeHelp = (
+                          entry.$1,
+                          _functionLabel(entry.$1),
+                          entry.$3,
+                        ));
                   },
                 ),
             ]),
@@ -381,24 +385,29 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
     bool matches(String value) =>
         value.toLowerCase().contains(_query.toLowerCase());
     final fields = _availableFields.where((field) => matches(field.name));
-    final functions =
-        _functions.where((item) => matches(item.$1) || matches(item.$2));
+    final functions = _functions.where((item) =>
+        matches(item.$1) || matches(_functionLabel(item.$1)));
     final builtins = <(String, String, String)>[
-      ('true', 'درست', 'true'),
-      ('false', 'نادرست', 'false'),
-      ('current', 'عضو فعلی فهرست', 'current'),
-      ('index', 'شماره عضو فعلی فهرست', 'index'),
-      ('+', 'جمع یا الحاق', '+'),
-      ('-', 'تفریق', '-'),
-      ('*', 'ضرب', '*'),
-      ('/', 'تقسیم', '/'),
-      ('==', 'برابری', '=='),
-      ('!=', 'نابرابری', '!='),
-      ('>', 'بزرگ‌تر', '>'),
-      ('<', 'کوچک‌تر', '<'),
-      ('>=', 'بزرگ‌تر یا مساوی', '>='),
-      ('<=', 'کوچک‌تر یا مساوی', '<='),
-      ('?', 'شرط کوتاه', 'true ? 1 : 0'),
+      ('true', 'databaseFormulaEditor.operators.true'.tr(), 'true'),
+      ('false', 'databaseFormulaEditor.operators.false'.tr(), 'false'),
+      ('current', 'databaseFormulaEditor.operators.current'.tr(), 'current'),
+      ('index', 'databaseFormulaEditor.operators.index'.tr(), 'index'),
+      ('+', 'databaseFormulaEditor.operators.add'.tr(), '+'),
+      ('-', 'databaseFormulaEditor.operators.subtract'.tr(), '-'),
+      ('*', 'databaseFormulaEditor.operators.multiply'.tr(), '*'),
+      ('/', 'databaseFormulaEditor.operators.divide'.tr(), '/'),
+      ('%', 'databaseFormulaEditor.operators.modulo'.tr(), '5 % 2'),
+      ('^', 'databaseFormulaEditor.operators.power'.tr(), '2 ^ 3'),
+      ('&&', 'databaseFormulaEditor.operators.and'.tr(), 'true && false'),
+      ('||', 'databaseFormulaEditor.operators.or'.tr(), 'true || false'),
+      ('!', 'databaseFormulaEditor.operators.not'.tr(), '!true'),
+      ('==', 'databaseFormulaEditor.operators.equal'.tr(), '=='),
+      ('!=', 'databaseFormulaEditor.operators.notEqual'.tr(), '!='),
+      ('>', 'databaseFormulaEditor.operators.greater'.tr(), '>'),
+      ('<', 'databaseFormulaEditor.operators.less'.tr(), '<'),
+      ('>=', 'databaseFormulaEditor.operators.greaterOrEqual'.tr(), '>='),
+      ('<=', 'databaseFormulaEditor.operators.lessOrEqual'.tr(), '<='),
+      ('?', 'databaseFormulaEditor.operators.ternary'.tr(), 'true ? 1 : 0'),
     ].where((item) => matches(item.$1) || matches(item.$2));
 
     Widget section(String title) => Padding(
@@ -429,43 +438,49 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(
         onChanged: (value) => setState(() => _query = value.trim()),
-        decoration: const InputDecoration(
+        decoration: InputDecoration(
           prefixIcon: Icon(Icons.search, size: 16),
-          hintText: 'جست‌وجوی ویژگی یا تابع',
+          hintText: 'databaseFormulaEditor.searchHint'.tr(),
         ),
       ),
       const SizedBox(height: 4),
       Expanded(
           child: ListView(children: [
-        if (fields.isNotEmpty) section('ویژگی‌ها'),
+        if (fields.isNotEmpty)
+          section('databaseFormulaEditor.properties'.tr()),
         for (final field in fields) ...[
           item((
             field.name,
-            'ویژگی از دیتابیس جاری',
+            'databaseFormulaEditor.currentProperty'.tr(),
             'prop(' +
                 FormulaExpressionEvaluator.quotePropertyReference(field.name) +
                 ')'
           ), () => _insertProperty(field), icon: Icons.view_column_outlined),
           if (field.fieldType == FieldType.Relation)
             item((
-              '${field.name} · ویژگی مرتبط',
-              'انتخاب ویژگی دیتابیس مقصد',
+              '${field.name} · ${'databaseFormulaEditor.relatedProperty'.tr()}',
+              'databaseFormulaEditor.relatedTargetField'.tr(),
               'current.prop("...")'
             ), () => _insertRelatedProperty(field), icon: Icons.link),
         ],
-        if (builtins.isNotEmpty) section('عملگرها و مقادیر'),
+        if (builtins.isNotEmpty)
+          section('databaseFormulaEditor.operatorsSection'.tr()),
         for (final entry in builtins)
           item(entry, () => _insertExpression(entry.$3), icon: Icons.code),
-        if (functions.isNotEmpty) section('توابع'),
+        if (functions.isNotEmpty)
+          section('databaseFormulaEditor.functionsSection'.tr()),
         for (final entry in functions)
-          item(entry, () => _insertExpression(entry.$3)),
+          item(
+            (entry.$1, _functionLabel(entry.$1), entry.$3),
+            () => _insertExpression(entry.$3),
+          ),
       ])),
     ]);
     Widget details() => Padding(
           padding: const EdgeInsets.all(12),
           child: help == null
               ? Text(
-                  'روی یک ویژگی یا تابع قرار بگیر تا راهنما و نمونه نمایش داده شود.',
+                  'databaseFormulaEditor.helpHint'.tr(),
                   style: theme.textTheme.bodySmall)
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -475,7 +490,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       const SizedBox(height: 8),
                       Text(help.$2),
                       const SizedBox(height: 12),
-                      Text('نمونه', style: theme.textTheme.bodySmall),
+                      Text('databaseFormulaEditor.example'.tr(),
+                          style: theme.textTheme.bodySmall),
                       const SizedBox(height: 4),
                       DecoratedBox(
                         decoration: BoxDecoration(
@@ -517,8 +533,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       if (!mounted) return;
       if (targetFields.isEmpty) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('ویژگی معمولی در دیتابیس مقصد پیدا نشد.'),
+          SnackBar(
+            content: Text('databaseFormulaEditor.targetNoProperties'.tr()),
           ),
         );
         return;
@@ -526,7 +542,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
       final targetField = await showDatabaseFeatureDialog<RollupTargetProperty>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text('ویژگی‌های «${relationField.name}»'),
+          title: Text(
+            'databaseFormulaEditor.relatedPropertiesTitle'
+                .tr(namedArgs: {'name': relationField.name}),
+          ),
           content: SizedBox(
             width: 380,
             height: 320,
@@ -550,7 +569,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('انصراف'),
+              child: Text('databaseFormulaEditor.cancel'.tr()),
             ),
           ],
         ),
@@ -619,7 +638,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
         actionsPadding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 12),
         titleTextStyle: Theme.of(context).textTheme.titleLarge,
         contentTextStyle: Theme.of(context).textTheme.bodyMedium,
-        title: Text(isEditing ? 'ویرایش فرمول' : 'ساخت ویژگی فرمولی'),
+        title: Text(
+          isEditing
+              ? 'databaseFormulaEditor.editTitle'.tr()
+              : 'databaseFormulaEditor.createTitle'.tr(),
+        ),
         content: SizedBox(
           width: 740,
           child: AbsorbPointer(
@@ -636,16 +659,17 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       autofocus: false,
                       textAlign: TextAlign.start,
                       style: Theme.of(context).textTheme.bodyMedium,
-                      decoration: const InputDecoration(
-                        labelText: 'نام ویژگی',
+                      decoration: InputDecoration(
+                        labelText: 'databaseFormulaEditor.fieldName'.tr(),
                       ),
                       validator: (value) =>
                           value == null || value.trim().isEmpty
-                              ? 'نام را وارد کن.'
+                              ? 'databaseFormulaEditor.fieldNameRequired'.tr()
                               : null,
                     ),
                     const SizedBox(height: 16),
-                    Text('فرمول', style: theme.textTheme.labelLarge),
+                    Text('databaseFormulaEditor.expressionLabel'.tr(),
+                        style: theme.textTheme.labelLarge),
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _expressionController,
@@ -659,13 +683,13 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       style: theme.textTheme.bodyMedium?.copyWith(
                           fontFamily: 'RobotoMono',
                           fontWeight: FontWeight.w400),
-                      decoration: const InputDecoration(
-                        hintText: 'prop("قیمت") * 2',
+                      decoration: InputDecoration(
+                        hintText: 'databaseFormulaEditor.expressionHint'.tr(),
                         alignLabelWithHint: true,
                       ),
                       validator: (value) {
                         if (value == null || value.trim().isEmpty) {
-                          return 'فرمول را وارد کن.';
+                          return 'databaseFormulaEditor.expressionRequired'.tr();
                         }
                         try {
                           final bound = _bindExpression(value);
@@ -690,7 +714,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                                 FieldType.URL ||
                                 FieldType.Summary ||
                                 FieldType.Translate =>
-                                  'نمونه',
+                                  'databaseFormulaEditor.example'.tr(),
                                 FieldType.Number ||
                                 FieldType.Time ||
                                 FieldType.Checklist ||
@@ -716,14 +740,14 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                         } on FormatException catch (error) {
                           return error.message.toString();
                         } catch (_) {
-                          return 'اعتبارسنجی فرمول ممکن نبود.';
+                          return 'databaseFormulaEditor.validationFailed'.tr();
                         }
                       },
                     ),
                     _completionPanel(),
                     if (widget.rowPreviewBuilder != null) ...[
                       const SizedBox(height: 8),
-                      Text('پیش‌نمایش ردیف جاری',
+                      Text('databaseFormulaEditor.currentRowPreview'.tr(),
                           style: theme.textTheme.bodySmall),
                       const SizedBox(height: 4),
                       Container(
@@ -753,7 +777,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     _referencePanel(context),
                     const SizedBox(height: 8),
                     Text(
-                        'نام ستون‌ها هنگام ذخیره به شناسه پایدار تبدیل می‌شود.',
+                        'databaseFormulaEditor.stableIdNote'.tr(),
                         style: theme.textTheme.bodySmall),
                     if (_saveError != null) ...[
                       const SizedBox(height: 8),
@@ -776,7 +800,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
         actions: [
           TextButton(
             onPressed: _isSaving ? null : () => Navigator.of(context).pop(),
-            child: const Text('انصراف'),
+            child: Text('databaseFormulaEditor.cancel'.tr()),
           ),
           FilledButton(
             onPressed: _isSaving ? null : _save,
@@ -788,7 +812,11 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   )
-                : Text(isEditing ? 'ذخیره' : 'ساخت ویژگی'),
+                : Text(
+                    isEditing
+                        ? 'databaseFormulaEditor.save'.tr()
+                        : 'databaseFormulaEditor.create'.tr(),
+                  ),
           ),
         ],
       ),
