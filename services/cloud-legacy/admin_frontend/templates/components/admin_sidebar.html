@@ -3,6 +3,8 @@
     type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
+    data-console-nav="tools"
+    aria-current="true"
     hx-get="../../web/components/admin/navigate"
   >
     ابزارهای مدیریت
@@ -11,6 +13,7 @@
     type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
+    data-console-nav="users"
     hx-get="../../web/components/admin/users"
   >
     فهرست کاربران
@@ -19,6 +22,7 @@
     type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
+    data-console-nav="create-user"
     hx-get="../../web/components/admin/users/create"
   >
     ساخت کاربر
@@ -27,6 +31,7 @@
     type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
+    data-console-nav="sso"
     hx-get="../../web/components/admin/sso"
   >
     فهرست ورود یکپارچه
@@ -35,6 +40,7 @@
     type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
+    data-console-nav="create-sso"
     hx-get="../../web/components/admin/sso/create"
   >
     ساخت ورود یکپارچه

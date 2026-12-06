@@ -47,6 +47,11 @@ button, input, select, textarea {
   text-align: start;
 }
 
+#sidebar .sidebar-item[aria-current='true'] {
+  border-inline-start: 2px solid var(--af-cyan);
+  font-weight: 600;
+}
+
 #sidebar .sidebar-item:hover,
 #sidebar .sidebar-item:focus-visible {
   background: var(--line-divider);
