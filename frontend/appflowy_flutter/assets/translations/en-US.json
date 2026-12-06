@@ -4,7 +4,8 @@
     "backlog": "Backlog",
     "untitled": "Untitled",
     "empty": "No tasks in this view",
-    "noMatch": "No tasks match your search"
+    "noMatch": "No tasks match your search",
+    "openFailed": "This task is no longer available in the current view."
   },
   "notionUi": {
     "sharedSectionEmptyTitle": "Nothing shared with you",

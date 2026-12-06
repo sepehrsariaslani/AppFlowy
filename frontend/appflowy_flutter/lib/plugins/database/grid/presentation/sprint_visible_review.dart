@@ -15,6 +15,7 @@ class SprintVisibleReview extends StatelessWidget {
     required this.untitledLabel,
     required this.emptyLabel,
     required this.noMatchLabel,
+    this.onOpen,
   });
 
   final SprintPlan plan;
@@ -22,6 +23,7 @@ class SprintVisibleReview extends StatelessWidget {
   final Map<String, String> titles;
   final String query;
   final String backlogLabel, untitledLabel, emptyLabel, noMatchLabel;
+  final ValueChanged<String>? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +48,7 @@ class SprintVisibleReview extends StatelessWidget {
         final row = results[index];
         return ListTile(
           key: ValueKey(row.id),
+          onTap: onOpen == null ? null : () => onOpen?.call(row.id),
           dense: true,
           title: Text(row.title, maxLines: 1, overflow: TextOverflow.ellipsis),
           subtitle: Text(

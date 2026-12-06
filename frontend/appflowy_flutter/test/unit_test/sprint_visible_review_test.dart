@@ -16,7 +16,7 @@ void main() {
       .assign('outside', 'sprint');
   final initialPlan = plan.fingerprint;
 
-  Future<void> show(WidgetTester tester, Set<String> ids, {String query = ''}) =>
+  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', ValueChanged<String>? onOpen}) =>
       tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -35,6 +35,7 @@ void main() {
                 untitledLabel: 'بدون عنوان',
                 emptyLabel: 'نمای جاری تسکی ندارد',
                 noMatchLabel: 'تسکی مطابق جست‌وجو نیست',
+                onOpen: onOpen,
               ),
             ),
           ),
@@ -55,6 +56,20 @@ void main() {
     await show(tester, {'backlog-row'});
     expect(find.text('آماده‌سازی ۱۲'), findsNothing);
     expect(find.text('ارسال'), findsOneWidget);
+  });
+
+  testWidgets('opens the exact visible row and uses no mutation callback', (tester) async {
+    final opened = <String>[];
+    await show(tester, {'in-sprint', 'backlog-row'}, onOpen: opened.add);
+
+    await tester.tap(find.text('ارسال'));
+    expect(opened, ['backlog-row']);
+    expect(find.text('نباید دیده شود'), findsNothing);
+
+    await show(tester, {'in-sprint'});
+    await tester.tap(find.text('آماده‌سازی ۱۲'), warnIfMissed: false);
+    expect(opened, ['backlog-row']);
+    expect(plan.fingerprint, initialPlan);
   });
 
   testWidgets('matches Persian title variants and distinguishes empty states', (tester) async {

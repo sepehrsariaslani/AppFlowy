@@ -2,7 +2,10 @@ import 'package:appflowy/plugins/database/widgets/formula/computed_property_dial
 import 'dart:convert';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 
+import 'package:appflowy/features/page_access_level/data/repositories/rust_page_access_level_repository_impl.dart';
 import 'package:appflowy/features/page_access_level/logic/page_access_level_bloc.dart';
+import 'package:appflowy/features/workspace/logic/workspace_bloc.dart';
+import 'package:appflowy/mobile/presentation/database/card/card_detail/mobile_card_detail_screen.dart';
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/row/sprint_plan.dart';
 import 'package:appflowy/plugins/database/application/row/sprint_service.dart';
@@ -16,6 +19,9 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
+import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:uuid/uuid.dart';
 
@@ -40,20 +46,81 @@ class GridSprintsButton extends StatelessWidget {
       child:TextButton.icon(
         icon:const Icon(Icons.flag_outlined,size:18),
         label:Text(_tr(context,'اسپرینت‌ها','Sprints')),
-        onPressed:()=>showDatabaseFeatureDialog<void>(context:context,
-          builder:(_)=>_SprintsDialog(controller:bloc.databaseController,editable:editable)),
+        onPressed: () => showSprintsManager(
+          context,
+          bloc.databaseController,
+          editable,
+          openOnMobile: true,
+        ),
       ),
     );
   }
 }
 
-Future<void> showSprintsManager(BuildContext context, DatabaseController controller, bool editable) =>
-  showDatabaseFeatureDialog<void>(context: context, builder: (_) => _SprintsDialog(controller: controller, editable: editable));
+Future<void> showSprintsManager(
+  BuildContext context,
+  DatabaseController controller,
+  bool editable, {
+  bool openOnMobile = false,
+}) async {
+  final viewId = controller.viewId;
+  final navigation = context.read<ActionNavigationBloc?>();
+  final workspaces = context.read<UserWorkspaceBloc?>();
+  final workspace = workspaces?.state.currentWorkspace?.workspaceId;
+  final user = workspaces?.state.userProfile.id;
+  final access = RustPageAccessLevelRepositoryImpl();
+
+  bool current(String rowId) =>
+      context.mounted &&
+      !controller.isDisposed &&
+      controller.viewId == viewId &&
+      workspaces?.state.currentWorkspace?.workspaceId == workspace &&
+      workspaces?.state.userProfile.id == user &&
+      controller.rowCache.rowInfos.any((row) => row.rowId == rowId);
+
+  Future<bool> canOpen(String rowId) async {
+    try {
+      return current(rowId) && await access.canReadPage(viewId) && current(rowId);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  final rowId = await showDatabaseFeatureDialog<String>(
+    context: context,
+    builder: (_) => _SprintsDialog(
+      controller: controller,
+      editable: editable,
+      canOpen: (openOnMobile || navigation != null) ? canOpen : null,
+    ),
+  );
+  if (rowId == null || !context.mounted || !current(rowId)) return;
+  if (openOnMobile) {
+    await context.push(
+      MobileRowDetailPage.routeName,
+      extra: {
+        MobileRowDetailPage.argRowId: rowId,
+        MobileRowDetailPage.argDatabaseController: controller,
+      },
+    );
+  } else if (navigation != null && !navigation.isClosed) {
+    navigation.add(
+      ActionNavigationEvent.performAction(
+        action: NavigationAction(
+          type: ActionType.openRow,
+          objectId: viewId,
+          arguments: {ActionArgumentKeys.rowId: rowId},
+        ),
+      ),
+    );
+  }
+}
 
 class _SprintsDialog extends StatefulWidget {
-  const _SprintsDialog({required this.controller,required this.editable});
+  const _SprintsDialog({required this.controller, required this.editable, this.canOpen});
   final DatabaseController controller;
   final bool editable;
+  final Future<bool> Function(String rowId)? canOpen;
   @override
   State<_SprintsDialog> createState()=>_SprintsDialogState();
 }
@@ -64,6 +131,8 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   String? _selected;
   String _query='';
   bool _reviewVisible = false;
+  bool _openingRow = false;
+  bool _openRowError = false;
   final _titles=<String,String>{};
   Map<String,bool?> _status={};
   bool _busy=false;
@@ -144,7 +213,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   Future<void> _select(String? id) async {
     if (_busy||!_valid) return;
-    setState((){_reviewVisible=false;_selected=id;_status={};_busy=true;_statusError=false;});
+    setState((){_openRowError=false;_reviewVisible=false;_selected=id;_status={};_busy=true;_statusError=false;});
     try {await _refreshProgress();}
     finally {if (_valid) setState(()=>_busy=false);}
   }
@@ -168,6 +237,28 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       await _refreshProgress();
     } catch (_) {if (_valid) setState(()=>_error=true);}
     finally {if (_valid) setState(()=>_busy=false);}
+  }
+
+  Future<void> _openReviewRow(String rowId) async {
+    final canOpen = widget.canOpen;
+    if (canOpen == null || _openingRow || _busy || !_valid ||
+        !_reviewVisible || !_visible.contains(rowId)) {
+      return;
+    }
+    setState(() {
+      _openingRow = true;
+      _openRowError = false;
+    });
+    final initialQuery = _query;
+    final allowed = await canOpen(rowId);
+    if (!_valid) return;
+    setState(() => _openingRow = false);
+    if (!_reviewVisible || initialQuery != _query) return;
+    if (!allowed || !_visible.contains(rowId)) {
+      setState(() => _openRowError = true);
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent == true) Navigator.of(context).pop(rowId);
   }
 
   String _title(String id){
@@ -382,6 +473,9 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                   child:Text(_tr(context,'پایان اسپرینت','Complete sprint'))),
             ]),
           ],
+          if (_reviewVisible && _openRowError)
+            Text('sprintVisibleReview.openFailed'.tr(),
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
           TextField(onChanged:(value)=>setState(()=>_query=value),
             decoration:InputDecoration(prefixIcon:const Icon(Icons.search),
               hintText:_tr(context,'جست‌وجوی وظایف','Search tasks'))),
@@ -398,6 +492,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               untitledLabel: 'sprintVisibleReview.untitled'.tr(),
               emptyLabel: 'sprintVisibleReview.empty'.tr(),
               noMatchLabel: 'sprintVisibleReview.noMatch'.tr(),
+              onOpen: widget.canOpen == null || _busy || _openingRow ? null : _openReviewRow,
             )
           :Builder(builder:(c){
             final visible=_visible;
