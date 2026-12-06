@@ -1,3 +1,4 @@
+import HambaftBreadcrumbs from '@/components/layout/hambaft-breadcrumbs';
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
@@ -38,6 +39,7 @@ export default function ProjectManagementUseCase() {
       className='mx-auto w-full max-w-[1040px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
+      <HambaftBreadcrumbs current='مدیریت پروژه' parents={[{ href: '/use-cases', label: 'کاربردها' }]} />
       <header className='max-w-[660px]'>
         <p className='text-sm font-semibold text-text-secondary'>نمونهٔ کاربردی هم‌بافت</p>
         <h1 className='mt-3 text-style-h1 font-bold text-text-primary'>مدیریت پروژه از درخواست تا تحویل</h1>

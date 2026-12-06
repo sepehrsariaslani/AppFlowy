@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import HambaftBreadcrumbs from '@/components/layout/hambaft-breadcrumbs';
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 
@@ -24,6 +25,7 @@ export default function HambaftContentPlanning() {
       className='mx-auto w-full max-w-[1040px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
+      <HambaftBreadcrumbs current='برنامه‌ریزی محتوا' parents={[{ href: '/use-cases', label: 'کاربردها' }]} />
       <header className='max-w-[680px]'>
         <p className='mb-2 text-sm font-medium text-text-secondary'>برای تیم‌های محتوا و فروشگاه‌ها</p>
         <h1 className='text-style-h1 font-bold text-text-primary'>برنامه‌ریزی انتشار محتوا</h1>

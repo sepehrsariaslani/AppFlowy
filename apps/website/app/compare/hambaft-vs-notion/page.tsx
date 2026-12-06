@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import HambaftBreadcrumbs from '@/components/layout/hambaft-breadcrumbs';
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
@@ -63,6 +64,7 @@ export default function CompareHambaftWithNotionPage() {
       className='mx-auto w-full max-w-[1080px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
+      <HambaftBreadcrumbs current='مقایسهٔ هم‌بافت و Notion' />
       <header className='mb-8 max-w-[720px]'>
         <h1 className='text-style-h1 font-bold text-text-primary'>
           هم‌بافت یا <bdi lang='en'>Notion</bdi> برای مدیریت پروژه؟

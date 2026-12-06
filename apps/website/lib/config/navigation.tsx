@@ -81,6 +81,13 @@ export const navigation: Item[] = [
             href: '/blog',
           },
           {
+            key: 'hambaft-use-cases',
+            name: 'کاربردهای هم‌بافت',
+            desc: 'با نمونهٔ مدیریت پروژه یا برنامه‌ریزی محتوا شروع کنید',
+            icon: <ProductGuideIcon />,
+            href: '/use-cases',
+          },
+          {
             key: 'menu.templates',
             name: 'قالب‌های آماده',
             desc: 'صفحه‌های آماده برای شروع کار',

@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import HambaftBreadcrumbs from '@/components/layout/hambaft-breadcrumbs';
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 
@@ -16,6 +17,7 @@ export default function HambaftSupportPage() {
       className='mx-auto w-full max-w-[960px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
+      <HambaftBreadcrumbs current='راهنما و پشتیبانی' parents={[{ href: '/help', label: 'راهنما' }]} />
       <h1 className='text-style-h1 font-bold text-text-primary'>راهنما و پشتیبانی هم‌بافت</h1>
       <p className='mt-4 max-w-[640px] text-base leading-8 text-text-secondary'>
         فرم تماس یا نشانی پشتیبانی هم‌بافت فعلاً در این سایت فعال نیست. این صفحه اطلاعاتی از شما نمی‌گیرد.

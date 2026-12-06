@@ -395,12 +395,29 @@ describe('Persian Hambaft home introduction', () => {
     cy.location('pathname').should('eq', '/use-cases/content-planning');
   });
 
+  it('finds both use cases and navigates their Persian breadcrumb hierarchy on mobile', () => {
+    cy.viewport(390, 844);
+    cy.visit('/use-cases');
+    cy.get('[data-testid="hambaft-use-cases"]').should('have.attr', 'dir', 'rtl').within(() => {
+      cy.get('nav[aria-label="مسیر صفحه"] [aria-current="page"]').should('have.text', 'کاربردها');
+      cy.contains('a', 'نمونهٔ مدیریت پروژه').should('have.attr', 'href', '/use-cases/project-management');
+      cy.contains('a', 'نمونهٔ برنامه‌ریزی محتوا').click();
+    });
+    cy.location('pathname').should('eq', '/use-cases/content-planning');
+    cy.get('nav[aria-label="مسیر صفحه"]').within(() => {
+      cy.get('[aria-current="page"]').should('have.text', 'برنامه‌ریزی محتوا');
+      cy.contains('a', /^کاربردها$/).should('have.attr', 'href', '/use-cases').click();
+    });
+    cy.location('pathname').should('eq', '/use-cases');
+    cy.get('main').contains('h1', 'کاربردهای هم‌بافت').should('be.visible');
+  });
+
   it('serves independent robots and sitemap without upstream URLs', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases/project-management', '/use-cases/content-planning', '/about'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/about'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);
