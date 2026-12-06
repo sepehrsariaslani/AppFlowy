@@ -18,8 +18,8 @@ jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => mockOutlin
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     i18n: { language: 'en-US' },
-    t: (key: string, options?: { time?: string; defaultValue?: string }) =>
-      options?.time ? `Generated ${options.time}` : options?.defaultValue || key,
+    t: (key: string, options?: { time?: string; total?: string; defaultValue?: string }) =>
+      options?.time ? `Generated ${options.time}` : (options?.defaultValue || key).replace('{{total}}', options?.total || ''),
   }),
 }));
 jest.mock('@appflowyinc/editor', () => ({
@@ -55,7 +55,7 @@ describe('cached search overviews', () => {
     expect(screen.getAllByText('Generated', { exact: false })[0].tagName).toBe('TIME');
     expect(screen.queryByText('Saved answer for Milestones')).toBeNull();
     expect(screen.queryByText('Overflow')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Reference sources' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open sources (1)' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Approved decision' }));
     expect(mockNavigate).toHaveBeenCalledWith('known', undefined);
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -67,6 +67,37 @@ describe('cached search overviews', () => {
     expect(onAvailabilityChange).toHaveBeenLastCalledWith(true);
     unmount();
     expect(onAvailabilityChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('looks up an unresolved source only after explicit review, keeping locally known citations available', async () => {
+    let complete!: (views: View[]) => void;
+    mockRead.mockResolvedValue({ topics: [topic('Decision', ['known', 'not-resolved'])] });
+    mockGetViews.mockImplementation(() => new Promise<View[]>((resolve) => { complete = resolve; }));
+    render(<RecentOverviews workspaceId='a' onClose={jest.fn()} />);
+    expect(await screen.findByText('Saved answer for Decision')).toBeTruthy();
+    const review = screen.getByRole('button', { name: 'commandPalette.aiCheckRecentSources' });
+    expect(mockGetViews).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Open sources (1)' })).toBeTruthy();
+    fireEvent.click(review);
+    expect(screen.getByRole('status').textContent).toBe('commandPalette.aiCheckingRecentSources');
+    await waitFor(() => expect(mockGetViews).toHaveBeenCalledWith('a', ['not-resolved'], 0));
+    await act(async () => complete([]));
+    expect(screen.queryByRole('button', { name: 'commandPalette.aiCheckRecentSources' })).toBeNull();
+    expect(await screen.findByText('Some cited sources currently cannot be opened (1).')).toBeTruthy();
+    expect(mockRead).toHaveBeenCalledTimes(1);
+  });
+
+  it('immediately hides loaded answers when switching workspaces without a remount', async () => {
+    let deliver!: (result: { topics: RecentOverviewTopic[] }) => void;
+    mockRead.mockResolvedValueOnce({ topics: [topic('Former workspace')] })
+      .mockImplementationOnce(() => new Promise((resolve) => { deliver = resolve; }));
+    const { rerender } = render(<RecentOverviews workspaceId='a' onClose={jest.fn()} />);
+    expect(await screen.findByText('Saved answer for Former workspace')).toBeTruthy();
+    rerender(<RecentOverviews workspaceId='b' onClose={jest.fn()} />);
+    expect(screen.queryByText('Saved answer for Former workspace')).toBeNull();
+    await waitFor(() => expect(mockRead).toHaveBeenCalledTimes(2));
+    await act(async () => deliver({ topics: [topic('Second workspace')] }));
+    expect(await screen.findByText('Saved answer for Second workspace')).toBeTruthy();
   });
 
   it.each([404, 500, 'empty'])('silently leaves Recent available for %s', async (outcome) => {

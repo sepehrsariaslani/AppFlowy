@@ -4726,6 +4726,7 @@
     "aiPreparingOverview": "در حال آماده‌کردن خلاصهٔ هوش مصنوعی…",
     "aiStopOverview": "لغو دریافت خلاصه",
     "aiAskFollowUp": "پرسش تکمیلی",
+    "aiCheckRecentSources": "بررسی منابع باقی‌مانده",
     "aiCheckingRecentSources": "در حال بررسی پیوندِ منابع پاسخ…",
     "recentOverviews": "مرورهای اجمالی اخیر هوش مصنوعی",
     "overviewGeneratedAt": "{{time}} تولید شده",

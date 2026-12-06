@@ -14,6 +14,8 @@ import { toIntlLocale } from '@/i18n/intl-locale';
 import { useAppLocale } from '@/i18n/useAppLocale';
 
 const EMPTY_OUTLINE: View[] = [];
+const EMPTY_TOPICS: RecentOverviewTopic[] = [];
+type SourceScope = { workspaceId: string; sourceIds: string[]; outline: View[] };
 
 const MarkdownSummary = lazy(() =>
   import('./SearchAIOverview').then(({ MarkdownSummary }) => ({ default: MarkdownSummary }))
@@ -33,22 +35,24 @@ function TopicSummary({
   const sourceIds = useMemo(() => Array.from(new Set(topic.summary.sources.filter((id) =>
     typeof id === 'string' && id.trim().length > 0
   ))), [topic.summary.sources]);
-  const [lookup, setLookup] = useState<{
-    workspaceId: string; sourceIds: string[]; outline: View[]; views: Map<string, View>;
-  }>();
+  const [requested, setRequested] = useState<SourceScope>();
+  const [lookup, setLookup] = useState<SourceScope & { views: Map<string, View> }>();
+  const currentRequest = requested && requested.workspaceId === workspaceId &&
+    requested.sourceIds === sourceIds && requested.outline === outline ? requested : undefined;
   const fetched = lookup && lookup.workspaceId === workspaceId && lookup.sourceIds === sourceIds && lookup.outline === outline
     ? lookup.views : undefined;
 
   useEffect(() => {
+    if (!currentRequest) return;
     let active = true;
 
-    void loadSummarySourceViews(outline, workspaceId, sourceIds).then((views) => {
-      if (active) setLookup({ workspaceId, sourceIds, outline, views });
+    void loadSummarySourceViews(currentRequest.outline, currentRequest.workspaceId, currentRequest.sourceIds).then((views) => {
+      if (active) setLookup({ ...currentRequest, views });
     });
     return () => {
       active = false;
     };
-  }, [outline, workspaceId, sourceIds]);
+  }, [currentRequest]);
 
   const sources = useMemo(() => {
     const resolved: SearchOverviewSource[] = [];
@@ -70,15 +74,23 @@ function TopicSummary({
 
     return resolved;
   }, [fetched, outline, sourceIds, t]);
-  const checkingSources = fetched === undefined && sourceIds.length > sources.length;
+  const unresolved = fetched === undefined && sourceIds.length > sources.length;
+  const checkingSources = unresolved && Boolean(currentRequest);
+  const canCheckSources = unresolved && !currentRequest;
 
   return (
     <>
       <Suspense fallback={null}>
         <MarkdownSummary content={topic.summary.content} sources={sources} onClose={onClose}
-          reportedSourceCount={checkingSources ? undefined : sourceIds.length}
+          reportedSourceCount={unresolved ? undefined : sourceIds.length}
         />
       </Suspense>
+      {canCheckSources && (
+        <button type='button' className='mt-1 rounded px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2'
+          onClick={() => setRequested({ workspaceId, sourceIds, outline })}>
+          {t('commandPalette.aiCheckRecentSources')}
+        </button>
+      )}
       {checkingSources && (
         <p role='status' className='mt-1 text-sm text-text-secondary'>
           {t('commandPalette.aiCheckingRecentSources')}
@@ -110,12 +122,15 @@ export default function RecentOverviews({
       }),
     [locale]
   );
-  const [topics, setTopics] = useState<RecentOverviewTopic[]>([]);
+  const [history, setHistory] = useState<{ workspaceId: string; topics: RecentOverviewTopic[] }>();
+  const topics = history?.workspaceId === workspaceId ? history.topics : EMPTY_TOPICS;
   const [expanded, setExpanded] = useState<number | null>(0);
   const id = useId();
 
   useEffect(() => {
     const controller = new AbortController();
+    setHistory(undefined);
+    setExpanded(0);
 
     void (async () => {
       // A replayed mount should not send a second history read.
@@ -125,8 +140,9 @@ export default function RecentOverviews({
         const data = await SearchService.getRecentOverviews(workspaceId, controller.signal);
 
         if (!controller.signal.aborted && Array.isArray(data.topics)) {
-          setTopics(
-            data.topics
+          setHistory({
+            workspaceId,
+            topics: data.topics
               .filter(
                 (topic) =>
                   topic?.title?.trim() &&
@@ -134,8 +150,8 @@ export default function RecentOverviews({
                   Array.isArray(topic.summary.sources) &&
                   Number.isFinite(Date.parse(topic.generated_at))
               )
-              .slice(0, 3)
-          );
+              .slice(0, 3),
+          });
         }
       } catch {
         // Older servers and workspaces without readable topics still show Recent.
@@ -169,7 +185,7 @@ export default function RecentOverviews({
           <div key={panelId}>
             <button
               type='button'
-              className='flex w-full items-center gap-2 rounded px-1 py-2 text-left text-sm hover:bg-fill-content-hover'
+              className='flex w-full items-center gap-2 rounded px-1 py-2 text-start text-sm hover:bg-fill-content-hover'
               aria-expanded={active}
               aria-controls={panelId}
               onClick={() => setExpanded(active ? null : index)}

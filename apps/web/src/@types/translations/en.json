@@ -4045,6 +4045,7 @@
     "aiPreparingOverview": "Preparing AI overview…",
     "aiStopOverview": "Stop waiting for overview",
     "aiAskFollowUp": "Ask follow-up",
+    "aiCheckRecentSources": "Check remaining sources",
     "aiCheckingRecentSources": "Checking links to cited sources…",
     "recentOverviews": "Recent AI overviews",
     "overviewGeneratedAt": "Generated {{time}}",
