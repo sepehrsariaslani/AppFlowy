@@ -352,7 +352,7 @@ export const AIMeetingBlock = memo(
       }, [activeTabKey, sectionNodes.notesNode, sectionNodes.summaryNode, sectionNodes.transcriptNode]);
 
       // --- Clipboard hook ---
-      const { handleCopy } = useAIMeetingClipboard({
+      const { handleCopy, handleCopyActions } = useAIMeetingClipboard({
         contentRef,
         activeCopyItem,
         resolveSpeakerName,
@@ -621,6 +621,18 @@ export const AIMeetingBlock = memo(
                     <li key={index} dir='auto' className='break-words'>{action}</li>
                   ))}
                 </ul>
+                <Button
+                  type='button'
+                  variant='outline'
+                  size='sm'
+                  className='mt-2'
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void handleCopyActions(actionPreview.items);
+                  }}
+                >
+                  {t('document.aiMeeting.actionPreview.copy')}
+                </Button>
                 {actionPreview.hasMore && (
                   <p className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.actionPreview.more')}</p>
                 )}

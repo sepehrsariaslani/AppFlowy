@@ -38,7 +38,6 @@ jest.mock('@/components/chat/request/writer-request', () => ({ WriterRequest: je
 jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn(), success: jest.fn() } }));
 jest.mock('../AIMeetingRecording', () => ({ AIMeetingRecording: () => null }));
 jest.mock('../AIMeetingMoreMenu', () => ({ AIMeetingMoreMenu: () => null }));
-jest.mock('../useAIMeetingClipboard', () => ({ useAIMeetingClipboard: () => ({ handleCopy: jest.fn() }) }));
 jest.mock('../useAIMeetingImport', () => ({
   useAIMeetingImport: () => ({ available: !mockReadOnly, busy: false, stage: 'idle', language: 'en', setLanguage: jest.fn() }),
 }));
@@ -297,6 +296,36 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     ]);
     expect(mockFetch).not.toHaveBeenCalled();
     expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+  });
+
+  it.each([true, false])('copies only visible follow-ups as plain text and reports the result (%s)', async (works) => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = works ? jest.fn().mockResolvedValue(undefined) : jest.fn().mockRejectedValue(new Error('Denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+      const source = (((traverseBlock(transcriptId, sharedRoot)! as Element).children[0] as Element).children[0] as Element).blockId!;
+      act(() => { replaceBlockChildrenWithMarkdown({
+        editor: mockEditor, blockId: summaryId,
+        markdown: `## گفتگو\n\n- نباید کپی شود\n\n## اقدام‌های بعدی\n\n- الف {ref:${source}}\n- ب`,
+        referenceBlockIds: new Set([source]),
+      }); });
+      const preview = await screen.findByTestId('meeting-action-preview');
+      fireEvent.click(within(preview).getByText('Review action items'));
+      const before = traverseBlock(blockId, sharedRoot);
+      fireEvent.click(within(preview).getByRole('button', { name: 'Copy shown actions' }));
+
+      await waitFor(() => expect(works ? notify.success : notify.error).toHaveBeenCalledWith(
+        works ? translations.document.aiMeeting.actionPreview.copySuccess : translations.document.aiMeeting.actionPreview.copyFailed
+      ));
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(writeText).toHaveBeenCalledWith('• الف\n• ب');
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
   });
 
   it('does not turn an ordinary summary bullet into a task preview', () => {

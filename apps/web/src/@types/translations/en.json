@@ -2595,6 +2595,9 @@
         "changed": "The summary or its sources changed. The saved summary was not replaced."
       },
       "actionPreview": {
+        "copy": "Copy shown actions",
+        "copySuccess": "Action items copied.",
+        "copyFailed": "Could not copy action items.",
         "title": "Review action items",
         "explanation": "These are items already written in this summary. No tasks were created.",
         "more": "See the full summary for additional items."

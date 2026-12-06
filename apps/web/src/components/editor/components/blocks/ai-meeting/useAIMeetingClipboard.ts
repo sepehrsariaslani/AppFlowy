@@ -229,6 +229,25 @@ export function useAIMeetingClipboard({
     writePayloadToClipboard,
   ]);
 
+  const handleCopyActions = useCallback(async (items: readonly string[]) => {
+    if (items.length === 0) return false;
+    // Copy only the text already disclosed in the review, never meeting
+    // citations, the transcript, or hidden formatting.
+    const payload = { plainText: items.map((item) => `• ${item.replace(/\s*\r?\n\s*/g, ' ')}`).join('\n'), html: '' };
+    let copied = await writePayloadToClipboard(payload);
+
+    if (!copied) {
+      isProgrammaticCopyRef.current = true;
+      copied = fallbackCopyWithExecCommand(payload);
+      isProgrammaticCopyRef.current = false;
+    }
+
+    if (copied) notify.success(t('document.aiMeeting.actionPreview.copySuccess'));
+    else notify.error(t('document.aiMeeting.actionPreview.copyFailed'));
+
+    return copied;
+  }, [fallbackCopyWithExecCommand, t, writePayloadToClipboard]);
+
   // Intercept native copy events within the meeting block to strip references.
   // Note: activeTabKey is intentionally not a dependency — the listener re-queries
   // the DOM for the active section at copy time via getSectionElementByTab.
@@ -317,6 +336,7 @@ export function useAIMeetingClipboard({
 
   return {
     handleCopy,
+    handleCopyActions,
     getSectionElementByTab,
   };
 }
