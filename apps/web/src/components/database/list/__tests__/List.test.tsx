@@ -213,6 +213,33 @@ describe('List incremental rendering', () => {
     expect(screen.getByTestId('list-row-row-2').getAttribute('data-reorderable')).toBe('true');
   });
 
+  it('nests only within each visible group and folds repeated parents independently', () => {
+    setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1', 'row-4': 'row-1' });
+    grouping.isGrouped = true;
+    const [parent, first, second, hidden] = grouping.rowOrders.slice(0, 4);
+
+    grouping.rowOrders = [parent, first, second];
+    grouping.visibleGroups = [
+      { id: 'todo', rows: [parent, first, hidden] },
+      { id: 'doing', rows: [parent, second] },
+      { id: 'done', rows: [second] },
+    ].map((group) => ({ ...group, label: group.id, visible: true } as (typeof grouping.visibleGroups)[number]));
+    const { container } = render(<List />);
+    const scope = (id: string) => within(container.querySelector<HTMLElement>(`[data-group-id="${id}"]`)!);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'grid.subItemInclude.label' }), { target: { value: 'nested' } });
+    expect(scope('todo').getByTestId('list-tree-row-row-2').getAttribute('data-depth')).toBe('1');
+    expect(scope('doing').getByTestId('list-tree-row-row-3').getAttribute('data-depth')).toBe('1');
+    expect(scope('done').getByTestId('list-tree-row-row-3').getAttribute('data-depth')).toBe('0');
+    expect(screen.queryByTestId('list-row-row-4')).toBeNull();
+
+    fireEvent.click(scope('todo').getByRole('button', { name: 'list.collapseSubItems' }));
+    expect(scope('todo').queryByTestId('list-row-row-2')).toBeNull();
+    expect(scope('doing').getByTestId('list-row-row-3')).toBeTruthy();
+    expect(scope('done').getByTestId('list-row-row-3')).toBeTruthy();
+    expect(screen.queryByTestId('list-group-footer-todo')).toBeNull();
+  });
+
   it('keeps group counts local and removes generic group creation in a subset', () => {
     setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1' });
     grouping.isGrouped = true;

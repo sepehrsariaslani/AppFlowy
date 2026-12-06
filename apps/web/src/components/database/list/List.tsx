@@ -13,7 +13,7 @@ import {
   useReadOnly,
 } from '@/application/database-yjs';
 import { projectFlatSubItems, projectNativeSubItems, readNativeSubItems } from '@/application/database-yjs/native-sub-items';
-import type { FlatSubItemInclude, NativeSubItemTree } from '@/application/database-yjs/native-sub-items';
+import type { FlatSubItemInclude, NativeSubItemTree, ProjectedSubItem } from '@/application/database-yjs/native-sub-items';
 import { UIVariant } from '@/application/types';
 import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
@@ -106,18 +106,19 @@ function ListContent() {
   const includeScope = useMemo(() => ({ accountId, databaseDoc, subgroupScope, groupId: grouping.groupId }),
     [accountId, databaseDoc, subgroupScope, grouping.groupId]);
   const [includeChoice, setIncludeChoice] = useState<{ scope: typeof includeScope; value: ListHierarchyMode }>();
-  const [collapsedRows, setCollapsedRows] = useState<{ scope: typeof includeScope; ids: ReadonlySet<string> }>();
+  const [collapsedRows, setCollapsedRows] = useState<{ scope: typeof includeScope; groups: ReadonlyMap<string | null, ReadonlySet<string>> }>();
   const showInclude = grouping.ready && !subgroupFieldId && Boolean(tree?.enabled && tree.parents.size);
   const preferred = showInclude && includeChoice?.scope === includeScope ? includeChoice.value : 'all';
-  const nested = preferred === 'nested' && !useGroupedView;
+  const nested = preferred === 'nested';
   const include = preferred === 'nested' ? 'all' : preferred;
   const subset = include !== 'all' || nested;
   const searchQuery = useDatabaseSearchQuery();
-  const savedCollapsed = collapsedRows?.scope === includeScope ? collapsedRows.ids : NO_COLLAPSED;
-  const effectiveCollapsed = searchQuery ? NO_COLLAPSED : savedCollapsed;
-  const nestedEntries = useMemo(() => nested && tree && rowOrders
+  const savedGroups = collapsedRows?.scope === includeScope ? collapsedRows.groups : undefined;
+  const effectiveCollapsed = searchQuery ? NO_COLLAPSED : savedGroups?.get(null) ?? NO_COLLAPSED;
+  const nestedEntries = useMemo(() => nested && !useGroupedView && tree && rowOrders
     ? projectNativeSubItems(rowOrders.map(({ id }) => id), tree, effectiveCollapsed)
-    : undefined, [effectiveCollapsed, nested, rowOrders, tree]);
+    : undefined, [effectiveCollapsed, nested, rowOrders, tree, useGroupedView]);
+  const visibleIds = useMemo(() => new Set(rowOrders?.map(({ id }) => id)), [rowOrders]);
   const nestedById = useMemo(() => new Map(nestedEntries?.map((entry) => [entry.id, entry] as const)), [nestedEntries]);
   const filtered = useMemo(() => rowOrders && tree && include !== 'all' ? filterRows(rowOrders, tree, include) : undefined,
     [rowOrders, tree, include]);
@@ -131,14 +132,17 @@ function ListContent() {
       return row ? [row] : [];
     });
   }, [filtered, nestedEntries, rowOrders]);
-  const toggleParent = (id: string) => {
-    if (!nested || searchQuery || !nestedById.get(id)?.childCount) return;
+  const toggleParent = (id: string, group: string | null) => {
+    if (!nested || searchQuery) return;
     setCollapsedRows((previous) => {
-      const next = new Set(previous?.scope === includeScope ? previous.ids : NO_COLLAPSED);
+      const groups = new Map(previous?.scope === includeScope ? previous.groups : undefined);
+      const next = new Set(groups.get(group) ?? NO_COLLAPSED);
 
       if (next.has(id)) next.delete(id);
       else next.add(id);
-      return { scope: includeScope, ids: next };
+      if (next.size > 0) groups.set(group, next);
+      else groups.delete(group);
+      return { scope: includeScope, groups };
     });
   };
   const [visibleRowLimit, setVisibleRowLimit] = useState(LIST_INITIAL_ROW_LIMIT);
@@ -258,35 +262,82 @@ function ListContent() {
     );
   }
 
+  const renderNestedRow = (
+    hierarchy: ProjectedSubItem,
+    card: React.ReactNode,
+    group: string | null,
+    collapsed: ReadonlySet<string>,
+  ) => {
+    const expanded = !collapsed.has(hierarchy.id);
+
+    return (
+      <div key={hierarchy.id} className='flex min-w-0 items-start'
+        style={{ paddingInlineStart: Math.min(hierarchy.depth, 5) * 14 }}
+        data-testid={`list-tree-row-${hierarchy.id}`} data-depth={hierarchy.depth}
+      >
+        <div className='w-7 shrink-0 self-start pt-1'>
+          {hierarchy.childCount > 0 && (
+            <button
+              type='button'
+              aria-expanded={expanded}
+              aria-label={t(expanded ? 'list.collapseSubItems' : 'list.expandSubItems')}
+              disabled={Boolean(searchQuery)}
+              className='flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 disabled:opacity-50'
+              onClick={() => toggleParent(hierarchy.id, group)}
+            ><span aria-hidden='true'>{expanded ? '▾' : direction === 'rtl' ? '◂' : '▸'}</span></button>
+          )}
+        </div>
+        <div className='min-w-0 flex-1'>{card}</div>
+      </div>
+    );
+  };
+
   let remainingGroupedRowBudget = visibleRowLimit;
   const rowsContent = useGroupedView ? (
     grouping.visibleGroups.map((group) => {
       const groupLimit = groupLimits[group.id] ?? LIST_INITIAL_ROW_LIMIT;
       const groupRowLimit = Math.min(groupLimit, remainingGroupedRowBudget);
       const filteredGroup = !group.collapsed && tree && include !== 'all' ? filterRows(group.rows, tree, include) : undefined;
-      const displayGroupRows = filteredGroup?.rows ?? group.rows;
+      const groupCollapsedRows = searchQuery ? NO_COLLAPSED : savedGroups?.get(group.id) ?? NO_COLLAPSED;
+      const nestedCandidates = nested && !group.collapsed && tree
+        ? new Map(group.rows.filter(({ id }) => visibleIds.has(id)).map((row) => [row.id, row] as const))
+        : undefined;
+      const groupEntries = nestedCandidates && tree
+        ? projectNativeSubItems(nestedCandidates.keys(), tree, groupCollapsedRows)
+        : undefined;
+      const groupHierarchy = new Map(groupEntries?.map((entry) => [entry.id, entry] as const));
+      const displayGroupRows = groupEntries && nestedCandidates ? groupEntries.flatMap(({ id }) => {
+        const row = nestedCandidates.get(id);
+
+        return row ? [row] : [];
+      }) : filteredGroup?.rows ?? group.rows;
       const groupRows = group.collapsed ? [] : displayGroupRows.slice(0, groupRowLimit);
       const groupRemainingRowCount = group.collapsed ? 0 : Math.max(displayGroupRows.length - groupRows.length, 0);
 
       remainingGroupedRowBudget -= groupRows.length;
 
-      const renderRows = (rows: Row[]) => rows.map((row) => (
-        <ListRow
-          fields={fields}
-          groupFieldId={grouping.fieldId}
-          groupId={group.id}
-          hideRowActions={subset}
-          subItemCount={filteredGroup?.counts.get(row.id)}
-          key={`${group.id}/${row.id}`}
-          openMode={isDashboardWidget ? undefined : listSettings.openMode}
-          previewMode={listSettings.cardPreview}
-          rowDensity={listSettings.rowDensity}
-          colorFieldId={listSettings.colorFieldId}
-          reorderable={false}
-          rowId={row.id}
-          rowOrders={rowOrders}
-        />
-      ));
+      const renderRows = (rows: Row[]) => rows.map((row) => {
+        const hierarchy = groupHierarchy.get(row.id);
+        const rowView = (
+          <ListRow
+            fields={fields}
+            groupFieldId={grouping.fieldId}
+            groupId={group.id}
+            hideRowActions={subset}
+            subItemCount={hierarchy?.childCount ?? filteredGroup?.counts.get(row.id)}
+            key={`${group.id}/${row.id}`}
+            openMode={isDashboardWidget ? undefined : listSettings.openMode}
+            previewMode={listSettings.cardPreview}
+            rowDensity={listSettings.rowDensity}
+            colorFieldId={listSettings.colorFieldId}
+            reorderable={false}
+            rowId={row.id}
+            rowOrders={rowOrders}
+          />
+        );
+
+        return hierarchy ? renderNestedRow(hierarchy, rowView, group.id, groupCollapsedRows) : rowView;
+      });
 
       return (
         <section data-group-id={group.id} key={group.id}>
@@ -357,27 +408,7 @@ function ListContent() {
           />
         );
 
-        if (!hierarchy) return rowView;
-        const expanded = !effectiveCollapsed.has(row.id);
-
-        return (
-          <div key={row.id} className='flex min-w-0 items-start' style={{ paddingInlineStart: Math.min(hierarchy.depth, 5) * 14 }}
-            data-testid={`list-tree-row-${row.id}`} data-depth={hierarchy.depth}>
-            <div className='w-7 shrink-0 self-start pt-1'>
-              {hierarchy.childCount > 0 && (
-                <button
-                  type='button'
-                  aria-expanded={expanded}
-                  aria-label={t(expanded ? 'list.collapseSubItems' : 'list.expandSubItems')}
-                  disabled={Boolean(searchQuery)}
-                  className='flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 disabled:opacity-50'
-                  onClick={() => toggleParent(row.id)}
-                ><span aria-hidden='true'>{expanded ? '▾' : direction === 'rtl' ? '◂' : '▸'}</span></button>
-              )}
-            </div>
-            <div className='min-w-0 flex-1'>{rowView}</div>
-          </div>
-        );
+        return hierarchy ? renderNestedRow(hierarchy, rowView, null, effectiveCollapsed) : rowView;
       })}
 
       {remainingRowCount > 0 && isDocumentBlock ? (
@@ -408,15 +439,14 @@ function ListContent() {
               onChange={(event) => {
                 const value = event.currentTarget.value;
 
-                if (value === 'all' || value === 'parents' || value === 'children' ||
-                    (value === 'nested' && !useGroupedView)) {
+                if (value === 'all' || value === 'parents' || value === 'children' || value === 'nested') {
                   if (value !== 'nested') setCollapsedRows(undefined);
                   setIncludeChoice({ scope: includeScope, value });
                 }
               }}
             >
               <option value='all'>{t('grid.subItemInclude.all')}</option>
-              {!useGroupedView && <option value='nested'>{t('list.nestedSubItems')}</option>}
+              <option value='nested'>{t('list.nestedSubItems')}</option>
               <option value='parents'>{t('grid.subItemInclude.parents')}</option>
               <option value='children'>{t('grid.subItemInclude.children')}</option>
             </select>
