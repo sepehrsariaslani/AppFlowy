@@ -1,5 +1,7 @@
 import Link from 'next/link';
 
+import CopyHambaftWorkspaceLink from './copy-workspace-link';
+
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
@@ -8,6 +10,13 @@ const title = 'دانلود و نسخه‌های هم‌بافت | Hambaft';
 const description = 'وضعیت نسخهٔ وب و لینک نصب هم‌بافت برای دسکتاپ و موبایل را ببینید.';
 
 export const metadata = hambaftPageMetadata('/download', title, description);
+
+const workspaceAddress = hambaftWorkspaceUrl ? new URL(hambaftWorkspaceUrl) : null;
+// The configured entry may include a redirect or a private invitation query.
+// Do not offer it as a shareable address unless it is a plain public entry.
+const shareableWorkspace = workspaceAddress && !workspaceAddress.search && !workspaceAddress.hash
+  ? workspaceAddress.href
+  : null;
 
 const desktop = [
   { id: 'macOS', label: 'مک', platform: 'macOS' },
@@ -53,6 +62,13 @@ export default function HambaftDownloadPage() {
           <p data-testid='hambaft-download-web-unavailable' className='mt-5 text-sm text-text-secondary'>
             لینک مستقیم ورود به نسخهٔ وب هم‌بافت هنوز در این سایت فعال نشده است.
           </p>
+        )}
+        {shareableWorkspace && <CopyHambaftWorkspaceLink address={shareableWorkspace} />}
+        {!hambaftWorkspaceUrl && (
+          <Link href='/starter-kits' data-testid='hambaft-download-starter'
+            className='mt-3 inline-flex min-h-10 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+            تا آماده‌شدن نسخه‌ها، قالب‌های رایگان را ببینید
+          </Link>
         )}
       </header>
 

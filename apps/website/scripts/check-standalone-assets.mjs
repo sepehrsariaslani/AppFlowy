@@ -82,3 +82,7 @@ assert.match(pilotHtml, /پاک‌کردن تیک‌ها/);
 const plans = (await read('/plans', /^text\/html\b/i)).toString('utf8');
 assert.match(plans, /data-testid="hambaft-plans-faq"/);
 assert.match(plans, /href="\/starter-kits"[^>]*>دیدن قالب‌های رایگان/);
+
+const downloadHtml = (await read('/download', /^text\/html\b/i)).toString('utf8');
+assert.match(downloadHtml, /data-testid="hambaft-download-starter"/);
+assert.doesNotMatch(downloadHtml, /data-testid="hambaft-download-copy-link"/);

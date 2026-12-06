@@ -177,6 +177,32 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('copies only the configured Hambaft web address, with a manual fallback', () => {
+    cy.viewport(390, 844);
+    cy.visit('/download', {
+      onBeforeLoad(window) {
+        const writeText = cy.stub().as('downloadCopy');
+        writeText.onFirstCall().resolves(undefined);
+        writeText.onSecondCall().rejects(new Error('clipboard denied'));
+        cy.stub(window.navigator, 'clipboard').value({ writeText });
+      },
+    });
+    if (!configuredUrl) {
+      cy.get('[data-testid="hambaft-download-copy-link"]').should('not.exist');
+      cy.get('[data-testid="hambaft-download-starter"]').should('have.attr', 'href', '/starter-kits');
+      return;
+    }
+    cy.get('[data-testid="hambaft-download-copy-link"]').within(() => {
+      cy.get('input[readonly]').should('have.value', workspaceHref);
+      cy.contains('button', 'کپی پیوند نسخهٔ وب').should('be.enabled').click();
+      cy.get('[role="status"]').should('contain.text', 'پیوند کپی شد.');
+      cy.contains('button', 'کپی پیوند نسخهٔ وب').click();
+      cy.get('[role="status"]').should('contain.text', 'نشانی را دستی کپی کنید.');
+      cy.get('input[readonly]').should('be.focused');
+    });
+    cy.get('@downloadCopy').should('have.been.calledWithExactly', workspaceHref);
+  });
+
   it('downloads original UTF-8 starter tables without pretending to install a template', () => {
     cy.viewport(390, 844);
     cy.visit('/');
