@@ -80,7 +80,7 @@
     "lottie-web": "^5.12.2",
     "mdast-util-toc": "^7.1.0",
     "mime-types": "^2.1.35",
-    "next": "14.2.7",
+    "next": "14.2.35",
     "next-mdx-remote": "^5.0.0",
     "next-seo": "^6.6.0",
     "next-themes": "^0.3.0",
