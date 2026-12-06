@@ -75,6 +75,7 @@ function Navbar() {
         {navigation.map((item) => (
           <NavbarItem
             item={item}
+            ready={ready}
             onMouseEnter={(event) => {
               if (!keyboardMenu) openPopover(item.key, event.currentTarget, false);
             }}

@@ -383,14 +383,14 @@ describe('Persian Hambaft home introduction', () => {
   it('opens desktop resources from the keyboard and restores focus on Escape', () => {
     cy.viewport(1440, 900);
     cy.visit('/');
-    cy.get('button.navigation-item-resources').as('resources').focus()
-      .trigger('keydown', { key: 'ArrowDown', code: 'ArrowDown' });
+    cy.get('button.navigation-item-resources').as('resources').should('not.be.disabled').focus()
+      .trigger('keydown', { eventConstructor: 'KeyboardEvent', key: 'ArrowDown', code: 'ArrowDown', bubbles: true });
     cy.get('@resources').should('have.attr', 'aria-expanded', 'true');
     cy.get('#hambaft-nav-panel-resources').should('be.visible').find('a[href]').first()
       .then(($first) => { cy.focused().should('have.attr', 'href', $first.attr('href')); });
-    cy.focused().trigger('keydown', { key: 'Escape', code: 'Escape' });
+    cy.focused().trigger('keydown', { eventConstructor: 'KeyboardEvent', key: 'Escape', code: 'Escape', bubbles: true });
     cy.get('@resources').should('have.attr', 'aria-expanded', 'false').and('be.focused');
-    cy.get('@resources').trigger('keydown', { key: 'ArrowDown', code: 'ArrowDown' });
+    cy.get('@resources').trigger('keydown', { eventConstructor: 'KeyboardEvent', key: 'ArrowDown', code: 'ArrowDown', bubbles: true });
     cy.get('#hambaft-nav-panel-resources').contains('a', 'برنامه‌ریزی محتوا').click();
     cy.location('pathname').should('eq', '/use-cases/content-planning');
   });

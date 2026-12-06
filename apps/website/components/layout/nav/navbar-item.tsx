@@ -6,12 +6,14 @@ import ExpandMore from '@/components/icons/expand-nav-icon';
 
 function NavbarItem({
   item,
+  ready,
   onMouseEnter,
   onMouseLeave,
   onOpen,
   isPopoverOpen,
 }: {
   item: Item;
+  ready: boolean;
   onMouseEnter: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onMouseLeave: (event: React.MouseEvent<HTMLButtonElement>) => void;
   onOpen: (anchor: HTMLButtonElement, keyboard: boolean) => void;
@@ -28,6 +30,7 @@ function NavbarItem({
   return (
     <button
       type='button'
+      disabled={Boolean(children) && !ready}
       aria-expanded={children ? Boolean(isPopoverOpen) : undefined}
       aria-controls={children && isPopoverOpen ? `hambaft-nav-panel-${item.key}` : undefined}
       onKeyDown={(event) => {
