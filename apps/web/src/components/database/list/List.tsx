@@ -103,8 +103,9 @@ function ListContent() {
     return readSubgroupField(subgroupFieldId ? subgroupField : undefined);
   }, [subgroupField, subgroupFieldId, subgroupFieldVersion]);
   const tree = useMemo(() => canReadSubItems ? readNativeSubItems(extra) : null, [canReadSubItems, extra]);
-  const includeScope = useMemo(() => ({ accountId, databaseDoc, subgroupScope, subgroupFieldId, groupId: grouping.groupId }),
-    [accountId, databaseDoc, subgroupScope, subgroupFieldId, grouping.groupId]);
+  const paginationScope = useMemo(() => ({ accountId, databaseDoc, subgroupScope, groupId: grouping.groupId }),
+    [accountId, databaseDoc, subgroupScope, grouping.groupId]);
+  const includeScope = useMemo(() => ({ paginationScope, subgroupFieldId }), [paginationScope, subgroupFieldId]);
   const [includeChoice, setIncludeChoice] = useState<{ scope: typeof includeScope; value: ListHierarchyMode }>();
   const [collapsedRows, setCollapsedRows] = useState<{ scope: typeof includeScope; groups: ReadonlyMap<string | null, ReadonlySet<string>> }>();
   const showInclude = grouping.ready && (!subgroupFieldId || Boolean(subgroupModel)) &&
@@ -154,7 +155,7 @@ function ListContent() {
   useEffect(() => {
     setVisibleRowLimit(LIST_INITIAL_ROW_LIMIT);
     setGroupLimits({});
-  }, [activeViewId, grouping.groupId, isDocumentBlock, include, includeScope, nested]);
+  }, [activeViewId, grouping.groupId, isDocumentBlock, include, paginationScope, nested]);
 
   useEffect(() => {
     if (rowOrders !== undefined && grouping.ready) onRendered?.();
