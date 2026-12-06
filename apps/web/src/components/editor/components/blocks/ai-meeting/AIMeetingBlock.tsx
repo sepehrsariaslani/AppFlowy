@@ -674,6 +674,16 @@ export const AIMeetingBlock = memo(
                   >
                     {t('document.aiMeeting.actionPreview.copySelected')}
                   </Button>
+                  {selectedItems.length > 0 && (
+                    <Button type='button' variant='outline' size='sm'
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void handleCopyActions(selectedItems, 'checklist');
+                      }}
+                    >
+                      {t('document.aiMeeting.actionPreview.copyChecklist')}
+                    </Button>
+                  )}
                 </div>
                 {actionPreview.hasMore && (
                   <p className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.actionPreview.more')}</p>

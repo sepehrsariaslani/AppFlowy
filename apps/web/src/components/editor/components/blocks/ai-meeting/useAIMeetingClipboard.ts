@@ -240,11 +240,20 @@ export function useAIMeetingClipboard({
     writePayloadToClipboard,
   ]);
 
-  const handleCopyActions = useCallback(async (items: readonly string[]) => {
+  const handleCopyActions = useCallback(async (items: readonly string[], format: 'text' | 'checklist' = 'text') => {
     if (items.length === 0) return false;
     // Copy only the text already disclosed in the review, never meeting
     // citations, the transcript, or hidden formatting.
-    const payload = { plainText: items.map((item) => `• ${item.replace(/\s*\r?\n\s*/g, ' ')}`).join('\n'), html: '' };
+    const plainText = items.map((item) => {
+      const line = item.replace(/\s*[\r\n]+\s*/g, ' ');
+      if (format === 'text') return `• ${line}`;
+
+      // Literal task labels rather than links, images, HTML or inline syntax.
+      const markdownPunctuation = '\\`*_{}[]<>!|~&';
+      const label = Array.from(line, (char) => markdownPunctuation.includes(char) ? '\\' + char : char).join('');
+      return `- [ ] ${label}`;
+    }).join('\n');
+    const payload = { plainText, html: '' };
     let copied = await writePayloadToClipboard(payload);
 
     if (!copied) {

@@ -2613,6 +2613,7 @@
       "actionPreview": {
         "copy": "Copy shown actions",
         "copySelected": "Copy selected actions",
+        "copyChecklist": "Copy selected as Markdown checklist",
         "copySuccess": "Action items copied.",
         "copyFailed": "Could not copy action items.",
         "title": "Review action items",

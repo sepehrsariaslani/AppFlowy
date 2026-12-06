@@ -330,6 +330,34 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     }
   });
 
+  it('copies only selected meeting actions as an unchecked Markdown checklist without writes', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockResolvedValue(undefined);
+
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      act(() => replaceBlockChildrenWithMarkdown({
+        editor: mockEditor, blockId: summaryId, markdown: '## اقدام‌های بعدی\n\n- بازبینی طرح\n- پیگیری داخلی\n- تحویل فایل',
+      }));
+      const preview = within(await screen.findByTestId('meeting-action-preview'));
+      fireEvent.click(preview.getByText('Review action items'));
+      const before = traverseBlock(blockId, sharedRoot);
+      expect(preview.queryByRole('button', { name: 'Copy selected as Markdown checklist' })).toBeNull();
+
+      fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
+      fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
+      fireEvent.click(preview.getByRole('button', { name: 'Copy selected as Markdown checklist' }));
+      await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
+      expect(writeText).toHaveBeenCalledWith('- [ ] بازبینی طرح\n- [ ] تحویل فایل');
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('copies chosen follow-ups only and clears selection after a summary edit', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);
