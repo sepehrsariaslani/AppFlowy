@@ -10,6 +10,8 @@ import {
   useDatabaseIdFromField,
 } from '@/application/database-yjs';
 import type { RelationCell, RelationCellData } from '@/application/database-yjs/cell.type';
+import { decodeCellToText } from '@/application/database-yjs/decode';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseDependencyRestoreRevision } from '@/application/database-yjs/restore-dependencies';
 import { scopedSubtableRows } from '@/application/database-yjs/related-subtables';
 import { getRowKey } from '@/application/database-yjs/row_meta';
@@ -17,6 +19,7 @@ import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-ob
 import {
   type YDatabase,
   type YDatabaseField,
+  type YDatabaseRow,
   type YDatabaseView,
   type YDoc,
   YjsDatabaseKey,
@@ -103,6 +106,10 @@ function RelationItemsForDatabase({
   const [columns, setColumns] = useState<ReturnType<typeof getRelatedSubtableColumns>>([]);
   const [limit, setLimit] = useState(20);
   const [retryRows, setRetryRows] = useState(0);
+  const [subtableQuery, setSubtableQuery] = useState('');
+  const [, refreshSubtableSearch] = useState(0);
+  const searchNeedle = subtable ? normalizeDatabaseSearchText(subtableQuery.trim()) : '';
+  const searchActive = searchNeedle.length > 0;
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -485,6 +492,17 @@ function RelationItemsForDatabase({
     };
   }, [databaseDoc, hasRelatedRows, relatedViewId, rowIds, subtable]);
 
+  useEffect(() => {
+    if (!searchActive || !rows || noAccess) return;
+    // Only watch documents already loaded by the bounded, linked-row page.
+    const refresh = () => refreshSubtableSearch((revision) => revision + 1);
+    const cleanups = Object.values(rows).map((rowDoc) =>
+      subscribeSharedYjsDeep(rowDoc.getMap(YjsEditorKey.data_section), refresh)
+    );
+    columns.forEach(({ field }) => cleanups.push(subscribeSharedYjsDeep(field, refresh)));
+    return () => cleanups.forEach((unsubscribe) => unsubscribe());
+  }, [columns, noAccess, rows, searchActive]);
+
   if (subtable) {
     const scoped = scopedSubtableRows(rowIds, liveRelatedRowIds);
     const page = scoped.slice(0, limit);
@@ -508,9 +526,28 @@ function RelationItemsForDatabase({
       return unavailable ?? <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>;
     }
 
+    const visible = searchActive ? displayed.filter((id) => {
+      const row = rows?.[id]?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow | undefined;
+      const cells = row?.get(YjsDatabaseKey.cells);
+      return columns.some((column) => {
+        const cell = cells?.get(column.id);
+        return Boolean(cell && normalizeDatabaseSearchText(decodeCellToText(cell, column.field)).includes(searchNeedle));
+      });
+    }) : displayed;
+
     return (
       <div className='max-w-full overflow-x-auto'>
         {unavailable}
+        {(displayed.length > 1 || subtableQuery.length > 0) && (
+          <input type='search' dir='auto' value={subtableQuery} maxLength={256}
+            aria-label={t('relatedSubtables.searchLoadedRows')}
+            placeholder={t('relatedSubtables.searchLoadedRows')}
+            className='my-2 w-full max-w-xs rounded border border-border-primary bg-transparent px-2 py-1 text-sm'
+            onChange={(event) => setSubtableQuery(event.target.value)} />
+        )}
+        {searchActive && visible.length === 0 && (
+          <p role='status' className='text-sm text-text-secondary'>{t('relatedSubtables.noSearchMatches')}</p>
+        )}
         <table className='w-full border-collapse text-start text-sm'>
           <caption className='sr-only'>{t('relatedSubtables.title')}</caption>
           <thead><tr>{columns.map(({ id, name }) => (
@@ -518,7 +555,7 @@ function RelationItemsForDatabase({
               <bdi>{name || t('relatedSubtables.untitledField')}</bdi>
             </th>
           ))}</tr></thead>
-          <tbody>{displayed.map((id) => {
+          <tbody>{visible.map((id) => {
             const rowDoc = rows?.[id];
             if (!rowDoc) return null;
             return (
