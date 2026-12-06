@@ -1015,3 +1015,21 @@ it('reaches the Persian income and expense example and downloads the real offlin
   cy.location('hash').should('eq', '#hambaft-starter-import');
   cy.request('/starter-files/hambaft-income-expense.csv').its('body').should('contain', 'چاپ پوستر,هزینه,250000');
 });
+
+it('separates upstream Flutter packages from Hambaft templates in Persian', () => {
+  cy.viewport(390, 844);
+  cy.visit('/appflowy-blocks');
+  cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+  cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/appflowy-blocks');
+  cy.get('[data-testid="appflowy-legacy-blocks"]').should(($page) => {
+    expect($page).to.have.attr('lang', 'fa');
+    expect($page).to.have.attr('dir', 'rtl');
+    expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+  }).within(() => {
+    cy.contains('قالب یا محصول هم‌بافت نیستند').should('be.visible');
+    cy.contains('a', 'AppFlowy Editor').should('have.attr', 'href', 'https://pub.dev/packages/appflowy_editor');
+    cy.contains('a', 'AppFlowy Board').should('have.attr', 'href', 'https://pub.dev/packages/appflowy_board');
+    cy.contains('a', 'دیدن قالب‌های فارسی هم‌بافت').click();
+  });
+  cy.location('pathname').should('eq', '/starter-kits');
+});
