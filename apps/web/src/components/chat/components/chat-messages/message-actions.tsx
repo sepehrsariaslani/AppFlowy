@@ -85,17 +85,20 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
   return (
     <>
       {typeof message?.content === 'string' && message.content.trim() && (
+        <div className='mt-1 flex flex-wrap items-start gap-1 sm:hidden'>
         <Button
           type='button'
           variant='ghost'
           size='sm'
-          className='mt-1 min-h-10 gap-2 px-2 text-text-secondary sm:hidden'
+          className='min-h-10 gap-2 px-2 text-text-secondary'
           data-testid='chat-copy-answer-mobile'
           onClick={handleCopyText}
         >
           <CopyIcon aria-hidden='true' className='h-4 w-4 text-icon-secondary' />
           {t('chat.button.copyAnswerText')}
         </Button>
+        <AddMessageTo id={id} mobile />
+        </div>
       )}
       <div
         ref={ref}

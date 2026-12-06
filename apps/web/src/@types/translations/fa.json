@@ -4230,6 +4230,8 @@
       "placeholder": "بدون عنوان"
     },
     "addMessageToPage": {
+      "appendIn": "افزودن به صفحهٔ {{name}}",
+      "createUnder": "ساخت صفحه زیر {{name}}",
       "reviewTitle": "مرور پیش از ذخیره",
       "parentPage": "صفحهٔ والد:",
       "destination": "صفحهٔ مقصد:",

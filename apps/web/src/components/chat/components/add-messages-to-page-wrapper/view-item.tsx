@@ -1,5 +1,5 @@
 import { PlusIcon } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as AddPageIcon } from '@/assets/icons/add_to_page.svg';
@@ -10,99 +10,60 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
-
-
-export function ViewItem({
-  view,
-  children,
-  onCreateViewWithContent,
-  onInsertContentToView,
-}: {
+export function ViewItem({ view, children, onCreateViewWithContent, onInsertContentToView }: {
   view: View;
   children?: React.ReactNode;
   onCreateViewWithContent: (parentViewId: string) => void;
   onInsertContentToView: (viewId: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const childrenId = useId();
   const { t } = useTranslation();
-
-  const [isHovering, setIsHovering] = useState(false);
   const name = view.name || t('chat.view.placeholder');
-
-  const ToggleButton = useMemo(() => {
-    return view.children.length > 0 ? (
-      <Button variant={'ghost'} className={'!h-4 !min-h-4 !w-4 !min-w-4 !p-0 hover:bg-muted-foreground/10'}>
-        <ChevronRight className={cn('transform transition-transform', expanded ? 'rotate-90' : 'rotate-0')} />
-      </Button>
-    ) : (
-      <div style={{ width: 16, height: 16 }}></div>
-    );
-  }, [expanded, view.children.length]);
+  const expandable = view.children.length > 0;
 
   return (
-    <div className={'flex flex-col'}>
-      <div
-        onMouseEnter={() => setIsHovering(true)}
-        onMouseLeave={() => setIsHovering(false)}
-        onClick={() => setExpanded(!expanded)}
-        className={
-          'flex h-[28px] w-full cursor-pointer select-none items-center justify-between gap-2 rounded-[8px] px-1.5 text-sm hover:bg-muted'
-        }
-      >
-        <div className={'flex w-full items-center gap-2 overflow-hidden'}>
-          <div className={'flex items-center gap-0.5'}>
-            {ToggleButton}
+    <div className='min-w-0'>
+      <div className='group flex min-w-0 items-center justify-between gap-2 rounded-lg px-1 text-sm hover:bg-muted'>
+        {expandable ? (
+          <button type='button' className='flex min-h-10 min-w-0 flex-1 items-center gap-1 rounded text-start focus-visible:outline focus-visible:outline-2'
+            aria-expanded={expanded} aria-controls={childrenId} onClick={() => setExpanded((open) => !open)}>
+            <ChevronRight aria-hidden className={cn('h-4 w-4 shrink-0 rtl:rotate-180', expanded && 'rotate-90 rtl:rotate-90')} />
             <PageIcon view={view} />
-          </div>
-          <TooltipProvider>
-            <Tooltip disableHoverableContent={true}>
-              <TooltipTrigger asChild>
-                <span className={'flex-1 truncate'}>{name}</span>
-              </TooltipTrigger>
-              <TooltipContent>{name}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </div>
-        {isHovering && (
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-            }}
-            className={'flex items-center gap-1'}
-          >
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={() => onInsertContentToView(view.view_id)}
-                    variant={'ghost'}
-                    className={'!h-5 !w-5 rounded-md !p-0 hover:bg-muted-foreground/10'}
-                  >
-                    <AddPageIcon className={'h-5 w-5'} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t('chat.button.addToPage')}</TooltipContent>
-              </Tooltip>
-
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    onClick={() => {
-                      onCreateViewWithContent(view.view_id);
-                    }}
-                    variant={'ghost'}
-                    className={'!h-5 !w-5 rounded-md !p-0 hover:bg-muted-foreground/10'}
-                  >
-                    <PlusIcon className={'h-5 w-5'} />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{t('chat.addMessageToPage.createNewPage')}</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+            <bdi className='truncate'>{name}</bdi>
+          </button>
+        ) : (
+          <div className='flex min-h-10 min-w-0 flex-1 items-center gap-1 ps-4'>
+            <PageIcon view={view} />
+            <bdi className='truncate'>{name}</bdi>
           </div>
         )}
+        <TooltipProvider>
+          <div className='flex shrink-0 gap-1'>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button type='button' variant='ghost' size='icon' className='h-10 w-10 sm:h-8 sm:w-8'
+                  aria-label={t('chat.addMessageToPage.appendIn', { name })}
+                  onClick={() => onInsertContentToView(view.view_id)}>
+                  <AddPageIcon aria-hidden className='h-5 w-5' />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('chat.button.addToPage')}</TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button type='button' variant='ghost' size='icon' className='h-10 w-10 sm:h-8 sm:w-8'
+                  aria-label={t('chat.addMessageToPage.createUnder', { name })}
+                  onClick={() => onCreateViewWithContent(view.view_id)}>
+                  <PlusIcon aria-hidden className='h-5 w-5' />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('chat.addMessageToPage.createNewPage')}</TooltipContent>
+            </Tooltip>
+          </div>
+        </TooltipProvider>
       </div>
-      {expanded && children}
+      {expandable && <div id={childrenId} hidden={!expanded}>{expanded ? children : null}</div>}
     </div>
   );
 }

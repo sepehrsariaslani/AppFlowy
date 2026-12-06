@@ -500,6 +500,8 @@
       "placeholder": "Untitled"
     },
     "addMessageToPage": {
+      "appendIn": "Add to page {{name}}",
+      "createUnder": "Create a page under {{name}}",
       "reviewTitle": "Review before saving",
       "parentPage": "Parent page:",
       "destination": "Destination page:",
