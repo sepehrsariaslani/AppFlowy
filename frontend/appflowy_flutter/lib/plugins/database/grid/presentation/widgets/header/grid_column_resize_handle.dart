@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -87,13 +88,14 @@ class _GridColumnResizeHandleState extends State<GridColumnResizeHandle>
       },
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
         excludeFromSemantics: true,
         onHorizontalDragStart: !widget.enabled
             ? null
             : (_) {
                 _direction = Directionality.of(context) == TextDirection.rtl
-                    ? -1
-                    : 1;
+                    ? -1.0
+                    : 1.0;
                 _offset = 0;
                 _focusNode.requestFocus();
                 widget.onStart();
@@ -103,7 +105,7 @@ class _GridColumnResizeHandleState extends State<GridColumnResizeHandle>
             : (event) {
                 final direction = _direction;
                 if (direction == null) return;
-                _offset += (event.primaryDelta ?? 0) * direction;
+                _offset += (event.primaryDelta ?? 0.0) * direction;
                 widget.onOffset(_offset);
               },
         onHorizontalDragEnd: !widget.enabled ? null : (_) => _finish(true),

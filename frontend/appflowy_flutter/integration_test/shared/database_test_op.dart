@@ -28,6 +28,7 @@ import 'package:appflowy/plugins/database/grid/presentation/widgets/filter/creat
 import 'package:appflowy/plugins/database/grid/presentation/widgets/filter/disclosure_button.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/footer/grid_footer.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/header/desktop_field_cell.dart';
+import 'package:appflowy/plugins/database/grid/presentation/widgets/header/grid_column_resize_handle.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/row/row.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/sort/create_sort_list.dart';
 import 'package:appflowy/plugins/database/grid/presentation/widgets/sort/order_panel.dart';
@@ -84,7 +85,7 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_board/appflowy_board.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:calendar_view/calendar_view.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/widget/buttons/primary_button.dart';
 import 'package:flutter/gestures.dart';
@@ -960,9 +961,11 @@ extension AppFlowyDatabaseTest on WidgetTester {
       onHover: () async {
         final dragHandle = find.descendant(
           of: field,
-          matching: find.byType(DragToExpandLine),
+          matching: find.byType(GridColumnResizeHandle),
         );
-        await drag(dragHandle, Offset(width - getSize(field).width, 0));
+        final rtl = Directionality.of(element(dragHandle)) == TextDirection.rtl;
+        final delta = width - getSize(field).width;
+        await drag(dragHandle, Offset(rtl ? -delta : delta, 0));
         await pumpAndSettle(const Duration(milliseconds: 200));
       },
     );

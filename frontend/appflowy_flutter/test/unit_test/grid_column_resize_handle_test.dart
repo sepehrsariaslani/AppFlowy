@@ -48,11 +48,12 @@ void main() {
       ));
 
       final gesture = await begin(tester);
+      final initial = offsets.isEmpty ? 0.0 : offsets.last;
       await gesture.moveBy(const Offset(20, 0));
       await gesture.up();
       await tester.pump();
 
-      expect(offsets.last - offsets.first,
+      expect(offsets.last - initial,
           direction == TextDirection.rtl ? -20 : 20);
       expect(commits, 1);
     }
