@@ -390,7 +390,7 @@ Future<void> main() async {
     final raw = DateTime(2026, 9, 24, 18, 40, 12);
     final dateOnly = formulaDateFromStorage(raw, includeTime: false);
     for (final (component, expected) in [('hour', 18), ('minute', 40), ('second', 12)]) {
-      final expression = '${component}(prop("Due"))';
+      final expression = '$component(prop("Due"))';
       expect(evaluator.evaluate(expression, propertyValue: (_) => dateOnly), 0);
       expect(evaluator.evaluate(expression, propertyValue: (_) => raw), expected);
     }
@@ -410,6 +410,43 @@ Future<void> main() async {
         );
     expect(result(false), '2026-09-26 00:00');
     expect(result(true), '2026-09-26 09:15');
+  });
+
+  check('mixed ranges hide the date-only start clock while keeping a timed end', () {
+    final hidden = formulaDateFromStorage(
+      DateTime(2026, 9, 24, 18, 40),
+      includeTime: false,
+    );
+    const range = 'dateRange(prop("Due"), parseDate("2026-09-26T09:15"))';
+    Object? run(String source) => evaluator.evaluate(source, propertyValue: (_) => hidden);
+
+    expect(run('dateStart($range)'), DateTime(2026, 9, 24));
+    expect(run('dateEnd($range)'), DateTime(2026, 9, 26, 9, 15));
+    expect(run('dateStart(dateAdd($range, 2, "hours"))'), DateTime(2026, 9, 24, 2));
+  });
+
+  check('mixed ranges hide the date-only end clock and keep the raw property', () {
+    final original = DateTime(2026, 9, 26, 9, 15);
+    final hidden = formulaDateFromStorage(original, includeTime: false);
+    const range = 'dateRange(parseDate("2026-09-24T18:40"), prop("Due"))';
+    Object? run(String source) => evaluator.evaluate(source, propertyValue: (_) => hidden);
+
+    expect(run('dateStart($range)'), DateTime(2026, 9, 24, 18, 40));
+    expect(run('dateEnd($range)'), DateTime(2026, 9, 26));
+    expect(run('timestamp(prop("Due"))'), original.millisecondsSinceEpoch);
+  });
+
+  check('legacy same-precision ranges retain their existing endpoints', () {
+    final start = DateTime(2026, 9, 24, 18, 40);
+    final end = DateTime(2026, 9, 26, 9, 15);
+    final range = evaluator.evaluate(
+      'dateRange(prop("Start"), prop("End"))',
+      propertyValue: (id) => id == 'Start' ? start : end,
+    ) as FormulaDateRangeValue;
+
+    expect(range.start, start);
+    expect(range.end, end);
+    expect(range.includeTime, null);
   });
 
   check('moves both ends of a formula-created date range', () {

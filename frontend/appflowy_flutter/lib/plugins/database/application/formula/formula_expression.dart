@@ -1240,10 +1240,23 @@ class _FormulaParser {
         return _dateDifference(end, start, _unit(arguments[2]));
       case 'daterange':
         _requireArgumentCount(name, arguments, 2);
-        final start = _date(arguments[0]);
-        final end = _date(arguments[1]);
+        final startValue = arguments[0];
+        final endValue = arguments[1];
+        final start = _date(startValue);
+        final end = _date(endValue);
         if (start == null || end == null) {
           throw const FormatException('dateRange به دو تاریخ معتبر نیاز دارد.');
+        }
+        bool dateOnly(Object? value) =>
+            value is FormulaDateRangeValue && value.includeTime == false;
+
+        if (dateOnly(startValue) != dateOnly(endValue)) {
+          // Like Web, a mixed range must not reveal a stored, hidden clock.
+          return FormulaDateRangeValue(
+            start: _visibleDate(startValue) ?? start,
+            end: _visibleDate(endValue) ?? end,
+            includeTime: true,
+          );
         }
         return FormulaDateRangeValue(start: start, end: end);
       case 'datestart':
