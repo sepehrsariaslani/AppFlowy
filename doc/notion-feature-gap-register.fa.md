@@ -156,7 +156,7 @@
 
 ### M
 
-- Map view؛ نمای مستقل و فیلد Location در این checkout غایب‌اند. value object محلی address/lat/lon و استخراج typed از URLهای مختصات‌دار وجود دارد؛ decode خراب query نیز در اعتبارسنجی URL fail-closed است. FieldType محلی فقط ۰–۱۴ دارد و unknown به RichText fallback می‌شود؛ `collab-database` روی `4dfccef` است. schema/API/migration و سازگاری کلاینت قدیمی پیش‌نیازند؛ جزئیات در [قرارداد P07](p07-location-field-contract.fa.md) آمده است.
+- Map view؛ نمای مستقل و فیلد Location در این checkout غایب‌اند. value object محلی address/lat/lon و استخراج typed از URLهای مختصات‌دار وجود دارد؛ decode خراب query نیز در اعتبارسنجی URL fail-closed است. `collab-database` روی `4dfccef` pin است؛ upstream فعلی `be5aa89` crateها را ادغام کرده، Location ندارد و IDهای ۱۵/۱۶ آن Person/Rollup هستند. ارتقای pin به‌تنهایی ناسازگار و ناکافی است. معیارهای قرارداد/migration و ماتریس داده در [قرارداد P07](p07-location-field-contract.fa.md) آمده است.
 - Meeting audio recording Beta
 - Meeting detection notifications Beta
 - Meeting transcription Beta
