@@ -4663,6 +4663,11 @@
     "image": "تصویر"
   },
   "commandPalette": {
+    "aiOpenableSources": "بازکردن منابع ({{total}})",
+    "aiUnavailableSources": "برخی از منابع ذکرشده فعلاً قابل بازکردن نیستند ({{total}}).",
+    "aiNoCitedSources": "برای این پاسخ منبعی گزارش نشده است.",
+    "aiOverviewSource": "منابع پاسخ",
+    "aiAskFollowUp": "پرسش تکمیلی",
     "recentOverviews": "مرورهای اجمالی اخیر هوش مصنوعی",
     "overviewGeneratedAt": "{{time}} تولید شده",
     "placeholder": "برای جستجو تایپ کنید...",

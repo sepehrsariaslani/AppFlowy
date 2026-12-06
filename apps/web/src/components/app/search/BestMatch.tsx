@@ -615,6 +615,7 @@ function BestMatch({
               loading={submitted && summaryLoading}
               query={searchValue}
               sources={overviewSources}
+              reportedSourceCount={summarySourceCount}
               summary={visibleSummary}
               canAskFollowUp={canAskFollowUp}
               onClose={onClose}

@@ -3988,6 +3988,11 @@
     "image": "Image"
   },
   "commandPalette": {
+    "aiOpenableSources": "Open sources ({{total}})",
+    "aiUnavailableSources": "Some cited sources currently cannot be opened ({{total}}).",
+    "aiNoCitedSources": "No sources were reported for this answer.",
+    "aiOverviewSource": "Reference sources",
+    "aiAskFollowUp": "Ask follow-up",
     "recentOverviews": "Recent AI overviews",
     "overviewGeneratedAt": "Generated {{time}}",
     "placeholder": "Type to search...",

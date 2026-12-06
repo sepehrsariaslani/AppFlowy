@@ -1,6 +1,6 @@
 import { EditorProvider } from '@appflowyinc/editor';
 import Popover from '@mui/material/Popover';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { View } from '@/application/types';
@@ -12,6 +12,7 @@ import PageIcon from '@/components/_shared/view-icon/PageIcon';
 import type { AIChatRagSource } from '@/components/ai-chat/rag-scope';
 import { useToView } from '@/components/app/app.hooks';
 import { AnswerMd } from '@/components/chat/components/chat-messages/answer-md';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
 export interface SearchOverviewSource {
@@ -31,6 +32,7 @@ interface SearchAIOverviewProps {
   loading: boolean;
   query: string;
   sources: SearchOverviewSource[];
+  reportedSourceCount?: number;
   summary?: {
     content: string;
     highlights?: string;
@@ -42,17 +44,22 @@ interface SearchAIOverviewProps {
 export function MarkdownSummary({
   content,
   sources,
+  reportedSourceCount,
   onClose,
 }: {
   content: string;
   sources: SearchOverviewSource[];
+  reportedSourceCount?: number;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const locale = useAppLocale();
+  const listId = useId();
+  const formatCount = new Intl.NumberFormat(locale);
+  const missing = Math.max(0, (reportedSourceCount ?? sources.length) - sources.length);
   const isLong = content.length > 520;
-  const showReference = sources.length > 0 && (!isLong || expanded);
 
   return (
     <>
@@ -66,16 +73,6 @@ export function MarkdownSummary({
           <AnswerMd mdContent={content} />
         </EditorProvider>
       </div>
-      {showReference && (
-        <button
-          type='button'
-          aria-label={t('commandPalette.aiOverviewSource', { defaultValue: 'Reference sources' })}
-          className='mt-1 inline-flex h-[15px] w-[21px] items-center justify-center rounded-[6px] bg-secondary align-middle text-icon-primary hover:bg-secondary'
-          onClick={(event) => setAnchorEl(event.currentTarget)}
-        >
-          <ToolbarLinkIcon className='h-2.5 w-2.5' />
-        </button>
-      )}
       {isLong && !expanded && (
         <button
           type='button'
@@ -86,7 +83,36 @@ export function MarkdownSummary({
         </button>
       )}
       {sources.length > 0 && (
+        <button
+          type='button'
+          aria-expanded={Boolean(anchorEl)}
+          aria-controls={anchorEl ? listId : undefined}
+          className='mt-2 flex w-fit items-center gap-1.5 rounded-[8px] border border-border-primary px-2 py-1 text-sm text-text-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+          onClick={(event) => setAnchorEl(event.currentTarget)}
+        >
+          <ToolbarLinkIcon aria-hidden='true' className='h-4 w-4' />
+          {t('commandPalette.aiOpenableSources', {
+            total: formatCount.format(sources.length),
+            defaultValue: 'Open sources ({{total}})',
+          })}
+        </button>
+      )}
+      {missing > 0 && (
+        <p className='mt-1 text-sm text-text-secondary' role='status'>
+          {t('commandPalette.aiUnavailableSources', {
+            total: formatCount.format(missing),
+            defaultValue: 'Some cited sources currently cannot be opened ({{total}}).',
+          })}
+        </p>
+      )}
+      {reportedSourceCount === 0 && sources.length === 0 && (
+        <p className='mt-1 text-sm text-text-secondary'>
+          {t('commandPalette.aiNoCitedSources', { defaultValue: 'No sources were reported for this answer.' })}
+        </p>
+      )}
+      {sources.length > 0 && (
         <ReferenceSources
+          listId={listId}
           anchorEl={anchorEl}
           onClosePopover={() => setAnchorEl(null)}
           onCloseSearch={onClose}
@@ -98,11 +124,13 @@ export function MarkdownSummary({
 }
 
 function ReferenceSources({
+  listId,
   anchorEl,
   onClosePopover,
   onCloseSearch,
   sources,
 }: {
+  listId: string;
   anchorEl: HTMLElement | null;
   onClosePopover: () => void;
   onCloseSearch: () => void;
@@ -121,36 +149,37 @@ function ReferenceSources({
       transformOrigin={{ vertical: 'top', horizontal: 'left' }}
       slotProps={{
         paper: {
-          className: 'mt-1 max-h-[420px] w-[360px] overflow-hidden rounded-[8px] bg-surface-primary p-2 shadow-menu',
+          className: 'mt-1 max-h-[420px] w-[360px] max-w-[calc(100vw-32px)] overflow-hidden rounded-[8px] bg-surface-primary p-2 shadow-menu',
         },
       }}
     >
       <div className='px-2 py-1 text-sm font-medium text-text-secondary'>
         {t('commandPalette.aiOverviewSource', { defaultValue: 'Reference sources' })}
       </div>
-      <div className='appflowy-scroller max-h-[360px] overflow-y-auto'>
+      <ul id={listId} className='appflowy-scroller m-0 max-h-[360px] list-none overflow-y-auto p-0'>
         {sources.map((source) => (
-          <button
-            key={source.id}
-            type='button'
-            className='flex w-full items-start gap-2 rounded-[8px] px-2 py-3 text-left hover:bg-fill-content-hover'
-            onClick={() => {
-              onClosePopover();
-              onCloseSearch();
-              void navigateToView(source.targetViewId, source.targetRowId || undefined);
-            }}
-          >
-            <span className='flex h-5 w-5 shrink-0 items-center justify-center'>
-              {source.view ? (
-                <PageIcon view={source.view} className='h-5 w-5' />
-              ) : (
-                <ToolbarLinkIcon className='h-4 w-4 text-icon-primary' />
-              )}
-            </span>
-            <span className='min-w-0 flex-1 truncate text-sm text-text-primary'>{source.name}</span>
-          </button>
+          <li key={source.id}>
+            <button
+              type='button'
+              className='flex w-full items-start gap-2 rounded-[8px] px-2 py-3 text-start hover:bg-fill-content-hover'
+              onClick={() => {
+                onClosePopover();
+                onCloseSearch();
+                void navigateToView(source.targetViewId, source.targetRowId || undefined);
+              }}
+            >
+              <span className='flex h-5 w-5 shrink-0 items-center justify-center'>
+                {source.view ? (
+                  <PageIcon view={source.view} className='h-5 w-5' />
+                ) : (
+                  <ToolbarLinkIcon className='h-4 w-4 text-icon-primary' />
+                )}
+              </span>
+              <span className='min-w-0 flex-1 truncate text-sm text-text-primary' dir='auto'>{source.name}</span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     </Popover>
   );
 }
@@ -185,6 +214,7 @@ export function SearchAIOverview({
   loading,
   query,
   sources,
+  reportedSourceCount,
   summary,
   onAskAI,
   onClose,
@@ -216,7 +246,13 @@ export function SearchAIOverview({
         <AISearchingIcon className='h-5 w-5 shrink-0' />
         <span>{t('commandPalette.aiOverview', { defaultValue: 'AI overview' })}</span>
       </div>
-      <MarkdownSummary content={summary.content} sources={sources} onClose={onClose} />
+      <MarkdownSummary
+        key={query}
+        content={summary.content}
+        sources={sources}
+        reportedSourceCount={reportedSourceCount}
+        onClose={onClose}
+      />
       {canAskFollowUp && (
         <button
           type='button'
