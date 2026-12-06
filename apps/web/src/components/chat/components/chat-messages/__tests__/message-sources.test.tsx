@@ -125,4 +125,29 @@ describe('message sources', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Roadmap row' }));
     expect(mockOpenView).toHaveBeenCalledWith('database-view-id', 'database-row-id');
   });
+
+  it('keeps one responsive list, with the mobile disclosure initially collapsed', () => {
+    render(<MessageSources sources={[{ id: 'task-view', source: 'appflowy', name: 'پیگیری مشتری', title: 'پیگیری مشتری' }]} />);
+    const mobile = screen.getByTestId('chat-source-toggle-mobile');
+    const desktop = screen.getByTestId('chat-source-toggle-desktop');
+    const list = document.getElementById(mobile.getAttribute('aria-controls') ?? '')!;
+
+    expect(desktop.getAttribute('aria-controls')).toBe(list.id);
+    expect(mobile.getAttribute('aria-expanded')).toBe('false');
+    expect(desktop.getAttribute('aria-expanded')).toBe('true');
+    expect(list.classList.contains('hidden')).toBe(true);
+    expect(list.classList.contains('sm:flex')).toBe(true);
+
+    fireEvent.click(mobile);
+    expect(mobile.getAttribute('aria-expanded')).toBe('true');
+    expect(list.classList.contains('hidden')).toBe(false);
+    expect(screen.getAllByRole('button', { name: 'پیگیری مشتری' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'پیگیری مشتری' }));
+    expect(mockOpenView).toHaveBeenCalledWith('task-view');
+    expect(mockGetView).not.toHaveBeenCalled();
+
+    fireEvent.click(mobile);
+    expect(list.classList.contains('hidden')).toBe(true);
+    expect(desktop.getAttribute('aria-expanded')).toBe('true');
+  });
 });

@@ -1,5 +1,5 @@
 import { ChevronDown, ExternalLink } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as DocumentIcon } from '@/assets/icons/page.svg';
@@ -8,6 +8,7 @@ import { useViewLoader } from '@/components/chat/provider/view-loader-provider';
 import { ChatMessageMetadata } from '@/components/chat/types';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 
 const EMPTY_MESSAGE_SOURCES: ChatMessageMetadata[] = [];
 
@@ -103,26 +104,42 @@ export function useResolvedMessageSources(sources?: ChatMessageMetadata[]): Reso
 export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSource[] }) {
   const { onOpenView } = useChatContext();
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(true);
+  const id = useId();
+  const [desktopExpanded, setDesktopExpanded] = useState(true);
+  const [mobileExpanded, setMobileExpanded] = useState(false);
+  const label = t('chat.sources.label', { sourceCount: sources.length });
+
+  const controls = [
+    { mode: 'desktop', expanded: desktopExpanded, toggle: () => setDesktopExpanded((value) => !value), classes: 'hidden sm:inline-flex' },
+    { mode: 'mobile', expanded: mobileExpanded, toggle: () => setMobileExpanded((value) => !value), classes: 'inline-flex min-h-11 sm:hidden' },
+  ];
 
   return (
-    <div className={'flex flex-col pb-2 max-sm:hidden'}>
-      <Button
-        onClick={() => setExpanded((current) => !current)}
-        variant={'link'}
-        className={'w-full justify-start text-foreground !no-underline opacity-60 hover:text-primary'}
+    <div className='flex min-w-0 flex-col pb-2'>
+      {controls.map(({ mode, expanded, toggle, classes }) => (
+        <Button
+          key={mode}
+          type='button'
+          data-testid={`chat-source-toggle-${mode}`}
+          aria-expanded={expanded}
+          aria-controls={id}
+          onClick={toggle}
+          variant='link'
+          className={cn('w-full justify-start gap-1.5 px-0 text-foreground !no-underline opacity-60 hover:text-primary', classes)}
+        >
+          <span>{label}</span>
+          <ChevronDown aria-hidden className={cn('h-4 w-4', expanded && 'rotate-180')} />
+        </Button>
+      ))}
+      <div
+        id={id}
+        className={cn(
+          'min-w-0 flex-wrap items-start gap-2',
+          mobileExpanded ? 'flex' : 'hidden',
+          desktopExpanded ? 'sm:flex' : 'sm:hidden'
+        )}
       >
-        <span>
-          {t('chat.sources.label', {
-            sourceCount: sources.length,
-          })}
-        </span>
-
-        <ChevronDown className={`ml-1 h-4 w-4 ${expanded ? 'rotate-180 transform' : ''}`} />
-      </Button>
-      {expanded ? (
-        <div className={'flex flex-wrap items-start gap-2'}>
-          {sources.map(({ metadata: source, label }) => {
+        {(mobileExpanded || desktopExpanded) && sources.map(({ metadata: source, label }) => {
             const webUrl = getSafeWebSourceUrl(source);
             const appflowyTarget = isAppFlowySource(source) ? getAppFlowySourceTarget(source) : undefined;
             const displayLabel = label || t('chat.view.placeholder');
@@ -130,7 +147,7 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
             const content = (
               <>
                 {source.source === 'web' ? <ExternalLink className={'h-4 w-4'} /> : <DocumentIcon />}
-                <span className={'truncate text-foreground'}>{displayLabel}</span>
+                <bdi className='truncate text-foreground'>{displayLabel}</bdi>
               </>
             );
 
@@ -145,6 +162,7 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
                     </Button>
                   ) : (
                     <Button
+                      type='button'
                       onClick={
                         appflowyTarget
                           ? () => {
@@ -168,8 +186,7 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
               </Tooltip>
             );
           })}
-        </div>
-      ) : null}
+      </div>
     </div>
   );
 }
