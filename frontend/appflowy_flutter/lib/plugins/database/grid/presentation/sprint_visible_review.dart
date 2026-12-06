@@ -29,6 +29,15 @@ String? _formatPeriod(Sprint sprint, bool persian) {
   return start == end ? start : '$start – $end';
 }
 
+enum SprintReviewScope { all, active, backlog }
+
+bool sprintReviewIncludes(SprintPlan plan, String id, SprintReviewScope scope) =>
+    switch (scope) {
+      SprintReviewScope.all => true,
+      SprintReviewScope.active => plan.active != null && plan.assignments[id] == plan.active?.id,
+      SprintReviewScope.backlog => !plan.assignments.containsKey(id),
+    };
+
 /// A read-only projection of the rows already available in the current view.
 /// Sprint assignments never supply additional rows or trigger title reads here.
 class SprintVisibleReview extends StatelessWidget {
@@ -43,6 +52,8 @@ class SprintVisibleReview extends StatelessWidget {
     required this.emptyLabel,
     required this.noMatchLabel,
     this.searchBySprintName = false,
+    this.scope = SprintReviewScope.all,
+    this.scopeEmptyLabel,
     this.noSprintMatchLabel,
     this.closedResultLabels,
     this.persianCalendar = false,
@@ -55,6 +66,8 @@ class SprintVisibleReview extends StatelessWidget {
   final String query;
   final String backlogLabel, untitledLabel, emptyLabel, noMatchLabel;
   final bool searchBySprintName;
+  final SprintReviewScope scope;
+  final String? scopeEmptyLabel;
   final String? noSprintMatchLabel;
   final ({String done, String unfinished, String unknown})? closedResultLabels;
   final bool persianCalendar;
@@ -62,7 +75,7 @@ class SprintVisibleReview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (visibleIds.isEmpty) return Center(child: Text(emptyLabel));
+    if (visibleIds.isEmpty) return Center(child: Text(scopeEmptyLabel ?? emptyLabel));
 
     final sprints = {for (final sprint in plan.sprints) sprint.id: sprint};
     final periods = <String, String?>{};
@@ -71,8 +84,11 @@ class SprintVisibleReview extends StatelessWidget {
           () => _formatPeriod(sprint, persianCalendar),
         );
     final needle = PersianSearch.compact(query);
+    var eligible = 0;
     final results = <({String id, String title})>[];
     for (final id in visibleIds) {
+      if (!sprintReviewIncludes(plan, id, scope)) continue;
+      eligible++;
       final loadedTitle = titles[id]?.trim();
       final title = loadedTitle == null || loadedTitle.isEmpty ? untitledLabel : loadedTitle;
       final sprintName = sprints[plan.assignments[id]]?.name;
@@ -83,7 +99,10 @@ class SprintVisibleReview extends StatelessWidget {
       }
     }
     if (results.isEmpty) {
-      return Center(child: Text(searchBySprintName ? noSprintMatchLabel ?? noMatchLabel : noMatchLabel));
+      final message = eligible == 0
+          ? scopeEmptyLabel ?? emptyLabel
+          : searchBySprintName ? noSprintMatchLabel ?? noMatchLabel : noMatchLabel;
+      return Center(child: Text(message));
     }
 
     return ListView.builder(

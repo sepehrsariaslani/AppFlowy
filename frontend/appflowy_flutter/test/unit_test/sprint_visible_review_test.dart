@@ -22,7 +22,7 @@ void main() {
       .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
 
-  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintPlan? reviewPlan, ValueChanged<String>? onOpen}) =>
+  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintReviewScope scope = SprintReviewScope.all, SprintPlan? reviewPlan, ValueChanged<String>? onOpen}) =>
       tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -38,6 +38,8 @@ void main() {
                   'outside': 'نباید دیده شود',
                 },
                 query: query,
+                scope: scope,
+                scopeEmptyLabel: scope == SprintReviewScope.all ? null : 'این محدوده کار ندارد',
                 backlogLabel: 'بک‌لاگ',
                 untitledLabel: 'بدون عنوان',
                 emptyLabel: 'نمای جاری تسکی ندارد',
@@ -110,6 +112,23 @@ void main() {
     expect(row('outside'), findsNothing);
     expect(tester.takeException(), isNull);
     expect(closed.fingerprint, before);
+  });
+
+  testWidgets('filters active sprint and backlog within the same visible membership', (tester) async {
+    final opened = <String>[];
+    await show(tester, {'in-sprint', 'backlog-row'}, scope: SprintReviewScope.active, onOpen: opened.add);
+    expect(find.text('آماده‌سازی ۱۲'), findsOneWidget);
+    expect(find.text('ارسال'), findsNothing);
+    await tester.tap(find.text('آماده‌سازی ۱۲'));
+    expect(opened, ['in-sprint']);
+
+    await show(tester, {'in-sprint', 'backlog-row'}, scope: SprintReviewScope.backlog);
+    expect(find.text('آماده‌سازی ۱۲'), findsNothing);
+    expect(find.text('ارسال'), findsOneWidget);
+    await show(tester, {'backlog-row'}, scope: SprintReviewScope.active);
+    expect(find.text('این محدوده کار ندارد'), findsOneWidget);
+    expect(find.text('نباید دیده شود'), findsNothing);
+    expect(plan.fingerprint, initialPlan);
   });
 
   testWidgets('opens the exact visible row and uses no mutation callback', (tester) async {
