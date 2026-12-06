@@ -209,6 +209,16 @@ impl StorageService for DocumentTestFileStorageService {
     todo!()
   }
 
+  async fn create_upload_from_bytes(
+    &self,
+    _workspace_id: &str,
+    _parent_dir: &str,
+    _file_name: &str,
+    _file_bytes: &[u8],
+  ) -> Result<(CreatedUpload, Option<FileProgressReceiver>), flowy_error::FlowyError> {
+    todo!()
+  }
+
   async fn start_upload(&self, _record: &BoxAny) -> Result<(), FlowyError> {
     todo!()
   }

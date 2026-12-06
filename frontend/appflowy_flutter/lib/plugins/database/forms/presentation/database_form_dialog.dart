@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/features/page_access_level/data/view_write_guard.dart';
@@ -25,6 +26,7 @@ import 'package:cross_file/cross_file.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flowy_infra/uuid.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -108,6 +110,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   final _multiSelectAnswers = <String, Set<String>>{};
   final _checkboxAnswers = <String, bool>{};
   final _fileAnswers = <String, List<XFile>>{};
+  final _submissionFileBytes = <XFile, Uint8List>{};
   final _visibleByFieldId = <String, bool>{};
   final _requiredByFieldId = <String, bool>{};
   final _questionTitleByFieldId = <String, String>{};
@@ -123,6 +126,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
   bool _isConfigured = false;
   bool _isEditing = true;
   bool _isSubmitted = false;
+  int _responseSubmissionGeneration = 0;
   String? _error;
 
   List<FieldInfo> get _fields {
@@ -932,18 +936,36 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     FieldInfo field,
     FormFieldState<List<XFile>> fieldState,
   ) async {
+    if (_isSubmitting) return;
+    final submissionGeneration = _responseSubmissionGeneration;
     final result = await getIt<FilePickerService>().pickFiles(
       dialogTitle: 'databaseForm.addFiles'.tr(),
       allowMultiple: true,
+      // file_picker exposes browser selections as XFile data, not a local path.
+      withData: kIsWeb,
     );
     if (!mounted ||
         !fieldState.mounted ||
+        _isSubmitting ||
+        submissionGeneration != _responseSubmissionGeneration ||
         result == null ||
         result.files.isEmpty) {
       return;
     }
 
-    final picked = result.files.map((file) => file.xFile).toList();
+    final List<XFile> picked;
+    try {
+      picked = result.files.map((file) => file.xFile).toList();
+    } catch (_) {
+      if (!mounted ||
+          !fieldState.mounted ||
+          _isSubmitting ||
+          submissionGeneration != _responseSubmissionGeneration) {
+        return;
+      }
+      setState(() => _error = 'databaseForm.fileUnreadable'.tr());
+      return;
+    }
     final updated = [...?_fileAnswers[field.id], ...picked];
     setState(() => _fileAnswers[field.id] = updated);
     fieldState.didChange(updated);
@@ -1160,6 +1182,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final formState = _responseFormKey.currentState;
     if (formState == null || !formState.validate()) return;
 
+    _submissionFileBytes.clear();
+    _responseSubmissionGeneration++;
     setState(() {
       _isSubmitting = true;
       _error = null;
@@ -1174,6 +1198,17 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       return;
     }
 
+    final attachmentError = await _formAttachmentUploadError();
+    if (attachmentError != null) {
+      _submissionFileBytes.clear();
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _error = attachmentError;
+      });
+      return;
+    }
+
     RowMetaPB? row;
     try {
       final rowResult = await RowBackendService.createRow(
@@ -1184,6 +1219,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       row = null;
     }
     if (row == null) {
+      _submissionFileBytes.clear();
       if (mounted) {
         setState(() {
           _isSubmitting = false;
@@ -1199,6 +1235,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         if (result != null) throw result;
       }
       if (!mounted) return;
+      _submissionFileBytes.clear();
       setState(() {
         _isSubmitting = false;
         _isSubmitted = true;
@@ -1215,6 +1252,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         rollbackFailed = true;
       }
       if (!mounted) return;
+      _submissionFileBytes.clear();
       setState(() {
         _isSubmitting = false;
         _error = rollbackFailed
@@ -1222,6 +1260,51 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             : 'databaseForm.submitFailed'.tr();
       });
     }
+  }
+
+  Future<String?> _formAttachmentUploadError() async {
+    _submissionFileBytes.clear();
+    var hasByteBackedFiles = false;
+
+    for (final field in _activeFields) {
+      if (field.fieldType != FieldType.Media) continue;
+
+      for (final file in _fileAnswers[field.id] ?? const <XFile>[]) {
+        // On Web XFile.fromData.path is a browser object URL, not a local file
+        // path. Read the selected bytes and use the storage byte-upload route.
+        if (!kIsWeb && file.path.isNotEmpty) continue;
+
+        try {
+          _submissionFileBytes[file] = await file.readAsBytes();
+          hasByteBackedFiles = true;
+        } catch (_) {
+          _submissionFileBytes.clear();
+          return 'databaseForm.fileUnreadable'.tr();
+        }
+      }
+    }
+
+    if (kIsWeb && hasByteBackedFiles) {
+      try {
+        final profileResult = await UserBackendService.getCurrentUserProfile();
+        final profile = profileResult.toNullable();
+        if (profile == null) {
+          _submissionFileBytes.clear();
+          return 'databaseForm.fileUploadUnavailable'.tr();
+        }
+
+        if (profile.workspaceType == WorkspaceTypePB.LocalW) {
+          // Local workspace files are persisted through the native filesystem.
+          _submissionFileBytes.clear();
+          return 'databaseForm.fileUploadPathRequired'.tr();
+        }
+      } catch (_) {
+        _submissionFileBytes.clear();
+        return 'databaseForm.fileUploadUnavailable'.tr();
+      }
+    }
+
+    return null;
   }
 
   Future<Object?> _writeAnswer(FieldInfo field, String rowId) async {
@@ -1290,22 +1373,31 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         final isLocalMode = profile.workspaceType == WorkspaceTypePB.LocalW;
         final uploadedFiles = <MediaFilePB>[];
         for (final file in files) {
-          if (file.path.isEmpty) {
-            throw StateError('The selected file has no readable local path.');
-          }
+          final fileBytes = kIsWeb || file.path.isEmpty
+              ? (_submissionFileBytes[file] ?? await file.readAsBytes())
+              : null;
 
           final fileType = file.fileType.toMediaFileTypePB();
           final String? url;
           final String? uploadError;
           if (isLocalMode) {
-            url = await saveFileToLocalStorage(file.path);
+            url = fileBytes == null
+                ? await saveFileToLocalStorage(file.path)
+                : await saveBytesToLocalStorage(fileBytes, file.name);
             uploadError = null;
           } else {
-            final uploadResult = await saveFileToCloudStorage(
-              file.path,
-              rowId,
-              fileType == MediaFileTypePB.Image,
-            );
+            final uploadResult = fileBytes == null
+                ? await saveFileToCloudStorage(
+                    file.path,
+                    rowId,
+                    fileType == MediaFileTypePB.Image,
+                  )
+                : await saveFileBytesToCloudStorage(
+                    fileBytes,
+                    file.name,
+                    rowId,
+                    fileType == MediaFileTypePB.Image,
+                  );
             url = uploadResult.$1;
             uploadError = uploadResult.$2;
           }

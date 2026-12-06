@@ -88,8 +88,15 @@ pub struct UploadFileParamsPB {
   pub document_id: String,
 
   #[pb(index = 3)]
-  #[validate(custom(function = "required_valid_path"))]
   pub local_file_path: String,
+
+  // Keep the path field for existing native callers. Browser-backed uploads
+  // provide the original name and bytes instead.
+  #[pb(index = 4)]
+  pub file_name: String,
+
+  #[pb(index = 5)]
+  pub file_bytes: Vec<u8>,
 }
 
 #[derive(Default, ProtoBuf, Validate)]

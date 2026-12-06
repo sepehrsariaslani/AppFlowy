@@ -192,6 +192,30 @@ class DocumentService {
     );
   }
 
+  /// Uploads bytes from platforms that do not expose a local file path.
+  Future<FlowyResult<UploadedFilePB, FlowyError>> uploadFileBytes({
+    required List<int> fileBytes,
+    required String fileName,
+    required String documentId,
+  }) async {
+    final workspace = await FolderEventReadCurrentWorkspace().send();
+    return workspace.fold(
+      (l) async {
+        final payload = UploadFileParamsPB(
+          workspaceId: l.id,
+          localFilePath: '',
+          documentId: documentId,
+          fileName: fileName,
+          fileBytes: fileBytes,
+        );
+        return DocumentEventUploadFile(payload).send();
+      },
+      (r) async {
+        return FlowyResult.failure(FlowyError(msg: 'Workspace not found'));
+      },
+    );
+  }
+
   /// Download a file from the cloud storage.
   Future<FlowyResult<void, FlowyError>> downloadFile({
     required String url,
