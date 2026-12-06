@@ -8,6 +8,7 @@ import 'package:appflowy/shared/markdown_to_document.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/workspace/application/settings/share/import_service.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/import/import_type.dart';
+import 'package:appflowy/workspace/presentation/home/menu/sidebar/import/import_panel_operation.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
@@ -70,9 +71,20 @@ class ImportPanel extends StatefulWidget {
 class _ImportPanelState extends State<ImportPanel> {
   final flowyContainerFocusNode = FocusNode();
   final ValueNotifier<bool> showLoading = ValueNotifier(false);
+  final _operation = ImportPanelOperation();
+
+  @override
+  void didUpdateWidget(covariant ImportPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.parentViewId != oldWidget.parentViewId) {
+      _operation.cancel();
+      showLoading.value = false;
+    }
+  }
 
   @override
   void dispose() {
+    _operation.cancel();
     flowyContainerFocusNode.dispose();
     showLoading.dispose();
     super.dispose();
@@ -88,6 +100,7 @@ class _ImportPanelState extends State<ImportPanel> {
       onKeyEvent: (event) {
         if (event is KeyDownEvent &&
             event.physicalKey == PhysicalKeyboardKey.escape) {
+          _operation.cancel();
           FlowyOverlay.pop(context);
         }
       },
@@ -143,12 +156,22 @@ class _ImportPanelState extends State<ImportPanel> {
   }
 
   Future<bool> _importFile(String parentViewId, ImportType importType) async {
+    final revision = _operation.start();
+    if (revision == null) return false;
+
+    bool isCurrent() => mounted && widget.parentViewId == parentViewId &&
+        _operation.isCurrent(revision);
+
     try {
-      final result = await getIt<FilePickerService>().pickFiles(
-        type: FileType.custom,
-        allowMultiple: importType.allowMultiSelect,
-        allowedExtensions: importType.allowedExtensions,
+      final result = await _operation.whileActive(
+        revision,
+        () => getIt<FilePickerService>().pickFiles(
+          type: FileType.custom,
+          allowMultiple: importType.allowMultiSelect,
+          allowedExtensions: importType.allowedExtensions,
+        ),
       );
+      if (!isCurrent()) return false;
       if (result == null || result.files.isEmpty) {
         return true;
       }
@@ -157,6 +180,7 @@ class _ImportPanelState extends State<ImportPanel> {
 
       final importValues = <ImportItemPayloadPB>[];
       for (final file in result.files) {
+        if (!isCurrent()) return false;
         final path = file.path;
         if (path == null) {
           continue;
@@ -211,30 +235,35 @@ class _ImportPanelState extends State<ImportPanel> {
         }
       }
 
-      if (importValues.isNotEmpty) {
-        final importResult = await ImportBackendService.importPages(
-          parentViewId,
-          importValues,
-        );
-        if (importResult.isFailure) {
-          Log.error(
-            'Failed to import selected files: ${importResult.getFailure()}',
-          );
-          _showImportFailure();
-          return false;
-        }
+      if (!isCurrent()) return false;
+      if (importValues.isEmpty) {
+        _showImportFailure();
+        return false;
       }
 
-      if (mounted) {
-        widget.importCallback(importType, '', null);
+      final importResult = await _operation.whileActive(
+        revision,
+        () => ImportBackendService.importPages(parentViewId, importValues),
+      );
+      if (!isCurrent() || importResult == null) return false;
+      if (importResult.isFailure) {
+        Log.error(
+          'Failed to import selected files: ${importResult.getFailure()}',
+        );
+        _showImportFailure();
+        return false;
       }
+
+      widget.importCallback(importType, '', null);
       return true;
     } catch (error, stackTrace) {
-      Log.error('Failed to import selected files', error, stackTrace);
-      _showImportFailure();
+      if (isCurrent()) {
+        Log.error('Failed to import selected files', error, stackTrace);
+        _showImportFailure();
+      }
       return false;
     } finally {
-      if (mounted) {
+      if (_operation.finish(revision) && mounted) {
         showLoading.value = false;
       }
     }
