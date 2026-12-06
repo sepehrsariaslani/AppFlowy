@@ -1060,6 +1060,12 @@ it('explains the project subtable setup only for web workspaces that have the co
     cy.contains('اگر در نسخهٔ وب فضای کارتان').should('be.visible');
     cy.get('ol li').should('have.length', 3);
     cy.contains('دریافت فایل نمونهٔ پروژه این ارتباط را خودکار تنظیم نمی‌کند').should('be.visible');
+    cy.get('[data-testid="project-subtable-browse"]').within(() => {
+      cy.contains('h3', 'بین هزینه‌های همین پروژه بگردید').should('be.visible');
+      cy.contains('bdi', 'کارت ۱۲').should('be.visible');
+      cy.contains('کلیک اول صعودی، دوم نزولی و سوم بازگشت').should('be.visible');
+      cy.contains('ممکن است نسخهٔ فعلی فضای کارتان').should('be.visible');
+    });
     cy.contains('a', 'دیدن نمونهٔ ثبت دخل‌وخرج').click();
   });
   cy.location('pathname').should('eq', '/use-cases/income-expense');

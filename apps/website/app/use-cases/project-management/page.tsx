@@ -85,6 +85,17 @@ export default function ProjectManagementUseCase() {
         <p className='mt-3 text-sm leading-7 text-text-secondary'>
           برای ویرایش سلول‌ها، ردیف هزینه را باز کنید. دریافت فایل نمونهٔ پروژه این ارتباط را خودکار تنظیم نمی‌کند.
         </p>
+        <div className='mt-4 rounded-lg border border-border bg-gray-50 p-4' data-testid='project-subtable-browse'>
+          <h3 className='font-semibold text-text-primary'>بین هزینه‌های همین پروژه بگردید</h3>
+          <ul className='mt-2 list-disc space-y-2 ps-5 text-sm leading-7 text-text-secondary'>
+            <li>در «جست‌وجوی ردیف‌های بارگیری‌شده» نام هزینه یا متن ستون نمایان را وارد کنید. <bdi>كارت 12</bdi> هم <bdi>کارت ۱۲</bdi> را پیدا می‌کند.</li>
+            <li>روی عنوان یا سرستون عددی مثل «مبلغ» بزنید. کلیک اول صعودی، دوم نزولی و سوم بازگشت به ترتیب اولیه است. مثلاً مبلغ ۲ قبل از ۱۰ می‌آید و ردیف بدون مبلغ آخر می‌ماند.</li>
+            <li>اگر چیزی پیدا نشد، «نمایش ردیف‌های بیشتر» را بزنید تا ردیف‌های بعدی همان پروژه هم بررسی شوند. جست‌وجو و مرتب‌سازی، جدول اصلی و پیوندها را عوض نمی‌کنند.</li>
+          </ul>
+          <p className='mt-3 text-sm leading-7 text-text-secondary'>
+            این راهنما مربوط به اپ وب است؛ ممکن است نسخهٔ فعلی فضای کارتان هنوز این گزینه‌ها را نداشته باشد.
+          </p>
+        </div>
         <a href='/use-cases/income-expense' className='mt-3 inline-flex min-h-11 items-center font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
           دیدن نمونهٔ ثبت دخل‌وخرج
         </a>
