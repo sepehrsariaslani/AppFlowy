@@ -12,6 +12,9 @@ void main() {
                 names: names, title: 'عنوان‌های زیرجدول', empty: 'عنوانی در دسترس نیست',
                 untitled: 'بدون عنوان', more: 'نمایش بیشتر',
                 search: 'جست‌وجوی عنوان‌های مرتبط', noMatches: 'عنوانی با این جست‌وجو پیدا نشد',
+                sortOriginal: 'عنوان: ترتیب اصلی',
+                sortAscending: 'عنوان: صعودی',
+                sortDescending: 'عنوان: نزولی',
               ),
             ),
           ),
@@ -44,6 +47,31 @@ void main() {
     await tester.pump();
     expect(find.text('طراحی پوستر'), findsOneWidget);
     expect(find.text('چاپ کارت ۱۲'), findsOneWidget);
+  });
+
+  testWidgets('cycles title order locally with Persian digits, stable ties and blanks last', (tester) async {
+    final original = ['هزینه ۱۰', '', 'هزینه ۲', 'هزینه ٠٢', 'پوستر'];
+    await tester.pumpWidget(fixture(original));
+    double top(String title) => tester.getTopLeft(find.text(title)).dy;
+    expect(top('هزینه ۱۰'), lessThan(top('بدون عنوان')));
+    await tester.tap(find.text('عنوان: ترتیب اصلی'));
+    await tester.pump();
+    expect(top('هزینه ۲'), lessThan(top('هزینه ٠٢')));
+    expect(top('هزینه ٠٢'), lessThan(top('هزینه ۱۰')));
+    expect(top('هزینه ۱۰'), lessThan(top('بدون عنوان')));
+    await tester.tap(find.text('عنوان: صعودی'));
+    await tester.pump();
+    expect(top('هزینه ۱۰'), lessThan(top('هزینه ۲')));
+    expect(top('هزینه ۲'), lessThan(top('هزینه ٠٢')));
+    expect(top('پوستر'), lessThan(top('بدون عنوان')));
+    await tester.enterText(find.byType(TextField), 'هزینه');
+    await tester.pump();
+    expect(find.text('پوستر'), findsNothing);
+    expect(top('هزینه ۱۰'), lessThan(top('هزینه ۲')));
+    await tester.tap(find.text('عنوان: نزولی'));
+    await tester.pump();
+    expect(top('هزینه ۱۰'), lessThan(top('هزینه ٠٢')));
+    expect(original, ['هزینه ۱۰', '', 'هزینه ۲', 'هزینه ٠٢', 'پوستر']);
   });
 
   testWidgets('does not display a count or guess when no linked names are readable', (tester) async {
