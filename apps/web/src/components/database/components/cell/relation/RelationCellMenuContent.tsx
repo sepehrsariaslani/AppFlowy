@@ -19,6 +19,7 @@ import {
 import { useNavigationKey } from '@/components/database/components/cell/relation/useNavigationKey';
 import { RowCreationSpinner, useRowCreationAction } from '@/components/database/hooks/useRowCreationAction';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
+import { notify } from '@/components/_shared/notify';
 import { Button } from '@/components/ui/button';
 import { dropdownMenuItemVariants, DropdownMenuLabel } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
@@ -63,6 +64,7 @@ interface RelationCellMenuContentProps {
   loading?: boolean;
   relationRowIds?: string[];
   existingRowsOnly?: boolean;
+  linkScope?: string;
   selectedView?: View;
   onAddRelationRowId: (rowId: string) => void;
   onRemoveRelationRowId: (rowId: string) => void;
@@ -79,6 +81,7 @@ function RelationCellMenuContentForTarget({
   loading,
   onClose,
   existingRowsOnly,
+  linkScope,
   searchInput,
   setSearchInput,
 }: RelationCellMenuContentProps & {
@@ -139,9 +142,10 @@ function RelationCellMenuContentForTarget({
   const rowDocsRef = useRef<Map<string, YDoc>>(new Map());
   const targetDocRef = useRef<YDoc | null>(null);
   const { pending: isCreatingAndLinking, run: runCreation } = useRowCreationAction();
-  const creationOwnerRef = useRef({ workspaceId, databaseDoc, selectedViewId, readOnly, canWrite });
+  const creationOwner = { workspaceId, databaseDoc, selectedViewId, readOnly, canWrite, existingRowsOnly, templateEditingRowId, linkScope };
+  const creationOwnerRef = useRef(creationOwner);
 
-  creationOwnerRef.current = { workspaceId, databaseDoc, selectedViewId, readOnly, canWrite };
+  creationOwnerRef.current = creationOwner;
 
   const { selectedId, setSelectedId } = useNavigationKey({
     element,
@@ -521,19 +525,15 @@ function RelationCellMenuContentForTarget({
     const targetDoc = targetDocRef.current;
 
     if (existingRowsOnly || templateEditingRowId || !targetDoc || !primaryFieldId || !trimmedSearch || !selectedViewId) return;
-    const assertCurrent = () => {
+    const isCurrentLink = () => {
       const current = creationOwnerRef.current;
-
-      if (
-        targetDocRef.current !== targetDoc ||
-        current.workspaceId !== workspaceId ||
-        current.databaseDoc !== databaseDoc ||
-        current.selectedViewId !== selectedViewId ||
-        current.readOnly ||
-        current.canWrite === false
-      ) {
-        throw new Error('This related database is no longer writable.');
-      }
+      return targetDocRef.current === targetDoc && current.workspaceId === workspaceId &&
+        current.databaseDoc === databaseDoc && current.selectedViewId === selectedViewId &&
+        current.linkScope === linkScope && !current.existingRowsOnly && !current.templateEditingRowId &&
+        !current.readOnly && current.canWrite !== false;
+    };
+    const assertCurrent = () => {
+      if (!isCurrentLink()) throw new Error('This related database is no longer writable.');
     };
 
     const result = await runCreation(() =>
@@ -553,6 +553,15 @@ function RelationCellMenuContentForTarget({
     const newRowId = result.ok ? result.value : null;
 
     if (!newRowId) return;
+    if (!isCurrentLink()) {
+      // The server can finish after the picker moved to a different source.
+      // Keep the committed row in the target without linking it to another context.
+      if (targetDocRef.current === targetDoc && creationOwnerRef.current.workspaceId === workspaceId &&
+          creationOwnerRef.current.databaseDoc === databaseDoc) {
+        notify.error(t('relatedSubtables.createdWithoutLink'));
+      }
+      return;
+    }
 
     // Activate the committed row in this picker before the existing relation-link flow runs.
     setSearchInput('');
@@ -566,6 +575,7 @@ function RelationCellMenuContentForTarget({
     existingRowsOnly,
     loadViewMeta,
     onAddRelationRowId,
+    linkScope,
     primaryFieldId,
     selectedViewId,
     templateEditingRowId,
@@ -574,6 +584,7 @@ function RelationCellMenuContentForTarget({
     databaseDoc,
     runCreation,
     setSearchInput,
+    t,
   ]);
 
   const renderCreateAndLink = useMemo(() => {

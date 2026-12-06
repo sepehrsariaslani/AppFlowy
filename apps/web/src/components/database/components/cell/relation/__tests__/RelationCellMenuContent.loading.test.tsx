@@ -8,6 +8,7 @@ import { View, YDatabase, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } fro
 import RelationCellMenuContent from '@/components/database/components/cell/relation/RelationCellMenuContent';
 
 jest.mock('@/application/database-yjs/creation/create-row', () => ({ createCloudRow: jest.fn() }));
+jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn(), success: jest.fn() } }));
 
 jest.mock('@/utils/runtime-config', () => ({
   getConfigValue: (_key: string, fallback: string) => fallback,
@@ -498,6 +499,40 @@ describe('RelationCellMenuContent loading states', () => {
     });
     await waitFor(() => expect(onAddRelationRowId).toHaveBeenCalledWith(intent.rowId));
     expect((search as HTMLInputElement).value).toBe('');
+  });
+
+  it('does not link a committed row if the picker has since changed to another source row', async () => {
+    mockDatabaseContext.loadView.mockResolvedValue(createTargetDoc([]));
+    const completion = deferred<string>();
+    let intent: CloudRowCreationIntent | undefined;
+    jest.mocked(createCloudRow).mockImplementationOnce(async (request) => {
+      intent = request;
+      await completion.promise;
+      return request.rowId;
+    });
+    const first = jest.fn();
+    const second = jest.fn();
+    const picker = (scope: string, onAddRelationRowId: typeof first) => <RelationCellMenuContent
+      relationRowIds={[]}
+      selectedView={{ view_id: VIEW_ID, name: 'Tasks' } as View}
+      relatedDatabaseId={DATABASE_ID}
+      linkScope={scope}
+      onAddRelationRowId={onAddRelationRowId}
+      onRemoveRelationRowId={jest.fn()}
+    />;
+    const view = render(picker('project-a', first));
+    await screen.findByText(NO_RESULT);
+    const search = screen.getByPlaceholderText<HTMLInputElement>('searchLabel');
+    fireEvent.change(search, { target: { value: 'Shared expense' } });
+    fireEvent.click(await screen.findByTestId('relation-create-and-link'));
+    await waitFor(() => expect(intent).toBeDefined());
+    view.rerender(picker('project-b', second));
+
+    await act(async () => { completion.resolve(intent!.rowId); });
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+    expect(search.value).toBe('Shared expense');
+    expect(createCloudRow).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the relation search text after an atomic creation refusal and permits retry', async () => {

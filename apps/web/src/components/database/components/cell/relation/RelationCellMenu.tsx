@@ -122,6 +122,7 @@ function RelationCellMenu ({
             relatedDatabaseId={relatedDatabaseId}
             loading={loading}
             existingRowsOnly={Boolean(existingTarget)}
+            linkScope={JSON.stringify([rowId, fieldId])}
             onAddRelationRowId={onAddRelationRowId}
             onRemoveRelationRowId={onRemoveRelationRowId}
             onClose={handleCloseMenu}
