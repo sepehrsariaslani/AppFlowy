@@ -1,8 +1,7 @@
 import 'package:appflowy/plugins/database/application/row/sprint_plan.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:flutter/material.dart';
-
-import 'timeline_calendar.dart';
+import 'package:shamsi_date/shamsi_date.dart';
 
 /// Formats a civil date, not an instant that can shift in the local zone.
 String? formatSprintReviewDay(String iso, {required bool persian}) {
@@ -11,7 +10,13 @@ String? formatSprintReviewDay(String iso, {required bool persian}) {
   if (date == null || !date.toIso8601String().startsWith('${iso}T')) return null;
   if (!persian) return iso;
   try {
-    return TimelineCalendar.dateLabel(date);
+    final jalali = Jalali.fromDateTime(date);
+    final raw = '${jalali.year}/${jalali.month.toString().padLeft(2, '0')}/'
+        '${jalali.day.toString().padLeft(2, '0')}';
+    return raw.replaceAllMapped(
+      RegExp(r'[0-9]'),
+      (match) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(match.group(0)!)],
+    );
   } catch (_) {
     return null;
   }
