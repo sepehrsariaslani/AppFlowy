@@ -64,7 +64,8 @@ function binary(
  */
 export function roundTo(value: number, decimals: number): number {
   if (!Number.isFinite(value) || value === 0) return value;
-  const places = Math.max(0, Math.min(15, Math.trunc(decimals)));
+  // Negative places round to powers of ten. Beyond 10^308 every finite value rounds to zero.
+  const places = Math.max(-309, Math.min(15, Math.trunc(decimals)));
   // Round the shortest decimal representation directly: binary scaling can
   // move half ties, while capping significant digits corrupts large values.
   const [mantissa, exponent] = Math.abs(value).toExponential().split('e');
@@ -78,7 +79,7 @@ export function roundTo(value: number, decimals: number): number {
     discarded[0] > '5' || (discarded[0] === '5' && (value > 0 || /[1-9]/.test(discarded.slice(1))));
   const rounded = BigInt(digits.slice(0, keep) || '0') + (increment ? 1n : 0n);
 
-  return Number(`${value < 0 ? '-' : ''}${rounded}e-${places}`);
+  return Number(`${value < 0 ? '-' : ''}${rounded}e${-places}`);
 }
 
 const CURRENCY_CODES: Record<string, string> = {
@@ -196,10 +197,11 @@ export const numberFunctions: FormulaFunctionSpec[] = [
     name: 'round',
     category: 'number',
     signature: 'round(number, decimals?)',
-    description: 'Rounds to the nearest integer, or to the given number of decimal places.',
+    description: 'Rounds to the nearest integer or decimal place; negative places round to tens, hundreds, and so on.',
     examples: [
       { expression: 'round(3.6)', result: '4' },
       { expression: 'round(3.14159, 2)', result: '3.14' },
+      { expression: 'round(1234, -2)', result: '1200' },
     ],
     params: [
       { name: 'number', type: 'number' },

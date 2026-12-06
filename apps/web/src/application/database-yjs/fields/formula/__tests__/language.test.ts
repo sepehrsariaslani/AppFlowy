@@ -378,6 +378,22 @@ describe('formula language: functions', () => {
     expect(run(expression)).toEqual(num(expected));
   });
 
+  it.each<[string, number]>([
+    ['round(1234, -2)', 1200],
+    ['round(1260, -2)', 1300],
+    ['round(1250, -2)', 1300],
+    ['round(-1250, -2)', -1200],
+    ['round(-1250.1, -2)', -1300],
+    ['round(49.99, -2)', 0],
+    ['round(-50, -2)', -0],
+    ['round(1234567890123456, -3)', 1234567890123000],
+    ['round(1e308, -308)', 1e308],
+    ['round(1e308, -100000)', 0],
+    ['round(toNumber("۱۲۳۴"), -2)', 1200],
+  ])('rounds whole-number places in %s', (expression, expected) => {
+    expect(run(expression)).toEqual(num(expected));
+  });
+
   it('number', () => {
     expect(run('add(1, 2) + subtract(5, 2) + multiply(2, 3) + divide(8, 2) + mod(7, 3) + pow(2, 3)')).toEqual(num(25));
     expect(run('abs(-3) + ceil(1.2) + floor(1.8) + sign(-9)')).toEqual(num(5));
