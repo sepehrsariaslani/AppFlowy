@@ -404,6 +404,26 @@ describe('RelationItems loading state', () => {
     expect(screen.getByText('relatedSubtables.rangeNoMatches')).toBeTruthy();
     fireEvent.change(control, { target: { value: 'recorded' } });
     expect(titles()).toEqual(['dated', 'invalid']);
+
+    const lastDay = Math.round(new Date(2026, 11, 6, 23, 55).getTime() / 1000);
+    const nextDay = Math.round(new Date(2026, 11, 7, 0, 0).getTime() / 1000);
+    act(() => {
+      fixtures.get('dated')?.date.set(YjsDatabaseKey.data, String(lastDay));
+      fixtures.get('invalid')?.date.set(YjsDatabaseKey.data, String(nextDay));
+    });
+    fireEvent.change(control, { target: { value: 'between' } });
+    expect(titles()).toEqual(['dated', 'missing', 'invalid']);
+    const from = screen.getByRole('textbox', { name: 'relatedSubtables.dateFrom' });
+    const to = screen.getByRole('textbox', { name: 'relatedSubtables.dateTo' });
+    const applyDates = screen.getByRole('button', { name: 'relatedSubtables.dateApply' });
+    fireEvent.change(from, { target: { value: '۲۰۲۶/۱۲/۰۵' } });
+    fireEvent.change(to, { target: { value: '2026-12-06' } });
+    fireEvent.click(applyDates);
+    expect(titles()).toEqual(['dated']);
+    fireEvent.change(to, { target: { value: '2026-12-32' } });
+    fireEvent.click(applyDates);
+    expect(screen.getByRole('alert').textContent).toBe('relatedSubtables.dateRangeInvalid');
+    expect(titles()).toEqual(['dated']);
     fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.clearAllFilters' }));
     expect(titles()).toEqual(['dated', 'missing', 'invalid']);
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(ids.length);
