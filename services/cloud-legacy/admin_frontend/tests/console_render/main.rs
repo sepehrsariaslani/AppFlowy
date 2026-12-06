@@ -84,6 +84,31 @@ mod tests {
         assert!(!html.contains("hx-get"));
     }
 
+    #[derive(Template)]
+    #[template(path = "components/create_user.html")]
+    struct CreateUserFixture;
+
+    #[test]
+    fn renders_localized_create_user_form_with_unchanged_payload_and_default() {
+        let html = CreateUserFixture.render().unwrap();
+
+        assert!(html.contains(r#"<section id="create-user" lang="fa" dir="rtl""#));
+        assert!(html.contains(r##"hx-post="../../web-api/admin/user" hx-target="#none""##));
+        assert!(html.contains(r#"<label for="create-user-email">ایمیل</label>"#));
+        assert!(html.contains(r#"<label for="create-user-password">رمز عبور</label>"#));
+        let email = html.split_once(r#"id="create-user-email""#).unwrap().1.split('>').next().unwrap();
+        assert!(email.contains(r#"name="email""#) && email.contains(r#"dir="ltr""#));
+        let password = html.split_once(r#"id="create-user-password""#).unwrap().1.split('>').next().unwrap();
+        assert!(password.contains(r#"type="password""#) && password.contains(r#"name="password""#));
+        assert!(password.contains(r#"autocomplete="new-password""#) && password.contains("required"));
+        assert!(!password.contains("value="));
+        assert!(html.contains(r#"name="require_email_verification""#));
+        let (before_true, _) = html.split_once(r#"<option value="true">بله</option>"#).unwrap();
+        assert!(before_true.contains(r#"<option value="false">خیر</option>"#));
+        assert!(!html.contains("<option selected"));
+        assert!(html.contains(r#"type="submit">ساخت کاربر"#));
+    }
+
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
         let css = include_str!("../assets/console.css");

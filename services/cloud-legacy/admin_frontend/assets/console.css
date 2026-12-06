@@ -128,3 +128,30 @@ button, input, select, textarea {
   outline: 2px solid var(--af-cyan);
   outline-offset: 2px;
 }
+
+.admin-user-form {
+  display: grid;
+  gap: 0.875rem;
+  max-inline-size: 30rem;
+}
+
+.admin-user-form-field {
+  display: grid;
+  min-inline-size: 0;
+  gap: 0.25rem;
+}
+
+.admin-user-form-field .input {
+  inline-size: 100%;
+  margin: 0;
+  text-align: start;
+}
+
+.admin-user-form-actions {
+  text-align: start;
+}
+
+.admin-user-form :is(input, select, button):focus-visible {
+  outline: 2px solid var(--af-cyan);
+  outline-offset: 2px;
+}
