@@ -22,3 +22,20 @@
   color: #fff;
   z-index: 1;
 }
+
+.message {
+  box-sizing: border-box;
+  max-inline-size: calc(100vw - 2rem);
+  max-block-size: 40vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .message.slideIn {
+    top: 1%;
+    animation: none;
+  }
+}
