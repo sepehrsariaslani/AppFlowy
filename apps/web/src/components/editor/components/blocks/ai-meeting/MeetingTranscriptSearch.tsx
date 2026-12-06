@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element, type Node } from 'slate';
 
@@ -39,6 +39,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const { t } = useTranslation();
   const locale = useAppLocale();
   const inputId = useId();
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const speakerInputId = useId();
   const [speakerFilter, setSpeakerFilter] = useState('');
   const [query, setQuery] = useState('');
@@ -101,8 +102,24 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
     <section contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
       aria-label={t('document.aiMeeting.transcriptSearch.title')} onKeyDown={(event) => event.stopPropagation()}>
       <label htmlFor={inputId} className='mb-1 block text-sm font-medium'>{t('document.aiMeeting.transcriptSearch.title')}</label>
-      <Input id={inputId} type='search' dir='auto' className='h-8 max-w-sm' value={query} maxLength={100}
-        onChange={(event) => { setQuery(event.currentTarget.value); setLimit(ENTRY_LIMIT); setIncludeTimes(false); setOpenedId(undefined); }} />
+      <div className='flex flex-wrap items-center gap-2'>
+        <Input ref={searchInputRef} id={inputId} type='search' dir='auto' className='h-8 max-w-sm' value={query} maxLength={100}
+          onChange={(event) => { setQuery(event.currentTarget.value); setLimit(ENTRY_LIMIT); setIncludeTimes(false); setOpenedId(undefined); }} />
+        {(query || speakerFilter || timeFilter || timeDraft.from || timeDraft.to) && (
+          <button type='button' className='min-h-8 rounded px-2 text-sm text-text-action focus-visible:outline focus-visible:outline-2'
+            onClick={() => {
+              setQuery('');
+              setSpeakerFilter('');
+              setTimeFilter(null);
+              setTimeDraft(emptyTimeDraft);
+              setTimeError(false);
+              setLimit(ENTRY_LIMIT);
+              setIncludeTimes(false);
+              setOpenedId(undefined);
+              searchInputRef.current?.focus();
+            }}>{t('document.aiMeeting.transcriptSearch.resetSearch')}</button>
+        )}
+      </div>
       {(speakers.length > 1 || speakerFilter) && (
         <div className='mt-2 flex flex-wrap items-center gap-2 text-sm'>
           <label htmlFor={speakerInputId}>{t('document.aiMeeting.transcriptSearch.speakerFilter')}</label>

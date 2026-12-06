@@ -683,6 +683,20 @@ it('filters the transcript by recorded start time with both endpoints included',
   expect(within(search).queryByRole('button', { name: /Outside phrase/ })).toBeNull();
   fireEvent.click(within(search).getByRole('button', { name: 'Clear time filter' }));
   expect(within(search).getByRole('button', { name: /Outside phrase/ })).toBeTruthy();
+
+  const before = traverseBlock(f.blockId, f.sharedRoot);
+  fireEvent.change(from, { target: { value: '00:01' } });
+  fireEvent.change(to, { target: { value: '00:05' } });
+  fireEvent.click(apply);
+  const input = within(search).getByRole('searchbox');
+  fireEvent.click(within(search).getByRole('button', { name: 'Clear transcript search and filters' }));
+  expect(document.activeElement).toBe(input);
+  expect((input as HTMLInputElement).value).toBe('');
+  expect((from as HTMLInputElement).value).toBe('');
+  expect((to as HTMLInputElement).value).toBe('');
+  expect(within(search).queryByRole('button', { name: 'Clear time filter' })).toBeNull();
+  expect(within(search).queryByRole('button', { name: 'Download visible results (TXT)' })).toBeNull();
+  expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
   expect(mockFetch).not.toHaveBeenCalled();
 });
 
