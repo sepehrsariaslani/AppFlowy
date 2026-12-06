@@ -2216,6 +2216,9 @@
       "loadingRows": "Loading related pages…",
       "loadRowsFailed": "Could not load related pages.",
       "retryLoadRows": "Try again",
+      "subtableNames": "Subtable row titles",
+      "subtableNamesUnavailable": "No linked titles are available.",
+      "subtableManageLinks": "Manage row links",
       "showMoreRows": "Show more pages"
     },
     "menuName": "Grid",

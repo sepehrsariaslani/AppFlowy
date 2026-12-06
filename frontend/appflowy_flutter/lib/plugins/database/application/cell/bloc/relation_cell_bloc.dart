@@ -25,6 +25,19 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
 
   final RelationCellController cellController;
   void Function()? _onCellChangedFn;
+  int _metadataRequest = 0;
+  int _rowRequest = 0;
+
+  String get _currentTarget =>
+      cellController.getTypeOption(RelationTypeOptionDataParser()).databaseId;
+
+  List<String>? get subtableRowLabels {
+    final target = state.relatedDatabaseMeta?.databaseId;
+    final marker = cellController.fieldInfo.field.relatedSubtableTargetId;
+    if (marker.isEmpty || marker != target || marker != _currentTarget) return null;
+    final linked = cellController.getCellData()?.rowIds.toSet() ?? <String>{};
+    return state.rows.where((row) => linked.contains(row.rowId)).map((row) => row.name).toList(growable: false);
+  }
 
   @override
   Future<void> close() async {
@@ -42,18 +55,24 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
       (event, emit) async {
         await event.when(
           didUpdateCell: (cellData) async {
+            final sequence = ++_rowRequest;
             if (cellData == null ||
                 cellData.rowIds.isEmpty ||
                 state.relatedDatabaseMeta == null) {
               emit(state.copyWith(rows: const []));
               return;
             }
-            final payload = GetRelatedRowDataPB(
-              databaseId: state.relatedDatabaseMeta!.databaseId,
-              rowIds: cellData.rowIds,
-            );
+            final target = state.relatedDatabaseMeta!.databaseId;
+            if (target != _currentTarget) return;
+            final ids = cellData.rowIds.toList(growable: false);
+            final retained = state.rows.where((row) => ids.contains(row.rowId)).toList(growable: false);
+            if (retained.length != state.rows.length) emit(state.copyWith(rows: retained));
+            final payload = GetRelatedRowDataPB(databaseId: target, rowIds: ids);
             final result =
                 await DatabaseEventGetRelatedRowDatas(payload).send();
+            if (emit.isDone || sequence != _rowRequest ||
+                state.relatedDatabaseMeta?.databaseId != target || _currentTarget != target ||
+                !const ListEquality<String>().equals(ids, cellController.getCellData()?.rowIds)) return;
             final rows = result.fold(
               (data) => data.rows,
               (err) {
@@ -68,13 +87,16 @@ class RelationCellBloc extends Bloc<RelationCellEvent, RelationCellState> {
             if (wrap != null) {
               emit(state.copyWith(wrap: wrap));
             }
-            final RelationTypeOptionPB typeOption =
-                cellController.getTypeOption(RelationTypeOptionDataParser());
-            if (typeOption.databaseId.isEmpty) {
-              return;
+            final request = ++_metadataRequest;
+            final target = _currentTarget;
+            if (state.relatedDatabaseMeta?.databaseId != target) {
+              _rowRequest++;
+              emit(state.copyWith(relatedDatabaseMeta: null, rows: const []));
             }
-            final meta = await _loadDatabaseMeta(typeOption.databaseId);
-            emit(state.copyWith(relatedDatabaseMeta: meta));
+            if (target.isEmpty) return;
+            final meta = await _loadDatabaseMeta(target);
+            if (emit.isDone || request != _metadataRequest || target != _currentTarget) return;
+            emit(state.copyWith(relatedDatabaseMeta: meta, rows: meta == null ? const [] : state.rows));
             _loadCellData();
           },
           selectDatabaseId: (databaseId) async {

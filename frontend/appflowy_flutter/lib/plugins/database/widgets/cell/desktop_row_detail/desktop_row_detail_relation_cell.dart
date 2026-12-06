@@ -3,6 +3,7 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/cell/bloc/relation_cell_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/cell_editor/relation_cell_editor.dart';
 import 'package:appflowy/plugins/database/widgets/row/cells/cell_container.dart';
+import 'package:appflowy/plugins/database/widgets/row/related_subtable_preview.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
@@ -22,7 +23,8 @@ class DesktopRowDetailRelationCellSkin extends IEditableRelationCellSkin {
     PopoverController popoverController,
   ) {
     final userWorkspaceBloc = context.read<UserWorkspaceBloc>();
-    return AppFlowyPopover(
+    final labels = bloc.subtableRowLabels;
+    final chooser = AppFlowyPopover(
       controller: popoverController,
       direction: PopoverDirection.bottomWithLeftAligned,
       constraints: const BoxConstraints(maxWidth: 400, maxHeight: 400),
@@ -41,10 +43,18 @@ class DesktopRowDetailRelationCellSkin extends IEditableRelationCellSkin {
       child: Container(
         alignment: AlignmentDirectional.centerStart,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: state.rows.isEmpty
-            ? _buildPlaceholder(context)
-            : _buildRows(context, state.rows),
+        child: labels != null
+            ? Text('grid.relation.subtableManageLinks'.tr())
+            : state.rows.isEmpty
+                ? _buildPlaceholder(context)
+                : _buildRows(context, state.rows),
       ),
+    );
+    if (labels == null) return chooser;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [relatedSubtablePreview(labels), chooser],
     );
   }
 

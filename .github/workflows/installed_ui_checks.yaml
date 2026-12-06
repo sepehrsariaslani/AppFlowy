@@ -30,6 +30,8 @@ on:
       - 'frontend/appflowy_flutter/test/unit_test/timeline_display_window_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_dependency_list.dart'
       - 'frontend/appflowy_flutter/test/unit_test/timeline_dependency_list_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/widgets/row/related_subtable_preview.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/related_subtable_preview_test.dart'
       - 'frontend/appflowy_flutter/lib/workspace/presentation/home/menu/sidebar/import/import_panel*.dart'
       - 'frontend/appflowy_flutter/test/unit_test/import_panel_operation_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_sprints.dart'
@@ -76,6 +78,8 @@ on:
       - 'frontend/appflowy_flutter/test/unit_test/timeline_display_window_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_dependency_list.dart'
       - 'frontend/appflowy_flutter/test/unit_test/timeline_dependency_list_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/widgets/row/related_subtable_preview.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/related_subtable_preview_test.dart'
       - 'frontend/appflowy_flutter/lib/workspace/presentation/home/menu/sidebar/import/import_panel*.dart'
       - 'frontend/appflowy_flutter/test/unit_test/import_panel_operation_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/grid_sprints.dart'
@@ -127,6 +131,7 @@ jobs:
           test/unit_test/list_nested_sub_item_test.dart
           test/unit_test/timeline_jalali_date_input_test.dart
           test/unit_test/timeline_dependency_list_test.dart
+          test/unit_test/related_subtable_preview_test.dart
           test/unit_test/import_panel_operation_test.dart
           test/unit_test/sprint_visible_review_test.dart
           test/unit_test/rollup_numeric_aggregation_test.dart

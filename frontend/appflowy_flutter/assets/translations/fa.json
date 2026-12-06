@@ -2005,6 +2005,9 @@
       "loadingRows": "در حال بارگیری ردیف‌های مرتبط…",
       "loadRowsFailed": "بارگیری ردیف‌های مرتبط ناموفق بود.",
       "retryLoadRows": "تلاش دوباره",
+      "subtableNames": "عنوان‌های زیرجدول",
+      "subtableNamesUnavailable": "عنوانی از ردیف‌های مرتبط در دسترس نیست.",
+      "subtableManageLinks": "مدیریت پیوند ردیف‌ها",
       "showMoreRows": "نمایش ردیف‌های بیشتر"
     },
     "url": {

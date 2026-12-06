@@ -2,6 +2,7 @@ import 'package:appflowy/mobile/presentation/bottom_sheet/show_mobile_bottom_she
 import 'package:appflowy/plugins/database/application/cell/bloc/relation_cell_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_skeleton/relation.dart';
 import 'package:appflowy/plugins/database/widgets/row/cells/cell_container.dart';
+import 'package:appflowy/plugins/database/widgets/row/related_subtable_preview.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
 
@@ -15,6 +16,8 @@ class MobileRowDetailRelationCellSkin extends IEditableRelationCellSkin {
     RelationCellState state,
     PopoverController popoverController,
   ) {
+    final labels = bloc.subtableRowLabels;
+    if (labels != null) return relatedSubtablePreview(labels);
     return InkWell(
       borderRadius: const BorderRadius.all(Radius.circular(14)),
       onTap: () => showMobileBottomSheet(
