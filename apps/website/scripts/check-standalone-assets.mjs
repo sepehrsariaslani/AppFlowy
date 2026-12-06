@@ -86,3 +86,8 @@ assert.match(plans, /href="\/starter-kits"[^>]*>دیدن قالب‌های را�
 const downloadHtml = (await read('/download', /^text\/html\b/i)).toString('utf8');
 assert.match(downloadHtml, /data-testid="hambaft-download-starter"/);
 assert.doesNotMatch(downloadHtml, /data-testid="hambaft-download-copy-link"/);
+
+const downloadedHtml = (await read('/downloaded', /^text\/html\b/i)).toString('utf8');
+assert.match(downloadedHtml, /data-testid="hambaft-legacy-download-notice"/);
+assert.match(downloadedHtml, /<link rel="canonical" href="https:\/\/appflowy\.com\/download"/);
+assert.doesNotMatch(downloadedHtml, /data-testid="upstream-download-start"/);

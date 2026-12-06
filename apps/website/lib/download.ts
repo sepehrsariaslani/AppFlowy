@@ -1,5 +1,5 @@
 import { collectEvent, DownloadParams, EventName } from '@/lib/collect';
-import { Storage } from '@/lib/storage';
+import { queueAppFlowyDesktopDownload } from '@/lib/legacy-download-handoff';
 
 export function parseDownloadUrl(url: string): DownloadParams {
   const infos = url.split('/Appflowy-')[1].split('-');
@@ -24,8 +24,11 @@ export function download(url: string, transfer = true, isMobile = false) {
     // Hand off to /downloaded, which fires the actual download (and the collect event)
     // via `download(url, false)`.
     if (transfer) {
-      Storage.set('download_url', url);
-      a.href = `/downloaded`;
+      if (!queueAppFlowyDesktopDownload(url)) {
+        a.href = 'https://appflowy.com/download';
+      } else {
+        a.href = '/downloaded';
+      }
     } else {
       a.href = url;
       const params = parseDownloadUrl(url);

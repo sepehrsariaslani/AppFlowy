@@ -1,63 +1,53 @@
 'use client';
 
-import { useDownload } from '@/lib/hooks/use-download';
 import { useClient } from '@/lib/hooks/use-client';
 import { getDownloadSteps, getOsFromName } from '@/components/download/download-steps';
-import React, { useCallback, useEffect, useMemo } from 'react';
-import debounce from 'lodash-es/debounce';
+import React, { useEffect, useMemo, useState } from 'react';
 import { download } from '@/lib/download';
 import Image from 'next/image';
-import { Storage } from '@/lib/storage';
+import { takeAppFlowyDesktopDownload } from '@/lib/legacy-download-handoff';
 import MobileAppBanner from '@/components/shared/mobile-app-banner';
 
 function Downloading() {
-  const { getOsDownloadLink } = useDownload();
   const { os } = useClient();
   const steps = useMemo(() => getDownloadSteps(getOsFromName(os?.name)), [os]);
-
-  const downloadPackage = useCallback((downloadUrl: string) => {
-    Storage.set('download_url', '');
-    if (!downloadUrl) return;
-    Storage.set('manually_download_url', downloadUrl);
-
-    download(downloadUrl, false);
-  }, []);
-
-  const debounceDownload = useMemo(() => {
-    return debounce(downloadPackage, 1000);
-  }, [downloadPackage]);
+  const [selected, setSelected] = useState<string | null>(null);
 
   useEffect(() => {
-    let downloadUrl = Storage.get('download_url');
+    const address = takeAppFlowyDesktopDownload();
 
-    if (!downloadUrl) {
-      downloadUrl = getOsDownloadLink();
-    }
-
-    debounceDownload(downloadUrl);
-  }, [debounceDownload, getOsDownloadLink]);
+    if (!address) return;
+    setSelected(address);
+  }, []);
 
   return (
     <>
-      <section className={'flex w-full justify-center px-8 pt-[180px] max-sm:px-4 max-sm:pt-[140px]'}>
+      <section className={'flex w-full justify-center px-8 pt-8 max-sm:px-4'}>
         <div className={'flex w-full max-w-[1280px] flex-col items-center'}>
-          <h1 className={'text-style-h1 text-center font-bold tracking-[-0.04em] text-text-primary'}>
-            Thanks for downloading
-          </h1>
-          <p className={'mt-4 text-center text-[20px] leading-[1.5] tracking-[-0.02em] text-text-secondary max-sm:text-[16px]'}>
-            {`Your download should start automatically. If it doesn't, `}
-            <button
-              type={'button'}
-              onClick={() => downloadPackage(Storage.get('manually_download_url'))}
-              className={'text-primary underline underline-offset-4'}
-            >
-              click here to download manually
-            </button>
-            .
-          </p>
+          <div lang='fa' dir='rtl' data-testid='upstream-download-action' className='text-center'>
+            <h1 className='text-style-h1 font-bold text-text-primary'>دریافت نسخهٔ اصلی AppFlowy</h1>
+            <p className='mt-4 text-base leading-8 text-text-secondary'>
+              {selected ? 'بستهٔ انتخاب‌شده متعلق به AppFlowy است. برای شروع دریافت، دکمهٔ زیر را بزنید.' :
+                'دریافت خودکار شروع نمی‌شود. برای انتخاب بسته، به صفحهٔ رسمی AppFlowy بروید.'}
+            </p>
+            {selected ? (
+              <button type='button' onClick={() => download(selected, false)}
+                data-testid='upstream-download-start'
+                className='mt-4 min-h-11 rounded-lg border border-border px-4 py-2 font-medium focus-visible:outline focus-visible:outline-2'
+              >
+                دریافت بستهٔ انتخاب‌شدهٔ AppFlowy
+              </button>
+            ) : (
+              <a href='https://appflowy.com/download'
+                className='mt-4 inline-flex min-h-11 items-center rounded-lg border border-border px-4 py-2 font-medium focus-visible:outline focus-visible:outline-2'
+              >
+                انتخاب بسته در سایت AppFlowy
+              </a>
+            )}
+          </div>
 
-          <ol className={'mt-20 grid w-full grid-cols-1 gap-5 max-sm:mt-12 max-sm:gap-10 md:grid-cols-3'}>
-            {steps.map((step) => (
+          <ol lang='en' dir='ltr' className={'mt-20 grid w-full grid-cols-1 gap-5 max-sm:mt-12 max-sm:gap-10 md:grid-cols-3'}>
+            {steps.map((step, index) => (
               <li key={step.title} className={'flex flex-col'}>
                 {step.image ? (
                   <Image
@@ -71,7 +61,7 @@ function Downloading() {
                 <h2 className={'text-[18px] font-semibold leading-[1.4] tracking-[-0.02em] text-text-primary'}>
                   {step.title}
                 </h2>
-                <p className={'mt-1 text-[15px] leading-[1.5] text-text-secondary'}>{step.description}</p>
+                <p className={'mt-1 text-[15px] leading-[1.5] text-text-secondary'}>{index === 0 ? 'Choose an official installer using the controls above.' : step.description}</p>
               </li>
             ))}
           </ol>

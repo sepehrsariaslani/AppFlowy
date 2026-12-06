@@ -203,6 +203,33 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('@downloadCopy').should('have.been.calledWithExactly', workspaceHref);
   });
 
+  it('separates the old installer page without starting a download on entry', () => {
+    cy.viewport(390, 844);
+    cy.visit('/downloaded');
+    cy.get('[data-testid="hambaft-legacy-download-notice"]').should('have.attr', 'dir', 'rtl');
+    cy.get('[data-testid="upstream-download-action"]').contains('دریافت خودکار شروع نمی‌شود').should('be.visible');
+    cy.get('[data-testid="upstream-download-start"]').should('not.exist');
+    cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/download');
+    cy.get('[data-testid="hambaft-legacy-download-notice"]').contains('a', 'دیدن وضعیت نسخه‌های هم‌بافت').click();
+    cy.location('pathname').should('eq', '/download');
+  });
+
+  it('requires a separate click even when an upstream installer was selected in this tab', () => {
+    cy.viewport(390, 844);
+    const key = 'appflowy:pending-desktop-download';
+    const url = 'https://github.com/AppFlowy-IO/AppFlowy/releases/download/0.15.1/Appflowy-0.15.1-macos-universal.dmg';
+    cy.visit('/downloaded', {
+      onBeforeLoad(window) {
+        window.sessionStorage.setItem(key, JSON.stringify({ url, at: Date.now() }));
+      },
+    });
+    cy.get('[data-testid="upstream-download-start"]').should('be.visible');
+    cy.location('pathname').should('eq', '/downloaded');
+    cy.window().then((window) => expect(window.sessionStorage.getItem(key)).to.equal(null));
+    cy.reload();
+    cy.get('[data-testid="upstream-download-start"]').should('not.exist');
+  });
+
   it('downloads original UTF-8 starter tables without pretending to install a template', () => {
     cy.viewport(390, 844);
     cy.visit('/');
