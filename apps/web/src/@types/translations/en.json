@@ -500,6 +500,16 @@
       "placeholder": "Untitled"
     },
     "addMessageToPage": {
+      "reviewTitle": "Review before saving",
+      "parentPage": "Parent page:",
+      "destination": "Destination page:",
+      "snapshotTitle": "Messages from “{{name}}”",
+      "previewLimit": "This is an excerpt. Confirm to add the full messages.",
+      "confirmSave": "Confirm and save",
+      "answerChanged": "A message changed. Open the preview again.",
+      "destinationUnavailable": "The destination page is unavailable.",
+      "notReady": "The messages aren't ready to save.",
+      "saveUnconfirmed": "Saving was not confirmed. Check the destination before trying again.",
       "placeholder": "Add message to...",
       "createNewPage": "Create new page",
       "selectMsg": "Select messages",

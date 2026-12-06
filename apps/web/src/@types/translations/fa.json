@@ -4230,6 +4230,16 @@
       "placeholder": "بدون عنوان"
     },
     "addMessageToPage": {
+      "reviewTitle": "مرور پیش از ذخیره",
+      "parentPage": "صفحهٔ والد:",
+      "destination": "صفحهٔ مقصد:",
+      "snapshotTitle": "پیام‌های گفت‌وگوی «{{name}}»",
+      "previewLimit": "پیش‌نمایش کوتاه است؛ با تأیید، پیام‌های کامل اضافه می‌شوند.",
+      "confirmSave": "تأیید و ذخیره",
+      "answerChanged": "پیام تغییر کرده است. دوباره پیش‌نمایش را باز کنید.",
+      "destinationUnavailable": "صفحهٔ مقصد در دسترس نیست.",
+      "notReady": "پیام‌ها هنوز برای ذخیره آماده نیستند.",
+      "saveUnconfirmed": "ذخیره تأیید نشد. پیش از تلاش دوباره، صفحهٔ مقصد را بررسی کنید.",
       "placeholder": "افزودن پیام به...",
       "createNewPage": "ایجاد صفحه جدید",
       "selectMsg": "انتخاب پیام ها",

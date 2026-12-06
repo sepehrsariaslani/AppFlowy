@@ -43,6 +43,8 @@ on:
       - 'apps/web/src/components/chat/components/chat-messages/message-actions.tsx'
       - 'apps/web/src/components/chat/components/chat-messages/answer-clipboard.ts'
       - 'apps/web/src/components/chat/components/chat-messages/__tests__/message-actions.test.tsx'
+      - 'apps/web/src/components/chat/components/add-messages-to-page-wrapper/index.tsx'
+      - 'apps/web/src/components/chat/components/add-messages-to-page-wrapper/__tests__/preview-save.test.tsx'
       - 'apps/web/src/components/chat/components/chat-messages/__tests__/message-sources.test.tsx'
       - 'apps/web/src/components/editor/EditorOverlay.tsx'
       - 'apps/web/src/components/editor/ai-selection-guard.ts'
@@ -272,6 +274,8 @@ on:
       - 'apps/web/src/components/chat/components/chat-messages/message-actions.tsx'
       - 'apps/web/src/components/chat/components/chat-messages/answer-clipboard.ts'
       - 'apps/web/src/components/chat/components/chat-messages/__tests__/message-actions.test.tsx'
+      - 'apps/web/src/components/chat/components/add-messages-to-page-wrapper/index.tsx'
+      - 'apps/web/src/components/chat/components/add-messages-to-page-wrapper/__tests__/preview-save.test.tsx'
       - 'apps/web/src/components/chat/components/chat-messages/__tests__/message-sources.test.tsx'
       - 'apps/web/src/components/editor/EditorOverlay.tsx'
       - 'apps/web/src/components/editor/ai-selection-guard.ts'
@@ -513,6 +517,7 @@ jobs:
           src/components/chat/components/chat-input/model-selector/__tests__/model-selector.test.tsx
           src/components/chat/components/chat-messages/__tests__/message-sources.test.tsx
           src/components/chat/components/chat-messages/__tests__/message-actions.test.tsx
+          src/components/chat/components/add-messages-to-page-wrapper/__tests__/preview-save.test.tsx
           src/components/editor/__tests__/ai-selection-guard.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingSpeakerBlock.test.ts
