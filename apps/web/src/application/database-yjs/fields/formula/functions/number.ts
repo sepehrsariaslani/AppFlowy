@@ -36,6 +36,18 @@ function compensatedSum(numbers: number[], scale = 1): number {
   return sum + correction;
 }
 
+function arithmeticSum(numbers: number[]): number {
+  const total = compensatedSum(numbers);
+
+  if (Number.isFinite(total)) return total;
+
+  // A partial sum can overflow before a later opposite-signed term cancels
+  // it. Scaling by a power of two retains normal values' significands.
+  const scale = 2 ** Math.ceil(Math.log2(numbers.length));
+
+  return compensatedSum(numbers, scale) * scale;
+}
+
 function arithmeticMean(numbers: number[]): number {
   const total = compensatedSum(numbers);
 
@@ -302,7 +314,7 @@ export const numberFunctions: FormulaFunctionSpec[] = [
     examples: [{ expression: 'sum([1, 2, 3])', result: '6' }],
     params: [NUMBER_OR_LIST],
     returnType: 'number',
-    impl: (args, _ctx, _nodes, position) => num(collectNumbers(args, position).reduce((total, value) => total + value, 0)),
+    impl: (args, _ctx, _nodes, position) => num(arithmeticSum(collectNumbers(args, position))),
   },
   {
     name: 'mean',

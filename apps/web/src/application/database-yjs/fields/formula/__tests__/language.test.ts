@@ -395,6 +395,10 @@ describe('formula language: functions', () => {
   });
 
   it.each([
+    ['sum([10000000000000000, toNumber("۳"), -10000000000000000])', 3],
+    ['[10000000000000000, -3, -10000000000000000].sum()', -3],
+    ['sum(-10000000000000000, [10000000000000000, 3])', 3],
+    ['sum([1e308, 1e308, -1e308, -1e308, 3])', 3],
     ['mean([1, 2, 3], 4, 5)', 3],
     ['median([1, 2, 3], 4)', 2.5],
     ['mean(10000000000000000, toNumber("۳"), -10000000000000000)', 1],
@@ -426,6 +430,7 @@ describe('formula language: functions', () => {
     expect(run('median([1, 2, 3, 4])')).toEqual(num(2.5));
     expect(run('min([])')).toEqual(EMPTY);
     expect(run('sum([])')).toEqual(num(0));
+    expect(run('sum(1e308, 1e308)')).toEqual(EMPTY);
     expect(run('round(pi(), 2)')).toEqual(num(3.14));
     expect(run('formatNumber(1234.5, "commas")')).toEqual(text('1,234.5'));
     expect(run('formatNumber(0.25, "percent")')).toEqual(text('25%'));

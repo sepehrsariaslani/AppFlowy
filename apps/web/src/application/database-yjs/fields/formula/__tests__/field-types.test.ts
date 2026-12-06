@@ -326,6 +326,16 @@ describe('Number', () => {
     expect(run('formatNumber(prop("Price"), "usd", 2)').text).toBe('$1,250.50');
   });
 
+  it('retains a small stored price when larger amounts cancel in a formula sum', () => {
+    const row = createRow('budget-balance', {
+      'f-number': { type: FieldType.Number, data: '3.25' },
+    }).row;
+
+    expect(run('sum(1e16, prop("Price"), -1e16)', row).rawNumeric).toBe(3.25);
+    expect(run('prop("Price")', row).rawNumeric).toBe(3.25);
+    expect(run('sum(1e16, prop("Price"), -1e16)', emptyRow()).rawNumeric).toBe(0);
+  });
+
   it('treats an empty number as empty and as 0 in arithmetic', () => {
     expect(run('prop("Price")', emptyRow()).text).toBe('');
     expect(run('prop("Price") + 1', emptyRow()).text).toBe('1');

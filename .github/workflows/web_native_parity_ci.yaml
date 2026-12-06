@@ -54,6 +54,7 @@ on:
       - 'apps/web/src/utils/persian-number.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/number.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/language.test.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/__tests__/field-types.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/result-cache.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/styling.test.ts'
       - 'apps/web/playwright/fixtures/database/csv/notion_formula_conversion_test_data.csv'
@@ -266,6 +267,7 @@ on:
       - 'apps/web/src/utils/persian-number.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/number.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/language.test.ts'
+      - 'apps/web/src/application/database-yjs/fields/formula/__tests__/field-types.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/result-cache.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/styling.test.ts'
       - 'apps/web/playwright/fixtures/database/csv/notion_formula_conversion_test_data.csv'
@@ -466,6 +468,7 @@ jobs:
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
           src/application/database-yjs/fields/formula/__tests__/language.test.ts
+          src/application/database-yjs/fields/formula/__tests__/field-types.test.ts
           src/components/app/search/__tests__/SearchAIOverview.test.tsx
           src/components/chat/provider/__tests__/ai-assistant-provider.test.tsx
           src/components/chat/components/chat-input/related-views/__tests__/index.test.tsx
