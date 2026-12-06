@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 export type HelpTopic = { id: string; label: string; terms: string };
 
@@ -20,6 +20,9 @@ export default function HelpTopicSearch({ topics }: { topics: readonly HelpTopic
   const resultId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => { setReady(true); }, []);
   const terms = normalize(query).split(' ').filter(Boolean);
   const results = terms.length === 0 ? [] : topics.filter((topic) => {
     const label = normalize(`${topic.label} ${topic.terms}`);
@@ -35,10 +38,10 @@ export default function HelpTopicSearch({ topics }: { topics: readonly HelpTopic
       </label>
       <div className='mt-2 flex min-w-0 flex-wrap items-center gap-2'>
         <input id={`${id}-field`} ref={inputRef} type='search' dir='auto'
-          aria-controls={resultId} maxLength={80} value={query}
+          aria-controls={resultId} disabled={!ready} maxLength={80} value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder='مثلاً ورود، فایل CSV یا تعرفه'
-          className='min-w-0 flex-1 basis-52 rounded-lg border border-border bg-white px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2'
+          className='min-w-0 flex-1 basis-52 rounded-lg border border-border bg-white px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 disabled:opacity-60'
         />
         {query && (
           <button type='button' onClick={() => { setQuery(''); inputRef.current?.focus(); }}

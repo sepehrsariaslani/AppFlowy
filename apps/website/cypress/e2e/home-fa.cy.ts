@@ -423,7 +423,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-help-search"]').should(($region) => {
       expect($region[0].scrollWidth).to.be.lte($region[0].clientWidth);
     }).within(() => {
-      cy.get('input[type="search"]').as('search').type('فايل CSV');
+      cy.get('input[type="search"]').as('search').should('be.enabled').type('فايل CSV');
       cy.get('[role="status"]').should('contain.text', '۱ موضوع');
       cy.get('ul a').should('have.length', 1).and('have.attr', 'href', '#starter-csv').click();
       cy.get('@search').clear().type('موضوع ناموجود');
