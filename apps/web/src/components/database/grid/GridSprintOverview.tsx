@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next';
 
 import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
-import { listVisibleSprintRows, readNativeSprintPlan } from '@/application/database-yjs/native-sprint-plan';
+import { listVisibleSprintRows, readNativeSprintPlan, sprintDay } from '@/application/database-yjs/native-sprint-plan';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { toIntlLocale } from '@/i18n/intl-locale';
 
 const TASK_PAGE_SIZE = 20;
 
@@ -111,7 +112,23 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
   locale: string;
 }) {
   const { t } = useTranslation();
-  const number = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const number = useMemo(() => new Intl.NumberFormat(toIntlLocale(locale)), [locale]);
+  const date = useMemo(() => new Intl.DateTimeFormat(toIntlLocale(locale), {
+    dateStyle: 'medium', timeZone: 'UTC',
+  }), [locale]);
+  const sprintPeriod = (start: string, end: string) => {
+    const first = sprintDay(start);
+    const last = sprintDay(end);
+
+    if (!first || !last) return null;
+    return (
+      <span className='max-w-full text-text-secondary'>
+        <span className='sr-only'>{t('nativeSprint.dateRange')} </span>
+        <time dateTime={start}>{date.format(first)}</time>
+        {end !== start && <> – <time dateTime={end}>{date.format(last)}</time></>}
+      </span>
+    );
+  };
   const [mode, setMode] = useState<SprintReviewMode>('all');
   const [query, setQuery] = useState('');
   const searchId = useId();
@@ -167,6 +184,7 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
                 <>
                   <span className='max-w-full truncate'>{sprint.name}</span>
                   <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
+                  {sprintPeriod(sprint.start, sprint.end)}
                   <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(rows.length) })}</span>
                   {atClose && (
                     <span className='text-text-secondary'>
