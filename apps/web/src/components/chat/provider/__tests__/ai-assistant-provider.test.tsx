@@ -1,9 +1,10 @@
 import { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { TextDecoder, TextEncoder } from 'node:util';
 
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { ReactNode } from 'react';
 
+import { WriterOriginalReview } from '@/components/chat/components/ai-writer/writer-original-review';
 import { WriterRequest } from '@/components/chat/request/writer-request';
 import { ApplyingState, useWriterContext } from '@/components/chat/writer/context';
 
@@ -102,5 +103,84 @@ describe('AI Writer stream lifecycle', () => {
       isFetching: false, isApplying: false,
     });
     expect(body.locked).toBe(false);
+  });
+});
+
+describe('AI Writer original selection review', () => {
+  function makeRequest() {
+    let change!: (text: string, comment: string, done: boolean) => void;
+    let finish!: () => void;
+    const streamPromise = new Promise<void>((resolve) => { finish = resolve; });
+    const fetchAIAssistant = jest.fn(async (_params, onChange) => {
+      change = onChange;
+      return { cancel: jest.fn(), streamPromise };
+    });
+    const request = { fetchAIAssistant, fetchViews: jest.fn() } as unknown as WriterRequest;
+
+    return { request, fetchAIAssistant, complete: () => { change('پیشنهاد تازه', '', true); finish(); } };
+  }
+
+  it('shows the original only after completion, without requesting or applying anything on review', async () => {
+    const fixture = makeRequest();
+    const next = makeRequest();
+    const onReplace = jest.fn();
+    const onInsertBelow = jest.fn();
+    let writer!: ReturnType<typeof useWriterContext>;
+
+    function Probe() {
+      writer = useWriterContext();
+      return <WriterOriginalReview original={writer.originalSelection} />;
+    }
+
+    const { rerender } = render(
+      <AIAssistantProvider isGlobalDocument={false} viewId='original' request={fixture.request}
+        onReplace={onReplace} onInsertBelow={onInsertBelow}
+      ><Probe /></AIAssistantProvider>
+    );
+    const source = 'نسخهٔ اول: <i>این متن ساده است</i>';
+    let pending!: Promise<() => void>;
+
+    await act(async () => { pending = writer.improveWriting(source); });
+    expect(screen.queryByText('chat.writer.reviewOriginal')).toBeNull();
+
+    await act(async () => { fixture.complete(); await pending; });
+    const label = screen.getByText('chat.writer.reviewOriginal');
+    const disclosure = label.closest('details')!;
+    expect(disclosure.open).toBe(false);
+    fireEvent.click(label);
+    const original = screen.getByText(source);
+
+    expect(original.getAttribute('dir')).toBe('auto');
+    expect(original.querySelector('i')).toBeNull();
+    expect(fixture.fetchAIAssistant).toHaveBeenCalledTimes(1);
+    expect(onReplace).not.toHaveBeenCalled();
+    expect(onInsertBelow).not.toHaveBeenCalled();
+
+    rerender(<AIAssistantProvider isGlobalDocument={false} viewId='different' request={next.request}><Probe /></AIAssistantProvider>);
+    expect(screen.queryByText(source)).toBeNull();
+    expect(next.fetchAIAssistant).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])('bounds the preview and excludes whole-document mode (%s)', async (isGlobalDocument) => {
+    const fixture = makeRequest();
+    const original = 'الف'.repeat(1333) + '😀' + 'بیشتر'.repeat(400);
+    const { result } = renderHook(() => useWriterContext(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <AIAssistantProvider isGlobalDocument={isGlobalDocument} viewId='doc' request={fixture.request}>
+          {children}
+        </AIAssistantProvider>
+      ),
+    });
+    let pending!: Promise<() => void>;
+
+    await act(async () => { pending = result.current.fixSpelling(original); });
+    await act(async () => { fixture.complete(); await pending; });
+    if (isGlobalDocument) {
+      expect(result.current.originalSelection).toBeUndefined();
+    } else {
+      expect(result.current.originalSelection).toEqual({ text: 'الف'.repeat(1333), truncated: true });
+      act(() => { result.current.exit(); });
+      expect(result.current.originalSelection).toBeUndefined();
+    }
   });
 });

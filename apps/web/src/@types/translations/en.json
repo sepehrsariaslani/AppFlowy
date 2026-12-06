@@ -494,6 +494,8 @@
       "six": "Draw up a to-do list for my upcoming week"
     },
     "writer": {
+      "reviewOriginal": "Review original text",
+      "reviewOriginalTruncated": "This preview shows only the beginning of the original text.",
       "continue": "Continue writing",
       "improve": "Improve writing",
       "askAI": "Ask AI Anything",

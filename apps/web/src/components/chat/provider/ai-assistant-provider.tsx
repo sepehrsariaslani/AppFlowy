@@ -16,13 +16,17 @@ import {
   OutputLayout,
   ResponseFormat,
 } from '@/components/chat/types';
-import { ApplyingState, WriterContext } from '@/components/chat/writer/context';
+import { ApplyingState, type WriterOriginalSelection, WriterContext } from '@/components/chat/writer/context';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
 import { usePromptModal } from './prompt-modal-provider';
 import { ViewLoaderProvider } from './view-loader-provider';
 
 const WRITER_MODEL_STORAGE_KEY = 'writer_selected_model';
+const ORIGINAL_SELECTION_LIMIT = 4000;
+const selectionRewriteTypes = new Set([
+  AIAssistantType.ImproveWriting, AIAssistantType.FixSpelling, AIAssistantType.MakeLonger, AIAssistantType.MakeShorter,
+]);
 
 export const AIAssistantProvider = ({
   isGlobalDocument,
@@ -48,6 +52,9 @@ export const AIAssistantProvider = ({
   const { t } = useTranslation();
   const completionHistoryRef = useRef<CompletionResult[]>([]);
   const [placeholderContent, setPlaceholderContent] = useState<string>('');
+  const [originalSelection, setOriginalSelection] = useState<
+    (WriterOriginalSelection & { viewId: string; request: WriterRequest }) | undefined
+  >();
   const [comment, setComment] = useState<string>('');
   const [error, setError] = useState<{
     code: number;
@@ -67,6 +74,14 @@ export const AIAssistantProvider = ({
   const [ragIds, setRagIds] = useState<string[]>([]);
   const [applyingState, setApplyingState] = useState<ApplyingState>(ApplyingState.idle);
   const isApplying = applyingState === ApplyingState.applying;
+  const reviewOriginalSelection = useMemo(() => {
+    if (!enabled || !assistantType || !selectionRewriteTypes.has(assistantType) || originalSelection?.viewId !== viewId ||
+        originalSelection.request !== request || applyingState !== ApplyingState.completed || !placeholderContent.trim()) {
+      return undefined;
+    }
+
+    return { text: originalSelection.text, truncated: originalSelection.truncated };
+  }, [applyingState, assistantType, enabled, originalSelection, placeholderContent, request, viewId]);
   const cancelRef = useRef<(() => void) | undefined>();
   const initialScrollTopRef = useRef<number | null>(null);
   const [selectedModelName, setSelectedModelName] = useState<string>(
@@ -86,6 +101,7 @@ export const AIAssistantProvider = ({
     setFetching(false);
     setApplyingState(ApplyingState.idle);
     setPlaceholderContent('');
+    setOriginalSelection(undefined);
     setComment('');
     setEditorData(undefined);
     setError(null);
@@ -159,6 +175,14 @@ export const AIAssistantProvider = ({
       ) {
         lastAssistantTypeRef.current = assistantType;
         setAssistantType(assistantType);
+        if (isGlobalDocument === false && selectionRewriteTypes.has(assistantType) && content.trim()) {
+          setOriginalSelection((prior) => {
+            if (prior?.viewId === viewId && prior.request === request) return prior;
+            const shortened = content.slice(0, ORIGINAL_SELECTION_LIMIT).replace(/[\uD800-\uDBFF]$/, '');
+
+            return { viewId, request, text: shortened, truncated: shortened.length < content.length };
+          });
+        }
       }
 
       setFetching(true);
@@ -215,6 +239,8 @@ export const AIAssistantProvider = ({
       responseMode,
       selectedModelName,
       updateCurrentPromptId,
+      isGlobalDocument,
+      viewId,
       enabled,
     ]
   );
@@ -294,6 +320,7 @@ export const AIAssistantProvider = ({
       setApplyingState(ApplyingState.idle);
       cancelRef.current = undefined;
       completionHistoryRef.current = [];
+      setOriginalSelection(undefined);
 
       setTimeout(() => {
         lastAssistantTypeRef.current = undefined;
@@ -427,6 +454,7 @@ export const AIAssistantProvider = ({
       viewId,
       fetchViews: request.fetchViews,
       placeholderContent,
+      originalSelection: reviewOriginalSelection,
       comment,
       improveWriting,
       assistantType,
@@ -463,6 +491,7 @@ export const AIAssistantProvider = ({
       viewId,
       request.fetchViews,
       placeholderContent,
+      reviewOriginalSelection,
       comment,
       improveWriting,
       assistantType,

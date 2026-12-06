@@ -11,7 +11,13 @@ export enum ApplyingState {
   failed = 'failed',
 }
 
+export interface WriterOriginalSelection {
+  text: string;
+  truncated: boolean;
+}
+
 export interface WriterContextTypes {
+  originalSelection?: WriterOriginalSelection;
   // generate a new answer markdown string
   placeholderContent?: string;
   // comment for the answer
