@@ -391,8 +391,8 @@ describe('Persian Hambaft home introduction', () => {
     cy.focused().trigger('keydown', { eventConstructor: 'KeyboardEvent', key: 'Escape', code: 'Escape', bubbles: true });
     cy.get('@resources').should('have.attr', 'aria-expanded', 'false').and('be.focused');
     cy.get('@resources').trigger('keydown', { eventConstructor: 'KeyboardEvent', key: 'ArrowDown', code: 'ArrowDown', bubbles: true });
-    cy.get('#hambaft-nav-panel-resources').contains('a', 'برنامه‌ریزی محتوا').click();
-    cy.location('pathname').should('eq', '/use-cases/content-planning');
+    cy.get('#hambaft-nav-panel-resources a[href="/use-cases"]').should('contain.text', 'کاربردهای هم‌بافت').click();
+    cy.location('pathname').should('eq', '/use-cases');
   });
 
   it('finds both use cases and navigates their Persian breadcrumb hierarchy on mobile', () => {
