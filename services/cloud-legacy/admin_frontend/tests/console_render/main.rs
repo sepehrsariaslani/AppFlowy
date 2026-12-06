@@ -60,6 +60,7 @@ mod tests {
         for (filename, fragment) in [
             ("create-user.html", CreateUserFixture.render().unwrap()),
             ("create-sso.html", AdminSsoCreateFixture.render().unwrap()),
+            ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
             ("user-times.html", AdminUsersFixture { users: &[
                 AdminRow { id: "valid", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
                 AdminRow { id: "offset", email: "offset@example.invalid", created_at: "2026-12-06T12:30:00+03:30" },
@@ -312,6 +313,11 @@ mod tests {
     struct DetailedSaml {
         entity_id: &'static str,
         metadata_xml: Option<&'static str>,
+        attribute_mapping: FixtureAttributeMapping,
+    }
+
+    struct FixtureAttributeMapping {
+        keys: Option<Vec<&'static str>>,
     }
 
     #[test]
@@ -319,7 +325,11 @@ mod tests {
         let html = AdminSsoDetailFixture {
             sso_provider: &DetailedSso {
                 id: "synthetic-id",
-                saml: DetailedSaml { entity_id: "synthetic-entity", metadata_xml: Some("<synthetic/>\nline two") },
+                saml: DetailedSaml {
+                    entity_id: "synthetic-entity",
+                    metadata_xml: Some("<synthetic/>\nline two"),
+                    attribute_mapping: FixtureAttributeMapping { keys: Some(vec!["attribute"]) },
+                },
                 domains: vec!["domain.example.invalid"],
                 created_at: "2026-12-06T08:00:00Z",
                 updated_at: "2026-12-06T09:00:00Z",
@@ -333,11 +343,45 @@ mod tests {
         assert!(html.contains(r#"<bdi dir="ltr">domain.example.invalid</bdi>"#));
         assert!(html.contains("<pre class=\"admin-sso-code\" dir=\"ltr\"><code>&lt;synthetic/&gt;\nline two</code>"));
         assert!(html.contains("&lt;example&gt;"));
+        assert!(!html.contains("data-admin-sso-metadata-empty"));
+        assert!(!html.contains("data-admin-sso-mapping-empty"));
         assert!(!html.contains("<synthetic/>"));
         assert!(!html.contains("<form"));
         assert!(!html.contains("hx-put"));
         assert!(!html.contains("hx-post"));
         assert!(!html.contains("hx-delete"));
+    }
+
+    fn render_sso_without_entries(xml: Option<&'static str>, mapping_json: &str) -> String {
+        AdminSsoDetailFixture {
+            sso_provider: &DetailedSso {
+                id: "synthetic-id",
+                saml: DetailedSaml {
+                    entity_id: "synthetic-entity",
+                    metadata_xml: xml,
+                    attribute_mapping: FixtureAttributeMapping { keys: None },
+                },
+                domains: vec![],
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T09:00:00Z",
+            },
+            mapping_json,
+        }.render().unwrap()
+    }
+
+    #[test]
+    fn distinguishes_unavailable_sso_xml_from_empty_custom_mapping_and_preserves_raw_json() {
+        for xml in [None, Some("  ")] {
+            let html = render_sso_without_entries(xml, r#"{"keys": null}"#);
+            assert!(html.contains("دامنه‌ای ثبت نشده است."));
+            assert!(html.contains("فرادادهٔ XML برای نمایش در دسترس نیست."));
+            assert!(html.contains("نگاشت سفارشی ثبت نشده است."));
+            assert_eq!(html.matches("admin-sso-code").count(), 1);
+            assert!(html.contains(": null}</code>"));
+        }
+        let unavailable = render_sso_without_entries(None, "");
+        assert!(unavailable.contains("نمایش دادهٔ خام نگاشت در دسترس نیست."));
+        assert!(!unavailable.contains("admin-sso-code"));
     }
 
     #[derive(Template)]

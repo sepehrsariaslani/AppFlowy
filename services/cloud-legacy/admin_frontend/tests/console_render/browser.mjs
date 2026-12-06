@@ -141,6 +141,29 @@ try {
       assert.equal(dates[2].shown, false, 'invalid server dates should remain raw');
       assert.equal(dates[2].text, '2026-02-31T09:00:00Z');
       console.log('Persian console UTC timestamp checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('sso-detail-empty.html', page).href });
+      const metadata = await execute(`
+        const scope = document.querySelector('#sidebar-content section');
+        const emptyXml = scope.querySelector('[data-admin-sso-metadata-empty]');
+        const emptyMapping = scope.querySelector('[data-admin-sso-mapping-empty]');
+        const rawCode = scope.querySelector('pre code');
+        return {
+          direction: getComputedStyle(scope).direction,
+          missingXml: emptyXml.textContent,
+          missingMapping: emptyMapping.textContent,
+          raw: rawCode.textContent,
+          rawDirection: getComputedStyle(rawCode).direction,
+          overflowing: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        };
+      `);
+      assert.equal(metadata.direction, 'rtl');
+      assert.match(metadata.missingXml, /در دسترس نیست/u);
+      assert.match(metadata.missingMapping, /ثبت نشده/u);
+      assert.equal(metadata.raw, '{"keys": null}');
+      assert.equal(metadata.rawDirection, 'ltr');
+      assert.equal(metadata.overflowing, false);
+      console.log('Persian console SSO empty metadata checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;

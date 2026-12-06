@@ -28,10 +28,31 @@
   </dl>
   <section aria-labelledby="admin-sso-xml-heading">
     <h3 id="admin-sso-xml-heading">فرادادهٔ <bdi lang="en" dir="ltr">XML</bdi></h3>
-    <pre class="admin-sso-code" dir="ltr"><code>{{ sso_provider.saml.metadata_xml|default("")|escape }}</code></pre>
+    {% match sso_provider.saml.metadata_xml %}
+    {% when Some with (xml) %}
+      {% if xml.trim().is_empty() %}
+      <p data-admin-sso-metadata-empty>فرادادهٔ XML برای نمایش در دسترس نیست.</p>
+      {% else %}
+      <pre class="admin-sso-code" dir="ltr"><code>{{ xml|escape }}</code></pre>
+      {% endif %}
+    {% when None %}
+      <p data-admin-sso-metadata-empty>فرادادهٔ XML برای نمایش در دسترس نیست.</p>
+    {% endmatch %}
   </section>
   <section aria-labelledby="admin-sso-attributes-heading">
     <h3 id="admin-sso-attributes-heading">نگاشت ویژگی‌ها</h3>
+    {% match sso_provider.saml.attribute_mapping.keys %}
+    {% when Some with (keys) %}
+      {% if keys.is_empty() %}
+      <p data-admin-sso-mapping-empty>نگاشت سفارشی ثبت نشده است.</p>
+      {% endif %}
+    {% when None %}
+      <p data-admin-sso-mapping-empty>نگاشت سفارشی ثبت نشده است.</p>
+    {% endmatch %}
+    {% if !mapping_json.trim().is_empty() %}
     <pre class="admin-sso-code" dir="ltr"><code>{{ mapping_json|escape }}</code></pre>
+    {% else %}
+    <p>نمایش دادهٔ خام نگاشت در دسترس نیست.</p>
+    {% endif %}
   </section>
 </section>
