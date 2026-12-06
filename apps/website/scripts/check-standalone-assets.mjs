@@ -117,10 +117,18 @@ assert.ok(cashRows.every((row) => {
 const starterKits = (await read('/starter-kits', /^text\/html\b/i)).toString('utf8');
 assert.match(starterKits, /data-testid="hambaft-starter-search"/);
 assert.match(starterKits, /id="starter-income-expense"/);
+assert.match(starterKits, /id="starter-project-costs"/);
+assert.match(starterKits, /href="\/starter-files\/hambaft-project-costs\.csv"/);
+const costsCsv = (await read('/starter-files/hambaft-project-costs.csv', /^text\/csv\b/i)).toString('utf8');
+const [costHeader, ...costRows] = costsCsv.trim().split(/\r?\n/);
+assert.equal(costHeader, 'شرح هزینه,نام پروژه,مبلغ,دسته,تاریخ ثبت,وضعیت پرداخت');
+assert.equal(costRows.length, 3);
+assert.ok(costRows.every((line) => line.split(',').length === 6));
+assert.equal(costRows[2].split(',')[2], '', 'Unpriced sample must not represent an unknown amount as zero');
 assert.match(starterKits, /href="\/starter-files\/hambaft-income-expense\.csv"/);
 
 assert.match(starterKits, /data-testid="hambaft-project-csv-preview"/);
-for (const id of ['content', 'customer-follow-up', 'meeting-follow-up', 'client-approval', 'income-expense']) {
+for (const id of ['content', 'customer-follow-up', 'meeting-follow-up', 'client-approval', 'income-expense', 'project-costs']) {
   assert.ok(starterKits.includes(`data-testid="hambaft-${id}-csv-preview"`), `Missing preview for ${id}`);
 }
 const projectStarter = await read('/starter-files/hambaft-project-work.csv', /^text\/csv\b/i);

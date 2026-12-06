@@ -96,6 +96,10 @@ export default function ProjectManagementUseCase() {
             این راهنما مربوط به اپ وب است؛ ممکن است نسخهٔ فعلی فضای کارتان هنوز این گزینه‌ها را نداشته باشد.
           </p>
         </div>
+        <a href='/starter-kits#starter-project-costs'
+          className='me-4 mt-3 inline-flex min-h-11 items-center font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+          دریافت قالب ثبت هزینه‌های پروژه
+        </a>
         <a href='/use-cases/income-expense' className='mt-3 inline-flex min-h-11 items-center font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
           دیدن نمونهٔ ثبت دخل‌وخرج
         </a>

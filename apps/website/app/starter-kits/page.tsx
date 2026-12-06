@@ -8,12 +8,13 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
 
 const title = 'قالب‌های شروع هم‌بافت | Hambaft';
-const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری، اقدام‌های جلسه و ثبت دخل‌وخرج و تأیید تحویل مشتری؛ فایل CSV را بگیرید و جدول شروع بسازید.';
+const description = 'قالب‌های فارسی برای کارها و هزینه‌های پروژه، محتوا، مشتری، جلسه و دخل‌وخرج؛ فایل CSV را بگیرید و جدول شروع بسازید.';
 
 export const metadata = hambaftPageMetadata('/starter-kits', title, description);
 
 const searchKeywords = {
   projects: 'پروژه کار تسک کانبان مسئول',
+  'project-costs': 'هزینه پروژه پرداخت بودجه فاکتور زیرجدول مبلغ',
   'client-approval': 'تایید تحویل مشتری آژانس استودیو بازبینی بازخورد',
   content: 'محتوا وبلاگ انتشار شبکه اجتماعی',
   'customer-follow-up': 'مشتری فروش پیام تماس پاسخ',
@@ -29,6 +30,14 @@ const starters = [
     fields: ['عنوان کار', 'وضعیت', 'مسئول', 'موعد', 'یادداشت'],
     example: 'بازبینی صفحهٔ محصول، در حال انجام',
     filename: 'hambaft-project-work.csv',
+  },
+  {
+    id: 'project-costs',
+    title: 'ثبت هزینه‌های پروژه',
+    summary: 'هزینه‌ها را با نام پروژه، مبلغ و وضعیت پرداخت در یک جدول مشترک ثبت کنید.',
+    fields: ['شرح هزینه', 'نام پروژه', 'مبلغ', 'دسته', 'تاریخ ثبت', 'وضعیت پرداخت'],
+    example: 'چاپ پوستر، بازطراحی سایت، ۲۵۰٬۰۰۰، پرداخت‌شده',
+    filename: 'hambaft-project-costs.csv',
   },
   {
     id: 'content',
@@ -118,6 +127,15 @@ export default function HambaftStarterKitsPage() {
               label={id === 'projects' ? 'پیش‌نمایش فایل پروژه' : `پیش‌نمایش ${title}`}
               testId={id === 'projects' ? 'hambaft-project-csv-preview' : `hambaft-${id}-csv-preview`}
             />
+            {id === 'project-costs' && (
+              <div className='mt-3 text-sm leading-7 text-text-secondary'>
+                <p>«نام پروژه» در فایل فقط متن است و ارتباط نمی‌سازد. اگر نسخهٔ وب شما زیرجدول دارد، پس از وارد کردن فایل، نوع ستون مبلغ را بررسی کنید و ردیف‌ها را از داخل پروژه پیوند دهید.</p>
+                <Link href='/use-cases/project-management#project-subtables'
+                  className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                  راهنمای اتصال هزینه‌ها به پروژه
+                </Link>
+              </div>
+            )}
             {id === 'client-approval' && (
               <div className='mt-3 text-sm leading-7 text-text-secondary'>
                 <p>این فایل فقط برای ثبت دستی است؛ برای مشتری پیام نمی‌فرستد و جای تأیید رسمی یا قرارداد نیست.</p>

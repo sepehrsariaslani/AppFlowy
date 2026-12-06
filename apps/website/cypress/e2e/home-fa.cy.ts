@@ -242,6 +242,7 @@ describe('Persian Hambaft home introduction', () => {
     });
     for (const [id, file, header] of [
       ['projects', 'hambaft-project-work.csv', 'عنوان کار,وضعیت,مسئول,موعد,یادداشت'],
+      ['project-costs', 'hambaft-project-costs.csv', 'شرح هزینه,نام پروژه,مبلغ,دسته,تاریخ ثبت,وضعیت پرداخت'],
       ['content', 'hambaft-content-plan.csv', 'عنوان محتوا,کانال,وضعیت,روز انتشار,یادداشت'],
       ['meeting-follow-up', 'hambaft-meeting-follow-up.csv', 'اقدام,مسئول,موعد,وضعیت,تصمیم جلسه'],
       ['customer-follow-up', 'hambaft-customer-follow-up.csv', 'عنوان درخواست,کانال,وضعیت,موعد پیگیری,یادداشت'],
@@ -1128,7 +1129,7 @@ it('previews the exact local delivery and cash files only when expanded', () => 
   cy.intercept('GET', '/starter-files/hambaft-client-approval.csv').as('deliveryPreview');
   cy.intercept('GET', '/starter-files/hambaft-income-expense.csv').as('cashPreview');
   cy.visit('/starter-kits');
-  cy.get('details[data-testid$="csv-preview"]').should('have.length', 6);
+  cy.get('details[data-testid$="csv-preview"]').should('have.length', 7);
   cy.get('[data-testid="hambaft-client-approval-csv-preview"]').should('have.attr', 'data-ready', 'true');
   cy.get('@deliveryPreview.all').should('have.length', 0);
   cy.get('@cashPreview.all').should('have.length', 0);
@@ -1178,4 +1179,21 @@ it('keeps legacy careers attributed to upstream and preserves its external job l
     cy.contains('a', 'دربارهٔ هم‌بافت').click();
   });
   cy.location('pathname').should('eq', '/about');
+});
+
+it('previews the project-cost sample and explains that its project name is not a relation', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/project-management#project-subtables');
+  cy.get('[data-testid="project-subtables-guide"]').contains('a', 'دریافت قالب ثبت هزینه‌های پروژه')
+    .should('have.attr', 'href', '/starter-kits#starter-project-costs').scrollIntoView().click();
+  cy.location('hash').should('eq', '#starter-project-costs');
+  cy.get('#starter-project-costs').within(() => {
+    cy.contains('نام پروژه').should('exist');
+    cy.contains('ارتباط نمی‌سازد').should('be.visible');
+    cy.contains('a', 'راهنمای اتصال هزینه‌ها به پروژه')
+      .should('have.attr', 'href', '/use-cases/project-management#project-subtables');
+    cy.get('details summary').scrollIntoView().click();
+    cy.get('thead th').should('have.length', 6);
+    cy.get('tbody tr').should('have.length', 3).last().find('td').eq(2).find('bdi').should('have.text', '');
+  });
 });
