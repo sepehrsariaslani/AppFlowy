@@ -1061,7 +1061,7 @@ it('explains the project subtable setup only for web workspaces that have the co
     expect($section[0].scrollWidth).to.be.lte($section[0].clientWidth);
   }).within(() => {
     cy.contains('اگر در نسخهٔ وب فضای کارتان').should('be.visible');
-    cy.get('ol li').should('have.length', 3);
+    cy.root().children('ol').children('li').should('have.length', 3);
     cy.contains('دریافت فایل نمونهٔ پروژه این ارتباط را خودکار تنظیم نمی‌کند').should('be.visible');
     cy.get('[data-testid="project-subtable-browse"]').within(() => {
       cy.contains('h3', 'بین هزینه‌های همین پروژه بگردید').should('be.visible');
@@ -1203,7 +1203,9 @@ it('previews the project-cost sample and explains that its project name is not a
 it('distinguishes visible cost totals from full project totals in the Persian guide', () => {
   cy.viewport(390, 844);
   cy.visit('/use-cases/project-management#project-cost-review');
-  cy.get('[data-testid="project-cost-review"]').should('not.have.attr', 'open').within(() => {
+  cy.get('[data-testid="project-cost-review"]').should(($details) => {
+    expect($details).not.to.have.attr('open');
+  }).within(() => {
     cy.get('summary').scrollIntoView().click();
     cy.contains('فقط خانه‌های خالی').should('be.visible');
     cy.contains('مبلغ صفر، خالی نیست').should('be.visible');
