@@ -74,9 +74,29 @@ export default function HambaftDownloadPage() {
 
       <nav aria-label='نسخه‌های قابل بررسی' className='mt-6 flex flex-wrap gap-2 text-sm'>
         <Link href='/updates' className='rounded-lg border border-border px-3 py-2 underline-offset-4 hover:underline'>دیدن تازه‌های هم‌بافت</Link>
+        <Link href='#which-version' className='rounded-lg border border-border px-3 py-2 underline-offset-4 hover:underline'>فرق وب و نسخهٔ نصبی</Link>
         <Link href='#across' className='rounded-lg border border-border px-3 py-2 underline-offset-4 hover:underline'>رفتن به نسخه‌های دسکتاپ</Link>
         <Link href='#ios-and-android' className='rounded-lg border border-border px-3 py-2 underline-offset-4 hover:underline'>رفتن به نسخه‌های موبایل</Link>
       </nav>
+
+      <section id='which-version' aria-labelledby='hambaft-which-version-title'
+        data-testid='hambaft-download-version-guide' className='mt-8 scroll-mt-24 rounded-xl border border-border bg-white p-4 sm:p-5'
+      >
+        <h2 id='hambaft-which-version-title' className='font-semibold text-text-primary'>برای کار با زیرجدول پروژه کدام نسخه؟</h2>
+        <dl className='mt-3 grid gap-3 text-sm leading-7 text-text-secondary sm:grid-cols-2'>
+          <div className='min-w-0'>
+            <dt className='font-semibold text-text-primary'>وب: ثبت و بررسی هزینه‌ها</dt>
+            <dd>در نسخهٔ وبِ دارای زیرجدول می‌توانید هزینه‌ای را به پروژه پیوند دهید، ستون‌های نمایان را ببینید و ردیف‌های بارگیری‌شده را فیلتر یا مرتب کنید. برای ویرایش مبلغ، ردیف هزینه را باز کنید.</dd>
+          </div>
+          <div className='min-w-0'>
+            <dt className='font-semibold text-text-primary'>نسخهٔ نصبی: پیش‌نمایش عنوان‌ها</dt>
+            <dd>در نسخهٔ در حال توسعه، پیش‌نمایش زیرجدول فعلاً برای دیدن و جست‌وجوی عنوان ردیف‌های مرتبط است. ویرایش سلول‌ها از همین پیش‌نمایش و فایل نصب عمومی هنوز در دسترس نیستند.</dd>
+          </div>
+        </dl>
+        <Link href='/use-cases/project-management#project-subtables'
+          className='mt-3 inline-flex min-h-11 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+        >خواندن راهنمای زیرجدول هزینه‌ها</Link>
+      </section>
 
       <section id='across' aria-labelledby='hambaft-desktop-title' className='mt-8 scroll-mt-24'>
         <h2 id='hambaft-desktop-title' className='text-style-h4 font-bold text-text-primary'>نسخه‌های دسکتاپ</h2>

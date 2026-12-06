@@ -177,6 +177,22 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('explains which version works for project costs without offering an installer', () => {
+    cy.viewport(390, 844);
+    cy.visit('/download');
+    cy.contains('a', 'فرق وب و نسخهٔ نصبی').click();
+    cy.location('hash').should('eq', '#which-version');
+    cy.get('[data-testid="hambaft-download-version-guide"]').within(() => {
+      cy.contains('وب: ثبت و بررسی هزینه‌ها').should('be.visible');
+      cy.contains('نسخهٔ نصبی: پیش‌نمایش عنوان‌ها').should('be.visible');
+      cy.contains('فایل نصب عمومی هنوز در دسترس نیستند').should('be.visible');
+      cy.get('[download]').should('not.exist');
+      cy.contains('a', 'خواندن راهنمای زیرجدول هزینه‌ها').click();
+    });
+    cy.location('pathname').should('eq', '/use-cases/project-management');
+    cy.location('hash').should('eq', '#project-subtables');
+  });
+
   it('copies only the configured Hambaft web address, with a manual fallback', () => {
     cy.viewport(390, 844);
     cy.visit('/download', {

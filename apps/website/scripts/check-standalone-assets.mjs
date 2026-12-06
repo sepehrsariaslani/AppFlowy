@@ -94,6 +94,8 @@ assert.match(plans, /href="\/starter-kits"[^>]*>دیدن قالب‌های را�
 
 const downloadHtml = (await read('/download', /^text\/html\b/i)).toString('utf8');
 assert.match(downloadHtml, /data-testid="hambaft-download-starter"/);
+assert.match(downloadHtml, /id="which-version"/);
+assert.match(downloadHtml, /href="\/use-cases\/project-management#project-subtables"/);
 assert.doesNotMatch(downloadHtml, /data-testid="hambaft-download-copy-link"/);
 
 const downloadedHtml = (await read('/downloaded', /^text\/html\b/i)).toString('utf8');
