@@ -136,7 +136,7 @@ class _NotionVideoBlockState extends DefaultSelectableMixinState<NotionVideoBloc
                     rowId: '',
                     documentId: document.documentId,
                     blockId: node.id,
-                    name: uri?.pathSegments.lastOrNull ?? uri?.host ?? _url,
+                    name: uri.pathSegments.lastOrNull ?? uri.host,
                     url: _url,
                     uploadType: FileUploadTypePB.NetworkFile,
                     kind: FeedPlaybackKind.video,

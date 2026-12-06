@@ -201,8 +201,8 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
             final graph = _graph;
             final task = _task;
             final current = task != null && _ids.contains(task);
-            final before = current ? graph?.before(task!) ?? <String>{} : <String>{};
-            final after = current ? graph?.after(task!) ?? <String>{} : <String>{};
+            final before = current ? graph?.before(task) ?? <String>{} : <String>{};
+            final after = current ? graph?.after(task) ?? <String>{} : <String>{};
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -218,7 +218,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
                   style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 OutlinedButton(
                   onPressed: graph == null || _busy ? null : _pickTask,
-                  child: Text(current ? _title(task!) : dependencyText(context, 'انتخاب وظیفه', 'Choose task')),
+                  child: Text(current ? _title(task) : dependencyText(context, 'انتخاب وظیفه', 'Choose task')),
                 ),
                 if (current && graph != null) ...[
                   Row(children: [
@@ -241,7 +241,7 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
                             'خارج از نمای جاری یا حذف‌شده', 'Outside current view or deleted')) : null,
                           trailing: widget.editable ? IconButton(
                             tooltip: dependencyText(context,'حذف ارتباط','Remove link'),
-                            onPressed: _busy ? null : () => _change(task!,id,false),
+                            onPressed: _busy ? null : () => _change(task,id,false),
                             icon: const Icon(Icons.link_off),
                           ) : null,
                         ),

@@ -166,7 +166,7 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
         node.children.every((child) => preview.containsKey(child.id));
     for (var i = 0; i < length; i++) {
       final childNode = node.children[i];
-      final ratio = hasPreview ? preview![childNode.id]! : ratios[i];
+      final ratio = hasPreview ? preview[childNode.id]! : ratios[i];
 
       Widget child = editorState.renderer.build(context, childNode);
 

@@ -726,7 +726,7 @@ class _SprintDraftDialogState extends State<_SprintDraftDialog>{
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context),child:Text(_tr(context,'انصراف','Cancel'))),
         FilledButton(onPressed:valid?()=>Navigator.pop(context,Sprint(id:widget.existing?.id??const Uuid().v4(),
-          name:_name.text.trim(),start:start!,end:end!)):null,child:Text(widget.existing==null?
+          name:_name.text.trim(),start:start,end:end)):null,child:Text(widget.existing==null?
             _tr(context,'ایجاد','Create'):_tr(context,'ذخیره','Save'))),
       ],
     );

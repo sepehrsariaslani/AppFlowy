@@ -529,7 +529,7 @@ class _CalendarPageState extends State<CalendarPage> {
                   isPersianCalendar ? Jalali.fromDateTime(date) : null;
               final isInMonth = isPersianCalendar
                   ? jalaliDate!.year == jalaliMonth!.year &&
-                      jalaliDate!.month == jalaliMonth!.month
+                      jalaliDate.month == jalaliMonth.month
                   : date.year == month.year && date.month == month.month;
 
               return Expanded(

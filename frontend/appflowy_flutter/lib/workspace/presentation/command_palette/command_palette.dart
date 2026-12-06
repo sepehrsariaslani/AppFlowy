@@ -397,7 +397,7 @@ class _PaletteCommands extends StatelessWidget {
               } }, enabled: hasPage && canUseWorkspace && favorites?.isLoading == false),
             command('rename', 'notionUi.shortcutRename', Icons.edit_outlined, ['rename page', 'نام صفحه'],
               () => getIt<RenameViewBloc>().add(const RenameViewEvent.open()),
-              enabled: hasPage && view?.isLocked == false, shortcut: 'F2'),
+              enabled: hasPage && view.isLocked == false, shortcut: 'F2'),
             command('sidebar', 'notionUi.shortcutSidebar', Icons.view_sidebar_outlined, ['sidebar', 'toggle sidebar', 'نوار کناری'],
               () { if (home != null && !home.isClosed) home.collapseMenu(); },
               enabled: home != null && !home.isClosed, shortcut: '$mod + \\'),

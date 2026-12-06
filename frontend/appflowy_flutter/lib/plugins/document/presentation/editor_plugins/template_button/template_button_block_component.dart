@@ -394,16 +394,16 @@ class TemplateButtonBlockComponentWidgetState
 
       pageReference = Node(
         type: SubPageBlockKeys.type,
-        attributes: {SubPageBlockKeys.viewId: createdView!.id},
+        attributes: {SubPageBlockKeys.viewId: createdView.id},
       );
       final transaction = editorState.transaction
-        ..insertNode(currentNode.path.next, pageReference!);
+        ..insertNode(currentNode.path.next, pageReference);
       referenceInsertAttempted = true;
       await editorState.apply(transaction);
-      if (_findNodeById(editorState.document.root, pageReference!.id) == null) {
+      if (_findNodeById(editorState.document.root, pageReference.id) == null) {
         throw StateError('Child page reference was not inserted.');
       }
-      return (pageReference!.id, null);
+      return (pageReference.id, null);
     } catch (_) {
       // If the editor closed during apply, the reference may already have been
       // committed. Keep the child page instead of risking deletion of a linked
@@ -411,9 +411,9 @@ class TemplateButtonBlockComponentWidgetState
       final referenceWasInserted = pageReference != null &&
           referenceInsertAttempted &&
           (!mounted ||
-              _findNodeById(editorState.document.root, pageReference!.id) !=
+              _findNodeById(editorState.document.root, pageReference.id) !=
                   null);
-      if (referenceWasInserted) return (pageReference?.id, null);
+      if (referenceWasInserted) return (pageReference.id, null);
 
       var rollbackFailed = false;
       if (createdView != null) {
@@ -422,7 +422,7 @@ class TemplateButtonBlockComponentWidgetState
             rollbackFailed = true;
           } else {
             rollbackFailed =
-                (await ViewBackendService.deleteView(viewId: createdView!.id))
+                (await ViewBackendService.deleteView(viewId: createdView.id))
                     .isFailure;
           }
         } catch (_) {

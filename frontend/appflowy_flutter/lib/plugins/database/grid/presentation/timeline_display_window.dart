@@ -21,7 +21,7 @@ class TimelineDisplayWindow {
   final Set<String> _rows;
   final int? _maximum;
   int get total => _rows.length;
-  bool get truncated => _maximum != null && total > _maximum!;
+  bool get truncated => _maximum != null && total > _maximum;
   late final Set<String> allowed = Set.unmodifiable(
     truncated ? _rows.take(_maximum!) : _rows,
   );

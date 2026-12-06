@@ -150,9 +150,9 @@ class _RowLeadingState extends State<_RowLeading> {
             rowId: bloc.rowId,
             additionalActions: hierarchy?.ready == true ? [
               _subItemMenuAction(context, hierarchy!, 'create', Icons.add, 'افزودن زیرمجموعه', 'Add sub-item'),
-              _subItemMenuAction(context, hierarchy!, 'move', Icons.subdirectory_arrow_right, 'تبدیل به زیرمجموعه', 'Turn into sub-item'),
-              if (hierarchy!.parentOf(widget.rowId) != null)
-                _subItemMenuAction(context, hierarchy!, 'detach', Icons.arrow_upward, 'تبدیل به ردیف مستقل', 'Turn into parent item'),
+              _subItemMenuAction(context, hierarchy, 'move', Icons.subdirectory_arrow_right, 'تبدیل به زیرمجموعه', 'Turn into sub-item'),
+              if (hierarchy.parentOf(widget.rowId) != null)
+                _subItemMenuAction(context, hierarchy, 'detach', Icons.arrow_upward, 'تبدیل به ردیف مستقل', 'Turn into parent item'),
             ] : const [],
           ),
         );
