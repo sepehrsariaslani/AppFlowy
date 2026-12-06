@@ -29,9 +29,10 @@ function SprintTaskLink({ rowId, onOpen }: { rowId: string; onOpen: (id: string)
   );
 }
 
-function SprintOverviewEntry({ heading, rows, onOpen }: {
+function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
   heading: ReactNode;
   rows: string[];
+  visibleCompletion?: ReadonlyMap<string, boolean>;
   onOpen?: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -56,9 +57,20 @@ function SprintOverviewEntry({ heading, rows, onOpen }: {
       {opened && onOpen && (
         <>
           <ul className='ms-2 border-s border-border-primary'>
-            {rows.slice(0, limit).map((id) => (
-              <li key={id}><SprintTaskLink rowId={id} onOpen={onOpen} /></li>
-            ))}
+            {rows.slice(0, limit).map((id) => {
+              const done = visibleCompletion?.get(id);
+              return (
+                <li key={id} className='flex min-w-0 flex-wrap items-baseline gap-x-1'>
+                  <SprintTaskLink rowId={id} onOpen={onOpen} />
+                  {visibleCompletion && (
+                    <span className='px-2 text-xs text-text-secondary'>
+                      {t(done === true ? 'nativeSprint.completedAtClose' : done === false
+                        ? 'nativeSprint.incompleteAtClose' : 'nativeSprint.unknownAtClose')}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           {rows.length > limit && (
             <button type='button' className='rounded px-2 py-1 text-text-action'
@@ -178,8 +190,8 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
         </p>
       ) : (
         <ul key={mode} className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
-          {sprints.map(({ sprint, rows, atClose }) => (
-            <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow}
+          {sprints.map(({ sprint, rows, atClose, visibleCompletion }) => (
+            <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow} visibleCompletion={visibleCompletion}
               heading={(
                 <>
                   <span className='max-w-full truncate'>{sprint.name}</span>
