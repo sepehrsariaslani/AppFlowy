@@ -70,3 +70,19 @@ test('only known admin success messages are localized in the Persian shell', () 
   en.context.displaySuccess('User created');
   assert.equal(en.messages[0].textContent, 'User created');
 });
+
+test('only recognized numeric HTTP statuses get a specific explanation', () => {
+  const fa = fixture('fa');
+  for (const [status, summary] of [
+    [400, 'درخواست معتبر نیست.'],
+    [401, 'برای این درخواست باید وارد شوید.'],
+    [403, 'دسترسی لازم برای این درخواست وجود ندارد.'],
+    [404, 'مورد درخواستی پیدا نشد.'],
+    [429, 'تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره امتحان کنید.'],
+    [503, 'درخواست انجام نشد.'],
+  ]) {
+    fa.context.displayHttpFail(status, 'Reason', '<raw>');
+    assert.equal(fa.messages.at(-1).textContent, `${summary}\n${status}: Reason\n<raw>`);
+    assert.equal(fa.messages.at(-1).attributes.role, 'alert');
+  }
+});

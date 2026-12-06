@@ -30,9 +30,19 @@
     });
   }
 
+  const persianConsoleHttpFailure = new Map([
+    [400, "درخواست معتبر نیست."],
+    [401, "برای این درخواست باید وارد شوید."],
+    [403, "دسترسی لازم برای این درخواست وجود ندارد."],
+    [404, "مورد درخواستی پیدا نشد."],
+    [429, "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره امتحان کنید."],
+  ]);
+
   function displayHttpFail(statusCode, statusText, responseText) {
     const status = [statusCode, statusText].filter(Boolean).join(": ");
-    const summary = isPersianConsole() ? "درخواست انجام نشد." : "";
+    const summary = isPersianConsole()
+      ? persianConsoleHttpFailure.get(statusCode) ?? "درخواست انجام نشد."
+      : "";
     displayFail([summary, status, responseText].filter(Boolean).join("\n"));
   }
 
