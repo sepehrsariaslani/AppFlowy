@@ -2,15 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-const file = '/starter-files/hambaft-project-work.csv';
-const expectedHeaders = ['عنوان کار', 'وضعیت', 'مسئول', 'موعد', 'یادداشت'];
-
 type Preview = { kind: 'loading' | 'failed' } | { kind: 'ready'; rows: string[][] };
 
-function parseProjectSample(fileText: string) {
-  // This public starter uses one plain UTF-8 row per line with no quoted cells.
+function parseStarterSample(fileText: string, expectedHeaders: readonly string[]) {
+  // The bundled public starters use UTF-8 with one unquoted row per line.
   // If the file format changes, keep the download but don't show misleading cells.
-  if (fileText.length > 16_384 || fileText.includes('"')) throw new Error('Unsupported project sample');
+  if (fileText.length > 16_384 || fileText.includes('"')) throw new Error('Unsupported starter sample');
   const [header, ...lines] = fileText.trim().split(/\r?\n/);
   const fields = header.split(',');
   const rows = lines.map((row) => row.split(','));
@@ -19,12 +16,18 @@ function parseProjectSample(fileText: string) {
       !expectedHeaders.every((name, index) => name === fields[index]) ||
       rows.length === 0 || rows.length > 10 ||
       rows.some((row) => row.length !== fields.length)) {
-    throw new Error('Unexpected project sample columns');
+    throw new Error('Unexpected starter sample columns');
   }
   return rows;
 }
 
-export default function ProjectSamplePreview() {
+export default function StarterSamplePreview({ filename, fields, label, testId }: {
+  filename: string;
+  fields: readonly string[];
+  label: string;
+  testId: string;
+}) {
+  const file = `/starter-files/${encodeURIComponent(filename)}`;
   const details = useRef<HTMLDetailsElement>(null);
   const [ready, setReady] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -53,7 +56,7 @@ export default function ProjectSamplePreview() {
         if (!response.ok || !response.headers.get('content-type')?.includes('text/csv')) {
           throw new Error('Sample file unavailable');
         }
-        const rows = parseProjectSample(await response.text());
+        const rows = parseStarterSample(await response.text(), fields);
 
         if (!controller.signal.aborted) setPreview({ kind: 'ready', rows });
       } catch {
@@ -61,14 +64,14 @@ export default function ProjectSamplePreview() {
       }
     })();
     return () => controller.abort();
-  }, [expanded, attempt]);
+  }, [attempt, expanded, fields, file]);
 
   return (
-    <details ref={details} data-testid='hambaft-project-csv-preview' data-ready={ready}
+    <details ref={details} data-testid={testId} data-ready={ready}
       className='mt-4 w-full min-w-0 rounded-lg border border-border p-3'
     >
       <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
-        پیش‌نمایش فایل پروژه
+        {label}
       </summary>
       {expanded && preview.kind === 'loading' && (
         <p role='status' className='mt-2 text-sm text-text-secondary'>در حال خواندن فایل نمونه…</p>
@@ -82,12 +85,13 @@ export default function ProjectSamplePreview() {
         </div>
       )}
       {expanded && preview.kind === 'ready' && (
-        <div className='mt-2 max-w-full overflow-x-auto'>
+        <div tabIndex={0} role='region' aria-label={label}
+          className='mt-2 max-w-full overflow-x-auto rounded focus-visible:outline focus-visible:outline-2'>
           <table className='w-full border-collapse text-start text-sm'>
             <caption className='mb-2 text-start text-text-secondary'>ردیف‌های نمایشیِ فایل قابل‌دانلود</caption>
             <thead>
               <tr>
-                {expectedHeaders.map((name) => <th key={name} scope='col' className='border-b border-border p-2 text-start'>{name}</th>)}
+                {fields.map((name) => <th key={name} scope='col' className='border-b border-border p-2 text-start'>{name}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -95,7 +99,7 @@ export default function ProjectSamplePreview() {
                 <tr key={rowIndex}>
                   {row.map((cell, index) => (
                     <td key={index} className='min-w-20 border-b border-border p-2 text-start'>
-                      <bdi dir={index === 3 ? 'ltr' : 'auto'}>{cell}</bdi>
+                      <bdi dir={/^\d+(?:[-./]\d+)*$/.test(cell) ? 'ltr' : 'auto'}>{cell}</bdi>
                     </td>
                   ))}
                 </tr>

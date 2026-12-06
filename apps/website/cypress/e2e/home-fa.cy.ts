@@ -1116,3 +1116,30 @@ it('opens the Persian delivery guide on mobile and connects it to the issued sta
   cy.get('#starter-client-approval').contains('a', 'نمونهٔ پیگیری تحویل را ببینید')
     .should('have.attr', 'href', '/use-cases/client-approval');
 });
+
+it('previews the exact local delivery and cash files only when expanded', () => {
+  cy.viewport(390, 844);
+  cy.intercept('GET', '/starter-files/hambaft-client-approval.csv').as('deliveryPreview');
+  cy.intercept('GET', '/starter-files/hambaft-income-expense.csv').as('cashPreview');
+  cy.visit('/starter-kits');
+  cy.get('details[data-testid$="csv-preview"]').should('have.length', 6);
+  cy.get('[data-testid="hambaft-client-approval-csv-preview"]').should('have.attr', 'data-ready', 'true');
+  cy.get('@deliveryPreview.all').should('have.length', 0);
+  cy.get('@cashPreview.all').should('have.length', 0);
+  cy.get('[data-testid="hambaft-client-approval-csv-preview"] summary').click();
+  cy.wait('@deliveryPreview').its('response.statusCode').should('eq', 200);
+  cy.get('[data-testid="hambaft-client-approval-csv-preview"]').within(() => {
+    cy.get('thead th').should('have.length', 6).eq(4).should('have.text', 'موعد پاسخ');
+    cy.get('tbody tr').should('have.length', 3);
+    cy.contains('bdi', '2027-01-07').should('have.attr', 'dir', 'ltr');
+    cy.contains('td', 'انتخاب چیدمان نهایی').should('be.visible');
+  });
+  cy.get('@cashPreview.all').should('have.length', 0);
+  cy.get('[data-testid="hambaft-income-expense-csv-preview"] summary').click();
+  cy.wait('@cashPreview').its('response.statusCode').should('eq', 200);
+  cy.get('[data-testid="hambaft-income-expense-csv-preview"]').within(() => {
+    cy.get('tbody tr').should('have.length', 3);
+    cy.contains('bdi', '250000').should('have.attr', 'dir', 'ltr');
+  });
+  cy.get('#starter-income-expense a[download]').should('have.attr', 'href', '/starter-files/hambaft-income-expense.csv');
+});

@@ -120,6 +120,9 @@ assert.match(starterKits, /id="starter-income-expense"/);
 assert.match(starterKits, /href="\/starter-files\/hambaft-income-expense\.csv"/);
 
 assert.match(starterKits, /data-testid="hambaft-project-csv-preview"/);
+for (const id of ['content', 'customer-follow-up', 'meeting-follow-up', 'client-approval', 'income-expense']) {
+  assert.ok(starterKits.includes(`data-testid="hambaft-${id}-csv-preview"`), `Missing preview for ${id}`);
+}
 const projectStarter = await read('/starter-files/hambaft-project-work.csv', /^text\/csv\b/i);
 assert.match(projectStarter.toString('utf8'), /عنوان کار,وضعیت,مسئول,موعد,یادداشت/);
 assert.match(projectStarter.toString('utf8'), /بازبینی صفحهٔ محصول,در حال انجام/);

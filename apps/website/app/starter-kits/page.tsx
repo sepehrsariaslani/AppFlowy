@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import ProjectSamplePreview from './project-sample-preview';
+import StarterSamplePreview from './starter-sample-preview';
 
 import SeoData from '@/components/layout/seo-data';
 import LocalTopicFinder from '@/components/shared/local-topic-finder';
@@ -114,7 +114,10 @@ export default function HambaftStarterKitsPage() {
             >
               دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
             </a>
-            {id === 'projects' && <ProjectSamplePreview />}
+            <StarterSamplePreview filename={filename} fields={fields}
+              label={id === 'projects' ? 'پیش‌نمایش فایل پروژه' : `پیش‌نمایش ${title}`}
+              testId={id === 'projects' ? 'hambaft-project-csv-preview' : `hambaft-${id}-csv-preview`}
+            />
             {id === 'client-approval' && (
               <div className='mt-3 text-sm leading-7 text-text-secondary'>
                 <p>این فایل فقط برای ثبت دستی است؛ برای مشتری پیام نمی‌فرستد و جای تأیید رسمی یا قرارداد نیست.</p>
