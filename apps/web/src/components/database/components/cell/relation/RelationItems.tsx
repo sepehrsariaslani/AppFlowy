@@ -38,6 +38,15 @@ const rowDocSearchIdentities = new WeakMap<YDoc, symbol>();
 
 type SortDirection = 'ascending' | 'descending';
 type SubtableSort = { id: string; direction: SortDirection };
+type NumericRange = { id: string; minimum: number | null; maximum: number | null };
+
+function parseRangeLimit(input: string): number | null {
+  const normalized = normalizeDatabaseSearchText(input.trim()).replace(/٫/g, '.').replace(/−/g, '-');
+  if (!normalized) return null;
+  if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/u.test(normalized)) return NaN;
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : NaN;
+}
 const sortableTypes = new Set([FieldType.RichText, FieldType.Number]);
 
 function relatedRowCells(rowDoc?: YDoc) {
@@ -121,6 +130,12 @@ function RelationItemsForDatabase({
   const [subtableQuery, setSubtableQuery] = useState('');
   const [subtableSort, setSubtableSort] = useState<SubtableSort | null>(null);
   const [showTotals, setShowTotals] = useState(false);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [rangeDraft, setRangeDraft] = useState({ id: '', minimum: '', maximum: '' });
+  const [rangeInvalid, setRangeInvalid] = useState(false);
+  const [range, setRange] = useState<NumericRange | null>(null);
+  const numericColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Number);
+  const rangeColumn = range && numericColumns.find((column) => column.id === range.id);
   const locale = useAppLocale();
   const collator = useMemo(() => subtable
     ? new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
@@ -130,7 +145,7 @@ function RelationItemsForDatabase({
   const [, refreshSubtableProjection] = useState(0);
   const searchNeedle = subtable ? normalizeDatabaseSearchText(subtableQuery.trim()) : '';
   const searchActive = searchNeedle.length > 0;
-  const viewProjectionActive = searchActive || Boolean(sortColumn) || (Boolean(subtable) && showTotals);
+  const viewProjectionActive = searchActive || Boolean(sortColumn) || Boolean(rangeColumn) || (Boolean(subtable) && showTotals);
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -518,6 +533,14 @@ function RelationItemsForDatabase({
   }, [sortColumn, subtableSort]);
 
   useEffect(() => {
+    if (range && !rangeColumn) {
+      setRange(null);
+      setRangeDraft({ id: '', minimum: '', maximum: '' });
+      setRangeInvalid(false);
+    }
+  }, [range, rangeColumn]);
+
+  useEffect(() => {
     if (!viewProjectionActive || !rows || noAccess) return;
     // Only watch documents already loaded by the bounded, linked-row page.
     const refresh = () => refreshSubtableProjection((revision) => revision + 1);
@@ -551,13 +574,19 @@ function RelationItemsForDatabase({
       return unavailable ?? <p className='text-sm text-text-secondary'>{t('relatedSubtables.empty')}</p>;
     }
 
-    const visible = searchActive ? displayed.filter((id) => {
+    const matchedText = searchActive ? displayed.filter((id) => {
       const cells = relatedRowCells(rows?.[id]);
       return columns.some((column) => {
         const cell = cells?.get(column.id);
         return Boolean(cell && normalizeDatabaseSearchText(decodeCellToText(cell, column.field)).includes(searchNeedle));
       });
     }) : displayed;
+    const visible = rangeColumn && range ? matchedText.filter((id) => {
+      const cell = relatedRowCells(rows?.[id])?.get(rangeColumn.id);
+      const value = cell ? decodeCellForSort(cell, rangeColumn.field) : '';
+      return typeof value === 'number' && Number.isFinite(value) &&
+        (range.minimum === null || value >= range.minimum) && (range.maximum === null || value <= range.maximum);
+    }) : matchedText;
 
     const ordered = sortColumn && subtableSort && collator ? visible.map((id) => {
       const cell = relatedRowCells(rows?.[id])?.get(sortColumn.id);
@@ -574,7 +603,24 @@ function RelationItemsForDatabase({
       return subtableSort.direction === 'ascending' ? order : -order;
     }).map(({ id }) => id) : visible;
 
-    const numericColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Number);
+    const selectedRangeColumn = numericColumns.find((column) => column.id === rangeDraft.id) ?? numericColumns[0];
+    const applyRange = () => {
+      const minimum = parseRangeLimit(rangeDraft.minimum);
+      const maximum = parseRangeLimit(rangeDraft.maximum);
+      if (!selectedRangeColumn || Number.isNaN(minimum) || Number.isNaN(maximum) ||
+          (minimum !== null && maximum !== null && minimum > maximum)) {
+        setRangeInvalid(true);
+        return;
+      }
+      setRangeInvalid(false);
+      setRange(minimum === null && maximum === null ? null : { id: selectedRangeColumn.id, minimum, maximum });
+    };
+    const resetRange = () => {
+      setRangeDraft({ id: '', minimum: '', maximum: '' });
+      setRangeInvalid(false);
+      setRange(null);
+    };
+
     const totals = showTotals ? numericColumns.map(({ id, field, name }) => {
       const values = visible.flatMap((rowId) => {
         const cell = relatedRowCells(rows?.[rowId])?.get(id);
@@ -601,8 +647,47 @@ function RelationItemsForDatabase({
             className='my-2 w-full max-w-xs rounded border border-border-primary bg-transparent px-2 py-1 text-sm'
             onChange={(event) => setSubtableQuery(event.target.value)} />
         )}
-        {searchActive && visible.length === 0 && (
-          <p role='status' className='text-sm text-text-secondary'>{t('relatedSubtables.noSearchMatches')}</p>
+        {numericColumns.length > 0 && (
+          <div className='my-2'>
+            <button type='button' aria-expanded={rangeOpen} onClick={() => setRangeOpen((open) => !open)}
+              className='rounded px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2'>
+              {t('relatedSubtables.rangeFilter')}
+              {rangeColumn && <span className='ms-2'>({t('relatedSubtables.rangeActive')})</span>}
+            </button>
+            {rangeOpen && (
+              <fieldset className='mt-2 flex min-w-0 flex-wrap items-end gap-2 rounded border border-border-primary p-2 text-sm'>
+                <legend className='px-1'>{t('relatedSubtables.rangeScope')}</legend>
+                <label className='grid min-w-0 gap-1'>
+                  {t('relatedSubtables.rangeColumn')}
+                  <select value={selectedRangeColumn?.id ?? ''} className='max-w-full rounded border border-border-primary bg-transparent p-1'
+                    onChange={(event) => { setRangeDraft({ id: event.target.value, minimum: '', maximum: '' }); setRangeInvalid(false); }}>
+                    {numericColumns.map(({ id, name }) => <option key={id} value={id}>{name || t('relatedSubtables.untitledField')}</option>)}
+                  </select>
+                </label>
+                {(['minimum', 'maximum'] as const).map((key) => (
+                  <label key={key} className='grid gap-1'>
+                    {t(key === 'minimum' ? 'relatedSubtables.rangeMinimum' : 'relatedSubtables.rangeMaximum')}
+                    <input inputMode='decimal' dir='ltr' value={rangeDraft[key]} maxLength={32}
+                      aria-invalid={rangeInvalid || undefined}
+                      className='w-24 rounded border border-border-primary bg-transparent p-1'
+                      onChange={(event) => { setRangeDraft((draft) => ({ ...draft, [key]: event.target.value })); setRangeInvalid(false); }} />
+                  </label>
+                ))}
+                <button type='button' onClick={applyRange} className='rounded p-1 text-text-action focus-visible:outline focus-visible:outline-2'>
+                  {t('relatedSubtables.rangeApply')}
+                </button>
+                <button type='button' onClick={resetRange} className='rounded p-1 text-text-action focus-visible:outline focus-visible:outline-2'>
+                  {t('relatedSubtables.rangeClear')}
+                </button>
+                {rangeInvalid && <p role='alert' className='w-full text-text-error'>{t('relatedSubtables.rangeInvalid')}</p>}
+              </fieldset>
+            )}
+          </div>
+        )}
+        {(searchActive || rangeColumn) && visible.length === 0 && (
+          <p role='status' className='text-sm text-text-secondary'>
+            {t(rangeColumn ? 'relatedSubtables.rangeNoMatches' : 'relatedSubtables.noSearchMatches')}
+          </p>
         )}
         {sortColumn && (
           <p className='text-xs text-text-secondary'>{t('relatedSubtables.sortLoadedRows')}</p>
