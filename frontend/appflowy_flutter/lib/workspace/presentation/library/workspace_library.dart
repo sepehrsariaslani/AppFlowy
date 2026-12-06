@@ -13,7 +13,6 @@ import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/application/workspace/workspace_service.dart';
 import 'package:appflowy/workspace/presentation/command_palette/navigation_bloc_extension.dart';
 import 'package:appflowy/workspace/presentation/command_palette/widgets/search_icon.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/workspace/presentation/home/menu/sidebar/archive/sidebar_archive.dart';
 import 'package:appflowy/workspace/presentation/widgets/workspace_direction.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';

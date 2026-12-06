@@ -7,7 +7,6 @@ import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:flutter/foundation.dart';
 
 class BulkCellValues {
