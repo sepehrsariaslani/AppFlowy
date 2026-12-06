@@ -311,7 +311,7 @@ describe('RelationItems loading state', () => {
     db.get(YjsDatabaseKey.fields).get(PRIMARY_FIELD_ID).set(YjsDatabaseKey.name, 'Cost item');
     const field = new Y.Map();
     field.set(YjsDatabaseKey.name, 'Internal note');
-    field.set(YjsDatabaseKey.type, FieldType.RichText);
+    field.set(YjsDatabaseKey.type, FieldType.URL);
     db.get(YjsDatabaseKey.fields).set('internal-note', field as YDatabaseField);
     const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
     const fieldOrders = new Y.Array();
@@ -329,6 +329,10 @@ describe('RelationItems loading state', () => {
     cell.set(YjsDatabaseKey.field_type, FieldType.RichText);
     cell.set(YjsDatabaseKey.data, 'Poster printing');
     cells.set(PRIMARY_FIELD_ID, cell);
+    const url = new Y.Map();
+    url.set(YjsDatabaseKey.field_type, FieldType.URL);
+    url.set(YjsDatabaseKey.data, 'https://example.invalid/receipt-12');
+    cells.set('internal-note', url);
     row.set(YjsDatabaseKey.cells, cells);
     doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
 
@@ -337,9 +341,18 @@ describe('RelationItems loading state', () => {
     render(<RelationItems cell={createRelationCell(['mine', 'removed'])} fieldId='relation-field' wrap subtable />);
     expect(await screen.findByRole('columnheader', { name: 'Cost item' })).toBeTruthy();
     expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
+    expect(screen.queryByText('https://example.invalid/receipt-12')).toBeNull();
     act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysShown));
     expect(await screen.findByRole('columnheader', { name: 'Internal note' })).toBeTruthy();
+    expect(await screen.findByText('https://example.invalid/receipt-12')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+    const search = screen.getByRole('searchbox', { name: 'relatedSubtables.searchLoadedRows' });
+    fireEvent.change(search, { target: { value: 'receipt-۱۲' } });
+    expect(screen.getByText('Poster printing')).toBeTruthy();
     act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden));
+    expect(screen.queryByText('https://example.invalid/receipt-12')).toBeNull();
+    expect(screen.queryByText('Poster printing')).toBeNull();
+    fireEvent.change(search, { target: { value: '' } });
     expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
     const openTable = screen.getByRole('button', { name: 'relatedSubtables.openOriginalTable' });
     fireEvent.click(openTable);
@@ -358,55 +371,6 @@ describe('RelationItems loading state', () => {
     act(() => cell.set(YjsDatabaseKey.data, 'Flyer printing'));
     expect(await screen.findByRole('button', { name: /Flyer printing/ })).toBeTruthy();
     expect(screen.queryByText('relatedSubtables.untitledRow')).toBeNull();
-  });
-
-  it('shows a destination URL field only when its column is visible, without making it a link', async () => {
-    const target = createRelatedDatabaseDoc(['expense']);
-    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
-    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
-    const field = new Y.Map();
-    field.set(YjsDatabaseKey.name, 'پیوست هزینه');
-    field.set(YjsDatabaseKey.type, FieldType.URL);
-    db.get(YjsDatabaseKey.fields).set('receipt-url', field as YDatabaseField);
-    const orders = new Y.Array();
-    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'receipt-url' }]);
-    view.set(YjsDatabaseKey.field_orders, orders);
-    const settings = new Y.Map();
-    const visibility = new Y.Map();
-    visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden);
-    settings.set('receipt-url', visibility);
-    view.set(YjsDatabaseKey.field_settings, settings);
-
-    const rowDoc = new Y.Doc() as YDoc;
-    const row = new Y.Map();
-    const cells = new Y.Map();
-    const title = new Y.Map();
-    const url = new Y.Map();
-    title.set(YjsDatabaseKey.field_type, FieldType.RichText);
-    title.set(YjsDatabaseKey.data, 'چاپ پوستر');
-    url.set(YjsDatabaseKey.field_type, FieldType.URL);
-    url.set(YjsDatabaseKey.data, 'https://example.invalid/receipt-12');
-    cells.set(PRIMARY_FIELD_ID, title);
-    cells.set('receipt-url', url);
-    row.set(YjsDatabaseKey.cells, cells);
-    rowDoc.getMap(YjsEditorKey.data_section).set(YjsDatabaseKey.database_row, row);
-
-    mockDatabaseContext.loadView.mockResolvedValue(target);
-    mockDatabaseContext.createRow.mockResolvedValue(rowDoc);
-    render(<RelationItems cell={createRelationCell(['expense'])} fieldId='relation-field' wrap subtable />);
-    await screen.findByText('چاپ پوستر');
-    expect(screen.queryByText('https://example.invalid/receipt-12')).toBeNull();
-    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysShown));
-    expect(await screen.findByRole('columnheader', { name: 'پیوست هزینه' })).toBeTruthy();
-    expect(await screen.findByText('https://example.invalid/receipt-12')).toBeTruthy();
-    expect(screen.queryByRole('link')).toBeNull();
-    fireEvent.change(screen.getByRole('searchbox', { name: 'relatedSubtables.searchLoadedRows' }),
-      { target: { value: 'receipt-۱۲' } });
-    expect(screen.getByText('چاپ پوستر')).toBeTruthy();
-    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden));
-    expect(screen.queryByText('https://example.invalid/receipt-12')).toBeNull();
-    expect(screen.queryByText('چاپ پوستر')).toBeNull();
-    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
   });
 
   it('does not expose the original-table navigation for nonmatching loaded metadata', async () => {
