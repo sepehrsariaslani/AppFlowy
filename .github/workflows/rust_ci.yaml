@@ -55,6 +55,12 @@ jobs:
           workspaces: |
             frontend/rust-lib
 
+      - name: Check related row membership without Cloud
+        working-directory: frontend/rust-lib
+        run: |
+          rustc --edition=2024 --test flowy-database2/src/services/database/related_row_scope.rs -o "$RUNNER_TEMP/related-row-scope"
+          "$RUNNER_TEMP/related-row-scope"
+
       - name: Checkout appflowy cloud code
         uses: actions/checkout@v4
         with:

@@ -1,6 +1,7 @@
 mod database_editor;
 mod database_observe;
 mod entities;
+mod related_row_scope;
 mod util;
 
 pub use database_editor::*;

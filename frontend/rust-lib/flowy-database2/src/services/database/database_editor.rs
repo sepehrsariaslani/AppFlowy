@@ -4,6 +4,7 @@ use crate::notification::{DatabaseNotification, database_notification_builder};
 use crate::services::calculations::Calculation;
 use crate::services::cell::{CellCache, apply_cell_changeset, get_cell_protobuf, stringify_cell};
 use crate::services::database::database_observe::*;
+use crate::services::database::related_row_scope::scoped_related_row_ids;
 use crate::services::database::util::database_view_setting_pb_from_view;
 use crate::services::database_view::{
   DatabaseViewChanged, DatabaseViewEditor, DatabaseViewOperation, DatabaseViews, EditorByViewId,
@@ -2467,8 +2468,19 @@ impl DatabaseEditor {
         Ok(row_data)
       },
       Some(row_ids) => {
+        if row_ids.is_empty() {
+          return Ok(vec![]);
+        }
+        // Like the full-list path, use the owning database's inline ordering
+        // as the source of current membership before trying to load a row.
+        let live = database
+          .get_all_row_orders()
+          .await
+          .into_iter()
+          .map(|order| order.id.to_string())
+          .collect::<HashSet<_>>();
         let mut database_rows = vec![];
-        for row_id in row_ids {
+        for row_id in scoped_related_row_ids(row_ids, &live) {
           let row_id = RowId::from(row_id);
           if let Some(database_row) = database.get_or_init_database_row(&row_id).await {
             database_rows.push(database_row);
