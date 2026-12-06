@@ -1144,7 +1144,8 @@ class _FormulaParser {
         if (arguments.isEmpty) {
           throw FormatException('تابع $name دست‌کم یک ورودی می‌گیرد.');
         }
-        final numbers = _numericArguments(arguments)..sort();
+        final numbers = _numericArguments(arguments);
+        if (name != 'mean' && name != 'average') numbers.sort();
         if (numbers.isEmpty) {
           throw FormatException('تابع $name دست‌کم یک عدد می‌گیرد.');
         }
@@ -1152,14 +1153,13 @@ class _FormulaParser {
           'min' => numbers.first,
           'max' => numbers.last,
           'sum' => numbers.reduce((left, right) => left + right),
-          'mean' ||
-          'average' =>
-            numbers.reduce((left, right) => left + right) / numbers.length,
+          'mean' || 'average' => _arithmeticMean(numbers),
           'median' => numbers.length.isOdd
               ? numbers[numbers.length ~/ 2]
-              : (numbers[(numbers.length ~/ 2) - 1] +
-                      numbers[numbers.length ~/ 2]) /
-                  2,
+              : _midpoint(
+                  numbers[(numbers.length ~/ 2) - 1],
+                  numbers[numbers.length ~/ 2],
+                ),
           _ => null,
         };
       case 'concat':
@@ -1594,6 +1594,39 @@ class _FormulaParser {
       }
       _advance();
     }
+  }
+
+  double _compensatedSum(List<double> numbers, [double scale = 1]) {
+    var sum = 0.0;
+    var correction = 0.0;
+    for (final value in numbers) {
+      final term = value / scale;
+      final next = sum + term;
+      if (!next.isFinite) return next;
+      correction += sum.abs() >= term.abs()
+          ? (sum - next) + term
+          : (term - next) + sum;
+      sum = next;
+    }
+    return sum + correction;
+  }
+
+  double _arithmeticMean(List<double> numbers) {
+    final total = _compensatedSum(numbers);
+    if (total.isFinite) return total / numbers.length;
+
+    // The total can overflow even though the mean lies between its inputs.
+    final scale = numbers.fold<double>(
+      0.0,
+      (largest, value) => math.max(largest, value.abs()),
+    );
+    final unitMean = _compensatedSum(numbers, scale) / numbers.length;
+    return unitMean.clamp(-1.0, 1.0).toDouble() * scale;
+  }
+
+  double _midpoint(double left, double right) {
+    final sum = left + right;
+    return sum.isFinite ? sum / 2 : left / 2 + right / 2;
   }
 
   List<double> _numericArguments(List<Object?> arguments) =>

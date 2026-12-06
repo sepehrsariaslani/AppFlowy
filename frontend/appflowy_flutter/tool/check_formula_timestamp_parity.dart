@@ -161,6 +161,40 @@ Future<void> main() async {
         propertyValue: (_) => null,
       );
 
+  check('keeps mean and average accurate after offsetting large values', () {
+    expect(evaluate('mean([1, 2, 3], 4, 5)'), 3);
+    expect(
+      evaluate('mean(toNumber("1e16"), toNumber("۳"), -toNumber("1e16"))'),
+      1,
+    );
+    expect(
+      evaluate('average(toNumber("1e16"), 3, -toNumber("1e16"))'),
+      1,
+    );
+    expect(
+      evaluate('mean(toNumber("1e308"), toNumber("1e308"), -toNumber("1e308"), -toNumber("1e308"))'),
+      0,
+    );
+    expect(evaluate('mean(toNumber("1e308"), toNumber("1e308"))'), 1e308);
+    expect(
+      evaluate(
+        'mean(toNumber("-1.7976931348623157e308"), toNumber("-1.7976931348623157e308"), toNumber("-1.7976931348623157e308"))',
+      ),
+      -double.maxFinite,
+    );
+  });
+
+  check('does not overflow a finite median or round subnormal inputs twice', () {
+    expect(evaluate('median([1, 2, 3], 4)'), 2.5);
+    expect(evaluate('median([toNumber("1e308"), toNumber("1e308")])'), 1e308);
+    expect(evaluate('median([toNumber("-1e308"), toNumber("-1e308")])'), -1e308);
+    expect(evaluate('median([toNumber("-1e308"), toNumber("1e308")])'), 0);
+    expect(
+      evaluate('median([toNumber("5e-324"), toNumber("5e-324")])'),
+      double.minPositive,
+    );
+  });
+
   check('rounds to whole-number places and uses the same half ties as Web', () {
     expect(evaluate('round(1234, -2)'), 1200);
     expect(evaluate('round(1250, -2)'), 1300);
