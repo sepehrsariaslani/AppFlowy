@@ -4223,6 +4223,9 @@
       "kindWeb": "منابع وب",
       "kindLocal": "فایل‌های محلی",
       "noFilteredMatches": "هیچ منبعی از این پاسخ با این فیلترها جور نیست.",
+      "localUnavailable": "این فایل محلی از اینجا باز نمی‌شود.",
+      "webUnavailable": "این پیوند وب از اینجا باز نمی‌شود.",
+      "workspaceUnavailable": "این منبع فضای کار از اینجا باز نمی‌شود.",
       "label": "منابع {{sourceCount}} پیدا شد"
     },
     "search": {

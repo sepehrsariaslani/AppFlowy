@@ -81,7 +81,26 @@ describe('message sources', () => {
     expect(link.getAttribute('href')).toBe('https://example.com/article');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    const host = document.getElementById(link.getAttribute('aria-describedby') ?? '');
+    expect(host?.textContent).toBe('example.com');
+    expect(host?.getAttribute('dir')).toBe('ltr');
     expect(mockGetView).not.toHaveBeenCalled();
+  });
+
+  it('keeps a local file or unsupported web source non-interactive and gives a visible reason', () => {
+    const blocked = 'https://fixture-name@example.invalid/citation';
+    expect(getSafeWebSourceUrl({ id: blocked, name: blocked, source: 'web' })).toBeNull();
+    render(<MessageSources sources={[
+      { id: blocked, name: blocked, source: 'web' },
+      { id: 'local-id', name: 'Local project notes', source: 'local_file' },
+    ]} />);
+    expect(screen.getByText('chat.sources.webUnavailable')).toBeTruthy();
+    expect(screen.getByText('chat.sources.localUnavailable')).toBeTruthy();
+    expect(screen.getByText('Local project notes')).toBeTruthy();
+    expect(screen.queryByText(blocked)).toBeNull();
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(mockGetView).not.toHaveBeenCalled();
+    expect(mockOpenView).not.toHaveBeenCalled();
   });
 
   it('opens AppFlowy sources by object ID', async () => {

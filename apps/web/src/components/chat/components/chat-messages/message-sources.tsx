@@ -29,7 +29,9 @@ export function getSafeWebSourceUrl(source: ChatMessageMetadata): string | null 
   try {
     const url = new URL(source.id);
 
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null;
+    return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password
+      ? url.toString()
+      : null;
   } catch {
     return null;
   }
@@ -195,15 +197,34 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
             {t(kind ? 'chat.sources.noFilteredMatches' : 'chat.sources.noNameMatches')}
           </p>
         )}
-        {isExpanded && visibleSources.map(({ metadata: source, label }) => {
+        {isExpanded && visibleSources.map(({ metadata: source, label }, index) => {
             const webUrl = getSafeWebSourceUrl(source);
             const appflowyTarget = isAppFlowySource(source) ? getAppFlowySourceTarget(source) : undefined;
             const displayLabel = label || t('chat.view.placeholder');
             const key = `${source.source}:${source.id}:${source.database_row_id || ''}`;
+            const host = webUrl ? new URL(webUrl).host : undefined;
+            const hostId = `${id}-source-host-${index}`;
+            if (!webUrl && (!appflowyTarget || !onOpenView)) {
+              const reason = source.source === 'local_file' ? 'chat.sources.localUnavailable'
+                : source.source === 'web' ? 'chat.sources.webUnavailable' : 'chat.sources.workspaceUnavailable';
+              const webTitle = source.title?.trim();
+              const name = source.source === 'web' && (!webTitle || webTitle === source.id)
+                ? t('chat.sources.kindWeb')
+                : displayLabel;
+              return (
+                <div key={key} className='max-w-full rounded border border-border-primary px-2 py-1 text-xs'>
+                  <bdi className='block break-words text-text-primary'>{name}</bdi>
+                  <span className='text-text-secondary'>{t(reason)}</span>
+                </div>
+              );
+            }
             const content = (
               <>
                 {source.source === 'web' ? <ExternalLink className={'h-4 w-4'} /> : <DocumentIcon />}
-                <bdi className='truncate text-foreground'>{displayLabel}</bdi>
+                <span className='min-w-0 text-start'>
+                  <bdi className='block truncate text-foreground'>{displayLabel}</bdi>
+                  {host && <bdi id={hostId} dir='ltr' className='block truncate text-xs text-text-secondary'>{host}</bdi>}
+                </span>
               </>
             );
 
@@ -211,8 +232,8 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
               <Tooltip key={key}>
                 <TooltipTrigger asChild>
                   {webUrl ? (
-                    <Button asChild variant={'ghost'} className={'max-w-[160px] overflow-hidden'}>
-                      <a href={webUrl} target={'_blank'} rel={'noopener noreferrer'}>
+                    <Button asChild variant={'ghost'} className='h-auto min-h-9 max-w-full overflow-hidden py-1'>
+                      <a href={webUrl} target='_blank' rel='noopener noreferrer' aria-label={displayLabel} aria-describedby={hostId}>
                         {content}
                       </a>
                     </Button>
@@ -230,7 +251,6 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
                             }
                           : undefined
                       }
-                      disabled={!isAppFlowySource(source)}
                       variant={'ghost'}
                       className={'max-w-[160px] overflow-hidden'}
                     >

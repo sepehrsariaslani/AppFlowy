@@ -491,6 +491,9 @@
       "kindWeb": "Web sources",
       "kindLocal": "Local files",
       "noFilteredMatches": "No cited source matches these filters.",
+      "localUnavailable": "This local file cannot be opened here.",
+      "webUnavailable": "This web link cannot be opened here.",
+      "workspaceUnavailable": "This workspace source cannot be opened here.",
       "label": "{{sourceCount}} sources found"
     },
     "search": {
