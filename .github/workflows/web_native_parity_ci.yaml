@@ -10,6 +10,8 @@ on:
       - 'apps/web/src/application/database-yjs/filter.ts'
       - 'apps/web/src/components/database/components/cell/rollup/**'
       - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
+      - 'apps/web/src/application/database-yjs/dispatch/relation.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/relation-two-way-reciprocal.test.tsx'
       - 'apps/web/src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts'
       - 'apps/web/src/components/database/components/cell/relation/**'
       - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
@@ -183,6 +185,8 @@ on:
       - 'apps/web/src/application/database-yjs/filter.ts'
       - 'apps/web/src/components/database/components/cell/rollup/**'
       - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
+      - 'apps/web/src/application/database-yjs/dispatch/relation.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/relation-two-way-reciprocal.test.tsx'
       - 'apps/web/src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts'
       - 'apps/web/src/components/database/components/cell/relation/**'
       - 'apps/web/playwright/bdd/**/rollup-relation-live-update.*'
@@ -382,6 +386,7 @@ jobs:
         run: >-
           pnpm exec jest --runInBand --no-coverage
           src/application/database-yjs/__tests__/relation-count-membership.test.ts
+          src/application/database-yjs/__tests__/relation-two-way-reciprocal.test.tsx
           src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts
           src/components/database/components/cell/rollup/RollupCell.test.tsx
           src/application/database-yjs/__tests__/native-sub-items.test.ts

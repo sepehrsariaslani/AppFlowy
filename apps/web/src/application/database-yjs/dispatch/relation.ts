@@ -1,6 +1,6 @@
 import dayjs from 'dayjs';
 import { nanoid } from 'nanoid';
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import * as Y from 'yjs';
 
@@ -753,8 +753,18 @@ export async function applyRelationReciprocalInserts(args: {
  * Row-agnostic relation cell writer: `(rowId, fieldId, changes)`. Keeps the
  * reciprocal side of a two-way relation in step, like `useUpdateRelationCell`.
  */
+function hasSameRelationTarget(current: RelationTypeOption, original: RelationTypeOption) {
+  return current.database_id === original.database_id &&
+    current.is_two_way === original.is_two_way &&
+    current.reciprocal_field_id === original.reciprocal_field_id &&
+    current.source_limit === original.source_limit && current.target_limit === original.target_limit;
+}
+
 export function useUpdateRelationCellDispatch() {
   const context = useDatabaseContext();
+  const currentContext = useRef(context);
+
+  currentContext.current = context;
   const database = useDatabase();
   const rowMap = useRowMap();
   const { createRow, getViewIdFromDatabaseId, loadView, bindViewSync } = context;
@@ -762,12 +772,9 @@ export function useUpdateRelationCellDispatch() {
   const actorUid = resolveUserAttributionUid(currentUser);
 
   const update = useCallback(
-    async (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges) => {
-      const field = database.get(YjsDatabaseKey.fields)?.get(fieldId);
-
-      if (!field) return;
-
-      const typeOption = parseRelationTypeOption(field);
+    async (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges,
+      typeOption: RelationTypeOption, stillCurrent: () => boolean) => {
+      if (!stillCurrent()) return;
       const sourceRowDoc = await loadRowDoc({
         databaseDoc: context.databaseDoc,
         rowId,
@@ -775,7 +782,7 @@ export function useUpdateRelationCellDispatch() {
         createRow,
       });
 
-      if (!sourceRowDoc) return;
+      if (!sourceRowDoc || !stillCurrent()) return;
 
       // The template editor edits a hidden source row that never joins
       // row_orders; reciprocal links would point real rows at that phantom
@@ -800,13 +807,18 @@ export function useUpdateRelationCellDispatch() {
         bindViewSync,
       });
 
-      if (!relatedDoc) return;
+      if (!relatedDoc || !stillCurrent()) return;
 
       const relatedDatabase = getDatabaseFromDoc(relatedDoc);
       const reciprocalField = relatedDatabase?.get(YjsDatabaseKey.fields)?.get(typeOption.reciprocal_field_id);
-      const reciprocalLimit = reciprocalField
-        ? parseRelationTypeOption(reciprocalField).source_limit
-        : RelationLimit.NoLimit;
+      const reciprocalOption = reciprocalField ? parseRelationTypeOption(reciprocalField) : undefined;
+      const reciprocalLimit = reciprocalOption?.source_limit ?? RelationLimit.NoLimit;
+      const reciprocalStillCurrent = () => {
+        const now = relatedDatabase?.get(YjsDatabaseKey.fields)?.get(typeOption.reciprocal_field_id!);
+
+        return now === reciprocalField && (!now || Boolean(reciprocalOption &&
+          hasSameRelationTarget(parseRelationTypeOption(now), reciprocalOption)));
+      };
 
       // Hydrate every participant before writing. Rebuild the plan after each
       // await so remote edits during hydration cannot leave a stale plan.
@@ -814,6 +826,7 @@ export function useUpdateRelationCellDispatch() {
       const loaded = new Map<string, YDoc | null>([[getRowKey(context.databaseDoc.guid, rowId), sourceRowDoc]]);
 
       for (;;) {
+        if (!stillCurrent() || !reciprocalStillCurrent()) return;
         const loading = new Map<string, Promise<void>>();
         const plan = new Map<YDoc, Map<FieldId, PlannedRelationCell>>();
         let unavailable = false;
@@ -919,9 +932,28 @@ export function useUpdateRelationCellDispatch() {
   );
 
   return useCallback(
-    (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges) =>
-      queueRelationCellWrite(context.databaseDoc, rowId, fieldId, () => update(rowId, fieldId, changes)),
-    [context.databaseDoc, update]
+    (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges) => {
+      if (context.readOnly || context.canWrite === false || context.dataSource?.type === 'history') return Promise.resolve();
+      const field = database.get(YjsDatabaseKey.fields)?.get(fieldId);
+
+      if (!field || Number(field.get(YjsDatabaseKey.type)) !== FieldType.Relation) return Promise.resolve();
+      const snapshot = parseRelationTypeOption(field);
+      const stillCurrent = () => {
+        const latest = currentContext.current;
+
+        if (latest.databaseDoc !== context.databaseDoc || latest.workspaceId !== context.workspaceId ||
+            latest.activeViewId !== context.activeViewId || latest.readOnly || latest.canWrite === false ||
+            latest.dataSource?.type === 'history') return false;
+        const current = database.get(YjsDatabaseKey.fields)?.get(fieldId);
+
+        return current !== undefined && current === field && Number(current.get(YjsDatabaseKey.type)) === FieldType.Relation &&
+          hasSameRelationTarget(parseRelationTypeOption(current), snapshot);
+      };
+
+      return queueRelationCellWrite(context.databaseDoc, rowId, fieldId,
+        () => update(rowId, fieldId, changes, snapshot, stillCurrent));
+    },
+    [context, database, update]
   );
 }
 

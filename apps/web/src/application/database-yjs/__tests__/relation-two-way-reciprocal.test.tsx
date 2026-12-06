@@ -603,3 +603,75 @@ function ensureTypeOption(field: YDatabaseField) {
 
   return typeOption;
 }
+
+describe('pending relation cell edits after changing their target', () => {
+  it('does not write row IDs from the old database after hydration completes', async () => {
+    const { relationField } = setup();
+    const doc = new Y.Doc() as YDoc;
+
+    seedRelationRowDoc(doc, 'source', RELATION_FIELD_ID, ['existing']);
+    const context = (useDatabaseContext as jest.Mock)();
+    let release!: () => void;
+    let signal!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const started = new Promise<void>((resolve) => { signal = resolve; });
+
+    context.createRow.mockImplementationOnce(async () => {
+      signal();
+      await hold;
+      return doc;
+    });
+    const { result } = renderHook(() => useUpdateRelationCell('source', RELATION_FIELD_ID));
+
+    await act(async () => {
+      const pending = result.current({ insertedRowIds: ['row-from-old-target'] });
+
+      await started;
+      setRelationTypeOptionValues(ensureTypeOption(relationField), {
+        ...parseRelationTypeOption(relationField), database_id: 'new-target',
+      });
+      release();
+      await pending;
+    });
+    expect(readRelationCell(doc, RELATION_FIELD_ID)).toEqual(['existing']);
+  });
+
+  it('drops a pending write when the current view becomes read-only', async () => {
+    setup();
+    const doc = new Y.Doc() as YDoc;
+    seedRelationRowDoc(doc, 'source', RELATION_FIELD_ID, ['existing']);
+
+    const context = (useDatabaseContext as jest.Mock)();
+    let release!: () => void;
+    let signal!: () => void;
+    const hold = new Promise<void>((resolve) => { release = resolve; });
+    const started = new Promise<void>((resolve) => { signal = resolve; });
+
+    context.createRow.mockImplementationOnce(async () => {
+      signal();
+      await hold;
+      return doc;
+    });
+    const { result, rerender } = renderHook(() => useUpdateRelationCell('source', RELATION_FIELD_ID));
+    const pending = result.current({ insertedRowIds: ['new'] });
+
+    await started;
+    (useDatabaseContext as jest.Mock).mockReturnValue({ ...context, readOnly: true });
+    rerender();
+    release();
+    await pending;
+
+    expect(readRelationCell(doc, RELATION_FIELD_ID)).toEqual(['existing']);
+  });
+
+  it('rejects a relation cell write from a read-only or historical context', async () => {
+    setup();
+    const context = (useDatabaseContext as jest.Mock)();
+
+    (useDatabaseContext as jest.Mock).mockReturnValue({ ...context, dataSource: { type: 'history' } });
+    const { result } = renderHook(() => useUpdateRelationCell('source', RELATION_FIELD_ID));
+
+    await act(async () => { await result.current({ insertedRowIds: ['target'] }); });
+    expect(context.createRow).not.toHaveBeenCalled();
+  });
+});
