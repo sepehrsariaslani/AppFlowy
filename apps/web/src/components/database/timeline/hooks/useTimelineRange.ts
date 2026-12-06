@@ -142,11 +142,19 @@ export function useTimelineRange({ layout, scrollerRef, sidebarWidth }: UseTimel
 
   const jumpToDate = useCallback(
     (date: Date, anchor = 0.25, nearbyBehavior: ScrollBehavior = 'auto') => {
-      if (!scrollerRef.current || !Number.isFinite(date.getTime())) return;
-      const { prepend, append } = chunksToContain(date);
+      const scroller = scrollerRef.current;
 
-      if (prepend === 0 && append === 0) {
-        scrollToDate(date, anchor, nearbyBehavior);
+      if (!scroller || !Number.isFinite(date.getTime())) return;
+      const current = geometryRef.current;
+      const width = visibleCanvasWidth();
+      const x = dateToX(current, date);
+      const left = Math.max(0, x - anchor * width);
+      const rangeWidth = current.columnCount * current.preset.columnWidth;
+
+      // The range's growth buffer is wider than the viewport. Use the actual
+      // viewport here so a nearby jump stays smooth without growing the range.
+      if (x >= 0 && x < rangeWidth && left + width <= rangeWidth) {
+        scroller.scrollTo({ left, behavior: nearbyBehavior });
         return;
       }
 
@@ -156,7 +164,7 @@ export function useTimelineRange({ layout, scrollerRef, sidebarWidth }: UseTimel
       pendingRef.current = { deltaX: 0, target: { date, anchor, behavior: 'auto' } };
       setRange(buildRange(geometryRef.current.preset.zoom, date));
     },
-    [chunksToContain, scrollToDate, scrollerRef]
+    [scrollerRef, visibleCanvasWidth]
   );
 
   const scrollByColumns = useCallback(
