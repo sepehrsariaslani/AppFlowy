@@ -78,14 +78,21 @@ jest.mock('@/components/app/search/SearchAIOverview', () => ({
     sources,
     canAskFollowUp,
     summary,
+    loading,
+    onStopSummary,
   }: {
     sources: typeof mockOverviewSources;
     canAskFollowUp: boolean;
     summary: SearchSummary | null;
+    loading: boolean;
+    onStopSummary: () => void;
   }) => {
     mockOverviewSources = sources;
     mockCanAskFollowUp = canAskFollowUp;
-    return <div data-testid='ai-overview'>{summary?.content}</div>;
+    return <div data-testid='ai-overview'>
+      {summary?.content}
+      {loading && <button type='button' onClick={onStopSummary}>Stop overview</button>}
+    </div>;
   },
 }));
 
@@ -1126,6 +1133,36 @@ describe('BestMatch', () => {
     expect(signal.aborted).toBe(true);
     await act(async () => summary.resolve({ summaries: [{ content: 'Obsolete overview', sources: [] }] }));
     expect(screen.queryByText('Obsolete overview')).toBeNull();
+    expect(mockGenerateSearchSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops only the AI overview, keeping ordinary results and ignoring a late answer', async () => {
+    const pendingSummary = deferred<{ summaries: SearchSummary[] }>();
+    const stream = deferred<{ outcome: string }>();
+    const onStopped = jest.fn();
+    const onFailure = jest.fn();
+
+    mockSearchStream.mockReturnValue(stream.promise);
+    mockGenerateSearchSummary.mockReturnValue(pendingSummary.promise);
+    mockAppOutline = [createView({ view_id: 'static-result', name: 'Ordinary document' })];
+    render(<BestMatch askingAI={false} submitted searchValue='document' onAskAI={jest.fn()}
+      onClose={jest.fn()} onOverviewStopped={onStopped} onOverviewFailure={onFailure} />);
+    const options = await streamOptions();
+    act(() => options.onSnapshot(snapshot([result('static-result')])));
+    expect(await screen.findByText('Ordinary document')).toBeTruthy();
+    const stop = await screen.findByRole('button', { name: 'Stop overview' });
+    await waitFor(() => expect(mockGenerateSearchSummary).toHaveBeenCalledTimes(1));
+    const summarySignal = mockGenerateSearchSummary.mock.calls[0][2] as AbortSignal;
+
+    fireEvent.click(stop);
+    expect(summarySignal.aborted).toBe(true);
+    expect(options.signal.aborted).toBe(false);
+    expect(onStopped).toHaveBeenCalledTimes(1);
+    expect(onFailure).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Stop overview' })).toBeNull();
+    expect(screen.getByText('Ordinary document')).toBeTruthy();
+    await act(async () => pendingSummary.resolve({ summaries: [{ content: 'Cancelled answer', sources: [] }] }));
+    expect(screen.queryByText('Cancelled answer')).toBeNull();
     expect(mockGenerateSearchSummary).toHaveBeenCalledTimes(1);
   });
 

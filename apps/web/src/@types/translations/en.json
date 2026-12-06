@@ -4038,6 +4038,8 @@
     "aiOverviewSource": "Reference sources",
     "aiSearchSourceNames": "Search cited source names",
     "aiNoSourceNameMatches": "No openable source matches this name.",
+    "aiPreparingOverview": "Preparing AI overview…",
+    "aiStopOverview": "Stop waiting for overview",
     "aiAskFollowUp": "Ask follow-up",
     "aiCheckingRecentSources": "Checking links to cited sources…",
     "recentOverviews": "Recent AI overviews",

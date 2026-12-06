@@ -131,6 +131,7 @@ function BestMatch({
   queryStartedAt,
   submitted = false,
   onOverviewFailure,
+  onOverviewStopped,
   askingAI,
   onAskAI,
 }: {
@@ -140,6 +141,7 @@ function BestMatch({
   queryStartedAt?: number;
   submitted?: boolean;
   onOverviewFailure?: () => void;
+  onOverviewStopped?: () => void;
   askingAI: boolean;
   onAskAI: (query: string, sources?: AIChatRagSource[]) => void;
 }) {
@@ -161,6 +163,7 @@ function BestMatch({
   }, [outline]);
   const [loading, setLoading] = useState<boolean>(false);
   const [summaryLoading, setSummaryLoading] = useState(false);
+  const summaryRequest = useRef<AbortController | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hydrating, setHydrating] = useState(false);
   const [finalSnapshot, setFinalSnapshot] = useState(false);
@@ -491,6 +494,7 @@ function BestMatch({
     void debounceSearch.flush();
     if (!aiEnabled) return;
     const controller = new AbortController();
+    summaryRequest.current = controller;
 
     setSummaryLoading(true);
     void (async () => {
@@ -530,8 +534,23 @@ function BestMatch({
       }
     })();
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      if (summaryRequest.current === controller) summaryRequest.current = null;
+    };
   }, [aiEnabled, currentWorkspaceId, debounceSearch, filtered, onOverviewFailure, searchValue, submitted]);
+
+  const stopOverview = () => {
+    const request = summaryRequest.current;
+    if (!request || request.signal.aborted) return;
+    // This cancels the browser request, not other search results or server-side compute.
+    summaryRequest.current = null;
+    request.abort();
+    setSummary(null);
+    setSummarySourceViews(new Map());
+    setSummaryLoading(false);
+    onOverviewStopped?.();
+  };
 
   useLayoutEffect(() => {
     presentationRef.current?.committedRows(
@@ -613,6 +632,7 @@ function BestMatch({
             <SearchAIOverview
               askingAI={askingAI}
               loading={submitted && summaryLoading}
+              onStopSummary={stopOverview}
               query={searchValue}
               sources={overviewSources}
               reportedSourceCount={summarySourceCount}

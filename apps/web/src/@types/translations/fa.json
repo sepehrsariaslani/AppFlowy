@@ -4719,6 +4719,8 @@
     "aiOverviewSource": "منابع پاسخ",
     "aiSearchSourceNames": "جست‌وجوی نام منابع پاسخ",
     "aiNoSourceNameMatches": "منبع قابل بازکردنی با این نام پیدا نشد.",
+    "aiPreparingOverview": "در حال آماده‌کردن خلاصهٔ هوش مصنوعی…",
+    "aiStopOverview": "لغو دریافت خلاصه",
     "aiAskFollowUp": "پرسش تکمیلی",
     "aiCheckingRecentSources": "در حال بررسی پیوندِ منابع پاسخ…",
     "recentOverviews": "مرورهای اجمالی اخیر هوش مصنوعی",

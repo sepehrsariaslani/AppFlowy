@@ -44,6 +44,19 @@ describe('SearchAIOverview', () => {
     mockUseAppLocale.mockReturnValue('en-US');
   });
 
+  it('exposes a separate stop action while the overview is pending', () => {
+    const onStop = jest.fn();
+    const onAskAI = jest.fn();
+    const onClose = jest.fn();
+    render(<SearchAIOverview askingAI={false} canAskFollowUp={false} loading query='invoice' sources={[]}
+      onStopSummary={onStop} onAskAI={onAskAI} onClose={onClose} />);
+    expect(screen.getByRole('status').textContent).toBe('Preparing AI overview…');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop waiting for overview' }));
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(onAskAI).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it('renders the complete overview with the shared Markdown editor', () => {
     render(
       <SearchAIOverview
