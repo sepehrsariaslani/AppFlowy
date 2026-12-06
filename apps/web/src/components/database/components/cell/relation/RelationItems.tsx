@@ -13,6 +13,7 @@ import {
 import type { RelationCell, RelationCellData } from '@/application/database-yjs/cell.type';
 import { decodeCellForSort, decodeCellToText } from '@/application/database-yjs/decode';
 import { arithmeticSum } from '@/application/database-yjs/fields/number/finite-aggregates';
+import { parseSelectOptionTypeOptions } from '@/application/database-yjs/fields/select-option/parse';
 import { parseCheckboxValue } from '@/application/database-yjs/fields/text/utils';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseDependencyRestoreRevision } from '@/application/database-yjs/restore-dependencies';
@@ -157,6 +158,13 @@ function RelationItemsForDatabase({
   const [checkState, setCheckState] = useState<CheckboxState | ''>('');
   const checkboxColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Checkbox);
   const checkColumn = checkColumnId ? checkboxColumns.find(({ id }) => id === checkColumnId) : checkboxColumns[0];
+  const [selectFieldId, setSelectFieldId] = useState('');
+  const [selectOptionId, setSelectOptionId] = useState('');
+  const selectColumns = columns.filter(({ field }) => {
+    const type = Number(field.get(YjsDatabaseKey.type));
+    return type === FieldType.SingleSelect || type === FieldType.MultiSelect;
+  });
+  const selectColumn = selectFieldId ? selectColumns.find(({ id }) => id === selectFieldId) : selectColumns[0];
   const numericColumns = columns.filter(({ field }) => Number(field.get(YjsDatabaseKey.type)) === FieldType.Number);
   const rangeColumn = range && numericColumns.find((column) => column.id === range.id);
   const locale = useAppLocale();
@@ -168,7 +176,7 @@ function RelationItemsForDatabase({
   const [, refreshSubtableProjection] = useState(0);
   const searchNeedle = subtable ? normalizeDatabaseSearchText(subtableQuery.trim()) : '';
   const searchActive = searchNeedle.length > 0;
-  const viewProjectionActive = searchActive || Boolean(sortColumn) || Boolean(rangeColumn) || (Boolean(subtable) && (showTotals || checkboxColumns.length > 0));
+  const viewProjectionActive = searchActive || Boolean(sortColumn) || Boolean(rangeColumn) || (Boolean(subtable) && (showTotals || checkboxColumns.length > 0 || selectColumns.length > 0));
   const [relatedField, setRelatedField] = useState<YDatabaseField | undefined>();
   // null means the target database has not exposed authoritative row_orders
   // yet. Once present, linked ids absent from this list are stale/deleted and
@@ -571,6 +579,13 @@ function RelationItemsForDatabase({
   }, [checkColumn, checkColumnId]);
 
   useEffect(() => {
+    if (selectFieldId && !selectColumn) {
+      setSelectFieldId('');
+      setSelectOptionId('');
+    }
+  }, [selectColumn, selectFieldId]);
+
+  useEffect(() => {
     if (!viewProjectionActive || !rows || noAccess) return;
     // Only watch documents already loaded by the bounded, linked-row page.
     const refresh = () => refreshSubtableProjection((revision) => revision + 1);
@@ -615,7 +630,30 @@ function RelationItemsForDatabase({
       const cells = relatedRowCells(rows?.[id]);
       return Boolean(cells && readSubtableCheckbox(cells.get(checkColumn.id)) === checkState);
     }) : matchedText;
-    const visible = rangeColumn && range ? matchedChecks.filter((id) => {
+    const catalog = selectColumn ? parseSelectOptionTypeOptions(selectColumn.field)?.options : undefined;
+    const validOptions = new Map<string, string>();
+    if (Array.isArray(catalog)) {
+      for (const option of catalog) {
+        if (typeof option?.id === 'string' && option.id && typeof option.name === 'string' && !validOptions.has(option.id)) {
+          validOptions.set(option.id, option.name);
+        }
+      }
+    }
+    const optionNameCounts = new Map<string, number>();
+    const displayedOptions = Array.from(validOptions, ([id, rawName]) => {
+      const name = rawName || t('relatedSubtables.untitledField');
+      const occurrence = (optionNameCounts.get(name) ?? 0) + 1;
+      optionNameCounts.set(name, occurrence);
+      return { id, name, occurrence };
+    });
+    const matchedOptions = selectColumn && selectOptionId ? matchedChecks.filter((id) => {
+      if (!validOptions.has(selectOptionId)) return false;
+      const cell = relatedRowCells(rows?.[id])?.get(selectColumn.id);
+      if (!cell || Number(cell.get(YjsDatabaseKey.field_type)) !== Number(selectColumn.field.get(YjsDatabaseKey.type))) return false;
+      const stored = cell.get(YjsDatabaseKey.data);
+      return typeof stored === 'string' && stored.split(',').includes(selectOptionId);
+    }) : matchedChecks;
+    const visible = rangeColumn && range ? matchedOptions.filter((id) => {
       const cells = relatedRowCells(rows?.[id]);
       if (!cells) return false;
       const cell = cells.get(rangeColumn.id);
@@ -628,7 +666,7 @@ function RelationItemsForDatabase({
       const value = cell ? decodeCellForSort(cell, rangeColumn.field) : '';
       return typeof value === 'number' && Number.isFinite(value) &&
         (range.minimum === null || value >= range.minimum) && (range.maximum === null || value <= range.maximum);
-    }) : matchedChecks;
+    }) : matchedOptions;
 
     const ordered = sortColumn && subtableSort && collator ? visible.map((id) => {
       const cell = relatedRowCells(rows?.[id])?.get(sortColumn.id);
@@ -783,9 +821,39 @@ function RelationItemsForDatabase({
             </label>
           </fieldset>
         )}
-        {(searchActive || rangeColumn || (checkColumn && checkState)) && visible.length === 0 && (
+        {selectColumn && (
+          <details className='my-2 rounded border border-border-primary p-2 text-sm'>
+            <summary className='cursor-pointer text-text-action'>
+              {t('relatedSubtables.selectFilter')}
+              {selectOptionId && <bdi className='ms-2'>{validOptions.get(selectOptionId) || t('relatedSubtables.selectUnavailable')}</bdi>}
+            </summary>
+            <div className='mt-2 flex min-w-0 flex-wrap gap-2'>
+              <label className='grid min-w-0 gap-1'>
+                {t('relatedSubtables.selectColumn')}
+                <select value={selectColumn.id} className='max-w-full rounded border border-border-primary bg-transparent p-1'
+                  onChange={(event) => { setSelectFieldId(event.target.value); setSelectOptionId(''); }}>
+                  {selectColumns.map(({ id, name }) => <option key={id} value={id}>{name || t('relatedSubtables.untitledField')}</option>)}
+                </select>
+              </label>
+              <label className='grid min-w-0 gap-1'>
+                {t('relatedSubtables.selectOption')}
+                <select value={selectOptionId} className='max-w-full rounded border border-border-primary bg-transparent p-1'
+                  onChange={(event) => { setSelectFieldId(selectColumn.id); setSelectOptionId(event.target.value); }}>
+                  <option value=''>{t('relatedSubtables.selectAll')}</option>
+                  {selectOptionId && !validOptions.has(selectOptionId) && (
+                    <option value={selectOptionId} disabled>{t('relatedSubtables.selectUnavailable')}</option>
+                  )}
+                  {displayedOptions.map(({ id, name, occurrence }) => (
+                    <option key={id} value={id}>{name}{(optionNameCounts.get(name) ?? 0) > 1 ? ` (${occurrence.toLocaleString(locale)})` : ''}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </details>
+        )}
+        {(searchActive || rangeColumn || (checkColumn && checkState) || (selectColumn && selectOptionId)) && visible.length === 0 && (
           <p role='status' className='text-sm text-text-secondary'>
-            {t(rangeColumn || checkState ? 'relatedSubtables.rangeNoMatches' : 'relatedSubtables.noSearchMatches')}
+            {t(rangeColumn || checkState || selectOptionId ? 'relatedSubtables.rangeNoMatches' : 'relatedSubtables.noSearchMatches')}
           </p>
         )}
         {sortColumn && (
