@@ -2905,7 +2905,7 @@
     },
     "aiMeeting": {
       "downloadTranscript": {"subtitles":"دریافت زیرنویس (WebVTT)","label":"دریافت متن جلسه","failed":"فایل متن جلسه آماده نشد."},
-      "transcriptSearch": {"title":"جست‌وجو در متن جلسه","empty":"بخشی از این متن مطابق جست‌وجو نیست.","more":"نتیجه‌های بیشتر","speakerFilter":"برچسب گوینده","allSpeakers":"همهٔ برچسب‌ها","speakerUnavailable":"برچسب انتخاب‌شده دیگر در دسترس نیست"},
+      "transcriptSearch": {"title":"جست‌وجو در متن جلسه","empty":"بخشی از این متن مطابق جست‌وجو نیست.","more":"نتیجه‌های بیشتر","speakerFilter":"برچسب گوینده","allSpeakers":"همهٔ برچسب‌ها","speakerUnavailable":"برچسب انتخاب‌شده دیگر در دسترس نیست","downloadVisible":"دریافت نتیجه‌های نمایش‌داده‌شده (TXT)"},
       "titleDefault": "جلسه",
       "notesUnavailable": "یادداشت های جلسه هوش مصنوعی در دسترس نیست. برای فعال کردن AssemblyAI با سرپرست فضای کاری خود تماس بگیرید.",
       "transcriptionUnavailable": "رونویسی جلسه در دسترس نیست. برای فعال کردن AssemblyAI با سرپرست فضای کاری خود تماس بگیرید.",

@@ -12,10 +12,11 @@ import { formatTimestamp, stripTranscriptReferences } from './ai-meeting.utils';
 
 const ENTRY_LIMIT = 20;
 
-export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump }: {
+export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDownloadVisible }: {
   node: Node;
   resolveSpeakerName: (id?: string) => string;
   onJump: (id: string) => void;
+  onDownloadVisible: (text: string) => void;
 }) {
   const { t } = useTranslation();
   const locale = useAppLocale();
@@ -64,6 +65,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump }: {
   const matches = hasCriteria ? entries.filter(({ indexed, speakerKey }) =>
     (!speakerFilter || speakerFilter === speakerKey) && terms.every((term) => indexed.includes(term))
   ) : [];
+  const visible = matches.slice(0, limit);
 
   return (
     <section contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
@@ -89,7 +91,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump }: {
         matches.length ? (
           <>
             <ul className='mt-2 max-h-64 space-y-1 overflow-auto'>
-              {matches.slice(0, limit).map(({ id, name, transcript, timestamp }) => (
+              {visible.map(({ id, name, transcript, timestamp }) => (
                 <li key={id}>
                   <button type='button' className='block w-full rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
                     onClick={() => onJump(id)}>
@@ -100,8 +102,17 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump }: {
                 </li>
               ))}
             </ul>
-            {matches.length > limit && <button type='button' className='mt-1 p-1 text-text-action'
-              onClick={() => setLimit((n) => n + ENTRY_LIMIT)}>{t('document.aiMeeting.transcriptSearch.more')}</button>}
+            <div className='mt-2 flex flex-wrap items-center gap-2'>
+              {matches.length > limit && <button type='button' className='rounded p-1 text-text-action focus-visible:outline focus-visible:outline-2'
+                onClick={() => setLimit((n) => n + ENTRY_LIMIT)}>{t('document.aiMeeting.transcriptSearch.more')}</button>}
+              <button type='button' className='rounded p-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2'
+                onClick={() => onDownloadVisible(visible.map(({ name, transcript }) => {
+                  const label = stripTranscriptReferences(name).replace(/\s+/g, ' ').trim();
+                  return label ? label + ': ' + transcript : transcript;
+                }).join('\n') + '\n')}>
+                {t('document.aiMeeting.transcriptSearch.downloadVisible')}
+              </button>
+            </div>
           </>
         ) : <p role='status' className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.transcriptSearch.empty')}</p>
       )}

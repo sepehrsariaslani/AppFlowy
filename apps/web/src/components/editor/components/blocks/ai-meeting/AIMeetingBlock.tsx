@@ -637,6 +637,7 @@ export const AIMeetingBlock = memo(
             )}
             {activeTabKey === 'transcript' && hasTranscript && !importer.busy && sectionNodes.transcriptNode && (
               <MeetingTranscriptSearch key={node.blockId} node={sectionNodes.transcriptNode} resolveSpeakerName={resolveSpeakerName}
+                onDownloadVisible={(text) => downloadMeetingFile(text, 'meeting-search-results.txt', 'text/plain;charset=utf-8')}
                 onJump={(id) => {
                   const candidates = contentRef.current?.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]');
                   const segment = Array.from(candidates ?? []).find((element) => element.dataset.meetingSpeakerBlock === id);

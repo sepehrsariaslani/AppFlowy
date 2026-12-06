@@ -640,6 +640,66 @@ it('filters by exact recorded speaker label and cannot silently broaden a remove
   expect(mockFetch).not.toHaveBeenCalled();
 });
 
+it('downloads only visible transcript search results and never notes or unmatched speech', async () => {
+  const previousCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const previousRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  const create = jest.fn((_blob: Blob) => 'blob:filtered-transcript');
+  const revoke = jest.fn();
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+  let filename: string | undefined;
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    filename = this.download;
+  });
+  const read = (blob: Blob) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = reject;
+    reader.readAsText(blob);
+  });
+  try {
+    const f = renderMeeting();
+    act(() => applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+      id: 'preview-exports', text: 'local fixture',
+      segments: [
+        ...Array.from({ length: 21 }, (_, index) => ({
+          speaker: 'A', start: index * 2, end: index * 2 + 1,
+          text: 'Project item ' + String(index + 1).padStart(2, '0') + ' ^17',
+        })),
+        { speaker: 'B', start: 43, end: 45, text: 'Unmatched speech' },
+      ],
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+    const before = traverseBlock(f.blockId, f.sharedRoot);
+    expect(screen.queryByRole('button', { name: 'Download visible results (TXT)' })).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search transcript' }), { target: { value: 'Project item' } });
+    const download = screen.getByRole('button', { name: 'Download visible results (TXT)' });
+    fireEvent.click(download);
+    expect(filename).toBe('meeting-search-results.txt');
+    const page = await read(create.mock.calls[0][0]);
+    expect(page.trimEnd().split('\n')).toHaveLength(20);
+    expect(page).toContain('Annie: Project item 01');
+    expect(page).not.toContain('Project item 21');
+    expect(page).not.toContain('Unmatched speech');
+    expect(page).not.toContain('^17');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more matches' }));
+    fireEvent.click(download);
+    const allVisible = await read(create.mock.calls[1][0]);
+    expect(allVisible.trimEnd().split('\n')).toHaveLength(21);
+    expect(allVisible).toContain('Annie: Project item 21');
+    expect(allVisible).not.toContain('Unmatched speech');
+    expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
+    expect(mockFetch).not.toHaveBeenCalled();
+    await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2), { timeout: 2000 });
+  } finally {
+    click.mockRestore();
+    if (previousCreate) Object.defineProperty(URL, 'createObjectURL', previousCreate);
+    else Reflect.deleteProperty(URL, 'createObjectURL');
+    if (previousRevoke) Object.defineProperty(URL, 'revokeObjectURL', previousRevoke);
+    else Reflect.deleteProperty(URL, 'revokeObjectURL');
+  }
+});
+
 it('downloads only the current transcript as a local plain-text file', async () => {
   const prevCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
   const prevRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
