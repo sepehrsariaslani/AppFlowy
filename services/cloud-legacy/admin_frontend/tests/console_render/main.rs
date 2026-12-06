@@ -42,7 +42,9 @@ mod tests {
         assert!(html.contains(r#"hx-post="../../web-api/logout""#));
         assert!(html.contains(r#"<bdi dir="ltr">&lt;b&gt;synthetic@example.invalid&lt;/b&gt;</bdi>"#));
         assert!(!html.contains("<b>synthetic@example.invalid</b>"));
-        assert!(html.contains(r#"href="/pgadmin""#));
+        assert!(html.contains("مدیریت پایگاه‌دادهٔ"));
+        assert!(html.contains("مدیریت فضای ذخیره‌سازی اشیا"));
+        assert!(html.contains(r#"href="/pgadmin" aria-label="باز کردن pgAdmin""#));
         assert!(html.contains(r#"href="/minio""#));
     }
 

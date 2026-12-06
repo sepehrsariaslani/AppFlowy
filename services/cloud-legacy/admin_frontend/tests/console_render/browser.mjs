@@ -406,6 +406,35 @@ try {
       await execute('window.consoleNavFixture.sendBoth(); window.consoleNavFixture.finishLatest(false)');
       assert.deepEqual(await readNavStatus(), { busy: null, text: '' });
       console.log('Persian console navigation request-state checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: page });
+      const tools = await execute(`
+        const list = document.querySelector('.admin-service-list');
+        const items = [...list.querySelectorAll('li')];
+        return {
+          direction: getComputedStyle(list).direction,
+          width: list.clientWidth,
+          scrollWidth: list.scrollWidth,
+          names: items.map((item) => item.querySelector('a').getAttribute('aria-label')),
+          paths: items.map((item) => item.querySelector('a').getAttribute('href')),
+          iconsDecorative: items.every((item) => item.querySelector('.admin-service-logo').getAttribute('aria-hidden') === 'true'),
+          stacking: items[1].getBoundingClientRect().top > items[0].getBoundingClientRect().top,
+        };
+      `);
+      assert.equal(tools.direction, 'rtl');
+      assert.ok(tools.scrollWidth <= tools.width + 1);
+      assert.deepEqual(tools.names, ['باز کردن pgAdmin', 'باز کردن MinIO']);
+      assert.deepEqual(tools.paths, ['/pgadmin', '/minio']);
+      assert.equal(tools.iconsDecorative, true);
+      assert.equal(tools.stacking, mobile);
+      await press('\uE004'); // Skip link
+      await press('\uE007'); // Main
+      await press('\uE004'); // First service
+      assert.equal(await execute("return document.activeElement.getAttribute('href')"), '/pgadmin');
+      assert.notEqual(await execute('return getComputedStyle(document.activeElement).outlineStyle'), 'none');
+      await press('\uE004'); // Second service
+      assert.equal(await execute("return document.activeElement.getAttribute('href')"), '/minio');
+      console.log('Persian console service cards checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;
