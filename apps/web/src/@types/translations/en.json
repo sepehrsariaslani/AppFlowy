@@ -494,6 +494,7 @@
       "six": "Draw up a to-do list for my upcoming week"
     },
     "writer": {
+      "selectionChanged": "The selected text or your edit access changed. The suggestion was not applied.",
       "reviewOriginal": "Review original text",
       "reviewOriginalTruncated": "This preview shows only the beginning of the original text.",
       "continue": "Continue writing",

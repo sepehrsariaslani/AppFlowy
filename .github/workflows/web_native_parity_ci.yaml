@@ -22,6 +22,9 @@ on:
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
       - 'apps/web/src/components/editor/components/blocks/ai-meeting/**'
       - 'apps/web/src/components/chat/provider/ai-assistant-provider.tsx'
+      - 'apps/web/src/components/editor/EditorOverlay.tsx'
+      - 'apps/web/src/components/editor/ai-selection-guard.ts'
+      - 'apps/web/src/components/editor/__tests__/ai-selection-guard.test.ts'
       - 'apps/web/src/components/chat/provider/__tests__/ai-assistant-provider.test.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/**'
       - 'apps/web/src/components/chat/writer/context.ts'
@@ -204,6 +207,9 @@ on:
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
       - 'apps/web/src/components/editor/components/blocks/ai-meeting/**'
       - 'apps/web/src/components/chat/provider/ai-assistant-provider.tsx'
+      - 'apps/web/src/components/editor/EditorOverlay.tsx'
+      - 'apps/web/src/components/editor/ai-selection-guard.ts'
+      - 'apps/web/src/components/editor/__tests__/ai-selection-guard.test.ts'
       - 'apps/web/src/components/chat/provider/__tests__/ai-assistant-provider.test.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/**'
       - 'apps/web/src/components/chat/writer/context.ts'
@@ -408,6 +414,7 @@ jobs:
           src/application/database-yjs/fields/formula/__tests__/language.test.ts
           src/components/app/search/__tests__/SearchAIOverview.test.tsx
           src/components/chat/provider/__tests__/ai-assistant-provider.test.tsx
+          src/components/editor/__tests__/ai-selection-guard.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.summary-regenerate.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/RegenerateMenu.test.tsx

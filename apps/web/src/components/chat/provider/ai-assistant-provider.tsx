@@ -35,6 +35,7 @@ export const AIAssistantProvider = ({
   children,
   onReplace,
   onInsertBelow,
+  captureSelectionGuard,
   onExit,
   scrollContainer,
   enabled = true,
@@ -44,6 +45,7 @@ export const AIAssistantProvider = ({
   request: WriterRequest;
   onInsertBelow?: (data: EditorData) => void;
   onReplace?: (data: EditorData) => void;
+  captureSelectionGuard?: () => (() => boolean);
   onExit?: () => void;
   isGlobalDocument?: boolean;
   scrollContainer?: HTMLElement;
@@ -51,6 +53,16 @@ export const AIAssistantProvider = ({
 }) => {
   const { t } = useTranslation();
   const completionHistoryRef = useRef<CompletionResult[]>([]);
+  const scopedWrite = useRef<{
+    request: WriterRequest;
+    viewId: string;
+    valid: () => boolean;
+    pending: boolean;
+    closed: boolean;
+  }>();
+  const warnSelectionChanged = useCallback(() => {
+    toast.error(t('chat.writer.selectionChanged'));
+  }, [t]);
   const [placeholderContent, setPlaceholderContent] = useState<string>('');
   const [originalSelection, setOriginalSelection] = useState<
     (WriterOriginalSelection & { viewId: string; request: WriterRequest }) | undefined
@@ -100,6 +112,7 @@ export const AIAssistantProvider = ({
     cancelRef.current?.();
     cancelRef.current = undefined;
     completionHistoryRef.current = [];
+    scopedWrite.current = undefined;
     lastAssistantTypeRef.current = undefined;
     setAssistantType(undefined);
     setFetching(false);
@@ -171,6 +184,21 @@ export const AIAssistantProvider = ({
         return () => undefined;
       }
 
+      // Bind a selection rewrite to the exact original editor selection.
+      // Follow-ups still review the original selection, never a newly selected range.
+      if (!scopedWrite.current && captureSelectionGuard && isGlobalDocument === false &&
+          selectionRewriteTypes.has(assistantType)) {
+        scopedWrite.current = { request, viewId, valid: captureSelectionGuard(), pending: false, closed: false };
+      }
+      const write = scopedWrite.current;
+
+      if (write && (write.request !== request || write.viewId !== viewId || write.closed || !write.valid())) {
+        warnSelectionChanged();
+        return () => undefined;
+      }
+      if (write?.pending) return () => undefined;
+      if (write) write.pending = true;
+
       // Do not change assistant type if there is already an AI response
       if (
         !completionHistoryRef.current.some((item) => {
@@ -208,8 +236,18 @@ export const AIAssistantProvider = ({
             customPrompt: selectedPrompt?.content,
             modelName: selectedModelName,
           },
-          handleMessageChange
+          (text, comment, done) => {
+            if (!write || (scopedWrite.current === write && !write.closed)) {
+              handleMessageChange(text, comment, done);
+            }
+          }
         );
+
+        if (write && (scopedWrite.current !== write || write.closed)) {
+          cancel();
+          await streamPromise;
+          return () => undefined;
+        }
 
         completionHistoryRef.current.push({
           role: CompletionRole.Human,
@@ -222,13 +260,16 @@ export const AIAssistantProvider = ({
         // eslint-disable-next-line
       } catch (e: any) {
         // Stop and exit already set the intended writer state.
-        if (e?.name !== 'AbortError') {
+        if (e?.name !== 'AbortError' && (!write || (scopedWrite.current === write && !write.closed))) {
           setError(e);
           setApplyingState(ApplyingState.failed);
         }
       } finally {
-        setFetching(false);
-        updateCurrentPromptId(null);
+        if (write) write.pending = false;
+        if (!write || (scopedWrite.current === write && !write.closed)) {
+          setFetching(false);
+          updateCurrentPromptId(null);
+        }
       }
 
       return () => undefined;
@@ -244,6 +285,8 @@ export const AIAssistantProvider = ({
       selectedModelName,
       updateCurrentPromptId,
       isGlobalDocument,
+      captureSelectionGuard,
+      warnSelectionChanged,
       viewId,
       enabled,
     ]
@@ -324,9 +367,14 @@ export const AIAssistantProvider = ({
       setApplyingState(ApplyingState.idle);
       cancelRef.current = undefined;
       completionHistoryRef.current = [];
+      const write = scopedWrite.current;
+
+      if (write) write.closed = true;
+      setFetching(false);
       setOriginalSelection(undefined);
 
       setTimeout(() => {
+        if (scopedWrite.current === write) scopedWrite.current = undefined;
         lastAssistantTypeRef.current = undefined;
         setAssistantType(undefined);
         setPlaceholderContent('');
@@ -342,31 +390,45 @@ export const AIAssistantProvider = ({
     [onExit, scrollToView]
   );
 
+  const canApply = useCallback(() => {
+    if (!enabled) return false;
+    const write = scopedWrite.current;
+
+    if (!write) return true;
+    if (write.pending || write.closed || applyingState !== ApplyingState.completed ||
+        write.request !== request || write.viewId !== viewId || !write.valid()) {
+      warnSelectionChanged();
+      return false;
+    }
+
+    return true;
+  }, [applyingState, enabled, request, viewId, warnSelectionChanged]);
+
   const keep = useCallback(() => {
-    if (!editorData) {
+    if (!editorData || !canApply()) {
       return;
     }
 
     completionHistoryRef.current = [];
 
-    if (isGlobalDocument) {
+    if (isGlobalDocument && !scopedWrite.current) {
       onReplace?.(editorData);
     } else {
       onInsertBelow?.(editorData);
     }
 
     exit(true);
-  }, [editorData, isGlobalDocument, exit, onReplace, onInsertBelow]);
+  }, [editorData, isGlobalDocument, exit, onReplace, onInsertBelow, canApply]);
 
   const accept = useCallback(() => {
-    if (!editorData) {
+    if (!editorData || !canApply()) {
       return;
     }
 
     completionHistoryRef.current = [];
     onReplace?.(editorData);
     exit(true);
-  }, [editorData, onReplace, exit]);
+  }, [editorData, onReplace, exit, canApply]);
 
   const rewrite = useCallback(() => {
     if (!enabled) return;

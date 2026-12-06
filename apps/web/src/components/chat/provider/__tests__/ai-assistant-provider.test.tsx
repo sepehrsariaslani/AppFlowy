@@ -3,6 +3,7 @@ import { TextDecoder, TextEncoder } from 'node:util';
 
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { ReactNode } from 'react';
+import { toast } from 'sonner';
 
 import { WriterOriginalReview } from '@/components/chat/components/ai-writer/writer-original-review';
 import { WriterRequest } from '@/components/chat/request/writer-request';
@@ -161,6 +162,39 @@ describe('AI Writer original selection review', () => {
     expect(next.fetchAIAssistant).not.toHaveBeenCalled();
     rerender(<AIAssistantProvider isGlobalDocument={false} viewId='original' request={fixture.request}><Probe /></AIAssistantProvider>);
     expect(screen.queryByText(source)).toBeNull();
+  });
+
+  it('keeps the generated draft without writing after the selection changes', async () => {
+    const fixture = makeRequest();
+    const onReplace = jest.fn();
+    const onInsertBelow = jest.fn();
+    const warn = jest.spyOn(toast, 'error').mockImplementation(() => 0);
+    let valid = true;
+    const { result } = renderHook(() => useWriterContext(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <AIAssistantProvider isGlobalDocument={false} viewId='doc' request={fixture.request}
+          captureSelectionGuard={() => () => valid}
+          onReplace={onReplace} onInsertBelow={onInsertBelow}
+        >{children}</AIAssistantProvider>
+      ),
+    });
+    let pending!: Promise<() => void>;
+    await act(async () => { pending = result.current.improveWriting('متن اولیه'); });
+    await act(async () => { fixture.complete(); await pending; });
+    act(() => { result.current.setEditorData([]); });
+    valid = false;
+    act(() => { result.current.accept(); result.current.keep(); });
+
+    expect(onReplace).not.toHaveBeenCalled();
+    expect(onInsertBelow).not.toHaveBeenCalled();
+    expect(result.current.placeholderContent).toBe('پیشنهاد تازه');
+    expect(warn).toHaveBeenCalledWith('chat.writer.selectionChanged');
+
+    valid = true;
+    act(() => { result.current.accept(); });
+    expect(onReplace).toHaveBeenCalledTimes(1);
+    expect(fixture.fetchAIAssistant).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it.each([true, false])('bounds the preview and excludes whole-document mode (%s)', async (isGlobalDocument) => {

@@ -1,6 +1,6 @@
 import { EditorData } from '@appflowyinc/editor';
 import { Portal } from '@mui/material';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Range, Text, Transforms } from 'slate';
 import { ReactEditor, useSlate } from 'slate-react';
@@ -21,6 +21,7 @@ import { useEditorContext, useEditorLocalState } from '@/components/editor/Edito
 import { getScrollParent } from '@/components/global-comment/utils';
 
 
+import { captureAISelectionGuard } from './ai-selection-guard';
 import Panels from './components/panels';
 import Toolbars from './components/toolbar';
 
@@ -50,9 +51,22 @@ function WriterPlaceholder({ container, offset }: { container: HTMLElement | nul
 }
 
 function EditorOverlay({ viewId, workspaceId }: { viewId: string; workspaceId: string }) {
-  const { requestInstance, loadDatabasePrompts, testDatabasePromptConfig } = useEditorContext();
+  const { requestInstance, loadDatabasePrompts, testDatabasePromptConfig, readOnly } = useEditorContext();
   const aiEnabled = useAIEnabled();
   const editor = useSlate() as YjsEditor;
+  const scope = useRef({ editor, viewId, workspaceId, readOnly, root: editor.sharedRoot });
+
+  scope.current = { editor, viewId, workspaceId, readOnly, root: editor.sharedRoot };
+  const captureSelectionGuard = useCallback(() => {
+    const original = scope.current;
+
+    return captureAISelectionGuard(original.editor, () => {
+      const current = scope.current;
+
+      return !current.readOnly && current.editor === original.editor && current.workspaceId === original.workspaceId &&
+        current.viewId === original.viewId && current.root === original.root;
+    });
+  }, []);
   const selection = editor.selection;
   const isRange = selection ? Range.isExpanded(selection) : false;
   const start = useMemo(() => (selection ? editor.start(selection) : null), [editor, selection]);
@@ -81,7 +95,7 @@ function EditorOverlay({ viewId, workspaceId }: { viewId: string; workspaceId: s
 
   const handleInsertBelow = useCallback(
     (data: EditorData) => {
-      if (!endBlock) return;
+      if (readOnly || !endBlock) return;
       try {
         const [node] = endBlock;
 
@@ -105,11 +119,12 @@ function EditorOverlay({ viewId, workspaceId }: { viewId: string; workspaceId: s
         console.error(e);
       }
     },
-    [editor, endBlock]
+    [editor, endBlock, readOnly]
   );
 
   const handleReplaceSelection = useCallback(
     (data: EditorData) => {
+      if (readOnly) return;
       try {
         if (data.length === 1 && !isEmbedBlockTypes(data[0].type as unknown as BlockType)) {
           ReactEditor.focus(editor);
@@ -165,7 +180,7 @@ function EditorOverlay({ viewId, workspaceId }: { viewId: string; workspaceId: s
         notify.error(e.message);
       }
     },
-    [editor, startBlock]
+    [editor, startBlock, readOnly]
   );
   const { removeDecorate } = useEditorLocalState();
 
@@ -217,6 +232,7 @@ function EditorOverlay({ viewId, workspaceId }: { viewId: string; workspaceId: s
           isGlobalDocument={!isRange}
           onInsertBelow={handleInsertBelow}
           onReplace={handleReplaceSelection}
+          captureSelectionGuard={captureSelectionGuard}
           request={writerRequest}
           viewId={viewId}
           onExit={handleExit}
