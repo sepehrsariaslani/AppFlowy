@@ -950,8 +950,10 @@ it('finds a starter template by Persian keyboard variants and jumps to the actua
   cy.visit('/starter-kits');
   cy.get('[data-testid="hambaft-starter-search"]').within(() => {
     cy.get('input[type="search"]').should('be.enabled').type('هزينه');
-    cy.get('[role="status"]').should('contain.text', '۱ قالب پیدا شد');
-    cy.get('ul a').should('have.length', 1).and('have.attr', 'href', '#starter-income-expense').click();
+    cy.get('[role="status"]').should('contain.text', '۲ قالب پیدا شد');
+    cy.get('ul a').should('have.length', 2);
+    cy.get('ul a[href="#starter-project-costs"]').should('contain.text', 'ثبت هزینه‌های پروژه');
+    cy.get('ul a[href="#starter-income-expense"]').click();
   });
   cy.location('hash').should('eq', '#starter-income-expense');
   cy.get('#starter-income-expense a[download]').should('have.attr', 'download', 'hambaft-income-expense.csv');
