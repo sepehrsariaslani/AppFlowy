@@ -47,6 +47,17 @@ button, input, select, textarea {
   text-align: start;
 }
 
+.admin-navigation-status {
+  margin: 0;
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.admin-navigation-status:not(:empty) {
+  padding-block: 0.5rem;
+}
+
 #sidebar .sidebar-item[aria-current='true'] {
   border-inline-start: 2px solid var(--af-cyan);
   font-weight: 600;

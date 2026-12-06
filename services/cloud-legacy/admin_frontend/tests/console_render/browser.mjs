@@ -370,6 +370,42 @@ try {
       `);
       assert.deepEqual(await currentItems(), []);
       console.log('Persian console current-section checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: page });
+      const readNavStatus = () => execute(`
+        const panel = document.getElementById('sidebar-content');
+        return { busy: panel.getAttribute('aria-busy'),
+          text: document.getElementById('admin-navigation-status').textContent.trim() };
+      `);
+      await execute(`
+        const panel = document.getElementById('sidebar-content');
+        const userNav = document.querySelector('[data-console-nav=users]');
+        const ssoNav = document.querySelector('[data-console-nav=sso]');
+        const emit = (event, elt, xhr, failed) => elt.dispatchEvent(new CustomEvent(event, {
+          bubbles: true, detail: { target: panel, elt, xhr, failed },
+        }));
+        const a = {}, b = {};
+        emit('htmx:beforeSend', document.body, {}, false);
+        window.consoleNavFixture = {
+          sendBoth() {
+            emit('htmx:beforeSend', userNav, a, false);
+            emit('htmx:beforeSend', ssoNav, b, false);
+          },
+          finishOld() { emit('htmx:afterRequest', userNav, a, true); },
+          finishLatest(failed) { emit('htmx:afterRequest', ssoNav, b, failed); },
+        };
+      `);
+      assert.deepEqual(await readNavStatus(), { busy: null, text: '' });
+      await execute('window.consoleNavFixture.sendBoth()');
+      assert.deepEqual(await readNavStatus(), { busy: 'true', text: 'در حال باز کردن بخش…' });
+      await execute('window.consoleNavFixture.finishOld()');
+      assert.equal((await readNavStatus()).busy, 'true');
+      await execute('window.consoleNavFixture.finishLatest(true)');
+      assert.deepEqual(await readNavStatus(), { busy: null, text: 'بخش باز نشد. دوباره آن را از منو انتخاب کنید.' });
+      assert.deepEqual(await currentItems(), ['tools']);
+      await execute('window.consoleNavFixture.sendBoth(); window.consoleNavFixture.finishLatest(false)');
+      assert.deepEqual(await readNavStatus(), { busy: null, text: '' });
+      console.log('Persian console navigation request-state checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;
