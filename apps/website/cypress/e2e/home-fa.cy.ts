@@ -226,7 +226,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="upstream-download-action"]').contains('دریافت خودکار شروع نمی‌شود').should('be.visible');
     cy.get('[data-testid="upstream-download-start"]').should('not.exist');
     cy.title().should('include', 'راهنمای دریافت نسخهٔ اصلی AppFlowy');
-    cy.contains('label', 'سیستم‌عامل راهنمای نصب').find('select').select('windows');
+    cy.contains('label', 'سیستم‌عامل راهنمای نصب').find('select').should('be.enabled').select('windows');
     cy.get('[data-testid="upstream-download-guide"]').should('have.attr', 'dir', 'rtl')
       .and('have.attr', 'lang', 'fa').contains('منوی Start ویندوز').should('be.visible');
     cy.contains('label', 'سیستم‌عامل راهنمای نصب').find('select').select('linux');

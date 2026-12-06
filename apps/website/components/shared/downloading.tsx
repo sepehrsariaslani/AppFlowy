@@ -9,7 +9,7 @@ import { takeAppFlowyDesktopDownload } from '@/lib/legacy-download-handoff';
 import MobileAppBanner from '@/components/shared/mobile-app-banner';
 
 function Downloading() {
-  const { os } = useClient();
+  const { isClient, os } = useClient();
   const [guide, setGuide] = useState<DesktopOS | null>(null);
   const guideOs = guide ?? getOsFromName(os?.name);
   const steps = useMemo(() => getDownloadSteps(guideOs), [guideOs]);
@@ -50,7 +50,7 @@ function Downloading() {
 
           <label lang='fa' dir='rtl' className='mt-10 flex min-w-0 flex-wrap items-center justify-center gap-2 text-sm font-medium'>
             سیستم‌عامل راهنمای نصب
-            <select dir='ltr' lang='en' value={guideOs}
+            <select dir='ltr' lang='en' value={guideOs} disabled={!isClient}
               className='min-h-11 rounded-lg border border-border bg-white px-3 focus-visible:outline focus-visible:outline-2'
               onChange={(event) => {
                 const value = event.currentTarget.value;
