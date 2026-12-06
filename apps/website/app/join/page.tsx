@@ -1,119 +1,46 @@
-import { Metadata } from 'next';
-import React from 'react';
+import type { Metadata } from 'next';
+
 import { joinPageConfig } from '@/lib/config/pages';
-import Logo from '@/assets/images/logo.svg';
-import Image from 'next/image';
-import Link from 'next/link';
-import '@/styles/join.scss';
+import { isMarketingPreview } from '@/lib/hambaft-site-metadata';
 
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL;
+const official = 'https://appflowy.com/join';
+const title = 'فرصت‌های شغلی پروژهٔ اصلی AppFlowy';
+const description = 'نشانی رسمی و پیوندهای ثبت‌شدهٔ فرصت‌های شغلی AppFlowy؛ این صفحه اطلاعیهٔ استخدام هم‌بافت نیست.';
+const linkStyle = 'inline-flex min-h-11 items-center rounded font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
 
-export async function generateMetadata(): Promise<Metadata> {
-  return {
-    title: 'Careers: Remote-Friendly Open Source Jobs | AppFlowy',
-    description:
-      'Explore remote-friendly opportunities at AppFlowy, contribute to open source, and join the mission to make secure workplace tools fit for everyone.',
-    alternates: {
-      canonical: `${site_url}/join`,
-    },
-  };
-}
+export const metadata: Metadata = {
+  title,
+  description,
+  alternates: { canonical: official },
+  robots: { index: false, follow: !isMarketingPreview },
+  openGraph: { type: 'website', url: official, title, description, siteName: 'AppFlowy' },
+  twitter: { card: 'summary', title, description },
+};
 
-function Page() {
+export default function UpstreamCareersPage() {
   return (
-    <div className={'join-page'}>
-      <h1 className={'title'}>
-        {joinPageConfig.title}
-        <span className={'line'}>
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="100%"
-            height="100%"
-            viewBox="0 0 169 14"
-            fill="none"
-          >
-            <path
-              d="M2.39937 10.0437C12.5104 7.77262 35.7535 3.47157 47.8372 4.43585C59.9209 5.40012 47.6143 9.64686 39.9506 11.6497C69.9061 7.3374 137.193 -0.356429 166.697 3.36651"
-              stroke="#9327FF"
-              strokeWidth="3"
-              strokeLinecap="square"
-            />
-          </svg>
-        </span>
-      </h1>
-      <p className={'desc'}>{joinPageConfig.subtitle}</p>
-      <Link href={'/join#opening'}>
-        <div className={'download-btn'}>Open roles</div>
-      </Link>
-
-      <div className={'good-points'}>
-        <Image
-          className={'logo'}
-          src={Logo.src}
-          alt={''}
-          width={350}
-          height={350}
-        />
-        <div className={'good-points-list'}>
-          {joinPageConfig.goodPoints.map((point, index) => (
-            <div
-              key={index}
-              className={'good-point'}
-            >
-              <div className={'content'}>
-                <div className={'good-point-icon'}>{point.icon}</div>
-                <div className={'good-point-content'}>{point.content}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-      <h2
-        className={'title opening'}
-        id={'opening'}
-      >
-        {joinPageConfig.currentJobTitle}
-      </h2>
-      <div className={'jobs'}>
+    <main lang='fa' dir='rtl' data-testid='appflowy-legacy-careers'
+      className='mx-auto w-full max-w-[880px] px-4 pb-20 pt-28 sm:px-8 sm:pt-36'>
+      <h1 className='text-style-h1 font-bold text-text-primary'>فرصت‌های شغلی پروژهٔ اصلی <bdi lang='en'>AppFlowy</bdi></h1>
+      <p className='mt-4 max-w-[640px] text-base leading-8 text-text-secondary'>
+        این صفحه آگهی استخدام هم‌بافت نیست. پیوندهای زیر به پروژهٔ اصلی <bdi lang='en'>AppFlowy</bdi> مربوط‌اند و وضعیت فعلی هر فرصت در سایت رسمی آن مشخص می‌شود.
+      </p>
+      <section id='opening' aria-labelledby='appflowy-careers-opening' className='mt-6 scroll-mt-28 rounded-xl border border-border p-5'>
+        <h2 id='appflowy-careers-opening' className='text-style-h4 font-bold text-text-primary'>آگهی‌های پروژهٔ اصلی</h2>
         {joinPageConfig.jobs.length > 0 ? (
-          joinPageConfig.jobs.map((item: { title: string; link: string }) => (
-            <Link
-              target={'_blank'}
-              href={item.link}
-              key={item.title}
-              className={'job'}
-            >
-              <div className={'job-title'}>{item.title}</div>
-              <div className={'job-link-icon'}>
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  width="100%"
-                  height="100%"
-                  viewBox="0 0 32 33"
-                  fill="none"
-                >
-                  <path
-                    d="M3.83984 4.33984H28.1598M28.1598 4.33984V28.6598M28.1598 4.33984L3.83984 28.6598"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                  />
-                </svg>
-              </div>
-            </Link>
-          ))
+          <ul className='mt-3'>
+            {joinPageConfig.jobs.map(({ title: jobTitle, link }) => (
+              <li key={link}><a href={link} className={linkStyle}>
+                <bdi lang='en'>{jobTitle}</bdi><span className='sr-only'> در AppFlowy</span>
+              </a></li>
+            ))}
+          </ul>
         ) : (
-          <div className={'no-job flex flex-col items-center justify-center'}>
-            <div
-              className={'mb-4 text-xl font-bold'}
-            >{`We're not hiring at the moment, but please check back later.`}</div>
-            <div
-              className={'text'}
-            >{`In the meantime, you're welcome to contribute to our open source repository and collaborate with us there!`}</div>
-          </div>
+          <p className='mt-3 text-sm leading-7 text-text-secondary'>در این نسخه آگهی‌ای فهرست نشده است. صفحهٔ رسمی را ببینید.</p>
         )}
-      </div>
-    </div>
+        <a href={official} className={linkStyle}>صفحهٔ رسمی فرصت‌های شغلی AppFlowy</a>
+      </section>
+      <a href='/about' className={`mt-4 ${linkStyle}`}>دربارهٔ هم‌بافت</a>
+    </main>
   );
 }
-
-export default Page;

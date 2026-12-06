@@ -144,3 +144,7 @@ const upstreamBlog = (await read('/blog', /^text\/html\b/i)).toString('utf8');
 assert.match(upstreamBlog, /data-testid="appflowy-blog-index"/);
 assert.match(upstreamBlog, /data-testid="hambaft-blog-guide"/);
 assert.match(upstreamBlog, /\/blog\/feed\.xml/);
+
+const upstreamCareers = (await read('/join', /^text\/html\b/i)).toString('utf8');
+assert.match(upstreamCareers, /data-testid="appflowy-legacy-careers"/);
+assert.match(upstreamCareers, /https:\/\/appflowy\.com\/join/);

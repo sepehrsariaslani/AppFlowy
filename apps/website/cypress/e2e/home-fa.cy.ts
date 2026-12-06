@@ -1167,3 +1167,15 @@ it('distinguishes the English upstream blog from original Persian Hambaft help',
   cy.location('pathname').should('eq', '/help');
   cy.get('[data-testid="hambaft-help"]').should('be.visible');
 });
+
+it('keeps legacy careers attributed to upstream and preserves its external job link', () => {
+  cy.viewport(390, 844);
+  cy.visit('/join#opening');
+  cy.get('[data-testid="appflowy-legacy-careers"]').should('have.attr', 'dir', 'rtl').within(() => {
+    cy.contains('آگهی استخدام هم‌بافت نیست').should('be.visible');
+    cy.contains('a', 'Senior Frontend Developer').should('have.attr', 'href', 'https://apply.workable.com/appflowy/j/D00DA4DE03/');
+    cy.contains('a', 'صفحهٔ رسمی فرصت‌های شغلی AppFlowy').should('have.attr', 'href', 'https://appflowy.com/join');
+    cy.contains('a', 'دربارهٔ هم‌بافت').click();
+  });
+  cy.location('pathname').should('eq', '/about');
+});
