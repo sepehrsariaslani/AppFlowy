@@ -1033,3 +1033,20 @@ it('separates upstream Flutter packages from Hambaft templates in Persian', () =
   });
   cy.location('pathname').should('eq', '/starter-kits');
 });
+
+it('credits upstream contributors without treating their names as Hambaft endorsements', () => {
+  cy.viewport(390, 844);
+  cy.visit('/contributors');
+  cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+  cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/contributors');
+  cy.get('[data-testid="appflowy-legacy-contributors"]').should(($page) => {
+    expect($page).to.have.attr('lang', 'fa');
+    expect($page).to.have.attr('dir', 'rtl');
+    expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+  }).within(() => {
+    cy.contains('نه تیم هم‌بافت').should('be.visible');
+    cy.contains('a', 'دیدن فهرست رسمی AppFlowy').should('have.attr', 'href', 'https://appflowy.com/contributors');
+    cy.contains('a', 'دربارهٔ هم‌بافت').click();
+  });
+  cy.location('pathname').should('eq', '/about');
+});
