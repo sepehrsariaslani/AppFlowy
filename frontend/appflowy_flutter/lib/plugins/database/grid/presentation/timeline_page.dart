@@ -938,6 +938,11 @@ class _TimelinePageState extends State<TimelinePage> {
                   emptyLabel: 'databaseTimeline.dependencyList.empty'.tr(),
                   untitledLabel: 'databaseTimeline.untitled'.tr(),
                   conflictLabel: 'databaseTimeline.dependencyList.overlap'.tr(),
+                  onlyConflictsLabel: (count) => 'databaseTimeline.dependencyList.onlyConflicts'.tr(
+                    args: [NumberFormat.decimalPattern(dialogContext.locale.toLanguageTag()).format(count)],
+                  ),
+                  noVisibleConflictsLabel: 'databaseTimeline.dependencyList.noVisibleConflicts'.tr(),
+                  noMatchingConflictsLabel: 'databaseTimeline.dependencyList.noMatchingConflicts'.tr(),
                   moreLabel: 'databaseTimeline.dependencyList.more'.tr(),
                   limitLabel: relations.limited ? 'databaseTimeline.dependencyList.limited'.tr() : null,
                   beforeLabel: (name) => 'databaseTimeline.conflictPrerequisite'.tr(args: [name]),

@@ -61,6 +61,9 @@ void main() {
             emptyLabel: 'نتیجه‌ای نیست',
             untitledLabel: 'بی‌عنوان',
             conflictLabel: 'هم‌پوشانی',
+            onlyConflictsLabel: (count) => 'فقط تداخل‌ها ($count)',
+            noVisibleConflictsLabel: 'تداخلی در این فهرست دیده نشد',
+            noMatchingConflictsLabel: 'تداخل مطابق جست‌وجو پیدا نشد',
             beforeLabel: (name) => 'پیش‌نیاز: $name',
             afterLabel: (name) => 'کار بعدی: $name',
             moreLabel: 'بیشتر',
@@ -92,6 +95,20 @@ void main() {
     await tester.enterText(find.byType(TextField), 'تحویل بازبینی');
     await tester.pump();
     expect(find.text('نتیجه‌ای نیست'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
+    await tester.tap(find.text('فقط تداخل‌ها (1)'));
+    await tester.pump();
+    expect(find.text('هم‌پوشانی'), findsOneWidget);
+    expect(find.text('کار بعدی: انتشار'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'انتشار');
+    await tester.pump();
+    expect(find.text('تداخل مطابق جست‌وجو پیدا نشد'), findsOneWidget);
+    await tester.tap(find.text('فقط تداخل‌ها (1)'));
+    await tester.pump();
+    expect(find.text('کار بعدی: انتشار'), findsOneWidget);
 
     final longQuery = List.filled(130, 'ا').join();
     await tester.enterText(find.byType(TextField), longQuery);

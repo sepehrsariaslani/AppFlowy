@@ -44,6 +44,9 @@ class TimelineDependencyList extends StatefulWidget {
     required this.emptyLabel,
     required this.untitledLabel,
     required this.conflictLabel,
+    required this.onlyConflictsLabel,
+    required this.noVisibleConflictsLabel,
+    required this.noMatchingConflictsLabel,
     required this.beforeLabel,
     required this.afterLabel,
     required this.moreLabel,
@@ -55,6 +58,8 @@ class TimelineDependencyList extends StatefulWidget {
   final ValueChanged<String> onOpen;
   final String searchLabel, emptyLabel, untitledLabel, conflictLabel, moreLabel;
   final String Function(String) beforeLabel, afterLabel;
+  final String Function(int) onlyConflictsLabel;
+  final String noVisibleConflictsLabel, noMatchingConflictsLabel;
   final String? limitLabel;
 
   @override
@@ -65,6 +70,7 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
   static const _pageSize = 20;
   int _shown = _pageSize;
   List<String> _terms = const [];
+  bool _onlyConflicts = false;
 
   @override
   Widget build(BuildContext context) {
@@ -73,9 +79,11 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
       return title.isEmpty ? widget.untitledLabel : title;
     }
 
+    final conflicts = widget.pairs.where((pair) => pair.conflict).toList(growable: false);
+    final source = _onlyConflicts ? conflicts : widget.pairs;
     final matches = _terms.isEmpty
-        ? widget.pairs
-        : widget.pairs.where((pair) {
+        ? source
+        : source.where((pair) {
             final before = PersianSearch.compact(titleFor(pair.before));
             final after = PersianSearch.compact(titleFor(pair.after));
             return _terms.every(
@@ -89,26 +97,49 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
         );
 
     final count = matches.length > _shown ? _shown : matches.length;
-    return Column(
-      children: [
-        TextField(
-          decoration: InputDecoration(labelText: widget.searchLabel),
-          inputFormatters: [LengthLimitingTextInputFormatter(120)],
-          onChanged: (text) => setState(() {
-            final normalized = PersianSearch.normalize(text);
-            _terms = normalized.isEmpty ? const [] : normalized.split(' ');
-            _shown = _pageSize;
-          }),
+    final emptyLabel = !_onlyConflicts
+        ? widget.emptyLabel
+        : conflicts.isEmpty
+            ? widget.noVisibleConflictsLabel
+            : widget.noMatchingConflictsLabel;
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            children: [
+              TextField(
+                decoration: InputDecoration(labelText: widget.searchLabel),
+                inputFormatters: [LengthLimitingTextInputFormatter(120)],
+                onChanged: (text) => setState(() {
+                  final normalized = PersianSearch.normalize(text);
+                  _terms = normalized.isEmpty ? const [] : normalized.split(' ');
+                  _shown = _pageSize;
+                }),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(widget.onlyConflictsLabel(conflicts.length)),
+                value: _onlyConflicts,
+                onChanged: (value) => setState(() {
+                  _onlyConflicts = value;
+                  _shown = _pageSize;
+                }),
+              ),
+              if (widget.limitLabel != null) Text(widget.limitLabel!),
+              const SizedBox(height: 8),
+            ],
+          ),
         ),
-        if (widget.limitLabel != null) Text(widget.limitLabel!),
-        const SizedBox(height: 8),
         if (matches.isEmpty)
-          Expanded(child: Center(child: Text(widget.emptyLabel)))
+          SliverToBoxAdapter(
+            child: Center(
+              child: Semantics(liveRegion: true, child: Text(emptyLabel)),
+            ),
+          )
         else
-          Expanded(
-            child: ListView.builder(
-              itemCount: count + (count < matches.length ? 1 : 0),
-              itemBuilder: (_, index) {
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (_, index) {
                 if (index == count) {
                   return TextButton(
                     onPressed: () => setState(() => _shown += _pageSize),
@@ -129,6 +160,7 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
                   ),
                 );
               },
+              childCount: count + (count < matches.length ? 1 : 0),
             ),
           ),
       ],

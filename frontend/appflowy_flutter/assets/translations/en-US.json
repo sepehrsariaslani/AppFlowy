@@ -4427,6 +4427,9 @@
   },
   "databaseTimeline": {
     "dependencyList": {
+      "onlyConflicts": "Only conflicts ({})",
+      "noVisibleConflicts": "No conflicts were found among the dependencies shown in this list.",
+      "noMatchingConflicts": "No conflicts match this search.",
       "title": "Dependencies in this view",
       "search": "Search predecessor or successor titles",
       "empty": "No matching dependencies.",
