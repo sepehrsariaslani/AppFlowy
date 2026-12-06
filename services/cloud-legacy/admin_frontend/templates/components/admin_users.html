@@ -1,6 +1,7 @@
-<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl">
+<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl"
+  {% if !users.is_empty() %}role="region" aria-labelledby="admin-users-caption" tabindex="0"{% endif %}>
   <table class="admin-users-table">
-    <caption>فهرست کاربران</caption>
+    <caption id="admin-users-caption">فهرست کاربران</caption>
     <thead>
       <tr>
         <th scope="col">ایمیل</th>

@@ -1,6 +1,7 @@
-<div id="sso-list" lang="fa" dir="rtl" class="admin-users-scroll">
+<div id="sso-list" lang="fa" dir="rtl" class="admin-users-scroll"
+  {% if !sso_providers.is_empty() %}role="region" aria-labelledby="admin-sso-list-caption" tabindex="0"{% endif %}>
   <table class="admin-users-table">
-    <caption>ارائه‌دهندگان ورود یکپارچه</caption>
+    <caption id="admin-sso-list-caption">ارائه‌دهندگان ورود یکپارچه</caption>
     <thead>
       <tr>
         <th scope="col">شناسهٔ ارائه‌دهنده</th>

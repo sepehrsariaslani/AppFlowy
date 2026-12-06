@@ -62,6 +62,13 @@ mod tests {
             ("create-sso.html", AdminSsoCreateFixture.render().unwrap()),
             ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
             ("admin-role.html", render_admin_user_role("authenticated")),
+            ("sso-table.html", AdminSsoListFixture { sso_providers: &[
+                SsoRow {
+                    id: "fixture-sso",
+                    saml: SsoSaml { entity_id: "fixture-domain.example.invalid" },
+                    created_at: "2026-12-06T09:00:00Z",
+                }
+            ] }.render().unwrap()),
             ("user-times.html", AdminUsersFixture { users: &[
                 AdminRow { id: "valid", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
                 AdminRow { id: "offset", email: "offset@example.invalid", created_at: "2026-12-06T12:30:00+03:30" },
@@ -108,7 +115,9 @@ mod tests {
             }],
         }.render().unwrap();
 
-        assert!(html.contains(r#"<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl">"#));
+        assert!(html.contains(r#"<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl""#));
+        assert!(html.contains(r#"role="region" aria-labelledby="admin-users-caption" tabindex="0""#));
+        assert!(html.contains(r#"<caption id="admin-users-caption">فهرست کاربران</caption>"#));
         assert!(html.contains(r#"<th scope="col">ایمیل</th>"#));
         assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture@example.invalid</bdi>"#));
         assert!(html.contains(r#"<bdi dir="ltr">2026-12-06T09:00:00Z</bdi>"#));
@@ -126,6 +135,7 @@ mod tests {
     fn renders_a_persian_empty_user_list_without_any_row_action() {
         let html = AdminUsersFixture { users: &[] }.render().unwrap();
         assert!(html.contains("کاربری برای نمایش وجود ندارد."));
+        assert!(!html.contains(r#"tabindex="0""#));
         assert!(!html.contains("hx-delete"));
         assert!(!html.contains("hx-get"));
     }
@@ -320,6 +330,8 @@ mod tests {
             }],
         }.render().unwrap();
         assert!(html.contains(r#"<div id="sso-list" lang="fa" dir="rtl""#));
+        assert!(html.contains(r#"role="region" aria-labelledby="admin-sso-list-caption" tabindex="0""#));
+        assert!(html.contains(r#"<caption id="admin-sso-list-caption">ارائه‌دهندگان ورود یکپارچه</caption>"#));
         assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture</bdi>"#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-delete="../../web-api/admin/sso/synthetic-sso""#));
@@ -327,6 +339,7 @@ mod tests {
         assert!(html.contains(r#"hx-target="closest tr" hx-swap="delete""#));
         let empty = AdminSsoListFixture { sso_providers: &[] }.render().unwrap();
         assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
+        assert!(!empty.contains(r#"tabindex="0""#));
         assert!(!empty.contains("hx-delete"));
     }
 

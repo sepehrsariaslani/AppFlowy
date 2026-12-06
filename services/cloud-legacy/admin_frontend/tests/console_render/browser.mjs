@@ -184,6 +184,36 @@ try {
       assert.equal(role.rawDirection, 'ltr');
       assert.equal(role.overflowing, false);
       console.log('Persian console auth role checks passed');
+
+      for (const [file, regionId] of [['user-times.html', 'admin-users'], ['sso-table.html', 'sso-list']]) {
+        await run('/session/' + session + '/url', 'POST', { url: new URL(file, page).href });
+        const regionQuery = 'document.getElementById(' + JSON.stringify(regionId) + ')';
+        const scrollable = await execute('const region = ' + regionQuery + ';' + `
+          region.querySelector('table').style.minInlineSize = (region.clientWidth + 250) + 'px';
+          return {
+            width: region.clientWidth, scrollWidth: region.scrollWidth,
+            dir: getComputedStyle(region).direction,
+            name: document.getElementById(region.getAttribute('aria-labelledby')).textContent,
+          };
+        `);
+        assert.equal(scrollable.dir, 'rtl');
+        assert.match(scrollable.name, /[\u0600-\u06ff]/u);
+        assert.ok(scrollable.scrollWidth > scrollable.width, file + ': synthetic table must overflow horizontally');
+        await press('\uE004'); // Skip link
+        await press('\uE007'); // Main
+        await press('\uE004'); // Table region, before row action buttons
+        assert.equal(await execute('return document.activeElement.id'), regionId);
+        assert.notEqual(await execute('return getComputedStyle(document.activeElement).outlineStyle'), 'none');
+        const before = await execute('return ' + regionQuery + '.scrollLeft');
+        await press('\uE012'); // Physical left arrow exposes content on the RTL table's far side.
+        let after = before;
+        for (let attempt = 0; attempt < 10 && after === before; attempt += 1) {
+          await pause(40);
+          after = await execute('return ' + regionQuery + '.scrollLeft');
+        }
+        assert.ok(after < before, file + ': arrow key must scroll the focused RTL table');
+      }
+      console.log('Persian console RTL table keyboard scroll checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;
