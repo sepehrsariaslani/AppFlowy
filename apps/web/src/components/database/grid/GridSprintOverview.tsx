@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input';
 import { toIntlLocale } from '@/i18n/intl-locale';
 
 const TASK_PAGE_SIZE = 20;
+const sprintOutcomes = ['all', 'finished', 'unfinished', 'unknown'] as const;
+type SprintOutcome = (typeof sprintOutcomes)[number];
 
 function SprintTaskLink({ rowId, onOpen }: { rowId: string; onOpen: (id: string) => void }) {
   const { t } = useTranslation();
@@ -38,6 +40,11 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
   const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
   const [limit, setLimit] = useState(TASK_PAGE_SIZE);
+  const [outcome, setOutcome] = useState<SprintOutcome>('all');
+  const shownRows = !visibleCompletion || outcome === 'all' ? rows : rows.filter((id) => {
+    const saved = visibleCompletion.get(id);
+    return outcome === 'finished' ? saved === true : outcome === 'unfinished' ? saved === false : saved === undefined;
+  });
 
   return (
     <li>
@@ -56,8 +63,22 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
       ) : <div className='flex flex-wrap gap-x-2'>{heading}</div>}
       {opened && onOpen && (
         <>
+          {visibleCompletion && (
+            <div role='group' aria-label={t('nativeSprint.closeOutcomeScope')} className='my-1 flex flex-wrap gap-1'>
+              {sprintOutcomes.map((choice) => (
+                <Button key={choice} type='button' size='sm' variant={outcome === choice ? 'secondary' : 'ghost'}
+                  aria-pressed={outcome === choice} onClick={() => {
+                    setOutcome(choice);
+                    setLimit(TASK_PAGE_SIZE);
+                  }}>
+                  {t(`nativeSprint.closeOutcomeChoices.${choice}`)}
+                </Button>
+              ))}
+            </div>
+          )}
+          {shownRows.length === 0 && <p role='status' className='ms-2 text-text-secondary'>{t('nativeSprint.noVisibleCloseOutcome')}</p>}
           <ul className='ms-2 border-s border-border-primary'>
-            {rows.slice(0, limit).map((id) => {
+            {shownRows.slice(0, limit).map((id) => {
               const done = visibleCompletion?.get(id);
               return (
                 <li key={id} className='flex min-w-0 flex-wrap items-baseline gap-x-1'>
@@ -72,7 +93,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
               );
             })}
           </ul>
-          {rows.length > limit && (
+          {shownRows.length > limit && (
             <button type='button' className='rounded px-2 py-1 text-text-action'
               onClick={() => setLimit((previous) => previous + TASK_PAGE_SIZE)}>
               {t('nativeSprint.moreTasks')}

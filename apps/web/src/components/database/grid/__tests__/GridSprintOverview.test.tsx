@@ -114,6 +114,33 @@ describe('GridSprintOverview', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith('incomplete');
   });
 
+  it('filters only visible closed sprint rows by their recorded result at close', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'incomplete', 'unsnapshotted', 'active'].map((id) => ({ id, height: 0 })),
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const options = within(screen.getByRole('group', { name: 'nativeSprint.closeOutcomeScope' }));
+    fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.unfinished' }));
+    expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+    expect(screen.queryByText('Task matched')).toBeNull();
+    expect(screen.queryByText('Task unsnapshotted')).toBeNull();
+    expect(screen.queryByText('Task hidden')).toBeNull();
+
+    fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.unknown' }));
+    expect(screen.queryByText('Task incomplete')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Task unsnapshotted' }));
+    expect(mockNavigate).toHaveBeenLastCalledWith('unsnapshotted');
+
+    rerender(<GridSprintOverview grouping={{ ...grouping, rowOrders: [{ id: 'matched', height: 0 }] }} />);
+    expect(screen.getByRole('status').textContent).toBe('nativeSprint.noVisibleCloseOutcome');
+    expect(screen.queryByText('Task unsnapshotted')).toBeNull();
+    fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
+    expect(screen.getByRole('button', { name: 'Task matched' })).toBeTruthy();
+  });
+
   it('shows stored sprint dates in the Persian calendar without shifting the civil day', () => {
     mockLocale = 'fa';
     const grouping: GridGrouping = {
