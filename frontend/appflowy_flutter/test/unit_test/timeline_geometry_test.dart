@@ -23,6 +23,26 @@ void main() {
     expect(geometry.dayAtOffset(1152.0 * 2), DateTime(2024, 3, 11));
   });
 
+  test('reuses its civil window for nearby dates but excludes its end', () {
+    final geometry = TimelineGeometry(
+      start: DateTime(2024, 3, 9),
+      dayCount: 5,
+      dayWidth: 1152,
+    );
+    expect(geometry.containsDay(DateTime(2024, 3, 9)), isTrue);
+    expect(geometry.containsDay(DateTime(2024, 3, 10, 23, 59)), isTrue);
+    expect(geometry.containsDay(DateTime(2024, 3, 13, 23, 59)), isTrue);
+    expect(geometry.containsDay(DateTime(2024, 3, 14)), isFalse);
+    expect(geometry.containsDay(DateTime(2024, 3, 8, 23, 59)), isFalse);
+    expect(geometry.containsDay(DateTime(1990, 1, 1)), isFalse);
+    expect(geometry.containsDay(DateTime(2045, 1, 1)), isFalse);
+    expect(
+      TimelineGeometry(start: geometry.start, dayCount: 5, dayWidth: 0)
+          .containsDay(geometry.start),
+      isFalse,
+    );
+  });
+
   test('clamps overscroll and falls back for unattached or invalid geometry', () {
     final start = DateTime(2026, 1, 1);
     final geometry = TimelineGeometry(start: start, dayCount: 3, dayWidth: 20);

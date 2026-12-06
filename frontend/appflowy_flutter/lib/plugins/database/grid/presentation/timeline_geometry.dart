@@ -27,6 +27,14 @@ class TimelineGeometry {
     return DateTime(start.year, start.month, start.day + index);
   }
 
+  /// The physical viewport may be scrolled within a fixed civil-day window.
+  /// In-window jumps can reuse it without changing the scale or range.
+  bool containsDay(DateTime date) {
+    if (dayCount < 1 || !dayWidth.isFinite || dayWidth <= 0) return false;
+    final index = daysBetween(start, date);
+    return index >= 0 && index < dayCount;
+  }
+
   double? centerOfDay(DateTime date) {
     final index = daysBetween(start, date);
     return index >= 0 && index < dayCount ? (index + .5) * dayWidth : null;

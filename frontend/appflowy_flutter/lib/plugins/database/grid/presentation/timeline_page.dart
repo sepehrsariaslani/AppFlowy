@@ -24,7 +24,6 @@ import 'package:appflowy/plugins/database/grid/presentation/timeline_geometry.da
 import 'package:appflowy/plugins/database/grid/presentation/timeline_calendar.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_task_dependencies.dart';
-import 'package:appflowy/plugins/database/grid/presentation/grid_sprints.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/application/row/task_dependency_service.dart';
@@ -121,6 +120,7 @@ class _TimelinePageState extends State<TimelinePage> {
   double? _creationAnchor, _creationCursor;
   bool _calendarBusy = false;
   bool _dateJumpBusy = false;
+  int _dateJumpGeneration = 0;
   String? _sourceTitle;
   bool _searchVisible = false;
   String _searchQuery = '';
@@ -223,15 +223,41 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   void _goToDate(DateTime date) {
-    setState(() => _rangeStart = _startForScale(date, _settings.scale));
+    if (!mounted || _activeDateDrag != null) return;
+    final generation = ++_dateJumpGeneration;
+    final scale = _settings.scale;
+    final withinWindow = _geometry.containsDay(date);
+    final targetStart = withinWindow ? _rangeStart : _startForScale(date, scale);
+
+    if (!withinWindow) {
+      setState(() => _rangeStart = targetStart);
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_chartScrollController.hasClients) return;
+      if (!mounted || generation != _dateJumpGeneration ||
+          scale != _settings.scale || targetStart != _rangeStart ||
+          !_chartScrollController.hasClients) {
+        return;
+      }
       final position = _chartScrollController.position;
-      _chartScrollController.jumpTo(_scrollForDate(
-        date, position.viewportDimension, position.maxScrollExtent,
-      ));
-      _syncHeaderScroll();
+      if (!position.hasContentDimensions) return;
+      final target = _scrollForDate(
+        date,
+        position.viewportDimension,
+        position.maxScrollExtent,
+      );
+      if (withinWindow && !MediaQuery.disableAnimationsOf(context)) {
+        unawaited(_chartScrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+        ));
+      } else {
+        _chartScrollController.jumpTo(target);
+        _syncHeaderScroll();
+      }
     });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
   TimelineGeometry get _geometry => TimelineGeometry(
     start: _rangeStart, dayCount: _visibleDays, dayWidth: _dayWidth,
@@ -2709,6 +2735,7 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   void _moveRange(int step) {
+    _dateJumpGeneration++;
     final nextRangeStart = TimelineCalendar.advance(
       _rangeStart,
       _settings.scale,
@@ -2721,6 +2748,7 @@ class _TimelinePageState extends State<TimelinePage> {
 
   Future<void> _saveScale(TimelineScale scale, {bool editable = true}) async {
     if (scale == _settings.scale || _savingScale || _savingLayout || _activeDateDrag != null) return;
+    _dateJumpGeneration++;
     final previousSettings = _settings;
     final previousRangeStart = _rangeStart;
     final newSettings = _settings.copyWith(scale: scale);
