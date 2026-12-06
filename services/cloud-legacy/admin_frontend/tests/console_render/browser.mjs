@@ -281,6 +281,37 @@ try {
       await setSearch('');
       assert.equal((await readUsers()).visible, 3);
       console.log('Persian console local user search checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('sso-table.html', page).href });
+      const setSsoSearch = (value) => execute('const input = document.getElementById("admin-sso-filter");' +
+        'input.value = ' + JSON.stringify(value) + '; input.dispatchEvent(new Event("input", { bubbles: true }));');
+      const readSso = () => execute(`
+        const list = document.getElementById('sso-list');
+        const panel = list.querySelector('[data-console-sso-filter]');
+        const rows = Array.from(list.querySelectorAll('tbody tr'));
+        return {
+          available: !panel.hidden,
+          direction: getComputedStyle(panel.querySelector('input')).direction,
+          visible: rows.filter((row) => getComputedStyle(row).display !== 'none')
+            .map((row) => row.querySelector('[data-console-sso-entity]').textContent),
+          status: panel.querySelector('[role=status]').textContent,
+          deleteRoutes: rows.map((row) => row.querySelector('[hx-delete]').getAttribute('hx-delete')),
+        };
+      `);
+      await setSsoSearch(' second  ');
+      const ssoMatch = await readSso();
+      assert.equal(ssoMatch.available, true);
+      assert.equal(ssoMatch.direction, 'ltr');
+      assert.deepEqual(ssoMatch.visible, ['urn:fixture:SECOND']);
+      assert.match(ssoMatch.status, /۱ ارائه‌دهنده/u);
+      assert.deepEqual(ssoMatch.deleteRoutes, ['../../web-api/admin/sso/fixture-sso', '../../web-api/admin/sso/another-fixture']);
+      await setSsoSearch('no matching identifier');
+      const ssoMissing = await readSso();
+      assert.deepEqual(ssoMissing.visible, []);
+      assert.match(ssoMissing.status, /در این فهرست پیدا نشد/u);
+      await setSsoSearch('');
+      assert.equal((await readSso()).visible.length, 2);
+      console.log('Persian console local SSO search checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;

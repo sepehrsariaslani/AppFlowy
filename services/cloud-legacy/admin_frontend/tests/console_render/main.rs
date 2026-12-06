@@ -67,7 +67,12 @@ mod tests {
                     id: "fixture-sso",
                     saml: SsoSaml { entity_id: "fixture-domain.example.invalid" },
                     created_at: "2026-12-06T09:00:00Z",
-                }
+                },
+                SsoRow {
+                    id: "another-fixture",
+                    saml: SsoSaml { entity_id: "urn:fixture:SECOND" },
+                    created_at: "2026-12-05T09:00:00Z",
+                },
             ] }.render().unwrap()),
             ("user-times.html", AdminUsersFixture { users: &[
                 AdminRow { id: "valid", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
@@ -337,6 +342,8 @@ mod tests {
         assert!(html.contains(r#"role="region" aria-labelledby="admin-sso-list-caption" tabindex="0""#));
         assert!(html.contains(r#"<caption id="admin-sso-list-caption">ارائه‌دهندگان ورود یکپارچه</caption>"#));
         assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture</bdi>"#));
+        assert!(html.contains("data-console-sso-filter hidden"));
+        assert!(html.contains(r#"aria-controls="admin-sso-table""#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-delete="../../web-api/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟""#));
@@ -345,6 +352,7 @@ mod tests {
         assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
         assert!(!empty.contains(r#"tabindex="0""#));
         assert!(!empty.contains("hx-delete"));
+        assert!(!empty.contains("data-console-sso-query"));
     }
 
     #[derive(Template)]

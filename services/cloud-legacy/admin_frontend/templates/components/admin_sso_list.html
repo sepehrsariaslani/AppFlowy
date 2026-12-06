@@ -1,6 +1,14 @@
 <div id="sso-list" lang="fa" dir="rtl" class="admin-users-scroll"
   {% if !sso_providers.is_empty() %}role="region" aria-labelledby="admin-sso-list-caption" tabindex="0"{% endif %}>
-  <table class="admin-users-table">
+  {% if !sso_providers.is_empty() %}
+  <div class="admin-user-search" data-console-sso-filter hidden>
+    <label for="admin-sso-filter">جست‌وجوی شناسهٔ ارائه‌دهنده در همین فهرست</label>
+    <input id="admin-sso-filter" data-console-sso-query type="search" dir="ltr"
+      autocomplete="off" spellcheck="false" aria-controls="admin-sso-table" />
+    <p data-console-sso-filter-status role="status" aria-atomic="true"></p>
+  </div>
+  {% endif %}
+  <table id="admin-sso-table" class="admin-users-table">
     <caption id="admin-sso-list-caption">ارائه‌دهندگان ورود یکپارچه</caption>
     <thead>
       <tr>
@@ -12,7 +20,7 @@
     <tbody>
       {% for sso_provider in sso_providers %}
       <tr>
-        <td><bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi></td>
+        <td data-console-sso-entity><bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi></td>
         <td><time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time></td>
         <td>
           <div class="admin-user-actions">
