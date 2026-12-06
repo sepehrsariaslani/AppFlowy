@@ -2524,7 +2524,7 @@
     },
     "menuName": "Document",
     "aiMeeting": {
-      "downloadTranscript": {"label":"Download transcript as text","failed":"The transcript file could not be prepared."},
+      "downloadTranscript": {"subtitles":"Download subtitles (WebVTT)","label":"Download transcript as text","failed":"The transcript file could not be prepared."},
       "transcriptSearch": {"title":"Search transcript","empty":"No parts of this transcript match.","more":"Show more matches"},
       "titleDefault": "Meeting",
       "notesUnavailable": "AI meeting notes are unavailable. Contact your workspace administrator to enable AssemblyAI.",

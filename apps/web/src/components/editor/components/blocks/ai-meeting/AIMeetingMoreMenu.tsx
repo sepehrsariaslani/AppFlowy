@@ -12,9 +12,10 @@ interface AIMeetingMoreMenuProps {
   activeCopyItem: CopyMeta;
   onCopy: () => Promise<boolean | void>;
   onDownloadTranscript?: () => void;
+  onDownloadSubtitles?: () => void;
 }
 
-export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy, onDownloadTranscript }: AIMeetingMoreMenuProps) => {
+export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy, onDownloadTranscript, onDownloadSubtitles }: AIMeetingMoreMenuProps) => {
   const { t } = useTranslation();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const menuOpen = Boolean(menuAnchor);
@@ -76,6 +77,12 @@ export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy, onDownloadTrans
             <button type='button' className='rounded-md px-3 py-2 text-start text-text-primary hover:bg-fill-list-hover'
               onClick={() => { onDownloadTranscript(); handleMenuClose(); }}>
               {t('document.aiMeeting.downloadTranscript.label')}
+            </button>
+          )}
+          {onDownloadSubtitles && (
+            <button type='button' className='rounded-md px-3 py-2 text-start text-text-primary hover:bg-fill-list-hover'
+              onClick={() => { onDownloadSubtitles(); handleMenuClose(); }}>
+              {t('document.aiMeeting.downloadTranscript.subtitles')}
             </button>
           )}
         </div>

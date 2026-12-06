@@ -17,6 +17,7 @@ import { AIMeetingNode } from '@/components/editor/editor.type';
 import { applyAudioTranscript, initializeMeetingSections, updateMeetingData } from '../ai-meeting.import';
 import { replaceBlockChildrenWithMarkdown } from '../ai-meeting.summary-regenerate';
 import { AIMeetingBlock } from '../AIMeetingBlock';
+import { buildMeetingTranscriptVtt } from '../meeting-transcript-vtt';
 
 let mockEditor: YjsEditor;
 let mockReadOnly = false;
@@ -602,9 +603,22 @@ it('downloads only the current transcript as a local plain-text file', async () 
       reader.readAsText(blob);
     });
     expect(contents).toBe('Annie: Fix the search shortcut.\n');
+    fireEvent.click(screen.getByRole('button', { name: translations.document.aiMeeting.regenerate.moreActions }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Download subtitles (WebVTT)' }));
+    expect(filename).toBe('meeting-transcript.vtt');
+    expect(create).toHaveBeenCalledTimes(2);
+    const subtitleBlob = create.mock.calls[1][0];
+    const subtitles = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(subtitleBlob);
+    });
+    expect(subtitleBlob.type).toBe('text/vtt;charset=utf-8');
+    expect(subtitles).toBe('WEBVTT\n\n00:06:43.000 --> 00:06:50.000\nAnnie: Fix the search shortcut.\n');
     expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
     expect(mockFetch).not.toHaveBeenCalled();
-    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:local-fixture'), { timeout: 2000 });
+    await waitFor(() => expect(revoke).toHaveBeenCalledTimes(2), { timeout: 2000 });
   } finally {
     click.mockRestore();
     if (prevCreate) Object.defineProperty(URL, 'createObjectURL', prevCreate);
@@ -612,4 +626,17 @@ it('downloads only the current transcript as a local plain-text file', async () 
     if (prevRevoke) Object.defineProperty(URL, 'revokeObjectURL', prevRevoke);
     else Reflect.deleteProperty(URL, 'revokeObjectURL');
   }
+});
+
+it('does not export incomplete cue timing and keeps markup literal in WebVTT', () => {
+  const cue = (start: number, end?: number) => ({
+    type: BlockType.AIMeetingSpeakerBlock, blockId: 'sample', data: { timestamp: start, end_timestamp: end },
+    children: [{ type: BlockType.Paragraph, blockId: 'text', children: [{ text: '<نمونه> & خط دوم' }] }],
+  });
+  const document = (children: unknown[]) => ({ children }) as unknown as Node;
+  expect(buildMeetingTranscriptVtt(document([cue(1, 2), cue(2)]), () => 'الف')).toBeUndefined();
+  expect(buildMeetingTranscriptVtt(document([cue(1, 1)]), () => 'الف')).toBeUndefined();
+  const escaped = buildMeetingTranscriptVtt(document([cue(2, 3), cue(0, 1.25)]), () => 'الف');
+  expect(escaped).toContain('00:00:00.000 --> 00:00:01.250\nالف: &lt;نمونه&gt; &amp; خط دوم');
+  expect(escaped?.indexOf('00:00:00.000')).toBeLessThan(escaped?.indexOf('00:00:02.000') ?? -1);
 });

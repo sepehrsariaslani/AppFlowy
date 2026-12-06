@@ -44,6 +44,7 @@ import { AIMeetingMoreMenu } from './AIMeetingMoreMenu';
 import { AIMeetingRecording } from './AIMeetingRecording';
 import { AIMeetingSummaryErrorBanner } from './AIMeetingSummaryErrorBanner';
 import { MeetingTranscriptSearch } from './MeetingTranscriptSearch';
+import { buildMeetingTranscriptVtt } from './meeting-transcript-vtt';
 import { RegenerateMenu } from './RegenerateMenu';
 import { useAIMeetingClipboard } from './useAIMeetingClipboard';
 import { useAIMeetingImport } from './useAIMeetingImport';
@@ -364,19 +365,18 @@ export const AIMeetingBlock = memo(
         };
       }, [activeTabKey, sectionNodes.notesNode, sectionNodes.summaryNode, sectionNodes.transcriptNode]);
 
-      const downloadTranscript = () => {
-        const transcript = sectionNodes.transcriptNode;
-        if (activeTabKey !== 'transcript' || !transcript) return;
-        const text = (buildTranscriptCopyText(transcript, resolveSpeakerName) ||
-          stripTranscriptReferences(buildCopyText(transcript))).trim();
-        if (!text) return;
+      const subtitleContent = useMemo(() => activeTabKey === 'transcript'
+        ? buildMeetingTranscriptVtt(sectionNodes.transcriptNode, resolveSpeakerName) : undefined,
+      [activeTabKey, resolveSpeakerName, sectionNodes.transcriptNode]);
+      const downloadMeetingFile = (content: string, name: string, type: string) => {
+        if (activeTabKey !== 'transcript') return;
         let url: string | undefined;
         let anchor: HTMLAnchorElement | undefined;
         try {
-          url = URL.createObjectURL(new Blob([text + '\n'], { type: 'text/plain;charset=utf-8' }));
+          url = URL.createObjectURL(new Blob([content], { type }));
           anchor = document.createElement('a');
           anchor.href = url;
-          anchor.download = 'meeting-transcript.txt';
+          anchor.download = name;
           anchor.hidden = true;
           document.body.appendChild(anchor);
           anchor.click();
@@ -389,6 +389,14 @@ export const AIMeetingBlock = memo(
             window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
           }
         }
+      };
+
+      const downloadTranscript = () => {
+        const transcript = sectionNodes.transcriptNode;
+        if (!transcript) return;
+        const text = (buildTranscriptCopyText(transcript, resolveSpeakerName) ||
+          stripTranscriptReferences(buildCopyText(transcript))).trim();
+        if (text) downloadMeetingFile(text + '\n', 'meeting-transcript.txt', 'text/plain;charset=utf-8');
       };
 
       // --- Clipboard hook ---
@@ -555,7 +563,10 @@ export const AIMeetingBlock = memo(
                     )}
                     {showSummaryRegenerate && summaryControl}
                     <AIMeetingMoreMenu activeCopyItem={activeCopyItem} onCopy={handleCopy}
-                      onDownloadTranscript={activeTabKey === 'transcript' && hasTranscript ? downloadTranscript : undefined} />
+                      onDownloadTranscript={activeTabKey === 'transcript' && hasTranscript ? downloadTranscript : undefined}
+                      onDownloadSubtitles={subtitleContent ? () => downloadMeetingFile(
+                        subtitleContent, 'meeting-transcript.vtt', 'text/vtt;charset=utf-8'
+                      ) : undefined} />
                   </div>
                 </div>
               </div>
