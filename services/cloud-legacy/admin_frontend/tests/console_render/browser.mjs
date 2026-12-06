@@ -339,12 +339,21 @@ try {
             .map((row) => row.querySelector('[data-console-sso-entity]').textContent),
           status: panel.querySelector('[role=status]').textContent,
           deleteRoutes: rows.map((row) => row.querySelector('[hx-delete]').getAttribute('hx-delete')),
+          targets: rows.map((row) => {
+            const entity = row.querySelector('[data-console-sso-entity] bdi');
+            return { id: entity.id, direction: getComputedStyle(entity).direction,
+              described: [...row.querySelectorAll('button')].map((button) =>
+                document.getElementById(button.getAttribute('aria-describedby')) === entity) };
+          }),
         };
       `);
       await setSsoSearch(' second  ');
       const ssoMatch = await readSso();
       assert.equal(ssoMatch.available, true);
       assert.equal(ssoMatch.direction, 'ltr');
+      assert.equal(new Set(ssoMatch.targets.map(({ id }) => id)).size, 2);
+      assert.deepEqual(ssoMatch.targets.map(({ direction, described }) => [direction, described]),
+        [['ltr', [true, true]], ['ltr', [true, true]]]);
       assert.deepEqual(ssoMatch.visible, ['urn:fixture:SECOND']);
       assert.match(ssoMatch.status, /۱ ارائه‌دهنده/u);
       assert.deepEqual(ssoMatch.deleteRoutes, ['../../web-api/admin/sso/fixture-sso', '../../web-api/admin/sso/another-fixture']);

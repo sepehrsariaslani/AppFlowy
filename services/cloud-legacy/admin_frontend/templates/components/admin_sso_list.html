@@ -21,16 +21,18 @@
     <tbody>
       {% for sso_provider in sso_providers %}
       <tr>
-        <td data-console-sso-entity><bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi></td>
+        <td data-console-sso-entity><bdi id="console-sso-entity-{{ loop.index }}" dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi></td>
         <td><time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time></td>
         <td>
           <div class="admin-user-actions">
             <button type="button" class="button cyan"
+              aria-describedby="console-sso-entity-{{ loop.index }}"
               hx-target="#sso-list"
               hx-get="../../web/components/admin/sso/{{ sso_provider.id|escape }}">
               جزئیات
             </button>
             <button type="button" class="deleteUserBtn button red"
+              aria-describedby="console-sso-entity-{{ loop.index }}"
               hx-delete="../../web-api/admin/sso/{{ sso_provider.id|escape }}"
               hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟"
               hx-target="closest tr" hx-swap="delete">
