@@ -393,6 +393,27 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('separates Hambaft code updates from upstream releases and installers', () => {
+    cy.viewport(390, 844);
+    cy.visit('/download');
+    cy.get('main a[href="/updates"]').contains('تازه‌های هم‌بافت').click();
+    cy.location('pathname').should('eq', '/updates');
+    cy.get('[data-testid="hambaft-updates"]').should(($page) => {
+      expect($page).to.have.attr('dir', 'rtl');
+      expect($page).to.have.attr('lang', 'fa');
+      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+    }).within(() => {
+      cy.contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
+      cy.get('time').should('have.attr', 'datetime', '2026-12-06').and('contain.text', '۱۵ آذر ۱۴۰۵');
+      cy.get('section li').should('have.length', 4);
+      cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
+      cy.get('[download], a[href*="github.com"]').should('not.exist');
+      cy.contains('a', 'تازه‌های AppFlowy').should('have.attr', 'href', '/what-is-new');
+      cy.contains('a', 'وضعیت نسخه‌های هم‌بافت').should('have.attr', 'href', '/download');
+    });
+    cy.get('.appflowy-footer').contains('a', 'تازه‌های هم‌بافت').should('have.attr', 'href', '/updates');
+  });
+
   it('skips repeated navigation to the main landmark on home and plans', () => {
     for (const page of ['/', '/plans']) {
       cy.viewport(390, 844);
@@ -447,7 +468,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/about'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/updates', '/about'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);

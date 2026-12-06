@@ -67,6 +67,13 @@ export const navigation: Item[] = [
         name: 'مطالب و ابزارها',
         children: [
           {
+            key: 'hambaft-updates',
+            name: 'تازه‌های هم‌بافت',
+            desc: 'تغییرهای ثبت‌شده و وضعیت دسترسی',
+            icon: <WhatsNewIcon />,
+            href: '/updates',
+          },
+          {
             key: 'menu.updates',
             name: 'تازه‌های AppFlowy',
             desc: 'انتشارهای پروژهٔ بالادست',

@@ -57,6 +57,7 @@ export default function HambaftDownloadPage() {
       </header>
 
       <nav aria-label='نسخه‌های قابل بررسی' className='mt-6 flex flex-wrap gap-2 text-sm'>
+        <Link href='/updates' className='rounded-lg border border-border px-3 py-2 underline-offset-4 hover:underline'>دیدن تازه‌های هم‌بافت</Link>
         <Link href='#across' className='rounded-lg border border-border px-3 py-2 underline-offset-4 hover:underline'>رفتن به نسخه‌های دسکتاپ</Link>
         <Link href='#ios-and-android' className='rounded-lg border border-border px-3 py-2 underline-offset-4 hover:underline'>رفتن به نسخه‌های موبایل</Link>
       </nav>

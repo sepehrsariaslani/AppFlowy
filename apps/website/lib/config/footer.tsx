@@ -124,6 +124,10 @@ export const links = [
         link: 'https://www.youtube.com/@AppFlowyHQ',
       },
       {
+        name: 'تازه‌های هم‌بافت',
+        link: '/updates',
+      },
+      {
         name: 'تازه‌های AppFlowy',
         link: '/what-is-new',
       },
