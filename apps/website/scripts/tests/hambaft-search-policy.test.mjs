@@ -23,6 +23,7 @@ test('production robots points to the Hambaft-only sitemap on the configured ori
     'https://hambaft.example.invalid/use-cases/content-planning',
     'https://hambaft.example.invalid/use-cases/customer-follow-up',
     'https://hambaft.example.invalid/use-cases/meeting-follow-up',
+    'https://hambaft.example.invalid/use-cases/income-expense',
     'https://hambaft.example.invalid/updates',
     'https://hambaft.example.invalid/about',
   ]);
