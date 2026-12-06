@@ -87,6 +87,43 @@ try {
       await press('\uE007');
       assert.equal(await execute('return document.activeElement.id'), 'sidebar-content');
       console.log(`Persian console ${mobile ? '390px mobile' : 'desktop'} browser checks passed`);
+
+      for (const [filename, first, second, fields, value] of [
+        ['create-user.html', 'create-user-email', 'create-user-password',
+          ['email', 'password', 'require_email_verification'], 'false'],
+        ['create-sso.html', 'admin-sso-type', 'admin-sso-metadata-url',
+          ['type', 'metadata_url'], 'saml'],
+      ]) {
+        await run(`/session/${session}/url`, 'POST', { url: new URL(filename, page).href });
+        const form = await execute(`
+          const form = document.querySelector('#sidebar-content form');
+          const controls = Array.from(form.querySelectorAll('input, select'));
+          return {
+            direction: getComputedStyle(form).direction,
+            names: controls.map((control) => control.name),
+            dirs: controls.map((control) => getComputedStyle(control).direction),
+            labels: controls.map((control) => control.labels?.[0]?.textContent?.trim()),
+            defaultOption: form.querySelector('select').value,
+            overflowing: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+          };
+        `);
+        assert.equal(form.direction, 'rtl');
+        assert.deepEqual(form.names, fields);
+        assert.equal(form.dirs[0], 'ltr');
+        assert.equal(form.dirs[1], 'ltr');
+        assert.ok(form.labels.every((label) => /[\u0600-\u06ff]/u.test(label)), filename + ': fields need Persian labels');
+        assert.equal(form.defaultOption, value);
+        assert.equal(form.overflowing, false, filename + ': no horizontal page overflow');
+
+        await press('\uE004');
+        await press('\uE007');
+        assert.equal(await execute('return document.activeElement.id'), 'sidebar-content');
+        await press('\uE004');
+        assert.equal(await execute('return document.activeElement.id'), first);
+        await press('\uE004');
+        assert.equal(await execute('return document.activeElement.id'), second);
+      }
+      console.log(`Persian forms ${mobile ? '390px mobile' : 'desktop'} browser checks passed`);
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;

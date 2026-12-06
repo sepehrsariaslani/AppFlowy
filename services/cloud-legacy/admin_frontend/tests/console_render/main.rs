@@ -44,6 +44,7 @@ mod tests {
     #[test]
     fn exports_synthetic_persian_console_for_isolated_browser() {
         let Some(output) = std::env::var_os("CONSOLE_BROWSER_FIXTURE") else { return; };
+        let output = std::path::PathBuf::from(output);
         let user = UserFixture { email: "long-console-fixture-preferred-name-and-role@example.invalid" };
         let mut html = AdminFixture { user: &user, path_prefix: "../.." }.render().unwrap();
         let remote_source = r#"src="https://unpkg.com/htmx.org@1.9.6""#;
@@ -52,7 +53,17 @@ mod tests {
             let end = src + html[src..].find("</script>").unwrap() + "</script>".len();
             html.replace_range(start..end, "");
         }
-        std::fs::write(output, html).unwrap();
+        std::fs::write(&output, &html).unwrap();
+        let start = html.find(r#"<main id="sidebar-content""#).unwrap();
+        let content = start + html[start..].find('>').unwrap() + 1;
+        let end = content + html[content..].find("</main>").unwrap();
+        for (filename, fragment) in [
+            ("create-user.html", CreateUserFixture.render().unwrap()),
+            ("create-sso.html", AdminSsoCreateFixture.render().unwrap()),
+        ] {
+            let rendered = format!("{}{}{}", &html[..content], fragment, &html[end..]);
+            std::fs::write(output.with_file_name(filename), rendered).unwrap();
+        }
     }
 
     #[test]
