@@ -20,7 +20,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
     extra: enabled ? {
       databaseSprintsV1: {
         version: 1,
-        assignments: { matched: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3' },
+        assignments: { matched: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', localization: 's4', 'filtered-persian': 's5' },
         sprints: [
           {
             id: 's1', name: 'Visible release', phase: 'closed', start: '2026-12-01', end: '2026-12-08',
@@ -28,6 +28,8 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
           },
           { id: 's2', name: 'Outside release', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
           { id: 's3', name: 'Active release', phase: 'active', start: '2026-12-01', end: '2026-12-08' },
+          { id: 's4', name: 'پکیج ۱۲', phase: 'planned', start: '2026-12-01', end: '2026-12-08' },
+          { id: 's5', name: 'پکیج ۱۲ پنهان', phase: 'planned', start: '2026-12-01', end: '2026-12-08' },
         ],
       },
     } : null,
@@ -78,6 +80,39 @@ describe('GridSprintOverview', () => {
 
     rerender(<GridSprintOverview grouping={{ ...grouping, hydrating: { ready: 1, total: 3 } }} />);
     expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
+
+  it('searches only visible sprint names using Persian or Arabic keyboard variants', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false,
+      hideEmptyGroups: false,
+      ready: true,
+      groups: [],
+      rowOrders: ['matched', 'localization', 'backlog'].map((id) => ({ id, height: 0 })),
+      visibleGroups: [],
+    };
+
+    render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchName' });
+
+    fireEvent.change(search, { target: { value: 'پكيج ١٢' } });
+    expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
+    expect(screen.queryByText('Visible release')).toBeNull();
+    expect(screen.queryByText('پکیج ۱۲ پنهان')).toBeNull();
+    expect(screen.queryByText('nativeSprint.backlog')).toBeNull();
+    fireEvent.click(screen.getByText('پکیج ۱۲'));
+    fireEvent.click(screen.getByText('Task localization'));
+    expect(mockNavigate).toHaveBeenCalledWith('localization');
+
+    fireEvent.change(search, { target: { value: 'پنهان' } });
+    expect(screen.getByRole('status').textContent).toBe('nativeSprint.noSprintSearchMatches');
+    fireEvent.click(screen.getByText('nativeSprint.reviewModes.backlog'));
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+    fireEvent.click(screen.getByText('nativeSprint.reviewModes.all'));
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('Visible release')).toBeTruthy();
   });
 
   it('focuses the panel on active sprint or backlog without adding tasks outside this view', () => {

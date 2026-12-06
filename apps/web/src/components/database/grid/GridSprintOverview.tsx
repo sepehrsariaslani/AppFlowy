@@ -1,10 +1,12 @@
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { listVisibleSprintRows, readNativeSprintPlan } from '@/application/database-yjs/native-sprint-plan';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
 const TASK_PAGE_SIZE = 20;
 
@@ -111,9 +113,20 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
   const { t } = useTranslation();
   const number = useMemo(() => new Intl.NumberFormat(locale), [locale]);
   const [mode, setMode] = useState<SprintReviewMode>('all');
-  const sprints = mode === 'backlog' ? [] :
+  const [query, setQuery] = useState('');
+  const searchId = useId();
+  const searchTerms = mode === 'backlog' ? [] : normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
+  const searching = searchTerms.length > 0;
+  const eligible = mode === 'backlog' ? [] :
     mode === 'active' ? summary.sprints.filter(({ sprint }) => sprint.phase === 'active') : summary.sprints;
-  const backlog = mode === 'active' ? [] : summary.backlog;
+  // The view summary already excludes out-of-filter and hidden rows. Searching
+  // never consults the full native plan or loads any additional row document.
+  const sprints = searching ? eligible.filter(({ sprint }) => {
+    const name = normalizeDatabaseSearchText(sprint.name);
+
+    return searchTerms.every((term) => name.includes(term));
+  }) : eligible;
+  const backlog = mode === 'active' || searching ? [] : summary.backlog;
 
   return (
     <details className='mx-2 mb-1 shrink-0 rounded border border-border-primary px-2 py-1 text-sm'>
@@ -124,13 +137,27 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
       <div role='group' aria-label={t('nativeSprint.reviewScope')} className='my-1 flex flex-wrap gap-1'>
         {reviewModes.map((choice) => (
           <Button key={choice} type='button' size='sm' variant={mode === choice ? 'secondary' : 'ghost'}
-            aria-pressed={mode === choice} onClick={() => setMode(choice)}
+            aria-pressed={mode === choice} onClick={() => {
+              setMode(choice);
+              if (choice === 'backlog') setQuery('');
+            }}
           >{t(`nativeSprint.reviewModes.${choice}`)}</Button>
         ))}
       </div>
+      {mode !== 'backlog' && (summary.sprints.length > 0 || searching) && (
+        <div className='my-2 max-w-sm'>
+          <label htmlFor={searchId} className='mb-1 block text-text-secondary'>
+            {t('nativeSprint.searchName')}
+          </label>
+          <Input id={searchId} type='search' dir='auto' maxLength={120} value={query}
+            className='h-8' onChange={(event) => setQuery(event.currentTarget.value)}
+          />
+        </div>
+      )}
       {sprints.length === 0 && backlog.length === 0 ? (
         <p role='status' className='my-2 text-text-secondary'>
-          {t(mode === 'active' ? 'nativeSprint.noActiveInView' : 'nativeSprint.noBacklogInView')}
+          {t(searching ? 'nativeSprint.noSprintSearchMatches'
+            : mode === 'active' ? 'nativeSprint.noActiveInView' : 'nativeSprint.noBacklogInView')}
         </p>
       ) : (
         <ul key={mode} className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
