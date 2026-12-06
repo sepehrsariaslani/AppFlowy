@@ -1,39 +1,42 @@
-<div class="sidebar"></div>
-
-<div id="sidebar">
-  <div
+<nav id="sidebar" aria-label="منوی مدیریت">
+  <button
+    type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../../web/components/admin/navigate"
   >
-    Navigate
-  </div>
-  <div
+    ابزارهای مدیریت
+  </button>
+  <button
+    type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../../web/components/admin/users"
   >
-    List Users
-  </div>
-  <div
+    فهرست کاربران
+  </button>
+  <button
+    type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../../web/components/admin/users/create"
   >
-    Create User
-  </div>
-  <div
+    ساخت کاربر
+  </button>
+  <button
+    type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../../web/components/admin/sso"
   >
-    List SSO
-  </div>
-  <div
+    فهرست ورود یکپارچه
+  </button>
+  <button
+    type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../../web/components/admin/sso/create"
   >
-    Create SSO
-  </div>
-</div>
+    ساخت ورود یکپارچه
+  </button>
+</nav>

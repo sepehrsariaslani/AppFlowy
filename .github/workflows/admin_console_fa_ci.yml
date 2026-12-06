@@ -1,0 +1,38 @@
+name: Persian Admin Console Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'services/cloud-legacy/admin_frontend/templates/**'
+      - 'services/cloud-legacy/admin_frontend/assets/**'
+      - 'services/cloud-legacy/admin_frontend/tests/console_render/**'
+      - '.github/workflows/admin_console_fa_ci.yml'
+  pull_request:
+    paths:
+      - 'services/cloud-legacy/admin_frontend/templates/**'
+      - 'services/cloud-legacy/admin_frontend/assets/**'
+      - 'services/cloud-legacy/admin_frontend/tests/console_render/**'
+      - '.github/workflows/admin_console_fa_ci.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render real Askama templates with synthetic fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          source="services/cloud-legacy/admin_frontend"
+          fixture="$(mktemp -d)"
+          trap 'rm -rf "$fixture"' EXIT
+          mkdir -p "$fixture/src"
+          cp -a "$source/templates" "$source/assets" "$fixture/"
+          cp -a "$source/tests/console_render/main.rs" "$fixture/src/"
+          cp -a "$source/tests/console_render/Cargo.toml" "$fixture/"
+          cargo test --manifest-path "$fixture/Cargo.toml"

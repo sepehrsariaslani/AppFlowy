@@ -1,19 +1,20 @@
 <div id="top-menu-bar">
   <div id="top-menu-bar-left">
     {% include "../assets/logo.html" %}
-    <h2>&nbsp; AppFlowy Cloud &nbsp;</h2>
+    <h1>کنسول مدیریت هم‌بافت</h1>
 
-    <div
+    <button
+      type="button"
       hx-target="#sidebar-content"
       hx-get="../../web/components/user/user"
       class="button red"
     >
-      {{ user.email|escape }}
-    </div>
+      <bdi dir="ltr">{{ user.email|escape }}</bdi>
+    </button>
   </div>
 
   <div id="top-menu-bar-right">
-    <div id="adminBtn" class="button cyan">User</div>
+    <button type="button" id="adminBtn" class="button cyan">پنل کاربری</button>
     <script>
       document
         .getElementById("adminBtn")
@@ -22,8 +23,8 @@
         });
     </script>
 
-    <div class="button yellow" id="logoutBtn" hx-post="../../web-api/logout">
-      Logout
-    </div>
+    <button type="button" class="button yellow" id="logoutBtn" hx-post="../../web-api/logout">
+      خروج
+    </button>
   </div>
 </div>

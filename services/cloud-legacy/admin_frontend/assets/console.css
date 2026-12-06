@@ -1,0 +1,95 @@
+/* This stylesheet is loaded only by the Persian administrator shell. */
+body {
+  font-family: var(--console-persian-font, Tahoma, "Segoe UI", sans-serif);
+}
+
+button, input, select, textarea {
+  font-family: inherit;
+}
+
+#top-menu-bar,
+#top-menu-bar-left,
+#top-menu-bar-right {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  text-align: start;
+}
+
+#top-menu-bar h1 {
+  margin-block: 0.5rem;
+  font-size: 1.25rem;
+}
+
+#top-menu-bar-left .button {
+  overflow-wrap: anywhere;
+}
+
+.admin-console-body {
+  border-block-start: 1px solid var(--line-divider);
+}
+
+.admin-console-nav {
+  border-inline-end: 1px solid var(--line-divider);
+  flex: 0 0 11rem;
+}
+
+#sidebar {
+  inline-size: auto;
+  block-size: auto;
+  height: auto;
+}
+
+#sidebar .sidebar-item {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+
+#sidebar .sidebar-item:hover,
+#sidebar .sidebar-item:focus-visible {
+  background: var(--line-divider);
+}
+
+#sidebar .sidebar-item:focus-visible,
+#top-menu-bar button:focus-visible {
+  outline: 2px solid var(--af-cyan);
+  outline-offset: -2px;
+}
+
+.admin-console-content {
+  min-inline-size: 0;
+  margin: 1rem;
+}
+
+.admin-console-tools {
+  border-collapse: collapse;
+  text-align: start;
+}
+
+.admin-console-tools caption {
+  text-align: start;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .admin-console-body {
+    flex-direction: column;
+  }
+
+  .admin-console-nav {
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--line-divider);
+    flex-basis: auto;
+  }
+
+  #sidebar {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  #sidebar-content {
+    width: auto;
+  }
+}

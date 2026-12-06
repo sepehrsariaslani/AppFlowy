@@ -2,7 +2,9 @@
 {% extends "layouts/base.html" %}
 
 <!-- prettier-ignore -->
-{% block title %} AppFlowy Cloud Admin {% endblock %}
+{% block title %} کنسول مدیریت هم‌بافت {% endblock %}
+{% block page_language %}fa{% endblock %}
+{% block page_direction %}rtl{% endblock %}
 
 <!-- prettier-ignore -->
 {% block head %}
@@ -10,6 +12,7 @@
 <link href="../../assets/top_menu_bar.css" rel="stylesheet" />
 <link href="../../assets/home.css" rel="stylesheet" />
 <link href="../../assets/navigate.css" rel="stylesheet" />
+<link href="{{ path_prefix }}/assets/console.css" rel="stylesheet" />
 {% endblock %}
 
 <!-- prettier-ignore -->
@@ -18,13 +21,13 @@
 <!-- prettier-ignore -->
 {% include "components/admin_top_menu_bar.html" %}
 
-<div id="home" style="border-top: 1px solid">
-  <div style="border-right: 1px solid">
+<div id="home" class="admin-console-body">
+  <div class="admin-console-nav">
     {% include "components/admin_sidebar.html" %}
   </div>
-  <div style="margin: 16px" id="sidebar-content">
+  <main id="sidebar-content" class="admin-console-content">
     {% include "components/admin_navigate.html" %}
-  </div>
+  </main>
 </div>
 
 {% endblock %}
