@@ -35,6 +35,13 @@ const mockMessagesContext = {
   refreshRagScope,
 };
 
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    i18n: { resolvedLanguage: 'fa' },
+    t: (key: string, options?: { value?: string }) => options?.value !== undefined ? `${key}: ${options.value}` : key,
+  }),
+}));
+
 jest.mock('lodash-es/debounce', () => ({
   __esModule: true,
   default: (callback: (...args: unknown[]) => unknown) => {
@@ -79,7 +86,8 @@ jest.mock('@/components/ui/popover', () => ({
 }));
 
 jest.mock('@/components/chat/components/ui/search-input', () => ({
-  SearchInput: () => null,
+  SearchInput: ({ value, onChange }: { value: string; onChange: (value: string) => void }) =>
+    <input aria-label='Search sources' value={value} onChange={(event) => onChange(event.target.value)} />,
 }));
 
 jest.mock('@/components/chat/components/chat-input/related-views/spaces', () => ({
@@ -106,9 +114,9 @@ describe('RelatedViews persistence', () => {
   it('flushes a pending selection on unmount and retains opaque RAG sources', () => {
     const { unmount } = render(<RelatedViews />);
 
-    expect(screen.getByTestId('chat-input-related-views').textContent).toContain('1');
+    expect(screen.getByTestId('chat-input-related-views').textContent).toContain('۰');
     fireEvent.click(screen.getByText('Toggle source'));
-    expect(screen.getByTestId('chat-input-related-views').textContent).toContain('2');
+    expect(screen.getByTestId('chat-input-related-views').textContent).toContain('۱');
     expect(updateChatSettings).not.toHaveBeenCalled();
 
     unmount();
@@ -117,6 +125,19 @@ describe('RelatedViews persistence', () => {
       rag_ids: ['parent-id', 'row-id'],
       full_workspace: false,
     });
+  });
+
+  it('discloses selectable sources separately without echoing stored IDs or writing settings', async () => {
+    render(<RelatedViews />);
+    await act(async () => { fireEvent.click(screen.getByTestId('open-popover')); });
+    expect(screen.getByTestId('chat-input-related-views').getAttribute('aria-label')).toBe('chat.sources.selectedVisible: ۰');
+    expect(screen.getByText('chat.sources.storedNotVisible: ۱')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('row-id');
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search sources' }), { target: { value: 'Parent' } });
+    fireEvent.click(screen.getByTestId('close-popover'));
+    expect((screen.getByRole('textbox', { name: 'Search sources' }) as HTMLInputElement).value).toBe('');
+    expect(updateChatSettings).not.toHaveBeenCalled();
   });
 
   it('registers a flush that persists the latest selection before submit', async () => {

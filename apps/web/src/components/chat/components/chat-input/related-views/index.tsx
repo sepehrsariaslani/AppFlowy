@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import debounce from 'lodash-es/debounce';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as DocIcon } from '@/assets/icons/page.svg';
 import { ReactComponent as ChevronDown } from '@/assets/icons/triangle_down.svg';
@@ -19,6 +20,7 @@ import { Separator } from '@/components/ui/separator';
 import { Spaces } from './spaces';
 
 export function RelatedViews() {
+  const { t, i18n } = useTranslation();
   const [searchValue, setSearchValue] = useState('');
   const [open, setOpen] = useState(false);
   const openGenerationRef = useRef(0);
@@ -45,11 +47,11 @@ export function RelatedViews() {
     () => resolveScopedRagIds(scopedRoots, { full_workspace: fullWorkspace, rag_ids: ragIds }),
     [fullWorkspace, ragIds, scopedRoots]
   );
-  const preservedRagIds = useMemo(() => {
-    const selectableIds = new Set(selectableViewIds);
-
-    return Array.from(new Set(ragIds || [])).filter((id) => !selectableIds.has(id));
-  }, [ragIds, selectableViewIds]);
+  const selectableIds = useMemo(() => new Set(selectableViewIds), [selectableViewIds]);
+  const preservedRagIds = useMemo(
+    () => Array.from(new Set(ragIds || [])).filter((id) => !selectableIds.has(id)),
+    [ragIds, selectableIds]
+  );
 
   const filteredSpaces = useMemo(() => {
     return searchViews(scopedRoots, searchValue);
@@ -57,7 +59,10 @@ export function RelatedViews() {
 
   const { selected, getCheckStatus, toggleNode, getInitialExpand } = useCheckboxTree(viewIds, scopedRoots);
 
-  const sourceCount = selected.size + preservedRagIds.length;
+  // A group root or a stored row reference is not a page inspectable here.
+  const visibleCount = [...selected].filter((id) => selectableIds.has(id)).length;
+  const format = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
+  const visibleLabel = t('chat.sources.selectedVisible', { value: format.format(visibleCount) });
 
   const handleToggle = useMemo(() => {
     const scopedIds = new Set(selectableViewIds);
@@ -98,6 +103,7 @@ export function RelatedViews() {
       setOpen(nextOpen);
 
       if (!nextOpen) {
+        setSearchValue('');
         void flushPendingToggle();
         return;
       }
@@ -116,6 +122,8 @@ export function RelatedViews() {
     <Popover open={open} onOpenChange={handleOpenChange} modal>
       <PopoverTrigger asChild={true}>
         <Button
+          type='button'
+          aria-label={visibleLabel}
           disabled={viewsLoading || questionSending}
           size='sm'
           className='gap-0.5 px-1.5 text-sm text-text-secondary'
@@ -123,7 +131,7 @@ export function RelatedViews() {
           data-testid='chat-input-related-views'
         >
           <DocIcon className='h-5 w-5 text-icon-secondary' />
-          {sourceCount}
+          {format.format(visibleCount)}
           {viewsLoading ? <LoadingDots size={12} /> : <ChevronDown className='h-5 w-3' />}
         </Button>
       </PopoverTrigger>
@@ -132,10 +140,20 @@ export function RelatedViews() {
           variants={MESSAGE_VARIANTS.getSelectorVariants()}
           initial='hidden'
           animate={open ? 'visible' : 'exit'}
-          className={'flex h-fit max-h-[360px] min-h-[200px] w-[300px] flex-col'}
+          className={'flex h-fit max-h-[360px] min-h-[200px] w-[300px] max-w-[calc(100vw-24px)] flex-col'}
           data-testid='chat-related-views-popover'
         >
           <SearchInput className='m-2' value={searchValue} onChange={setSearchValue} />
+          {!viewsLoading && (
+            <div className='shrink-0 px-3 pb-2 text-sm text-text-secondary'>
+              <p className='font-medium text-text-primary'>{visibleLabel}</p>
+              {preservedRagIds.length > 0 && (
+                <p className='mt-1 text-xs'>
+                  {t('chat.sources.storedNotVisible', { value: format.format(preservedRagIds.length) })}
+                </p>
+              )}
+            </div>
+          )}
           <Separator />
           <div className={'appflowy-scrollbar flex-1 overflow-y-auto overflow-x-hidden p-2'}>
             <Spaces

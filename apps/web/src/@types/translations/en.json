@@ -466,6 +466,8 @@
       "title": "Suggested"
     },
     "sources": {
+      "selectedVisible": "Selected sources you can review: {{value}}",
+      "storedNotVisible": "Extra references in settings: {{value}}. They cannot be reviewed here, and this does not mean they will be used in the answer.",
       "label": "{{sourceCount}} sources found"
     },
     "search": {
