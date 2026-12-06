@@ -332,14 +332,22 @@ function RelationItemsForDatabase({
     let cleanupFields: (() => void) | undefined;
     let membershipCleanups: Array<() => void> = [];
 
+    const updateSubtableColumns = () => {
+      if (!subtable) return;
+      const next = observedDatabase ? getRelatedSubtableColumns(observedDatabase, relatedViewId) : [];
+      setColumns((current) => current.length === next.length && current.every((column, index) =>
+        column.field === next[index].field && column.id === next[index].id && column.name === next[index].name)
+        ? current : next);
+    };
+
     const updatePrimaryField = () => {
+      updateSubtableColumns();
       if (!observedDatabase) {
         setRelatedFieldId(undefined);
         setRelatedField(undefined);
         return;
       }
 
-      if (subtable) setColumns(getRelatedSubtableColumns(observedDatabase));
       const primaryFieldId = getPrimaryFieldId(observedDatabase);
 
       setRelatedFieldId(primaryFieldId);
@@ -392,13 +400,21 @@ function RelationItemsForDatabase({
 
         views.forEach((view: YDatabaseView) => {
           const handleViewChange = (event: Y.YMapEvent<unknown>) => {
-            if (event.keysChanged.has(YjsDatabaseKey.row_orders) || event.keysChanged.has(YjsDatabaseKey.is_inline)) {
+            if (event.keysChanged.has(YjsDatabaseKey.row_orders) || event.keysChanged.has(YjsDatabaseKey.is_inline) ||
+              (subtable && [YjsDatabaseKey.field_orders, YjsDatabaseKey.field_settings, YjsDatabaseKey.layout]
+                .some((key) => event.keysChanged.has(key)))) {
               attachMembership();
             }
           };
 
           const rowOrders = view.get(YjsDatabaseKey.row_orders);
 
+          if (subtable) {
+            const orders = view.get(YjsDatabaseKey.field_orders);
+            const settings = view.get(YjsDatabaseKey.field_settings);
+            if (orders) membershipCleanups.push(subscribeSharedYjsDeep(orders, updateSubtableColumns));
+            if (settings) membershipCleanups.push(subscribeSharedYjsDeep(settings, updateSubtableColumns));
+          }
           view.observe(handleViewChange);
           membershipCleanups.push(() => view.unobserve(handleViewChange));
 
@@ -412,6 +428,7 @@ function RelationItemsForDatabase({
       }
 
       updateMembership();
+      updateSubtableColumns();
     };
 
     const attachFields = () => {
@@ -465,7 +482,7 @@ function RelationItemsForDatabase({
       cleanupFields?.();
       detachMembership();
     };
-  }, [databaseDoc, hasRelatedRows, rowIds, subtable]);
+  }, [databaseDoc, hasRelatedRows, relatedViewId, rowIds, subtable]);
 
   if (subtable) {
     const scoped = scopedSubtableRows(rowIds, liveRelatedRowIds);

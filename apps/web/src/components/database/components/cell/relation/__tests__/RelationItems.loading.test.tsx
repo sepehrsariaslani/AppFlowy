@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as Y from 'yjs';
 
-import { FieldType } from '@/application/database-yjs';
+import { FieldType, FieldVisibility } from '@/application/database-yjs';
 import { RelationCell } from '@/application/database-yjs/cell.type';
 import { invalidateDatabaseDependenciesAfterRestore } from '@/application/database-yjs/restore-dependencies';
-import { YDatabase, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import { YDatabase, YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import RelationItems from '@/components/database/components/cell/relation/RelationItems';
 
 jest.mock('@/utils/runtime-config', () => ({
@@ -211,6 +211,19 @@ describe('RelationItems loading state', () => {
     const target = createRelatedDatabaseDoc(['mine', 'another-parent']);
     const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
     db.get(YjsDatabaseKey.fields).get(PRIMARY_FIELD_ID).set(YjsDatabaseKey.name, 'Cost item');
+    const field = new Y.Map();
+    field.set(YjsDatabaseKey.name, 'Internal note');
+    field.set(YjsDatabaseKey.type, FieldType.RichText);
+    db.get(YjsDatabaseKey.fields).set('internal-note', field as YDatabaseField);
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const fieldOrders = new Y.Array();
+    fieldOrders.push([{ id: PRIMARY_FIELD_ID }, { id: 'internal-note' }]);
+    view.set(YjsDatabaseKey.field_orders, fieldOrders);
+    const settings = new Y.Map();
+    const visibility = new Y.Map();
+    visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden);
+    settings.set('internal-note', visibility);
+    view.set(YjsDatabaseKey.field_settings, settings);
     const doc = new Y.Doc() as YDoc;
     const row = new Y.Map();
     const cells = new Y.Map();
@@ -225,6 +238,11 @@ describe('RelationItems loading state', () => {
     mockDatabaseContext.createRow.mockResolvedValue(doc);
     render(<RelationItems cell={createRelationCell(['mine', 'removed'])} fieldId='relation-field' wrap subtable />);
     expect(await screen.findByRole('columnheader', { name: 'Cost item' })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
+    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysShown));
+    expect(await screen.findByRole('columnheader', { name: 'Internal note' })).toBeTruthy();
+    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden));
+    expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: /Poster printing/ }));
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
     expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).toContain('mine');
