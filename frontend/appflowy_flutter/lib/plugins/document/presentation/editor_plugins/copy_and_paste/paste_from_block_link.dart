@@ -92,7 +92,7 @@ extension PasteFromBlockLink on EditorState {
         return false;
       }
 
-      if (link is LocalBlockLink && link.isSyncedBlock) {
+      if (link.isSyncedBlock) {
         final rootContext = document.root.context;
         var isLocalWorkspace = services?.isLocalWorkspace ?? false;
         if (services == null) {
@@ -115,7 +115,7 @@ extension PasteFromBlockLink on EditorState {
         return false;
       }
 
-      if (link is LocalBlockLink && link.isSyncedBlock) {
+      if (link.isSyncedBlock) {
         return _insertSyncedBlock(
           snapshot,
           workspaceId: link.workspaceId,
