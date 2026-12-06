@@ -14,7 +14,6 @@ import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/sprint_visible_review.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
@@ -132,6 +131,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   String _query='';
   bool _reviewVisible = false;
   bool _reviewBySprintName = false;
+  SprintReviewScope _reviewScope = SprintReviewScope.all;
   int _reviewQueryEpoch = 0;
   bool _openingRow = false;
   bool _openRowError = false;
@@ -229,6 +229,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
 
   void _leaveReview() {
     _reviewVisible = false;
+    _reviewScope = SprintReviewScope.all;
     if (_reviewBySprintName) _query = '';
     _reviewBySprintName = false;
     _reviewQueryEpoch++;
@@ -255,10 +256,15 @@ class _SprintsDialogState extends State<_SprintsDialog> {
     finally {if (_valid) setState(()=>_busy=false);}
   }
 
+  bool _reviewContains(String rowId) {
+    final plan = _plan;
+    return plan != null && _visible.contains(rowId) && sprintReviewIncludes(plan, rowId, _reviewScope);
+  }
+
   Future<void> _openReviewRow(String rowId) async {
     final canOpen = widget.canOpen;
     if (canOpen == null || _openingRow || _busy || !_valid ||
-        !_reviewVisible || !_visible.contains(rowId)) {
+        !_reviewVisible || !_reviewContains(rowId)) {
       return;
     }
     setState(() {
@@ -270,7 +276,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
     if (!_valid) return;
     setState(() => _openingRow = false);
     if (!_reviewVisible || initialQueryEpoch != _reviewQueryEpoch) return;
-    if (!allowed || !_visible.contains(rowId)) {
+    if (!allowed || !_reviewContains(rowId)) {
       setState(() => _openRowError = true);
       return;
     }
@@ -493,6 +499,27 @@ class _SprintsDialogState extends State<_SprintsDialog> {
             Text('sprintVisibleReview.openFailed'.tr(),
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
           if (_reviewVisible)
+            Wrap(
+              spacing: 6,
+              children: [
+                for (final scope in SprintReviewScope.values)
+                  ChoiceChip(
+                    label: Text('sprintVisibleReview.scope.${scope.name}'.tr()),
+                    selected: _reviewScope == scope,
+                    onSelected: _busy ? null : (_) => setState(() {
+                      if (_reviewScope == scope) return;
+                      _reviewScope = scope;
+                      _openRowError = false;
+                      if (scope == SprintReviewScope.backlog && _reviewBySprintName) {
+                        _reviewBySprintName = false;
+                        _query = '';
+                      }
+                      _reviewQueryEpoch++;
+                    }),
+                  ),
+              ],
+            ),
+          if (_reviewVisible && _reviewScope != SprintReviewScope.backlog)
             SwitchListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -526,6 +553,12 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               visibleIds: _visible,
               titles: _titles,
               query: _query,
+              scope: _reviewScope,
+              scopeEmptyLabel: switch (_reviewScope) {
+                SprintReviewScope.active => 'sprintVisibleReview.scopeEmpty.active'.tr(),
+                SprintReviewScope.backlog => 'sprintVisibleReview.scopeEmpty.backlog'.tr(),
+                SprintReviewScope.all => null,
+              },
               backlogLabel: 'sprintVisibleReview.backlog'.tr(),
               untitledLabel: 'sprintVisibleReview.untitled'.tr(),
               emptyLabel: 'sprintVisibleReview.empty'.tr(),
@@ -533,6 +566,11 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               searchBySprintName: _reviewBySprintName,
               persianCalendar: context.locale.languageCode == 'fa',
               noSprintMatchLabel: 'sprintVisibleReview.noSprintMatch'.tr(),
+              closedResultLabels: (
+                done: 'sprintVisibleReview.doneAtClose'.tr(),
+                unfinished: 'sprintVisibleReview.unfinishedAtClose'.tr(),
+                unknown: 'sprintVisibleReview.unknownAtClose'.tr(),
+              ),
               onOpen: widget.canOpen == null || _busy || _openingRow ? null : _openReviewRow,
             )
           :Builder(builder:(c){
@@ -543,7 +581,16 @@ class _SprintsDialogState extends State<_SprintsDialog> {
             if(rows.isEmpty) return Center(child:Text(_tr(c,'وظیفه‌ای وجود ندارد','No tasks')));
             return ListView.builder(itemCount:rows.length,itemBuilder:(c,index){
               final id=rows[index];
-              final status=selected?.phase==SprintPhase.closed?(selected?.closedCompletion?[id]??true):_status[id];
+              final closed = selected?.phase == SprintPhase.closed;
+              final status = closed ? sprintCompletionAtClose(selected, id) : _status[id];
+              final notes = [
+                if (closed) switch (status) {
+                  true => 'sprintVisibleReview.doneAtClose'.tr(),
+                  false => 'sprintVisibleReview.unfinishedAtClose'.tr(),
+                  null => 'sprintVisibleReview.unknownAtClose'.tr(),
+                },
+                if (!visible.contains(id)) _tr(c,'خارج از فیلتر جاری یا حذف‌شده','Outside current filter or deleted'),
+              ];
               return ListTile(dense:true,
                 leading:selected!=null&&selected.phase!=SprintPhase.closed&&status!=null&&
                   widget.editable&&visible.contains(id)
@@ -553,7 +600,8 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                     :Icon(status==true?Icons.check_circle_outline:
                       status==false?Icons.radio_button_unchecked:Icons.help_outline),
                 title:Text(_title(id),maxLines:1,overflow:TextOverflow.ellipsis),
-                subtitle:!visible.contains(id)?Text(_tr(c,'خارج از فیلتر جاری یا حذف‌شده','Outside current filter or deleted')):null,
+                subtitle: notes.isEmpty ? null : Text(notes.join('\n')),
+                isThreeLine: notes.length > 1,
                 trailing:widget.editable&&selected?.phase!=SprintPhase.closed?IconButton(
                   tooltip:_tr(c,'انتقال وظیفه','Move task'),
                   onPressed:_canEdit?()=>_assign(id):null,icon:const Icon(Icons.swap_horiz)):null,

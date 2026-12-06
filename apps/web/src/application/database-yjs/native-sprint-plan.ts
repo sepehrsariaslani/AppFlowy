@@ -135,16 +135,19 @@ export function listVisibleSprintRows(plan: NativeSprintPlan, ids: Iterable<stri
     const snapshot = sprint.phase === 'closed' ? plan.closedCompletion.get(sprint.id) : undefined;
     const atClose = sprint.phase === 'closed' ? { completed: 0, unknown: 0 } : undefined;
 
+    const visibleCompletion = atClose ? new Map<string, boolean>() : undefined;
+
     if (atClose) {
       for (const id of rows) {
         const done = snapshot?.get(id);
 
+        if (done !== undefined) visibleCompletion?.set(id, done);
         if (done === true) atClose.completed += 1;
         else if (done === undefined) atClose.unknown += 1;
       }
     }
 
-    return [{ sprint, rows, atClose }];
+    return [{ sprint, rows, atClose, visibleCompletion }];
   });
 
   return { sprints, backlog };

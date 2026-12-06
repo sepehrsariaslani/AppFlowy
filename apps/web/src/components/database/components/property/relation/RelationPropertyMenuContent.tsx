@@ -26,6 +26,7 @@ import { Progress } from '@/components/ui/progress';
 import { SearchInput } from '@/components/ui/search-input';
 import { Switch } from '@/components/ui/switch';
 
+import RelatedSubtableToggle from './RelatedSubtableToggle';
 import { formatCandidatePath } from './relationDatabaseCandidates';
 
 const RECIPROCAL_NAME_DEBOUNCE_MS = 300;
@@ -129,6 +130,7 @@ function RelationPropertyMenuContent({ fieldId }: { fieldId: string }) {
         {/* Desktop's section header is `caption.standard` — 12px/400. */}
         <DropdownMenuLabel className='font-normal'>{t('grid.relation.relatedDatabasePlaceLabel')}</DropdownMenuLabel>
 
+        <RelatedSubtableToggle fieldId={fieldId} />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <DatabaseIcon className='h-5 w-5 shrink-0 text-icon-primary' />

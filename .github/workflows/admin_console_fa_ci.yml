@@ -36,3 +36,6 @@ jobs:
           cp -a "$source/tests/console_render/main.rs" "$fixture/src/"
           cp -a "$source/tests/console_render/Cargo.toml" "$fixture/"
           cargo test --manifest-path "$fixture/Cargo.toml"
+
+      - name: Check localized console notifications without a server
+        run: node --test services/cloud-legacy/admin_frontend/tests/console_render/message.test.cjs

@@ -32,6 +32,7 @@ interface SearchAIOverviewProps {
   askingAI: boolean;
   canAskFollowUp: boolean;
   loading: boolean;
+  onStopSummary?: () => void;
   query: string;
   sources: SearchOverviewSource[];
   reportedSourceCount?: number;
@@ -245,6 +246,7 @@ export function SearchAIOverview({
   askingAI,
   canAskFollowUp,
   loading,
+  onStopSummary,
   query,
   sources,
   reportedSourceCount,
@@ -257,9 +259,16 @@ export function SearchAIOverview({
   if (loading) {
     return (
       <div className='px-2 py-1'>
-        <div className='flex items-center gap-2 p-3 text-sm leading-[22px] text-text-secondary'>
-          <HomeAIChatIcon className='h-5 w-5 shrink-0' />
-          <span>{t('search.searching', { defaultValue: 'Searching...' })}</span>
+        <div className='flex flex-wrap items-center gap-2 p-3 text-sm leading-[22px] text-text-secondary'>
+          <HomeAIChatIcon aria-hidden='true' className='h-5 w-5 shrink-0' />
+          <span role='status'>{t('commandPalette.aiPreparingOverview', { defaultValue: 'Preparing AI overview…' })}</span>
+          {onStopSummary && (
+            <button type='button' onClick={onStopSummary}
+              className='ms-auto rounded-md border border-border-primary px-2 py-1 text-text-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+            >
+              {t('commandPalette.aiStopOverview', { defaultValue: 'Stop waiting for overview' })}
+            </button>
+          )}
         </div>
       </div>
     );

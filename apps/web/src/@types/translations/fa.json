@@ -1,10 +1,11 @@
 {
+  "relatedSubtables": {"sortLoadedRows":"مرتب‌سازی فقط برای ردیف‌های بارگیری‌شده است؛ ترتیب پیوندها عوض نمی‌شود.","searchLoadedRows":"جست‌وجوی ردیف‌های بارگیری‌شده","noSearchMatches":"در ردیف‌های بارگیری‌شده نتیجه‌ای پیدا نشد.","unavailableRows":"بعضی از ردیف‌های پیوندخورده فعلاً در دسترس نیستند.","retryRows":"تلاش دوباره برای خواندن ردیف‌ها", "showRelation":"نمایش به‌صورت زیرجدول","title":"زیرجدول","add":"افزودن زیرجدول","about":"یک‌بار تنظیم کنید؛ هر ردیف فقط موارد مرتبط با خودش را نشان می‌دهد.","destination":"دیتابیس مقصد","existing":"استفاده از جدول موجود","new":"ساخت جدول در همین پوشه","name":"نام جدول جدید","select":"یک جدول انتخاب کنید","catalogError":"فهرست جدول‌ها بارگذاری نشد.","addRow":"افزودن یا پیوند ردیف","targetUnavailable":"جدول مرتبط در دسترس نیست.","empty":"هنوز ردیفی به این زیرجدول پیوند نخورده.","untitledField":"ستون بی‌نام","openRow":"باز کردن ردیف","moreRows":"نمایش ردیف‌های بیشتر","attachFailed":"جدول ساخته شد، اما اتصال کامل نشد. بدون ساخت جدول دیگر دوباره تلاش کنید.","createUnconfirmed":"ساخت جدول تأیید نشد. پیش از تلاش دوباره پوشه را بررسی کنید.","setupFailed":"زیرجدول تنظیم نشد. دسترسی را بررسی و دوباره تلاش کنید."},
   "databaseMobileAppearance": {"title":"نمایش انتخابگر نما","action":"ظاهر انتخابگر نما","both":"نام و آیکن","icon":"فقط آیکن","name":"فقط نام","current":"انتخاب‌شده","browserOnly":"این انتخاب فقط در همین مرورگر و برای این دیتابیس اعمال می‌شود."},
   "databaseMobileDuplicate": {"action":"تکثیر این نما","unavailable":"تکثیر این نما ممکن نیست. دسترسی و قفل نما را بررسی کنید."},
   "databaseMobileRename": {"action":"تغییر نام این نما","name":"نام جدید نما","unavailable":"تغییر نام این نما فعلاً ممکن نیست. دسترسی یا قفل نما را بررسی کنید.","changed":"نام نما عوض شده است. پنجره را ببندید و دوباره باز کنید."},
   "rollupInvalidNumber": "عدد نامعتبر در ردیف‌های مرتبط",
   "portableRowTemplates": {"import":"وارد کردن JSON قالب نسخهٔ نصب‌شده","imported":"بستهٔ قالب وارد شد.","invalid":"فایل قالب نامعتبر یا بزرگ‌تر از حد مجاز است.","unsupported":"توضیح، قالب‌بندی سند یا نوع ویژگی در این بسته پشتیبانی نمی‌شود. هیچ قالبی وارد نشد.","unmapped":"ویژگی‌ها یا گزینه‌های بسته با این دیتابیس سازگار نیستند. هیچ قالبی وارد نشد.","failed":"وارد کردن بستهٔ قالب انجام نشد.","export":"خروجی JSON برای نسخهٔ نصب‌شده","exported":"دانلود فایل قالب شروع شد.","exportFailed":"خروجی گرفتن از قالب انجام نشد."},
-  "nativeSprint": {"dateRange":"بازهٔ اسپرینت","searchName":"جست‌وجوی نام اسپرینت","noSprintSearchMatches":"اسپرینتی با این نام در نمای فعلی پیدا نشد.","reviewScope":"دامنهٔ مرور اسپرینت","reviewModes":{"all":"همه","active":"اسپرینت فعال","backlog":"فقط بک‌لاگ"},"noActiveInView":"تسکی از اسپرینت فعال در این نما دیده نمی‌شود.","noBacklogInView":"تسکی از بک‌لاگ در این نما دیده نمی‌شود.","project":"اطلاعات پروژه","label":"اسپرینت","phase":{"planned":"برنامه‌ریزی‌شده","active":"فعال","closed":"بسته‌شده"},"completedAtClose":"انجام‌شده در زمان بستن اسپرینت","incompleteAtClose":"ناتمام در زمان بستن اسپرینت","completed":"انجام‌شده","unfinished":"ناتمام","toggleCompletion":"تغییر وضعیت انجام تسک","completionNotSaved":"وضعیت تسک تغییر کرده یا ذخیره نشد","overview":"اسپرینت‌ها","visibleOnly":"شمارش فقط شامل تسک‌های همین نما پس از فیلتر است","backlog":"بک‌لاگ","taskCount":"تعداد تسک: {{value}}","moreTasks":"نمایش تسک‌های بیشتر","visibleCompletedAtClose":"انجام‌شده هنگام بستن: {{value}}","visibleUnknownAtClose":"نامشخص: {{value}}"},
+  "nativeSprint": {"unknownAtClose":"وضعیت هنگام بستن اسپرینت ثبت نشده","dateRange":"بازهٔ اسپرینت","searchName":"جست‌وجوی نام اسپرینت","noSprintSearchMatches":"اسپرینتی با این نام در نمای فعلی پیدا نشد.","reviewScope":"دامنهٔ مرور اسپرینت","reviewModes":{"all":"همه","active":"اسپرینت فعال","backlog":"فقط بک‌لاگ"},"noActiveInView":"تسکی از اسپرینت فعال در این نما دیده نمی‌شود.","noBacklogInView":"تسکی از بک‌لاگ در این نما دیده نمی‌شود.","project":"اطلاعات پروژه","label":"اسپرینت","phase":{"planned":"برنامه‌ریزی‌شده","active":"فعال","closed":"بسته‌شده"},"completedAtClose":"انجام‌شده در زمان بستن اسپرینت","incompleteAtClose":"ناتمام در زمان بستن اسپرینت","completed":"انجام‌شده","unfinished":"ناتمام","toggleCompletion":"تغییر وضعیت انجام تسک","completionNotSaved":"وضعیت تسک تغییر کرده یا ذخیره نشد","overview":"اسپرینت‌ها","visibleOnly":"شمارش فقط شامل تسک‌های همین نما پس از فیلتر است","backlog":"بک‌لاگ","taskCount":"تعداد تسک: {{value}}","moreTasks":"نمایش تسک‌های بیشتر","visibleCompletedAtClose":"انجام‌شده هنگام بستن: {{value}}","visibleUnknownAtClose":"نامشخص: {{value}}"},
   "nativeTaskDependencies": {"title":"وابستگی‌های تسک","before":"پیش‌نیازها","after":"تسک‌های وابسته","untitled":"تسک بی‌نام","loading":"در حال بارگذاری تسک","more":"نمایش وابستگی‌های بیشتر","scheduleConflicts":"تداخل تاریخ وابستگی‌ها: {{value}}","conflictPredecessor":"پیش‌نیاز:","conflictSuccessor":"تسک وابسته:","moreConflicts":"نمایش تداخل‌های بیشتر"},
   "advancedFilterStructure": {"title":"جابه‌جایی شرط‌ها و گروه‌ها","root":"گروه اصلی","group":"گروه {{number}} · {{operator}}","unnamed":"ویژگی بی‌نام","destination":"گروه مقصد برای {{name}}","up":"بردن {{name}} به بالا","down":"بردن {{name}} به پایین","changed":"ساختار فیلتر تغییر کرده؛ دوباره تلاش کنید."},
   "nativeSubItems": { "expand": "باز کردن زیرتسک‌ها", "collapse": "جمع کردن زیرتسک‌ها", "parent": "تسک والد", "children": "زیرتسک‌ها" },
@@ -2903,6 +2904,8 @@
       "note": "یادداشت"
     },
     "aiMeeting": {
+      "downloadTranscript": {"label":"دریافت متن جلسه","failed":"فایل متن جلسه آماده نشد."},
+      "transcriptSearch": {"title":"جست‌وجو در متن جلسه","empty":"بخشی از این متن مطابق جست‌وجو نیست.","more":"نتیجه‌های بیشتر"},
       "titleDefault": "جلسه",
       "notesUnavailable": "یادداشت های جلسه هوش مصنوعی در دسترس نیست. برای فعال کردن AssemblyAI با سرپرست فضای کاری خود تماس بگیرید.",
       "transcriptionUnavailable": "رونویسی جلسه در دسترس نیست. برای فعال کردن AssemblyAI با سرپرست فضای کاری خود تماس بگیرید.",
@@ -3011,6 +3014,7 @@
       "actionPreview": {
         "copy": "کپی اقدام‌های نمایش‌داده‌شده",
         "copySelected": "کپی اقدام‌های انتخاب‌شده",
+        "copyChecklist": "کپی انتخاب‌ها به‌صورت چک‌لیست مارک‌داون",
         "copySuccess": "اقدام‌ها کپی شدند.",
         "copyFailed": "کپی اقدام‌ها انجام نشد.",
         "title": "مرور کارهای پیگیری",
@@ -4210,6 +4214,8 @@
       "noSelectedMatches": "نامی در میان منابع انتخاب‌شده مطابق جست‌وجو نیست.",
       "selectedVisible": "منابع انتخاب‌شدهٔ قابل مرور: {{value}}",
       "storedNotVisible": "{{value}} ارجاع دیگر در تنظیمات ثبت است، اما از اینجا قابل مرور نیست. این شمار به معنی استفاده در پاسخ نیست.",
+      "searchName": "جست‌وجوی نام منابع پاسخ",
+      "noNameMatches": "نام هیچ‌کدام از منابع این پاسخ مطابق جست‌وجو نیست.",
       "label": "منابع {{sourceCount}} پیدا شد"
     },
     "search": {
@@ -4225,6 +4231,18 @@
       "placeholder": "بدون عنوان"
     },
     "addMessageToPage": {
+      "appendIn": "افزودن به صفحهٔ {{name}}",
+      "createUnder": "ساخت صفحه زیر {{name}}",
+      "reviewTitle": "مرور پیش از ذخیره",
+      "parentPage": "صفحهٔ والد:",
+      "destination": "صفحهٔ مقصد:",
+      "snapshotTitle": "پیام‌های گفت‌وگوی «{{name}}»",
+      "previewLimit": "پیش‌نمایش کوتاه است؛ با تأیید، پیام‌های کامل اضافه می‌شوند.",
+      "confirmSave": "تأیید و ذخیره",
+      "answerChanged": "پیام تغییر کرده است. دوباره پیش‌نمایش را باز کنید.",
+      "destinationUnavailable": "صفحهٔ مقصد در دسترس نیست.",
+      "notReady": "پیام‌ها هنوز برای ذخیره آماده نیستند.",
+      "saveUnconfirmed": "ذخیره تأیید نشد. پیش از تلاش دوباره، صفحهٔ مقصد را بررسی کنید.",
       "placeholder": "افزودن پیام به...",
       "createNewPage": "ایجاد صفحه جدید",
       "selectMsg": "انتخاب پیام ها",
@@ -4240,6 +4258,10 @@
     },
     "writer": {
       "selectionChanged": "متن انتخاب‌شده یا دسترسی ویرایش تغییر کرده است. پیشنهاد جایگزین نشد.",
+      "compareProposal": "مقایسهٔ متن اصلی و پیشنهاد",
+      "originalPreviewLabel": "متن اصلی",
+      "proposalPreviewLabel": "پیشنهاد (پیش‌نمایش متن ساده)",
+      "proposalPreviewTruncated": "این پیش‌نمایش فقط بخش آغازین پیشنهاد را نشان می‌دهد.",
       "reviewOriginal": "دیدن متن اولیه برای مقایسه",
       "reviewOriginalTruncated": "این پیش‌نمایش فقط بخش آغازین متن اولیه را نشان می‌دهد.",
       "continue": "ادامه نوشتن",
@@ -4701,6 +4723,8 @@
     "aiOverviewSource": "منابع پاسخ",
     "aiSearchSourceNames": "جست‌وجوی نام منابع پاسخ",
     "aiNoSourceNameMatches": "منبع قابل بازکردنی با این نام پیدا نشد.",
+    "aiPreparingOverview": "در حال آماده‌کردن خلاصهٔ هوش مصنوعی…",
+    "aiStopOverview": "لغو دریافت خلاصه",
     "aiAskFollowUp": "پرسش تکمیلی",
     "aiCheckingRecentSources": "در حال بررسی پیوندِ منابع پاسخ…",
     "recentOverviews": "مرورهای اجمالی اخیر هوش مصنوعی",
@@ -5635,7 +5659,9 @@
     "setUpDependencies": "تنظیم وابستگی ها",
     "setUpDependenciesHint": "ویژگی‌های «مسدودشده توسط» و «مسدودکننده» را اضافه می‌کند و میان موارد وابسته فلش می‌کشد.",
     "dependencyDirection": "فهرست‌های فیلد",
-    "dependencyList": {"allTypes":"همهٔ انواع وابستگی","title":"فهرست وابستگی‌ها","description":"کارهای زمان‌دارِ همین نما را بررسی کنید و صفحهٔ هر کار را باز کنید. چیزی در زمان‌بندی تغییر نمی‌کند.","search":"جست‌وجو در نام کارها","empty":"وابستگی مطابق جست‌وجو پیدا نشد.","count":"تعداد وابستگی‌ها: {{value}}","onlyConflicts":"فقط تداخل‌ها ({{value}})","noVisibleConflicts":"در وابستگی‌های قابل نمایش این نما تداخلی پیدا نشد.","noMatchingConflicts":"هیچ تداخلی با این جست‌وجو پیدا نشد.","openTask":"باز کردن کار: {{title}}","installed":"از نسخهٔ نصبی","conflict":"تداخل زمان‌بندی","more":"وابستگی‌های بیشتر"},
+    "dependencyList": {
+      "offset": "فاصلهٔ زمانی",
+      "offsetModes": {"all":"همهٔ فاصله‌ها","earlier":"زودتر","later":"دیرتر","same":"بدون فاصله"},"allTypes":"همهٔ انواع وابستگی","title":"فهرست وابستگی‌ها","description":"کارهای زمان‌دارِ همین نما را بررسی کنید و صفحهٔ هر کار را باز کنید. چیزی در زمان‌بندی تغییر نمی‌کند.","search":"جست‌وجو در نام کارها","empty":"وابستگی مطابق جست‌وجو پیدا نشد.","count":"تعداد وابستگی‌ها: {{value}}","onlyConflicts":"فقط تداخل‌ها ({{value}})","noVisibleConflicts":"در وابستگی‌های قابل نمایش این نما تداخلی پیدا نشد.","noMatchingConflicts":"هیچ تداخلی با این جست‌وجو پیدا نشد.","openTask":"باز کردن کار: {{title}}","installed":"از نسخهٔ نصبی","conflict":"تداخل زمان‌بندی","more":"وابستگی‌های بیشتر"},
     "link": {
       "title": "وابستگی",
       "type": "تایپ",

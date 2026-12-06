@@ -22,6 +22,7 @@ function RelationCellMenu ({
   open,
   onOpenChange,
   existingTarget,
+  subtable = false,
 }: {
   cell?: RelationCellType;
   fieldId: string;
@@ -29,6 +30,7 @@ function RelationCellMenu ({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   existingTarget?: RelationTypeOption;
+  subtable?: boolean;
 }) {
   const { templateEditingRowId } = useDatabaseContext();
   // Y.Array mutates in place: a memo keyed by its identity leaves stale links
@@ -86,8 +88,8 @@ function RelationCellMenu ({
         side="bottom"
         align="start"
         className="w-80 p-0"
-        onOpenAutoFocus={(e) => e.preventDefault()}
-        onMouseDown={(e) => e.preventDefault()}
+        onOpenAutoFocus={subtable ? undefined : (e) => e.preventDefault()}
+        onMouseDown={subtable ? undefined : (e) => e.preventDefault()}
       >
         {/* Catalog refreshes keep the target's query and row bindings mounted.
             The content shows loading and blocks creation until they settle. */}
@@ -95,7 +97,7 @@ function RelationCellMenu ({
           <div className="flex items-center justify-center min-h-[100px]">
             <LoadingDots />
           </div>
-        ) : !relatedDatabaseId ? (
+        ) : subtable && !relatedDatabaseId ? null : !relatedDatabaseId ? (
           // Choosing a target changes field schema and may create reciprocal
           // fields. Isolated row editors only stage cell selections.
           <fieldset disabled={!!templateEditingRowId} className='min-w-0 disabled:opacity-50'>

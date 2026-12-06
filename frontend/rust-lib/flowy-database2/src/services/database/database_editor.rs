@@ -24,6 +24,7 @@ use arc_swap::ArcSwapOption;
 use async_trait::async_trait;
 use collab::core::collab_plugin::CollabPluginType;
 use collab::lock::RwLock;
+use collab::preclude::{Any, Map, MapExt, MapRef, YrsValue};
 use collab_database::database::Database;
 use collab_database::entity::DatabaseView;
 use collab_database::fields::media_type_option::MediaCellData;
@@ -37,6 +38,7 @@ use collab_database::views::{
   DatabaseLayout, FilterMap, LayoutSetting, OrderObjectPosition, RowOrder,
 };
 use collab_entity::CollabType;
+use collab_entity::define::DATABASE;
 use collab_integrate::collab_builder::{AppFlowyCollabBuilder, CollabBuilderConfig};
 use flowy_error::{ErrorCode, FlowyError, FlowyResult, internal_error};
 use flowy_notification::DebounceNotificationSender;
@@ -494,14 +496,19 @@ impl DatabaseEditor {
   /// defined in the view. Otherwise, the fields will be returned in the order of the `field_ids`.
   pub async fn get_fields(&self, view_id: &str, field_ids: Option<Vec<String>>) -> Vec<Field> {
     let database = self.database.read().await;
-    let field_ids = field_ids.unwrap_or_else(|| {
-      database
-        .get_all_field_orders()
-        .into_iter()
-        .map(|field| field.id)
-        .collect()
-    });
-    database.get_fields_in_view(view_id, Some(field_ids))
+    fields_in_descriptor_order(&database, view_id, field_ids)
+  }
+
+  pub async fn get_field_descriptors(
+    &self,
+    view_id: &str,
+    field_ids: Option<Vec<String>>,
+  ) -> Vec<FieldPB> {
+    let database = self.database.read().await;
+    fields_in_descriptor_order(&database, view_id, field_ids)
+      .into_iter()
+      .map(|field| field_descriptor(&database, field))
+      .collect()
   }
 
   pub async fn update_field(&self, params: FieldChangesetPB) -> FlowyResult<()> {
@@ -3060,6 +3067,41 @@ pub async fn update_field_type_option_fn(
   Ok(())
 }
 
+fn fields_in_descriptor_order(
+  database: &Database,
+  view_id: &str,
+  field_ids: Option<Vec<String>>,
+) -> Vec<Field> {
+  let field_ids = field_ids.unwrap_or_else(|| {
+    database
+      .get_all_field_orders()
+      .into_iter()
+      .map(|field| field.id)
+      .collect()
+  });
+  database.get_fields_in_view(view_id, Some(field_ids))
+}
+
+fn field_descriptor(database: &Database, field: Field) -> FieldPB {
+  // The Collab Field struct deliberately drops unknown shared-map keys.
+  // This read-only projection does not write, follow, or grant access to the target.
+  if FieldType::from(field.field_type) != FieldType::Relation {
+    return FieldPB::new(field);
+  }
+  let txn = database.collab.context.transact();
+  let fields: Option<MapRef> = database.collab.data.get_with_path(&txn, [DATABASE, "fields"]);
+  let marker = fields
+    .and_then(|fields| match fields.get(&txn, field.id.as_str()) {
+      Some(YrsValue::YMap(field_map)) => field_map.get(&txn, "hambaftRelatedSubtableV1"),
+      _ => None,
+    })
+    .and_then(|value| match value {
+      YrsValue::Any(Any::String(text)) => Some(text),
+      _ => None,
+    });
+  FieldPB::from_field_and_subtable_marker(field, marker.as_deref())
+}
+
 #[tracing::instrument(level = "trace", skip_all, err)]
 fn notify_did_update_database_field(database: &Database, field_id: &str) -> FlowyResult<()> {
   let (database_id, field, views) = {
@@ -3070,7 +3112,7 @@ fn notify_did_update_database_field(database: &Database, field_id: &str) -> Flow
   };
 
   if let Some(field) = field {
-    let updated_field = FieldPB::new(field);
+    let updated_field = field_descriptor(database, field);
     let notified_changeset =
       DatabaseFieldChangesetPB::update(&database_id, vec![updated_field.clone()]);
 

@@ -98,6 +98,7 @@ export const AIMeetingSpeakerBlock = memo(
       <div
         ref={ref}
         {...attributes}
+        data-meeting-speaker-block={node.blockId}
         className={cn('ai-meeting-speaker', className)}
       >
         <div className="ai-meeting-speaker__header" contentEditable={false}>

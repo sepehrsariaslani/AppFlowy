@@ -7,7 +7,6 @@ import 'package:appflowy/plugins/database/application/row/sub_item_service.dart'
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:appflowy/plugins/database/application/row/sub_item_tree.dart';
 import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/grid/presentation/grid_row_selection.dart';

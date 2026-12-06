@@ -28,7 +28,7 @@ export const isMarketingPreview =
   process.env.VERCEL_ENV === 'preview' ||
   process.env.NODE_ENV !== 'production';
 
-const hambaftPaths = ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/updates', '/about'] as const;
+const hambaftPaths = ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/use-cases/income-expense', '/use-cases/client-approval', '/updates', '/about'] as const;
 type HambaftPath = (typeof hambaftPaths)[number];
 
 export function hambaftSitemap(origin = hambaftSiteOrigin): MetadataRoute.Sitemap {

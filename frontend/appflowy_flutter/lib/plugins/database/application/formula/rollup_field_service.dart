@@ -14,6 +14,7 @@ import 'package:appflowy/plugins/database/application/formula/nested_rollup_read
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/application/formula/related_data_watch.dart';
 import 'package:appflowy/plugins/database/application/formula/rollup_definition.dart';
+import 'package:appflowy/plugins/database/application/formula/rollup_numeric_aggregation.dart';
 import 'package:appflowy/plugins/database/domain/cell_service.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/user/application/user_service.dart';
@@ -762,24 +763,8 @@ class RollupFieldService {
           numbers.add(value.toDouble());
         }
         if (numbers.isEmpty) return null;
-        numbers.sort();
-        final minimum = numbers.first;
-        final maximum = numbers.last;
-        final result = switch (aggregation) {
-          RollupAggregation.sum => numbers.reduce((a, b) => a + b),
-          RollupAggregation.average =>
-            numbers.reduce((a, b) => a + b) / numbers.length,
-          RollupAggregation.median => numbers.length.isOdd
-              ? numbers[numbers.length ~/ 2]
-              : (numbers[(numbers.length ~/ 2) - 1] +
-                      numbers[numbers.length ~/ 2]) /
-                  2,
-          RollupAggregation.minimum => minimum,
-          RollupAggregation.maximum => maximum,
-          RollupAggregation.range => maximum - minimum,
-          _ => null,
-        };
-        if (result != null && !result.isFinite) {
+        final result = calculateNumericRollup(aggregation, numbers);
+        if (result == null || !result.isFinite) {
           throw FormatException('databaseFormulaGraph.invalidComputedValue'.tr());
         }
         return result;

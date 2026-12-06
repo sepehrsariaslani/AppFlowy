@@ -141,6 +141,24 @@ describe('typed formula targets combined with rollup calculations', () => {
     expect(await evaluateRollupCell(f.context)).toMatchObject({ value, rawNumeric });
   });
 
+  it.each([
+    [C.Sum, ['10000000000000000', '1', '-10000000000000000'], 1],
+    [C.Average, ['1e308', '1e308'], 1e308],
+    [C.Median, ['1e308', '1e308'], 1e308],
+  ] as const)('keeps finite Rollup #%s results over related Formula rows', async (calculation, inputs, expected) => {
+    const f = fixture(F.Number, 'prop("source")', [...inputs], calculation);
+    const result = await evaluateRollupCell(f.context);
+    expect(result.rawNumeric).toBe(expected);
+    expect(result.errorCode).toBeUndefined();
+  });
+
+  it('does not present a truly overflowing related sum as a number', async () => {
+    const f = fixture(F.Number, 'prop("source")', ['1e308', '1e308'], C.Sum);
+    const result = await evaluateRollupCell(f.context);
+    expect(result.rawNumeric).toBeUndefined();
+    expect(result.errorCode).toBe('invalid-number');
+  });
+
   it('preserves raw formula numbers independently of percent display formatting', async () => {
     const f = fixture(F.Number, 'prop("source")', ['0.25', '0.5'], C.Sum);
     f.target.fields.get('formula')!.get(K.type_option).get(String(F.Formula)).set('format', 1);

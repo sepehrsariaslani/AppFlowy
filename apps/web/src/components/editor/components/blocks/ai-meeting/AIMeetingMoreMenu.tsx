@@ -11,9 +11,10 @@ import type { CopyMeta } from './ai-meeting.utils';
 interface AIMeetingMoreMenuProps {
   activeCopyItem: CopyMeta;
   onCopy: () => Promise<boolean | void>;
+  onDownloadTranscript?: () => void;
 }
 
-export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy }: AIMeetingMoreMenuProps) => {
+export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy, onDownloadTranscript }: AIMeetingMoreMenuProps) => {
   const { t } = useTranslation();
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const menuOpen = Boolean(menuAnchor);
@@ -53,7 +54,7 @@ export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy }: AIMeetingMore
           {activeCopyItem.hasContent ? (
             <button
               type="button"
-              className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-text-primary hover:bg-fill-list-hover"
+              className="flex items-center gap-2 rounded-md px-3 py-2 text-start text-text-primary hover:bg-fill-list-hover"
               onClick={() => { void handleCopyClick(); }}
             >
               {t(activeCopyItem.labelKey)}
@@ -63,13 +64,19 @@ export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy }: AIMeetingMore
               <span>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-text-tertiary"
+                  className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-start text-text-tertiary"
                   disabled
                 >
                   {t(activeCopyItem.labelKey)}
                 </button>
               </span>
             </Tooltip>
+          )}
+          {onDownloadTranscript && (
+            <button type='button' className='rounded-md px-3 py-2 text-start text-text-primary hover:bg-fill-list-hover'
+              onClick={() => { onDownloadTranscript(); handleMenuClose(); }}>
+              {t('document.aiMeeting.downloadTranscript.label')}
+            </button>
           )}
         </div>
       </Popover>

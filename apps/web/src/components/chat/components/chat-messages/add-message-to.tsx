@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 
-export function AddMessageTo({ id }: { id: number }) {
+export function AddMessageTo({ id, mobile = false }: { id: number; mobile?: boolean }) {
   const { getMessage } = useChatMessagesContext();
 
   const message = getMessage(id);
@@ -23,10 +23,14 @@ export function AddMessageTo({ id }: { id: number }) {
             onMouseDown={(e) => {
               e.preventDefault();
             }}
+            type='button'
+            aria-label={t('chat.button.addToPage')}
             variant={'ghost'}
-            size={'icon'}
+            size={mobile ? 'sm' : 'icon'}
+            className={mobile ? 'min-h-10 gap-2 px-2 text-text-secondary' : undefined}
           >
-            <AddPageIcon className='h-5 w-5 text-icon-secondary' />
+            <AddPageIcon aria-hidden className='h-5 w-5 text-icon-secondary' />
+            {mobile && t('chat.button.addToPage')}
           </Button>
         </TooltipTrigger>
       </AddMessageToPageWrapper>

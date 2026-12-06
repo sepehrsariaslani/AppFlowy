@@ -4,6 +4,8 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:intl/intl.dart';
 import 'package:shamsi_date/shamsi_date.dart';
 
+import 'finite_aggregates.dart';
+
 final _formulaWebLink = RegExp('^https?://[^/?#]', caseSensitive: false);
 
 /// Match web formula link activation, not Dart's permissive URI parsing.
@@ -1241,7 +1243,7 @@ class _FormulaParser {
         if (arguments.isEmpty) {
           throw FormatException('تابع $name دست‌کم یک ورودی می‌گیرد.');
         }
-        return _arithmeticSum(_numericArguments(arguments));
+        return finiteArithmeticSum(_numericArguments(arguments));
       case 'min':
       case 'max':
       case 'mean':
@@ -1268,10 +1270,10 @@ class _FormulaParser {
         return switch (name) {
           'min' => numbers.first,
           'max' => numbers.last,
-          'mean' || 'average' => _arithmeticMean(numbers),
+          'mean' || 'average' => finiteArithmeticMean(numbers),
           'median' => numbers.length.isOdd
               ? numbers[numbers.length ~/ 2]
-              : _midpoint(
+              : finiteMidpoint(
                   numbers[(numbers.length ~/ 2) - 1],
                   numbers[numbers.length ~/ 2],
                 ),
@@ -1765,49 +1767,6 @@ class _FormulaParser {
       }
       _advance();
     }
-  }
-
-  double _compensatedSum(List<double> numbers, [double scale = 1]) {
-    var sum = 0.0;
-    var correction = 0.0;
-    for (final value in numbers) {
-      final term = value / scale;
-      final next = sum + term;
-      if (!next.isFinite) return next;
-      correction += sum.abs() >= term.abs()
-          ? (sum - next) + term
-          : (term - next) + sum;
-      sum = next;
-    }
-    return sum + correction;
-  }
-
-  double? _arithmeticSum(List<double> numbers) {
-    final total = _compensatedSum(numbers);
-    if (total.isFinite) return total;
-
-    // Match the web power-of-two scaling when a partial sum overflows.
-    final scale = math.pow(2, (numbers.length - 1).bitLength).toDouble();
-    final result = _compensatedSum(numbers, scale) * scale;
-    return result.isFinite ? result : null;
-  }
-
-  double _arithmeticMean(List<double> numbers) {
-    final total = _compensatedSum(numbers);
-    if (total.isFinite) return total / numbers.length;
-
-    // The total can overflow even though the mean lies between its inputs.
-    final scale = numbers.fold<double>(
-      0.0,
-      (largest, value) => math.max(largest, value.abs()),
-    );
-    final unitMean = _compensatedSum(numbers, scale) / numbers.length;
-    return unitMean.clamp(-1.0, 1.0).toDouble() * scale;
-  }
-
-  double _midpoint(double left, double right) {
-    final sum = left + right;
-    return sum.isFinite ? sum / 2 : left / 2 + right / 2;
   }
 
   List<double> _numericArguments(List<Object?> arguments) =>

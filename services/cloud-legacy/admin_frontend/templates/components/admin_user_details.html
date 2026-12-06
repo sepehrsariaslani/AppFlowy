@@ -1,57 +1,47 @@
-<div>
-  {% include "user_details.html" %}
+<section lang="fa" dir="rtl" aria-labelledby="admin-user-details-heading" class="admin-user-details">
+  <header class="admin-detail-header">
+    <h2 id="admin-user-details-heading">جزئیات کاربر</h2>
+    <button type="button" class="admin-detail-back"
+      hx-get="../../web/components/admin/users" hx-target="#sidebar-content" hx-swap="innerHTML">
+      بازگشت به فهرست کاربران
+    </button>
+  </header>
+  <dl class="admin-user-facts">
+    <dt>ایمیل</dt><dd><bdi dir="ltr">{{ user.email|escape }}</bdi></dd>
+    <dt>نقش</dt><dd><bdi dir="auto">{{ user.role|escape }}</bdi></dd>
+    <dt>شمارهٔ تلفن</dt><dd><bdi dir="ltr">{{ user.phone|escape }}</bdi></dd>
+    <dt>زمان تأیید ایمیل</dt><dd><bdi dir="ltr">{{ user.email_confirmed_at|default("-")|escape }}</bdi></dd>
+    <dt>زمان تأیید تلفن</dt><dd><bdi dir="ltr">{{ user.phone_confirmed_at|default("-")|escape }}</bdi></dd>
+    <dt>آخرین ورود</dt><dd><bdi dir="ltr">{{ user.last_sign_in_at|default("-")|escape }}</bdi></dd>
+    <dt>زمان ایجاد</dt><dd><bdi dir="ltr">{{ user.created_at|escape }}</bdi></dd>
+    <dt>آخرین به‌روزرسانی</dt><dd><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></dd>
+  </dl>
 
-  <div>
-    <form
-      hx-put="../../web-api/admin/user/{{ user.id|escape }}"
-      hx-target="#none"
-    >
-      <table>
-        <tr>
-          <td>Set Password:</td>
-          <td>
-            <input
-              class="input"
-              type="password"
-              name="password"
-              placeholder="***"
-              required
-            />
-          </td>
-        </tr>
-        <tr>
-          <td></td>
-          <td style="text-align: right">
-            <button type="submit" class="button cyan">Set</button>
-          </td>
-        </tr>
-      </table>
-    </form>
+  <form class="admin-user-form" hx-put="../../web-api/admin/user/{{ user.id|escape }}" hx-target="#none">
+    <div class="admin-user-form-field">
+      <label for="admin-new-password">رمز عبور جدید</label>
+      <input id="admin-new-password" class="input" type="password" name="password"
+        dir="ltr" autocomplete="new-password" placeholder="***" required />
+    </div>
+    <div class="admin-user-form-actions">
+      <button type="submit" class="button cyan">تغییر رمز عبور</button>
+    </div>
+  </form>
 
-    <table>
-      <tr>
-        <td>
-          <button
-            class="button cyan"
-            hx-post="../../web-api/admin/user/{{ user.email|escape }}/generate-link"
-            hx-target="#inviteLink"
-            hx-trigger="click"
-          >
-            Generate Invite Link
-          </button>
-        </td>
-        <td>
-          <textarea id="inviteLink" readonly></textarea>
-        </td>
-      </tr>
-
-      <tr>
-        <td></td>
-        <td style="text-align: right">
-          <button class="button" id="copyInviteLinkBtn">Copy Link</button>
-        </td>
-      </tr>
-    </table>
+  <div class="admin-user-form">
+    <div class="admin-user-form-field">
+      <label for="inviteLink">پیوند دعوت</label>
+      <textarea id="inviteLink" dir="ltr" readonly></textarea>
+    </div>
+    <div class="admin-user-actions">
+      <button type="button" class="button cyan"
+        hx-post="../../web-api/admin/user/{{ user.email|escape }}/generate-link"
+        hx-target="#inviteLink" hx-trigger="click">
+        ساخت پیوند دعوت
+      </button>
+      <button type="button" class="button" id="copyInviteLinkBtn">کپی پیوند</button>
+    </div>
+    <p id="admin-invite-copy-status" role="status"></p>
   </div>
 
   <script>
@@ -59,9 +49,24 @@
       .getElementById("copyInviteLinkBtn")
       .addEventListener("click", function () {
         const textarea = document.getElementById("inviteLink");
+        const status = document.getElementById("admin-invite-copy-status");
+        status.textContent = "";
+        if (!textarea.value.trim()) {
+          status.textContent = "هنوز پیوند دعوتی برای کپی وجود ندارد.";
+          return;
+        }
         textarea.select();
-        document.execCommand("copy");
-        displaySuccess("Copied invite link to clipboard!");
+        let copied = false;
+        try {
+          copied = document.execCommand("copy");
+        } catch (_) {
+          // Keep the text selected for a manual copy.
+        }
+        if (copied) {
+          displaySuccess("پیوند دعوت کپی شد.");
+        } else {
+          status.textContent = "کپی خودکار انجام نشد. پیوند انتخاب‌شده را دستی کپی کنید.";
+        }
       });
   </script>
-</div>
+</section>

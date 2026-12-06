@@ -7,6 +7,7 @@ import { CalculationType, FieldType, RollupDisplayMode } from '@/application/dat
 import { waitForDatabaseHydration } from '@/application/database-yjs/database.hydration';
 import { decodeCellToText } from '@/application/database-yjs/decode';
 import { getDateCellStr, getRowTimeString } from '@/application/database-yjs/fields/date/utils';
+import { arithmeticMean, arithmeticSum, midpoint } from '@/application/database-yjs/fields/number/finite-aggregates';
 import { EnhancedBigStats } from '@/application/database-yjs/fields/number/EnhancedBigStats';
 import { NumberFormat } from '@/application/database-yjs/fields/number/number.type';
 import { parseNumberTypeOptions, stringifyDesktopNumberValue } from '@/application/database-yjs/fields/number/parse';
@@ -848,7 +849,7 @@ async function computeRollupCellValue(
         return { value: String(nonEmptyCount), rawNumeric: nonEmptyCount };
       case CalculationType.Sum: {
         if (numericValues.length === 0) return { value: '' };
-        const sum = numericValues.reduce((acc, v) => acc + v, 0);
+        const sum = arithmeticSum(numericValues);
 
         if (!Number.isFinite(sum)) return invalidNumericRollup();
         return { value: formatNumericResult(targetField, sum), rawNumeric: sum };
@@ -856,7 +857,7 @@ async function computeRollupCellValue(
 
       case CalculationType.Average: {
         if (numericValues.length === 0) return { value: '' };
-        const avg = numericValues.reduce((acc, v) => acc + v, 0) / numericValues.length;
+        const avg = arithmeticMean(numericValues);
 
         if (!Number.isFinite(avg)) return invalidNumericRollup();
         return { value: formatNumericResult(targetField, avg), rawNumeric: avg };
@@ -880,7 +881,7 @@ async function computeRollupCellValue(
         if (numericValues.length === 0) return { value: '' };
         const sorted = [...numericValues].sort((a, b) => a - b);
         const mid = Math.floor(sorted.length / 2);
-        const median = sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+        const median = sorted.length % 2 === 0 ? midpoint(sorted[mid - 1], sorted[mid]) : sorted[mid];
 
         if (!Number.isFinite(median)) return invalidNumericRollup();
         return { value: formatNumericResult(targetField, median), rawNumeric: median };

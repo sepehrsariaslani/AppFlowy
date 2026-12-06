@@ -1,35 +1,37 @@
-<div id="sso-list">
-  <table>
-    <tr>
-      <th>Entity ID</th>
-      <th>Created At</th>
-      <th>Actions</th>
-    </tr>
-
-    {% for sso_provider in sso_providers %}
-    <tr>
-      <td>{{ sso_provider.saml.entity_id|escape }}</td>
-      <td>{{ sso_provider.created_at|escape }}</td>
-
-      <td>
-        <button
-          class="button cyan"
-          hx-target="#sso-list"
-          hx-get="../../web/components/admin/sso/{{ sso_provider.id|escape }}"
-        >
-          More Info
-        </button>
-        <button
-          class="deleteUserBtn button red"
-          hx-delete="../../web-api/admin/sso/{{ sso_provider.id|escape }}"
-          hx-confirm="Are you sure?"
-          hx-target="closest tr"
-          hx-swap="delete"
-        >
-          Delete
-        </button>
-      </td>
-    </tr>
-    {% endfor %}
+<div id="sso-list" lang="fa" dir="rtl" class="admin-users-scroll">
+  <table class="admin-users-table">
+    <caption>ارائه‌دهندگان ورود یکپارچه</caption>
+    <thead>
+      <tr>
+        <th scope="col">شناسهٔ ارائه‌دهنده</th>
+        <th scope="col">زمان ایجاد</th>
+        <th scope="col">اقدام‌ها</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for sso_provider in sso_providers %}
+      <tr>
+        <td><bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi></td>
+        <td><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></td>
+        <td>
+          <div class="admin-user-actions">
+            <button type="button" class="button cyan"
+              hx-target="#sso-list"
+              hx-get="../../web/components/admin/sso/{{ sso_provider.id|escape }}">
+              جزئیات
+            </button>
+            <button type="button" class="deleteUserBtn button red"
+              hx-delete="../../web-api/admin/sso/{{ sso_provider.id|escape }}"
+              hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟"
+              hx-target="closest tr" hx-swap="delete">
+              حذف
+            </button>
+          </div>
+        </td>
+      </tr>
+      {% else %}
+      <tr><td colspan="3">ارائه‌دهنده‌ای برای نمایش وجود ندارد.</td></tr>
+      {% endfor %}
+    </tbody>
   </table>
 </div>

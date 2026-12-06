@@ -2,11 +2,13 @@ import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { ReactComponent as DocumentIcon } from '@/assets/icons/page.svg';
 import { useChatContext } from '@/components/chat/chat/context';
 import { useViewLoader } from '@/components/chat/provider/view-loader-provider';
 import { ChatMessageMetadata } from '@/components/chat/types';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
@@ -107,6 +109,14 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
   const id = useId();
   const [desktopExpanded, setDesktopExpanded] = useState(true);
   const [mobileExpanded, setMobileExpanded] = useState(false);
+  const [query, setQuery] = useState('');
+  const isExpanded = mobileExpanded || desktopExpanded;
+  const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
+  const visibleSources = terms.length === 0 ? sources : sources.filter(({ label, metadata }) => {
+    if (!label || label === metadata.id) return false;
+    const name = normalizeDatabaseSearchText(label);
+    return terms.every((term) => name.includes(term));
+  });
   const label = t('chat.sources.label', { sourceCount: sources.length });
 
   const controls = [
@@ -139,7 +149,19 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
           desktopExpanded ? 'sm:flex' : 'sm:hidden'
         )}
       >
-        {(mobileExpanded || desktopExpanded) && sources.map(({ metadata: source, label }) => {
+        {isExpanded && (sources.length >= 4 || query) && (
+          <div className='basis-full'>
+            <label htmlFor={`${id}-source-search`} className='sr-only'>{t('chat.sources.searchName')}</label>
+            <Input id={`${id}-source-search`} type='search' dir='auto' maxLength={120} value={query}
+              placeholder={t('chat.sources.searchName')} className='h-8 max-w-sm'
+              onChange={(event) => setQuery(event.currentTarget.value)}
+            />
+          </div>
+        )}
+        {isExpanded && terms.length > 0 && visibleSources.length === 0 && (
+          <p role='status' className='basis-full text-sm text-text-secondary'>{t('chat.sources.noNameMatches')}</p>
+        )}
+        {isExpanded && visibleSources.map(({ metadata: source, label }) => {
             const webUrl = getSafeWebSourceUrl(source);
             const appflowyTarget = isAppFlowySource(source) ? getAppFlowySourceTarget(source) : undefined;
             const displayLabel = label || t('chat.view.placeholder');

@@ -4,31 +4,49 @@ import HambaftBreadcrumbs from '@/components/layout/hambaft-breadcrumbs';
 import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 
+import UpdateList, { type UpdateEntry } from './update-list';
+
 const path = '/updates';
 const title = 'تازه‌های هم‌بافت | Hambaft';
 const description = 'تغییرهای تازهٔ نسخهٔ وب، نسخهٔ نصبی و سایت هم‌بافت را یک‌جا ببینید و از وضعیت انتشارشان باخبر شوید.';
-const entries = [
+const entries: UpdateEntry[] = [
   {
-    surface: 'برنامهٔ وب',
+    surface: 'web',
+    title: 'زیرجدول هزینه‌ها را بدون تمپلیت به پروژه وصل کنید',
+    detail: 'در نسخهٔ وب می‌توانید یک جدول را به پروژه‌ها وصل کنید و از داخل هر پروژه ردیف‌های مربوط به همان مورد را ببینید.',
+    href: '/use-cases/project-management#project-subtables',
+  },
+  {
+    surface: 'web',
+    title: 'در متن همان جلسه جست‌وجو کنید',
+    detail: 'در تب متن جلسه، اسم گوینده یا بخشی از متن را جست‌وجو و همان بخش را پیدا کنید. مدل دوباره فراخوانی نمی‌شود.',
+  },
+  {
+    surface: 'console',
+    title: 'جزئیات ورود یکپارچه به فارسی خوانده می‌شود',
+    detail: 'فهرست و فرم فارسی و راست‌چین‌اند. نشانی‌ها، شناسه‌ها و متن فنی جهت خواندن خودشان را حفظ می‌کنند.',
+  },
+  {
+    surface: 'web',
     title: 'کار را از خود فهرست به پروژه وصل کنید',
     detail: 'در ستون رابطهٔ یک‌طرفه‌ای که از قبل تنظیم شده، می‌توانید از همان ردیف یک پروژهٔ موجود را وصل یا جدا کنید.',
   },
   {
-    surface: 'برنامهٔ وب',
+    surface: 'web',
     title: 'پیش از قبول پیشنهاد هوش مصنوعی متن اولیه را مرور کنید',
     detail: 'در ویرایش متن انتخاب‌شده، نمایش متن اولیه برای مقایسه مدل را دوباره اجرا نمی‌کند و چیزی را در سند عوض نمی‌کند.',
   },
   {
-    surface: 'نسخهٔ نصبی',
+    surface: 'installed',
     title: 'وابستگی تایم‌لاین را با اسم هر دو کار پیدا کنید',
     detail: 'اگر یک واژه در عنوان پیش‌نیاز و واژهٔ دیگر در عنوان کار بعدی باشد، جست‌وجو همان پیوند را پیدا می‌کند.',
   },
   {
-    surface: 'سایت هم‌بافت',
+    surface: 'website',
     title: 'با نمونهٔ فارسی، پیگیری مشتری را تمرین کنید',
     detail: 'راهنمای پیگیری مشتری نمونهٔ آماده و فایل قابل دریافت دارد تا از یک جدول خالی شروع نکنید.',
   },
-] as const;
+];
 
 export const metadata = hambaftPageMetadata(path, title, description);
 
@@ -49,15 +67,7 @@ export default function HambaftUpdatesPage() {
         <h2 id='hambaft-updates-date' className='text-style-h4 font-bold text-text-primary'>
           <time dateTime='2026-12-06'>۱۵ آذر ۱۴۰۵</time>
         </h2>
-        <ul className='mt-4 grid min-w-0 gap-3'>
-          {entries.map((entry) => (
-            <li key={entry.title} className='min-w-0 rounded-xl border border-border bg-white p-4 sm:p-6'>
-              <p className='text-xs font-medium text-text-secondary'>{entry.surface}</p>
-              <h3 className='mt-2 text-base font-bold text-text-primary'>{entry.title}</h3>
-              <p className='mt-2 text-sm leading-7 text-text-secondary'>{entry.detail}</p>
-            </li>
-          ))}
-        </ul>
+        <UpdateList entries={entries} />
       </section>
       <aside className='mt-6 rounded-xl border border-border bg-gray-50 p-4 sm:p-5'>
         <h2 className='font-semibold text-text-primary'>کدام نسخه قابل دریافت است؟</h2>

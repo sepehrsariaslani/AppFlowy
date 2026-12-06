@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import ProjectSamplePreview from './project-sample-preview';
+import StarterSamplePreview from './starter-sample-preview';
 
 import SeoData from '@/components/layout/seo-data';
 import LocalTopicFinder from '@/components/shared/local-topic-finder';
@@ -8,12 +8,13 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
 
 const title = 'قالب‌های شروع هم‌بافت | Hambaft';
-const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری، اقدام‌های جلسه و ثبت دخل‌وخرج؛ فایل CSV را بگیرید و جدول شروع بسازید.';
+const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری، اقدام‌های جلسه و ثبت دخل‌وخرج و تأیید تحویل مشتری؛ فایل CSV را بگیرید و جدول شروع بسازید.';
 
 export const metadata = hambaftPageMetadata('/starter-kits', title, description);
 
 const searchKeywords = {
   projects: 'پروژه کار تسک کانبان مسئول',
+  'client-approval': 'تایید تحویل مشتری آژانس استودیو بازبینی بازخورد',
   content: 'محتوا وبلاگ انتشار شبکه اجتماعی',
   'customer-follow-up': 'مشتری فروش پیام تماس پاسخ',
   'meeting-follow-up': 'جلسه تصمیم پیگیری صورت جلسه',
@@ -52,6 +53,14 @@ const starters = [
     fields: ['اقدام', 'مسئول', 'موعد', 'وضعیت', 'تصمیم جلسه'],
     example: 'بازبینی طرح صفحهٔ ورود، تیم طراحی',
     filename: 'hambaft-meeting-follow-up.csv',
+  },
+  {
+    id: 'client-approval',
+    title: 'تأیید تحویل مشتری',
+    summary: 'برای هر خروجی مشخص کنید چه کسی پیگیر است، موعد پاسخ کی است و مشتری چه اصلاحی خواسته.',
+    fields: ['خروجی', 'پروژه', 'مرحلهٔ تأیید', 'مسئول پیگیری', 'موعد پاسخ', 'بازخورد'],
+    example: 'طرح صفحهٔ محصول، منتظر تأیید',
+    filename: 'hambaft-client-approval.csv',
   },
   {
     id: 'income-expense',
@@ -105,7 +114,18 @@ export default function HambaftStarterKitsPage() {
             >
               دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
             </a>
-            {id === 'projects' && <ProjectSamplePreview />}
+            <StarterSamplePreview filename={filename} fields={fields}
+              label={id === 'projects' ? 'پیش‌نمایش فایل پروژه' : `پیش‌نمایش ${title}`}
+              testId={id === 'projects' ? 'hambaft-project-csv-preview' : `hambaft-${id}-csv-preview`}
+            />
+            {id === 'client-approval' && (
+              <div className='mt-3 text-sm leading-7 text-text-secondary'>
+                <p>این فایل فقط برای ثبت دستی است؛ برای مشتری پیام نمی‌فرستد و جای تأیید رسمی یا قرارداد نیست.</p>
+                <Link href='/use-cases/client-approval' className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                  نمونهٔ پیگیری تحویل را ببینید
+                </Link>
+              </div>
+            )}
             {id === 'customer-follow-up' && (
               <p className='mt-3 text-sm leading-7 text-text-secondary'>
                 این فایل نمونه هیچ نام یا شماره‌ای ندارد و یادآوری، پیام یا تماس خودکار راه نمی‌اندازد.
@@ -125,6 +145,7 @@ export default function HambaftStarterKitsPage() {
               <div className='mt-3 text-sm leading-7 text-text-secondary' data-testid='starter-income-expense-notes'>
                 <p>برای هر ردیف یک مبلغ مثبت ثبت کنید و «دریافت» یا «هزینه» را در ستون نوع گردش بنویسید. واحد مبلغ را برای کل جدول یکسان نگه دارید.</p>
                 <p className='mt-1'>این فقط فایل ثبت نمونه است؛ مانده را خودکار حساب نمی‌کند، به بانک وصل نمی‌شود و جای نرم‌افزار حسابداری نیست.</p>
+                <Link href='/use-cases/income-expense' className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>نمونهٔ ثبت دخل‌وخرج را ببینید</Link>
               </div>
             )}
             {id === 'content' && (

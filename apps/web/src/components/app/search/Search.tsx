@@ -83,7 +83,7 @@ export function Search() {
     setAllWorkspaces(false);
   }, [accountId, currentWorkspaceId]);
 
-  const handleOverviewFailure = useCallback(() => setSubmittedWorkspace(undefined), []);
+  const resetOverviewSubmission = useCallback(() => setSubmittedWorkspace(undefined), []);
 
   const handleAskAI = useCallback(
     async (query: string, sources?: AIChatRagSource[]) => {
@@ -339,7 +339,8 @@ export function Search() {
               searchValue={searchValue}
               filters={filters}
               submitted={!filtered && Boolean(currentWorkspaceId && currentWorkspaceId === submittedWorkspace)}
-              onOverviewFailure={handleOverviewFailure}
+              onOverviewFailure={resetOverviewSubmission}
+              onOverviewStopped={resetOverviewSubmission}
               onAskAI={handleAskAI}
               onClose={handleClose}
             />

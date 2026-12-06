@@ -81,7 +81,13 @@ function renderMeeting(missingSummary = false) {
       <MemoryRouter>
         <AIMeetingBlock node={node}>
           {node.children.filter(Element.isElement).map((section) => (
-            <div className='block-element' data-block-type={section.type} key={section.blockId}>{Node.string(section)}</div>
+            <div className='block-element' data-block-type={section.type} key={section.blockId}>
+              {section.type === BlockType.AIMeetingTranscriptionBlock
+                ? section.children.filter(Element.isElement).map((child) => (
+                    <div key={child.blockId} data-meeting-speaker-block={child.blockId}>{Node.string(child)}</div>
+                  ))
+                : Node.string(section)}
+            </div>
           ))}
         </AIMeetingBlock>
       </MemoryRouter>
@@ -330,6 +336,34 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     }
   });
 
+  it('copies only selected meeting actions as an unchecked Markdown checklist without writes', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockResolvedValue(undefined);
+
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      act(() => replaceBlockChildrenWithMarkdown({
+        editor: mockEditor, blockId: summaryId, markdown: '## اقدام‌های بعدی\n\n- بازبینی طرح\n- پیگیری داخلی\n- تحویل فایل',
+      }));
+      const preview = within(await screen.findByTestId('meeting-action-preview'));
+      fireEvent.click(preview.getByText('Review action items'));
+      const before = traverseBlock(blockId, sharedRoot);
+      expect(preview.queryByRole('button', { name: 'Copy selected as Markdown checklist' })).toBeNull();
+
+      fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
+      fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
+      fireEvent.click(preview.getByRole('button', { name: 'Copy selected as Markdown checklist' }));
+      await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
+      expect(writeText).toHaveBeenCalledWith('- [ ] بازبینی طرح\n- [ ] تحویل فایل');
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('copies chosen follow-ups only and clears selection after a summary edit', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);
@@ -515,4 +549,67 @@ describe('AI meeting transcript copy from the actual menu', () => {
       else Reflect.deleteProperty(document, 'execCommand');
     }
   });
+});
+
+it('searches the current transcript locally by Persian text or speaker and jumps without a model request', async () => {
+  const f = renderMeeting();
+  act(() => applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+    id: 'job-other', text: 'پيگيری پروژه ۱۲', segments: [{ speaker: 'A', start: 403, end: 410, text: 'پيگيری پروژه ۱۲' }],
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+  const search = await screen.findByRole('searchbox', { name: 'Search transcript' });
+  const before = traverseBlock(f.blockId, f.sharedRoot);
+  fireEvent.change(search, { target: { value: 'پیگیری پروژه ١٢' } });
+  const result = screen.getByRole('button', { name: /پيگيری پروژه ۱۲/ });
+  const transcript = Array.from(document.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]'))
+    .find((segment) => segment.textContent?.includes('پيگيری پروژه ۱۲'))!;
+  const scrollIntoView = jest.fn();
+  Object.defineProperty(transcript, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+  fireEvent.click(result);
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+  fireEvent.change(search, { target: { value: 'Annie' } });
+  expect(screen.getAllByRole('button', { name: /Annie/ }).length).toBeGreaterThan(0);
+  fireEvent.change(search, { target: { value: 'نام نامرتبط' } });
+  expect(screen.getByText('No parts of this transcript match.')).toBeTruthy();
+  expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
+it('downloads only the current transcript as a local plain-text file', async () => {
+  const prevCreate = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+  const prevRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
+  const create = jest.fn((_blob: Blob) => 'blob:local-fixture');
+  const revoke = jest.fn();
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+  let filename: string | undefined;
+  const click = jest.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    filename = this.download;
+  });
+  try {
+    const { blockId, sharedRoot } = renderMeeting();
+    fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+    const before = traverseBlock(blockId, sharedRoot);
+    fireEvent.click(screen.getByRole('button', { name: translations.document.aiMeeting.regenerate.moreActions }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Download transcript as text' }));
+    expect(filename).toBe('meeting-transcript.txt');
+    expect(create).toHaveBeenCalledTimes(1);
+    const blob = create.mock.calls[0][0] as Blob;
+    const contents = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = reject;
+      reader.readAsText(blob);
+    });
+    expect(contents).toBe('Annie: Fix the search shortcut.\n');
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    expect(mockFetch).not.toHaveBeenCalled();
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('blob:local-fixture'), { timeout: 2000 });
+  } finally {
+    click.mockRestore();
+    if (prevCreate) Object.defineProperty(URL, 'createObjectURL', prevCreate);
+    else Reflect.deleteProperty(URL, 'createObjectURL');
+    if (prevRevoke) Object.defineProperty(URL, 'revokeObjectURL', prevRevoke);
+    else Reflect.deleteProperty(URL, 'revokeObjectURL');
+  }
 });

@@ -1,10 +1,10 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as Y from 'yjs';
 
-import { FieldType } from '@/application/database-yjs';
+import { FieldType, FieldVisibility } from '@/application/database-yjs';
 import { RelationCell } from '@/application/database-yjs/cell.type';
 import { invalidateDatabaseDependenciesAfterRestore } from '@/application/database-yjs/restore-dependencies';
-import { YDatabase, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import { YDatabase, YDatabaseField, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import RelationItems from '@/components/database/components/cell/relation/RelationItems';
 
 jest.mock('@/utils/runtime-config', () => ({
@@ -205,6 +205,195 @@ describe('RelationItems loading state', () => {
 
     await waitFor(() => expect(screen.getByText('Design system')).toBeTruthy());
     expect(onTextChange).toHaveBeenLastCalledWith('Design system');
+  });
+
+  it('renders only the current parent’s live linked subtable rows and opens the exact target', async () => {
+    const target = createRelatedDatabaseDoc(['mine', 'another-parent']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    db.get(YjsDatabaseKey.fields).get(PRIMARY_FIELD_ID).set(YjsDatabaseKey.name, 'Cost item');
+    const field = new Y.Map();
+    field.set(YjsDatabaseKey.name, 'Internal note');
+    field.set(YjsDatabaseKey.type, FieldType.RichText);
+    db.get(YjsDatabaseKey.fields).set('internal-note', field as YDatabaseField);
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const fieldOrders = new Y.Array();
+    fieldOrders.push([{ id: PRIMARY_FIELD_ID }, { id: 'internal-note' }]);
+    view.set(YjsDatabaseKey.field_orders, fieldOrders);
+    const settings = new Y.Map();
+    const visibility = new Y.Map();
+    visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden);
+    settings.set('internal-note', visibility);
+    view.set(YjsDatabaseKey.field_settings, settings);
+    const doc = new Y.Doc() as YDoc;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const cell = new Y.Map();
+    cell.set(YjsDatabaseKey.field_type, FieldType.RichText);
+    cell.set(YjsDatabaseKey.data, 'Poster printing');
+    cells.set(PRIMARY_FIELD_ID, cell);
+    row.set(YjsDatabaseKey.cells, cells);
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockResolvedValue(doc);
+    render(<RelationItems cell={createRelationCell(['mine', 'removed'])} fieldId='relation-field' wrap subtable />);
+    expect(await screen.findByRole('columnheader', { name: 'Cost item' })).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
+    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysShown));
+    expect(await screen.findByRole('columnheader', { name: 'Internal note' })).toBeTruthy();
+    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden));
+    expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /Poster printing/ }));
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
+    expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).toContain('mine');
+    expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('mine', RELATED_VIEW_ID);
+  });
+
+  it('distinguishes a temporarily unreadable linked row from an empty subtable and retries only its scope', async () => {
+    const target = createRelatedDatabaseDoc(['linked', 'not-linked']);
+    const doc = new Y.Doc() as YDoc;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const cell = new Y.Map();
+    cell.set(YjsDatabaseKey.field_type, FieldType.RichText);
+    cell.set(YjsDatabaseKey.data, 'Restored expense');
+    cells.set(PRIMARY_FIELD_ID, cell);
+    row.set(YjsDatabaseKey.cells, cells);
+    doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockRejectedValueOnce(new Error('not readable yet')).mockResolvedValue(doc);
+    render(<RelationItems cell={createRelationCell(['linked'])} fieldId='relation-field' wrap subtable />);
+    const retry = await screen.findByRole('button', { name: 'relatedSubtables.retryRows' });
+    expect(screen.getByText('relatedSubtables.unavailableRows')).toBeTruthy();
+    expect(screen.queryByText('relatedSubtables.empty')).toBeNull();
+    fireEvent.click(retry);
+    expect(await screen.findByText('Restored expense')).toBeTruthy();
+    expect(screen.queryByText('relatedSubtables.unavailableRows')).toBeNull();
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(2);
+    expect(mockDatabaseContext.createRow.mock.calls[0][0]).toBe(mockDatabaseContext.createRow.mock.calls[1][0]);
+    expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).not.toContain('not-linked');
+  });
+
+  it('searches only loaded, linked rows and visible columns without loading more rows', async () => {
+    const ids = Array.from({ length: 21 }, (_, index) => `expense-${index + 1}`);
+    const target = createRelatedDatabaseDoc([...ids, 'other-project']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const extra = new Y.Map();
+    extra.set(YjsDatabaseKey.name, 'یادداشت');
+    extra.set(YjsDatabaseKey.type, FieldType.RichText);
+    db.get(YjsDatabaseKey.fields).set('note', extra as YDatabaseField);
+    const orders = new Y.Array();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'note' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    const settings = new Y.Map();
+    const visibility = new Y.Map();
+    visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysHidden);
+    settings.set('note', visibility);
+    view.set(YjsDatabaseKey.field_settings, settings);
+    const fixtures = new Map(ids.map((id) => {
+      const rowDoc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const title = new Y.Map();
+      const note = new Y.Map();
+      title.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      title.set(YjsDatabaseKey.data, id === 'expense-1' ? 'چاپ کارت ۱۲' : id === 'expense-21' ? 'ردیف بعدی' : id);
+      note.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      note.set(YjsDatabaseKey.data, id === 'expense-1' ? 'یادداشت پنهان' : 'عادی');
+      cells.set(PRIMARY_FIELD_ID, title);
+      cells.set('note', note);
+      row.set(YjsDatabaseKey.cells, cells);
+      rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return [id, { rowDoc, title }] as const;
+    }));
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation((key: string) =>
+      Promise.resolve(fixtures.get(key.split('_rows_')[1])?.rowDoc)
+    );
+
+    render(<RelationItems cell={createRelationCell(ids)} fieldId='relation-field' wrap subtable />);
+    const input = await screen.findByRole('searchbox', { name: 'relatedSubtables.searchLoadedRows' });
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(20);
+    fireEvent.change(input, { target: { value: 'كارت 12' } });
+    expect(screen.getByRole('button', { name: /چاپ کارت ۱۲/ })).toBeTruthy();
+    expect(screen.queryByText('expense-2')).toBeNull();
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(20);
+    act(() => fixtures.get('expense-1')?.title.set(YjsDatabaseKey.data, 'عنوان تازه'));
+    expect(screen.getByText('relatedSubtables.noSearchMatches')).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: 'یادداشت پنهان' } });
+    expect(screen.getByText('relatedSubtables.noSearchMatches')).toBeTruthy();
+    act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysShown));
+    expect(await screen.findByRole('button', { name: /عنوان تازه/ })).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: 'ردیف بعدی' } });
+    expect(screen.getByText('relatedSubtables.noSearchMatches')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.moreRows' }));
+    expect(await screen.findByText('ردیف بعدی')).toBeTruthy();
+    expect(mockDatabaseContext.createRow.mock.calls.some(([key]) => String(key).includes('other-project'))).toBe(false);
+  });
+
+  it('sorts numeric subtable columns without reordering Relation data, and restores original order', async () => {
+    const ids = ['ten', 'blank', 'two'];
+    const target = createRelatedDatabaseDoc([...ids, 'unrelated']);
+    const db = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const view = db.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const amount = new Y.Map();
+    amount.set(YjsDatabaseKey.name, 'مبلغ');
+    amount.set(YjsDatabaseKey.type, FieldType.Number);
+    db.get(YjsDatabaseKey.fields).set('amount', amount as YDatabaseField);
+    const orders = new Y.Array();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'amount' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    const makeRow = (title: string, value?: string) => {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const name = new Y.Map();
+      name.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      name.set(YjsDatabaseKey.data, title);
+      cells.set(PRIMARY_FIELD_ID, name);
+      if (value !== undefined) {
+        const number = new Y.Map();
+        number.set(YjsDatabaseKey.field_type, FieldType.Number);
+        number.set(YjsDatabaseKey.data, value);
+        cells.set('amount', number);
+      }
+      row.set(YjsDatabaseKey.cells, cells);
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return doc;
+    };
+    const fixtures = { ten: makeRow('ده', '10'), blank: makeRow('بدون مبلغ'), two: makeRow('دو', '2') };
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation((key: string) =>
+      Promise.resolve(fixtures[key.split('_rows_')[1] as keyof typeof fixtures])
+    );
+    const cell = createRelationCell(ids);
+    render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
+    const sortByAmount = await screen.findByRole('button', { name: 'مبلغ' });
+    const bodyTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
+      .map((row) => row.querySelector('td button div')?.textContent);
+
+    expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']);
+    fireEvent.click(sortByAmount);
+    expect(screen.getByRole('columnheader', { name: 'مبلغ' }).getAttribute('aria-sort')).toBe('ascending');
+    expect(bodyTitles()).toEqual(['دو', 'ده', 'بدون مبلغ']);
+    fireEvent.click(sortByAmount);
+    expect(bodyTitles()).toEqual(['ده', 'دو', 'بدون مبلغ']);
+    fireEvent.click(sortByAmount);
+    expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']);
+    expect((cell.data as Y.Array<string>).toArray()).toEqual(ids);
+    expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(3);
+  });
+
+  it('waits for actual membership and does not fetch unknown subtable row documents', async () => {
+    mockDatabaseContext.loadView.mockResolvedValue(createRelatedDatabaseDoc());
+    render(<RelationItems cell={createRelationCell(['cannot-prove'])} fieldId='relation-field' wrap subtable />);
+    await waitFor(() => expect(mockDatabaseContext.loadView).toHaveBeenCalledTimes(1));
+    expect(mockDatabaseContext.createRow).not.toHaveBeenCalled();
+    expect(screen.queryByRole('table')).toBeNull();
   });
 
   it('does not load the related database for an empty relation cell', async () => {

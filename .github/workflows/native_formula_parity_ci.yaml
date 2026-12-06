@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart'
       - 'frontend/appflowy_flutter/tool/check_formula_timestamp_parity.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/application/calendar_month_memory.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_page.dart'
@@ -28,6 +29,7 @@ on:
   pull_request:
     paths:
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart'
       - 'frontend/appflowy_flutter/tool/check_formula_timestamp_parity.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/application/calendar_month_memory.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_page.dart'
@@ -69,7 +71,8 @@ jobs:
           set -euo pipefail
           fixture="$(mktemp -d)"
           mkdir -p "$fixture/lib/plugins/database/application/formula" "$fixture/lib/plugins/database/application/row" "$fixture/tool"
-          cp 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart' "$fixture/lib/plugins/database/application/formula/"
+          cp 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart' \
+            'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart' "$fixture/lib/plugins/database/application/formula/"
           cp 'frontend/appflowy_flutter/lib/plugins/database/application/row/task_dependency_graph.dart' "$fixture/lib/plugins/database/application/row/"
           cp 'frontend/appflowy_flutter/lib/plugins/database/application/row/sub_item_tree.dart' "$fixture/lib/plugins/database/application/row/"
           mkdir -p "$fixture/lib/plugins/database/tab_bar"

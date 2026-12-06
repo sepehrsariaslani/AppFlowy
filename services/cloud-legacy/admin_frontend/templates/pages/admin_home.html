@@ -18,6 +18,8 @@
 <!-- prettier-ignore -->
 {% block content %}
 
+<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>
+
 <!-- prettier-ignore -->
 {% include "components/admin_top_menu_bar.html" %}
 
@@ -25,7 +27,7 @@
   <div class="admin-console-nav">
     {% include "components/admin_sidebar.html" %}
   </div>
-  <main id="sidebar-content" class="admin-console-content">
+  <main id="sidebar-content" class="admin-console-content" tabindex="-1">
     {% include "components/admin_navigate.html" %}
   </main>
 </div>

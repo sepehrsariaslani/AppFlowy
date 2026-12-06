@@ -1,10 +1,11 @@
 {
+  "relatedSubtables": {"sortLoadedRows":"Sort loaded rows only; linked data is unchanged.","searchLoadedRows":"Search loaded rows","noSearchMatches":"No matches in loaded rows.","unavailableRows":"Some linked rows are currently unavailable.","retryRows":"Retry loading linked rows", "showRelation":"Show as a subtable","title":"Related subtable","add":"Add a subtable","about":"Set up once for all rows. Each row displays only its own linked entries.","destination":"Destination database","existing":"Use an existing table","new":"Create a table in the same folder","name":"New table name","select":"Select a table","catalogError":"The table list could not be loaded.","addRow":"Add or link a row","targetUnavailable":"The related table is unavailable.","empty":"No linked rows in this subtable.","untitledField":"Unnamed field","openRow":"Open row","moreRows":"Show more rows","attachFailed":"The table was created, but linking did not finish. You can retry without creating another table.","createUnconfirmed":"Creation could not be confirmed. Check the folder before trying again.","setupFailed":"The subtable could not be configured. Check access and try again."},
   "databaseMobileAppearance": {"title":"View selector appearance","action":"View selector appearance","both":"Name and icon","icon":"Icon only","name":"Name only","current":"Selected","browserOnly":"This choice applies only to this browser and database."},
   "databaseMobileDuplicate": {"action":"Duplicate this view","unavailable":"This view cannot be duplicated. Check access and whether it is locked."},
   "databaseMobileRename": {"action":"Rename this view","name":"New view name","unavailable":"This view cannot be renamed right now. Check access and whether the view is locked.","changed":"The view name changed. Close and reopen the rename dialog."},
   "rollupInvalidNumber": "Invalid number in related rows",
   "portableRowTemplates": {"import":"Import installed-app template JSON","imported":"Template package imported.","invalid":"This template file is invalid or too large.","unsupported":"This package contains an unsupported description, document format or property. Nothing was imported.","unmapped":"The package fields or options do not match this database. Nothing was imported.","failed":"Could not import the template package.","export":"Export installed-app JSON","exported":"Template download started.","exportFailed":"Could not export the template."},
-  "nativeSprint": {"dateRange":"Sprint date range","searchName":"Search sprint names","noSprintSearchMatches":"No visible sprint matches this name.","reviewScope":"Sprint review scope","reviewModes":{"all":"All","active":"Active sprint","backlog":"Backlog only"},"noActiveInView":"No active-sprint tasks are shown in this view.","noBacklogInView":"No backlog tasks are shown in this view.","project":"Project information","label":"Sprint","phase":{"planned":"Planned","active":"Active","closed":"Closed"},"completedAtClose":"Completed when sprint closed","incompleteAtClose":"Unfinished when sprint closed","completed":"Completed","unfinished":"Unfinished","toggleCompletion":"Toggle task completion","completionNotSaved":"The task changed or could not be saved","overview":"Sprints","visibleOnly":"Counts include only tasks in this view after filtering","backlog":"Backlog","taskCount":"Tasks: {{value}}","moreTasks":"Show more tasks","visibleCompletedAtClose":"Completed at close: {{value}}","visibleUnknownAtClose":"Unknown: {{value}}"},
+  "nativeSprint": {"unknownAtClose":"Status at sprint close wasn’t recorded","dateRange":"Sprint date range","searchName":"Search sprint names","noSprintSearchMatches":"No visible sprint matches this name.","reviewScope":"Sprint review scope","reviewModes":{"all":"All","active":"Active sprint","backlog":"Backlog only"},"noActiveInView":"No active-sprint tasks are shown in this view.","noBacklogInView":"No backlog tasks are shown in this view.","project":"Project information","label":"Sprint","phase":{"planned":"Planned","active":"Active","closed":"Closed"},"completedAtClose":"Completed when sprint closed","incompleteAtClose":"Unfinished when sprint closed","completed":"Completed","unfinished":"Unfinished","toggleCompletion":"Toggle task completion","completionNotSaved":"The task changed or could not be saved","overview":"Sprints","visibleOnly":"Counts include only tasks in this view after filtering","backlog":"Backlog","taskCount":"Tasks: {{value}}","moreTasks":"Show more tasks","visibleCompletedAtClose":"Completed at close: {{value}}","visibleUnknownAtClose":"Unknown: {{value}}"},
   "nativeTaskDependencies": {"title":"Task dependencies","before":"Blocked by","after":"Blocking","untitled":"Untitled task","loading":"Loading task","more":"Show more dependencies","scheduleConflicts":"Schedule conflicts: {{value}}","conflictPredecessor":"Predecessor:","conflictSuccessor":"Dependent task:","moreConflicts":"Show more conflicts"},
   "advancedFilterStructure": {"title":"Move conditions and groups","root":"Root group","group":"Group {{number}} · {{operator}}","unnamed":"Untitled property","destination":"Destination group for {{name}}","up":"Move {{name}} up","down":"Move {{name}} down","changed":"The filter structure changed. Try again."},
   "nativeSubItems": { "expand": "Expand sub-items", "collapse": "Collapse sub-items", "parent": "Parent task", "children": "Subtasks" },
@@ -482,6 +483,8 @@
       "noSelectedMatches": "No selected source matches this search.",
       "selectedVisible": "Selected sources you can review: {{value}}",
       "storedNotVisible": "Extra references in settings: {{value}}. They cannot be reviewed here, and this does not mean they will be used in the answer.",
+      "searchName": "Search answer source names",
+      "noNameMatches": "No source on this answer matches that name.",
       "label": "{{sourceCount}} sources found"
     },
     "search": {
@@ -497,6 +500,18 @@
       "placeholder": "Untitled"
     },
     "addMessageToPage": {
+      "appendIn": "Add to page {{name}}",
+      "createUnder": "Create a page under {{name}}",
+      "reviewTitle": "Review before saving",
+      "parentPage": "Parent page:",
+      "destination": "Destination page:",
+      "snapshotTitle": "Messages from “{{name}}”",
+      "previewLimit": "This is an excerpt. Confirm to add the full messages.",
+      "confirmSave": "Confirm and save",
+      "answerChanged": "A message changed. Open the preview again.",
+      "destinationUnavailable": "The destination page is unavailable.",
+      "notReady": "The messages aren't ready to save.",
+      "saveUnconfirmed": "Saving was not confirmed. Check the destination before trying again.",
       "placeholder": "Add message to...",
       "createNewPage": "Create new page",
       "selectMsg": "Select messages",
@@ -512,6 +527,10 @@
     },
     "writer": {
       "selectionChanged": "The selected text or your edit access changed. The suggestion was not applied.",
+      "compareProposal": "Compare original and proposal",
+      "originalPreviewLabel": "Original text",
+      "proposalPreviewLabel": "Proposal (plain-text preview)",
+      "proposalPreviewTruncated": "This preview shows only the beginning of the proposal.",
       "reviewOriginal": "Review original text",
       "reviewOriginalTruncated": "This preview shows only the beginning of the original text.",
       "continue": "Continue writing",
@@ -2505,6 +2524,8 @@
     },
     "menuName": "Document",
     "aiMeeting": {
+      "downloadTranscript": {"label":"Download transcript as text","failed":"The transcript file could not be prepared."},
+      "transcriptSearch": {"title":"Search transcript","empty":"No parts of this transcript match.","more":"Show more matches"},
       "titleDefault": "Meeting",
       "notesUnavailable": "AI meeting notes are unavailable. Contact your workspace administrator to enable AssemblyAI.",
       "transcriptionUnavailable": "Meeting transcription is unavailable. Contact your workspace administrator to enable AssemblyAI.",
@@ -2613,6 +2634,7 @@
       "actionPreview": {
         "copy": "Copy shown actions",
         "copySelected": "Copy selected actions",
+        "copyChecklist": "Copy selected as Markdown checklist",
         "copySuccess": "Action items copied.",
         "copyFailed": "Could not copy action items.",
         "title": "Review action items",
@@ -4020,6 +4042,8 @@
     "aiOverviewSource": "Reference sources",
     "aiSearchSourceNames": "Search cited source names",
     "aiNoSourceNameMatches": "No openable source matches this name.",
+    "aiPreparingOverview": "Preparing AI overview…",
+    "aiStopOverview": "Stop waiting for overview",
     "aiAskFollowUp": "Ask follow-up",
     "aiCheckingRecentSources": "Checking links to cited sources…",
     "recentOverviews": "Recent AI overviews",
@@ -5369,7 +5393,9 @@
     "setUpDependencies": "Set up dependencies",
     "setUpDependenciesHint": "Adds \"Blocked by\" and \"Blocking\" properties and draws arrows between linked items.",
     "dependencyDirection": "Field lists",
-    "dependencyList": {"allTypes":"All dependency types","title":"Dependency list","description":"Review dated tasks in this view and open either task. This does not change the schedule.","search":"Search task names","empty":"No dependencies match the search.","count":"Dependencies: {{value}}","onlyConflicts":"Only conflicts ({{value}})","noVisibleConflicts":"No conflicts found among dependencies shown in this view.","noMatchingConflicts":"No conflicts match this search.","openTask":"Open task: {{title}}","installed":"From the installed app","conflict":"Schedule conflict","more":"More dependencies"},
+    "dependencyList": {
+      "offset": "Date offset",
+      "offsetModes": {"all":"Any offset","earlier":"Earlier","later":"Later","same":"No offset"},"allTypes":"All dependency types","title":"Dependency list","description":"Review dated tasks in this view and open either task. This does not change the schedule.","search":"Search task names","empty":"No dependencies match the search.","count":"Dependencies: {{value}}","onlyConflicts":"Only conflicts ({{value}})","noVisibleConflicts":"No conflicts found among dependencies shown in this view.","noMatchingConflicts":"No conflicts match this search.","openTask":"Open task: {{title}}","installed":"From the installed app","conflict":"Schedule conflict","more":"More dependencies"},
     "link": {
       "title": "Dependency",
       "type": "Type",

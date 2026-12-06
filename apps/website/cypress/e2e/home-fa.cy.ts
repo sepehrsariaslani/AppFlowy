@@ -521,7 +521,7 @@ describe('Persian Hambaft home introduction', () => {
     }).within(() => {
       cy.contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
       cy.get('time').should('have.attr', 'datetime', '2026-12-06').and('contain.text', '۱۵ آذر ۱۴۰۵');
-      cy.get('section li').should('have.length', 4);
+      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 7);
       cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
       cy.get('[download], a[href*="github.com"]').should('not.exist');
       cy.contains('a', 'تازه‌های AppFlowy').should('have.attr', 'href', '/what-is-new');
@@ -667,7 +667,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/updates', '/about'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/use-cases/income-expense', '/use-cases/client-approval', '/updates', '/about'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);
@@ -993,4 +993,155 @@ describe('Public project CSV preview', () => {
     cy.get('[data-testid="hambaft-project-csv-preview"]').contains('button', 'تلاش دوباره').click();
     cy.get('[data-testid="hambaft-project-csv-preview"]').find('tbody tr').should('have.length', 3);
   });
+});
+
+it('reaches the Persian income and expense example and downloads the real offline starter', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases');
+  cy.contains('a', 'نمونهٔ ثبت دخل‌وخرج').click();
+  cy.location('pathname').should('eq', '/use-cases/income-expense');
+  cy.get('[data-testid="hambaft-income-expense"]').should(($page) => {
+    expect($page).to.have.attr('lang', 'fa');
+    expect($page).to.have.attr('dir', 'rtl');
+    expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+  }).within(() => {
+    cy.get('tbody tr').should('have.length', 3);
+    cy.contains('به بانک وصل نمی‌شود').should('be.visible');
+    cy.contains('a', 'دانلود قالب دخل‌وخرج').should('have.attr', 'href', '/starter-files/hambaft-income-expense.csv')
+      .and('have.attr', 'download', 'hambaft-income-expense.csv');
+    cy.contains('a', 'راهنمای ورود فایل به فضای کار').click();
+  });
+  cy.location('pathname').should('eq', '/starter-kits');
+  cy.location('hash').should('eq', '#hambaft-starter-import');
+  cy.request('/starter-files/hambaft-income-expense.csv').its('body').should('contain', 'چاپ پوستر,هزینه,250000');
+});
+
+it('separates upstream Flutter packages from Hambaft templates in Persian', () => {
+  cy.viewport(390, 844);
+  cy.visit('/appflowy-blocks');
+  cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+  cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/appflowy-blocks');
+  cy.get('[data-testid="appflowy-legacy-blocks"]').should(($page) => {
+    expect($page).to.have.attr('lang', 'fa');
+    expect($page).to.have.attr('dir', 'rtl');
+    expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+  }).within(() => {
+    cy.contains('قالب یا محصول هم‌بافت نیستند').should('be.visible');
+    cy.contains('a', 'AppFlowy Editor').should('have.attr', 'href', 'https://pub.dev/packages/appflowy_editor');
+    cy.contains('a', 'AppFlowy Board').should('have.attr', 'href', 'https://pub.dev/packages/appflowy_board');
+    cy.contains('a', 'دیدن قالب‌های فارسی هم‌بافت').click();
+  });
+  cy.location('pathname').should('eq', '/starter-kits');
+});
+
+it('credits upstream contributors without treating their names as Hambaft endorsements', () => {
+  cy.viewport(390, 844);
+  cy.visit('/contributors');
+  cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
+  cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/contributors');
+  cy.get('[data-testid="appflowy-legacy-contributors"]').should(($page) => {
+    expect($page).to.have.attr('lang', 'fa');
+    expect($page).to.have.attr('dir', 'rtl');
+    expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+  }).within(() => {
+    cy.contains('نه تیم هم‌بافت').should('be.visible');
+    cy.contains('a', 'دیدن فهرست رسمی AppFlowy').should('have.attr', 'href', 'https://appflowy.com/contributors');
+    cy.contains('a', 'دربارهٔ هم‌بافت').click();
+  });
+  cy.location('pathname').should('eq', '/about');
+});
+
+it('explains the project subtable setup only for web workspaces that have the control', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/project-management#project-subtables');
+  cy.get('[data-testid="project-subtables-guide"]').should(($section) => {
+    expect($section[0].scrollWidth).to.be.lte($section[0].clientWidth);
+  }).within(() => {
+    cy.contains('اگر در نسخهٔ وب فضای کارتان').should('be.visible');
+    cy.get('ol li').should('have.length', 3);
+    cy.contains('دریافت فایل نمونهٔ پروژه این ارتباط را خودکار تنظیم نمی‌کند').should('be.visible');
+    cy.contains('a', 'دیدن نمونهٔ ثبت دخل‌وخرج').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases/income-expense');
+});
+
+it('filters verified update notes by product area without implying a deployment', () => {
+  cy.viewport(390, 844);
+  cy.visit('/updates');
+  cy.get('[role="group"][aria-label="فیلتر تازه‌ها بر اساس بخش"]').within(() => {
+    cy.contains('button', 'کنسول مدیریتی').click().should('have.attr', 'aria-pressed', 'true');
+  });
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 1).and('contain.text', 'جزئیات ورود یکپارچه');
+  cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
+  cy.contains('button', 'برنامهٔ وب').click().should('have.attr', 'aria-pressed', 'true');
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 4);
+  cy.contains('a', 'راهنمای زیرجدول پروژه').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-subtables');
+});
+
+it('finds and serves the fictional client-approval starter for agencies', () => {
+  cy.viewport(390, 844);
+  cy.visit('/starter-kits');
+  cy.get('[data-testid="hambaft-starter-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('تاييد تحويل');
+    cy.contains('a', 'تأیید تحویل مشتری').should('have.attr', 'href', '#starter-client-approval').click();
+  });
+  cy.location('hash').should('eq', '#starter-client-approval');
+  cy.get('#starter-client-approval').within(() => {
+    cy.contains('برای مشتری پیام نمی‌فرستد').should('be.visible');
+    cy.get('a[download]').should('have.attr', 'download', 'hambaft-client-approval.csv');
+  });
+  cy.request('/starter-files/hambaft-client-approval.csv').then(({ status, body }) => {
+    expect(status).to.equal(200);
+    expect(body).to.include('طرح صفحهٔ محصول,فروشگاه نمونه,منتظر تأیید');
+    expect(body.trim().split('\n')).to.have.length(4);
+  });
+});
+
+it('opens the Persian delivery guide on mobile and connects it to the issued starter', () => {
+  cy.viewport(375, 812);
+  cy.visit('/use-cases');
+  cy.contains('a', 'نمونهٔ تأیید تحویل مشتری').click();
+  cy.location('pathname').should('eq', '/use-cases/client-approval');
+  cy.get('[data-testid="hambaft-client-approval"]').should('have.attr', 'dir', 'rtl').within(() => {
+    cy.contains('h1', 'پیگیری تأیید تحویل مشتری').should('be.visible');
+    cy.contains('dd', 'انتخاب چیدمان نهایی').should('be.visible');
+    cy.contains('جای تأیید رسمی نیست').should('be.visible');
+    cy.contains('a', 'دانلود قالب تأیید تحویل')
+      .should('have.attr', 'href', '/starter-files/hambaft-client-approval.csv');
+    cy.contains('a', 'راهنمای ورود فایل').should('have.attr', 'href', '/starter-kits#hambaft-starter-import');
+  });
+  cy.visit('/starter-kits#starter-client-approval');
+  cy.get('#starter-client-approval').contains('a', 'نمونهٔ پیگیری تحویل را ببینید')
+    .should('have.attr', 'href', '/use-cases/client-approval');
+});
+
+it('previews the exact local delivery and cash files only when expanded', () => {
+  cy.viewport(390, 844);
+  cy.intercept('GET', '/starter-files/hambaft-client-approval.csv').as('deliveryPreview');
+  cy.intercept('GET', '/starter-files/hambaft-income-expense.csv').as('cashPreview');
+  cy.visit('/starter-kits');
+  cy.get('details[data-testid$="csv-preview"]').should('have.length', 6);
+  cy.get('[data-testid="hambaft-client-approval-csv-preview"]').should('have.attr', 'data-ready', 'true');
+  cy.get('@deliveryPreview.all').should('have.length', 0);
+  cy.get('@cashPreview.all').should('have.length', 0);
+  cy.get('[data-testid="hambaft-client-approval-csv-preview"] summary').click();
+  cy.wait('@deliveryPreview').its('response.statusCode').should('eq', 200);
+  cy.get('[data-testid="hambaft-client-approval-csv-preview"]').within(() => {
+    cy.get('thead th').should('have.length', 6).eq(4).should('have.text', 'موعد پاسخ');
+    cy.get('tbody tr').should('have.length', 3);
+    cy.contains('bdi', '2027-01-07').should('have.attr', 'dir', 'ltr');
+    cy.contains('برای دیدن بقیهٔ ستون‌ها').should('be.visible');
+    cy.get('[role="region"]').should('have.attr', 'tabindex', '0');
+    cy.contains('td', 'انتخاب چیدمان نهایی').scrollIntoView().should('be.visible');
+  });
+  cy.get('@cashPreview.all').should('have.length', 0);
+  cy.get('[data-testid="hambaft-income-expense-csv-preview"] summary').click();
+  cy.wait('@cashPreview').its('response.statusCode').should('eq', 200);
+  cy.get('[data-testid="hambaft-income-expense-csv-preview"]').within(() => {
+    cy.get('tbody tr').should('have.length', 3);
+    cy.contains('bdi', '250000').should('have.attr', 'dir', 'ltr');
+  });
+  cy.get('#starter-income-expense a[download]').should('have.attr', 'href', '/starter-files/hambaft-income-expense.csv');
 });

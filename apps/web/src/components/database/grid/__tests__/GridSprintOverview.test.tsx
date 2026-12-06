@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { GridGrouping } from '@/application/database-yjs';
 
@@ -25,11 +25,11 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
     extra: enabled ? {
       databaseSprintsV1: {
         version: 1,
-        assignments: { matched: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', localization: 's4', 'filtered-persian': 's5' },
+        assignments: { matched: 's1', incomplete: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', localization: 's4', 'filtered-persian': 's5' },
         sprints: [
           {
             id: 's1', name: 'Visible release', phase: 'closed', start: '2026-12-01', end: '2026-12-08',
-            closedDone: 2, closedTotal: 2, closedCompletion: { matched: true, hidden: true },
+            closedDone: 2, closedTotal: 3, closedCompletion: { matched: true, incomplete: false, hidden: true },
           },
           { id: 's2', name: 'Outside release', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
           { id: 's3', name: 'Active release', phase: 'active', start: '2026-12-01', end: '2026-12-08' },
@@ -88,6 +88,30 @@ describe('GridSprintOverview', () => {
 
     rerender(<GridSprintOverview grouping={{ ...grouping, hydrating: { ready: 1, total: 3 } }} />);
     expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
+
+  it('shows each visible task’s saved result at close without guessing missing history', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'incomplete', 'unsnapshotted', 'active', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+
+    render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    for (const [id, label] of [
+      ['matched', 'completedAtClose'], ['incomplete', 'incompleteAtClose'], ['unsnapshotted', 'unknownAtClose'],
+    ]) {
+      const row = screen.getByRole('button', { name: `Task ${id}` }).closest('li')!;
+      expect(within(row).getByText(`nativeSprint.${label}`)).toBeTruthy();
+    }
+    expect(screen.queryByText('Task hidden')).toBeNull();
+
+    fireEvent.click(screen.getByText('Active release'));
+    const active = screen.getByRole('button', { name: 'Task active' }).closest('li')!;
+    expect(within(active).queryByText(/AtClose/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Task incomplete' }));
+    expect(mockNavigate).toHaveBeenLastCalledWith('incomplete');
   });
 
   it('shows stored sprint dates in the Persian calendar without shifting the civil day', () => {
