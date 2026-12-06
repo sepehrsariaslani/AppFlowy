@@ -385,6 +385,15 @@
   "newCalendarText": "New calendar",
   "newBoardText": "New board",
   "chat": {
+    "modelPicker": {
+      "label": "Select AI Model",
+      "search": "Search models...",
+      "loading": "Loading models...",
+      "loadError": "Couldn't load the model list. Your current selection hasn't changed.",
+      "retry": "Retry",
+      "empty": "The service didn't return any available models.",
+      "noMatch": "No models match your search."
+    },
     "newChat": "AI Chat",
     "inputMessageHint": "Ask @:appName AI",
     "inputLocalAIMessageHint": "Ask @:appName Local AI",

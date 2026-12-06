@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as AISparksIcon } from '@/assets/icons/ai.svg';
 import { useModelSelectorContext } from '@/components/chat/contexts/model-selector-context';
@@ -12,6 +13,13 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 
+type ModelCatalogState = {
+  request: { getModelList: () => Promise<{ models: AvailableModel[] }> };
+  chatId: string | undefined;
+  status: 'loading' | 'ready' | 'error';
+  models: AvailableModel[];
+};
+
 interface ModelSelectorProps {
   className?: string;
   disabled?: boolean;
@@ -21,8 +29,9 @@ interface ModelSelectorProps {
 export function ModelSelector({ className, disabled, triggerContent }: ModelSelectorProps) {
   const [open, setOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState<string>('Auto'); // Start with Auto as default
-  const [models, setModels] = useState<AvailableModel[]>([]);
-  const [loading, setLoading] = useState(false);
+  const { t } = useTranslation();
+  const [catalog, setCatalog] = useState<ModelCatalogState>();
+  const [retry, setRetry] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [isInitialized, setIsInitialized] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -36,6 +45,8 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
 
   const requestInstance = context.requestInstance;
   const chatId = context.chatId;
+  const scopedCatalog = catalog?.request === requestInstance && catalog.chatId === chatId ? catalog : undefined;
+  const models = scopedCatalog?.models ?? [];
   const setSelectedModelName = context.setSelectedModelName;
   const contextSelectedModel = context.selectedModelName;
 
@@ -120,34 +131,23 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
     };
   }, [chatId, requestInstance, isInitialized, setSelectedModelName, contextSelectedModel, selectedModel]);
 
-  const loadModels = useCallback(async () => {
-    setLoading(true);
-    try {
-      const modelList = await requestInstance.getModelList();
-
-      setModels(modelList.models);
-
-      // Don't override the selected model - it should come from chat settings
-    } catch (error) {
-      console.error('Failed to load models:', error);
-      // Fallback to Auto only if API fails
-      setModels([{ name: 'Auto', metadata: { is_default: true, desc: 'Auto select the best model' } }]);
-    } finally {
-      setLoading(false);
-    }
-  }, [requestInstance]);
-
-  // Load models immediately on mount to display correct model names
   useEffect(() => {
-    void loadModels();
-  }, [loadModels]);
+    let cancelled = false;
 
-  // Load models when popover opens if not already loaded
-  useEffect(() => {
-    if (open && models.length === 0) {
-      void loadModels();
-    }
-  }, [open, models.length, loadModels]);
+    setCatalog({ request: requestInstance, chatId, status: 'loading', models: [] });
+    void (async () => {
+      try {
+        const result = await requestInstance.getModelList();
+
+        if (!Array.isArray(result?.models)) throw new Error('Invalid model list');
+        if (!cancelled) setCatalog({ request: requestInstance, chatId, status: 'ready', models: result.models });
+      } catch {
+        if (!cancelled) setCatalog({ request: requestInstance, chatId, status: 'error', models: [] });
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [chatId, requestInstance, retry]);
 
   // Focus search input when popover opens
   useEffect(() => {
@@ -220,7 +220,7 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
               onMouseDown={(e) => e.preventDefault()}
               disabled={disabled}
               data-testid='model-selector-button'
-              aria-label='Select AI Model'
+              aria-label={t('chat.modelPicker.label')}
             >
               {triggerContent ?? (
                 <>
@@ -231,9 +231,9 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
             </Button>
           </PopoverTrigger>
         </TooltipTrigger>
-        <TooltipContent>{'Select AI Model'}</TooltipContent>
+        <TooltipContent>{t('chat.modelPicker.label')}</TooltipContent>
       </Tooltip>
-      <PopoverContent asChild className='w-[380px] rounded-lg p-0' align='start' side='top' sideOffset={8}>
+      <PopoverContent asChild className='w-[380px] max-w-[calc(100vw_-_24px)] rounded-lg p-0' align='start' side='top' sideOffset={8}>
         <motion.div
           variants={MESSAGE_VARIANTS.getSelectorVariants()}
           initial='hidden'
@@ -244,7 +244,8 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
             <input
               ref={searchInputRef}
               type='text'
-              placeholder='Search models...'
+              placeholder={t('chat.modelPicker.search')}
+              aria-label={t('chat.modelPicker.search')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className='w-full bg-transparent px-2 py-1 text-sm outline-none placeholder:text-text-placeholder'
@@ -259,11 +260,20 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
 
           {/* Models List */}
           <div className='appflowy-scrollbar max-h-[380px] overflow-y-auto py-1'>
-            {loading ? (
-              <div className='px-3 py-8 text-center text-sm text-text-secondary'>Loading models...</div>
+            {!scopedCatalog || scopedCatalog.status === 'loading' ? (
+              <div role='status' className='px-3 py-8 text-center text-sm text-text-secondary'>
+                {t('chat.modelPicker.loading')}
+              </div>
+            ) : scopedCatalog.status === 'error' ? (
+              <div className='space-y-2 px-3 py-6 text-center text-sm text-text-secondary'>
+                <p role='status'>{t('chat.modelPicker.loadError')}</p>
+                <Button type='button' variant='ghost' onClick={() => setRetry((value) => value + 1)}>
+                  {t('chat.modelPicker.retry')}
+                </Button>
+              </div>
             ) : filteredModels.length === 0 ? (
               <div className='px-3 py-8 text-center text-sm text-text-secondary'>
-                {searchQuery ? 'No models found' : 'No models available'}
+                {t(models.length === 0 ? 'chat.modelPicker.empty' : 'chat.modelPicker.noMatch')}
               </div>
             ) : (
               filteredModels.map((model) => {
@@ -275,20 +285,22 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
                     key={displayInfo.id}
                     onClick={() => handleSelect(model.name)}
                     className={cn(
-                      'w-full px-3 py-2.5 text-left transition-colors hover:bg-fill-content-hover',
+                      'w-full px-3 py-2.5 text-start transition-colors hover:bg-fill-content-hover',
                       'group flex items-start justify-between',
                       'focus:bg-fill-content-hover focus:outline-none',
                       isSelected && 'bg-fill-content-select'
                     )}
+                    type='button'
+                    aria-pressed={isSelected}
                     data-testid={`model-option-${model.name}`}
                   >
                     <div className='min-w-0 flex-1'>
                       <span className={cn('text-sm font-medium', isSelected && 'text-primary')}>{model.name}</span>
                       {model.metadata?.desc && (
-                        <p className='mt-0.5 truncate pr-2 text-xs text-muted-foreground'>{model.metadata.desc}</p>
+                        <p className='mt-0.5 truncate pe-2 text-xs text-muted-foreground'>{model.metadata.desc}</p>
                       )}
                     </div>
-                    {isSelected && <Check className='ml-2 mt-0.5 h-4 w-4 flex-shrink-0 text-primary' />}
+                    {isSelected && <Check className='ms-2 mt-0.5 h-4 w-4 flex-shrink-0 text-primary' />}
                   </button>
                 );
               })

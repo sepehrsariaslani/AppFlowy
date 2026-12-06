@@ -1,0 +1,80 @@
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
+
+import { ModelSelector } from '@/components/chat/components/chat-input/model-selector';
+import { ModelSelectorContext, ModelSelectorContextType } from '@/components/chat/contexts/model-selector-context';
+import { AvailableModel } from '@/components/chat/types/ai-model';
+
+jest.mock('react-i18next', () => ({
+  ...jest.requireActual('react-i18next'),
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+jest.mock('framer-motion', () => ({
+  motion: { div: ({ children }: { children: ReactNode }) => <div>{children}</div> },
+}));
+jest.mock('@/components/ui/popover', () => ({
+  Popover: ({ children }: { children: ReactNode }) => <>{children}</>,
+  PopoverTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  PopoverContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+}));
+jest.mock('@/components/ui/tooltip', () => ({
+  Tooltip: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
+  TooltipContent: () => null,
+}));
+
+function picker(value: ModelSelectorContextType) {
+  return (
+    <ModelSelectorContext.Provider value={value}>
+      <ModelSelector />
+    </ModelSelectorContext.Provider>
+  );
+}
+
+it('retries a failed model list without inventing Auto or changing the preference', async () => {
+  const getModelList = jest.fn()
+    .mockRejectedValueOnce(new Error('server unavailable'))
+    .mockResolvedValueOnce({ models: [{ name: 'Service model' }] });
+  const setCurrentModel = jest.fn().mockResolvedValue(undefined);
+  const setSelectedModelName = jest.fn();
+  render(picker({ selectedModelName: 'Saved model', setSelectedModelName, requestInstance: { getModelList, setCurrentModel } }));
+
+  expect(await screen.findByText('chat.modelPicker.loadError')).toBeTruthy();
+  expect(screen.getByTestId('model-selector-button').textContent).toContain('Saved model');
+  expect(screen.queryByTestId('model-option-Auto')).toBeNull();
+  expect(setCurrentModel).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'chat.modelPicker.retry' }));
+  fireEvent.click(await screen.findByTestId('model-option-Service model'));
+  expect(getModelList).toHaveBeenCalledTimes(2);
+  expect(setSelectedModelName).toHaveBeenCalledWith('Service model', true);
+  expect(setCurrentModel).toHaveBeenCalledWith('Service model');
+});
+
+it('does not accept a late catalog from the previous requester', async () => {
+  let resolveOld!: (value: { models: AvailableModel[] }) => void;
+  const oldList = new Promise<{ models: AvailableModel[] }>((resolve) => { resolveOld = resolve; });
+  const prev = { selectedModelName: 'Saved', requestInstance: { getModelList: jest.fn(() => oldList) } };
+  const next = {
+    selectedModelName: 'Saved',
+    requestInstance: { getModelList: jest.fn().mockResolvedValue({ models: [{ name: 'Auto' }] }) },
+  };
+  const { rerender } = render(picker(prev));
+  rerender(picker(next));
+  expect(await screen.findByTestId('model-option-Auto')).toBeTruthy();
+  await act(async () => { resolveOld({ models: [{ name: 'Prior workspace model' }] }); });
+  expect(screen.queryByTestId('model-option-Prior workspace model')).toBeNull();
+  expect(screen.getByTestId('model-option-Auto')).toBeTruthy();
+});
+
+it('distinguishes empty server results from no search match', async () => {
+  const empty = { requestInstance: { getModelList: jest.fn().mockResolvedValue({ models: [] }) } };
+  const ready = { requestInstance: { getModelList: jest.fn().mockResolvedValue({ models: [{ name: 'Known model' }] }) } };
+  const { rerender } = render(picker(empty));
+  expect(await screen.findByText('chat.modelPicker.empty')).toBeTruthy();
+  rerender(picker(ready));
+  expect(await screen.findByTestId('model-option-Known model')).toBeTruthy();
+  fireEvent.change(screen.getByRole('textbox', { name: 'chat.modelPicker.search' }), { target: { value: 'other' } });
+  expect(screen.getByText('chat.modelPicker.noMatch')).toBeTruthy();
+  expect(screen.queryByText('chat.modelPicker.empty')).toBeNull();
+});
