@@ -45,3 +45,9 @@ const share = await read('/hambaft-share', /^image\/png\b/i);
 assert.equal(share.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
 assert.equal(share.readUInt32BE(16), 1200);
 assert.equal(share.readUInt32BE(20), 630);
+
+const customerStarter = await read('/starter-files/hambaft-customer-follow-up.csv', /^text\/csv\b/i);
+const [customerHeader, ...customerRows] = customerStarter.toString('utf8').trim().split(/\r?\n/);
+assert.equal(customerHeader, 'عنوان درخواست,کانال,وضعیت,موعد پیگیری,یادداشت');
+assert.equal(customerRows.length, 3);
+assert.ok(customerRows.every((row) => row.split(',').length === 5), 'Starter CSV columns do not match');

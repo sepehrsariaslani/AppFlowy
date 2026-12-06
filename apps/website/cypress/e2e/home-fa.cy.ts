@@ -182,6 +182,7 @@ describe('Persian Hambaft home introduction', () => {
     for (const [id, file, header] of [
       ['projects', 'hambaft-project-work.csv', 'عنوان کار,وضعیت,مسئول,موعد,یادداشت'],
       ['content', 'hambaft-content-plan.csv', 'عنوان محتوا,کانال,وضعیت,روز انتشار,یادداشت'],
+      ['customer-follow-up', 'hambaft-customer-follow-up.csv', 'عنوان درخواست,کانال,وضعیت,موعد پیگیری,یادداشت'],
     ]) {
       const href = '/starter-files/' + file;
       cy.get(`[data-testid="starter-${id}"] a[download]`).should(($download) => {
@@ -196,6 +197,7 @@ describe('Persian Hambaft home introduction', () => {
         expect(samples.every((sample: string) => sample.split(',').length === 5)).to.equal(true);
       });
     }
+    cy.get('[data-testid="starter-customer-follow-up"]').contains('تماس خودکار راه نمی‌اندازد').should('be.visible');
     cy.get('[data-testid="hambaft-starters"]').contains('a', 'فهرست جداگانهٔ قالب‌های AppFlowy').should('have.attr', 'href', '/templates');
   });
 

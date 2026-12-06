@@ -5,7 +5,7 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
 
 const title = 'قالب‌های شروع هم‌بافت | Hambaft';
-const description = 'دو نمونهٔ فارسی برای مدیریت کارها و برنامه‌ریزی محتوا؛ فایل CSV را بگیرید و به کار خودتان تبدیل کنید.';
+const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا و پیگیری مشتری؛ فایل CSV را بگیرید و جدول شروع بسازید.';
 
 export const metadata = hambaftPageMetadata('/starter-kits', title, description);
 
@@ -25,6 +25,14 @@ const starters = [
     fields: ['عنوان محتوا', 'کانال', 'وضعیت', 'روز انتشار', 'یادداشت'],
     example: 'راهنمای خرید، وبلاگ',
     filename: 'hambaft-content-plan.csv',
+  },
+  {
+    id: 'customer-follow-up',
+    title: 'پیگیری درخواست‌های مشتری',
+    summary: 'درخواست‌هایی را که از تماس، پیام یا مراجعهٔ حضوری می‌رسند یک‌جا ببینید و مشخص کنید کدام هنوز منتظر پاسخ است.',
+    fields: ['عنوان درخواست', 'کانال', 'وضعیت', 'موعد پیگیری', 'یادداشت'],
+    example: 'بررسی موجودی رنگ، در انتظار بررسی',
+    filename: 'hambaft-customer-follow-up.csv',
   },
 ] as const;
 
@@ -56,6 +64,11 @@ export default function HambaftStarterKitsPage() {
             >
               دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
             </a>
+            {id === 'customer-follow-up' && (
+              <p className='mt-3 text-sm leading-7 text-text-secondary'>
+                این فایل نمونه هیچ نام یا شماره‌ای ندارد و یادآوری، پیام یا تماس خودکار راه نمی‌اندازد.
+              </p>
+            )}
             {id === 'content' && (
               <Link href='/use-cases/content-planning' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
                 نمونهٔ برنامه‌ریزی محتوا را ببینید
