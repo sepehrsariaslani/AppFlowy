@@ -61,6 +61,9 @@ function searchText(text: string): string {
   return normalizeDashboardText(text).replace(/ك/g, 'ک').replace(/[يى]/g, 'ی').replace(/[\u200c\u200d\s]+/g, ' ').trim();
 }
 
+const offsetModes = ['all', 'earlier', 'later', 'same'] as const;
+type OffsetMode = (typeof offsetModes)[number];
+
 type Props = {
   entries: readonly Entry[];
   conflictKeys: ReadonlySet<string>;
@@ -73,17 +76,24 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const searchId = useId();
   const conflictsId = useId();
   const typeId = useId();
+  const offsetId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [onlyConflicts, setOnlyConflicts] = useState(false);
   const [relationType, setRelationType] = useState<TimelineDependencyType>();
+  const [offsetMode, setOffsetMode] = useState<OffsetMode>('all');
   const [limit, setLimit] = useState(PAGE_SIZE);
   const navigating = useRef(false);
   const untitled = t('nativeTaskDependencies.untitled');
   const conflicts = useMemo(() => entries.filter(({ key }) => conflictKeys.has(key)), [entries, conflictKeys]);
   const results = useMemo(() => {
     const eligible = onlyConflicts ? conflicts : entries;
-    const source = relationType === undefined ? eligible : eligible.filter(({ link }) => link.type === relationType);
+    const source = eligible.filter(({ link }) => {
+      if (relationType !== undefined && link.type !== relationType) return false;
+      if (offsetMode === 'all') return true;
+      if (!Number.isFinite(link.lag)) return false;
+      return offsetMode === 'earlier' ? link.lag < 0 : offsetMode === 'later' ? link.lag > 0 : link.lag === 0;
+    });
     const terms = searchText(query).split(' ').filter(Boolean);
 
     if (terms.length === 0) return source;
@@ -92,7 +102,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
 
       return terms.every((term) => label.includes(term));
     });
-  }, [conflicts, entries, onlyConflicts, query, relationType, untitled]);
+  }, [conflicts, entries, offsetMode, onlyConflicts, query, relationType, untitled]);
   const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
 
   const changeOpen = (next: boolean) => {
@@ -101,6 +111,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
       setQuery('');
       setOnlyConflicts(false);
       setRelationType(undefined);
+      setOffsetMode('all');
       setLimit(PAGE_SIZE);
     }
     setOpen(next);
@@ -154,6 +165,19 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
           >
             <option value=''>{t('timeline.dependencyList.allTypes')}</option>
             {DEPENDENCY_TYPES.map(([type, label]) => <option key={type} value={type}>{t(label)}</option>)}
+          </select>
+        </div>
+        <div className='mt-2 flex min-w-0 flex-wrap items-center gap-2 text-sm'>
+          <label htmlFor={offsetId} className='text-text-secondary'>{t('timeline.dependencyList.offset')}</label>
+          <select id={offsetId} value={offsetMode}
+            className='max-w-full rounded-200 border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+            onChange={(event) => {
+              const next = offsetModes.find((mode) => mode === event.currentTarget.value);
+              if (!next) return;
+              setOffsetMode(next);
+              setLimit(PAGE_SIZE);
+            }}>
+            {offsetModes.map((mode) => <option key={mode} value={mode}>{t(`timeline.dependencyList.offsetModes.${mode}`)}</option>)}
           </select>
         </div>
         <div className='mt-2 flex w-fit items-center gap-2 text-sm text-text-primary'>

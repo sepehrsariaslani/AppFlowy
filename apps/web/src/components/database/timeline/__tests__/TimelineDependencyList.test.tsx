@@ -139,6 +139,28 @@ it('reviews the recorded dependency type and lag while filtering only visible co
   expect(dialog.getByRole('status').textContent).toBe('timeline.dependencyList.noMatchingConflicts');
 });
 
+it('filters visible earlier, later and no-offset links without changing stored data', () => {
+  const earlier = { ...entries[0], key: 'earlier', link: { ...entries[0].link, lag: -3 } };
+  render(<TimelineDependencyList entries={[...entries, earlier]} conflictKeys={new Set(['earlier'])} />);
+  openList();
+  const dialog = within(screen.getByRole('dialog'));
+  const offset = dialog.getByRole('combobox', { name: 'timeline.dependencyList.offset' });
+  fireEvent.change(offset, { target: { value: 'earlier' } });
+  expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+  expect(dialog.getByText(/۳/)).toBeTruthy();
+  fireEvent.click(dialog.getByRole('switch'));
+  expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+  fireEvent.change(offset, { target: { value: 'same' } });
+  expect(dialog.queryAllByRole('listitem')).toHaveLength(0);
+  fireEvent.click(dialog.getByRole('switch'));
+  expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+  expect(dialog.getByText('انتشار')).toBeTruthy();
+  fireEvent.change(offset, { target: { value: 'later' } });
+  expect(dialog.getByText('+۲')).toBeTruthy();
+  expect(entries[0].link.lag).toBe(2);
+  expect(earlier.link.lag).toBe(-3);
+});
+
 it('does not count off-screen conflicts and responds to current visible conflict data', () => {
   const { rerender } = render(
     <TimelineDependencyList entries={entries} conflictKeys={new Set(['hidden:other'])} />
