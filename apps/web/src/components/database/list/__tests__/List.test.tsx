@@ -184,6 +184,35 @@ describe('List incremental rendering', () => {
     expect(screen.getByTestId('list-new-row')).toBeTruthy();
   });
 
+  it('expands and folds nested sub-items without changing the search or showing excluded rows', () => {
+    setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-2', 'missing-child': 'row-1' });
+    grouping.rowOrders = grouping.rowOrders.slice(0, 4);
+    const { rerender } = render(<List />);
+    const control = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
+
+    fireEvent.change(control, { target: { value: 'nested' } });
+    expect(screen.getByTestId('list-tree-row-row-2').getAttribute('data-depth')).toBe('1');
+    expect(screen.getByTestId('list-tree-row-row-3').getAttribute('data-depth')).toBe('2');
+    expect(screen.queryByTestId('list-row-missing-child')).toBeNull();
+    expect(screen.getByTestId('list-row-row-2').getAttribute('data-reorderable')).toBe('false');
+
+    const parent = screen.getAllByRole('button', { name: 'list.collapseSubItems' })[0];
+
+    fireEvent.click(parent);
+    expect(screen.queryByTestId('list-row-row-3')).toBeNull();
+    mockSearchQuery = 'Search';
+    rerender(<List />);
+    expect(screen.getByTestId('list-row-row-3')).toBeTruthy();
+    mockSearchQuery = '';
+    rerender(<List />);
+    expect(screen.queryByTestId('list-row-row-3')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'list.expandSubItems' }));
+    expect(screen.getByTestId('list-row-row-3')).toBeTruthy();
+    fireEvent.change(control, { target: { value: 'all' } });
+    expect(screen.getByTestId('list-row-row-2').getAttribute('data-reorderable')).toBe('true');
+  });
+
   it('keeps group counts local and removes generic group creation in a subset', () => {
     setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1' });
     grouping.isGrouped = true;

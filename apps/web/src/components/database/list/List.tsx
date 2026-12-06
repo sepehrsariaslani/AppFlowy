@@ -12,7 +12,7 @@ import {
   useFieldSelector,
   useReadOnly,
 } from '@/application/database-yjs';
-import { projectFlatSubItems, readNativeSubItems } from '@/application/database-yjs/native-sub-items';
+import { projectFlatSubItems, projectNativeSubItems, readNativeSubItems } from '@/application/database-yjs/native-sub-items';
 import type { FlatSubItemInclude, NativeSubItemTree } from '@/application/database-yjs/native-sub-items';
 import { UIVariant } from '@/application/types';
 import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
@@ -43,6 +43,9 @@ import { ListSortSubscription } from './ListSortState';
 import { useListDisplaySettings } from './useListDisplaySettings';
 
 import type { Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
+
+const NO_COLLAPSED = new Set<string>();
+type ListHierarchyMode = FlatSubItemInclude | 'nested';
 
 const LIST_FIELD_VISIBILITIES = [
   FieldVisibility.AlwaysShown,
@@ -102,23 +105,51 @@ function ListContent() {
   const tree = useMemo(() => canReadSubItems ? readNativeSubItems(extra) : null, [canReadSubItems, extra]);
   const includeScope = useMemo(() => ({ accountId, databaseDoc, subgroupScope, groupId: grouping.groupId }),
     [accountId, databaseDoc, subgroupScope, grouping.groupId]);
-  const [includeChoice, setIncludeChoice] = useState<{ scope: typeof includeScope; value: FlatSubItemInclude }>();
+  const [includeChoice, setIncludeChoice] = useState<{ scope: typeof includeScope; value: ListHierarchyMode }>();
+  const [collapsedRows, setCollapsedRows] = useState<{ scope: typeof includeScope; ids: ReadonlySet<string> }>();
   const showInclude = grouping.ready && !subgroupFieldId && Boolean(tree?.enabled && tree.parents.size);
-  const include = showInclude && includeChoice?.scope === includeScope ? includeChoice.value : 'all';
-  const subset = include !== 'all';
+  const preferred = showInclude && includeChoice?.scope === includeScope ? includeChoice.value : 'all';
+  const nested = preferred === 'nested' && !useGroupedView;
+  const include = preferred === 'nested' ? 'all' : preferred;
+  const subset = include !== 'all' || nested;
+  const searchQuery = useDatabaseSearchQuery();
+  const savedCollapsed = collapsedRows?.scope === includeScope ? collapsedRows.ids : NO_COLLAPSED;
+  const effectiveCollapsed = searchQuery ? NO_COLLAPSED : savedCollapsed;
+  const nestedEntries = useMemo(() => nested && tree && rowOrders
+    ? projectNativeSubItems(rowOrders.map(({ id }) => id), tree, effectiveCollapsed)
+    : undefined, [effectiveCollapsed, nested, rowOrders, tree]);
+  const nestedById = useMemo(() => new Map(nestedEntries?.map((entry) => [entry.id, entry] as const)), [nestedEntries]);
   const filtered = useMemo(() => rowOrders && tree && include !== 'all' ? filterRows(rowOrders, tree, include) : undefined,
     [rowOrders, tree, include]);
-  const displayRows = filtered?.rows ?? rowOrders;
+  const displayRows = useMemo(() => {
+    if (!nestedEntries || !rowOrders) return filtered?.rows ?? rowOrders;
+    const byId = new Map(rowOrders.map((row) => [row.id, row] as const));
+
+    return nestedEntries.flatMap(({ id }) => {
+      const row = byId.get(id);
+
+      return row ? [row] : [];
+    });
+  }, [filtered, nestedEntries, rowOrders]);
+  const toggleParent = (id: string) => {
+    if (!nested || searchQuery || !nestedById.get(id)?.childCount) return;
+    setCollapsedRows((previous) => {
+      const next = new Set(previous?.scope === includeScope ? previous.ids : NO_COLLAPSED);
+
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { scope: includeScope, ids: next };
+    });
+  };
   const [visibleRowLimit, setVisibleRowLimit] = useState(LIST_INITIAL_ROW_LIMIT);
   const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const reorderRow = useReorderRowDispatch();
-  const searchQuery = useDatabaseSearchQuery();
 
   useEffect(() => {
     setVisibleRowLimit(LIST_INITIAL_ROW_LIMIT);
     setGroupLimits({});
-  }, [activeViewId, grouping.groupId, isDocumentBlock, include, includeScope]);
+  }, [activeViewId, grouping.groupId, isDocumentBlock, include, includeScope, nested]);
 
   useEffect(() => {
     if (rowOrders !== undefined && grouping.ready) onRendered?.();
@@ -307,22 +338,47 @@ function ListContent() {
     })
   ) : (
     <>
-      {visibleRows?.map((row: Row) => (
-        <ListRow
-          fields={fields}
-          key={row.id}
-          onDropRow={handleDropRow}
-          openMode={isDashboardWidget ? undefined : listSettings.openMode}
-          previewMode={listSettings.cardPreview}
-          rowDensity={listSettings.rowDensity}
-          colorFieldId={listSettings.colorFieldId}
-          reorderable={!readOnly && !subset}
-          hideRowActions={subset}
-          subItemCount={filtered?.counts.get(row.id)}
-          rowId={row.id}
-          rowOrders={rowOrders}
-        />
-      ))}
+      {visibleRows?.map((row: Row) => {
+        const hierarchy = nestedById.get(row.id);
+        const rowView = (
+          <ListRow
+            fields={fields}
+            key={row.id}
+            onDropRow={handleDropRow}
+            openMode={isDashboardWidget ? undefined : listSettings.openMode}
+            previewMode={listSettings.cardPreview}
+            rowDensity={listSettings.rowDensity}
+            colorFieldId={listSettings.colorFieldId}
+            reorderable={!readOnly && !subset}
+            hideRowActions={subset}
+            subItemCount={hierarchy?.childCount ?? filtered?.counts.get(row.id)}
+            rowId={row.id}
+            rowOrders={rowOrders}
+          />
+        );
+
+        if (!hierarchy) return rowView;
+        const expanded = !effectiveCollapsed.has(row.id);
+
+        return (
+          <div key={row.id} className='flex min-w-0 items-start' style={{ paddingInlineStart: Math.min(hierarchy.depth, 5) * 14 }}
+            data-testid={`list-tree-row-${row.id}`} data-depth={hierarchy.depth}>
+            <div className='w-7 shrink-0 self-start pt-1'>
+              {hierarchy.childCount > 0 && (
+                <button
+                  type='button'
+                  aria-expanded={expanded}
+                  aria-label={t(expanded ? 'list.collapseSubItems' : 'list.expandSubItems')}
+                  disabled={Boolean(searchQuery)}
+                  className='flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 disabled:opacity-50'
+                  onClick={() => toggleParent(row.id)}
+                ><span aria-hidden='true'>{expanded ? '▾' : direction === 'rtl' ? '◂' : '▸'}</span></button>
+              )}
+            </div>
+            <div className='min-w-0 flex-1'>{rowView}</div>
+          </div>
+        );
+      })}
 
       {remainingRowCount > 0 && isDocumentBlock ? (
         <ListLoadMore onLoadMore={loadMoreRows} remainingCount={remainingRowCount} />
@@ -348,16 +404,19 @@ function ListContent() {
             {t('grid.subItemInclude.label')}
             <select
               className='max-w-full rounded-lg border border-border-primary bg-fill-content px-2 py-1 text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
-              value={include}
+              value={nested ? 'nested' : include}
               onChange={(event) => {
                 const value = event.currentTarget.value;
 
-                if (value === 'all' || value === 'parents' || value === 'children') {
+                if (value === 'all' || value === 'parents' || value === 'children' ||
+                    (value === 'nested' && !useGroupedView)) {
+                  if (value !== 'nested') setCollapsedRows(undefined);
                   setIncludeChoice({ scope: includeScope, value });
                 }
               }}
             >
               <option value='all'>{t('grid.subItemInclude.all')}</option>
+              {!useGroupedView && <option value='nested'>{t('list.nestedSubItems')}</option>}
               <option value='parents'>{t('grid.subItemInclude.parents')}</option>
               <option value='children'>{t('grid.subItemInclude.children')}</option>
             </select>

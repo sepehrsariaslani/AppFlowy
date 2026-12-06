@@ -494,6 +494,9 @@
     "editContact": "ویرایش مخاطب"
   },
   "list": {
+    "nestedSubItems": "نمای تودرتوی زیرتسک‌ها",
+    "expandSubItems": "بازکردن زیرتسک‌ها",
+    "collapseSubItems": "جمع‌کردن زیرتسک‌ها",
     "noMatchingSubItemRows": "ردیفی با این نوع و فیلترهای فعلی پیدا نشد.",
     "editProperty": "ویرایش {{name}}",
     "propertyFallback": "ویژگی",
