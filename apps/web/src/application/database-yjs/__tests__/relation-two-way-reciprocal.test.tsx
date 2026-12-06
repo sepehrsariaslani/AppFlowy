@@ -675,3 +675,39 @@ describe('pending relation cell edits after changing their target', () => {
     expect(context.createRow).not.toHaveBeenCalled();
   });
 });
+
+describe('existing-only relation edit', () => {
+  it('links and unlinks an existing ID in the source only', async () => {
+    const { relationField, targetDoc } = setup();
+    const originalTarget = Y.encodeStateAsUpdate(targetDoc);
+    const doc = new Y.Doc() as YDoc;
+    seedRelationRowDoc(doc, 'source', RELATION_FIELD_ID, ['existing']);
+    const context = (useDatabaseContext as jest.Mock)();
+
+    (useDatabaseContext as jest.Mock).mockReturnValue({ ...context, canWrite: true });
+    (useRowMap as jest.Mock).mockReturnValue({ source: doc });
+    const pinned = parseRelationTypeOption(relationField);
+    const { result } = renderHook(() => useUpdateRelationCell('source', RELATION_FIELD_ID, pinned));
+
+    await act(async () => { await result.current({ insertedRowIds: ['project-existing'] }); });
+    expect(readRelationCell(doc, RELATION_FIELD_ID)).toEqual(['existing', 'project-existing']);
+    await act(async () => { await result.current({ removedRowIds: ['existing'] }); });
+    expect(readRelationCell(doc, RELATION_FIELD_ID)).toEqual(['project-existing']);
+    expect(context.loadView).not.toHaveBeenCalled();
+    expect(Y.encodeStateAsUpdate(targetDoc)).toEqual(originalTarget);
+  });
+
+  it('rejects later target changes and implicit permission before reading the source', async () => {
+    const { relationField } = setup();
+    const ctx = (useDatabaseContext as jest.Mock)();
+    const pinned = parseRelationTypeOption(relationField);
+    const { result, rerender } = renderHook(() => useUpdateRelationCell('source', RELATION_FIELD_ID, pinned));
+
+    await act(async () => { await result.current({ insertedRowIds: ['project-existing'] }); });
+    (useDatabaseContext as jest.Mock).mockReturnValue({ ...ctx, canWrite: true });
+    rerender();
+    setRelationTypeOptionValues(ensureTypeOption(relationField), { ...pinned, database_id: 'new-projects' });
+    await act(async () => { await result.current({ insertedRowIds: ['project-existing'] }); });
+    expect(ctx.createRow).not.toHaveBeenCalled();
+  });
+});

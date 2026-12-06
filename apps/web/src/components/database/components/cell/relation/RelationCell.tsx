@@ -14,6 +14,7 @@ export function RelationCell({
   rowId,
   wrap,
   onTextChange,
+  existingRelationTarget,
 }: CellProps<RelationCellType>) {
   useEffect(() => {
     if (!cell?.data) onTextChange?.('');
@@ -41,7 +42,8 @@ export function RelationCell({
     <div className='relative w-full'>
       {children}
       {editing ? (
-        <RelationCellMenu cell={cell} fieldId={fieldId} rowId={rowId} open={editing} onOpenChange={handleOpenChange} />
+        <RelationCellMenu cell={cell} fieldId={fieldId} rowId={rowId} open={editing}
+          onOpenChange={handleOpenChange} existingTarget={existingRelationTarget} />
       ) : null}
     </div>
   );

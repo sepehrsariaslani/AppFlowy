@@ -23,12 +23,14 @@ jest.mock('@/application/database-yjs', () => ({
     SingleSelect: 3,
     URL: 6,
     Person: 15,
+    Relation: 10,
   },
   SelectOptionColor: {},
   useCellSelector: ({ fieldId }: { fieldId: string }) => ({ data: fieldId }),
   useDatabaseContext: jest.fn(),
   useDatabaseContextOptional: jest.fn(),
-  useFieldSelector: () => ({ field: undefined, clock: 0 }),
+  useFieldSelector: () => mockFieldSelector() ?? { field: undefined, clock: 0 },
+  parseRelationTypeOption: (field: { option: unknown }) => field.option,
   useIsRowLoaded: jest.fn(),
   useReadOnly: jest.fn(),
   useRowCommentCount: jest.fn(),
@@ -36,6 +38,7 @@ jest.mock('@/application/database-yjs', () => ({
 }));
 
 const mockUpdateCell = jest.fn();
+const mockFieldSelector = jest.fn();
 
 jest.mock('@/application/database-yjs/dispatch', () => ({
   useUpdateCellDispatch: () => mockUpdateCell,
@@ -122,6 +125,7 @@ describe('ListRow Desktop parity', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFieldSelector.mockReturnValue(undefined);
     mockUseDatabaseContext.mockReturnValue({ bindRowSync, navigateToRow } as ReturnType<typeof useDatabaseContext>);
     mockUseDatabaseContextOptional.mockReturnValue({ bindRowSync, navigateToRow } as ReturnType<
       typeof useDatabaseContextOptional
@@ -378,6 +382,40 @@ describe('ListRow Desktop parity', () => {
     fireEvent.click(screen.getByTestId(`list-field-${name}-row-1`));
     expect(screen.getByLabelText('Editing property')).toBeTruthy();
     expect(navigateToRow).not.toHaveBeenCalled();
+  });
+
+  it('opens a configured one-way Relation from List and closes it when the target changes', () => {
+    const relation = { fieldId: 'projects', fieldType: 10, fieldName: 'پروژه', isPrimary: false } as Column;
+    const yfield = { get: () => 10, option: { database_id: 'projects-a', is_two_way: false } };
+
+    mockFieldSelector.mockReturnValue({ field: yfield, clock: 1 });
+    mockUseDatabaseContext.mockReturnValue({ bindRowSync, navigateToRow, canWrite: true } as ReturnType<typeof useDatabaseContext>);
+    const { rerender } = renderRow([fields[1], relation]);
+    fireEvent.keyDown(screen.getByTestId('list-field-projects-row-1'), { key: 'Enter' });
+    expect(screen.getByLabelText('Editing property')).toBeTruthy();
+    expect(navigateToRow).not.toHaveBeenCalled();
+
+    yfield.option.database_id = 'projects-b';
+    mockFieldSelector.mockReturnValue({ field: yfield, clock: 2 });
+    rerender(<ListRow previewMode='none' fields={[fields[1], relation]} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+    expect(screen.queryByLabelText('Editing property')).toBeNull();
+  });
+
+  it.each(['no target', 'no explicit permission', 'two way'])('keeps the List Relation read-only for %s', (reason) => {
+    const relation = { fieldId: 'projects', fieldType: 10, fieldName: 'پروژه', isPrimary: false } as Column;
+
+    mockFieldSelector.mockReturnValue({ field: { get: () => 10, option: {
+      database_id: reason === 'no target' ? '' : 'projects-a', is_two_way: reason === 'two way',
+    } }, clock: 0 });
+    mockUseDatabaseContext.mockReturnValue({
+      bindRowSync, navigateToRow, canWrite: reason === 'no explicit permission' ? undefined : true,
+    } as ReturnType<typeof useDatabaseContext>);
+    renderRow([fields[1], relation]);
+    const cell = screen.getByTestId('list-field-projects-row-1');
+
+    expect(cell.getAttribute('role')).toBeNull();
+    fireEvent.keyDown(cell, { key: 'Enter' });
+    expect(screen.queryByLabelText('Editing property')).toBeNull();
   });
 
   it('does not open a row when choosing an option in a portaled property menu', () => {

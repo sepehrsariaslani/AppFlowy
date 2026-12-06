@@ -146,8 +146,8 @@ describe('RelationCellMenuContent loading states', () => {
     mockDatabaseContext.templateEditingRowId = undefined;
   });
 
-  it('loads and selects existing related rows in an isolated editor without offering target creation', async () => {
-    mockDatabaseContext.templateEditingRowId = 'calendar-draft';
+  it.each(['draft', 'List'])('loads existing rows without offering target creation in %s', async (surface) => {
+    if (surface === 'draft') mockDatabaseContext.templateEditingRowId = 'calendar-draft';
     const target = createTargetDoc(['row-1', 'row-2']);
     const originalTarget = Y.encodeStateAsUpdate(target);
     const onAddRelationRowId = jest.fn();
@@ -160,6 +160,7 @@ describe('RelationCellMenuContent loading states', () => {
     });
     render(
       <RelationCellMenuContent
+        existingRowsOnly={surface === 'List'}
         relationRowIds={[]}
         selectedView={{ view_id: VIEW_ID, name: 'Tasks' } as View}
         relatedDatabaseId={DATABASE_ID}

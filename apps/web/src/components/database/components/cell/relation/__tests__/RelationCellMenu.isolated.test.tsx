@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
+import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
+
 import RelationCellMenu from '../RelationCellMenu';
 
 import type { ReactNode } from 'react';
@@ -81,6 +83,27 @@ describe('RelationCellMenu isolated editing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Existing task' }));
 
     expect(mockUpdateRelationCell).toHaveBeenCalledWith({ insertedRowIds: ['existing-task'] });
+    expect(mockRelationData.onUpdateDatabaseId).not.toHaveBeenCalled();
+  });
+
+  it('does not show old rows or configure a new target from a restricted picker', () => {
+    mockContext.templateEditingRowId = undefined;
+    const existingTarget = {
+      database_id: 'related-database', is_two_way: false,
+      source_limit: RelationLimit.NoLimit, target_limit: RelationLimit.NoLimit,
+    };
+    const { rerender } = render(<RelationCellMenu open rowId='row' fieldId='relation-field' existingTarget={existingTarget} />);
+    act(() => { jest.advanceTimersByTime(100); });
+    expect(screen.queryByRole('button', { name: 'Configure related database' })).toBeNull();
+
+    mockRelationData.relatedDatabaseId = 'related-database';
+    rerender(<RelationCellMenu open rowId='row' fieldId='relation-field' existingTarget={existingTarget} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Existing task' }));
+    expect(mockUpdateRelationCell).toHaveBeenCalledTimes(1);
+
+    mockRelationData.relatedDatabaseId = 'different-database';
+    rerender(<RelationCellMenu open rowId='row' fieldId='relation-field' existingTarget={existingTarget} />);
+    expect(screen.queryByRole('button', { name: 'Existing task' })).toBeNull();
     expect(mockRelationData.onUpdateDatabaseId).not.toHaveBeenCalled();
   });
 

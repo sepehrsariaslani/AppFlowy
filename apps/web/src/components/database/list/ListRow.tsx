@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import {
   FieldType,
+  parseRelationTypeOption,
   parseSelectOptionTypeOptions,
   SelectOptionColor,
   useCellSelector,
@@ -14,6 +15,7 @@ import {
   useRowMetaSelector,
 } from '@/application/database-yjs';
 import type { Column, Row } from '@/application/database-yjs';
+import type { RelationTypeOption } from '@/application/database-yjs/fields/relation/relation.type';
 import { boardColumnTint } from '@/application/database-yjs/board-column-color';
 import type { ListCardPreviewMode, ListPageOpenMode, ListRowDensity } from '@/application/database-yjs/list-view-settings';
 import { GalleryCardPreview, YjsDatabaseKey } from '@/application/types';
@@ -73,7 +75,33 @@ const listPrimaryCellStyle: CSSProperties = {
   lineHeight: '20px',
 };
 
-function ListPropertyCell({ field, leading, rowId }: { field: Column; leading?: boolean; rowId: string }) {
+type ListPropertyCellProps = { field: Column; leading?: boolean; rowId: string };
+
+function ListPropertyCell(props: ListPropertyCellProps) {
+  if (props.field.fieldType === FieldType.Relation) return <ListRelationPropertyCell {...props} />;
+  return <ListEditablePropertyCell {...props} />;
+}
+
+function ListRelationPropertyCell(props: ListPropertyCellProps) {
+  const { field, clock } = useFieldSelector(props.field.fieldId);
+  const { activeViewId, workspaceId } = useDatabaseContext();
+  const target = useMemo(() => {
+    if (!field || Number(field.get(YjsDatabaseKey.type)) !== FieldType.Relation) return undefined;
+    const option = parseRelationTypeOption(field);
+
+    return typeof option.database_id === 'string' && option.database_id.trim() && !option.is_two_way
+      ? option
+      : undefined;
+    // Yjs field options may mutate in place; the selector's clock reports it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clock, field]);
+
+  return <ListEditablePropertyCell key={JSON.stringify([workspaceId, activeViewId, clock, target])}
+    {...props} existingRelationTarget={target} />;
+}
+
+function ListEditablePropertyCell({ field, leading, rowId, existingRelationTarget }:
+  ListPropertyCellProps & { existingRelationTarget?: RelationTypeOption }) {
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
   const { t } = useTranslation();
   const readOnly = useReadOnly();
@@ -82,7 +110,9 @@ function ListPropertyCell({ field, leading, rowId }: { field: Column; leading?: 
   const [editing, setEditing] = useState(false);
   const minWidth = leading ? getListLeadingFieldMinWidth(field.fieldType) : undefined;
   const editable = !readOnly && canWrite !== false && dataSource?.type !== 'history' && isLoaded &&
-    field.fieldType !== undefined && EDITABLE_LIST_PROPERTY_TYPES.has(field.fieldType);
+    (field.fieldType === FieldType.Relation
+      ? canWrite === true && Boolean(existingRelationTarget)
+      : field.fieldType !== undefined && EDITABLE_LIST_PROPERTY_TYPES.has(field.fieldType));
   const interactive = field.fieldType === FieldType.Checkbox || editable;
   const label = t('list.editProperty', { name: field.fieldName || t('list.propertyFallback') });
 
@@ -122,7 +152,9 @@ function ListPropertyCell({ field, leading, rowId }: { field: Column; leading?: 
       style={{ minWidth: minWidth ?? (editable ? 20 : undefined) }}
     >
       {editing && editable ? (
-        <Cell cell={cell || undefined} fieldId={field.fieldId} rowId={rowId} style={{ ...listCellStyle, overflow: 'visible', minWidth: 80 }} editing setEditing={setEditing} wrap={false} />
+        <Cell cell={cell || undefined} fieldId={field.fieldId} rowId={rowId}
+          style={{ ...listCellStyle, overflow: 'visible', minWidth: 80 }} editing setEditing={setEditing}
+          existingRelationTarget={existingRelationTarget} wrap={false} />
       ) : <ListCell cell={cell || undefined} field={field} rowId={rowId} style={listCellStyle}
         disableEditing={!isLoaded || canWrite === false || dataSource?.type === 'history'} />}
     </div>

@@ -451,6 +451,8 @@ jobs:
           src/components/database/components/board/group/__tests__/Group.loading.test.tsx
           src/components/database/list/__tests__/List.test.tsx
           src/components/database/list/__tests__/ListRow.test.tsx
+          src/components/database/components/cell/relation/__tests__/RelationCellMenu.isolated.test.tsx
+          src/components/database/components/cell/relation/__tests__/RelationCellMenuContent.loading.test.tsx
           src/components/database/feed/__tests__/Feed.test.tsx
           src/components/database/feed/__tests__/FeedCardProperties.test.tsx
           src/components/database/feed/__tests__/FeedMediaThumbnails.test.tsx

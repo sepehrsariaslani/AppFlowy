@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { RelationCell as RelationCellType } from '@/application/database-yjs/cell.type';
 import { useDatabaseContext } from '@/application/database-yjs/context';
 import { useUpdateRelationCell } from '@/application/database-yjs/dispatch/relation';
+import type { RelationTypeOption } from '@/application/database-yjs/fields/relation/relation.type';
 import { normalizeRelationRowIds } from '@/application/database-yjs/relation/cell';
 import LoadingDots from '@/components/_shared/LoadingDots';
 import NoDatabaseSelectedContent from '@/components/database/components/cell/relation/NoDatabaseSelectedContent';
@@ -20,12 +21,14 @@ function RelationCellMenu ({
   rowId,
   open,
   onOpenChange,
+  existingTarget,
 }: {
   cell?: RelationCellType;
   fieldId: string;
   rowId: string;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  existingTarget?: RelationTypeOption;
 }) {
   const { templateEditingRowId } = useDatabaseContext();
   // Y.Array mutates in place: a memo keyed by its identity leaves stale links
@@ -58,7 +61,7 @@ function RelationCellMenu ({
     relatedDatabaseId,
   } = useRelationData(fieldId, { enabled: hookEnabled });
 
-  const updateRelationCell = useUpdateRelationCell(rowId, fieldId);
+  const updateRelationCell = useUpdateRelationCell(rowId, fieldId, existingTarget);
 
   const onAddRelationRowId = useCallback((rowId: string) => {
     void updateRelationCell({ insertedRowIds: [rowId] });
@@ -71,6 +74,10 @@ function RelationCellMenu ({
   const handleCloseMenu = useCallback(() => {
     onOpenChange?.(false);
   }, [onOpenChange]);
+
+  // A List cell never configures or follows a different database while its
+  // picker is open. The dispatch also checks the pinned option against Yjs.
+  if (existingTarget && relatedDatabaseId !== existingTarget.database_id) return null;
 
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
@@ -112,6 +119,7 @@ function RelationCellMenu ({
             selectedView={selectedView}
             relatedDatabaseId={relatedDatabaseId}
             loading={loading}
+            existingRowsOnly={Boolean(existingTarget)}
             onAddRelationRowId={onAddRelationRowId}
             onRemoveRelationRowId={onRemoveRelationRowId}
             onClose={handleCloseMenu}

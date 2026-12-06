@@ -1,3 +1,4 @@
+import type { RelationTypeOption } from '@/application/database-yjs/fields/relation/relation.type';
 import React from 'react';
 import * as Y from 'yjs';
 
@@ -175,6 +176,8 @@ export interface CellProps<T extends Cell> {
   wrap: boolean;
   onCellUpdated?: (cell: Cell) => void;
   onTextChange?: (text: string) => void;
+  /** Restricted surface: select existing rows only, against this exact one-way target. */
+  existingRelationTarget?: RelationTypeOption;
   isCardCell?: boolean;
   /**
    * The field's live type and name, from the renderer that picked the cell

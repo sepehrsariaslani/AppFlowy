@@ -932,17 +932,20 @@ export function useUpdateRelationCellDispatch() {
   );
 
   return useCallback(
-    (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges) => {
+    (rowId: RowId, fieldId: FieldId, changes: RelationCellChanges, existingTarget?: RelationTypeOption) => {
       if (context.readOnly || context.canWrite === false || context.dataSource?.type === 'history') return Promise.resolve();
       const field = database.get(YjsDatabaseKey.fields)?.get(fieldId);
 
       if (!field || Number(field.get(YjsDatabaseKey.type)) !== FieldType.Relation) return Promise.resolve();
       const snapshot = parseRelationTypeOption(field);
+      if (existingTarget && (context.canWrite !== true || !snapshot.database_id || snapshot.is_two_way ||
+          !hasSameRelationTarget(snapshot, existingTarget))) return Promise.resolve();
       const stillCurrent = () => {
         const latest = currentContext.current;
 
         if (latest.databaseDoc !== context.databaseDoc || latest.workspaceId !== context.workspaceId ||
             latest.activeViewId !== context.activeViewId || latest.readOnly || latest.canWrite === false ||
+            (existingTarget !== undefined && latest.canWrite !== true) ||
             latest.dataSource?.type === 'history') return false;
         const current = database.get(YjsDatabaseKey.fields)?.get(fieldId);
 
@@ -957,10 +960,11 @@ export function useUpdateRelationCellDispatch() {
   );
 }
 
-export function useUpdateRelationCell(rowId: RowId, fieldId: FieldId) {
+export function useUpdateRelationCell(rowId: RowId, fieldId: FieldId, existingTarget?: RelationTypeOption) {
   const update = useUpdateRelationCellDispatch();
 
-  return useCallback((changes: RelationCellChanges) => update(rowId, fieldId, changes), [fieldId, rowId, update]);
+  return useCallback((changes: RelationCellChanges) => update(rowId, fieldId, changes, existingTarget),
+    [existingTarget, fieldId, rowId, update]);
 }
 
 export function useUpdateRelationTypeOption(fieldId: FieldId) {

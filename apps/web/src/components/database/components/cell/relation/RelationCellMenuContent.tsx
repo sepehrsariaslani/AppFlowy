@@ -62,6 +62,7 @@ function sortByRecentRows(rowIds: string[], viewId: string | undefined) {
 interface RelationCellMenuContentProps {
   loading?: boolean;
   relationRowIds?: string[];
+  existingRowsOnly?: boolean;
   selectedView?: View;
   onAddRelationRowId: (rowId: string) => void;
   onRemoveRelationRowId: (rowId: string) => void;
@@ -77,6 +78,7 @@ function RelationCellMenuContentForTarget({
   onRemoveRelationRowId,
   loading,
   onClose,
+  existingRowsOnly,
   searchInput,
   setSearchInput,
 }: RelationCellMenuContentProps & {
@@ -506,6 +508,7 @@ function RelationCellMenuContentForTarget({
   // Isolated editors may select existing rows, but cannot publish new related
   // rows before the owning draft or template is committed.
   const showCreateAndLink =
+    !existingRowsOnly &&
     !templateEditingRowId &&
     !readOnly &&
     canWrite !== false &&
@@ -517,7 +520,7 @@ function RelationCellMenuContentForTarget({
   const handleCreateAndLink = useCallback(async () => {
     const targetDoc = targetDocRef.current;
 
-    if (templateEditingRowId || !targetDoc || !primaryFieldId || !trimmedSearch || !selectedViewId) return;
+    if (existingRowsOnly || templateEditingRowId || !targetDoc || !primaryFieldId || !trimmedSearch || !selectedViewId) return;
     const assertCurrent = () => {
       const current = creationOwnerRef.current;
 
@@ -560,6 +563,7 @@ function RelationCellMenuContentForTarget({
     actorUid,
     bindViewSync,
     createRow,
+    existingRowsOnly,
     loadViewMeta,
     onAddRelationRowId,
     primaryFieldId,
