@@ -147,3 +147,35 @@ body {
   border: none;
   border-top: 1px solid var(--line-divider);
 }
+
+/* The same authenticated profile fragment is used by both console shells. */
+.console-profile {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  text-align: start;
+}
+
+.console-profile dt {
+  font-weight: 600;
+}
+
+.console-profile dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.console-profile-fa,
+html:lang(fa) .console-profile-en {
+  display: none;
+}
+
+html:lang(fa) .console-profile-fa {
+  display: inline;
+}
+
+@media (max-width: 420px) {
+  .console-profile {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

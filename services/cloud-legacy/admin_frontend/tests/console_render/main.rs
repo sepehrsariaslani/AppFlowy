@@ -263,6 +263,41 @@ mod tests {
         assert!(!html.contains("hx-delete"));
     }
 
+    #[derive(Template)]
+    #[template(path = "components/user_details.html")]
+    struct ConsoleSelfProfileFixture<'a> {
+        user: &'a DetailedUser,
+    }
+
+    #[test]
+    fn keeps_the_self_profile_read_only_with_one_value_and_both_locale_labels() {
+        let html = ConsoleSelfProfileFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture-profile@example.invalid",
+                role: "<example>",
+                phone: "+0000",
+                email_confirmed_at: None,
+                phone_confirmed_at: None,
+                last_sign_in_at: None,
+                created_at: "2026-12-06T12:00:00Z",
+                updated_at: "2026-12-06T12:15:00Z",
+            },
+        }.render().unwrap();
+        assert!(html.contains(r#"<span class="console-profile-fa" lang="fa">ایمیل</span>"#));
+        assert!(html.contains(r#"<span class="console-profile-en" lang="en">Email</span>"#));
+        assert!(html.contains(r#"<bdi dir="ltr">fixture-profile@example.invalid</bdi>"#));
+        assert_eq!(html.matches("fixture-profile@example.invalid").count(), 1);
+        assert!(html.contains(r#"<bdi dir="auto">&lt;example&gt;</bdi>"#));
+        assert!(html.contains(r#"<bdi dir="ltr">-</bdi>"#));
+        assert!(!html.contains("<form"));
+        assert!(!html.contains("hx-"));
+
+        let css = include_str!("../assets/base.css");
+        assert!(css.contains(".console-profile-fa,\nhtml:lang(fa) .console-profile-en {\n  display: none;"));
+        assert!(css.contains("html:lang(fa) .console-profile-fa {\n  display: inline;"));
+    }
+
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
         let css = include_str!("../assets/console.css");
