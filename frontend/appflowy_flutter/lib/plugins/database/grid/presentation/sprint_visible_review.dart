@@ -116,7 +116,7 @@ class SprintVisibleReview extends StatelessWidget {
         final labels = closedResultLabels;
         String? closedResult;
         if (sprint != null && sprint.phase == SprintPhase.closed && labels != null) {
-          closedResult = switch (sprint.closedCompletion?[row.id]) {
+          closedResult = switch (sprintCompletionAtClose(sprint, row.id)) {
             true => labels.done,
             false => labels.unfinished,
             null => labels.unknown,

@@ -82,6 +82,23 @@ void main() {
     expect(formatSprintReviewDay('2026-02-31', persian: true), isNull);
   });
 
+  test('legacy sprint counters are not a row-level completion snapshot', () {
+    const legacy = Sprint(
+      id: 'closed', name: 'Closed', start: '2026-12-06', end: '2026-12-13',
+      phase: SprintPhase.closed, closedTotal: 1, closedDone: 1,
+    );
+    const recorded = Sprint(
+      id: 'recorded', name: 'Recorded', start: '2026-12-06', end: '2026-12-13',
+      phase: SprintPhase.closed, closedTotal: 2, closedDone: 1,
+      closedCompletion: {'done': true, 'unfinished': false},
+    );
+    expect(sprintCompletionAtClose(legacy, 'done'), isNull);
+    expect(sprintCompletionAtClose(recorded, 'done'), isTrue);
+    expect(sprintCompletionAtClose(recorded, 'unfinished'), isFalse);
+    expect(sprintCompletionAtClose(recorded, 'not-recorded'), isNull);
+    expect(sprintCompletionAtClose(plan.active, 'done'), isNull);
+  });
+
   testWidgets('shows only saved closed results in RTL, without assuming missing history', (tester) async {
     final closed = SprintPlan.read({
       SprintPlan.metadataKey: {

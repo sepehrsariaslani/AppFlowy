@@ -61,6 +61,10 @@ class Sprint {
     closedCompletion:Map.unmodifiable(completion.map((k,v)=>MapEntry(k,v!))));
 }
 
+/// Saved counters describe the sprint, not any particular row.
+bool? sprintCompletionAtClose(Sprint? sprint, String rowId) =>
+    sprint?.phase == SprintPhase.closed ? sprint?.closedCompletion?[rowId] : null;
+
 /// Each real row belongs to at most one sprint; missing assignments are backlog.
 /// Closed sprints retain completed rows and an immutable historical count.
 class SprintPlan {

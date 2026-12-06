@@ -582,7 +582,16 @@ class _SprintsDialogState extends State<_SprintsDialog> {
             if(rows.isEmpty) return Center(child:Text(_tr(c,'وظیفه‌ای وجود ندارد','No tasks')));
             return ListView.builder(itemCount:rows.length,itemBuilder:(c,index){
               final id=rows[index];
-              final status=selected?.phase==SprintPhase.closed?(selected?.closedCompletion?[id]??true):_status[id];
+              final closed = selected?.phase == SprintPhase.closed;
+              final status = closed ? sprintCompletionAtClose(selected, id) : _status[id];
+              final notes = [
+                if (closed) switch (status) {
+                  true => 'sprintVisibleReview.doneAtClose'.tr(),
+                  false => 'sprintVisibleReview.unfinishedAtClose'.tr(),
+                  null => 'sprintVisibleReview.unknownAtClose'.tr(),
+                },
+                if (!visible.contains(id)) _tr(c,'خارج از فیلتر جاری یا حذف‌شده','Outside current filter or deleted'),
+              ];
               return ListTile(dense:true,
                 leading:selected!=null&&selected.phase!=SprintPhase.closed&&status!=null&&
                   widget.editable&&visible.contains(id)
@@ -592,7 +601,8 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                     :Icon(status==true?Icons.check_circle_outline:
                       status==false?Icons.radio_button_unchecked:Icons.help_outline),
                 title:Text(_title(id),maxLines:1,overflow:TextOverflow.ellipsis),
-                subtitle:!visible.contains(id)?Text(_tr(c,'خارج از فیلتر جاری یا حذف‌شده','Outside current filter or deleted')):null,
+                subtitle: notes.isEmpty ? null : Text(notes.join('\n')),
+                isThreeLine: notes.length > 1,
                 trailing:widget.editable&&selected?.phase!=SprintPhase.closed?IconButton(
                   tooltip:_tr(c,'انتقال وظیفه','Move task'),
                   onPressed:_canEdit?()=>_assign(id):null,icon:const Icon(Icons.swap_horiz)):null,
