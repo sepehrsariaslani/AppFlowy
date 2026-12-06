@@ -57,6 +57,19 @@ describe('SearchAIOverview', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('isolates a mixed-direction query without changing the existing action', () => {
+    const onAskAI = jest.fn();
+    const query = 'گزارش Q4 / ۲۰۲۶';
+    render(<SearchAIOverview askingAI={false} canAskFollowUp={false} loading={false}
+      query={query} sources={[]} onAskAI={onAskAI} onClose={jest.fn()} />);
+    const button = screen.getByRole('button', { name: /گزارش Q4/ });
+    const isolated = button.querySelector('bdi[dir=auto]');
+    expect(isolated?.textContent).toBe(`"${query}"`);
+    expect(button.classList.contains('text-start')).toBe(true);
+    fireEvent.click(button);
+    expect(onAskAI).toHaveBeenCalledTimes(1);
+  });
+
   it('renders the complete overview with the shared Markdown editor', () => {
     render(
       <SearchAIOverview
@@ -181,7 +194,9 @@ describe('SearchAIOverview', () => {
 
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('list').id).toBe(trigger.getAttribute('aria-controls'));
-    fireEvent.click(screen.getByRole('button', { name: 'گزارش فروش' }));
+    const source = screen.getByRole('button', { name: 'گزارش فروش' });
+    expect(source.querySelector('bdi[dir=auto]')?.textContent).toBe('گزارش فروش');
+    fireEvent.click(source);
 
     expect(mockNavigateToView).toHaveBeenCalledWith('database-view-id', 'row-id');
     expect(onClose).toHaveBeenCalledTimes(1);

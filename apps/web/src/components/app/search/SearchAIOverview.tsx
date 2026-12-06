@@ -215,7 +215,7 @@ function ReferenceSources({
                   <ToolbarLinkIcon className='h-4 w-4 text-icon-primary' />
                 )}
               </span>
-              <span className='min-w-0 flex-1 truncate text-sm text-text-primary' dir='auto'>{source.name}</span>
+              <bdi className='min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere] text-sm text-text-primary' dir='auto'>{source.name}</bdi>
             </button>
           </li>
         ))}
@@ -231,14 +231,14 @@ function AskAIButton({ askingAI, query, onAskAI }: { askingAI: boolean; query: s
     <button
       type='button'
       disabled={askingAI}
-      className='flex w-full items-center gap-2 rounded-[8px] p-3 text-left hover:bg-fill-content-hover disabled:cursor-default disabled:opacity-60'
+      className='flex w-full items-center gap-2 rounded-[8px] p-3 text-start hover:bg-fill-content-hover disabled:cursor-default disabled:opacity-60'
       onClick={onAskAI}
     >
       <HomeAIChatIcon className='h-5 w-5 shrink-0' />
       <span className='min-w-0 flex-1 truncate text-sm leading-[22px] text-text-primary'>
         {query ? (
           <>
-            {t('search.askAIFor', { defaultValue: 'Ask AI for' })} <span className='font-medium'>{`"${query}"`}</span>
+            {t('search.askAIFor', { defaultValue: 'Ask AI for' })} <bdi dir='auto' className='font-medium'>{`"${query}"`}</bdi>
           </>
         ) : (
           t('search.askAIAnything', { defaultValue: 'Ask AI anything' })
