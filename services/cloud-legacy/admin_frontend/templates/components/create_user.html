@@ -29,10 +29,12 @@
     </div>
     <div class="admin-user-form-field">
       <label for="create-user-require-verification">تأیید ایمیل الزامی باشد؟</label>
-      <select id="create-user-require-verification" name="require_email_verification" class="input">
+      <select id="create-user-require-verification" name="require_email_verification" class="input"
+        aria-describedby="create-user-verification-help">
         <option value="false">خیر</option>
         <option value="true">بله</option>
       </select>
+      <small id="create-user-verification-help">با انتخاب «خیر»، ایمیل هنگام ساخت به‌عنوان تأییدشده ثبت می‌شود. با انتخاب «بله»، ایمیل بدون تأیید ثبت می‌شود.</small>
     </div>
     <div class="admin-user-form-actions">
       <button class="button cyan" type="submit">ساخت کاربر</button>

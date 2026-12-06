@@ -104,6 +104,7 @@ try {
             dirs: controls.map((control) => getComputedStyle(control).direction),
             labels: controls.map((control) => control.labels?.[0]?.textContent?.trim()),
             defaultOption: form.querySelector('select').value,
+            optionHelp: document.getElementById(form.querySelector('select').getAttribute('aria-describedby'))?.textContent ?? null,
             overflowing: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
           };
         `);
@@ -113,6 +114,9 @@ try {
         assert.equal(form.dirs[1], 'ltr');
         assert.ok(form.labels.every((label) => /[\u0600-\u06ff]/u.test(label)), filename + ': fields need Persian labels');
         assert.equal(form.defaultOption, value);
+        if (filename === 'create-user.html') {
+          assert.match(form.optionHelp, /«خیر».*تأییدشده.*«بله».*بدون تأیید/u);
+        }
         assert.equal(form.overflowing, false, filename + ': no horizontal page overflow');
 
         await press('\uE004');
