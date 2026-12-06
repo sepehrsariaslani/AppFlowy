@@ -13,7 +13,7 @@ function FeaturedCarousel({ items, onNavigate }: { items: Item[]; onNavigate?: (
   if (!current) return null;
 
   return (
-    <div className='relative block h-full w-[320px] max-w-full shrink-0 rounded-[12px] bg-night-blue'
+    <div className='relative block h-full min-h-[224px] w-[320px] max-w-full shrink-0 rounded-[12px] bg-night-blue'
       data-testid='hambaft-featured-resources'
     >
       <Link
@@ -37,9 +37,9 @@ function FeaturedCarousel({ items, onNavigate }: { items: Item[]; onNavigate?: (
             <button type='button' key={item.key}
               aria-pressed={index === active} aria-label={'نمایش «' + item.name + '»'}
               onClick={() => setSelected(index)}
-              className='flex size-8 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-white'
+              className='inline-flex h-8 w-8 min-h-8 min-w-8 flex-none items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-white'
             >
-              <span aria-hidden='true' className={index === active ? 'h-2 w-5 rounded-full bg-white' : 'size-2 rounded-full bg-white/70'} />
+              <span aria-hidden='true' className={index === active ? 'h-2 w-5 rounded-full bg-white' : 'h-2 w-2 rounded-full bg-white/70'} />
             </button>
           ))}
         </div>
