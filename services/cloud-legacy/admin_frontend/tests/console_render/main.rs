@@ -166,6 +166,8 @@ mod tests {
         }.render().unwrap();
         assert!(html.contains(r#"<section lang="fa" dir="rtl""#));
         assert!(html.contains("جزئیات کاربر"));
+        assert!(html.contains(r##"hx-get="../../web/components/admin/users" hx-target="#sidebar-content" hx-swap="innerHTML""##));
+        assert!(html.contains("بازگشت به فهرست کاربران"));
         assert!(html.contains(r#"<bdi dir="auto">&lt;x&gt;fixture-role</bdi>"#));
         assert!(!html.contains("<x>fixture-role"));
         assert!(html.contains(r#"<bdi dir="ltr">-</bdi>"#));
@@ -266,6 +268,8 @@ mod tests {
         }.render().unwrap();
         assert!(html.contains(r#"<section lang="fa" dir="rtl""#));
         assert!(html.contains("جزئیات ورود یکپارچه"));
+        assert!(html.contains(r##"hx-get="../../web/components/admin/sso" hx-target="#sidebar-content" hx-swap="innerHTML""##));
+        assert!(html.contains("بازگشت به فهرست ورود یکپارچه"));
         assert!(html.contains(r#"<bdi dir="ltr">domain.example.invalid</bdi>"#));
         assert!(html.contains("<pre class=\"admin-sso-code\" dir=\"ltr\"><code>&lt;synthetic/&gt;\nline two</code>"));
         assert!(html.contains("&lt;example&gt;"));

@@ -1,5 +1,11 @@
 <section lang="fa" dir="rtl" aria-labelledby="admin-user-details-heading" class="admin-user-details">
-  <h2 id="admin-user-details-heading">جزئیات کاربر</h2>
+  <header class="admin-detail-header">
+    <h2 id="admin-user-details-heading">جزئیات کاربر</h2>
+    <button type="button" class="admin-detail-back"
+      hx-get="../../web/components/admin/users" hx-target="#sidebar-content" hx-swap="innerHTML">
+      بازگشت به فهرست کاربران
+    </button>
+  </header>
   <dl class="admin-user-facts">
     <dt>ایمیل</dt><dd><bdi dir="ltr">{{ user.email|escape }}</bdi></dd>
     <dt>نقش</dt><dd><bdi dir="auto">{{ user.role|escape }}</bdi></dd>

@@ -1,5 +1,11 @@
 <section lang="fa" dir="rtl" aria-labelledby="admin-sso-detail-heading" class="admin-user-details">
-  <h2 id="admin-sso-detail-heading">جزئیات ورود یکپارچه</h2>
+  <header class="admin-detail-header">
+    <h2 id="admin-sso-detail-heading">جزئیات ورود یکپارچه</h2>
+    <button type="button" class="admin-detail-back"
+      hx-get="../../web/components/admin/sso" hx-target="#sidebar-content" hx-swap="innerHTML">
+      بازگشت به فهرست ورود یکپارچه
+    </button>
+  </header>
   <dl class="admin-user-facts">
     <dt>شناسهٔ ثبت</dt>
     <dd><bdi dir="ltr">{{ sso_provider.id|escape }}</bdi></dd>
