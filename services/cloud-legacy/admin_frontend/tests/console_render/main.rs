@@ -219,6 +219,50 @@ mod tests {
         assert!(!empty.contains("hx-delete"));
     }
 
+    #[derive(Template)]
+    #[template(path = "components/admin_sso_detail.html")]
+    struct AdminSsoDetailFixture<'a> {
+        sso_provider: &'a DetailedSso,
+        mapping_json: &'a str,
+    }
+
+    struct DetailedSso {
+        id: &'static str,
+        saml: DetailedSaml,
+        domains: Vec<&'static str>,
+        created_at: &'static str,
+        updated_at: &'static str,
+    }
+
+    struct DetailedSaml {
+        entity_id: &'static str,
+        metadata_xml: Option<&'static str>,
+    }
+
+    #[test]
+    fn renders_farsi_sso_details_with_ltr_escaped_metadata_and_no_mutating_controls() {
+        let html = AdminSsoDetailFixture {
+            sso_provider: &DetailedSso {
+                id: "synthetic-id",
+                saml: DetailedSaml { entity_id: "synthetic-entity", metadata_xml: Some("<synthetic/>\nline two") },
+                domains: vec!["domain.example.invalid"],
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T09:00:00Z",
+            },
+            mapping_json: r#"{"attribute":"<example>"}"#,
+        }.render().unwrap();
+        assert!(html.contains(r#"<section lang="fa" dir="rtl""#));
+        assert!(html.contains("جزئیات ورود یکپارچه"));
+        assert!(html.contains(r#"<bdi dir="ltr">domain.example.invalid</bdi>"#));
+        assert!(html.contains("<pre class=\"admin-sso-code\" dir=\"ltr\"><code>&lt;synthetic/&gt;\nline two</code>"));
+        assert!(html.contains("&lt;example&gt;"));
+        assert!(!html.contains("<synthetic/>"));
+        assert!(!html.contains("<form"));
+        assert!(!html.contains("hx-put"));
+        assert!(!html.contains("hx-post"));
+        assert!(!html.contains("hx-delete"));
+    }
+
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
         let css = include_str!("../assets/console.css");
