@@ -21,11 +21,13 @@ export function RelationPrimaryValue({
   fieldId,
   field,
   onTextChange,
+  emptyLabel,
 }: {
   rowDoc: YDoc;
   fieldId?: FieldId;
   field?: YDatabaseField;
   onTextChange?: (text: string) => void;
+  emptyLabel?: string;
 }) {
   const [text, setText] = useState<string | null>(null);
 
@@ -139,5 +141,5 @@ export function RelationPrimaryValue({
     onTextChange?.(text ?? '');
   }, [onTextChange, text]);
 
-  return <div>{text}</div>;
+  return <div>{emptyLabel && text !== null && !text.trim() ? emptyLabel : text}</div>;
 }

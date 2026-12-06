@@ -1116,7 +1116,8 @@ function RelationItemsForDatabase({
               <tr key={id}>{columns.map((column, index) => {
                 const value = Number(column.field.get(YjsDatabaseKey.type)) === FieldType.Checkbox
                   ? t(checkboxLabels[readSubtableCheckbox(relatedRowCells(rowDoc)?.get(column.id))])
-                  : <RelationPrimaryValue rowDoc={rowDoc} fieldId={column.id} field={column.field} />;
+                  : <RelationPrimaryValue rowDoc={rowDoc} fieldId={column.id} field={column.field}
+                    emptyLabel={index === 0 ? t('relatedSubtables.untitledRow') : undefined} />;
                 return (
                   <td key={column.id} dir='auto' className='min-w-24 break-words border-b border-border-primary p-2'>
                     {index === 0 && navigateToRow && relatedViewId ? (

@@ -349,6 +349,15 @@ describe('RelationItems loading state', () => {
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
     expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).toContain('mine');
     expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('mine', RELATED_VIEW_ID);
+
+    act(() => cell.set(YjsDatabaseKey.data, '   '));
+    const untitled = await screen.findByRole('button', { name: /relatedSubtables\.untitledRow/ });
+    fireEvent.click(untitled);
+    expect(mockDatabaseContext.navigateToRow).toHaveBeenLastCalledWith('mine', RELATED_VIEW_ID);
+    expect(cell.get(YjsDatabaseKey.data)).toBe('   ');
+    act(() => cell.set(YjsDatabaseKey.data, 'Flyer printing'));
+    expect(await screen.findByRole('button', { name: /Flyer printing/ })).toBeTruthy();
+    expect(screen.queryByText('relatedSubtables.untitledRow')).toBeNull();
   });
 
   it('does not expose the original-table navigation for nonmatching loaded metadata', async () => {
