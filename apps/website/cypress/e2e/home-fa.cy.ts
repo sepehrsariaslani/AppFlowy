@@ -1079,3 +1079,22 @@ it('filters verified update notes by product area without implying a deployment'
   cy.location('pathname').should('eq', '/use-cases/project-management');
   cy.location('hash').should('eq', '#project-subtables');
 });
+
+it('finds and serves the fictional client-approval starter for agencies', () => {
+  cy.viewport(390, 844);
+  cy.visit('/starter-kits');
+  cy.get('[data-testid="hambaft-starter-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('تاييد تحويل');
+    cy.contains('a', 'تأیید تحویل مشتری').should('have.attr', 'href', '#starter-client-approval').click();
+  });
+  cy.location('hash').should('eq', '#starter-client-approval');
+  cy.get('#starter-client-approval').within(() => {
+    cy.contains('برای مشتری پیام نمی‌فرستد').should('be.visible');
+    cy.get('a[download]').should('have.attr', 'download', 'hambaft-client-approval.csv');
+  });
+  cy.request('/starter-files/hambaft-client-approval.csv').then(({ status, body }) => {
+    expect(status).to.equal(200);
+    expect(body).to.include('طرح صفحهٔ محصول,فروشگاه نمونه,منتظر تأیید');
+    expect(body.trim().split('\n')).to.have.length(4);
+  });
+});

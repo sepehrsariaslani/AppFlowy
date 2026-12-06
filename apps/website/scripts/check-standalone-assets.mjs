@@ -130,3 +130,9 @@ assert.match(legacyContact, /<meta name="robots" content="noindex(?:, (?:no)?fol
 assert.match(legacyContact, /data-testid="appflowy-legacy-contact"/);
 assert.match(legacyContact, /href="\/help\/contact"[^>]*>راهنمای هم‌بافت/);
 assert.doesNotMatch(legacyContact, /<(?:form|input|iframe)\b/i);
+
+const approvalStarter = await read('/starter-files/hambaft-client-approval.csv', /^text\/csv\b/i);
+const [approvalHeader, ...approvalRows] = approvalStarter.toString('utf8').trim().split(/\r?\n/);
+assert.equal(approvalHeader, 'خروجی,پروژه,مرحلهٔ تأیید,مسئول پیگیری,موعد پاسخ,بازخورد');
+assert.equal(approvalRows.length, 3);
+assert.ok(approvalRows.every((row) => row.split(',').length === 6), 'Approval starter CSV columns do not match');

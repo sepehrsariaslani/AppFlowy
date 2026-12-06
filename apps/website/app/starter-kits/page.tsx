@@ -8,12 +8,13 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 import { hambaftWorkspaceAction, hambaftWorkspaceUrl } from '@/lib/web-application';
 
 const title = 'قالب‌های شروع هم‌بافت | Hambaft';
-const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری، اقدام‌های جلسه و ثبت دخل‌وخرج؛ فایل CSV را بگیرید و جدول شروع بسازید.';
+const description = 'قالب‌های فارسی مدیریت پروژه، برنامه‌ریزی محتوا، پیگیری مشتری، اقدام‌های جلسه و ثبت دخل‌وخرج و تأیید تحویل مشتری؛ فایل CSV را بگیرید و جدول شروع بسازید.';
 
 export const metadata = hambaftPageMetadata('/starter-kits', title, description);
 
 const searchKeywords = {
   projects: 'پروژه کار تسک کانبان مسئول',
+  'client-approval': 'تایید تحویل مشتری آژانس استودیو بازبینی بازخورد',
   content: 'محتوا وبلاگ انتشار شبکه اجتماعی',
   'customer-follow-up': 'مشتری فروش پیام تماس پاسخ',
   'meeting-follow-up': 'جلسه تصمیم پیگیری صورت جلسه',
@@ -52,6 +53,14 @@ const starters = [
     fields: ['اقدام', 'مسئول', 'موعد', 'وضعیت', 'تصمیم جلسه'],
     example: 'بازبینی طرح صفحهٔ ورود، تیم طراحی',
     filename: 'hambaft-meeting-follow-up.csv',
+  },
+  {
+    id: 'client-approval',
+    title: 'تأیید تحویل مشتری',
+    summary: 'برای هر خروجی مشخص کنید چه کسی پیگیر است، موعد پاسخ کی است و مشتری چه اصلاحی خواسته.',
+    fields: ['خروجی', 'پروژه', 'مرحلهٔ تأیید', 'مسئول پیگیری', 'موعد پاسخ', 'بازخورد'],
+    example: 'طرح صفحهٔ محصول، منتظر تأیید',
+    filename: 'hambaft-client-approval.csv',
   },
   {
     id: 'income-expense',
@@ -106,6 +115,7 @@ export default function HambaftStarterKitsPage() {
               دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
             </a>
             {id === 'projects' && <ProjectSamplePreview />}
+            {id === 'client-approval' && <p className='mt-3 text-sm leading-7 text-text-secondary'>این فایل فقط برای ثبت دستی است؛ برای مشتری پیام نمی‌فرستد و جای تأیید رسمی یا قرارداد نیست.</p>}
             {id === 'customer-follow-up' && (
               <p className='mt-3 text-sm leading-7 text-text-secondary'>
                 این فایل نمونه هیچ نام یا شماره‌ای ندارد و یادآوری، پیام یا تماس خودکار راه نمی‌اندازد.
