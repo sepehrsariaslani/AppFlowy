@@ -71,6 +71,16 @@ export default function ProjectManagementUseCase() {
           ))}
         </ul>
       </figure>
+      <section id='project-list-colors' aria-labelledby='project-list-colors-title' data-testid='project-list-colors-guide'
+        className={`mt-5 scroll-mt-28 ${surface}`}>
+        <h2 id='project-list-colors-title' className='text-lg font-bold text-text-primary'>کارهای باز را در نمای فهرست مشخص کنید</h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر در وب برای کارها ستون چک‌باکس «انجام شد» دارید، در تنظیمات نمای فهرست، «رنگ‌آمیزی ردیف بر اساس» را روی همان ستون بگذارید. اگر گزینهٔ «شرط رنگ چک‌باکس» را می‌بینید، «بدون تیک» را انتخاب کنید تا کارهای باز زرد ملایم شوند.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          رنگ فقط ظاهر همین نما را تغییر می‌دهد؛ کاری را پنهان، جابه‌جا یا تمام نمی‌کند. اگر گزینه را نمی‌بینید، نوع نما، دسترسی و نسخهٔ فضای کار را بررسی کنید.
+        </p>
+      </section>
       <section id='project-dependencies' aria-labelledby='project-dependencies-title' data-testid='project-dependencies-guide'
         className={`mt-5 scroll-mt-28 ${surface}`}>
         <h2 id='project-dependencies-title' className='text-lg font-bold text-text-primary'>قبل از تغییر موعد، وابستگی‌ها را بررسی کنید</h2>

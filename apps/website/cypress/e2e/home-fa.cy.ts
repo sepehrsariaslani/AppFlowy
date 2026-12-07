@@ -1574,3 +1574,15 @@ it('localizes the expired invitation without showing unverified names or fetchin
   cy.location('pathname').should('eq', '/help');
   cy.location('hash').should('eq', '#login');
 });
+
+it('links the Persian first-project help to the conditional List color guide', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help#first-project');
+  cy.get('#first-project').contains('a', 'راهنمای مشخص‌کردن کارهای باز').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-list-colors');
+  cy.get('[data-testid="project-list-colors-guide"]').within(() => {
+    cy.contains('شرط رنگ چک‌باکس').should('be.visible');
+    cy.contains('کاری را پنهان، جابه‌جا یا تمام نمی‌کند').should('be.visible');
+  });
+});
