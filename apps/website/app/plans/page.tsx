@@ -49,12 +49,23 @@ export default function HambaftPlansPage() {
         <p className='mt-4 max-w-[620px] text-base leading-8 text-text-secondary'>
           تعرفه‌های هم‌بافت هنوز اعلام نشده‌اند. فعلاً از این صفحه نمی‌شود اشتراک یا قالب خرید.
         </p>
-        <Link href={hambaftWorkspaceAction.href}
-          className='mt-6 inline-flex rounded-lg bg-night-blue px-4 py-2.5 text-sm font-medium text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2'
-          data-testid='hambaft-plans-workspace'
-        >
-          {hambaftWorkspaceAction.label}
-        </Link>
+        <div className='mt-6 flex flex-wrap items-center gap-3'>
+          <Link href='/starter-kits'
+            className='inline-flex min-h-11 items-center rounded-lg bg-night-blue px-4 py-2.5 text-sm font-medium text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2'
+            data-testid='hambaft-plans-starters'
+          >
+            دیدن قالب‌های رایگان
+          </Link>
+          <Link href={hambaftWorkspaceAction.href}
+            className='inline-flex min-h-11 items-center rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-text-primary hover:bg-gray-50 focus-visible:outline focus-visible:outline-2'
+            data-testid='hambaft-plans-workspace'
+          >
+            {hambaftWorkspaceAction.label}
+          </Link>
+        </div>
+        <p className='mt-3 text-sm leading-7 text-text-secondary'>
+          دریافت فایل نمونهٔ CSV رایگان است و به ساخت حساب نیاز ندارد.
+        </p>
       </div>
       <section aria-labelledby='hambaft-purchase-status' data-testid='hambaft-purchase-status'
         className='mt-6 rounded-xl border border-border bg-gray-50 p-4 text-sm leading-7 text-text-secondary sm:p-5'

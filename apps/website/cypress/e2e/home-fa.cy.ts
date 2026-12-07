@@ -425,6 +425,17 @@ describe('Persian Hambaft home introduction', () => {
     cy.get(pilot).find('input:checked').should('not.exist');
   });
 
+  it('offers free sample files before checkout or account creation', () => {
+    cy.viewport(390, 844);
+    cy.visit('/plans');
+    cy.contains('دریافت فایل نمونهٔ CSV رایگان است و به ساخت حساب نیاز ندارد').should('be.visible');
+    cy.get('[data-testid="hambaft-plans-starters"]')
+      .should('be.visible').and('have.attr', 'href', '/starter-kits');
+    cy.get('[data-testid="hambaft-plans-starters"]').click();
+    cy.location('pathname').should('eq', '/starter-kits');
+    cy.get('[data-testid="hambaft-starters"] a[download]').should('have.length.at.least', 1);
+  });
+
   it('answers common buying questions and links to actual free starter files', () => {
     cy.viewport(390, 844);
     cy.visit('/plans');
