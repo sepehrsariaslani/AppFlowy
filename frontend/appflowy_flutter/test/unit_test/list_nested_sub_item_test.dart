@@ -159,4 +159,50 @@ void main() {
     expect(collapsed, {'outside'});
     expect(tree.parents['outside-child'], 'outside');
   });
+  testWidgets('List mode preserves folds only inside its own scope', (tester) async {
+    final state = ScopedListHierarchy();
+    final controller = Object();
+    final active = (viewId: 'v', controller: controller, accountId: 'a', workspaceId: 'w');
+    final other = (viewId: 'v', controller: controller, accountId: 'b', workspaceId: 'w');
+    final tree = SubItemTree.empty().move('a-child', 'parent').move('b-child', 'parent');
+    late StateSetter refresh;
+
+    state.updateScope(active);
+    state.nested = true;
+    state.ungrouped.add('parent');
+    state.grouped.toggle('a', 'parent');
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) {
+            refresh = setState;
+            return ListHierarchyModeChip(
+              label: 'نمای تودرتو',
+              state: state,
+              canChange: () => state.isCurrent(active),
+              onChanged: () => setState(() {}),
+            );
+          },
+        ),
+      ),
+    ));
+    final chip = find.widgetWithText(FilterChip, 'نمای تودرتو');
+    await tester.tap(chip);
+    await tester.pump();
+    expect(state.nested, isFalse);
+    await tester.tap(chip);
+    await tester.pump();
+    expect(state.nested, isTrue);
+    expect(tree.project(['parent', 'a-child'], state.ungrouped).map((row) => row.id), ['parent']);
+    expect(state.grouped.project(tree, 'a', ['parent', 'a-child']).map((row) => row.id), ['parent']);
+    expect(state.grouped.project(tree, 'b', ['parent', 'b-child']).map((row) => row.id), ['parent', 'b-child']);
+
+    refresh(() => state.updateScope(other));
+    await tester.pump();
+    await tester.tap(chip);
+    await tester.pump();
+    expect(state.nested, isFalse);
+    expect(state.ungrouped, isEmpty);
+    expect(state.grouped.isCollapsed('a', 'parent'), isFalse);
+  });
 }
