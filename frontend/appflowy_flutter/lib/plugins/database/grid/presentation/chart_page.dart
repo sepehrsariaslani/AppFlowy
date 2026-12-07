@@ -1427,7 +1427,9 @@ class _ChartPageState extends State<ChartPage> {
     final result = await showDatabaseFeatureDialog<ChartFilterSettings>(context: context,
       builder: (_) => ChartFilterDialog(fields: fields, initial: _settings.filters),);
     if (!_canEdit || result == null || _isSavingSettings ||
-        before != jsonEncode(_settings.filters.toJson())) return;
+        before != jsonEncode(_settings.filters.toJson())) {
+      return;
+    }
     if (!result.isValidFor(_filterFields(_gridBloc.state.fields))) return;
     await _saveSettings(_settings.copyWith(filters: result));
   }

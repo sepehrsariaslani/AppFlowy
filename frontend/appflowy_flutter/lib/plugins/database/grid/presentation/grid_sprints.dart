@@ -388,7 +388,9 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(_tr(c,'انصراف','Cancel')))],
     ),);
     if (!_valid||target==null||!identical(plan,_plan)||
-        plan.assignments[row]==target.id) return;
+        plan.assignments[row]==target.id) {
+      return;
+    }
     await _run((p)=>SprintService.assign(_viewId,p,row,target.id,
       ()=>_valid&&(target.id==null||_visible.contains(row)),),);
   }

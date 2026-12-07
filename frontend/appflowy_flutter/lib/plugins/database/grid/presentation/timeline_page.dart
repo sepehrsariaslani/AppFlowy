@@ -1072,7 +1072,9 @@ class _TimelinePageState extends State<TimelinePage> {
     final viewId = widget.view.id;
     final repository = RustPageAccessLevelRepositoryImpl();
     if (!await repository.canReadPage(viewId) ||
-        !mounted || !pageContext.mounted || viewId != widget.view.id) return;
+        !mounted || !pageContext.mounted || viewId != widget.view.id) {
+      return;
+    }
     final primary = _gridBloc.state.fields.firstWhereOrNull((field) => field.isPrimary);
     final titles = <String, Future<String?>>{};
 
@@ -1109,7 +1111,9 @@ class _TimelinePageState extends State<TimelinePage> {
                       viewId != widget.view.id || _rowSelectionController.isSelecting ||
                       _dependencies?.enabled != true ||
                       _dependencies?.has(conflict.taskId, conflict.prerequisiteId) != true ||
-                      !_gridBloc.state.rowInfos.take(_gridBloc.state.visibleRows).any((row) => row.rowId == rowId)) return;
+                      !_gridBloc.state.rowInfos.take(_gridBloc.state.visibleRows).any((row) => row.rowId == rowId)) {
+                    return;
+                  }
                   Navigator.pop(dialogContext);
                   _openRow(pageContext, rowId);
                 },
@@ -1183,7 +1187,9 @@ class _TimelinePageState extends State<TimelinePage> {
                   final date = await _pickDate(DateTime.now());
                   if (date == null || !mounted || !await canWriteView(widget.view.id) || !mounted) return;
                   if (_effectiveDateFieldId(_gridBloc.state.fields) != field.id ||
-                      !_dateByRowId.containsKey(row.rowId) || _dateByRowId[row.rowId] != null) return;
+                      !_dateByRowId.containsKey(row.rowId) || _dateByRowId[row.rowId] != null) {
+                    return;
+                  }
                   final latest = await CellBackendService.getCell(viewId: widget.view.id, cellContext: CellContext(fieldId: field.id, rowId: row.rowId));
                   if (latest.isFailure || !mounted || !await canWriteView(widget.view.id) || !mounted) return;
                   final data = latest.getOrThrow().data;
@@ -1810,7 +1816,9 @@ class _TimelinePageState extends State<TimelinePage> {
         final index = indices[id];
         final prior = _dateByRowId[id];
         if (index == null || prior == null ||
-            !_intersectsVisibleRange(prior) || !_intersectsVisibleRange(range)) continue;
+            !_intersectsVisibleRange(prior) || !_intersectsVisibleRange(range)) {
+          continue;
+        }
         final (fromLeft, fromWidth) = _dependencyBarBounds(prior, totalWidth);
         final conflict = TaskDependencyGraph.overlaps(range.start, prior.end,
           timed: range.includeTime &&
@@ -2555,7 +2563,9 @@ class _TimelinePageState extends State<TimelinePage> {
     DateTime date, {DateTime? endDate, bool includeTime = false,}
   ) async {
     if (_displayReview || _creatingRow || !await canWriteView(widget.view.id) ||
-        !mounted || !context.mounted || _displayReview || _creatingRow) return;
+        !mounted || !context.mounted || _displayReview || _creatingRow) {
+      return;
+    }
     if (_effectiveDateFieldId(_gridBloc.state.fields) != dateField.id) return;
     final separateEnd = _effectiveEndDateFieldId(_gridBloc.state.fields);
     setState(() => _creatingRow = true);

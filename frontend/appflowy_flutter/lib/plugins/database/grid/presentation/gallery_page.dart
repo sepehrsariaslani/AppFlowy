@@ -335,7 +335,9 @@ class _GalleryPageState extends State<GalleryPage> {
               collapseLabel: 'databaseList.collapseSubItems'.tr(),
               onToggle: entry.childCount > 0 ? () {
                 if (_rowSelectionController.isSelecting ||
-                    !context.read<PageAccessLevelBloc>().state.isEditable) return;
+                    !context.read<PageAccessLevelBloc>().state.isEditable) {
+                  return;
+                }
                 setState(() {
                   if (!_listCollapsed.add(id)) _listCollapsed.remove(id);
                 });

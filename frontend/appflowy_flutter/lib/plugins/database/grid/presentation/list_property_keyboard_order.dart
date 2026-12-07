@@ -12,7 +12,9 @@ String? adjacentListProperty(
   final index = fields.indexWhere((field) => field.id == id);
   final adjacent = index + direction;
   if (index < 0 || adjacent < 0 || adjacent >= fields.length ||
-      fields[index].primary || fields[adjacent].primary) return null;
+      fields[index].primary || fields[adjacent].primary) {
+    return null;
+  }
   final other = fields[adjacent].id;
   if (other.isEmpty || other == id ||
       fields.where((field) => field.id == id || field.id == other).length != 2) {

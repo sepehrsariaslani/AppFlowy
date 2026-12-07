@@ -251,7 +251,9 @@ class GridSubItemDisplayButton extends StatelessWidget {
             child: TextButton(
               onPressed: () {
                 if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
-                    bloc.isClosed) return;
+                    bloc.isClosed) {
+                  return;
+                }
                 controller.toggleFlat(bloc.state.rowInfos.map((row) => row.rowId), selection);
               },
               child: Text('grid.flatSubItems'.tr()),
@@ -299,7 +301,9 @@ class GridSubItemDisplayButton extends StatelessWidget {
               value: scope.include,
               onChanged: (value) {
                 if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true ||
-                    bloc.isClosed) return;
+                    bloc.isClosed) {
+                  return;
+                }
                 controller.setInclude(value, bloc.state.rowInfos.map((row) => row.rowId), selection);
               },
             ),

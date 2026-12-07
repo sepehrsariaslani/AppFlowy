@@ -156,7 +156,9 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
     final viewId = widget.databaseController.viewId;
     if (!await canWriteView(viewId) ||
         !mounted ||
-        widget.databaseController.viewId != viewId) return;
+        widget.databaseController.viewId != viewId) {
+      return;
+    }
     final field = widget.databaseController.fieldController
         .getField(widget.cellContext.fieldId);
     if (field == null) return;

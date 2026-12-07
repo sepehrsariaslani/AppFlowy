@@ -227,7 +227,9 @@ class _CalendarPageState extends State<CalendarPage> {
     try {
       final preferences = await SharedPreferences.getInstance();
       if (!mounted || !_mobileRouteLifecycle.isActive ||
-          !_monthSession.matches(key, revision)) return;
+          !_monthSession.matches(key, revision)) {
+        return;
+      }
       final date = parseCalendarMonthAnchor(preferences.getString(key));
       final isPersian = _isPersianCalendar;
       if (date == null || isPersian == null) return;
@@ -238,7 +240,9 @@ class _CalendarPageState extends State<CalendarPage> {
       );
       if (index == null || index == _currentPageIndex) return;
       if (_calendarPageController.hasClients &&
-          _calendarPageController.position.isScrollingNotifier.value) return;
+          _calendarPageController.position.isScrollingNotifier.value) {
+        return;
+      }
 
       setState(() {
         _currentPageIndex = index;
@@ -269,7 +273,9 @@ class _CalendarPageState extends State<CalendarPage> {
     try {
       final preferences = await SharedPreferences.getInstance();
       if (!mounted || !_mobileRouteLifecycle.isActive ||
-          !_monthSession.matches(key, revision)) return;
+          !_monthSession.matches(key, revision)) {
+        return;
+      }
       if (preferences.getString(key) != value) {
         await preferences.setString(key, value);
       }

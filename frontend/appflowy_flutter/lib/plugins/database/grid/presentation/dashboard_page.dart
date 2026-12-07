@@ -261,10 +261,14 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final selected = await showDatabaseFeatureDialog<String>(context: context,
       builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: widget.view.id),);
     if (!_editable || selected == null ||
-        _settings!.cards.length >= DashboardViewSettings.maxCards) return;
+        _settings!.cards.length >= DashboardViewSettings.maxCards) {
+      return;
+    }
     final source = await _sourceAccess.getAuthorizedView(selected);
     if (!_editable || source == null ||
-        _settings!.cards.length >= DashboardViewSettings.maxCards) return;
+        _settings!.cards.length >= DashboardViewSettings.maxCards) {
+      return;
+    }
     if (type == null && (selected == widget.view.id ||
         (source.layout != ViewLayoutPB.Grid && source.layout != ViewLayoutPB.Board))) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('databaseDashboard.selectAnotherView'.tr())));
@@ -301,7 +305,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final selectedView = await _sourceAccess.getAuthorizedView(selected);
     if (selectedView == null || !_editable) return;
     if (card.linkedView && (selected == widget.view.id ||
-        (selectedView.layout != ViewLayoutPB.Grid && selectedView.layout != ViewLayoutPB.Board))) return;
+        (selectedView.layout != ViewLayoutPB.Grid && selectedView.layout != ViewLayoutPB.Board))) {
+      return;
+    }
     final current = _settings!.cards.where((item) => item.id == card.id).firstOrNull;
     if (current == null || _sourceId(current) != previous) return;
     await _replaceCard(card.id, (item) => item.copyWith(
@@ -406,7 +412,9 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
   bool _canDrop(_DashboardDrag data, String? beforeId) {
     final cards = _settings?.cards;
     if (!_editable || !_editMode || cards == null || !identical(data.owner, _dragOwner) ||
-        data.order != _order(cards) || data.cardId == beforeId) return false;
+        data.order != _order(cards) || data.cardId == beforeId) {
+      return false;
+    }
     final from = cards.indexWhere((card) => card.id == data.cardId);
     final target = beforeId == null ? cards.length :
         cards.indexWhere((card) => card.id == beforeId);

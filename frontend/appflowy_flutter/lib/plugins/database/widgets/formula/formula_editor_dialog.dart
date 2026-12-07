@@ -351,7 +351,9 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   onPressed: () {
                     final current = _expressionController.value;
                     if (current.text != value.text ||
-                        current.selection != selection) return;
+                        current.selection != selection) {
+                      return;
+                    }
                     var end = offset;
                     while (end < value.text.length &&
                         RegExp(r'[A-Za-z0-9_]').hasMatch(value.text[end])) {

@@ -148,7 +148,9 @@ class _GalleryViewSettingsPopoverState
     try {
       final allowed = await canWriteView(viewId);
       if (!mounted || widget.databaseController != controller ||
-          controller.viewId != viewId || !_isList) return;
+          controller.viewId != viewId || !_isList) {
+        return;
+      }
       if (!allowed) {
         setState(() => _editable = false);
         return;
