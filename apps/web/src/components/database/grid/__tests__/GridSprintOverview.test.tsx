@@ -221,4 +221,34 @@ describe('GridSprintOverview', () => {
     expect(screen.queryByText('Active release')).toBeNull();
     expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
   });
+  it('reviews planned and closed sprints separately without exposing off-view tasks', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'active', 'localization', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.planned' }));
+    expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
+    expect(screen.queryByText('Visible release')).toBeNull();
+    expect(screen.queryByText('Active release')).toBeNull();
+    expect(screen.queryByText('Outside release')).toBeNull();
+    expect(screen.queryByText('nativeSprint.backlog')).toBeNull();
+
+    const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchName' });
+    fireEvent.change(search, { target: { value: 'release' } });
+    expect(screen.getByRole('status').textContent).toBe('nativeSprint.noSprintSearchMatches');
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.closed' }));
+    expect(screen.getByText('Visible release')).toBeTruthy();
+    expect(screen.queryByText('Active release')).toBeNull();
+    expect(screen.queryByText('پکیج ۱۲')).toBeNull();
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+    rerender(<GridSprintOverview grouping={{ ...grouping, rowOrders: [{ id: 'localization', height: 0 }] }} />);
+    expect(screen.getByRole('status').textContent).toBe('nativeSprint.noClosedInView');
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.planned' }));
+    expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
+    rerender(<GridSprintOverview grouping={{ ...grouping, rowOrders: [{ id: 'active', height: 0 }] }} />);
+    expect(screen.getByRole('status').textContent).toBe('nativeSprint.noPlannedInView');
+  });
 });

@@ -136,7 +136,14 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
   );
 }
 
-const reviewModes = ['all', 'active', 'backlog'] as const;
+const reviewModes = ['all', 'active', 'planned', 'closed', 'backlog'] as const;
+const emptyReviewLabels = {
+  all: 'nativeSprint.noBacklogInView',
+  active: 'nativeSprint.noActiveInView',
+  planned: 'nativeSprint.noPlannedInView',
+  closed: 'nativeSprint.noClosedInView',
+  backlog: 'nativeSprint.noBacklogInView',
+} as const;
 type SprintReviewMode = (typeof reviewModes)[number];
 
 function ScopedSprintOverview({ summary, navigateToRow, locale }: {
@@ -168,7 +175,7 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
   const searchTerms = mode === 'backlog' ? [] : normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const searching = searchTerms.length > 0;
   const eligible = mode === 'backlog' ? [] :
-    mode === 'active' ? summary.sprints.filter(({ sprint }) => sprint.phase === 'active') : summary.sprints;
+    mode === 'all' ? summary.sprints : summary.sprints.filter(({ sprint }) => sprint.phase === mode);
   // The view summary already excludes out-of-filter and hidden rows. Searching
   // never consults the full native plan or loads any additional row document.
   const sprints = searching ? eligible.filter(({ sprint }) => {
@@ -176,7 +183,7 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
 
     return searchTerms.every((term) => name.includes(term));
   }) : eligible;
-  const backlog = mode === 'active' || searching ? [] : summary.backlog;
+  const backlog = mode === 'backlog' || (mode === 'all' && !searching) ? summary.backlog : [];
 
   return (
     <details className='mx-2 mb-1 shrink-0 rounded border border-border-primary px-2 py-1 text-sm'>
@@ -206,8 +213,7 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
       )}
       {sprints.length === 0 && backlog.length === 0 ? (
         <p role='status' className='my-2 text-text-secondary'>
-          {t(searching ? 'nativeSprint.noSprintSearchMatches'
-            : mode === 'active' ? 'nativeSprint.noActiveInView' : 'nativeSprint.noBacklogInView')}
+          {t(searching ? 'nativeSprint.noSprintSearchMatches' : emptyReviewLabels[mode])}
         </p>
       ) : (
         <ul key={mode} className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
