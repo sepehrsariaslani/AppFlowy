@@ -36,7 +36,7 @@
     <tbody>
       {% for user in users %}
       <tr>
-        <td data-console-user-email><bdi dir="ltr">{{ user.email|escape }}</bdi></td>
+        <td data-console-user-email><bdi id="console-user-email-{{ loop.index }}" dir="ltr">{{ user.email|escape }}</bdi></td>
         <td><time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time></td>
         <td>
           <div class="admin-user-actions">
@@ -45,7 +45,8 @@
               class="button cyan"
               data-console-open="users" hx-target="#admin-users"
               hx-get="../../web/components/admin/users/{{ user.id|escape }}"
-              aria-label="جزئیات {{ user.email|escape }}"
+              aria-label="جزئیات کاربر"{% if !user.email.is_empty() %}
+              aria-describedby="console-user-email-{{ loop.index }}"{% endif %}
             >
               جزئیات
             </button>
@@ -56,7 +57,8 @@
               hx-confirm="از حذف این کاربر مطمئنید؟{% if !user.email.is_empty() %}&#10;ایمیل: &#x2066;{{ user.email|escape }}&#x2069;{% endif %}"
               hx-target="closest tr"
               hx-swap="delete"
-              aria-label="حذف {{ user.email|escape }}"
+              aria-label="حذف کاربر"{% if !user.email.is_empty() %}
+              aria-describedby="console-user-email-{{ loop.index }}"{% endif %}
             >
               حذف
             </button>

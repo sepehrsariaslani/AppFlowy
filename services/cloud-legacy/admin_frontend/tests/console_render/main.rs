@@ -142,7 +142,8 @@ mod tests {
         assert!(html.contains(r#"data-console-user-filter hidden"#));
         assert!(html.contains(r#"type="search" dir="ltr""#));
         assert!(html.contains(r#"data-console-user-filter-status role="status""#));
-        assert!(html.contains(r#"<bdi dir="ltr">&lt;x&gt;fixture@example.invalid</bdi>"#));
+        assert!(html.contains(r#"<bdi id="console-user-email-1" dir="ltr">&lt;x&gt;fixture@example.invalid</bdi>"#));
+        assert_eq!(html.matches(r#"aria-describedby="console-user-email-1""#).count(), 2);
         assert!(html.contains(r#"<bdi dir="ltr">2026-12-06T09:00:00Z</bdi>"#));
         assert!(html.contains(r#"data-console-time datetime="2026-12-06T09:00:00Z""#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/users/synthetic-id""#));

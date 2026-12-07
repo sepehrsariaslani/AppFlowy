@@ -438,6 +438,25 @@ try {
       };
       checkDeleteLabels(await deleteLabels('admin-users', '[data-console-user-email]'),
         'از حذف این کاربر مطمئنید؟', 'ایمیل');
+      const userActionDescriptions = await execute(`
+        const rows = [...document.querySelectorAll('#admin-users tbody tr')];
+        return rows.map((row) => {
+          const email = row.querySelector('[data-console-user-email] bdi');
+          const actions = [...row.querySelectorAll('button[data-console-open], button[hx-delete]')];
+          return {
+            id: email.id, direction: getComputedStyle(email).direction,
+            linked: actions.every((button) => document.getElementById(button.getAttribute('aria-describedby')) === email),
+            labels: actions.map((button) => button.getAttribute('aria-label')),
+          };
+        });
+      `);
+      assert.ok(userActionDescriptions.length >= 2);
+      assert.equal(new Set(userActionDescriptions.map((item) => item.id)).size, userActionDescriptions.length);
+      for (const row of userActionDescriptions) {
+        assert.equal(row.direction, 'ltr');
+        assert.equal(row.linked, true);
+        assert.deepEqual(row.labels, ['جزئیات کاربر', 'حذف کاربر']);
+      }
       const dateOrder = (listId, kind, cellSelector) => execute(`
         const list = document.getElementById(${JSON.stringify(listId)});
         const previous = list.querySelector('[data-console-${kind}-sort]').closest('th');
