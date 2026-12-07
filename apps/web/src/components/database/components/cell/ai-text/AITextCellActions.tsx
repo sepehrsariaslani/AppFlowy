@@ -62,13 +62,20 @@ function AITextCellActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [field, clock]);
 
-  const handleCopy = async () => {
-    if (!cell?.data) return;
+  const copyInFlight = useRef(false);
+  const [copying, setCopying] = useState(false);
+  const handleCopy = async (text: string | undefined, successKey: string) => {
+    if (!text || copyInFlight.current) return;
+    copyInFlight.current = true;
+    setCopying(true);
     try {
-      await copyTextToClipboard(cell.data);
-      toast.success(t('grid.url.copiedNotification'));
+      await copyTextToClipboard(text);
+      toast.success(t(successKey));
     } catch {
       toast.error(t('grid.aiCellCopyFailed'));
+    } finally {
+      copyInFlight.current = false;
+      setCopying(false);
     }
   };
 
@@ -284,7 +291,8 @@ function AITextCellActions({
               data-testid={`ai-copy-button-${rowId}-${fieldId}`}
               type='button'
               aria-label={t('settings.menu.clickToCopy')}
-              onClick={handleCopy}
+              loading={copying}
+              onClick={() => void handleCopy(cell.data, 'grid.url.copiedNotification')}
               variant={'outline'}
               size={'icon'}
               className={'bg-surface-primary hover:bg-surface-primary-hover'}
@@ -346,6 +354,12 @@ function AITextCellActions({
           ) : <p className='text-sm text-text-secondary'>{t('grid.aiCellNoSourceText')}</p>}
           <DialogFooter>
             <Button type='button' variant='outline' onClick={closeReview}>{t('button.cancel')}</Button>
+            {draft && (
+              <Button type='button' variant='outline' loading={copying} disabled={loading}
+                onClick={() => void handleCopy(draft.text, 'grid.aiCellPreviewCopied')}>
+                {t('grid.aiCellCopyPreview')}
+              </Button>
+            )}
             {draft ? (
               <Button type='button' loading={loading} onClick={async () => {
                 if (!canGenerate || loading || loadingRef.current) return;

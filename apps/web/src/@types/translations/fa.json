@@ -2127,6 +2127,8 @@
     "aiCellReviewSourcesDescription": "تا اجرا نکنید چیزی ارسال نمی‌شود. اجرای این دکمه فقط مقدار ستون‌های انتخاب‌شدهٔ همین ردیف را می‌فرستد؛ انتخاب‌ها ذخیره نمی‌شوند.",
     "aiCellGenerateFromSelection": "ساخت پیش‌نمایش با ستون‌های انتخاب‌شده",
     "aiCellPreviewResult": "پیش‌نمایش نتیجه",
+    "aiCellCopyPreview": "کپی نتیجهٔ پیشنهادی",
+    "aiCellPreviewCopied": "نتیجهٔ پیشنهادی کپی شد؛ سلول تغییر نکرد.",
     "aiCellPreviewCurrentValue": "مقدار سلول پیش از اجرا",
     "aiCellPreviewSuggestedValue": "نتیجهٔ پیشنهادی",
     "aiCellPreviewEmptyValue": "سلول خالی بود.",

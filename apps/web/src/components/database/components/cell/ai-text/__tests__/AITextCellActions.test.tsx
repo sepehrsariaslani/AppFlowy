@@ -137,6 +137,23 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+it('copies only the proposed text without applying it or making a second request', async () => {
+  mockCells.set('field-1', new Map([[YjsDatabaseKey.data, 'مقدار قبلی مقصد']]));
+  mockSummary.mockResolvedValueOnce('فقط متن پیشنهادی');
+  mockCopyText.mockResolvedValueOnce(undefined);
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellCopyPreview' })); });
+
+  expect(mockCopyText).toHaveBeenCalledTimes(1);
+  expect(mockCopyText).toHaveBeenCalledWith('فقط متن پیشنهادی');
+  expect(mockToastSuccess).toHaveBeenCalledWith('grid.aiCellPreviewCopied');
+  expect(mockSummary).toHaveBeenCalledTimes(1);
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(screen.getByRole('dialog')).toBeTruthy();
+});
+
 it('discards a late draft after closing the review without writing the cell', async () => {
   let finish!: (value: string) => void;
 

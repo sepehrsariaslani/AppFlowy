@@ -2365,6 +2365,8 @@
     "aiCellReviewSourcesDescription": "Nothing is sent until you run. This button sends only values from the selected fields in this row. Your selection is not saved.",
     "aiCellGenerateFromSelection": "Preview with selected fields",
     "aiCellPreviewResult": "Preview result",
+    "aiCellCopyPreview": "Copy suggested result",
+    "aiCellPreviewCopied": "Suggested result copied. The cell was not changed.",
     "aiCellPreviewCurrentValue": "Cell value before the request",
     "aiCellPreviewSuggestedValue": "Suggested result",
     "aiCellPreviewEmptyValue": "The cell was empty.",
