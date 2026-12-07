@@ -233,6 +233,12 @@ pub struct UpdatePageExtraParams {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdatePageExtraIfUnchangedParams {
+  pub expected_extra: Value,
+  pub extra: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FavoritePageParams {
   pub is_favorite: bool,
   pub is_pinned: bool,

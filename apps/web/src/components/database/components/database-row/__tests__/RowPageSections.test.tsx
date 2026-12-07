@@ -1,46 +1,152 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 
+import * as pageService from '@/application/services/domains/page';
 import { RowPeekNavigationContext } from '@/components/database/row-peek/RowPeekNavigation';
+
 import { RowPageSections } from '../RowPageSections';
 
+const mockContext: Record<string, unknown> = {};
+const mockView = {
+  view_id: 'default-view',
+  workspace_id: 'workspace',
+  extra: {
+    appflowy_row_page_layout_v1: {
+      version: 1,
+      structure: 'tabbed',
+      groups: [{ id: 'group-one', name: 'گروه آزمایشی', fields: ['field-one'] }],
+    },
+  },
+};
+
+jest.mock('@/application/database-yjs', () => ({
+  useDatabase: () => ({ get: (key: string) => (key === 'id' ? 'database-id' : undefined) }),
+  useDatabaseContext: () => mockContext,
+  usePrimaryFieldId: () => 'primary-field',
+  usePropertiesSelector: () => ({
+    properties: [
+      { id: 'field-one', name: 'وضعیت' },
+      { id: 'field-two', name: 'موعد' },
+    ],
+    hiddenProperties: [],
+  }),
+  YjsDatabaseKey: { id: 'id' },
+}));
+
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+
+jest.mock('@/application/services/domains/page', () => ({ updateExtraIfUnchanged: jest.fn() }));
 
 function Draft() {
   const [value, setValue] = useState('');
 
-  return <input aria-label='draft' value={value} onChange={(event) => setValue(event.target.value)} />;
+  return <input aria-label="draft" value={value} onChange={(event) => setValue(event.target.value)} />;
 }
 
-it('switches temporary tabs without unmounting the content draft', async () => {
+function setContext(overrides: Record<string, unknown> = {}) {
+  Object.assign(mockContext, {
+    readOnly: true,
+    canWrite: false,
+    dataSource: undefined,
+    databaseDoc: { guid: 'database-id' },
+    databasePageId: 'page-view',
+    activeViewId: 'source-view',
+    workspaceId: 'workspace',
+    getViewIdFromDatabaseId: jest.fn().mockResolvedValue('default-view'),
+    loadViewMeta: jest.fn().mockResolvedValue(mockView),
+    updatePage: jest.fn(),
+    eventEmitter: { on: jest.fn(), off: jest.fn() },
+    ...overrides,
+  });
+}
+
+beforeEach(() => {
+  jest.mocked(pageService.updateExtraIfUnchanged).mockReset();
+  setContext();
+});
+
+it('loads the shared tabbed layout and keeps the row document mounted across tabs', async () => {
   render(
-    <RowPageSections properties={<span>property value</span>} discussion={<span>discussion</span>} content={<Draft />} />
+    <RowPageSections
+      properties={<span>property value</span>}
+      discussion={<span>discussion</span>}
+      content={<Draft />}
+    />
   );
+
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  await screen.findByRole('tab', { name: 'grid.rowPage.contentTab' });
   fireEvent.change(screen.getByLabelText('draft'), { target: { value: 'نوشته آزمایشی' } });
-  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.temporaryTabs' }));
-  expect(await screen.findByRole('tab', { name: 'grid.rowPage.contentTab', selected: true })).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: 'grid.rowPage.propertiesTab' }));
   await waitFor(() =>
     expect(screen.getByRole('tab', { name: 'grid.rowPage.propertiesTab' }).getAttribute('aria-selected')).toBe('true')
   );
+  fireEvent.click(screen.getByRole('tab', { name: 'گروه آزمایشی' }));
   expect(screen.getByLabelText('draft', { hidden: true }).value).toBe('نوشته آزمایشی');
-  fireEvent.keyDown(screen.getByRole('tab', { name: 'grid.rowPage.propertiesTab' }), { key: 'ArrowLeft' });
+  fireEvent.keyDown(screen.getByRole('tab', { name: 'گروه آزمایشی' }), { key: 'Home' });
   await waitFor(() =>
     expect(screen.getByRole('tab', { name: 'grid.rowPage.contentTab' }).getAttribute('aria-selected')).toBe('true')
   );
   expect(screen.getByLabelText('draft').value).toBe('نوشته آزمایشی');
+  expect(mockContext.loadViewMeta).toHaveBeenCalledWith('default-view', undefined, { authoritative: true });
 });
 
-it('does not switch when a pending editor refuses navigation', async () => {
-  const navigation = { prepare: jest.fn().mockResolvedValue(false), register: jest.fn(), trackFocusedEditor: jest.fn() };
+it('does not switch tabs when an editor refuses row navigation', async () => {
+  const navigation = {
+    prepare: jest.fn().mockResolvedValue(false),
+    register: jest.fn(),
+    trackFocusedEditor: jest.fn(),
+  };
 
   render(
     <RowPeekNavigationContext.Provider value={navigation}>
-      <RowPageSections properties='properties' discussion='discussion' content='content' />
+      <RowPageSections properties="properties" discussion="discussion" content="content" />
     </RowPeekNavigationContext.Provider>
   );
-  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.temporaryTabs' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'grid.rowPage.propertiesTab' }));
   expect(await screen.findByRole('alert')).toBeTruthy();
-  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.getByRole('tab', { name: 'grid.rowPage.contentTab' }).getAttribute('aria-selected')).toBe('true');
   expect(navigation.prepare).toHaveBeenCalledTimes(1);
+});
+
+it('saves named property groups to the database layout metadata', async () => {
+  let persistedExtra: Record<string, unknown> = mockView.extra;
+  const loadViewMeta = jest.fn().mockImplementation(async () => ({ ...mockView, extra: persistedExtra }));
+
+  jest.mocked(pageService.updateExtraIfUnchanged).mockImplementation(async (_workspaceId, _viewId, _expected, extra) => {
+    persistedExtra = extra;
+  });
+  setContext({ canWrite: true, readOnly: false, loadViewMeta });
+
+  render(<RowPageSections properties="properties" discussion="discussion" content="content" />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addGroup' }));
+
+  const groupNameInputs = screen.getAllByRole('textbox', { name: 'grid.rowPage.groupName' });
+
+  fireEvent.change(groupNameInputs[1], { target: { value: 'پیگیری' } });
+
+  const groups = screen.getAllByRole('group', { name: 'grid.rowPage.groupNumber' });
+
+  fireEvent.click(within(groups[1]).getByLabelText('موعد'));
+  fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
+
+  expect(await screen.findByRole('tab', { name: 'پیگیری' })).toBeTruthy();
+  expect(pageService.updateExtraIfUnchanged).toHaveBeenCalledWith(
+    'workspace',
+    'default-view',
+    mockView.extra,
+    expect.objectContaining({
+      appflowy_row_page_layout_v1: expect.objectContaining({
+        structure: 'tabbed',
+        groups: expect.arrayContaining([expect.objectContaining({ name: 'پیگیری', fields: ['field-two'] })]),
+      }),
+    })
+  );
+  expect(loadViewMeta).toHaveBeenCalledTimes(3);
 });

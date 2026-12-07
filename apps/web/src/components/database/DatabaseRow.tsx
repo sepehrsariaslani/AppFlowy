@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useRef } from 'react';
+import { Suspense, useCallback, useRef, useState } from 'react';
 
 import { useReadOnly } from '@/application/database-yjs';
 import { AppendBreadcrumb } from '@/application/types';
@@ -7,11 +7,11 @@ import TableSkeleton from '@/components/_shared/skeleton/TableSkeleton';
 import { usePreloadRichTextCellEditor } from '@/components/database/components/cell/text/rich-text/load';
 import { DatabaseRowProperties, RowSubDocument } from '@/components/database/components/database-row';
 import { RowCommentList } from '@/components/database/components/database-row/comment';
+import { RowPageSections } from '@/components/database/components/database-row/RowPageSections';
 import DatabaseRowHeader from '@/components/database/components/header/DatabaseRowHeader';
 import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope';
 import { FeedMembersProvider } from '@/components/database/feed/FeedMembersContext';
 import { FeedRowReactions } from '@/components/database/feed/FeedRowReactions';
-import { RowPageSections } from '@/components/database/components/database-row/RowPageSections';
 import { useRowPeekNavigationGuard } from '@/components/database/row-peek/RowPeekNavigation';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +27,7 @@ export function DatabaseRow({
   compact?: boolean;
 }) {
   const readOnly = useReadOnly();
+  const [fullWidth, setFullWidth] = useState(false);
   const flushDocumentMeta = useRef<(() => void) | null>(null);
   const registerMetaFlush = useCallback((flush: (() => void) | null) => {
     flushDocumentMeta.current = flush;
@@ -47,16 +48,27 @@ export function DatabaseRow({
       rowId={rowId}
       style={{ '--row-page-inset': compact ? '44px' : undefined } as CSSProperties}
     >
-      <div className={cn('row-page-content relative flex w-[952px] min-w-0 max-w-full flex-col gap-4')}>
+      <div
+        className={cn(
+          'row-page-content relative flex min-w-0 max-w-full flex-col gap-4',
+          fullWidth ? 'w-full' : 'w-[952px]'
+        )}
+      >
         <DatabaseRowHeader appendBreadcrumb={appendBreadcrumb} rowId={rowId} />
 
         <RowPageSections
           key={rowId}
-          properties={
+          onFullWidthChange={setFullWidth}
+          properties={(options) => (
             <Suspense fallback={<TableSkeleton columns={2} rows={4} />}>
-              <DatabaseRowProperties rowId={rowId} />
+              <DatabaseRowProperties
+                rowId={rowId}
+                fieldIds={options?.fieldIds}
+                excludedFieldIds={options?.excludedFieldIds}
+                showAuxiliary={options?.showAuxiliary}
+              />
             </Suspense>
-          }
+          )}
           discussion={
             <Suspense
               fallback={<div className={'px-24 py-4 text-center text-sm text-text-tertiary max-sm:px-6'}>...</div>}

@@ -185,6 +185,20 @@ export async function updatePage(workspaceId: string, viewId: string, data: Upda
   return executeAPIVoidRequest(() => getAxios()?.patch<APIResponse>(url, data));
 }
 
+/** Persist view metadata only when the authoritative extra still matches the value read by the editor. */
+export async function updatePageExtraIfUnchanged(
+  workspaceId: string,
+  viewId: string,
+  expectedExtra: Record<string, unknown>,
+  extra: Record<string, unknown>
+): Promise<void> {
+  const url = `/api/workspace/${workspaceId}/page-view/${viewId}/update-extra-if-unchanged`;
+
+  return executeAPIVoidRequest(() =>
+    getAxios()?.post<APIResponse>(url, { expected_extra: expectedExtra, extra })
+  );
+}
+
 export async function favoritePageView(
   workspaceId: string,
   viewId: string,

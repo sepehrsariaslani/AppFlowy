@@ -24,8 +24,8 @@ use crate::biz::workspace::page_view::{
   create_orphaned_view, create_page, create_space, delete_all_pages_from_trash, delete_trash,
   favorite_page, get_page_view_collab, move_page, move_page_to_trash, publish_page,
   reorder_favorite_page, restore_all_pages_from_trash, restore_page_from_trash, unpublish_page,
-  update_page, update_page_collab_data, update_page_extra, update_page_icon, update_page_name,
-  update_space,
+  update_page, update_page_collab_data, update_page_extra, update_page_extra_if_unchanged,
+  update_page_icon, update_page_name, update_space,
 };
 use crate::biz::workspace::publish::get_workspace_default_publish_view_info_meta;
 use crate::biz::workspace::quick_note::{
@@ -235,6 +235,10 @@ pub fn workspace_scope() -> Scope {
     .service(
       web::resource("/{workspace_id}/page-view/{view_id}/update-extra")
         .route(web::post().to(update_page_extra_handler)),
+    )
+    .service(
+      web::resource("/{workspace_id}/page-view/{view_id}/update-extra-if-unchanged")
+        .route(web::post().to(update_page_extra_if_unchanged_handler)),
     )
     .service(
       web::resource("/{workspace_id}/page-view/{view_id}/remove-icon")
@@ -1843,6 +1847,28 @@ async fn update_page_extra_handler(
   let (workspace_uuid, view_id) = path.into_inner();
   let user = realtime_user_for_web_request(req.headers(), uid)?;
   update_page_extra(&state, user, workspace_uuid, &view_id, &payload.extra).await?;
+  Ok(Json(AppResponse::Ok()))
+}
+
+async fn update_page_extra_if_unchanged_handler(
+  user_uuid: UserUuid,
+  path: web::Path<(Uuid, String)>,
+  payload: Json<UpdatePageExtraIfUnchangedParams>,
+  state: Data<AppState>,
+  req: HttpRequest,
+) -> Result<Json<AppResponse<()>>> {
+  let uid = state.user_cache.get_user_uid(&user_uuid).await?;
+  let (workspace_uuid, view_id) = path.into_inner();
+  let user = realtime_user_for_web_request(req.headers(), uid)?;
+  update_page_extra_if_unchanged(
+    &state,
+    user,
+    workspace_uuid,
+    &view_id,
+    &payload.expected_extra,
+    &payload.extra,
+  )
+  .await?;
   Ok(Json(AppResponse::Ok()))
 }
 

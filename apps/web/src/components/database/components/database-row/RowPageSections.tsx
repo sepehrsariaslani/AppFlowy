@@ -1,31 +1,360 @@
-import { useContext, useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { v4 as uuidv4 } from 'uuid';
 
+import { APP_EVENTS } from '@/application/constants';
+import {
+  useDatabase,
+  useDatabaseContext,
+  usePrimaryFieldId,
+  usePropertiesSelector,
+} from '@/application/database-yjs';
+import {
+  DEFAULT_ROW_PAGE_LAYOUT,
+  mergeRowPageLayout,
+  parseRowPageLayout,
+  type RowPageLayout,
+  type RowPagePropertyGroup,
+} from '@/application/database-yjs/row-page-layout';
+import { updateExtraIfUnchanged } from '@/application/services/domains/page';
+import { YjsDatabaseKey } from '@/application/types';
+import type { View } from '@/application/types';
 import { RowPeekNavigationContext } from '@/components/database/row-peek/RowPeekNavigation';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 
-/** A temporary reading layout; the row and its editors remain mounted across tab changes. */
+import type { KeyboardEvent, ReactNode } from 'react';
+
+interface PropertyRenderOptions {
+  fieldIds?: string[];
+  excludedFieldIds?: string[];
+  showAuxiliary?: boolean;
+}
+
+type PropertySlot = ReactNode | ((options?: PropertyRenderOptions) => ReactNode);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function renderPropertySlot(properties: PropertySlot, options?: PropertyRenderOptions): ReactNode {
+  return typeof properties === 'function' ? properties(options) : properties;
+}
+
+function newGroup(): RowPagePropertyGroup {
+  return { id: uuidv4(), name: '', fields: [] };
+}
+
+function LayoutEditor({
+  initial,
+  fields,
+  saving,
+  error,
+  onCancel,
+  onSave,
+}: {
+  initial: RowPageLayout;
+  fields: Array<{ id: string; name: string }>;
+  saving: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onSave: (layout: RowPageLayout) => void;
+}) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(initial);
+  const assigned = useMemo(() => new Set(draft.groups.flatMap((group) => group.fields)), [draft.groups]);
+
+  const updateGroup = (groupId: string, update: (group: RowPagePropertyGroup) => RowPagePropertyGroup) => {
+    setDraft((current) => ({
+      ...current,
+      groups: current.groups.map((group) => (group.id === groupId ? update(group) : group)),
+    }));
+  };
+
+  const toggleField = (groupId: string, fieldId: string, checked: boolean) => {
+    setDraft((current) => ({
+      ...current,
+      groups: current.groups.map((group) => {
+        const fields = group.fields.filter((id) => id !== fieldId);
+
+        if (group.id === groupId && checked) fields.push(fieldId);
+        return { ...group, fields };
+      }),
+    }));
+  };
+
+  const moveGroup = (groupIndex: number, direction: -1 | 1) => {
+    setDraft((current) => {
+      const target = groupIndex + direction;
+
+      if (target < 0 || target >= current.groups.length) return current;
+      const groups = [...current.groups];
+
+      [groups[groupIndex], groups[target]] = [groups[target], groups[groupIndex]];
+      return { ...current, groups };
+    });
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onCancel()}>
+      <DialogContent size="lg" className="overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{t('grid.rowPage.customizeLayout')}</DialogTitle>
+          <DialogDescription>{t('grid.rowPage.layoutAppliesToAllRows')}</DialogDescription>
+        </DialogHeader>
+
+        <div className="flex flex-col gap-5">
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm font-medium text-text-primary">{t('grid.rowPage.layoutStructure')}</legend>
+            {(['simple', 'tabbed'] as const).map((structure) => (
+              <label
+                key={structure}
+                className="flex cursor-pointer items-start gap-2 rounded-300 px-2 py-2 hover:bg-fill-content-hover"
+              >
+                <input
+                  type="radio"
+                  name="row-page-structure"
+                  value={structure}
+                  checked={draft.structure === structure}
+                  onChange={() => setDraft((current) => ({ ...current, structure }))}
+                  className="mt-1 accent-fill-theme-thick"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-sm text-text-primary">{t(`grid.rowPage.${structure}Layout`)}</span>
+                  <span className="text-xs text-text-tertiary">{t(`grid.rowPage.${structure}LayoutDescription`)}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+
+          <section className="flex flex-col gap-3" aria-label={t('grid.rowPage.propertyGroups')}>
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-sm font-medium text-text-primary">{t('grid.rowPage.propertyGroups')}</h3>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={draft.groups.length >= 20}
+                onClick={() => setDraft((current) => ({ ...current, groups: [...current.groups, newGroup()] }))}
+              >
+                {t('grid.rowPage.addGroup')}
+              </Button>
+            </div>
+            {draft.groups.map((group, index) => (
+              <fieldset key={group.id} className="flex flex-col gap-3 rounded-400 border border-border-primary p-3">
+                <legend className="sr-only">{t('grid.rowPage.groupNumber', { count: index + 1 })}</legend>
+                <div className="flex items-center gap-2">
+                  <Input
+                    aria-label={t('grid.rowPage.groupName')}
+                    value={group.name}
+                    maxLength={64}
+                    placeholder={t('grid.rowPage.groupNamePlaceholder')}
+                    onChange={(event) => updateGroup(group.id, (current) => ({ ...current, name: event.target.value }))}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('grid.rowPage.moveGroupUp')}
+                    disabled={index === 0}
+                    onClick={() => moveGroup(index, -1)}
+                  >
+                    ↑
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('grid.rowPage.moveGroupDown')}
+                    disabled={index === draft.groups.length - 1}
+                    onClick={() => moveGroup(index, 1)}
+                  >
+                    ↓
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={t('grid.rowPage.removeGroup', { name: group.name || index + 1 })}
+                    onClick={() =>
+                      setDraft((current) => ({
+                        ...current,
+                        groups: current.groups.filter((item) => item.id !== group.id),
+                      }))
+                    }
+                  >
+                    ×
+                  </Button>
+                </div>
+                <div className="grid max-h-44 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
+                  {fields.map((field) => {
+                    const selected = group.fields.includes(field.id);
+                    const assignedElsewhere = assigned.has(field.id) && !selected;
+
+                    return (
+                      <label
+                        key={field.id}
+                        className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selected}
+                          disabled={assignedElsewhere}
+                          onChange={(event) => toggleField(group.id, field.id, event.target.checked)}
+                          className="accent-fill-theme-thick"
+                        />
+                        <span className="truncate">{field.name}</span>
+                      </label>
+                    );
+                  })}
+                  {fields.length === 0 && (
+                    <span className="col-span-full px-2 text-sm text-text-tertiary">
+                      {t('grid.rowPage.noProperties')}
+                    </span>
+                  )}
+                </div>
+              </fieldset>
+            ))}
+            {draft.groups.length === 0 && <p className="text-sm text-text-tertiary">{t('grid.rowPage.noGroups')}</p>}
+          </section>
+
+          <label className="flex min-h-10 items-center gap-2 text-sm text-text-secondary">
+            <input
+              type="checkbox"
+              checked={draft.discussions}
+              onChange={(event) => setDraft((current) => ({ ...current, discussions: event.target.checked }))}
+              className="accent-fill-theme-thick"
+            />
+            {t('grid.rowPage.showComments')}
+          </label>
+          <label className="flex min-h-10 items-center gap-2 text-sm text-text-secondary">
+            <input
+              type="checkbox"
+              checked={draft.full_width}
+              onChange={(event) => setDraft((current) => ({ ...current, full_width: event.target.checked }))}
+              className="accent-fill-theme-thick"
+            />
+            {t('grid.rowPage.fullWidth')}
+          </label>
+          {error && (
+            <p role="alert" className="text-sm text-text-error">
+              {error}
+            </p>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button type="button" variant="outline" disabled={saving} onClick={onCancel}>
+            {t('button.cancel')}
+          </Button>
+          <Button type="button" loading={saving} onClick={() => onSave(draft)}>
+            {t('button.save')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** A database-wide row page layout stored on the database's default view. */
 export function RowPageSections({
   properties,
   discussion,
   content,
+  onFullWidthChange,
 }: {
-  properties: ReactNode;
+  properties: PropertySlot;
   discussion: ReactNode;
   content: ReactNode;
+  onFullWidthChange?: (fullWidth: boolean) => void;
 }) {
   const { t } = useTranslation();
   const navigation = useContext(RowPeekNavigationContext);
+  const context = useDatabaseContext();
+  const {
+    activeViewId,
+    canWrite,
+    dataSource,
+    databasePageId,
+    eventEmitter,
+    getViewIdFromDatabaseId,
+    loadViewMeta,
+    readOnly,
+    workspaceId,
+  } = context;
+  const database = useDatabase();
+  const primaryFieldId = usePrimaryFieldId();
+  const { properties: visibleProperties, hiddenProperties } = usePropertiesSelector(false);
   const root = useRef<HTMLDivElement>(null);
   const id = useId();
-  const [tabbed, setTabbed] = useState(false);
-  const [active, setActive] = useState<'properties' | 'content'>('content');
+  const [layout, setLayout] = useState<RowPageLayout>(DEFAULT_ROW_PAGE_LAYOUT);
+  const [ownerViewId, setOwnerViewId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [loadingError, setLoadingError] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [active, setActive] = useState('content');
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(false);
+  const [navigationError, setNavigationError] = useState(false);
   const running = useRef(false);
   const mounted = useRef(true);
-  const focusTab = useRef<'content' | 'properties' | null>(null);
+  const focusTab = useRef<string | null>(null);
+  const loadRevision = useRef(0);
+  const access = useRef({ readOnly, canWrite, ownerViewId });
+
+  access.current = { readOnly, canWrite, ownerViewId };
+
+  const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
+  const tabIds = useMemo(() => ['content', 'properties', ...layout.groups.map((group) => group.id)], [layout.groups]);
+  const assignedFields = useMemo(() => layout.groups.flatMap((group) => group.fields), [layout.groups]);
+  const fields = useMemo(() => {
+    const allFields = [...visibleProperties, ...hiddenProperties];
+    const unique = new Map<string, { id: string; name: string }>();
+
+    allFields.forEach((field) => {
+      if (field.id !== primaryFieldId && field.name) unique.set(field.id, { id: field.id, name: field.name });
+    });
+    return [...unique.values()];
+  }, [hiddenProperties, primaryFieldId, visibleProperties]);
+
+  const loadLayout = useCallback(async () => {
+    const revision = ++loadRevision.current;
+    const viewId =
+      databaseId && getViewIdFromDatabaseId
+        ? await getViewIdFromDatabaseId(databaseId)
+        : databasePageId || activeViewId;
+
+    if (!mounted.current || revision !== loadRevision.current) return;
+    if (!viewId || !loadViewMeta) {
+      setOwnerViewId(viewId ?? null);
+      setLoaded(true);
+      setLoadingError(false);
+      setLayout(DEFAULT_ROW_PAGE_LAYOUT);
+      return;
+    }
+
+    const view = await loadViewMeta(viewId, undefined, { authoritative: true });
+
+    if (!mounted.current || revision !== loadRevision.current) return;
+    if (!view || view.view_id !== viewId || (view.workspace_id && view.workspace_id !== workspaceId)) {
+      throw new Error('Database page layout is unavailable');
+    }
+
+    setOwnerViewId(viewId);
+    setLayout(parseRowPageLayout(view.extra));
+    setLoaded(true);
+    setLoadingError(false);
+  }, [activeViewId, databasePageId, databaseId, getViewIdFromDatabaseId, loadViewMeta, workspaceId]);
 
   useEffect(() => {
     mounted.current = true;
@@ -35,36 +364,165 @@ export function RowPageSections({
   }, []);
 
   useEffect(() => {
-    if (!pending && tabbed && focusTab.current) {
+    if (dataSource?.type === 'history') {
+      loadRevision.current += 1;
+      setLoaded(true);
+      setOwnerViewId(null);
+      setLayout(DEFAULT_ROW_PAGE_LAYOUT);
+      return;
+    }
+
+    let activeEffect = true;
+
+    setLoaded(false);
+    void loadLayout().catch(() => {
+      if (!activeEffect) return;
+      setLoadingError(true);
+      setLoaded(true);
+    });
+    return () => {
+      activeEffect = false;
+    };
+  }, [dataSource?.id, dataSource?.type, loadLayout]);
+
+  useEffect(() => {
+    const onChanged = (view?: View) => {
+      if (!view || view.view_id === ownerViewId) {
+        void loadLayout().catch(() => setLoadingError(true));
+      }
+    };
+
+    eventEmitter?.on(APP_EVENTS.VIEW_META_CHANGED, onChanged);
+    eventEmitter?.on(APP_EVENTS.VIEW_ACCESS_REVOKED, onChanged);
+    eventEmitter?.on(APP_EVENTS.VIEW_ACCESS_RESTORED, onChanged);
+    return () => {
+      eventEmitter?.off(APP_EVENTS.VIEW_META_CHANGED, onChanged);
+      eventEmitter?.off(APP_EVENTS.VIEW_ACCESS_REVOKED, onChanged);
+      eventEmitter?.off(APP_EVENTS.VIEW_ACCESS_RESTORED, onChanged);
+    };
+  }, [eventEmitter, loadLayout, ownerViewId]);
+
+  useEffect(() => {
+    onFullWidthChange?.(layout.full_width);
+  }, [layout.full_width, onFullWidthChange]);
+
+  useEffect(() => {
+    if (!tabIds.includes(active)) setActive('content');
+    if (!pending && layout.structure === 'tabbed' && focusTab.current) {
       document.getElementById(`${id}-${focusTab.current}-tab`)?.focus();
       focusTab.current = null;
     }
-  }, [active, id, pending, tabbed]);
+  }, [active, id, layout.structure, pending, tabIds]);
 
   const change = async (action: () => void) => {
     if (running.current) return;
     running.current = true;
     setPending(true);
-    setError(false);
+    setNavigationError(false);
     try {
       const focused = document.activeElement;
 
       if (!navigation && focused instanceof HTMLElement && root.current?.contains(focused)) focused.blur();
       if (navigation && !(await navigation.prepare(root.current))) {
-        if (mounted.current) setError(true);
+        if (mounted.current) setNavigationError(true);
         return;
       }
 
       if (mounted.current) action();
     } catch {
-      if (mounted.current) setError(true);
+      if (mounted.current) setNavigationError(true);
     } finally {
       running.current = false;
       if (mounted.current) setPending(false);
     }
   };
 
-  const selectTab = (name: 'content' | 'properties') => {
+  const openEditor = () => {
+    void change(() => {
+      setSaveError(null);
+      setEditing(true);
+    });
+  };
+
+  const saveLayout = async (draft: RowPageLayout) => {
+    const targetViewId = ownerViewId;
+
+    if (
+      !targetViewId ||
+      !context.loadViewMeta ||
+      !context.workspaceId ||
+      context.readOnly ||
+      context.canWrite !== true ||
+      context.dataSource?.type === 'history'
+    ) {
+      setSaveError(t('grid.rowPage.layoutSaveDenied'));
+      return;
+    }
+
+    const validFieldIds = new Set(fields.map((field) => field.id));
+    const seen = new Set<string>();
+    const groups = draft.groups
+      .map((group) => ({
+        ...group,
+        name: group.name.trim().slice(0, 64),
+        fields: group.fields.filter((fieldId) => {
+          if (!validFieldIds.has(fieldId) || seen.has(fieldId)) return false;
+          seen.add(fieldId);
+          return true;
+        }),
+      }))
+      .filter((group) => group.name.length > 0);
+    const nextLayout = { ...draft, groups };
+
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const latest = await context.loadViewMeta(targetViewId, undefined, { authoritative: true });
+      const currentAccess = access.current;
+
+      if (
+        !latest ||
+        latest.view_id !== targetViewId ||
+        (latest.workspace_id && latest.workspace_id !== context.workspaceId) ||
+        currentAccess.ownerViewId !== targetViewId ||
+        currentAccess.readOnly ||
+        currentAccess.canWrite !== true
+      ) {
+        throw new Error('Database page layout access changed');
+      }
+
+      const currentExtra = isRecord(latest.extra) ? latest.extra : {};
+      const nextExtra = mergeRowPageLayout(currentExtra, nextLayout);
+
+      await updateExtraIfUnchanged(context.workspaceId, targetViewId, currentExtra, nextExtra);
+      const saved = await context.loadViewMeta(targetViewId, undefined, { authoritative: true });
+
+      if (
+        !saved ||
+        saved.view_id !== targetViewId ||
+        (saved.workspace_id && saved.workspace_id !== context.workspaceId)
+      ) {
+        throw new Error('Database page layout could not be verified');
+      }
+
+      const savedLayout = parseRowPageLayout(saved.extra);
+
+      if (JSON.stringify(savedLayout) !== JSON.stringify(parseRowPageLayout(nextExtra))) {
+        throw new Error('Database page layout changed while saving');
+      }
+
+      if (mounted.current) {
+        setLayout(savedLayout);
+        setEditing(false);
+      }
+    } catch {
+      if (mounted.current) setSaveError(t('grid.rowPage.layoutSaveConflict'));
+    } finally {
+      if (mounted.current) setSaving(false);
+    }
+  };
+
+  const selectTab = (name: string) => {
     if (active === name) return;
     void change(() => {
       focusTab.current = name;
@@ -72,94 +530,169 @@ export function RowPageSections({
     });
   };
 
-  const showProperties = !tabbed || active === 'properties';
-  const showContent = !tabbed || active === 'content';
+  const keyDown = (event: KeyboardEvent<HTMLButtonElement>, name: string) => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const index = tabIds.indexOf(name);
+    const isRtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+    const nextIndex =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+        ? tabIds.length - 1
+        : (index + (event.key === 'ArrowRight' ? (isRtl ? -1 : 1) : isRtl ? 1 : -1) + tabIds.length) % tabIds.length;
+
+    selectTab(tabIds[nextIndex]);
+  };
+
+  const contentBlock = (
+    <div className="flex flex-col gap-4">
+      {layout.discussions && discussion}
+      <div className="row-document-divider px-[var(--row-page-inset,96px)] max-sm:px-6">
+        <Separator />
+      </div>
+      {content}
+    </div>
+  );
+  const propertyContent = (groupId?: string) => {
+    const group = groupId ? layout.groups.find((item) => item.id === groupId) : undefined;
+
+    return renderPropertySlot(
+      properties,
+      group
+        ? { fieldIds: group.fields, showAuxiliary: false }
+        : { excludedFieldIds: assignedFields, showAuxiliary: true }
+    );
+  };
 
   return (
-    <div ref={root} className='row-page-body flex w-full flex-1 flex-col gap-4'>
-      <div className='flex flex-wrap items-center gap-2 px-[var(--row-page-inset,96px)] max-sm:px-6'>
-        <button
-          type='button'
-          className='rounded-md px-2 py-1 text-sm text-text-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
-          aria-pressed={tabbed}
-          disabled={pending}
-          onClick={() => void change(() => setTabbed(!tabbed))}
-        >
-          {t('grid.rowPage.temporaryTabs')}
-        </button>
-        {tabbed && <span className='text-xs text-text-tertiary'>{t('grid.rowPage.temporaryTabsHint')}</span>}
-      </div>
-      {error && (
-        <div role='alert' className='px-[var(--row-page-inset,96px)] text-sm text-text-error max-sm:px-6'>
+    <div ref={root} className="row-page-body flex w-full flex-1 flex-col gap-4">
+      {context.canWrite === true &&
+        !context.readOnly &&
+        context.dataSource?.type !== 'history' &&
+        context.loadViewMeta &&
+        ownerViewId && (
+          <div key="row-layout-toolbar" className="flex items-center justify-end px-[var(--row-page-inset,96px)] max-sm:px-6">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={!loaded || loadingError || saving}
+              onClick={openEditor}
+            >
+              {t('grid.rowPage.customizeLayout')}
+            </Button>
+          </div>
+        )}
+      {loadingError && (
+        <p key="row-layout-unavailable" role="status" className="px-[var(--row-page-inset,96px)] text-xs text-text-tertiary max-sm:px-6">
+          {t('grid.rowPage.layoutUnavailable')}
+        </p>
+      )}
+      {navigationError && (
+        <div key="row-layout-navigation-error" role="alert" className="px-[var(--row-page-inset,96px)] text-sm text-text-error max-sm:px-6">
           {t('grid.rowPage.tabChangeFailed')}
         </div>
       )}
-      {tabbed && (
+
+      {layout.structure === 'tabbed' && (
         <div
-          role='tablist'
+          key="row-layout-tablist"
+          role="tablist"
           aria-label={t('grid.rowPage.sections')}
-          className='flex gap-1 overflow-x-auto px-[var(--row-page-inset,96px)] max-sm:px-6'
+          className="flex gap-1 overflow-x-auto px-[var(--row-page-inset,96px)] max-sm:px-6"
         >
-          {(['content', 'properties'] as const).map((name) => (
-            <button
-              key={name}
-              type='button'
-              role='tab'
-              id={`${id}-${name}-tab`}
-              aria-controls={`${id}-${name}-panel`}
-              aria-selected={active === name}
-              tabIndex={active === name ? 0 : -1}
-              onKeyDown={(event) => {
-                if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-                event.preventDefault();
-                selectTab(
-                  event.key === 'Home'
-                    ? 'content'
-                    : event.key === 'End'
-                    ? 'properties'
-                    : name === 'content'
-                    ? 'properties'
-                    : 'content'
-                );
-              }}
-              className='whitespace-nowrap rounded-md px-3 py-1 text-sm text-text-secondary hover:bg-fill-content-hover aria-selected:bg-fill-content-hover aria-selected:text-text-primary'
-              disabled={pending}
-              onClick={() => selectTab(name)}
+          {tabIds.map((name) => {
+            const group = layout.groups.find((item) => item.id === name);
+            const label =
+              name === 'content'
+                ? t('grid.rowPage.contentTab')
+                : name === 'properties'
+                ? t('grid.rowPage.propertiesTab')
+                : group?.name ?? '';
+
+            return (
+              <button
+                key={name}
+                type="button"
+                role="tab"
+                id={`${id}-${name}-tab`}
+                aria-controls={`${id}-${name}-panel`}
+                aria-selected={active === name}
+                tabIndex={active === name ? 0 : -1}
+                onKeyDown={(event) => keyDown(event, name)}
+                className="min-h-9 whitespace-nowrap rounded-300 px-3 py-1 text-sm text-text-secondary hover:bg-fill-content-hover aria-selected:bg-fill-content-hover aria-selected:text-text-primary"
+                disabled={pending}
+                onClick={() => selectTab(name)}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div key="row-layout-properties" className="flex flex-col gap-3">
+        {layout.groups.map((group) => {
+          const visible = layout.structure === 'simple' || active === group.id;
+
+          return (
+            <div
+              key={group.id}
+              id={`${id}-${group.id}-panel`}
+              role={layout.structure === 'tabbed' ? 'tabpanel' : undefined}
+              aria-labelledby={layout.structure === 'tabbed' ? `${id}-${group.id}-tab` : undefined}
+              hidden={!visible}
+              style={{ display: visible ? undefined : 'none' }}
+              className="flex flex-col gap-2"
             >
-              {t(name === 'content' ? 'grid.rowPage.contentTab' : 'grid.rowPage.propertiesTab')}
-            </button>
-          ))}
+              {layout.structure === 'simple' && (
+                <h3 className="px-[var(--row-page-inset,96px)] text-sm font-medium text-text-secondary max-sm:px-6">
+                  {group.name}
+                </h3>
+              )}
+              {propertyContent(group.id)}
+            </div>
+          );
+        })}
+        <div
+          id={`${id}-properties-panel`}
+          role={layout.structure === 'tabbed' ? 'tabpanel' : undefined}
+          aria-labelledby={layout.structure === 'tabbed' ? `${id}-properties-tab` : undefined}
+          hidden={layout.structure === 'tabbed' && active !== 'properties'}
+          style={{ display: layout.structure === 'tabbed' && active !== 'properties' ? 'none' : undefined }}
+        >
+          {propertyContent()}
         </div>
-      )}
-      <div
-        id={`${id}-properties-panel`}
-        role={tabbed ? 'tabpanel' : undefined}
-        aria-labelledby={tabbed ? `${id}-properties-tab` : undefined}
-        hidden={!showProperties}
-        style={{ display: showProperties ? undefined : 'none' }}
-      >
-        {properties}
       </div>
-      {!tabbed && (
-        <div className='row-properties-divider px-[var(--row-page-inset,96px)] max-sm:px-6'>
-          <Separator />
-        </div>
-      )}
       <div
+        key="row-layout-divider"
+        className="row-properties-divider px-[var(--row-page-inset,96px)] max-sm:px-6"
+        hidden={layout.structure === 'tabbed'}
+        style={{ display: layout.structure === 'tabbed' ? 'none' : undefined }}
+      >
+        <Separator />
+      </div>
+      <div
+        key="row-layout-content"
         id={`${id}-content-panel`}
-        role={tabbed ? 'tabpanel' : undefined}
-        aria-labelledby={tabbed ? `${id}-content-tab` : undefined}
-        hidden={!showContent}
-        style={{ display: showContent ? undefined : 'none' }}
+        role={layout.structure === 'tabbed' ? 'tabpanel' : undefined}
+        aria-labelledby={layout.structure === 'tabbed' ? `${id}-content-tab` : undefined}
+        hidden={layout.structure === 'tabbed' && active !== 'content'}
+        style={{ display: layout.structure === 'tabbed' && active !== 'content' ? 'none' : undefined }}
       >
-        <div className='flex flex-col gap-4'>
-          {discussion}
-          <div className='row-document-divider px-[var(--row-page-inset,96px)] max-sm:px-6'>
-            <Separator />
-          </div>
-          {content}
-        </div>
+        {contentBlock}
       </div>
+      {editing && (
+        <LayoutEditor
+          key="row-layout-editor"
+          initial={layout}
+          fields={fields}
+          saving={saving}
+          error={saveError}
+          onCancel={() => setEditing(false)}
+          onSave={(draft) => void saveLayout(draft)}
+        />
+      )}
     </div>
   );
 }

@@ -68,7 +68,7 @@ use shared_entity::dto::publish_dto::{PublishDatabaseData, PublishViewInfo, Publ
 use shared_entity::dto::workspace_dto::{
   FolderView, Page, PageCollab, PageCollabData, Space, SpacePermission, ViewIcon, ViewLayout,
 };
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -77,6 +77,73 @@ use tracing::instrument;
 use uuid::Uuid;
 use workspace_template::document::parser::{JsonToDocumentParser, SerdeBlock};
 use yrs::block::ClientID;
+
+const MAX_PAGE_EXTRA_BYTES: usize = 256 * 1024;
+
+fn page_extra_lock_key(workspace_id: Uuid, view_id: &str) -> i64 {
+  // Stable FNV-1a key so all Cloud instances acquire the same PostgreSQL
+  // advisory lock for one page's metadata.
+  let mut hash = 0xcbf29ce484222325_u64;
+  for byte in workspace_id
+    .as_bytes()
+    .iter()
+    .copied()
+    .chain([0xff])
+    .chain(view_id.bytes())
+  {
+    hash ^= u64::from(byte);
+    hash = hash.wrapping_mul(0x100000001b3);
+  }
+  hash as i64
+}
+
+async fn lock_page_extra<'a>(
+  state: &'a AppState,
+  workspace_id: Uuid,
+  view_id: &str,
+) -> Result<Transaction<'a, Postgres>, AppError> {
+  let mut transaction = state.pg_pool.begin().await?;
+  sqlx::query("SELECT pg_advisory_xact_lock($1)")
+    .bind(page_extra_lock_key(workspace_id, view_id))
+    .execute(&mut *transaction)
+    .await?;
+  Ok(transaction)
+}
+
+fn parse_page_extra(extra: Option<&str>) -> Result<serde_json::Value, AppError> {
+  let Some(extra) = extra.filter(|extra| !extra.is_empty()) else {
+    return Ok(json!({}));
+  };
+  if extra.len() > MAX_PAGE_EXTRA_BYTES {
+    return Err(AppError::PayloadTooLarge(
+      "Page metadata is too large".into(),
+    ));
+  }
+  let value: serde_json::Value = serde_json::from_str(extra)?;
+  if !value.is_object() {
+    return Err(AppError::InvalidRequest(
+      "Page metadata must be a JSON object".into(),
+    ));
+  }
+  Ok(value)
+}
+
+fn check_page_extra_precondition(
+  current: Option<&str>,
+  expected: &serde_json::Value,
+) -> Result<(), AppError> {
+  if !expected.is_object() {
+    return Err(AppError::InvalidRequest(
+      "Expected page metadata must be a JSON object".into(),
+    ));
+  }
+  if parse_page_extra(current)? != *expected {
+    return Err(AppError::RecordAlreadyExists(
+      "Page metadata changed; reload before saving".into(),
+    ));
+  }
+  Ok(())
+}
 
 #[allow(clippy::too_many_arguments)]
 pub async fn update_space(
@@ -1535,6 +1602,7 @@ pub async fn update_page(
   is_locked: Option<bool>,
   extra: Option<impl AsRef<str>>,
 ) -> Result<(), AppError> {
+  let lock = lock_page_extra(state, workspace_id, view_id).await?;
   let mut folder = state.ws_server.get_folder(workspace_id).await?;
   let folder_update =
     update_view_properties(view_id, &mut folder, name, icon, is_locked, extra, user.uid).await?;
@@ -1546,6 +1614,7 @@ pub async fn update_page(
     folder_update,
   )
   .await?;
+  lock.commit().await?;
 
   Ok(())
 }
@@ -1557,6 +1626,7 @@ pub async fn update_page_name(
   view_id: &str,
   name: &str,
 ) -> Result<(), AppError> {
+  let lock = lock_page_extra(state, workspace_id, view_id).await?;
   let mut folder = state.ws_server.get_folder(workspace_id).await?;
   let folder_update = update_view_name(view_id, &mut folder, name, user.uid).await?;
   update_workspace_folder_data(
@@ -1567,6 +1637,7 @@ pub async fn update_page_name(
     folder_update,
   )
   .await?;
+  lock.commit().await?;
 
   Ok(())
 }
@@ -1578,6 +1649,7 @@ pub async fn update_page_icon(
   view_id: &str,
   icon: Option<&ViewIcon>,
 ) -> Result<(), AppError> {
+  let lock = lock_page_extra(state, workspace_id, view_id).await?;
   let mut folder = state.ws_server.get_folder(workspace_id).await?;
   let folder_update = update_view_icon(view_id, &mut folder, icon, user.uid).await?;
   update_workspace_folder_data(
@@ -1588,6 +1660,7 @@ pub async fn update_page_icon(
     folder_update,
   )
   .await?;
+  lock.commit().await?;
 
   Ok(())
 }
@@ -1599,6 +1672,7 @@ pub async fn update_page_extra(
   view_id: &str,
   extra: &str,
 ) -> Result<(), AppError> {
+  let lock = lock_page_extra(state, workspace_id, view_id).await?;
   let mut folder = state.ws_server.get_folder(workspace_id).await?;
   let folder_update = update_view_extra(view_id, &mut folder, extra, user.uid).await?;
   update_workspace_folder_data(
@@ -1609,7 +1683,54 @@ pub async fn update_page_extra(
     folder_update,
   )
   .await?;
+  lock.commit().await?;
 
+  Ok(())
+}
+
+pub async fn update_page_extra_if_unchanged(
+  state: &AppState,
+  user: RealtimeUser,
+  workspace_id: Uuid,
+  view_id: &str,
+  expected_extra: &serde_json::Value,
+  extra: &serde_json::Value,
+) -> Result<(), AppError> {
+  if !expected_extra.is_object() || !extra.is_object() {
+    return Err(AppError::InvalidRequest(
+      "Page metadata must be a JSON object".into(),
+    ));
+  }
+  let extra = serde_json::to_string(extra)?;
+  if extra.len() > MAX_PAGE_EXTRA_BYTES {
+    return Err(AppError::PayloadTooLarge(
+      "Page metadata is too large".into(),
+    ));
+  }
+
+  // Hold a database advisory lock across the authoritative read and publish.
+  // The ordinary REST metadata writers use the same lock, so another web
+  // settings request cannot pass a stale extra value and overwrite this edit.
+  let lock = lock_page_extra(state, workspace_id, view_id).await?;
+  let mut folder = state.ws_server.get_folder(workspace_id).await?;
+  let current = folder.get_view(view_id, user.uid).ok_or_else(|| {
+    AppError::RecordNotFound(format!("View {view_id} was not found or is inaccessible"))
+  })?;
+  if current.is_locked.unwrap_or(false) {
+    return Err(AppError::NotEnoughPermissions);
+  }
+  check_page_extra_precondition(current.extra.as_deref(), expected_extra)?;
+
+  let folder_update = update_view_extra(view_id, &mut folder, &extra, user.uid).await?;
+  update_workspace_folder_data(
+    &state.metrics.appflowy_web_metrics,
+    &state.ws_server,
+    user,
+    workspace_id,
+    folder_update,
+  )
+  .await?;
+  lock.commit().await?;
   Ok(())
 }
 
@@ -1622,6 +1743,7 @@ pub async fn favorite_page(
   is_favorite: bool,
   is_pinned: bool,
 ) -> Result<(), AppError> {
+  let lock = lock_page_extra(state, workspace_id, view_id).await?;
   let mut folder = state.ws_server.get_folder(workspace_id).await?;
   let folder_update =
     update_favorite_view(view_id, &mut folder, is_favorite, is_pinned, user.uid).await?;
@@ -1633,6 +1755,7 @@ pub async fn favorite_page(
     folder_update,
   )
   .await?;
+  lock.commit().await?;
 
   Ok(())
 }
@@ -2515,4 +2638,44 @@ async fn get_all_user_uuids_with_guest_access_to_page(
 ) -> Result<Vec<Uuid>, AppError> {
   // Note: the open source version of AppFlowy Cloud does not support guest access, hence this will always return empty.
   Ok(vec![])
+}
+
+#[cfg(test)]
+mod page_extra_precondition_tests {
+  use super::{check_page_extra_precondition, page_extra_lock_key, parse_page_extra};
+  use app_error::AppError;
+  use serde_json::json;
+  use uuid::Uuid;
+
+  #[test]
+  fn compares_metadata_semantically_and_defaults_missing_extra_to_an_object() {
+    let expected = json!({"b": 2, "a": {"enabled": true}});
+    assert!(
+      check_page_extra_precondition(Some(r#"{"a":{"enabled":true},"b":2}"#), &expected).is_ok()
+    );
+    assert_eq!(parse_page_extra(None).unwrap(), json!({}));
+  }
+
+  #[test]
+  fn rejects_stale_metadata_instead_of_replacing_the_newer_value() {
+    let stale = json!({"layout": "simple"});
+    let current = r#"{"layout":"tabbed"}"#;
+    assert!(matches!(
+      check_page_extra_precondition(Some(current), &stale),
+      Err(AppError::RecordAlreadyExists(_))
+    ));
+  }
+
+  #[test]
+  fn advisory_lock_key_is_stable_and_page_scoped() {
+    let workspace_id = Uuid::parse_str("b2bbd4e4-c8c1-4c93-bfb8-82dd75ccae22").unwrap();
+    assert_eq!(
+      page_extra_lock_key(workspace_id, "view-a"),
+      page_extra_lock_key(workspace_id, "view-a")
+    );
+    assert_ne!(
+      page_extra_lock_key(workspace_id, "view-a"),
+      page_extra_lock_key(workspace_id, "view-b")
+    );
+  }
 }

@@ -1,6 +1,7 @@
 export {
   addAppPage as add,
   updatePage as update,
+  updatePageExtraIfUnchanged as updateExtraIfUnchanged,
   updatePageIcon as updateIcon,
   updatePageName as updateName,
   favoritePageView as favorite,

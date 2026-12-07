@@ -3,16 +3,28 @@ import { useCallback, useMemo, useState } from 'react';
 import { isAIFieldType, usePrimaryFieldId, usePropertiesSelector, useReadOnly } from '@/application/database-yjs';
 import { useReorderColumnDispatch } from '@/application/database-yjs/dispatch';
 import { useAIEnabled } from '@/components/app/app.hooks';
-import RowRelatedSubtables from '@/components/database/components/database-row/RowRelatedSubtables';
 import { DatabaseRowDependencies } from '@/components/database/components/database-row/DatabaseRowDependencies';
 import RowNewProperty from '@/components/database/components/database-row/RowNewProperty';
 import RowProperty from '@/components/database/components/database-row/RowProperty';
+import RowRelatedSubtables from '@/components/database/components/database-row/RowRelatedSubtables';
 import RowSwitchFieldsHidden from '@/components/database/components/database-row/RowSwitchFieldsHidden';
 import { DragContext, useDragContextValue } from '@/components/database/components/drag-and-drop/useDragContext';
 import { getScrollParent } from '@/components/global-comment/utils';
 import { cn } from '@/lib/utils';
 
-export function DatabaseRowProperties({ rowId, templateStyle = false }: { rowId: string; templateStyle?: boolean }) {
+export function DatabaseRowProperties({
+  rowId,
+  templateStyle = false,
+  fieldIds,
+  excludedFieldIds,
+  showAuxiliary = true,
+}: {
+  rowId: string;
+  templateStyle?: boolean;
+  fieldIds?: string[];
+  excludedFieldIds?: string[];
+  showAuxiliary?: boolean;
+}) {
   const primaryFieldId = usePrimaryFieldId();
   const [isFilterHidden, setIsFilterHidden] = useState(true);
   const [activePropertyId, setActivePropertyId] = useState<string | null>(null);
@@ -20,8 +32,17 @@ export function DatabaseRowProperties({ rowId, templateStyle = false }: { rowId:
 
   const { properties, hiddenProperties } = usePropertiesSelector(isFilterHidden);
   const fields = useMemo(() => {
-    return properties.filter((column) => column.id !== primaryFieldId && (aiEnabled || !isAIFieldType(column.type)));
-  }, [aiEnabled, properties, primaryFieldId]);
+    const assigned = new Set(fieldIds);
+    const excluded = new Set(excludedFieldIds);
+    const availableProperties = fieldIds ? [...properties, ...hiddenProperties] : properties;
+
+    return availableProperties.filter(
+      (column) =>
+        column.id !== primaryFieldId &&
+        (aiEnabled || !isAIFieldType(column.type)) &&
+        (fieldIds ? assigned.has(column.id) : !excluded.has(column.id))
+    );
+  }, [aiEnabled, excludedFieldIds, fieldIds, hiddenProperties, properties, primaryFieldId]);
   const visibleHiddenProperties = useMemo(() => {
     return hiddenProperties.filter((column) => aiEnabled || !isAIFieldType(column.type));
   }, [aiEnabled, hiddenProperties]);
@@ -86,7 +107,7 @@ export function DatabaseRowProperties({ rowId, templateStyle = false }: { rowId:
           templateStyle && 'px-0 py-0'
         )}
       >
-        {!templateStyle && <DatabaseRowDependencies rowId={rowId} />}
+        {showAuxiliary && !templateStyle && <DatabaseRowDependencies rowId={rowId} />}
         {fields.map((field) => {
           return (
             <RowProperty
@@ -99,8 +120,8 @@ export function DatabaseRowProperties({ rowId, templateStyle = false }: { rowId:
             />
           );
         })}
-        {!templateStyle && <RowRelatedSubtables rowId={rowId} />}
-        {!readOnly && (
+        {showAuxiliary && !templateStyle && <RowRelatedSubtables rowId={rowId} />}
+        {showAuxiliary && !readOnly && (
           <>
             <RowSwitchFieldsHidden
               hideCount={visibleHiddenProperties.length}
