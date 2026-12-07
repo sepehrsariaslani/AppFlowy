@@ -18,6 +18,7 @@ import { languageTexts, parseAITranslateTypeOption } from '@/application/databas
 import { YDatabaseCell, YDatabaseField, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as AIIcon } from '@/assets/icons/ai_improve_writing.svg';
 import { ReactComponent as CopyIcon } from '@/assets/icons/copy.svg';
+import { ReactComponent as InfoIcon } from '@/assets/icons/info.svg';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
@@ -31,12 +32,14 @@ function AITextCellActions({
   rowId,
   loading,
   setLoading,
+  onReviewSources,
 }: {
   cell?: AICell;
   fieldId: string;
   rowId: string;
   loading: boolean;
   setLoading: (value: boolean) => void;
+  onReviewSources: (names: string[], trigger: HTMLButtonElement) => void;
 }) {
   const { t } = useTranslation();
   const aiEnabled = useAIEnabled();
@@ -178,8 +181,19 @@ function AITextCellActions({
       onClick={(e) => {
         e.stopPropagation();
       }}
-      className={'absolute right-1 top-1 flex items-center gap-1'}
+      className={'absolute end-1 top-1 flex items-center gap-1'}
     >
+      {canGenerate && !loading && (
+        <Button type='button' variant='outline' size='icon'
+          aria-label={t('grid.aiCellReviewSources')} title={t('grid.aiCellReviewSources')}
+          onClick={(event) => {
+            const names = readSourceEntries(type).map(([name]) => name);
+
+            onReviewSources(names, event.currentTarget);
+          }}>
+          <InfoIcon aria-hidden='true' className='h-5 w-5' />
+        </Button>
+      )}
       {canGenerate && (
         <Tooltip>
           <TooltipTrigger asChild>

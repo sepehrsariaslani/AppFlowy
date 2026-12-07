@@ -78,6 +78,23 @@ beforeEach(() => {
   mockFields.set('field-source', mockSourceField);
 });
 
+it('reviews only effective input names without sending or saving, even after hover ends', async () => {
+  const view = render(cell(true));
+
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(screen.getByText('عنوان کار')).toBeTruthy();
+  expect(screen.queryByText('سلول خروجی AI')).toBeNull();
+  expect(screen.queryByText('کار واقعی')).toBeNull();
+  view.rerender(cell(false));
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'button.close' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockTranslate).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it('does not send a second request if the pending actions disappear and reappear on hover', async () => {
   let finish!: (value: string) => void;
 
