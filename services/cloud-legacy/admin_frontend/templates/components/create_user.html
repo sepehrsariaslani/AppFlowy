@@ -1,6 +1,6 @@
 <section id="create-user" lang="fa" dir="rtl" aria-labelledby="create-user-title" data-console-section="create-user">
   <h2 id="create-user-title">ساخت کاربر</h2>
-  <p>اطلاعات کاربر جدید را وارد کنید.</p>
+  <p>برای ساخت کاربر، واردکردن ایمیل و رمز عبور الزامی است.</p>
   <form class="admin-user-form" hx-post="../../web-api/admin/user" hx-target="#none">
     <div class="admin-user-form-field">
       <label for="create-user-email">ایمیل</label>
@@ -11,8 +11,10 @@
         inputmode="email"
         dir="ltr"
         placeholder="user@example.com"
+        aria-describedby="create-user-email-help"
         required
       />
+      <small id="create-user-email-help">نشانی ایمیل را کامل وارد کنید، مثل <bdi dir="ltr">user@example.com</bdi>.</small>
     </div>
     <div class="admin-user-form-field">
       <label for="create-user-password">رمز عبور</label>
@@ -24,8 +26,10 @@
         autocomplete="new-password"
         dir="ltr"
         placeholder="********"
+        aria-describedby="create-user-password-help"
         required
       />
+      <small id="create-user-password-help">برای حساب جدید یک رمز عبور انتخاب کنید. نویسه‌های رمز در این کادر پنهان‌اند.</small>
     </div>
     <div class="admin-user-form-field">
       <label for="create-user-require-verification">تأیید ایمیل الزامی باشد؟</label>

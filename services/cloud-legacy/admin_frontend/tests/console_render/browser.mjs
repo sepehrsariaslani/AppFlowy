@@ -105,6 +105,12 @@ try {
             labels: controls.map((control) => control.labels?.[0]?.textContent?.trim()),
             defaultOption: form.querySelector('select').value,
             optionHelp: document.getElementById(form.querySelector('select').getAttribute('aria-describedby'))?.textContent ?? null,
+            hints: controls.map((control) => {
+              const hint = document.getElementById(control.getAttribute('aria-describedby'));
+              return hint ? { text: hint.textContent, technicalDir: hint.querySelector('bdi')?.dir } : null;
+            }),
+            required: controls.map((control) => control.required),
+            emptyInputs: controls.filter((control) => control.tagName === 'INPUT').every((control) => !control.value),
             overflowing: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
           };
         `);
@@ -116,7 +122,16 @@ try {
         assert.equal(form.defaultOption, value);
         if (filename === 'create-user.html') {
           assert.match(form.optionHelp, /«خیر».*تأییدشده.*«بله».*بدون تأیید/u);
+          assert.deepEqual(form.required, [true, true, false]);
+          assert.match(form.hints[0].text, /نشانی ایمیل.*user@example\.com/u);
+          assert.equal(form.hints[0].technicalDir, 'ltr');
+          assert.match(form.hints[1].text, /نویسه‌های رمز.*پنهان‌اند/u);
+        } else {
+          assert.deepEqual(form.required, [false, false]);
+          assert.match(form.hints[1].text, /نه نشانی صفحهٔ ورود/u);
+          assert.equal(form.hints[1].technicalDir, 'ltr');
         }
+        assert.equal(form.emptyInputs, true);
         assert.equal(form.overflowing, false, filename + ': no horizontal page overflow');
 
         await press('\uE004');
