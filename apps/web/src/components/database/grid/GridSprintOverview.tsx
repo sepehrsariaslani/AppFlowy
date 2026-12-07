@@ -145,6 +145,8 @@ const emptyReviewLabels = {
   backlog: 'nativeSprint.noBacklogInView',
 } as const;
 type SprintReviewMode = (typeof reviewModes)[number];
+const orderModes = ['view', 'startNew', 'startOld'] as const;
+type SprintOrder = (typeof orderModes)[number];
 
 function ScopedSprintOverview({ summary, navigateToRow, locale }: {
   summary: ReturnType<typeof listVisibleSprintRows>;
@@ -172,17 +174,26 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
   const [mode, setMode] = useState<SprintReviewMode>('all');
   const [query, setQuery] = useState('');
   const searchId = useId();
+  const orderId = useId();
+  const [order, setOrder] = useState<SprintOrder>('view');
   const searchTerms = mode === 'backlog' ? [] : normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const searching = searchTerms.length > 0;
   const eligible = mode === 'backlog' ? [] :
     mode === 'all' ? summary.sprints : summary.sprints.filter(({ sprint }) => sprint.phase === mode);
   // The view summary already excludes out-of-filter and hidden rows. Searching
   // never consults the full native plan or loads any additional row document.
-  const sprints = searching ? eligible.filter(({ sprint }) => {
+  const matched = searching ? eligible.filter(({ sprint }) => {
     const name = normalizeDatabaseSearchText(sprint.name);
 
     return searchTerms.every((term) => name.includes(term));
   }) : eligible;
+  const sprints = order === 'view' ? matched : [...matched].sort((a, b) => {
+    // ISO civil start dates are already validated when reading the plan.
+    if (a.sprint.start === b.sprint.start) return 0;
+    const startComparison = a.sprint.start < b.sprint.start ? -1 : 1;
+
+    return order === 'startOld' ? startComparison : -startComparison;
+  });
   const backlog = mode === 'backlog' || (mode === 'all' && !searching) ? summary.backlog : [];
 
   return (
@@ -209,6 +220,22 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
           <Input id={searchId} type='search' dir='auto' maxLength={120} value={query}
             className='h-8' onChange={(event) => setQuery(event.currentTarget.value)}
           />
+        </div>
+      )}
+      {eligible.length > 1 && (
+        <div className='my-2 flex min-w-0 flex-wrap items-center gap-2'>
+          <label htmlFor={orderId} className='text-text-secondary'>{t('nativeSprint.reviewOrder')}</label>
+          <select id={orderId} value={order}
+            className='max-w-full rounded-200 border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+            onChange={(event) => {
+              const next = orderModes.find((choice) => choice === event.currentTarget.value);
+
+              if (next) setOrder(next);
+            }}>
+            {orderModes.map((choice) => (
+              <option key={choice} value={choice}>{t(`nativeSprint.reviewOrders.${choice}`)}</option>
+            ))}
+          </select>
         </div>
       )}
       {sprints.length === 0 && backlog.length === 0 ? (

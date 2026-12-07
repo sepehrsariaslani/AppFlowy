@@ -33,7 +33,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
           },
           { id: 's2', name: 'Outside release', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
           { id: 's3', name: 'Active release', phase: 'active', start: '2026-12-01', end: '2026-12-08' },
-          { id: 's4', name: 'پکیج ۱۲', phase: 'planned', start: '2026-12-01', end: '2026-12-08' },
+          { id: 's4', name: 'پکیج ۱۲', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
           { id: 's5', name: 'پکیج ۱۲ پنهان', phase: 'planned', start: '2026-12-01', end: '2026-12-08' },
         ],
       },
@@ -250,5 +250,27 @@ describe('GridSprintOverview', () => {
     expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
     rerender(<GridSprintOverview grouping={{ ...grouping, rowOrders: [{ id: 'active', height: 0 }] }} />);
     expect(screen.getByRole('status').textContent).toBe('nativeSprint.noPlannedInView');
+  });
+  it('only reorders visible matching sprints by their stored start dates and keeps tied rows and backlog', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'active', 'localization', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+    render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const order = screen.getByRole('combobox', { name: 'nativeSprint.reviewOrder' });
+    const sequence = () => screen.getAllByRole('listitem').map((item) => item.querySelector('button > span')?.textContent);
+    expect(sequence()).toEqual(['Visible release', 'Active release', 'پکیج ۱۲', 'nativeSprint.backlog']);
+
+    fireEvent.change(order, { target: { value: 'startNew' } });
+    expect(sequence()).toEqual(['پکیج ۱۲', 'Visible release', 'Active release', 'nativeSprint.backlog']);
+    fireEvent.change(order, { target: { value: 'startOld' } });
+    expect(sequence()).toEqual(['Visible release', 'Active release', 'پکیج ۱۲', 'nativeSprint.backlog']);
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'release' } });
+    expect(sequence()).toEqual(['Visible release', 'Active release']);
+    expect(screen.queryByText('Outside release')).toBeNull();
+    fireEvent.click(screen.getByText('nativeSprint.reviewModes.closed'));
+    expect(sequence()).toEqual(['Visible release']);
   });
 });
