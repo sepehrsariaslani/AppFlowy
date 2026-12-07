@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 
 import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
-import { listVisibleSprintRows, readNativeSprintPlan, sprintDay } from '@/application/database-yjs/native-sprint-plan';
+import { listVisibleSprintRows, readNativeSprintPlan, sprintDay, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,23 @@ import { toIntlLocale } from '@/i18n/intl-locale';
 import { copyTextToClipboard } from '@/utils/copy';
 
 const TASK_PAGE_SIZE = 20;
+
+// The stored model has no explicit next/last label. Pick by civil dates
+// before applying the view filter so a hidden sprint isn't replaced by another.
+function getPlanningSprintIds(sprints: Iterable<NativeSprint>) {
+  const ids = new Set<string>();
+  let next: NativeSprint | undefined;
+  let last: NativeSprint | undefined;
+
+  for (const sprint of sprints) {
+    if (sprint.phase === 'active') ids.add(sprint.id);
+    if (sprint.phase === 'planned' && (!next || sprint.start < next.start)) next = sprint;
+    if (sprint.phase === 'closed' && (!last || sprint.end > last.end)) last = sprint;
+  }
+  if (next) ids.add(next.id);
+  if (last) ids.add(last.id);
+  return ids;
+}
 const sprintOutcomes = ['all', 'finished', 'unfinished', 'unknown'] as const;
 type SprintOutcome = (typeof sprintOutcomes)[number];
 
@@ -135,6 +152,7 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
     !isDashboardWidget && !isDocumentBlock && !templateEditingRowId;
   const { scope, extra } = useNativeViewExtra(enabled);
   const plan = useMemo(() => readNativeSprintPlan(extra), [extra]);
+  const planningIds = useMemo(() => getPlanningSprintIds(plan?.sprints.values() ?? []), [plan]);
   const summary = useMemo(() => {
     if (!plan || !enabled || !rowOrders) return null;
 
@@ -152,15 +170,17 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
     <ScopedSprintOverview
       key={scope}
       summary={summary}
+      planningIds={planningIds}
       navigateToRow={navigateToRow}
       locale={i18n?.resolvedLanguage ?? i18n?.language ?? 'en'}
     />
   );
 }
 
-const reviewModes = ['all', 'active', 'planned', 'closed', 'backlog'] as const;
+const reviewModes = ['all', 'planning', 'active', 'planned', 'closed', 'backlog'] as const;
 const emptyReviewLabels = {
   all: 'nativeSprint.noBacklogInView',
+  planning: 'nativeSprint.noPlanningInView',
   active: 'nativeSprint.noActiveInView',
   planned: 'nativeSprint.noPlannedInView',
   closed: 'nativeSprint.noClosedInView',
@@ -170,8 +190,9 @@ type SprintReviewMode = (typeof reviewModes)[number];
 const orderModes = ['view', 'startNew', 'startOld'] as const;
 type SprintOrder = (typeof orderModes)[number];
 
-function ScopedSprintOverview({ summary, navigateToRow, locale }: {
+function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
   summary: ReturnType<typeof listVisibleSprintRows>;
+  planningIds: ReadonlySet<string>;
   navigateToRow?: (id: string) => void;
   locale: string;
 }) {
@@ -199,19 +220,24 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
   const orderId = useId();
   const scopeCountId = useId();
   const scopeCounts = useMemo(() => {
-    const counts = { all: summary.backlog.length, backlog: summary.backlog.length, active: 0, planned: 0, closed: 0 };
+    const counts = {
+      all: summary.backlog.length, planning: summary.backlog.length,
+      backlog: summary.backlog.length, active: 0, planned: 0, closed: 0,
+    };
 
     for (const { sprint, rows } of summary.sprints) {
       counts[sprint.phase] += rows.length;
       counts.all += rows.length;
+      if (planningIds.has(sprint.id)) counts.planning += rows.length;
     }
     return counts;
-  }, [summary]);
+  }, [summary, planningIds]);
   const [order, setOrder] = useState<SprintOrder>('view');
   const searchTerms = mode === 'backlog' ? [] : normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const searching = searchTerms.length > 0;
   const eligible = mode === 'backlog' ? [] :
-    mode === 'all' ? summary.sprints : summary.sprints.filter(({ sprint }) => sprint.phase === mode);
+    mode === 'all' ? summary.sprints : summary.sprints.filter(({ sprint }) =>
+      mode === 'planning' ? planningIds.has(sprint.id) : sprint.phase === mode);
   // The view summary already excludes out-of-filter and hidden rows. Searching
   // never consults the full native plan or loads any additional row document.
   const matched = searching ? eligible.filter(({ sprint }) => {
@@ -226,7 +252,7 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
 
     return order === 'startOld' ? startComparison : -startComparison;
   });
-  const backlog = mode === 'backlog' || (mode === 'all' && !searching) ? summary.backlog : [];
+  const backlog = mode === 'backlog' || ((mode === 'all' || mode === 'planning') && !searching) ? summary.backlog : [];
   const [copying, setCopying] = useState(false);
   const copyInFlight = useRef(false);
 

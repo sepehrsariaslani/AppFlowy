@@ -80,6 +80,30 @@ describe('GridSprintOverview', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith('pending-41');
   });
 
+  it('reviews active, next, last closed and backlog without replacing a hidden next sprint', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['active', 'matched', 'backlog', 'localization'].map((id) => ({ id, height: 0 })),
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.planning' }));
+    expect(screen.getByText('Active release')).toBeTruthy();
+    expect(screen.getByText('Visible release')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+    expect(screen.queryByText('پکیج ۱۲')).toBeNull();
+    expect(screen.queryByText('پکیج ۱۲ پنهان')).toBeNull();
+
+    rerender(<GridSprintOverview grouping={{
+      ...grouping,
+      rowOrders: [...grouping.rowOrders!, { id: 'filtered-persian', height: 0 }],
+    }} />);
+    expect(screen.getByText('پکیج ۱۲ پنهان')).toBeTruthy();
+    expect(screen.queryByText('پکیج ۱۲')).toBeNull();
+    expect(screen.getByRole('button', { name: 'nativeSprint.reviewModes.planning' })
+      .getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('counts matched rows once even across groups, without including hidden or out-of-filter rows', () => {
     const group = (id: string, ids: string[]) => ({
       id, label: id, rows: ids.map((id) => ({ id, height: 0 })), isDefault: false, visible: true,
