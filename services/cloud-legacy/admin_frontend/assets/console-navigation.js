@@ -3,6 +3,7 @@
   const buttons = document.querySelectorAll('#sidebar [data-console-nav], #top-menu-bar [data-console-nav]');
   const status = document.getElementById('admin-navigation-status');
   const menuButtons = new Set(buttons);
+  const focusedAtStart = new WeakMap();
   let currentRequest;
   let focusCandidate;
   if (!panel || buttons.length === 0) return;
@@ -24,6 +25,13 @@
   }
 
   if (status) {
+    // Capture focus before the base template disables a pressed button.
+    document.body.addEventListener('htmx:beforeRequest', ({ detail }) => {
+      if (detail?.xhr && detail.elt instanceof HTMLButtonElement && document.activeElement === detail.elt) {
+        focusedAtStart.set(detail.xhr, detail.elt);
+      }
+    }, true);
+
     document.body.addEventListener('htmx:beforeSend', ({ detail }) => {
       if (!detail?.xhr) return;
       const { elt: button, target } = detail;
@@ -36,8 +44,9 @@
       const section = isMenu ? button.dataset.consoleNav : returning || opening;
       if (!section) return;
       currentRequest = detail.xhr;
-      focusCandidate = { xhr: detail.xhr, button, section, target, opening,
-        recoverDetachedFocus: Boolean(returning || opening) && document.activeElement === button };
+      const hadFocus = focusedAtStart.get(detail.xhr) === button || document.activeElement === button;
+      focusedAtStart.delete(detail.xhr);
+      focusCandidate = { xhr: detail.xhr, button, section, target, opening, hadFocus };
       panel.setAttribute('aria-busy', 'true');
       status.textContent = status.dataset.loading ?? '';
     });
@@ -45,7 +54,11 @@
     document.body.addEventListener('htmx:afterRequest', ({ detail }) => {
       if (!currentRequest || detail?.xhr !== currentRequest) return;
       currentRequest = undefined;
-      if (detail.failed && focusCandidate?.xhr === detail.xhr) focusCandidate = undefined;
+      if (detail.failed && focusCandidate?.xhr === detail.xhr) {
+        const { button, hadFocus } = focusCandidate;
+        focusCandidate = undefined;
+        if (hadFocus && button.isConnected && !button.disabled && document.activeElement === document.body) button.focus();
+      }
       panel.removeAttribute('aria-busy');
       status.textContent = detail.failed ? status.dataset.failed ?? '' : '';
     });
@@ -54,10 +67,9 @@
   panel.addEventListener('htmx:afterSettle', ({ detail }) => {
     syncCurrentSection();
     if (!focusCandidate || detail?.target !== focusCandidate.target || detail.xhr !== focusCandidate.xhr) return;
-    const { button, section, target, opening, recoverDetachedFocus } = focusCandidate;
+    const { button, section, target, opening, hadFocus } = focusCandidate;
     focusCandidate = undefined;
-    const mayFocus = document.activeElement === button ||
-      (recoverDetachedFocus && !button.isConnected && document.activeElement === document.body);
+    const mayFocus = document.activeElement === button || (hadFocus && document.activeElement === document.body);
     if (!mayFocus || renderedSection() !== section) return;
     if (opening) {
       const fragment = target.querySelector(':scope > [data-console-section]');

@@ -656,6 +656,7 @@ try {
           target.dataset.consoleSection = ${JSON.stringify(section)};
           const button = document.createElement('button');
           button.dataset.consoleOpen = target.dataset.consoleSection;
+          button.className = 'button cyan';
           target.append(button);
           panel.replaceChildren(target);
           const xhr = {};
@@ -663,16 +664,22 @@ try {
             bubbles: true, detail: { target, elt: button, xhr, failed: false },
           }));
           button.focus();
+          dispatch('htmx:beforeRequest', button);
+          const disabledWhileLoading = button.disabled;
+          // If the browser defers the disabled control losing focus, force the
+          // same lost-focus state before beforeSend for this regression.
+          button.blur();
           dispatch('htmx:beforeSend', button);
           const waiting = [panel.getAttribute('aria-busy'), document.getElementById('admin-navigation-status').textContent];
           target.replaceChildren(fragment);
           dispatch('htmx:afterRequest', target);
           dispatch('htmx:afterSettle', fragment);
           return { waiting, heading: heading?.id, focused: document.activeElement === heading,
-            busy: panel.hasAttribute('aria-busy') };
+            disabledWhileLoading, busy: panel.hasAttribute('aria-busy') };
         `);
         assert.deepEqual(opened, {
-          waiting: ['true', 'در حال باز کردن بخش…'], heading: headingId, focused: true, busy: false,
+          waiting: ['true', 'در حال باز کردن بخش…'], heading: headingId, focused: true,
+          disabledWhileLoading: true, busy: false,
         });
       }
       console.log('Persian console navigation request-state checks passed');
