@@ -3542,6 +3542,10 @@
   },
   "databaseTimeline": {
     "dependencyList": {
+      "orderLabel": "ترتیب فهرست",
+      "orderView": "ترتیب فعلی نما",
+      "orderPredecessor": "نام پیش‌نیاز",
+      "orderSuccessor": "نام کار وابسته",
       "copyDisplayed": "کپی وابستگی‌های نمایش‌داده‌شده",
       "copyHeading": "وابستگی‌های نمایش‌داده‌شدهٔ تایم‌لاین (پایان به شروع)",
       "copySuccess": "وابستگی‌ها کپی شدند.",

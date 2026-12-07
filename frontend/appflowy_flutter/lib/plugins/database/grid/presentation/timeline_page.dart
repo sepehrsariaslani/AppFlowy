@@ -1028,6 +1028,12 @@ class _TimelinePageState extends State<TimelinePage> {
                   noVisibleConflictsLabel: 'databaseTimeline.dependencyList.noVisibleConflicts'.tr(),
                   noMatchingConflictsLabel: 'databaseTimeline.dependencyList.noMatchingConflicts'.tr(),
                   moreLabel: 'databaseTimeline.dependencyList.more'.tr(),
+                  orderLabels: (
+                    label: 'databaseTimeline.dependencyList.orderLabel'.tr(),
+                    view: 'databaseTimeline.dependencyList.orderView'.tr(),
+                    predecessor: 'databaseTimeline.dependencyList.orderPredecessor'.tr(),
+                    successor: 'databaseTimeline.dependencyList.orderSuccessor'.tr(),
+                  ),
                   copyLabels: (
                     action: 'databaseTimeline.dependencyList.copyDisplayed'.tr(),
                     heading: 'databaseTimeline.dependencyList.copyHeading'.tr(),

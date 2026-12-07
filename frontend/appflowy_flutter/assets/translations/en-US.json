@@ -4747,6 +4747,10 @@
   },
   "databaseTimeline": {
     "dependencyList": {
+      "orderLabel": "List order",
+      "orderView": "Current view order",
+      "orderPredecessor": "Predecessor name",
+      "orderSuccessor": "Dependent task name",
       "copyDisplayed": "Copy dependencies shown",
       "copyHeading": "Timeline dependencies shown (finish to start)",
       "copySuccess": "Dependencies copied.",

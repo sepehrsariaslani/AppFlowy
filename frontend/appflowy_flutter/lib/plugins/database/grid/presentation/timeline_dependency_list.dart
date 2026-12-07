@@ -5,6 +5,69 @@ import 'package:flutter/services.dart';
 
 typedef TimelineDependency = ({String before, String after, bool conflict});
 
+enum TimelineDependencyOrder { view, predecessor, successor }
+
+final _namePieces = RegExp(r'[0-9]+|[^0-9]+');
+final _nameDigits = RegExp(r'^[0-9]+$');
+final _leadingZeroes = RegExp(r'^0+(?=[0-9])');
+const _persianAlphabet = 'اآبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی';
+
+String _persianSortKey(String text) => String.fromCharCodes(text.runes.map((rune) {
+      final index = _persianAlphabet.indexOf(String.fromCharCode(rune));
+      return index == -1 ? rune : 0x0600 + index;
+    }),);
+
+int _compareNameParts(List<String> first, List<String> second) {
+  for (var index = 0; index < first.length && index < second.length; index++) {
+    final a = first[index];
+    final b = second[index];
+    int comparison;
+    if (_nameDigits.hasMatch(a) && _nameDigits.hasMatch(b)) {
+      final left = a.replaceFirst(_leadingZeroes, '');
+      final right = b.replaceFirst(_leadingZeroes, '');
+      comparison = left.length.compareTo(right.length);
+      if (comparison == 0) {
+        comparison = left.compareTo(right);
+      }
+    } else {
+      comparison = _persianSortKey(a).compareTo(_persianSortKey(b));
+    }
+    if (comparison != 0) {
+      return comparison;
+    }
+  }
+  return first.length.compareTo(second.length);
+}
+
+/// The incoming list is already scoped to filtered rows and stays unchanged.
+List<TimelineDependency> orderTimelineDependencies(
+  List<TimelineDependency> entries,
+  Map<String, String> titles,
+  TimelineDependencyOrder order,
+) {
+  if (order == TimelineDependencyOrder.view) {
+    return entries;
+  }
+  final decorated = [
+    for (final (index, edge) in entries.indexed)
+      (
+        edge: edge,
+        index: index,
+        parts: _namePieces.allMatches(PersianSearch.normalize(
+          titles[order == TimelineDependencyOrder.predecessor ? edge.before : edge.after] ?? '',
+        ),).map((part) => part.group(0)!).toList(growable: false),
+      ),
+  ];
+  decorated.sort((a, b) {
+    if (a.parts.isEmpty != b.parts.isEmpty) {
+      return a.parts.isEmpty ? 1 : -1;
+    }
+    final comparison = _compareNameParts(a.parts, b.parts);
+    return comparison != 0 ? comparison : a.index.compareTo(b.index);
+  });
+  return decorated.map((entry) => entry.edge).toList(growable: false);
+}
+
 /// Projects only relations whose two endpoints are in the rendered window.
 ({List<TimelineDependency> pairs, bool limited}) timelineDependencies(
   TaskDependencyGraph? graph,
@@ -56,6 +119,7 @@ class TimelineDependencyList extends StatefulWidget {
     this.formatConflict,
     this.copyLabels,
     this.canCopy,
+    this.orderLabels,
   });
 
   final List<TimelineDependency> pairs;
@@ -70,6 +134,7 @@ class TimelineDependencyList extends StatefulWidget {
   final Map<String, TaskScheduleDates> schedule;
   final ({String action, String heading, String copied, String failed})? copyLabels;
   final Future<bool> Function()? canCopy;
+  final ({String label, String view, String predecessor, String successor})? orderLabels;
   final String Function(DateTime beforeEnd, DateTime afterStart, bool timed)? formatConflict;
 
   @override
@@ -81,6 +146,7 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
   int _shown = _pageSize;
   List<String> _terms = const [];
   bool _onlyConflicts = false;
+  TimelineDependencyOrder _order = TimelineDependencyOrder.view;
   bool _copying = false;
   int _copyRevision = 0;
   String? _copyStatus;
@@ -139,7 +205,7 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
 
     final conflicts = widget.pairs.where((pair) => pair.conflict).toList(growable: false);
     final source = _onlyConflicts ? conflicts : widget.pairs;
-    final matches = _terms.isEmpty
+    final filtered = _terms.isEmpty
         ? source
         : source.where((pair) {
             final before = PersianSearch.compact(titleFor(pair.before));
@@ -148,6 +214,9 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
               (term) => before.contains(term) || after.contains(term),
             );
           }).toList(growable: false);
+
+    final matches = orderTimelineDependencies(filtered, widget.titles, _order);
+    final orderLabels = widget.orderLabels;
 
     Widget endpoint(String id, String Function(String) format) => TextButton(
           onPressed: () => widget.onOpen(id),
@@ -199,6 +268,36 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
                   _copyStatus = null;
                 }),
               ),
+              if (orderLabels != null)
+                InputDecorator(
+                  decoration: InputDecoration(labelText: orderLabels.label),
+                  child: DropdownButton<TimelineDependencyOrder>(
+                    isExpanded: true,
+                    value: _order,
+                    items: [
+                      for (final order in TimelineDependencyOrder.values)
+                        DropdownMenuItem(
+                          value: order,
+                          child: Text(switch (order) {
+                            TimelineDependencyOrder.view => orderLabels.view,
+                            TimelineDependencyOrder.predecessor => orderLabels.predecessor,
+                            TimelineDependencyOrder.successor => orderLabels.successor,
+                          },),
+                        ),
+                    ],
+                    onChanged: (order) {
+                      if (order == null || order == _order) {
+                        return;
+                      }
+                      setState(() {
+                        _order = order;
+                        _shown = _pageSize;
+                        _copyRevision++;
+                        _copyStatus = null;
+                      });
+                    },
+                  ),
+                ),
               if (widget.linkTypeLabel != null) Text(widget.linkTypeLabel!),
               if (widget.limitLabel != null) Text(widget.limitLabel!),
               if (copyLabels != null && widget.canCopy != null && count > 0)

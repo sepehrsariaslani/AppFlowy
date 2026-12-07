@@ -36,6 +36,30 @@ void main() {
     expect(timelineDependencies(graph.setEnabled(false), projection).pairs, isEmpty);
   });
 
+  test('sorts visible dependency names naturally and keeps ties stable', () {
+    const source = <TimelineDependency>[
+      (before: 'ten', after: 'a', conflict: false),
+      (before: 'two', after: 'c', conflict: true),
+      (before: 'two-ar', after: 'b', conflict: false),
+      (before: 'blank', after: 'g', conflict: true),
+    ];
+    const titles = {
+      'ten': 'کار ۱۰', 'two': 'کار ۲', 'two-ar': 'كار ٠٢',
+      'a': 'کار ۲۰', 'b': 'کار ۵', 'c': 'کار ۱۱', 'g': 'کار ۲',
+    };
+    expect(
+      orderTimelineDependencies(source, titles, TimelineDependencyOrder.predecessor)
+          .map((edge) => edge.before),
+      ['two', 'two-ar', 'ten', 'blank'],
+    );
+    expect(
+      orderTimelineDependencies(source, titles, TimelineDependencyOrder.successor)
+          .map((edge) => edge.after),
+      ['g', 'b', 'c', 'a'],
+    );
+    expect(source.map((edge) => edge.before), ['ten', 'two', 'two-ar', 'blank']);
+  });
+
   testWidgets('copies only current filtered dependency lines after access check', (tester) async {
     final copied = <String>[];
     var allowed = false;
