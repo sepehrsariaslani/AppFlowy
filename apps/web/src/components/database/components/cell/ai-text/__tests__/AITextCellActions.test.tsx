@@ -172,6 +172,31 @@ it.each([FieldType.Summary, FieldType.Translate])('does not replace a cell edite
   expect(generate().disabled).toBe(false);
 });
 
+it.each([FieldType.Summary, FieldType.Translate])('does not save a result after the submitted source changes, for field type %s', async (type) => {
+  mockType = type;
+  mockHasTranslate = true;
+  const destination = new Map<string, string>([[YjsDatabaseKey.data, 'مقدار قبلی']]);
+  mockCells.set('field-1', destination);
+  mockUpdate.mockImplementationOnce((value, _unused, options) => {
+    if (!options.shouldWrite(destination)) return Promise.resolve('cancelled');
+    destination.set(YjsDatabaseKey.data, value);
+    return Promise.resolve('written');
+  });
+  let finish!: (value: string) => void;
+
+  (type === FieldType.Summary ? mockSummary : mockTranslate)
+    .mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+  render(cell(true));
+  fireEvent.click(generate());
+  mockCells.get('field-source')?.set(YjsDatabaseKey.data, 'ورودی تازه');
+  await act(async () => finish('پاسخ با ورودی قدیمی'));
+
+  expect(destination.get(YjsDatabaseKey.data)).toBe('مقدار قبلی');
+  expect(mockToastError).toHaveBeenLastCalledWith('grid.aiCellChangedBeforeResult');
+  expect(generate().disabled).toBe(false);
+  expect(mockSummary.mock.calls.length + mockTranslate.mock.calls.length).toBe(1);
+});
+
 it.each([FieldType.Summary, FieldType.Translate])('does not send an empty row for field type %s', async (type) => {
   mockType = type;
   mockHasTranslate = true;

@@ -15,7 +15,7 @@ import { getCellDataText } from '@/application/database-yjs/cell.parse';
 import { AICell } from '@/application/database-yjs/cell.type';
 import { useUpdateCellDispatch } from '@/application/database-yjs/dispatch';
 import { languageTexts, parseAITranslateTypeOption } from '@/application/database-yjs/fields/ai-translate';
-import { GenerateAITranslateRowPayload, YDatabaseCell, YDatabaseField, YjsDatabaseKey } from '@/application/types';
+import { YDatabaseCell, YDatabaseField, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as AIIcon } from '@/assets/icons/ai_improve_writing.svg';
 import { ReactComponent as CopyIcon } from '@/assets/icons/copy.svg';
 import { useAIEnabled } from '@/components/app/app.hooks';
@@ -24,8 +24,6 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { copyTextToClipboard } from '@/utils/copy';
-
-const NO_SOURCE_TEXT = Symbol('No AI source text');
 
 function AITextCellActions({
   cell,
@@ -94,64 +92,23 @@ function AITextCellActions({
     [currentUser, row]
   );
 
-  const handleGenerateSummary = useCallback(async () => {
+  const readSourceEntries = useCallback((targetType: FieldType) => {
     const cells = row.get(YjsDatabaseKey.cells);
     const fields = database.get(YjsDatabaseKey.fields);
-    const fieldIds = Array.from(fields.keys());
+    const entries: [string, string][] = [];
 
-    const namedValues = new Map<string, string>();
+    for (const [sourceId, field] of fields.entries()) {
+      if (!field) continue;
+      const name = field.get(YjsDatabaseKey.name) || '';
 
-    fieldIds.forEach((fieldId) => {
-      const cell = cells.get(fieldId);
-      const field = fields.get(fieldId);
-
-      if (!field) return;
-
-      const fieldName = field.get(YjsDatabaseKey.name) || '';
-
-      if (fieldName) {
-        namedValues.set(fieldName, getCellData(cell, field));
-      }
-    });
-    // Resolve duplicate names before dropping blanks; an earlier value
-    // must not become a new input just because a later duplicate is empty.
-    const entries = Array.from(namedValues).filter(([, text]) => text.trim() !== '');
-
-    if (entries.length === 0) {
-      toast.error(t('grid.aiCellNoSourceText'));
-      return NO_SOURCE_TEXT;
+      if (name) entries.push([name, getCellData(cells.get(sourceId), field)]);
     }
 
-    return generateAISummaryForRow?.({ Content: Object.fromEntries(entries) });
-  }, [row, generateAISummaryForRow, getCellData, database, t]);
-
-  const handleGenerateAITranslate = useCallback(async () => {
-    const cells = row.get(YjsDatabaseKey.cells);
-    const cellValues: GenerateAITranslateRowPayload['cells'] = [];
-    const fields = database.get(YjsDatabaseKey.fields);
-
-    const fieldIds = Array.from(fields.keys());
-
-    fieldIds.forEach((fieldId) => {
-      const cell = cells.get(fieldId);
-      const field = fields.get(fieldId);
-
-      const fieldName = field?.get(YjsDatabaseKey.name) || '';
-
-      if (fieldName) {
-        const content = getCellData(cell, field);
-
-        if (content.trim() !== '') cellValues.push({ content, title: fieldName });
-      }
-    });
-
-    if (cellValues.length === 0) {
-      toast.error(t('grid.aiCellNoSourceText'));
-      return NO_SOURCE_TEXT;
-    }
-
-    return generateAITranslateForRow?.({ cells: cellValues, language, include_header: false });
-  }, [getCellData, database, row, language, generateAITranslateForRow, t]);
+    // Summary resolves duplicate names before dropping blanks. Translation
+    // preserves all nonempty entries in their original order.
+    return (targetType === FieldType.Summary ? Array.from(new Map(entries)) : entries)
+      .filter(([, text]) => text.trim() !== '');
+  }, [row, database, getCellData]);
 
   const loadingRef = useRef(false);
 
@@ -168,21 +125,39 @@ function AITextCellActions({
       const before = cells.get(fieldId);
       const initialText = before?.get(YjsDatabaseKey.data);
       const initialModified = before?.get(YjsDatabaseKey.last_modified);
-      const result = type === FieldType.Summary ? await handleGenerateSummary() : await handleGenerateAITranslate();
+      const sourceEntries = readSourceEntries(type);
 
-      if (result === NO_SOURCE_TEXT) return;
+      if (!sourceEntries.length) {
+        toast.error(t('grid.aiCellNoSourceText'));
+        return;
+      }
+
+      const result = type === FieldType.Summary
+        ? await generateAISummaryForRow?.({ Content: Object.fromEntries(sourceEntries) })
+        : await generateAITranslateForRow?.({
+          cells: sourceEntries.map(([title, content]) => ({ title, content })),
+          language,
+          include_header: false,
+        });
       if (typeof result !== 'string' || !result.trim()) {
         toast.error(t('grid.aiCellNoGeneratedText'));
         return;
       }
       const status = await updateCell(result, undefined, {
         policy: 'skip',
-        shouldWrite: (current) => row.get(YjsDatabaseKey.cells) === cells &&
-          database.get(YjsDatabaseKey.fields)?.get(fieldId) === targetField &&
-          Number(targetField.get(YjsDatabaseKey.type)) === type &&
-          current === before &&
-          current?.get(YjsDatabaseKey.data) === initialText &&
-          current?.get(YjsDatabaseKey.last_modified) === initialModified,
+        shouldWrite: (current) => {
+          if (row.get(YjsDatabaseKey.cells) !== cells ||
+            database.get(YjsDatabaseKey.fields)?.get(fieldId) !== targetField ||
+            Number(targetField.get(YjsDatabaseKey.type)) !== type ||
+            current !== before ||
+            current?.get(YjsDatabaseKey.data) !== initialText ||
+            current?.get(YjsDatabaseKey.last_modified) !== initialModified) return false;
+
+          const latest = readSourceEntries(type);
+
+          return latest.length === sourceEntries.length &&
+            latest.every(([name, text], index) => name === sourceEntries[index][0] && text === sourceEntries[index][1]);
+        },
       });
 
       if (status === 'cancelled') toast.error(t('grid.aiCellChangedBeforeResult'));
@@ -193,7 +168,7 @@ function AITextCellActions({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [canGenerate, database, fieldId, handleGenerateAITranslate, handleGenerateSummary, loading, row, setLoading, t, type, updateCell]);
+  }, [canGenerate, database, fieldId, generateAISummaryForRow, generateAITranslateForRow, language, loading, readSourceEntries, row, setLoading, t, type, updateCell]);
 
   if (!canGenerate && !cell?.data) return null;
 
