@@ -139,12 +139,12 @@ class _RecentContentsState extends State<_RecentContents> {
                         Icon(_expanded ? Icons.keyboard_arrow_down :
                             Directionality.of(context) == TextDirection.rtl
                                 ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right,
-                            size: 16),
+                            size: 16,),
                         const SizedBox(width: 4),
                         Flexible(child: Text(LocaleKeys.sideBar_recent.tr(),
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500))),
-                      ]),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),),),
+                      ],),
                     ),
                   ),
                 ),
@@ -168,7 +168,7 @@ class _RecentContentsState extends State<_RecentContents> {
                   itemBuilder: (_) => [
                     PopupMenuItem(value: true, child: Text(LocaleKeys.button_clear.tr())),
                   ],
-                )),
+                ),),
               ],
             ),
             if (_expanded) ...[
@@ -199,7 +199,7 @@ class _RecentContentsState extends State<_RecentContents> {
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(archiveText(context, 'No results', 'نتیجه‌ای یافت نشد'),
-                    style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant)),
+                    style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant),),
                 ),
               for (final view in shown)
                 _RecentRow(key: ValueKey(view.id), view: view),
@@ -210,7 +210,7 @@ class _RecentContentsState extends State<_RecentContents> {
                     onPressed: () => setState(() => _showAll = !_showAll),
                     child: Text(_showAll
                         ? archiveText(context, 'Show less', 'نمایش کمتر')
-                        : LocaleKeys.button_more.tr()),
+                        : LocaleKeys.button_more.tr(),),
                   ),
                 ),
             ],
@@ -304,8 +304,8 @@ class _RecentRowState extends State<_RecentRow> {
                             maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 13,
                               fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                              color: selected ? colors.onSurface : colors.onSurfaceVariant))),
-                        ]),
+                              color: selected ? colors.onSurface : colors.onSurfaceVariant,),),),
+                        ],),
                       ),
                     ),
                   ),
@@ -315,21 +315,21 @@ class _RecentRowState extends State<_RecentRow> {
                     padding: EdgeInsets.zero,
                     icon: Icon(Icons.more_horiz, size: 16,
                       color: selected || _hovered || _focused
-                          ? colors.onSurfaceVariant : colors.onSurfaceVariant.withValues(alpha: .5)),
+                          ? colors.onSurfaceVariant : colors.onSurfaceVariant.withValues(alpha: .5),),
                     onSelected: (action) {
                       if (action == 'tab') {
                         context.read<TabsBloc>().openTab(widget.view);
                       } else if (action == 'remove') {
                         context.read<RecentViewsBloc>().add(
-                          RecentViewsEvent.removeRecentViews([widget.view.id]));
+                          RecentViewsEvent.removeRecentViews([widget.view.id]),);
                       }
                     },
                     itemBuilder: (_) => [
                       PopupMenuItem(value: 'tab', child: Text(LocaleKeys.disclosureAction_openNewTab.tr())),
                       PopupMenuItem(value: 'remove', child: Text(LocaleKeys.button_clear.tr())),
                     ],
-                  )),
-                ]),
+                  ),),
+                ],),
               ),
             ),
           ),

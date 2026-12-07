@@ -126,7 +126,7 @@ class CommandPaletteBloc
       cachedViews[view.id] = view;
     }
     emit(state.copyWith(cachedViews: cachedViews,
-      combinedResponseItems: _combine(state.serverResponseItems, state.localResponseItems, cachedViews, state.query, state.trash)));
+      combinedResponseItems: _combine(state.serverResponseItems, state.localResponseItems, cachedViews, state.query, state.trash),),);
   }
 
   FutureOr<void> _onSearchChanged(
@@ -138,7 +138,7 @@ class CommandPaletteBloc
     emit(state.copyWith(query: query, searching: query.isNotEmpty && !query.startsWith('>'),
       searchId: null, searchResponseStream: null, serverResponseItems: [], localResponseItems: [],
       resultSummaries: [], generatingAIOverview: false,
-      combinedResponseItems: _combine([], [], state.cachedViews, query, state.trash)));
+      combinedResponseItems: _combine([], [], state.cachedViews, query, state.trash),),);
     final revision = _searchRevision;
     _searchDebouncer.run(() {
       if (!isClosed && revision == _searchRevision) {
@@ -245,7 +245,7 @@ class CommandPaletteBloc
     if (state.searchId != event.searchId) return;
 
     final combinedItems = _combine(event.serverItems ?? state.serverResponseItems,
-        event.localItems ?? state.localResponseItems, state.cachedViews, state.query, state.trash);
+        event.localItems ?? state.localResponseItems, state.cachedViews, state.query, state.trash,);
 
     emit(
       state.copyWith(
@@ -270,20 +270,20 @@ class CommandPaletteBloc
     for (final item in server) {
       if (allowed(item.id)) results[item.id] = SearchResultItem(
         id: item.id, icon: item.icon, displayName: views[item.id]!.nameOrDefault,
-        content: item.content, workspaceId: item.workspaceId);
+        content: item.content, workspaceId: item.workspaceId,);
     }
     for (final item in local) {
       if (allowed(item.id)) results.putIfAbsent(item.id, () => SearchResultItem(
         id: item.id, icon: item.icon, displayName: views[item.id]!.nameOrDefault,
-        content: '', workspaceId: item.workspaceId));
+        content: '', workspaceId: item.workspaceId,),);
     }
     final matching = views.values.where((view) => allowed(view.id) &&
-      PersianSearch.matches(view.nameOrDefault, query)).toList()
+      PersianSearch.matches(view.nameOrDefault, query),).toList()
       ..sort((a,b) => PersianSearch.rank(a.nameOrDefault, query).compareTo(PersianSearch.rank(b.nameOrDefault, query)));
     for (final view in matching.take(100)) {
       results.putIfAbsent(view.id, () => SearchResultItem(
         id: view.id, displayName: view.nameOrDefault, content: '',
-        icon: ResultIconPB(ty: ResultIconTypePB.Icon, value: '${view.layout.value}')));
+        icon: ResultIconPB(ty: ResultIconTypePB.Icon, value: '${view.layout.value}'),),);
     }
     return results;
   }

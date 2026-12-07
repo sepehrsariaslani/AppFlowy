@@ -15,7 +15,7 @@ export 'package:appflowy/workspace/application/command_palette/search_metadata_f
 /// and use the Material semantic colors in both themes.
 class SearchFilters extends StatelessWidget {
   const SearchFilters({super.key, required this.value, required this.onChanged,
-    required this.views, this.accountId});
+    required this.views, this.accountId,});
   final SearchMetadataFilter value;
   final ValueChanged<SearchMetadataFilter> onChanged;
   final Map<String, ViewPB> views;
@@ -59,7 +59,7 @@ class SearchFilters extends StatelessWidget {
           for (final filter in SearchMatchFilter.values)
             ChoiceChip(
               label: Text((filter == SearchMatchFilter.all
-                  ? 'notionUi.searchAll' : 'notionUi.searchTitle').tr()),
+                  ? 'notionUi.searchAll' : 'notionUi.searchTitle').tr(),),
               selected: value.match == filter,
               onSelected: (_) => onChanged(value.withMatch(filter)),
             ),
@@ -68,7 +68,7 @@ class SearchFilters extends StatelessWidget {
               context, label: selectedSpace?.nameOrDefault ?? 'notionUi.searchSpace'.tr(),
               selected: value.spaceId != null, current: value.spaceId ?? '',
               choices: {'': 'notionUi.searchAllSpaces'.tr(),
-                for (final space in spaces) space.id: space.nameOrDefault},
+                for (final space in spaces) space.id: space.nameOrDefault,},
               onSelected: (id) => onChanged(value.withSpace(id.isEmpty ? null : id)),
             ),
           _menu<SearchEditedFilter>(
@@ -85,10 +85,10 @@ class SearchFilters extends StatelessWidget {
               final now = DateTime.now();
               final start = await showAppFlowyDatePicker(context: context,
                 initialDate: range?.start ?? now.subtract(const Duration(days: 7)),
-                firstDate: DateTime(1970), lastDate: now);
+                firstDate: DateTime(1970), lastDate: now,);
               if (start == null || !context.mounted) return;
               final end = await showAppFlowyDatePicker(context: context,
-                initialDate: range?.end ?? now, firstDate: start, lastDate: now);
+                initialDate: range?.end ?? now, firstDate: start, lastDate: now,);
               if (end == null || !context.mounted) return;
               onChanged(value.withDateRange(SearchDateRange(start, end)));
             },
@@ -106,7 +106,7 @@ class SearchFilters extends StatelessWidget {
                 }
                 final selected = await showDialog<({String id, String? name})>(context: context,
                   builder: (_) => _AuthorPicker(ids: filter == SearchAuthorFilter.createdBy ? created : edited,
-                    current: value.authorId, accountId: accountId));
+                    current: value.authorId, accountId: accountId,),);
                 if (selected != null && context.mounted) onChanged(value.withAuthor(filter, id: selected.id, name: selected.name));
               },
             ),
@@ -131,7 +131,7 @@ class SearchFilters extends StatelessWidget {
       itemBuilder: (_) => [
         for (final entry in choices.entries)
           CheckedPopupMenuItem<T>(value: entry.key, checked: current == entry.key,
-            child: Text(entry.value, maxLines: 2, overflow: TextOverflow.ellipsis)),
+            child: Text(entry.value, maxLines: 2, overflow: TextOverflow.ellipsis),),
       ],
       child: Container(
         constraints: const BoxConstraints(minHeight: 36, maxWidth: 200),
@@ -143,10 +143,10 @@ class SearchFilters extends StatelessWidget {
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: selected ? colors.onSecondaryContainer : colors.onSurface))),
+            style: TextStyle(color: selected ? colors.onSecondaryContainer : colors.onSurface),),),
           const SizedBox(width: 4),
           Icon(Icons.expand_more, size: 16, color: colors.onSurfaceVariant),
-        ]),
+        ],),
       ),
     );
   }
@@ -182,7 +182,7 @@ class _AuthorPickerState extends State<_AuthorPicker> {
     final user = await UserEventGetUserProfile().send();
     return mounted && workspace.fold((value) => value.workspaceId == _workspaceId, (_) => false) &&
         user.fold((value) => value.id.toString() == _accountId &&
-          value.workspaceType == WorkspaceTypePB.ServerW, (_) => false);
+          value.workspaceType == WorkspaceTypePB.ServerW, (_) => false,);
   }
 
   Future<void> _initialize() async {
@@ -224,7 +224,7 @@ class _AuthorPickerState extends State<_AuthorPicker> {
           } catch (_) {
             return (id: id, name: '');
           }
-        }));
+        }),);
         if (!await _sameScope()) {
           if (mounted) setState(() { _names.clear(); _canResolve = false; });
           return;
@@ -244,7 +244,7 @@ class _AuthorPickerState extends State<_AuthorPicker> {
   @override
   Widget build(BuildContext context) {
     final ids = widget.ids.where((id) => _query.isEmpty ||
-        PersianSearch.matches(id, _query) || PersianSearch.matches(_names[id] ?? '', _query)).toList()
+        PersianSearch.matches(id, _query) || PersianSearch.matches(_names[id] ?? '', _query),).toList()
       ..sort((a, b) => (_names[a] ?? a).compareTo(_names[b] ?? b));
     return AlertDialog(
       title: Text('notionUi.searchSelectAuthor'.tr()),
@@ -254,7 +254,7 @@ class _AuthorPickerState extends State<_AuthorPicker> {
           const SizedBox(height: 8),
           TextField(onChanged: (text) => setState(() => _query = text.trim()),
             decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
-              labelText: 'notionUi.searchAuthorNameOrId'.tr())),
+              labelText: 'notionUi.searchAuthorNameOrId'.tr(),),),
           if (_loading) const LinearProgressIndicator(),
           Expanded(child: ids.isEmpty ? Center(child: Text('notionUi.noFilteredResults'.tr()))
             : ListView.builder(itemCount: ids.length, itemBuilder: (context, index) {
@@ -264,12 +264,12 @@ class _AuthorPickerState extends State<_AuthorPicker> {
                 leading: const Icon(Icons.person_outline),
                 title: Text(name ?? (id == widget.accountId ? 'notionUi.searchMe'.tr() : 'notionUi.searchAuthorId'.tr())),
                 subtitle: Text(id, textDirection: TextDirection.ltr),
-                onTap: () => Navigator.of(context).pop((id: id, name: name)));
-            })),
+                onTap: () => Navigator.of(context).pop((id: id, name: name)),);
+            },),),
           if (_canResolve && _attempted.length < widget.ids.length)
             TextButton(onPressed: _loading ? null : _loadMore,
-              child: Text('notionUi.searchLoadAuthorNames'.tr())),
-        ])),
+              child: Text('notionUi.searchLoadAuthorNames'.tr()),),
+        ],),),
       actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text('notionUi.closeDialog'.tr()))],
     );
   }

@@ -47,7 +47,7 @@ class SearchResultListWidgetState extends State<SearchResultList> {
     final query = palette.query ?? '';
     if (query.isEmpty || query.startsWith('>')) return;
     final items = widget.resultItems.where((item) =>
-      palette.combinedResponseItems.containsKey(item.id) && _matches(context, item, query)).toList();
+      palette.combinedResponseItems.containsKey(item.id) && _matches(context, item, query),).toList();
     if (items.isEmpty) return;
     final hovered = bloc.state.hoveredResult?.id;
     final selected = items.where((item) => item.id == hovered).firstOrNull ?? items.first;
@@ -59,7 +59,7 @@ class SearchResultListWidgetState extends State<SearchResultList> {
   bool _matches(BuildContext context, SearchResultItem item, String query) =>
       _filter.matches(title: item.displayName, query: query,
         view: widget.cachedViews[item.id], views: widget.cachedViews,
-        accountId: _account(context), now: DateTime.now());
+        accountId: _account(context), now: DateTime.now(),);
 
   @override
   void initState() {
@@ -85,7 +85,7 @@ class SearchResultListWidgetState extends State<SearchResultList> {
           final query = palette.query ?? '';
           if (!_opening && pageId != null && pageId.isNotEmpty &&
               palette.combinedResponseItems.containsKey(pageId) && widget.resultItems.any((item) =>
-              item.id == pageId && _matches(context, item, query))) {
+              item.id == pageId && _matches(context, item, query),)) {
             _opening = true;
             FlowyOverlay.pop(context);
             pageId.navigateTo();
@@ -96,7 +96,7 @@ class SearchResultListWidgetState extends State<SearchResultList> {
           builder: (context, state) {
             final query = context.watch<CommandPaletteBloc>().state.query ?? '';
             final hasHoverResult = state.hoveredResult != null && widget.resultItems.any((item) =>
-              item.id == state.hoveredResult!.id && _matches(context, item, query));
+              item.id == state.hoveredResult!.id && _matches(context, item, query),);
             return LayoutBuilder(
               builder: (context, constrains) {
                 final maxWidth = constrains.maxWidth;
@@ -175,11 +175,11 @@ class SearchResultListWidgetState extends State<SearchResultList> {
                       children: [
                         _buildSectionHeader(context),
                         SearchFilters(value: _filter, views: widget.cachedViews, accountId: _account(context),
-                          onChanged: (value) => setState(() => _filter = value)),
+                          onChanged: (value) => setState(() => _filter = value),),
                         if (resultItems.isEmpty)
                           Padding(padding: const EdgeInsets.all(12), child: searching
                             ? const Center(child: CircularProgressIndicator.adaptive())
-                            : _filter.active ? Text('notionUi.noFilteredResults'.tr()) : const NoSearchResultsHint()),
+                            : _filter.active ? Text('notionUi.noFilteredResults'.tr()) : const NoSearchResultsHint(),),
                         ListView.builder(
                           physics: const NeverScrollableScrollPhysics(),
                           shrinkWrap: true,

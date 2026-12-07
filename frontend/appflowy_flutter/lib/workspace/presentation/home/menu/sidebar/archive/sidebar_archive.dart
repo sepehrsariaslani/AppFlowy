@@ -45,7 +45,7 @@ class _PageArchiveHostState extends State<PageArchiveHost> {
 
 class PageArchiveScope extends InheritedNotifier<PageArchiveController> {
   const PageArchiveScope({super.key, required PageArchiveController controller,
-    required super.child}) : super(notifier: controller);
+    required super.child,}) : super(notifier: controller);
 
   static PageArchiveController? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PageArchiveScope>()?.notifier;
@@ -76,11 +76,11 @@ class SidebarArchiveButton extends StatelessWidget {
 }
 
 Future<void> showPageArchiveDialog(BuildContext context, PageArchiveController archive,
-    {ValueChanged<ViewPB>? onOpen}) async {
+    {ValueChanged<ViewPB>? onOpen,}) async {
   if (!archive.active) return;
   archive.refresh();
   await showDialog<void>(context: context,
-    builder: (_) => _ArchiveDialog(controller: archive, onOpen: onOpen));
+    builder: (_) => _ArchiveDialog(controller: archive, onOpen: onOpen),);
 }
 
 class _ArchiveDialog extends StatefulWidget {
@@ -105,7 +105,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
       animation: archive,
       builder: (context, _) {
         final pages = archive.archivedPages.where((page) =>
-            _query.isEmpty || PersianSearch.matches(page.nameOrDefault, _query)).toList()
+            _query.isEmpty || PersianSearch.matches(page.nameOrDefault, _query),).toList()
           ..sort((a,b) => a.nameOrDefault.compareTo(b.nameOrDefault));
         return AlertDialog(
           title: Text(archiveText(context, 'Archived pages', 'صفحات آرشیوشده')),
@@ -115,7 +115,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
             child: Column(
               children: [
                 Text(archiveText(context, 'Archived pages keep their content and original location.',
-                    'محتوا و محل اصلی صفحات آرشیوشده حفظ می‌شود.')),
+                    'محتوا و محل اصلی صفحات آرشیوشده حفظ می‌شود.',),),
                 const SizedBox(height: 12),
                 TextField(
                   onChanged: (value) => setState(() => _query = PersianSearch.compact(value)),
@@ -137,7 +137,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
                   child: pages.isEmpty
                     ? Center(child: Text(_query.isNotEmpty
                         ? archiveText(context, 'No results', 'نتیجه‌ای یافت نشد')
-                        : archiveText(context, 'No archived pages', 'صفحه‌ای در آرشیو نیست')))
+                        : archiveText(context, 'No archived pages', 'صفحه‌ای در آرشیو نیست'),),)
                     : ListView.builder(
                       itemCount: pages.length,
                       itemBuilder: (context, index) {
@@ -174,7 +174,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
                               final ok = await archive.setArchived(page.id, false);
                               if (!context.mounted || !ok) return;
                               showToastNotification(context: context,
-                                message: archiveText(context, 'Page restored', 'صفحه بازگردانده شد'));
+                                message: archiveText(context, 'Page restored', 'صفحه بازگردانده شد'),);
                             },
                           ),
                         );
@@ -186,7 +186,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(context).pop(),
-              child: Text(archiveText(context, 'Close', 'بستن'))),
+              child: Text(archiveText(context, 'Close', 'بستن')),),
           ],
         );
       },

@@ -278,22 +278,22 @@ class _CommandPaletteModalState extends State<CommandPaletteModal> {
                           return true;
                         }
                         return false;
-                      }),
+                      },),
                     if (noQuery)
                       Padding(
                         padding: const EdgeInsetsDirectional.only(start: 8, end: 8, bottom: 8),
                         child: Row(children: [
                           Expanded(child: Text('notionUi.commandHint'.tr(),
-                            style: Theme.of(context).textTheme.bodySmall)),
+                            style: Theme.of(context).textTheme.bodySmall,),),
                           TextButton.icon(icon: const Icon(Icons.terminal, size: 16),
                             label: Text('notionUi.commandActions'.tr()),
                             onPressed: () => context.read<CommandPaletteBloc>().add(
-                              const CommandPaletteEvent.searchChanged(search: '>'))),
-                        ]),
+                              const CommandPaletteEvent.searchChanged(search: '>'),),),
+                        ],),
                       ),
                     if (commandMode)
                       Expanded(child: _PaletteCommands(listKey: _commandsKey,
-                        query: state.query!.substring(1).trim())),
+                        query: state.query!.substring(1).trim(),),),
                     if (noQuery)
                       Flexible(
                         child: RecentViewsList(
@@ -354,71 +354,71 @@ class _PaletteCommands extends StatelessWidget {
               !spaceBloc.isClosed &&
               spaceBloc.state.currentSpace != null;
           PaletteCommand command(String id, String label, IconData icon,
-            List<String> aliases, VoidCallback action, {bool enabled = true, String? shortcut}) =>
+            List<String> aliases, VoidCallback action, {bool enabled = true, String? shortcut,}) =>
               PaletteCommand(id: id, label: label.tr(), icon: icon, aliases: aliases,
-                enabled: enabled, action: action, shortcut: shortcut);
+                enabled: enabled, action: action, shortcut: shortcut,);
           final commands = [
             command('quickCapture', 'notionUi.quickCapture', Icons.bolt_outlined,
               ['quick capture', 'quick note', 'capture note', 'یادداشت سریع', 'ثبت سریع'],
               () => _openQuickCapture(context, tabs, spaceBloc),
-              enabled: canQuickCapture),
+              enabled: canQuickCapture,),
             command('newPage', 'notionUi.newPage', Icons.add, ['new page', 'create page', 'ساخت صفحه'],
-              () => createNewPageNotifier.value++, enabled: canUseWorkspace, shortcut: '$mod + N'),
+              () => createNewPageNotifier.value++, enabled: canUseWorkspace, shortcut: '$mod + N',),
             command('back', 'notionUi.historyBack', Icons.undo, ['back', 'previous page', 'بازگشت'],
               () => tabs.add(const TabsEvent.navigateHistory(-1)),
-              enabled: tabs.navigationHistory.canBack, shortcut: '$mod + ['),
+              enabled: tabs.navigationHistory.canBack, shortcut: '$mod + [',),
             command('forward', 'notionUi.historyForward', Icons.redo, ['forward', 'next page', 'جلو'],
               () => tabs.add(const TabsEvent.navigateHistory(1)),
-              enabled: tabs.navigationHistory.canForward, shortcut: '$mod + ]'),
+              enabled: tabs.navigationHistory.canForward, shortcut: '$mod + ]',),
             command('newTab', 'notionUi.newTab', Icons.tab, ['new tab', 'افزودن تب'],
-              () => tabs.add(const TabsEvent.newBlankTab()), shortcut: '$mod + T'),
+              () => tabs.add(const TabsEvent.newBlankTab()), shortcut: '$mod + T',),
             command('closeTab', 'notionUi.closeTab', Icons.close, ['close tab', 'بستن زبانه'],
               () => tabs.add(const TabsEvent.closeCurrentTab()),
-              enabled: !current.isPinned && (state.pages > 1 || hasPage), shortcut: '$mod + W'),
+              enabled: !current.isPinned && (state.pages > 1 || hasPage), shortcut: '$mod + W',),
             command('reopenTab', 'notionUi.reopenTab', Icons.restore, ['reopen tab', 'restore tab', 'بازیابی تب'],
               () => tabs.add(const TabsEvent.reopenClosedTab()),
-              enabled: tabs.closedTabs.last != null, shortcut: '$mod + Shift + T'),
+              enabled: tabs.closedTabs.last != null, shortcut: '$mod + Shift + T',),
             command('previousTab', 'notionUi.shortcutTabPrevious', Icons.arrow_back, ['previous tab', 'تب قبلی'],
               () => tabs.add(TabsEvent.selectTab(tabs.state.currentIndex - 1)),
-              enabled: state.currentIndex > 0, shortcut: '$mod + Page Up'),
+              enabled: state.currentIndex > 0, shortcut: '$mod + Page Up',),
             command('nextTab', 'notionUi.shortcutTabNext', Icons.arrow_forward, ['next tab', 'تب بعدی'],
               () => tabs.add(TabsEvent.selectTab(tabs.state.currentIndex + 1)),
-              enabled: state.currentIndex < state.pages - 1, shortcut: '$mod + Page Down'),
+              enabled: state.currentIndex < state.pages - 1, shortcut: '$mod + Page Down',),
             command('pin', current.isPinned ? 'tabMenu.unpinTab' : 'tabMenu.pinTab', Icons.push_pin_outlined,
               current.isPinned ? ['unpin tab', 'برداشتن سنجاق'] : ['pin tab', 'سنجاق تب'],
-              () => tabs.add(TabsEvent.togglePin(current.plugin.id)), enabled: hasPage),
+              () => tabs.add(TabsEvent.togglePin(current.plugin.id)), enabled: hasPage,),
             command('closeOthers', 'tabMenu.closeOthers', Icons.tab_unselected, ['close other tabs', 'بستن سایر تب ها'],
               () => tabs.add(TabsEvent.closeOtherTabs(current.plugin.id)),
-              enabled: state.pageManagers.any((manager) => !identical(manager, current) && !manager.isPinned)),
+              enabled: state.pageManagers.any((manager) => !identical(manager, current) && !manager.isPinned),),
             command('favorite', isFavorite ? 'tabMenu.unfavorite' : 'tabMenu.favorite',
               isFavorite ? Icons.star : Icons.star_border, ['favorite', 'unfavorite', 'bookmark', 'علاقه مندی'],
               () { if (view != null && favoriteBloc != null && !favoriteBloc.isClosed) {
                 favoriteBloc.add(FavoriteEvent.toggle(view));
-              } }, enabled: hasPage && canUseWorkspace && favorites?.isLoading == false),
+              } }, enabled: hasPage && canUseWorkspace && favorites?.isLoading == false,),
             command('rename', 'notionUi.shortcutRename', Icons.edit_outlined, ['rename page', 'نام صفحه'],
               () => getIt<RenameViewBloc>().add(const RenameViewEvent.open()),
-              enabled: hasPage && view.isLocked == false, shortcut: 'F2'),
+              enabled: hasPage && view.isLocked == false, shortcut: 'F2',),
             command('sidebar', 'notionUi.shortcutSidebar', Icons.view_sidebar_outlined, ['sidebar', 'toggle sidebar', 'نوار کناری'],
               () { if (home != null && !home.isClosed) home.collapseMenu(); },
-              enabled: home != null && !home.isClosed, shortcut: '$mod + \\'),
+              enabled: home != null && !home.isClosed, shortcut: '$mod + \\',),
             command('theme', 'notionUi.shortcutTheme', Icons.dark_mode_outlined, ['theme', 'dark mode', 'light mode', 'پوسته', 'دارک مود'],
               () { if (appearance != null && !appearance.isClosed) appearance.toggleThemeMode(); },
-              enabled: appearance != null && !appearance.isClosed, shortcut: '$mod + Shift + L'),
+              enabled: appearance != null && !appearance.isClosed, shortcut: '$mod + Shift + L',),
             command('notifications', 'notionUi.commandNotifications', Icons.notifications_outlined, ['notifications', 'inbox', 'اعلان'],
               () { if (home != null && !home.isClosed) home.add(const HomeSettingEvent.collapseNotificationPanel()); },
-              enabled: home != null && !home.isClosed),
+              enabled: home != null && !home.isClosed,),
             command('nextSpace', 'notionUi.commandNextSpace', Icons.workspaces_outline, ['next space', 'switch space', 'فضای بعدی'],
-              () => switchToTheNextSpace.value++, enabled: canUseWorkspace, shortcut: '$mod + O'),
+              () => switchToTheNextSpace.value++, enabled: canUseWorkspace, shortcut: '$mod + O',),
             command('trash', 'trash.text', Icons.delete_outline, ['trash', 'deleted pages', 'زباله دان'], () {
               getIt<MenuSharedState>().latestOpenView = null;
               tabs.add(TabsEvent.openPlugin(plugin: makePlugin(pluginType: PluginType.trash)));
-            }, enabled: canUseWorkspace),
+            }, enabled: canUseWorkspace,),
           ];
           return PaletteCommandList(key: listKey, query: query, commands: commands,
             onRun: (command) {
               FlowyOverlay.pop(context);
               command.action();
-            });
+            },);
         },
       ),
     );

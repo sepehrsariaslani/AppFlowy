@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 class PaletteCommand {
   const PaletteCommand({required this.id, required this.label, required this.icon,
-    required this.aliases, required this.action, this.shortcut, this.enabled = true});
+    required this.aliases, required this.action, this.shortcut, this.enabled = true,});
   final String id;
   final String label;
   final IconData icon;
@@ -17,7 +17,7 @@ class PaletteCommand {
 
 class PaletteCommandList extends StatefulWidget {
   const PaletteCommandList({super.key, required this.query, required this.commands,
-    required this.onRun});
+    required this.onRun,});
   final String query;
   final List<PaletteCommand> commands;
   final ValueChanged<PaletteCommand> onRun;
@@ -68,7 +68,7 @@ class PaletteCommandListState extends State<PaletteCommandList> {
     }
     if (key != LogicalKeyboardKey.arrowDown && key != LogicalKeyboardKey.arrowUp) return false;
     final next = PaletteCommandSearch.move(enabled, selected,
-      key == LogicalKeyboardKey.arrowDown ? 1 : -1);
+      key == LogicalKeyboardKey.arrowDown ? 1 : -1,);
     if (next != null) {
       final id = visible[next].id;
       setState(() => _selectedId = id);
@@ -76,7 +76,7 @@ class PaletteCommandListState extends State<PaletteCommandList> {
         if (!mounted || _selectedId != id) return;
         final row = _rowKeys[id]?.currentContext;
         if (row != null) Scrollable.ensureVisible(row, alignment: .5,
-          duration: Duration.zero);
+          duration: Duration.zero,);
       });
     }
     return true;
@@ -101,7 +101,7 @@ class PaletteCommandListState extends State<PaletteCommandList> {
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(10, 4, 10, 8),
             child: Text('notionUi.commandActions'.tr(),
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant)),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant),),
           ),
           for (var i = 0; i < visible.length; i++)
             Padding(
@@ -119,7 +119,7 @@ class PaletteCommandListState extends State<PaletteCommandList> {
                   leading: Icon(visible[i].icon, size: 18),
                   title: Text(visible[i].label, maxLines: 2, overflow: TextOverflow.ellipsis),
                   trailing: visible[i].shortcut == null ? null : Text(visible[i].shortcut!,
-                    textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.labelSmall),
+                    textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.labelSmall,),
                   onTap: visible[i].enabled ? () => _run(visible[i]) : null,
                 ),
               ),

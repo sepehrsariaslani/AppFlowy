@@ -69,7 +69,7 @@ class SidebarLibraryButton extends StatelessWidget {
         ),
         icon: const Icon(Icons.local_library_outlined, size: 18),
         label: Text(_tr(context, 'کتابخانه', 'Library'),
-          style: const TextStyle(fontSize: 13)),
+          style: const TextStyle(fontSize: 13),),
         onPressed: () async {
           final id = workspace.workspaceId;
           bool current() => context.mounted &&
@@ -195,7 +195,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
         }
         return _LibraryRow(view, section,
           root != null && root.id != view.id ? root.nameOrDefault : '',
-          visits[view.id] ?? 0);
+          visits[view.id] ?? 0,);
       }
       for (var start = 0; start < all.length && current(); start += 8) {
         final batch = await Future.wait(all.skip(start).take(8).map(read));
@@ -351,7 +351,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
       final j = Jalali.fromDateTime(date);
       final raw = '${j.year}/${j.month.toString().padLeft(2, '0')}/${j.day.toString().padLeft(2, '0')}';
       return raw.replaceAllMapped(RegExp(r'[0-9]'), (match) =>
-        '۰۱۲۳۴۵۶۷۸۹'[int.parse(match.group(0)!)]);
+        '۰۱۲۳۴۵۶۷۸۹'[int.parse(match.group(0)!)],);
     }
     return DateFormat.yMMMd(context.locale.toString()).format(date);
   }
@@ -395,17 +395,17 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Expanded(child: Text(_tr(context, 'کتابخانه', 'Library'),
-            style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700))),
+            style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),),),
           FilledButton(onPressed: _loading || _busy || !widget.canCreate ? null : _create,
             child: Text(switch (_tab) {
               LibraryTab.skills => _tr(context, 'مهارت جدید', 'New skill'),
               LibraryTab.agents => _tr(context, 'تعریف عامل', 'New agent definition'),
               LibraryTab.meetings => _tr(context, 'یادداشت جدید', 'New note'),
               _ => _tr(context, 'صفحه جدید', 'New page'),
-            })),
+            },),),
           IconButton(onPressed: () => Navigator.of(context).pop(),
-            tooltip: _tr(context, 'بستن', 'Close'), icon: const Icon(Icons.close)),
-        ]),
+            tooltip: _tr(context, 'بستن', 'Close'), icon: const Icon(Icons.close),),
+        ],),
         const SizedBox(height: 12),
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
           for (final tab in LibraryTab.values)
@@ -420,18 +420,18 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
                   _sort = tab == LibraryTab.recents ? 4 : 3;
                   _ascending = false;
                 }),
-              )),
-        ])),
+              ),),
+        ],),),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(child: TextField(
             onChanged: (value) => setState(() => _query = value),
             decoration: InputDecoration(isDense: true,
               prefixIcon: const Icon(Icons.search, size: 18),
-              hintText: _tr(context, 'جست‌وجوی صفحات', 'Search pages')),
-          )),
+              hintText: _tr(context, 'جست‌وجوی صفحات', 'Search pages'),),
+          ),),
           IconButton(onPressed: _loading || _busy ? null : _load,
-            tooltip: _tr(context, 'تازه‌سازی', 'Refresh'), icon: const Icon(Icons.refresh)),
+            tooltip: _tr(context, 'تازه‌سازی', 'Refresh'), icon: const Icon(Icons.refresh),),
           PopupMenuButton<int>(
             tooltip: _tr(context, 'مرتب‌سازی', 'Sort'),
             onSelected: (index) => setState(() {
@@ -439,7 +439,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
               else { _sort = index; _ascending = index < 3; }
             }),
             itemBuilder: (_) => [for (var index = 0; index < headings.length; index++)
-              PopupMenuItem(value: index, child: Text(headings[index]))],
+              PopupMenuItem(value: index, child: Text(headings[index])),],
             icon: const Icon(Icons.sort),
           ),
           PopupMenuButton<int>(
@@ -450,20 +450,20 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
             itemBuilder: (_) => [
               for (var index = 1; index < headings.length; index++)
                 CheckedPopupMenuItem(value: index, checked: !_hiddenColumns.contains(index),
-                  child: Text(headings[index])),
+                  child: Text(headings[index]),),
             ],
             icon: const Icon(Icons.tune),
           ),
-        ]),
+        ],),
         if (_tab == LibraryTab.agents || _tab == LibraryTab.skills)
           Padding(padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(_tr(context,
               'تعریف‌ها به‌صورت صفحات واقعی ذخیره می‌شوند؛ اجرای خودکار عامل و مهارت هنوز متصل نیست.',
-              'Definitions are saved as real pages; agent and skill execution is not connected yet.'),
-              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
+              'Definitions are saved as real pages; agent and skill execution is not connected yet.',),
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),),),
         if (_loading || _busy) const LinearProgressIndicator(minHeight: 2),
         if (_failed) TextButton(onPressed: _loading || _busy ? null : _load,
-          child: Text(_tr(context, 'خطا در خواندن یا ذخیره؛ تلاش مجدد', 'Read or save failed; retry'))),
+          child: Text(_tr(context, 'خطا در خواندن یا ذخیره؛ تلاش مجدد', 'Read or save failed; retry')),),
         const SizedBox(height: 8),
         Expanded(child: _loading ? const SizedBox.shrink() : rows.isEmpty
           ? Center(child: Text(_tr(context, 'صفحه‌ای یافت نشد', 'No pages found')))
@@ -474,10 +474,10 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
                 for (var i = 0; i < children.length; i++)
                   if (!_hiddenColumns.contains(i)) Expanded(flex: i == 0 ? 5 : 2,
                     child: Padding(padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
-                      child: children[i])),
-              ]);
+                      child: children[i],),),
+              ],);
               Widget label(String value) => Text(value, maxLines: 1,
-                overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium);
+                overflow: TextOverflow.ellipsis, style: theme.textTheme.bodyMedium,);
               return SingleChildScrollView(scrollDirection: Axis.horizontal,
                 child: SizedBox(width: width, child: Column(children: [
                   SizedBox(height: 36, child: cells([
@@ -487,10 +487,10 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
                         else { _sort = i; _ascending = i < 3; }
                       }), child: Row(children: [
                         Expanded(child: Text(headings[i], maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant))),
+                          style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),),),
                         if (_sort == i) Icon(_ascending ? Icons.arrow_upward : Icons.arrow_downward, size: 12),
-                      ])),
-                  ])),
+                      ],),),
+                  ]),),
                   Divider(height: 1, color: colors.outlineVariant),
                   Expanded(child: ListView.separated(
                     itemCount: rows.length,
@@ -498,7 +498,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
                     itemBuilder: (context, index) {
                       final (row, depth) = rows[index];
                       final hasChildren = _rows.any((child) =>
-                        child.view.parentViewId == row.view.id && !widget.isArchived(child.view));
+                        child.view.parentViewId == row.view.id && !widget.isArchived(child.view),);
                       final expanded = _expanded.contains(row.view.id);
                       return InkWell(
                         key: ValueKey(row.view.id),
@@ -516,27 +516,27 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
                                 }),
                                 icon: Icon(expanded ? Icons.keyboard_arrow_down :
                                   Directionality.of(context) == TextDirection.rtl
-                                    ? Icons.chevron_left : Icons.chevron_right, size: 16),
-                              ))
+                                    ? Icons.chevron_left : Icons.chevron_right, size: 16,),
+                              ),)
                             else const SizedBox(width: 28),
                             SizedBox.square(dimension: 18, child: Center(child: row.view.buildIcon(context))),
                             const SizedBox(width: 8),
                             Expanded(child: Text(row.view.nameOrDefault,
                               maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500))),
-                          ]),
+                              style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),),),
+                          ],),
                           label(row.view.createdBy.toString() == _userId ? _userName : '—'),
                           label(row.source.isEmpty ? '—' : row.source),
                           label(_date(row.view.lastEdited.toInt())),
                           label(_date(row.visited)),
-                        ])),
+                        ]),),
                       );
                     },
-                  )),
-                ])),
+                  ),),
+                ],),),
               );
-            })),
-      ]),
-    ));
+            },),),
+      ],),
+    ),);
   }
 }

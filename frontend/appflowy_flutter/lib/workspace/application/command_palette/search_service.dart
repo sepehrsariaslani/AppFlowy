@@ -27,7 +27,7 @@ class SearchBackendService {
 
     unawaited(SearchEventStreamSearch(request).send().then((result) {
       if (result.isFailure) stream.finish();
-    }));
+    }),);
     return FlowyResult.success(stream);
   }
 }
