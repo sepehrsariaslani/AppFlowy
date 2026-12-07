@@ -63,6 +63,8 @@ on:
       - 'apps/web/src/components/chat/components/ai-writer/**'
       - 'apps/web/src/components/app/search/BestMatch.tsx'
       - 'apps/web/src/components/app/search/__tests__/SearchAIOverview.test.tsx'
+      - 'apps/web/src/components/ai-chat/DrawerContent.tsx'
+      - 'apps/web/src/components/ai-chat/__tests__/DrawerContent.test.tsx'
       - 'apps/web/src/components/app/search/__tests__/BestMatch.test.tsx'
       - 'apps/web/src/components/app/search/__tests__/Search.test.tsx'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/date-arithmetic.test.ts'
@@ -300,6 +302,8 @@ on:
       - 'apps/web/src/components/chat/components/ai-writer/**'
       - 'apps/web/src/components/app/search/BestMatch.tsx'
       - 'apps/web/src/components/app/search/__tests__/SearchAIOverview.test.tsx'
+      - 'apps/web/src/components/ai-chat/DrawerContent.tsx'
+      - 'apps/web/src/components/ai-chat/__tests__/DrawerContent.test.tsx'
       - 'apps/web/src/components/app/search/__tests__/BestMatch.test.tsx'
       - 'apps/web/src/components/app/search/__tests__/Search.test.tsx'
       - 'apps/web/src/application/database-yjs/fields/formula/__tests__/date-arithmetic.test.ts'
@@ -519,6 +523,7 @@ jobs:
           src/application/database-yjs/fields/formula/__tests__/language.test.ts
           src/application/database-yjs/fields/formula/__tests__/field-types.test.ts
           src/components/app/search/__tests__/SearchAIOverview.test.tsx
+          src/components/ai-chat/__tests__/DrawerContent.test.tsx
           src/components/app/search/__tests__/BestMatch.test.tsx
           src/components/app/search/__tests__/RecentOverviews.test.tsx
           src/components/app/import/__tests__/import-csv-batch.test.ts
