@@ -86,6 +86,15 @@
     const filter = filters.find(({ input }) => event.target.matches(input));
     if (filter) filterRows(event.target, filter);
   });
+  document.body.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing || event.key !== 'Escape') return;
+    if (!(event.target instanceof HTMLInputElement) || !event.target.value) return;
+    const filter = filters.find(({ input }) => event.target.matches(input));
+    if (!filter) return;
+    event.preventDefault();
+    event.target.value = '';
+    filterRows(event.target, filter);
+  });
   document.body.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
     for (const sorter of sorters) {

@@ -325,6 +325,28 @@ try {
         return { label, wasVisible, hidden: clear.hidden, focused: document.activeElement === input, value: input.value };
       `);
       const cleared = { label: 'پاک‌کردن جست‌وجو', wasVisible: true, hidden: true, focused: true, value: '' };
+      const clearByEscape = (inputId, value) => execute(`
+        const input = document.getElementById(${JSON.stringify(inputId)});
+        input.value = ${JSON.stringify(value)};
+        input.focus();
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        const escape = (isComposing) => new KeyboardEvent('keydown', {
+          key: 'Escape', bubbles: true, cancelable: true, isComposing,
+        });
+        const composing = escape(true);
+        input.dispatchEvent(composing);
+        const before = input.value;
+        const normal = escape(false);
+        input.dispatchEvent(normal);
+        const empty = escape(false);
+        input.dispatchEvent(empty);
+        return { before, after: input.value, focused: document.activeElement === input,
+          composing: composing.defaultPrevented, normal: normal.defaultPrevented, empty: empty.defaultPrevented };
+      `);
+      const escapeResult = (before) => ({ before, after: '', focused: true, composing: false, normal: true, empty: false });
+      assert.deepEqual(await clearByEscape('admin-user-filter', 'offset@example'), escapeResult('offset@example'));
+      assert.equal((await readUsers()).visible, 3);
+      await setSearch('offset@example');
       assert.deepEqual(await clearSearch('admin-users', 'admin-user-filter'), cleared);
       assert.equal((await readUsers()).visible, 3);
       const sortState = await execute(`
@@ -393,6 +415,7 @@ try {
       assert.deepEqual(ssoMissing.visible, []);
       assert.match(ssoMissing.status, /در این فهرست پیدا نشد/u);
       assert.deepEqual(await clearSearch('sso-list', 'admin-sso-filter'), cleared);
+      assert.deepEqual(await clearByEscape('admin-sso-filter', 'urn:fixture:SECOND'), escapeResult('urn:fixture:SECOND'));
       assert.equal((await readSso()).visible.length, 2);
       const ssoSort = await execute(`
         const list = document.getElementById('sso-list');
