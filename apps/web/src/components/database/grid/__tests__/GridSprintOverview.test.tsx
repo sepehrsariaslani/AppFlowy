@@ -126,7 +126,7 @@ describe('GridSprintOverview', () => {
     expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
     expect(screen.getByText('nativeSprint.taskCount:1')).toBeTruthy();
     expect(screen.getByText('nativeSprint.taskCount:2')).toBeTruthy();
-    expect(screen.getByText(/nativeSprint.visibleCompletedAtClose:1/)).toBeTruthy();
+    expect(screen.getByText(/nativeSprint.visibleCompletedAtClose:1.*nativeSprint.visibleIncompleteAtClose:0/)).toBeTruthy();
     expect(screen.getByText(/nativeSprint.visibleUnknownAtClose:1/)).toBeTruthy();
     expect(screen.queryByText('Outside release')).toBeNull();
 
@@ -365,7 +365,7 @@ describe('GridSprintOverview', () => {
   it('copies only the filtered sprint summary and reports clipboard rejection', async () => {
     const grouping: GridGrouping = {
       isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
-      rowOrders: ['matched', 'active', 'localization', 'backlog'].map((id) => ({ id, height: 0 })),
+      rowOrders: ['matched', 'incomplete', 'unsnapshotted', 'active', 'localization', 'backlog'].map((id) => ({ id, height: 0 })),
     };
     render(<GridSprintOverview grouping={grouping} />);
     fireEvent.click(screen.getByText('nativeSprint.overview'));
@@ -377,12 +377,16 @@ describe('GridSprintOverview', () => {
     const copied = mockCopyText.mock.calls[0][0];
 
     expect(copied).toContain('Visible release');
-    expect(copied).toContain('nativeSprint.taskCount:1');
+    expect(copied).toContain('nativeSprint.taskCount:3');
     expect(copied).toContain('nativeSprint.visibleCompletedAtClose:1');
+    expect(copied).toContain('nativeSprint.visibleIncompleteAtClose:1');
+    expect(copied).toContain('nativeSprint.visibleUnknownAtClose:1');
     expect(copied).not.toContain('Outside release');
     expect(copied).not.toContain('Active release');
     expect(copied).not.toContain('nativeSprint.backlog');
     expect(copied).not.toContain('Task matched');
+    expect(copied).not.toContain('Task incomplete');
+    expect(copied).not.toContain('Task unsnapshotted');
     expect(mockToastSuccess).toHaveBeenLastCalledWith('nativeSprint.copyReviewSuccess');
 
     mockCopyText.mockRejectedValueOnce(new Error('Clipboard denied'));

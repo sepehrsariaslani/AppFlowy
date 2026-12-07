@@ -268,6 +268,9 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
       parts.push(t('nativeSprint.taskCount', { value: number.format(rows.length) }));
       if (atClose) {
         parts.push(t('nativeSprint.visibleCompletedAtClose', { value: number.format(atClose.completed) }));
+        parts.push(t('nativeSprint.visibleIncompleteAtClose', {
+          value: number.format(rows.length - atClose.completed - atClose.unknown),
+        }));
         if (atClose.unknown) parts.push(t('nativeSprint.visibleUnknownAtClose', { value: number.format(atClose.unknown) }));
       }
       return parts.join(' · ');
@@ -359,6 +362,9 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
                   {atClose && (
                     <span className='text-text-secondary'>
                       {t('nativeSprint.visibleCompletedAtClose', { value: number.format(atClose.completed) })}
+                      {' · '}{t('nativeSprint.visibleIncompleteAtClose', {
+                        value: number.format(rows.length - atClose.completed - atClose.unknown),
+                      })}
                       {atClose.unknown > 0 && (
                         <> · {t('nativeSprint.visibleUnknownAtClose', { value: number.format(atClose.unknown) })}</>
                       )}
