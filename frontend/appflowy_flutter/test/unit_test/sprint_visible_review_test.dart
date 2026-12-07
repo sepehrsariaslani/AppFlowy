@@ -75,6 +75,8 @@ void main() {
                 titles: const {
                   'in-sprint': 'آماده‌سازی ۱۲',
                   'backlog-row': 'ارسال',
+                  'empty-title': '   ',
+                  'literal-untitled': 'بدون عنوان',
                   'outside': 'نباید دیده شود',
                 },
                 query: query,
@@ -389,6 +391,30 @@ void main() {
     await show(tester, {'in-sprint'}, bySprint: true, query: 'پنهان');
     expect(find.text('اسپرینت هم‌نام در این نما نیست'), findsOneWidget);
     expect(find.text('اسپرینت پنهان'), findsNothing);
+    expect(plan.fingerprint, initialPlan);
+  });
+
+  testWidgets('searches stored titles, not the label for empty or unloaded rows',
+      (tester) async {
+    const visible = {'in-sprint', 'unloaded', 'empty-title', 'literal-untitled'};
+    Finder row(String id) => find.byKey(ValueKey(id));
+
+    await show(tester, visible);
+    expect(row('unloaded'), findsOneWidget);
+    expect(row('empty-title'), findsOneWidget);
+
+    await show(tester, visible, query: 'بدون عنوان');
+    expect(row('literal-untitled'), findsOneWidget);
+    expect(row('unloaded'), findsNothing);
+    expect(row('empty-title'), findsNothing);
+    expect(row('in-sprint'), findsNothing);
+
+    await show(
+      tester,
+      {'unloaded', 'empty-title'},
+      query: 'بدون عنوان',
+    );
+    expect(find.text('تسکی مطابق جست‌وجو نیست'), findsOneWidget);
     expect(plan.fingerprint, initialPlan);
   });
 

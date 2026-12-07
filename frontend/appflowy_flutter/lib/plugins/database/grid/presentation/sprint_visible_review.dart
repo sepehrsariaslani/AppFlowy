@@ -277,7 +277,9 @@ class SprintVisibleReview extends StatelessWidget {
       final loadedTitle = titles[id]?.trim();
       final title = loadedTitle == null || loadedTitle.isEmpty ? untitledLabel : loadedTitle;
       final sprintName = sprint?.name;
-      final searchLabel = searchBySprintName ? sprintName : title;
+      // The visual fallback isn't stored text. Searching for it must not
+      // return unloaded or empty titles, but a real title may use those words.
+      final searchLabel = searchBySprintName ? sprintName : loadedTitle;
       if (needle.isEmpty ||
           (searchLabel != null && PersianSearch.compact(searchLabel).contains(needle))) {
         results.add((id: id, title: title, start: sprint?.start, index: results.length));
