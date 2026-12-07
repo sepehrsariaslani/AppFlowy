@@ -700,6 +700,42 @@ it('filters the transcript by recorded start time with both endpoints included',
   expect(mockFetch).not.toHaveBeenCalled();
 });
 
+it('uses one recorded time bound without changing the transcript or calling the model', () => {
+  const f = renderMeeting();
+  act(() => applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+    speakerNames: { A: 'Annie' },
+    segments: [
+      { speaker: 'A', start: 0, end: 1, text: 'Start phrase' },
+      { speaker: 'A', start: 8, end: 9, text: 'Later phrase' },
+    ],
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+  const search = screen.getByRole('region', { name: 'Search transcript' });
+  const before = traverseBlock(f.blockId, f.sharedRoot);
+
+  fireEvent.click(within(search).getByText('Filter by recorded time'));
+  const from = within(search).getByRole('textbox', { name: 'From time' });
+  const to = within(search).getByRole('textbox', { name: 'Through time' });
+  const apply = within(search).getByRole('button', { name: 'Apply time filter' });
+  fireEvent.change(from, { target: { value: '۰۰:۰۸' } });
+  fireEvent.click(apply);
+  expect(within(search).queryByRole('button', { name: /Start phrase/ })).toBeNull();
+  expect(within(search).getByRole('button', { name: /Later phrase/ })).toBeTruthy();
+
+  fireEvent.change(from, { target: { value: '' } });
+  fireEvent.change(to, { target: { value: '۰۰:۰۰' } });
+  fireEvent.click(apply);
+  expect(within(search).getByRole('button', { name: /Start phrase/ })).toBeTruthy();
+  expect(within(search).queryByRole('button', { name: /Later phrase/ })).toBeNull();
+
+  fireEvent.change(to, { target: { value: '' } });
+  fireEvent.click(apply);
+  expect(within(search).getByRole('alert')).toBeTruthy();
+  expect(within(search).queryByRole('button', { name: /Later phrase/ })).toBeNull();
+  expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
 it('copies a single transcript result and keeps the editor unchanged when copying fails', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   const writeText = jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Fixture clipboard denied'));

@@ -48,7 +48,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const [openedId, setOpenedId] = useState<string>();
   const [timeDraft, setTimeDraft] = useState(emptyTimeDraft);
   const [timeError, setTimeError] = useState(false);
-  const [timeFilter, setTimeFilter] = useState<{ start: number; end: number } | null>(null);
+  const [timeFilter, setTimeFilter] = useState<{ start?: number; end?: number } | null>(null);
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const entries = useMemo(() => {
     if (!Element.isElement(node)) return [];
@@ -93,7 +93,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const staleSpeaker = Boolean(speakerFilter) && !speakers.some(({ key }) => key === speakerFilter);
   const matches = hasCriteria ? entries.filter(({ indexed, speakerKey, startSecond }) =>
     (!speakerFilter || speakerFilter === speakerKey) && terms.every((term) => indexed.includes(term)) &&
-    (!timeFilter || (startSecond !== null && startSecond >= timeFilter.start && startSecond <= timeFilter.end))
+    (!timeFilter || (startSecond !== null && (timeFilter.start === undefined || startSecond >= timeFilter.start) &&
+      (timeFilter.end === undefined || startSecond <= timeFilter.end)))
   ) : [];
   const visible = matches.slice(0, limit);
   const hasVisibleTimes = visible.some(({ timestamp }) => Boolean(timestamp));
@@ -138,7 +139,14 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
         <details className='mt-2 text-sm'>
           <summary className='cursor-pointer rounded text-text-action focus-visible:outline focus-visible:outline-2'>
             {t('document.aiMeeting.transcriptSearch.timeFilter')}
-            {timeFilter && <bdi dir='ltr' className='ms-2'>{formatTimestamp(timeFilter.start)} – {formatTimestamp(timeFilter.end)}</bdi>}
+            {timeFilter && (
+              timeFilter.start !== undefined && timeFilter.end !== undefined
+                ? <bdi dir='ltr' className='ms-2'>{formatTimestamp(timeFilter.start)} – {formatTimestamp(timeFilter.end)}</bdi>
+                : <span className='ms-2'>
+                  {t(timeFilter.start !== undefined ? 'document.aiMeeting.transcriptSearch.timeFrom' : 'document.aiMeeting.transcriptSearch.timeTo')}{' '}
+                  <bdi dir='ltr'>{formatTimestamp(timeFilter.start ?? timeFilter.end ?? 0)}</bdi>
+                </span>
+            )}
           </summary>
           <div className='mt-2 flex min-w-0 flex-wrap items-end gap-2'>
             {(['from', 'to'] as const).map((edge) => (
@@ -154,9 +162,12 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
             ))}
             <button type='button' className='min-h-8 rounded px-2 text-text-action focus-visible:outline focus-visible:outline-2'
               onClick={() => {
-                const start = parseMeetingOffset(timeDraft.from);
-                const end = parseMeetingOffset(timeDraft.to);
-                if (start === undefined || end === undefined || start > end) {
+                const from = timeDraft.from.trim();
+                const to = timeDraft.to.trim();
+                const start = from ? parseMeetingOffset(from) : undefined;
+                const end = to ? parseMeetingOffset(to) : undefined;
+                if ((!from && !to) || (from && start === undefined) || (to && end === undefined) ||
+                    (start !== undefined && end !== undefined && start > end)) {
                   setTimeError(true);
                   return;
                 }
