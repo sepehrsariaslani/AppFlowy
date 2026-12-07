@@ -534,6 +534,7 @@
       "cardProperties": "ویژگی‌های کارت",
       "followViewProperties": "پیروی از نمایش نمای جدول",
       "colorByProperty": "رنگ‌آمیزی ردیف بر اساس",
+      "colorCheckboxChecked": "{{name}} (وقتی تیک خورده)",
       "colorByNone": "هیچ‌کدام",
       "saveFailed": "ذخیرهٔ تنظیمات فهرست انجام نشد"
     },

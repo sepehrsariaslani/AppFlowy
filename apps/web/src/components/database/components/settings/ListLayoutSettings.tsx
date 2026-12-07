@@ -111,7 +111,8 @@ export function ListLayoutSettings() {
   const colorProperties = fields.filter(
     (field) =>
       !field.isPrimary &&
-      (field.fieldType === FieldType.SingleSelect || field.fieldType === FieldType.MultiSelect)
+      (field.fieldType === FieldType.SingleSelect || field.fieldType === FieldType.MultiSelect ||
+        field.fieldType === FieldType.Checkbox)
   );
 
   const selectableProperties = fields.filter((field) => !field.isPrimary);
@@ -259,7 +260,9 @@ export function ListLayoutSettings() {
         options={[
           { label: t('list.settings.colorByNone', 'None'), value: '', testId: 'list-color-field-none' },
           ...colorProperties.map((field) => ({
-            label: field.fieldName || t('list.untitledProperty'),
+            label: field.fieldType === FieldType.Checkbox
+              ? t('list.settings.colorCheckboxChecked', { name: field.fieldName || t('list.untitledProperty') })
+              : field.fieldName || t('list.untitledProperty'),
             value: field.fieldId,
             testId: `list-color-field-${field.fieldId}`,
           })),

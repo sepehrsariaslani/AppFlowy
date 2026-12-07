@@ -17,6 +17,7 @@ import {
 import type { Column, Row } from '@/application/database-yjs';
 import type { RelationTypeOption } from '@/application/database-yjs/fields/relation/relation.type';
 import { boardColumnTint } from '@/application/database-yjs/board-column-color';
+import { getChecked } from '@/application/database-yjs/fields/checkbox/utils';
 import type { ListCardPreviewMode, ListPageOpenMode, ListRowDensity } from '@/application/database-yjs/list-view-settings';
 import { GalleryCardPreview, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as DocumentIcon } from '@/assets/icons/doc.svg';
@@ -443,6 +444,14 @@ function ColoredListRow(props: ListRowProps & { colorFieldId: string }) {
     if (!field) return undefined;
 
     const fieldType = Number(field.get(YjsDatabaseKey.type));
+
+    if (fieldType === FieldType.Checkbox) {
+      const checkedData = cell?.data;
+      if (typeof checkedData !== 'boolean' && typeof checkedData !== 'string' && typeof checkedData !== 'number') return undefined;
+      const background = getChecked(checkedData) ? boardColumnTint(SelectOptionColor.OptionColor7)?.background : undefined;
+
+      return background ? `color-mix(in srgb, ${background} 25%, var(--surface-primary))` : undefined;
+    }
 
     if (fieldType !== FieldType.SingleSelect && fieldType !== FieldType.MultiSelect) return undefined;
 

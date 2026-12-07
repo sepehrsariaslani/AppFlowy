@@ -5331,6 +5331,7 @@
       "cardProperties": "Card properties",
       "followViewProperties": "Follow view visibility",
       "colorByProperty": "Color rows by",
+      "colorCheckboxChecked": "{{name}} (when checked)",
       "colorByNone": "None",
       "saveFailed": "Could not save List settings"
     }

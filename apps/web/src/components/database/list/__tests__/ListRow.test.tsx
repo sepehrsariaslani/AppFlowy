@@ -25,8 +25,8 @@ jest.mock('@/application/database-yjs', () => ({
     Person: 15,
     Relation: 10,
   },
-  SelectOptionColor: {},
-  useCellSelector: ({ fieldId }: { fieldId: string }) => ({ data: fieldId }),
+  SelectOptionColor: { OptionColor7: 'Green' },
+  useCellSelector: ({ fieldId }: { fieldId: string }) => ({ data: fieldId === 'tint' ? mockTintValue : fieldId }),
   useDatabaseContext: jest.fn(),
   useDatabaseContextOptional: jest.fn(),
   useFieldSelector: () => mockFieldSelector() ?? { field: undefined, clock: 0 },
@@ -39,6 +39,7 @@ jest.mock('@/application/database-yjs', () => ({
 
 const mockUpdateCell = jest.fn();
 const mockFieldSelector = jest.fn();
+let mockTintValue: string | undefined;
 
 jest.mock('@/application/database-yjs/dispatch', () => ({
   useUpdateCellDispatch: () => mockUpdateCell,
@@ -126,6 +127,7 @@ describe('ListRow Desktop parity', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockFieldSelector.mockReturnValue(undefined);
+    mockTintValue = undefined;
     mockUseDatabaseContext.mockReturnValue({ bindRowSync, navigateToRow } as ReturnType<typeof useDatabaseContext>);
     mockUseDatabaseContextOptional.mockReturnValue({ bindRowSync, navigateToRow } as ReturnType<
       typeof useDatabaseContextOptional
@@ -141,6 +143,18 @@ describe('ListRow Desktop parity', () => {
       <ListRow previewMode='none' fields={rowFields} reorderable={false} rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />
     );
   }
+
+  it.each<[string | undefined, boolean]>([['Yes', true], ['No', false], ['unexpected', false], [undefined, false]])(
+    'tints a row only when its configured checkbox is checked (%s)', (value, tinted) => {
+      mockTintValue = value;
+      mockFieldSelector.mockReturnValue({ field: { get: () => 5 }, clock: 1 });
+      mockUseReadOnly.mockReturnValue(true);
+      render(<ListRow previewMode='none' fields={fields} reorderable={false} colorFieldId='tint'
+        rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+      expect(screen.getByTestId('list-row-row-1').classList.contains('rounded-300')).toBe(tinted);
+      expect(mockUpdateCell).not.toHaveBeenCalled();
+    },
+  );
 
   function renderNarrowRow(rowFields: Column[] = fields) {
     return render(
