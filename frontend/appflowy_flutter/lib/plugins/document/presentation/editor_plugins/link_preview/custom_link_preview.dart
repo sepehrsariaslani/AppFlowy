@@ -70,7 +70,7 @@ class CustomLinkPreviewWidget extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w600,
-                        )),
+                        ),),
                       if (status == LinkLoadingStatus.idle &&
                           description?.trim().isNotEmpty == true) ...[
                         const SizedBox(height: 4),
@@ -79,7 +79,7 @@ class CustomLinkPreviewWidget extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: colors.onSurfaceVariant,
-                          )),
+                          ),),
                       ],
                       if (status != LinkLoadingStatus.idle) ...[
                         const SizedBox(height: 6),
@@ -92,7 +92,7 @@ class CustomLinkPreviewWidget extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
-                        )),
+                        ),),
                     ],
                   ),
                 ),

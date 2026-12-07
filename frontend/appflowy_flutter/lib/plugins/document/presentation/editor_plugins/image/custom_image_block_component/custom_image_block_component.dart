@@ -185,7 +185,7 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
       await editorState.apply(editorState.transaction..updateNode(target, {
         CustomImageBlockKeys.url: result,
         CustomImageBlockKeys.height: null,
-      }));
+      }),);
     } finally {
       _cropping = false;
     }

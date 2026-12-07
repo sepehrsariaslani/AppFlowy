@@ -163,7 +163,7 @@ class _NotionEditorContextMenuState extends State<NotionEditorContextMenu> {
           icon: ordinal < icons.length ? icons[ordinal] : Icons.more_horiz,
           requiresEdit: ordinal != 0,
           group: groupIndex,
-        ));
+        ),);
       }
       groupIndex++;
     }

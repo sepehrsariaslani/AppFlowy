@@ -129,7 +129,7 @@ class MermaidFlowchart {
             _ => MermaidEdgeStroke.solid,
           },
           label: separators[index].group(2)?.trim(),
-        ));
+        ),);
       }
       if (edges.length > 500) return null;
     }

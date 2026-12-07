@@ -399,7 +399,7 @@ class _GalleryCaptions extends StatelessWidget {
     if (editor.isDisposed || !editor.editable) return;
     final snapshot = images.map((image) => image.toJson()).toList();
     final value = await showDialog<String>(context: context,
-      builder: (_) => NotionCaptionDialog(initial: images[index].caption));
+      builder: (_) => NotionCaptionDialog(initial: images[index].caption),);
     if (!context.mounted || value == null || editor.isDisposed || !editor.editable) return;
     final current = editor.getNodeAtPath(node.path);
     if (current == null || current.id != node.id ||
@@ -427,7 +427,7 @@ class _GalleryCaptions extends StatelessWidget {
               dense: true,
               leading: Text('${index + 1}'),
               title: Text(images[index].caption.isEmpty
-                  ? 'notionUi.imageAddCaption'.tr() : images[index].caption),
+                  ? 'notionUi.imageAddCaption'.tr() : images[index].caption,),
               onTap: editable ? () => _edit(context, index) : null,
             ),
       ],
