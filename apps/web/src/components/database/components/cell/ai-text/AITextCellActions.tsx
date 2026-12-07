@@ -61,6 +61,9 @@ function AITextCellActions({
   const updateCell = useUpdateCellDispatch(rowId, fieldId);
   const { generateAITranslateForRow, generateAISummaryForRow } = useDatabaseContext();
   const currentUser = useCurrentUser();
+  const canGenerate = aiEnabled && (type === FieldType.Summary
+    ? Boolean(generateAISummaryForRow)
+    : type === FieldType.Translate && Boolean(generateAITranslateForRow));
 
   const getCellData = useCallback(
     (cell: YDatabaseCell, field: YDatabaseField) => {
@@ -150,8 +153,7 @@ function AITextCellActions({
   const loadingRef = useRef(false);
 
   const handleGenerate = useCallback(async () => {
-    if (!aiEnabled) return;
-    if (loadingRef.current) return;
+    if (!canGenerate || loading || loadingRef.current) return;
     loadingRef.current = true;
     setLoading(true);
     try {
@@ -167,9 +169,9 @@ function AITextCellActions({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [aiEnabled, setLoading, type, handleGenerateSummary, handleGenerateAITranslate]);
+  }, [canGenerate, loading, setLoading, type, handleGenerateSummary, handleGenerateAITranslate]);
 
-  if (!aiEnabled && !cell?.data) return null;
+  if (!canGenerate && !cell?.data) return null;
 
   return (
     <div
@@ -179,13 +181,17 @@ function AITextCellActions({
       }}
       className={'absolute right-1 top-1 flex items-center gap-1'}
     >
-      {aiEnabled && (
+      {canGenerate && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               data-testid={`ai-generate-button-${rowId}-${fieldId}`}
               variant={'outline'}
               size={'icon'}
+              type='button'
+              aria-label={t('tooltip.aiGenerate')}
+              aria-busy={loading}
+              disabled={loading}
               onClick={handleGenerate}
               className={
                 'bg-surface-primary hover:border-border-featured-thick hover:bg-surface-primary-hover hover:text-text-featured'
