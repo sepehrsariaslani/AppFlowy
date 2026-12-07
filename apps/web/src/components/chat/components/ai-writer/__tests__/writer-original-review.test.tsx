@@ -6,7 +6,12 @@ import { copyTextToClipboard } from '@/utils/copy';
 import { WriterOriginalReview } from '../writer-original-review';
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { selected?: string; total?: string }) => key === 'chat.writer.selectedChangesCount'
+      ? key + ':' + values?.selected + '/' + values?.total
+      : key,
+    i18n: { resolvedLanguage: 'fa' },
+  }),
 }));
 
 jest.mock('@/utils/copy', () => ({ copyTextToClipboard: jest.fn() }));
@@ -108,6 +113,34 @@ describe('WriterOriginalReview', () => {
     rerender(<WriterOriginalReview original={original} proposal='پروژه جدید با تیم طراحی و موعد شنبه' />);
     expect(result()).toBe(original.text);
     expect(panel.getAllByRole('checkbox').every((input) => !(input as HTMLInputElement).checked)).toBe(true);
+  });
+
+  it('clears local change choices, keeps focus and announces the Persian count', () => {
+    const original = { text: 'پروژه قدیمی با تیم طراحی و موعد دوشنبه', truncated: false };
+    const copy = jest.mocked(copyTextToClipboard);
+
+    copy.mockClear();
+    render(<WriterOriginalReview original={original} proposal='پروژه جدید با تیم طراحی و موعد جمعه' />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const heading = screen.getByText('chat.writer.selectChangesPreview', { selector: 'summary' });
+
+    fireEvent.click(heading);
+    const panel = within(heading.parentElement!);
+    const clear = panel.getByRole('button', { name: 'chat.writer.clearSelectedChanges' });
+
+    expect(clear.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(panel.getAllByRole('checkbox')[1]);
+    expect(panel.getByText('chat.writer.selectedChangesCount:۱/۲')).toBeTruthy();
+    expect(clear.getAttribute('aria-disabled')).toBe('false');
+    clear.focus();
+    fireEvent.click(clear);
+    expect(document.activeElement).toBe(clear);
+    expect(clear.getAttribute('aria-disabled')).toBe('true');
+    expect(panel.getByText('chat.writer.selectedChangesCount:۰/۲')).toBeTruthy();
+    expect(panel.getByLabelText('chat.writer.selectedChangesResult').textContent).toBe(original.text);
+    expect(panel.getAllByRole('checkbox').every((input) => !(input as HTMLInputElement).checked)).toBe(true);
+    expect((panel.getByRole('button', { name: 'chat.writer.copySelectedChangesResult' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(copy).not.toHaveBeenCalled();
   });
 
   it('copies selected preview text only on demand and retains it on clipboard failure', async () => {

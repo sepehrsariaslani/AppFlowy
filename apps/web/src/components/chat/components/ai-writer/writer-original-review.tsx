@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
 import type { WriterOriginalSelection } from '@/components/chat/writer/context';
+import { toIntlLocale } from '@/i18n/intl-locale';
 import { copyTextToClipboard } from '@/utils/copy';
 
 const previewLimit = 1800;
@@ -192,7 +193,8 @@ function ChangeExcerpt({ text }: { text: string }) {
 }
 
 function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const number = new Intl.NumberFormat(toIntlLocale(i18n?.resolvedLanguage ?? i18n?.language ?? 'en'));
   const [selection, setSelection] = useState<{ chunks: typeof chunks; indices: Set<number> }>();
   const current = selection?.chunks === chunks ? selection.indices : undefined;
   const changes = chunks.flatMap((chunk, index) => chunk.changed ? [{ chunk, index }] : []);
@@ -221,6 +223,21 @@ function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] })
         {t('chat.writer.selectChangesPreview')}
       </summary>
       <div className='mt-2 text-xs text-text-secondary'>{t('chat.writer.selectChangesPreviewHint')}</div>
+      <div className='mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
+        <span role='status' className='text-xs text-text-secondary tabular-nums'>
+          {t('chat.writer.selectedChangesCount', {
+            selected: number.format(current?.size ?? 0),
+            total: number.format(changes.length),
+          })}
+        </span>
+        <button type='button' aria-disabled={!current?.size}
+          className='min-h-8 rounded px-2 text-sm text-text-action focus-visible:outline focus-visible:outline-2 aria-disabled:opacity-50'
+          onClick={() => {
+            if (current?.size) setSelection(undefined);
+          }}>
+          {t('chat.writer.clearSelectedChanges')}
+        </button>
+      </div>
       <fieldset className='mt-2 max-h-48 space-y-2 overflow-auto'>
         <legend className='sr-only'>{t('chat.writer.selectChangesPreview')}</legend>
         {changes.map(({ chunk, index }, i) => (

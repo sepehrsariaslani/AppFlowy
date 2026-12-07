@@ -559,6 +559,8 @@
       "selectChangeLabel": "Change {{number}}",
       "noTextOnThisSide": "No text",
       "whitespaceOnlyChange": "{{count}} whitespace characters: {{spaces}} spaces, {{tabs}} tabs and {{lines}} line breaks.",
+      "selectedChangesCount": "{{selected}} of {{total}} changes selected",
+      "clearSelectedChanges": "Clear selected changes",
       "selectedChangesResult": "Result of selected changes",
       "copySelectedChangesResult": "Copy preview result",
       "selectedChangesCopied": "Preview result copied.",

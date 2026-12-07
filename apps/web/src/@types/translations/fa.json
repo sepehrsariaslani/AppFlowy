@@ -4357,6 +4357,8 @@
       "selectChangeLabel": "تغییر {{number}}",
       "noTextOnThisSide": "بدون متن",
       "whitespaceOnlyChange": "{{count}} نویسهٔ فاصله‌گذار؛ {{spaces}} فاصله، {{tabs}} تب و {{lines}} شکست خط.",
+      "selectedChangesCount": "{{selected}} از {{total}} تغییر انتخاب شده",
+      "clearSelectedChanges": "پاک‌کردن انتخاب تغییرها",
       "selectedChangesResult": "نتیجهٔ تغییرهای انتخابی",
       "copySelectedChangesResult": "کپی نتیجهٔ پیش‌نمایش",
       "selectedChangesCopied": "نتیجهٔ پیش‌نمایش کپی شد.",
