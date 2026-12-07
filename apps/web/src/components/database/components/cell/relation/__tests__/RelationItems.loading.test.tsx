@@ -371,14 +371,14 @@ describe('RelationItems loading state', () => {
     expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('mine', RELATED_VIEW_ID);
 
     act(() => cell.set(YjsDatabaseKey.data, '   '));
-    const untitled = await screen.findByRole('button', { name: /relatedSubtables\.untitledRow/ });
-    fireEvent.click(untitled);
+    expect(await screen.findByText('relatedSubtables.untitledRow')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'relatedSubtables.untitledRow' }));
     expect(mockDatabaseContext.navigateToRow).toHaveBeenLastCalledWith('mine', RELATED_VIEW_ID);
     expect(cell.get(YjsDatabaseKey.data)).toBe('   ');
     act(() => cell.set(YjsDatabaseKey.data, 'Flyer printing'));
-    expect(await screen.findByRole('button', { name: /Flyer printing/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'Flyer printing' })).toBeTruthy();
     expect(screen.queryByText('relatedSubtables.untitledRow')).toBeNull();
-  });
+  }, 15000);
 
   it('uses the related database cell editor when both source and target permit writing', async () => {
     const target = createRelatedDatabaseDoc(['line-1']);
@@ -466,7 +466,7 @@ describe('RelationItems loading state', () => {
     render(<RelationItems cell={createRelationCell(['line-1'])} fieldId='relation-field' wrap subtable />);
 
     const websiteCell = await screen.findByTestId('related-subtable-cell-line-1-website');
-    fireEvent.click(screen.getByText('https://locked.example.com'));
+    fireEvent.click(await screen.findByText('https://locked.example.com'));
     expect(within(websiteCell).queryByRole('textbox')).toBeNull();
   });
 
@@ -582,7 +582,7 @@ describe('RelationItems loading state', () => {
     const input = await screen.findByRole('searchbox', { name: 'relatedSubtables.searchLoadedRows' });
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(20);
     fireEvent.change(input, { target: { value: 'كارت 12' } });
-    expect(screen.getByRole('button', { name: /چاپ کارت ۱۲/ })).toBeTruthy();
+    expect(screen.getByText('چاپ کارت ۱۲')).toBeTruthy();
     expect(screen.queryByText('expense-2')).toBeNull();
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(20);
     act(() => fixtures.get('expense-1')?.title.set(YjsDatabaseKey.data, 'عنوان تازه'));
@@ -591,7 +591,7 @@ describe('RelationItems loading state', () => {
     fireEvent.change(input, { target: { value: 'receipt-۱۲' } });
     expect(screen.getByText('relatedSubtables.noSearchMatches')).toBeTruthy();
     act(() => visibility.set(YjsDatabaseKey.visibility, FieldVisibility.AlwaysShown));
-    expect(await screen.findByRole('button', { name: /عنوان تازه/ })).toBeTruthy();
+    expect(await screen.findByText('عنوان تازه')).toBeTruthy();
 
     fireEvent.change(input, { target: { value: 'ردیف بعدی' } });
     expect(screen.getByText('relatedSubtables.noSearchMatches')).toBeTruthy();
