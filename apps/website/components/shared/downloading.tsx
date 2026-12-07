@@ -4,9 +4,27 @@ import { useClient } from '@/lib/hooks/use-client';
 import { getDownloadSteps, getOsFromName, type DesktopOS } from '@/components/download/download-steps';
 import React, { useEffect, useMemo, useState } from 'react';
 import { download } from '@/lib/download';
-import Image from 'next/image';
+import Image, { type StaticImageData } from 'next/image';
 import { takeAppFlowyDesktopDownload } from '@/lib/legacy-download-handoff';
 import MobileAppBanner from '@/components/shared/mobile-app-banner';
+
+function GuideIllustration({ image }: { image: StaticImageData }) {
+  const [unavailable, setUnavailable] = useState(false);
+
+  if (unavailable) {
+    return (
+      <p data-testid='upstream-download-image-fallback'
+        className='mb-6 flex items-center justify-center rounded-[16px] border border-border bg-gray-50 p-4 text-center text-sm text-text-secondary'
+        style={{ aspectRatio: image.width / image.height }}>
+        تصویر این مرحله بارگذاری نشد؛ راهنمای متنی در ادامه است.
+      </p>
+    );
+  }
+  return (
+    <Image src={image} alt='' className='mb-6 h-auto w-full rounded-[16px]'
+      sizes='(min-width: 768px) 33vw, 100vw' priority onError={() => setUnavailable(true)} />
+  );
+}
 
 function Downloading() {
   const { isClient, os } = useClient();
@@ -65,15 +83,7 @@ function Downloading() {
             className='mt-8 grid w-full grid-cols-1 gap-5 text-start max-sm:gap-10 md:grid-cols-3'>
             {steps.map((step) => (
               <li key={step.title} className={'flex flex-col'}>
-                {step.image ? (
-                  <Image
-                    src={step.image}
-                    alt={''}
-                    className={'mb-6 h-auto w-full rounded-[16px]'}
-                    sizes={'(min-width: 768px) 33vw, 100vw'}
-                    priority={true}
-                  />
-                ) : null}
+                {step.image && <GuideIllustration key={step.image.src} image={step.image} />}
                 <h2 className={'text-[18px] font-semibold leading-[1.4] tracking-[-0.02em] text-text-primary'}>
                   {step.title}
                 </h2>

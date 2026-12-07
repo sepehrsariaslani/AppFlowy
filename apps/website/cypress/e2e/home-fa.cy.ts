@@ -243,6 +243,23 @@ describe('Persian Hambaft home introduction', () => {
     cy.location('pathname').should('eq', '/download');
   });
 
+  it('keeps Persian install instructions available when one upstream guide image fails', () => {
+    cy.viewport(390, 844);
+    cy.intercept({ method: 'GET', pathname: /\/mac-download-step-2(?:\.[^/]+)?\.webp$/ },
+      { statusCode: 404 }).as('upstreamGuideImage404');
+    cy.visit('/downloaded');
+    const platform = () => cy.contains('label', 'سیستم‌عامل راهنمای نصب').find('select');
+    platform().should('be.enabled').select('macos');
+    cy.wait('@upstreamGuideImage404').its('response.statusCode').should('eq', 404);
+    cy.get('[data-testid="upstream-download-image-fallback"]').should('be.visible')
+      .and('contain.text', 'تصویر این مرحله بارگذاری نشد');
+    cy.get('[data-testid="upstream-download-guide"]').contains('فایل AppFlowy.dmg را باز کنید').should('be.visible');
+    platform().select('linux');
+    cy.get('[data-testid="upstream-download-image-fallback"]').should('not.exist');
+    cy.get('[data-testid="upstream-download-guide"]').contains('بستهٔ لینوکس را متناسب').should('be.visible');
+    cy.get('[data-testid="upstream-download-start"]').should('not.exist');
+  });
+
   it('requires a separate click even when an upstream installer was selected in this tab', () => {
     cy.viewport(390, 844);
     const key = 'appflowy:pending-desktop-download';
