@@ -30,7 +30,7 @@ import { copyTextToClipboard } from '@/utils/copy';
 type Source = { id: string; name: string; text: string };
 type ReviewedSource = Pick<Source, 'id' | 'name'>;
 type Review = { type: FieldType; fields: ReviewedSource[] };
-type Draft = { text: string; save: () => Promise<boolean> };
+type Draft = { original: string; text: string; save: () => Promise<boolean> };
 
 function AITextCellActions({
   cell,
@@ -217,7 +217,7 @@ function AITextCellActions({
       };
 
       if (reviewed) {
-        setDraft({ text: result, save });
+        setDraft({ original: typeof initialText === 'string' ? initialText : '', text: result, save });
       } else {
         await save();
       }
@@ -312,9 +312,18 @@ function AITextCellActions({
             <DialogDescription>{t(draft ? 'grid.aiCellPreviewResultDescription' : 'grid.aiCellReviewSourcesDescription')}</DialogDescription>
           </DialogHeader>
           {draft ? (
-            <p dir='auto' className='max-h-[45dvh] overflow-y-auto whitespace-pre-wrap break-words rounded border border-border-primary p-3 text-sm'>
-              {draft.text}
-            </p>
+            <div className='grid max-h-[45dvh] min-w-0 gap-3 overflow-y-auto sm:grid-cols-2'>
+              <div className='min-w-0 rounded border border-border-primary p-3'>
+                <h3 className='mb-2 text-sm font-medium'>{t('grid.aiCellPreviewCurrentValue')}</h3>
+                {draft.original.trim() ? (
+                  <p dir='auto' className='whitespace-pre-wrap break-words text-sm'>{draft.original}</p>
+                ) : <p className='text-sm text-text-secondary'>{t('grid.aiCellPreviewEmptyValue')}</p>}
+              </div>
+              <div className='min-w-0 rounded border border-border-primary p-3'>
+                <h3 className='mb-2 text-sm font-medium'>{t('grid.aiCellPreviewSuggestedValue')}</h3>
+                <p dir='auto' className='whitespace-pre-wrap break-words text-sm'>{draft.text}</p>
+              </div>
+            </div>
           ) : review.fields.length ? (
             <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
               {review.fields.map(({ id, name }) => (

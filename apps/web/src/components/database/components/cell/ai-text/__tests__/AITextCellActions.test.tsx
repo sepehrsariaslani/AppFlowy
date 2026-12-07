@@ -104,6 +104,9 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   mockCells.set('excluded', new Map([[YjsDatabaseKey.data, 'مقدار انتخاب‌نشده']]));
   mockSummary.mockResolvedValueOnce('نتیجه');
   mockTranslate.mockResolvedValueOnce('نتیجه');
+  if (type === FieldType.Summary) {
+    mockCells.set('field-1', new Map([[YjsDatabaseKey.data, 'مقدار قبلی مقصد']]));
+  }
   render(cell(true));
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
@@ -125,6 +128,9 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   }
   expect(mockSummary.mock.calls.length + mockTranslate.mock.calls.length).toBe(1);
   expect(screen.getByText('نتیجه')).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'grid.aiCellPreviewSuggestedValue' })).toBeTruthy();
+  expect(screen.getByText(type === FieldType.Summary ? 'مقدار قبلی مقصد' : 'grid.aiCellPreviewEmptyValue')).toBeTruthy();
+  expect(JSON.stringify([...mockSummary.mock.calls, ...mockTranslate.mock.calls])).not.toContain('مقدار قبلی مقصد');
   expect(mockUpdate).not.toHaveBeenCalled();
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellApplyResult' })); });
   expect(mockUpdate).toHaveBeenCalledTimes(1);
