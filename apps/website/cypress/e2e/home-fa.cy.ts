@@ -1586,3 +1586,16 @@ it('links the Persian first-project help to the conditional List color guide', (
     cy.contains('کاری را پنهان، جابه‌جا یا تمام نمی‌کند').should('be.visible');
   });
 });
+
+it('links the meeting update to the Persian guide for one-sided transcript time filters', () => {
+  cy.viewport(390, 844);
+  cy.visit('/updates');
+  cy.contains('a', 'راهنمای پیدا کردن حرف‌های جلسه').click();
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-transcript-time');
+  cy.get('[data-testid="hambaft-meeting-time-guide"]').within(() => {
+    cy.contains('فقط «از زمان»').should('be.visible');
+    cy.contains('فقط «تا زمان»').should('be.visible');
+    cy.contains('فیلتر مدل را دوباره اجرا نمی‌کند').should('be.visible');
+  });
+});

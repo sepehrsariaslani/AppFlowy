@@ -58,6 +58,16 @@ export default function MeetingFollowUpPage() {
           </table>
         </section>
       </div>
+      <section id='meeting-transcript-time' aria-labelledby='meeting-transcript-time-title'
+        data-testid='hambaft-meeting-time-guide' className='mt-5 scroll-mt-28 rounded-2xl border border-border bg-white p-5 sm:p-7'>
+        <h2 id='meeting-transcript-time-title' className='text-lg font-bold text-text-primary'>حرف‌های مربوط به یک تصمیم را در متن جلسه پیدا کنید</h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر متن جلسه در اپ وب ثبت شده و گزینهٔ «فیلتر بر اساس زمان ثبت‌شده» را می‌بینید، برای مرور آخر جلسه فقط «از زمان» را پر کنید. برای مرور ابتدای جلسه فقط «تا زمان» را پر کنید. زمان از شروع جلسه حساب می‌شود. برای مثال، <bdi dir='ltr'>۱۵:۰۰</bdi> یعنی دقیقهٔ پانزدهم، نه ساعت سه بعدازظهر.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          فیلتر مدل را دوباره اجرا نمی‌کند و متن جلسه را تغییر نمی‌دهد. بخش‌هایی که زمان ثبت‌شده ندارند در نتیجهٔ فیلتر زمان دیده نمی‌شوند. بعد از مرور، اقدام را خودتان در جدول ثبت کنید.
+        </p>
+      </section>
       <p className='mt-6 max-w-[720px] text-sm leading-7 text-text-secondary'>
         این جدول برای ثبت دستی است. جلسه را ضبط نمی‌کند، خلاصه نمی‌سازد و به‌صورت خودکار به کسی پیام یا یادآوری نمی‌فرستد.
       </p>
