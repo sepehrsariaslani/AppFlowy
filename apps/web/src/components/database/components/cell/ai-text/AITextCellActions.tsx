@@ -30,6 +30,7 @@ import { copyTextToClipboard } from '@/utils/copy';
 type Source = { id: string; name: string; text: string };
 type ReviewedSource = Pick<Source, 'id' | 'name'>;
 type Review = { type: FieldType; fields: ReviewedSource[] };
+type Draft = { text: string; save: () => Promise<boolean> };
 
 function AITextCellActions({
   cell,
@@ -82,12 +83,18 @@ function AITextCellActions({
     : type === FieldType.Translate && Boolean(generateAITranslateForRow));
 
   const [review, setReview] = useState<Review | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const reviewToken = useRef(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const reviewOpen = Boolean(review && canGenerate && review.type === type);
 
+  useEffect(() => () => { reviewToken.current += 1; }, []);
+
   const closeReview = useCallback(() => {
+    reviewToken.current += 1;
     setReview(null);
+    setDraft(null);
     onReviewOpenChange(false);
   }, [onReviewOpenChange]);
 
@@ -142,6 +149,8 @@ function AITextCellActions({
 
   const handleGenerate = useCallback(async (reviewed?: ReviewedSource[]) => {
     if (!canGenerate || loading || loadingRef.current) return;
+    const token = reviewToken.current;
+
     loadingRef.current = true;
     setLoading(true);
     try {
@@ -175,32 +184,43 @@ function AITextCellActions({
           language,
           include_header: false,
         });
+      if (reviewed && token !== reviewToken.current) return;
       if (typeof result !== 'string' || !result.trim()) {
         toast.error(t('grid.aiCellNoGeneratedText'));
         return;
       }
-      const status = await updateCell(result, undefined, {
-        policy: 'skip',
-        shouldWrite: (current) => {
-          if (row.get(YjsDatabaseKey.cells) !== cells ||
-            database.get(YjsDatabaseKey.fields)?.get(fieldId) !== targetField ||
-            Number(targetField.get(YjsDatabaseKey.type)) !== type ||
-            current !== before ||
-            current?.get(YjsDatabaseKey.data) !== initialText ||
-            current?.get(YjsDatabaseKey.last_modified) !== initialModified) return false;
+      const save = async () => {
+        const status = await updateCell(result, undefined, {
+          policy: 'skip',
+          shouldWrite: (current) => {
+            if ((reviewed && token !== reviewToken.current) ||
+              row.get(YjsDatabaseKey.cells) !== cells ||
+              database.get(YjsDatabaseKey.fields)?.get(fieldId) !== targetField ||
+              Number(targetField.get(YjsDatabaseKey.type)) !== type ||
+              current !== before ||
+              current?.get(YjsDatabaseKey.data) !== initialText ||
+              current?.get(YjsDatabaseKey.last_modified) !== initialModified) return false;
 
-          const latest = readChosen();
+            const latest = readChosen();
 
-          return latest.length === sourceEntries.length && latest.every(({ id, name, text }, index) => {
-            const before = sourceEntries[index];
+            return latest.length === sourceEntries.length && latest.every(({ id, name, text }, index) => {
+              const before = sourceEntries[index];
 
-            return id === before.id && name === before.name && text === before.text;
-          });
-        },
-      });
+              return id === before.id && name === before.name && text === before.text;
+            });
+          },
+        });
 
-      if (status === 'cancelled') toast.error(t('grid.aiCellChangedBeforeResult'));
-      if (status === undefined) toast.error(t('grid.aiCellResultNotSaved'));
+        if (status === 'cancelled') toast.error(t('grid.aiCellChangedBeforeResult'));
+        if (status === undefined) toast.error(t('grid.aiCellResultNotSaved'));
+        return status === 'written' || status === 'noop';
+      };
+
+      if (reviewed) {
+        setDraft({ text: result, save });
+      } else {
+        await save();
+      }
     } catch {
       toast.error(t('grid.aiCellGenerationFailed'));
     } finally {
@@ -227,6 +247,7 @@ function AITextCellActions({
             const fields = readSourceEntries(type).map(({ id, name }) => ({ id, name }));
 
             returnFocus.current = event.currentTarget;
+            setDraft(null);
             setReview({ type, fields });
             setSelected(new Set(fields.map(({ id }) => id)));
             onReviewOpenChange(true);
@@ -287,15 +308,19 @@ function AITextCellActions({
             else focusCell();
           }}>
           <DialogHeader className='pe-10'>
-            <DialogTitle>{t('grid.aiCellReviewSources')}</DialogTitle>
-            <DialogDescription>{t('grid.aiCellReviewSourcesDescription')}</DialogDescription>
+            <DialogTitle>{t(draft ? 'grid.aiCellPreviewResult' : 'grid.aiCellReviewSources')}</DialogTitle>
+            <DialogDescription>{t(draft ? 'grid.aiCellPreviewResultDescription' : 'grid.aiCellReviewSourcesDescription')}</DialogDescription>
           </DialogHeader>
-          {review.fields.length ? (
+          {draft ? (
+            <p dir='auto' className='max-h-[45dvh] overflow-y-auto whitespace-pre-wrap break-words rounded border border-border-primary p-3 text-sm'>
+              {draft.text}
+            </p>
+          ) : review.fields.length ? (
             <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
               {review.fields.map(({ id, name }) => (
                 <li key={id}>
                   <label className='flex items-start gap-2'>
-                    <input type='checkbox' checked={selected.has(id)} onChange={(event) => {
+                    <input type='checkbox' checked={selected.has(id)} disabled={loading} onChange={(event) => {
                       const checked = event.currentTarget.checked;
                       setSelected((previous) => {
                         const next = new Set(previous);
@@ -311,15 +336,41 @@ function AITextCellActions({
             </ul>
           ) : <p className='text-sm text-text-secondary'>{t('grid.aiCellNoSourceText')}</p>}
           <DialogFooter>
-            <Button type='button' disabled={!selected.size || loading} onClick={() => {
-              const reviewed = review.fields.filter(({ id }) => selected.has(id));
+            <Button type='button' variant='outline' onClick={closeReview}>{t('button.cancel')}</Button>
+            {draft ? (
+              <Button type='button' loading={loading} onClick={async () => {
+                if (!canGenerate || loading || loadingRef.current) return;
+                const token = reviewToken.current;
 
-              if (!reviewed.length) return;
-              closeReview();
-              void handleGenerate(reviewed);
-            }}>
-              {t('grid.aiCellGenerateFromSelection')}
-            </Button>
+                loadingRef.current = true;
+                setLoading(true);
+                try {
+                  const written = await draft.save();
+
+                  if (token !== reviewToken.current) return;
+                  // A failed guard invalidates the displayed draft; never retry implicitly.
+                  if (written) closeReview();
+                  else setDraft(null);
+                } catch {
+                  toast.error(t('grid.aiCellResultNotSaved'));
+                  if (token === reviewToken.current) setDraft(null);
+                } finally {
+                  loadingRef.current = false;
+                  setLoading(false);
+                }
+              }}>
+                {t('grid.aiCellApplyResult')}
+              </Button>
+            ) : (
+              <Button type='button' disabled={!selected.size} loading={loading} onClick={() => {
+                const reviewed = review.fields.filter(({ id }) => selected.has(id));
+
+                if (!reviewed.length) return;
+                void handleGenerate(reviewed);
+              }}>
+                {t('grid.aiCellGenerateFromSelection')}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       )}

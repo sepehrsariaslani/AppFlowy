@@ -124,6 +124,26 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
     });
   }
   expect(mockSummary.mock.calls.length + mockTranslate.mock.calls.length).toBe(1);
+  expect(screen.getByText('نتیجه')).toBeTruthy();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellApplyResult' })); });
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('discards a late draft after closing the review without writing the cell', async () => {
+  let finish!: (value: string) => void;
+
+  mockSummary.mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }));
+  fireEvent.click(screen.getByRole('button', { name: 'button.cancel' }));
+  await act(async () => finish('نتیجهٔ دیررس'));
+
+  expect(mockSummary).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(mockUpdate).not.toHaveBeenCalled();
 });
 
 it('does not submit if a selected column is renamed after review', async () => {
