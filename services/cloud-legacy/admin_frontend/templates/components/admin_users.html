@@ -13,7 +13,13 @@
     <caption id="admin-users-caption">فهرست کاربران</caption>
     <thead>
       <tr>
-        <th scope="col">ایمیل</th>
+        <th scope="col">
+          <span data-console-user-sort-fallback>ایمیل</span>
+          <button type="button" class="admin-filter-clear" data-console-user-sort hidden
+            aria-label="مرتب‌کردن کاربران همین فهرست بر اساس ایمیل">
+            ایمیل <span data-console-user-sort-icon aria-hidden="true">↕</span>
+          </button>
+        </th>
         <th scope="col">زمان ایجاد</th>
         <th scope="col">عملیات</th>
       </tr>

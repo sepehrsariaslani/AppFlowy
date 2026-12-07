@@ -327,6 +327,33 @@ try {
       const cleared = { label: 'پاک‌کردن جست‌وجو', wasVisible: true, hidden: true, focused: true, value: '' };
       assert.deepEqual(await clearSearch('admin-users', 'admin-user-filter'), cleared);
       assert.equal((await readUsers()).visible, 3);
+      const sortState = await execute(`
+        const list = document.getElementById('admin-users');
+        const button = list.querySelector('[data-console-user-sort]');
+        const state = () => ({
+          sort: button.closest('th').getAttribute('aria-sort'),
+          visible: [...list.querySelectorAll('tbody tr:not([hidden])')].length,
+          emails: [...list.querySelectorAll('[data-console-user-email]')].map((cell) => cell.textContent.trim()),
+          routes: [...list.querySelectorAll('tbody button[hx-delete]')].map((item) => item.getAttribute('hx-delete')),
+        });
+        const input = list.querySelector('input');
+        input.value = 'offset@example';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        const initial = state();
+        button.click();
+        const ascending = state();
+        button.click();
+        return { initial, ascending, descending: state() };
+      `);
+      const emailOrder = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+      const expected = [...sortState.initial.emails].sort(emailOrder.compare);
+      assert.equal(sortState.initial.sort, null);
+      assert.deepEqual(sortState.ascending.emails, expected);
+      assert.deepEqual(sortState.descending.emails, [...expected].reverse());
+      assert.equal(sortState.ascending.sort, 'ascending');
+      assert.equal(sortState.descending.sort, 'descending');
+      assert.equal(sortState.descending.visible, 1);
+      assert.deepEqual([...sortState.descending.routes].sort(), [...sortState.initial.routes].sort());
       console.log('Persian console local user search checks passed');
 
       await run(`/session/${session}/url`, 'POST', { url: new URL('sso-table.html', page).href });

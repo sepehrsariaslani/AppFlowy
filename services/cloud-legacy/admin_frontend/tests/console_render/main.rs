@@ -133,7 +133,8 @@ mod tests {
         assert!(html.contains(r#"<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl""#));
         assert!(html.contains(r#"role="region" aria-labelledby="admin-users-caption" tabindex="0""#));
         assert!(html.contains(r#"<caption id="admin-users-caption">فهرست کاربران</caption>"#));
-        assert!(html.contains(r#"<th scope="col">ایمیل</th>"#));
+        assert!(html.contains("<span data-console-user-sort-fallback>ایمیل</span>"));
+        assert!(html.contains("مرتب‌کردن کاربران همین فهرست بر اساس ایمیل"));
         assert!(html.contains(r#"data-console-user-filter hidden"#));
         assert!(html.contains(r#"type="search" dir="ltr""#));
         assert!(html.contains(r#"data-console-user-filter-status role="status""#));
