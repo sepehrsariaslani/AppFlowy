@@ -280,6 +280,7 @@
     "editTooltip": "ویرایش Rollup"
   },
   "sprintVisibleReview": {
+    "scopeCount": "{scope}، {count} تسک در نمای فعلی",
     "orderLabel": "ترتیب اسپرینت‌ها",
     "order": {"view":"ترتیب فعلی نما","startNew":"شروع از جدید به قدیم","startOld":"شروع از قدیم به جدید"},
     "outcomeLabel": "نتیجه هنگام بستن اسپرینت",

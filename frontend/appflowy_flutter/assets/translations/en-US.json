@@ -280,6 +280,7 @@
     "editTooltip": "Edit Rollup"
   },
   "sprintVisibleReview": {
+    "scopeCount": "{scope}, {count} tasks in the current view",
     "orderLabel": "Sprint order",
     "order": {"view":"Current view order","startNew":"Start: newest first","startOld":"Start: oldest first"},
     "outcomeLabel": "Result at sprint close",

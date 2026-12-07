@@ -23,6 +23,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:appflowy/workspace/application/action_navigation/action_navigation_bloc.dart';
 import 'package:appflowy/workspace/application/action_navigation/navigation_action.dart';
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:shamsi_date/shamsi_date.dart';
 import 'package:uuid/uuid.dart';
 
@@ -476,6 +477,10 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   Widget build(BuildContext context){
     final plan=_plan;
     final selected=plan?.find(_selected);
+    final scopeCounts = _reviewVisible && plan != null
+        ? countSprintReviewRows(plan, _visible)
+        : const <SprintReviewScope, int>{};
+    final countFormat = NumberFormat.decimalPattern(context.locale.toLanguageTag());
     final field=widget.controller.fieldController.fieldInfos.where((f)=>f.id==plan?.doneField&&f.fieldType==FieldType.Checkbox).firstOrNull;
     final members=selected==null?<String>{}:plan!.rows(selected.id);
     final done=selected?.closedDone??_status.values.where((v)=>v==true).length;
@@ -543,7 +548,15 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               children: [
                 for (final scope in SprintReviewScope.values)
                   ChoiceChip(
-                    label: Text('sprintVisibleReview.scope.${scope.name}'.tr()),
+                    label: Text(
+                      '${'sprintVisibleReview.scope.${scope.name}'.tr()} · ${countFormat.format(scopeCounts[scope] ?? 0)}',
+                      semanticsLabel: 'sprintVisibleReview.scopeCount'.tr(
+                        namedArgs: {
+                          'scope': 'sprintVisibleReview.scope.${scope.name}'.tr(),
+                          'count': countFormat.format(scopeCounts[scope] ?? 0),
+                        },
+                      ),
+                    ),
                     selected: _reviewScope == scope,
                     onSelected: _busy ? null : (_) => setState(() {
                       if (_reviewScope == scope) return;

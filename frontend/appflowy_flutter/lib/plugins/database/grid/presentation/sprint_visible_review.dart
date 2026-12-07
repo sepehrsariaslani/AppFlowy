@@ -56,6 +56,31 @@ bool sprintReviewIncludes(SprintPlan plan, String id, SprintReviewScope scope) =
       SprintReviewScope.backlog => !plan.assignments.containsKey(id),
     };
 
+/// Counts only the current view membership, independently of review search.
+Map<SprintReviewScope, int> countSprintReviewRows(
+  SprintPlan plan,
+  Set<String> visibleIds,
+) {
+  final counts = {for (final scope in SprintReviewScope.values) scope: 0};
+  final phases = {for (final sprint in plan.sprints) sprint.id: sprint.phase};
+
+  for (final id in visibleIds) {
+    final assigned = plan.assignments[id];
+    final scope = assigned == null ? SprintReviewScope.backlog : switch (phases[assigned]) {
+      SprintPhase.active => SprintReviewScope.active,
+      SprintPhase.planned => SprintReviewScope.planned,
+      SprintPhase.closed => SprintReviewScope.closed,
+      null => null,
+    };
+
+    if (scope != null) {
+      counts[scope] = counts[scope]! + 1;
+    }
+  }
+  counts[SprintReviewScope.all] = visibleIds.length;
+  return counts;
+}
+
 /// A read-only projection of the rows already available in the current view.
 /// Sprint assignments never supply additional rows or trigger title reads here.
 class SprintVisibleReview extends StatelessWidget {

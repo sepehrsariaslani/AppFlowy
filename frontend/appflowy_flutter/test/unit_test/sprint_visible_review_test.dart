@@ -57,6 +57,50 @@ void main() {
         ),
       );
 
+  test('counts only visible view membership before applying search', () {
+    final phases = SprintPlan.read({
+      SprintPlan.metadataKey: {
+        'version': 1,
+        'sprints': [
+          {
+            'id': 'planned', 'name': 'Planned', 'phase': 'planned',
+            'start': '2026-12-06', 'end': '2026-12-13',
+          },
+          {
+            'id': 'active', 'name': 'Active', 'phase': 'active',
+            'start': '2026-12-06', 'end': '2026-12-13',
+          },
+          {
+            'id': 'closed', 'name': 'Closed', 'phase': 'closed',
+            'start': '2026-12-06', 'end': '2026-12-13',
+            'closedTotal': 1, 'closedDone': 1,
+            'closedCompletion': {'done': true},
+          },
+        ],
+        'assignments': {
+          'planned-row': 'planned', 'active-row': 'active',
+          'done': 'closed', 'outside': 'planned',
+        },
+      },
+    });
+    final before = phases.fingerprint;
+    expect(countSprintReviewRows(phases, {'planned-row', 'active-row', 'done', 'backlog'}), {
+      SprintReviewScope.all: 4,
+      SprintReviewScope.active: 1,
+      SprintReviewScope.planned: 1,
+      SprintReviewScope.closed: 1,
+      SprintReviewScope.backlog: 1,
+    });
+    expect(countSprintReviewRows(phases, {'backlog'}), {
+      SprintReviewScope.all: 1,
+      SprintReviewScope.active: 0,
+      SprintReviewScope.planned: 0,
+      SprintReviewScope.closed: 0,
+      SprintReviewScope.backlog: 1,
+    });
+    expect(phases.fingerprint, before);
+  });
+
   testWidgets('shows only current rows, with sprint and backlog labels', (tester) async {
     await show(tester, {'in-sprint', 'backlog-row', 'unloaded'});
     expect(find.text('آماده‌سازی ۱۲'), findsOneWidget);
