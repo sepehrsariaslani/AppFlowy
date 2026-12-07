@@ -251,6 +251,7 @@ export interface ListRowProps {
   openMode?: ListPageOpenMode;
   rowDensity?: ListRowDensity;
   colorFieldId?: string;
+  colorUnchecked?: boolean;
 }
 
 interface ListRowContentProps extends ListRowProps {
@@ -439,6 +440,7 @@ function ListRowContent({
 function ColoredListRow(props: ListRowProps & { colorFieldId: string }) {
   const { field, clock } = useFieldSelector(props.colorFieldId);
   const cell = useCellSelector({ fieldId: props.colorFieldId, rowId: props.rowId });
+  const rowLoaded = useIsRowLoaded(props.rowId);
   const rowTint = useMemo(() => {
     void clock;
     if (!field) return undefined;
@@ -446,9 +448,17 @@ function ColoredListRow(props: ListRowProps & { colorFieldId: string }) {
     const fieldType = Number(field.get(YjsDatabaseKey.type));
 
     if (fieldType === FieldType.Checkbox) {
+      if (!rowLoaded) return undefined;
       const checkedData = cell?.data;
-      if (typeof checkedData !== 'boolean' && typeof checkedData !== 'string' && typeof checkedData !== 'number') return undefined;
-      const background = getChecked(checkedData) ? boardColumnTint(SelectOptionColor.OptionColor7)?.background : undefined;
+      const empty = checkedData === undefined || checkedData === null || checkedData === '';
+      const normalized = typeof checkedData === 'string' ? checkedData.toLowerCase() : checkedData;
+      const valid = empty || typeof normalized === 'boolean' || normalized === 0 || normalized === 1 ||
+        (typeof normalized === 'string' && ['yes', 'no', 'true', 'false', '1', '0'].includes(normalized));
+
+      if (!valid) return undefined;
+      const checked = getChecked(empty ? undefined : normalized as string | number | boolean);
+      const color = props.colorUnchecked ? SelectOptionColor.OptionColor5 : SelectOptionColor.OptionColor7;
+      const background = checked !== Boolean(props.colorUnchecked) ? boardColumnTint(color)?.background : undefined;
 
       return background ? `color-mix(in srgb, ${background} 25%, var(--surface-primary))` : undefined;
     }
@@ -468,7 +478,7 @@ function ColoredListRow(props: ListRowProps & { colorFieldId: string }) {
     const background = boardColumnTint(selectedOption.color)?.background;
 
     return background ? `color-mix(in srgb, ${background} 25%, var(--surface-primary))` : undefined;
-  }, [cell, clock, field]);
+  }, [cell, clock, field, props.colorUnchecked, rowLoaded]);
 
   return <ListRowContent {...props} rowTint={rowTint} />;
 }

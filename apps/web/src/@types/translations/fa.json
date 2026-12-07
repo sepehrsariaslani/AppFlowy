@@ -535,6 +535,10 @@
       "followViewProperties": "پیروی از نمایش نمای جدول",
       "colorByProperty": "رنگ‌آمیزی ردیف بر اساس",
       "colorCheckboxChecked": "{{name}} (وقتی تیک خورده)",
+      "colorCheckboxUnchecked": "{{name}} (وقتی تیک نخورده)",
+      "colorCheckboxMatch": "شرط رنگ چک‌باکس",
+      "colorChecked": "تیک‌خورده",
+      "colorUnchecked": "بدون تیک",
       "colorByNone": "هیچ‌کدام",
       "saveFailed": "ذخیرهٔ تنظیمات فهرست انجام نشد"
     },

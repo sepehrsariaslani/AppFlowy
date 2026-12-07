@@ -25,7 +25,7 @@ jest.mock('@/application/database-yjs', () => ({
     Person: 15,
     Relation: 10,
   },
-  SelectOptionColor: { OptionColor7: 'Green' },
+  SelectOptionColor: { OptionColor5: 'Yellow', OptionColor7: 'Green' },
   useCellSelector: ({ fieldId }: { fieldId: string }) => ({ data: fieldId === 'tint' ? mockTintValue : fieldId }),
   useDatabaseContext: jest.fn(),
   useDatabaseContextOptional: jest.fn(),
@@ -155,6 +155,19 @@ describe('ListRow Desktop parity', () => {
       expect(mockUpdateCell).not.toHaveBeenCalled();
     },
   );
+
+  it.each<[string | undefined, boolean, boolean]>([
+    ['No', true, true], [undefined, true, true], ['Yes', true, false],
+    ['unexpected', true, false], [undefined, false, false],
+  ])('tints an unchecked checkbox only with known loaded row data (%s, loaded %s)', (value, loaded, tinted) => {
+    mockTintValue = value;
+    mockFieldSelector.mockReturnValue({ field: { get: () => 5 }, clock: 1 });
+    mockUseIsRowLoaded.mockReturnValue(loaded);
+    render(<ListRow previewMode='none' fields={fields} reorderable={false} colorFieldId='tint' colorUnchecked
+      rowId='row-1' rowOrders={[{ height: 36, id: 'row-1' }]} />);
+    expect(screen.getByTestId('list-row-row-1').classList.contains('rounded-300')).toBe(tinted);
+    expect(mockUpdateCell).not.toHaveBeenCalled();
+  });
 
   function renderNarrowRow(rowFields: Column[] = fields) {
     return render(

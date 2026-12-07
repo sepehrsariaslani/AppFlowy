@@ -342,6 +342,7 @@ function ListContent() {
             previewMode={listSettings.cardPreview}
             rowDensity={listSettings.rowDensity}
             colorFieldId={listSettings.colorFieldId}
+            colorUnchecked={listSettings.colorUnchecked}
             reorderable={false}
             rowId={row.id}
             rowOrders={rowOrders}
@@ -429,6 +430,7 @@ function ListContent() {
             previewMode={listSettings.cardPreview}
             rowDensity={listSettings.rowDensity}
             colorFieldId={listSettings.colorFieldId}
+            colorUnchecked={listSettings.colorUnchecked}
             reorderable={!readOnly && !subset}
             hideRowActions={subset}
             subItemCount={hierarchy?.childCount ?? filtered?.counts.get(row.id)}

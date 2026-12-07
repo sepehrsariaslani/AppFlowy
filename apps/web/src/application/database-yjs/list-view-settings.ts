@@ -15,14 +15,16 @@ export interface ListViewSettings {
   rowDensity: ListRowDensity;
   cardPreview: ListCardPreviewMode;
   colorFieldId?: string;
+  colorUnchecked?: boolean;
   visiblePropertyIds?: string[];
   openMode?: ListPageOpenMode;
   propertySelectionAvailable: boolean;
   settingsEditable: boolean;
 }
 
-export type ListViewSettingsChanges = Partial<Omit<ListViewSettings, 'colorFieldId' | 'visiblePropertyIds' | 'propertySelectionAvailable' | 'settingsEditable'>> & {
+export type ListViewSettingsChanges = Partial<Omit<ListViewSettings, 'colorFieldId' | 'colorUnchecked' | 'visiblePropertyIds' | 'propertySelectionAvailable' | 'settingsEditable'>> & {
   colorFieldId?: string | null;
+  colorCheckboxMatch?: { fieldId: string; match: 'checked' | 'unchecked' };
   visiblePropertyIds?: string[] | null;
 };
 
@@ -110,7 +112,10 @@ function parseListViewSettings(extra: ViewExtra | null | undefined, locked = fal
         ? rawPreview
         : rawPreview === undefined ? DEFAULT_LIST_VIEW_SETTINGS.cardPreview : 'none',
     ...(typeof settings.color_field_id === 'string' && settings.color_field_id
-      ? { colorFieldId: settings.color_field_id }
+      ? {
+        colorFieldId: settings.color_field_id,
+        ...(settings.color_unchecked_for_field_id === settings.color_field_id ? { colorUnchecked: true } : {}),
+      }
       : {}),
   };
 }
@@ -286,7 +291,7 @@ export function useUpdateListViewSettings() {
       const originalExtra = checkedExtra(view, viewId, workspaceId);
       const rawSettings = originalExtra[EXTRA_KEY];
       const nextSettings: Record<string, unknown> = isRecord(rawSettings) ? { ...rawSettings } : {};
-      const changesListSettings = ['rowDensity', 'cardPreview', 'colorFieldId']
+      const changesListSettings = ['rowDensity', 'cardPreview', 'colorFieldId', 'colorCheckboxMatch']
         .some((key) => Object.prototype.hasOwnProperty.call(changes, key));
       if (Object.prototype.hasOwnProperty.call(changes, 'rowDensity')) {
         if (changes.rowDensity !== 'compact' && changes.rowDensity !== 'comfortable') throw new Error('Invalid density');
@@ -300,6 +305,16 @@ export function useUpdateListViewSettings() {
         if (changes.colorFieldId == null || changes.colorFieldId === '') delete nextSettings.color_field_id;
         else if (typeof changes.colorFieldId === 'string') nextSettings.color_field_id = changes.colorFieldId;
         else throw new Error('Invalid color field');
+        if (nextSettings.color_unchecked_for_field_id !== nextSettings.color_field_id) {
+          delete nextSettings.color_unchecked_for_field_id;
+        }
+      }
+      if (changes.colorCheckboxMatch) {
+        const { fieldId, match } = changes.colorCheckboxMatch;
+        if (!fieldId || nextSettings.color_field_id !== fieldId) throw new Error('List color field changed');
+        if (match === 'unchecked') nextSettings.color_unchecked_for_field_id = fieldId;
+        else if (match === 'checked') delete nextSettings.color_unchecked_for_field_id;
+        else throw new Error('Invalid checkbox match');
       }
       let nextGallery: Record<string, unknown> | undefined;
       if (Object.prototype.hasOwnProperty.call(changes, 'visiblePropertyIds') ||

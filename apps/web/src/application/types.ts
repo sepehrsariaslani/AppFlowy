@@ -2171,6 +2171,7 @@ export interface ViewExtra extends SpaceInfo, DatabaseViewExtra {
   appflowy_list_view_settings?: {
     row_density?: 'compact' | 'comfortable';
     color_field_id?: string;
+    color_unchecked_for_field_id?: string;
     card_preview?: 'none' | 'cover' | 'content' | 'image';
     [key: string]: unknown;
   };

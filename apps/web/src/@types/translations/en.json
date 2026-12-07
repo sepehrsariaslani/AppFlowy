@@ -5333,6 +5333,10 @@
       "followViewProperties": "Follow view visibility",
       "colorByProperty": "Color rows by",
       "colorCheckboxChecked": "{{name}} (when checked)",
+      "colorCheckboxUnchecked": "{{name}} (when unchecked)",
+      "colorCheckboxMatch": "Checkbox color condition",
+      "colorChecked": "Checked",
+      "colorUnchecked": "Unchecked",
       "colorByNone": "None",
       "saveFailed": "Could not save List settings"
     }

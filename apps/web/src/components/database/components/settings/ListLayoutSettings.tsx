@@ -115,6 +115,8 @@ export function ListLayoutSettings() {
         field.fieldType === FieldType.Checkbox)
   );
 
+  const checkboxColorField = colorProperties.find((field) => field.fieldId === settings.colorFieldId &&
+    field.fieldType === FieldType.Checkbox);
   const selectableProperties = fields.filter((field) => !field.isPrimary);
   const normalizedQuery = normalizePropertySearch(propertyQuery);
   const matchingProperties = normalizedQuery
@@ -140,6 +142,7 @@ export function ListLayoutSettings() {
     rowDensity?: ListRowDensity;
     cardPreview?: ListCardPreviewMode;
     colorFieldId?: string | null;
+    colorCheckboxMatch?: { fieldId: string; match: 'checked' | 'unchecked' };
     openMode?: ListPageOpenMode;
   }) => {
     if (!canEditSettings) return;
@@ -261,7 +264,9 @@ export function ListLayoutSettings() {
           { label: t('list.settings.colorByNone', 'None'), value: '', testId: 'list-color-field-none' },
           ...colorProperties.map((field) => ({
             label: field.fieldType === FieldType.Checkbox
-              ? t('list.settings.colorCheckboxChecked', { name: field.fieldName || t('list.untitledProperty') })
+              ? t(field.fieldId === settings.colorFieldId && settings.colorUnchecked
+                ? 'list.settings.colorCheckboxUnchecked' : 'list.settings.colorCheckboxChecked',
+              { name: field.fieldName || t('list.untitledProperty') })
               : field.fieldName || t('list.untitledProperty'),
             value: field.fieldId,
             testId: `list-color-field-${field.fieldId}`,
@@ -269,6 +274,19 @@ export function ListLayoutSettings() {
         ]}
         onChange={(colorFieldId) => update({ colorFieldId: colorFieldId || null })}
       />
+      {checkboxColorField && (
+        <ListChoice<'checked' | 'unchecked'>
+          label={t('list.settings.colorCheckboxMatch')}
+          value={settings.colorUnchecked ? 'unchecked' : 'checked'}
+          testId='list-color-checkbox-match'
+          disabled={!canEditSettings}
+          options={[
+            { label: t('list.settings.colorChecked'), value: 'checked', testId: 'list-color-checkbox-checked' },
+            { label: t('list.settings.colorUnchecked'), value: 'unchecked', testId: 'list-color-checkbox-unchecked' },
+          ]}
+          onChange={(match) => update({ colorCheckboxMatch: { fieldId: checkboxColorField.fieldId, match } })}
+        />
+      )}
     </div>
   );
 }
