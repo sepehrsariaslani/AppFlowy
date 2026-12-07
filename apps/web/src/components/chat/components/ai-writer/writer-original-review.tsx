@@ -6,6 +6,7 @@ import type { WriterOriginalSelection } from '@/components/chat/writer/context';
 const previewLimit = 1800;
 
 type ReviewChunk = { text: string; changed: boolean };
+type AlignedChunk = { before: string; after: string; changed: boolean };
 const maxCompareCells = 25_000;
 
 function append(chunks: ReviewChunk[], text: string, changed: boolean) {
@@ -41,7 +42,23 @@ function compareText(before: string, after: string) {
 
   const a: ReviewChunk[] = [];
   const b: ReviewChunk[] = [];
-  const shared = (text: string) => { append(a, text, false); append(b, text, false); };
+  const aligned: AlignedChunk[] = [];
+  const appendAligned = (before: string, after: string, changed: boolean) => {
+    if (!before && !after) return;
+    const previous = aligned.at(-1);
+
+    if (previous?.changed === changed) {
+      previous.before += before;
+      previous.after += after;
+    } else {
+      aligned.push({ before, after, changed });
+    }
+  };
+  const shared = (text: string) => {
+    append(a, text, false);
+    append(b, text, false);
+    appendAligned(text, text, false);
+  };
   shared(original.slice(0, start).join(''));
   let i = 0;
   let j = 0;
@@ -52,13 +69,17 @@ function compareText(before: string, after: string) {
       j++;
     } else if (i < left.length && (j >= right.length ||
       longest[(i + 1) * width + j] >= longest[i * width + j + 1])) {
-      append(a, left[i++], true);
+      const text = left[i++];
+      append(a, text, true);
+      appendAligned(text, '', true);
     } else {
-      append(b, right[j++], true);
+      const text = right[j++];
+      append(b, text, true);
+      appendAligned('', text, true);
     }
   }
   shared(original.slice(original.length - end).join(''));
-  return [a, b] as const;
+  return { panes: [a, b] as const, aligned };
 }
 
 function PreviewText({
@@ -148,6 +169,54 @@ function PreviewText({
   );
 }
 
+function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] }) {
+  const { t } = useTranslation();
+  const [selection, setSelection] = useState<{ chunks: typeof chunks; indices: Set<number> }>();
+  const current = selection?.chunks === chunks ? selection.indices : undefined;
+  const changes = chunks.flatMap((chunk, index) => chunk.changed ? [{ chunk, index }] : []);
+  const preview = chunks.map((chunk, index) => current?.has(index) ? chunk.after : chunk.before).join('');
+
+  return (
+    <details className='mt-3 rounded border border-border-primary p-2 text-sm'>
+      <summary className='cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2'>
+        {t('chat.writer.selectChangesPreview')}
+      </summary>
+      <div className='mt-2 text-xs text-text-secondary'>{t('chat.writer.selectChangesPreviewHint')}</div>
+      <fieldset className='mt-2 max-h-48 space-y-2 overflow-auto'>
+        <legend className='sr-only'>{t('chat.writer.selectChangesPreview')}</legend>
+        {changes.map(({ chunk, index }, i) => (
+          <label key={index} className='flex min-w-0 items-start gap-2'>
+            <input type='checkbox' className='mt-1 shrink-0' checked={current?.has(index) ?? false}
+              onChange={(event) => {
+                const checked = event.currentTarget.checked;
+                setSelection((previous) => {
+                  const indices = new Set(previous?.chunks === chunks ? previous.indices : undefined);
+
+                  if (checked) indices.add(index);
+                  else indices.delete(index);
+                  return { chunks, indices };
+                });
+              }} />
+            <span className='min-w-0 break-words'>
+              <span className='block font-medium'>{t('chat.writer.selectChangeLabel', { number: i + 1 })}</span>
+              <span className='block text-xs text-text-secondary'>
+                {t('chat.writer.originalPreviewLabel')}: <bdi>{chunk.before || t('chat.writer.noTextOnThisSide')}</bdi>
+              </span>
+              <span className='block text-xs text-text-secondary'>
+                {t('chat.writer.proposalPreviewLabel')}: <bdi>{chunk.after || t('chat.writer.noTextOnThisSide')}</bdi>
+              </span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <output aria-label={t('chat.writer.selectedChangesResult')} aria-live='off' dir='auto'
+        className='mt-3 block max-h-36 overflow-auto rounded border border-border-primary p-2 text-start'>
+        <span className='whitespace-pre-wrap break-words'>{preview || t('chat.writer.noTextOnThisSide')}</span>
+      </output>
+    </details>
+  );
+}
+
 export function WriterOriginalReview({ original, proposal }: {
   original?: WriterOriginalSelection;
   proposal?: string;
@@ -161,7 +230,8 @@ export function WriterOriginalReview({ original, proposal }: {
   const before = original?.text.slice(0, previewLimit) ?? '';
   const after = proposal?.slice(0, previewLimit) ?? '';
   const canCompare = Boolean(original && hasProposal && !originalTruncated && !proposalTruncated);
-  const parts = useMemo(() => canCompare ? compareText(before, after) : undefined, [canCompare, before, after]);
+  const comparison = useMemo(() => canCompare ? compareText(before, after) : undefined, [canCompare, before, after]);
+  const parts = comparison?.panes;
 
   if (!original) return null;
   const hasChanges = Boolean(parts?.some((pane) => pane.some(({ changed }) => changed)));
@@ -212,6 +282,7 @@ export function WriterOriginalReview({ original, proposal }: {
           </div>
         )}
       </div>
+      {comparison && hasChanges && <SelectedChangesPreview chunks={comparison.aligned} />}
     </details>
   );
 }

@@ -78,6 +78,27 @@ describe('WriterOriginalReview', () => {
     expect(document.activeElement?.textContent?.trim()).toBe('جدید');
   });
 
+  it('previews only selected edits and resets choices on a new suggestion', () => {
+    const original = { text: 'پروژه قدیمی با تیم طراحی و موعد دوشنبه', truncated: false };
+    const { rerender } = render(<WriterOriginalReview original={original} proposal='پروژه جدید با تیم طراحی و موعد جمعه' />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const heading = screen.getByText('chat.writer.selectChangesPreview', { selector: 'summary' });
+    fireEvent.click(heading);
+    const panel = within(heading.parentElement!);
+    const result = () => panel.getByLabelText('chat.writer.selectedChangesResult').textContent;
+    const [first, second] = panel.getAllByRole('checkbox');
+    expect(result()).toBe(original.text);
+    fireEvent.click(second);
+    expect(result()).toBe('پروژه قدیمی با تیم طراحی و موعد جمعه');
+    fireEvent.click(first);
+    expect(result()).toBe('پروژه جدید با تیم طراحی و موعد جمعه');
+    fireEvent.click(second);
+    expect(result()).toBe('پروژه جدید با تیم طراحی و موعد دوشنبه');
+    rerender(<WriterOriginalReview original={original} proposal='پروژه جدید با تیم طراحی و موعد شنبه' />);
+    expect(result()).toBe(original.text);
+    expect(panel.getAllByRole('checkbox').every((input) => !(input as HTMLInputElement).checked)).toBe(true);
+  });
+
   it('indicates identical complete text without offering a changes-only filter', () => {
     render(<WriterOriginalReview original={{ text: 'متن ثابت', truncated: false }} proposal='متن ثابت' />);
     fireEvent.click(screen.getByText('chat.writer.compareProposal'));
