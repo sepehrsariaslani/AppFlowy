@@ -440,7 +440,9 @@ describe('RelationItems loading state', () => {
     expect(total()).toBe('10');
     const amountCell = screen.getByTestId('related-subtable-cell-line-1-amount');
     for (const [typed, expected] of [['۱۷', '17'], ['۰', '0']] as const) {
-      fireEvent.click(within(amountCell).getByText(String(amount.get(YjsDatabaseKey.data))));
+      const editable = amountCell.firstElementChild;
+      if (!editable) throw new Error('Missing number cell');
+      fireEvent.click(editable);
       const numberEditor = await within(amountCell).findByRole('textbox');
       fireEvent.change(numberEditor, { target: { value: typed } });
       fireEvent.blur(numberEditor);
