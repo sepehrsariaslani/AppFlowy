@@ -1398,6 +1398,19 @@ it('previews the exact local delivery and cash files only when expanded', () => 
   cy.get('#starter-income-expense a[download]').should('have.attr', 'href', '/starter-files/hambaft-income-expense.csv');
 });
 
+it('keeps an upstream article link readable when its blog cover cannot load', () => {
+  cy.viewport(390, 844);
+  cy.intercept('GET', '**/images/blog/appflowy-vs-confluence/project-tracking.webp', { statusCode: 404 }).as('blogCover404');
+  cy.visit('/blog');
+  cy.wait('@blogCover404').its('response.statusCode').should('eq', 404);
+  cy.get('[data-testid="appflowy-blog-index"] article').first().within(() => {
+    cy.get('[data-testid="blog-cover-fallback"]').should('be.visible')
+      .and('have.attr', 'dir', 'rtl').and('contain.text', 'تصویر در دسترس نیست');
+    cy.get('a[href^="/blog/"]').first().should('be.visible');
+    cy.get('h2').first().should('be.visible');
+  });
+});
+
 it('distinguishes the English upstream blog from original Persian Hambaft help', () => {
   cy.viewport(390, 844);
   cy.visit('/blog');

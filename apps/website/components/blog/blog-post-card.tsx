@@ -2,6 +2,8 @@ import type { PostMetadata } from '@/lib/posts';
 import { cn, formatDate } from '@/lib/utils';
 import Link from 'next/link';
 
+import BlogCoverImage from './blog-cover-image';
+
 const FALLBACK_COVER = '/images/og-image.png';
 const FALLBACK_AVATAR = '/images/blog/authors/appflowy.png';
 
@@ -40,8 +42,8 @@ function BlogPostCard({
       >
         <div className='flex flex-col gap-4'>
           <div className='h-[200px] overflow-hidden rounded-[12px] bg-[#F5F5FA]'>
-            <img
-              alt={post.title}
+            <BlogCoverImage
+              key={cover}
               className='h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]'
               loading='lazy'
               src={cover}

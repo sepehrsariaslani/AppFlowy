@@ -2,6 +2,8 @@ import { PostMetadata } from '@/lib/posts';
 import Link from 'next/link';
 import React from 'react';
 
+import BlogCoverImage from './blog-cover-image';
+
 const FALLBACK_COVER = '/images/og-image.png';
 const FALLBACK_AVATAR = '/images/blog/authors/appflowy.png';
 const longDateFormatter = new Intl.DateTimeFormat('en-US', {
@@ -25,8 +27,8 @@ function FeaturedPost({ post }: { post: PostMetadata }) {
         href={`/blog/${post.slug}`}
       >
         <div className='h-[400px] overflow-hidden rounded-[12px] bg-[#F5F5FA] max-sm:aspect-[7/5] max-sm:h-auto'>
-          <img
-            alt={post.title}
+          <BlogCoverImage
+            key={cover}
             className='h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.015]'
             fetchPriority='high'
             src={cover}
