@@ -295,3 +295,23 @@ it('orders filtered dependency titles with Persian numeric names and keeps blank
   expect(sequence()).toEqual(['مرحله ۲', 'مرحله ۳', 'مرحله ۱۲']);
   expect(items.map(({ key }) => key)).toEqual(['d:10', 'd:2', 'd:empty', 'd:hidden']);
 });
+
+it('filters by displayed dependency source without losing the control when the view changes', () => {
+  const { rerender } = render(<TimelineDependencyList entries={entries} conflictKeys={new Set()} />);
+  openList();
+  const dialog = within(screen.getByRole('dialog'));
+  const source = dialog.getByRole('combobox', { name: 'timeline.dependencyList.sourceFilter' });
+
+  fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'بازبینی' } });
+  fireEvent.change(source, { target: { value: 'native' } });
+  expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+  expect(dialog.getByText('انتشار')).toBeTruthy();
+  expect(dialog.queryByText('طراحی‌کار')).toBeNull();
+
+  rerender(<TimelineDependencyList entries={entries.filter(({ source }) => source === 'web')} conflictKeys={new Set()} />);
+  expect(dialog.getByRole('combobox', { name: 'timeline.dependencyList.sourceFilter' })).toBeTruthy();
+  expect(dialog.queryByRole('listitem')).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: 'timeline.dependencyList.clearFilters' }));
+  expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+  expect(dialog.queryByRole('combobox', { name: 'timeline.dependencyList.sourceFilter' })).toBeNull();
+});

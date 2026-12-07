@@ -63,6 +63,8 @@ function searchText(text: string): string {
   return normalizeDashboardText(text).replace(/ك/g, 'ک').replace(/[يى]/g, 'ی').replace(/[\u200c\u200d\s]+/g, ' ').trim();
 }
 
+const sources = ['all', 'web', 'native'] as const;
+type SourceFilter = (typeof sources)[number];
 const offsetModes = ['all', 'earlier', 'later', 'same'] as const;
 type OffsetMode = (typeof offsetModes)[number];
 const searchScopes = ['either', 'predecessor', 'successor'] as const;
@@ -84,12 +86,14 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const conflictsId = useId();
   const typeId = useId();
   const offsetId = useId();
+  const sourceId = useId();
   const sortId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchScope, setSearchScope] = useState<SearchScope>('either');
   const [onlyConflicts, setOnlyConflicts] = useState(false);
   const [relationType, setRelationType] = useState<TimelineDependencyType>();
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [offsetMode, setOffsetMode] = useState<OffsetMode>('all');
   const [sortMode, setSortMode] = useState<SortMode>('view');
   const [limit, setLimit] = useState(PAGE_SIZE);
@@ -101,9 +105,12 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const nextFocus = useRef<{ index: number; key: string } | null>(null);
   const untitled = t('nativeTaskDependencies.untitled');
   const conflicts = useMemo(() => entries.filter(({ key }) => conflictKeys.has(key)), [entries, conflictKeys]);
+  const showSourceFilter = sourceFilter !== 'all' ||
+    (entries.some(({ source }) => source === 'native') && entries.some(({ source }) => source === 'web'));
   const results = useMemo(() => {
     const eligible = onlyConflicts ? conflicts : entries;
-    const source = eligible.filter(({ link }) => {
+    const source = eligible.filter(({ link, source }) => {
+      if (sourceFilter !== 'all' && source !== sourceFilter) return false;
       if (relationType !== undefined && link.type !== relationType) return false;
       if (offsetMode === 'all') return true;
       if (!Number.isFinite(link.lag)) return false;
@@ -119,7 +126,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
 
       return terms.every((term) => label.includes(term));
     });
-  }, [conflicts, entries, offsetMode, onlyConflicts, query, relationType, searchScope, untitled]);
+  }, [conflicts, entries, offsetMode, onlyConflicts, query, relationType, searchScope, sourceFilter, untitled]);
   const sortedResults = useMemo(() => {
     if (sortMode === 'view') return results;
     if (sortMode === 'predecessor' || sortMode === 'successor') {
@@ -191,6 +198,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
     setSearchScope('either');
     setOnlyConflicts(false);
     setRelationType(undefined);
+    setSourceFilter('all');
     setOffsetMode('all');
     setSortMode('view');
     setLimit(PAGE_SIZE);
@@ -283,6 +291,22 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
             {offsetModes.map((mode) => <option key={mode} value={mode}>{t(`timeline.dependencyList.offsetModes.${mode}`)}</option>)}
           </select>
         </div>
+        {showSourceFilter && (
+          <div className='mt-2 flex min-w-0 flex-wrap items-center gap-2 text-sm'>
+            <label htmlFor={sourceId} className='text-text-secondary'>{t('timeline.dependencyList.sourceFilter')}</label>
+            <select id={sourceId} value={sourceFilter}
+              className='max-w-full rounded-200 border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+              onChange={(event) => {
+                const next = sources.find((name) => name === event.currentTarget.value);
+
+                if (!next) return;
+                setSourceFilter(next);
+                setLimit(PAGE_SIZE);
+              }}>
+              {sources.map((name) => <option key={name} value={name}>{t(`timeline.dependencyList.sources.${name}`)}</option>)}
+            </select>
+          </div>
+        )}
         <div className='mt-2 flex w-fit items-center gap-2 text-sm text-text-primary'>
           <Switch id={conflictsId} checked={onlyConflicts} onCheckedChange={(checked) => {
             setOnlyConflicts(checked);
@@ -305,7 +329,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
               {sortModes.map((mode) => <option key={mode} value={mode}>{t(`timeline.dependencyList.sortModes.${mode}`)}</option>)}
           </select>
         </div>
-        {(query || searchScope !== 'either' || onlyConflicts || relationType !== undefined || offsetMode !== 'all' || sortMode !== 'view') && (
+        {(query || searchScope !== 'either' || onlyConflicts || relationType !== undefined || sourceFilter !== 'all' || offsetMode !== 'all' || sortMode !== 'view') && (
           <Button type='button' size='sm' variant='outline' className='mt-2 self-start'
             onClick={() => { resetFilters(); searchInput.current?.focus(); }}>
             {t('timeline.dependencyList.clearFilters')}
