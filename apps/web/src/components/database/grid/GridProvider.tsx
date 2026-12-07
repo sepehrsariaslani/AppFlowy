@@ -121,23 +121,35 @@ function GridProviderContent({
   const flat = canChooseSubItemDisplay && flatScope === nativeMetadata.scope;
   const include = flat && includeChoice?.scope === nativeMetadata.scope ? includeChoice.value : 'all';
   const visibleBranches = useMemo(() => {
-    if (!subItems || !rowOrders || flat || searching || grouping.isGrouped || !canChooseSubItemDisplay) return [];
+    if (!subItems || !rowOrders || flat || searching || !canChooseSubItemDisplay) return [];
     const visible = new Set(rowOrders.map(({ id }) => id));
-    const parents = new Set<string>();
+    const findParents = (ids: ReadonlySet<string>) => {
+      const result = new Set<string>();
 
-    for (const [child, parent] of subItems.tree.parents) {
-      if (visible.has(child) && visible.has(parent)) parents.add(parent);
-    }
-    return [...parents];
-  }, [canChooseSubItemDisplay, flat, grouping.isGrouped, rowOrders, searching, subItems]);
+      for (const child of ids) {
+        const parent = subItems.tree.parents.get(child);
+
+        if (parent && ids.has(parent)) result.add(parent);
+      }
+      return [...result];
+    };
+
+    return grouping.isGrouped
+      ? grouping.visibleGroups.filter((group) => !group.collapsed).map((group) => ({
+        groupId: group.id,
+        ids: findParents(new Set(group.rows.map(({ id }) => id).filter((id) => visible.has(id)))),
+        collapsed: subItems.groupCollapsed.get(group.id),
+      })).filter(({ ids }) => ids.length > 0)
+      : ([{ groupId: undefined, ids: findParents(visible), collapsed: subItems.collapsed }]).filter(({ ids }) => ids.length > 0);
+  }, [canChooseSubItemDisplay, flat, grouping.isGrouped, grouping.visibleGroups, rowOrders, searching, subItems]);
   const display = useMemo(() => canChooseSubItemDisplay ? {
     flat,
     include,
     chooseIncluded: (value: FlatSubItemInclude) => setIncludeChoice({ scope: nativeMetadata.scope, value }),
     toggleFlat: () => setFlatScope((previous) => previous === nativeMetadata.scope ? undefined : nativeMetadata.scope),
     branchActions: subItems && visibleBranches.length ? {
-      canExpand: visibleBranches.some((id) => subItems.collapsed.has(id)),
-      canCollapse: visibleBranches.some((id) => !subItems.collapsed.has(id)),
+      canExpand: visibleBranches.some(({ ids, collapsed }) => ids.some((id) => collapsed?.has(id))),
+      canCollapse: visibleBranches.some(({ ids, collapsed }) => ids.some((id) => !collapsed?.has(id))),
       expand: () => subItems.setBranchesCollapsed(visibleBranches, false),
       collapse: () => subItems.setBranchesCollapsed(visibleBranches, true),
     } : undefined,

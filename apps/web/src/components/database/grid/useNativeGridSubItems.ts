@@ -37,18 +37,37 @@ export function useNativeGridSubItems({ scope, extra }: { scope: string; extra: 
     });
   }, [groupScope, scope]);
 
-  const setBranchesCollapsed = useCallback((branches: readonly string[], collapse: boolean) => {
-    setFolded((previous) => {
-      const current = previous?.scope === scope ? previous.ids : EMPTY_COLLAPSED;
+  const setBranchesCollapsed = useCallback((branches: readonly { groupId?: string; ids: readonly string[] }[], collapse: boolean) => {
+    const update = (current: ReadonlySet<string>, ids: readonly string[]) => {
       const next = new Set(current);
 
-      for (const id of branches) {
+      for (const id of ids) {
         if (collapse) next.add(id);
         else next.delete(id);
       }
-      return { scope, ids: next };
+      return next;
+    };
+    const standalone = branches.find(({ groupId }) => groupId === undefined);
+
+    if (standalone) {
+      setFolded((previous) => ({
+        scope, ids: update(previous?.scope === scope ? previous.ids : EMPTY_COLLAPSED, standalone.ids),
+      }));
+      return;
+    }
+    setGroupFolds((previous) => {
+      const groups = new Map(previous?.scope === groupScope ? previous.groups : EMPTY_GROUPS);
+
+      for (const { groupId, ids } of branches) {
+        if (groupId === undefined) continue;
+        const next = update(groups.get(groupId) ?? EMPTY_COLLAPSED, ids);
+
+        if (next.size) groups.set(groupId, next);
+        else groups.delete(groupId);
+      }
+      return { scope: groupScope, groups };
     });
-  }, [scope]);
+  }, [groupScope, scope]);
 
   return useMemo(
     () => (tree?.enabled ? { tree, collapsed, groupCollapsed, toggle, setBranchesCollapsed } : undefined),

@@ -294,9 +294,9 @@ describe('GridProvider interaction isolation', () => {
       groupId: 'status',
       isGrouped: true,
       rowOrders: rows,
-      visibleGroups: ['alpha', 'beta'].map((id) => ({
+      visibleGroups: ['alpha', 'beta', 'gamma'].map((id) => ({
         id, label: id, rows, isDefault: false, visible: true, hidden: false,
-        automaticallyHidden: false, collapsed: false,
+        automaticallyHidden: false, collapsed: id === 'gamma',
       })),
     };
 
@@ -321,11 +321,12 @@ describe('GridProvider interaction isolation', () => {
       );
     }
 
-    render(
+    const renderGrouped = (current: GridGrouping) => (
       <DatabaseContext.Provider value={database}>
-        <GridProvider grouping={grouped}><Probe /></GridProvider>
+        <GridProvider grouping={current}><Probe /></GridProvider>
       </DatabaseContext.Provider>
     );
+    const { rerender } = render(renderGrouped(grouped));
 
     const button = screen.getByRole('button', { name: 'Toggle alpha' }) as HTMLButtonElement;
 
@@ -340,6 +341,17 @@ describe('GridProvider interaction isolation', () => {
     fireEvent.click(button);
     expect(children()).toBe('beta');
     expect(selected()).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: /subItemBranches\.collapse|Collapse all sub-items/i }));
+    expect(children()).toBe('');
+    rerender(renderGrouped({
+      ...grouped, visibleGroups: grouped.visibleGroups.map((group) => ({ ...group, collapsed: false })),
+    }));
+    expect(children()).toBe('gamma');
+    fireEvent.click(screen.getByRole('button', { name: /subItemBranches\.expand|Expand all sub-items/i }));
+    expect(children()).toBe('alpha,beta,gamma');
+    rerender(renderGrouped(grouped));
+    fireEvent.click(button);
+    expect(children()).toBe('beta');
     const display = screen.getByRole('button', { name: /flatSubItems|separate rows/i });
 
     fireEvent.click(display);
