@@ -350,6 +350,12 @@ describe('RelationItems loading state', () => {
     expect(screen.queryByText('https://example.invalid/receipt-12')).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Internal note' })).toBeNull();
     const openTable = screen.getByRole('button', { name: 'relatedSubtables.openOriginalTable' });
+    const dataRegion = screen.getByRole('region', { name: 'relatedSubtables.title' });
+    expect(within(dataRegion).getByRole('table')).toBeTruthy();
+    expect(dataRegion.contains(openTable)).toBe(false);
+    expect(dataRegion.tabIndex).toBe(0);
+    dataRegion.focus();
+    expect(document.activeElement).toBe(dataRegion);
     fireEvent.click(openTable);
     await waitFor(() => expect(mockDatabaseContext.navigateToView).toHaveBeenCalledWith(RELATED_VIEW_ID));
     expect(mockDatabaseContext.navigateToRow).not.toHaveBeenCalled();

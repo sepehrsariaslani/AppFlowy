@@ -871,7 +871,7 @@ function RelationItemsForDatabase({
     );
 
     return (
-      <div className='max-w-full overflow-x-auto'>
+      <div className='min-w-0 max-w-full'>
         {unavailable}
         <div className='my-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary'>
           <p ref={resultCountRef} tabIndex={-1} aria-live='polite' aria-atomic='true' data-testid='subtable-result-count'>
@@ -1091,6 +1091,8 @@ function RelationItemsForDatabase({
         {sortColumn && (
           <p className='text-xs text-text-secondary'>{t('relatedSubtables.sortLoadedRows')}</p>
         )}
+        <div role='region' aria-label={t('relatedSubtables.title')} tabIndex={0}
+          className='max-w-full overflow-x-auto rounded focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]'>
         <table className='w-full border-collapse text-start text-sm'>
           <caption className='sr-only'>{t('relatedSubtables.title')}</caption>
           <thead><tr>{columns.map(({ id, name, field }) => {
@@ -1132,6 +1134,7 @@ function RelationItemsForDatabase({
             );
           })}</tbody>
         </table>
+        </div>
         {numericColumns.length > 0 && (
           <div className='mt-2 text-sm'>
             <button type='button' aria-expanded={showTotals} onClick={() => setShowTotals((shown) => !shown)}
