@@ -251,6 +251,19 @@ try {
         assert.equal(scrollable.dir, 'rtl');
         assert.match(scrollable.name, /[\u0600-\u06ff]/u);
         assert.ok(scrollable.scrollWidth > scrollable.width, file + ': synthetic table must overflow horizontally');
+        const readScrollHint = () => execute('const region = ' + regionQuery + ';' + `
+          const hint = region.querySelector('[data-console-scroll-hint]');
+          return { visible: !hint.hidden, linked: region.getAttribute('aria-describedby') === hint.id,
+            text: hint.textContent.trim() };
+        `);
+        let hint = await readScrollHint();
+        for (let attempt = 0; attempt < 10 && !hint.visible; attempt += 1) {
+          await pause(40);
+          hint = await readScrollHint();
+        }
+        assert.equal(hint.visible, true);
+        assert.equal(hint.linked, true);
+        assert.match(hint.text, /بقیهٔ ستون‌ها.*کلیدهای جهت‌نما/u);
         await press('\uE004'); // Skip link
         await press('\uE007'); // Main
         await press('\uE004'); // Table region, before row action buttons
