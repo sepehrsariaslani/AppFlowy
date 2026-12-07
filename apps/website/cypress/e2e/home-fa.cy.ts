@@ -891,6 +891,18 @@ describe('Persian Hambaft asset recovery', () => {
 });
 
 describe('Persian Hambaft project management guide', () => {
+  it('takes the home project example to the matching downloadable starter', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('[data-testid="hambaft-preview-project-starter"]')
+      .should('be.visible').and('have.attr', 'href', '/starter-kits#starter-projects');
+    cy.get('[data-testid="hambaft-preview-project-starter"]').click();
+    cy.location('pathname').should('eq', '/starter-kits');
+    cy.location('hash').should('eq', '#starter-projects');
+    cy.get('#starter-projects').contains('h2', 'مدیریت کارهای پروژه').should('be.visible');
+    cy.get('#starter-projects a[download]').should('have.attr', 'href', '/starter-files/hambaft-project-work.csv');
+  });
+
   it('explains which timeline dependencies are included without claiming automatic rescheduling', () => {
     cy.viewport(390, 844);
     cy.visit('/help#first-project');

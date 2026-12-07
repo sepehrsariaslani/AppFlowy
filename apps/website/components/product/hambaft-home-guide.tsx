@@ -26,6 +26,13 @@ export function HambaftProjectPreview() {
           </li>
         ))}
       </ul>
+      <div className='mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border pt-3'>
+        <p className='text-sm leading-7 text-text-secondary'>برای ساخت یک جدول مشابه، از فایل نمونهٔ رایگان شروع کنید.</p>
+        <Link href='/starter-kits#starter-projects' data-testid='hambaft-preview-project-starter'
+          className='inline-flex min-h-11 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+          دیدن فایل نمونهٔ کارهای پروژه
+        </Link>
+      </div>
     </figure>
   );
 }
