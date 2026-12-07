@@ -1390,7 +1390,15 @@ it('browses Persian starter groups with stable template anchors on mobile', () =
     cy.contains('h2', 'هزینه و دخل‌وخرج').should('be.visible');
     cy.contains('h3', 'ثبت هزینه‌های پروژه').should('be.visible');
     cy.contains('h3', 'ثبت دخل‌وخرج ساده').should('be.visible');
-    cy.get('a[download]').should('have.length', 2);
+    cy.contains('h3', 'فاکتور فروش با جدول اقلام').should('be.visible');
+    cy.get('a[download]').should('have.length', 4).then(($downloads) => {
+      expect($downloads.toArray().map((link) => link.getAttribute('download')).sort()).to.deep.equal([
+        'hambaft-income-expense.csv',
+        'hambaft-invoice-items.csv',
+        'hambaft-invoices.csv',
+        'hambaft-project-costs.csv',
+      ]);
+    });
   });
   cy.get('#starter-projects').should('exist');
 });
@@ -1432,12 +1440,16 @@ it('opens the Persian delivery guide on mobile and connects it to the issued sta
     .should('have.attr', 'href', '/use-cases/client-approval');
 });
 
-it('previews the exact local delivery and cash files only when expanded', () => {
+it('previews the exact local delivery, cash, and invoice-item files only when expanded', () => {
   cy.viewport(390, 844);
   cy.intercept('GET', '/starter-files/hambaft-client-approval.csv').as('deliveryPreview');
   cy.intercept('GET', '/starter-files/hambaft-income-expense.csv').as('cashPreview');
+  cy.intercept('GET', '/starter-files/hambaft-invoice-items.csv').as('invoiceItemsPreview');
   cy.visit('/starter-kits');
-  cy.get('details[data-testid$="csv-preview"]').should('have.length', 7);
+  cy.get('details[data-testid$="csv-preview"]').should('have.length', 9);
+  cy.get('[data-testid="hambaft-invoice-csv-preview"]').should('exist');
+  cy.get('[data-testid="hambaft-invoice-items-csv-preview"]').should('have.attr', 'data-ready', 'true');
+  cy.get('@invoiceItemsPreview.all').should('have.length', 0);
   cy.get('[data-testid="hambaft-client-approval-csv-preview"]').should('have.attr', 'data-ready', 'true');
   cy.get('@deliveryPreview.all').should('have.length', 0);
   cy.get('@cashPreview.all').should('have.length', 0);
@@ -1459,6 +1471,16 @@ it('previews the exact local delivery and cash files only when expanded', () => 
     cy.contains('bdi', '250000').should('have.attr', 'dir', 'ltr');
   });
   cy.get('#starter-income-expense a[download]').should('have.attr', 'href', '/starter-files/hambaft-income-expense.csv');
+  cy.get('@invoiceItemsPreview.all').should('have.length', 0);
+  cy.get('#starter-invoice a[download="hambaft-invoice-items.csv"]')
+    .should('have.attr', 'href', '/starter-files/hambaft-invoice-items.csv');
+  cy.get('[data-testid="hambaft-invoice-items-csv-preview"] summary').scrollIntoView().click();
+  cy.wait('@invoiceItemsPreview').its('response.statusCode').should('eq', 200);
+  cy.get('[data-testid="hambaft-invoice-items-csv-preview"]').within(() => {
+    cy.get('thead th').should('have.length', 6).eq(1).should('have.text', 'شرح کالا');
+    cy.get('tbody tr').should('have.length', 3);
+    cy.contains('td', 'صفحه‌کلید').scrollIntoView().should('be.visible');
+  });
 });
 
 it('keeps an upstream article link readable when its blog cover cannot load', () => {
