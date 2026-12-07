@@ -31,6 +31,8 @@ void main() {
               body: SprintVisibleReview(
                 plan: reviewPlan ?? plan,
                 closedResultLabels: (done: 'انجام‌شده در زمان بستن', unfinished: 'ناتمام در زمان بستن', unknown: 'نتیجه ثبت نشده'),
+                formatCloseCounts: (counts) =>
+                    'تمام: ${counts.finished}؛ ناتمام: ${counts.unfinished}؛ نامعلوم: ${counts.unknown}',
                 visibleIds: ids,
                 titles: const {
                   'in-sprint': 'آماده‌سازی ۱۲',
@@ -192,7 +194,11 @@ void main() {
     final before = closed.fingerprint;
     await tester.binding.setSurfaceSize(const Size(320, 620));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await show(tester, {'done', 'unfinished', 'unknown', 'backlog-row'}, reviewPlan: closed, persian: true);
+    await show(
+      tester, {'done', 'unfinished', 'unknown', 'backlog-row'},
+      reviewPlan: closed, persian: true, scope: SprintReviewScope.closed,
+    );
+    expect(find.text('تمام: 1؛ ناتمام: 1؛ نامعلوم: 1'), findsOneWidget);
 
     Finder row(String id) => find.byKey(ValueKey(id));
     expect(find.descendant(of: row('done'), matching: find.text('انجام‌شده در زمان بستن')), findsOneWidget);
@@ -203,7 +209,9 @@ void main() {
     expect(tester.takeException(), isNull);
     final opened = <String>[];
     await show(tester, {'done', 'unfinished', 'unknown', 'backlog-row'},
-        reviewPlan: closed, outcome: SprintCloseOutcome.unfinished, onOpen: opened.add,);
+        reviewPlan: closed, scope: SprintReviewScope.closed,
+        outcome: SprintCloseOutcome.unfinished, onOpen: opened.add,);
+    expect(find.text('تمام: 0؛ ناتمام: 1؛ نامعلوم: 0'), findsOneWidget);
     expect(row('done'), findsNothing);
     expect(row('unfinished'), findsOneWidget);
     expect(row('unknown'), findsNothing);

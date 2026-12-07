@@ -33,6 +33,8 @@ enum SprintReviewScope { all, planning, active, planned, closed, backlog }
 enum SprintReviewOrder { view, startNew, startOld }
 enum SprintCloseOutcome { all, finished, unfinished, unknown }
 
+typedef SprintCloseCounts = ({int finished, int unfinished, int unknown});
+
 bool sprintCloseOutcomeIncludes(Sprint? sprint, String rowId, SprintCloseOutcome outcome) {
   if (outcome == SprintCloseOutcome.all) return true;
   if (sprint == null || sprint.phase != SprintPhase.closed) return false;
@@ -141,6 +143,7 @@ class SprintVisibleReview extends StatelessWidget {
     this.outcomeEmptyLabel,
     this.noSprintMatchLabel,
     this.closedResultLabels,
+    this.formatCloseCounts,
     this.persianCalendar = false,
     this.onOpen,
   });
@@ -158,6 +161,7 @@ class SprintVisibleReview extends StatelessWidget {
   final String? outcomeEmptyLabel;
   final String? noSprintMatchLabel;
   final ({String done, String unfinished, String unknown})? closedResultLabels;
+  final String Function(SprintCloseCounts)? formatCloseCounts;
   final bool persianCalendar;
   final ValueChanged<String>? onOpen;
 
@@ -217,11 +221,41 @@ class SprintVisibleReview extends StatelessWidget {
       });
     }
 
+    final formatter = formatCloseCounts;
+    String? closeSummary;
+    if (scope == SprintReviewScope.closed && formatter != null) {
+      var finished = 0;
+      var unfinished = 0;
+      var unknown = 0;
+      for (final row in results) {
+        final sprint = sprints[plan.assignments[row.id]];
+        switch (sprintCompletionAtClose(sprint, row.id)) {
+          case true:
+            finished++;
+          case false:
+            unfinished++;
+          case null:
+            unknown++;
+        }
+      }
+      closeSummary = formatter(
+        (finished: finished, unfinished: unfinished, unknown: unknown),
+      );
+    }
+    final header = closeSummary;
+    final headerCount = header == null ? 0 : 1;
+
     return ListView.builder(
       key: const ValueKey('sprint-visible-review'),
-      itemCount: results.length,
+      itemCount: results.length + headerCount,
       itemBuilder: (context, index) {
-        final row = results[index];
+        if (header != null && index == 0) {
+          return Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+            child: Text(header, style: Theme.of(context).textTheme.bodySmall),
+          );
+        }
+        final row = results[index - headerCount];
         final sprint = sprints[plan.assignments[row.id]];
         final period = sprint == null ? null : periodFor(sprint);
 

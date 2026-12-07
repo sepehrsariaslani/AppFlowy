@@ -288,6 +288,7 @@
     "outcome": {"all":"All results","finished":"Done at close","unfinished":"Unfinished at close","unknown":"Not recorded"},
     "scope": {"all":"All","planning":"Sprint planning","active":"Active sprint","planned":"Planned sprints","closed":"Closed sprints","backlog":"Backlog only"},
     "scopeEmpty": {"planning":"No tasks from the active, next, most recently closed sprint or backlog are visible in this view.","active":"No active sprint tasks are visible in this view.","planned":"No planned sprint tasks are visible in this view.","closed":"No closed sprint tasks are visible in this view.","backlog":"No backlog tasks are visible in this view."},
+    "closeCounts": "In these results: {finished} completed, {unfinished} unfinished, {unknown} not recorded",
     "doneAtClose": "Completed when sprint closed",
     "unfinishedAtClose": "Unfinished when sprint closed",
     "unknownAtClose": "Status at sprint close wasn’t recorded",

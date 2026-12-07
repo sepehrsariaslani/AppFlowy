@@ -683,6 +683,14 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               searchBySprintName: _reviewBySprintName,
               persianCalendar: context.locale.languageCode == 'fa',
               noSprintMatchLabel: 'sprintVisibleReview.noSprintMatch'.tr(),
+              formatCloseCounts: (counts) =>
+                  'sprintVisibleReview.closeCounts'.tr(
+                    namedArgs: {
+                      'finished': countFormat.format(counts.finished),
+                      'unfinished': countFormat.format(counts.unfinished),
+                      'unknown': countFormat.format(counts.unknown),
+                    },
+                  ),
               closedResultLabels: (
                 done: 'sprintVisibleReview.doneAtClose'.tr(),
                 unfinished: 'sprintVisibleReview.unfinishedAtClose'.tr(),
