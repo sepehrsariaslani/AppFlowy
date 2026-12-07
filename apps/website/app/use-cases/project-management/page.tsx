@@ -81,6 +81,16 @@ export default function ProjectManagementUseCase() {
           رنگ فقط ظاهر همین نما را تغییر می‌دهد؛ کاری را پنهان، جابه‌جا یا تمام نمی‌کند. اگر گزینه را نمی‌بینید، نوع نما، دسترسی و نسخهٔ فضای کار را بررسی کنید.
         </p>
       </section>
+      <section id='project-list-subtasks' aria-labelledby='project-list-subtasks-title' data-testid='project-list-subtasks-guide'
+        className={`mt-5 scroll-mt-28 ${surface}`}>
+        <h2 id='project-list-subtasks-title' className='text-lg font-bold text-text-primary'>بین فهرست تخت و زیرتسک‌های تودرتو جابه‌جا شوید</h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر در نمای فهرست وب گزینهٔ «نوع ردیف‌ها» را می‌بینید، برای دیدن شاخه‌ها «نمای تودرتوی زیرتسک‌ها» را انتخاب کنید. اگر می‌خواهید ردیف‌های قابل‌مشاهده را پشت سر هم مرور کنید، «والدها و زیرتسک‌ها» را بزنید.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          وقتی در همین نما به حالت تودرتو برگردید، شاخه‌های جمع‌شده همچنان بسته می‌مانند. این جابه‌جایی فیلترهای نما را کنار نمی‌زند و هیچ تسکی را جابه‌جا یا ذخیره نمی‌کند. اگر گزینه را نمی‌بینید، نوع نما، دسترسی و نسخهٔ فضای کار را بررسی کنید.
+        </p>
+      </section>
       <section id='project-dependencies' aria-labelledby='project-dependencies-title' data-testid='project-dependencies-guide'
         className={`mt-5 scroll-mt-28 ${surface}`}>
         <h2 id='project-dependencies-title' className='text-lg font-bold text-text-primary'>قبل از تغییر موعد، وابستگی‌ها را بررسی کنید</h2>

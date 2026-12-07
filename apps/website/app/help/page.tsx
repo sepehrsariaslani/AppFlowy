@@ -78,6 +78,7 @@ export default function HambaftHelpPage() {
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
             <Link className={actionClass} href='/#hambaft-capabilities'>دیدن نمونهٔ مدیریت پروژه</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-list-colors'>راهنمای مشخص‌کردن کارهای باز</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-list-subtasks'>دیدن زیرتسک‌ها در نمای فهرست</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-dependencies'>راهنمای بررسی وابستگی کارها</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-current-sprint-status'>پیدا کردن کارهای ناتمام اسپرینت</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-missing-costs'>اگر ردیفی در زیرجدول هزینه‌ها دیده نمی‌شود</Link>

@@ -1623,6 +1623,19 @@ it('links the Persian first-project help to the conditional List color guide', (
   });
 });
 
+it('links first-project help to the Web List hierarchy guide', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help#first-project');
+  cy.get('#first-project').contains('a', 'دیدن زیرتسک‌ها در نمای فهرست').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-list-subtasks');
+  cy.get('[data-testid="project-list-subtasks-guide"]').within(() => {
+    cy.contains('نوع ردیف‌ها').should('be.visible');
+    cy.contains('شاخه‌های جمع‌شده همچنان بسته می‌مانند').should('be.visible');
+    cy.contains('فیلترهای نما را کنار نمی‌زند').should('be.visible');
+  });
+});
+
 it('links the meeting update to the Persian guide for one-sided transcript time filters', () => {
   cy.viewport(390, 844);
   cy.visit('/updates');
