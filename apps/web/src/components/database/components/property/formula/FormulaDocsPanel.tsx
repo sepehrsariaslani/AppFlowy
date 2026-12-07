@@ -2,13 +2,13 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldType } from '@/application/database-yjs/database.type';
+import { formulaTypeOfField } from '@/application/database-yjs/fields/formula/cell-values';
 import {
   FormulaBuiltinSpec,
   FormulaFieldSchema,
   FormulaFunctionExample,
   FormulaFunctionSpec,
   formulaPropertyReference,
-  formulaTypeOfField,
   resolveFormulaField,
   typeToString,
 } from '@/application/database-yjs/fields/formula';

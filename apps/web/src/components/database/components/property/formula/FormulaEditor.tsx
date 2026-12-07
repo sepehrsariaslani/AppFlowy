@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useDatabase, useDatabaseFields, useDatabaseView, useRowMap } from '@/application/database-yjs/context';
 import { FieldType } from '@/application/database-yjs/database.type';
 import { decodeCellToText } from '@/application/database-yjs/decode';
+import { formulaTypeOfField } from '@/application/database-yjs/fields/formula/cell-values';
 import {
   collectExpressionExternalReferences,
   compileFormula,
@@ -14,7 +15,6 @@ import {
   FormulaFieldSchema,
   FormulaFunctionSpec,
   formulaPropertyReference,
-  formulaTypeOfField,
   NO_EXTERNAL_REFERENCES,
   parseFormulaTypeOption,
   readFormulaSchemaForVersion,
