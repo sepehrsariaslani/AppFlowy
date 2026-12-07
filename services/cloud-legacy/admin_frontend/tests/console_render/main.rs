@@ -31,6 +31,7 @@ mod tests {
         assert!(html.contains(r#"<html lang="fa" dir="rtl">"#));
         assert!(html.contains(r#"href="/console-test/assets/console.css""#));
         assert!(html.contains("کنسول مدیریت هم‌بافت"));
+        assert!(html.contains(r#"data-console-brand="hambaft" aria-hidden="true" focusable="false""#));
         assert!(html.contains("فهرست کاربران"));
         assert!(html.contains(r#"id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true""#));
         assert!(html.contains("بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."));

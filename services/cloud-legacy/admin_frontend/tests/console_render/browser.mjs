@@ -58,17 +58,20 @@ try {
         const menu = document.querySelector('.admin-console-nav').getBoundingClientRect();
         const main = document.querySelector('#sidebar-content').getBoundingClientRect();
         const skip = document.querySelector('.admin-console-skip');
+        const brand = document.querySelector('#top-menu-bar [data-console-brand]');
         return {
           language: root.lang, direction: getComputedStyle(root).direction,
           email: getComputedStyle(document.querySelector('#top-menu-bar bdi')).direction,
           menuX: menu.left, mainX: main.left, menuBottom: menu.bottom, mainTop: main.top,
           width: root.clientWidth, scrollWidth: root.scrollWidth,
           unfocusedSkipWidth: skip.getBoundingClientRect().width,
+          brand: [brand?.dataset.consoleBrand, brand?.getAttribute('aria-hidden'), brand?.getBoundingClientRect().width],
         };
       `);
       assert.equal(geometry.language, 'fa');
       assert.equal(geometry.direction, 'rtl');
       assert.equal(geometry.email, 'ltr');
+      assert.deepEqual(geometry.brand, ['hambaft', 'true', 32]);
       assert.ok(geometry.scrollWidth <= geometry.width + 1, 'page has horizontal overflow');
       assert.ok(geometry.unfocusedSkipWidth <= 1, 'skip link should be visually hidden until focused');
       if (mobile) {

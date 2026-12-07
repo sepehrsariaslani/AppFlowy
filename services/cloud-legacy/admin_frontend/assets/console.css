@@ -15,6 +15,12 @@ button, input, select, textarea {
   text-align: start;
 }
 
+#top-menu-bar .admin-console-brand {
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+}
+
 #top-menu-bar h1 {
   margin-block: 0.5rem;
   font-size: 1.25rem;
