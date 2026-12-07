@@ -17,6 +17,8 @@
       کاربر احرازشده (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
       {% else if role == "anon" %}
       نقش ناشناس (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
+      {% else if role == "supabase_admin" %}
+      نقش مدیر سامانه (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
       {% else if role == "service_role" %}
       نقش سرویس (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
       {% else %}

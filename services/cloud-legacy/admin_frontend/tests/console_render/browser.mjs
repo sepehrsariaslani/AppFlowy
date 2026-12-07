@@ -300,6 +300,14 @@ try {
       assert.equal(role.rawDirection, 'ltr');
       assert.equal(role.overflowing, false);
       console.log('Persian console auth role checks passed');
+      await run(`/session/${session}/url`, 'POST', { url: new URL('admin-console-role.html', page).href });
+      const systemRole = await execute(`
+        const value = document.querySelector('[data-admin-auth-role]');
+        return [value.innerText, value.querySelector('bdi').textContent];
+      `);
+      assert.match(systemRole[0], /نقش مدیر سامانه/u);
+      assert.match(systemRole[0], /فضای کاری را نشان نمی‌دهد/u);
+      assert.equal(systemRole[1], 'supabase_admin');
 
       for (const [file, regionId] of [['user-times.html', 'admin-users'], ['sso-table.html', 'sso-list'],
         ['admin-templates.html', 'admin-templates-table-scroll']]) {

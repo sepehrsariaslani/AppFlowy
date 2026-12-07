@@ -75,6 +75,7 @@ mod tests {
             ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
             ("sso-detail-scroll.html", render_sso_without_entries(Some("<synthetic/>"), &scroll_mapping)),
             ("admin-role.html", render_admin_user_role("authenticated")),
+            ("admin-console-role.html", render_admin_user_role("supabase_admin")),
             ("admin-templates.html", AdminTemplatesFixture {
                 rows: &[AdminTemplateRowFixture {
                     name: "قالب نمونهٔ مدیریت پروژه",
@@ -332,6 +333,7 @@ mod tests {
             ("authenticated", "کاربر احرازشده"),
             ("anon", "نقش ناشناس"),
             ("service_role", "نقش سرویس"),
+            ("supabase_admin", "نقش مدیر سامانه"),
         ] {
             let html = render_admin_user_role(role);
             assert!(html.contains(label));
@@ -585,6 +587,10 @@ mod tests {
         assert!(known.contains("کاربر احرازشده"));
         assert_eq!(known.matches(r#"<bdi dir="auto">authenticated</bdi>"#).count(), 1);
         assert!(known.contains("دسترسی شما به فضای کاری را نشان نمی‌دهد"));
+
+        let admin = render_self_profile("supabase_admin");
+        assert!(admin.contains(r#"<span class="console-profile-fa" lang="fa">نقش مدیر سامانه؛ </span>"#));
+        assert!(admin.contains(r#"<bdi dir="auto">supabase_admin</bdi>"#));
 
         let unknown = render_self_profile("custom");
         assert!(!unknown.contains("کاربر احرازشده"));

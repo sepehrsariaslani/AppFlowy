@@ -17,6 +17,8 @@
     <span class="console-profile-fa" lang="fa">کاربر احرازشده؛ </span>
     {% else if role == "anon" %}
     <span class="console-profile-fa" lang="fa">نقش ناشناس؛ </span>
+    {% else if role == "supabase_admin" %}
+    <span class="console-profile-fa" lang="fa">نقش مدیر سامانه؛ </span>
     {% else if role == "service_role" %}
     <span class="console-profile-fa" lang="fa">نقش سرویس؛ </span>
     {% else if role.is_empty() %}
