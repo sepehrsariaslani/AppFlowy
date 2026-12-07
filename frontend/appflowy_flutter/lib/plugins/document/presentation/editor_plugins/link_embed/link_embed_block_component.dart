@@ -75,7 +75,7 @@ class LinkEmbedBlockComponentState
     _editingUrl = true;
     try {
       final result = await showDialog<String>(context: context,
-        builder: (_) => _EmbedUrlDialog(initial: original));
+        builder: (_) => _EmbedUrlDialog(initial: original),);
       if (!mounted || result == null || editor.isDisposed || !editor.editable) return;
       final current = editor.getNodeAtPath(node.path);
       if (current == null || current.id != id ||
@@ -186,9 +186,9 @@ class LinkEmbedBlockComponentState
         key: widgetKey,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: borderScheme.primary)),
+          border: Border.all(color: borderScheme.primary),),
         child: editable ? OutlinedButton.icon(onPressed: _editUrl,
-          icon: const Icon(Icons.link), label: Text('notionUi.embedAddLink'.tr()))
+          icon: const Icon(Icons.link), label: Text('notionUi.embedAddLink'.tr()),)
           : Text('notionUi.embedAddLink'.tr()),
       );
     }
@@ -216,12 +216,12 @@ class LinkEmbedBlockComponentState
               children: [
                 if (target != null) OutlinedButton.icon(onPressed: () => _open(target),
                   icon: const Icon(Icons.open_in_new, size: 16),
-                  label: Text('notionUi.embedOpen'.tr())),
+                  label: Text('notionUi.embedOpen'.tr()),),
                 if (editable) TextButton(onPressed: _editUrl,
-                  child: Text('notionUi.embedEditLink'.tr())),
+                  child: Text('notionUi.embedEditLink'.tr()),),
               ],
-            )),
-          ]),
+            ),),
+          ],),
           buildMenu(context),
         ],
       ),
@@ -430,15 +430,15 @@ class _EmbedUrlDialogState extends State<_EmbedUrlDialog> {
         keyboardType: TextInputType.url,
         decoration: InputDecoration(hintText: 'https://example.com',
           errorText: _controller.text.isNotEmpty && uri == null
-            ? LocaleKeys.document_plugins_file_networkUrlInvalid.tr() : null),
+            ? LocaleKeys.document_plugins_file_networkUrlInvalid.tr() : null,),
         onChanged: (_) => setState(() {}),
         onSubmitted: (_) { if (uri != null) Navigator.pop(context, uri.toString()); },
-      )),
+      ),),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context),
-          child: Text(LocaleKeys.button_cancel.tr())),
+          child: Text(LocaleKeys.button_cancel.tr()),),
         FilledButton(onPressed: uri == null ? null : () => Navigator.pop(context, uri.toString()),
-          child: Text(LocaleKeys.button_done.tr())),
+          child: Text(LocaleKeys.button_done.tr()),),
       ],
     );
   }

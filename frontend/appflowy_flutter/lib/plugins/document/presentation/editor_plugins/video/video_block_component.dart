@@ -21,7 +21,7 @@ class VideoBlockKeys {
 Node notionVideoNode() => Node(type: VideoBlockKeys.type, attributes: {
   VideoBlockKeys.url: '',
   'url_type': 1,
-});
+},);
 
 class NotionVideoBlockBuilder extends BlockComponentBuilder {
   NotionVideoBlockBuilder({super.configuration});
@@ -46,7 +46,7 @@ class NotionVideoBlockBuilder extends BlockComponentBuilder {
 class NotionVideoBlock extends BlockComponentStatefulWidget {
   const NotionVideoBlock({super.key, required super.node,
     super.configuration = const BlockComponentConfiguration(),
-    super.showActions, super.actionBuilder});
+    super.showActions, super.actionBuilder,});
 
   @override
   State<NotionVideoBlock> createState() => _NotionVideoBlockState();
@@ -83,7 +83,7 @@ class _NotionVideoBlockState extends DefaultSelectableMixinState<NotionVideoBloc
       await editor.apply(editor.transaction..updateNode(current, {
         VideoBlockKeys.url: result,
         'url_type': 1,
-      }));
+      }),);
     } finally {
       _dialogOpen = false;
     }
@@ -115,7 +115,7 @@ class _NotionVideoBlockState extends DefaultSelectableMixinState<NotionVideoBloc
           if (uri != null) ...[
             const SizedBox(height: 6),
             Text(uri.host, textDirection: TextDirection.ltr,
-              maxLines: 1, overflow: TextOverflow.ellipsis),
+              maxLines: 1, overflow: TextOverflow.ellipsis,),
           ],
           const SizedBox(height: 8),
           Wrap(
@@ -142,7 +142,7 @@ class _NotionVideoBlockState extends DefaultSelectableMixinState<NotionVideoBloc
                     kind: FeedPlaybackKind.video,
                     profile: document.state.userProfilePB,
                     standaloneDocument: true,
-                  ));
+                  ),);
                 },
               ),
               if (uri != null) OutlinedButton(
@@ -158,13 +158,13 @@ class _NotionVideoBlockState extends DefaultSelectableMixinState<NotionVideoBloc
           if (uri != null && !direct)
             Text('notionUi.videoExternalHint'.tr(),
               style: Theme.of(context).textTheme.bodySmall,
-              textAlign: TextAlign.center),
+              textAlign: TextAlign.center,),
         ],
       ),
     );
     if (widget.showActions && widget.actionBuilder != null) {
       child = BlockComponentActionWrapper(node: node,
-        actionBuilder: widget.actionBuilder!, child: child);
+        actionBuilder: widget.actionBuilder!, child: child,);
     }
     return Padding(padding: padding, child: child);
   }
@@ -202,15 +202,15 @@ class _VideoUrlDialogState extends State<_VideoUrlDialog> {
         keyboardType: TextInputType.url,
         decoration: InputDecoration(hintText: 'https://…/video.mp4',
           errorText: controller.text.isNotEmpty && uri == null
-              ? LocaleKeys.document_plugins_file_networkUrlInvalid.tr() : null),
+              ? LocaleKeys.document_plugins_file_networkUrlInvalid.tr() : null,),
         onChanged: (_) => setState(() {}),
         onSubmitted: (_) { if (uri != null) Navigator.pop(context, uri.toString()); },
-      )),
+      ),),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context),
-          child: Text(LocaleKeys.button_cancel.tr())),
+          child: Text(LocaleKeys.button_cancel.tr()),),
         FilledButton(onPressed: uri == null ? null : () => Navigator.pop(context, uri.toString()),
-          child: Text(LocaleKeys.button_done.tr())),
+          child: Text(LocaleKeys.button_done.tr()),),
       ],
     );
   }

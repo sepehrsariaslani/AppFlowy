@@ -447,8 +447,8 @@ class DocumentCommentRepository {
         replyTo: replyTo,
         anchorBlockId: anchorBlockId,
         textAnchor: textAnchor,
-      ));
-    }, write: true, validateBeforeCommit: validateAnchor);
+      ),);
+    }, write: true, validateBeforeCommit: validateAnchor,);
   }
 
   Future<void> resolve(
@@ -466,7 +466,7 @@ class DocumentCommentRepository {
     }
     await _localTransaction<void>(identity, (comments) {
       final index = comments.indexWhere((comment) =>
-          comment.id == threadId && comment.threadId == threadId);
+          comment.id == threadId && comment.threadId == threadId,);
       if (index < 0 || comments[index].authorId != identity.accountId) {
         throw const DocumentCommentException(DocumentCommentFailure.forbidden);
       }
@@ -474,7 +474,7 @@ class DocumentCommentRepository {
         throw const DocumentCommentException(DocumentCommentFailure.conflict);
       }
       comments[index] = comments[index].withResolved(resolved);
-    }, write: true);
+    }, write: true,);
   }
 
   Future<void> edit({
@@ -500,7 +500,7 @@ class DocumentCommentRepository {
         throw const DocumentCommentException(DocumentCommentFailure.conflict);
       }
       comments[index] = comments[index].withBody(body);
-    }, write: true);
+    }, write: true,);
   }
 
   Future<void> delete({
@@ -537,11 +537,11 @@ class DocumentCommentRepository {
       }
       // Never cascade-delete a message authored by another account.
       if (comments.any((comment) =>
-          actual.containsKey(comment.id) && comment.authorId != identity.accountId)) {
+          actual.containsKey(comment.id) && comment.authorId != identity.accountId,)) {
         throw const DocumentCommentException(DocumentCommentFailure.forbidden);
       }
       comments.removeWhere((comment) => actual.containsKey(comment.id));
-    }, write: true);
+    }, write: true,);
   }
 
   Future<T> _localTransaction<T>(
@@ -615,7 +615,7 @@ class DocumentCommentRepository {
         comments.addAll((raw['comments'] as List).map((value) =>
             DocumentDiscussionComment.fromJson(
               Map<String, dynamic>.from(value as Map),
-            )));
+            ),),);
         if ((formatVersion == 1 && comments.any((comment) => comment.anchorBlockId != null)) ||
             (formatVersion < 3 && comments.any((comment) => comment.textAnchor != null))) {
           throw const DocumentCommentException(DocumentCommentFailure.unavailable);
@@ -644,7 +644,7 @@ class DocumentCommentRepository {
           'workspace_id': identity.workspaceId,
           'document_id': documentId,
           'comments': comments.map((comment) => comment.toJson()).toList(),
-        }));
+        }),);
         if (bytes.length > _maxLocalBytes) {
           throw const DocumentCommentException(DocumentCommentFailure.limit);
         }

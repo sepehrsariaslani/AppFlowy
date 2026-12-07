@@ -8,22 +8,22 @@ import '../undo_redo/notion_history.dart';
 
 final notionStructuralShortcuts = <CommandShortcutEvent>[
   _shortcut('shortcutMoveBlockUp', 'ctrl+shift+arrow up',
-    'cmd+shift+arrow up', (state) => moveNotionBlocks(state, down: false)),
+    'cmd+shift+arrow up', (state) => moveNotionBlocks(state, down: false),),
   _shortcut('shortcutMoveBlockDown', 'ctrl+shift+arrow down',
-    'cmd+shift+arrow down', (state) => moveNotionBlocks(state, down: true)),
+    'cmd+shift+arrow down', (state) => moveNotionBlocks(state, down: true),),
   _shortcut('shortcutDuplicateBlock', 'ctrl+shift+d', 'cmd+shift+d',
-    duplicateNotionBlocks),
+    duplicateNotionBlocks,),
   _shortcut('shortcutExtendBlockUp', 'shift+arrow up', 'shift+arrow up',
-    (state) => extendNotionBlockSelection(state, down: false)),
+    (state) => extendNotionBlockSelection(state, down: false),),
   _shortcut('shortcutExtendBlockDown', 'shift+arrow down', 'shift+arrow down',
-    (state) => extendNotionBlockSelection(state, down: true)),
+    (state) => extendNotionBlockSelection(state, down: true),),
   _shortcut('shortcutIndentBlocks', 'tab', 'tab',
-    (state) => nestNotionBlocks(state, outdent: false)),
+    (state) => nestNotionBlocks(state, outdent: false),),
   _shortcut('shortcutOutdentBlocks', 'shift+tab', 'shift+tab',
-    (state) => nestNotionBlocks(state, outdent: true)),
+    (state) => nestNotionBlocks(state, outdent: true),),
   _shortcut('shortcutSelectSiblingBlocks', 'ctrl+a', 'cmd+a', selectAllNotionSiblingBlocks),
   _shortcut('shortcutDeleteBlock', 'backspace,shift+backspace',
-    'backspace,shift+backspace', deleteNotionBlocks),
+    'backspace,shift+backspace', deleteNotionBlocks,),
 ];
 
 CommandShortcutEvent _shortcut(
@@ -123,7 +123,7 @@ Transaction? buildNotionDuplicate(EditorState state, List<Node> nodes) {
     ..afterSelection = Selection(
       start: Position(path: destination),
       end: Position(path: destination.nextNPath(copies.length - 1),
-          offset: copies.last.delta?.length ?? 1),
+          offset: copies.last.delta?.length ?? 1,),
     );
 }
 

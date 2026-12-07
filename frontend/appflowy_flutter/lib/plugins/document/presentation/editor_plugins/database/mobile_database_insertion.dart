@@ -105,7 +105,7 @@ class MobileDatabaseInsertion {
   }
 
   static MobileDatabaseInsertion? fromEditor(
-      EditorState state, Selection selection) {
+      EditorState state, Selection selection,) {
     if (state.isDisposed) return null;
     final context = state.document.root.context;
     if (context == null || !context.mounted) return null;
@@ -136,7 +136,7 @@ class MobileDatabaseInsertion {
     final block = Node(type: type, attributes: {
       DatabaseBlockKeys.parentID: referenceParentId ?? parentId,
       DatabaseBlockKeys.viewID: view.id,
-    });
+    },);
     final transaction = state.transaction;
     // Keep an editable paragraph after the database, including at the end.
     transaction.insertNode(slot, block);
@@ -151,7 +151,7 @@ class MobileDatabaseInsertion {
       transaction.afterSelection = Selection.collapsed(Position(
         path: path,
         offset: node.delta?.length ?? 0,
-      ));
+      ),);
     }
     return transaction;
   }

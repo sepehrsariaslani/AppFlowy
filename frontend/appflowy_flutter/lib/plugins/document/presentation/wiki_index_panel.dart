@@ -113,7 +113,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
       }
       _boundScope ??= scope;
       final result = await _service.load(widget.viewId,
-          shouldCancel: () => !current(), expectedScope: scope);
+          shouldCancel: () => !current(), expectedScope: scope,);
       if (!current()) return;
       setState(() {
         _result = result;
@@ -179,7 +179,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                       const Icon(Icons.menu_book_outlined, size: 20),
                       const SizedBox(width: 8),
                       Expanded(child: Text('wikiIndex.title'.tr(),
-                        style: theme.textTheme.titleSmall)),
+                        style: theme.textTheme.titleSmall,),),
                       IconButton(
                         tooltip: 'pageBacklinks.refresh'.tr(),
                         onPressed: _loading ? null : () => _refresh.request(immediate: true),
@@ -227,7 +227,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                         child: Text(
                           'wikiIndex.resultCount'.tr(args: [
                             filtered.length.toString(),
-                          ]),
+                          ],),
                           style: theme.textTheme.bodySmall,
                         ),
                       ),
@@ -260,7 +260,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                       padding: const EdgeInsets.all(8),
                       child: Text('wikiIndex.loadFailed'.tr(),
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error)),
+                          color: theme.colorScheme.error,),),
                     ),
                   if (result != null) ...[
                     if (filtered.isEmpty)
@@ -279,18 +279,18 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                         ),
                         leading: const Icon(Icons.description_outlined, size: 18),
                         title: Text(entry.view.nameOrDefault,
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                          maxLines: 1, overflow: TextOverflow.ellipsis,),
                         subtitle: Text([
                           _statusLabel(wikiPageReviewState(entry.view.extra)).tr(),
                           if (entry.settings?.reviewOwnerId != null)
                             'wikiIndex.owner'.tr(args: [
                               entry.settings?.reviewOwnerName ?? '',
-                            ]),
+                            ],),
                           if (entry.expiration != null)
                             'wikiVerification.expiresOn'.tr(args: [
                               formatAppFlowyDate(context, entry.expiration!),
-                            ]),
-                        ].join(' · ')),
+                            ],),
+                        ].join(' · '),),
                         onTap: () => _open(entry),
                       ),
                     if (filtered.length > _limit)
@@ -300,7 +300,7 @@ class _WikiIndexContentsState extends State<_WikiIndexContents>
                       ),
                     if (result.incomplete)
                       Text('wikiIndex.incomplete'.tr(),
-                        style: theme.textTheme.bodySmall),
+                        style: theme.textTheme.bodySmall,),
                   ],
                 ],
               ),

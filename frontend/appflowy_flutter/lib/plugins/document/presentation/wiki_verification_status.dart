@@ -206,7 +206,7 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
                     PopupMenuItem(
                       value: settings.enabled ? 'disable_wiki' : 'enable_wiki',
                       child: Text((settings.enabled
-                          ? 'wikiIndex.disable' : 'wikiIndex.enable').tr()),
+                          ? 'wikiIndex.disable' : 'wikiIndex.enable').tr(),),
                     ),
                     PopupMenuItem(
                       value: 'assign_owner',
@@ -284,7 +284,7 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
                               settings?.reviewOwnerId != null)
                             Text('wikiIndex.owner'.tr(args: [
                               settings?.reviewOwnerName ?? '',
-                            ]), style: Theme.of(context).textTheme.labelSmall),
+                            ],), style: Theme.of(context).textTheme.labelSmall,),
                         ],
                       ),
                     ),
@@ -307,7 +307,7 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
     if (!_canEditInCurrentContext(context, viewId)) return;
     try {
       final wikiAction = const {'enable_wiki', 'disable_wiki',
-        'assign_owner', 'clear_owner'}.contains(action);
+        'assign_owner', 'clear_owner',}.contains(action);
       final scope = await BacklinksService.currentLocalScope();
       if (!context.mounted || scope == null ||
           !_canEditInCurrentContext(context, viewId) ||

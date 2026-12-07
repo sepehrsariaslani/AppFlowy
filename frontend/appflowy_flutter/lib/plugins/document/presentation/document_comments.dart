@@ -28,7 +28,7 @@ bool _containsAttachedDiscussion(
   String commentId,
   String blockId,
 ) => page.comments.any((comment) =>
-    comment.id == commentId && comment.anchorBlockId == blockId) &&
+    comment.id == commentId && comment.anchorBlockId == blockId,) &&
     page.anchorStatuses[blockId] == DocumentDiscussionAnchorStatus.attached;
 
 bool _canRevealDiscussion(
@@ -153,7 +153,7 @@ class DocumentCommentsButton extends StatelessWidget {
         final text = state == null ? null : captureDiscussionText(state);
         if (state != null && !state.isDisposed &&
             sidebar?.open(editor: state, selectedBlockId: selected,
-                textAnchor: text?.blockId == selected ? text?.anchor : null) == true) return;
+                textAnchor: text?.blockId == selected ? text?.anchor : null,) == true) return;
         unawaited(showDialog<void>(
           context: context,
           builder: (_) => DocumentCommentsPanel(
@@ -162,7 +162,7 @@ class DocumentCommentsButton extends StatelessWidget {
             selectedBlockId: selected,
             selectedTextAnchor: text?.blockId == selected ? text?.anchor : null,
           ),
-        ));
+        ),);
       },
     );
   }
@@ -664,11 +664,11 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       }
       await Clipboard.setData(ClipboardData(text: LocalBlockLink.build(
         workspaceId: page.workspaceId, pageId: widget.documentId, blockId: blockId,
-      )));
+      ),),);
       if (mounted && !_invalidated) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
           content: Text('documentComments.anchorLinkCopied'.tr()),
-        ));
+        ),);
       }
     } catch (error) {
       if (mounted && !_invalidated) setState(() => _errorKey = _failure(error));
@@ -727,7 +727,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
           commentId: comment.id,
           blockId: id,
           textAnchor: textAnchor,
-        ));
+        ),);
         return;
       }
       final result = await DiscussionBlockViewport.reveal(
@@ -739,7 +739,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       if (result != DiscussionBlockRevealResult.revealed) {
         setState(() => _errorKey = result == DiscussionBlockRevealResult.hidden
             ? 'documentComments.anchorHidden'
-            : 'documentComments.anchorNavigationFailed');
+            : 'documentComments.anchorNavigationFailed',);
         return;
       }
       // Never dismiss the composer if the account, workspace or target changed
@@ -778,7 +778,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         commentId: comment.id,
         blockId: id,
         textAnchor: textAnchor,
-      ));
+      ),);
     } catch (error) {
       if (mounted && !_invalidated) {
         final key = _failure(error);
@@ -817,7 +817,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
           ),
         if (status == DocumentDiscussionAnchorStatus.attached && _hasUnsentDiscussion)
           Text('documentComments.finishDraftBeforeNavigation'.tr(),
-              style: Theme.of(context).textTheme.bodySmall),
+              style: Theme.of(context).textTheme.bodySmall,),
         if (status == DocumentDiscussionAnchorStatus.attached)
           TextButton.icon(
             onPressed: _saving ? null : () => unawaited(_copyAnchorLink(id)),
@@ -908,7 +908,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                         ? '?'
                         : String.fromCharCodes(
                             comment.authorName.trim().runes.take(1),
-                          )),
+                          ),),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
@@ -962,7 +962,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                             value: 'resolve',
                             child: Text(comment.resolved
                                 ? 'documentComments.reopen'.tr()
-                                : 'documentComments.resolve'.tr()),
+                                : 'documentComments.resolve'.tr(),),
                           ),
                       ],
                     ),
@@ -1041,7 +1041,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     final page = _page;
     final threadRoots = page?.comments
             .where((comment) => comment.id == comment.threadId &&
-                (_blockFilter == null || comment.anchorBlockId == _blockFilter))
+                (_blockFilter == null || comment.anchorBlockId == _blockFilter),)
             .toList() ??
         const <DocumentDiscussionComment>[];
     final openCount = threadRoots.where((comment) => !comment.resolved).length;
@@ -1052,7 +1052,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
               _DiscussionFilter.all => true,
               _DiscussionFilter.open => !comment.resolved,
               _DiscussionFilter.resolved => comment.resolved,
-            })
+            },)
         .map((comment) => comment.threadId)
         .toSet();
     final visibleComments = [
@@ -1073,7 +1073,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                 children: [
                   Expanded(
                     child: Text('documentComments.title'.tr(),
-                        style: theme.textTheme.titleLarge),
+                        style: theme.textTheme.titleLarge,),
                   ),
                   IconButton(
                     tooltip: 'documentComments.close'.tr(),
@@ -1090,7 +1090,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text('documentComments.localOnly'.tr(),
-                    style: theme.textTheme.bodySmall),
+                    style: theme.textTheme.bodySmall,),
               ),
               const SizedBox(height: 12),
               if (page != null && _blockFilter != null)
@@ -1166,7 +1166,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                   child: page == null || page.comments.isEmpty
                       ? Center(
                           child: Text('documentComments.empty'.tr(),
-                              textAlign: TextAlign.center),
+                              textAlign: TextAlign.center,),
                         )
                       : visibleComments.isEmpty
                           ? Center(
@@ -1220,7 +1220,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                   ),
                   if (_attachText)
                     Text(_selectedTextAnchor!.quote, maxLines: 3, overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall),
+                        style: theme.textTheme.bodySmall,),
                 ],
                 if (_replyTo == null && _blockFilter == null && _selectedBlockId != null && !_attachText)
                   Align(
@@ -1239,7 +1239,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                     children: [
                       Expanded(
                         child: Text('documentComments.replyingTo'.tr(
-                            args: [_replyTo!.authorName])),
+                            args: [_replyTo!.authorName],),),
                       ),
                       IconButton(
                         tooltip: 'documentComments.cancel'.tr(),
@@ -1285,7 +1285,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
                         : const Icon(Icons.send),
                     label: Text(_replyTo == null
                         ? 'documentComments.send'.tr()
-                        : 'documentComments.reply'.tr()),
+                        : 'documentComments.reply'.tr(),),
                   ),
                 ),
               ],

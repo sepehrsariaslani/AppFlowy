@@ -64,7 +64,7 @@ class RowComment {
         body: body ?? this.body, createdAt: createdAt,
         updatedAt: updatedAt ?? this.updatedAt, replyTo: replyTo,
         replyPreview: replyPreview, deleted: deleted ?? this.deleted,
-        threadId: threadId, resolved: resolved ?? this.resolved);
+        threadId: threadId, resolved: resolved ?? this.resolved,);
 }
 
 class RowCommentPage {
@@ -161,7 +161,7 @@ class RowCommentRepository {
       }
       return RowCommentPage(
         comments: (data['comments'] as List).map((value) =>
-            RowComment.fromJson(Map<String, dynamic>.from(value as Map))).toList(),
+            RowComment.fromJson(Map<String, dynamic>.from(value as Map)),).toList(),
         currentUserId: data['current_user_id'] as String,
         canComment: data['can_comment'] == true && identity.unlocked,
         canModerate: data['can_moderate'] == true && identity.unlocked,
@@ -182,12 +182,12 @@ class RowCommentRepository {
         start = index + 1;
       }
       final eligible = comments.skip(start).where((comment) =>
-        includeResolved || byId[comment.threadId]?.resolved != true).toList();
+        includeResolved || byId[comment.threadId]?.resolved != true,).toList();
       final values = eligible.take(_pageSize).map((comment) {
         final parent = byId[comment.replyTo];
         return comment.change(replyPreview: parent == null || parent.deleted
             ? null : String.fromCharCodes(parent.body.runes.take(160)),
-            resolved: byId[comment.threadId]?.resolved == true);
+            resolved: byId[comment.threadId]?.resolved == true,);
       }).toList();
       return RowCommentPage(
         comments: values, currentUserId: identity.user.id.toString(),
@@ -230,8 +230,8 @@ class RowCommentRepository {
       final now = DateTime.now().toUtc();
       comments.add(RowComment(id: id, authorId: identity.user.id.toString(),
         authorName: String.fromCharCodes(identity.user.name.runes.take(200)),
-        body: body, createdAt: now, updatedAt: now, replyTo: replyTo, threadId: threadId));
-    }, write: true);
+        body: body, createdAt: now, updatedAt: now, replyTo: replyTo, threadId: threadId,),);
+    }, write: true,);
   }
 
   Future<void> edit(String id, String body) async {
@@ -245,10 +245,10 @@ class RowCommentRepository {
     }
     await _localTransaction<void>(identity, (comments) async {
       final index = comments.indexWhere((c) => c.id == id && !c.deleted &&
-          c.authorId == identity.user.id.toString());
+          c.authorId == identity.user.id.toString(),);
       if (index < 0) throw const RowCommentException(RowCommentFailure.forbidden);
       comments[index] = comments[index].change(body: body, updatedAt: DateTime.now().toUtc());
-    }, write: true);
+    }, write: true,);
   }
 
   Future<void> remove(String id) async {
@@ -261,13 +261,13 @@ class RowCommentRepository {
     }
     await _localTransaction<void>(identity, (comments) async {
       final index = comments.indexWhere((c) =>
-          c.id == id && c.authorId == identity.user.id.toString());
+          c.id == id && c.authorId == identity.user.id.toString(),);
       if (index < 0) throw const RowCommentException(RowCommentFailure.forbidden);
       if (!comments[index].deleted) {
         comments[index] = comments[index].change(body: '', deleted: true,
-          updatedAt: DateTime.now().toUtc());
+          updatedAt: DateTime.now().toUtc(),);
       }
-    }, write: true);
+    }, write: true,);
   }
 
   Future<void> resolve(String id, bool resolved) async {
@@ -276,27 +276,27 @@ class RowCommentRepository {
     if (!identity.unlocked) throw const RowCommentException(RowCommentFailure.forbidden);
     if (!identity.local) {
       await _cloud(identity, 'PUT', commentId: id, resolution: true,
-        payload: {'resolved': resolved});
+        payload: {'resolved': resolved},);
       return;
     }
     await _localTransaction<void>(identity, (comments) async {
       final index = comments.indexWhere((c) => c.id == id && c.threadId == id &&
-        c.authorId == identity.user.id.toString());
+        c.authorId == identity.user.id.toString(),);
       if (index < 0) throw const RowCommentException(RowCommentFailure.forbidden);
       comments[index] = comments[index].change(resolved: resolved);
-    }, write: true);
+    }, write: true,);
   }
 
   /// Durable per-account/workspace/database storage for local workspaces only.
   /// File locks + process queue; atomically replace after a successful write.
   Future<T> _localTransaction<T>(
     _CommentIdentity identity, Future<T> Function(List<RowComment>) action,
-    {bool write = false}
+    {bool write = false,}
   ) async {
     final root = await getIt<ApplicationDataStorage>().getPath();
     final rootPath = await Directory(root).resolveSymbolicLinks();
     final directory = Directory(p.join(rootPath, 'row-comments-v1',
-        identity.user.id.toString(), identity.workspaceId, identity.databaseId!));
+        identity.user.id.toString(), identity.workspaceId, identity.databaseId!,),);
     await directory.create(recursive: true);
     final resolved = await directory.resolveSymbolicLinks();
     final expectedPath = p.normalize(directory.path);
@@ -335,7 +335,7 @@ class RowCommentRepository {
           throw const RowCommentException(RowCommentFailure.unavailable);
         }
         comments.addAll((raw['comments'] as List).map((value) =>
-            RowComment.fromJson(Map<String, dynamic>.from(value as Map))));
+            RowComment.fromJson(Map<String, dynamic>.from(value as Map)),),);
       }
       final result = await action(comments);
       final current = await _identity();
@@ -348,7 +348,7 @@ class RowCommentRepository {
         }
         final bytes = utf8.encode(jsonEncode({
           'version': 1, 'comments': comments.map((comment) => comment.toJson()).toList(),
-        }));
+        }),);
         if (bytes.length > _maxLocalBytes) {
           throw const RowCommentException(RowCommentFailure.limit);
         }
@@ -392,7 +392,7 @@ class RowCommentRepository {
     ], queryParameters: method == 'GET' ? {
       if (before != null) 'before': before,
       'include_resolved': includeResolved.toString(),
-    } : null);
+    } : null,);
     final rawToken = jsonDecode(identity.user.token);
     if (rawToken is! Map || rawToken['access_token'] is! String ||
         (rawToken['access_token'] as String).isEmpty) {
@@ -430,7 +430,7 @@ class RowCommentRepository {
         final raw = jsonDecode(utf8.decode(bytes.takeBytes()));
         if (raw is! Map || raw['code'] != 0) {
           throw RowCommentException(raw is Map && raw['code'] == 1012
-              ? RowCommentFailure.forbidden : RowCommentFailure.unavailable);
+              ? RowCommentFailure.forbidden : RowCommentFailure.unavailable,);
         }
         return raw['data'];
       })().timeout(const Duration(seconds: 25));
@@ -446,7 +446,7 @@ class RowCommentRepository {
 
 class _CommentIdentity {
   const _CommentIdentity(this.user, this.workspaceId, this.databaseId,
-    this.local, this.unlocked);
+    this.local, this.unlocked,);
   final UserProfilePB user;
   final String workspaceId;
   final String? databaseId;

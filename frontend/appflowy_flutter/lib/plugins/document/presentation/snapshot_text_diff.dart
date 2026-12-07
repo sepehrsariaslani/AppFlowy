@@ -40,7 +40,7 @@ List<SnapshotDiffLine>? diffSnapshotText(String older, String newer) {
       result.add(SnapshotDiffLine(
         SnapshotDiffKind.unchanged,
         oldLines[oldIndex],
-      ));
+      ),);
       oldIndex++;
       newIndex++;
     } else if (lcs[oldIndex][newIndex + 1] >=
@@ -48,13 +48,13 @@ List<SnapshotDiffLine>? diffSnapshotText(String older, String newer) {
       result.add(SnapshotDiffLine(
         SnapshotDiffKind.added,
         newLines[newIndex],
-      ));
+      ),);
       newIndex++;
     } else {
       result.add(SnapshotDiffLine(
         SnapshotDiffKind.removed,
         oldLines[oldIndex],
-      ));
+      ),);
       oldIndex++;
     }
   }
@@ -62,13 +62,13 @@ List<SnapshotDiffLine>? diffSnapshotText(String older, String newer) {
     result.add(SnapshotDiffLine(
       SnapshotDiffKind.removed,
       oldLines[oldIndex++],
-    ));
+    ),);
   }
   while (newIndex < newLines.length) {
     result.add(SnapshotDiffLine(
       SnapshotDiffKind.added,
       newLines[newIndex++],
-    ));
+    ),);
   }
   return result;
 }

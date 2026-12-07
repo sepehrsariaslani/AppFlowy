@@ -14,7 +14,7 @@ bool canCreateColumnFromRange(
       state.getNodeAtPath(target.path)?.id != target.id ||
       nodes.any((node) => !canMoveBlock(node) ||
           node.path.equals(target.path) ||
-          node.path.isAncestorOf(target.path))) return false;
+          node.path.isAncestorOf(target.path),)) return false;
   final parent = target.parent;
   if (parent == null || target.isInTable ||
       target.type == SimpleTableBlockKeys.type ||
@@ -41,7 +41,7 @@ Path _pathAfterDelete(Path path, DeleteOperation operation) {
   final index = deleted.length - 1;
   if (path[index] <= deleted.last) return path;
   return [...path.sublist(0, index),
-    path[index] - operation.nodes.length, ...path.sublist(index + 1)];
+    path[index] - operation.nodes.length, ...path.sublist(index + 1),];
 }
 
 /// Uses the existing application insert/delete persistence protocol. New
@@ -64,7 +64,7 @@ Transaction? buildColumnFromRange(
     final count = parent.children.length;
     final ratios = normalizedColumnRatios(parent.children.map(
       (column) => column.attributes[SimpleColumnBlockKeys.ratio],
-    ));
+    ),);
     for (var index = 0; index < count; index++) {
       transaction.updateNode(parent.children[index], {
         SimpleColumnBlockKeys.ratio: ratios[index] * count / (count + 1),
@@ -73,7 +73,7 @@ Transaction? buildColumnFromRange(
     final slot = before ? target.path : target.path.next;
     transaction.insertNode(slot, simpleColumnNode(
       children: copies, ratio: 1.0 / (count + 1),
-    ), deepCopy: false);
+    ), deepCopy: false,);
     insertedColumnPath = slot;
   } else {
     final targetColumn = simpleColumnNode(
@@ -81,8 +81,8 @@ Transaction? buildColumnFromRange(
     );
     final movedColumn = simpleColumnNode(children: copies, ratio: .5);
     transaction.insertNode(target.path, simpleColumnsNode(children: before
-        ? [movedColumn, targetColumn] : [targetColumn, movedColumn]),
-        deepCopy: false);
+        ? [movedColumn, targetColumn] : [targetColumn, movedColumn],),
+        deepCopy: false,);
     insertedColumnPath = target.path.child(before ? 0 : 1);
     transaction.deleteNode(target);
   }
@@ -107,7 +107,7 @@ Transaction? buildColumnFromRange(
       final index = op.path.length - 1;
       insertedColumnPath = [...insertedColumnPath.sublist(0, index),
         insertedColumnPath[index] + op.nodes.length,
-        ...insertedColumnPath.sublist(index + 1)];
+        ...insertedColumnPath.sublist(index + 1),];
     }
   }
   transaction.deleteNodesAtPath(sourcePath, nodes.length);
@@ -120,7 +120,7 @@ Transaction? buildColumnFromRange(
     ..afterSelection = Selection(
       start: Position(path: insertedColumnPath.child(0)),
       end: Position(path: insertedColumnPath.child(copies.length - 1),
-          offset: copies.last.delta?.length ?? 1),
+          offset: copies.last.delta?.length ?? 1,),
     );
   return transaction;
 }

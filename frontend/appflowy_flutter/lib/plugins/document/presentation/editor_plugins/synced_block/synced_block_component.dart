@@ -243,7 +243,7 @@ class SamePageSyncedTextEdit {
     final transaction = editor.transaction
       ..replaceText(source, 0, delta.length, proposed, attributes: {});
     await editor.apply(transaction, withUpdateSelection: false,
-        skipHistoryDebounce: true);
+        skipHistoryDebounce: true,);
     final updated = _uniqueTopLevelNode(editor, reference.blockId);
     return syncedPlainText(updated) == proposed
         ? SamePageSyncedEditResult.applied : SamePageSyncedEditResult.conflict;
@@ -802,7 +802,7 @@ class _SyncedBlockComponentState
             _isCurrentSource(generation, accessEpoch) &&
             request == _snapshotRequestGeneration &&
             await _cacheScope(generation, accessEpoch) == scope &&
-            request == _snapshotRequestGeneration);
+            request == _snapshotRequestGeneration,);
       }
       return;
     }
@@ -1070,7 +1070,7 @@ class _SyncedBlockComponentState
                         ],
                         _SyncedBlockSnapshotView(
                           key: ValueKey((node.id, _snapshotGeneration,
-                              sameDocument ? encodeSyncedSnapshot(sourceSnapshot) : null)),
+                              sameDocument ? encodeSyncedSnapshot(sourceSnapshot) : null),),
                           sourceNode: sourceSnapshot,
                         ),
                         if (_canEditSameDocument(editorState) && liveText != null) ...[
@@ -1190,7 +1190,7 @@ class _SyncedBlockComponentState
                       ),
                       if (errorKey != null)
                         Text(errorKey!.tr(),
-                          style: TextStyle(color: Theme.of(dialogContext).colorScheme.error)),
+                          style: TextStyle(color: Theme.of(dialogContext).colorScheme.error),),
                     ],
                   ),
                 ),

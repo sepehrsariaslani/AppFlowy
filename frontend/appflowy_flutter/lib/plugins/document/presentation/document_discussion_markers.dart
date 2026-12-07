@@ -70,14 +70,14 @@ Map<String, List<DiscussionMarkerTarget>> discussionMarkerGroups(
           relativePath: List.unmodifiable(item.path.skip(1)),
           count: count,
         ),
-      ));
+      ),);
     }
     for (var i = node.children.length - 1; i >= 0; i--) {
       pending.add((
         node: node.children[i],
         parentId: item.parentId,
         path: [...item.path, i],
-      ));
+      ),);
     }
   }
   final groups = <String, List<DiscussionMarkerTarget>>{};
@@ -148,7 +148,7 @@ class DocumentDiscussionMarkers {
       // after a scope change; the repository remains pinned to its first scope.
       _invalidateCounts();
       unawaited(refresh());
-    });
+    },);
     _viewListener.start(
       onViewUpdated: (_) {
         _invalidateCounts();
@@ -291,12 +291,12 @@ class DocumentDiscussionMarkers {
                                 value: target.blockId,
                                 child: Text(target.relativePath.isEmpty
                                     ? 'documentComments.parentBlockThreads'.tr(
-                                        args: [target.count.toString()])
+                                        args: [target.count.toString()],)
                                     : 'documentComments.nestedBlockThreads'.tr(
                                         args: [
                                           target.relativePath.map((i) => i + 1).join('.'),
                                           target.count.toString(),
-                                        ])),
+                                        ],),),
                               ),
                           ],
                           child: ConstrainedBox(
@@ -305,7 +305,7 @@ class DocumentDiscussionMarkers {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Icon(Icons.mode_comment_outlined, size: 16,
-                                    color: theme.colorScheme.primary),
+                                    color: theme.colorScheme.primary,),
                                 const SizedBox(width: 4),
                                 Text(count.toString(), style: TextStyle(color: theme.colorScheme.primary)),
                                 const Icon(Icons.arrow_drop_down, size: 16),

@@ -43,7 +43,7 @@ Future<void> dragToMoveNode(
     editorState: editorState,
     dragNode: dragged,
     targetPath: acceptedPath,
-  ))) {
+  ),)) {
     Log.info('Drop ignored: node($node, ${node.path}), path($acceptedPath)');
     return;
   }
@@ -119,7 +119,7 @@ Future<void> dragToMoveNode(
   }
 
   final zone = classifyBlockDrop(globalBlockRect, dragOffset,
-    canNest: nodeTypesThatCanContainChildNode.contains(dragTargetNode.type));
+    canNest: nodeTypesThatCanContainChildNode.contains(dragTargetNode.type),);
   if (zone == null) return null;
   return (zone.$1, zone.$2, globalBlockRect);
 }
@@ -128,7 +128,7 @@ Future<void> dragToMoveNode(
 /// transaction model. Compute from local coordinates, not screen origin.
 /// Top/bottom edges move siblings; the middle supports columns or nesting.
 (VerticalPosition, HorizontalPosition)? classifyBlockDrop(
-  Rect rect, Offset pointer, {required bool canNest}
+  Rect rect, Offset pointer, {required bool canNest,}
 ) {
   if (rect.width <= 0 || rect.height <= 0 || !rect.contains(pointer)) return null;
   final x = pointer.dx - rect.left;

@@ -22,7 +22,7 @@ class RowCommentButton extends StatelessWidget {
     void open() => unawaited(showDialog<void>(
       context: context,
       builder: (_) => RowCommentsPanel(viewId: viewId, rowId: rowId),
-    ));
+    ),);
     return compact
         ? IconButton(
             tooltip: label,
@@ -248,9 +248,9 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
         content: Text('rowComments.deleteConfirm'.tr()),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false),
-            child: Text('rowComments.cancel'.tr())),
+            child: Text('rowComments.cancel'.tr()),),
           TextButton(onPressed: () => Navigator.pop(context, true),
-            child: Text('rowComments.delete'.tr())),
+            child: Text('rowComments.delete'.tr()),),
         ],
       ),
     );
@@ -335,7 +335,7 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                 foregroundColor: theme.colorScheme.onSurfaceVariant,
                 child: Text(comment.authorName.trim().isEmpty ? '?' :
                   String.fromCharCodes(comment.authorName.trim().runes.take(1)),
-                  style: FeedUi.meta(context)?.copyWith(fontWeight: FontWeight.w600)),
+                  style: FeedUi.meta(context)?.copyWith(fontWeight: FontWeight.w600),),
               ),
               const SizedBox(width: 8),
               Expanded(child: Column(
@@ -344,13 +344,13 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                   Text(comment.authorName.trim().isEmpty
                       ? 'rowComments.unknownAuthor'.tr() : comment.authorName,
                     style: theme.textTheme.titleSmall, maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                    overflow: TextOverflow.ellipsis,),
                   Text(_date(comment.createdAt) +
                     (comment.updatedAt.isAfter(comment.createdAt) && !comment.deleted
                       ? ' · ' + 'rowComments.edited'.tr() : ''),
-                    style: FeedUi.meta(context)),
+                    style: FeedUi.meta(context),),
                 ],
-              )),
+              ),),
               if (canEdit || canDelete || canResolve)
                 PopupMenuButton<String>(
                   enabled: !_saving && !_reading,
@@ -364,10 +364,10 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                     if (canEdit) PopupMenuItem(value: 'edit', child: Text('rowComments.edit'.tr())),
                     if (canDelete) PopupMenuItem(value: 'delete', child: Text('rowComments.delete'.tr())),
                     if (canResolve) PopupMenuItem(value: 'resolve', child: Text(
-                      (comment.resolved ? 'rowComments.reopen' : 'rowComments.resolve').tr())),
+                      (comment.resolved ? 'rowComments.reopen' : 'rowComments.resolve').tr(),),),
                   ],
                 ),
-            ]),
+            ],),
             if (comment.resolved)
               Text('rowComments.resolved'.tr(), style: theme.textTheme.labelSmall),
             if (comment.replyTo != null)
@@ -380,7 +380,7 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                 ),
                 child: Text(comment.replyPreview ?? 'rowComments.replyUnavailable'.tr(),
                   maxLines: 3, overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall),
+                  style: theme.textTheme.bodySmall,),
               ),
             const SizedBox(height: 8),
             if (comment.deleted)
@@ -420,13 +420,13 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                 _editing != null ? 'rowComments.edit'.tr() :
                   'rowComments.replying'.tr(args: [_reply!.authorName]),
                 maxLines: 1, overflow: TextOverflow.ellipsis,
-              )),
+              ),),
               IconButton(
                 tooltip: 'rowComments.cancel'.tr(),
                 onPressed: _saving ? null : _cancelDraft,
                 icon: const Icon(Icons.close, size: 18),
               ),
-            ]),
+            ],),
           TextField(
             controller: _draft,
             focusNode: _focus,
@@ -447,7 +447,7 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                   ? null : _send,
               icon: _saving
                   ? const SizedBox.square(dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2))
+                      child: CircularProgressIndicator(strokeWidth: 2),)
                   : const Icon(Icons.send_outlined, size: 18),
               label: Text((_editing == null ? 'rowComments.send' : 'rowComments.save').tr()),
             ),
@@ -473,7 +473,7 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
               padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
               child: Row(children: [
                 Expanded(child: Text('rowComments.title'.tr(),
-                  style: theme.textTheme.titleLarge)),
+                  style: theme.textTheme.titleLarge,),),
                 IconButton(
                   tooltip: 'rowComments.refresh'.tr(),
                   onPressed: _reading || _saving || _invalidated ? null :
@@ -485,7 +485,7 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                   onPressed: widget.inline ? widget.onClose : () => Navigator.pop(context),
                   icon: const Icon(Icons.close),
                 ),
-              ]),
+              ],),
             ),
             const Divider(height: 1),
             if (page != null)
@@ -502,13 +502,13 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text('rowComments.localOnly'.tr(),
-                  style: theme.textTheme.bodySmall),
+                  style: theme.textTheme.bodySmall,),
               ),
             if (_errorKey != null)
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text(_errorKey!.tr(),
-                  style: TextStyle(color: theme.colorScheme.error)),
+                  style: TextStyle(color: theme.colorScheme.error),),
               ),
             Expanded(
               child: _loading
@@ -517,7 +517,7 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                       ? Center(child: TextButton(
                           onPressed: _invalidated || _reading ? null : () => _refresh(showLoading: true),
                           child: Text('rowComments.retry'.tr()),
-                        ))
+                        ),)
                       : page.comments.isEmpty
                           ? Center(child: Text('rowComments.empty'.tr()))
                           : ListView.builder(
@@ -539,7 +539,7 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                     () => _navigate(page.nextCursor),
                   child: Text('rowComments.older'.tr()),
                 ),
-              ]),
+              ],),
             if (page != null) ...[
               const Divider(height: 1),
               _composer(page),
@@ -551,6 +551,6 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
     if (widget.inline) return themed;
     return Dialog(insetPadding: const EdgeInsets.all(12),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(FeedUi.radius)),
-      child: themed);
+      child: themed,);
   }
 }

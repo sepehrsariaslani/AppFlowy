@@ -42,7 +42,7 @@ Future<String?> showNotionImageCrop(BuildContext context, String source, UserPro
     if (!context.mounted) return null;
     final decoded = image;
     final route = DialogRoute<Rect>(context: context,
-      builder: (_) => _CropDialog(image: decoded));
+      builder: (_) => _CropDialog(image: decoded),);
     final rect = await Navigator.of(context, rootNavigator: true).push(route);
     await route.completed;
     if (rect == null || !context.mounted) return null;
@@ -71,7 +71,7 @@ Future<String?> showNotionImageCrop(BuildContext context, String source, UserPro
     }
   } catch (_) {
     if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text('notionUi.cropFailed'.tr())));
+      SnackBar(content: Text('notionUi.cropFailed'.tr())),);
     return null;
   } finally {
     image?.dispose();
@@ -105,20 +105,20 @@ class _CropDialogState extends State<_CropDialog> {
             child: Stack(fit: StackFit.expand, children: [
               RawImage(image: widget.image, fit: BoxFit.fill),
               CustomPaint(painter: _CropMask(x: x, y: y)),
-            ]),
+            ],),
           ),
-        )),
+        ),),
         const SizedBox(height: 12),
         Text('notionUi.cropHorizontal'.tr()),
         Directionality(textDirection: TextDirection.ltr, child: RangeSlider(
           values: x, onChanged: (value) { if (value.end - value.start >= .02) setState(() => x = value); },
-        )),
+        ),),
         Text('notionUi.cropVertical'.tr()),
         Directionality(textDirection: TextDirection.ltr, child: RangeSlider(
           values: y, onChanged: (value) { if (value.end - value.start >= .02) setState(() => y = value); },
-        )),
+        ),),
         Text('${crop.width.toInt()} × ${crop.height.toInt()}', textDirection: TextDirection.ltr),
-      ])),
+      ],),),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text(LocaleKeys.button_cancel.tr())),
         FilledButton(onPressed: () => Navigator.pop(context, crop), child: Text(LocaleKeys.button_done.tr())),
