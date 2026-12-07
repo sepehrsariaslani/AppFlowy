@@ -150,7 +150,7 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
       if (_active(generation)) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
           content: Text('databaseForm.exportReportSuccess'.tr()),
-        ));
+        ),);
       }
     } on FormReportTooLarge {
       error = 'databaseForm.exportReportTooLarge'.tr();
@@ -182,12 +182,12 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
             padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
             child: Row(children: [
               Expanded(child: Text('databaseForm.questionAnalysis'.tr(),
-                  style: Theme.of(context).textTheme.titleLarge)),
+                  style: Theme.of(context).textTheme.titleLarge,),),
               IconButton(onPressed: _exporting ? null : _refresh,
-                tooltip: 'databaseForm.refreshReport'.tr(), icon: const Icon(Icons.refresh)),
+                tooltip: 'databaseForm.refreshReport'.tr(), icon: const Icon(Icons.refresh),),
               IconButton(onPressed: () => Navigator.of(context).pop(),
-                tooltip: 'databaseForm.close'.tr(), icon: const Icon(Icons.close)),
-            ]),
+                tooltip: 'databaseForm.close'.tr(), icon: const Icon(Icons.close),),
+            ],),
           ),
           const Divider(height: 1),
           if (scope != null && scope.questions.isNotEmpty)
@@ -206,7 +206,7 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
             ),
           if (_error != null)
             Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),),
           Expanded(
             child: _loading || _exporting
                 ? const Center(child: CircularProgressIndicator.adaptive())
@@ -217,20 +217,20 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
                         child: scope?.questions.isEmpty == true
                             ? Text('databaseForm.noReportQuestions'.tr())
                             : TextButton(onPressed: _refresh, child: Text('databaseForm.retryLoad'.tr())),
-                      )),
+                      ),),
           ),
           if (snapshot != null && snapshot.responses.isNotEmpty && !_loading && !_exporting)
             Padding(padding: const EdgeInsets.all(12), child: Wrap(
               spacing: 8, runSpacing: 8, alignment: WrapAlignment.end,
               children: [
                 OutlinedButton(onPressed: () => _export(all: false),
-                  child: Text('databaseForm.exportQuestion'.tr())),
+                  child: Text('databaseForm.exportQuestion'.tr()),),
                 FilledButton.icon(onPressed: () => _export(all: true),
                   icon: const Icon(Icons.download_outlined),
-                  label: Text('databaseForm.exportResponses'.tr())),
+                  label: Text('databaseForm.exportResponses'.tr()),),
               ],
-            )),
-        ]),
+            ),),
+        ],),
       ),
     );
   }
@@ -245,7 +245,7 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
     final question = snapshot.questions.single;
     final responses = snapshot.responses;
     final eligible = responses.where((row) => _eligibilityFilter == null ||
-        formQuestionEligibility(row.receipt, question.id) == _eligibilityFilter).toList();
+        formQuestionEligibility(row.receipt, question.id) == _eligibilityFilter,).toList();
     final values = eligible.map((row) => row.values[question.id]!);
     final populated = values.where((v) => v.hasValue).length;
     final choices = countFormReportChoices(values);
@@ -255,7 +255,7 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
     final matches = eligible.where((row) =>
         search.isEmpty || row.values[question.id]!.text.toLowerCase().contains(search) ||
         row.receipt.rowId.toLowerCase().contains(search) ||
-        (row.receipt.respondentId?.contains(search) ?? false)).toList();
+        (row.receipt.respondentId?.contains(search) ?? false),).toList();
     final theme = Theme.of(context);
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text('databaseForm.questionReportScope'.tr(), style: theme.textTheme.bodySmall),
@@ -264,7 +264,7 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
       Wrap(spacing: 8, runSpacing: 4, children: [
         for (final status in FormQuestionEligibility.values)
           Chip(label: Text('${_eligibilityLabel(status)}: ${_count(coverage[status] ?? 0)}')),
-      ]),
+      ],),
       const SizedBox(height: 4),
       Text('databaseForm.historicalCoverageNotice'.tr(), style: theme.textTheme.bodySmall),
       DropdownButton<FormQuestionEligibility?>(
@@ -272,7 +272,7 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
         value: _eligibilityFilter,
         items: [
           DropdownMenuItem<FormQuestionEligibility?>(value: null,
-            child: Text('databaseForm.allEligibility'.tr())),
+            child: Text('databaseForm.allEligibility'.tr()),),
           for (final status in FormQuestionEligibility.values)
             DropdownMenuItem<FormQuestionEligibility?>(value: status, child: Text(_eligibilityLabel(status))),
         ],
@@ -287,7 +287,7 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
         Text('databaseForm.numericStatistics'.tr(), style: theme.textTheme.titleMedium),
         Text('databaseForm.numericStatisticsScope'.tr(namedArgs: {
           'count': _count(numbers.count), 'excluded': _count(numbers.excluded),
-        })),
+        },),),
         if (numbers.count > 0) ...[
           for (final entry in {
             'databaseForm.numericMin': numbers.minimum,
@@ -314,13 +314,13 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
                 value: eligible.isEmpty ? 0 : choice.count / eligible.length,
                 semanticsLabel: choice.label, semanticsValue: _count(choice.count),
               ),
-            ])),
+            ],),),
       ],
       const SizedBox(height: 16),
       TextFormField(
         key: ValueKey(question.id), initialValue: _search,
         decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
-          hintText: 'databaseForm.searchResponses'.tr()),
+          hintText: 'databaseForm.searchResponses'.tr(),),
         onChanged: (value) => setState(() { _search = value; _shown = 25; }),
       ),
       const SizedBox(height: 8),
@@ -328,20 +328,20 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
       for (final row in matches.take(_shown))
         ListTile(contentPadding: EdgeInsets.zero,
           title: SelectableText(row.values[question.id]!.hasValue
-              ? row.values[question.id]!.text : 'databaseForm.emptyCell'.tr()),
+              ? row.values[question.id]!.text : 'databaseForm.emptyCell'.tr(),),
           subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(formatAppFlowyDate(context, row.receipt.submittedAt.toLocal())),
             Text(row.receipt.respondentId == null
                 ? 'databaseForm.respondentNotRecorded'.tr()
-                : '${'databaseForm.reportRespondentId'.tr()}: ${row.receipt.respondentId}'),
+                : '${'databaseForm.reportRespondentId'.tr()}: ${row.receipt.respondentId}',),
             if (row.receipt.activeQuestionIds != null)
               Text((row.receipt.activeQuestionIds!.contains(question.id)
                   ? 'databaseForm.questionWasActive'
-                  : 'databaseForm.questionWasInactive').tr()),
-          ])),
+                  : 'databaseForm.questionWasInactive').tr(),),
+          ],),),
       if (matches.length > _shown)
         TextButton(onPressed: () => setState(() => _shown += 25),
-          child: Text('databaseForm.loadMoreResponses'.tr())),
-    ]);
+          child: Text('databaseForm.loadMoreResponses'.tr()),),
+    ],);
   }
 }

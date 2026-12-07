@@ -232,7 +232,7 @@ class RollupFieldService {
         : (await _databaseIdForView(databaseController.viewId), rootFieldId);
     final targets = <RollupTargetProperty>[];
     final candidates = latestFields.where((field) =>
-        requestedFieldId == null || field.id == requestedFieldId);
+        requestedFieldId == null || field.id == requestedFieldId,);
     final identity = latest.rollups.isEmpty ? null : await _localIdentity();
     // Reuse a single bounded schema session for all picker candidates.
     // Shared schemas are loaded once, and budget exhaustion is explicit.
@@ -251,7 +251,7 @@ class RollupFieldService {
       if (!latest.computedFieldIds.contains(field.id)) {
         targets.add(RollupTargetProperty(
           field: FieldInfo.initial(field), scalarType: field.fieldType,
-        ));
+        ),);
         continue;
       }
       if (!latest.rollups.containsKey(field.id)) {
@@ -279,7 +279,7 @@ class RollupFieldService {
           field: FieldInfo.initial(field),
           scalarType: plan.scalarType,
           isRollup: true,
-        ));
+        ),);
       } on NestedRollupException catch (error) {
         if (requestedFieldId != null || error.key == 'limit') rethrow;
       } on FormatException {
@@ -464,7 +464,7 @@ class RollupFieldService {
       await Future.wait(rowIds.skip(offset).take(batchSize).map((id) async {
         final result = await RowBackendService.getRow(viewId: viewId, rowId: id);
         validateRelatedRow(id, result.fold((row) => row, (_) => null));
-      }));
+      }),);
     }
   }
 
@@ -492,7 +492,7 @@ class RollupFieldService {
           (cell) => checkedCellValue(cell, field, rowId, allowUntypedEmpty: true),
           (_) => throw FormatException('databaseFormulaGraph.relatedReadFailed'.tr()),
         );
-      })));
+      }),),);
     }
     return values;
   }
@@ -957,7 +957,7 @@ class RollupFieldService {
       (fields) {
         final ids = <String>{};
         if (fields.any((field) =>
-            field.id.isEmpty || !ids.add(field.id))) {
+            field.id.isEmpty || !ids.add(field.id),)) {
           throw FormatException('databaseFormulaGraph.relatedSchemaChanged'.tr());
         }
         return fields;

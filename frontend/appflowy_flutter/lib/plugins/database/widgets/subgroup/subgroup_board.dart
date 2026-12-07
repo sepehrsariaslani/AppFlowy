@@ -16,7 +16,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 /// Drag is intentionally not exposed until both property mutations are safe.
 class SubgroupBoard extends StatefulWidget {
   const SubgroupBoard({super.key,required this.bloc,required this.field,
-    required this.hideEmpty,required this.cardBuilder});
+    required this.hideEmpty,required this.cardBuilder,});
   final BoardBloc bloc;
   final FieldPB field;
   final bool hideEmpty;
@@ -101,7 +101,7 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
       if(requested.isEmpty&&setEquals(ids,_loadedIds))return;
       setState((){_busy=true;_error=false;});
       final values=await SubgroupService.readRows(viewId:_controller.viewId,
-        field:field,ids:requested,stillValid:valid);
+        field:field,ids:requested,stillValid:valid,);
       if(valid()){
         setState((){
           _values={for(final id in ids)if(_values.containsKey(id))id:_values[id]!,...values};
@@ -158,7 +158,7 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
         try{buckets=SubgroupModel.buckets(widget.field);}catch(_){buckets=[];}
         final lanes=buildSubgroupBoardLanes(
           columns:[for(final group in columns)SubgroupBoardColumn(
-            group.id,group.items.whereType<GroupItem>().toList())],
+            group.id,group.items.whereType<GroupItem>().toList(),),],
           rowId:(GroupItem item)=>item.id,buckets:buckets,values:_values,
           hideEmpty:widget.hideEmpty,
         );
@@ -166,17 +166,17 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
           Padding(padding:const EdgeInsetsDirectional.fromSTEB(12,4,12,8),
             child:Text(subgroupText(context,
               'زیرگروه‌ها به شکل ردیف افقی نمایش داده می‌شوند. برای کشیدن کارت، زیرگروه‌بندی را خاموش کنید.',
-              'Subgroups are horizontal swimlanes. Disable sub-grouping to drag cards.'),
-              style:Theme.of(context).textTheme.bodySmall)),
+              'Subgroups are horizontal swimlanes. Disable sub-grouping to drag cards.',),
+              style:Theme.of(context).textTheme.bodySmall,),),
           if(_busy)const LinearProgressIndicator(minHeight:2),
           if(_error)TextButton(onPressed:()=>_schedule(force:true),
-            child:Text(subgroupText(context,'خطا در خواندن؛ تلاش مجدد','Read failed; retry'))),
+            child:Text(subgroupText(context,'خطا در خواندن؛ تلاش مجدد','Read failed; retry')),),
           Expanded(child:LayoutBuilder(builder:(context,constraints){
             final columnWidth=constraints.maxWidth.isFinite&&constraints.maxWidth<360
               ?(constraints.maxWidth-24).clamp(180.0,320.0).toDouble():280.0;
             final totalWidth=columns.length*(columnWidth+8);
             Widget columnBox(Widget child)=>SizedBox(width:columnWidth+8,
-              child:Padding(padding:const EdgeInsetsDirectional.only(end:8),child:child));
+              child:Padding(padding:const EdgeInsetsDirectional.only(end:8),child:child),);
             return Scrollbar(controller:_horizontal,child:SingleChildScrollView(
               controller:_horizontal,scrollDirection:Axis.horizontal,
               padding:const EdgeInsetsDirectional.fromSTEB(8,0,8,12),
@@ -188,13 +188,13 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
                         decoration:BoxDecoration(
                           color:colors.surfaceContainerLow,
                           border:Border.all(color:colors.outlineVariant),
-                          borderRadius:BorderRadius.circular(8)),
+                          borderRadius:BorderRadius.circular(8),),
                         child:Row(children:[
                           Expanded(child:Text(group.headerData.groupName,maxLines:1,overflow:TextOverflow.ellipsis,
-                            style:Theme.of(context).textTheme.titleSmall)),
+                            style:Theme.of(context).textTheme.titleSmall,),),
                           Text('${group.items.length}'),
-                        ]))),
-                  ]),
+                        ],),),),
+                  ],),
                   const SizedBox(height:8),
                   Expanded(child:Scrollbar(controller:_vertical,
                     child:SingleChildScrollView(controller:_vertical,child:Column(children:[
@@ -204,7 +204,7 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
                           initiallyExpanded:true,
                           tilePadding:const EdgeInsetsDirectional.fromSTEB(8,0,8,0),
                           title:Text('${_name(lane.bucket)} · ${lane.uniqueCount}',
-                            style:Theme.of(context).textTheme.labelLarge),
+                            style:Theme.of(context).textTheme.labelLarge,),
                           children:[
                             Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
                               for(final group in columns)
@@ -212,22 +212,22 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
                                   constraints:const BoxConstraints(minHeight:52),
                                   decoration:BoxDecoration(
                                     border:Border.all(color:colors.outlineVariant),
-                                    borderRadius:BorderRadius.circular(6)),
+                                    borderRadius:BorderRadius.circular(6),),
                                   child:Column(mainAxisSize:MainAxisSize.min,children:[
                                     for(final item in lane.columns[group.id]??const <GroupItem>[])
                                       widget.cardBuilder(context,group,item),
-                                  ]),
-                                )),
-                            ]),
+                                  ],),
+                                ),),
+                            ],),
                             const SizedBox(height:8),
                           ],
                         ),
-                    ])),
-                  )),
-                ])),
-            ));
-          })),
-        ]);
-      });
+                    ],),),
+                  ),),
+                ],),),
+            ),);
+          },),),
+        ],);
+      },);
   }
 }

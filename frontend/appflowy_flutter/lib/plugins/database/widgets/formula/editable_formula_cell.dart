@@ -92,7 +92,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
 
   String _fieldSignature(List<FieldInfo> fields) => fields
       .map((field) =>
-          '${field.id}:${field.fieldType.value}:${field.field.typeOptionData.join(",")}')
+          '${field.id}:${field.fieldType.value}:${field.field.typeOptionData.join(",")}',)
       .join('|');
 
   void _onFields(List<FieldInfo> fields) {
@@ -119,7 +119,7 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
               .formulaForField(widget.cellContext.fieldId);
       if (expression == null) {
         throw FormatException(
-            'databaseFormulaGraph.relatedMetadataInvalid'.tr());
+            'databaseFormulaGraph.relatedMetadataInvalid'.tr(),);
       }
       _plan = FormulaDependencyPlan.forController(
         controller: widget.databaseController,
@@ -447,12 +447,12 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
                     padding: const EdgeInsets.all(8),
                     child: Text(result.message,
                         style: TextStyle(
-                            color: Theme.of(context).colorScheme.error)))
-                : AbsorbPointer(child: content)),
+                            color: Theme.of(context).colorScheme.error,),),)
+                : AbsorbPointer(child: content),),
         Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
-            child: Text(type, style: Theme.of(context).textTheme.bodySmall)),
-      ]);
+            child: Text(type, style: Theme.of(context).textTheme.bodySmall),),
+      ],);
     }
     return Tooltip(
       message:
@@ -618,7 +618,7 @@ class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
         TextSpan(children: [
           for (var index = 0; index < widget.value.runs.length; index++)
             _span(context, widget.value.runs[index], index),
-        ]),
+        ],),
         style: Theme.of(context).textTheme.bodyMedium,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,

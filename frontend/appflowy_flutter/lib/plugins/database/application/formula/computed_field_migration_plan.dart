@@ -115,7 +115,7 @@ class ComputedFieldMigrationPlan {
       conflicts.add(ComputedFieldMigrationConflict(
         kind: ComputedFieldMigrationConflictKind.duplicateViewId,
         viewIds: _duplicates(expectedIds),
-      ));
+      ),);
     }
 
     final suppliedViews = views.toList(growable: false);
@@ -123,7 +123,7 @@ class ComputedFieldMigrationPlan {
       snapshots.add(ComputedFieldRollbackSnapshot(
         viewId: view.viewId,
         extraJson: view.extraJson,
-      ));
+      ),);
 
       if (view.viewId.isEmpty) {
         conflicts.add(
@@ -138,14 +138,14 @@ class ComputedFieldMigrationPlan {
         conflicts.add(ComputedFieldMigrationConflict(
           kind: ComputedFieldMigrationConflictKind.duplicateViewId,
           viewIds: [view.viewId],
-        ));
+        ),);
         continue;
       }
       if (!expectedSet.contains(view.viewId)) {
         conflicts.add(ComputedFieldMigrationConflict(
           kind: ComputedFieldMigrationConflictKind.unexpectedView,
           viewIds: [view.viewId],
-        ));
+        ),);
         continue;
       }
 
@@ -165,7 +165,7 @@ class ComputedFieldMigrationPlan {
           kind: ComputedFieldMigrationConflictKind.unreadableMetadata,
           viewIds: [view.viewId],
           details: error.toString(),
-        ));
+        ),);
         continue;
       }
 
@@ -177,7 +177,7 @@ class ComputedFieldMigrationPlan {
             kind: ComputedFieldMigrationConflictKind.conflictingKinds,
             fieldId: fieldId,
             viewIds: [...rollupViews[fieldId]!, view.viewId],
-          ));
+          ),);
         }
         if (formulas.containsKey(fieldId) &&
             formulas[fieldId] != entry.value) {
@@ -185,7 +185,7 @@ class ComputedFieldMigrationPlan {
             kind: ComputedFieldMigrationConflictKind.conflictingFormula,
             fieldId: fieldId,
             viewIds: [...formulaViews[fieldId]!, view.viewId],
-          ));
+          ),);
         } else {
           formulas[fieldId] = entry.value;
         }
@@ -201,7 +201,7 @@ class ComputedFieldMigrationPlan {
             kind: ComputedFieldMigrationConflictKind.conflictingKinds,
             fieldId: fieldId,
             viewIds: [...formulaViews[fieldId]!, view.viewId],
-          ));
+          ),);
         }
         if (rollups.containsKey(fieldId) &&
             !const DeepCollectionEquality()
@@ -210,7 +210,7 @@ class ComputedFieldMigrationPlan {
             kind: ComputedFieldMigrationConflictKind.conflictingRollup,
             fieldId: fieldId,
             viewIds: [...rollupViews[fieldId]!, view.viewId],
-          ));
+          ),);
         } else {
           rollups[fieldId] = entry.value;
           rawRollups[fieldId] = _deepFreeze(rawDefinition);
@@ -224,7 +224,7 @@ class ComputedFieldMigrationPlan {
       conflicts.add(ComputedFieldMigrationConflict(
         kind: ComputedFieldMigrationConflictKind.incompleteViewSet,
         viewIds: missingIds.toList()..sort(),
-      ));
+      ),);
     }
     return ComputedFieldMigrationPlan._(
       formulas: Map.unmodifiable(formulas),

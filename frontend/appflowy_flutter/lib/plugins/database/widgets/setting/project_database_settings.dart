@@ -49,7 +49,7 @@ class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
     setState((){_busy=true;_error=false;});
     try{
       final tree=await SubItemService.setEnabled(widget.controller.viewId,before.enabled,
-        enabled,()=>_valid);
+        enabled,()=>_valid,);
       if(_valid)setState(()=>_tree=tree);
     }catch(_){if(_valid)setState(()=>_error=true);}
     finally{if(_valid)setState(()=>_busy=false);}
@@ -60,7 +60,7 @@ class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
     setState((){_busy=true;_error=false;});
     try{
       final graph=await TaskDependencyService.setEnabled(widget.controller.viewId,before.enabled,
-        enabled,()=>_valid);
+        enabled,()=>_valid,);
       if(_valid)setState(()=>_dependencies=graph);
     }catch(_){if(_valid)setState(()=>_error=true);}
     finally{if(_valid)setState(()=>_busy=false);}
@@ -71,7 +71,7 @@ class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
     if(_valid&&row!=null&&navigation!=null&&!navigation.isClosed){
       navigation.add(ActionNavigationEvent.performAction(action:NavigationAction(
         type:ActionType.openRow,objectId:widget.controller.viewId,
-        arguments:{ActionArgumentKeys.rowId:row})));
+        arguments:{ActionArgumentKeys.rowId:row},),),);
     }
     if(_valid)await _load();
   }
@@ -87,36 +87,36 @@ class _ProjectDatabaseSettingsState extends State<ProjectDatabaseSettings>{
       padding:const EdgeInsets.all(8),child:Column(mainAxisSize:MainAxisSize.min,
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         Text(_label(context,'تنظیمات بیشتر','More settings'),
-          style:Theme.of(context).textTheme.labelLarge),
+          style:Theme.of(context).textTheme.labelLarge,),
         if(_busy)const LinearProgressIndicator(minHeight:2),
         if(_error)TextButton(onPressed:_busy?null:_load,
-          child:Text(_label(context,'خطا؛ تلاش مجدد','Error; retry'))),
+          child:Text(_label(context,'خطا؛ تلاش مجدد','Error; retry')),),
         SwitchListTile(contentPadding:EdgeInsets.zero,
           title:Text(_label(context,'زیرمجموعه‌ها','Sub-items')),
           subtitle:Text(_label(context,'نمایش تودرتوی ردیف‌ها در جدول','Nest rows in the table')),
           value:tree?.enabled??false,
-          onChanged:_editable&&!_busy&&tree!=null?_toggle:null),
+          onChanged:_editable&&!_busy&&tree!=null?_toggle:null,),
         if(tree?.enabled==true)
           ListTile(dense:true,contentPadding:EdgeInsets.zero,
             leading:const Icon(Icons.account_tree_outlined,size:18),
             title:Text(_label(context,'مدیریت روابط والد و فرزند','Manage parent and child links')),
-            onTap:_busy?null:_manageSubItems),
+            onTap:_busy?null:_manageSubItems,),
         const Divider(),
         SwitchListTile(contentPadding:EdgeInsets.zero,
           title:Text(_label(context,'وابستگی‌ها','Dependencies')),
           subtitle:Text(_label(context,'اتصال وظایف روی تایم‌لاین؛ بدون جابه‌جایی خودکار تاریخ','Connect tasks on timeline; no automatic date shifting')),
           value:_dependencies?.enabled??false,
-          onChanged:_editable&&!_busy&&_dependencies!=null?_toggleDependencies:null),
+          onChanged:_editable&&!_busy&&_dependencies!=null?_toggleDependencies:null,),
         if(_dependencies?.enabled==true)
           ListTile(dense:true,contentPadding:EdgeInsets.zero,
             leading:const Icon(Icons.link,size:18),
             title:Text(_label(context,'مدیریت وابستگی‌ها','Manage dependencies')),
-            onTap:_busy?null:()=>showDependenciesManager(context,widget.controller,_editable)),
+            onTap:_busy?null:()=>showDependenciesManager(context,widget.controller,_editable),),
         ListTile(dense:true,contentPadding:EdgeInsets.zero,
           leading:const Icon(Icons.flag_outlined,size:18),
           title:Text(_label(context,'اسپرینت‌ها','Sprints')),
-          onTap:tree==null||_busy?null:()=>showSprintsManager(context,widget.controller,_editable)),
-      ]),
-    )));
+          onTap:tree==null||_busy?null:()=>showSprintsManager(context,widget.controller,_editable),),
+      ],),
+    ),),);
   }
 }

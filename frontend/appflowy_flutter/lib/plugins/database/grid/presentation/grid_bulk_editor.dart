@@ -82,11 +82,11 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
               }
               _confirmed = false;
             }),
-          )).toList(),
+          ),).toList(),
         ),
         if (_selectMode == 'replace' && _optionIds.isEmpty)
           Text(bulkText(context, 'بدون انتخاب گزینه، مقدار فعلی پاک می‌شود.',
-            'No selected options: existing selections will be cleared.')),
+            'No selected options: existing selections will be cleared.',),),
       ],
     );
   }
@@ -105,7 +105,7 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(bulkText(context, 'تعداد ردیف‌های انتخاب‌شده: ${widget.rowCount}',
-              'Selected rows: ${widget.rowCount}')),
+              'Selected rows: ${widget.rowCount}',),),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
               isExpanded: true,
@@ -116,7 +116,7 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
               items: widget.fields.map((field) => DropdownMenuItem(
                 value: field.id,
                 child: Text(field.name, overflow: TextOverflow.ellipsis),
-              )).toList(),
+              ),).toList(),
               onChanged: (id) => setState(() {
                 _field = widget.fields.where((f) => f.id == id).firstOrNull;
                 _value.clear();
@@ -153,21 +153,21 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
                     errorText: value == null
                         ? bulkText(context, 'مقدار نامعتبر است', 'Invalid value') : null,
                     helperText: bulkText(context, 'مقدار خالی، محتوا را پاک می‌کند.',
-                      'An empty value clears the cell.'),
+                      'An empty value clears the cell.',),
                   ),
                   onChanged: (_) => setState(() => _confirmed = false),
                 ),
               const SizedBox(height: 12),
               Text(bulkText(context,
                 'عملیات انتخاب‌شده روی این ویژگی در همه ردیف‌های انتخاب‌شده اجرا می‌شود. در صورت خطا ممکن است فقط بخشی از ردیف‌ها تغییر کنند.',
-                'The chosen operation applies to this property in every selected row. If a write fails, only some rows may change.'),
-                style: TextStyle(color: colors.onSurfaceVariant)),
+                'The chosen operation applies to this property in every selected row. If a write fails, only some rows may change.',),
+                style: TextStyle(color: colors.onSurfaceVariant),),
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
                 value: _confirmed,
                 title: Text(bulkText(context, 'تغییر همه ردیف‌های انتخاب‌شده را تأیید می‌کنم',
-                  'Confirm changes to all selected rows')),
+                  'Confirm changes to all selected rows',),),
                 onChanged: (checked) => setState(() => _confirmed = checked ?? false),
               ),
             ],
@@ -176,7 +176,7 @@ class _GridBulkEditorState extends State<GridBulkEditor> {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context),
-          child: Text(bulkText(context, 'انصراف', 'Cancel'))),
+          child: Text(bulkText(context, 'انصراف', 'Cancel')),),
         FilledButton(
           onPressed: value != null && _confirmed && _field != null
               ? () => Navigator.pop(context, GridBulkEditDraft(_field!, value)) : null,
@@ -225,9 +225,9 @@ Future<void> showDatabaseBulkEdit({
     final updated = result.updatedRowIds.toSet().intersection(selected);
     final failed = selected.difference(updated);
     message('${updated.length} ردیف تغییر کرد؛ ${failed.length} ردیف تأیید نشد.',
-      '${updated.length} rows updated; ${failed.length} rows not confirmed.');
+      '${updated.length} rows updated; ${failed.length} rows not confirmed.',);
   } catch (_) {
     message('ویرایش گروهی تأیید نشد؛ دسترسی، انتخاب و داده‌ها را بررسی کنید.',
-      'Bulk edit was not confirmed. Check access, selection and data.');
+      'Bulk edit was not confirmed. Check access, selection and data.',);
   }
 }

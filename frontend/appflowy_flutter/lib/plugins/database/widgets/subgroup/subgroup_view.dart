@@ -55,7 +55,7 @@ class _SubgroupViewState extends State<SubgroupView> {
         final settings=SubgroupSettings.fromExtra(view.extra);
         setState((){_settings=settings;_error=false;});
       }catch(_){setState((){_settings=null;_error=true;});}
-    });
+    },);
     unawaited(_load());
   }
 
@@ -90,7 +90,7 @@ class _SubgroupViewState extends State<SubgroupView> {
     final expected=_settings;
     if(!_valid||expected==null||_busy)return;
     final selected=await showDatabaseFeatureDialog<SubgroupSettings>(context:context,
-      builder:(_)=>_SubgroupSettingsDialog(settings:expected,fields:_eligible,hasPrimary:_hasPrimary));
+      builder:(_)=>_SubgroupSettingsDialog(settings:expected,fields:_eligible,hasPrimary:_hasPrimary),);
     if(!_valid||selected==null||!(_settings?.same(expected)??false)||selected.same(expected))return;
     await _save(selected);
   }
@@ -108,7 +108,7 @@ class _SubgroupViewState extends State<SubgroupView> {
     setState((){_busy=true;_error=false;});
     try{
       final updated=await SubgroupService.save(viewId:_controller.viewId,expected:expected,
-        next:selected,stillValid:valid);
+        next:selected,stillValid:valid,);
       if(_valid&&(_settings?.same(expected)==true||_settings?.same(updated)==true)){
         setState(()=>_settings=updated);
       }
@@ -136,7 +136,7 @@ class _SubgroupViewState extends State<SubgroupView> {
           const SizedBox(height:8),
           if(_busy)const LinearProgressIndicator(minHeight:2),
           if(_error)TextButton(onPressed:_busy?null:_load,
-            child:Text(subgroupText(context,'خطا؛ تازه‌سازی','Error; refresh'))),
+            child:Text(subgroupText(context,'خطا؛ تازه‌سازی','Error; refresh')),),
           DropdownButtonFormField<String>(
             isExpanded:true,value:field?.id??'',
             decoration:InputDecoration(labelText:subgroupText(context,'گروه‌بندی بر اساس','Group by')),
@@ -146,16 +146,16 @@ class _SubgroupViewState extends State<SubgroupView> {
                 DropdownMenuItem(value:item.id,child:Text(item.name,overflow:TextOverflow.ellipsis)),
             ],
             onChanged:!editable||_busy||settings==null?null:(id)=>_save(
-              SubgroupSettings(fieldId:id==''?null:id,hideEmpty:settings.hideEmpty)),
+              SubgroupSettings(fieldId:id==''?null:id,hideEmpty:settings.hideEmpty),),
           ),
           SwitchListTile(contentPadding:EdgeInsets.zero,value:settings?.hideEmpty??false,
             title:Text(subgroupText(context,'مخفی کردن گروه‌های خالی','Hide empty groups')),
             onChanged:!editable||_busy||field==null||settings==null?null:(hide)=>_save(
-              SubgroupSettings(fieldId:fieldId,hideEmpty:hide))),
+              SubgroupSettings(fieldId:fieldId,hideEmpty:hide),),),
           if(!_hasPrimary)Text(subgroupText(context,'ابتدا گروه اصلی را انتخاب کنید.','Choose a primary group first.')),
           if(invalid)Text(subgroupText(context,'ویژگی ذخیره‌شده دیگر معتبر نیست.','Saved property is no longer available.')),
-        ]),
-      ));
+        ],),
+      ),);
     }
     if(!widget.showControls && !invalid && !_error){
       return widget.builder!(context,field,settings?.hideEmpty??false);
@@ -168,15 +168,15 @@ class _SubgroupViewState extends State<SubgroupView> {
               onPressed:editable&&!_busy&&settings!=null?_configure:null,
               icon:const Icon(Icons.account_tree_outlined,size:16),
               label:Text(field==null?subgroupText(context,'زیرگروه‌بندی','Sub-group'):
-                subgroupText(context,'زیرگروه: ${field.name}','Sub-group: ${field.name}')),
+                subgroupText(context,'زیرگروه: ${field.name}','Sub-group: ${field.name}'),),
             ),
             if(_busy)const SizedBox.square(dimension:16,child:CircularProgressIndicator(strokeWidth:2)),
             if(invalid)Text(subgroupText(context,'ویژگی زیرگروه نامعتبر است','Subgroup property is unavailable')),
             if(_error)TextButton(onPressed:_busy?null:_load,
-              child:Text(subgroupText(context,'خطا؛ تازه‌سازی','Error; refresh'))),
-          ])),
+              child:Text(subgroupText(context,'خطا؛ تازه‌سازی','Error; refresh')),),
+          ],),),
       Expanded(child:widget.builder!(context,field,settings?.hideEmpty??false)),
-    ]);
+    ],);
   }
 }
 
@@ -198,7 +198,7 @@ class _SubgroupSettingsDialogState extends State<_SubgroupSettingsDialog>{
       content:SizedBox(width:400,child:Column(mainAxisSize:MainAxisSize.min,
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(subgroupText(context,'ردیف‌ها در هر گروه اصلی بر اساس ویژگی دوم دسته‌بندی می‌شوند.',
-            'Rows in each primary group are split by a second property.')),
+            'Rows in each primary group are split by a second property.',),),
           const SizedBox(height:12),
           DropdownButtonFormField<String>(isExpanded:true,value:_field??'',
             decoration:InputDecoration(labelText:subgroupText(context,'ویژگی دوم','Second property')),
@@ -207,19 +207,19 @@ class _SubgroupSettingsDialogState extends State<_SubgroupSettingsDialog>{
               if(widget.hasPrimary)for(final field in widget.fields)
                 DropdownMenuItem(value:field.id,child:Text(field.name,overflow:TextOverflow.ellipsis)),
             ],
-            onChanged:(id)=>setState(()=>_field=id==''?null:id)),
+            onChanged:(id)=>setState(()=>_field=id==''?null:id),),
           SwitchListTile(contentPadding:EdgeInsets.zero,value:_hideEmpty,
             title:Text(subgroupText(context,'مخفی کردن زیرگروه‌های خالی','Hide empty subgroups')),
-            onChanged:_field==null?null:(value)=>setState(()=>_hideEmpty=value)),
+            onChanged:_field==null?null:(value)=>setState(()=>_hideEmpty=value),),
           if(widget.fields.isEmpty)Text(subgroupText(context,
             'یک ویژگی انتخابی یا چک‌باکس متفاوت از گروه اصلی لازم است.',
-            'A select or checkbox property different from the primary group is required.')),
-        ])),
+            'A select or checkbox property different from the primary group is required.',),),
+        ],),),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context),child:Text(subgroupText(context,'انصراف','Cancel'))),
         FilledButton(onPressed:()=>Navigator.pop(context,SubgroupSettings(fieldId:_field,hideEmpty:_hideEmpty)),
-          child:Text(subgroupText(context,'ذخیره','Save'))),
-      ]);
+          child:Text(subgroupText(context,'ذخیره','Save')),),
+      ],);
   }
 }
 
@@ -228,7 +228,7 @@ class _SubgroupSettingsDialogState extends State<_SubgroupSettingsDialog>{
 class SubgroupSections<T> extends StatefulWidget{
   const SubgroupSections({super.key,required this.controller,required this.field,
     required this.rows,required this.rowId,required this.hideEmpty,
-    required this.buildRows,this.buildScopedRows});
+    required this.buildRows,this.buildScopedRows,});
   final DatabaseController controller;
   final FieldPB field;
   final List<T> rows;
@@ -315,7 +315,7 @@ class _SubgroupSectionsState<T> extends State<SubgroupSections<T>>{
     List<SubgroupBucket> buckets;
     try{buckets=SubgroupModel.buckets(widget.field);}catch(_){buckets=[];}
     final groups=SubgroupModel.partition(rows:widget.rows,id:widget.rowId,buckets:buckets,
-      values:_values,hideEmpty:widget.hideEmpty);
+      values:_values,hideEmpty:widget.hideEmpty,);
     return Column(mainAxisSize:MainAxisSize.min,crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       if(_loading)const LinearProgressIndicator(minHeight:2),
       if(_error)TextButton(onPressed:_load,child:Text(subgroupText(context,'خطا در خواندن؛ تلاش مجدد','Read failed; retry'))),
@@ -329,8 +329,8 @@ class _SubgroupSectionsState<T> extends State<SubgroupSections<T>>{
           subtitle:Text(subgroupText(context,'${group.rows.length} ردیف بارگیری‌شده','${group.rows.length} loaded rows')),
           children:[if(group.rows.isNotEmpty)
             widget.buildScopedRows?.call(context,group.rows,_membershipReady?group.bucket.id:null)
-              ?? widget.buildRows(context,group.rows)],
+              ?? widget.buildRows(context,group.rows),],
         ),
-    ]);
+    ],);
   }
 }

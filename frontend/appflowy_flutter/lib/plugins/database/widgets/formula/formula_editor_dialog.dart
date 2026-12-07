@@ -337,7 +337,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           final suggestions = _functions
               .where((entry) =>
                   entry.$1.toLowerCase().startsWith(prefix) &&
-                  entry.$1.toLowerCase() != prefix)
+                  entry.$1.toLowerCase() != prefix,)
               .take(6)
               .toList();
           if (suggestions.isEmpty) return const SizedBox.shrink();
@@ -364,17 +364,17 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       text:
                           value.text.replaceRange(match.start, end, insertion),
                       selection: TextSelection.collapsed(
-                          offset: match.start + entry.$1.length + 1),
+                          offset: match.start + entry.$1.length + 1,),
                     );
                     _formulaFocus.requestFocus();
                     setState(() => _activeHelp = (
                           entry.$1,
                           _functionLabel(entry.$1),
                           entry.$3,
-                        ));
+                        ),);
                   },
                 ),
-            ]),
+            ],),
           );
         },
       );
@@ -386,7 +386,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
         value.toLowerCase().contains(_query.toLowerCase());
     final fields = _availableFields.where((field) => matches(field.name));
     final functions = _functions.where((item) =>
-        matches(item.$1) || matches(_functionLabel(item.$1)));
+        matches(item.$1) || matches(_functionLabel(item.$1)),);
     final builtins = <(String, String, String)>[
       ('true', 'databaseFormulaEditor.operators.true'.tr(), 'true'),
       ('false', 'databaseFormulaEditor.operators.false'.tr(), 'false'),
@@ -414,10 +414,10 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           padding: const EdgeInsetsDirectional.fromSTEB(8, 10, 8, 4),
           child: Text(title,
               style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant, fontWeight: FontWeight.w600)),
+                  color: colors.onSurfaceVariant, fontWeight: FontWeight.w600,),),
         );
     Widget item((String, String, String) entry, VoidCallback insert,
-            {IconData icon = Icons.functions}) =>
+            {IconData icon = Icons.functions,}) =>
         MouseRegion(
           onEnter: (_) => setState(() => _activeHelp = entry),
           child: ListTile(
@@ -455,13 +455,13 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
             'prop(' +
                 FormulaExpressionEvaluator.quotePropertyReference(field.name) +
                 ')'
-          ), () => _insertProperty(field), icon: Icons.view_column_outlined),
+          ), () => _insertProperty(field), icon: Icons.view_column_outlined,),
           if (field.fieldType == FieldType.Relation)
             item((
               '${field.name} · ${'databaseFormulaEditor.relatedProperty'.tr()}',
               'databaseFormulaEditor.relatedTargetField'.tr(),
               'current.prop("...")'
-            ), () => _insertRelatedProperty(field), icon: Icons.link),
+            ), () => _insertRelatedProperty(field), icon: Icons.link,),
         ],
         if (builtins.isNotEmpty)
           section('databaseFormulaEditor.operatorsSection'.tr()),
@@ -474,14 +474,14 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
             (entry.$1, _functionLabel(entry.$1), entry.$3),
             () => _insertExpression(entry.$3),
           ),
-      ])),
-    ]);
+      ],),),
+    ],);
     Widget details() => Padding(
           padding: const EdgeInsets.all(12),
           child: help == null
               ? Text(
                   'databaseFormulaEditor.helpHint'.tr(),
-                  style: theme.textTheme.bodySmall)
+                  style: theme.textTheme.bodySmall,)
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
@@ -491,18 +491,18 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       Text(help.$2),
                       const SizedBox(height: 12),
                       Text('databaseFormulaEditor.example'.tr(),
-                          style: theme.textTheme.bodySmall),
+                          style: theme.textTheme.bodySmall,),
                       const SizedBox(height: 4),
                       DecoratedBox(
                         decoration: BoxDecoration(
                             color: colors.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(4)),
+                            borderRadius: BorderRadius.circular(4),),
                         child: Padding(
                             padding: const EdgeInsets.all(8),
                             child: SelectableText(help.$3,
-                                textDirection: TextDirection.ltr)),
+                                textDirection: TextDirection.ltr,),),
                       ),
-                    ]),
+                    ],),
         );
     return LayoutBuilder(builder: (context, constraints) {
       if (constraints.maxWidth < 480) {
@@ -511,7 +511,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
             child: Column(children: [
               Expanded(child: list),
               if (help != null) details(),
-            ]));
+            ],),);
       }
       return SizedBox(
           height: 248,
@@ -519,8 +519,8 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
             Expanded(flex: 2, child: list),
             VerticalDivider(width: 20, color: colors.outlineVariant),
             Expanded(flex: 3, child: SingleChildScrollView(child: details())),
-          ]));
-    });
+          ],),);
+    },);
   }
 
   Future<void> _insertRelatedProperty(FieldInfo relationField) async {
@@ -557,7 +557,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   title: Text(field.isRollup
                       ? 'databaseFormulaGraph.nestedProperty'
                           .tr(args: [field.name])
-                      : field.name),
+                      : field.name,),
                   trailing: field.field.isPrimary
                       ? const Icon(Icons.title_rounded, size: 18)
                       : null,
@@ -669,7 +669,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     ),
                     const SizedBox(height: 16),
                     Text('databaseFormulaEditor.expressionLabel'.tr(),
-                        style: theme.textTheme.labelLarge),
+                        style: theme.textTheme.labelLarge,),
                     const SizedBox(height: 6),
                     TextFormField(
                       controller: _expressionController,
@@ -682,7 +682,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                       textAlign: TextAlign.left,
                       style: theme.textTheme.bodyMedium?.copyWith(
                           fontFamily: 'RobotoMono',
-                          fontWeight: FontWeight.w400),
+                          fontWeight: FontWeight.w400,),
                       decoration: InputDecoration(
                         hintText: 'databaseFormulaEditor.expressionHint'.tr(),
                         alignLabelWithHint: true,
@@ -748,13 +748,13 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     if (widget.rowPreviewBuilder != null) ...[
                       const SizedBox(height: 8),
                       Text('databaseFormulaEditor.currentRowPreview'.tr(),
-                          style: theme.textTheme.bodySmall),
+                          style: theme.textTheme.bodySmall,),
                       const SizedBox(height: 4),
                       Container(
                         constraints: const BoxConstraints(minHeight: 36),
                         decoration: BoxDecoration(
                           border: Border.all(
-                              color: theme.colorScheme.outlineVariant),
+                              color: theme.colorScheme.outlineVariant,),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: _previewPending
@@ -764,13 +764,13 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                                     padding: const EdgeInsets.all(8),
                                     child: Text(_previewError!,
                                         style: TextStyle(
-                                            color: theme.colorScheme.error)))
+                                            color: theme.colorScheme.error,),),)
                                 : _previewExpression == null
                                     ? const SizedBox.shrink()
                                     : KeyedSubtree(
                                         key: ValueKey(_previewExpression),
                                         child: widget.rowPreviewBuilder!(
-                                            _previewExpression!)),
+                                            _previewExpression!,),),
                       ),
                     ],
                     const SizedBox(height: 10),
@@ -778,7 +778,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     const SizedBox(height: 8),
                     Text(
                         'databaseFormulaEditor.stableIdNote'.tr(),
-                        style: theme.textTheme.bodySmall),
+                        style: theme.textTheme.bodySmall,),
                     if (_saveError != null) ...[
                       const SizedBox(height: 8),
                       Semantics(
@@ -842,7 +842,7 @@ class _FormulaSyntaxController extends TextEditingController {
         value.isComposingRangeValid &&
         !value.composing.isCollapsed) {
       return super.buildTextSpan(
-          context: context, style: style, withComposing: withComposing);
+          context: context, style: style, withComposing: withComposing,);
     }
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
