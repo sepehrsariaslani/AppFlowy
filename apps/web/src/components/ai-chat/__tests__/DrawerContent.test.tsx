@@ -194,10 +194,12 @@ describe('DrawerContent source ownership', () => {
   it('does not render or bind a document whose routing identity differs from its metadata', async () => {
     mockLoadView.mockResolvedValue(documentFor('different-source'));
     render(<DrawerContent openViewId='A' />);
-    await act(async () => undefined);
 
+    expect((await screen.findByTestId('not-found')).textContent).toBe('A');
     expect(screen.queryByTestId('document')).toBeNull();
     expect(mockBindViewSync).not.toHaveBeenCalled();
+    expect(mockClearInsertData).not.toHaveBeenCalled();
+    expect(mockInsertDataToDoc).not.toHaveBeenCalled();
   });
 
   it('shows failures belonging to the current source', async () => {

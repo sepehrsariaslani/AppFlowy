@@ -80,7 +80,12 @@ function DrawerContent({ openViewId }: { openViewId: string }) {
     void source
       .loadView(source.viewId, false, false, { signal: controller.signal })
       .then((doc) => {
-        if (!controller.signal.aborted) setLoadedSource({ source, doc });
+        if (controller.signal.aborted) return;
+        if (!doc || (doc.view_id ?? doc.object_id) !== source.viewId) {
+          setLoadedSource({ source, notFound: true });
+          return;
+        }
+        setLoadedSource({ source, doc });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
