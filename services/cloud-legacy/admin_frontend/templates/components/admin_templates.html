@@ -1,0 +1,26 @@
+<section lang="fa" dir="rtl" data-console-section="templates" aria-labelledby="admin-templates-heading">
+  <h2 id="admin-templates-heading">مدیریت قالب‌های هم‌بافت</h2>
+  <p>قالب‌ها از صفحه‌های منتشرشده ساخته می‌شوند. برای افزودن قالب، صفحه را در اپ باز کنید و از بخش اشتراک‌گذاری، آن را به‌عنوان قالب ثبت کنید.</p>
+  <p><a href="{{ app_url|escape }}" target="_blank" rel="noopener noreferrer">بازکردن هم‌بافت برای افزودن قالب</a></p>
+  {% if rows.is_empty() %}
+  <p role="status">هنوز قالبی ثبت نشده است.</p>
+  {% else %}
+  <div class="admin-template-table-wrap">
+    <table class="admin-template-table">
+      <thead><tr><th scope="col">نام قالب</th><th scope="col">توضیحات</th><th scope="col">عملیات</th></tr></thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <th scope="row">{{ row.name|escape }}</th>
+          <td>{{ row.description|escape }}</td>
+          <td class="admin-template-actions">
+            <a href="{{ row.view_url|escape }}" target="_blank" rel="noopener noreferrer">پیش‌نمایش</a>
+            <a href="{{ row.edit_url|escape }}" target="_blank" rel="noopener noreferrer">ویرایش اطلاعات قالب</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+</section>

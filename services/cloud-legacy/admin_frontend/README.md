@@ -16,3 +16,9 @@
 - After editing source files, do `docker compose up -d --no-deps --build admin_frontend`
 - You might need to add `--force-recreate` flag for non build changes to take effect
 
+## Hambaft Template Management
+
+- The Cloud admin sidebar includes **مدیریت قالب‌ها**. It lists published template entries and opens the existing AppFlowy web app form for metadata edits; template content remains in its published source view.
+- Access requires a verified GoTrue `supabase_admin` account. `admin@hambaft.ir` is allowed for Hambaft; existing `@appflowy.io` superadmins remain allowed. Template, category, creator, and creator-avatar writes are checked again by the Cloud API.
+- Set `ADMIN_FRONTEND_HAMBAFT_APP_URL` to the deployed app origin if it is not `https://app.hambaft.ir`. Rebuild both `admin_frontend` and `appflowy_cloud` images before release; there is no database migration for this change.
+

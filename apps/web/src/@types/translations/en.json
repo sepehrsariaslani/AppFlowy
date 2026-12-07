@@ -684,6 +684,8 @@
     "whatsNew": "What's new?",
     "updates": { "hint": "Updates reflect this version of the app.", "timelineBulk": "Edit selected timeline tasks together", "calendarBulk": "Select and edit calendar events together", "gridBulk": "Bulk edit numbers, links and multi-select fields" },
     "documentation": "Help & documentation",
+    "hambaftTemplates": "Hambaft templates",
+    "hambaftWebsite": "Hambaft website",
     "help": "Get support",
     "markdown": "Markdown",
     "debug": {

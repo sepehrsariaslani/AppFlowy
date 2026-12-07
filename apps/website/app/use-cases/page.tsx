@@ -6,7 +6,8 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 
 const path = '/use-cases';
 const title = 'کاربردهای هم‌بافت | Hambaft';
-const description = 'با نمونه‌های فارسی، مدیریت پروژه، برنامه‌ریزی انتشار محتوا، پیگیری مشتری، پیگیری جلسه و ثبت دخل‌وخرج را در هم‌بافت امتحان کنید.';
+const description =
+  'با نمونه‌های فارسی، مدیریت پروژه، برنامه‌ریزی انتشار محتوا، پیگیری مشتری، پیگیری جلسه و ثبت دخل‌وخرج را در هم‌بافت امتحان کنید.';
 const cases = [
   {
     href: '/use-cases/project-management',
@@ -44,13 +45,22 @@ const cases = [
     question: 'این مبلغ از کجا آمد یا برای چه خرج شد؟',
     description: 'دریافت و هزینه را با تاریخ و دسته ثبت کنید و با یک فایل نمونهٔ رایگان شروع کنید.',
   },
+  {
+    href: '/use-cases/sales-invoice',
+    label: 'فاکتور فروش',
+    question: 'هر فاکتور چه ردیف کالاهایی دارد؟',
+    description: 'فاکتورها و اقلام را در دو جدول نگه دارید و از زیرجدول برای دیدن ردیف‌های هر فاکتور استفاده کنید.',
+  },
 ] as const;
 
 export const metadata = hambaftPageMetadata(path, title, description);
 
 export default function HambaftUseCasesPage() {
   return (
-    <div lang='fa' dir='rtl' data-testid='hambaft-use-cases'
+    <div
+      lang='fa'
+      dir='rtl'
+      data-testid='hambaft-use-cases'
       className='mx-auto w-full max-w-[1080px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
@@ -63,9 +73,12 @@ export default function HambaftUseCasesPage() {
         {cases.map(({ href, label, question, description }) => (
           <li key={href} className='min-w-0 rounded-2xl border border-border bg-white p-5 sm:p-7'>
             <p className='text-sm text-text-secondary'>{question}</p>
-            <h2 className='mt-2 text-style-h4 font-bold text-text-primary'>{label}</h2>
+            <h2 className='text-style-h4 mt-2 font-bold text-text-primary'>{label}</h2>
             <p className='mt-3 text-sm leading-7 text-text-secondary'>{description}</p>
-            <Link href={href} className='mt-4 inline-flex rounded text-sm font-semibold text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+            <Link
+              href={href}
+              className='mt-4 inline-flex rounded text-sm font-semibold text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+            >
               نمونهٔ {label}
             </Link>
           </li>

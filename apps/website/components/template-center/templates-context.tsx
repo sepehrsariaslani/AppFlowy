@@ -10,6 +10,7 @@ export interface TemplatesContextType {
   searchText: string;
   setSearchText: (searchText: string) => void;
   loading: boolean;
+  searchError: boolean;
   categories: TemplateCategory[];
   homepageTemplates?: GroupByCategoryTemplateList;
   categoryTemplates?: TemplateSummary[];
@@ -35,6 +36,7 @@ export const TemplatesProvider = ({
   const [searchText, setSearchText] = useState('');
   const [searchResults, setSearchResults] = useState<TemplateSummary[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searchError, setSearchError] = useState(false);
   const slugs = useTemplateSlugs();
 
   // Drop templates the router would not resolve (currently: unpublished ones, which the
@@ -65,8 +67,10 @@ export const TemplatesProvider = ({
         });
 
         setSearchResults(data);
+        setSearchError(false);
       } catch (e) {
         console.error(e);
+        setSearchError(true);
       } finally {
         setLoading(false);
       }
@@ -81,6 +85,7 @@ export const TemplatesProvider = ({
   useEffect(() => {
     if (searchText) {
       setLoading(true);
+      setSearchError(false);
       void debounceSearch(searchText);
     } else {
       setSearchResults([]);
@@ -91,6 +96,7 @@ export const TemplatesProvider = ({
     <TemplatesContext.Provider
       value={{
         loading,
+        searchError,
         searchText,
         setSearchText,
         categories,

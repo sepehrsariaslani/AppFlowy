@@ -3,6 +3,7 @@
 import TemplateItem from '@/components/template-center/template-item';
 import { hasTemplateSlug, useTemplateSlugs } from '@/components/template-center/template-slug-context';
 import { TemplateSummary } from '@/lib/interface';
+import { hambaftSiteOrigin } from '@/lib/hambaft-site-metadata';
 import React from 'react';
 
 function RelatedTemplates({ templates }: { templates: TemplateSummary[] }) {
@@ -17,7 +18,7 @@ function RelatedTemplates({ templates }: { templates: TemplateSummary[] }) {
     <section className='template-related'>
       <div className='template-details__inner'>
         <div className='related-template'>
-          <h2 className='title'>Related templates</h2>
+          <h2 className='title'>{hambaftSiteOrigin ? 'قالب‌های مرتبط' : 'Related templates'}</h2>
           <div className='related-template__grid'>
             {related.map((template) => {
               const category = template.categories[0];

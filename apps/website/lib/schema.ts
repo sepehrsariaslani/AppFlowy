@@ -14,14 +14,14 @@ export interface Crumb {
  * path given must resolve to a real page. There is no `/compare` index, so comparison
  * pages use the crawlable `/blog/alternatives` hub in their trail.
  */
-export function generateBreadcrumbSchema(crumbs: Crumb[]) {
+export function generateBreadcrumbSchema(crumbs: Crumb[], origin = site_url, homeLabel = 'Home') {
   return {
     '@type': 'BreadcrumbList',
-    itemListElement: [{ name: 'Home', path: '/' }, ...crumbs].map((crumb, index) => ({
+    itemListElement: [{ name: homeLabel, path: '/' }, ...crumbs].map((crumb, index) => ({
       '@type': 'ListItem',
       position: index + 1,
       name: crumb.name,
-      item: `${site_url}${crumb.path === '/' ? '' : crumb.path}`,
+      item: `${origin}${crumb.path === '/' ? '' : crumb.path}`,
     })),
   };
 }

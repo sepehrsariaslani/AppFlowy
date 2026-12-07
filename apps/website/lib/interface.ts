@@ -75,6 +75,7 @@ export interface PublishInfo {
   publish_timestamp: string;
   /** Set when a template has been withdrawn. The API keeps serving it; we do not. */
   unpublished_timestamp?: string | null;
+  duplicate_enabled?: boolean;
 }
 
 export interface TemplateSummary {

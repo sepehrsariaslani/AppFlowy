@@ -157,12 +157,12 @@ describe('MembersPanel workspace group parity', () => {
     mockRemoveWorkspaceGroupMember.mockResolvedValue(undefined);
   });
 
-  it('links the People help action to the AppFlowy guide', async () => {
+  it('links the People help action to Hambaft documentation', async () => {
     await renderGroupsPanel();
 
     const learnMore = screen.getByRole('link', { name: 'workspace.learnMore' });
 
-    expect(learnMore.getAttribute('href')).toBe('https://appflowy.com/guide/getting-started-with-appflowy');
+    expect(learnMore.getAttribute('href')).toBe('https://docs.hambaft.ir');
     expect(learnMore.getAttribute('target')).toBe('_blank');
   });
 
@@ -494,7 +494,9 @@ describe('MembersPanel workspace group parity', () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('settings.appearance.people.addGroupMemberFailed'));
     expect(mockAddWorkspaceGroupMember).toHaveBeenCalledTimes(1);
-    expect(mockAddWorkspaceGroupMember).toHaveBeenCalledWith('workspace-1', group.group_id, { uid: workspaceMember.uid });
+    expect(mockAddWorkspaceGroupMember).toHaveBeenCalledWith('workspace-1', group.group_id, {
+      uid: workspaceMember.uid,
+    });
     expect(within(modal).getAllByTestId(/^group-member-row-/)).toHaveLength(limit);
     for (const member of currentMembers) {
       expect(within(modal).getByTestId(`group-member-row-${member.uid}`)).toBeTruthy();
@@ -520,7 +522,9 @@ describe('MembersPanel workspace group parity', () => {
     fireEvent.change(input, { target: { value: emails.join(', ') } });
     fireEvent.click(button);
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Something went wrong. Contact support if this keeps happening.'));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith('Something went wrong. Contact support if this keeps happening.')
+    );
     expect(mockInviteMembers).toHaveBeenCalledTimes(1);
     expect(mockInviteMembers).toHaveBeenNthCalledWith(1, 'workspace-1', emails);
     expect(input.value).toBe(emails.join(', '));

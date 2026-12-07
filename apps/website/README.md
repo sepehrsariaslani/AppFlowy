@@ -45,16 +45,40 @@ Public `/robots.txt` advertises that map only on production with a valid origin.
 Previews remain disallowed for crawlers. If the origin is missing or rejected,
 the public map lists no URLs.
 
+### Hambaft documentation hostname
+
+The public guide is served at `https://docs.hambaft.ir/`. The same website service
+uses the `docs.hambaft.ir` Host header to map `/` to the Persian getting-started
+page and `/:article-slug` to the matching guide page. Set
+`NEXT_PUBLIC_HAMBAFT_DOCS_URL` only when the documentation origin changes; it
+defaults to `https://docs.hambaft.ir`. Route the docs hostname to the website
+service on port `30013` and issue a TLS certificate that includes
+`docs.hambaft.ir`. The Nginx virtual host example is in
+`deploy/docs.hambaft.ir.nginx.conf`; obtain the certificate before enabling its
+HTTPS server block. Requests to the old `/guide` URLs permanently redirect to
+the new host. The marketing sitemap does not list guide pages; the docs host
+serves its own root-path sitemap and robots file.
+
 Inherited blog/template publishing scripts maintain their separate AppFlowy
 fixtures under `scripts/legacy-seo/`, not under the public routes. Legacy pages
 keep their individual metadata.
 
-### Hambaft starter kits
+### Hambaft template gallery and starter kits
+
+Set `APPFLOWY_CLOUD_URL` (server-only) to the Hambaft Cloud API origin when the
+marketing site is deployed separately from the app, and set
+`NEXT_PUBLIC_HAMBAFT_SITE_URL` to the canonical marketing origin. Set
+`NEXT_PUBLIC_WEB_APPLICATION_URL` to the app origin. `NEXT_PUBLIC_HAMBAFT_API_URL`
+is supported when server-only Cloud configuration is unavailable. Browser catalog
+reads pass through the site's `/api/template-center` route, so the browser does not
+need cross-origin API access. The duplicate action opens the configured app.
+Template writes are authorized server-side for the `admin@hambaft.ir` GoTrue
+`supabase_admin` account.
 
 The Persian `/starter-kits` page publishes original UTF-8 sample CSV files from
 `public/starter-files`. It does not purchase, install, or provision a template.
 An authenticated Hambaft app deployment with CSV import may import either as a
-new Grid. The inherited `/templates` catalog is labeled separately as AppFlowy.
+new Grid.
 
 ### Hambaft downloads
 

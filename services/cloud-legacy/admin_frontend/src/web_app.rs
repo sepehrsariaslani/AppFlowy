@@ -14,6 +14,7 @@ use axum::response::{IntoResponse, Redirect, Result};
 use axum::{response::Html, routing::get, Router};
 use axum_extra::extract::CookieJar;
 use gotrue_entity::dto::User;
+use std::time::Duration;
 
 use crate::{templates, AppState};
 
@@ -57,6 +58,7 @@ fn component_router() -> Router<AppState> {
     .route("/admin/users", get(admin_users_handler))
     .route("/admin/users/:user_id", get(admin_user_details_handler))
     .route("/admin/users/create", get(admin_users_create_handler))
+    .route("/admin/templates", get(admin_templates_handler))
     // SSO
     .route("/admin/sso", get(admin_sso_handler))
     .route("/admin/sso/create", get(admin_sso_create_handler))
@@ -498,6 +500,81 @@ async fn admin_users_handler(
   render_template(templates::AdminUsers { users: &users })
 }
 
+async fn admin_templates_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Html<String>, WebAppError> {
+  let user = state
+    .gotrue_client
+    .user_info(&session.token.access_token)
+    .await
+    .map_err(|_| WebAppError::LoginRedirectRequired(state.config.path_prefix.clone()))?;
+  if !is_template_manager(&user) {
+    return Err(WebAppError::Forbidden);
+  }
+
+  let client = reqwest::Client::builder()
+    .timeout(Duration::from_secs(10))
+    .build()
+    .map_err(|error| WebAppError::BadGateway(format!("Template service unavailable: {error}")))?;
+  let response = client
+    .get(format!(
+      "{}/api/template-center/template",
+      state.appflowy_cloud_url.trim_end_matches('/')
+    ))
+    .send()
+    .await
+    .map_err(|error| WebAppError::BadGateway(format!("Template service unavailable: {error}")))?;
+  if !response.status().is_success() {
+    return Err(WebAppError::BadGateway(format!(
+      "Template service returned {}",
+      response.status()
+    )));
+  }
+  let payload: serde_json::Value = response
+    .json()
+    .await
+    .map_err(|error| WebAppError::BadGateway(format!("Invalid template response: {error}")))?;
+  let templates = payload
+    .get("data")
+    .and_then(|data| data.get("templates"))
+    .and_then(serde_json::Value::as_array)
+    .ok_or_else(|| WebAppError::BadGateway("Template list is missing".to_owned()))?;
+  let app_base = std::env::var("ADMIN_FRONTEND_HAMBAFT_APP_URL")
+    .unwrap_or_else(|_| "https://app.hambaft.ir".to_owned());
+  let rows = templates
+    .iter()
+    .filter_map(|template| {
+      let view_id = template.get("view_id")?.as_str()?;
+      let name = template.get("name")?.as_str()?.to_owned();
+      let description = template
+        .get("description")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("")
+        .to_owned();
+      let view_url = template.get("view_url")?.as_str()?.to_owned();
+      let edit_url = format!(
+        "{}/as-template?viewUrl={}&viewName={}&viewId={}",
+        app_base.trim_end_matches('/'),
+        urlencoding::encode(&view_url),
+        urlencoding::encode(&name),
+        urlencoding::encode(view_id),
+      );
+      Some(templates::AdminTemplateRow {
+        name,
+        description,
+        view_url,
+        edit_url,
+      })
+    })
+    .collect::<Vec<_>>();
+
+  render_template(templates::AdminTemplates {
+    rows: &rows,
+    app_url: &app_base,
+  })
+}
+
 async fn admin_user_details_handler(
   State(state): State<AppState>,
   session: UserSession,
@@ -522,4 +599,43 @@ where
 
 fn is_admin(user: &User) -> bool {
   user.role == "supabase_admin"
+}
+
+fn is_template_manager(user: &User) -> bool {
+  is_template_manager_identity(&user.role, &user.email)
+}
+
+fn is_template_manager_identity(role: &str, email: &str) -> bool {
+  role == "supabase_admin"
+    && (email.eq_ignore_ascii_case("admin@hambaft.ir")
+      || email.to_ascii_lowercase().ends_with("@appflowy.io"))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::is_template_manager_identity;
+
+  #[test]
+  fn template_console_requires_a_supported_admin_account() {
+    assert!(is_template_manager_identity(
+      "supabase_admin",
+      "admin@hambaft.ir"
+    ));
+    assert!(is_template_manager_identity(
+      "supabase_admin",
+      "ADMIN@HAMBAFT.IR"
+    ));
+    assert!(is_template_manager_identity(
+      "supabase_admin",
+      "template-admin@appflowy.io"
+    ));
+    assert!(!is_template_manager_identity(
+      "authenticated",
+      "admin@hambaft.ir"
+    ));
+    assert!(!is_template_manager_identity(
+      "supabase_admin",
+      "user@hambaft.ir"
+    ));
+  }
 }

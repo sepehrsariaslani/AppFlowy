@@ -6,7 +6,7 @@ import { TemplatesProvider } from '@/components/template-center/templates-contex
 import { categorySlug } from '@/components/template-center/utils';
 import { TemplateCategory, TemplateSummary } from '@/lib/interface';
 import { generateBreadcrumbSchema } from '@/lib/schema';
-import { isMarketingPreview } from '@/lib/hambaft-site-metadata';
+import { hambaftSiteOrigin, isMarketingPreview } from '@/lib/hambaft-site-metadata';
 import { Metadata } from 'next';
 import React from 'react';
 import OpenGraphImage from '../../../../public/images/og-image.png';
@@ -14,9 +14,14 @@ import OpenGraphImage from '../../../../public/images/og-image.png';
 const upstreamCatalog = 'https://appflowy.com';
 
 export function categoryMetadata(category: TemplateCategory): Metadata {
-  const title = `دستهٔ قالب‌های AppFlowy: ${category.name}`;
-  const description = 'این دسته از کاتالوگ اصلی AppFlowy است؛ فایل‌های فارسی هم‌بافت جداگانه ارائه می‌شوند.';
-  const canonicalUrl = `${upstreamCatalog}/templates/${categorySlug(category.name)}`;
+  const title = hambaftSiteOrigin
+    ? `${category.name} | گالری قالب‌های هم‌بافت`
+    : `دستهٔ قالب‌های AppFlowy: ${category.name}`;
+  const description = hambaftSiteOrigin
+    ? `قالب‌های دستهٔ ${category.name} را در گالری هم‌بافت ببینید و به فضای کاری خود اضافه کنید.`
+    : 'این دسته از کاتالوگ اصلی AppFlowy است؛ فایل‌های فارسی هم‌بافت جداگانه ارائه می‌شوند.';
+  const canonicalUrl = `${hambaftSiteOrigin ?? upstreamCatalog}/templates/${categorySlug(category.name)}`;
+  const socialImage = hambaftSiteOrigin ? `${hambaftSiteOrigin}/hambaft-share` : OpenGraphImage.src;
 
   return {
     title,
@@ -26,10 +31,10 @@ export function categoryMetadata(category: TemplateCategory): Metadata {
       description,
       url: canonicalUrl,
       type: 'website',
-      siteName: 'AppFlowy',
+      siteName: hambaftSiteOrigin ? 'هم‌بافت' : 'AppFlowy',
       images: [
         {
-          url: OpenGraphImage.src,
+          url: socialImage,
           width: 1200,
           height: 630,
           alt: title,
@@ -40,12 +45,12 @@ export function categoryMetadata(category: TemplateCategory): Metadata {
       card: 'summary_large_image',
       title,
       description,
-      images: [OpenGraphImage.src],
+      images: [socialImage],
     },
     alternates: {
       canonical: canonicalUrl,
     },
-    robots: { index: false, follow: !isMarketingPreview },
+    robots: { index: Boolean(hambaftSiteOrigin) && !isMarketingPreview, follow: !isMarketingPreview },
     keywords: [`${category.name} templates`, 'AppFlowy templates', 'notion alternative templates'],
   };
 }
@@ -72,21 +77,33 @@ function CategoryView({
           '@graph': [
             {
               '@type': 'CollectionPage',
-              name: `${category.name} templates`,
+              name: hambaftSiteOrigin ? `قالب‌های ${category.name}` : `${category.name} templates`,
               description: category.description,
-              url: `${upstreamCatalog}${categoryPath}`,
+              url: `${hambaftSiteOrigin ?? upstreamCatalog}${categoryPath}`,
             },
-            generateBreadcrumbSchema([
-              { name: 'Templates', path: '/templates' },
-              { name: `${category.name} templates`, path: categoryPath },
-            ]),
+            generateBreadcrumbSchema(
+              [
+                { name: hambaftSiteOrigin ? 'قالب‌ها' : 'Templates', path: '/templates' },
+                {
+                  name: hambaftSiteOrigin ? `قالب‌های ${category.name}` : `${category.name} templates`,
+                  path: categoryPath,
+                },
+              ],
+              hambaftSiteOrigin,
+              hambaftSiteOrigin ? 'خانه' : undefined
+            ),
           ],
         }}
       />
       <div className='mx-auto w-[calc(100%_-_32px)] max-w-[1160px] md:w-[calc(100%_-_48px)]'>
         <UpstreamCatalogNotice type='category' />
       </div>
-      <div lang='en' dir='ltr' className='w-full' data-testid='upstream-template-catalog-content'>
+      <div
+        lang={hambaftSiteOrigin ? 'fa' : 'en'}
+        dir={hambaftSiteOrigin ? 'rtl' : 'ltr'}
+        className='w-full'
+        data-testid={hambaftSiteOrigin ? 'hambaft-template-category' : 'upstream-template-catalog-content'}
+      >
         <TemplateSlugProvider slugs={templateSlugs}>
           <TemplatesProvider
             key={category.id}

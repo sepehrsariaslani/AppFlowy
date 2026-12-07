@@ -12,10 +12,13 @@ import { ReactComponent as DocumentationIcon } from '@/assets/icons/help_&_docum
 import { ReactComponent as MoonIcon } from '@/assets/icons/moon.svg';
 import { ReactComponent as WhatsNewIcon } from '@/assets/icons/star.svg';
 import { ReactComponent as SunIcon } from '@/assets/icons/sun.svg';
+import { ReactComponent as TemplateIcon } from '@/assets/icons/template.svg';
+import { ReactComponent as WebsiteIcon } from '@/assets/icons/earth.svg';
 import { notify } from '@/components/_shared/notify';
 import { Popover } from '@/components/_shared/popover';
 import { ThemeModeContext } from '@/components/main/useAppThemeMode';
 import { copyTextToClipboard } from '@/utils/copy';
+import { getConfigValue } from '@/utils/runtime-config';
 
 const popoverProps: Partial<PopoverProps> = {
   anchorOrigin: {
@@ -33,6 +36,20 @@ export default function Help() {
   const [open, setOpen] = React.useState(false);
   const { t } = useTranslation();
   const { isDark, setDark } = useContext(ThemeModeContext) || {};
+  const websiteUrl = getConfigValue('APPFLOWY_WEBSITE_URL', 'https://appflowy.com');
+  const websiteOrigin = (() => {
+    try {
+      return new URL(websiteUrl).origin;
+    } catch {
+      return 'https://appflowy.com';
+    }
+  })();
+  const websiteHost = new URL(websiteOrigin).hostname.toLowerCase();
+  const usesHambaftWebsite =
+    websiteHost !== 'appflowy.com' &&
+    !websiteHost.endsWith('.appflowy.com') &&
+    websiteHost !== 'appflowy.io' &&
+    !websiteHost.endsWith('.appflowy.io');
 
   return (
     <Portal>
@@ -72,7 +89,7 @@ export default function Help() {
             </Button>
             <Button
               component={'a'}
-              href={'https://appflowy.com/guide/getting-started-with-appflowy'}
+              href={'https://docs.hambaft.ir'}
               className={'justify-start'}
               target='_blank'
               color={'inherit'}
@@ -81,6 +98,34 @@ export default function Help() {
             >
               {t('questionBubble.documentation')}
             </Button>
+            {usesHambaftWebsite && (
+              <>
+                <Button
+                  component={'a'}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  href={`${websiteOrigin}/templates`}
+                  className={'justify-start'}
+                  color={'inherit'}
+                  startIcon={<TemplateIcon />}
+                  variant={'text'}
+                >
+                  {t('questionBubble.hambaftTemplates')}
+                </Button>
+                <Button
+                  component={'a'}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                  href={websiteOrigin}
+                  className={'justify-start'}
+                  color={'inherit'}
+                  startIcon={<WebsiteIcon />}
+                  variant={'text'}
+                >
+                  {t('questionBubble.hambaftWebsite')}
+                </Button>
+              </>
+            )}
             <Button
               component={'a'}
               href={'https://discord.gg/9Q2xaN37tV'}

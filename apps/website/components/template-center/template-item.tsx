@@ -4,6 +4,7 @@ import CreatorAvatar from '@/components/template-center/creator-avatar';
 import { useTemplateSlug } from '@/components/template-center/template-slug-context';
 import { canonicalTemplatePath } from '@/components/template-center/utils';
 import { TemplateSummary, TemplateCategory } from '@/lib/interface';
+import { hambaftSiteOrigin } from '@/lib/hambaft-site-metadata';
 import Link from 'next/link';
 import React, { useMemo } from 'react';
 
@@ -39,14 +40,18 @@ function TemplateItem({ template, category }: { template: TemplateSummary; categ
   return (
     <>
       <Link
-        aria-label={`View ${template.name} template`}
+        aria-label={hambaftSiteOrigin ? `مشاهدهٔ قالب ${template.name}` : `View ${template.name} template`}
         href={templateHref}
         className={'template-preview relative overflow-hidden'}
         style={{
           backgroundColor: category?.bg_color,
         }}
       >
-        <iframe loading='lazy' src={iframeUrl} title={`${template.name} template preview`} />
+        <iframe
+          loading='lazy'
+          src={iframeUrl}
+          title={hambaftSiteOrigin ? `پیش‌نمایش قالب ${template.name}` : `${template.name} template preview`}
+        />
 
         <div className={'iframe-shadow'} />
       </Link>
@@ -57,7 +62,9 @@ function TemplateItem({ template, category }: { template: TemplateSummary; categ
             <div className={'template-name'}>
               <Link href={templateHref}>{template.name}</Link>
             </div>
-            <div className={'creator-name'}>by {template.creator.name}</div>
+            <div className={'creator-name'}>
+              {hambaftSiteOrigin ? `سازنده: ${template.creator.name}` : `by ${template.creator.name}`}
+            </div>
           </div>
         </div>
 

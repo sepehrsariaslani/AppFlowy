@@ -134,6 +134,20 @@ pub struct AdminUserDetails<'a> {
   pub user: &'a gotrue_entity::dto::User,
 }
 
+#[derive(Template)]
+#[template(path = "components/admin_templates.html")]
+pub struct AdminTemplates<'a> {
+  pub rows: &'a [AdminTemplateRow],
+  pub app_url: &'a str,
+}
+
+pub struct AdminTemplateRow {
+  pub name: String,
+  pub description: String,
+  pub view_url: String,
+  pub edit_url: String,
+}
+
 // Any filter defined in the module `filters` is accessible in your template.
 mod filters {
   pub fn default<T: std::fmt::Display>(

@@ -1,10 +1,20 @@
 import { GroupByCategoryTemplateList, Template, TemplateCategory, TemplateSummary } from '@/lib/interface';
 import axios from 'axios';
 
-const AF_API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://beta.appflowy.cloud';
+const hambaftOriginConfigured = Boolean(process.env.NEXT_PUBLIC_HAMBAFT_SITE_URL);
+const hambaftApiOrigin =
+  process.env.APPFLOWY_CLOUD_URL ||
+  process.env.NEXT_PUBLIC_HAMBAFT_API_URL ||
+  process.env.NEXT_PUBLIC_WEB_APPLICATION_URL;
+const AF_API_BASE_URL = hambaftOriginConfigured
+  ? typeof window === 'undefined'
+    ? hambaftApiOrigin
+    : ''
+  : process.env.NEXT_PUBLIC_API_BASE_URL || 'https://beta.appflowy.cloud';
+const TEMPLATE_CENTER_BASE_URL = AF_API_BASE_URL ? `${AF_API_BASE_URL}/api/template-center` : '/api/template-center';
 
 export const templateAPI = axios.create({
-  baseURL: `${AF_API_BASE_URL}/api/template-center`,
+  baseURL: TEMPLATE_CENTER_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },

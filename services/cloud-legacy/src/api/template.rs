@@ -15,7 +15,7 @@ use database_entity::dto::{
 use shared_entity::response::{AppResponse, JsonAppResponse};
 use uuid::Uuid;
 
-use crate::biz::authentication::jwt::UserUuid;
+use crate::biz::authentication::jwt::Authorization;
 use crate::{biz::template::ops::*, state::AppState};
 
 pub fn template_scope() -> Scope {
@@ -58,11 +58,47 @@ pub fn template_scope() -> Scope {
     .service(web::resource("/avatar/{avatar_id}").route(web::get().to(get_avatar_handler)))
 }
 
+/// Template writes are restricted to the dedicated Hambaft administrator.
+/// Both values come from the verified GoTrue JWT, never request data.
+fn require_template_admin(auth: &Authorization) -> Result<(), actix_web::Error> {
+  if is_template_admin(&auth.claims.role, &auth.claims.email) {
+    Ok(())
+  } else {
+    Err(actix_web::error::ErrorForbidden(
+      "مدیریت قالب‌ها به دسترسی مدیر هم‌بافت نیاز دارد.",
+    ))
+  }
+}
+
+fn is_template_admin(role: &str, email: &str) -> bool {
+  role == "supabase_admin"
+    && (email.eq_ignore_ascii_case("admin@hambaft.ir")
+      || email.to_ascii_lowercase().ends_with("@appflowy.io"))
+}
+
+#[cfg(test)]
+mod tests {
+  use super::is_template_admin;
+
+  #[test]
+  fn template_management_requires_a_supported_admin_role_and_account() {
+    assert!(is_template_admin("supabase_admin", "admin@hambaft.ir"));
+    assert!(is_template_admin("supabase_admin", "ADMIN@HAMBAFT.IR"));
+    assert!(is_template_admin(
+      "supabase_admin",
+      "template-admin@appflowy.io"
+    ));
+    assert!(!is_template_admin("authenticated", "admin@hambaft.ir"));
+    assert!(!is_template_admin("supabase_admin", "someone@hambaft.ir"));
+  }
+}
+
 async fn post_template_category_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   data: Json<CreateTemplateCategoryParams>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<TemplateCategory>> {
+  require_template_admin(&auth)?;
   let new_template_category = create_new_template_category(
     &state.pg_pool,
     &data.name,
@@ -92,11 +128,12 @@ async fn list_template_categories_handler(
 }
 
 async fn update_template_category_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   category_id: web::Path<Uuid>,
   data: Json<UpdateTemplateCategoryParams>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<TemplateCategory>> {
+  require_template_admin(&auth)?;
   let category_id = category_id.into_inner();
   let updated_template_category = update_template_category(
     &state.pg_pool,
@@ -122,20 +159,22 @@ async fn get_template_category_handler(
 }
 
 async fn delete_template_category_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   category_id: web::Path<Uuid>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<()>> {
+  require_template_admin(&auth)?;
   let category_id = category_id.into_inner();
   delete_template_category(&state.pg_pool, category_id).await?;
   Ok(Json(AppResponse::Ok()))
 }
 
 async fn post_template_creator_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   data: Json<CreateTemplateCreatorParams>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<TemplateCreator>> {
+  require_template_admin(&auth)?;
   let new_template_creator = create_new_template_creator(
     &state.pg_pool,
     &data.name,
@@ -157,11 +196,12 @@ async fn list_template_creators_handler(
 }
 
 async fn update_template_creator_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   creator_id: web::Path<Uuid>,
   data: Json<UpdateTemplateCreatorParams>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<TemplateCreator>> {
+  require_template_admin(&auth)?;
   let creator_id = creator_id.into_inner();
   let updated_creator = update_template_creator(
     &state.pg_pool,
@@ -184,20 +224,22 @@ async fn get_template_creator_handler(
 }
 
 async fn delete_template_creator_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   creator_id: web::Path<Uuid>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<TemplateCreator>> {
+  require_template_admin(&auth)?;
   let creator_id = creator_id.into_inner();
   delete_template_creator(&state.pg_pool, creator_id).await?;
   Ok(Json(AppResponse::Ok()))
 }
 
 async fn post_template_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   data: Json<CreateTemplateParams>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<Template>> {
+  require_template_admin(&auth)?;
   let new_template = create_new_template(
     &state.pg_pool,
     data.view_id,
@@ -243,11 +285,12 @@ async fn get_template_handler(
 }
 
 async fn update_template_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   view_id: web::Path<Uuid>,
   data: Json<UpdateTemplateParams>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<Template>> {
+  require_template_admin(&auth)?;
   let view_id = view_id.into_inner();
   let updated_template = update_template(
     &state.pg_pool,
@@ -267,10 +310,11 @@ async fn update_template_handler(
 }
 
 async fn delete_template_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   view_id: web::Path<Uuid>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<()>> {
+  require_template_admin(&auth)?;
   let view_id = view_id.into_inner();
   delete_template(&state.pg_pool, view_id).await?;
   Ok(Json(AppResponse::Ok()))
@@ -305,10 +349,11 @@ async fn get_avatar_handler(
 }
 
 async fn put_avatar_handler(
-  _uuid: UserUuid,
+  auth: Authorization,
   MultipartForm(form): MultipartForm<UploadAvatarForm>,
   state: Data<AppState>,
 ) -> Result<JsonAppResponse<AvatarImageSource>> {
+  require_template_admin(&auth)?;
   let file_id = upload_avatar(state.bucket_client.clone(), &form.avatar).await?;
   Ok(Json(
     AppResponse::Ok().with_data(AvatarImageSource { file_id }),

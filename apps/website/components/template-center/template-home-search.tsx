@@ -2,6 +2,7 @@
 
 import { useRef } from 'react';
 import { useTemplatesContext } from './templates-context';
+import { hambaftSiteOrigin } from '@/lib/hambaft-site-metadata';
 
 export default function TemplateHomeSearch() {
   const { searchText, setSearchText } = useTemplatesContext();
@@ -15,16 +16,16 @@ export default function TemplateHomeSearch() {
       <span aria-hidden='true' className='template-home__search-icon' />
       <input
         ref={inputRef}
-        aria-label='Search templates'
+        aria-label={hambaftSiteOrigin ? 'جست‌وجوی قالب‌ها' : 'Search templates'}
         type='search'
-        placeholder='Search template...'
+        placeholder={hambaftSiteOrigin ? 'جست‌وجوی قالب…' : 'Search template...'}
         value={searchText}
         onChange={(event) => setSearchText(event.target.value)}
       />
       {searchText && (
         <button
           type='button'
-          aria-label='Clear search'
+          aria-label={hambaftSiteOrigin ? 'پاک‌کردن جست‌وجو' : 'Clear search'}
           className='template-home__search-clear'
           onClick={() => {
             setSearchText('');
