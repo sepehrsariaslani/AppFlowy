@@ -615,6 +615,33 @@ try {
       assert.deepEqual(profileNav, { busy: 'true', loading: 'در حال باز کردن بخش…',
         stillBusy: false, relocated: true, requestPath: '../../web/components/user/user' });
       assert.deepEqual(await currentItems(), ['self-profile']);
+      for (const [file, section] of [['admin-role.html', 'users'], ['sso-detail-scroll.html', 'sso']]) {
+        await run('/session/' + session + '/url', 'POST', { url: new URL(file, page).href });
+        const returnState = await execute(`
+          const panel = document.getElementById('sidebar-content');
+          const button = panel.querySelector('[data-console-return]');
+          const status = document.getElementById('admin-navigation-status');
+          const xhr = {};
+          const dispatch = (name, at) => at.dispatchEvent(new CustomEvent(name, {
+            bubbles: true, detail: { target: panel, elt: button, xhr, failed: false },
+          }));
+          button.focus();
+          dispatch('htmx:beforeSend', button);
+          const waiting = [panel.getAttribute('aria-busy'), status.textContent];
+          const list = document.createElement('section');
+          list.dataset.consoleSection = ${JSON.stringify(section)};
+          panel.replaceChildren(list);
+          dispatch('htmx:afterRequest', panel);
+          dispatch('htmx:afterSettle', panel);
+          return { waiting, focused: document.activeElement === panel,
+            route: button.getAttribute('hx-get'), busy: panel.hasAttribute('aria-busy') };
+        `);
+        assert.deepEqual(returnState, {
+          waiting: ['true', 'در حال باز کردن بخش…'], focused: true, busy: false,
+          route: '../../web/components/admin/' + section,
+        });
+        assert.deepEqual(await currentItems(), [section]);
+      }
       console.log('Persian console navigation request-state checks passed');
 
       await run(`/session/${session}/url`, 'POST', { url: page });

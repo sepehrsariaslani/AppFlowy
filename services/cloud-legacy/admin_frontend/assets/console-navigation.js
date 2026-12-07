@@ -25,9 +25,16 @@
 
   if (status) {
     document.body.addEventListener('htmx:beforeSend', ({ detail }) => {
-      if (detail?.target !== panel || !menuButtons.has(detail.elt) || !detail.xhr) return;
+      if (detail?.target !== panel || !detail.xhr) return;
+      const button = detail.elt;
+      if (!(button instanceof HTMLButtonElement)) return;
+      const isMenu = menuButtons.has(button);
+      const returning = !isMenu && panel.contains(button) ? button.dataset.consoleReturn : undefined;
+      const section = isMenu ? button.dataset.consoleNav : returning;
+      if (!section) return;
       currentRequest = detail.xhr;
-      focusCandidate = { xhr: detail.xhr, button: detail.elt };
+      focusCandidate = { xhr: detail.xhr, button, section,
+        recoverDetachedFocus: Boolean(returning) && document.activeElement === button };
       panel.setAttribute('aria-busy', 'true');
       status.textContent = status.dataset.loading ?? '';
     });
@@ -44,11 +51,11 @@
   panel.addEventListener('htmx:afterSettle', ({ detail }) => {
     syncCurrentSection();
     if (!focusCandidate || detail?.target !== panel || detail.xhr !== focusCandidate.xhr) return;
-    const { button } = focusCandidate;
+    const { button, section, recoverDetachedFocus } = focusCandidate;
     focusCandidate = undefined;
-    if (renderedSection() === button.getAttribute('data-console-nav') && document.activeElement === button) {
-      panel.focus();
-    }
+    const mayFocus = document.activeElement === button ||
+      (recoverDetachedFocus && !button.isConnected && document.activeElement === document.body);
+    if (renderedSection() === section && mayFocus) panel.focus();
   });
   syncCurrentSection();
 })();
