@@ -22,7 +22,7 @@ void main() {
       .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
 
-  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintReviewScope scope = SprintReviewScope.all, SprintCloseOutcome outcome = SprintCloseOutcome.all, SprintPlan? reviewPlan, ValueChanged<String>? onOpen}) =>
+  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintReviewScope scope = SprintReviewScope.all, SprintReviewOrder order = SprintReviewOrder.view, SprintCloseOutcome outcome = SprintCloseOutcome.all, SprintPlan? reviewPlan, ValueChanged<String>? onOpen}) =>
       tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -39,6 +39,7 @@ void main() {
                 },
                 query: query,
                 scope: scope,
+                order: order,
                 outcome: outcome,
                 outcomeEmptyLabel: 'نتیجه‌ای در این نما نیست',
                 scopeEmptyLabel: scope == SprintReviewScope.all ? null : 'این محدوده کار ندارد',
@@ -215,6 +216,36 @@ void main() {
     );
     expect(find.text('این محدوده کار ندارد'), findsOneWidget);
     expect(twoPhases.fingerprint, before);
+  });
+
+  testWidgets('orders only visible rows by sprint start and keeps tied rows and backlog', (tester) async {
+    final orderedPlan = plan
+        .assign('planned-row', 'hidden')
+        .assign('second-active', 'sprint');
+    final before = orderedPlan.fingerprint;
+    const visible = {'backlog-row', 'in-sprint', 'planned-row', 'second-active'};
+    List<String> visibleOrder() => tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((tile) => (tile.key! as ValueKey<String>).value)
+        .toList();
+
+    await show(tester, visible, reviewPlan: orderedPlan);
+    expect(visibleOrder(), visible.toList());
+    await show(
+      tester, visible, reviewPlan: orderedPlan, order: SprintReviewOrder.startNew,
+    );
+    expect(visibleOrder(), ['planned-row', 'in-sprint', 'second-active', 'backlog-row']);
+    await show(
+      tester, visible, reviewPlan: orderedPlan, order: SprintReviewOrder.startOld,
+    );
+    expect(visibleOrder(), ['in-sprint', 'second-active', 'planned-row', 'backlog-row']);
+    await show(
+      tester, visible, reviewPlan: orderedPlan, order: SprintReviewOrder.startOld,
+      scope: SprintReviewScope.planned, bySprint: true, query: 'پنهان',
+    );
+    expect(visibleOrder(), ['planned-row']);
+    expect(find.byKey(const ValueKey('outside')), findsNothing);
+    expect(orderedPlan.fingerprint, before);
   });
 
   testWidgets('opens the exact visible row and uses no mutation callback', (tester) async {

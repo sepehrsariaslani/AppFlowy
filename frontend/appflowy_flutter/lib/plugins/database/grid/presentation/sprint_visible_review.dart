@@ -30,6 +30,7 @@ String? _formatPeriod(Sprint sprint, bool persian) {
 }
 
 enum SprintReviewScope { all, active, planned, closed, backlog }
+enum SprintReviewOrder { view, startNew, startOld }
 enum SprintCloseOutcome { all, finished, unfinished, unknown }
 
 bool sprintCloseOutcomeIncludes(Sprint? sprint, String rowId, SprintCloseOutcome outcome) {
@@ -70,6 +71,7 @@ class SprintVisibleReview extends StatelessWidget {
     required this.noMatchLabel,
     this.searchBySprintName = false,
     this.scope = SprintReviewScope.all,
+    this.order = SprintReviewOrder.view,
     this.scopeEmptyLabel,
     this.outcome = SprintCloseOutcome.all,
     this.outcomeEmptyLabel,
@@ -86,6 +88,7 @@ class SprintVisibleReview extends StatelessWidget {
   final String backlogLabel, untitledLabel, emptyLabel, noMatchLabel;
   final bool searchBySprintName;
   final SprintReviewScope scope;
+  final SprintReviewOrder order;
   final String? scopeEmptyLabel;
   final SprintCloseOutcome outcome;
   final String? outcomeEmptyLabel;
@@ -107,7 +110,7 @@ class SprintVisibleReview extends StatelessWidget {
     final needle = PersianSearch.compact(query);
     var eligible = 0;
     var matchingOutcome = 0;
-    final results = <({String id, String title})>[];
+    final results = <({String id, String title, String? start, int index})>[];
     for (final id in visibleIds) {
       if (!sprintReviewIncludes(plan, id, scope)) continue;
       eligible++;
@@ -120,7 +123,7 @@ class SprintVisibleReview extends StatelessWidget {
       final searchLabel = searchBySprintName ? sprintName : title;
       if (needle.isEmpty ||
           (searchLabel != null && PersianSearch.compact(searchLabel).contains(needle))) {
-        results.add((id: id, title: title));
+        results.add((id: id, title: title, start: sprint?.start, index: results.length));
       }
     }
     if (results.isEmpty) {
@@ -129,6 +132,20 @@ class SprintVisibleReview extends StatelessWidget {
           : matchingOutcome == 0 ? outcomeEmptyLabel ?? noMatchLabel
           : searchBySprintName ? noSprintMatchLabel ?? noMatchLabel : noMatchLabel;
       return Center(child: Text(message));
+    }
+
+    if (order != SprintReviewOrder.view) {
+      results.sort((a, b) {
+        final first = a.start;
+        final second = b.start;
+
+        if (first == second) return a.index.compareTo(b.index);
+        if (first == null) return 1;
+        if (second == null) return -1;
+        return order == SprintReviewOrder.startOld
+            ? first.compareTo(second)
+            : second.compareTo(first);
+      });
     }
 
     return ListView.builder(

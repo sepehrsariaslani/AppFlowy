@@ -280,6 +280,8 @@
     "editTooltip": "Edit Rollup"
   },
   "sprintVisibleReview": {
+    "orderLabel": "Sprint order",
+    "order": {"view":"Current view order","startNew":"Start: newest first","startOld":"Start: oldest first"},
     "outcomeLabel": "Result at sprint close",
     "outcomeEmpty": "No visible task has this recorded sprint result.",
     "outcome": {"all":"All results","finished":"Done at close","unfinished":"Unfinished at close","unknown":"Not recorded"},

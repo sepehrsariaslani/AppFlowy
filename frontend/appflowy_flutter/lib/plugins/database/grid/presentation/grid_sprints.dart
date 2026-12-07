@@ -134,6 +134,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   bool _reviewVisible = false;
   bool _reviewBySprintName = false;
   SprintReviewScope _reviewScope = SprintReviewScope.all;
+  SprintReviewOrder _reviewOrder = SprintReviewOrder.view;
   SprintCloseOutcome _reviewOutcome = SprintCloseOutcome.all;
   int _reviewQueryEpoch = 0;
   bool _openingRow = false;
@@ -259,6 +260,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
   void _leaveReview() {
     _reviewVisible = false;
     _reviewScope = SprintReviewScope.all;
+    _reviewOrder = SprintReviewOrder.view;
     _reviewOutcome = SprintCloseOutcome.all;
     if (_reviewBySprintName) _query = '';
     _reviewBySprintName = false;
@@ -586,6 +588,32 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                 ),
               ),
             ),
+          if (_reviewVisible &&
+              _reviewScope != SprintReviewScope.backlog &&
+              _reviewScope != SprintReviewScope.active)
+            InputDecorator(
+              decoration: InputDecoration(
+                labelText: 'sprintVisibleReview.orderLabel'.tr(),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<SprintReviewOrder>(
+                  value: _reviewOrder,
+                  isExpanded: true,
+                  items: [
+                    for (final order in SprintReviewOrder.values)
+                      DropdownMenuItem(
+                        value: order,
+                        child: Text('sprintVisibleReview.order.${order.name}'.tr()),
+                      ),
+                  ],
+                  onChanged: _busy ? null : (order) {
+                    if (order != null) {
+                      setState(() => _reviewOrder = order);
+                    }
+                  },
+                ),
+              ),
+            ),
           if (_reviewVisible && _reviewScope != SprintReviewScope.backlog)
             SwitchListTile(
               dense: true,
@@ -621,6 +649,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               titles: _titles,
               query: _query,
               scope: _reviewScope,
+              order: _reviewOrder,
               outcome: _reviewOutcome,
               outcomeEmptyLabel: 'sprintVisibleReview.outcomeEmpty'.tr(),
               scopeEmptyLabel: switch (_reviewScope) {

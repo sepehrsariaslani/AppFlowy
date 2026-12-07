@@ -280,6 +280,8 @@
     "editTooltip": "ویرایش Rollup"
   },
   "sprintVisibleReview": {
+    "orderLabel": "ترتیب اسپرینت‌ها",
+    "order": {"view":"ترتیب فعلی نما","startNew":"شروع از جدید به قدیم","startOld":"شروع از قدیم به جدید"},
     "outcomeLabel": "نتیجه هنگام بستن اسپرینت",
     "outcomeEmpty": "تسکی با این نتیجهٔ ثبت‌شده در نما نیست.",
     "outcome": {"all":"همهٔ نتایج","finished":"انجام‌شده هنگام بستن","unfinished":"ناتمام هنگام بستن","unknown":"ثبت‌نشده"},
