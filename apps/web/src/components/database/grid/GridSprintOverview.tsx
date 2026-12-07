@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -6,12 +6,16 @@ import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId,
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { listVisibleSprintRows, readNativeSprintPlan, sprintDay, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
+import { createTimelineRowValuesStore } from '@/application/database-yjs/timeline-row-values-store';
+import { YjsDatabaseKey, YjsEditorKey, type YDoc, type YSharedRoot } from '@/application/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toIntlLocale } from '@/i18n/intl-locale';
 import { copyTextToClipboard } from '@/utils/copy';
 
 const TASK_PAGE_SIZE = 20;
+const NO_SEARCH_ROWS: string[] = [];
+const NO_SEARCH_DOCS: Record<string, YDoc> = {};
 
 // The stored model has no explicit next/last label. Pick by civil dates
 // before applying the view filter so a hidden sprint isn't replaced by another.
@@ -50,6 +54,26 @@ function SprintTaskLink({ rowId, onOpen }: { rowId: string; onOpen: (id: string)
   );
 }
 
+function useLoadedSprintTitles(rowIds: string[]) {
+  const fieldId = usePrimaryFieldId();
+  const { rowMap } = useDatabaseContext();
+  const store = useMemo(() => createTimelineRowValuesStore<string>((_, doc) => {
+    if (!fieldId) return undefined;
+    const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+    const value = root.get(YjsEditorKey.database_row)?.get(YjsDatabaseKey.cells)?.get(fieldId)?.get(YjsDatabaseKey.data);
+
+    return typeof value === 'string' ? normalizeDatabaseSearchText(value) : undefined;
+  }), [fieldId]);
+
+  useLayoutEffect(() => () => store.dispose(), [store]);
+  useLayoutEffect(() => {
+    // Only the active view's already loaded documents; never start a row loader.
+    store.syncRows(rowIds, rowMap ?? NO_SEARCH_DOCS);
+  }, [store, rowIds, rowMap]);
+
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot).values;
+}
+
 function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
   heading: ReactNode;
   rows: string[];
@@ -62,10 +86,19 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
   const taskList = useRef<HTMLUListElement>(null);
   const nextTaskFocus = useRef<{ index: number; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
-  const shownRows = !visibleCompletion || outcome === 'all' ? rows : rows.filter((id) => {
+  const [taskQuery, setTaskQuery] = useState('');
+  const taskSearchId = useId();
+  const taskTerms = normalizeDatabaseSearchText(taskQuery).split(/\s+/).filter(Boolean);
+  const outcomeRows = useMemo(() => !visibleCompletion || outcome === 'all' ? rows : rows.filter((id) => {
     const saved = visibleCompletion.get(id);
     return outcome === 'finished' ? saved === true : outcome === 'unfinished' ? saved === false : saved === undefined;
-  });
+  }), [rows, visibleCompletion, outcome]);
+  const titles = useLoadedSprintTitles(opened && taskTerms.length ? outcomeRows : NO_SEARCH_ROWS);
+  const shownRows = taskTerms.length ? outcomeRows.filter((id) => {
+    const title = titles.get(id);
+
+    return title !== undefined && taskTerms.every((term) => title.includes(term));
+  }) : outcomeRows;
 
   useLayoutEffect(() => {
     const pending = nextTaskFocus.current;
@@ -88,7 +121,10 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
           aria-expanded={opened}
           className='flex max-w-full flex-wrap gap-x-2 rounded text-start hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
           onClick={() => {
-            if (opened) setLimit(TASK_PAGE_SIZE);
+            if (opened) {
+              setLimit(TASK_PAGE_SIZE);
+              setTaskQuery('');
+            }
             setOpened(!opened);
           }}
         >
@@ -110,7 +146,21 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
               ))}
             </div>
           )}
-          {shownRows.length === 0 && <p role='status' className='ms-2 text-text-secondary'>{t('nativeSprint.noVisibleCloseOutcome')}</p>}
+          {rows.length > 1 && (
+            <div className='my-2 ms-2 max-w-sm'>
+              <label htmlFor={taskSearchId} className='block text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitles')}</label>
+              <Input id={taskSearchId} type='search' dir='auto' maxLength={120} value={taskQuery}
+                aria-describedby={taskSearchId + '-hint'} className='h-8'
+                onChange={(event) => {
+                  setTaskQuery(event.currentTarget.value);
+                  setLimit(TASK_PAGE_SIZE);
+                }} />
+              <p id={taskSearchId + '-hint'} className='mt-1 text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitlesHint')}</p>
+            </div>
+          )}
+          {shownRows.length === 0 && <p role='status' className='ms-2 text-text-secondary'>
+            {t(taskTerms.length ? 'nativeSprint.noLoadedTaskTitleMatch' : 'nativeSprint.noVisibleCloseOutcome')}
+          </p>}
           <ul ref={taskList} className='ms-2 border-s border-border-primary'>
             {shownRows.slice(0, limit).map((id) => {
               const done = visibleCompletion?.get(id);

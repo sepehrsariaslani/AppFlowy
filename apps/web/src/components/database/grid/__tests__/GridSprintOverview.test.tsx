@@ -1,10 +1,14 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
+import * as Y from 'yjs';
+
 import type { GridGrouping } from '@/application/database-yjs';
+import { YjsDatabaseKey, YjsEditorKey, type YDoc } from '@/application/types';
 
 import { GridSprintOverview } from '../GridSprintOverview';
 
 let mockLocale = 'en';
+let mockRowMap: Record<string, YDoc> | undefined;
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -24,7 +28,7 @@ jest.mock('sonner', () => ({
   },
 }));
 jest.mock('@/application/database-yjs', () => ({
-  useDatabaseContext: () => ({ navigateToRow: mockNavigate }),
+  useDatabaseContext: () => ({ navigateToRow: mockNavigate, rowMap: mockRowMap }),
   usePrimaryFieldId: () => 'title',
   useIsRowLoaded: () => true,
   useCellSelector: ({ rowId }: { rowId: string }) => ({ data: `Task ${rowId}` }),
@@ -54,6 +58,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
 describe('GridSprintOverview', () => {
   beforeEach(() => {
     mockLocale = 'en';
+    mockRowMap = undefined;
   });
   it('moves focus into each newly shown backlog page, including when the trigger disappears', () => {
     const grouping: GridGrouping = {
@@ -348,6 +353,42 @@ describe('GridSprintOverview', () => {
     fireEvent.click(screen.getByText('nativeSprint.reviewModes.closed'));
     expect(sequence()).toEqual(['Visible release']);
   });
+  it('searches only loaded titles in the open sprint and selected outcome', () => {
+    function row(title: string) {
+      const doc = new Y.Doc() as YDoc;
+      const meta = new Y.Map();
+      const cells = new Y.Map();
+      const cell = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, meta);
+      meta.set(YjsDatabaseKey.cells, cells);
+      cells.set('title', cell);
+      cell.set(YjsDatabaseKey.data, title);
+      return doc;
+    }
+    mockRowMap = { matched: row('پکیج ۱۲'), incomplete: row('پکیج ۱۲ ناتمام'), hidden: row('پکیج ۱۲ پنهان') };
+    const grouping = {
+      isGrouped: false, hydrating: false, visibleGroups: [],
+      rowOrders: ['matched', 'incomplete', 'unsnapshotted'].map((id) => ({ id, height: 0 })),
+    } as GridGrouping;
+
+    const { unmount } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' });
+    fireEvent.change(search, { target: { value: 'پكيج ١٢' } });
+    expect(screen.getByRole('button', { name: 'Task matched' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Task hidden' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Task unsnapshotted' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
+    expect(screen.getByRole('button', { name: 'Task matched' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Task incomplete' })).toBeNull();
+
+    unmount();
+    Object.values(mockRowMap).forEach((doc) => doc.destroy());
+  });
+
   it('counts filtered view tasks per phase without changing totals during sprint-name search', () => {
     mockLocale = 'fa';
     const grouping: GridGrouping = {
