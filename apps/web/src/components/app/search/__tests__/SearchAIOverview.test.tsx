@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { SearchAIOverview } from '@/components/app/search/SearchAIOverview';
 
@@ -112,6 +112,34 @@ describe('SearchAIOverview', () => {
       expect(await screen.findByText('Could not copy the overview.')).toBeTruthy();
       expect(expand.getAttribute('aria-expanded')).toBe('false');
       expect(onAskAI).not.toHaveBeenCalled();
+    } finally {
+      if (before) Object.defineProperty(navigator, 'clipboard', before);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('does not show a late clipboard result on a revised answer to the same query', async () => {
+    const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const writeText = jest.fn(() => pending);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const props = { askingAI: false, canAskFollowUp: false, loading: false, query: 'same question',
+        sources: [], onAskAI: jest.fn(), onClose: jest.fn() };
+      const { rerender } = render(<SearchAIOverview {...props} summary={{ content: 'First answer' }} />);
+      const first = screen.getByTestId('ai-overview-markdown').parentElement;
+      if (!first) throw new Error('Missing answer region');
+      Object.defineProperty(first, 'innerText', { value: 'First answer' });
+      const copy = screen.getByRole('button', { name: 'Copy overview text' });
+      fireEvent.click(copy);
+      expect((copy as HTMLButtonElement).disabled).toBe(true);
+      rerender(<SearchAIOverview {...props} summary={{ content: 'Revised answer' }} />);
+      await act(async () => { finish(); });
+      expect(writeText).toHaveBeenCalledWith('First answer');
+      expect(screen.queryByText('Overview copied.')).toBeNull();
+      expect((screen.getByRole('button', { name: 'Copy overview text' }) as HTMLButtonElement).disabled).toBe(false);
+      expect(props.onAskAI).not.toHaveBeenCalled();
     } finally {
       if (before) Object.defineProperty(navigator, 'clipboard', before);
       else Reflect.deleteProperty(navigator, 'clipboard');
