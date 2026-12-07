@@ -15,9 +15,12 @@ const host = `http://127.0.0.1:${port}`;
 let session;
 
 async function run(route, method = 'GET', data) {
+  const operation = route.replace(/^\/session\/[^/]+(?=\/|$)/, '/session/:id');
   const response = await fetch(host + route, {
     method, signal: AbortSignal.timeout(15000),
     ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
+  }).catch((cause) => {
+    throw new Error(`Console browser fixture: WebDriver ${method} ${operation} failed`, { cause });
   });
   const { value } = await response.json();
   if (!response.ok) throw new Error(value?.message ?? `Driver: ${response.status}`);
