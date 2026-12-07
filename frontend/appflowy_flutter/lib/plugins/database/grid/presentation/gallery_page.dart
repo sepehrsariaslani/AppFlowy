@@ -161,12 +161,13 @@ class _GalleryPageState extends State<GalleryPage> {
         return;
       }
       setState(() {
-        _listHierarchy.updateScope((
+        final loadedScope = (
           viewId: viewId,
           controller: controller,
           accountId: account?.toString(),
           workspaceId: workspace,
-        ));
+        );
+        _listHierarchy.updateScope(loadedScope);
         _listSubItems = tree;
       });
     } catch (_) {
@@ -416,14 +417,14 @@ class _GalleryPageState extends State<GalleryPage> {
       return null;
     }
     final scope = context.watch<UserWorkspaceBloc?>()?.state;
-    return _listHierarchy.isCurrent((
+    final currentScope = (
       viewId: widget.view.id,
       controller: widget.databaseController,
       accountId: scope?.userProfile.id.toString(),
       workspaceId: scope?.currentWorkspace?.workspaceId,
-    ))
-        ? tree
-        : null;
+    );
+
+    return _listHierarchy.isCurrent(currentScope) ? tree : null;
   }
 
   Widget _buildHierarchyControl(
