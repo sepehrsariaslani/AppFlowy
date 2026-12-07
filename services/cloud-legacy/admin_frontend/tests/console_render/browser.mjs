@@ -642,6 +642,39 @@ try {
         });
         assert.deepEqual(await currentItems(), [section]);
       }
+      for (const [file, section, listId, headingId] of [
+        ['admin-role.html', 'users', 'admin-users', 'admin-user-details-heading'],
+        ['sso-detail-scroll.html', 'sso', 'sso-list', 'admin-sso-detail-heading'],
+      ]) {
+        await run('/session/' + session + '/url', 'POST', { url: new URL(file, page).href });
+        const opened = await execute(`
+          const panel = document.getElementById('sidebar-content');
+          const fragment = panel.firstElementChild;
+          const heading = fragment.querySelector('[data-console-detail-heading]');
+          const target = document.createElement('div');
+          target.id = ${JSON.stringify(listId)};
+          target.dataset.consoleSection = ${JSON.stringify(section)};
+          const button = document.createElement('button');
+          button.dataset.consoleOpen = target.dataset.consoleSection;
+          target.append(button);
+          panel.replaceChildren(target);
+          const xhr = {};
+          const dispatch = (name, at) => at.dispatchEvent(new CustomEvent(name, {
+            bubbles: true, detail: { target, elt: button, xhr, failed: false },
+          }));
+          button.focus();
+          dispatch('htmx:beforeSend', button);
+          const waiting = [panel.getAttribute('aria-busy'), document.getElementById('admin-navigation-status').textContent];
+          target.replaceChildren(fragment);
+          dispatch('htmx:afterRequest', target);
+          dispatch('htmx:afterSettle', fragment);
+          return { waiting, heading: heading?.id, focused: document.activeElement === heading,
+            busy: panel.hasAttribute('aria-busy') };
+        `);
+        assert.deepEqual(opened, {
+          waiting: ['true', 'در حال باز کردن بخش…'], heading: headingId, focused: true, busy: false,
+        });
+      }
       console.log('Persian console navigation request-state checks passed');
 
       await run(`/session/${session}/url`, 'POST', { url: page });

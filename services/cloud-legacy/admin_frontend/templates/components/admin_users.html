@@ -43,7 +43,7 @@
             <button
               type="button"
               class="button cyan"
-              hx-target="#admin-users"
+              data-console-open="users" hx-target="#admin-users"
               hx-get="../../web/components/admin/users/{{ user.id|escape }}"
               aria-label="جزئیات {{ user.email|escape }}"
             >

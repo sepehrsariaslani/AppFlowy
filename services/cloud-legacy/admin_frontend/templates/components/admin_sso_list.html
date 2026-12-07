@@ -42,7 +42,7 @@
           <div class="admin-user-actions">
             <button type="button" class="button cyan"
               aria-describedby="console-sso-entity-{{ loop.index }}"
-              hx-target="#sso-list"
+              data-console-open="sso" hx-target="#sso-list"
               hx-get="../../web/components/admin/sso/{{ sso_provider.id|escape }}">
               جزئیات
             </button>

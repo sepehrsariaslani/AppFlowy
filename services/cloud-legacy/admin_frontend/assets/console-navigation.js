@@ -25,16 +25,19 @@
 
   if (status) {
     document.body.addEventListener('htmx:beforeSend', ({ detail }) => {
-      if (detail?.target !== panel || !detail.xhr) return;
-      const button = detail.elt;
+      if (!detail?.xhr) return;
+      const { elt: button, target } = detail;
       if (!(button instanceof HTMLButtonElement)) return;
-      const isMenu = menuButtons.has(button);
-      const returning = !isMenu && panel.contains(button) ? button.dataset.consoleReturn : undefined;
-      const section = isMenu ? button.dataset.consoleNav : returning;
+      const isMenu = target === panel && menuButtons.has(button);
+      const inPanel = panel.contains(button);
+      const returning = target === panel && inPanel ? button.dataset.consoleReturn : undefined;
+      const opening = target !== panel && inPanel && target === button.parentElement?.closest('#admin-users, #sso-list')
+        ? button.dataset.consoleOpen : undefined;
+      const section = isMenu ? button.dataset.consoleNav : returning || opening;
       if (!section) return;
       currentRequest = detail.xhr;
-      focusCandidate = { xhr: detail.xhr, button, section,
-        recoverDetachedFocus: Boolean(returning) && document.activeElement === button };
+      focusCandidate = { xhr: detail.xhr, button, section, target, opening,
+        recoverDetachedFocus: Boolean(returning || opening) && document.activeElement === button };
       panel.setAttribute('aria-busy', 'true');
       status.textContent = status.dataset.loading ?? '';
     });
@@ -50,12 +53,20 @@
 
   panel.addEventListener('htmx:afterSettle', ({ detail }) => {
     syncCurrentSection();
-    if (!focusCandidate || detail?.target !== panel || detail.xhr !== focusCandidate.xhr) return;
-    const { button, section, recoverDetachedFocus } = focusCandidate;
+    if (!focusCandidate || detail?.target !== focusCandidate.target || detail.xhr !== focusCandidate.xhr) return;
+    const { button, section, target, opening, recoverDetachedFocus } = focusCandidate;
     focusCandidate = undefined;
     const mayFocus = document.activeElement === button ||
       (recoverDetachedFocus && !button.isConnected && document.activeElement === document.body);
-    if (renderedSection() === section && mayFocus) panel.focus();
+    if (!mayFocus || renderedSection() !== section) return;
+    if (opening) {
+      const fragment = target.querySelector(':scope > [data-console-section]');
+      if (fragment?.getAttribute('data-console-section') === section) {
+        fragment.querySelector('[data-console-detail-heading]')?.focus();
+      }
+    } else {
+      panel.focus();
+    }
   });
   syncCurrentSection();
 })();
