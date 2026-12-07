@@ -36,8 +36,15 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-home-intro"] h1').should(($heading) => {
       const font = $heading.css('font-family');
       expect(font.includes('Peyda Website')).to.equal(enabled);
+      expect(font).to.contain('Tahoma');
+      expect(font).to.contain('Noto Sans Arabic');
+      if (enabled) expect(font.indexOf('Peyda Website')).to.be.lessThan(font.indexOf('Tahoma'));
+    });
+    cy.get('.appflowy-navbar .logo [lang="en"]').filter(':visible').should(($label) => {
+      expect($label.css('font-family')).to.contain('Inter').and.not.contain('Peyda Website').and.not.contain('Tahoma');
     });
     if (enabled) cy.wait('@optionalPeyda');
+    else cy.get('@optionalPeyda.all').should('have.length', 0);
   });
 
   it('shows the Persian Hambaft navigation and shared footer on desktop and mobile', () => {

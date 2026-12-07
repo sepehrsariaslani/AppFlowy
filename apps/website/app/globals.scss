@@ -2,8 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+html :lang(fa) {
+  --hambaft-persian-fallback: Tahoma, 'Noto Sans Arabic', 'Segoe UI', sans-serif;
+  --font-family-sans: var(--hambaft-persian-fallback);
+  font-family: var(--font-family-sans);
+}
+
 html[data-hambaft-peyda='enabled'] :lang(fa) {
-  --font-family-sans: 'Peyda Website', Tahoma, var(--font-inter), sans-serif;
+  --font-family-sans: 'Peyda Website', var(--hambaft-persian-fallback);
+}
+
+/* Explicit labels such as the Latin wordmark keep the site's Latin font. */
+:lang(fa) [lang='en'] {
+  --font-family-sans: var(--font-inter), sans-serif;
   font-family: var(--font-family-sans);
 }
 
