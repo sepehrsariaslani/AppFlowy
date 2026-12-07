@@ -695,9 +695,18 @@ describe('List incremental rendering', () => {
     expect(b.getByTestId('list-tree-row-row-3').getAttribute('data-depth')).toBe('1');
     expect(c.getByTestId('list-tree-row-row-4').getAttribute('data-depth')).toBe('0');
     expect(screen.queryByTestId('list-row-row-5')).toBeNull();
-    fireEvent.click(a.getByRole('button', { name: 'list.collapseSubItems' }));
+    expect(c.queryByRole('group', { name: 'grid.subItemBranches.label' })).toBeNull();
+    fireEvent.click(a.getByRole('button', { name: 'grid.subItemBranches.collapse' }));
     expect(a.queryByTestId('list-row-row-2')).toBeNull();
     expect(b.getByTestId('list-row-row-3')).toBeTruthy();
+    fireEvent.click(b.getByRole('button', { name: 'list.collapseSubItems' }));
+    fireEvent.click(a.getByRole('button', { name: 'grid.subItemBranches.expand' }));
+    expect(a.getByTestId('list-row-row-2')).toBeTruthy();
+    expect(b.queryByTestId('list-row-row-3')).toBeNull();
+    fireEvent.click(b.getByRole('button', { name: 'Team B' }));
+    expect(b.queryByRole('group', { name: 'grid.subItemBranches.label' })).toBeNull();
+    fireEvent.click(b.getByRole('button', { name: 'Team B' }));
+    expect(b.queryByTestId('list-row-row-3')).toBeNull();
     expect(screen.queryByTestId('list-group-footer-open')).toBeNull();
 
     unmount();

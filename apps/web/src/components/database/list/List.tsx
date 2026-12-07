@@ -168,12 +168,12 @@ function ListContent() {
       return { scope: includeScope, groups };
     });
   };
-  const setBranchesCollapsed = (collapse: boolean) => {
-    if (!branchesByGroup.size) return;
+  const setBranchesCollapsed = (collapse: boolean, branches: ReadonlyMap<string | null, readonly string[]> = branchesByGroup) => {
+    if (!branches.size || !nested || searchQuery) return;
     setCollapsedRows((previous) => {
       const groups = new Map(previous?.scope === includeScope ? previous.groups : undefined);
 
-      for (const [scope, ids] of branchesByGroup) {
+      for (const [scope, ids] of branches) {
         const next = new Set(groups.get(scope) ?? NO_COLLAPSED);
         for (const id of ids) {
           if (collapse) next.add(id);
@@ -404,7 +404,30 @@ function ListContent() {
           return row ? [row] : [];
         });
 
-        return renderRows(projectedRows, hierarchy, scope, collapsed);
+        const cards = renderRows(projectedRows, hierarchy, scope, collapsed);
+
+        if (searchQuery) return cards;
+
+        const branchIds = projectNativeSubItems(byId.keys(), tree, NO_COLLAPSED)
+          .filter(({ childCount }) => childCount > 0).map(({ id }) => id);
+
+        if (!branchIds.length) return cards;
+
+        const branches = new Map([[scope, branchIds]]);
+
+        return (
+          <>
+            <div className='mb-2 ms-10'>
+              <SubItemBranchButtons actions={{
+                canExpand: branchIds.some((id) => collapsed.has(id)),
+                canCollapse: branchIds.some((id) => !collapsed.has(id)),
+                expand: () => setBranchesCollapsed(false, branches),
+                collapse: () => setBranchesCollapsed(true, branches),
+              }} />
+            </div>
+            {cards}
+          </>
+        );
       };
 
       return (
