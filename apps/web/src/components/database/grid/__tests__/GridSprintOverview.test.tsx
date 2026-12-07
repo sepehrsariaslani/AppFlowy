@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import type { GridGrouping } from '@/application/database-yjs';
 
@@ -13,6 +13,16 @@ jest.mock('react-i18next', () => ({
   }),
 }));
 const mockNavigate = jest.fn();
+const mockCopyText = jest.fn();
+const mockToastSuccess = jest.fn();
+const mockToastError = jest.fn();
+jest.mock('@/utils/copy', () => ({ copyTextToClipboard: (text: string) => mockCopyText(text) }));
+jest.mock('sonner', () => ({
+  toast: {
+    success: (message: string) => mockToastSuccess(message),
+    error: (message: string) => mockToastError(message),
+  },
+}));
 jest.mock('@/application/database-yjs', () => ({
   useDatabaseContext: () => ({ navigateToRow: mockNavigate }),
   usePrimaryFieldId: () => 'title',
@@ -302,5 +312,34 @@ describe('GridSprintOverview', () => {
     }} />);
     expect(countFor('all')).toBe('۱');
     expect(countFor('closed')).toBe('۰');
+  });
+  it('copies only the filtered sprint summary and reports clipboard rejection', async () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'active', 'localization', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+    render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('nativeSprint.reviewModes.closed'));
+    const copy = () => screen.getByRole('button', { name: 'nativeSprint.copyReview' });
+
+    mockCopyText.mockResolvedValueOnce(undefined);
+    await act(async () => { fireEvent.click(copy()); });
+    const copied = mockCopyText.mock.calls[0][0];
+
+    expect(copied).toContain('Visible release');
+    expect(copied).toContain('nativeSprint.taskCount:1');
+    expect(copied).toContain('nativeSprint.visibleCompletedAtClose:1');
+    expect(copied).not.toContain('Outside release');
+    expect(copied).not.toContain('Active release');
+    expect(copied).not.toContain('nativeSprint.backlog');
+    expect(copied).not.toContain('Task matched');
+    expect(mockToastSuccess).toHaveBeenLastCalledWith('nativeSprint.copyReviewSuccess');
+
+    mockCopyText.mockRejectedValueOnce(new Error('Clipboard denied'));
+    await act(async () => { fireEvent.click(copy()); });
+    expect(mockToastError).toHaveBeenLastCalledWith('nativeSprint.copyReviewFailed');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'no matches' } });
+    expect(screen.queryByRole('button', { name: 'nativeSprint.copyReview' })).toBeNull();
   });
 });

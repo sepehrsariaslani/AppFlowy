@@ -1,5 +1,6 @@
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
@@ -8,6 +9,7 @@ import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-n
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toIntlLocale } from '@/i18n/intl-locale';
+import { copyTextToClipboard } from '@/utils/copy';
 
 const TASK_PAGE_SIZE = 20;
 const sprintOutcomes = ['all', 'finished', 'unfinished', 'unknown'] as const;
@@ -205,6 +207,40 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
     return order === 'startOld' ? startComparison : -startComparison;
   });
   const backlog = mode === 'backlog' || (mode === 'all' && !searching) ? summary.backlog : [];
+  const [copying, setCopying] = useState(false);
+  const copyInFlight = useRef(false);
+
+  const copyVisibleReview = async () => {
+    if (copyInFlight.current || (!sprints.length && !backlog.length)) return;
+    const lines = sprints.map(({ sprint, rows, atClose }) => {
+      const first = sprintDay(sprint.start);
+      const last = sprintDay(sprint.end);
+      const name = sprint.name.replace(/\s+/gu, ' ').trim();
+      const parts = [name, t(`nativeSprint.phase.${sprint.phase}`)];
+
+      if (first && last) parts.push(sprint.start === sprint.end ? date.format(first) : `${date.format(first)} – ${date.format(last)}`);
+      parts.push(t('nativeSprint.taskCount', { value: number.format(rows.length) }));
+      if (atClose) {
+        parts.push(t('nativeSprint.visibleCompletedAtClose', { value: number.format(atClose.completed) }));
+        if (atClose.unknown) parts.push(t('nativeSprint.visibleUnknownAtClose', { value: number.format(atClose.unknown) }));
+      }
+      return parts.join(' · ');
+    });
+    if (backlog.length) {
+      lines.push([t('nativeSprint.backlog'), t('nativeSprint.taskCount', { value: number.format(backlog.length) })].join(' · '));
+    }
+    copyInFlight.current = true;
+    setCopying(true);
+    try {
+      await copyTextToClipboard([t('nativeSprint.visibleOnly'), ...lines].join('\n'));
+      toast.success(t('nativeSprint.copyReviewSuccess'));
+    } catch {
+      toast.error(t('nativeSprint.copyReviewFailed'));
+    } finally {
+      copyInFlight.current = false;
+      setCopying(false);
+    }
+  };
 
   return (
     <details className='mx-2 mb-1 shrink-0 rounded border border-border-primary px-2 py-1 text-sm'>
@@ -253,6 +289,12 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
             ))}
           </select>
         </div>
+      )}
+      {(sprints.length > 0 || backlog.length > 0) && (
+        <Button type='button' variant='outline' size='sm' className='my-1' loading={copying}
+          onClick={() => void copyVisibleReview()}>
+          {t('nativeSprint.copyReview')}
+        </Button>
       )}
       {sprints.length === 0 && backlog.length === 0 ? (
         <p role='status' className='my-2 text-text-secondary'>
