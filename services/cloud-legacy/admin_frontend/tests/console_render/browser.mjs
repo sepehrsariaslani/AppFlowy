@@ -46,7 +46,9 @@ try {
 
   for (const mobile of [false, true]) {
     const options = {
-      args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking', '--window-size=1120,850'],
+      // Keep automation on a dedicated browser through a pipe, rather than a DevTools port.
+      args: ['--headless=new', '--remote-debugging-pipe', '--no-sandbox', '--disable-dev-shm-usage',
+        '--disable-background-networking', '--window-size=1120,850'],
       ...(mobile ? { mobileEmulation: { deviceMetrics: { width: 390, height: 844, pixelRatio: 1, mobile: true, touch: true } } } : {}),
     };
     const started = await run('/session', 'POST', {
