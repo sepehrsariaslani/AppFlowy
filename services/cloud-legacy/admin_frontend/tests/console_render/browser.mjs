@@ -108,6 +108,30 @@ try {
       assert.equal(await execute('return document.activeElement.id'), 'sidebar-content');
       console.log(`Persian console ${mobile ? '390px mobile' : 'desktop'} browser checks passed`);
 
+      await run('/session/' + session + '/url', 'POST', { url: new URL('create-user.html', page).href });
+      const required = await execute(`
+        const email = document.getElementById('create-user-email');
+        const password = document.getElementById('create-user-password');
+        const form = email.form;
+        const valid = form.checkValidity();
+        const errorState = [email, password].map((input) => {
+          const message = document.getElementById(input.dataset.consoleRequiredError);
+          return [!message.hidden, message.textContent, input.getAttribute('aria-invalid'),
+            input.getAttribute('aria-describedby').split(' ').includes(message.id)];
+        });
+        email.value = 'fixture@example.invalid';
+        email.dispatchEvent(new Event('input', { bubbles: true }));
+        return { valid, errorState,
+          emailReset: email.getAttribute('aria-describedby') === 'create-user-email-help' &&
+            !email.hasAttribute('aria-invalid') && document.getElementById('create-user-email-required').hidden,
+          passwordStillMissing: password.validity.valueMissing,
+        };
+      `);
+      assert.deepEqual(required, { valid: false, errorState: [
+        [true, 'ایمیل را وارد کنید.', 'true', true],
+        [true, 'رمز عبور را وارد کنید.', 'true', true],
+      ], emailReset: true, passwordStillMissing: true });
+
       for (const [filename, first, second, fields, value] of [
         ['create-user.html', 'create-user-email', 'create-user-password',
           ['email', 'password', 'require_email_verification'], 'false'],

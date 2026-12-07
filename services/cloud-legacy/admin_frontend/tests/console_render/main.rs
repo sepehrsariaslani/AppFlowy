@@ -38,6 +38,7 @@ mod tests {
         assert!(html.contains("بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."));
         assert!(html.contains(r#"data-console-nav="self-profile""#));
         assert!(html.contains(r#"src="/console-test/assets/console-navigation.js""#));
+        assert!(html.contains(r#"src="/console-test/assets/console-forms.js""#));
         assert!(html.contains(r#"data-console-section="tools""#));
         assert_eq!(html.matches(r#"aria-current="true""#).count(), 1);
         assert!(html.contains(r##"hx-target="#sidebar-content""##));

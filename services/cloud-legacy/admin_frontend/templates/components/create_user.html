@@ -12,9 +12,11 @@
         dir="ltr"
         placeholder="user@example.com"
         aria-describedby="create-user-email-help"
+        data-console-required-error="create-user-email-required"
         required
       />
       <small id="create-user-email-help">نشانی ایمیل را کامل وارد کنید، مثل <bdi dir="ltr">user@example.com</bdi>.</small>
+      <small id="create-user-email-required" class="admin-field-error" role="alert" hidden>ایمیل را وارد کنید.</small>
     </div>
     <div class="admin-user-form-field">
       <label for="create-user-password">رمز عبور</label>
@@ -27,9 +29,11 @@
         dir="ltr"
         placeholder="********"
         aria-describedby="create-user-password-help"
+        data-console-required-error="create-user-password-required"
         required
       />
       <small id="create-user-password-help">برای حساب جدید یک رمز عبور انتخاب کنید. نویسه‌های رمز در این کادر پنهان‌اند.</small>
+      <small id="create-user-password-required" class="admin-field-error" role="alert" hidden>رمز عبور را وارد کنید.</small>
     </div>
     <div class="admin-user-form-field">
       <label for="create-user-require-verification">تأیید ایمیل الزامی باشد؟</label>

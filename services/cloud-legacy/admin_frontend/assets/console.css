@@ -401,3 +401,8 @@ button, input, select, textarea {
 .console-date [data-console-local-time]:not([hidden]) + bdi {
   font-size: 0.875em;
 }
+
+.admin-field-error {
+  color: var(--af-dark-red);
+  font-weight: 600;
+}
