@@ -96,7 +96,7 @@ class MobileViewPage extends StatelessWidget {
                     child: Row(children: [
                       if (state.icon.isNotEmpty)
                         SizedBox.square(dimension: 22,
-                          child: RawEmojiIconWidget(emoji: state.icon, emojiSize: 20))
+                          child: RawEmojiIconWidget(emoji: state.icon, emojiSize: 20),)
                       else
                         view.defaultIcon(size: const Size.square(20)),
                       const SizedBox(width: 10),
@@ -112,7 +112,7 @@ class MobileViewPage extends StatelessWidget {
                           context, cardType: type,
                         ).onPressed(context),
                       ),
-                    ]),
+                    ],),
                   ),
                 ),
               ),

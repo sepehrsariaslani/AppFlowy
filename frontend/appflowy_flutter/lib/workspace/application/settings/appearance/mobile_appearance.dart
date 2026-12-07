@@ -139,7 +139,7 @@ class MobileAppearance extends BaseAppearance {
       ),
       bottomSheetTheme: BottomSheetThemeData(backgroundColor: background,
         modalBackgroundColor: background, shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(12)))),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(12)),),),
       // text
       fontFamily: fontStyle.fontFamily,
       textTheme: TextTheme(
@@ -222,7 +222,7 @@ class MobileAppearance extends BaseAppearance {
       hoverColor: theme.hoverBG2,
       iconTheme: IconThemeData(color: theme.icon),
       textSelectionTheme: TextSelectionThemeData(cursorColor: theme.primary,
-        selectionHandleColor: theme.primary, selectionColor: theme.primary.withValues(alpha: 0.22)),
+        selectionHandleColor: theme.primary, selectionColor: theme.primary.withValues(alpha: 0.22),),
       extensions: [
         AFThemeExtension(
           warning: theme.yellow,

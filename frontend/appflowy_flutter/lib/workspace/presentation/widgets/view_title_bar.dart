@@ -105,7 +105,7 @@ class ViewTitleBar extends StatelessWidget {
                   ),
                 ),
               );
-              });
+              },);
             },
           );
         },
@@ -152,7 +152,7 @@ class ViewTitleBar extends StatelessWidget {
 
     final workspace = context.watch<UserWorkspaceBloc>().state.currentWorkspace;
     views = BreadcrumbPath.visible(views, workspaceId: workspace?.workspaceId,
-      guest: workspace?.role == AFRolePB.Guest);
+      guest: workspace?.role == AFRolePB.Guest,);
     final children = <Widget>[];
     if (views.isEmpty) return children;
     final hidden = BreadcrumbPath.hiddenIndices(views.length, compact: compact);
@@ -166,14 +166,14 @@ class ViewTitleBar extends StatelessWidget {
                 tooltip: 'notionUi.parentPages'.tr(),
                 padding: EdgeInsets.zero,
                 icon: Icon(Icons.more_horiz, size: 18,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,),
                 constraints: const BoxConstraints(minWidth: 180, maxWidth: 300),
                 onSelected: (parent) => context.read<TabsBloc>().openPlugin(parent),
                 itemBuilder: (_) => [
                   for (final index in hidden)
                     PopupMenuItem(value: views[index], height: 32,
                       child: Text(views[index].nameOrDefault,
-                        maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        maxLines: 1, overflow: TextOverflow.ellipsis,),),
                 ],
               ),
             ),

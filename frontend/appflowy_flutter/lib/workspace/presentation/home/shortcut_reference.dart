@@ -21,7 +21,7 @@ class ShortcutFooter extends StatelessWidget {
           _hint(context, 'Esc', 'notionUi.shortcutDismiss'.tr()),
           TextButton.icon(
             style: TextButton.styleFrom(foregroundColor: colors.onSurfaceVariant,
-              minimumSize: const Size(0, 28), padding: const EdgeInsets.all(4)),
+              minimumSize: const Size(0, 28), padding: const EdgeInsets.all(4),),
             icon: const Icon(Icons.keyboard_outlined, size: 16),
             label: Text('notionUi.keyboardShortcuts'.tr()),
             onPressed: () => showDialog<void>(
@@ -56,7 +56,7 @@ class _KeyCap extends StatelessWidget {
       border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
     ),
     child: Text(text, textDirection: TextDirection.ltr,
-      style: Theme.of(context).textTheme.labelSmall),
+      style: Theme.of(context).textTheme.labelSmall,),
   );
 }
 
@@ -97,12 +97,12 @@ class ShortcutReferenceDialog extends StatelessWidget {
               Expanded(child: Text(rows[i].$1.tr())),
               const SizedBox(width: 8),
               _KeyCap(rows[i].$2),
-            ]),
+            ],),
           ),
         ),
       ),
       actions: [TextButton(onPressed: () => Navigator.of(context).pop(),
-        child: Text('notionUi.closeDialog'.tr()))],
+        child: Text('notionUi.closeDialog'.tr()),),],
     );
   }
 }

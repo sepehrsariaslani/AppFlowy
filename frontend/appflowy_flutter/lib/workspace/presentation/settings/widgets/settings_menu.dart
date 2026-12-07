@@ -147,7 +147,7 @@ class _SettingsMenuState extends State<SettingsMenu> {
           padding: const EdgeInsetsDirectional.fromSTEB(10, 14, 10, 8),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(LocaleKeys.settings_title.tr(), style: theme.textStyle.body.enhanced(
-              color: theme.textColorScheme.secondary)),
+              color: theme.textColorScheme.secondary,),),
             const SizedBox(height: 8),
             TextField(
               onChanged: (value) => setState(() => _query = value),
@@ -157,7 +157,7 @@ class _SettingsMenuState extends State<SettingsMenu> {
                 hintText: 'notionUi.searchSettings'.tr(),
               ),
             ),
-          ]),
+          ],),
         ),
         Expanded(child: ListView(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
@@ -167,10 +167,10 @@ class _SettingsMenuState extends State<SettingsMenu> {
             if (filtered.isEmpty)
               Padding(padding: const EdgeInsets.all(8),
                 child: Text('notionUi.noMatchingSettings'.tr(),
-                  style: Theme.of(context).textTheme.bodySmall)),
+                  style: Theme.of(context).textTheme.bodySmall,),),
           ],
-        )),
-      ]),
+        ),),
+      ],),
     );
   }
 }

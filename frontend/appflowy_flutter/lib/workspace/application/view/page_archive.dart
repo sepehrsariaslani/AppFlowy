@@ -108,7 +108,7 @@ class PageArchiveController extends ChangeNotifier {
         default:
           break;
       }
-    });
+    },);
     _subscription = RustStreamReceiver.listen(parser.parse);
     unawaited(refresh());
   }
@@ -138,7 +138,7 @@ class PageArchiveController extends ChangeNotifier {
 
   bool get active => !_disposed && isCurrent();
   List<ViewPB> get archivedPages => List.unmodifiable(
-      _views.where(PageArchiveIndex.archived));
+      _views.where(PageArchiveIndex.archived),);
   // A fresh authoritative snapshot takes precedence over old favorites or
   // parent-child protobufs still holding the previous archive marker.
   bool hides(ViewPB view) => _knownIds.contains(view.id)
@@ -167,7 +167,7 @@ class PageArchiveController extends ChangeNotifier {
       final result = await ViewBackendService.getAllViews();
       if (!await _scopeConfirmed() || revision != _revision) return;
       result.fold((views) => _replace(views.items.toList()),
-        (failure) => error = failure.msg);
+        (failure) => error = failure.msg,);
     } catch (failure) {
       if (active) error = failure.toString();
     } finally {
@@ -213,7 +213,7 @@ class PageArchiveController extends ChangeNotifier {
       final refreshed = await ViewBackendService.getAllViews();
       if (!await _scopeConfirmed() || revision != _revision) return false;
       refreshed.fold((views) => _replace(views.items.toList()),
-        (failure) => error = failure.msg);
+        (failure) => error = failure.msg,);
       return true;
     } catch (failure) {
       if (active) error = failure.toString();

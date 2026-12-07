@@ -91,7 +91,7 @@ class FlowyNavigation extends StatelessWidget {
                   child: IconButton(
                     tooltip: LocaleKeys.sideBar_openSidebar.tr(),
                     icon: Icon(rtl ? Icons.keyboard_double_arrow_left
-                        : Icons.keyboard_double_arrow_right, size: 18),
+                        : Icons.keyboard_double_arrow_right, size: 18,),
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                     constraints: const BoxConstraints.tightFor(width: 28, height: 28),
                     padding: EdgeInsets.zero,
@@ -166,10 +166,10 @@ class NavigationHistoryButtons extends StatelessWidget {
         children: [
           _button(context, 'notionUi.historyBack'.tr(),
             rtl ? Icons.arrow_forward : Icons.arrow_back, history.canBack,
-            () => bloc.add(const TabsEvent.navigateHistory(-1))),
+            () => bloc.add(const TabsEvent.navigateHistory(-1)),),
           _button(context, 'notionUi.historyForward'.tr(),
             rtl ? Icons.arrow_back : Icons.arrow_forward, history.canForward,
-            () => bloc.add(const TabsEvent.navigateHistory(1))),
+            () => bloc.add(const TabsEvent.navigateHistory(1)),),
           const SizedBox(width: 4),
         ],
       ),
@@ -177,7 +177,7 @@ class NavigationHistoryButtons extends StatelessWidget {
   }
 
   Widget _button(BuildContext context, String tooltip, IconData icon,
-      bool enabled, VoidCallback action) => IconButton(
+      bool enabled, VoidCallback action,) => IconButton(
     tooltip: tooltip,
     icon: Icon(icon, size: 16),
     constraints: const BoxConstraints.tightFor(width: 28, height: 28),

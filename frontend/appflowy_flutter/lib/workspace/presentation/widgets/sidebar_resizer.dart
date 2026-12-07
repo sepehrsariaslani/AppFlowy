@@ -49,8 +49,8 @@ class _SidebarResizerState extends State<SidebarResizer> {
           if (start == null) return;
           context.read<HomeSettingBloc>().add(HomeSettingEvent.editPanelResized(
             SidebarResizer.widthDelta(start, details.globalPosition.dx,
-                isRtl: widget.isRtl),
-          ));
+                isRtl: widget.isRtl,),
+          ),);
         },
         onHorizontalDragEnd: (details) {
           isDragging.value = false;

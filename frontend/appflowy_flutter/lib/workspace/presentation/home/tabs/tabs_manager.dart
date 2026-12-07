@@ -40,7 +40,7 @@ class TabsManager extends StatelessWidget {
                           child: Tooltip(
                             message: 'notionUi.dragTab'.tr(),
                             child: Icon(Icons.drag_indicator, size: 16,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant,),
                           ),
                         ),
                         Expanded(child: FlowyTab(
@@ -53,8 +53,8 @@ class TabsManager extends StatelessWidget {
                             final actualIndex = current.pageManagers.indexOf(pm);
                             if (actualIndex >= 0) onIndexChanged(actualIndex);
                           },
-                        )),
-                      ]),
+                        ),),
+                      ],),
                     );
                   },
                 ),
@@ -93,7 +93,7 @@ class TabsManager extends StatelessWidget {
                     ),
                 ],
               ),
-            ]),
+            ],),
           ),
         );
       },

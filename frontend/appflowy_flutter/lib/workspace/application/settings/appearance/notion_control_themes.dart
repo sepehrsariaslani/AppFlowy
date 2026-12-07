@@ -34,12 +34,12 @@ class NotionControlThemes {
       color: states.contains(WidgetState.disabled)
           ? colors.onSurface.withValues(alpha: .30)
           : colors.onSurfaceVariant,
-    )),
+    ),),
     overlayColor: WidgetStateProperty.resolveWith(_interaction),
     fillColor: WidgetStateProperty.resolveWith((states) =>
-      states.contains(WidgetState.selected) ? _selection(states) : Colors.transparent),
+      states.contains(WidgetState.selected) ? _selection(states) : Colors.transparent,),
     checkColor: WidgetStateProperty.resolveWith((states) =>
-      states.contains(WidgetState.disabled) ? colors.surface : colors.onPrimary),
+      states.contains(WidgetState.disabled) ? colors.surface : colors.onPrimary,),
     materialTapTargetSize: mobile ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
   );
 
@@ -53,10 +53,10 @@ class NotionControlThemes {
     overlayColor: WidgetStateProperty.resolveWith(_interaction),
     thumbColor: WidgetStateProperty.resolveWith((states) =>
       states.contains(WidgetState.disabled) ? colors.onSurface.withValues(alpha: .30)
-          : states.contains(WidgetState.selected) ? colors.onPrimary : colors.surface),
+          : states.contains(WidgetState.selected) ? colors.onPrimary : colors.surface,),
     trackColor: WidgetStateProperty.resolveWith((states) =>
       states.contains(WidgetState.disabled) ? colors.onSurface.withValues(alpha: .12)
-          : states.contains(WidgetState.selected) ? colors.primary : colors.onSurfaceVariant),
+          : states.contains(WidgetState.selected) ? colors.primary : colors.onSurfaceVariant,),
     materialTapTargetSize: mobile ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
   );
 

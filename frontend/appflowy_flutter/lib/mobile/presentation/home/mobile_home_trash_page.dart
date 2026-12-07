@@ -50,7 +50,7 @@ class _MobileHomeTrashPageState extends State<MobileHomeTrashPage> {
         },
         builder: (context, state) {
           final filtered = TrashSearch.filter(state.objects, _query,
-              LocaleKeys.menuAppHeader_defaultNewPageName.tr());
+              LocaleKeys.menuAppHeader_defaultNewPageName.tr(),);
           return Scaffold(
             appBar: AppBar(
               title: Text(LocaleKeys.trash_text.tr()),
@@ -119,7 +119,7 @@ class _MobileHomeTrashPageState extends State<MobileHomeTrashPage> {
                         ? const _EmptyTrashBin()
                         : filtered.isEmpty
                             ? Center(child: Text(context.locale.languageCode == 'fa'
-                                ? 'نتیجه‌ای یافت نشد' : 'No results found'))
+                                ? 'نتیجه‌ای یافت نشد' : 'No results found',),)
                             : _DeletedFilesListView(state.copyWith(objects: filtered)),
                   ),
                 ],

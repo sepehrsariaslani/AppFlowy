@@ -69,9 +69,9 @@ class _FullWidthActionState extends State<FullWidthAction> {
       dense: widget.compact,
       contentPadding: EdgeInsets.symmetric(horizontal: widget.compact ? 8 : 12),
       secondary: _saving ? const SizedBox.square(dimension: 18,
-        child: CircularProgressIndicator(strokeWidth: 2)) : null,
+        child: CircularProgressIndicator(strokeWidth: 2),) : null,
       title: Text('notionParity.fullWidth'.tr(),
-        style: Theme.of(context).textTheme.bodyMedium),
+        style: Theme.of(context).textTheme.bodyMedium,),
       value: pageFullWidth(extra) ?? legacyWidth.isInfinite,
       onChanged: _saving || access.isLoadingLockStatus || !access.isEditable
           ? null : _save,

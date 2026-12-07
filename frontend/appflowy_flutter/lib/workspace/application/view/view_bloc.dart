@@ -119,7 +119,7 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
             emit(state.copyWith(
               isExpanded: e.isExpanded,
               isLoading: e.isExpanded && !wasExpanded && shouldLoadChildViews,
-            ));
+            ),);
             final saving = _setViewIsExpanded(view, e.isExpanded);
             if (e.isExpanded && !wasExpanded && shouldLoadChildViews) {
               await _loadViewsWhenExpanded(emit, revision);
@@ -342,12 +342,12 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
           view: updated,
           isLoading: false,
           successOrFailure: FlowyResult.success(null),
-        ));
+        ),);
       },
       (error) => emit(state.copyWith(
         successOrFailure: FlowyResult.failure(error),
         isLoading: false,
-      )),
+      ),),
     );
   }
 
@@ -369,7 +369,7 @@ class ViewBloc extends Bloc<ViewEvent, ViewState> {
       (error) => emit(state.copyWith(
         successOrFailure: FlowyResult.failure(error),
         isLoading: false,
-      )),
+      ),),
     );
   }
 

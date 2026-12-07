@@ -666,7 +666,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
                 tabs.openPlugin(created);
               },
             ),
-          ));
+          ),);
       }
       children.add(const HSpace(4.0));
     }
@@ -694,7 +694,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
                 viewMoreActionController.showAt(
                   // We add some horizontal offset
                   event.position + Offset(
-                    Directionality.of(context) == TextDirection.rtl ? -4 : 4, 0),
+                    Directionality.of(context) == TextDirection.rtl ? -4 : 4, 0,),
                 );
               }
             },
@@ -796,7 +796,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
           )
         : Opacity(opacity: 0.6, child: isStandaloneFormView(widget.view)
             ? const Icon(Icons.dynamic_form_outlined, size: 16)
-            : widget.view.defaultIcon());
+            : widget.view.defaultIcon(),);
 
     final Widget child = AppFlowyPopover(
       offset: const Offset(20, 0),
@@ -917,12 +917,12 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
                   title: Text(archiveText(dialogContext, 'Archive page?', 'صفحه آرشیو شود؟')),
                   content: Text(archiveText(dialogContext,
                     'The page and its descendants will be hidden from the sidebar, not deleted.',
-                    'صفحه و زیرصفحه‌های آن از سایدبار پنهان می‌شوند و حذف نخواهند شد.')),
+                    'صفحه و زیرصفحه‌های آن از سایدبار پنهان می‌شوند و حذف نخواهند شد.',),),
                   actions: [
                     TextButton(onPressed: () => Navigator.of(dialogContext).pop(false),
-                      child: Text(LocaleKeys.button_cancel.tr())),
+                      child: Text(LocaleKeys.button_cancel.tr()),),
                     FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true),
-                      child: Text(archiveText(dialogContext, 'Archive', 'آرشیو'))),
+                      child: Text(archiveText(dialogContext, 'Archive', 'آرشیو')),),
                   ],
                 ),
               );
@@ -932,7 +932,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
               showToastNotification(context: context,
                 message: ok ? archiveText(context, 'Page archived', 'صفحه آرشیو شد')
                     : (archive.error ?? archiveText(context, 'Archive failed', 'آرشیو ناموفق بود')),
-                type: ok ? ToastificationType.success : ToastificationType.error);
+                type: ok ? ToastificationType.success : ToastificationType.error,);
             } : null,
         view: widget.view,
         controller: controller,

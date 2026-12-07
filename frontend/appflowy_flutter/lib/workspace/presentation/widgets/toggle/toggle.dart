@@ -89,7 +89,7 @@ class _ToggleState extends State<Toggle> {
           ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
             _activate();
             return null;
-          }),
+          },),
         },
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
@@ -109,7 +109,7 @@ class _ToggleState extends State<Toggle> {
                     borderRadius: BorderRadius.circular(style.height / 2),
                     border: _focusHighlight
                         ? Border.all(color: colors.primary, width: 2,
-                            strokeAlign: BorderSide.strokeAlignOutside)
+                            strokeAlign: BorderSide.strokeAlignOutside,)
                         : null,
                   ),
                   child: SizedBox(

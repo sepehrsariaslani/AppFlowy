@@ -52,7 +52,7 @@ class DesktopAppearance extends BaseAppearance {
 
     final compactShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(4));
     final controlText = getFontStyle(fontFamily: fontFamily, fontSize: 13,
-      fontWeight: FontWeight.w500, fontColor: theme.text);
+      fontWeight: FontWeight.w500, fontColor: theme.text,);
     ButtonStyle controlStyle({bool primary = false, bool outlined = false}) {
       final foreground = primary ? theme.onPrimary : theme.text;
       return ButtonStyle(
@@ -62,10 +62,10 @@ class DesktopAppearance extends BaseAppearance {
         shape: WidgetStatePropertyAll(compactShape),
         elevation: const WidgetStatePropertyAll(0),
         foregroundColor: WidgetStateProperty.resolveWith((states) =>
-          states.contains(WidgetState.disabled) ? theme.hint : foreground),
+          states.contains(WidgetState.disabled) ? theme.hint : foreground,),
         backgroundColor: WidgetStateProperty.resolveWith((states) => primary
           ? (states.contains(WidgetState.disabled) ? theme.hoverBG1 : theme.primary)
-          : Colors.transparent),
+          : Colors.transparent,),
         overlayColor: WidgetStateProperty.resolveWith((states) {
           if (states.contains(WidgetState.pressed) || states.contains(WidgetState.focused)) {
             return foreground.withValues(alpha: .14);
@@ -110,7 +110,7 @@ class DesktopAppearance extends BaseAppearance {
       popupMenuTheme: PopupMenuThemeData(
         color: theme.surface, elevation: 3,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6),
-          side: BorderSide(color: theme.borderColor)),
+          side: BorderSide(color: theme.borderColor),),
         textStyle: controlText,
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -120,11 +120,11 @@ class DesktopAppearance extends BaseAppearance {
         isDense: true,
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide(color: theme.borderColor)),
+          borderSide: BorderSide(color: theme.borderColor),),
         enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide(color: theme.borderColor)),
+          borderSide: BorderSide(color: theme.borderColor),),
         focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(4),
-          borderSide: BorderSide(color: theme.primary, width: 1.5)),
+          borderSide: BorderSide(color: theme.primary, width: 1.5),),
       ),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: theme.main2,

@@ -44,7 +44,7 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
         Expanded(child: FlowyButton(
         onTap: () async => _createNewPage(),
         leftIcon: Icon(Icons.add, size: 16,
-          color: Theme.of(context).colorScheme.onSurfaceVariant),
+          color: Theme.of(context).colorScheme.onSurfaceVariant,),
         leftIconSize: const Size.square(16),
         margin: const EdgeInsetsDirectional.only(start: 6, end: 4),
         radius: BorderRadius.circular(4),
@@ -55,15 +55,15 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
           fontSize: 13,
           color: Theme.of(context).colorScheme.onSurfaceVariant,
         ),
-      )),
+      ),),
         if (context.watch<SpaceBloc>().state.currentSpace != null)
           Tooltip(message: 'databaseForm.createStandalone'.tr(), child: FlowyIconButton(
             width: 28,
             icon: Icon(Icons.dynamic_form_outlined, size: 16,
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
+              color: Theme.of(context).colorScheme.onSurfaceVariant,),
             onPressed: _createForm,
-          )),
-      ]),
+          ),),
+      ],),
     );
   }
 

@@ -189,12 +189,12 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
           },
           moveTab: (oldIndex, newIndex) {
             final managers = TabOrder.reorder(state.pageManagers, oldIndex, newIndex,
-              (manager) => manager.isPinned);
+              (manager) => manager.isPinned,);
             if (managers == null) return;
             emit(state.copyWith(
               currentIndex: managers.indexOf(state.currentPageManager),
               pageManagers: managers,
-            ));
+            ),);
           },
           closeTab: (String pluginId) {
             final pm = state._pageManagers
@@ -323,7 +323,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               final views = await ViewBackendService.getAllViews();
               if (!current() || views.isFailure) return;
               final allowed = {for (final view in views.getOrThrow().items)
-                if (!view.isSpace && view.id != workspaceId) view.id: view};
+                if (!view.isSpace && view.id != workspaceId) view.id: view,};
               final confirmed = await FolderEventGetCurrentWorkspaceSetting().send();
               if (!current() || confirmed.isFailure ||
                   confirmed.getOrThrow().workspaceId != workspaceId) return;
@@ -422,10 +422,10 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
       activeId: notifier is ViewPluginNotifier && !notifier.view.isSpace
           ? notifier.view.id : null,
       history: navigationHistory.ids, historyCursor: navigationHistory.cursor,
-      closed: closedTabs.ids);
+      closed: closedTabs.ids,);
     unawaited(_sessionStore.write(account, workspace, snapshot).catchError((Object error) {
       Log.error(error);
-    }));
+    }),);
   }
 
   // Rust flowy-error/src/code.rs: RecordNotFound = 3. GetView
@@ -487,7 +487,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
       if (!stillCurrent() || result.isFailure) return;
       final ancestors = result.getOrThrow().items
           .where((ancestor) => ancestor.id != view.id &&
-              ancestor.id != ancestor.parentViewId)
+              ancestor.id != ancestor.parentViewId,)
           .map((ancestor) => ancestor.id)
           .toList();
       final applied = await store.revealAncestors(

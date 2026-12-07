@@ -9,7 +9,7 @@ typedef SavedTab = ({String id, bool pinned});
 class TabSession {
   TabSession({required Iterable<SavedTab> tabs, required this.activeId,
     Iterable<String> history = const [], int historyCursor = -1,
-    Iterable<String> closed = const []})
+    Iterable<String> closed = const [],})
       : tabs = _normalize(tabs),
         history = List.unmodifiable(history.take(100)),
         historyCursor = historyCursor,
@@ -68,7 +68,7 @@ class TabSession {
       return TabSession(tabs: tabs, activeId: active as String?,
         history: history is List ? history.map((id) => id is String ? id : '') : const [],
         historyCursor: cursor is int ? cursor : -1,
-        closed: closed is List ? closed.whereType<String>() : const []);
+        closed: closed is List ? closed.whereType<String>() : const [],);
     } on FormatException {
       return null;
     }

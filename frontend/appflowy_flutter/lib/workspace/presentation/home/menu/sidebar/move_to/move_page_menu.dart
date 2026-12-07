@@ -71,7 +71,7 @@ class _MovePageMenuState extends State<MovePageMenu> {
         if (destination.isSpace) destinationSpace = destination;
         // The backend remains responsible for authorization and atomic moves.
         widget.onSelected(destinationSpace, destination);
-      }, (error) => _showMoveError(error.msg));
+      }, (error) => _showMoveError(error.msg),);
     } catch (_) {
       if (mounted) _showMoveError();
     } finally {
@@ -137,7 +137,7 @@ class _MovePageMenuState extends State<MovePageMenu> {
   Widget _buildGroupedViews(ViewPB space, List<ViewPB> views) {
     final groupedViews = views
         .where((v) => !_shouldIgnoreView(v, widget.sourceView) && !v.isSpace &&
-            !v.isLocked && !PageArchiveIndex.archived(v) && v.layout == ViewLayoutPB.Document)
+            !v.isLocked && !PageArchiveIndex.archived(v) && v.layout == ViewLayoutPB.Document,)
         .toList();
     return _MovePageGroupedViews(
       views: groupedViews,

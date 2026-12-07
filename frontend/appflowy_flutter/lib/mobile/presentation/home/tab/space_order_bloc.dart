@@ -36,7 +36,7 @@ enum MobileSpaceTabType {
 class SpaceOrderBloc extends Bloc<SpaceOrderEvent, SpaceOrderState> {
   SpaceOrderBloc({String accountId = '', String workspaceId = ''})
       : _store = MobileTabPreferenceStore(getIt<KeyValueStorage>(),
-          MobileTabPreferenceStore.scopedKey(accountId, workspaceId)),
+          MobileTabPreferenceStore.scopedKey(accountId, workspaceId),),
         super(const SpaceOrderState()) {
     on<SpaceOrderEvent>((event, emit) async {
       await event.when(
@@ -80,14 +80,14 @@ class SpaceOrderBloc extends Bloc<SpaceOrderEvent, SpaceOrderState> {
 
   MobileTabPreferences get _snapshot => MobileTabPreferences(
     order: state.tabsOrder.map((tab) => tab.index), selected: state.defaultTab.index,
-    count: MobileSpaceTabType.values.length);
+    count: MobileSpaceTabType.values.length,);
 
   void _apply(MobileTabPreferences snapshot, Emitter<SpaceOrderState> emit) {
     emit(state.copyWith(
       tabsOrder: snapshot.order.map((id) => MobileSpaceTabType.values[id]).toList(),
       defaultTab: MobileSpaceTabType.values[snapshot.selected],
       isLoading: false,
-    ));
+    ),);
   }
 
   void _save(MobileTabPreferences snapshot) {

@@ -48,8 +48,8 @@ class SettingsMenuElement extends StatelessWidget {
                 color: page == selectedPage ? theme.textColorScheme.primary :
                   theme.textColorScheme.secondary,
               ).copyWith(fontSize: 13, fontWeight: page == selectedPage
-                ? FontWeight.w600 : FontWeight.w400),
-            )),
+                ? FontWeight.w600 : FontWeight.w400,),
+            ),),
           ],
         );
       },

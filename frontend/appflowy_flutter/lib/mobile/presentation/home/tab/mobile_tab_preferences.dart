@@ -6,7 +6,7 @@ import 'package:appflowy/core/config/kv.dart';
 /// duplicate, missing and future values never produce an invalid controller.
 class MobileTabPreferences {
   MobileTabPreferences({required Iterable<int> order, required int selected,
-    required this.count})
+    required this.count,})
       : order = normalize(order, count),
         selected = selected >= 0 && selected < count ? selected : 0;
 
@@ -45,7 +45,7 @@ class MobileTabPreferences {
       if (value is Map && value['version'] == 1 && value['order'] is List) {
         final selected = value['selected'];
         return MobileTabPreferences(order: (value['order'] as List).whereType<int>(),
-          selected: selected is int ? selected : 0, count: count);
+          selected: selected is int ? selected : 0, count: count,);
       }
     } on FormatException {
       // Ignore corrupt preferences, not the workspace itself.

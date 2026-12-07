@@ -58,7 +58,7 @@ class MobileHomePageHeader extends StatelessWidget {
                       if (archive == null || !archive.active) return;
                       showPageArchiveDialog(context, archive, onOpen: (view) {
                         if (context.mounted && archive.active) context.pushView(view);
-                      });
+                      },);
                     },
                   ),
                 HomePageSettingsPopupMenu(
