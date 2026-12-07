@@ -22,9 +22,17 @@ const searchKeywords = {
   'income-expense': 'مالی بودجه درآمد دریافت هزینه دخل خرج',
 } as const;
 
+const starterGroups = [
+  { id: 'projects-and-teams', title: 'پروژه و کار تیمی' },
+  { id: 'clients', title: 'مشتری و تحویل' },
+  { id: 'money', title: 'هزینه و دخل‌وخرج' },
+  { id: 'publishing', title: 'محتوا و انتشار' },
+] as const;
+
 const starters = [
   {
     id: 'projects',
+    group: 'projects-and-teams',
     title: 'مدیریت کارهای پروژه',
     summary: 'با یک فهرست کوچک شروع کنید و معلوم کنید هر کار دست کیست و چه زمانی باید تحویل شود.',
     fields: ['عنوان کار', 'وضعیت', 'مسئول', 'موعد', 'یادداشت'],
@@ -33,6 +41,7 @@ const starters = [
   },
   {
     id: 'project-costs',
+    group: 'money',
     title: 'ثبت هزینه‌های پروژه',
     summary: 'هزینه‌ها را با نام پروژه، مبلغ و وضعیت پرداخت در یک جدول مشترک ثبت کنید.',
     fields: ['شرح هزینه', 'نام پروژه', 'مبلغ', 'دسته', 'تاریخ ثبت', 'وضعیت پرداخت'],
@@ -41,6 +50,7 @@ const starters = [
   },
   {
     id: 'content',
+    group: 'publishing',
     title: 'برنامهٔ انتشار محتوا',
     summary: 'ایده‌ها و وضعیت آماده‌سازی را کنار شبکهٔ انتشار و تاریخ برنامه‌ریزی نگه دارید.',
     fields: ['عنوان محتوا', 'کانال', 'وضعیت', 'روز انتشار', 'یادداشت'],
@@ -49,6 +59,7 @@ const starters = [
   },
   {
     id: 'customer-follow-up',
+    group: 'clients',
     title: 'پیگیری درخواست‌های مشتری',
     summary: 'درخواست‌هایی را که از تماس، پیام یا مراجعهٔ حضوری می‌رسند یک‌جا ببینید و مشخص کنید کدام هنوز منتظر پاسخ است.',
     fields: ['عنوان درخواست', 'کانال', 'وضعیت', 'موعد پیگیری', 'یادداشت'],
@@ -57,6 +68,7 @@ const starters = [
   },
   {
     id: 'meeting-follow-up',
+    group: 'projects-and-teams',
     title: 'پیگیری اقدام‌های جلسه',
     summary: 'تصمیم‌های جلسه را به کارهایی با یک مسئول و موعد مشخص تبدیل کنید.',
     fields: ['اقدام', 'مسئول', 'موعد', 'وضعیت', 'تصمیم جلسه'],
@@ -65,6 +77,7 @@ const starters = [
   },
   {
     id: 'client-approval',
+    group: 'clients',
     title: 'تأیید تحویل مشتری',
     summary: 'برای هر خروجی مشخص کنید چه کسی پیگیر است، موعد پاسخ کی است و مشتری چه اصلاحی خواسته.',
     fields: ['خروجی', 'پروژه', 'مرحلهٔ تأیید', 'مسئول پیگیری', 'موعد پاسخ', 'بازخورد'],
@@ -73,6 +86,7 @@ const starters = [
   },
   {
     id: 'income-expense',
+    group: 'money',
     title: 'ثبت دخل‌وخرج ساده',
     summary: 'دریافتی‌ها و هزینه‌های کوچک را در یک جدول ثبت کنید و گروه هر ردیف را جدا مشخص کنید.',
     fields: ['شرح', 'نوع گردش', 'مبلغ', 'تاریخ ثبت', 'دسته', 'یادداشت'],
@@ -107,71 +121,88 @@ export default function HambaftStarterKitsPage() {
           clear: 'پاک کردن جست‌وجو',
         }}
       />
-      <div className='grid min-w-0 gap-4 md:grid-cols-2'>
-        {starters.map(({ id, title, summary, fields, example, filename }) => (
-          <article id={`starter-${id}`} data-testid={`starter-${id}`} aria-labelledby={`starter-${id}-title`} key={id}
-            className='flex min-w-0 scroll-mt-28 flex-col items-start rounded-2xl border border-border bg-white p-5 sm:p-7'
-          >
-            <h2 id={`starter-${id}-title`} className='text-style-h4 font-bold text-text-primary'>{title}</h2>
-            <p className='mt-3 text-sm leading-7 text-text-secondary'>{summary}</p>
-            <ul aria-label='ستون‌های فایل' className='mt-4 flex flex-wrap gap-2'>
-              {fields.map((field) => <li key={field} className='rounded-full border border-border bg-gray-50 px-3 py-1 text-xs'>{field}</li>)}
-            </ul>
-            <p className='mt-4 text-sm leading-7 text-text-secondary'>نمونه: {example}</p>
-            <a href={`/starter-files/${filename}`} download={filename}
-              className='mt-5 rounded-lg bg-night-blue px-4 py-2.5 text-sm font-medium text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2'
-            >
-              دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
-            </a>
-            <StarterSamplePreview filename={filename} fields={fields}
-              label={id === 'projects' ? 'پیش‌نمایش فایل پروژه' : `پیش‌نمایش ${title}`}
-              testId={id === 'projects' ? 'hambaft-project-csv-preview' : `hambaft-${id}-csv-preview`}
-            />
-            {id === 'project-costs' && (
-              <div className='mt-3 text-sm leading-7 text-text-secondary'>
-                <p>«نام پروژه» در فایل فقط متن است و ارتباط نمی‌سازد. اگر نسخهٔ وب شما زیرجدول دارد، پس از وارد کردن فایل، نوع ستون مبلغ را بررسی کنید و ردیف‌ها را از داخل پروژه پیوند دهید.</p>
-                <Link href='/use-cases/project-management#project-subtables'
-                  className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
-                  راهنمای اتصال هزینه‌ها به پروژه
-                </Link>
-              </div>
-            )}
-            {id === 'client-approval' && (
-              <div className='mt-3 text-sm leading-7 text-text-secondary'>
-                <p>این فایل فقط برای ثبت دستی است؛ برای مشتری پیام نمی‌فرستد و جای تأیید رسمی یا قرارداد نیست.</p>
-                <Link href='/use-cases/client-approval' className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
-                  نمونهٔ پیگیری تحویل را ببینید
-                </Link>
-              </div>
-            )}
-            {id === 'customer-follow-up' && (
-              <p className='mt-3 text-sm leading-7 text-text-secondary'>
-                این فایل نمونه هیچ نام یا شماره‌ای ندارد و یادآوری، پیام یا تماس خودکار راه نمی‌اندازد.
-              </p>
-            )}
-            {id === 'customer-follow-up' && (
-              <Link href='/use-cases/customer-follow-up' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
-                نمونهٔ پیگیری مشتری را ببینید
-              </Link>
-            )}
-            {id === 'meeting-follow-up' && (
-              <Link href='/use-cases/meeting-follow-up' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
-                نمونهٔ پیگیری جلسه را ببینید
-              </Link>
-            )}
-            {id === 'income-expense' && (
-              <div className='mt-3 text-sm leading-7 text-text-secondary' data-testid='starter-income-expense-notes'>
-                <p>برای هر ردیف یک مبلغ مثبت ثبت کنید و «دریافت» یا «هزینه» را در ستون نوع گردش بنویسید. واحد مبلغ را برای کل جدول یکسان نگه دارید.</p>
-                <p className='mt-1'>این فقط فایل ثبت نمونه است؛ مانده را خودکار حساب نمی‌کند، به بانک وصل نمی‌شود و جای نرم‌افزار حسابداری نیست.</p>
-                <Link href='/use-cases/income-expense' className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>نمونهٔ ثبت دخل‌وخرج را ببینید</Link>
-              </div>
-            )}
-            {id === 'content' && (
-              <Link href='/use-cases/content-planning' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
-                نمونهٔ برنامه‌ریزی محتوا را ببینید
-              </Link>
-            )}
-          </article>
+      <nav aria-label='گروه‌های قالب شروع' data-testid='hambaft-starter-group-nav'
+        className='mb-8 flex flex-wrap gap-2'>
+        {starterGroups.map(({ id, title }) => (
+          <a key={id} href={`#starter-group-${id}`}
+            className='inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+            {title}
+          </a>
+        ))}
+      </nav>
+      <div className='space-y-8'>
+        {starterGroups.map((group) => (
+          <section key={group.id} id={`starter-group-${group.id}`} aria-labelledby={`starter-group-${group.id}-title`}
+            className='scroll-mt-28'>
+            <h2 id={`starter-group-${group.id}-title`} className='mb-4 text-style-h4 font-bold text-text-primary'>{group.title}</h2>
+            <div className='grid min-w-0 gap-4 md:grid-cols-2'>
+              {starters.filter(({ group: id }) => id === group.id).map(({ id, title, summary, fields, example, filename }) => (
+                <article id={`starter-${id}`} data-testid={`starter-${id}`} aria-labelledby={`starter-${id}-title`} key={id}
+                  className='flex min-w-0 scroll-mt-28 flex-col items-start rounded-2xl border border-border bg-white p-5 sm:p-7'
+                >
+                  <h3 id={`starter-${id}-title`} className='text-lg font-bold text-text-primary'>{title}</h3>
+                  <p className='mt-3 text-sm leading-7 text-text-secondary'>{summary}</p>
+                  <ul aria-label='ستون‌های فایل' className='mt-4 flex flex-wrap gap-2'>
+                    {fields.map((field) => <li key={field} className='rounded-full border border-border bg-gray-50 px-3 py-1 text-xs'>{field}</li>)}
+                  </ul>
+                  <p className='mt-4 text-sm leading-7 text-text-secondary'>نمونه: {example}</p>
+                  <a href={`/starter-files/${filename}`} download={filename}
+                    className='mt-5 rounded-lg bg-night-blue px-4 py-2.5 text-sm font-medium text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2'
+                  >
+                    دریافت فایل <bdi lang='en'>CSV</bdi><span className='sr-only'> برای {title}</span>
+                  </a>
+                  <StarterSamplePreview filename={filename} fields={fields}
+                    label={id === 'projects' ? 'پیش‌نمایش فایل پروژه' : `پیش‌نمایش ${title}`}
+                    testId={id === 'projects' ? 'hambaft-project-csv-preview' : `hambaft-${id}-csv-preview`}
+                  />
+                  {id === 'project-costs' && (
+                    <div className='mt-3 text-sm leading-7 text-text-secondary'>
+                      <p>«نام پروژه» در فایل فقط متن است و ارتباط نمی‌سازد. اگر نسخهٔ وب شما زیرجدول دارد، پس از وارد کردن فایل، نوع ستون مبلغ را بررسی کنید و ردیف‌ها را از داخل پروژه پیوند دهید.</p>
+                      <Link href='/use-cases/project-management#project-subtables'
+                        className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                        راهنمای اتصال هزینه‌ها به پروژه
+                      </Link>
+                    </div>
+                  )}
+                  {id === 'client-approval' && (
+                    <div className='mt-3 text-sm leading-7 text-text-secondary'>
+                      <p>این فایل فقط برای ثبت دستی است؛ برای مشتری پیام نمی‌فرستد و جای تأیید رسمی یا قرارداد نیست.</p>
+                      <Link href='/use-cases/client-approval' className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                        نمونهٔ پیگیری تحویل را ببینید
+                      </Link>
+                    </div>
+                  )}
+                  {id === 'customer-follow-up' && (
+                    <p className='mt-3 text-sm leading-7 text-text-secondary'>
+                      این فایل نمونه هیچ نام یا شماره‌ای ندارد و یادآوری، پیام یا تماس خودکار راه نمی‌اندازد.
+                    </p>
+                  )}
+                  {id === 'customer-follow-up' && (
+                    <Link href='/use-cases/customer-follow-up' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                      نمونهٔ پیگیری مشتری را ببینید
+                    </Link>
+                  )}
+                  {id === 'meeting-follow-up' && (
+                    <Link href='/use-cases/meeting-follow-up' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                      نمونهٔ پیگیری جلسه را ببینید
+                    </Link>
+                  )}
+                  {id === 'income-expense' && (
+                    <div className='mt-3 text-sm leading-7 text-text-secondary' data-testid='starter-income-expense-notes'>
+                      <p>برای هر ردیف یک مبلغ مثبت ثبت کنید و «دریافت» یا «هزینه» را در ستون نوع گردش بنویسید. واحد مبلغ را برای کل جدول یکسان نگه دارید.</p>
+                      <p className='mt-1'>این فقط فایل ثبت نمونه است؛ مانده را خودکار حساب نمی‌کند، به بانک وصل نمی‌شود و جای نرم‌افزار حسابداری نیست.</p>
+                      <Link href='/use-cases/income-expense' className='mt-3 inline-block font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>نمونهٔ ثبت دخل‌وخرج را ببینید</Link>
+                    </div>
+                  )}
+                  {id === 'content' && (
+                    <Link href='/use-cases/content-planning' className='mt-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                      نمونهٔ برنامه‌ریزی محتوا را ببینید
+                    </Link>
+                  )}
+                </article>
+              ))}
+            </div>
+          </section>
         ))}
       </div>
       <section aria-labelledby='hambaft-starter-import' className='mt-9 rounded-xl border border-border bg-gray-50 p-5 sm:p-7'>

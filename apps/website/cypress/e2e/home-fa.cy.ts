@@ -935,7 +935,7 @@ describe('Persian Hambaft project management guide', () => {
     cy.get('[data-testid="hambaft-preview-project-starter"]').click();
     cy.location('pathname').should('eq', '/starter-kits');
     cy.location('hash').should('eq', '#starter-projects');
-    cy.get('#starter-projects').contains('h2', 'مدیریت کارهای پروژه').should('be.visible');
+    cy.get('#starter-projects').contains('h3', 'مدیریت کارهای پروژه').should('be.visible');
     cy.get('#starter-projects a[download]').should('have.attr', 'href', '/starter-files/hambaft-project-work.csv');
   });
 
@@ -1151,7 +1151,7 @@ it('describes the income and expense CSV as an offline starter, not a financial 
   cy.viewport(390, 844);
   cy.visit('/starter-kits#starter-income-expense');
   cy.get('[data-testid="starter-income-expense"]').within(() => {
-    cy.contains('h2', 'ثبت دخل‌وخرج ساده').should('be.visible');
+    cy.contains('h3', 'ثبت دخل‌وخرج ساده').should('be.visible');
     cy.get('[data-testid="starter-income-expense-notes"]').contains('به بانک وصل نمی‌شود').should('be.visible');
     cy.get('a[download]').should('have.attr', 'download', 'hambaft-income-expense.csv');
   });
@@ -1330,6 +1330,20 @@ it('searches published update notes in the selected product area with Persian an
   search().should('be.focused').and('have.value', '');
   cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 5);
   cy.location('pathname').should('eq', '/updates');
+});
+
+it('browses Persian starter groups with stable template anchors on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/starter-kits');
+  cy.get('[data-testid="hambaft-starter-group-nav"]').contains('a', 'هزینه و دخل‌وخرج').click();
+  cy.location('hash').should('eq', '#starter-group-money');
+  cy.get('#starter-group-money').within(() => {
+    cy.contains('h2', 'هزینه و دخل‌وخرج').should('be.visible');
+    cy.contains('h3', 'ثبت هزینه‌های پروژه').should('be.visible');
+    cy.contains('h3', 'ثبت دخل‌وخرج ساده').should('be.visible');
+    cy.get('a[download]').should('have.length', 2);
+  });
+  cy.get('#starter-projects').should('exist');
 });
 
 it('finds and serves the fictional client-approval starter for agencies', () => {
