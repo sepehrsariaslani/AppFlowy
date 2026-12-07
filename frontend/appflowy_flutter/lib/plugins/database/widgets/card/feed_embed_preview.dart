@@ -29,7 +29,7 @@ String? feedYouTubeVideoId(Uri uri) {
 
 class FeedEmbedPreview extends StatefulWidget {
   const FeedEmbedPreview({super.key, required this.url, required this.isEmbed,
-    required this.interactive, required this.authorize});
+    required this.interactive, required this.authorize,});
   final String url;
   final bool isEmbed, interactive;
   final Future<bool> Function() authorize;
@@ -110,7 +110,7 @@ class _FeedEmbedPreviewState extends State<FeedEmbedPreview> {
       }
     } catch (_) {
       if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('databaseFeed.referenceUnavailable'.tr())));
+        SnackBar(content: Text('databaseFeed.referenceUnavailable'.tr())),);
     }
   }
 
@@ -130,18 +130,18 @@ class _FeedEmbedPreviewState extends State<FeedEmbedPreview> {
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(border: Border.all(color: theme.dividerColor),
-        borderRadius: BorderRadius.circular(8)),
+        borderRadius: BorderRadius.circular(8),),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
           Icon(videoId != null ? Icons.play_circle_outline :
-            widget.isEmbed ? Icons.web_asset : Icons.link, size: 20),
+            widget.isEmbed ? Icons.web_asset : Icons.link, size: 20,),
           const SizedBox(width: 8),
           Expanded(child: Text(_title ?? host, maxLines: 2,
-            overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall)),
-        ]),
+            overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall,),),
+        ],),
         if (_author != null) Text(_author!, style: theme.textTheme.bodySmall),
         if (uri != null) Text(host, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodySmall),
+          style: theme.textTheme.bodySmall,),
         if (widget.interactive && uri != null)
           Wrap(spacing: 8, runSpacing: 4, children: [
             if (videoId != null)
@@ -152,11 +152,11 @@ class _FeedEmbedPreviewState extends State<FeedEmbedPreview> {
               ),
             TextButton.icon(onPressed: () => _open(uri),
               icon: const Icon(Icons.open_in_new, size: 16),
-              label: Text('databaseFeed.openLink'.tr())),
-          ]),
+              label: Text('databaseFeed.openLink'.tr()),),
+          ],),
         if (_busy) const LinearProgressIndicator(),
         if (_failed) Text('databaseFeed.embedInfoUnavailable'.tr()),
-      ]),
+      ],),
     );
   }
 }

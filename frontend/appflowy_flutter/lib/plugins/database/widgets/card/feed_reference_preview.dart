@@ -319,14 +319,14 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
           !computed.contains(field.id) &&
           visibility[field.id] == FieldVisibility.AlwaysShown &&
           _supports(field.fieldType)
-        ).toList();
+        ,).toList();
         // Keep the primary field first, then the native field order.
         final selected = [
           ...fields.where((field) => field.isPrimary),
           ...fields.where((field) => !field.isPrimary),
         ].take(4).toList();
         columns.addAll(selected.map((field) =>
-          String.fromCharCodes(field.name.runes.take(100))));
+          String.fromCharCodes(field.name.runes.take(100)),),);
         final result = await backend.getReportRows();
         if (!current()) return;
         if (result.isFailure) throw StateError('rows unavailable');
@@ -457,7 +457,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
             setting.fieldId: setting.visibility,
         };
         if (selected.any((field) =>
-            freshVisibility[field.id] != FieldVisibility.AlwaysShown) ||
+            freshVisibility[field.id] != FieldVisibility.AlwaysShown,) ||
             (calendarFieldId != null &&
               freshVisibility[calendarFieldId] != FieldVisibility.AlwaysShown) ||
             (groupingFieldId != null &&
@@ -477,7 +477,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
           String signature(Iterable<GroupPB> groups) => jsonEncode([
             for (final g in groups)
               [g.groupId, g.fieldId, g.isVisible, g.isDefault,
-                g.rows.where((row) => rowIndexes.containsKey(row.id)).map((row) => row.id).toList()],
+                g.rows.where((row) => rowIndexes.containsKey(row.id)).map((row) => row.id).toList(),],
           ]);
           final latestAll = latestGroups.getOrThrow().items;
           final visibleGroupIds = visibleGroups.map((g) => g.groupId).toSet();
@@ -560,7 +560,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
                   onPressed: _toggle,
                   icon: Icon(_expanded ? Icons.expand_less : Icons.expand_more),
                   label: Text((_expanded ? 'databaseFeed.hideReferencePreview' :
-                    'databaseFeed.showReferencePreview').tr()),
+                    'databaseFeed.showReferencePreview').tr(),),
                 ),
                 OutlinedButton.icon(
                   onPressed: widget.onOpen,
@@ -579,12 +579,12 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
                 ),
               if (!_loading && !_failed && _name != null) ...[
                 Text(_name!.isEmpty ? widget.label : _name!,
-                  style: theme.textTheme.titleSmall),
+                  style: theme.textTheme.titleSmall,),
                 if (_document != null) ...[
                   if (_document!.items.isEmpty)
                     Text('databaseFeed.childContentEmpty'.tr()),
                   FeedDocumentSnapshotPage(items: _document!.items
-                    .skip(_page * _pageSize).take(_pageSize).toList()),
+                    .skip(_page * _pageSize).take(_pageSize).toList(),),
                   if (_document!.items.length > _pageSize)
                     Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
                       IconButton(
@@ -599,14 +599,14 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
                           ? null : () => setState(() => _page++),
                         icon: const Icon(Icons.arrow_forward),
                       ),
-                    ]),
+                    ],),
                   if (_document!.truncated)
                     Text('databaseFeed.childContentLimit'.tr()),
                 ],
                 if (_columns.isNotEmpty && _rows.isNotEmpty &&
                     _layout != FeedReferenceLayout.table)
                   FeedReferenceLayoutPreview(layout: _layout, sections: _sections,
-                    columns: _columns, rows: _rows, limited: _limitedGroups),
+                    columns: _columns, rows: _rows, limited: _limitedGroups,),
                 if (_columns.isNotEmpty && _rows.isNotEmpty &&
                     _layout == FeedReferenceLayout.table)
                   SingleChildScrollView(
@@ -617,7 +617,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
                         for (final column in _columns)
                           DataColumn(label: SizedBox(width: 132, child: Text(
                             column, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          ))),
+                          ),),),
                       ],
                       rows: [
                         for (final row in _rows)
@@ -625,8 +625,8 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
                             for (final value in row)
                               DataCell(SizedBox(width: 132, child: Text(
                                 value, maxLines: 2, overflow: TextOverflow.ellipsis,
-                              ))),
-                          ]),
+                              ),),),
+                          ],),
                       ],
                     ),
                   ),

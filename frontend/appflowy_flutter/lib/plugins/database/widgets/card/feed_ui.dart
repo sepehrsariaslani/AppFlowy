@@ -21,13 +21,13 @@ abstract final class FeedUi {
 
   static TextStyle? title(BuildContext context) =>
     Theme.of(context).textTheme.titleLarge?.copyWith(
-      fontSize: 20, fontWeight: FontWeight.w600, height: 1.4);
+      fontSize: 20, fontWeight: FontWeight.w600, height: 1.4,);
   static TextStyle? body(BuildContext context) =>
     Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14, height: 1.55);
   static TextStyle? meta(BuildContext context) =>
     Theme.of(context).textTheme.bodySmall?.copyWith(
       color: Theme.of(context).colorScheme.onSurfaceVariant,
-      fontSize: 12, fontWeight: FontWeight.w400, height: 1.4);
+      fontSize: 12, fontWeight: FontWeight.w400, height: 1.4,);
 
   static ButtonStyle actionStyle(BuildContext context, {
     bool primary = false, bool selected = false, bool iconOnly = false,
@@ -40,7 +40,7 @@ abstract final class FeedUi {
       selected ? colors.primary : colors.onSurfaceVariant;
     return ButtonStyle(
       foregroundColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.disabled) ? theme.disabledColor : foreground),
+        states.contains(WidgetState.disabled) ? theme.disabledColor : foreground,),
       backgroundColor: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.disabled)) {
           return primary ? colors.primary.withValues(alpha: .25) : Colors.transparent;
@@ -58,11 +58,11 @@ abstract final class FeedUi {
       minimumSize: WidgetStatePropertyAll(Size(iconOnly ? height : 0, height)),
       fixedSize: iconOnly ? WidgetStatePropertyAll(Size.square(height)) : null,
       padding: WidgetStatePropertyAll(iconOnly ? EdgeInsets.zero :
-        const EdgeInsets.symmetric(horizontal: 8, vertical: 4)),
+        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),),
       textStyle: WidgetStatePropertyAll(theme.textTheme.bodyMedium?.copyWith(
-        fontSize: 13, fontWeight: FontWeight.w500, height: 1.3)),
+        fontSize: 13, fontWeight: FontWeight.w500, height: 1.3,),),
       shape: const WidgetStatePropertyAll(RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(controlRadius)))),
+        borderRadius: BorderRadius.all(Radius.circular(controlRadius)),),),
       side: outline ? WidgetStatePropertyAll(BorderSide(color: theme.dividerColor)) : null,
       elevation: const WidgetStatePropertyAll(0),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -86,18 +86,18 @@ abstract final class FeedUi {
         contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
         border: border, enabledBorder: border,
         focusedBorder: border.copyWith(borderSide: BorderSide(
-          color: theme.colorScheme.primary, width: 1.5))),
+          color: theme.colorScheme.primary, width: 1.5,),),),
       popupMenuTheme: theme.popupMenuTheme.copyWith(
         color: theme.colorScheme.surface, elevation: 3,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radius),
-          side: BorderSide(color: theme.dividerColor))),
+          side: BorderSide(color: theme.dividerColor),),),
     );
   }
 }
 
 class FeedIconButton extends StatelessWidget {
   const FeedIconButton({super.key, required this.tooltip, required this.icon,
-    required this.onPressed, this.selected = false});
+    required this.onPressed, this.selected = false,});
   final String tooltip;
   final IconData icon;
   final VoidCallback? onPressed;
@@ -110,13 +110,13 @@ class FeedIconButton extends StatelessWidget {
       onPressed: onPressed,
       style: FeedUi.actionStyle(context, iconOnly: true, selected: selected),
       child: Icon(icon, size: FeedUi.iconSize),
-    )),
+    ),),
   );
 }
 
 class FeedAction extends StatelessWidget {
   const FeedAction({super.key, required this.label, required this.onPressed,
-    this.icon, this.primary = false, this.selected = false});
+    this.icon, this.primary = false, this.selected = false,});
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
@@ -132,6 +132,6 @@ class FeedAction extends StatelessWidget {
         const SizedBox(width: 6),
       ],
       Text(label),
-    ]),
+    ],),
   );
 }

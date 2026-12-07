@@ -142,7 +142,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     try {
       final view = await ViewBackendService.getView(sourceView);
       final access = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
-        sourceView, failOnLookupError: true);
+        sourceView, failOnLookupError: true,);
       if (view.isFailure || access.isFailure || !current()) return false;
       final result = await RowBackendService(viewId: sourceView).getRowMeta(rowId);
       final row = result.fold((value) => value, (_) => null);
@@ -234,7 +234,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         _debounce = Timer(const Duration(milliseconds: 350), () {
           if (mounted) _load();
         });
-      });
+      },);
   }
 
   Future<void> _load() async {
@@ -351,7 +351,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         if (widget.feedMode) {
           final (blocks, truncated) = _extractFeedBlocks(document, widget.expanded, widget.showMedia, _readerBudget);
           finish(blocks.isEmpty ? _PreviewStatus.noText : _PreviewStatus.text,
-            '', blocks, truncated);
+            '', blocks, truncated,);
         } else {
           final text = _extractPreview(
             document,
@@ -363,7 +363,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
               : null;
           final blocks = image == null ? <_FeedBlock>[] : [image];
           finish(text.isEmpty && blocks.isEmpty
-              ? _PreviewStatus.noText : _PreviewStatus.text, text, blocks);
+              ? _PreviewStatus.noText : _PreviewStatus.text, text, blocks,);
         }
       } catch (_) {
         finish(_PreviewStatus.unavailable);
@@ -550,7 +550,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       _toggleOverrides[block.blockId!] = !_collapsed(block);
       final visible = _visibleBlocks;
       _page = _page.clamp(0, visible.isEmpty ? 0 :
-        (visible.length - 1) ~/ _pageSize).toInt();
+        (visible.length - 1) ~/ _pageSize,).toInt();
     });
   }
 
@@ -581,7 +581,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         final target = _headingKeys[id]?.currentContext;
         if (target != null) {
           Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 220),
-            alignment: 0.1);
+            alignment: 0.1,);
         }
       });
     }
@@ -591,11 +591,11 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
     final theme = Theme.of(context);
     final headings = _blocks.where((block) =>
       block.type == 'heading' ||
-      (block.type == 'toggle_list' && block.isToggleHeading)).take(80).toList();
+      (block.type == 'toggle_list' && block.isToggleHeading),).take(80).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('databaseFeed.outlineTitle'.tr(), style: theme.textTheme.titleSmall),
       if (headings.isEmpty) Text('databaseFeed.outlineEmpty'.tr(),
-        style: theme.textTheme.bodySmall),
+        style: theme.textTheme.bodySmall,),
       for (final heading in headings.take(widget.expanded ? 80 : 3))
         Padding(
           padding: EdgeInsetsDirectional.only(start: (heading.headingLevel - 1).clamp(0, 5).toDouble() * 10),
@@ -607,7 +607,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
               )
             : Text(heading.text, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
-    ]);
+    ],);
   }
 
   Widget _renderBlock(BuildContext context, _FeedBlock block) {
@@ -674,9 +674,9 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         const Icon(Icons.lock_outline, size: 18),
         const SizedBox(width: 8),
         Expanded(child: Text(block.text.isEmpty
-          ? 'databaseFeed.templateReadOnly'.tr() : block.text)),
+          ? 'databaseFeed.templateReadOnly'.tr() : block.text,),),
         Text('databaseFeed.templateReadOnly'.tr(), style: theme.textTheme.labelSmall),
-      ]);
+      ],);
     }
     if (block.type == 'divider') return const Divider();
     if (block.type == 'math_equation') {
@@ -707,7 +707,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
-              ]),
+              ],),
           ],
         ),
       );
@@ -750,12 +750,12 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
         const Icon(Icons.attach_file),
         const SizedBox(width: 8),
         Expanded(child: Text(block.text.isEmpty
-            ? 'databaseFeed.attachment'.tr() : block.text)),
-      ]);
+            ? 'databaseFeed.attachment'.tr() : block.text,),),
+      ],);
     }
     if (block.type == 'unsupported') {
       return Text('databaseFeed.unsupportedBlock'.tr(),
-        style: theme.textTheme.labelSmall);
+        style: theme.textTheme.labelSmall,);
     }
     final prefix = switch (block.type) {
       'bulleted_list' => '• ',
@@ -789,8 +789,8 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           ]),
           color: run.link ? theme.colorScheme.primary : null,
           backgroundColor: run.code ? theme.colorScheme.surfaceContainerHighest : null,
-        )),
-    ]);
+        ),),
+    ],);
     final text = widget.expanded
         ? SelectableText.rich(spans)
         : Text.rich(spans, maxLines: 4, overflow: TextOverflow.ellipsis);
@@ -807,27 +807,27 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
             : Icons.expand_more,
         ),
         Expanded(child: Padding(padding: const EdgeInsets.symmetric(vertical: 4),
-          child: text)),
-      ]);
+          child: text,),),
+      ],);
     } else if (block.type == 'code' || block.type == 'code_block') {
       content = Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(6)),
+          borderRadius: BorderRadius.circular(6),),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (widget.expanded) Align(alignment: AlignmentDirectional.centerEnd,
             child: IconButton(
               tooltip: 'databaseFeed.copyCode'.tr(),
               onPressed: () => Clipboard.setData(ClipboardData(text: block.text)),
               icon: const Icon(Icons.copy, size: 18),
-            )),
+            ),),
           text,
-        ]),
+        ],),
       );
     } else if (block.type == 'quote') {
       content = Container(
         decoration: BoxDecoration(border: BorderDirectional(
-          start: BorderSide(color: theme.colorScheme.onSurface, width: 3))),
+          start: BorderSide(color: theme.colorScheme.onSurface, width: 3),),),
         padding: const EdgeInsetsDirectional.fromSTEB(12, 3, 0, 3),
         child: text,
       );
@@ -837,7 +837,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           color: theme.colorScheme.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(6),
           border: Border.all(color: theme.dividerColor),
-        ), child: text);
+        ), child: text,);
     }
     return Padding(
       padding: EdgeInsetsDirectional.only(start: block.depth.clamp(0, 4).toDouble() * 12),
@@ -879,7 +879,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
                 Expanded(child: Text(
                   'databaseFeed.readerPage'.tr(args: ['${_page + 1}']),
                   textAlign: TextAlign.center,
-                )),
+                ),),
                 IconButton(
                   tooltip: 'databaseFeed.nextPage'.tr(),
                   onPressed: (_page + 1) * _pageSize < visible.length
@@ -895,7 +895,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
                           : null,
                   icon: const Icon(Icons.arrow_forward),
                 ),
-              ]),
+              ],),
             if (_truncated && !widget.expanded)
               Text('databaseFeed.moreContent'.tr(), style: theme.textTheme.labelSmall),
             if (_truncated && widget.expanded && _readerBudget >= 3000)
@@ -904,18 +904,18 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
           if (_status == _PreviewStatus.unavailable)
             Row(children: [
               Expanded(child: Text('databaseGallery.previewUnavailable'.tr(),
-                style: theme.textTheme.bodySmall)),
+                style: theme.textTheme.bodySmall,),),
               IconButton(
                 tooltip: 'databaseGallery.previewRetry'.tr(),
                 onPressed: _load,
                 icon: const Icon(Icons.refresh, size: 18),
               ),
-            ]),
+            ],),
           if (_status == _PreviewStatus.empty || _status == _PreviewStatus.noText)
             Text((_status == _PreviewStatus.empty
                 ? 'databaseGallery.previewEmpty'
                 : 'databaseGallery.previewNoText').tr(),
-              style: theme.textTheme.bodySmall),
+              style: theme.textTheme.bodySmall,),
         ],
       ),
     );
@@ -1161,7 +1161,7 @@ class _FeedTextRun {
       final referenceId = feedReferencedViewId(block.ty, data);
       if (referenceId != null) {
         blocks.add(_FeedBlock(block.ty, '', depth,
-          blockId: id, referenceViewId: referenceId));
+          blockId: id, referenceViewId: referenceId,),);
         continue;
       }
       if (block.ty == 'outline') {
@@ -1179,7 +1179,7 @@ class _FeedTextRun {
         if (rows != null) {
           blocks.add(_FeedBlock(block.ty, '', depth, table: rows,
             headerRow: data['enable_header_row'] == true,
-            headerColumn: data['enable_header_column'] == true));
+            headerColumn: data['enable_header_column'] == true,),);
           continue;
         }
       }
@@ -1218,7 +1218,7 @@ class _FeedTextRun {
               ? uri!.pathSegments.last : uri?.host ?? ''), depth,
           url: url is String && url.length <= 8192 ? url : null,
           uploadType: uploadType, blockId: id,
-          isEmbed: data['preview_type'] == 'embed'));
+          isEmbed: data['preview_type'] == 'embed',),);
         continue;
       }
       dynamic delta = data['delta'];
@@ -1230,10 +1230,10 @@ class _FeedTextRun {
       if (delta is! List) {
         if (block.ty == 'toggle_list') {
           blocks.add(_FeedBlock('toggle_list', '', depth, blockId: id,
-            collapsed: data['collapsed'] == true));
+            collapsed: data['collapsed'] == true,),);
         } else if (block.ty == 'math_equation' && data['formula'] is String) {
           final formula = String.fromCharCodes((data['formula'] as String).runes.take(
-            (maxText - textCount).clamp(0, 4000).toInt()));
+            (maxText - textCount).clamp(0, 4000).toInt(),),);
           textCount += formula.runes.length;
           blocks.add(_FeedBlock('math_equation', formula, depth));
         } else if (expanded && children?.isNotEmpty != true &&
@@ -1273,7 +1273,7 @@ class _FeedTextRun {
         checked: data['checked'] == true, runs: runs,
         collapsed: data['collapsed'] == true,
         isToggleHeading: block.ty == 'toggle_list' && level is int,
-        headingLevel: level is int ? level : 2, listNumber: number));
+        headingLevel: level is int ? level : 2, listNumber: number,),);
     } catch (_) {
       // Ignore malformed blocks without rendering raw data.
     }
@@ -1307,7 +1307,7 @@ class _PreviewReadQueue {
       unawaited(action().whenComplete(() {
         _active--;
         _drain();
-      }));
+      }),);
     }
   }
 }

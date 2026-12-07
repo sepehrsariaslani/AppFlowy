@@ -256,7 +256,7 @@ class _FeedPageState extends State<FeedPage> {
             child: Text('databaseFeed.retry'.tr()),
           ),
         ],
-      ));
+      ),);
     }
     return BlocProvider<GridBloc>.value(
       value: grid,
@@ -289,7 +289,7 @@ class _FeedPageState extends State<FeedPage> {
                 children: [
                   AppFlowyErrorPage(error: error),
                   TextButton(onPressed: _retryGrid,
-                    child: Text('databaseFeed.retry'.tr())),
+                    child: Text('databaseFeed.retry'.tr()),),
                 ],
               ),
             ),
@@ -326,16 +326,16 @@ class _FeedPageState extends State<FeedPage> {
             padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.dynamic_feed_outlined, size: 32,
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,),
               const SizedBox(height: 12),
               Text('databaseFeed.empty'.tr(), textAlign: TextAlign.center,
-                style: FeedUi.body(context)),
+                style: FeedUi.body(context),),
               if (access.editable) ...[
                 const SizedBox(height: 12),
                 FeedAction(label: 'databaseFeed.newPost'.tr(),
-                  icon: Icons.add, onPressed: _createRow, primary: true),
+                  icon: Icons.add, onPressed: _createRow, primary: true,),
               ],
-            ]),
+            ],),
           ),
         );
         if (index == rows.length) return Center(
@@ -353,12 +353,12 @@ class _FeedPageState extends State<FeedPage> {
             constraints: BoxConstraints(maxWidth:
               (context.watch<DatabasePluginWidgetBuilderSize?>()?.fullWidth ?? !widget.shrinkWrap)
                   ? double.infinity
-                  : settings.cardWidth == FeedCardWidth.wide ? FeedUi.wideWidth : FeedUi.readingWidth),
+                  : settings.cardWidth == FeedCardWidth.wide ? FeedUi.wideWidth : FeedUi.readingWidth,),
             child: Material(
               color: Theme.of(context).colorScheme.surface,
               shape: RoundedRectangleBorder(
                 side: BorderSide(color: _sideRow?.id == row.id
-                  ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor),
+                  ? Theme.of(context).colorScheme.primary : Theme.of(context).dividerColor,),
                 borderRadius: BorderRadius.circular(FeedUi.radius),
               ),
               clipBehavior: Clip.antiAlias,
@@ -392,32 +392,32 @@ class _FeedPageState extends State<FeedPage> {
             final narrow = constraints.maxWidth < 390;
             return Row(children: [
               Icon(Icons.dynamic_feed_outlined, size: FeedUi.iconSize,
-                color: Theme.of(context).colorScheme.onSurfaceVariant),
+                color: Theme.of(context).colorScheme.onSurfaceVariant,),
               const SizedBox(width: 6),
               Expanded(child: Text(access.view.name.isEmpty
                   ? 'databaseFeed.name'.tr() : access.view.name,
                 maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall)),
+                style: Theme.of(context).textTheme.titleSmall,),),
               if (!narrow) ...[
                 Text('databaseFeed.postCount'.tr(args: ['${state.rowInfos.length}']),
-                  style: FeedUi.meta(context)),
+                  style: FeedUi.meta(context),),
                 const SizedBox(width: 8),
               ],
               FeedIconButton(tooltip: 'databaseFeed.refresh'.tr(),
-                icon: Icons.refresh, onPressed: _reloading ? null : _reload),
+                icon: Icons.refresh, onPressed: _reloading ? null : _reload,),
               FeedIconButton(tooltip: 'databaseFeed.settings'.tr(),
-                icon: Icons.tune, onPressed: () => _openSettings(context)),
+                icon: Icons.tune, onPressed: () => _openSettings(context),),
               if (access.editable) ...[
                 const SizedBox(width: 6),
                 if (narrow)
                   FeedIconButton(tooltip: 'databaseFeed.newPost'.tr(),
-                    icon: Icons.add, onPressed: _createRow)
+                    icon: Icons.add, onPressed: _createRow,)
                 else
                   FeedAction(label: 'databaseFeed.newPost'.tr(),
-                    icon: Icons.add, onPressed: _createRow, primary: true),
+                    icon: Icons.add, onPressed: _createRow, primary: true,),
               ],
-            ]);
-          }),
+            ],);
+          },),
         ),
         const Divider(height: 1),
         if (_reloading) const LinearProgressIndicator(minHeight: 2),
@@ -446,7 +446,7 @@ class _FeedPageState extends State<FeedPage> {
           key: const ValueKey('feed-list-pane'),
           start: 0, end: split ? actualWidth + 8 : 0, top: 0, bottom: 0,
           child: Offstage(offstage: open && !split,
-            child: TickerMode(enabled: !open || split, child: feed)),
+            child: TickerMode(enabled: !open || split, child: feed),),
         ),
         if (split)
           PositionedDirectional(
@@ -462,7 +462,7 @@ class _FeedPageState extends State<FeedPage> {
                 },
                 child: Center(child: Container(
                   width: 1, color: Theme.of(context).dividerColor,
-                )),
+                ),),
               ),
             ),
           ),
@@ -491,12 +491,12 @@ class _FeedPageState extends State<FeedPage> {
               ),
             ),
           ),
-      ]);
-    });
+      ],);
+    },);
   }
 
   Widget _card(BuildContext context, RowMetaPB row, FeedViewSettings settings,
-      GridBloc grid, {bool expanded = false}) {
+      GridBloc grid, {bool expanded = false,}) {
     final controller = widget.databaseController;
     return RowCard(
       key: ValueKey(row.id),
@@ -581,7 +581,7 @@ class _FeedPageState extends State<FeedPage> {
         );
         if (canEdit && !document.isFailure) {
           final level = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
-            row.documentId, failOnLookupError: true);
+            row.documentId, failOnLookupError: true,);
           canEdit = level.fold(
             (value) => value == ShareAccessLevel.fullAccess ||
               value == ShareAccessLevel.readAndWrite,
@@ -601,7 +601,7 @@ class _FeedPageState extends State<FeedPage> {
             childBuilder: (context, latestRow) => grid.isClosed
                 ? Text('databaseFeed.unavailable'.tr())
                 : _card(context, latestRow, FeedViewSettings.fromExtra(access.view.extra),
-                    grid, expanded: true),
+                    grid, expanded: true,),
           ),
         );
       } else if (UniversalPlatform.isMobile) {
@@ -622,9 +622,9 @@ class _FeedPageState extends State<FeedPage> {
         final freshRow = freshRowResult.fold((value) => value, (_) => null);
         final document = await ViewBackendService.getView(row.documentId);
         final level = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
-          row.documentId, failOnLookupError: true);
+          row.documentId, failOnLookupError: true,);
         final writable = level.fold((value) => value == ShareAccessLevel.fullAccess ||
-          value == ShareAccessLevel.readAndWrite, (_) => false);
+          value == ShareAccessLevel.readAndWrite, (_) => false,);
         if (!mounted || !cardContext.mounted || _trashed || databaseId == null ||
             fresh?.editable != true || freshRow?.documentId != row.documentId ||
             document.isFailure || document.fold((view) => view.isLocked, (_) => true) || !writable) {
@@ -638,7 +638,7 @@ class _FeedPageState extends State<FeedPage> {
               databaseId: databaseId, rowId: row.id, documentId: row.documentId,
             ), pluginType: PluginType.databaseDocument,
           ), setLatest: false,
-        ));
+        ),);
       } else {
         await FlowyOverlay.show(
           context: cardContext,
@@ -785,10 +785,10 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
               );
             } else if (editable) {
               final level = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
-                row.documentId, failOnLookupError: true);
+                row.documentId, failOnLookupError: true,);
               editable = !document.fold((view) => view.isLocked, (_) => true) &&
                 level.fold((value) => value == ShareAccessLevel.fullAccess ||
-                  value == ShareAccessLevel.readAndWrite, (_) => false);
+                  value == ShareAccessLevel.readAndWrite, (_) => false,);
             }
           }
         }
@@ -822,28 +822,28 @@ class _FeedReadOnlyDialogState extends State<_FeedReadOnlyDialog> {
             child: Row(children: [
               if (widget.embedded) ...[
                 FeedIconButton(tooltip: 'databaseFeed.previousPost'.tr(),
-                  icon: Icons.arrow_upward, onPressed: widget.onPrevious),
+                  icon: Icons.arrow_upward, onPressed: widget.onPrevious,),
                 FeedIconButton(tooltip: 'databaseFeed.nextPost'.tr(),
-                  icon: Icons.arrow_downward, onPressed: widget.onNext),
+                  icon: Icons.arrow_downward, onPressed: widget.onNext,),
                 const SizedBox(width: 4),
               ],
               Expanded(child: Text((widget.embedded ? 'databaseFeed.postPreview' :
                   'databaseFeed.readOnly').tr(),
                 maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: FeedUi.meta(context))),
+                style: FeedUi.meta(context),),),
               if (_editable && widget.onEdit != null)
                 FeedAction(label: 'databaseFeed.editPost'.tr(),
-                  icon: Icons.edit_outlined, onPressed: widget.onEdit),
+                  icon: Icons.edit_outlined, onPressed: widget.onEdit,),
               FeedIconButton(tooltip: 'databaseFeed.close'.tr(),
-                onPressed: widget.onClose ?? () => Navigator.pop(context), icon: Icons.close),
-            ])),
+                onPressed: widget.onClose ?? () => Navigator.pop(context), icon: Icons.close,),
+            ],),),
           const Divider(height: 1),
           Expanded(child: _checking
             ? const Center(child: CircularProgressIndicator.adaptive())
             : _row == null
               ? Center(child: Text('databaseFeed.unavailable'.tr()))
-              : SingleChildScrollView(child: widget.childBuilder(context, _row!))),
-        ]);
+              : SingleChildScrollView(child: widget.childBuilder(context, _row!)),),
+        ],);
     if (widget.embedded) return content;
     return Dialog(
       alignment: side ? AlignmentDirectional.centerEnd.resolve(Directionality.of(context)) : null,
@@ -886,7 +886,7 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
     widget.controller.fieldController.addListener(onReceiveFields: _fieldsChanged);
     _listener.start(onViewUpdated: (view) {
       if (mounted) setState(() => _settings = FeedViewSettings.fromExtra(view.extra));
-    });
+    },);
   }
 
   void _fieldsChanged(List<FieldInfo> _) {
@@ -927,7 +927,7 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
     );
     if (result.isFailure) return false;
     if (mounted) setState(() => _settings = result.fold(
-      (view) => FeedViewSettings.fromExtra(view.extra), (_) => _settings));
+      (view) => FeedViewSettings.fromExtra(view.extra), (_) => _settings,),);
     return true;
   });
 
@@ -969,14 +969,14 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
     if (result.isFailure) return false;
     if (mounted) setState(() => _settings = FeedViewSettings.fromExtra(
       result.fold((view) => view.extra, (_) => widget.initialView.extra),
-    ));
+    ),);
     return true;
   });
 
   @override
   Widget build(BuildContext context) {
     final fields = widget.controller.fieldController.fieldInfos.where((field) =>
-      !field.isPrimary && field.name.toLowerCase().contains(_fieldQuery.toLowerCase()));
+      !field.isPrimary && field.name.toLowerCase().contains(_fieldQuery.toLowerCase()),);
     return AlertDialog(
       shape: computedPropertyDialogShape(context),
       titlePadding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 4),
@@ -1048,18 +1048,18 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
             const Divider(),
             Row(children: [
               Expanded(child: Text('databaseGallery.propertiesOnCard'.tr(),
-                style: Theme.of(context).textTheme.titleSmall)),
+                style: Theme.of(context).textTheme.titleSmall,),),
               TextButton(
                 onPressed: _disabled || _settings.visiblePropertyIds == null
                     ? null : _resetPropertyVisibility,
                 child: Text('databaseGallery.resetProperties'.tr()),
               ),
-            ]),
+            ],),
             Text('databaseGallery.titleAlwaysVisible'.tr()),
             const SizedBox(height: 8),
             TextField(onChanged: (value) => setState(() => _fieldQuery = value),
               decoration: InputDecoration(prefixIcon: const Icon(Icons.search),
-                hintText: 'databaseFeed.searchProperties'.tr(), isDense: true)),
+                hintText: 'databaseFeed.searchProperties'.tr(), isDense: true,),),
             for (final field in fields)
               CheckboxListTile.adaptive(
                 contentPadding: EdgeInsets.zero,
@@ -1074,14 +1074,14 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
             if (!widget.editable) Text('databaseFeed.readOnly'.tr()),
             if (_saving) const LinearProgressIndicator(minHeight: 2),
             if (_failed) Text('databaseFeed.saveFailed'.tr(),
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),),
           ],
-        )),
+        ),),
       ),
       actions: [TextButton(
         onPressed: _saving ? null : () => Navigator.pop(context),
         child: Text('databaseFeed.close'.tr()),
-      )],
+      ),],
     );
   }
 }

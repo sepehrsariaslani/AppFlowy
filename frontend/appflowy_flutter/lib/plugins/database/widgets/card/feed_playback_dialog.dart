@@ -139,7 +139,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
         title: 'AppFlowy Feed',
         protocolWhitelist: ['file'],
         bufferSize: 8 * 1024 * 1024,
-      ));
+      ),);
       _player = player;
       final platform = player.platform;
       if (platform is! NativePlayer) {
@@ -157,7 +157,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
       if (!_active) return;
       _subscriptions.add(player.stream.error.listen((_) {
         _fail('feedPlayback.failed');
-      }));
+      }),);
       void refresh(dynamic _) {
         if (_active && _ready) setState(() {});
       }
@@ -240,7 +240,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
     _stage?.cancel();
     unawaited(_release().whenComplete(() {
       if (!widget.released.isCompleted) widget.released.complete();
-    }));
+    }),);
     super.dispose();
   }
 
@@ -299,9 +299,9 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
                 setState(() => _scrub = null);
                 unawaited(_action((p) => p.seek(Duration(milliseconds: value.round()))));
               },
-            )),
+            ),),
             Text(_clock(state.duration)),
-          ]),
+          ],),
         ),
         Wrap(
           alignment: WrapAlignment.center,
@@ -324,7 +324,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
                   if (p.state.completed) await p.seek(Duration.zero);
                   await p.play();
                 }
-              }, check: !state.playing)),
+              }, check: !state.playing,),),
               icon: Icon(state.playing ? Icons.pause : Icons.play_arrow),
             ),
             IconButton(
@@ -349,7 +349,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
               max: 100,
               onChanged: _operating ? null : (value) => setState(() => _volume = value),
               onChangeEnd: (value) => unawaited(_action((p) => p.setVolume(value))),
-            )),
+            ),),
             PopupMenuButton<double>(
               tooltip: 'feedPlayback.speed'.tr(),
               enabled: !_operating,
@@ -391,7 +391,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
                     widget.request.name.isEmpty ? 'feedPlayback.title'.tr() : widget.request.name,
                     maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleMedium,
-                  )),
+                  ),),
                   if (_ready && _isVideo)
                     IconButton(
                       tooltip: (_expanded ? 'feedPlayback.restore' : 'feedPlayback.expand').tr(),
@@ -403,7 +403,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close),
                   ),
-                ]),
+                ],),
                 if (_loading) ...[
                   const SizedBox(height: 32),
                   LinearProgressIndicator(
@@ -412,7 +412,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
                   const SizedBox(height: 12),
                   Text('feedPlayback.preparing'.tr(), textAlign: TextAlign.center),
                   Text('feedPlayback.received'.tr(args: [(_received / 1048576).toStringAsFixed(1)]),
-                    textAlign: TextAlign.center),
+                    textAlign: TextAlign.center,),
                   const SizedBox(height: 32),
                 ] else if (_errorKey != null) ...[
                   const SizedBox(height: 24),
@@ -428,9 +428,9 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
                         aspectRatio: 16 / 9,
                         child: Video(controller: _video!, controls: NoVideoControls,
                           pauseUponEnteringBackgroundMode: true,
-                          resumeUponEnteringForegroundMode: false),
+                          resumeUponEnteringForegroundMode: false,),
                       ),
-                    ))
+                    ),)
                   else
                     Padding(
                       padding: const EdgeInsets.all(24),
