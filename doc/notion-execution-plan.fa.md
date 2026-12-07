@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## انتشار راهنمای فارسی روی `docs.hambaft.ir` (۲۰۲۶-۱۲-۰۷)
+
+- راهنمای فارسی روی ریشهٔ `https://docs.hambaft.ir/` منتشر شد؛ DNS دامنه به `62.60.128.130` می‌رسد و گواهی معتبر Let's Encrypt تا ۲۰۲۷-۰۳-۰۷ دارد. نسخهٔ ایزولهٔ `/srv/hambaft/website-docs-3f1eb29c86a` با سرویس `hambaft-docs.service` روی پورت داخلی `3101` اجرا می‌شود. تنظیم دامنه در `apps/website/deploy/docs.hambaft.ir.nginx.conf` و redirectهای قدیمی در `apps/website/deploy/hambaft-guide-redirects.nginx.conf` ثبت شده‌اند.
+- مسیرهای خانه، مقاله، `/sitemap.xml` و `/robots.txt` با HTTPS عمومی ۲۰۰ دادند؛ `/guide` و `/guide/getting-started-with-appflowy` روی `hambaft.ir` به مسیرهای ریشه‌ای docs با ۳۰۱ هدایت می‌شوند. `nginx -t` موفق بود و Nginx reload شد.
+- `npm run build` از `apps/website` با ۲۰۶ مسیر موفق شد؛ ۵ آزمون `docs-host-policy.test.mjs` گذشتند و `git diff --check` پاک بود. هشدارهای قالب‌بندی موجود در چند صفحه و خطای دسترسی موقت API قیمت‌گذاری Cloud Pro هنگام تولید `/pricing` باقی ماندند؛ این صفحه در زمان درخواست پیام جایگزین نشان می‌دهد.
+- متن مقاله‌ها اکنون در کد سایت نگهداری می‌شود و ویرایش از `console.hambaft.ir` هنوز پیاده‌سازی نشده است. گام بعد: API احراز‌شده و ذخیرهٔ پایدار محتوای راهنما در کنسول، سپس خواندن همان منبع از سایت docs؛ تا آن زمان نباید رابط نمایشی ویرایش را به‌عنوان قابلیت فعال معرفی کرد.
+
 ## انتشار نهایی وب هم‌بافت (۲۰۲۶-۱۲-۰۷)
 
 - `main` تا commit عملکردی `65212f93bc1` با GitHub همگام شد. پس از `7df11bf4f09` تغییری در `apps/web` و پس از `6ed83adb675` تغییری در `apps/website` نبود؛ releaseهای زنده با آخرین کد همان بخش‌ها منطبق‌اند.

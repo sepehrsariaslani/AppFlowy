@@ -52,7 +52,11 @@ hostname map `/` to the Persian getting-started page and `/:article-slug` to a
 guide page. `NEXT_PUBLIC_HAMBAFT_DOCS_URL` defaults to the docs origin. The
 marketing hostname permanently redirects legacy `/guide` paths to this site.
 See `deploy/docs.hambaft.ir.nginx.conf` for the Nginx virtual host; it routes to
-the isolated documentation service on port `3101`.
+the isolated documentation service on port `3101`. The locations to add to the
+marketing HTTPS server are in `deploy/hambaft-guide-redirects.nginx.conf`.
+
+The article text currently ships with the website release. Editing it from
+`console.hambaft.ir` still needs an authenticated API and durable content store.
 
 Inherited blog/template publishing scripts maintain their separate AppFlowy
 fixtures under `scripts/legacy-seo/`, not under the public routes. Legacy pages
