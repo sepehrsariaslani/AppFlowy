@@ -40,7 +40,12 @@ describe('WriterOriginalReview', () => {
     const control = screen.getByRole('checkbox', { name: 'chat.writer.showChangesOnly' });
     expect(container.querySelector('p')?.textContent).toBe(before);
     fireEvent.click(control);
-    expect(container.textContent).not.toContain('با تیم طراحی');
+    const originalPane = screen.getByRole('region', { name: 'chat.writer.originalPreviewLabel' });
+    const suggestionPane = screen.getByRole('region', { name: 'chat.writer.proposalPreviewLabel' });
+    expect(originalPane.textContent).not.toContain('با تیم طراحی');
+    expect(suggestionPane.textContent).not.toContain('با تیم طراحی');
+    const selectedPreview = screen.getByText('chat.writer.selectChangesPreview', { selector: 'summary' }).parentElement;
+    expect(selectedPreview?.hasAttribute('open')).toBe(false);
     expect(screen.getAllByText('chat.writer.unchangedExcerptHidden').length).toBeGreaterThan(0);
     expect(Array.from(container.querySelectorAll('mark')).map((item) => item.textContent))
       .toEqual(['قدیمی', 'دوشنبه', 'جدید', 'جمعه']);
