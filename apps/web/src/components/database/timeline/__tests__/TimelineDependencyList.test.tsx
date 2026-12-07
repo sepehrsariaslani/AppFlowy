@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import { TimelineDependencyType } from '@/application/database-yjs/database.type';
 
@@ -12,6 +12,9 @@ jest.mock('react-i18next', () => ({
     i18n: { dir: () => 'rtl', resolvedLanguage: 'fa' },
   }),
 }));
+
+const mockCopyText = jest.fn();
+jest.mock('@/utils/copy', () => ({ copyTextToClipboard: (text: string) => mockCopyText(text) }));
 
 const start = new Date(2026, 11, 5);
 const rows = [
@@ -59,6 +62,30 @@ it('opens the actual RTL dialog, finds Arabic spellings of Persian letters, and 
   fireEvent.click(within(dialog).getByRole('button', { name: 'timeline.dependencyList.openTask: بازبینی' }));
   expect(onOpenTask).toHaveBeenCalledWith('review');
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('copies only displayed dependency lines on an explicit click without task IDs or dates', async () => {
+  mockCopyText.mockClear().mockResolvedValueOnce(undefined);
+  render(<TimelineDependencyList entries={entries} conflictKeys={new Set(['design:review'])} />);
+  openList();
+  const dialog = within(screen.getByRole('dialog'));
+  const search = dialog.getByRole('textbox');
+
+  fireEvent.change(search, { target: { value: 'طراحي كار' } });
+  expect(mockCopyText).not.toHaveBeenCalled();
+  await act(async () => {
+    fireEvent.click(dialog.getByRole('button', { name: 'timeline.dependencyList.copyDisplayed' }));
+  });
+
+  expect(mockCopyText).toHaveBeenCalledTimes(1);
+  const copied = mockCopyText.mock.calls[0][0];
+  expect(copied.split('\n')).toHaveLength(2);
+  expect(copied).toContain('طراحی‌کار');
+  expect(copied).toContain('بازبینی');
+  expect(copied).toContain('timeline.dependencyList.conflict');
+  expect(copied).not.toMatch(/hidden|design|publish|انتشار|کار پنهان|2026/);
+  fireEvent.change(search, { target: { value: 'بدون نتیجه' } });
+  expect(dialog.queryByRole('button', { name: 'timeline.dependencyList.copyDisplayed' })).toBeNull();
 });
 
 it('searches task names on just the selected side of a dependency', () => {

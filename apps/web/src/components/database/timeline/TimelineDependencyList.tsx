@@ -1,11 +1,13 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { TimelineDependencyType, timelineLinkKey, type TimelineDependencyLink } from '@/application/database-yjs/database.type';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
+import { copyTextToClipboard } from '@/utils/copy';
 import { normalizeDashboardText } from '@/utils/normalize-text';
 
 import { linkOf, type DependencyGraph } from './scale/dependencies';
@@ -92,6 +94,8 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const [sortMode, setSortMode] = useState<SortMode>('view');
   const [limit, setLimit] = useState(PAGE_SIZE);
   const navigating = useRef(false);
+  const copyInFlight = useRef(false);
+  const [copying, setCopying] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const resultsList = useRef<HTMLUListElement>(null);
   const nextFocus = useRef<{ index: number; key: string } | null>(null);
@@ -138,6 +142,38 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
     if (row instanceof HTMLElement) row.focus();
   }, [limit, open, sortedResults]);
   const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
+
+  const displayed = sortedResults.slice(0, limit);
+  const copyDisplayed = async () => {
+    if (!displayed.length || copyInFlight.current) return;
+    const label = (title: string) => title.replace(/\s+/gu, ' ').trim() || untitled;
+    const lines = displayed.map((entry) => {
+      const type = typeLabels.get(entry.link.type);
+      const parts = [
+        `${t('nativeTaskDependencies.conflictPredecessor')}: ${label(entry.fromTitle)}`,
+        `${t('nativeTaskDependencies.conflictSuccessor')}: ${label(entry.toTitle)}`,
+      ];
+
+      if (type) parts.push(t(type));
+      if (Number.isFinite(entry.link.lag) && entry.link.lag !== 0) {
+        parts.push(`${t('timeline.link.lag')}: ${entry.link.lag > 0 ? '+' : ''}${formatNumber.format(entry.link.lag)}`);
+      }
+      if (conflictKeys.has(entry.key)) parts.push(t('timeline.dependencyList.conflict'));
+      return parts.join(' · ');
+    });
+
+    copyInFlight.current = true;
+    setCopying(true);
+    try {
+      await copyTextToClipboard([t('timeline.dependencyList.copyHeading'), ...lines].join('\n'));
+      toast.success(t('timeline.dependencyList.copySuccess'));
+    } catch {
+      toast.error(t('timeline.dependencyList.copyFailed'));
+    } finally {
+      copyInFlight.current = false;
+      setCopying(false);
+    }
+  };
 
   const resetFilters = () => {
     nextFocus.current = null;
@@ -279,8 +315,14 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
                 })
               : t('timeline.dependencyList.count', { value: formatNumber.format(results.length) })}
         </p>
+        {displayed.length > 0 && (
+          <Button type='button' size='sm' variant='outline' className='mt-2 self-start'
+            loading={copying} onClick={() => void copyDisplayed()}>
+            {t('timeline.dependencyList.copyDisplayed')}
+          </Button>
+        )}
         <ul ref={resultsList} className='mt-2 space-y-2'>
-          {sortedResults.slice(0, limit).map((entry) => (
+          {displayed.map((entry) => (
             <li tabIndex={-1} className='min-w-0 rounded-200 border border-border-primary p-2 text-sm focus-visible:outline focus-visible:outline-2'
               key={entry.key}>
               <dl className='grid min-w-0 gap-1 break-words sm:grid-cols-2'>
