@@ -2118,6 +2118,7 @@
       "emptyPagePlaceholder": "برای ادامه صفحه خالی، Enter را فشار دهید.",
       "copySuffix": "(کپی)"
     },
+    "aiCellNoSourceText": "در این ردیف داده‌ای برای تولید خلاصه یا ترجمه نیست.",
     "aiCellChangedBeforeResult": "سلول در زمان انتظار تغییر کرد؛ نتیجهٔ هوش مصنوعی ذخیره نشد.",
     "aiCellCopyFailed": "متن سلول کپی نشد. دوباره امتحان کنید.",
     "url": {

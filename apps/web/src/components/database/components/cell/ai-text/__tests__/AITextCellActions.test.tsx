@@ -14,7 +14,12 @@ let mockType = FieldType.Summary;
 let mockHasSummary = true;
 let mockHasTranslate = false;
 const mockTargetField = { get: (key: string) => key === YjsDatabaseKey.type ? mockType : undefined };
-const mockFields = new Map<string, typeof mockTargetField>([['field-1', mockTargetField]]);
+const mockSourceField = {
+  get: (key: string) => key === YjsDatabaseKey.type ? FieldType.RichText : key === YjsDatabaseKey.name ? 'عنوان کار' : undefined,
+};
+const mockFields = new Map<string, { get: (key: string) => string | number | undefined }>([
+  ['field-1', mockTargetField], ['field-source', mockSourceField],
+]);
 const mockCells = new Map<string, Map<string, string>>();
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
@@ -35,7 +40,9 @@ jest.mock('@/application/database-yjs', () => ({
     generateAITranslateForRow: mockHasTranslate ? mockTranslate : undefined,
   }),
 }));
-jest.mock('@/application/database-yjs/cell.parse', () => ({ getCellDataText: jest.fn() }));
+jest.mock('@/application/database-yjs/cell.parse', () => ({
+  getCellDataText: (cell: Map<string, string>) => cell.get(YjsDatabaseKey.data) ?? '',
+}));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useUpdateCellDispatch: () => mockUpdate }));
 jest.mock('@/application/database-yjs/fields/ai-translate', () => ({
   languageTexts: [{ value: 0, label: 'English' }],
@@ -60,6 +67,7 @@ beforeEach(() => {
   mockHasSummary = true;
   mockHasTranslate = false;
   mockCells.clear();
+  mockCells.set('field-source', new Map<string, string>([[YjsDatabaseKey.data, 'کار واقعی']]));
   mockFields.set('field-1', mockTargetField);
 });
 
@@ -154,5 +162,20 @@ it.each([FieldType.Summary, FieldType.Translate])('does not replace a cell edite
 
   expect(destination.get(YjsDatabaseKey.data)).toBe('ویرایش تازه');
   expect(mockToastError).toHaveBeenCalledWith('grid.aiCellChangedBeforeResult');
+  expect(generate().disabled).toBe(false);
+});
+
+it.each([FieldType.Summary, FieldType.Translate])('does not send an empty row for field type %s', async (type) => {
+  mockType = type;
+  mockHasTranslate = true;
+  mockCells.get('field-source')?.set(YjsDatabaseKey.data, '  ');
+  render(cell(true));
+
+  await act(async () => { fireEvent.click(generate()); });
+
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockTranslate).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(mockToastError).toHaveBeenCalledWith('grid.aiCellNoSourceText');
   expect(generate().disabled).toBe(false);
 });

@@ -2356,6 +2356,7 @@
       "hideComplete": "Hide completed tasks",
       "showComplete": "Show all tasks"
     },
+    "aiCellNoSourceText": "This row has no content to summarize or translate.",
     "aiCellChangedBeforeResult": "The cell changed while waiting. The AI result was not saved.",
     "aiCellCopyFailed": "Couldn’t copy the cell text. Try again.",
     "url": {

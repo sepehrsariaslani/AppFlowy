@@ -97,7 +97,7 @@ function AITextCellActions({
     const fields = database.get(YjsDatabaseKey.fields);
     const fieldIds = Array.from(fields.keys());
 
-    const data = {};
+    const entries: [string, string][] = [];
 
     fieldIds.forEach((fieldId) => {
       const cell = cells.get(fieldId);
@@ -108,13 +108,18 @@ function AITextCellActions({
       const fieldName = field.get(YjsDatabaseKey.name) || '';
 
       if (fieldName) {
-        Object.assign(data, {
-          [fieldName]: getCellData(cell, field),
-        });
+        entries.push([fieldName, getCellData(cell, field)]);
       }
     });
+    const data = Object.fromEntries(entries);
+
+    if (!Object.values(data).some((text) => text.trim() !== '')) {
+      toast.error(t('grid.aiCellNoSourceText'));
+      return;
+    }
+
     return generateAISummaryForRow?.({ Content: data });
-  }, [row, generateAISummaryForRow, getCellData, database]);
+  }, [row, generateAISummaryForRow, getCellData, database, t]);
 
   const handleGenerateAITranslate = useCallback(async () => {
     const cells = row.get(YjsDatabaseKey.cells);
@@ -137,8 +142,13 @@ function AITextCellActions({
       }
     });
 
+    if (!cellValues.some(({ content }) => content.trim() !== '')) {
+      toast.error(t('grid.aiCellNoSourceText'));
+      return;
+    }
+
     return generateAITranslateForRow?.({ cells: cellValues, language, include_header: false });
-  }, [getCellData, database, row, language, generateAITranslateForRow]);
+  }, [getCellData, database, row, language, generateAITranslateForRow, t]);
 
   const loadingRef = useRef(false);
 
