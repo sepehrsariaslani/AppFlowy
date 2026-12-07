@@ -3,7 +3,8 @@
 @tailwind utilities;
 
 html :lang(fa) {
-  --hambaft-persian-fallback: Tahoma, 'Noto Sans Arabic', 'Segoe UI', sans-serif;
+  /* Peyda here is a local family; the opt-in webfont uses the separate Peyda Website name. */
+  --hambaft-persian-fallback: 'Peyda', Tahoma, 'Noto Sans Arabic', 'Segoe UI', sans-serif;
   --font-family-sans: var(--hambaft-persian-fallback);
   font-family: var(--font-family-sans);
 }

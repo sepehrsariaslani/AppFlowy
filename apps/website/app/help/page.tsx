@@ -128,7 +128,7 @@ export default function HambaftHelpPage() {
               <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
                 نوشته خواناست ولی ظاهر فونت فرق دارد
               </summary>
-              <p className='mt-2'>وقتی فایل فونت اصلی در دسترس نیست، مرورگر می‌تواند متن را با قلم جایگزین نشان دهد. اگر ظاهر نسخهٔ موبایل و رایانه فرق می‌کند، نام مرورگر و نوع دستگاه را یادداشت کنید. برای این بررسی نیازی به نصب فونت یا نرم‌افزار نیست.</p>
+              <p className='mt-2'>اگر فایل وبِ فونت در دسترس نباشد، مرورگر اول از «پیدا»ی نصب‌شده روی دستگاه (در صورت دسترسی) و بعد از قلم جایگزین استفاده می‌کند. اگر ظاهر نسخهٔ موبایل و رایانه فرق می‌کند، نام مرورگر و نوع دستگاه را یادداشت کنید. برای این بررسی نیازی به نصب فونت یا نرم‌افزار نیست.</p>
             </details>
             <details className='rounded-lg border border-border p-3'>
               <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>

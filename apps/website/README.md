@@ -133,8 +133,9 @@ Supply it at `public/fonts/hambaft/peyda-variable.woff2` from the deployment's
 private build input, or mount it into the runner's `/app/public/fonts/hambaft`
 directory. Do not commit the commercial font or repurpose app-only TTFs.
 Set `HAMBAFT_PEYDA_WEBFONT=1` for the website only after the file is in place.
-Without opt-in the website never requests it; with a missing file the font stack
-falls back. The public WOFF2 URL is served from the same site as the page.
+Without opt-in the website never requests it. With opt-in disabled or the file
+missing, Persian text first tries the locally installed Peyda family when exposed
+by the browser, then the existing system fallbacks. English text keeps Inter. The public WOFF2 URL is served from the same site as the page.
 
 ### Website images and static assets
 
