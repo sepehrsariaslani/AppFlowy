@@ -94,6 +94,13 @@ try {
       if (mobile) {
         assert.equal(geometry.width, 390);
         assert.ok(geometry.menuBottom <= geometry.mainTop + 1, 'mobile menu should be above content');
+        const headerButtons = await execute(`
+          return Array.from(document.querySelectorAll('#top-menu-bar button.button'), (button) => {
+            const rect = button.getBoundingClientRect();
+            return rect.height >= 44 && rect.width >= 44 && rect.left >= 0 && rect.right <= innerWidth;
+          });
+        `);
+        assert.deepEqual(headerButtons, [true, true, true], 'mobile header controls should be reachable touch targets');
       } else {
         assert.ok(geometry.width > 640);
         assert.ok(geometry.menuX > geometry.mainX, 'desktop menu should be on the right');

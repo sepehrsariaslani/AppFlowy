@@ -149,6 +149,11 @@ button, input, select, textarea {
 }
 
 @media (max-width: 640px) {
+  #top-menu-bar button.button {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+
   .admin-console-body {
     flex-direction: column;
   }
