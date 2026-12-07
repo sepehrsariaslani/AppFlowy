@@ -1,6 +1,18 @@
 describe('Hambaft links next to the upstream template catalog', () => {
   const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
 
+  it('keeps template cards usable if the creator portrait cannot load', () => {
+    cy.viewport(390, 844);
+    cy.intercept('GET', '/images/templates/fixture-missing-creator.svg', { statusCode: 404 }).as('missingCreator');
+    cy.visit('/templates/project-management-fixture');
+    cy.wait('@missingCreator');
+    cy.contains('a', 'Agency Planning Fixture').closest('.template-item').within(() => {
+      cy.get('[data-testid="template-creator-initial"]').should('be.visible').and('have.text', 'F');
+      cy.contains('Fixture Creator').should('be.visible');
+      cy.contains('a', 'Agency Planning Fixture').should('have.attr', 'href', '/templates/agency-planning-fixture');
+    });
+  });
+
   for (const width of [390, 1280]) {
     it(`separates the catalog from Persian starter files at ${width}px`, () => {
       cy.viewport(width, 900);
