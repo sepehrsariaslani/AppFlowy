@@ -82,8 +82,14 @@ export default function ProjectManagementUseCase() {
           <li>برای دیدن کارهای لازم قبل از خود بازبینی، همان نام را نگه دارید و «فقط کار وابسته» را انتخاب کنید.</li>
           <li>«فقط تداخل‌ها» پیوندهایی را نشان می‌دهد که در این نما برایشان تداخل تشخیص داده شده. برای بررسی، صفحهٔ یکی از کارها را باز کنید.</li>
         </ol>
+        <div className='mt-4 rounded-lg border border-border bg-gray-50 p-4' data-testid='project-dependency-order'>
+          <h3 className='font-semibold text-text-primary'>تداخل‌ها را اول ببینید، بدون حذف بقیه</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر گزینهٔ «ترتیب فهرست» در نسخهٔ وب شما هست، «اول تداخل‌ها» را بزنید و «فقط تداخل‌ها» را خاموش بگذارید. این‌طوری تداخل‌ها بالاتر می‌آیند، ولی بقیهٔ نتیجه‌ها هم می‌مانند. برای مقایسهٔ فاصلهٔ ثبت‌شده بین کارها، «فاصله از کم به زیاد» یا برعکس را انتخاب کنید.
+          </p>
+        </div>
         <p className='mt-3 text-sm leading-7 text-text-secondary'>
-          این فهرست فقط کارهای زمان‌دارِ قابل‌مشاهدهٔ همین نما را بررسی می‌کند. جست‌وجو و فیلتر، تاریخ یا پیوند کارها را تغییر نمی‌دهند.
+          این فهرست فقط کارهای زمان‌دارِ قابل‌مشاهدهٔ همین نما را بررسی می‌کند. جست‌وجو، فیلتر و مرتب‌سازی، تاریخ یا پیوند کارها را تغییر نمی‌دهند.
         </p>
       </section>
       <section id='project-subtables' aria-labelledby='project-subtables-title' data-testid='project-subtables-guide'

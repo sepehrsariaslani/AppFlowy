@@ -900,6 +900,12 @@ describe('Persian Hambaft project management guide', () => {
     cy.get('[data-testid="project-dependencies-guide"]').within(() => {
       cy.contains('فقط پیش‌نیاز').should('be.visible');
       cy.contains('فقط کار وابسته').should('be.visible');
+      cy.get('[data-testid="project-dependency-order"]').within(() => {
+        cy.contains('اگر گزینهٔ «ترتیب فهرست» در نسخهٔ وب شما هست').should('be.visible');
+        cy.contains('«اول تداخل‌ها» را بزنید و «فقط تداخل‌ها» را خاموش بگذارید').should('be.visible');
+        cy.contains('بقیهٔ نتیجه‌ها هم می‌مانند').should('be.visible');
+        cy.contains('فاصله از کم به زیاد').should('be.visible');
+      });
       cy.contains('کارهای زمان‌دارِ قابل‌مشاهدهٔ همین نما').should('be.visible');
       cy.contains('تاریخ یا پیوند کارها را تغییر نمی‌دهند').should('be.visible');
     });
