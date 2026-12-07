@@ -894,6 +894,14 @@ try {
         return { text: notice?.textContent, dir: notice ? getComputedStyle(notice).direction : null };
       `);
       assert.deepEqual(toast, { text: 'کاربر ساخته شد.', dir: 'rtl' });
+      const unconfirmed = await execute(`
+        const target = document.getElementById('none');
+        const detail = { failed: false, target, xhr: { responseText: '<html>Unexpected content</html>' } };
+        target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
+        const notice = [...document.querySelectorAll('.message[role=alert]')].at(-1);
+        return notice?.textContent;
+      `);
+      assert.equal(unconfirmed, 'نتیجهٔ درخواست تأیید نشد. پیش از تلاش دوباره، وضعیت را بررسی کنید.');
       const failure = await execute(`
         const target = document.getElementById('none');
         const detail = { failed: true, target, xhr: { status: 403, statusText: 'Forbidden', responseText: '<fixture>' } };

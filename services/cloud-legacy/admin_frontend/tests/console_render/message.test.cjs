@@ -88,3 +88,15 @@ test('only recognized numeric HTTP statuses get a specific explanation', () => {
     assert.equal(fa.messages.at(-1).attributes.role, 'alert');
   }
 });
+
+test('unconfirmed Persian responses do not report success or display their raw body', () => {
+  const fa = fixture('fa');
+  for (const raw of ['<html>Unexpected content</html>', '', 'null', '{}', '{"message":" "}', '{"code":1,"message":"success"}']) {
+    fa.context.displayConsoleActionResult(raw);
+    assert.equal(fa.messages.at(-1).textContent, 'نتیجهٔ درخواست تأیید نشد. پیش از تلاش دوباره، وضعیت را بررسی کنید.');
+    assert.equal(fa.messages.at(-1).attributes.role, 'alert');
+  }
+  fa.context.displayConsoleActionResult('{"code":0,"message":"User created"}');
+  assert.equal(fa.messages.at(-1).textContent, 'کاربر ساخته شد.');
+  assert.equal(fa.messages.at(-1).attributes.role, 'status');
+});

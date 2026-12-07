@@ -61,6 +61,21 @@
     displayMessage(localized, getAfColor("--af-dark-cyan"));
   }
 
+  function displayConsoleActionResult(responseText) {
+    let result;
+    try {
+      result = JSON.parse(responseText);
+    } catch {
+      // A proxy or an interrupted session can return something other than our JSON response.
+    }
+    const message = result?.message;
+    if (typeof message === "string" && message.trim() && (result.code === undefined || result.code === 0)) {
+      displaySuccess(message);
+      return;
+    }
+    displayFail("نتیجهٔ درخواست تأیید نشد. پیش از تلاش دوباره، وضعیت را بررسی کنید.");
+  }
+
   function displayFail(message) {
     displayMessage(message, getAfColor("--af-dark-red"), true);
   }
