@@ -1,7 +1,9 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import type { WriterOriginalSelection } from '@/components/chat/writer/context';
+import { copyTextToClipboard } from '@/utils/copy';
 
 const previewLimit = 1800;
 
@@ -175,6 +177,23 @@ function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] })
   const current = selection?.chunks === chunks ? selection.indices : undefined;
   const changes = chunks.flatMap((chunk, index) => chunk.changed ? [{ chunk, index }] : []);
   const preview = chunks.map((chunk, index) => current?.has(index) ? chunk.after : chunk.before).join('');
+  const copying = useRef(false);
+  const [copyPending, setCopyPending] = useState(false);
+  const canCopy = Boolean(current?.size && preview);
+  const copyPreview = async () => {
+    if (!canCopy || copying.current) return;
+    copying.current = true;
+    setCopyPending(true);
+    try {
+      await copyTextToClipboard(preview);
+      toast.success(t('chat.writer.selectedChangesCopied'));
+    } catch {
+      toast.error(t('chat.writer.selectedChangesCopyFailed'));
+    } finally {
+      copying.current = false;
+      setCopyPending(false);
+    }
+  };
 
   return (
     <details className='mt-3 rounded border border-border-primary p-2 text-sm'>
@@ -213,6 +232,10 @@ function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] })
         className='mt-3 block max-h-36 overflow-auto rounded border border-border-primary p-2 text-start'>
         <span className='whitespace-pre-wrap break-words'>{preview || t('chat.writer.noTextOnThisSide')}</span>
       </output>
+      <button type='button' disabled={!canCopy || copyPending} onClick={() => void copyPreview()}
+        className='mt-2 min-h-8 rounded px-2 text-sm text-text-action focus-visible:outline focus-visible:outline-2 disabled:opacity-50'>
+        {t('chat.writer.copySelectedChangesResult')}
+      </button>
     </details>
   );
 }

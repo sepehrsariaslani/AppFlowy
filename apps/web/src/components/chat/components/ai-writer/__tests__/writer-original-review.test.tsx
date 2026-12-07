@@ -1,10 +1,16 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
+
+import { copyTextToClipboard } from '@/utils/copy';
 
 import { WriterOriginalReview } from '../writer-original-review';
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+
+jest.mock('@/utils/copy', () => ({ copyTextToClipboard: jest.fn() }));
+jest.mock('sonner', () => ({ toast: { success: jest.fn(), error: jest.fn() } }));
 
 describe('WriterOriginalReview', () => {
   it('shows exact original and proposal, marking the changed region without interpreting markup', () => {
@@ -102,6 +108,27 @@ describe('WriterOriginalReview', () => {
     rerender(<WriterOriginalReview original={original} proposal='پروژه جدید با تیم طراحی و موعد شنبه' />);
     expect(result()).toBe(original.text);
     expect(panel.getAllByRole('checkbox').every((input) => !(input as HTMLInputElement).checked)).toBe(true);
+  });
+
+  it('copies selected preview text only on demand and retains it on clipboard failure', async () => {
+    const original = { text: 'پروژه قدیمی با تیم طراحی و موعد دوشنبه', truncated: false };
+    const copy = jest.mocked(copyTextToClipboard);
+    copy.mockReset().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('clipboard unavailable'));
+    render(<WriterOriginalReview original={original} proposal='پروژه جدید با تیم طراحی و موعد جمعه' />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const heading = screen.getByText('chat.writer.selectChangesPreview', { selector: 'summary' });
+    fireEvent.click(heading);
+    const panel = within(heading.parentElement!);
+    const button = panel.getByRole('button', { name: 'chat.writer.copySelectedChangesResult' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(panel.getAllByRole('checkbox')[1]);
+    expect(copy).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('chat.writer.selectedChangesCopied'));
+    expect(copy).toHaveBeenNthCalledWith(1, 'پروژه قدیمی با تیم طراحی و موعد جمعه');
+    fireEvent.click(button);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('chat.writer.selectedChangesCopyFailed'));
+    expect(panel.getByLabelText('chat.writer.selectedChangesResult').textContent).toBe('پروژه قدیمی با تیم طراحی و موعد جمعه');
   });
 
   it('indicates identical complete text without offering a changes-only filter', () => {
