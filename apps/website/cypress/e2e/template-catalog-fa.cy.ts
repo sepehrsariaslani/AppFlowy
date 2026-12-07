@@ -26,11 +26,17 @@ describe('Hambaft links next to the upstream template catalog', () => {
     it(`explains upstream ownership on category and individual template landings at ${width}px`, () => {
       cy.viewport(width, 900);
       cy.visit('/templates/project-management-fixture');
+      cy.title().should('include', 'دستهٔ قالب‌های AppFlowy');
+      cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/templates/project-management-fixture');
+      cy.get('head meta[name="robots"]').its('0.content').should('include', 'noindex');
       cy.get('[data-testid="upstream-template-catalog-notice"]').should('have.attr', 'dir', 'rtl');
       cy.get('[data-testid="upstream-template-catalog-content"]').should('have.attr', 'lang', 'en')
         .find('h1').should('contain.text', 'Project Management Fixture');
       cy.contains('a', 'Agency Planning Fixture').click();
       cy.location('pathname').should('eq', '/templates/agency-planning-fixture');
+      cy.title().should('include', 'قالب AppFlowy:');
+      cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/templates/agency-planning-fixture');
+      cy.get('head meta[name="robots"]').its('0.content').should('include', 'noindex');
       cy.get('[data-testid="upstream-template-catalog-notice"]').should('have.attr', 'dir', 'rtl')
         .within(() => {
           cy.contains('این قالب در کاتالوگ').should('be.visible');

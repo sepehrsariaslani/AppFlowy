@@ -8,19 +8,18 @@ import { canonicalTemplateCategory, canonicalTemplatePath, categorySlug } from '
 import { Template } from '@/lib/interface';
 import { generateBreadcrumbSchema } from '@/lib/schema';
 import { parseAbout } from '@/lib/template-about';
+import { isMarketingPreview } from '@/lib/hambaft-site-metadata';
 import { Metadata } from 'next';
 import React from 'react';
 import OpenGraphImage from '../../../../public/images/og-image.png';
 
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+const upstreamCatalog = 'https://appflowy.com';
 
 export function templateMetadata(template: Template, slug: string): Metadata {
   const templateLabel = getTemplateLabel(template.name);
-  const title = `Free ${templateLabel} | AppFlowy`;
-  const description = `Use the free ${templateLabel} in AppFlowy. ${template.description}`.slice(0, 160);
-  // One template, one URL: the canonical is the page's own slug, so there are no
-  // per-category copies left to consolidate.
-  const canonicalUrl = `${site_url}${canonicalTemplatePath(slug)}`;
+  const title = `قالب AppFlowy: ${templateLabel}`;
+  const description = 'این قالب در کاتالوگ اصلی AppFlowy منتشر شده و جزو فایل‌های شروع هم‌بافت نیست.';
+  const canonicalUrl = `${upstreamCatalog}${canonicalTemplatePath(slug)}`;
 
   return {
     title,
@@ -49,6 +48,7 @@ export function templateMetadata(template: Template, slug: string): Metadata {
     alternates: {
       canonical: canonicalUrl,
     },
+    robots: { index: false, follow: !isMarketingPreview },
     creator: template.creator.name,
     keywords: template.categories.map((category) => `${category.name} template`),
   };
@@ -80,7 +80,7 @@ export default TemplateView;
 
 function generateTemplateSchema(template: Template, slug: string) {
   const canonicalPath = canonicalTemplatePath(slug);
-  const canonicalUrl = `${site_url}${canonicalPath}`;
+  const canonicalUrl = `${upstreamCatalog}${canonicalPath}`;
   // The URL is flat, but the breadcrumb still places the template under a category —
   // a BreadcrumbList describes the site's hierarchy, not the URL's nesting.
   const breadcrumbCategory = canonicalTemplateCategory(template.categories, template.primary_category_id);
@@ -97,7 +97,7 @@ function generateTemplateSchema(template: Template, slug: string) {
         inLanguage: 'en',
         isAccessibleForFree: true,
         ...(template.publish_info?.publish_timestamp ? { datePublished: template.publish_info.publish_timestamp } : {}),
-        image: `${site_url}${OpenGraphImage.src}`,
+        image: new URL(OpenGraphImage.src, process.env.NEXT_PUBLIC_SITE_BASE_URL || upstreamCatalog).href,
         creator: {
           '@type': template.creator.name === 'AppFlowy' ? 'Organization' : 'Person',
           name: template.creator.name,

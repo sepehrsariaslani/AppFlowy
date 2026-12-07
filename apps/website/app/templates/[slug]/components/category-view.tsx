@@ -6,16 +6,17 @@ import { TemplatesProvider } from '@/components/template-center/templates-contex
 import { categorySlug } from '@/components/template-center/utils';
 import { TemplateCategory, TemplateSummary } from '@/lib/interface';
 import { generateBreadcrumbSchema } from '@/lib/schema';
+import { isMarketingPreview } from '@/lib/hambaft-site-metadata';
 import { Metadata } from 'next';
 import React from 'react';
 import OpenGraphImage from '../../../../public/images/og-image.png';
 
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+const upstreamCatalog = 'https://appflowy.com';
 
 export function categoryMetadata(category: TemplateCategory): Metadata {
-  const title = `${category.name} Templates | AppFlowy`;
-  const description = category.description.trim().slice(0, 160);
-  const canonicalUrl = `${site_url}/templates/${categorySlug(category.name)}`;
+  const title = `دستهٔ قالب‌های AppFlowy: ${category.name}`;
+  const description = 'این دسته از کاتالوگ اصلی AppFlowy است؛ فایل‌های فارسی هم‌بافت جداگانه ارائه می‌شوند.';
+  const canonicalUrl = `${upstreamCatalog}/templates/${categorySlug(category.name)}`;
 
   return {
     title,
@@ -44,6 +45,7 @@ export function categoryMetadata(category: TemplateCategory): Metadata {
     alternates: {
       canonical: canonicalUrl,
     },
+    robots: { index: false, follow: !isMarketingPreview },
     keywords: [`${category.name} templates`, 'AppFlowy templates', 'notion alternative templates'],
   };
 }
@@ -72,7 +74,7 @@ function CategoryView({
               '@type': 'CollectionPage',
               name: `${category.name} templates`,
               description: category.description,
-              url: `${site_url}${categoryPath}`,
+              url: `${upstreamCatalog}${categoryPath}`,
             },
             generateBreadcrumbSchema([
               { name: 'Templates', path: '/templates' },
