@@ -36,7 +36,9 @@ jest.mock('../FeedCard', () => ({
   }) => {
     mockRenderedRows.add(rowId);
     return <div data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`}
-      data-show-content={showContent} data-show-cover={showCover} data-property-layout={propertyLayout} data-peek-mode={peekMode} />;
+      data-show-content={showContent} data-show-cover={showCover} data-property-layout={propertyLayout} data-peek-mode={peekMode}>
+      <button type='button' data-feed-open-row={rowId} data-testid={`mock-open-feed-${rowId}`} />
+    </div>;
   },
 }));
 jest.mock('../FeedControls', () => ({
@@ -183,11 +185,17 @@ describe('Feed', () => {
     expect(screen.getByTestId('mock-feed-card-row-0').getAttribute('data-primary-field-id')).toBe('primary');
     expect(screen.getByTestId('feed-load-more').textContent).toContain('15');
 
-    fireEvent.click(screen.getByTestId('feed-load-more'));
+    const more = screen.getByTestId('feed-load-more');
+
+    more.focus();
+    fireEvent.click(more);
+    expect(document.activeElement).toBe(screen.getByTestId('mock-open-feed-row-20'));
     expect(screen.getAllByTestId(/^mock-feed-card-/)).toHaveLength(30);
     expect(screen.getByTestId('feed-load-more').textContent).toContain('5');
 
-    fireEvent.click(screen.getByTestId('feed-load-more'));
+    more.focus();
+    fireEvent.click(more);
+    expect(document.activeElement).toBe(screen.getByTestId('mock-open-feed-row-30'));
     expect(screen.getAllByTestId(/^mock-feed-card-/)).toHaveLength(35);
     expect(screen.queryByTestId('feed-load-more')).toBeNull();
     expect(screen.getByTestId('feed-new-row')).toBeTruthy();

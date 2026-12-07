@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useNewRowDispatch } from '@/application/database-yjs/dispatch';
@@ -35,7 +36,7 @@ export function FeedEmptyState() {
 }
 
 /** Desktop `DatabaseLoadMoreButton` rendered after the visible cards. */
-export function FeedLoadMore({ onLoadMore, remainingCount }: { onLoadMore: () => void; remainingCount: number }) {
+export function FeedLoadMore({ onLoadMore, remainingCount }: { onLoadMore: (event: MouseEvent<HTMLButtonElement>) => void; remainingCount: number }) {
   const { t } = useTranslation();
 
   return (

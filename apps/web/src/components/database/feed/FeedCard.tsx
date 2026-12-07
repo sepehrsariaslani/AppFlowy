@@ -266,6 +266,7 @@ export const FeedCard = memo(function FeedCard({
       <button
         aria-label={`${t('feed.openRow')}: ${title || t('feed.untitled')}`}
         className='pointer-events-none absolute inset-0 z-10 rounded-500 bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-fill-theme-thick'
+        data-feed-open-row={rowId}
         data-testid={`feed-card-open-${rowId}`}
         onClick={(event) => {
           event.stopPropagation();
