@@ -1332,6 +1332,20 @@ it('links the sprint planning update to its Persian project guide on mobile', ()
   });
 });
 
+it('opens the current sprint status guide from Persian project help on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help#first-project');
+  cy.get('#first-project').contains('a', 'پیدا کردن کارهای ناتمام اسپرینت').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-current-sprint-status');
+  cy.get('[data-testid="project-current-sprint-status-guide"]').within(() => {
+    cy.contains('h3', 'فقط کارهای ناتمامِ همین دوره را پیدا کنید').should('be.visible');
+    cy.contains('به چک‌باکس تکمیلِ همان جدول نیاز دارد').should('be.visible');
+    cy.contains('این کارها را ناتمام حساب نکنید').should('be.visible');
+    cy.contains('نتیجهٔ ثبت‌شدهٔ زمان بستن').should('be.visible');
+  });
+});
+
 it('searches published update notes in the selected product area with Persian and Arabic spelling', () => {
   cy.viewport(390, 844);
   cy.visit('/updates');

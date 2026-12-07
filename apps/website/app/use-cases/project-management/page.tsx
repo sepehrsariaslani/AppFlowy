@@ -113,6 +113,16 @@ export default function ProjectManagementUseCase() {
           <li>کارهای دورهٔ فعال، دورهٔ بعدی، آخرین دورهٔ بسته و بک‌لاگ را بررسی کنید. اگر لازم است، فیلترهای جدول را چک کنید تا بدانید چه کارهایی از نما بیرون مانده‌اند.</li>
           <li>نام دوره را باز کنید و برای دیدن جزئیات، روی خود کار بزنید. انتخاب این حالت، کارها را به دورهٔ دیگری منتقل نمی‌کند.</li>
         </ol>
+        <div id='project-current-sprint-status' className='mt-4 scroll-mt-28 border-t border-border pt-3'
+          data-testid='project-current-sprint-status-guide'>
+          <h3 className='text-sm font-bold text-text-primary'>فقط کارهای ناتمامِ همین دوره را پیدا کنید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر در دورهٔ فعال یا برنامه‌ریزی‌شده «وضعیت فعلی تسک» را می‌بینید، «ناتمام» را بزنید و برای پیدا کردن یک کار مشخص، بخشی از اسمش را در جست‌وجوی عنوان وارد کنید. این فیلتر به چک‌باکس تکمیلِ همان جدول نیاز دارد.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            «نامشخص» یعنی وضعیت به‌درستی در دسترس نیست؛ مثلاً ردیف هنوز بارگیری نشده. این کارها را ناتمام حساب نکنید. برای دورهٔ بسته، به نتیجهٔ ثبت‌شدهٔ زمان بستن نگاه کنید، نه چک‌باکس فعلی.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-closed-sprint-counts'>
           <h3 className='text-sm font-bold text-text-primary'>در گزارش دورهٔ بسته، ناتمام با ثبت‌نشده فرق دارد</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
