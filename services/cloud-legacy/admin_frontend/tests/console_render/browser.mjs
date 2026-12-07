@@ -906,7 +906,7 @@ try {
         const target = document.getElementById('none');
         const detail = { failed: true, target, xhr: { status: 403, statusText: 'Forbidden', responseText: '<fixture>' } };
         target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
-        const notice = document.querySelector('.message[role=alert]');
+        const notice = [...document.querySelectorAll('.message[role=alert]')].at(-1);
         return { text: notice?.textContent, dir: notice ? getComputedStyle(notice).direction : null };
       `);
       assert.deepEqual(failure, { text: 'دسترسی لازم برای این درخواست وجود ندارد.\n403: Forbidden\n<fixture>', dir: 'rtl' });
