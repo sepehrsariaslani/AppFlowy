@@ -1,6 +1,6 @@
 import { reorder } from '@atlaskit/pragmatic-drag-and-drop/reorder';
 import { getReorderDestinationIndex } from '@atlaskit/pragmatic-drag-and-drop-hitbox/util/get-reorder-destination-index';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldType, Row, useDatabaseContext, useFieldSelector, useGalleryLayoutSettings, useReadOnly } from '@/application/database-yjs';
@@ -81,7 +81,10 @@ function GalleryNoGroups({ fieldName }: { fieldName?: string }) {
   );
 }
 
-function GalleryLoadMore({ onLoadMore, remainingCount }: { onLoadMore: () => void; remainingCount: number }) {
+function GalleryLoadMore({ onLoadMore, remainingCount }: {
+  onLoadMore: (event: MouseEvent<HTMLButtonElement>) => void;
+  remainingCount: number;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -249,6 +252,32 @@ export function Gallery() {
     }));
   }, []);
 
+  const nextCardFocus = useRef<{ scope: string; rowId: string; trigger: HTMLButtonElement; grid: HTMLElement }>();
+  const loadMoreFromButton = (event: MouseEvent<HTMLButtonElement>, rowId: string | undefined, groupId?: string) => {
+    const trigger = event.currentTarget;
+    const grid = trigger.parentElement;
+
+    if (grid && rowId !== undefined && trigger.ownerDocument.activeElement === trigger) {
+      nextCardFocus.current = { scope: paginationScope, rowId, trigger, grid };
+    }
+    if (groupId === undefined) loadMoreRows();
+    else loadMoreGroupRows(groupId);
+  };
+
+  useLayoutEffect(() => {
+    const pending = nextCardFocus.current;
+
+    if (!pending) return;
+    nextCardFocus.current = undefined;
+    if (pending.scope !== paginationScope || !pending.grid.isConnected) return;
+    const doc = pending.trigger.ownerDocument;
+    const active = doc.activeElement;
+
+    if (active !== pending.trigger && (pending.trigger.isConnected || active !== doc.body)) return;
+    Array.from(pending.grid.querySelectorAll<HTMLButtonElement>('button[data-gallery-open-row]'))
+      .find((button) => button.dataset.galleryOpenRow === pending.rowId)?.focus();
+  }, [pagination, paginationScope]);
+
   useEffect(() => {
     const galleryElement = scrollContainerRef.current;
     const gridElement = gridRef.current;
@@ -394,7 +423,7 @@ export function Gallery() {
 
       {!readOnly ? <GalleryNewRow cardSize={cardSize} /> : null}
       {remainingRowCount > 0 ? (
-        <GalleryLoadMore onLoadMore={loadMoreRows} remainingCount={remainingRowCount} />
+        <GalleryLoadMore onLoadMore={(event) => loadMoreFromButton(event, matchingRows?.[visibleRowLimit]?.id)} remainingCount={remainingRowCount} />
       ) : null}
     </div>
   );
@@ -467,7 +496,7 @@ export function Gallery() {
                     <GalleryGroupNewPageTile cardSize={cardSize} fieldId={grouping.fieldId} groupId={group.id} />
                   ) : null}
                   {remaining > 0 ? (
-                    <GalleryLoadMore onLoadMore={() => loadMoreGroupRows(group.id)} remainingCount={remaining} />
+                    <GalleryLoadMore onLoadMore={(event) => loadMoreFromButton(event, group.rows[limit]?.id, group.id)} remainingCount={remaining} />
                   ) : null}
                 </div>
                 {!readOnly && !showNewPageTile ? (
