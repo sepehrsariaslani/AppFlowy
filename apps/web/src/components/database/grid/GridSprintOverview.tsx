@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -42,11 +42,26 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
   const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
   const [limit, setLimit] = useState(TASK_PAGE_SIZE);
+  const taskList = useRef<HTMLUListElement>(null);
+  const nextTaskFocus = useRef<{ index: number; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
   const shownRows = !visibleCompletion || outcome === 'all' ? rows : rows.filter((id) => {
     const saved = visibleCompletion.get(id);
     return outcome === 'finished' ? saved === true : outcome === 'unfinished' ? saved === false : saved === undefined;
   });
+
+  useLayoutEffect(() => {
+    const pending = nextTaskFocus.current;
+
+    if (!pending) return;
+    nextTaskFocus.current = undefined;
+    const active = pending.trigger.ownerDocument.activeElement;
+
+    // The trigger may disappear on the final page. Don't move focus if
+    // someone has already placed it on another control.
+    if (active !== pending.trigger && (pending.trigger.isConnected || active !== pending.trigger.ownerDocument.body)) return;
+    taskList.current?.children.item(pending.index)?.querySelector('button')?.focus();
+  }, [limit]);
 
   return (
     <li>
@@ -79,7 +94,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
             </div>
           )}
           {shownRows.length === 0 && <p role='status' className='ms-2 text-text-secondary'>{t('nativeSprint.noVisibleCloseOutcome')}</p>}
-          <ul className='ms-2 border-s border-border-primary'>
+          <ul ref={taskList} className='ms-2 border-s border-border-primary'>
             {shownRows.slice(0, limit).map((id) => {
               const done = visibleCompletion?.get(id);
               return (
@@ -97,7 +112,12 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
           </ul>
           {shownRows.length > limit && (
             <button type='button' className='rounded px-2 py-1 text-text-action'
-              onClick={() => setLimit((previous) => previous + TASK_PAGE_SIZE)}>
+              onClick={(event) => {
+                const trigger = event.currentTarget;
+
+                if (trigger.ownerDocument.activeElement === trigger) nextTaskFocus.current = { index: limit, trigger };
+                setLimit((previous) => previous + TASK_PAGE_SIZE);
+              }}>
               {t('nativeSprint.moreTasks')}
             </button>
           )}

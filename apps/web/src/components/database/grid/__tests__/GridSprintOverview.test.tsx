@@ -55,6 +55,31 @@ describe('GridSprintOverview', () => {
   beforeEach(() => {
     mockLocale = 'en';
   });
+  it('moves focus into each newly shown backlog page, including when the trigger disappears', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: Array.from({ length: 41 }, (_, index) => ({ id: `pending-${index + 1}`, height: 0 })),
+    };
+
+    render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('nativeSprint.backlog'));
+    expect(screen.queryByRole('button', { name: 'Task pending-21' })).toBeNull();
+    const more = screen.getByRole('button', { name: 'nativeSprint.moreTasks' });
+
+    more.focus();
+    fireEvent.click(more);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Task pending-21' }));
+    expect(screen.queryByRole('button', { name: 'Task pending-41' })).toBeNull();
+
+    more.focus();
+    fireEvent.click(more);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Task pending-41' }));
+    expect(screen.queryByRole('button', { name: 'nativeSprint.moreTasks' })).toBeNull();
+    fireEvent.click(document.activeElement!);
+    expect(mockNavigate).toHaveBeenLastCalledWith('pending-41');
+  });
+
   it('counts matched rows once even across groups, without including hidden or out-of-filter rows', () => {
     const group = (id: string, ids: string[]) => ({
       id, label: id, rows: ids.map((id) => ({ id, height: 0 })), isDefault: false, visible: true,
