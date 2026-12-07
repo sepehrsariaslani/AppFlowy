@@ -2129,6 +2129,7 @@
     "aiCellGenerateFromSelection": "ساخت پیش‌نمایش با ستون‌های انتخاب‌شده",
     "aiCellPreviewResult": "پیش‌نمایش نتیجه",
     "aiCellCopyPreview": "کپی نتیجهٔ پیشنهادی",
+    "aiCellReturnToSources": "بازگشت به انتخاب ستون‌ها",
     "aiCellPreviewCopied": "نتیجهٔ پیشنهادی کپی شد؛ سلول تغییر نکرد.",
     "aiCellPreviewCurrentValue": "مقدار سلول پیش از اجرا",
     "aiCellPreviewSuggestedValue": "نتیجهٔ پیشنهادی",

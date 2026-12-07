@@ -2366,6 +2366,7 @@
     "aiCellGenerateFromSelection": "Preview with selected fields",
     "aiCellPreviewResult": "Preview result",
     "aiCellCopyPreview": "Copy suggested result",
+    "aiCellReturnToSources": "Back to source selection",
     "aiCellPreviewCopied": "Suggested result copied. The cell was not changed.",
     "aiCellPreviewCurrentValue": "Cell value before the request",
     "aiCellPreviewSuggestedValue": "Suggested result",

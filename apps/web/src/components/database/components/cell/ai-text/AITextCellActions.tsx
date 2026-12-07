@@ -94,18 +94,18 @@ function AITextCellActions({
   const reviewToken = useRef(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const returnFocus = useRef<HTMLButtonElement | null>(null);
-  const previewFocusFrom = useRef<HTMLButtonElement | null>(null);
+  const stageFocus = useRef<{ trigger: HTMLButtonElement; preview: boolean } | null>(null);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
   const reviewOpen = Boolean(review && canGenerate && review.type === type);
 
   useEffect(() => () => { reviewToken.current += 1; }, []);
 
   useLayoutEffect(() => {
-    if (!draft || !reviewOpen) return;
-    const trigger = previewFocusFrom.current;
+    const pending = stageFocus.current;
 
-    previewFocusFrom.current = null;
-    if (!trigger) return;
+    if (!reviewOpen || !pending || pending.preview !== Boolean(draft)) return;
+    stageFocus.current = null;
+    const { trigger } = pending;
     const { activeElement, body } = trigger.ownerDocument;
 
     // The trigger can be disabled or replaced while its result is arriving.
@@ -115,7 +115,7 @@ function AITextCellActions({
 
   const closeReview = useCallback(() => {
     reviewToken.current += 1;
-    previewFocusFrom.current = null;
+    stageFocus.current = null;
     setReview(null);
     setDraft(null);
     onReviewOpenChange(false);
@@ -337,7 +337,7 @@ function AITextCellActions({
           }}>
           <DialogHeader className='pe-10'>
             <DialogTitle asChild>
-              <h2 ref={reviewTitle} tabIndex={draft ? -1 : undefined}>
+              <h2 ref={reviewTitle} tabIndex={-1}>
                 {t(draft ? 'grid.aiCellPreviewResult' : 'grid.aiCellReviewSources')}
               </h2>
             </DialogTitle>
@@ -379,6 +379,18 @@ function AITextCellActions({
           <DialogFooter>
             <Button type='button' variant='outline' onClick={closeReview}>{t('button.cancel')}</Button>
             {draft && (
+              <Button type='button' variant='outline' disabled={loading || copying}
+                onClick={(event) => {
+                  if (loadingRef.current || copyInFlight.current) return;
+                  const trigger = event.currentTarget;
+
+                  stageFocus.current = trigger.ownerDocument.activeElement === trigger ? { trigger, preview: false } : null;
+                  setDraft(null);
+                }}>
+                {t('grid.aiCellReturnToSources')}
+              </Button>
+            )}
+            {draft && (
               <Button type='button' variant='outline' loading={copying} disabled={loading}
                 onClick={() => void handleCopy(draft.text, 'grid.aiCellPreviewCopied')}>
                 {t('grid.aiCellCopyPreview')}
@@ -414,7 +426,7 @@ function AITextCellActions({
 
                 if (!reviewed.length || loadingRef.current) return;
                 const trigger = event.currentTarget;
-                previewFocusFrom.current = trigger.ownerDocument.activeElement === trigger ? trigger : null;
+                stageFocus.current = trigger.ownerDocument.activeElement === trigger ? { trigger, preview: true } : null;
                 void handleGenerate(reviewed);
               }}>
                 {t('grid.aiCellGenerateFromSelection')}

@@ -187,6 +187,38 @@ it.each([false, true])('focuses the result heading only if the user did not move
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 
+it('returns from preview to the existing selection without sending or saving again', async () => {
+  mockFields.set('alternate', {
+    get: (key) => key === YjsDatabaseKey.type ? FieldType.RichText : key === YjsDatabaseKey.name ? 'ستون دیگر' : undefined,
+  });
+  mockCells.set('alternate', new Map([[YjsDatabaseKey.data, 'محتوای ستون دیگر']]));
+  mockSummary.mockResolvedValueOnce('پیشنهاد اول').mockResolvedValueOnce('پیشنهاد دوم');
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  const generateDraft = () => screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' });
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
+  await act(async () => { fireEvent.click(generateDraft()); });
+  expect(screen.getByText('پیشنهاد اول')).toBeTruthy();
+  const back = screen.getByRole('button', { name: 'grid.aiCellReturnToSources' });
+
+  back.focus();
+  fireEvent.click(back);
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'grid.aiCellReviewSources' }));
+  expect(screen.queryByText('پیشنهاد اول')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'grid.aiCellApplyResult' })).toBeNull();
+  expect((screen.getByRole('checkbox', { name: 'ستون دیگر' }) as HTMLInputElement).checked).toBe(false);
+  expect(mockSummary).toHaveBeenCalledTimes(1);
+  expect(mockUpdate).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'عنوان کار' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
+  await act(async () => { fireEvent.click(generateDraft()); });
+  expect(mockSummary).toHaveBeenLastCalledWith({ Content: { 'ستون دیگر': 'محتوای ستون دیگر' } });
+  expect(screen.getByText('پیشنهاد دوم')).toBeTruthy();
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it('discards a late draft after closing the review without writing the cell', async () => {
   let finish!: (value: string) => void;
 
