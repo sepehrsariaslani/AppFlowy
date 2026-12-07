@@ -93,7 +93,8 @@ function TemplateDetails({ template, aboutContent }: { template: Template; about
               />
             </div>
 
-            {template.creator.account_links?.length ? (
+            {template.creator.account_links?.length &&
+            (!hambaftSiteOrigin || template.creator.name.toLowerCase() !== 'appflowy') ? (
               <div className='template-sidebar__section'>
                 <h2>{hambaftSiteOrigin ? 'دربارهٔ سازنده' : 'About the creator'}</h2>
                 <div className='template-sidebar__creator-links'>

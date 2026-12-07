@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="32" viewBox="0 0 140 32" fill="none">
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#211935"/>
+  <path d="M8 8h4v16H8zm11 0h4v16h-4zM12 14h7v4h-7z" fill="#fff"/>
+  <path d="M12 14h7v4h-7z" fill="#d0c4ff"/>
+  <text x="136" y="23" fill="currentColor" font-family="Vazirmatn, Peyda, Tahoma, sans-serif" font-size="20" font-weight="700" text-anchor="end" direction="rtl" unicode-bidi="bidi-override">هم‌بافت</text>
+</svg>

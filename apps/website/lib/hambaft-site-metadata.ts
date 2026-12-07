@@ -30,7 +30,10 @@ export function resolveHambaftSiteOrigin(value?: string): string | undefined {
   }
 }
 
-export const hambaftSiteOrigin = resolveHambaftSiteOrigin(process.env.NEXT_PUBLIC_HAMBAFT_SITE_URL);
+export const hambaftSiteOrigin =
+  resolveHambaftSiteOrigin(process.env.NEXT_PUBLIC_HAMBAFT_SITE_URL) ??
+  resolveHambaftSiteOrigin(process.env.NEXT_PUBLIC_SITE_BASE_URL) ??
+  'https://hambaft.ir';
 export const hambaftDocsOrigin =
   resolveHambaftSiteOrigin(process.env.NEXT_PUBLIC_HAMBAFT_DOCS_URL ?? 'https://docs.hambaft.ir') ??
   'https://docs.hambaft.ir';
@@ -78,7 +81,7 @@ export function hambaftRobots(origin = hambaftSiteOrigin, preview = isMarketingP
 function hambaftCanonical(path: HambaftPath): string | undefined {
   if (path === '/guide' || path.startsWith('/guide/')) {
     const docsPath =
-      path === '/guide' || path === '/guide/getting-started-with-appflowy' ? '/' : path.replace(/^\/guide/, '');
+      path === '/guide' || path === '/guide/getting-started-hambaft' ? '/' : path.replace(/^\/guide/, '');
     return hambaftDocsOrigin ? new URL(docsPath, hambaftDocsOrigin).href : undefined;
   }
   return hambaftSiteOrigin ? new URL(path, hambaftSiteOrigin).href : undefined;

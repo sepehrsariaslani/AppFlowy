@@ -4,7 +4,6 @@ import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/startup/tasks/rust_sdk.dart';
 import 'package:appflowy/util/theme_extension.dart';
 import 'package:appflowy/workspace/presentation/home/toast.dart';
-import 'package:appflowy/workspace/presentation/widgets/float_bubble/social_media_section.dart';
 import 'package:appflowy/workspace/presentation/widgets/float_bubble/version_section.dart';
 import 'package:appflowy/workspace/presentation/widgets/pop_up_action.dart';
 import 'package:appflowy_popover/appflowy_popover.dart';
@@ -57,7 +56,6 @@ class _BubbleActionListState extends State<BubbleActionList> {
       BubbleAction.values.map((action) => BubbleActionWrapper(action)),
     );
 
-    actions.add(SocialMediaSection());
     actions.add(FlowyVersionSection());
 
     final (color, borderColor, shadowColor, iconColor) =
@@ -121,7 +119,7 @@ class _BubbleActionListState extends State<BubbleActionList> {
         if (action is BubbleActionWrapper) {
           switch (action.inner) {
             case BubbleAction.whatsNews:
-              afLaunchUrlString('https://www.appflowy.io/what-is-new');
+              afLaunchUrlString('https://hambaft.ir/updates');
               break;
             case BubbleAction.getSupport:
               afLaunchUrlString('https://discord.gg/9Q2xaN37tV');
@@ -131,22 +129,22 @@ class _BubbleActionListState extends State<BubbleActionList> {
               break;
             case BubbleAction.shortcuts:
               afLaunchUrlString(
-                'https://docs.appflowy.io/docs/appflowy/product/shortcuts',
+                'https://docs.hambaft.ir/',
               );
               break;
             case BubbleAction.markdown:
               afLaunchUrlString(
-                'https://docs.appflowy.io/docs/appflowy/product/markdown',
+                'https://docs.hambaft.ir/',
               );
               break;
             case BubbleAction.github:
               afLaunchUrlString(
-                'https://github.com/AppFlowy-IO/AppFlowy/issues/new/choose',
+                'https://docs.hambaft.ir/',
               );
               break;
             case BubbleAction.helpAndDocumentation:
               afLaunchUrlString(
-                'https://appflowy.com/guide',
+                'https://docs.hambaft.ir/',
               );
               break;
           }

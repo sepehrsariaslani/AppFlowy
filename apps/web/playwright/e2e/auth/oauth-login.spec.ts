@@ -36,7 +36,7 @@ test.describe('Real Authentication Login', () => {
 
     // Use a static same-origin document so no unauthenticated app bootstrap can
     // finish after this test installs its authenticated session.
-    await page.goto('/appflowy.svg', { waitUntil: 'domcontentloaded' });
+    await page.goto('/hambaft.svg', { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => localStorage.clear());
   });
 
@@ -56,10 +56,10 @@ test.describe('Real Authentication Login', () => {
     expect(tokenData.refresh_token).toBeTruthy();
 
     // Step 2: Verify user with AppFlowy backend
-    const verifyResponse = await request.get(
-      `${apiUrl}/api/user/verify/${tokenData.access_token}`,
-      { failOnStatusCode: false, timeout: 30000 }
-    );
+    const verifyResponse = await request.get(`${apiUrl}/api/user/verify/${tokenData.access_token}`, {
+      failOnStatusCode: false,
+      timeout: 30000,
+    });
 
     expect([200, 201]).toContain(verifyResponse.status());
 
@@ -149,10 +149,7 @@ test.describe('Real Authentication Login', () => {
     await expect(page).toHaveURL(/\/login/, { timeout: 30000 });
   });
 
-  test('should change password, login with new password, then revert', async ({
-    page,
-    request,
-  }) => {
+  test('should change password, login with new password, then revert', async ({ page, request }) => {
     const originalPassword = testPassword;
     const newPassword = 'NewAppFlowy!@456';
     let passwordChanged = false;
@@ -181,25 +178,19 @@ test.describe('Real Authentication Login', () => {
       passwordChanged = true;
 
       // Step 3: Verify old password no longer works
-      const oldPasswordResponse = await request.post(
-        `${gotrueUrl}/token?grant_type=password`,
-        {
-          data: { email: testEmail, password: originalPassword },
-          headers: { 'Content-Type': 'application/json' },
-          failOnStatusCode: false,
-        }
-      );
+      const oldPasswordResponse = await request.post(`${gotrueUrl}/token?grant_type=password`, {
+        data: { email: testEmail, password: originalPassword },
+        headers: { 'Content-Type': 'application/json' },
+        failOnStatusCode: false,
+      });
 
       expect(oldPasswordResponse.status()).toBe(400);
 
       // Step 4: Login with new password
-      const newLoginResponse = await request.post(
-        `${gotrueUrl}/token?grant_type=password`,
-        {
-          data: { email: testEmail, password: newPassword },
-          headers: { 'Content-Type': 'application/json' },
-        }
-      );
+      const newLoginResponse = await request.post(`${gotrueUrl}/token?grant_type=password`, {
+        data: { email: testEmail, password: newPassword },
+        headers: { 'Content-Type': 'application/json' },
+      });
 
       expect(newLoginResponse.status()).toBe(200);
       latestAccessToken = (await newLoginResponse.json()).access_token;
@@ -240,13 +231,10 @@ test.describe('Real Authentication Login', () => {
     }
 
     // Step 7: Verify original password works again
-    const finalLoginResponse = await request.post(
-      `${gotrueUrl}/token?grant_type=password`,
-      {
-        data: { email: testEmail, password: originalPassword },
-        headers: { 'Content-Type': 'application/json' },
-      }
-    );
+    const finalLoginResponse = await request.post(`${gotrueUrl}/token?grant_type=password`, {
+      data: { email: testEmail, password: originalPassword },
+      headers: { 'Content-Type': 'application/json' },
+    });
 
     expect(finalLoginResponse.status()).toBe(200);
   });

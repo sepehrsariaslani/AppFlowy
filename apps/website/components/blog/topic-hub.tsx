@@ -9,7 +9,7 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import React from 'react';
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+const siteUrl = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://hambaft.ir';
 
 export function createTopicHubMetadata(topicSlug: BlogTopicSlug): Metadata {
   const topic = getBlogTopic(topicSlug);
@@ -33,7 +33,7 @@ export function createTopicHubMetadata(topicSlug: BlogTopicSlug): Metadata {
       siteName: 'AppFlowy Blog | In the Flow',
       images: [
         {
-          url: `${siteUrl}/images/og-image.png`,
+          url: `${siteUrl}/hambaft-share`,
           width: 1200,
           height: 630,
           alt: topic.title,
@@ -44,7 +44,7 @@ export function createTopicHubMetadata(topicSlug: BlogTopicSlug): Metadata {
       card: 'summary_large_image',
       title: topic.title,
       description: topic.description,
-      images: [`${siteUrl}/images/og-image.png`],
+      images: [`${siteUrl}/hambaft-share`],
     },
   };
 }

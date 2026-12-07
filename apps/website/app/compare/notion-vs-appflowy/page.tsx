@@ -82,7 +82,7 @@ export async function generateMetadata(): Promise<Metadata> {
       modifiedTime: new Date().toISOString(),
       images: [
         {
-          url: `${site_url}/blog-og-image.png`,
+          url: `${site_url}/hambaft-share`,
           width: 1200,
           height: 630,
           alt: 'The Best Self-Hosted Notion Alternative - AppFlowy',
@@ -93,7 +93,7 @@ export async function generateMetadata(): Promise<Metadata> {
       card: 'summary_large_image',
       title,
       description,
-      images: [`${site_url}/blog-og-image.png`],
+      images: [`${site_url}/hambaft-share`],
     },
     keywords: [
       'best notion alternative',
@@ -168,7 +168,7 @@ function generateListSchema() {
       name: 'AppFlowy',
       logo: {
         '@type': 'ImageObject',
-        url: `${site_url}/blog-og-image.png`,
+        url: `${site_url}/hambaft-share`,
       },
       sameAs: [
         'https://appflowy.com',

@@ -1,16 +1,16 @@
-display_name: AppFlowy
+display_name: هم‌بافت
 icon: linux/packaging/assets/logo.png
 group: Applications/Office
-vendor: AppFlowy
-packager: AppFlowy
-packagerEmail: support@appflowy.io
+vendor: Hambaft
+packager: Hambaft
+packagerEmail: admin@hambaft.ir
 license: APGL-3.0
-url: https://github.com/AppFlowy-IO/appflowy
+url: https://hambaft.ir
 
 build_arch: x86_64
 
 keywords:
-  - AppFlowy
+  - Hambaft
   - Office
   - Document
   - Database
@@ -18,7 +18,7 @@ keywords:
   - Kanban
   - Note
 
-generic_name: AppFlowy
+generic_name: فضای کار تیمی
 
 categories:
   - Office

@@ -1,5 +1,6 @@
 import 'package:appflowy/env/cloud_env.dart';
 import 'package:appflowy/generated/flowy_svgs.g.dart';
+import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/startup/startup.dart';
 import 'package:appflowy/user/application/auth/auth_service.dart';
 import 'package:appflowy/user/application/splash_bloc.dart';
@@ -8,6 +9,7 @@ import 'package:appflowy/user/presentation/helpers/helpers.dart';
 import 'package:appflowy/user/presentation/router.dart';
 import 'package:appflowy/user/presentation/screens/screens.dart';
 import 'package:appflowy_backend/dispatch/dispatch.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -108,21 +110,27 @@ class _DesktopSplashBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    return SingleChildScrollView(
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Image(
-            fit: BoxFit.cover,
-            width: size.width,
-            height: size.height,
-            image: const AssetImage(
-              'assets/images/appflowy_launch_splash.jpg',
+    final theme = Theme.of(context);
+    return ColoredBox(
+      color: theme.colorScheme.surface,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const FlowySvg(
+              FlowySvgData('assets/images/hambaft_mark.svg'),
+              size: Size.square(72),
+              blendMode: null,
             ),
-          ),
-          const CircularProgressIndicator.adaptive(),
-        ],
+            const SizedBox(height: 16),
+            Text(
+              LocaleKeys.appName.tr(),
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: 24),
+            const CircularProgressIndicator.adaptive(),
+          ],
+        ),
       ),
     );
   }

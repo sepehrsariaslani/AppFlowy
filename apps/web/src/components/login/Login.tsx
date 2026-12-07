@@ -91,7 +91,7 @@ export function Login({ redirectTo }: { redirectTo: string }) {
         >
           <span>{t('web.signInAgreement')} </span>
           <a
-            href={'https://appflowy.com/terms'}
+            href={'https://hambaft.ir/terms'}
             target={'_blank'}
             className={'text-text-secondary underline'}
             rel='noreferrer'
@@ -100,7 +100,7 @@ export function Login({ redirectTo }: { redirectTo: string }) {
           </a>{' '}
           {t('web.and')}{' '}
           <a
-            href={'https://appflowy.com/privacy'}
+            href={'https://hambaft.ir/privacy'}
             target={'_blank'}
             className={'text-text-secondary underline'}
             rel='noreferrer'
@@ -148,7 +148,7 @@ export function Login({ redirectTo }: { redirectTo: string }) {
       >
         <Separator className={'w-[320px] max-w-full'} />
         <a
-          href={getConfigValue('APPFLOWY_WEBSITE_URL', 'https://appflowy.com')}
+          href={getConfigValue('APPFLOWY_WEBSITE_URL', 'https://hambaft.ir')}
           className={
             'flex w-full cursor-pointer items-center justify-center gap-2 text-xs font-medium text-text-secondary'
           }

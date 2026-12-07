@@ -7,7 +7,7 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
 
 const _osmTileHost = 'tile.openstreetmap.org';
-const _osmUserAgent = 'AppFlowy/0.11.4 (+https://appflowy.io)';
+const _osmUserAgent = 'Hambaft/0.11.4 (+https://hambaft.ir)';
 const _defaultTileMaxAge = Duration(days: 7);
 
 http.BaseClient createOsmTileClient() => _OsmTileCacheClient();

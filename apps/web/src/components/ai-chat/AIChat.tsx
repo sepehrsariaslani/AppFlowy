@@ -1,5 +1,6 @@
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle } from '@mui/material';
 import React, { useEffect, useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { getUserIconUrl } from '@/application/user-metadata';
 import { useAIChatContext } from '@/components/ai-chat/AIChatProvider';
@@ -13,6 +14,7 @@ import { getPlatform } from '@/utils/platform';
 import { downloadPage } from '@/utils/url';
 
 export function AIChat({ chatId, onRendered }: { chatId: string; onRendered?: () => void }) {
+  const { t } = useTranslation();
   const workspaceId = useCurrentWorkspaceId();
   const currentUser = useCurrentUser();
   const workspaceAvatar = useCurrentUserWorkspaceAvatar();
@@ -131,12 +133,12 @@ export function AIChat({ chatId, onRendered }: { chatId: string; onRendered?: ()
 
       {
         <Dialog open={openMobilePrompt} keepMounted={false}>
-          <DialogTitle>{'📱 Mobile device detected'}</DialogTitle>
+          <DialogTitle>{t('chat.mobilePrompt.title')}</DialogTitle>
           <DialogContent>
-            <div className={'mb-2 text-base'}>{`Chat listings only. For full chat features:`}</div>
+            <div className={'mb-2 text-base'}>{t('chat.mobilePrompt.description')}</div>
             <ul className={'px-2 text-text-secondary'}>
-              <li>• Use desktop browser</li>
-              <li>{`• Download AppFlowy's mobile app`}</li>
+              <li>• {t('chat.mobilePrompt.desktop')}</li>
+              <li>• {t('chat.mobilePrompt.mobileApp')}</li>
             </ul>
           </DialogContent>
           <DialogActions className={'flex w-full items-center justify-center gap-2 p-4'}>
@@ -147,7 +149,7 @@ export function AIChat({ chatId, onRendered }: { chatId: string; onRendered?: ()
                 window.open(downloadPage);
               }}
             >
-              {'Get the App'}
+              {t('chat.mobilePrompt.getApp')}
             </Button>
             <Button
               className={'flex-1'}
@@ -157,7 +159,7 @@ export function AIChat({ chatId, onRendered }: { chatId: string; onRendered?: ()
                 setOpenMobilePrompt(false);
               }}
             >
-              {'Dismiss'}
+              {t('chat.mobilePrompt.dismiss')}
             </Button>
           </DialogActions>
         </Dialog>

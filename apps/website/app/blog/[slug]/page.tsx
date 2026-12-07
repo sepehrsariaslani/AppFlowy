@@ -17,7 +17,7 @@ interface Props {
   params: { slug: string };
 }
 
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://hambaft.ir';
 const longDateFormatter = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
   month: 'long',
@@ -57,7 +57,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const canonicalUrl = post.canonical_url || `${site_url}/blog/${params.slug}`;
   const metadataTitle = post.seo_title || post.title;
   const metadataDescription = post.seo_description || post.description;
-  const socialImage = absoluteUrl(post.og_image || post.thumb_image, `${site_url}/images/og-image.png`);
+  const socialImage = absoluteUrl(post.og_image || post.thumb_image, `${site_url}/hambaft-share`);
   const author = getAuthor(post);
 
   return {
@@ -113,7 +113,7 @@ export async function generateStaticParams() {
 function generateListSchema(slug: string, post: PostData, siteUrl: string) {
   const primaryTopic = getPrimaryTopicForPost(post);
   const articleUrl = post.canonical_url || `${siteUrl}/blog/${slug}`;
-  const imageUrl = absoluteUrl(post.og_image || post.thumb_image, `${siteUrl}/images/og-image.png`);
+  const imageUrl = absoluteUrl(post.og_image || post.thumb_image, `${siteUrl}/hambaft-share`);
   const author = getAuthor(post);
   const blogPostingSchema = {
     '@type': 'BlogPosting',

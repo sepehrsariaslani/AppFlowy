@@ -2,7 +2,7 @@ import { HTMLAttributes, ReactNode, useCallback, useEffect, useMemo } from 'reac
 import { useTranslation } from 'react-i18next';
 
 import { Workspace } from '@/application/types';
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/appflowy.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/hambaft.svg';
 import LandingFooter from '@/components/_shared/landing-page/LandingFooter';
 import { useCurrentUserOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -70,7 +70,7 @@ export default function LandingPage({
           }}
           className='h-full w-[141px] cursor-pointer'
         >
-          <AppFlowyLogo className='h-full w-full' />
+          <HambaftLogo className='h-full w-full' />
         </span>
       </div>
       <div className='flex w-full flex-1  items-center justify-center'>

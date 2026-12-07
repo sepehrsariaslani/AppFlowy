@@ -155,7 +155,7 @@ export default function HambaftHelpPage() {
 
         <section id='support' aria-labelledby='help-support-title' className={sectionClass} data-testid='hambaft-help-support'>
           <h2 id='help-support-title' className={headingClass}>اگر مشکل حل نشد</h2>
-          <p className='mt-3'>هنوز راه تماس مستقیم با پشتیبانی هم‌بافت در این سایت فعال نیست. فرم و نشانی‌های AppFlowy مربوط به همان پروژه‌اند و به هم‌بافت پیام نمی‌فرستند.</p>
+          <p className='mt-3'>هنوز راه تماس مستقیم با پشتیبانی هم‌بافت در این سایت فعال نیست. برای پیگیری، اطلاعات خطا را طبق راهنمای پشتیبانی آماده کنید.</p>
           <p className='mt-3'>برای پیگیری، متن خطا، نام مرورگر یا نسخهٔ برنامه، و آخرین کاری که قبل از خطا انجام دادید را یادداشت کنید. رمز، کد ورود و اطلاعات خصوصی را در گزارش نگذارید.</p>
           <Link className={`mt-3 ${actionClass}`} href='/help/contact'>راهنما و پشتیبانی هم‌بافت</Link>
         </section>

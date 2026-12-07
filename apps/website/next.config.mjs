@@ -36,6 +36,19 @@ const securityHeaders = [
 ];
 const redirects = () => {
   return [
+    { source: '/contact', destination: '/help/contact', permanent: true },
+    { source: '/what-is-new', destination: '/updates', permanent: true },
+    { source: '/appflowy-blocks', destination: 'https://docs.hambaft.ir/', permanent: true },
+    { source: '/join', destination: '/about', permanent: true },
+    { source: '/downloaded', destination: '/download', permanent: true },
+    { source: '/contributors', destination: '/about', permanent: true },
+    { source: '/pricing', destination: '/plans', permanent: true },
+    { source: '/subscribe-newsletter', destination: '/updates', permanent: true },
+    { source: '/pricing/:path*', destination: '/plans', permanent: true },
+    { source: '/compare/notion-vs-appflowy', destination: '/compare/hambaft-vs-notion', permanent: true },
+    { source: '/compare/appflowy-vs-:competitor', destination: '/', permanent: true },
+    { source: '/blog/:path*', destination: '/help', permanent: true },
+    { source: '/blog', destination: '/updates', permanent: true },
     {
       source: '/guide',
       destination: 'https://docs.hambaft.ir',
@@ -111,7 +124,7 @@ const rewrites = () => {
     },
     {
       source: '/compare',
-      destination: '/compare/notion-vs-appflowy',
+      destination: '/compare/hambaft-vs-notion',
     },
   ];
 };

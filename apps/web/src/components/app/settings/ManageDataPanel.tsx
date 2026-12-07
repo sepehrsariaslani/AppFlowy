@@ -12,8 +12,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { getErrorMessage } from '@/utils/errors';
 import { openUrl } from '@/utils/url';
 
-const IMPORT_GUIDE_URL = 'https://appflowy.com/guide/import-from-AppFlowy';
-const BACKUP_GUIDE_URL = 'https://appflowy.com/guide/back-up-your-data';
+const IMPORT_GUIDE_URL = 'https://docs.hambaft.ir/';
+const BACKUP_GUIDE_URL = 'https://docs.hambaft.ir/';
 
 export function ManageDataPanel({ onImport }: { onImport: () => void }) {
   const { t } = useTranslation();

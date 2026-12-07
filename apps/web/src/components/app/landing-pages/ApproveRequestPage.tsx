@@ -273,10 +273,10 @@ function ApproveRequestPage() {
               components={{
                 email: (
                   <span
-                    onClick={() => window.open(`mailto:support@appflowy.io`, '_blank')}
+                    onClick={() => window.open(`mailto:admin@hambaft.ir`, '_blank')}
                     className={'cursor-pointer text-text-action underline'}
                   >
-                    support@appflowy.io
+                    admin@hambaft.ir
                   </span>
                 ),
               }}

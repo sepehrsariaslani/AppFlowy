@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/mobile/presentation/bottom_sheet/show_mobile_bottom_sheet.dart';
@@ -13,7 +11,6 @@ import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import 'widgets/widgets.dart';
 
@@ -24,17 +21,15 @@ class SupportSettingGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder(
-      future: PackageInfo.fromPlatform(),
-      builder: (context, snapshot) => MobileSettingGroup(
+    return MobileSettingGroup(
         groupTitle: LocaleKeys.settings_mobile_support.tr(),
         settingItemList: [
           MobileSettingItem(
-            name: LocaleKeys.settings_mobile_joinDiscord.tr(),
+            name: LocaleKeys.questionBubble_helpAndDocumentation.tr(),
             trailing: MobileSettingTrailing(
               text: '',
             ),
-            onTap: () => afLaunchUrlString('https://discord.gg/JucBXeU2FE'),
+            onTap: () => afLaunchUrlString('https://docs.hambaft.ir/'),
           ),
           MobileSettingItem(
             name: LocaleKeys.workspace_errorActions_reportIssue.tr(),
@@ -46,12 +41,10 @@ class SupportSettingGroup extends StatelessWidget {
                 context,
                 showDragHandle: true,
                 showHeader: true,
-                title: LocaleKeys.workspace_errorActions_reportIssue.tr(),
+                title: LocaleKeys.questionBubble_helpAndDocumentation.tr(),
                 backgroundColor: Theme.of(context).colorScheme.surface,
                 builder: (context) {
-                  return _ReportIssuesWidget(
-                    version: snapshot.data?.version ?? '',
-                  );
+                  return const _ReportIssuesWidget();
                 },
               );
             },
@@ -90,17 +83,12 @@ class SupportSettingGroup extends StatelessWidget {
             },
           ),
         ],
-      ),
     );
   }
 }
 
 class _ReportIssuesWidget extends StatelessWidget {
-  const _ReportIssuesWidget({
-    required this.version,
-  });
-
-  final String version;
+  const _ReportIssuesWidget();
 
   @override
   Widget build(BuildContext context) {
@@ -109,11 +97,10 @@ class _ReportIssuesWidget extends StatelessWidget {
       children: [
         FlowyOptionTile.text(
           showTopBorder: false,
-          text: LocaleKeys.workspace_errorActions_reportIssueOnGithub.tr(),
+          text: LocaleKeys.questionBubble_helpAndDocumentation.tr(),
           onTap: () {
-            final String os = Platform.operatingSystem;
             afLaunchUrlString(
-              'https://github.com/AppFlowy-IO/AppFlowy/issues/new?assignees=&labels=&projects=&template=bug_report.yaml&title=[Bug]%20Mobile:%20&version=$version&os=$os',
+              'https://docs.hambaft.ir/',
             );
           },
         ),

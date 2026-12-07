@@ -10,8 +10,20 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip as AppTooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-import { analyzePresentationTemplate, assessPresentation, importPresentationTemplate, reviewPresentationTemplate } from './presentation-client';
-import { COMPANY_STYLE_MESSAGE, CUSTOM_SLIDE_MESSAGE, presentationUpgradeRequired, slideCountLimitMessage, templateUploadHint, templateUploadSizeMessage } from './presentation-policy';
+import {
+  analyzePresentationTemplate,
+  assessPresentation,
+  importPresentationTemplate,
+  reviewPresentationTemplate,
+} from './presentation-client';
+import {
+  COMPANY_STYLE_MESSAGE,
+  CUSTOM_SLIDE_MESSAGE,
+  presentationUpgradeRequired,
+  slideCountLimitMessage,
+  templateUploadHint,
+  templateUploadSizeMessage,
+} from './presentation-policy';
 import PresentationSettingsDropdown from './PresentationSettingsDropdown';
 import { effectiveSlideOptions } from './slide-guidance';
 import { SLIDE_COUNT_PRESETS } from './slide-limits';
@@ -102,14 +114,26 @@ export default function SlideGenerationSetup({
     (options.slideCountSelection === 'custom' ||
       (!options.slideCountSelection && !slideCounts.includes(options.slideCount)));
   const customDenied = showCustomCount && props.customSlideCount === false;
-  const canAssess = (props.canAssess ?? canGenerate) && !customDenied && (designMode !== 'template' || (templateApproved && !draft));
-  const countPaywall = props.reuse?.available ? undefined : customDenied ? CUSTOM_SLIDE_MESSAGE : props.isPro === false ? limitMessage : undefined;
+  const canAssess =
+    (props.canAssess ?? canGenerate) && !customDenied && (designMode !== 'template' || (templateApproved && !draft));
+  const countPaywall = props.reuse?.available
+    ? undefined
+    : customDenied
+    ? CUSTOM_SLIDE_MESSAGE
+    : props.isPro === false
+    ? limitMessage
+    : undefined;
   const presetOptions = effectiveSlideOptions(options);
   const selectionKey = JSON.stringify([assessmentKey, options, style]);
   // A denial belongs to the submitted settings and access, not every later selection.
   const noticeKey = JSON.stringify([
-    selectionKey, props.isPro, props.customSlideCount, props.companyStyles,
-    remainingSlides, maxSlides, maxTemplateBytes,
+    selectionKey,
+    props.isPro,
+    props.customSlideCount,
+    props.companyStyles,
+    remainingSlides,
+    maxSlides,
+    maxTemplateBytes,
   ]);
   const [feedback, setFeedback] = useState<{ key: string; message: string; upgrade: boolean }>();
   const activeFeedback = feedback?.key === noticeKey ? feedback : undefined;
@@ -146,7 +170,10 @@ export default function SlideGenerationSetup({
       await work(controller.signal);
     } catch (error) {
       if (!controller.signal.aborted) {
-        setNotice(error instanceof Error ? error.message : 'Unable to load the template.', presentationUpgradeRequired(error));
+        setNotice(
+          error instanceof Error ? error.message : 'Unable to load the template.',
+          presentationUpgradeRequired(error)
+        );
       }
     } finally {
       if (templateRequest.current === controller) {
@@ -172,10 +199,7 @@ export default function SlideGenerationSetup({
     !!snapshot.blocks.length ||
     (options.includeProperties && !!snapshot.properties.length);
   const question =
-    !!purposeQuestion &&
-    assessment?.condition === 'ambiguous' &&
-    !options.purpose?.trim() &&
-    !options.reviewOutline;
+    !!purposeQuestion && assessment?.condition === 'ambiguous' && !options.purpose?.trim() && !options.reviewOutline;
   const requiresUpgrade = !props.reuse?.available && (!!countPaywall || noticeUpgrade);
   const [requestedSelection, setRequestedSelection] = useState<string>();
   const waitingForResult = requestedSelection === selectionKey;
@@ -261,12 +285,23 @@ export default function SlideGenerationSetup({
       }
 
       const key = assessmentIdentity(source.revision);
-      const saved = savedDeck?.assessment && savedDeck.options && key === assessmentIdentity(
-        savedDeck.sourceRevision, savedDeck.options, savedDeck.style, savedDeck.assessment.promptBundleVersion
-      ) ? savedDeck.assessment.value : undefined;
-      const cached = props.assessmentCache?.get(key) ??
+      const saved =
+        savedDeck?.assessment &&
+        savedDeck.options &&
+        key ===
+          assessmentIdentity(
+            savedDeck.sourceRevision,
+            savedDeck.options,
+            savedDeck.style,
+            savedDeck.assessment.promptBundleVersion
+          )
+          ? savedDeck.assessment.value
+          : undefined;
+      const cached =
+        props.assessmentCache?.get(key) ??
         (assessed?.key === assessmentKey && assessed.sourceRevision === source.revision ? assessed.assessment : saved);
-      const result = cached ?? (await assessPresentation({ scope, source, options, style }, controller.signal)).assessment;
+      const result =
+        cached ?? (await assessPresentation({ scope, source, options, style }, controller.signal)).assessment;
 
       if (controller.signal.aborted) return;
       if (props.assessmentCache) {
@@ -281,9 +316,8 @@ export default function SlideGenerationSetup({
         if (!options.purpose?.trim() && !options.reviewOutline) return;
       }
 
-      const selectedStyle = designMode === 'auto'
-        ? props.styles.find((theme) => theme.id === result.recommendedThemeId) ?? style
-        : style;
+      const selectedStyle =
+        designMode === 'auto' ? props.styles.find((theme) => theme.id === result.recommendedThemeId) ?? style : style;
 
       if (selectedStyle.id !== style.id) onStyle(selectedStyle);
       // Pass the exact resolved selection; React preference updates need not finish first.
@@ -291,7 +325,10 @@ export default function SlideGenerationSetup({
     } catch (error) {
       if (!controller.signal.aborted) {
         setAssessed(undefined);
-        setNotice(error instanceof Error ? error.message : 'Unable to analyze the sources.', presentationUpgradeRequired(error));
+        setNotice(
+          error instanceof Error ? error.message : 'Unable to analyze the sources.',
+          presentationUpgradeRequired(error)
+        );
         if (presentationUpgradeRequired(error)) void props.onStatusRefresh?.();
       }
     } finally {
@@ -398,7 +435,7 @@ export default function SlideGenerationSetup({
             [
               { id: 'template', label: 'Import template', Icon: Upload },
               { id: 'auto', label: 'Let AI choose', Icon: AIIcon },
-              { id: 'theme', label: 'AppFlowy themes', Icon: PaletteIcon },
+              { id: 'theme', label: 'Workspace themes', Icon: PaletteIcon },
             ] as const
           ).map(({ id, label, Icon }) => (
             <Button
@@ -429,7 +466,7 @@ export default function SlideGenerationSetup({
                 labelClassName='text-sm font-medium leading-5 text-text-primary'
                 value={style.company ? style.id : ''}
                 options={[
-                  { value: '', label: 'AppFlowy preset' },
+                  { value: '', label: 'Default preset' },
                   ...props.styles
                     .filter((s) => s.company)
                     .map((s) => ({
@@ -519,17 +556,18 @@ export default function SlideGenerationSetup({
               <div className='ps-ppt-template-review'>
                 <div className='ps-inline ps-between'>
                   <strong>{review.templateName}</strong>
-                  <Action
-                    aria-label='Remove template'
-                    onClick={clearTemplate}
-                  >
+                  <Action aria-label='Remove template' onClick={clearTemplate}>
                     <X size={15} />
                   </Action>
                 </div>
                 <p className='ps-muted'>
                   {review.serverStyle?.templateSlides.length ?? 0} supported layouts · Review the colors and fonts.
                 </p>
-                {analyzingTemplate && <p role='status' className='ps-muted'>Analyzing template theme with AI…</p>}
+                {analyzingTemplate && (
+                  <p role='status' className='ps-muted'>
+                    Analyzing template theme with AI…
+                  </p>
+                )}
                 {review.serverStyle?.analysis && (
                   <div className='ps-field' aria-label='AI theme analysis'>
                     <strong>AI theme analysis</strong>
@@ -723,8 +761,13 @@ export default function SlideGenerationSetup({
               <UpgradeIcon className='h-5 w-5 shrink-0 text-icon-primary' aria-hidden='true' />
               <div className='min-w-0 flex-1'>
                 <p className='font-medium text-text-primary'>
-                  {!countPaywall ? 'Upgrade to continue' : remainingSlides === 0 ? 'Slide limit reached'
-                    : customDenied ? 'Choose a preset or upgrade' : 'Choose fewer slides or upgrade'}
+                  {!countPaywall
+                    ? 'Upgrade to continue'
+                    : remainingSlides === 0
+                    ? 'Slide limit reached'
+                    : customDenied
+                    ? 'Choose a preset or upgrade'
+                    : 'Choose fewer slides or upgrade'}
                 </p>
                 <p className='mt-1 text-text-secondary'>{countPaywall ?? notice}</p>
               </div>
@@ -804,7 +847,7 @@ export default function SlideGenerationSetup({
                 }))}
                 onValueChange={(contentDensity) =>
                   changePreset({ contentDensity: contentDensity as typeof options.contentDensity })
-        }
+                }
               />
             </div>
           </details>
@@ -844,10 +887,7 @@ export default function SlideGenerationSetup({
 
         {notice && !props.reuse?.available && !requiresUpgrade && (
           <Notice>
-            {notice}{' '}
-            {!assessing && (
-              <Action onClick={generate}>Retry analysis</Action>
-            )}
+            {notice} {!assessing && <Action onClick={generate}>Retry analysis</Action>}
           </Notice>
         )}
         {!hasSource && <Notice>Add some document content before generating.</Notice>}

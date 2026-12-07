@@ -4,13 +4,13 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { UIVariant } from '@/application/types';
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/appflowy.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/hambaft.svg';
 import { ReactComponent as DoubleArrowLeft } from '@/assets/icons/double_arrow_left.svg';
 import Resizer from '@/components/_shared/outline/Resizer';
 import { AFScroller } from '@/components/_shared/scroller';
 import { createHotKeyLabel, HOT_KEY_NAME } from '@/utils/hotkeys';
 
-import AppFlowyPower from '../appflowy-power/AppFlowyPower';
+import HambaftBrand from '../hambaft-brand/HambaftBrand';
 
 export function OutlineDrawer({
   onScroll,
@@ -91,7 +91,7 @@ export function OutlineDrawer({
                 navigate('/app');
               }}
             >
-              <AppFlowyLogo className='h-full w-full' />
+              <HambaftLogo className='h-full w-full' />
             </div>
           )}
           <div className={'flex shrink-0 items-center pr-3'}>
@@ -107,14 +107,13 @@ export function OutlineDrawer({
                 title={
                   <div className={'flex flex-col'}>
                     <span>{t('sideBar.closeSidebar')}</span>
-                    <span className={'text-xs text-text-secondary'}>{createHotKeyLabel(HOT_KEY_NAME.TOGGLE_SIDEBAR)}</span>
+                    <span className={'text-xs text-text-secondary'}>
+                      {createHotKeyLabel(HOT_KEY_NAME.TOGGLE_SIDEBAR)}
+                    </span>
                   </div>
                 }
               >
-                <IconButton
-                  onClick={onClose}
-                  size={'small'}
-                >
+                <IconButton onClick={onClose} size={'small'}>
                   <DoubleArrowLeft className={'text-text-secondary'} />
                 </IconButton>
               </Tooltip>
@@ -122,7 +121,7 @@ export function OutlineDrawer({
           </div>
         </div>
         <div className={'flex h-fit flex-1 flex-col'}>{children}</div>
-        {variant === 'publish' && <AppFlowyPower width={width} />}
+        {variant === 'publish' && <HambaftBrand width={width} />}
       </AFScroller>
       <Resizer drawerWidth={width} onResize={onResizeWidth} />
     </Drawer>

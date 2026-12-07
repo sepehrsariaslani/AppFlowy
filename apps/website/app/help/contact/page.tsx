@@ -35,7 +35,7 @@ export default function HambaftSupportPage() {
         <section aria-labelledby='contact-sales-title' className='min-w-0 rounded-2xl border border-border p-5 sm:p-6'>
           <h2 id='contact-sales-title' className='text-style-h4 font-bold text-text-primary'>خرید و تعرفه‌ها</h2>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
-            وضعیت خرید هم‌بافت را در صفحهٔ تعرفه‌ها ببینید. فرم فروش AppFlowy متعلق به همان پروژه است و برای خرید هم‌بافت نیست.
+            وضعیت خرید هم‌بافت را در صفحهٔ تعرفه‌ها ببینید. در حال حاضر خرید و اشتراک هم‌بافت فعال نیست.
           </p>
           <Link href='/plans' className={`mt-3 ${linkClass}`}>وضعیت تعرفه‌های هم‌بافت</Link>
         </section>

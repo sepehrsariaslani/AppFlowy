@@ -30,7 +30,7 @@ jest.mock('./html', () => ({
 const testDistDir = '/test/dist';
 jest.mock('./config', () => ({
   distDir: testDistDir,
-  defaultSite: 'https://appflowy.com',
+  defaultSite: 'https://hambaft.ir',
 }));
 
 const mockReadFileSync = jest.fn();
@@ -76,9 +76,7 @@ describe('routes - static file handling', () => {
       expect(response!.status).toBe(403);
       expect(await response!.text()).toBe('Forbidden');
       expect(mockReadFileSync).not.toHaveBeenCalled();
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('Path traversal attempt blocked')
-      );
+      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('Path traversal attempt blocked'));
     });
 
     it('blocks path traversal with encoded ..%2F in af_icons path', async () => {
@@ -170,9 +168,7 @@ describe('routes - static file handling', () => {
       expect(response).toBeDefined();
       expect(response!.status).toBe(200);
       expect(response!.headers.get('Content-Type')).toBe('application/javascript');
-      expect(mockReadFileSync).toHaveBeenCalledWith(
-        path.resolve(testDistDir, 'static/js/app.js')
-      );
+      expect(mockReadFileSync).toHaveBeenCalledWith(path.resolve(testDistDir, 'static/js/app.js'));
     });
 
     it('serves files from /af_icons/ path', async () => {
@@ -209,11 +205,11 @@ describe('routes - static file handling', () => {
       expect(response!.headers.get('Content-Type')).toBe('image/png');
     });
 
-    it('serves known static files like /appflowy.ico', async () => {
-      const fileContent = Buffer.from('ICO data');
+    it('serves the Hambaft mark from /hambaft.svg', async () => {
+      const fileContent = Buffer.from('<svg></svg>');
       mockReadFileSync.mockReturnValue(fileContent);
 
-      const context = createContext('/appflowy.ico');
+      const context = createContext('/hambaft.svg');
 
       let response: Response | undefined;
       for (const route of routes) {
@@ -223,14 +219,14 @@ describe('routes - static file handling', () => {
 
       expect(response).toBeDefined();
       expect(response!.status).toBe(200);
-      expect(response!.headers.get('Content-Type')).toBe('image/x-icon');
+      expect(response!.headers.get('Content-Type')).toBe('image/svg+xml');
     });
 
-    it('serves /appflowy.svg with correct MIME type', async () => {
+    it('serves /hambaft.svg with correct MIME type', async () => {
       const fileContent = Buffer.from('<svg></svg>');
       mockReadFileSync.mockReturnValue(fileContent);
 
-      const context = createContext('/appflowy.svg');
+      const context = createContext('/hambaft.svg');
 
       let response: Response | undefined;
       for (const route of routes) {
@@ -321,9 +317,7 @@ describe('routes - static file handling', () => {
       const response = await staticRoute(context);
 
       expect(response).toBeUndefined();
-      expect(mockLogger.warn).toHaveBeenCalledWith(
-        expect.stringContaining('Static file not found')
-      );
+      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('Static file not found'));
     });
   });
 
@@ -367,7 +361,7 @@ describe('routes - static file handling', () => {
     it('serves non-hashed static files with a short cache lifetime', async () => {
       mockReadFileSync.mockReturnValue(Buffer.from('ICO data'));
 
-      const context = createContext('/appflowy.ico');
+      const context = createContext('/hambaft.svg');
 
       const staticRoute = routes[0];
       const response = await staticRoute(context);

@@ -49,16 +49,22 @@ class SidebarTopMenu extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    final svgData = Theme.of(context).brightness == Brightness.dark
-        ? FlowySvgs.app_logo_with_text_dark_xl
-        : FlowySvgs.app_logo_with_text_light_xl;
-
     return Padding(
       padding: const EdgeInsetsDirectional.only(top: 12, start: 8),
-      child: FlowySvg(
-        svgData,
-        size: const Size(92, 17),
-        blendMode: null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const FlowySvg(
+            FlowySvgs.app_logo_xl,
+            size: Size.square(22),
+            blendMode: null,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            LocaleKeys.appName.tr(),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ],
       ),
     );
   }

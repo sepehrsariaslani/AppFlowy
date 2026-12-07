@@ -11,7 +11,7 @@ const cards = [
   {
     title: 'Help articles',
     icon: '/images/pricing/support-help.svg',
-    href: 'https://appflowy.com/guide/getting-started-with-appflowy',
+    href: 'https://docs.hambaft.ir/',
   },
   {
     title: 'Partner program',

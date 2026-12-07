@@ -6,22 +6,59 @@ import {
   parseGoTrueErrorFromUrl,
   parseGoTrueFailure,
 } from '@/application/services/js-services/http/gotrue-error';
-import { determineErrorType, ErrorType, isPermissionDeniedError, isRecordNotFoundError } from '@/application/utils/error-utils';
+import {
+  determineErrorType,
+  ErrorType,
+  isPermissionDeniedError,
+  isRecordNotFoundError,
+} from '@/application/utils/error-utils';
 
-import { getErrorDiagnostic, readErrorIdentity, userErrorSupportDetails, userFriendlyErrorMessage } from '../error-message';
+import {
+  getErrorDiagnostic,
+  readErrorIdentity,
+  userErrorSupportDetails,
+  userFriendlyErrorMessage,
+} from '../error-message';
 
 const diagnostic = 'SQLSTATE 23505: /private/server/data; private auth diagnostic';
 const signupRestriction = 'Signup is not allowed for this email address. Contact your administrator to request access.';
-const signupRestrictionMessage = 'Sign-up is not allowed for this email address. Contact your administrator to request access.';
+const signupRestrictionMessage =
+  'Sign-up is not allowed for this email address. Contact your administrator to request access.';
 
 describe('shared error presentation', () => {
+  it('uses the selected product name in displayed server errors without rewriting diagnostics', () => {
+    const error = {
+      sourceDomain: 'appflowy.server',
+      code: 1008,
+      message: 'AppFlowy is not available.',
+      user_error: {
+        schema_version: 1,
+        reason: 'SERVICE_UNAVAILABLE',
+        message: 'AppFlowy is not available. Try again later.',
+        locale: 'en',
+      },
+    };
+
+    expect(userFriendlyErrorMessage(error, { locale: 'en-US' })).toBe('Hambaft is not available. Try again later.');
+    expect(userErrorSupportDetails(error)).toContain('Message: AppFlowy is not available.');
+  });
+
   it('lets localized server copy override known reasons without changing error identity', () => {
     const error = Object.freeze({
-      code: 1073, message: diagnostic, retryAfterSecs: 17,
-      user_error: { schema_version: 1, reason: 'EXPORT_BUSY', message: 'An export is running. Wait for it to finish.', locale: 'en' },
+      code: 1073,
+      message: diagnostic,
+      retryAfterSecs: 17,
+      user_error: {
+        schema_version: 1,
+        reason: 'EXPORT_BUSY',
+        message: 'An export is running. Wait for it to finish.',
+        locale: 'en',
+      },
     });
     expect(userFriendlyErrorMessage(error, { locale: 'en-US' })).toBe(error.user_error.message);
-    expect(userFriendlyErrorMessage(error, { locale: 'de' })).toBe('Other exports are in progress. Wait for one to finish.');
+    expect(userFriendlyErrorMessage(error, { locale: 'de' })).toBe(
+      'Other exports are in progress. Wait for one to finish.'
+    );
     expect(error.code).toBe(1073);
     expect(error.retryAfterSecs).toBe(17);
     expect(userErrorSupportDetails(error)).toContain(diagnostic);
@@ -29,16 +66,45 @@ describe('shared error presentation', () => {
 
   it('falls back for unsupported locales and malformed optional locale metadata', () => {
     for (const locale of ['fr', 'en\nUS', 42]) {
-      expect(userFriendlyErrorMessage({ code: 1073, message: diagnostic,
-        user_error: { schema_version: 1, reason: 'EXPORT_BUSY', message: 'Server copy', locale },
-      }, { locale: 'en' })).toBe('Other exports are in progress. Wait for one to finish.');
+      expect(
+        userFriendlyErrorMessage(
+          {
+            code: 1073,
+            message: diagnostic,
+            user_error: { schema_version: 1, reason: 'EXPORT_BUSY', message: 'Server copy', locale },
+          },
+          { locale: 'en' }
+        )
+      ).toBe('Other exports are in progress. Wait for one to finish.');
     }
-    expect(userFriendlyErrorMessage({ code: 9001, user_error: {
-      schema_version: 1, reason: 'FUTURE_REASON', message: 'Foreign copy', locale: 'de',
-    } }, { locale: 'en' })).not.toContain('Foreign copy');
-    expect(userFriendlyErrorMessage({ code: 1073, user_error: {
-      schema_version: 1, reason: 'FUTURE_REASON', message: 'Foreign copy', locale: 'de',
-    } }, { locale: 'en' })).toBe('Other exports are in progress. Wait for one to finish.');
+    expect(
+      userFriendlyErrorMessage(
+        {
+          code: 9001,
+          user_error: {
+            schema_version: 1,
+            reason: 'FUTURE_REASON',
+            message: 'Foreign copy',
+            locale: 'de',
+          },
+        },
+        { locale: 'en' }
+      )
+    ).not.toContain('Foreign copy');
+    expect(
+      userFriendlyErrorMessage(
+        {
+          code: 1073,
+          user_error: {
+            schema_version: 1,
+            reason: 'FUTURE_REASON',
+            message: 'Foreign copy',
+            locale: 'de',
+          },
+        },
+        { locale: 'en' }
+      )
+    ).toBe('Other exports are in progress. Wait for one to finish.');
   });
 
   it.each([
@@ -89,15 +155,23 @@ describe('shared error presentation', () => {
     expect(determineErrorType({ code: 1073 }).type).not.toBe(ErrorType.AlreadyJoined);
     expect(determineErrorType({ code: 1069 }).type).toBe(ErrorType.AlreadyJoined);
     expect(determineErrorType({ code: -3 }).type).toBe(ErrorType.AlreadyExists);
-    expect(determineErrorType({ code: ERROR_CODE.ACCESS_REQUEST_ALREADY_DENIED }).type).not.toBe(ErrorType.AlreadyJoined);
-    expect(determineErrorType({ code: ERROR_CODE.ACCESS_REQUEST_ALREADY_APPROVED }).type).not.toBe(ErrorType.AlreadyJoined);
+    expect(determineErrorType({ code: ERROR_CODE.ACCESS_REQUEST_ALREADY_DENIED }).type).not.toBe(
+      ErrorType.AlreadyJoined
+    );
+    expect(determineErrorType({ code: ERROR_CODE.ACCESS_REQUEST_ALREADY_APPROVED }).type).not.toBe(
+      ErrorType.AlreadyJoined
+    );
   });
 
   it('distinguishes a missing object from other errors before allowing initialization', () => {
     expect(isRecordNotFoundError({ code: ERROR_CODE.RECORD_NOT_FOUND })).toBe(true);
     expect(isRecordNotFoundError({ sourceDomain: 'http', httpStatus: 404 })).toBe(true);
-    for (const code of [ERROR_CODE.WORKSPACE_NOT_FOUND, ERROR_CODE.INVALID_FOLDER_VIEW,
-      ERROR_CODE.NOT_HAS_PERMISSION, ERROR_CODE.RECORD_DELETED]) {
+    for (const code of [
+      ERROR_CODE.WORKSPACE_NOT_FOUND,
+      ERROR_CODE.INVALID_FOLDER_VIEW,
+      ERROR_CODE.NOT_HAS_PERMISSION,
+      ERROR_CODE.RECORD_DELETED,
+    ]) {
       expect(isRecordNotFoundError({ sourceDomain: 'appflowy.server', code, httpStatus: 404 })).toBe(false);
     }
     expect(isRecordNotFoundError({ sourceDomain: 'transport', code: -2 })).toBe(false);
@@ -228,10 +302,12 @@ describe('GoTrue namespace and legacy responses', () => {
       { error: 'access_denied', errorDescription: `${signupRestriction} ${diagnostic}` },
       { error: 'future_condition', errorDescription: signupRestriction },
     ]) {
-      expect(parseGoTrueError(body).message).toBe('Error -1: Something went wrong. Contact support if this keeps happening.');
+      expect(parseGoTrueError(body).message).toBe(
+        'Error -1: Something went wrong. Contact support if this keeps happening.'
+      );
     }
     expect(parseGoTrueError({ status: 503, error: 'access_denied', errorDescription: signupRestriction }).message).toBe(
-      "AppFlowy isn't available right now. Try again later."
+      "Hambaft isn't available right now. Try again later."
     );
   });
 
@@ -264,7 +340,7 @@ describe('GoTrue namespace and legacy responses', () => {
 
   it('keeps the actual HTTP status when body code differs', () => {
     expect(parseGoTrueError({ status: 503, code: 422, error_code: 'same_password', msg: diagnostic }).message).toBe(
-      "AppFlowy isn't available right now. Try again later."
+      "Hambaft isn't available right now. Try again later."
     );
   });
 
@@ -279,9 +355,15 @@ describe('GoTrue namespace and legacy responses', () => {
   });
 
   it('retains the OAuth response error_description for support', () => {
-    const result = parseGoTrueFailure({ response: { status: 400, data: {
-      error: 'invalid_grant', error_description: 'Invalid login credentials',
-    } } });
+    const result = parseGoTrueFailure({
+      response: {
+        status: 400,
+        data: {
+          error: 'invalid_grant',
+          error_description: 'Invalid login credentials',
+        },
+      },
+    });
 
     expect(result.message).toBe("These sign-in details don't match. Check your email or username and password.");
     expect(result.diagnosticMessage).toBe('Invalid login credentials');

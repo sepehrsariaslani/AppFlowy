@@ -9,7 +9,7 @@ TileProvider createOsmTileProvider() => NetworkTileProvider(
       headers: kIsWeb
           ? const {}
           : const {
-              'User-Agent': 'AppFlowy/0.11.4 (+https://appflowy.io)',
+              'User-Agent': 'Hambaft/0.11.4 (+https://hambaft.ir)',
             },
       httpClient: platform.createOsmTileClient(),
     );

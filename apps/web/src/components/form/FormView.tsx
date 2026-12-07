@@ -4,7 +4,7 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { getPublicFormSchema, type PublicFormAPIError } from '@/application/services/js-services/http/form-api';
 import { beginPublicFormAuthentication } from '@/application/session/public_form_auth';
 import { PublicFormResponse, PublicFormSchema } from '@/application/types/form';
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/logo.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/logo.svg';
 import { FullScreenLoading } from '@/components/_shared/FullScreenLoading';
 import { Button } from '@/components/ui/button';
 
@@ -174,7 +174,7 @@ function FormAuthenticationGate({ token, reason }: { token: string; reason: 'sig
       <div className='flex min-h-full items-center justify-center px-6 py-10'>
         <div className='flex w-full max-w-md flex-col items-center gap-6 rounded-2xl border border-line-divider bg-surface-layer-01 px-8 py-10 text-center shadow-lg'>
           <div className='flex h-14 w-14 items-center justify-center rounded-xl bg-fill-content'>
-            <AppFlowyLogo className='h-8 w-8' aria-hidden />
+            <HambaftLogo className='h-8 w-8' aria-hidden />
           </div>
           <div className='flex flex-col items-center gap-2'>
             <h1 className='text-2xl font-semibold'>

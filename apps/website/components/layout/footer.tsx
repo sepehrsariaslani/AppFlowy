@@ -1,7 +1,7 @@
 'use client';
 import React from 'react';
 import HambaftWordmark from '@/components/layout/hambaft-wordmark';
-import { externalLinks, links } from '@/lib/config/footer';
+import { links } from '@/lib/config/footer';
 import Link from 'next/link';
 
 function Footer() {
@@ -40,13 +40,6 @@ function Footer() {
             <Link href='/' aria-label='خانهٔ هم‌بافت' className='inline-flex text-white'>
               <HambaftWordmark />
             </Link>
-            <div aria-label={'شبکه‌های اجتماعی AppFlowy'} className='social-links mt-[34px] flex items-center gap-[28px]'>
-              {externalLinks.map((item) => (
-                <Link aria-label={`AppFlowy · ${item.key}`} href={item.link} key={item.key} rel={'noreferrer'} target={'_blank'}>
-                  {item.icon}
-                </Link>
-              ))}
-            </div>
           </div>
           <nav
             aria-label={'پیوندهای پایین صفحه'}
@@ -74,7 +67,7 @@ function Footer() {
         </div>
         <div className='bottom mt-[48px] border-t pt-[24px] text-white/70'>
           <div className={'col'}>
-            <div lang='en' dir='ltr' className={'text-style-body-standard text-right'}>Copyright © 2026, AppFlowy</div>
+            <div lang='fa' dir='rtl' className={'text-style-body-standard text-right'}>© ۲۰۲۶ هم‌بافت · Hambaft</div>
           </div>
         </div>
       </div>

@@ -13,7 +13,7 @@ class ThemeUploadLearnMoreButton extends StatelessWidget {
   const ThemeUploadLearnMoreButton({super.key});
 
   static const learnMoreURL =
-      'https://docs.appflowy.io/docs/appflowy/product/themes';
+      'https://docs.hambaft.ir/';
 
   @override
   Widget build(BuildContext context) {

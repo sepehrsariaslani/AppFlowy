@@ -7,7 +7,7 @@ import { notify } from '@/components/_shared/notify';
 const NOTICE_INTERVAL_MS = 1500;
 let lastNoticeAt = -Infinity;
 
-/** Tells the user that a cell can only be edited by a newer version of AppFlowy (R51, R54). */
+/** Tells the user that a cell can only be edited by a newer version of the app (R51, R54). */
 export function notifyRichTextNewer() {
   const now = Date.now();
 
@@ -16,7 +16,7 @@ export function notifyRichTextNewer() {
   notify.error(
     t('grid.row.richTextRequiresNewerVersion', {
       defaultValue:
-        'This text was formatted in a newer version of AppFlowy. Update AppFlowy (refresh this page) to edit it.',
+        'This text was formatted in a newer version of the app. Update the app (refresh this page) to edit it.',
     })
   );
 }

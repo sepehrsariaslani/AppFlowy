@@ -1,11 +1,11 @@
 {
-    "name": "appflowy_flutter",
-    "short_name": "appflowy_flutter",
+    "name": "هم‌بافت",
+    "short_name": "هم‌بافت",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#211935",
+    "theme_color": "#211935",
+    "description": "فضای کار تیمی هم‌بافت برای مدیریت پروژه و مستندات.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

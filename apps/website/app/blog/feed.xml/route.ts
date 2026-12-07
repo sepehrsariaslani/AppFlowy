@@ -1,7 +1,7 @@
 import { getAllPosts } from '@/lib/posts';
 import RSS from 'rss';
 
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://hambaft.ir';
 
 export async function GET() {
   const posts = getAllPosts();

@@ -1,8 +1,7 @@
 import './globals.scss';
 import { Inter } from 'next/font/google';
 import type { Metadata, Viewport } from 'next';
-import Favicon from '../public/appflowy.ico';
-import OpenGraph from '../public/images/og-image.png';
+import Favicon from '../public/hambaft-mark.svg';
 import App from '@/components/layout/app';
 import { OptionalPeydaStylesheet } from '@/components/layout/optional-peyda-stylesheet';
 import { getGitData } from '@/lib/get-git';
@@ -24,10 +23,10 @@ const inter = Inter({
   variable: '--font-inter',
 });
 
-const metaTitle = 'Self-Hosted AI Workspace for Enterprise Teams | AppFlowy';
+const metaTitle = 'هم‌بافت | فضای کار و مدیریت پروژه';
 const metaDescription =
-  'AppFlowy is a self-hosted AI workspace for enterprise teams to manage projects, wikis, and data with private AI, flexible databases, and full data control.';
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+  'هم‌بافت فضای کاری فارسی برای مدیریت پروژه، مستندات و داده‌های تیم است.';
+const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://hambaft.ir';
 
 export const metadata: Metadata = {
   metadataBase: new URL(site_url),
@@ -50,14 +49,14 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     type: 'website',
-    locale: 'en_US',
+    locale: 'fa_IR',
     url: site_url,
-    title: 'Bring projects, wikis, and teams together with AI',
+    title: metaTitle,
     description: metaDescription,
-    siteName: 'AppFlowy',
+    siteName: 'هم‌بافت',
     images: [
       {
-        url: OpenGraph.src,
+        url: '/hambaft-share',
         width: 1200,
         height: 630,
         alt: metaTitle,
@@ -68,7 +67,7 @@ export const metadata: Metadata = {
     card: 'summary_large_image',
     title: metaTitle,
     description: metaDescription,
-    images: [OpenGraph.src],
+    images: ['/hambaft-share'],
   },
 };
 

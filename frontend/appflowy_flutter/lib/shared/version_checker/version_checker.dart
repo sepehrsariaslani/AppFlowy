@@ -66,7 +66,7 @@ class VersionChecker {
   Future<void> checkForUpdate() async {
     if (UniversalPlatform.isLinux) {
       // open the official website in the browser
-      await afLaunchUrlString('https://appflowy.com/download');
+      await afLaunchUrlString('https://hambaft.ir/download');
     } else {
       await autoUpdater.checkForUpdates();
     }

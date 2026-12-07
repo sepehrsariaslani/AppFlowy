@@ -2,28 +2,53 @@ status: 200
 cache-control: no-cache
 content-type: text/html
 
-<!DOCTYPE html><html lang="en" translate="no"><head>
+<!DOCTYPE html><html lang="fa" dir="rtl" translate="no"><head>
     <meta charset="UTF-8">
     <meta name="google" content="notranslate">
-    <link rel="icon" type="image/svg+xml" href="/appflowy.ico">
-    <link rel="canonical" href="https://appflowy.test/space/broken">
+    <link rel="icon" type="image/svg+xml" href="/hambaft.svg">
+    <link rel="canonical" href="https://app.hambaft.ir/space/broken">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AppFlowy</title>
-    <meta name="description" content="Write, share, and publish docs quickly on AppFlowy.
-Get started for free.">
-    <meta property="og:title" content="AppFlowy">
-    <meta property="og:site_name" content="AppFlowy">
-    <meta property="og:description" content="Write, share, and publish docs quickly on AppFlowy.
-Get started for free.">
-    <meta property="og:image" content="/og-image.png">
-    <meta property="og:url" content="https://appflowy.test/space/broken">
+    <script id="appflowy-theme-init">
+      // Apply the theme before the first paint. The app sets it only once its
+      // code has loaded (useAppThemeMode), so until then a server-rendered
+      // page would show in the light theme and flip to dark. Mirrors
+      // useAppThemeMode; src/components/main/__tests__/themeInitScript.test.ts
+      // keeps the two in step.
+      (function () {
+        try {
+          var search = window.location.search;
+          var fixed = search.indexOf('theme') > -1 ? new URLSearchParams(search).get('theme') : null;
+          var dark;
+
+          if (fixed === 'dark') {
+            dark = true;
+          } else if (fixed === 'light') {
+            dark = false;
+          } else {
+            var stored = window.localStorage.getItem('dark-mode');
+
+            dark = stored === null && !fixed
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+              : stored === 'true';
+          }
+
+          document.documentElement.setAttribute('data-dark-mode', dark ? 'true' : 'false');
+        } catch (e) {
+          // Storage or media queries unavailable: the app applies the theme on mount.
+        }
+      })();
+    </script>
+    <title>هم‌بافت</title>
+    <meta name="description" content="هم‌بافت، فضای کار تیمی برای مدیریت پروژه‌ها و مستندات با کنترل بیشتر روی داده‌ها">
+    <meta property="og:title" content="هم‌بافت">
+    <meta property="og:site_name" content="هم‌بافت">
+    <meta property="og:description" content="هم‌بافت، فضای کار تیمی برای مدیریت پروژه‌ها و مستندات با کنترل بیشتر روی داده‌ها">
+    <meta property="og:image" content="https://hambaft.ir/hambaft-share">
+    <meta property="og:url" content="https://app.hambaft.ir/space/broken">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="AppFlowy">
-    <meta name="twitter:description" content="Write, share, and publish docs quickly on AppFlowy.
-Get started for free.">
-    <meta name="twitter:image" content="/og-image.png">
-    <meta name="twitter:site" content="@appflowy">
-    <meta name="twitter:creator" content="@appflowy">
+    <meta name="twitter:title" content="هم‌بافت">
+    <meta name="twitter:description" content="هم‌بافت، فضای کار تیمی برای مدیریت پروژه‌ها و مستندات با کنترل بیشتر روی داده‌ها">
+    <meta name="twitter:image" content="https://hambaft.ir/hambaft-share">
     <link href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&amp;display=swap" rel="stylesheet">
 <meta property="og:type" content="website"><script id="appflowy-publish-error">window.__APPFLOWY_PUBLISH_ERROR__ = {"code":"FETCH_ERROR","message":"Unable to load this page. Please check your internet connection and try again.","namespace":"space","publishName":"broken","detail":"HTTP error! Status: 502"};</script></head>
 <body id="body">

@@ -1,7 +1,7 @@
 import { HTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/appflowy.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/hambaft.svg';
 import { Progress } from '@/components/ui/progress';
 import { cn } from '@/lib/utils';
 
@@ -24,7 +24,7 @@ export const CONSENT_CHECKBOX =
 export const CONSENT_CHECK_MARK = 'pointer-events-none absolute hidden h-3 w-3 text-icon-on-fill peer-checked:block';
 
 /**
- * The consent page shell: the AppFlowy logo above a centered 400 px column, like the
+ * The consent page shell: the Hambaft logo above a centered 400 px column, like the
  * landing pages. Props go to the column (test ids, roles). The logo is not a
  * link, so nothing on the page leads away from the decision (the consent
  * view's "Learn more" opens a new tab). The shell is its own scroll container:
@@ -35,7 +35,7 @@ export function McpConsentLayout({ children, className, ...columnProps }: HTMLAt
   return (
     <div className='appflowy-scroller flex h-screen w-full flex-col overflow-y-auto bg-background-primary'>
       <header className='flex h-[60px] w-full shrink-0 items-center px-5 py-4'>
-        <AppFlowyLogo className='h-full w-[141px]' role='img' aria-label='AppFlowy' />
+        <HambaftLogo className='h-full w-[141px]' role='img' aria-label='هم‌بافت' />
       </header>
       <main className='flex w-full flex-1 justify-center px-4 pb-16 pt-4 sm:items-center sm:pt-0'>
         <div
@@ -51,7 +51,7 @@ export function McpConsentLayout({ children, className, ...columnProps }: HTMLAt
 
 /**
  * Spinner while the request, the user's workspaces or the sign-in
- * redirect are pending. `retrying`: AppFlowy's server-info failed and the page
+ * redirect are pending. `retrying`: the Hambaft server-info request failed and the page
  * keeps asking, which the spinner alone would not tell from a slow load.
  */
 export function McpConsentLoading({ retrying = false }: { retrying?: boolean }) {

@@ -18,9 +18,6 @@ export default function UpstreamCatalogNotice({ type = 'index' }: { type?: 'inde
           <Link href='/starter-kits' className='font-medium underline underline-offset-4'>
             فایل‌های شروع هم‌بافت
           </Link>
-          <a href='https://appflowy.com/templates' className='font-medium underline underline-offset-4'>
-            قالب‌های AppFlowy
-          </a>
         </div>
       </aside>
     );

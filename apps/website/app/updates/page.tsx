@@ -84,11 +84,10 @@ export default function HambaftUpdatesPage() {
       <aside className='mt-6 rounded-xl border border-border bg-gray-50 p-4 sm:p-5'>
         <h2 className='font-semibold text-text-primary'>کدام نسخه قابل دریافت است؟</h2>
         <p className='mt-2 text-sm leading-7 text-text-secondary'>
-          برای وضعیت نسخهٔ آنلاین یا لینک نصب، صفحهٔ نسخه‌ها را ببینید. خبرهای پروژهٔ اصلی AppFlowy جداگانه در دسترس‌اند.
+          برای وضعیت نسخهٔ آنلاین یا لینک نصب، صفحهٔ نسخه‌ها را ببینید.
         </p>
         <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm'>
           <Link href='/download' className='font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>وضعیت نسخه‌های هم‌بافت</Link>
-          <Link href='/what-is-new' className='font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>تازه‌های AppFlowy</Link>
         </div>
       </aside>
     </div>

@@ -1,6 +1,16 @@
 import { Button } from '@mui/material';
 import { PopoverOrigin } from '@mui/material/Popover/Popover';
-import { type FC, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  type FC,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Editor, Element, RangeRef, Transforms } from 'slate';
@@ -108,7 +118,10 @@ import { PanelType } from '@/components/editor/components/panels/PanelsContext';
 import { getRangeRect } from '@/components/editor/components/toolbar/selection-toolbar/utils';
 import { useEditorContext } from '@/components/editor/EditorContext';
 import { createSubpage } from '@/components/editor/subpage/create-subpage';
-import { captureBlockCreationTarget, captureExistingDatabaseBlock } from '@/components/editor/utils/block-creation-target';
+import {
+  captureBlockCreationTarget,
+  captureExistingDatabaseBlock,
+} from '@/components/editor/utils/block-creation-target';
 import { insertInlineEquation } from '@/components/editor/utils/math-equation';
 import { Button as OutlineButton } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -291,11 +304,18 @@ export function SlashPanel({
 
     // Remove the popover's focus trap before returning focus to Slate.
     flushSync(() => setInlineEquation(undefined));
-    if (range) { editor.select(range); ReactEditor.focus(editor); }
+    if (range) {
+      editor.select(range);
+      ReactEditor.focus(editor);
+    }
   }, [editor, inlineEquation]);
 
-  useEffect(() => () => { inlineEquation?.range.unref(); }, [inlineEquation]);
-
+  useEffect(
+    () => () => {
+      inlineEquation?.range.unref();
+    },
+    [inlineEquation]
+  );
 
   const open = useMemo(() => {
     return isPanelOpen(PanelType.Slash);
@@ -491,7 +511,8 @@ export function SlashPanel({
 
       try {
         const name = t('document.plugins.database.newDatabase');
-        const response = layout === ViewLayout.Dashboard
+        const response =
+          layout === ViewLayout.Dashboard
             ? await (() => {
                 if (!loadView || !bindViewSync || !deletePage || !createDatabaseView) {
                   throw new Error('Dashboard creation is not available right now');
@@ -586,37 +607,41 @@ export function SlashPanel({
   const aiEnabled = useAIEnabled();
   const meetingEnabled = useMeetingEnabled();
 
-  const loadDatabasesForPicker = useCallback(async (layout: ViewLayout) => {
-    if (!workspaceId) return false;
-    setDatabaseLoading(true);
-    setDatabaseError(null);
+  const loadDatabasesForPicker = useCallback(
+    async (layout: ViewLayout) => {
+      if (!workspaceId) return false;
+      setDatabaseLoading(true);
+      setDatabaseError(null);
 
-    try {
-      const databases = await getWorkspaceDatabaseCatalog(workspaceId);
-      const options = getLinkedDatabaseOptions(databases, layout);
+      try {
+        const databases = await getWorkspaceDatabaseCatalog(workspaceId);
+        const options = getLinkedDatabaseOptions(databases, layout);
 
-      Log.debug('[SlashPanel] loadDatabasesForPicker:', {
-        databaseViews: options.length,
-        databaseViewNames: options.map(({ view }) => view.name),
-      });
+        Log.debug('[SlashPanel] loadDatabasesForPicker:', {
+          databaseViews: options.length,
+          databaseViewNames: options.map(({ view }) => view.name),
+        });
 
-      setDatabaseOptions(options);
-      return options.length > 0;
-    } catch (e) {
-      const error = e as Error;
+        setDatabaseOptions(options);
+        return options.length > 0;
+      } catch (e) {
+        const error = e as Error;
 
-      notify.error(error.message);
-      setDatabaseError(error.message);
-      setDatabaseOptions([]);
-      return false;
-    } finally {
-      setDatabaseLoading(false);
-    }
-  }, [workspaceId]);
+        notify.error(error.message);
+        setDatabaseError(error.message);
+        setDatabaseOptions([]);
+        return false;
+      } finally {
+        setDatabaseLoading(false);
+      }
+    },
+    [workspaceId]
+  );
 
   const handleOpenLinkedDatabasePicker = useCallback(
     async (layout: ViewLayout) => {
-      if (!documentId || !workspaceId || editor.firstBody || editorContext.readOnly || editorContext.canWrite === false) return;
+      if (!documentId || !workspaceId || editor.firstBody || editorContext.readOnly || editorContext.canWrite === false)
+        return;
       const rect = getRangeRect();
 
       if (!rect) return;
@@ -634,7 +659,15 @@ export function SlashPanel({
         setLinkedPicker(null);
       }
     },
-    [loadDatabasesForPicker, t, documentId, workspaceId, editor.firstBody, editorContext.readOnly, editorContext.canWrite]
+    [
+      loadDatabasesForPicker,
+      t,
+      documentId,
+      workspaceId,
+      editor.firstBody,
+      editorContext.readOnly,
+      editorContext.canWrite,
+    ]
   );
 
   const handleSelectDatabase = useCallback(
@@ -800,10 +833,14 @@ export function SlashPanel({
         if (!targetBlockId) throw new Error('The linked Database insertion block is unavailable');
         const target = captureBlockCreationTarget(editor, targetBlockId);
         const layouts: Partial<Record<ViewLayout, DatabaseViewLayout>> = {
-          [ViewLayout.Grid]: DatabaseViewLayout.Grid, [ViewLayout.Board]: DatabaseViewLayout.Board,
-          [ViewLayout.Calendar]: DatabaseViewLayout.Calendar, [ViewLayout.Chart]: DatabaseViewLayout.Chart,
-          [ViewLayout.List]: DatabaseViewLayout.List, [ViewLayout.Gallery]: DatabaseViewLayout.Gallery,
-          [ViewLayout.Feed]: DatabaseViewLayout.Feed, [ViewLayout.Form]: DatabaseViewLayout.Form,
+          [ViewLayout.Grid]: DatabaseViewLayout.Grid,
+          [ViewLayout.Board]: DatabaseViewLayout.Board,
+          [ViewLayout.Calendar]: DatabaseViewLayout.Calendar,
+          [ViewLayout.Chart]: DatabaseViewLayout.Chart,
+          [ViewLayout.List]: DatabaseViewLayout.List,
+          [ViewLayout.Gallery]: DatabaseViewLayout.Gallery,
+          [ViewLayout.Feed]: DatabaseViewLayout.Feed,
+          [ViewLayout.Form]: DatabaseViewLayout.Form,
           [ViewLayout.Timeline]: DatabaseViewLayout.Timeline,
         };
         const layout = layouts[linkedPicker.layout];
@@ -819,9 +856,15 @@ export function SlashPanel({
         };
 
         await createLinkedDefaultDatabaseView({
-          workspaceId, requestViewId: documentId, sourceViewId, layout,
+          workspaceId,
+          requestViewId: documentId,
+          sourceViewId,
+          layout,
           payload: { parent_view_id: documentId, database_id: databaseId, name: referencedName, embedded: true },
-          loadView, bindViewSync, scheduleDeferredCleanup, assertCurrent,
+          loadView,
+          bindViewSync,
+          scheduleDeferredCleanup,
+          assertCurrent,
           findExistingActivation: (id) => captureExistingDatabaseBlock(editor, documentId, databaseId, id),
           activate: async (id) => {
             const ensure = creationOwnerRef.current.outline?.ensureViewVisibleInOutline;
@@ -835,12 +878,19 @@ export function SlashPanel({
               throw new Error('Created linked Database view is missing from the sidebar');
             }
 
-            target.replace((blockId) => turnInto(blockType, createDatabaseNodeData({
-              parentId: documentId, viewIds: [id], databaseId,
-            }), blockId));
+            target.replace((blockId) =>
+              turnInto(
+                blockType,
+                createDatabaseNodeData({
+                  parentId: documentId,
+                  viewIds: [id],
+                  databaseId,
+                }),
+                blockId
+              )
+            );
           },
         });
-
       } catch (e) {
         const error = e as Error;
 
@@ -872,7 +922,7 @@ export function SlashPanel({
 
   const groupLabels = useMemo<Record<SlashMenuGroupKey, string>>(
     () => ({
-      [SlashMenuGroupKey.AppFlowyAI]: t('document.slashMenu.group.appflowyAI', { defaultValue: 'AppFlowy AI' }),
+      [SlashMenuGroupKey.AppFlowyAI]: t('document.slashMenu.group.appflowyAI', { defaultValue: `${t('appName')} AI` }),
       [SlashMenuGroupKey.BasicBlocks]: t('document.slashMenu.group.basicBlocks', { defaultValue: 'Basic blocks' }),
       [SlashMenuGroupKey.Media]: t('document.slashMenu.group.media', { defaultValue: 'Media' }),
       [SlashMenuGroupKey.Database]: t('document.slashMenu.group.database', { defaultValue: 'Database' }),
@@ -898,12 +948,13 @@ export function SlashPanel({
               icon: <TranscriptIcon />,
               group: SlashMenuGroupKey.AppFlowyAI,
               keywords: ['ai', 'transcript', 'transcription', 'meeting', 'audio', 'video'],
-              onClick: () => turnInto(BlockType.AIMeetingBlock, {
-                title: '',
-                recording_state: 'idle',
-                transcription_type: 'none',
-                created_at: new Date().toISOString(),
-              } as AIMeetingBlockData),
+              onClick: () =>
+                turnInto(BlockType.AIMeetingBlock, {
+                  title: '',
+                  recording_state: 'idle',
+                  transcription_type: 'none',
+                  created_at: new Date().toISOString(),
+                } as AIMeetingBlockData),
             },
             {
               label: t('document.slashMenu.name.askAIAnything'),
@@ -1723,14 +1774,20 @@ export function SlashPanel({
       },
       {
         label: t('document.plugins.mathEquation.inline'),
-        key: 'inlineMath', icon: <FormulaIcon />, group: SlashMenuGroupKey.Inline,
-        keywords: ['inline', 'math', 'equation', 'formula', 'tex', 'latex'], shortcut: '$...$',
+        key: 'inlineMath',
+        icon: <FormulaIcon />,
+        group: SlashMenuGroupKey.Inline,
+        keywords: ['inline', 'math', 'equation', 'formula', 'tex', 'latex'],
+        shortcut: '$...$',
         aliases: ['eqn'],
         onClick: () => {
           if (!editor.selection) return;
           const rect = ReactEditor.toDOMRange(editor, editor.selection).getBoundingClientRect();
 
-          setInlineEquation({ range: Editor.rangeRef(editor, editor.selection), position: { top: rect.bottom, left: rect.left } });
+          setInlineEquation({
+            range: Editor.rangeRef(editor, editor.selection),
+            position: { top: rect.bottom, left: rect.left },
+          });
           // Slate can ignore the native blur while removing the slash command.
           // Hand focus to the popover explicitly so cancellation can restore it.
           ReactEditor.blur(editor);
@@ -2042,14 +2099,21 @@ export function SlashPanel({
 
   return (
     <>
-      {inlineEquation && <FormulaPopover open defaultValue='' anchorPosition={inlineEquation.position} onClose={closeInlineEquation}
-        onDone={(formula) => {
-          const range = inlineEquation.range.unref();
+      {inlineEquation && (
+        <FormulaPopover
+          open
+          defaultValue=''
+          anchorPosition={inlineEquation.position}
+          onClose={closeInlineEquation}
+          onDone={(formula) => {
+            const range = inlineEquation.range.unref();
 
-          setInlineEquation(undefined);
-          if (range) insertInlineEquation(editor, formula, range);
-          ReactEditor.focus(editor);
-        }} />}
+            setInlineEquation(undefined);
+            if (range) insertInlineEquation(editor, formula, range);
+            ReactEditor.focus(editor);
+          }}
+        />
+      )}
       <Popover
         adjustOrigins={false}
         data-testid={'slash-panel'}

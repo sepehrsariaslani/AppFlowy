@@ -14,7 +14,7 @@ export function usePresentationFullscreen(target: RefObject<HTMLElement>) {
     if (!element || changing.current) return;
     setError('');
     if (!element.requestFullscreen || !document.fullscreenEnabled) {
-      setError('Fullscreen is unavailable here. Open AppFlowy in a browser tab with fullscreen allowed.');
+      setError('Fullscreen is unavailable here. Open this page in a browser tab with fullscreen allowed.');
       return;
     }
 

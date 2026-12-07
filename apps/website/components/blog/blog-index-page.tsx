@@ -6,15 +6,14 @@ import { BLOG_TOPICS } from '@/lib/blog-topics';
 import { getAllPostsMetadata, PostMetadata } from '@/lib/posts';
 import { generateBreadcrumbSchema } from '@/lib/schema';
 import { Metadata } from 'next';
-import OpenGraphImage from '../../public/images/og-image.png';
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+const siteUrl = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://hambaft.ir';
 const blogName = 'AppFlowy Blog | In the Flow';
 const blogDescription =
   'Explore AppFlowy product updates, engineering stories, practical guides, comparisons, templates, self-hosting, private AI, and open-source insights.';
 
 function absoluteUrl(value: string | undefined) {
-  if (!value) return `${siteUrl}${OpenGraphImage.src}`;
+  if (!value) return `${siteUrl}/hambaft-share`;
 
   return value.startsWith('http://') || value.startsWith('https://') ? value : `${siteUrl}${value}`;
 }
@@ -58,7 +57,7 @@ export function createBlogIndexMetadata(currentPage: number): Metadata {
       siteName: 'In the Flow',
       images: [
         {
-          url: OpenGraphImage.src,
+          url: `${siteUrl}/hambaft-share`,
           width: 1200,
           height: 630,
           alt: 'AppFlowy Blog',
@@ -69,7 +68,7 @@ export function createBlogIndexMetadata(currentPage: number): Metadata {
       card: 'summary_large_image',
       title,
       description: blogDescription,
-      images: [OpenGraphImage.src],
+      images: [`${siteUrl}/hambaft-share`],
     },
     category: categories.join(', '),
     creator: authors.join(', '),

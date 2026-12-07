@@ -15,6 +15,7 @@ function TemplateSection({ template }: { template: Template }) {
   const viewUrl = getTemplateViewUrl(template);
   const useTemplateUrl = getUseTemplateUrl(template);
   const iframeUrl = getTemplateIframeUrl(template);
+  const showCreator = !hambaftSiteOrigin || template.creator.name.toLowerCase() !== 'appflowy';
 
   return (
     <section className='template-hero'>
@@ -38,13 +39,15 @@ function TemplateSection({ template }: { template: Template }) {
           <UpstreamCatalogNotice type='template' />
           <div className='template-hero__content'>
             <div className='template-hero__copy'>
-              <div className='template-hero__creator'>
-                <CreatorAvatar src={template.creator.avatar_url} name={template.creator.name} />
-                <div>
-                  <strong>{template.name}</strong>
-                  <span>{hambaftSiteOrigin ? `سازنده: ${template.creator.name}` : `by ${template.creator.name}`}</span>
+              {showCreator && (
+                <div className='template-hero__creator'>
+                  <CreatorAvatar src={template.creator.avatar_url} name={template.creator.name} />
+                  <div>
+                    <strong>{template.name}</strong>
+                    <span>{hambaftSiteOrigin ? `سازنده: ${template.creator.name}` : `by ${template.creator.name}`}</span>
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
 
             <div className='template-hero__actions' aria-label={hambaftSiteOrigin ? 'عملیات قالب' : 'Template actions'}>

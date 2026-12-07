@@ -1,5 +1,5 @@
 import { UserWorkspaceInfo, Workspace } from '@/application/types';
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/appflowy.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/hambaft.svg';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Progress } from '@/components/ui/progress';
 
@@ -28,21 +28,21 @@ function CurrentWorkspace({
           void onChangeWorkspace(selectedId);
         }}
       >
-        <AppFlowyLogo className='!h-full !w-[118px]' />
+        <HambaftLogo className='!h-full !w-[118px]' />
       </div>
     );
   }
 
   return (
-    <div className={'flex w-full min-h-[48px] items-center gap-2'}>
-      {(
+    <div className={'flex min-h-[48px] w-full items-center gap-2'}>
+      {
         <Avatar shape={'square'} size={avatarSize}>
           <AvatarImage src={selectedWorkspace.icon} alt={''} />
           <AvatarFallback name={selectedWorkspace.name}>
             {selectedWorkspace.icon ? <span className='text-lg'>{selectedWorkspace.icon}</span> : selectedWorkspace.name}
           </AvatarFallback>
         </Avatar>
-      )}
+      }
 
       <div data-testid='current-workspace-name' className={'flex-1 truncate font-medium text-text-primary'}>
         {selectedWorkspace.name}

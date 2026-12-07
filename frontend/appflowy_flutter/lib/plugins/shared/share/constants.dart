@@ -3,7 +3,7 @@ import 'package:appflowy/startup/startup.dart';
 
 class ShareConstants {
   static const String testBaseWebDomain = 'test.appflowy.com';
-  static const String defaultBaseWebDomain = 'https://appflowy.com';
+  static const String defaultBaseWebDomain = 'https://app.hambaft.ir';
 
   static String buildPublishUrl({
     required String nameSpace,

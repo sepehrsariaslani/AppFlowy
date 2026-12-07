@@ -431,7 +431,7 @@ class _ImportNotionButton extends StatelessWidget {
             ),
             onPressed: () {
               afLaunchUrlString(
-                'https://docs.appflowy.io/docs/guides/import-from-notion',
+                'https://docs.hambaft.ir/',
               );
             },
           ),

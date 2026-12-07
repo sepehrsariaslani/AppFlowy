@@ -1,4 +1,4 @@
-const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://appflowy.com';
+const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://hambaft.ir';
 
 export interface Crumb {
   /** Short label for this position in the trail, e.g. 'Blog'. */

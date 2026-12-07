@@ -32,7 +32,7 @@ export async function getIcon(id: string) {
     return icon.get(id);
   }
 
-  const url = `https://appflowy.com/af_icons/${id}.svg`;
+  const url = `https://app.hambaft.ir/af_icons/${id}.svg`;
 
   const res = await fetch(url);
 
@@ -115,10 +115,7 @@ export function convertToPageData(data: EditorData) {
   return data.map(traverse);
 }
 
-export const parsePromptData = (
-  rawData: RawPromptData[],
-  translations?: Map<AiPromptCategory, string>,
-): AiPrompt[] => {
+export const parsePromptData = (rawData: RawPromptData[], translations?: Map<AiPromptCategory, string>): AiPrompt[] => {
   return rawData.flatMap((raw) => {
     const parseCategory = (categoryStr: string): AiPromptCategory => {
       const trimmedCategory = categoryStr.trim();
@@ -135,9 +132,7 @@ export const parsePromptData = (
 
       if (translations) {
         const matchingCategory = categoryValues.find(
-          (cat) =>
-            translations.get(cat)?.toLowerCase() ===
-            trimmedCategory.toLowerCase(),
+          (cat) => translations.get(cat)?.toLowerCase() === trimmedCategory.toLowerCase()
         );
 
         if (matchingCategory) {
@@ -148,9 +143,7 @@ export const parsePromptData = (
       return AiPromptCategory.Others;
     };
 
-    const categories = raw.category
-      ? raw.category.split(',').map(parseCategory)
-      : [AiPromptCategory.Others];
+    const categories = raw.category ? raw.category.split(',').map(parseCategory) : [AiPromptCategory.Others];
 
     return {
       id: raw.id,

@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 
 import { usePublishContext } from '@/application/publish';
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/appflowy.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/hambaft.svg';
 import { AFScroller } from '@/components/_shared/scroller';
 
 import MobileOutline from 'src/components/_shared/mobile-outline/MobileOutline';
@@ -20,7 +20,7 @@ function PublishMobileFolder({ onClose }: { onClose: () => void }) {
         }}
         className={'sticky top-0 z-[10] w-full bg-background-primary py-2 pb-0'}
       >
-        <AppFlowyLogo className={'h-[48px] w-[100px]'} />
+        <HambaftLogo className={'h-[48px] w-[100px]'} />
       </div>
       {outline && (
         <MobileOutline outline={outline} onClose={onClose} selectedViewId={viewId} navigateToView={navigateToView} />

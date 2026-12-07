@@ -1,7 +1,7 @@
 import { GroupByCategoryTemplateList, Template, TemplateCategory, TemplateSummary } from '@/lib/interface';
+import { hambaftSiteOrigin } from '@/lib/hambaft-site-metadata';
 import axios from 'axios';
 
-import { hambaftSiteOrigin } from '@/lib/hambaft-site-metadata';
 const hambaftApiOrigin =
   process.env.APPFLOWY_CLOUD_URL ||
   process.env.NEXT_PUBLIC_HAMBAFT_API_URL ||

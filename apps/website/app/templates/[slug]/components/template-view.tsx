@@ -11,7 +11,6 @@ import { parseAbout } from '@/lib/template-about';
 import { hambaftSiteOrigin, isMarketingPreview } from '@/lib/hambaft-site-metadata';
 import { Metadata } from 'next';
 import React from 'react';
-import OpenGraphImage from '../../../../public/images/og-image.png';
 
 const upstreamCatalog = 'https://appflowy.com';
 
@@ -22,7 +21,7 @@ export function templateMetadata(template: Template, slug: string): Metadata {
     ? `جزئیات قالب ${templateLabel} در گالری هم‌بافت. پیش‌نمایش بگیرید و آن را به فضای کاری خود اضافه کنید.`
     : 'این قالب در کاتالوگ اصلی AppFlowy منتشر شده و جزو فایل‌های شروع هم‌بافت نیست.';
   const canonicalUrl = `${hambaftSiteOrigin ?? upstreamCatalog}${canonicalTemplatePath(slug)}`;
-  const socialImage = hambaftSiteOrigin ? `${hambaftSiteOrigin}/hambaft-share` : OpenGraphImage.src;
+  const socialImage = hambaftSiteOrigin ? `${hambaftSiteOrigin}/hambaft-share` : '/hambaft-share';
 
   return {
     title,
@@ -107,7 +106,7 @@ function generateTemplateSchema(template: Template, slug: string) {
         ...(template.publish_info?.publish_timestamp ? { datePublished: template.publish_info.publish_timestamp } : {}),
         image: hambaftSiteOrigin
           ? `${hambaftSiteOrigin}/hambaft-share`
-          : new URL(OpenGraphImage.src, process.env.NEXT_PUBLIC_SITE_BASE_URL || upstreamCatalog).href,
+          : '/hambaft-share',
         creator: {
           '@type': template.creator.name === 'AppFlowy' ? 'Organization' : 'Person',
           name: template.creator.name,

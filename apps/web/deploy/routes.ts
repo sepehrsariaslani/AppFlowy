@@ -21,12 +21,11 @@ import { collectLinkedViewIds, extractPageDescription, serializePublishedPage } 
 import { type RequestContext } from './server';
 import { readSsrSettings, type SsrSettings } from './ssr-config';
 
-
 type RouteHandler = (context: RequestContext) => Promise<Response | undefined>;
 
 // Static file paths that should be served from dist
 const STATIC_PATHS = ['/static/', '/af_icons/', '/covers/', '/.well-known/', '/pdfjs/'];
-const STATIC_FILES = ['/appflowy.ico', '/appflowy.svg', '/og-image.png'];
+const STATIC_FILES = ['/hambaft.svg'];
 
 // Vite emits content-hashed filenames under /static/, so they can be cached
 // forever; other assets keep a short lifetime. HTML must always be
@@ -59,7 +58,7 @@ const staticRoute = async ({ req, url }: RequestContext) => {
     return;
   }
 
-  const isStaticPath = STATIC_PATHS.some(p => url.pathname.startsWith(p));
+  const isStaticPath = STATIC_PATHS.some((p) => url.pathname.startsWith(p));
   const isStaticFile = STATIC_FILES.includes(url.pathname);
 
   if (!isStaticPath && !isStaticFile) {
@@ -122,7 +121,7 @@ const appRoute = async ({ req, url }: RequestContext) => {
 
   // A percent-encoded variant of a frame-deny path (`/%6Fauth/...`) renders the
   // same SPA page, so it gets the app shell and its headers too.
-  if (APP_PATHS.some(path => matchesAppPath(url.pathname, path)) || isFrameDenyPath(url.pathname)) {
+  if (APP_PATHS.some((path) => matchesAppPath(url.pathname, path)) || isFrameDenyPath(url.pathname)) {
     const html = renderMarketingPage(url.pathname);
 
     return new Response(html, {
@@ -185,7 +184,9 @@ const publishRoute = async ({ req, url, hostname }: RequestContext) => {
         metaData = data.data;
       } else {
         logger.error(
-          `Publish view lookup failed for namespace="${namespace}" publishName="${publishName}" response=${JSON.stringify(data)}`
+          `Publish view lookup failed for namespace="${namespace}" publishName="${publishName}" response=${JSON.stringify(
+            data
+          )}`
         );
         publishError = {
           code: 'PUBLISH_VIEW_LOOKUP_FAILED',
@@ -212,7 +213,8 @@ const publishRoute = async ({ req, url, hostname }: RequestContext) => {
         logger.warn(`Namespace "${namespace}" has no default publish page. response=${JSON.stringify(data)}`);
         publishError = {
           code: 'NO_DEFAULT_PAGE',
-          message: "This workspace doesn't have a default published page. Please check the URL or contact the workspace owner.",
+          message:
+            "This workspace doesn't have a default published page. Please check the URL or contact the workspace owner.",
           namespace,
           response: data,
         };
@@ -231,7 +233,9 @@ const publishRoute = async ({ req, url, hostname }: RequestContext) => {
 
   if (!metaData) {
     logger.warn(
-      `Serving fallback landing page for namespace="${namespace}" publishName="${publishName ?? ''}". redirectAttempted=${redirectAttempted}`
+      `Serving fallback landing page for namespace="${namespace}" publishName="${
+        publishName ?? ''
+      }". redirectAttempted=${redirectAttempted}`
     );
     if (!publishError) {
       publishError = {
@@ -260,7 +264,9 @@ const publishRoute = async ({ req, url, hostname }: RequestContext) => {
     const level = decision.reason === 'default_off' ? 'debug' : 'info';
 
     logger[level](
-      `Publish render namespace="${namespace}" publishName="${publishName}" mode=${decision.mode} reason=${decision.reason} ssr=${ssr ? 'rendered' : 'none'}`
+      `Publish render namespace="${namespace}" publishName="${publishName}" mode=${decision.mode} reason=${
+        decision.reason
+      } ssr=${ssr ? 'rendered' : 'none'}`
     );
   }
 
@@ -398,12 +404,20 @@ const methodNotAllowed = async ({ req }: RequestContext) => {
 
 const notFound = async () => new Response('Not Found', { status: 404 });
 
-const youtubeImportRoute: RouteHandler = async ({ req, url }) => url.pathname === '/api/youtube-audio'
-  ? handleYoutubeImport(req, { baseURL: process.env.APPFLOWY_BASE_URL || 'https://test.appflowy.cloud' })
-  : undefined;
+const youtubeImportRoute: RouteHandler = async ({ req, url }) =>
+  url.pathname === '/api/youtube-audio'
+    ? handleYoutubeImport(req, { baseURL: process.env.APPFLOWY_BASE_URL || 'https://test.appflowy.cloud' })
+    : undefined;
 
-const pdfProxyRoute: RouteHandler = async ({ req, url }) => url.pathname === '/api/pdf-proxy'
-  ? handlePDFProxy(req)
-  : undefined;
+const pdfProxyRoute: RouteHandler = async ({ req, url }) =>
+  url.pathname === '/api/pdf-proxy' ? handlePDFProxy(req) : undefined;
 
-export const routes: RouteHandler[] = [staticRoute, youtubeImportRoute, pdfProxyRoute, appRoute, publishRoute, methodNotAllowed, notFound];
+export const routes: RouteHandler[] = [
+  staticRoute,
+  youtubeImportRoute,
+  pdfProxyRoute,
+  appRoute,
+  publishRoute,
+  methodNotAllowed,
+  notFound,
+];

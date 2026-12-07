@@ -160,7 +160,7 @@ Given(
     await page.route(isSourceRequest, (route) => route.abort('internetdisconnected'));
     // Forget every cached collab while no page of the app is open to hold or
     // write it back: a static file of the same origin runs no app code.
-    await page.goto(new URL('/appflowy.svg', dashboardUrl).toString());
+    await page.goto(new URL('/hambaft.svg', dashboardUrl).toString());
     const remaining = await page.evaluate(async () => {
       const names = (await indexedDB.databases()).map((database) => database.name).filter(Boolean) as string[];
 

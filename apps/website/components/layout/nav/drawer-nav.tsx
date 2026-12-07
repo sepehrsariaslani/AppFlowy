@@ -29,7 +29,7 @@ function ToggleIcon({ expanded }: { expanded: boolean }) {
 
 function getItemLabel(item: Item) {
   if (item.key === 'self-host') {
-    return 'راهنمای نصب AppFlowy';
+    return 'راهنمای نصب هم‌بافت';
   }
 
   return item.name;

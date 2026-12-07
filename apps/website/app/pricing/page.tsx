@@ -10,7 +10,6 @@ import { QASection } from './components/qa-section';
 import { PricingStateProvider } from './components/pricing-state-context';
 import { TrustedBrandsSection } from './components/trusted-brands-section';
 import { PricingCtaFooter } from './components/pricing-cta-footer';
-import OpenGraphImage from '../../public/images/og-image.png';
 import { getCloudProPricing } from './lib/billing-pricing';
 import { CloudProPricing, getCloudProOffers } from './lib/cloud-pricing';
 
@@ -35,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
       siteName: 'AppFlowy',
       images: [
         {
-          url: OpenGraphImage.src,
+          url: '/hambaft-share',
           width: 1200,
           height: 630,
           alt: 'AppFlowy Pricing Plans',
@@ -46,7 +45,7 @@ export async function generateMetadata(): Promise<Metadata> {
       card: 'summary_large_image',
       title,
       description,
-      images: [OpenGraphImage.src],
+      images: ['/hambaft-share'],
     },
     alternates: {
       canonical: upstreamPricingUrl,

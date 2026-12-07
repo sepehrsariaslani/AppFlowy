@@ -101,7 +101,7 @@ class LocalAiSettingHeader extends StatelessWidget {
                       },
                       onTap: () {
                         afLaunchUrlString(
-                          'https://appflowy.com/guide/appflowy-local-ai-ollama',
+                          'https://docs.hambaft.ir/',
                         );
                       },
                     ),

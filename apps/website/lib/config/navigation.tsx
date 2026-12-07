@@ -1,11 +1,8 @@
 import { hambaftWorkspaceAction } from '@/lib/web-application';
 
 import {
-  RequestResourcesIcon,
-  VideoTutorialsIcon,
   DeveloperDocsIcon,
   ProductGuideIcon,
-  BlogIcon,
   TemplatesIcon,
   WhatsNewIcon,
   WebAppIcon,
@@ -75,18 +72,6 @@ export const navigation: Item[] = [
           },
           {
             key: 'menu.updates',
-            name: 'تازه‌های AppFlowy',
-            desc: 'انتشارهای پروژهٔ بالادست',
-            icon: <WhatsNewIcon />,
-            href: '/what-is-new',
-          },
-          {
-            key: 'menu.newsletter',
-            name: 'وبلاگ AppFlowy',
-            desc: 'مقاله‌ها و خبرهای پروژهٔ بالادست',
-            icon: <BlogIcon />,
-            href: '/blog',
-          },
           {
             key: 'hambaft-use-cases',
             name: 'کاربردهای هم‌بافت',
@@ -123,31 +108,17 @@ export const navigation: Item[] = [
           },
           {
             key: '1',
-            name: 'راهنمای AppFlowy',
-            desc: 'راهنمای پروژهٔ بالادست',
+            name: 'مستندات هم‌بافت',
+            desc: 'راهنما و آموزش فارسی هم‌بافت',
             icon: <ProductGuideIcon />,
-            href: 'https://appflowy.com/guide/getting-started-with-appflowy',
+            href: 'https://docs.hambaft.ir/',
           },
           {
             key: '2',
-            name: 'مستندات فنی AppFlowy',
-            desc: 'اسناد فنی و راهنمای نصب',
+            name: 'مستندات فنی هم‌بافت',
+            desc: 'اسناد فنی و راهنمای نصب هم‌بافت',
             icon: <DeveloperDocsIcon />,
-            href: 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production',
-          },
-          {
-            key: '3',
-            name: 'آموزش تصویری AppFlowy',
-            desc: 'آموزش کار با برنامه و نصب روی سرور',
-            icon: <VideoTutorialsIcon />,
-            href: 'https://www.youtube.com/@AppFlowyHQ',
-          },
-          {
-            key: '4',
-            name: 'پیشنهاد موضوع به AppFlowy',
-            desc: 'پیشنهاد موضوع برای راهنما یا آموزش',
-            icon: <RequestResourcesIcon />,
-            href: 'https://tally.so/r/npoyeb',
+            href: 'https://docs.hambaft.ir/',
           },
         ],
       },
@@ -184,7 +155,7 @@ export const navigation: Item[] = [
   },
   {
     name: 'راهنمای نصب',
-    href: 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production',
+    href: 'https://docs.hambaft.ir/',
     key: 'self-host',
   },
 ];

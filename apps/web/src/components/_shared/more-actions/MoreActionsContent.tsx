@@ -12,7 +12,6 @@ import CacheClearingDialog from '@/components/_shared/modal/CacheClearingDialog'
 import LogoutConfirm from '@/components/app/workspaces/LogoutConfirm';
 import { useCurrentUserOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { ThemeModeContext } from '@/components/main/useAppThemeMode';
-import { openUrl } from '@/utils/url';
 
 function MoreActionsContent({
   itemClicked,
@@ -52,24 +51,24 @@ function MoreActionsContent({
 
       isDark
         ? {
-          Icon: SunIcon,
-          label: t('settings.appearance.themeMode.light'),
-          onClick: () => {
-            setDark?.(false);
-          },
-        }
+            Icon: SunIcon,
+            label: t('settings.appearance.themeMode.light'),
+            onClick: () => {
+              setDark?.(false);
+            },
+          }
         : {
-          Icon: MoonIcon,
-          label: t('settings.appearance.themeMode.dark'),
-          onClick: () => {
-            setDark?.(true);
+            Icon: MoonIcon,
+            label: t('settings.appearance.themeMode.dark'),
+            onClick: () => {
+              setDark?.(true);
+            },
           },
-        },
       {
         Icon: ReportIcon,
         label: t('publish.reportPage'),
         onClick: () => {
-          void openUrl('https://report.appflowy.io/', '_blank');
+          window.open('mailto:admin@hambaft.ir?subject=Report%20abuse', '_blank');
         },
       },
       {
@@ -104,11 +103,7 @@ function MoreActionsContent({
         ))}
       </div>
       <CacheClearingDialog open={openConfirm} onClose={() => setOpenConfirm(false)} />
-      <LogoutConfirm
-        open={openLogoutConfirm}
-        onClose={() => setOpenLogoutConfirm(false)}
-        onConfirm={handleLogout}
-      />
+      <LogoutConfirm open={openLogoutConfirm} onClose={() => setOpenLogoutConfirm(false)} onConfirm={handleLogout} />
     </>
   );
 }

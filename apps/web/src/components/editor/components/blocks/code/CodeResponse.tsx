@@ -13,7 +13,7 @@ const HighlightedCode = lazy(() => import('./HighlightedCode'));
 
 function safeHref(href: string) {
   try {
-    return ['http:', 'https:', 'mailto:'].includes(new URL(href, 'https://appflowy.io').protocol) ? href : undefined;
+    return ['http:', 'https:', 'mailto:'].includes(new URL(href, 'https://hambaft.ir').protocol) ? href : undefined;
   } catch {
     return undefined;
   }

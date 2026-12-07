@@ -92,7 +92,7 @@ class _MobileUser extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              FlowyText.medium(context.watch<UserWorkspaceBloc>().state.currentWorkspace?.name ?? 'AppFlowy', fontSize: 16, overflow: TextOverflow.ellipsis),
+              FlowyText.medium(context.watch<UserWorkspaceBloc>().state.currentWorkspace?.name ?? LocaleKeys.appName.tr(), fontSize: 16, overflow: TextOverflow.ellipsis),
               const VSpace(4),
               FlowyText.regular(
                 userProfile.email.isNotEmpty

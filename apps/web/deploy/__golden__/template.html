@@ -1,45 +1,75 @@
 <!doctype html>
-<html lang="en" translate="no">
+<html lang="fa" dir="rtl" translate="no">
 <head>
     <meta charset="UTF-8" />
     <meta name="google" content="notranslate" />
     <link
             rel="icon"
             type="image/svg+xml"
-            href="/appflowy.ico"
+            href="/hambaft.svg"
     />
     <link
             rel="canonical"
-            href="https://appflowy.com"
+            href="https://app.hambaft.ir"
     />
     <meta
             name="viewport"
             content="width=device-width, initial-scale=1.0"
     >
-    <title>AppFlowy</title>
+    <script id="appflowy-theme-init">
+      // Apply the theme before the first paint. The app sets it only once its
+      // code has loaded (useAppThemeMode), so until then a server-rendered
+      // page would show in the light theme and flip to dark. Mirrors
+      // useAppThemeMode; src/components/main/__tests__/themeInitScript.test.ts
+      // keeps the two in step.
+      (function () {
+        try {
+          var search = window.location.search;
+          var fixed = search.indexOf('theme') > -1 ? new URLSearchParams(search).get('theme') : null;
+          var dark;
+
+          if (fixed === 'dark') {
+            dark = true;
+          } else if (fixed === 'light') {
+            dark = false;
+          } else {
+            var stored = window.localStorage.getItem('dark-mode');
+
+            dark = stored === null && !fixed
+              ? window.matchMedia('(prefers-color-scheme: dark)').matches
+              : stored === 'true';
+          }
+
+          document.documentElement.setAttribute('data-dark-mode', dark ? 'true' : 'false');
+        } catch (e) {
+          // Storage or media queries unavailable: the app applies the theme on mount.
+        }
+      })();
+    </script>
+    <title>هم‌بافت | فضای کار تیمی</title>
     <meta
             name="description"
-            content="AppFlowy is an AI collaborative workspace where you achieve more without losing control of your data"
+            content="هم‌بافت، فضای کار تیمی برای مدیریت پروژه‌ها و مستندات با کنترل بیشتر روی داده‌ها"
     />
     <meta
             property="og:title"
-            content="AppFlowy"
+            content="هم‌بافت | فضای کار تیمی"
     />
     <meta
             property="og:site_name"
-            content="AppFlowy"
+            content="هم‌بافت"
     >
     <meta
             property="og:description"
-            content="AppFlowy is an AI collaborative workspace where you achieve more without losing control of your data"
+            content="هم‌بافت، فضای کار تیمی برای مدیریت پروژه‌ها و مستندات با کنترل بیشتر روی داده‌ها"
     />
     <meta
             property="og:image"
-            content="/og-image.png"
+            content="https://hambaft.ir/hambaft-share"
     />
     <meta
             property="og:url"
-            content="https://appflowy.com"
+            content="https://app.hambaft.ir"
     />
     <meta
             name="twitter:card"
@@ -47,23 +77,15 @@
     />
     <meta
             name="twitter:title"
-            content="AppFlowy"
+            content="هم‌بافت | فضای کار تیمی"
     />
     <meta
             name="twitter:description"
-            content="AppFlowy is an AI collaborative workspace where you achieve more without losing control of your data"
+            content="هم‌بافت، فضای کار تیمی برای مدیریت پروژه‌ها و مستندات با کنترل بیشتر روی داده‌ها"
     />
     <meta
             name="twitter:image"
-            content="/og-image.png"
-    />
-    <meta
-            name="twitter:site"
-            content="@appflowy"
-    />
-    <meta
-            name="twitter:creator"
-            content="@appflowy"
+            content="https://hambaft.ir/hambaft-share"
     />
     <link
             href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap"

@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:appflowy/core/helpers/url_launcher.dart';
-import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/document/presentation/editor_plugins/copy_and_paste/clipboard_service.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -82,8 +81,8 @@ class FlowyErrorPage extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const FlowyText.medium(
-            "AppFlowy Error",
+          FlowyText.medium(
+            LocaleKeys.errorDialog_title.tr(),
             fontSize: _titleFontSize,
           ),
           const SizedBox(height: _titleToMessagePadding),
@@ -126,11 +125,7 @@ class FlowyErrorPage extends StatelessWidget {
           const SizedBox(height: _titleToMessagePadding),
           FlowyText.regular(howToFix, maxLines: 10),
           const SizedBox(height: _titleToMessagePadding),
-          GitHubRedirectButton(
-            title: 'Unexpected error',
-            message: message,
-            stackTrace: stackTrace,
-          ),
+          const HelpCenterButton(),
           const SizedBox(height: _titleToMessagePadding),
           if (stackTrace != null) StackTracePreview(stackTrace!),
           if (actions != null)
@@ -207,65 +202,19 @@ class StackTracePreview extends StatelessWidget {
   }
 }
 
-class GitHubRedirectButton extends StatelessWidget {
-  const GitHubRedirectButton({
-    super.key,
-    this.title,
-    this.message,
-    this.stackTrace,
-  });
-
-  final String? title;
-  final String? message;
-  final String? stackTrace;
+class HelpCenterButton extends StatelessWidget {
+  const HelpCenterButton({super.key});
 
   static const _height = 32.0;
-
-  Uri get _gitHubNewBugUri => Uri(
-        scheme: 'https',
-        host: 'github.com',
-        path: '/AppFlowy-IO/AppFlowy/issues/new',
-        query:
-            'assignees=&labels=&projects=&template=bug_report.yaml&os=$_platform&title=%5BBug%5D+$title&context=$_contextString',
-      );
-
-  String get _contextString {
-    if (message == null && stackTrace == null) {
-      return '';
-    }
-
-    String msg = "";
-    if (message != null) {
-      msg += 'Error message:%0A```%0A$message%0A```%0A';
-    }
-
-    if (stackTrace != null) {
-      msg += 'StackTrace:%0A```%0A$stackTrace%0A```%0A';
-    }
-
-    return msg;
-  }
-
-  String get _platform {
-    if (kIsWeb) {
-      return 'Web';
-    }
-
-    return Platform.operatingSystem;
-  }
 
   @override
   Widget build(BuildContext context) {
     return FlowyButton(
       leftIconSize: const Size.square(_height),
-      text: FlowyText(LocaleKeys.appName.tr()),
+      text: FlowyText(LocaleKeys.questionBubble_helpAndDocumentation.tr()),
       useIntrinsicWidth: true,
-      leftIcon: const Padding(
-        padding: EdgeInsets.all(4.0),
-        child: FlowySvg(FlowySvgData('login/github-mark')),
-      ),
       onTap: () async {
-        await afLaunchUri(_gitHubNewBugUri);
+        await afLaunchUrlString('https://docs.hambaft.ir/');
       },
     );
   }

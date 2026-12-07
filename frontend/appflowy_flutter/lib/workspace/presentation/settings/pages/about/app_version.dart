@@ -124,7 +124,7 @@ class _UpdateAppSection extends StatelessWidget {
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
             onTap: () {
-              afLaunchUrlString('https://www.appflowy.io/what-is-new');
+              afLaunchUrlString('https://hambaft.ir/updates');
             },
             child: FlowyText.regular(
               LocaleKeys.autoUpdate_settingsUpdateWhatsNew.tr(),

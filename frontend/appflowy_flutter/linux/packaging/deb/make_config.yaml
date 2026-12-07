@@ -1,12 +1,12 @@
-display_name: AppFlowy
+display_name: هم‌بافت
 package_name: appflowy
 
 maintainer:
-  name: AppFlowy
-  email: support@appflowy.io
+  name: Hambaft
+  email: admin@hambaft.ir
 
 keywords:
-  - AppFlowy
+  - Hambaft
   - Office
   - Document
   - Database
@@ -17,7 +17,7 @@ keywords:
 installed_size: 100000
 icon: linux/packaging/assets/logo.png
 
-generic_name: AppFlowy
+generic_name: فضای کار تیمی
 
 categories:
   - Office

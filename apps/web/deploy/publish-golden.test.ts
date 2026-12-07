@@ -168,8 +168,8 @@ describe('published page responses are unchanged by default (golden)', () => {
   it.each(scenarios)('$name matches the recorded pre-SSR response', async ({ name, path: requestPath, mockFetch }) => {
     mockFetch();
 
-    const request = new Request(`https://appflowy.test${requestPath}`, {
-      headers: { host: 'appflowy.test' },
+    const request = new Request(`https://app.hambaft.ir${requestPath}`, {
+      headers: { host: 'app.hambaft.ir' },
     });
     const actual = await serializeResponse(await createServer(request));
     const goldenPath = path.join(GOLDEN_DIR, `${name}.txt`);

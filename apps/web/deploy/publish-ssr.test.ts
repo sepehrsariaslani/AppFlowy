@@ -16,7 +16,7 @@ const { clearViewRouteCache } = publishLinks;
 
 const mockBunFetch = jest.fn<(url: string, init?: Record<string, unknown>) => Promise<unknown>>();
 
-const htmlTemplate = `<!DOCTYPE html><html><head><title>AppFlowy</title><link rel="icon" href="/appflowy.ico"><link rel="canonical" href=""></head><body><div id="root"></div></body></html>`;
+const htmlTemplate = `<!DOCTYPE html><html lang="fa" dir="rtl"><head><title>هم‌بافت</title><link rel="icon" href="/hambaft.svg"><link rel="canonical" href=""></head><body><div id="root"></div></body></html>`;
 
 jest.mock('pino', () => () => ({
   info: jest.fn(),
@@ -66,7 +66,10 @@ type Upstream = {
 
 const NOT_PUBLISHED = () => json({ code: -2, message: 'Record not found' });
 
-const snapshotOk = (snapshot: unknown = publishedRichDocumentPayload) => () => json({ code: 0, data: snapshot });
+const snapshotOk =
+  (snapshot: unknown = publishedRichDocumentPayload) =>
+  () =>
+    json({ code: 0, data: snapshot });
 
 describe('published page SSR', () => {
   let createServer: typeof import('./server').createServer;
@@ -166,9 +169,7 @@ describe('published page SSR', () => {
       expect($('#appflowy-ssr-style').length).toBe(1);
       // The app's global CSS disables body scrolling; #root scrolls the article
       // until React replaces it (scoped with :has so the app is unaffected).
-      expect($('#appflowy-ssr-style').text()).toContain(
-        '#root:has(> [data-appflowy-ssr]){height:100%;overflow-y:auto}'
-      );
+      expect($('#appflowy-ssr-style').text()).toContain('#root:has(> [data-appflowy-ssr]){height:100%;overflow-y:auto}');
       expect(inlinedSnapshot(html)).toEqual(publishedRichDocumentPayload);
       // A data block after the article, so it never delays painting the body.
       expect($('#root + #appflowy-publish-snapshot').length).toBe(1);
@@ -225,17 +226,19 @@ describe('published page SSR', () => {
   });
 
   describe('links to other published pages', () => {
-    const childInfo = (namespace: string, publishName = 'child-page') => () =>
-      json({
-        code: 0,
-        data: {
-          namespace,
-          publish_name: publishName,
-          view_id: richDocumentChildViewId,
-          publisher_email: 'someone@example.com',
-          unpublished_timestamp: null,
-        },
-      });
+    const childInfo =
+      (namespace: string, publishName = 'child-page') =>
+      () =>
+        json({
+          code: 0,
+          data: {
+            namespace,
+            publish_name: publishName,
+            view_id: richDocumentChildViewId,
+            publisher_email: 'someone@example.com',
+            unpublished_timestamp: null,
+          },
+        });
 
     beforeEach(() => {
       process.env.APPFLOWY_INDEXABLE_NAMESPACES = 'docs,guide';
@@ -278,7 +281,10 @@ describe('published page SSR', () => {
       ['not published', NOT_PUBLISHED],
       ['HTTP 500', () => json({}, false)],
       ['network error', () => Promise.reject(new Error('down'))],
-      ['unpublished timestamp set', () => json({ code: 0, data: { namespace: 'docs', publish_name: 'x', unpublished_timestamp: 't' } })],
+      [
+        'unpublished timestamp set',
+        () => json({ code: 0, data: { namespace: 'docs', publish_name: 'x', unpublished_timestamp: 't' } }),
+      ],
     ])('renders the name without a link when the lookup is %s', async (_label, viewInfo) => {
       mockUpstream({ viewInfo });
 
@@ -409,9 +415,7 @@ describe('published page SSR', () => {
 
       expect(load(html)('[data-appflowy-ssr]').length).toBe(1);
       expect(response.headers.get('X-Robots-Tag')).toBeNull();
-      expect(
-        mockBunFetch.mock.calls.map(([url]) => url).filter((url) => !url.includes('/published-info/'))
-      ).toEqual([
+      expect(mockBunFetch.mock.calls.map(([url]) => url).filter((url) => !url.includes('/published-info/'))).toEqual([
         'https://api.example.com/api/workspace/v1/published/customer/page',
         'https://api.example.com/api/workspace/v2/published/customer/page/snapshot',
       ]);
@@ -495,29 +499,23 @@ describe('published page SSR', () => {
   describe('authenticated app paths never reach SSR', () => {
     const appNamespaces = () => APP_PATHS.map((appPath) => appPath.slice(1));
 
-    it.each([
-      '/after-payment',
-      '/login',
-      '/auth',
-      '/as-template',
-      '/app',
-      '/accept-invitation',
-      '/import',
-      '/oauth',
-    ])('%s and its sub-paths serve the bare app shell', async (appPath) => {
-      // Worst case: every app namespace allowlisted and upstream claiming opt-in.
-      process.env.APPFLOWY_INDEXABLE_NAMESPACES = appNamespaces().join(',');
-      mockUpstream({ metadata: () => json(metadata({ indexing_enabled: true })) });
+    it.each(['/after-payment', '/login', '/auth', '/as-template', '/app', '/accept-invitation', '/import', '/oauth'])(
+      '%s and its sub-paths serve the bare app shell',
+      async (appPath) => {
+        // Worst case: every app namespace allowlisted and upstream claiming opt-in.
+        process.env.APPFLOWY_INDEXABLE_NAMESPACES = appNamespaces().join(',');
+        mockUpstream({ metadata: () => json(metadata({ indexing_enabled: true })) });
 
-      for (const path of [appPath, `${appPath}/workspace-id/view-id`, `${appPath}/x`]) {
-        const html = await (await request(path)).text();
+        for (const path of [appPath, `${appPath}/workspace-id/view-id`, `${appPath}/x`]) {
+          const html = await (await request(path)).text();
 
-        expect(load(html)('[data-appflowy-ssr]').length).toBe(0);
-        expect(load(html)('#appflowy-publish-snapshot').length).toBe(0);
+          expect(load(html)('[data-appflowy-ssr]').length).toBe(0);
+          expect(load(html)('#appflowy-publish-snapshot').length).toBe(0);
+        }
+
+        expect(mockBunFetch).not.toHaveBeenCalled();
       }
-
-      expect(mockBunFetch).not.toHaveBeenCalled();
-    });
+    );
 
     it('covers every entry of APP_PATHS', () => {
       expect(APP_PATHS).toEqual([

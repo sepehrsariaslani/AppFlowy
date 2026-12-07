@@ -6,12 +6,12 @@ import { guideArticles, guideBySlug } from '@/lib/hambaft-guide';
 import { hambaftPageMetadata } from '@/lib/hambaft-site-metadata';
 
 export function generateStaticParams() {
-  return [...guideArticles.map(({ slug }) => ({ slug })), { slug: 'getting-started-with-appflowy' }];
+  return [...guideArticles.map(({ slug }) => ({ slug })), { slug: 'getting-started-hambaft' }];
 }
 
 export async function generateMetadata({ params }: { params: { slug: string } }) {
   const article =
-    params.slug === 'getting-started-with-appflowy'
+    params.slug === 'getting-started-hambaft'
       ? {
           slug: params.slug,
           title: 'شروع کار با هم‌بافت',
@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 }
 
 export default function GuideArticlePage({ params }: { params: { slug: string } }) {
-  const isStartPage = params.slug === 'getting-started-with-appflowy';
+  const isStartPage = params.slug === 'getting-started-hambaft';
   const article = isStartPage
     ? {
         slug: params.slug,

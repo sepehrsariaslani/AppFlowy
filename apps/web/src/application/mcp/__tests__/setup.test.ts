@@ -34,15 +34,15 @@ import {
   scopeLevel,
 } from '../setup';
 
-const URL = 'https://mcp.appflowy.com/mcp';
+const URL = 'https://mcp.example.com/mcp';
 
 describe('MCP setup builders', () => {
   it('builds the Cursor install deeplink with a URL-encoded base64 config', () => {
     expect(buildCursorInstallUrl(URL)).toBe(
-      'cursor://anysphere.cursor-deeplink/mcp/install?name=appflowy&config=eyJ1cmwiOiJodHRwczovL21jcC5hcHBmbG93eS5jb20vbWNwIn0%3D'
+      'cursor://anysphere.cursor-deeplink/mcp/install?name=hambaft&config=eyJ1cmwiOiJodHRwczovL21jcC5leGFtcGxlLmNvbS9tY3AifQ%3D%3D'
     );
     expect(buildCursorInstallUrl('http://localhost:8002/mcp')).toBe(
-      'cursor://anysphere.cursor-deeplink/mcp/install?name=appflowy&config=eyJ1cmwiOiJodHRwOi8vbG9jYWxob3N0OjgwMDIvbWNwIn0%3D'
+      'cursor://anysphere.cursor-deeplink/mcp/install?name=hambaft&config=eyJ1cmwiOiJodHRwOi8vbG9jYWxob3N0OjgwMDIvbWNwIn0%3D'
     );
   });
 
@@ -64,59 +64,59 @@ describe('MCP setup builders', () => {
 
   it('builds the VS Code install link and CLI command', () => {
     expect(buildVsCodeInstallUrl(URL)).toBe(
-      'vscode:mcp/install?%7B%22name%22%3A%22appflowy%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.appflowy.com%2Fmcp%22%7D'
+      'vscode:mcp/install?%7B%22name%22%3A%22hambaft%22%2C%22type%22%3A%22http%22%2C%22url%22%3A%22https%3A%2F%2Fmcp.example.com%2Fmcp%22%7D'
     );
     expect(buildVsCodeCliCommand(URL)).toBe(
-      `code --add-mcp '{"name":"appflowy","type":"http","url":"https://mcp.appflowy.com/mcp"}'`
+      `code --add-mcp '{"name":"hambaft","type":"http","url":"https://mcp.example.com/mcp"}'`
     );
   });
 
   it('builds the CLI commands for Claude Code, Codex and Gemini CLI', () => {
     expect(buildClaudeCodeCommand(URL)).toBe(
-      'claude mcp add --transport http --scope user appflowy https://mcp.appflowy.com/mcp'
+      'claude mcp add --transport http --scope user hambaft https://mcp.example.com/mcp'
     );
-    expect(buildCodexCommand(URL)).toBe('codex mcp add appflowy --url https://mcp.appflowy.com/mcp');
-    expect(buildCodexLoginCommand()).toBe('codex mcp login appflowy');
-    expect(buildGeminiCommand(URL)).toBe('gemini mcp add --transport http appflowy https://mcp.appflowy.com/mcp');
-    expect(buildMcpRemoteCommand(URL)).toBe('npx -y mcp-remote https://mcp.appflowy.com/mcp');
+    expect(buildCodexCommand(URL)).toBe('codex mcp add hambaft --url https://mcp.example.com/mcp');
+    expect(buildCodexLoginCommand()).toBe('codex mcp login hambaft');
+    expect(buildGeminiCommand(URL)).toBe('gemini mcp add --transport http hambaft https://mcp.example.com/mcp');
+    expect(buildMcpRemoteCommand(URL)).toBe('npx -y mcp-remote https://mcp.example.com/mcp');
     expect(buildMcpRemoteCommand("https://example.com/mcp?a=1&b='x'")).toBe(
       `npx -y mcp-remote 'https://example.com/mcp?a=1&b='\\''x'\\'''`
     );
   });
 
   it("builds Codex's config.toml entry as a valid TOML basic string", () => {
-    expect(buildCodexConfigToml(URL)).toBe('[mcp_servers.appflowy]\nurl = "https://mcp.appflowy.com/mcp"');
+    expect(buildCodexConfigToml(URL)).toBe('[mcp_servers.hambaft]\nurl = "https://mcp.example.com/mcp"');
     // Quotes, backslashes and control characters (DEL too, unlike JSON) are escaped.
     expect(buildCodexConfigToml('https://example.com/a"b\\c\u0001d\u007fe\tf')).toBe(
-      '[mcp_servers.appflowy]\nurl = "https://example.com/a\\"b\\\\c\\u0001d\\u007fe\\u0009f"'
+      '[mcp_servers.hambaft]\nurl = "https://example.com/a\\"b\\\\c\\u0001d\\u007fe\\u0009f"'
     );
     // Non-ASCII stays as typed: TOML files are UTF-8.
     expect(buildCodexConfigToml('https://mcp.exämple.com/mcp')).toBe(
-      '[mcp_servers.appflowy]\nurl = "https://mcp.exämple.com/mcp"'
+      '[mcp_servers.hambaft]\nurl = "https://mcp.exämple.com/mcp"'
     );
   });
 
   it('quotes shell arguments only when a URL contains shell syntax', () => {
     expect(buildClaudeCodeCommand("https://example.com/mcp?a=1&b='x'")).toBe(
-      `claude mcp add --transport http --scope user appflowy 'https://example.com/mcp?a=1&b='\\''x'\\'''`
+      `claude mcp add --transport http --scope user hambaft 'https://example.com/mcp?a=1&b='\\''x'\\'''`
     );
     expect(buildVsCodeCliCommand("https://example.com/it's")).toBe(
-      `code --add-mcp '{"name":"appflowy","type":"http","url":"https://example.com/it'\\''s"}'`
+      `code --add-mcp '{"name":"hambaft","type":"http","url":"https://example.com/it'\\''s"}'`
     );
   });
 
   it('builds pretty-printed remote and mcp-remote JSON', () => {
     expect(buildRemoteJson(URL)).toBe(
-      '{\n  "mcpServers": {\n    "appflowy": {\n      "url": "https://mcp.appflowy.com/mcp"\n    }\n  }\n}'
+      '{\n  "mcpServers": {\n    "hambaft": {\n      "url": "https://mcp.example.com/mcp"\n    }\n  }\n}'
     );
     expect(buildMcpRemoteJson(URL)).toBe(
-      '{\n  "mcpServers": {\n    "appflowy": {\n      "command": "npx",\n      "args": [\n        "-y",\n        "mcp-remote",\n        "https://mcp.appflowy.com/mcp"\n      ]\n    }\n  }\n}'
+      '{\n  "mcpServers": {\n    "hambaft": {\n      "command": "npx",\n      "args": [\n        "-y",\n        "mcp-remote",\n        "https://mcp.example.com/mcp"\n      ]\n    }\n  }\n}'
     );
   });
 
   it('builds the serverUrl JSON that Windsurf and Antigravity read', () => {
     expect(buildServerUrlJson(URL)).toBe(
-      '{\n  "mcpServers": {\n    "appflowy": {\n      "serverUrl": "https://mcp.appflowy.com/mcp"\n    }\n  }\n}'
+      '{\n  "mcpServers": {\n    "hambaft": {\n      "serverUrl": "https://mcp.example.com/mcp"\n    }\n  }\n}'
     );
   });
 
@@ -132,16 +132,13 @@ describe('MCP setup builders', () => {
     expect(snippets['mcp-remote-json']).toBe(buildMcpRemoteJson(URL));
   });
 
-  it('quotes the server name as code wherever the translated guide names it', () => {
-    // Backticks render as code, which translators leave as typed; a bare name could be
-    // translated or capitalized, and AI apps list the server under this exact, case-sensitive name.
+  it('keeps the lower-case server ID out of natural-language guide copy', () => {
+    // The setup guide names the product naturally; the exact lower-case ID belongs in commands and config.
     const strings = (value: unknown): string[] =>
       typeof value === 'string' ? [value] : Object.values(value as object).flatMap(strings);
-    const bareName = new RegExp(`\\b${MCP_SERVER_NAME}\\b`);
     const texts = strings(en.mcp.setup);
 
-    expect(texts.filter((text) => text.includes(MCP_SERVER_NAME)).length).toBeGreaterThan(0);
-    texts.forEach((text) => expect(text.replace(/`[^`]*`/g, '')).not.toMatch(bareName));
+    expect(texts.every((text) => !text.includes(MCP_SERVER_NAME))).toBe(true);
   });
 
   it('links to the vendor pages and the public setup page', () => {
@@ -151,12 +148,12 @@ describe('MCP setup builders', () => {
     expect(MCP_SETUP_PAGE_PATH).toBe('/oauth/mcp/setup');
   });
 
-  it("opens Claude's Add custom connector dialog with AppFlowy filled in, for a user or an organization", () => {
+  it("opens Claude's Add custom connector dialog with Hambaft filled in, for a user or an organization", () => {
     expect(buildClaudeConnectorUrl(URL)).toBe(
-      'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=AppFlowy&connectorUrl=https%3A%2F%2Fmcp.appflowy.com%2Fmcp'
+      'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Hambaft&connectorUrl=https%3A%2F%2Fmcp.example.com%2Fmcp'
     );
     expect(buildClaudeOrganizationConnectorUrl(URL)).toBe(
-      'https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=AppFlowy&connectorUrl=https%3A%2F%2Fmcp.appflowy.com%2Fmcp'
+      'https://claude.ai/admin-settings/connectors?modal=add-custom-connector&connectorName=Hambaft&connectorUrl=https%3A%2F%2Fmcp.example.com%2Fmcp'
     );
 
     // The server URL survives as one parameter, whatever it contains.
@@ -306,7 +303,7 @@ describe('MCP URL helpers', () => {
     ['data:text/html,<script>alert(1)</script>', false],
     ['vbscript:msgbox(1)', false],
     ['file:///etc/passwd', false],
-    ['blob:https://appflowy.com/1234', false],
+    ['blob:https://example.com/1234', false],
     ['/relative/path', false],
   ])('isSafeMcpRedirectUrl(%p) is %p', (url, expected) => {
     expect(isSafeMcpRedirectUrl(url)).toBe(expected);

@@ -46,7 +46,7 @@ const footerGroups = [
   {
     title: 'Resources',
     links: [
-      ['Guides & Tutorials', 'https://appflowy.com/guide/getting-started-with-appflowy'],
+      ['Guides & Tutorials', 'https://docs.hambaft.ir/'],
       ['Developer Docs', 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production'],
       ['AppFlowy Blocks', '/appflowy-blocks'],
       ['Request a resource', 'https://github.com/AppFlowy-IO/AppFlowy/issues/new/choose'],
@@ -94,7 +94,7 @@ const mobileFooterGroups = [
   {
     title: 'Resources',
     links: [
-      ['Product guides', 'https://appflowy.com/guide/getting-started-with-appflowy'],
+      ['Product guides', 'https://docs.hambaft.ir/'],
       ['Developer docs', 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production'],
       ['Templates', '/templates'],
       ['Videos', 'https://www.youtube.com/@AppFlowy'],

@@ -13,12 +13,12 @@ function SideBarBottom({ showWorkspaceActions = true }: { showWorkspaceActions?:
   const { t } = useTranslation();
   const navigate = useNavigate();
   const isOfficial = useIsOfficialHosted();
-  const configuredWebsiteUrl = getConfigValue('APPFLOWY_WEBSITE_URL', 'https://appflowy.com');
+  const configuredWebsiteUrl = getConfigValue('APPFLOWY_WEBSITE_URL', 'https://hambaft.ir');
   const websiteOrigin = (() => {
     try {
       return new URL(configuredWebsiteUrl).origin;
     } catch {
-      return 'https://appflowy.com';
+      return 'https://hambaft.ir';
     }
   })();
   const websiteHost = new URL(websiteOrigin).hostname.toLowerCase();

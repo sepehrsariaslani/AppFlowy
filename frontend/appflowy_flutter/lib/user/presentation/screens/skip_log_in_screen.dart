@@ -136,14 +136,14 @@ class SubscribeButtons extends StatelessWidget {
               fontSize: FontSizes.s12,
             ),
             FlowyTextButton(
-              LocaleKeys.githubStarText.tr(),
+              LocaleKeys.questionBubble_helpAndDocumentation.tr(),
               padding: const EdgeInsets.symmetric(horizontal: 4),
               fontWeight: FontWeight.w500,
               fontColor: Theme.of(context).colorScheme.primary,
               hoverColor: Colors.transparent,
               fillColor: Colors.transparent,
               onPressed: () =>
-                  afLaunchUrlString('https://github.com/AppFlowy-IO/appflowy'),
+                  afLaunchUrlString('https://docs.hambaft.ir/'),
             ),
           ],
         ),
@@ -160,7 +160,7 @@ class SubscribeButtons extends StatelessWidget {
               hoverColor: Colors.transparent,
               fillColor: Colors.transparent,
               onPressed: () =>
-                  afLaunchUrlString('https://www.appflowy.io/blog'),
+                  afLaunchUrlString('https://hambaft.ir/updates'),
             ),
           ],
         ),

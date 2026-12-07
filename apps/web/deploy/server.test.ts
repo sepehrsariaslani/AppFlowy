@@ -30,10 +30,10 @@ describe('deploy/server', () => {
   const htmlTemplate = `
     <html>
       <head>
-        <title>AppFlowy</title>
+        <title>هم‌بافت</title>
         <meta name="description" content="">
         <meta property="og:image" content="">
-        <link rel="icon" href="/appflowy.ico">
+        <link rel="icon" href="/hambaft.svg">
         <link rel="canonical" href="">
       </head>
       <body><div id="root"></div></body>
@@ -46,9 +46,9 @@ describe('deploy/server', () => {
   const makeRequest = (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
 
-    headers.set('host', 'appflowy.test');
+    headers.set('host', 'app.hambaft.ir');
 
-    return new Request(`https://appflowy.test${path}`, {
+    return new Request(`https://app.hambaft.ir${path}`, {
       ...init,
       method: init.method ?? 'GET',
       headers,
@@ -132,8 +132,8 @@ describe('deploy/server', () => {
     const $ = load(html);
 
     expect(response.status).toBe(200);
-    expect($('title').text()).toBe('Login | AppFlowy');
-    expect($('meta[name="description"]').attr('content')).toBe('Login to AppFlowy');
+    expect($('title').text()).toBe('ورود | هم‌بافت');
+    expect($('meta[name="description"]').attr('content')).toBe('ورود به فضای کاری هم‌بافت');
     expect(mockBunFetch).not.toHaveBeenCalled();
     expect(mockReadFileSync).toHaveBeenCalled();
   });
@@ -144,8 +144,8 @@ describe('deploy/server', () => {
     const $ = load(html);
 
     expect(response.status).toBe(200);
-    expect($('title').text()).toBe('Payment Success | AppFlowy');
-    expect($('meta[name="description"]').attr('content')).toBe('Payment success on AppFlowy');
+    expect($('title').text()).toBe('پرداخت موفق | هم‌بافت');
+    expect($('meta[name="description"]').attr('content')).toBe('پرداخت در هم‌بافت با موفقیت انجام شد.');
   });
 
   it('renders /app route without custom metadata', async () => {
@@ -154,7 +154,7 @@ describe('deploy/server', () => {
     const $ = load(html);
 
     expect(response.status).toBe(200);
-    expect($('title').text()).toBe('AppFlowy');
+    expect($('title').text()).toBe('هم‌بافت');
     expect(mockBunFetch).not.toHaveBeenCalled();
   });
 
@@ -198,10 +198,9 @@ describe('deploy/server', () => {
 
     expect(response.status).toBe(302);
     expect(response.headers.get('Location')).toBe('/space/hello%20world');
-    expect(mockBunFetch).toHaveBeenCalledWith(
-      'https://api.example.com/api/workspace/published/space',
-      { verbose: false }
-    );
+    expect(mockBunFetch).toHaveBeenCalledWith('https://api.example.com/api/workspace/published/space', {
+      verbose: false,
+    });
     expect(mockReadFileSync).not.toHaveBeenCalled();
   });
 
@@ -219,10 +218,9 @@ describe('deploy/server', () => {
     const response = await createServer(makeRequest(`/${encodedNamespace}`));
 
     expect(response.status).toBe(302);
-    expect(mockBunFetch).toHaveBeenCalledWith(
-      `https://api.example.com/api/workspace/published/${encodedNamespace}`,
-      { verbose: false }
-    );
+    expect(mockBunFetch).toHaveBeenCalledWith(`https://api.example.com/api/workspace/published/${encodedNamespace}`, {
+      verbose: false,
+    });
   });
 
   it('injects error payload when namespace has no default publish page', async () => {
@@ -266,12 +264,11 @@ describe('deploy/server', () => {
     const html = await getHtml(response);
     const $ = load(html);
 
-    expect($('title').text()).toContain('Doc | AppFlowy');
+    expect($('title').text()).toContain('Doc | هم‌بافت');
     expect(extractPublishError(html)).toBeUndefined();
-    expect(mockBunFetch).toHaveBeenCalledWith(
-      'https://api.example.com/api/workspace/v1/published/space/doc',
-      { verbose: false }
-    );
+    expect(mockBunFetch).toHaveBeenCalledWith('https://api.example.com/api/workspace/v1/published/space/doc', {
+      verbose: false,
+    });
   });
 
   it('re-encodes namespace and publishName when fetching metadata for publish pages', async () => {
@@ -435,7 +432,7 @@ describe('deploy/server', () => {
 
     expect(response.status).toBe(200);
     expect($('title').text()).toContain('Doc');
-    expect($('meta[property="og:image"]').attr('content')).toBe('/og-image.png');
+    expect($('meta[property="og:image"]').attr('content')).toBe('https://hambaft.ir/hambaft-share');
   });
 
   it('captures HTTP errors as FETCH_ERROR', async () => {
@@ -504,9 +501,7 @@ describe('deploy/server', () => {
   });
 
   it('returns 405 for non-GET methods', async () => {
-    const response = await createServer(
-      makeRequest('/namespace/page', { method: 'POST', body: 'data' })
-    );
+    const response = await createServer(makeRequest('/namespace/page', { method: 'POST', body: 'data' }));
 
     expect(response.status).toBe(405);
   });
@@ -562,7 +557,7 @@ describe('deploy/server', () => {
     const minimalTemplate = `
       <html>
         <head>
-          <title>AppFlowy</title>
+          <title>هم‌بافت</title>
         </head>
         <body><div id="root"></div></body>
       </html>
@@ -584,7 +579,7 @@ describe('deploy/server', () => {
     const html = await getHtml(response);
     const $ = load(html);
 
-    expect($('meta[property="og:title"]').attr('content')).toBe('Doc | AppFlowy');
+    expect($('meta[property="og:title"]').attr('content')).toBe('Doc | هم‌بافت');
     expect($('meta[property="og:description"]').length).toBe(1);
     expect($('meta[name="twitter:card"]').attr('content')).toBe('summary_large_image');
   });
@@ -605,7 +600,7 @@ describe('deploy/server', () => {
     const $ = load(html);
 
     expect(response.status).toBe(200);
-    expect($('title').text()).toBe('AppFlowy');
+    expect($('title').text()).toBe('هم‌بافت');
   });
 
   it('handles ARGB color without alpha correctly', async () => {
@@ -688,7 +683,7 @@ describe('deploy/server', () => {
     const html = await getHtml(response);
     const $ = load(html);
 
-    expect($('link[rel="canonical"]').attr('href')).toBe('https://appflowy.test/workspace/my-page');
+    expect($('link[rel="canonical"]').attr('href')).toBe('https://app.hambaft.ir/workspace/my-page');
   });
 
   // OG meta tags tests
@@ -705,10 +700,10 @@ describe('deploy/server', () => {
     const html = await getHtml(response);
     const $ = load(html);
 
-    expect($('meta[property="og:url"]').attr('content')).toBe('https://appflowy.test/workspace/page');
+    expect($('meta[property="og:url"]').attr('content')).toBe('https://app.hambaft.ir/workspace/page');
   });
 
-  it('sets og:site_name to AppFlowy', async () => {
+  it('sets og:site_name to Hambaft', async () => {
     mockBunFetch.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -721,7 +716,7 @@ describe('deploy/server', () => {
     const html = await getHtml(response);
     const $ = load(html);
 
-    expect($('meta[property="og:site_name"]').attr('content')).toBe('AppFlowy');
+    expect($('meta[property="og:site_name"]').attr('content')).toBe('هم‌بافت');
   });
 
   it('sets og:type to website', async () => {
@@ -757,7 +752,7 @@ describe('deploy/server', () => {
     expect($('meta[name="twitter:card"]').attr('content')).toBe('summary_large_image');
   });
 
-  it('sets twitter:site to @appflowy', async () => {
+  it('does not advertise an unconfigured social account', async () => {
     mockBunFetch.mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -770,7 +765,7 @@ describe('deploy/server', () => {
     const html = await getHtml(response);
     const $ = load(html);
 
-    expect($('meta[name="twitter:site"]').attr('content')).toBe('@appflowy');
+    expect($('meta[name="twitter:site"]').length).toBe(0);
   });
 
   // Edge case tests
@@ -801,7 +796,7 @@ describe('deploy/server', () => {
     const $ = load(html);
 
     expect(response.status).toBe(200);
-    expect($('title').text()).toBe('📝 My Notes | AppFlowy');
+    expect($('title').text()).toBe('📝 My Notes | هم‌بافت');
   });
 
   it('handles very long page names', async () => {
@@ -820,7 +815,7 @@ describe('deploy/server', () => {
     const $ = load(html);
 
     expect(response.status).toBe(200);
-    expect($('title').text()).toBe(`${longName} | AppFlowy`);
+    expect($('title').text()).toBe(`${longName} | هم‌بافت`);
   });
 
   // API endpoint verification
@@ -835,10 +830,9 @@ describe('deploy/server', () => {
 
     await createServer(makeRequest('/myspace/mypage'));
 
-    expect(mockBunFetch).toHaveBeenCalledWith(
-      'https://api.example.com/api/workspace/v1/published/myspace/mypage',
-      { verbose: false }
-    );
+    expect(mockBunFetch).toHaveBeenCalledWith('https://api.example.com/api/workspace/v1/published/myspace/mypage', {
+      verbose: false,
+    });
   });
 
   it('uses non-v1 API for namespace lookup', async () => {
@@ -849,10 +843,9 @@ describe('deploy/server', () => {
 
     await createServer(makeRequest('/myspace'));
 
-    expect(mockBunFetch).toHaveBeenCalledWith(
-      'https://api.example.com/api/workspace/published/myspace',
-      { verbose: false }
-    );
+    expect(mockBunFetch).toHaveBeenCalledWith('https://api.example.com/api/workspace/published/myspace', {
+      verbose: false,
+    });
   });
 
   // NOTE: Static file handling tests are in routes.test.ts

@@ -358,12 +358,7 @@ export default function HambaftStarterKitsPage() {
           </Link>
         ) : null}
       </section>
-      <p className='mt-6 text-sm text-text-secondary'>
-        <Link href='/templates' className='font-medium underline underline-offset-4'>
-          فهرست جداگانهٔ قالب‌های AppFlowy
-        </Link>{' '}
-        مربوط به AppFlowy است، نه قالب‌های هم‌بافت.
-      </p>
+
     </div>
   );
 }

@@ -9,7 +9,6 @@ import { generateBreadcrumbSchema } from '@/lib/schema';
 import { hambaftSiteOrigin, isMarketingPreview } from '@/lib/hambaft-site-metadata';
 import { Metadata } from 'next';
 import React from 'react';
-import OpenGraphImage from '../../../../public/images/og-image.png';
 
 const upstreamCatalog = 'https://appflowy.com';
 
@@ -21,7 +20,7 @@ export function categoryMetadata(category: TemplateCategory): Metadata {
     ? `قالب‌های دستهٔ ${category.name} را در گالری هم‌بافت ببینید و به فضای کاری خود اضافه کنید.`
     : 'این دسته از کاتالوگ اصلی AppFlowy است؛ فایل‌های فارسی هم‌بافت جداگانه ارائه می‌شوند.';
   const canonicalUrl = `${hambaftSiteOrigin ?? upstreamCatalog}/templates/${categorySlug(category.name)}`;
-  const socialImage = hambaftSiteOrigin ? `${hambaftSiteOrigin}/hambaft-share` : OpenGraphImage.src;
+  const socialImage = hambaftSiteOrigin ? `${hambaftSiteOrigin}/hambaft-share` : '/hambaft-share';
 
   return {
     title,
@@ -51,7 +50,9 @@ export function categoryMetadata(category: TemplateCategory): Metadata {
       canonical: canonicalUrl,
     },
     robots: { index: Boolean(hambaftSiteOrigin) && !isMarketingPreview, follow: !isMarketingPreview },
-    keywords: [`${category.name} templates`, 'AppFlowy templates', 'notion alternative templates'],
+    keywords: hambaftSiteOrigin
+      ? [`قالب ${category.name} هم‌بافت`, 'قالب هم‌بافت']
+      : [`${category.name} templates`, 'AppFlowy templates', 'notion alternative templates'],
   };
 }
 

@@ -120,7 +120,8 @@ export function supportedPublicError(
     // Explicitly reject control characters in server-declared public copy.
     // eslint-disable-next-line no-control-regex
     /[\x00-\x1f\x7f-\x9f]/.test(envelope.message) ||
-    (envelope.locale !== undefined && envelope.locale !== null &&
+    (envelope.locale !== undefined &&
+      envelope.locale !== null &&
       (typeof envelope.locale !== 'string' || !/^[a-zA-Z0-9-]{1,64}$/.test(envelope.locale)))
   )
     return undefined;
@@ -199,13 +200,15 @@ function resolveReason(error: ErrorIdentity): string | undefined {
   }
 
   if (error.sourceDomain === 'gotrue') {
-    const status = error.httpStatus ?? (error.code !== undefined && error.code >= 100 && error.code <= 599 ? error.code : undefined);
+    const status =
+      error.httpStatus ?? (error.code !== undefined && error.code >= 100 && error.code <= 599 ? error.code : undefined);
     // GoTrue wraps a 403 hook rejection in the generic OAuth access_denied code.
     // Only that wrapper (or an absent code) may use an exact reviewed message;
     // specific and unknown provider codes retain their original meaning.
-    const allowLegacyMessage = !error.errorCode ||
-      (error.errorCode === 'access_denied' && (status === undefined || status === 403));
-    const reason = lookup(catalog.gotrue_codes, error.errorCode) ??
+    const allowLegacyMessage =
+      !error.errorCode || (error.errorCode === 'access_denied' && (status === undefined || status === 403));
+    const reason =
+      lookup(catalog.gotrue_codes, error.errorCode) ??
       (allowLegacyMessage ? lookup(catalog.gotrue_legacy_messages, error.diagnosticMessage) : undefined);
 
     if (
@@ -234,14 +237,19 @@ function selectedErrorLocale(locale?: string): string {
 function serverCatalogPresentation(identity: ErrorIdentity, locale: string) {
   // Only Cloud identities may consume Cloud's numeric code mapping. HTTP,
   // GoTrue, transport and local validation errors retain their own namespaces.
-  const remoteCatalog = identity.sourceDomain === 'appflowy.server' || identity.sourceDomain === 'gotrue'
-    ? getServerErrorCatalog(locale)
-    : undefined;
-  const catalogMatchesLocale = remoteCatalog?.locale === locale ||
-    (remoteCatalog !== undefined && !remoteCatalog.locale.includes('-') && locale.startsWith(`${remoteCatalog.locale}-`));
-  const remoteReason = identity.sourceDomain === 'appflowy.server' && remoteCatalog
-    ? lookup(remoteCatalog.codes, identity.code)
-    : undefined;
+  const remoteCatalog =
+    identity.sourceDomain === 'appflowy.server' || identity.sourceDomain === 'gotrue'
+      ? getServerErrorCatalog(locale)
+      : undefined;
+  const catalogMatchesLocale =
+    remoteCatalog?.locale === locale ||
+    (remoteCatalog !== undefined &&
+      !remoteCatalog.locale.includes('-') &&
+      locale.startsWith(`${remoteCatalog.locale}-`));
+  const remoteReason =
+    identity.sourceDomain === 'appflowy.server' && remoteCatalog
+      ? lookup(remoteCatalog.codes, identity.code)
+      : undefined;
   // Reviewed legacy diagnostics distinguish overloaded Cloud codes. Keep that
   // specificity, then let the server catalog own the selected reason's wording.
   const reason = identity.sourceDomain === 'appflowy.server' ? legacyCloudReason(identity) ?? remoteReason : undefined;
@@ -258,10 +266,14 @@ export function hasServerErrorPresentation(error: unknown): boolean {
   if (supportedPublicError(identity.user_error)) return true;
   const remote = serverCatalogPresentation(identity, selectedErrorLocale());
 
-  return remote.copy(remote.reason ?? resolveReason(identity)) !== undefined ||
+  return (
+    remote.copy(remote.reason ?? resolveReason(identity)) !== undefined ||
     // A supported server remapping still owns the remedy when its known reason
     // uses the app's translation instead of foreign-language server copy.
-    (remote.mappedReason !== undefined && remote.reason === remote.mappedReason && lookup(catalog.reasons, remote.reason) !== undefined);
+    (remote.mappedReason !== undefined &&
+      remote.reason === remote.mappedReason &&
+      lookup(catalog.reasons, remote.reason) !== undefined)
+  );
 }
 
 /** A display boundary: wire codes and diagnostics never authorize public text. */
@@ -270,7 +282,8 @@ export function userFriendlyErrorMessage(error: unknown, options: ErrorMessageOp
   const publicError = supportedPublicError(identity.user_error);
   const locale = selectedErrorLocale(options.locale);
   const serverLocale = publicError?.locale?.toLowerCase();
-  const matchesLocale = serverLocale === locale ||
+  const matchesLocale =
+    serverLocale === locale ||
     (serverLocale !== undefined && !serverLocale.includes('-') && locale.startsWith(`${serverLocale}-`));
   const { reason: cloudReason, copy: remoteCopy } = serverCatalogPresentation(identity, locale);
   // Untagged schema-1 metadata keeps its original localized-reason behavior.
@@ -287,8 +300,13 @@ export function userFriendlyErrorMessage(error: unknown, options: ErrorMessageOp
 
   // Neutralize only bundled plan wording; supported server mappings and copy
   // still own the guidance on self-hosted or unresolved deployments.
-  if (!publicError && options.hostedBilling === false && cloudReason !== reason && remoteCopy(reason) === undefined &&
-    (reason === 'FREE_GUEST_LIMIT_REACHED' || reason === 'PAID_GUEST_LIMIT_REACHED')) {
+  if (
+    !publicError &&
+    options.hostedBilling === false &&
+    cloudReason !== reason &&
+    remoteCopy(reason) === undefined &&
+    (reason === 'FREE_GUEST_LIMIT_REACHED' || reason === 'PAID_GUEST_LIMIT_REACHED')
+  ) {
     reason = 'GUEST_LIMIT_REACHED';
   }
 
@@ -299,6 +317,8 @@ export function userFriendlyErrorMessage(error: unknown, options: ErrorMessageOp
 
     return typeof result === 'string' && result.trim() && result !== key ? result : fallback;
   };
+  const applicationName = localized('appName', 'Hambaft');
+  const brandPublicMessage = (message: string) => message.replace(/\bAppFlowy\b/gi, applicationName);
 
   const guidance = (key: string) =>
     remoteCopy(key) ?? localized(`userError.${key}`, lookup(catalog.reasons, key) ?? catalog.reasons.ACTION_PROBLEM);
@@ -313,15 +333,19 @@ export function userFriendlyErrorMessage(error: unknown, options: ErrorMessageOp
 
   if (!reason || reason === 'ACTION_PROBLEM' || (!lookup(catalog.reasons, reason) && !remoteCopy(reason))) {
     const generic = options.fallback || guidance('ACTION_PROBLEM');
-    const publicMessage = serverMessage ?? (serverLocale === undefined ? publicError?.message : undefined) ?? remoteCopy(reason);
+    const publicMessage =
+      serverMessage ?? (serverLocale === undefined ? publicError?.message : undefined) ?? remoteCopy(reason);
     const message = publicMessage ?? generic;
 
-    return identity.code === undefined
-      ? message
-      : localized('userErrorDetail.withCode', `Error ${identity.code}: ${message}`, { code: identity.code, message });
+    const messageWithCode =
+      identity.code === undefined
+        ? message
+        : localized('userErrorDetail.withCode', `Error ${identity.code}: ${message}`, { code: identity.code, message });
+
+    return brandPublicMessage(messageWithCode);
   }
 
-  return serverMessage ?? guidance(reason);
+  return brandPublicMessage(serverMessage ?? guidance(reason));
 }
 
 export function userErrorSupportDetails(error: unknown): string {

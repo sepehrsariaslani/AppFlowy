@@ -108,15 +108,6 @@ export default function HambaftDownloadPage() {
         <PlatformCards items={mobile} />
       </section>
 
-      <aside data-testid='hambaft-download-upstream' className='mt-9 rounded-xl border border-border bg-gray-50 p-4 sm:p-5'>
-        <h2 className='font-semibold text-text-primary'>دنبال نسخهٔ اصلی AppFlowy هستید؟</h2>
-        <p className='mt-2 text-sm leading-7 text-text-secondary'>
-          نصب‌کننده‌های سایت AppFlowy متعلق به همان محصول‌اند، نه هم‌بافت.
-        </p>
-        <a className='mt-3 inline-block text-sm font-medium underline underline-offset-4' href='https://appflowy.com/download'>
-          صفحهٔ رسمی دانلود AppFlowy
-        </a>
-      </aside>
     </div>
   );
 }

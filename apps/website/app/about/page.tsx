@@ -3,7 +3,7 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 
 const path = '/about';
 const title = 'دربارهٔ هم‌بافت | Hambaft';
-const description = 'هم‌بافت برای مدیریت کار و مستندات تیم به فارسی ساخته می‌شود و بر پایهٔ AppFlowy توسعه یافته است.';
+const description = 'هم‌بافت فضای کاری فارسی برای مدیریت پروژه، کارها و مستندات تیم است.';
 export const metadata = hambaftPageMetadata(path, title, description);
 
 const sections = [
@@ -38,14 +38,14 @@ export default function HambaftAbout() {
           </section>
         ))}
       </div>
-      <section aria-labelledby='hambaft-upstream-title' className='mt-5 rounded-2xl border border-border bg-white p-5 sm:p-7'>
-        <h2 id='hambaft-upstream-title' className='text-lg font-bold text-text-primary'>نسبت هم‌بافت با AppFlowy</h2>
+      <section aria-labelledby='hambaft-principles-title' className='mt-5 rounded-2xl border border-border bg-white p-5 sm:p-7'>
+        <h2 id='hambaft-principles-title' className='text-lg font-bold text-text-primary'>محصول هم‌بافت</h2>
         <p className='mt-3 max-w-[660px] text-sm leading-7 text-text-secondary'>
-          هم‌بافت بر پایهٔ پروژهٔ AppFlowy توسعه یافته است. معرفی تیم، سرمایه‌گذاران و سرویس‌های AppFlowy مربوط به همان پروژه است، نه هم‌بافت.
+          هم‌بافت با نام، نشان و تجربهٔ فارسی خودش عرضه می‌شود. داده‌ها و قابلیت‌های فعال همان‌هایی هستند که در راهنما و نسخهٔ در دسترس محصول توضیح داده شده‌اند.
         </p>
-        <a href='https://github.com/AppFlowy-IO/AppFlowy' target='_blank' rel='noopener noreferrer'
+        <a href='https://docs.hambaft.ir/'
           className='mt-4 inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
-          دیدن پروژهٔ AppFlowy در گیت‌هاب
+          خواندن مستندات هم‌بافت
         </a>
       </section>
       <nav aria-label='شروع با هم‌بافت' className='mt-6 flex flex-wrap gap-3'>

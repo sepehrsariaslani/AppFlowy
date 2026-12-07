@@ -24,7 +24,9 @@ export async function expectDashboardNumberValue(widget: Locator, value: string 
   const deadline = Date.now() + timeout;
 
   await widget.scrollIntoViewIfNeeded({ timeout });
-  await expect(widget.getByTestId('number-chart-value')).toHaveText(value, { timeout: Math.max(1, deadline - Date.now()) });
+  await expect(widget.getByTestId('number-chart-value')).toHaveText(value, {
+    timeout: Math.max(1, deadline - Date.now()),
+  });
 }
 
 /** Deferred widget content starts in the viewport; visit each widget before requiring loaded headers. */
@@ -60,7 +62,7 @@ const DATABASE_BLOB_RID_PREFIX = 'af_database_blob_rid:';
  * the origin). The session stays signed in.
  */
 export async function clearCachedDatabaseStorage(page: Page) {
-  await page.goto(new URL('/appflowy.svg', page.url()).toString());
+  await page.goto(new URL('/hambaft.svg', page.url()).toString());
   const remaining = await page.evaluate(async (ridPrefix) => {
     const names = (await indexedDB.databases()).map((database) => database.name).filter(Boolean) as string[];
 

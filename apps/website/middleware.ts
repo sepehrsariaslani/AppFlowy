@@ -22,16 +22,25 @@ export function middleware(request: NextRequest) {
   if (pathname.startsWith('/guide/')) {
     return NextResponse.redirect(new URL(pathname.replace(/^\/guide/, ''), request.url), 308);
   }
+  if (pathname === '/getting-started-with-appflowy') {
+    return NextResponse.redirect(new URL('/', request.url), 308);
+  }
+  if (pathname === '/appflowy-ai') {
+    return NextResponse.redirect(new URL('/hambaft-ai', request.url), 308);
+  }
+  if (pathname === '/appflowy-databases') {
+    return NextResponse.redirect(new URL('/hambaft-databases', request.url), 308);
+  }
   if (pathname === '/') {
-    return NextResponse.rewrite(new URL('/guide/getting-started-with-appflowy', request.url));
+    return NextResponse.rewrite(new URL('/guide/getting-started-hambaft', request.url));
   }
 
   const slug = pathname.slice(1);
   if (articleSlugs.has(slug)) {
     return NextResponse.rewrite(new URL(`/guide/${slug}`, request.url));
   }
-  if (slug === 'getting-started-with-appflowy') {
-    return NextResponse.rewrite(new URL('/guide/getting-started-with-appflowy', request.url));
+  if (slug === 'getting-started-hambaft') {
+    return NextResponse.rewrite(new URL('/guide/getting-started-hambaft', request.url));
   }
 
   return NextResponse.next();

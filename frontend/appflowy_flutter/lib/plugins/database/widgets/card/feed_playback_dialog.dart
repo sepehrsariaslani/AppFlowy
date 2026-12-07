@@ -136,7 +136,7 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
       // Lazy initialization isolates missing native libraries from startup.
       MediaKit.ensureInitialized();
       final player = Player(configuration: const PlayerConfiguration(
-        title: 'AppFlowy Feed',
+        title: 'Hambaft Feed',
         protocolWhitelist: ['file'],
         bufferSize: 8 * 1024 * 1024,
       ),);

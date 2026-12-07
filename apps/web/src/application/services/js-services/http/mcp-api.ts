@@ -905,7 +905,7 @@ function invalidSessionError(cause?: unknown): McpApiError {
     status: 401,
     error: 'unauthorized',
     reason: 'invalid_session',
-    description: 'The AppFlowy session is missing or expired',
+    description: 'The Hambaft session is missing or expired',
     cause,
   });
 }
@@ -945,7 +945,7 @@ async function refreshedAccessToken(staleAccessToken: string, userId: string): P
         status: 0,
         error: 'session_refresh_failed',
         reason: 'temporarily_unavailable',
-        description: 'Could not refresh the AppFlowy session',
+        description: 'Could not refresh the Hambaft session',
         cause: error,
       });
     }

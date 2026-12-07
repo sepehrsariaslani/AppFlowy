@@ -127,7 +127,7 @@ class HomePageSettingsPopupMenu extends StatelessWidget {
   }
 
   void _openHelpPage(BuildContext context) {
-    afLaunchUrlString('https://discord.com/invite/9Q2xaN37tV');
+    afLaunchUrlString('https://hambaft.ir/help/contact');
   }
 
   void _openSettingsPage(BuildContext context) {
@@ -135,7 +135,7 @@ class HomePageSettingsPopupMenu extends StatelessWidget {
   }
 
   void _openHelpAndDocumentationPage(BuildContext context) {
-    afLaunchUrlString('https://appflowy.com/guide');
+    afLaunchUrlString('https://docs.hambaft.ir/');
   }
 }
 

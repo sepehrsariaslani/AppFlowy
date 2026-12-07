@@ -243,7 +243,7 @@ class _LackOfResource extends StatelessWidget {
             recognizer: TapGestureRecognizer()
               ..onTap = () {
                 afLaunchUrlString(
-                  "https://appflowy.com/guide/appflowy-local-ai-ollama",
+                  "https://docs.hambaft.ir/",
                 );
               },
           ),
@@ -279,7 +279,7 @@ class _LackOfResource extends StatelessWidget {
         recognizer: TapGestureRecognizer()
           ..onTap = () {
             afLaunchUrlString(
-              "https://appflowy.com/guide/appflowy-local-ai-ollama",
+              "https://docs.hambaft.ir/",
             );
           },
       ),

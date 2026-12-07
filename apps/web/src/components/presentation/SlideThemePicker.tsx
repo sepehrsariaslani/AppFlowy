@@ -42,7 +42,7 @@ export default function SlideThemePicker({
           ))}
         </TabsList>
       </Tabs>
-      <div className='ps-ppt-theme-cards' role='group' aria-label='AppFlowy color themes'>
+      <div className='ps-ppt-theme-cards' role='group' aria-label='Color themes'>
         {visible.map((theme) => {
           const selected = style.id === theme.id;
           const label = theme.name;

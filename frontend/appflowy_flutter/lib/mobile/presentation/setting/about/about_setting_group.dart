@@ -25,14 +25,14 @@ class AboutSettingGroup extends StatelessWidget {
           trailing: MobileSettingTrailing(
             text: '',
           ),
-          onTap: () => afLaunchUrlString('https://appflowy.com/privacy'),
+          onTap: () => afLaunchUrlString('https://hambaft.ir/privacy'),
         ),
         MobileSettingItem(
           name: LocaleKeys.settings_mobile_termsAndConditions.tr(),
           trailing: MobileSettingTrailing(
             text: '',
           ),
-          onTap: () => afLaunchUrlString('https://appflowy.com/terms'),
+          onTap: () => afLaunchUrlString('https://hambaft.ir/terms'),
         ),
         if (kDebugMode)
           MobileSettingItem(

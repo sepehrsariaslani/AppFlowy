@@ -6,14 +6,10 @@
  * text a user pastes or the link a button opens. The vendor links and
  * commands follow the vendors' documentation as of 2026-11-05. See doc/MCP.md.
  *
- * AppFlowy Desktop ports these builders byte for byte (AppFlowy-Premium
- * frontend/appflowy_flutter/lib/features/mcp/logic/mcp_setup.dart).
- * __tests__/setupGolden.test.ts pins their output in the golden file Desktop
- * copies; a change here goes to both clients.
  */
 
 /** The name AI apps register the AppFlowy server under. */
-export const MCP_SERVER_NAME = 'appflowy';
+export const MCP_SERVER_NAME = 'hambaft';
 
 /** OAuth scopes the AppFlowy MCP server supports, in canonical order. */
 export const MCP_SCOPES = ['read', 'write', 'admin'] as const;
@@ -40,7 +36,7 @@ export const MCP_SNIPPET_IDS = [
 export type McpSnippetId = (typeof MCP_SNIPPET_IDS)[number];
 
 /** The name Claude's connector prefill gives the server; the steps ask for the same name. */
-export const MCP_CONNECTOR_NAME = 'AppFlowy';
+export const MCP_CONNECTOR_NAME = 'Hambaft';
 
 /** Where Claude (web, desktop and Cowork) manages a user's custom connectors. */
 export const CLAUDE_CONNECTORS_URL = 'https://claude.ai/customize/connectors';
@@ -89,7 +85,7 @@ function toBase64(value: string): string {
 
 /**
  * One-click install link for Cursor (https://cursor.com/docs/mcp/install-links).
- * The server is named `appflowy` like in every snippet: `mcp.json` keys are
+ * The server is named `hambaft` like in every snippet: `mcp.json` keys are
  * case-sensitive, so another name would add a second entry next to a manual one.
  */
 export function buildCursorInstallUrl(url: string): string {

@@ -237,7 +237,7 @@ class AppFlowySelfHostTip extends StatelessWidget {
   const AppFlowySelfHostTip({super.key});
 
   final url =
-      "https://docs.appflowy.io/docs/guides/appflowy/self-hosting-appflowy#build-appflowy-with-a-self-hosted-server";
+      "https://docs.hambaft.ir/";
 
   @override
   Widget build(BuildContext context) {

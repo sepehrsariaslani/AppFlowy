@@ -4,7 +4,7 @@ import Link from 'next/link';
 
 import BlogCoverImage from './blog-cover-image';
 
-const FALLBACK_COVER = '/images/og-image.png';
+const FALLBACK_COVER = '/hambaft-share';
 const FALLBACK_AVATAR = '/images/blog/authors/appflowy.png';
 
 function getValidDate(value: string) {

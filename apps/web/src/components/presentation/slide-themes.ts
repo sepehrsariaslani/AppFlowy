@@ -1,6 +1,6 @@
 import type { PresentationStyle } from './types';
 
-// AppFlowy blue and the light palette swatches shown in the supplied color picker.
+// The light palette swatches shown in the presentation theme picker.
 export const APPFLOWY_THEME_COLORS = [
   { name: 'Blue', soft: '#AFDFFC', bold: '#4AAFF5' },
   { name: 'Indigo', soft: '#DCDCF7', bold: '#5651D9' },
@@ -17,7 +17,7 @@ export const APPFLOWY_SLIDE_THEMES: PresentationStyle[] = ['soft', 'bold'].flatM
   APPFLOWY_THEME_COLORS.map((c) => ({
     id: `appflowy-${tone}-${c.name.toLowerCase()}`,
     name: `${c.name} ${tone}`,
-    description: `AppFlowy ${c.name.toLowerCase()} palette`,
+    description: `${c.name} ${tone} workspace palette`,
     color: c.bold,
     background: tone === 'soft' ? c.soft : '#FFFFFF',
     textColor: '#20242B',
@@ -26,6 +26,6 @@ export const APPFLOWY_SLIDE_THEMES: PresentationStyle[] = ['soft', 'bold'].flatM
     footer: '',
     palette: [c.bold, c.soft, '#20242B', '#FFFFFF'],
     guidelines:
-      'Use the selected AppFlowy palette, readable contrast and clear spacing. Keep content grounded in the document.',
+      'Use the selected workspace palette, readable contrast and clear spacing. Keep content grounded in the document.',
   }))
 );

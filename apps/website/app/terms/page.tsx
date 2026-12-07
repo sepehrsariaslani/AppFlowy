@@ -6,9 +6,9 @@ const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL;
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: 'Terms of Service | AppFlowy',
+    title: 'اطلاعیهٔ شرایط و مجوزها | هم‌بافت',
     description:
-      'The terms of service that govern your use of AppFlowy’s apps, cloud services and website, including your rights and responsibilities as a user.',
+      'اطلاعیه دربارهٔ اسناد حقوقی و مجوزهای نرم‌افزاری هم‌بافت.',
     alternates: {
       canonical: `${site_url}/terms`,
     },

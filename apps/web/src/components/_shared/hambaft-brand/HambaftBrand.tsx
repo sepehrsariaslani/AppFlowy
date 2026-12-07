@@ -1,8 +1,11 @@
 import { Divider } from '@mui/material';
+import { useTranslation } from 'react-i18next';
 
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/appflowy.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/hambaft.svg';
 
-function AppFlowyPower({ divider, width }: { divider?: boolean; width?: number }) {
+function HambaftBrand({ divider, width }: { divider?: boolean; width?: number }) {
+  const { t } = useTranslation();
+
   return (
     <div
       style={{
@@ -14,10 +17,11 @@ function AppFlowyPower({ divider, width }: { divider?: boolean; width?: number }
     >
       {divider && <Divider className={'my-0 w-full'} />}
 
-      <div
-        onClick={() => {
-          window.open('https://appflowy.com', '_blank');
-        }}
+      <a
+        href='https://hambaft.ir'
+        target='_blank'
+        rel='noreferrer'
+        aria-label={t('appName')}
         style={{
           width,
         }}
@@ -25,11 +29,10 @@ function AppFlowyPower({ divider, width }: { divider?: boolean; width?: number }
           'flex  w-full cursor-pointer items-center justify-center gap-2 py-4 text-sm text-text-primary opacity-50'
         }
       >
-        Powered by
-        <AppFlowyLogo className={'w-[88px]'} />
-      </div>
+        <HambaftLogo className={'w-[88px]'} role='img' aria-label={t('appName')} />
+      </a>
     </div>
   );
 }
 
-export default AppFlowyPower;
+export default HambaftBrand;

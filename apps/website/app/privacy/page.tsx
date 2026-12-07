@@ -6,9 +6,9 @@ const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL;
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
-    title: 'Privacy Policy | AppFlowy',
+    title: 'اطلاعیهٔ حریم خصوصی و مجوزها | هم‌بافت',
     description:
-      'Read the AppFlowy privacy policy: what data we collect, how it is used and stored, and the control you keep over your own information.',
+      'اطلاعیهٔ حریم خصوصی و مجوزهای نرم‌افزاری هم‌بافت.',
     alternates: {
       canonical: `${site_url}/privacy`,
     },

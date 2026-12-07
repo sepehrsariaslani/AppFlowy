@@ -6,9 +6,9 @@ import { indexPath } from './config';
 import { logger } from './logger';
 import { type PublishErrorPayload } from './publish-error';
 
-const DEFAULT_DESCRIPTION = 'Write, share, and publish docs quickly on AppFlowy.\nGet started for free.';
-const DEFAULT_IMAGE = '/og-image.png';
-const DEFAULT_FAVICON = '/appflowy.ico';
+const DEFAULT_DESCRIPTION = 'هم‌بافت، فضای کار تیمی برای مدیریت پروژه‌ها و مستندات با کنترل بیشتر روی داده‌ها';
+const DEFAULT_IMAGE = 'https://hambaft.ir/hambaft-share';
+const DEFAULT_FAVICON = '/hambaft.svg';
 
 const MARKETING_META: Record<
   string,
@@ -18,17 +18,16 @@ const MARKETING_META: Record<
   }
 > = {
   '/after-payment': {
-    title: 'Payment Success | AppFlowy',
-    description: 'Payment success on AppFlowy',
+    title: 'پرداخت موفق | هم‌بافت',
+    description: 'پرداخت در هم‌بافت با موفقیت انجام شد.',
   },
   '/login': {
-    title: 'Login | AppFlowy',
-    description: 'Login to AppFlowy',
+    title: 'ورود | هم‌بافت',
+    description: 'ورود به فضای کاری هم‌بافت',
   },
   '/oauth/mcp/setup': {
-    title: 'Connect AI apps | AppFlowy',
-    description:
-      'Use AppFlowy from Claude, ChatGPT, Cursor, VS Code and other AI apps through the Model Context Protocol (MCP).',
+    title: 'اتصال برنامه‌های هوش مصنوعی | هم‌بافت',
+    description: 'برنامه‌های هوش مصنوعی را از طریق MCP به فضای کاری هم‌بافت وصل کنید.',
   },
 };
 
@@ -162,7 +161,7 @@ export const renderPublishPage = ({
   // Only server-rendered pages get a content-derived description; every other
   // page keeps the default so its response stays exactly as before SSR.
   const description = ssr?.description ?? DEFAULT_DESCRIPTION;
-  let title = 'AppFlowy';
+  let title = 'هم‌بافت';
   const url = `https://${hostname ?? ''}${pathname}`;
   let image = DEFAULT_IMAGE;
   let favicon = DEFAULT_FAVICON;
@@ -197,7 +196,7 @@ export const renderPublishPage = ({
         titleList.push('|');
       }
 
-      titleList.push('AppFlowy');
+      titleList.push('هم‌بافت');
       title = titleList.join(' ');
 
       try {
@@ -226,14 +225,12 @@ export const renderPublishPage = ({
   setOrUpdateMetaTag($, 'meta[property="og:description"]', 'property', description);
   setOrUpdateMetaTag($, 'meta[property="og:image"]', 'property', image);
   setOrUpdateMetaTag($, 'meta[property="og:url"]', 'property', url);
-  setOrUpdateMetaTag($, 'meta[property="og:site_name"]', 'property', 'AppFlowy');
+  setOrUpdateMetaTag($, 'meta[property="og:site_name"]', 'property', 'هم‌بافت');
   setOrUpdateMetaTag($, 'meta[property="og:type"]', 'property', 'website');
   setOrUpdateMetaTag($, 'meta[name="twitter:card"]', 'name', 'summary_large_image');
   setOrUpdateMetaTag($, 'meta[name="twitter:title"]', 'name', title);
   setOrUpdateMetaTag($, 'meta[name="twitter:description"]', 'name', description);
   setOrUpdateMetaTag($, 'meta[name="twitter:image"]', 'name', image);
-  setOrUpdateMetaTag($, 'meta[name="twitter:site"]', 'name', '@appflowy');
-
   if (publishError) {
     appendPublishErrorScript($, publishError);
   }
@@ -268,13 +265,9 @@ export const renderPublishPage = ({
 };
 
 const appendPublishErrorScript = ($: CheerioAPI, error: PublishErrorPayload) => {
-  const serialized = JSON.stringify(error)
-    .replace(/</g, '\\u003c')
-    .replace(/>/g, '\\u003e');
+  const serialized = JSON.stringify(error).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
 
-  $('head').append(
-    `<script id="appflowy-publish-error">window.__APPFLOWY_PUBLISH_ERROR__ = ${serialized};</script>`
-  );
+  $('head').append(`<script id="appflowy-publish-error">window.__APPFLOWY_PUBLISH_ERROR__ = ${serialized};</script>`);
 };
 
 /**

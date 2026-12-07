@@ -26,7 +26,7 @@ import {
   PublicQuestion,
   resolveFormDisplayTitle,
 } from '@/application/types/form';
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/appflowy.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/hambaft.svg';
 import { Button } from '@/components/ui/button';
 
 import { FormQuestion } from './FormQuestion';
@@ -365,11 +365,16 @@ export function FormBody({
       </div>
 
       <p className={previewMode ? 'text-sm leading-5 text-text-tertiary' : 'pt-6 text-xs text-text-caption'}>
-        Never submit sensitive personal information, like passwords, through AppFlowy Forms.
+        Never submit sensitive personal information, like passwords, through Hambaft Forms.
         {previewMode && (
           <>
             {' '}
-            <a href='https://appflowy.com/report-abuse' target='_blank' rel='noopener noreferrer' className='underline'>
+            <a
+              href='mailto:admin@hambaft.ir?subject=Report%20abuse'
+              target='_blank'
+              rel='noopener noreferrer'
+              className='underline'
+            >
               Report abuse
             </a>
           </>
@@ -379,13 +384,13 @@ export function FormBody({
       {!previewMode && !schema.hide_branding ? (
         <footer data-testid='public-form-branding' className='flex justify-center pt-2'>
           <a
-            href='https://appflowy.com'
+            href='https://hambaft.ir'
             target='_blank'
             rel='noopener noreferrer'
-            aria-label='AppFlowy'
+            aria-label='هم‌بافت'
             className='text-text-caption opacity-50 transition-opacity hover:opacity-75'
           >
-            <AppFlowyLogo className='w-[88px]' aria-hidden />
+            <HambaftLogo className='w-[88px]' aria-hidden />
           </a>
         </footer>
       ) : null}

@@ -1,4 +1,4 @@
-import { Button, Divider, Portal, Tooltip } from '@mui/material';
+import { Button, Portal, Tooltip } from '@mui/material';
 import Box from '@mui/material/Box';
 import { PopoverProps } from '@mui/material/Popover';
 import * as React from 'react';
@@ -36,12 +36,12 @@ export default function Help() {
   const [open, setOpen] = React.useState(false);
   const { t } = useTranslation();
   const { isDark, setDark } = useContext(ThemeModeContext) || {};
-  const websiteUrl = getConfigValue('APPFLOWY_WEBSITE_URL', 'https://appflowy.com');
+  const websiteUrl = getConfigValue('APPFLOWY_WEBSITE_URL', 'https://hambaft.ir');
   const websiteOrigin = (() => {
     try {
       return new URL(websiteUrl).origin;
     } catch {
-      return 'https://appflowy.com';
+      return 'https://hambaft.ir';
     }
   })();
   const websiteHost = new URL(websiteOrigin).hostname.toLowerCase();
@@ -79,7 +79,7 @@ export default function Help() {
             <Button
               component={'a'}
               target='_blank'
-              href={'https://www.appflowy.com/what-is-new'}
+              href={'https://hambaft.ir/updates'}
               className={'justify-start'}
               color={'inherit'}
               startIcon={<WhatsNewIcon />}
@@ -89,7 +89,7 @@ export default function Help() {
             </Button>
             <Button
               component={'a'}
-              href={'https://docs.hambaft.ir'}
+              href={'https://docs.hambaft.ir/'}
               className={'justify-start'}
               target='_blank'
               color={'inherit'}
@@ -128,7 +128,7 @@ export default function Help() {
             )}
             <Button
               component={'a'}
-              href={'https://discord.gg/9Q2xaN37tV'}
+              href={'https://hambaft.ir/help/contact'}
               className={'justify-start'}
               target='_blank'
               color={'inherit'}
@@ -158,48 +158,13 @@ export default function Help() {
             <Button
               component={'a'}
               target='_blank'
-              href={'https://github.com/AppFlowy-IO/AppFlowy-Web/issues/new/choose'}
+              href={'https://docs.hambaft.ir/'}
               className={'justify-start'}
               color={'inherit'}
               startIcon={<FeedbackIcon />}
               variant={'text'}
             >
               {t('questionBubble.feedback')}
-            </Button>
-
-            <Divider />
-            <Button
-              size={'small'}
-              target='_blank'
-              component={'a'}
-              href={'https://forum.appflowy.io/'}
-              className={'justify-start text-text-secondary'}
-              color={'inherit'}
-              variant={'text'}
-            >
-              Community Forum
-            </Button>
-            <Button
-              size={'small'}
-              component={'a'}
-              target='_blank'
-              href={'https://x.com/appflowy'}
-              className={'justify-start text-text-secondary'}
-              color={'inherit'}
-              variant={'text'}
-            >
-              Twitter - @appflowy
-            </Button>
-            <Button
-              size={'small'}
-              component={'a'}
-              target='_blank'
-              href={'https://www.reddit.com/r/AppFlowy/'}
-              className={'justify-start text-text-secondary'}
-              color={'inherit'}
-              variant={'text'}
-            >
-              Reddit - r/appflowy
             </Button>
           </div>
         </Popover>

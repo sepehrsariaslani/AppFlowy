@@ -4,6 +4,7 @@ import test from 'node:test';
 import {
   hambaftPageMetadata,
   hambaftRobots,
+  hambaftSiteOrigin,
   hambaftSitemap,
   resolveHambaftSiteOrigin,
 } from '../../lib/hambaft-site-metadata.ts';
@@ -39,7 +40,7 @@ test('production robots points to the Hambaft-only sitemap on the configured ori
     ]
   );
   assert.equal(
-    hambaftPageMetadata('/guide/getting-started-with-appflowy', 'شروع', 'راهنما').alternates.canonical,
+    hambaftPageMetadata('/guide/getting-started-hambaft', 'شروع', 'راهنما').alternates.canonical,
     'https://docs.hambaft.ir/'
   );
   assert.equal(
@@ -60,6 +61,10 @@ test('preview rules do not announce a sitemap and upstream origins are not accep
   ]) {
     assert.equal(resolveHambaftSiteOrigin(invalid), undefined);
   }
-  assert.deepEqual(hambaftSitemap(), []);
-  assert.deepEqual(hambaftRobots(undefined, false), { rules: { userAgent: '*', disallow: '/' } });
+  assert.equal(hambaftSiteOrigin, 'https://hambaft.ir');
+  assert.equal(hambaftSitemap()[0].url, 'https://hambaft.ir/');
+  assert.deepEqual(hambaftRobots(undefined, false), {
+    rules: { userAgent: '*', allow: '/' },
+    sitemap: 'https://hambaft.ir/sitemap.xml',
+  });
 });

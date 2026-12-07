@@ -11,9 +11,9 @@ export const metadata = hambaftPageMetadata('/plans', title, description);
 
 const questions = [
   {
-    id: 'upstream',
-    question: 'قیمت‌های AppFlowy برای هم‌بافت هم معتبرند؟',
-    answer: 'نه. تعرفه‌ها و اشتراک‌های AppFlowy مربوط به خدمات خود آن است و به حساب هم‌بافت منتقل نمی‌شود.',
+    id: 'pricing-status',
+    question: 'تعرفه‌های هم‌بافت چه زمانی اعلام می‌شوند؟',
+    answer: 'وضعیت فعلی تعرفه‌ها و خرید در همین صفحه به‌روز می‌شود؛ در حال حاضر خرید یا تمدید اشتراک فعال نیست.',
   },
   {
     id: 'starters',
@@ -25,7 +25,7 @@ const questions = [
   {
     id: 'versions',
     question: 'از کجا بفهمم نسخهٔ وب یا نصبی آماده است؟',
-    answer: 'صفحهٔ نسخه‌ها نشان می‌دهد الان کدام مسیر وب یا لینک نصب برای هم‌بافت اعلام شده است. فایل‌های پروژهٔ اصلی AppFlowy، فایل نصب هم‌بافت نیستند.',
+    answer: 'صفحهٔ نسخه‌ها وضعیت مسیر وب و انتشار نصب‌کننده‌های هم‌بافت را نشان می‌دهد.',
     href: '/download',
     link: 'دیدن وضعیت نسخه‌ها',
   },
@@ -72,7 +72,7 @@ export default function HambaftPlansPage() {
       >
         <h2 id='hambaft-purchase-status' className='scroll-mt-28 text-style-h4 font-bold text-text-primary'>پیش از خرید چه چیزهایی اعلام می‌شود؟</h2>
         <p className='mt-2'>
-          شرایط خرید و اشتراک هم‌بافت در این سایت هنوز منتشر نشده است. هنگام فعال شدن خرید، مبلغ، دورهٔ اشتراک و شرایط تمدید و لغو باید در مسیر خرید هم‌بافت مشخص باشند. اسناد AppFlowy در پاورقی جای این اطلاعات را نمی‌گیرند.
+          شرایط خرید و اشتراک هم‌بافت در این سایت هنوز منتشر نشده است. هنگام فعال شدن خرید، مبلغ، دورهٔ اشتراک و شرایط تمدید و لغو باید در مسیر خرید هم‌بافت مشخص باشند.
         </p>
       </section>
       <section aria-labelledby='hambaft-plans-faq' className='mt-9'>

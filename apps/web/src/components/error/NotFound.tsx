@@ -50,7 +50,7 @@ const NotFound = () => {
           </>
         }
         primaryAction={{
-          onClick: () => window.open('https://appflowy.com/download', '_self'),
+          onClick: () => window.open('https://hambaft.ir/download', '_self'),
           label: t('publish.downloadApp'),
         }}
         secondaryAction={{

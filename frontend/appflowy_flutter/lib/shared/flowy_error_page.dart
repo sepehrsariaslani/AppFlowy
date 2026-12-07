@@ -44,7 +44,7 @@ class AppFlowyErrorPage extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 mobile ? LocaleKeys.error_syncErrorHint.tr()
-                    : '${LocaleKeys.errorDialog_howToFixFallbackHint1.tr()}GitHub${LocaleKeys.errorDialog_howToFixFallbackHint2.tr()}',
+                    : '${LocaleKeys.errorDialog_howToFixFallbackHint1.tr()}${LocaleKeys.questionBubble_helpAndDocumentation.tr()}${LocaleKeys.errorDialog_howToFixFallbackHint2.tr()}',
                 style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
                 textAlign: TextAlign.center,
               ),
@@ -68,9 +68,9 @@ class AppFlowyErrorPage extends StatelessWidget {
                   if (!mobile)
                     TextButton(
                       onPressed: () => afLaunchUrlString(
-                        'https://github.com/AppFlowy-IO/AppFlowy/issues/new?template=bug_report.yaml',
+                        'https://docs.hambaft.ir/',
                       ),
-                      child: const Text('GitHub'),
+                      child: Text(LocaleKeys.questionBubble_helpAndDocumentation.tr()),
                     ),
                 ],
               ),

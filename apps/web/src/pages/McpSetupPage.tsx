@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { MCP_SETTINGS_PATH } from '@/application/mcp/setup';
 import { toMcpServerUrl } from '@/application/services/domains/mcp';
 import { defaultConfig } from '@/application/services/js-services/http/cloud-config';
-import { ReactComponent as AppFlowyLogo } from '@/assets/icons/appflowy.svg';
+import { ReactComponent as HambaftLogo } from '@/assets/icons/hambaft.svg';
 import { ReactComponent as InfoIcon } from '@/assets/icons/info_colored.svg';
 import { useIsSelfHosted, useServerInfo } from '@/components/app/hooks/useServerInfo';
 import { McpSetupGuide } from '@/components/mcp/McpSetupGuide';
@@ -33,7 +33,7 @@ export function McpSetupPage() {
   useEffect(() => {
     const previousTitle = document.title;
 
-    document.title = `${title} | AppFlowy`;
+    document.title = `${title} | هم‌بافت`;
     return () => {
       document.title = previousTitle;
     };
@@ -42,8 +42,8 @@ export function McpSetupPage() {
   return (
     <div className='flex min-h-screen w-full flex-col bg-background-primary' data-testid='mcp-setup-page'>
       <header className='flex h-[60px] w-full shrink-0 items-center px-5 py-4'>
-        <Link to='/app' className='h-full w-[141px]' aria-label='AppFlowy'>
-          <AppFlowyLogo className='h-full w-full' />
+        <Link to='/app' className='h-full w-[141px]' aria-label={t('appName')}>
+          <HambaftLogo className='h-full w-full' />
         </Link>
       </header>
       <main className='flex w-full flex-1 justify-center px-4 pb-16 pt-5'>
