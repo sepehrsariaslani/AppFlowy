@@ -381,7 +381,7 @@ try {
       assert.equal(match.direction, 'ltr');
       assert.equal(match.visible, 1);
       assert.equal(match.stored, 3);
-      assert.match(match.status, /۱ کاربر/u);
+      assert.equal(match.status, '۱ از ۳ کاربر در این فهرست نمایش داده می‌شود.');
       assert.equal(match.deleteRoute, '../../web-api/admin/user/valid');
       await setSearch('no matching address');
       const missing = await readUsers();
@@ -420,7 +420,9 @@ try {
       assert.equal((await readUsers()).visible, 3);
       await setSearch('offset@example');
       assert.deepEqual(await clearSearch('admin-users', 'admin-user-filter'), cleared);
-      assert.equal((await readUsers()).visible, 3);
+      const usersAfterClear = await readUsers();
+      assert.equal(usersAfterClear.visible, 3);
+      assert.equal(usersAfterClear.status, '۳ کاربر در این فهرست نمایش داده می‌شود.');
       const sortState = await execute(`
         const list = document.getElementById('admin-users');
         const button = list.querySelector('[data-console-user-sort]');
@@ -534,7 +536,7 @@ try {
       assert.deepEqual(ssoMatch.targets.map(({ direction, described }) => [direction, described]),
         [['ltr', [true, true]], ['ltr', [true, true]]]);
       assert.deepEqual(ssoMatch.visible, ['urn:fixture:SECOND']);
-      assert.match(ssoMatch.status, /۱ ارائه‌دهنده/u);
+      assert.equal(ssoMatch.status, '۱ از ۲ ارائه‌دهنده در این فهرست نمایش داده می‌شود.');
       assert.deepEqual(ssoMatch.deleteRoutes, ['../../web-api/admin/sso/fixture-sso', '../../web-api/admin/sso/another-fixture']);
       await setSsoSearch('no matching identifier');
       const ssoMissing = await readSso();
@@ -542,7 +544,9 @@ try {
       assert.match(ssoMissing.status, /در این فهرست پیدا نشد/u);
       assert.deepEqual(await clearSearch('sso-list', 'admin-sso-filter'), cleared);
       assert.deepEqual(await clearByEscape('admin-sso-filter', 'urn:fixture:SECOND'), escapeResult('urn:fixture:SECOND'));
-      assert.equal((await readSso()).visible.length, 2);
+      const ssoAfterClear = await readSso();
+      assert.equal(ssoAfterClear.visible.length, 2);
+      assert.equal(ssoAfterClear.status, '۲ ارائه‌دهنده در این فهرست نمایش داده می‌شود.');
       const ssoSort = await execute(`
         const list = document.getElementById('sso-list');
         const button = list.querySelector('[data-console-sso-sort]');
