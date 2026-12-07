@@ -99,6 +99,48 @@ mod tests {
         }
     }
 
+    #[derive(Template)]
+    #[template(path = "components/admin_templates.html")]
+    struct AdminTemplatesFixture<'a> {
+        rows: &'a [AdminTemplateRowFixture],
+        app_url: &'a str,
+    }
+
+    struct AdminTemplateRowFixture {
+        name: &'static str,
+        description: &'static str,
+        view_url: &'static str,
+        edit_url: &'static str,
+    }
+
+    #[test]
+    fn renders_persian_template_catalog_empty_and_populated() {
+        let app_url = "https://app.example.invalid";
+        let empty = AdminTemplatesFixture { rows: &[], app_url }.render().unwrap();
+        assert!(empty.contains(r#"<section lang="fa" dir="rtl" data-console-section="templates""#));
+        assert!(empty.contains("مدیریت قالب‌های هم‌بافت"));
+        assert!(empty.contains(r#"<p role="status">هنوز قالبی ثبت نشده است.</p>"#));
+        assert!(empty.contains(r#"href="https://app.example.invalid""#));
+        assert!(!empty.contains("<table"));
+
+        let populated = AdminTemplatesFixture {
+            rows: &[AdminTemplateRowFixture {
+                name: "<b>قالب نمونه</b>",
+                description: "پروژهٔ ساختگی",
+                view_url: "https://app.example.invalid/preview",
+                edit_url: "https://app.example.invalid/edit",
+            }],
+            app_url,
+        }.render().unwrap();
+        assert!(populated.contains(r#"<th scope="col">نام قالب</th>"#));
+        assert!(populated.contains(r#"<th scope="row">&lt;b&gt;قالب نمونه&lt;/b&gt;</th>"#));
+        assert!(!populated.contains("<b>قالب نمونه</b>"));
+        assert!(populated.contains("پروژهٔ ساختگی"));
+        assert!(populated.contains(r#"href="https://app.example.invalid/preview" target="_blank" rel="noopener noreferrer""#));
+        assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
+        assert!(!populated.contains("هنوز قالبی ثبت نشده است."));
+    }
+
     #[test]
     fn offers_a_native_keyboard_skip_link_only_in_the_administrator_shell() {
         let user = UserFixture { email: "fixture@example.invalid" };
