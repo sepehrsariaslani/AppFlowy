@@ -72,6 +72,17 @@ try {
       assert.equal(geometry.direction, 'rtl');
       assert.equal(geometry.email, 'ltr');
       assert.deepEqual(geometry.brand, ['hambaft', 'true', 32]);
+      const icon = await execute(`
+        const link = document.querySelector('link[rel=icon][data-console-icon]');
+        if (!link) return null;
+        return new Promise((resolve) => {
+          const image = new Image();
+          image.onload = () => resolve({ svg: link.type, width: image.naturalWidth, local: link.href.startsWith('file:') });
+          image.onerror = () => resolve(null);
+          image.src = link.href;
+        });
+      `);
+      assert.deepEqual(icon, { svg: 'image/svg+xml', width: 32, local: true });
       assert.ok(geometry.scrollWidth <= geometry.width + 1, 'page has horizontal overflow');
       assert.ok(geometry.unfocusedSkipWidth <= 1, 'skip link should be visually hidden until focused');
       if (mobile) {
