@@ -320,3 +320,9 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 
 - Normalize Persian and Arabic-Indic numeric input before the database number parser, but localize only the rendered digits; keep exact stored decimal strings and English behavior. Check both row and grid editors.
 - History timeline markers use logical start offsets. The inline comment panel sits on the left in RTL; account for it in side peek and page-modal geometry. Color previews show the selected icon itself, and stale icon loads must not replace a newer color.
+
+## Related subtables in row content (2026-12-07)
+
+- Render the related database below the row's text editor with the shared `Database` component and its normal view tabs. Keep membership scoped to the current parent's linked row IDs and disable database-wide blob prefetch for the scoped view.
+- New rows created from that scoped view must link back through the existing Relation dispatch. Recheck target view permissions before enabling writes, and clear the scope when rendering a separate inline database block.
+- Browser QA, regression tests and build were not run for this change; do not describe the feature as live-verified.

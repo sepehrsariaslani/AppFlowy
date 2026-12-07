@@ -585,6 +585,7 @@ export function useNewRowDispatch() {
     getViewIdFromDatabaseId,
     bindViewSync,
     loadRowDocument,
+    onRowCreated,
     workspaceId,
     readOnly,
     canWrite,
@@ -860,6 +861,9 @@ export function useNewRowDispatch() {
         );
         assertCurrent();
 
+        await onRowCreated?.(rowId);
+        assertCurrent();
+
         if (isCalendar && shouldOpenRowModal && !suppressAutoOpen) {
           return null;
         }
@@ -889,6 +893,7 @@ export function useNewRowDispatch() {
       loadView,
       loadViewMeta,
       loadRowDocument,
+      onRowCreated,
       navigateToRow,
       rowMap,
       workspaceId,

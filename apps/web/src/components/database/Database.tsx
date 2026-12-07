@@ -407,6 +407,10 @@ export interface Database2Props {
   workspaceId: string;
   doc: YDoc;
   initialRowMap?: Record<RowId, YDoc>;
+  /** Limit a nested database to rows linked from its owning record. */
+  rowIdScope?: { rowIds: readonly RowId[]; scopeKey: string };
+  /** Optional follow-up for row creation in a scoped database. */
+  onRowCreated?: (rowId: RowId) => void | Promise<void>;
   readOnly?: boolean;
   /** Authenticated read-only embeds still need row data for filters and sorts. */
   loadReadOnlyRows?: boolean;
@@ -585,7 +589,8 @@ function Database(props: Database2Props) {
   });
 
   const [rowMap, setRowMap] = useState<Record<RowId, YDoc>>(() => props.initialRowMap ?? {});
-  const skipRowPrefetch = readOnly && (!props.loadReadOnlyRows || props.variant === UIVariant.Publish);
+  const skipRowPrefetch =
+    Boolean(props.rowIdScope) || (readOnly && (!props.loadReadOnlyRows || props.variant === UIVariant.Publish));
   const [rowOrdersStore] = useState(createRowOrdersStore);
   const rowMapRef = useRef(rowMap);
   const pendingRowDocsRef = useRef<Map<RowId, Promise<YDoc | undefined>>>(new Map());
@@ -2324,6 +2329,8 @@ function Database(props: Database2Props) {
   const sharedContextProps = useMemo(
     () => ({
       rowOrdersStore,
+      rowIdScope: props.rowIdScope,
+      onRowCreated: props.onRowCreated,
       readOnly,
       canComment,
       canWrite,
@@ -2381,6 +2388,8 @@ function Database(props: Database2Props) {
     }),
     [
       rowOrdersStore,
+      props.rowIdScope,
+      props.onRowCreated,
       readOnly,
       canComment,
       canWrite,

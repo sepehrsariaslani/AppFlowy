@@ -1,37 +1,168 @@
-import { useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import * as Y from 'yjs';
 
-import { FieldType, useCellSelector, useDatabaseContext, useDatabaseSelector, useFieldSelector, useIsRowLoaded } from '@/application/database-yjs';
+import { useCellSelector, useDatabaseContext, useDatabaseSelector, useFieldSelector } from '@/application/database-yjs';
 import type { RelationCell } from '@/application/database-yjs/cell.type';
+import { useUpdateRelationCell } from '@/application/database-yjs/dispatch/relation';
+import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { getRelatedSubtableSnapshot, readRelatedSubtable } from '@/application/database-yjs/related-subtables';
-import { YjsDatabaseKey as K } from '@/application/types';
+import { AccessLevel, type YDatabase, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
+import { Database } from '@/components/database';
 import RelationCellMenu from '@/components/database/components/cell/relation/RelationCellMenu';
-import RelationItems from '@/components/database/components/cell/relation/RelationItems';
 import { Button } from '@/components/ui/button';
 
-const EMPTY_RELATION_CELL: RelationCell = {
-  fieldType: FieldType.Relation,
-  data: undefined as unknown as RelationCell['data'],
-  createdAt: 0,
-  lastModified: 0,
+type LoadedTarget = {
+  databaseId: string;
+  databaseDoc: YDoc;
+  baseViewId: string;
+  name: string;
+  canWrite: boolean;
 };
 
-function LinkedRows({ rowId, fieldId }: { rowId: string; fieldId: string }) {
+function relationRowIds(cell?: RelationCell): string[] {
+  return cell?.data instanceof Y.Array ? cell.data.toArray() : [];
+}
+
+function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: string }) {
   const { t } = useTranslation();
   const context = useDatabaseContext();
-  const loaded = useIsRowLoaded(rowId);
+  const { field } = useFieldSelector(fieldId);
+  const targetDatabaseId = readRelatedSubtable(field);
   const cell = useCellSelector({ rowId, fieldId }) as RelationCell | undefined;
+  const relationData = cell?.data;
+  const [rowIds, setRowIds] = useState(() => relationRowIds(cell));
+  const [loadedTarget, setLoadedTarget] = useState<LoadedTarget | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [activeViewId, setActiveViewId] = useState('');
   const [adding, setAdding] = useState(false);
-  const canAdd = loaded && context.canWrite === true && !context.readOnly && Boolean(context.createRow);
-  const relationCell = cell ?? EMPTY_RELATION_CELL;
+  const labelId = useId();
+  const relationOption = field ? parseRelationTypeOption(field) : undefined;
+  const updateRelationCell = useUpdateRelationCell(rowId, fieldId,
+    relationOption?.is_two_way ? undefined : relationOption);
+
+  const updateRowIds = useCallback(() => {
+    const next = relationData instanceof Y.Array ? relationData.toArray() : [];
+
+    setRowIds((current) => current.length === next.length && current.every((id, index) => id === next[index])
+      ? current
+      : next);
+  }, [relationData]);
+
+  useEffect(() => {
+    updateRowIds();
+    if (!(relationData instanceof Y.Array)) return;
+    relationData.observe(updateRowIds);
+    return () => relationData.unobserve(updateRowIds);
+  }, [relationData, updateRowIds]);
+
+  useEffect(() => {
+    setLoadedTarget(null);
+    setFailed(false);
+    if (!targetDatabaseId) {
+      setLoading(false);
+      return;
+    }
+    if (!context.getViewIdFromDatabaseId || !context.loadView) {
+      setLoading(false);
+      setFailed(true);
+      return;
+    }
+
+    let cancelled = false;
+    const getViewIdFromDatabaseId = context.getViewIdFromDatabaseId;
+    const loadView = context.loadView;
+    setLoading(true);
+
+    void (async () => {
+      try {
+        const baseViewId = await getViewIdFromDatabaseId(targetDatabaseId);
+        if (!baseViewId) throw new Error('Related database view is unavailable');
+
+        const [databaseDoc, viewMeta] = await Promise.all([
+          loadView(baseViewId, false, false, {
+            databaseId: targetDatabaseId,
+            databaseMetadataOnly: true,
+          }),
+          context.loadViewMeta
+            ? context.loadViewMeta(baseViewId, undefined, { authoritative: true }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        if (cancelled) return;
+
+        const database = databaseDoc?.getMap(E.data_section).get(E.database) as YDatabase | undefined;
+        if (!databaseDoc || database?.get(K.id) !== targetDatabaseId) {
+          throw new Error('Related database is unavailable');
+        }
+
+        const canWrite = Boolean(
+          context.canWrite === true && !context.readOnly &&
+          viewMeta?.view_id === baseViewId && !viewMeta.is_locked &&
+          (viewMeta.access_level ?? AccessLevel.ReadOnly) >= AccessLevel.ReadAndWrite
+        );
+        const loaded: LoadedTarget = {
+          databaseId: targetDatabaseId,
+          databaseDoc,
+          baseViewId,
+          name: viewMeta?.name || field?.get(K.name) || t('relatedSubtables.title'),
+          canWrite,
+        };
+
+        setLoadedTarget(loaded);
+        setActiveViewId(baseViewId);
+      } catch {
+        if (!cancelled) setFailed(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [context.canWrite, context.getViewIdFromDatabaseId, context.loadView, context.loadViewMeta,
+    context.readOnly, field, targetDatabaseId, t]);
+
+  const onRowCreated = useCallback(async (createdRowId: string) => {
+    if (!targetDatabaseId || readRelatedSubtable(field) !== targetDatabaseId || !context.canWrite || context.readOnly) {
+      toast.error(t('relatedSubtables.createdWithoutLink'));
+      return;
+    }
+
+    try {
+      await updateRelationCell({ insertedRowIds: [createdRowId] });
+      const sourceRow = context.rowMap?.[rowId]?.getMap(E.data_section).get(E.database_row);
+      const sourceCell = (sourceRow as Y.Map<unknown> | undefined)?.get(K.cells) as Y.Map<unknown> | undefined;
+      const linked = relationRowIds(sourceCell?.get(fieldId) as RelationCell | undefined);
+
+      if (!linked.includes(createdRowId)) toast.error(t('relatedSubtables.createdWithoutLink'));
+    } catch {
+      toast.error(t('relatedSubtables.createdWithoutLink'));
+    }
+  }, [context.canWrite, context.readOnly, context.rowMap, field, fieldId, rowId, t, targetDatabaseId, updateRelationCell]);
+
+  const scope = useMemo(() => ({
+    rowIds,
+    scopeKey: JSON.stringify([rowId, fieldId, targetDatabaseId, rowIds]),
+  }), [fieldId, rowId, rowIds, targetDatabaseId]);
+
+  if (!targetDatabaseId) return null;
+
+  const targetIsCurrent = loadedTarget?.databaseId === targetDatabaseId;
+  const selectedViewId = targetIsCurrent && activeViewId ? activeViewId : loadedTarget?.baseViewId ?? '';
 
   return (
-    <div className='mt-2 min-w-0'>
-      {!loaded ? <p role='status'>{t('loading')}</p> : (
+    <section aria-labelledby={labelId} className='my-6 min-w-0 rounded-lg border border-border-primary p-3 sm:p-4'
+      data-testid='row-related-subtable'>
+      <h3 id={labelId} className='mb-3 break-words text-base font-semibold'>
+        <bdi>{field?.get(K.name) || t('relatedSubtables.title')}</bdi>
+      </h3>
+      {targetIsCurrent && selectedViewId ? (
         <>
-          <RelationItems cell={relationCell} fieldId={fieldId} wrap subtable />
-          {canAdd && (
-            <div className='relative mt-2 w-fit'>
+          {loadedTarget.canWrite && (
+            <div className='relative mb-3 w-fit'>
               <Button type='button' size='sm' variant='outline' onClick={() => setAdding(true)}>
                 {t('relatedSubtables.addRow')}
               </Button>
@@ -39,28 +170,34 @@ function LinkedRows({ rowId, fieldId }: { rowId: string; fieldId: string }) {
                 onOpenChange={setAdding} subtable />}
             </div>
           )}
+          <Database
+            {...context}
+            doc={loadedTarget.databaseDoc}
+            databasePageId={loadedTarget.baseViewId}
+            activeViewId={selectedViewId}
+            databaseName={loadedTarget.name}
+            rowIdScope={scope}
+            onRowCreated={loadedTarget.canWrite ? onRowCreated : undefined}
+            readOnly={!loadedTarget.canWrite}
+            canWrite={loadedTarget.canWrite}
+            canShare={false}
+            canComment={loadedTarget.canWrite && Boolean(context.canComment)}
+            isDocumentBlock={false}
+            embeddedHeight={undefined}
+            paddingStart={0}
+            paddingEnd={0}
+            showActions
+            onChangeView={setActiveViewId}
+            onViewAdded={setActiveViewId}
+            onOpenRowPage={(childRowId) => context.navigateToView?.(loadedTarget.baseViewId, childRowId)}
+          />
         </>
-      )}
-    </div>
-  );
-}
-
-function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: string }) {
-  const { t } = useTranslation();
-  const { field } = useFieldSelector(fieldId);
-  const target = readRelatedSubtable(field);
-  const [opened, setOpened] = useState(false);
-  if (!target) return null;
-
-  return (
-    <details className='mx-2 my-2 min-w-0 rounded-lg border border-border-primary p-3'
-      onToggle={(event) => setOpened(event.currentTarget.open)}>
-      <summary className='cursor-pointer break-words font-medium'>
-        <bdi>{field?.get(K.name) || t('relatedSubtables.title')}</bdi>
-        <span className='ms-2 text-sm text-text-secondary'>{t('relatedSubtables.title')}</span>
-      </summary>
-      {opened && <LinkedRows key={JSON.stringify([rowId, target])} rowId={rowId} fieldId={fieldId} />}
-    </details>
+      ) : loading ? (
+        <p role='status' className='py-6 text-center text-sm text-text-secondary'>{t('loading')}</p>
+      ) : failed ? (
+        <p role='alert' className='py-6 text-center text-sm text-text-secondary'>{t('relatedSubtables.targetUnavailable')}</p>
+      ) : null}
+    </section>
   );
 }
 
@@ -74,7 +211,7 @@ export default function RowRelatedSubtables({ rowId }: { rowId: string }) {
       context.isDashboardWidget || !context.workspaceId || !context.getViewIdFromDatabaseId) return null;
 
   return (
-    <section aria-labelledby={label} data-testid='row-related-subtables'>
+    <section aria-labelledby={label} data-testid='row-related-subtables' className='min-w-0'>
       <h2 id={label} className='sr-only'>{t('relatedSubtables.title')}</h2>
       {ids.map((fieldId) => <RelatedSubtableSection key={fieldId} fieldId={fieldId} rowId={rowId} />)}
     </section>

@@ -3068,6 +3068,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     dataSource,
     databaseDoc,
     workspaceId,
+    rowIdScope,
     loadView,
     createRow,
     getViewIdFromDatabaseId,
@@ -3075,6 +3076,13 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     loadRowFromSeed,
     peekRowDocFromSeed,
   } = databaseContext;
+  const scopedRowIds = useMemo(() => (rowIdScope ? new Set(rowIdScope.rowIds) : undefined), [rowIdScope]);
+  const rowScopeKey = rowIdScope?.scopeKey ?? '';
+  const applyRowIdScope = useCallback(
+    (sourceRows: Row[] | undefined) =>
+      sourceRows && scopedRowIds ? sourceRows.filter(({ id }) => scopedRowIds.has(id)) : sourceRows,
+    [scopedRowIds]
+  );
   const { blobPrefetchComplete, seedsReady } = useRowPassState(databaseContext);
   const extraFilters = useDatabaseExtraFilters();
   // Dashboard global filters ride along with the view's own filters for
@@ -3157,7 +3165,12 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
   // computing it again. A search, a formula, a relation, a rollup or a
   // person's name reads more than the row, so those results are not kept.
   const derivedRowOrdersCacheable =
-    !isHistory && !searchQuery && Boolean(peekRowDocFromSeed) && conditionFormulas.length === 0 && !hasAttributionSort;
+    !rowIdScope &&
+    !isHistory &&
+    !searchQuery &&
+    Boolean(peekRowDocFromSeed) &&
+    conditionFormulas.length === 0 &&
+    !hasAttributionSort;
   const derivedRowOrdersOf = useCallback(
     (visibleRowOrders: Row[], conditionStateKey: string, docs: Record<RowId, YDoc>) => {
       if (!derivedRowOrdersCacheable) return null;
@@ -3213,12 +3226,14 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     // result in its first render, before any row doc of its own has loaded.
     const conditionSignature = getConditionSignature(sorts, filters, fields);
     const visibleRowOrders = conditionSignature
-      ? materializeVisibleRowOrders(
-          rowOrders?.toJSON() as Row[] | undefined,
-          inlineRowOrders?.toJSON() as Row[] | undefined
+      ? applyRowIdScope(
+          materializeVisibleRowOrders(
+            rowOrders?.toJSON() as Row[] | undefined,
+            inlineRowOrders?.toJSON() as Row[] | undefined
+          )
         )
       : undefined;
-    const conditionStateKey = `${viewId ?? ''}:${conditionSignature}${searchKey}`;
+    const conditionStateKey = `${viewId ?? ''}:${conditionSignature}${searchKey}:scope=${rowScopeKey}`;
     const derived = visibleRowOrders ? derivedRowOrdersOf(visibleRowOrders, conditionStateKey, rows ?? {}) : null;
     const kept = derived ? derivedRowOrders.read(derived.key, derived.inputs) : undefined;
 
@@ -3481,8 +3496,8 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     const rawRowOrders = rowOrders?.toJSON() as Row[] | undefined;
     const canonicalRowOrders = inlineRowOrders?.toJSON() as Row[] | undefined;
 
-    return materializeVisibleRowOrders(rawRowOrders, canonicalRowOrders);
-  }, [inlineRowOrders, rowOrders]);
+    return applyRowIdScope(materializeVisibleRowOrders(rawRowOrders, canonicalRowOrders));
+  }, [applyRowIdScope, inlineRowOrders, rowOrders]);
 
   const syncUnconditionedRowOrders = useCallback(() => {
     const originalRowOrders = readVisibleRowOrders();
@@ -3490,7 +3505,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     if (!originalRowOrders) return false;
 
     const conditionSignature = getConditionSignature(sorts, filters, fields);
-    const conditionStateKey = `${viewId ?? ''}:${conditionSignature}${searchKey}`;
+    const conditionStateKey = `${viewId ?? ''}:${conditionSignature}${searchKey}:scope=${rowScopeKey}`;
     const currentHasConditions = conditionSignature !== '' || searchKey !== '';
 
     resetConditionLoad(conditionStateKey);
@@ -3500,7 +3515,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     filtersAppliedRef.current = false;
     publishRows(originalRowOrders, conditionStateKey);
     return true;
-  }, [fields, filters, publishRows, readVisibleRowOrders, resetConditionLoad, searchKey, sorts, viewId]);
+  }, [fields, filters, publishRows, readVisibleRowOrders, resetConditionLoad, rowScopeKey, searchKey, sorts, viewId]);
 
   // Getter for relation cell text (used in sorting/filtering)
   const relationTextGetter = useCallback(
@@ -3663,7 +3678,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     // a stale-closure problem when the callback is invoked by a Yjs observer
     // before React has re-rendered (e.g. remote filter/sort sync from desktop).
     const conditionSignature = getConditionSignature(sorts, filters, fields);
-    const conditionStateKey = `${viewId ?? ''}:${conditionSignature}${searchKey}`;
+    const conditionStateKey = `${viewId ?? ''}:${conditionSignature}${searchKey}:scope=${rowScopeKey}`;
     const currentHasConditions = conditionSignature !== '' || searchKey !== '';
 
     resetConditionLoad(conditionStateKey);
@@ -3834,6 +3849,7 @@ export function useProgressiveRowOrdersSelector(options?: RowOrdersSelectorOptio
     requestMissingConditionRows,
     publishRows,
     resetConditionLoad,
+    rowScopeKey,
     searchKey,
     searchQuery,
     searchTextOptions,

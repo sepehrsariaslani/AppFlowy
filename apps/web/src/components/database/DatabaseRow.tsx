@@ -6,6 +6,7 @@ import EditorSkeleton from '@/components/_shared/skeleton/EditorSkeleton';
 import TableSkeleton from '@/components/_shared/skeleton/TableSkeleton';
 import { usePreloadRichTextCellEditor } from '@/components/database/components/cell/text/rich-text/load';
 import { DatabaseRowProperties, RowSubDocument } from '@/components/database/components/database-row';
+import RowRelatedSubtables from '@/components/database/components/database-row/RowRelatedSubtables';
 import { RowCommentList } from '@/components/database/components/database-row/comment';
 import DatabaseRowHeader from '@/components/database/components/header/DatabaseRowHeader';
 import { DatabaseHistoryScope } from '@/components/database/DatabaseHistoryScope';
@@ -70,11 +71,16 @@ export function DatabaseRow({
             </Suspense>
           }
           content={
-            <Suspense fallback={<EditorSkeleton />}>
-              <div className={'min-h-[300px]'}>
-                <RowSubDocument rowId={rowId} onRegisterPendingMetaFlush={registerMetaFlush} />
-              </div>
-            </Suspense>
+            <>
+              <Suspense fallback={<EditorSkeleton />}>
+                <div className={'min-h-[300px]'}>
+                  <RowSubDocument rowId={rowId} onRegisterPendingMetaFlush={registerMetaFlush} />
+                </div>
+              </Suspense>
+              <Suspense fallback={null}>
+                <RowRelatedSubtables rowId={rowId} />
+              </Suspense>
+            </>
           }
         />
       </div>
