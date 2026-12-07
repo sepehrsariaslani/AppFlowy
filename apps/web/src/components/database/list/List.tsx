@@ -121,11 +121,27 @@ function ListContent() {
   const nestedEntries = useMemo(() => nested && !useGroupedView && tree && rowOrders
     ? projectNativeSubItems(rowOrders.map(({ id }) => id), tree, effectiveCollapsed)
     : undefined, [effectiveCollapsed, nested, rowOrders, tree, useGroupedView]);
-  const branchIds = useMemo(() => nested && !useGroupedView && !searchQuery && tree && rowOrders
-    ? projectNativeSubItems(rowOrders.map(({ id }) => id), tree, NO_COLLAPSED)
-      .filter(({ childCount }) => childCount > 0).map(({ id }) => id)
-    : [], [nested, rowOrders, searchQuery, tree, useGroupedView]);
   const visibleIds = useMemo(() => new Set(rowOrders?.map(({ id }) => id)), [rowOrders]);
+  const branchesByGroup = useMemo(() => {
+    const groups = new Map<string | null, string[]>();
+
+    if (!nested || searchQuery || !tree || !rowOrders) return groups;
+    const idsIn = (ids: Iterable<string>) => projectNativeSubItems(ids, tree, NO_COLLAPSED)
+      .filter(({ childCount }) => childCount > 0).map(({ id }) => id);
+    if (!useGroupedView) {
+      const branches = idsIn(visibleIds);
+
+      if (branches.length) groups.set(null, branches);
+    } else if (!subgroupFieldId) {
+      for (const group of grouping.visibleGroups) {
+        if (group.collapsed) continue;
+        const branches = idsIn(group.rows.flatMap(({ id }) => visibleIds.has(id) ? [id] : []));
+
+        if (branches.length) groups.set(JSON.stringify([group.id]), branches);
+      }
+    }
+    return groups;
+  }, [grouping.visibleGroups, nested, rowOrders, searchQuery, subgroupFieldId, tree, useGroupedView, visibleIds]);
   const nestedById = useMemo(() => new Map(nestedEntries?.map((entry) => [entry.id, entry] as const)), [nestedEntries]);
   const filtered = useMemo(() => rowOrders && tree && include !== 'all' ? filterRows(rowOrders, tree, include) : undefined,
     [rowOrders, tree, include]);
@@ -153,16 +169,19 @@ function ListContent() {
     });
   };
   const setBranchesCollapsed = (collapse: boolean) => {
-    if (!branchIds.length) return;
+    if (!branchesByGroup.size) return;
     setCollapsedRows((previous) => {
       const groups = new Map(previous?.scope === includeScope ? previous.groups : undefined);
-      const next = new Set(groups.get(null) ?? NO_COLLAPSED);
-      for (const id of branchIds) {
-        if (collapse) next.add(id);
-        else next.delete(id);
+
+      for (const [scope, ids] of branchesByGroup) {
+        const next = new Set(groups.get(scope) ?? NO_COLLAPSED);
+        for (const id of ids) {
+          if (collapse) next.add(id);
+          else next.delete(id);
+        }
+        if (next.size) groups.set(scope, next);
+        else groups.delete(scope);
       }
-      if (next.size) groups.set(null, next);
-      else groups.delete(null);
       return { scope: includeScope, groups };
     });
   };
@@ -507,11 +526,11 @@ function ListContent() {
             </select>
           </label>
         )}
-        {branchIds.length > 0 && (
+        {branchesByGroup.size > 0 && (
           <div className='mb-2 ms-10'>
             <SubItemBranchButtons actions={{
-              canExpand: branchIds.some((id) => effectiveCollapsed.has(id)),
-              canCollapse: branchIds.some((id) => !effectiveCollapsed.has(id)),
+              canExpand: [...branchesByGroup].some(([scope, ids]) => ids.some((id) => savedGroups?.get(scope)?.has(id))),
+              canCollapse: [...branchesByGroup].some(([scope, ids]) => ids.some((id) => !savedGroups?.get(scope)?.has(id))),
               expand: () => setBranchesCollapsed(false),
               collapse: () => setBranchesCollapsed(true),
             }} />

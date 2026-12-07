@@ -267,6 +267,40 @@ describe('List incremental rendering', () => {
     expect(screen.queryByTestId('list-group-footer-todo')).toBeNull();
   });
 
+  it('bulk folds only open List groups and preserves an already closed group’s branch state', () => {
+    setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1', 'outside': 'row-1' });
+    grouping.isGrouped = true;
+    const [parent, first, second] = grouping.rowOrders.slice(0, 3);
+
+    grouping.rowOrders = [parent, first, second];
+    grouping.visibleGroups = [
+      { id: 'todo', rows: [parent, first] },
+      { id: 'doing', rows: [parent, second] },
+      { id: 'done', rows: [second] },
+    ].map((group) => ({ ...group, label: group.id, collapsed: false, hidden: false, isDefault: false, visible: true }));
+    const { container, rerender } = render(<List />);
+    const scope = (id: string) => within(container.querySelector<HTMLElement>(`[data-group-id="${id}"]`)!);
+    const action = (name: string) => screen.getByRole('button', { name: 'grid.subItemBranches.' + name });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'grid.subItemInclude.label' }), { target: { value: 'nested' } });
+    fireEvent.click(action('collapse'));
+    expect(scope('todo').queryByTestId('list-row-row-2')).toBeNull();
+    expect(scope('doing').queryByTestId('list-row-row-3')).toBeNull();
+    expect(scope('done').getByTestId('list-row-row-3')).toBeTruthy();
+
+    grouping.visibleGroups = grouping.visibleGroups.map((group) => group.id === 'doing' ? { ...group, collapsed: true } : group);
+    rerender(<List />);
+    fireEvent.click(action('expand'));
+    expect(scope('todo').getByTestId('list-row-row-2')).toBeTruthy();
+    expect(scope('doing').queryByTestId('list-row-row-1')).toBeNull();
+
+    grouping.visibleGroups = grouping.visibleGroups.map((group) => group.id === 'doing' ? { ...group, collapsed: false } : group);
+    rerender(<List />);
+    expect(scope('doing').getByTestId('list-row-row-1')).toBeTruthy();
+    expect(scope('doing').queryByTestId('list-row-row-3')).toBeNull();
+    expect(screen.queryByTestId('list-row-outside')).toBeNull();
+  });
+
   it('keeps group counts local and removes generic group creation in a subset', () => {
     setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1' });
     grouping.isGrouped = true;
