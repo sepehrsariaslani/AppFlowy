@@ -4,6 +4,7 @@ import 'package:appflowy/plugins/database/domain/chart_donut_category_colors.dar
 import 'package:appflowy/plugins/database/domain/chart_donut_category_order.dart';
 import 'package:appflowy/plugins/database/domain/chart_filter.dart';
 import 'package:appflowy/plugins/database/domain/chart_series_colors.dart';
+import 'package:appflowy/plugins/database/domain/list_checkbox_tint.dart';
 
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 
@@ -868,6 +869,7 @@ class ListViewSettings {
   const ListViewSettings({
     this.rowDensity = ListRowDensity.compact,
     this.colorFieldId,
+    this.colorUnchecked = false,
     this.cardPreview = ListCardPreviewMode.content,
   });
 
@@ -887,6 +889,10 @@ class ListViewSettings {
         colorFieldId: rawColorFieldId is String && rawColorFieldId.isNotEmpty
             ? rawColorFieldId
             : null,
+        colorUnchecked: listColorMatchesUnchecked(
+          colorFieldId: rawColorFieldId,
+          uncheckedForFieldId: settings['color_unchecked_for_field_id'],
+        ),
         cardPreview: ListCardPreviewMode.values.firstWhere(
           (mode) => mode.name == rawCardPreview,
           orElse: () => ListCardPreviewMode.content,
@@ -899,6 +905,7 @@ class ListViewSettings {
 
   final ListRowDensity rowDensity;
   final String? colorFieldId;
+  final bool colorUnchecked;
   final ListCardPreviewMode cardPreview;
 
   ListViewSettings copyWith({
@@ -911,12 +918,17 @@ class ListViewSettings {
         rowDensity: rowDensity ?? this.rowDensity,
         colorFieldId:
             clearColorFieldId ? null : colorFieldId ?? this.colorFieldId,
+        colorUnchecked: !clearColorFieldId &&
+            (colorFieldId == null || colorFieldId == this.colorFieldId) &&
+            colorUnchecked,
         cardPreview: cardPreview ?? this.cardPreview,
       );
 
   Map<String, Object?> toJson() => {
         'row_density': rowDensity.name,
         if (colorFieldId != null) 'color_field_id': colorFieldId,
+        if (colorFieldId != null && colorUnchecked)
+          'color_unchecked_for_field_id': colorFieldId,
         'card_preview': cardPreview.name,
       };
 }

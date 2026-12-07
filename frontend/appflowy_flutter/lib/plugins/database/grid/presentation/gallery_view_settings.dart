@@ -431,6 +431,10 @@ class _GalleryViewSettingsPopoverState
           } else {
             nextSettings['color_field_id'] = fieldId;
           }
+          if (nextSettings['color_unchecked_for_field_id'] !=
+              nextSettings['color_field_id']) {
+            nextSettings.remove('color_unchecked_for_field_id');
+          }
           extra[appFlowyListViewSettingsKey] = nextSettings;
         },
       );
@@ -534,9 +538,13 @@ class _GalleryViewSettingsPopoverState
         .where((field) => !field.isPrimary)
         .toList();
     final listColorProperties = availableProperties
-        .where((field) =>
-            field.fieldType == FieldType.SingleSelect ||
-            field.fieldType == FieldType.MultiSelect,)
+        .where(
+          (field) =>
+              field.fieldType == FieldType.SingleSelect ||
+              field.fieldType == FieldType.MultiSelect ||
+              (field.fieldType == FieldType.Checkbox &&
+                  field.id == _listSettings.colorFieldId),
+        )
         .toList();
     final defaultVisiblePropertyIds = availableProperties
         .where((field) => field.visibility?.isVisibleState() ?? false)
@@ -637,6 +645,7 @@ class _GalleryViewSettingsPopoverState
                       for (final field in listColorProperties)
                         DropdownMenuItem(
                           value: field.id,
+                          enabled: field.fieldType != FieldType.Checkbox,
                           child: Text(field.name),
                         ),
                     ],

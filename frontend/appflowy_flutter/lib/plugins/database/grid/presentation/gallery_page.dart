@@ -997,7 +997,16 @@ class _GalleryPageState extends State<GalleryPage> {
     final colorField = colorFieldId == null
         ? null
         : databaseController.fieldController.getField(colorFieldId);
-    final Widget rowCard = colorField != null &&
+    final Widget rowCard = colorField?.fieldType == FieldType.Checkbox
+        ? ListRowCheckboxConditionalColor(
+            key: ValueKey((databaseController, widget.view.id, rowMeta.id, colorFieldId)),
+            databaseController: databaseController,
+            rowId: rowMeta.id,
+            fieldId: colorField!.id,
+            matchUnchecked: _listSettings.colorUnchecked,
+            child: card,
+          )
+        : colorField != null &&
             (colorField.fieldType == FieldType.SingleSelect ||
                 colorField.fieldType == FieldType.MultiSelect)
         ? ListRowConditionalColor(

@@ -19,6 +19,9 @@ on:
       - 'frontend/appflowy_flutter/test/unit_test/timeline_geometry_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/gallery_view_settings.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/gallery_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/domain/list_checkbox_tint.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/list_row_conditional_color.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/list_checkbox_tint_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/list_nested_sub_item.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/subgroup/subgroup_view.dart'
       - 'frontend/appflowy_flutter/test/unit_test/list_nested_sub_item_test.dart'
@@ -67,6 +70,9 @@ on:
       - 'frontend/appflowy_flutter/test/unit_test/timeline_geometry_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/gallery_view_settings.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/gallery_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/domain/list_checkbox_tint.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/list_row_conditional_color.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/list_checkbox_tint_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/list_nested_sub_item.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/subgroup/subgroup_view.dart'
       - 'frontend/appflowy_flutter/test/unit_test/list_nested_sub_item_test.dart'
@@ -129,6 +135,7 @@ jobs:
           test/unit_test/timeline_geometry_test.dart
           test/unit_test/list_property_keyboard_order_test.dart
           test/unit_test/list_nested_sub_item_test.dart
+          test/unit_test/list_checkbox_tint_test.dart
           test/unit_test/timeline_jalali_date_input_test.dart
           test/unit_test/timeline_dependency_list_test.dart
           test/unit_test/related_subtable_preview_test.dart
