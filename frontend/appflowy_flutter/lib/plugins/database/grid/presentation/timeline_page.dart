@@ -1028,6 +1028,14 @@ class _TimelinePageState extends State<TimelinePage> {
                   noVisibleConflictsLabel: 'databaseTimeline.dependencyList.noVisibleConflicts'.tr(),
                   noMatchingConflictsLabel: 'databaseTimeline.dependencyList.noMatchingConflicts'.tr(),
                   moreLabel: 'databaseTimeline.dependencyList.more'.tr(),
+                  copyLabels: (
+                    action: 'databaseTimeline.dependencyList.copyDisplayed'.tr(),
+                    heading: 'databaseTimeline.dependencyList.copyHeading'.tr(),
+                    copied: 'databaseTimeline.dependencyList.copySuccess'.tr(),
+                    failed: 'databaseTimeline.dependencyList.copyFailed'.tr(),
+                  ),
+                  canCopy: () async =>
+                      await allowed() && dialogContext.mounted && pageContext.mounted,
                   limitLabel: relations.limited ? 'databaseTimeline.dependencyList.limited'.tr() : null,
                   beforeLabel: (name) => 'databaseTimeline.conflictPrerequisite'.tr(args: [name]),
                   afterLabel: (name) => 'databaseTimeline.conflictTask'.tr(args: [name]),

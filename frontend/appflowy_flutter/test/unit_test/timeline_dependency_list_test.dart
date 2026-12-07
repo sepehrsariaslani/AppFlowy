@@ -1,6 +1,7 @@
 import 'package:appflowy/plugins/database/application/row/task_dependency_graph.dart';
 import 'package:appflowy/plugins/database/grid/presentation/timeline_dependency_list.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 TaskScheduleDates dates(int start, int end) => (
@@ -33,6 +34,57 @@ void main() {
     expect(limited.pairs, projected.pairs.take(1).toList());
     expect(limited.limited, isTrue);
     expect(timelineDependencies(graph.setEnabled(false), projection).pairs, isEmpty);
+  });
+
+  testWidgets('copies only current filtered dependency lines after access check', (tester) async {
+    final copied = <String>[];
+    var allowed = false;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: TimelineDependencyList(
+          pairs: const [
+            (before: 'row-1', after: 'row-2', conflict: true),
+            (before: 'row-3', after: 'row-4', conflict: false),
+          ],
+          titles: const {'row-1': 'طرح', 'row-2': 'بازبینی', 'row-3': 'تحویل', 'row-4': 'انتشار'},
+          onOpen: (_) {},
+          canCopy: () async => allowed,
+          copyLabels: (action: 'کپی', heading: 'وابستگی‌ها', copied: 'کپی شد', failed: 'ناموفق'),
+          searchLabel: 'جست‌وجو',
+          emptyLabel: 'نتیجه‌ای نیست',
+          untitledLabel: 'بی‌عنوان',
+          conflictLabel: 'تداخل',
+          onlyConflictsLabel: (count) => 'فقط تداخل‌ها ($count)',
+          noVisibleConflictsLabel: 'تداخلی نیست',
+          noMatchingConflictsLabel: 'نتیجه‌ای نیست',
+          beforeLabel: (name) => 'پیش‌نیاز: $name',
+          afterLabel: (name) => 'بعدی: $name',
+          moreLabel: 'بیشتر',
+        ),
+      ),
+    ),);
+    await tester.enterText(find.byType(TextField), 'بازبيني');
+    await tester.pump();
+    expect(copied, isEmpty);
+    await tester.tap(find.text('کپی'));
+    await tester.pumpAndSettle();
+    expect(copied, isEmpty);
+    expect(find.text('ناموفق'), findsOneWidget);
+
+    allowed = true;
+    await tester.tap(find.text('کپی'));
+    await tester.pumpAndSettle();
+    expect(copied, ['وابستگی‌ها\nپیش‌نیاز: طرح · بعدی: بازبینی · تداخل']);
+    expect(find.text('کپی شد'), findsOneWidget);
   });
 
   testWidgets('RTL search spans both ends with Persian digits and half-space', (tester) async {

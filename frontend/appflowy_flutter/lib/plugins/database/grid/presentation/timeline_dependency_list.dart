@@ -54,6 +54,8 @@ class TimelineDependencyList extends StatefulWidget {
     this.linkTypeLabel,
     this.schedule = const {},
     this.formatConflict,
+    this.copyLabels,
+    this.canCopy,
   });
 
   final List<TimelineDependency> pairs;
@@ -66,6 +68,8 @@ class TimelineDependencyList extends StatefulWidget {
   final String? limitLabel;
   final String? linkTypeLabel;
   final Map<String, TaskScheduleDates> schedule;
+  final ({String action, String heading, String copied, String failed})? copyLabels;
+  final Future<bool> Function()? canCopy;
   final String Function(DateTime beforeEnd, DateTime afterStart, bool timed)? formatConflict;
 
   @override
@@ -77,6 +81,54 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
   int _shown = _pageSize;
   List<String> _terms = const [];
   bool _onlyConflicts = false;
+  bool _copying = false;
+  int _copyRevision = 0;
+  String? _copyStatus;
+
+  @override
+  void didUpdateWidget(covariant TimelineDependencyList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.pairs, widget.pairs) ||
+        !identical(oldWidget.titles, widget.titles)) {
+      _copyRevision++;
+      _copyStatus = null;
+    }
+  }
+
+  Future<void> _copyVisible(String text) async {
+    final labels = widget.copyLabels;
+    final canCopy = widget.canCopy;
+    if (_copying || labels == null || canCopy == null) {
+      return;
+    }
+    final revision = _copyRevision;
+    setState(() {
+      _copying = true;
+      _copyStatus = null;
+    });
+    String? status;
+
+    try {
+      if (!await canCopy()) {
+        status = labels.failed;
+        return;
+      }
+      if (!mounted || revision != _copyRevision) {
+        return;
+      }
+      await Clipboard.setData(ClipboardData(text: text));
+      status = labels.copied;
+    } catch (_) {
+      status = labels.failed;
+    } finally {
+      if (mounted) {
+        setState(() {
+          _copying = false;
+          _copyStatus = revision == _copyRevision ? status : null;
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -103,6 +155,18 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
         );
 
     final count = matches.length > _shown ? _shown : matches.length;
+    final copyLabels = widget.copyLabels;
+    String titleForCopy(String id) =>
+        titleFor(id).replaceAll(RegExp(r'\s+'), ' ').trim();
+    String buildCopyText(String heading) => [
+          heading,
+          for (final pair in matches.take(count))
+            [
+              widget.beforeLabel(titleForCopy(pair.before)),
+              widget.afterLabel(titleForCopy(pair.after)),
+              if (pair.conflict) widget.conflictLabel,
+            ].join(' · '),
+        ].join('\n');
     final emptyLabel = !_onlyConflicts
         ? widget.emptyLabel
         : conflicts.isEmpty
@@ -120,6 +184,8 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
                   final normalized = PersianSearch.normalize(text);
                   _terms = normalized.isEmpty ? const [] : normalized.split(' ');
                   _shown = _pageSize;
+                  _copyRevision++;
+                  _copyStatus = null;
                 }),
               ),
               SwitchListTile(
@@ -129,10 +195,21 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
                 onChanged: (value) => setState(() {
                   _onlyConflicts = value;
                   _shown = _pageSize;
+                  _copyRevision++;
+                  _copyStatus = null;
                 }),
               ),
               if (widget.linkTypeLabel != null) Text(widget.linkTypeLabel!),
               if (widget.limitLabel != null) Text(widget.limitLabel!),
+              if (copyLabels != null && widget.canCopy != null && count > 0)
+                TextButton(
+                  onPressed: _copying
+                      ? null
+                      : () => _copyVisible(buildCopyText(copyLabels.heading)),
+                  child: Text(copyLabels.action),
+                ),
+              if (_copyStatus case final String text)
+                Semantics(liveRegion: true, child: Text(text)),
               const SizedBox(height: 8),
             ],
           ),
@@ -149,7 +226,11 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
               (_, index) {
                 if (index == count) {
                   return TextButton(
-                    onPressed: () => setState(() => _shown += _pageSize),
+                    onPressed: () => setState(() {
+                      _shown += _pageSize;
+                      _copyRevision++;
+                      _copyStatus = null;
+                    }),
                     child: Text(widget.moreLabel),
                   );
                 }
