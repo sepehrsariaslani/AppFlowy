@@ -1,0 +1,22 @@
+[Unit]
+Description=Hambaft Persian documentation site
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/srv/hambaft/website-docs-current
+Environment=NODE_ENV=production
+Environment=NEXT_TELEMETRY_DISABLED=1
+Environment=PORT=3101
+Environment=HOSTNAME=127.0.0.1
+Environment=NEXT_PUBLIC_HAMBAFT_DOCS_URL=https://docs.hambaft.ir
+ExecStart=/srv/hambaft/bin/node /srv/hambaft/website-docs-current/server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

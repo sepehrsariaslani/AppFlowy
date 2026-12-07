@@ -45,6 +45,15 @@ Public `/robots.txt` advertises that map only on production with a valid origin.
 Previews remain disallowed for crawlers. If the origin is missing or rejected,
 the public map lists no URLs.
 
+### Hambaft documentation hostname
+
+The public guide is served at `https://docs.hambaft.ir/`. Requests for the docs
+hostname map `/` to the Persian getting-started page and `/:article-slug` to a
+guide page. `NEXT_PUBLIC_HAMBAFT_DOCS_URL` defaults to the docs origin. The
+marketing hostname permanently redirects legacy `/guide` paths to this site.
+See `deploy/docs.hambaft.ir.nginx.conf` for the Nginx virtual host; it routes to
+the isolated documentation service on port `3101`.
+
 Inherited blog/template publishing scripts maintain their separate AppFlowy
 fixtures under `scripts/legacy-seo/`, not under the public routes. Legacy pages
 keep their individual metadata.
