@@ -68,9 +68,8 @@ export default function RelatedSubtableGrid({
                         ? <RowPropertyCell fieldId={column.id} rowId={rowId} templateStyle />
                         : index === 0 && onOpenRow
                           ? <button type='button' className='text-start underline focus-visible:outline focus-visible:outline-2'
-                              onClick={() => onOpenRow(rowId)}>
-                              <span className='sr-only'>{t('relatedSubtables.openRow')} </span>{readOnlyValue}
-                            </button>
+                              title={t('relatedSubtables.openRow')}
+                              onClick={() => onOpenRow(rowId)}>{readOnlyValue}</button>
                           : readOnlyValue}
                     </div>
                     {canWrite && index === 0 && onOpenRow && (

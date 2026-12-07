@@ -239,8 +239,8 @@ describe('RelationItems loading state', () => {
     </>);
     const first = within(screen.getByRole('region', { name: 'پروژه الف' }));
     const second = within(screen.getByRole('region', { name: 'پروژه ب' }));
-    const openA = await first.findByRole('button', { name: 'relatedSubtables.openRow' });
-    await second.findByRole('button', { name: 'relatedSubtables.openRow' });
+    const openA = await first.findByRole('button', { name: 'هزینهٔ الف' });
+    await second.findByRole('button', { name: 'هزینهٔ ب' });
     expect(first.queryByText('هزینهٔ ب')).toBeNull();
     expect(second.queryByText('هزینهٔ الف')).toBeNull();
     expect(first.queryByRole('spinbutton')).toBeNull();
@@ -365,7 +365,7 @@ describe('RelationItems loading state', () => {
     fireEvent.click(openTable);
     await waitFor(() => expect(mockDatabaseContext.navigateToView).toHaveBeenCalledWith(RELATED_VIEW_ID));
     expect(mockDatabaseContext.navigateToRow).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('button', { name: 'relatedSubtables.openRow' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Poster printing' }));
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
     expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).toContain('mine');
     expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('mine', RELATED_VIEW_ID);
