@@ -5729,6 +5729,7 @@
     "setUpDependenciesHint": "ویژگی‌های «مسدودشده توسط» و «مسدودکننده» را اضافه می‌کند و میان موارد وابسته فلش می‌کشد.",
     "dependencyDirection": "فهرست‌های فیلد",
     "dependencyList": {
+      "shownCount": "نمایش {{shown}} از {{total}} وابستگی",
       "sort": "ترتیب فهرست",
       "sortModes": {"view":"ترتیب فعلی نما","conflict":"اول تداخل‌ها","lagAsc":"فاصله از کم به زیاد","lagDesc":"فاصله از زیاد به کم"},
       "searchScope": "جست‌وجو در",

@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { TimelineDependencyType, timelineLinkKey, type TimelineDependencyLink } from '@/application/database-yjs/database.type';
@@ -93,6 +93,8 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const [limit, setLimit] = useState(PAGE_SIZE);
   const navigating = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
+  const resultsList = useRef<HTMLUListElement>(null);
+  const nextFocus = useRef<{ index: number; key: string } | null>(null);
   const untitled = t('nativeTaskDependencies.untitled');
   const conflicts = useMemo(() => entries.filter(({ key }) => conflictKeys.has(key)), [entries, conflictKeys]);
   const results = useMemo(() => {
@@ -125,9 +127,20 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
       return sortMode === 'lagAsc' ? a.link.lag - b.link.lag : b.link.lag - a.link.lag;
     });
   }, [conflictKeys, results, sortMode]);
+  useLayoutEffect(() => {
+    const target = nextFocus.current;
+
+    if (!target) return;
+    nextFocus.current = null;
+    if (!open || target.index >= limit || sortedResults[target.index]?.key !== target.key) return;
+    const row = resultsList.current?.children.item(target.index);
+
+    if (row instanceof HTMLElement) row.focus();
+  }, [limit, open, sortedResults]);
   const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
 
   const resetFilters = () => {
+    nextFocus.current = null;
     setQuery('');
     setSearchScope('either');
     setOnlyConflicts(false);
@@ -259,13 +272,17 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
                 ? t('timeline.dependencyList.noVisibleConflicts')
                 : t('timeline.dependencyList.noMatchingConflicts')
               : t('timeline.dependencyList.empty')
-            : t('timeline.dependencyList.count', {
-                value: formatNumber.format(results.length),
-              })}
+            : results.length > PAGE_SIZE
+              ? t('timeline.dependencyList.shownCount', {
+                  shown: formatNumber.format(Math.min(limit, results.length)),
+                  total: formatNumber.format(results.length),
+                })
+              : t('timeline.dependencyList.count', { value: formatNumber.format(results.length) })}
         </p>
-        <ul className='mt-2 space-y-2'>
+        <ul ref={resultsList} className='mt-2 space-y-2'>
           {sortedResults.slice(0, limit).map((entry) => (
-            <li className='min-w-0 rounded-200 border border-border-primary p-2 text-sm' key={entry.key}>
+            <li tabIndex={-1} className='min-w-0 rounded-200 border border-border-primary p-2 text-sm focus-visible:outline focus-visible:outline-2'
+              key={entry.key}>
               <dl className='grid min-w-0 gap-1 break-words sm:grid-cols-2'>
                 <div className='min-w-0'>
                   <dt className='text-xs text-text-secondary'>{t('nativeTaskDependencies.conflictPredecessor')}</dt>
@@ -293,7 +310,13 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
         </ul>
         {results.length > limit && (
           <Button type='button' size='sm' variant='outline' className='mt-3 self-start'
-            onClick={() => setLimit((previous) => previous + PAGE_SIZE)}
+            onClick={() => {
+              const next = sortedResults[limit];
+
+              if (!next) return;
+              nextFocus.current = { index: limit, key: next.key };
+              setLimit(limit + PAGE_SIZE);
+            }}
           >{t('timeline.dependencyList.more')}</Button>
         )}
       </DialogContent>

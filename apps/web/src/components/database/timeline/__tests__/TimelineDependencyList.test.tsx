@@ -7,7 +7,8 @@ import { TimelineDependencyList, visibleTimelineDependencies } from '../Timeline
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { title?: string }) => values?.title ? `${key}: ${values.title}` : key,
+    t: (key: string, values?: { title?: string; shown?: string; total?: string }) =>
+      values?.title ? `${key}: ${values.title}` : values?.shown ? `${key}: ${values.shown}/${values.total}` : key,
     i18n: { dir: () => 'rtl', resolvedLanguage: 'fa' },
   }),
 }));
@@ -91,7 +92,7 @@ it('keeps task titles read-only without a navigation callback and updates the em
 });
 
 it('pages the search results rather than mounting all their task controls', () => {
-  const repeated = Array.from({ length: 22 }, (_, order) => ({
+  const repeated = Array.from({ length: 42 }, (_, order) => ({
     ...entries[0], fromTitle: `کار ${order}`, key: `edge:${order}`,
   }));
 
@@ -99,9 +100,22 @@ it('pages the search results rather than mounting all their task controls', () =
   openList();
   const dialog = screen.getByRole('dialog');
 
-  expect(within(dialog).getAllByRole('listitem')).toHaveLength(20);
-  fireEvent.click(within(dialog).getByRole('button', { name: 'timeline.dependencyList.more' }));
-  expect(within(dialog).getAllByRole('listitem')).toHaveLength(22);
+  const list = within(dialog);
+  const more = () => list.getByRole('button', { name: 'timeline.dependencyList.more' });
+
+  expect(list.getAllByRole('listitem')).toHaveLength(20);
+  expect(list.getByRole('status').textContent).toBe('timeline.dependencyList.shownCount: ۲۰/۴۲');
+  more().focus();
+  fireEvent.click(more());
+  expect(list.getAllByRole('listitem')).toHaveLength(40);
+  expect(document.activeElement).toBe(list.getAllByRole('listitem')[20]);
+  expect(list.getByRole('status').textContent).toBe('timeline.dependencyList.shownCount: ۴۰/۴۲');
+  more().focus();
+  fireEvent.click(more());
+  expect(list.getAllByRole('listitem')).toHaveLength(42);
+  expect(document.activeElement).toBe(list.getAllByRole('listitem')[40]);
+  expect(list.getByRole('status').textContent).toBe('timeline.dependencyList.shownCount: ۴۲/۴۲');
+  expect(list.queryByRole('button', { name: 'timeline.dependencyList.more' })).toBeNull();
 });
 
 it('filters visible conflicts locally, combines the filter with search, and resets on reopening', () => {
