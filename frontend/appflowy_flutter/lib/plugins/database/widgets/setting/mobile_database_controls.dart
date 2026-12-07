@@ -149,12 +149,12 @@ class _DatabaseControlButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               FlowySvg(icon, size: const Size.square(20),
-                color: count > 0 ? colors.primary : colors.onSurface),
+                color: count > 0 ? colors.primary : colors.onSurface,),
               if (count > 0) ...[
                 const SizedBox(width: 2),
                 Text('$count', style: TextStyle(color: colors.primary)),
               ],
-            ]),
+            ],),
           ),
         ),
       ),

@@ -150,7 +150,7 @@ class FeedPlaybackRequest {
       final cell = result.fold((value) => value, (_) => null);
       if (cell == null || cell.fieldType != FieldType.Media ||
           !MediaCellDataPB.fromBuffer(cell.data).files.any((file) =>
-            file.id == fileId && file.url == url && file.uploadType == uploadType)) {
+            file.id == fileId && file.url == url && file.uploadType == uploadType,)) {
         throw const FeedPlaybackException(FeedPlaybackFailure.forbidden);
       }
     }

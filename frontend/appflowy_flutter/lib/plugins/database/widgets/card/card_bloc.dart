@@ -97,7 +97,7 @@ class CardBloc extends Bloc<CardEvent, CardState> {
               _makeCells(fieldController, groupFieldId, rowController,
                   feedMode: feedMode,
                   forcePrimary: forcePrimary,
-                  visiblePropertyIds: visiblePropertyIds);
+                  visiblePropertyIds: visiblePropertyIds,);
           add(CardEvent.didReceiveCells(cells, reason));
         }
       },
@@ -137,7 +137,7 @@ List<CellMeta> _makeCells(
   });
   if (feedMode || forcePrimary) {
     final index = cellContext.indexWhere((cell) =>
-        fieldController.getField(cell.fieldId)?.isPrimary == true);
+        fieldController.getField(cell.fieldId)?.isPrimary == true,);
     if (index > 0) cellContext.insert(0, cellContext.removeAt(index));
   }
   return cellContext

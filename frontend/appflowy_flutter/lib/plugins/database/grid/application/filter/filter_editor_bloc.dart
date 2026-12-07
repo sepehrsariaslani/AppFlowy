@@ -188,7 +188,7 @@ class FilterEditorBloc extends Bloc<FilterEditorEvent, FilterEditorState> {
     if (databaseController?.isComputedField(field.id) == true) {
       return Future.value(FlowyResult.failure(
         FlowyError(msg: 'databaseFilterTree.unsupported'.tr()),
-      ));
+      ),);
     }
     return _createDefaultFilter(null, field, parentFilterId: parentFilterId);
   }

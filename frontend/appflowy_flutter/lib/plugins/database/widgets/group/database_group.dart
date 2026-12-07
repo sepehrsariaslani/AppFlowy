@@ -122,7 +122,7 @@ class DatabaseGroupList extends StatelessWidget {
                   .where((fieldInfo) => isComputedGrid
                       ? databaseController.supportsLocalComputedGrouping &&
                           databaseController.isComputedField(fieldInfo.id)
-                      : fieldInfo.fieldType.canBeGroup)
+                      : fieldInfo.fieldType.canBeGroup,)
                   .map(
                     (fieldInfo) => _GridGroupCell(
                       fieldInfo: fieldInfo,

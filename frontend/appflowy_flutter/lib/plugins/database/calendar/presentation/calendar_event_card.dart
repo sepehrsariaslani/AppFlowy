@@ -120,7 +120,7 @@ class _EventCardState extends State<EventCard> {
             context: context,
             databaseController: widget.databaseController,
             rowMeta: rowInfo.rowMeta,
-          ));
+          ),);
         } else {
           _popoverController.show();
         }
@@ -221,7 +221,7 @@ class _EventCardState extends State<EventCard> {
                 context: context,
                 databaseController: widget.databaseController,
                 rowMeta: widget.event.event.rowMeta,
-              ));
+              ),);
             },
           ),
         );

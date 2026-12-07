@@ -100,7 +100,7 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
           widget.databaseController.rollupForField(widget.cellContext.fieldId);
       if (definition == null) {
         throw FormatException(
-            'databaseFormulaGraph.relatedMetadataInvalid'.tr());
+            'databaseFormulaGraph.relatedMetadataInvalid'.tr(),);
       }
       watch.watchView(widget.databaseController.viewId);
       watch.watchFieldsAndCells(

@@ -118,7 +118,7 @@ class SelectOptionTag extends StatelessWidget {
     final theme = Theme.of(context);
     final tokens = AppFlowyTheme.maybeOf(context);
     final foreground = optionTagForeground(optionColor, theme.colorScheme.surface,
-        textStyle?.color ?? theme.colorScheme.onSurface);
+        textStyle?.color ?? theme.colorScheme.onSurface,);
     final text = Text(
       displayName,
       maxLines: 1,

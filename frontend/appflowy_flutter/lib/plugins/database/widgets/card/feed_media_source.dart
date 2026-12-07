@@ -65,7 +65,7 @@ class FeedMediaSource {
         storage + 2 >= segments.length ||
         segments.skip(storage + 2).every((segment) => segment != 'blob') ||
         segments.any((segment) => segment == '..' || segment == '.' ||
-            segment.contains('/') || segment.contains('\\'))) return null;
+            segment.contains('/') || segment.contains('\\'),)) return null;
     final workspaceResult = await UserBackendService.getCurrentWorkspace();
     final workspace = workspaceResult.fold((value) => value, (_) => null);
     if (workspace == null || segments[storage + 1] != workspace.id) return null;

@@ -299,13 +299,13 @@ class _BoardViewSettingsPanelState extends State<BoardViewSettingsPanel> {
         .where((field) => !field.isPrimary && !field.isGroupField)
         .where((field) => field.name
             .toLowerCase()
-            .contains(_fieldQuery.trim().toLowerCase()))
+            .contains(_fieldQuery.trim().toLowerCase()),)
         .toList();
     final defaultVisible = widget.databaseController.fieldController.fieldInfos
         .where((field) =>
             !field.isPrimary &&
             !field.isGroupField &&
-            (field.visibility?.isVisibleState() ?? false))
+            (field.visibility?.isVisibleState() ?? false),)
         .map((field) => field.id)
         .toSet();
     final selectedProperties =

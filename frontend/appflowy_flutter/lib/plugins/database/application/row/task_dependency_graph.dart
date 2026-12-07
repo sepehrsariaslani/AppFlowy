@@ -15,7 +15,7 @@ class TaskDependencyGraph {
   TaskDependencyGraph._(Map<String, Set<String>> values, {required this.enabled})
       : prerequisites = Map.unmodifiable(values.map(
           (id, ids) => MapEntry(id, Set<String>.unmodifiable(ids)),
-        ));
+        ),);
 
   static const metadataKey = 'databaseTaskDependenciesV1';
   final Map<String, Set<String>> prerequisites;

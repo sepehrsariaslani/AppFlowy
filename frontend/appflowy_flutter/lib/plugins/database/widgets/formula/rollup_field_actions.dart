@@ -57,7 +57,7 @@ Future<void> createRollupField({
       cleanupFailed = cleanup.isFailure;
       if (cleanupFailed) {
         Log.error(
-            'Failed to remove unsaved Rollup field: ${cleanup.getFailure()}');
+            'Failed to remove unsaved Rollup field: ${cleanup.getFailure()}',);
       }
     } catch (error) {
       cleanupFailed = true;

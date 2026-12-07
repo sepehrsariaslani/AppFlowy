@@ -61,7 +61,7 @@ class CreateDatabaseViewSortList extends StatelessWidget {
               if (cells.isEmpty) SliverToBoxAdapter(
                 child: Padding(padding: const EdgeInsets.all(12),
                   child: Text('notionUi.noMatchingProperties'.tr(),
-                    style: Theme.of(context).textTheme.bodySmall)),
+                    style: Theme.of(context).textTheme.bodySmall,),),
               ),
               SliverToBoxAdapter(
                 child: ListView.separated(

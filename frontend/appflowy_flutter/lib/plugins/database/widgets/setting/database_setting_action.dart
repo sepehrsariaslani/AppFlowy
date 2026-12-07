@@ -122,7 +122,7 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
           ),
           rightIcon: Icon(Directionality.of(context) == TextDirection.rtl
             ? Icons.chevron_left : Icons.chevron_right, size: 16,
-            color: Theme.of(context).colorScheme.onSurfaceVariant),
+            color: Theme.of(context).colorScheme.onSurfaceVariant,),
         ),
       ),
       popupBuilder: (context) => popover,
