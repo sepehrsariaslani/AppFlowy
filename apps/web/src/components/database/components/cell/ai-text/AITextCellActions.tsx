@@ -99,7 +99,7 @@ function AITextCellActions({
     const fields = database.get(YjsDatabaseKey.fields);
     const fieldIds = Array.from(fields.keys());
 
-    const entries: [string, string][] = [];
+    const namedValues = new Map<string, string>();
 
     fieldIds.forEach((fieldId) => {
       const cell = cells.get(fieldId);
@@ -110,17 +110,19 @@ function AITextCellActions({
       const fieldName = field.get(YjsDatabaseKey.name) || '';
 
       if (fieldName) {
-        entries.push([fieldName, getCellData(cell, field)]);
+        namedValues.set(fieldName, getCellData(cell, field));
       }
     });
-    const data = Object.fromEntries(entries);
+    // Resolve duplicate names before dropping blanks; an earlier value
+    // must not become a new input just because a later duplicate is empty.
+    const entries = Array.from(namedValues).filter(([, text]) => text.trim() !== '');
 
-    if (!Object.values(data).some((text) => text.trim() !== '')) {
+    if (entries.length === 0) {
       toast.error(t('grid.aiCellNoSourceText'));
       return NO_SOURCE_TEXT;
     }
 
-    return generateAISummaryForRow?.({ Content: data });
+    return generateAISummaryForRow?.({ Content: Object.fromEntries(entries) });
   }, [row, generateAISummaryForRow, getCellData, database, t]);
 
   const handleGenerateAITranslate = useCallback(async () => {
@@ -137,14 +139,13 @@ function AITextCellActions({
       const fieldName = field?.get(YjsDatabaseKey.name) || '';
 
       if (fieldName) {
-        cellValues.push({
-          content: getCellData(cell, field),
-          title: fieldName,
-        });
+        const content = getCellData(cell, field);
+
+        if (content.trim() !== '') cellValues.push({ content, title: fieldName });
       }
     });
 
-    if (!cellValues.some(({ content }) => content.trim() !== '')) {
+    if (cellValues.length === 0) {
       toast.error(t('grid.aiCellNoSourceText'));
       return NO_SOURCE_TEXT;
     }

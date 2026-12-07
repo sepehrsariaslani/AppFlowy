@@ -13,7 +13,9 @@ const mockToastError = jest.fn();
 let mockType = FieldType.Summary;
 let mockHasSummary = true;
 let mockHasTranslate = false;
-const mockTargetField = { get: (key: string) => key === YjsDatabaseKey.type ? mockType : undefined };
+const mockTargetField = {
+  get: (key: string) => key === YjsDatabaseKey.type ? mockType : key === YjsDatabaseKey.name ? 'سلول خروجی AI' : undefined,
+};
 const mockSourceField = {
   get: (key: string) => key === YjsDatabaseKey.type ? FieldType.RichText : key === YjsDatabaseKey.name ? 'عنوان کار' : undefined,
 };
@@ -63,13 +65,17 @@ const generate = () => screen.getByRole('button', { name: 'tooltip.aiGenerate' }
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSummary.mockReset();
+  mockTranslate.mockReset();
   mockUpdate.mockResolvedValue('written');
   mockType = FieldType.Summary;
   mockHasSummary = true;
   mockHasTranslate = false;
   mockCells.clear();
   mockCells.set('field-source', new Map<string, string>([[YjsDatabaseKey.data, 'کار واقعی']]));
+  mockFields.clear();
   mockFields.set('field-1', mockTargetField);
+  mockFields.set('field-source', mockSourceField);
 });
 
 it('does not send a second request if the pending actions disappear and reappear on hover', async () => {
@@ -206,4 +212,36 @@ it('tells the user when a generated result was not written', async () => {
   expect(mockToastError).toHaveBeenLastCalledWith('grid.aiCellResultNotSaved');
   expect(mockUpdate).toHaveBeenCalledTimes(1);
   expect(generate().disabled).toBe(false);
+});
+
+it.each([FieldType.Summary, FieldType.Translate])('omits empty and AI output field names from generation type %s', async (type) => {
+  mockType = type;
+  mockHasTranslate = true;
+  mockFields.set('field-empty', {
+    get: (key) => key === YjsDatabaseKey.type ? FieldType.RichText : key === YjsDatabaseKey.name ? 'ستون خالی' : undefined,
+  });
+  mockCells.set('field-empty', new Map<string, string>([[YjsDatabaseKey.data, '  ']]));
+  mockCells.set('field-1', new Map<string, string>([[YjsDatabaseKey.data, 'خروجی قدیمی']]));
+  mockSummary.mockResolvedValueOnce('نتیجه');
+  mockTranslate.mockResolvedValueOnce('نتیجه');
+  render(cell(true));
+
+  await act(async () => { fireEvent.click(generate()); });
+  if (type === FieldType.Summary) {
+    expect(mockSummary).toHaveBeenCalledWith({ Content: { 'عنوان کار': 'کار واقعی' } });
+  } else {
+    expect(mockTranslate).toHaveBeenCalledWith({
+      cells: [{ title: 'عنوان کار', content: 'کار واقعی' }], language: 'English', include_header: false,
+    });
+  }
+});
+
+it('does not send an earlier value masked by an empty duplicate name', async () => {
+  mockFields.set('duplicate', mockSourceField);
+  render(cell(true));
+
+  await act(async () => { fireEvent.click(generate()); });
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(mockToastError).toHaveBeenCalledWith('grid.aiCellNoSourceText');
 });
