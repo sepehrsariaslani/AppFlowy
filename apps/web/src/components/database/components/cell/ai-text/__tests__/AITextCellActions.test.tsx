@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { FieldType } from '@/application/database-yjs/database.type';
+import { YjsDatabaseKey } from '@/application/types';
 import { AITextCell } from '../AITextCell';
 
 const mockSummary = jest.fn();
@@ -12,6 +13,9 @@ const mockToastError = jest.fn();
 let mockType = FieldType.Summary;
 let mockHasSummary = true;
 let mockHasTranslate = false;
+const mockTargetField = { get: (key: string) => key === YjsDatabaseKey.type ? mockType : undefined };
+const mockFields = new Map<string, typeof mockTargetField>([['field-1', mockTargetField]]);
+const mockCells = new Map<string, Map<string, string>>();
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('@/utils/copy', () => ({ copyTextToClipboard: (text: string) => mockCopyText(text) }));
@@ -23,9 +27,9 @@ jest.mock('sonner', () => ({
 }));
 jest.mock('@/application/database-yjs', () => ({
   ...jest.requireActual('@/application/database-yjs/database.type'),
-  useFieldSelector: () => ({ field: { get: () => mockType }, clock: 0 }),
-  useDatabase: () => ({ get: () => new Map() }),
-  useRowData: () => ({ get: () => new Map() }),
+  useFieldSelector: () => ({ field: mockTargetField, clock: 0 }),
+  useDatabase: () => ({ get: () => mockFields }),
+  useRowData: () => ({ get: () => mockCells }),
   useDatabaseContext: () => ({
     generateAISummaryForRow: mockHasSummary ? mockSummary : undefined,
     generateAITranslateForRow: mockHasTranslate ? mockTranslate : undefined,
@@ -55,6 +59,8 @@ beforeEach(() => {
   mockType = FieldType.Summary;
   mockHasSummary = true;
   mockHasTranslate = false;
+  mockCells.clear();
+  mockFields.set('field-1', mockTargetField);
 });
 
 it('does not send a second request if the pending actions disappear and reappear on hover', async () => {
@@ -75,7 +81,8 @@ it('does not send a second request if the pending actions disappear and reappear
 
   await act(async () => finish('آزمایشی'));
   expect(mockUpdate).toHaveBeenCalledTimes(1);
-  expect(mockUpdate).toHaveBeenCalledWith('آزمایشی', undefined, { policy: 'skip' });
+  expect(mockUpdate).toHaveBeenCalledWith('آزمایشی', undefined, { policy: 'skip', shouldWrite: expect.any(Function) });
+  expect(mockUpdate.mock.calls[0][2].shouldWrite(undefined)).toBe(true);
   expect(generate().disabled).toBe(false);
 });
 
@@ -123,4 +130,29 @@ it('copies only the existing cell text and waits for clipboard success or reject
   expect(mockSummary).not.toHaveBeenCalled();
   expect(mockTranslate).not.toHaveBeenCalled();
   expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it.each([FieldType.Summary, FieldType.Translate])('does not replace a cell edited while waiting for field type %s', async (type) => {
+  mockType = type;
+  mockHasTranslate = true;
+  const destination = new Map<string, string>([[YjsDatabaseKey.data, 'مقدار قبلی'], [YjsDatabaseKey.last_modified, '100']]);
+  mockCells.set('field-1', destination);
+  mockUpdate.mockImplementationOnce((value, _unused, options) => {
+    const current = mockCells.get('field-1');
+    if (!options.shouldWrite(current)) return Promise.resolve('cancelled');
+    current?.set(YjsDatabaseKey.data, value);
+    return Promise.resolve('written');
+  });
+  let finish!: (value: string) => void;
+
+  (type === FieldType.Summary ? mockSummary : mockTranslate)
+    .mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+  render(cell(true));
+  fireEvent.click(generate());
+  destination.set(YjsDatabaseKey.data, 'ویرایش تازه');
+  await act(async () => finish('پاسخ دیررس'));
+
+  expect(destination.get(YjsDatabaseKey.data)).toBe('ویرایش تازه');
+  expect(mockToastError).toHaveBeenCalledWith('grid.aiCellChangedBeforeResult');
+  expect(generate().disabled).toBe(false);
 });

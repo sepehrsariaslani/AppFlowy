@@ -2356,6 +2356,7 @@
       "hideComplete": "Hide completed tasks",
       "showComplete": "Show all tasks"
     },
+    "aiCellChangedBeforeResult": "The cell changed while waiting. The AI result was not saved.",
     "aiCellCopyFailed": "Couldn’t copy the cell text. Try again.",
     "url": {
       "launch": "Open link in browser",

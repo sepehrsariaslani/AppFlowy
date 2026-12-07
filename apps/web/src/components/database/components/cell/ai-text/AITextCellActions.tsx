@@ -113,14 +113,8 @@ function AITextCellActions({
         });
       }
     });
-    const result = await generateAISummaryForRow?.({
-      Content: data,
-    });
-
-    if (result) {
-      void updateCell(result, undefined, { policy: 'skip' });
-    }
-  }, [row, generateAISummaryForRow, getCellData, updateCell, database]);
+    return generateAISummaryForRow?.({ Content: data });
+  }, [row, generateAISummaryForRow, getCellData, database]);
 
   const handleGenerateAITranslate = useCallback(async () => {
     const cells = row.get(YjsDatabaseKey.cells);
@@ -143,16 +137,8 @@ function AITextCellActions({
       }
     });
 
-    const result = await generateAITranslateForRow?.({
-      cells: cellValues,
-      language,
-      include_header: false,
-    });
-
-    if (result) {
-      void updateCell(result, undefined, { policy: 'skip' });
-    }
-  }, [getCellData, database, row, updateCell, language, generateAITranslateForRow]);
+    return generateAITranslateForRow?.({ cells: cellValues, language, include_header: false });
+  }, [getCellData, database, row, language, generateAITranslateForRow]);
 
   const loadingRef = useRef(false);
 
@@ -161,11 +147,28 @@ function AITextCellActions({
     loadingRef.current = true;
     setLoading(true);
     try {
-      if (type === FieldType.Summary) {
-        await handleGenerateSummary();
-      } else {
-        await handleGenerateAITranslate();
-      }
+      const cells = row.get(YjsDatabaseKey.cells);
+      const fields = database.get(YjsDatabaseKey.fields);
+      const targetField = fields.get(fieldId);
+
+      if (!targetField || Number(targetField.get(YjsDatabaseKey.type)) !== type) return;
+      const before = cells.get(fieldId);
+      const initialText = before?.get(YjsDatabaseKey.data);
+      const initialModified = before?.get(YjsDatabaseKey.last_modified);
+      const result = type === FieldType.Summary ? await handleGenerateSummary() : await handleGenerateAITranslate();
+
+      if (!result) return;
+      const status = await updateCell(result, undefined, {
+        policy: 'skip',
+        shouldWrite: (current) => row.get(YjsDatabaseKey.cells) === cells &&
+          database.get(YjsDatabaseKey.fields)?.get(fieldId) === targetField &&
+          Number(targetField.get(YjsDatabaseKey.type)) === type &&
+          current === before &&
+          current?.get(YjsDatabaseKey.data) === initialText &&
+          current?.get(YjsDatabaseKey.last_modified) === initialModified,
+      });
+
+      if (status === 'cancelled') toast.error(t('grid.aiCellChangedBeforeResult'));
       // eslint-disable-next-line
     } catch (e: any) {
       toast.error(e.message);
@@ -173,7 +176,7 @@ function AITextCellActions({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [canGenerate, loading, setLoading, type, handleGenerateSummary, handleGenerateAITranslate]);
+  }, [canGenerate, database, fieldId, handleGenerateAITranslate, handleGenerateSummary, loading, row, setLoading, t, type, updateCell]);
 
   if (!canGenerate && !cell?.data) return null;
 
