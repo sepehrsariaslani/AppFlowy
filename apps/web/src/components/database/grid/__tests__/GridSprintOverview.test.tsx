@@ -439,7 +439,10 @@ describe('GridSprintOverview', () => {
     expect(task('active-hidden')).toBeNull();
     expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
 
-    const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' });
+    const activeRelease = screen.getByText('Active release').closest('li');
+
+    expect(activeRelease).not.toBeNull();
+    const search = within(activeRelease!).getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' });
 
     fireEvent.change(search, { target: { value: 'نسخه ١٢' } });
     expect(task('active-pending')).toBeNull();
