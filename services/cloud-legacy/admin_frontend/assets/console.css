@@ -1,6 +1,7 @@
 /* This stylesheet is loaded only by the Persian administrator shell. */
 body {
-  font-family: var(--console-persian-font, Tahoma, "Segoe UI", sans-serif);
+  /* Use Peyda only when it is already installed on the reader's device. */
+  font-family: var(--console-persian-font, "Peyda", Tahoma, "Segoe UI", sans-serif);
 }
 
 button, input, select, textarea {

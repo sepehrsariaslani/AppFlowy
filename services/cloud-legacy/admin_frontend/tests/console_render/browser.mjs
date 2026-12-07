@@ -61,6 +61,9 @@ try {
         const brand = document.querySelector('#top-menu-bar [data-console-brand]');
         return {
           language: root.lang, direction: getComputedStyle(root).direction,
+          font: getComputedStyle(document.body).fontFamily,
+          buttonFont: getComputedStyle(document.querySelector('#logoutBtn')).fontFamily,
+          fontFaces: document.fonts.size,
           email: getComputedStyle(document.querySelector('#top-menu-bar bdi')).direction,
           menuX: menu.left, mainX: main.left, menuBottom: menu.bottom, mainTop: main.top,
           width: root.clientWidth, scrollWidth: root.scrollWidth,
@@ -71,6 +74,9 @@ try {
       assert.equal(geometry.language, 'fa');
       assert.equal(geometry.direction, 'rtl');
       assert.equal(geometry.email, 'ltr');
+      assert.match(geometry.font, /^["']?Peyda["']?,\s*Tahoma,/);
+      assert.equal(geometry.buttonFont, geometry.font);
+      assert.equal(geometry.fontFaces, 0, 'administrator shell must not download a font');
       assert.deepEqual(geometry.brand, ['hambaft', 'true', 32]);
       const icon = await execute(`
         const link = document.querySelector('link[rel=icon][data-console-icon]');
