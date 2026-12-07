@@ -519,7 +519,7 @@ describe('Gallery pagination lifecycle', () => {
     expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
 
     const checked = within(screen.getByTestId('gallery-subgroup-checked'));
-    const checkedToggle = checked.getByRole('button');
+    const checkedToggle = checked.getByRole('button', { expanded: true });
     expect(checkedToggle.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(checkedToggle);
     expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
