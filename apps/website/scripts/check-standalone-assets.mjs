@@ -24,6 +24,8 @@ const hambaftUpdates = (await read('/updates', /^text\/html\b/i)).toString('utf8
 assert.match(hambaftUpdates, /در نسخهٔ نصبی نتیجه‌های زیرجدول را بشمارید/);
 assert.match(hambaftUpdates, /پیش‌نمایش فقط‌خواندنی است، نه فایل نصب منتشرشده/);
 assert.match(hambaftUpdates, /بازهٔ زمانی پیدا کنید/);
+assert.match(hambaftUpdates, /«از زمان»، «تا زمان» یا هر دو کافی است/);
+assert.match(hambaftUpdates, /href="\/use-cases\/meeting-follow-up#meeting-transcript-time"/);
 const sourcePaths = [...html.matchAll(/\b(?:src|href)="([^"]+)"/g)]
   .map((match) => new URL(match[1].replaceAll('&amp;', '&'), origin))
   .filter((url) => url.pathname.startsWith('/_next/static/'));
