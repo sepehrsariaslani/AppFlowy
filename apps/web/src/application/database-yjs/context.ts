@@ -50,6 +50,24 @@ export interface NavigateToRowOptions {
   openPagesIn?: 'side_peek' | 'center_peek' | 'full_page';
 }
 
+export interface DatabaseLocalSubtableField {
+  id: string;
+  name: string;
+  fieldType: number;
+}
+
+/** Local columns are stored with the source Relation and its parent row, not in the related database. */
+export interface DatabaseLocalSubtableContext {
+  fields: DatabaseLocalSubtableField[];
+  canWrite: boolean;
+  editingFieldId?: string;
+  setEditingFieldId: (fieldId?: string) => void;
+  createField: (name: string) => string | undefined;
+  updateField: (fieldId: string, name: string) => void;
+  getValue: (rowId: string, fieldId: string) => string;
+  updateValue: (rowId: string, fieldId: string, value: string) => Promise<void>;
+}
+
 export interface DatabaseContextState {
   readOnly: boolean;
   /** Immutable historical sessions must never fall back to live caches or services. */
@@ -82,6 +100,8 @@ export interface DatabaseContextState {
   rowIdScope?: { rowIds: readonly RowId[]; scopeKey: string };
   /** Called after this database creates a row, so scoped embeds can attach it to their owner. */
   onRowCreated?: (rowId: RowId) => void | Promise<void>;
+  /** Per-parent custom columns for a related subtable; these never enter the target database schema. */
+  localSubtable?: DatabaseLocalSubtableContext;
   /** Mounted view orders shared with row peeks in this database component. */
   rowOrdersStore?: RowOrdersStore;
   rowOrdersSource?: RowOrdersSource;

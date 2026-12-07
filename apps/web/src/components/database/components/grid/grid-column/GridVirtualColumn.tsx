@@ -34,7 +34,9 @@ function GridVirtualColumn({
   const readOnly = useReadOnly();
   const columnData = useMemo(() => columns[column.index], [columns, column.index]);
   const { field } = useFieldSelector(columnData.fieldId || '');
-  const fieldType = field ? (Number(field?.get(YjsDatabaseKey.type)) as FieldType) : undefined;
+  const fieldType = columnData.localSubtableField
+    ? FieldType.RichText
+    : field ? (Number(field.get(YjsDatabaseKey.type)) as FieldType) : undefined;
   const disableRelationRollupEdit = isFieldEditingDisabled(fieldType);
   const notNeedSelected = useMemo(
     () =>
@@ -67,7 +69,7 @@ function GridVirtualColumn({
       key={column.key}
       data-is-primary={columnData.isPrimary}
       onClick={(e) => {
-        if (readOnly) return;
+        if (readOnly || columnData.localSubtableField) return;
         if (disableRelationRollupEdit) return;
         if (
           rowData.type === RenderRowType.Row &&

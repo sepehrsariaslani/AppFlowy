@@ -1,4 +1,4 @@
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 
 import { FieldType } from '@/application/database-yjs/database.type';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
@@ -6,6 +6,77 @@ import type { YDatabase, YDatabaseField } from '@/application/types';
 import { YjsDatabaseKey as K } from '@/application/types';
 
 export const RELATED_SUBTABLE_KEY = 'hambaftRelatedSubtableV1';
+export const RELATED_SUBTABLE_FIELDS_KEY = 'hambaftRelatedSubtableFieldsV1';
+export const RELATED_SUBTABLE_FIELD_PREFIX = 'hambaftRelatedSubtableFieldV1:';
+export const RELATED_SUBTABLE_VALUE_PREFIX = 'hambaftRelatedSubtableValueV1:';
+
+export type RelatedSubtableField = { id: string; name: string; fieldType: FieldType.RichText; createdAt: number };
+
+export function readRelatedSubtableFields(field?: YDatabaseField): RelatedSubtableField[] {
+  if (!field) return [];
+
+  const fieldMap = field as Y.Map<unknown>;
+  const raw = fieldMap.get(RELATED_SUBTABLE_FIELDS_KEY);
+  const values = new Map<string, RelatedSubtableField>();
+
+  fieldMap.forEach((value, key) => {
+    if (!key.startsWith(RELATED_SUBTABLE_FIELD_PREFIX)) return;
+    const id = key.slice(RELATED_SUBTABLE_FIELD_PREFIX.length);
+    const parsed = parseRelatedSubtableField(value);
+
+    if (parsed?.id === id) values.set(id, parsed);
+  });
+
+  if (typeof raw === 'string') {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+
+      if (Array.isArray(parsed)) {
+        parsed.forEach((item) => {
+          const field = parseRelatedSubtableField(item);
+
+          if (field && !values.has(field.id)) values.set(field.id, field);
+        });
+      }
+    } catch { /* Ignore malformed legacy metadata and retain keyed local columns. */ }
+  }
+
+  return [...values.values()].sort((first, second) => first.createdAt - second.createdAt ||
+    (first.id < second.id ? -1 : first.id > second.id ? 1 : 0));
+}
+
+function parseRelatedSubtableField(value: unknown): RelatedSubtableField | undefined {
+  let parsed = value;
+
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      return undefined;
+    }
+  }
+
+  if (!parsed || typeof parsed !== 'object') return undefined;
+
+  const candidate = parsed as RelatedSubtableField;
+
+  return typeof candidate.id === 'string' && typeof candidate.name === 'string' &&
+    candidate.fieldType === FieldType.RichText ? { ...candidate, createdAt: Number(candidate.createdAt) || 0 } : undefined;
+}
+
+export function writeRelatedSubtableField(field: YDatabaseField, localField: RelatedSubtableField) {
+  (field as Y.Map<unknown>).set(`${RELATED_SUBTABLE_FIELD_PREFIX}${localField.id}`, JSON.stringify(localField));
+}
+
+export function relatedSubtableValueKey(rowId: string, fieldId: string) {
+  return `${RELATED_SUBTABLE_VALUE_PREFIX}${JSON.stringify([rowId, fieldId])}`;
+}
+
+export function readRelatedSubtableValue(cell: Y.Map<unknown> | undefined, rowId: string, fieldId: string): string {
+  const value = cell?.get(relatedSubtableValueKey(rowId, fieldId));
+
+  return typeof value === 'string' ? value : '';
+}
 
 /** Match the exact configured Relation target. Retargeting must not silently attach a new table. */
 export function readRelatedSubtable(field?: YDatabaseField): string | undefined {

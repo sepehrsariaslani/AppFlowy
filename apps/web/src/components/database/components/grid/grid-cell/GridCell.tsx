@@ -41,7 +41,7 @@ function GridCell({
         />
       );
     case RenderRowType.CalculateRow:
-      if (column.type !== GridColumnType.Field) {
+      if (column.type !== GridColumnType.Field || column.localSubtableField) {
         return null;
       }
 

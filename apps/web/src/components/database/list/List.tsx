@@ -66,7 +66,7 @@ function ListContent() {
   const direction = i18n?.dir?.() === 'rtl' ? 'rtl' : 'ltr';
   const { showIcon, showCover } = useListDisplaySettings();
   const grouping = useListGrouping();
-  const allFields = useFieldsSelector(LIST_FIELD_VISIBILITIES);
+  const allFields = useFieldsSelector(LIST_FIELD_VISIBILITIES, true);
   const listSettings = useListViewSettings();
   const aiEnabled = useAIEnabled();
   const fields = useMemo(

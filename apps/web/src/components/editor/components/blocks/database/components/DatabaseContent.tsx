@@ -111,6 +111,7 @@ export const DatabaseContent = ({
           initialRowMap={initialRowMap}
           rowIdScope={undefined}
           onRowCreated={undefined}
+          localSubtable={undefined}
           databasePageId={baseViewId}
           activeViewId={selectedViewId}
           createRow={createRow}
