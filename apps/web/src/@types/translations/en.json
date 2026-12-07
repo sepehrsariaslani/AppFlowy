@@ -2357,6 +2357,9 @@
       "showComplete": "Show all tasks"
     },
     "aiCellNoSourceText": "This row has no content to summarize or translate.",
+    "aiCellGenerationFailed": "Couldn’t generate a summary or translation. Try again.",
+    "aiCellNoGeneratedText": "AI didn’t return any text.",
+    "aiCellResultNotSaved": "AI generated a result, but it was not saved to the cell.",
     "aiCellChangedBeforeResult": "The cell changed while waiting. The AI result was not saved.",
     "aiCellCopyFailed": "Couldn’t copy the cell text. Try again.",
     "url": {

@@ -25,6 +25,8 @@ import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { copyTextToClipboard } from '@/utils/copy';
 
+const NO_SOURCE_TEXT = Symbol('No AI source text');
+
 function AITextCellActions({
   cell,
   fieldId,
@@ -115,7 +117,7 @@ function AITextCellActions({
 
     if (!Object.values(data).some((text) => text.trim() !== '')) {
       toast.error(t('grid.aiCellNoSourceText'));
-      return;
+      return NO_SOURCE_TEXT;
     }
 
     return generateAISummaryForRow?.({ Content: data });
@@ -144,7 +146,7 @@ function AITextCellActions({
 
     if (!cellValues.some(({ content }) => content.trim() !== '')) {
       toast.error(t('grid.aiCellNoSourceText'));
-      return;
+      return NO_SOURCE_TEXT;
     }
 
     return generateAITranslateForRow?.({ cells: cellValues, language, include_header: false });
@@ -167,7 +169,11 @@ function AITextCellActions({
       const initialModified = before?.get(YjsDatabaseKey.last_modified);
       const result = type === FieldType.Summary ? await handleGenerateSummary() : await handleGenerateAITranslate();
 
-      if (!result) return;
+      if (result === NO_SOURCE_TEXT) return;
+      if (typeof result !== 'string' || !result.trim()) {
+        toast.error(t('grid.aiCellNoGeneratedText'));
+        return;
+      }
       const status = await updateCell(result, undefined, {
         policy: 'skip',
         shouldWrite: (current) => row.get(YjsDatabaseKey.cells) === cells &&
@@ -179,9 +185,9 @@ function AITextCellActions({
       });
 
       if (status === 'cancelled') toast.error(t('grid.aiCellChangedBeforeResult'));
-      // eslint-disable-next-line
-    } catch (e: any) {
-      toast.error(e.message);
+      if (status === undefined) toast.error(t('grid.aiCellResultNotSaved'));
+    } catch {
+      toast.error(t('grid.aiCellGenerationFailed'));
     } finally {
       loadingRef.current = false;
       setLoading(false);

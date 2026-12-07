@@ -2119,6 +2119,9 @@
       "copySuffix": "(کپی)"
     },
     "aiCellNoSourceText": "در این ردیف داده‌ای برای تولید خلاصه یا ترجمه نیست.",
+    "aiCellGenerationFailed": "تولید خلاصه یا ترجمه انجام نشد. دوباره امتحان کنید.",
+    "aiCellNoGeneratedText": "هوش مصنوعی متنی برنگرداند.",
+    "aiCellResultNotSaved": "نتیجه تولید شد اما در سلول ذخیره نشد.",
     "aiCellChangedBeforeResult": "سلول در زمان انتظار تغییر کرد؛ نتیجهٔ هوش مصنوعی ذخیره نشد.",
     "aiCellCopyFailed": "متن سلول کپی نشد. دوباره امتحان کنید.",
     "url": {

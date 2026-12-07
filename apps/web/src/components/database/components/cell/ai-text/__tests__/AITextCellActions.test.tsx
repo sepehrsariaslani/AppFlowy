@@ -63,6 +63,7 @@ const generate = () => screen.getByRole('button', { name: 'tooltip.aiGenerate' }
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockUpdate.mockResolvedValue('written');
   mockType = FieldType.Summary;
   mockHasSummary = true;
   mockHasTranslate = false;
@@ -177,5 +178,32 @@ it.each([FieldType.Summary, FieldType.Translate])('does not send an empty row fo
   expect(mockTranslate).not.toHaveBeenCalled();
   expect(mockUpdate).not.toHaveBeenCalled();
   expect(mockToastError).toHaveBeenCalledWith('grid.aiCellNoSourceText');
+  expect(generate().disabled).toBe(false);
+});
+
+it('reports failed generation and blank replies without saving or showing provider details', async () => {
+  render(cell(true));
+  mockSummary.mockRejectedValueOnce(new Error('Synthetic provider diagnostic'));
+  await act(async () => { fireEvent.click(generate()); });
+  expect(mockToastError).toHaveBeenLastCalledWith('grid.aiCellGenerationFailed');
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(generate().disabled).toBe(false);
+
+  mockSummary.mockResolvedValueOnce('  ');
+  await act(async () => { fireEvent.click(generate()); });
+  expect(mockToastError).toHaveBeenLastCalledWith('grid.aiCellNoGeneratedText');
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(generate().disabled).toBe(false);
+  expect(mockSummary).toHaveBeenCalledTimes(2);
+});
+
+it('tells the user when a generated result was not written', async () => {
+  mockSummary.mockResolvedValueOnce('پاسخ آزمایشی');
+  mockUpdate.mockResolvedValueOnce(undefined);
+  render(cell(true));
+
+  await act(async () => { fireEvent.click(generate()); });
+  expect(mockToastError).toHaveBeenLastCalledWith('grid.aiCellResultNotSaved');
+  expect(mockUpdate).toHaveBeenCalledTimes(1);
   expect(generate().disabled).toBe(false);
 });
