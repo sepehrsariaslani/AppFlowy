@@ -157,6 +157,18 @@ it('filters visible earlier, later and no-offset links without changing stored d
   expect(dialog.getByText('انتشار')).toBeTruthy();
   fireEvent.change(offset, { target: { value: 'later' } });
   expect(dialog.getByText('+۲')).toBeTruthy();
+  const search = dialog.getByRole('textbox', { name: 'timeline.dependencyList.search' }) as HTMLInputElement;
+  const type = dialog.getByRole('combobox', { name: 'timeline.link.type' }) as HTMLSelectElement;
+  fireEvent.change(search, { target: { value: 'انتشار' } });
+  fireEvent.change(type, { target: { value: String(TimelineDependencyType.StartToStart) } });
+  fireEvent.click(dialog.getByRole('switch'));
+  fireEvent.click(dialog.getByRole('button', { name: 'timeline.dependencyList.clearFilters' }));
+  expect(document.activeElement).toBe(search);
+  expect(search.value).toBe('');
+  expect(type.value).toBe('');
+  expect((offset as HTMLSelectElement).value).toBe('all');
+  expect(dialog.getByRole('switch').getAttribute('aria-checked')).toBe('false');
+  expect(dialog.getAllByRole('listitem')).toHaveLength(3);
   expect(entries[0].link.lag).toBe(2);
   expect(earlier.link.lag).toBe(-3);
 });

@@ -84,6 +84,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const [offsetMode, setOffsetMode] = useState<OffsetMode>('all');
   const [limit, setLimit] = useState(PAGE_SIZE);
   const navigating = useRef(false);
+  const searchInput = useRef<HTMLInputElement>(null);
   const untitled = t('nativeTaskDependencies.untitled');
   const conflicts = useMemo(() => entries.filter(({ key }) => conflictKeys.has(key)), [entries, conflictKeys]);
   const results = useMemo(() => {
@@ -105,14 +106,17 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   }, [conflicts, entries, offsetMode, onlyConflicts, query, relationType, untitled]);
   const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
 
+  const resetFilters = () => {
+    setQuery('');
+    setOnlyConflicts(false);
+    setRelationType(undefined);
+    setOffsetMode('all');
+    setLimit(PAGE_SIZE);
+  };
   const changeOpen = (next: boolean) => {
     if (next) {
       navigating.current = false;
-      setQuery('');
-      setOnlyConflicts(false);
-      setRelationType(undefined);
-      setOffsetMode('all');
-      setLimit(PAGE_SIZE);
+      resetFilters();
     }
     setOpen(next);
   };
@@ -150,7 +154,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
           <DialogDescription>{t('timeline.dependencyList.description')}</DialogDescription>
         </DialogHeader>
         <label className='mb-1 text-sm text-text-secondary' htmlFor={searchId}>{t('timeline.dependencyList.search')}</label>
-        <Input id={searchId} value={query} maxLength={120} onChange={(event) => {
+        <Input ref={searchInput} id={searchId} dir='auto' value={query} maxLength={120} onChange={(event) => {
           setQuery(event.target.value);
           setLimit(PAGE_SIZE);
         }} />
@@ -189,6 +193,12 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
             {t('timeline.dependencyList.onlyConflicts', { value: formatNumber.format(conflicts.length) })}
           </label>
         </div>
+        {(query || onlyConflicts || relationType !== undefined || offsetMode !== 'all') && (
+          <Button type='button' size='sm' variant='outline' className='mt-2 self-start'
+            onClick={() => { resetFilters(); searchInput.current?.focus(); }}>
+            {t('timeline.dependencyList.clearFilters')}
+          </Button>
+        )}
         <p role='status' className='mt-2 text-sm text-text-secondary'>
           {results.length === 0
             ? onlyConflicts
