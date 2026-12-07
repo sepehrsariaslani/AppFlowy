@@ -5,7 +5,11 @@
   {% if rows.is_empty() %}
   <p role="status">هنوز قالبی ثبت نشده است.</p>
   {% else %}
-  <div class="admin-template-table-wrap">
+  <div id="admin-templates-table-scroll" class="admin-template-table-wrap admin-users-scroll"
+    role="region" aria-labelledby="admin-templates-heading" tabindex="0">
+    <p id="console-templates-scroll-hint" class="admin-table-scroll-hint" data-console-scroll-hint hidden>
+      برای دیدن بقیهٔ ستون‌ها از کلیدهای جهت‌نما استفاده کنید.
+    </p>
     <table class="admin-template-table">
       <thead><tr><th scope="col">نام قالب</th><th scope="col">توضیحات</th><th scope="col">عملیات</th></tr></thead>
       <tbody>

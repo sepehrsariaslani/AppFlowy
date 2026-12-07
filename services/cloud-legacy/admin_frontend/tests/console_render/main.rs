@@ -75,6 +75,15 @@ mod tests {
             ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
             ("sso-detail-scroll.html", render_sso_without_entries(Some("<synthetic/>"), &scroll_mapping)),
             ("admin-role.html", render_admin_user_role("authenticated")),
+            ("admin-templates.html", AdminTemplatesFixture {
+                rows: &[AdminTemplateRowFixture {
+                    name: "قالب نمونهٔ مدیریت پروژه",
+                    description: "توضیحات ساختگی برای آزمون مرورگر",
+                    view_url: "https://app.example.invalid/preview",
+                    edit_url: "https://app.example.invalid/edit",
+                }],
+                app_url: "https://app.example.invalid",
+            }.render().unwrap()),
             ("self-profile.html", render_self_profile()),
             ("sso-table.html", AdminSsoListFixture { sso_providers: &[
                 SsoRow {
@@ -122,6 +131,7 @@ mod tests {
         assert!(empty.contains(r#"<p role="status">هنوز قالبی ثبت نشده است.</p>"#));
         assert!(empty.contains(r#"href="https://app.example.invalid""#));
         assert!(!empty.contains("<table"));
+        assert!(!empty.contains("admin-templates-table-scroll"));
 
         let populated = AdminTemplatesFixture {
             rows: &[AdminTemplateRowFixture {

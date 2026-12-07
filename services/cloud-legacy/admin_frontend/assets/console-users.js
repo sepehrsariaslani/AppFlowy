@@ -78,7 +78,7 @@
     if (icon) icon.textContent = ascending ? '↑' : '↓';
   }
 
-  const scrollRegions = '#admin-users[role="region"], #sso-list[role="region"]';
+  const scrollRegions = '#admin-users[role="region"], #sso-list[role="region"], #admin-templates-table-scroll[role="region"]';
 
   function syncScrollHints() {
     document.querySelectorAll(scrollRegions).forEach((region) => {

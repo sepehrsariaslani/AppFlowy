@@ -288,7 +288,8 @@ try {
       assert.equal(role.overflowing, false);
       console.log('Persian console auth role checks passed');
 
-      for (const [file, regionId] of [['user-times.html', 'admin-users'], ['sso-table.html', 'sso-list']]) {
+      for (const [file, regionId] of [['user-times.html', 'admin-users'], ['sso-table.html', 'sso-list'],
+        ['admin-templates.html', 'admin-templates-table-scroll']]) {
         await run('/session/' + session + '/url', 'POST', { url: new URL(file, page).href });
         const regionQuery = 'document.getElementById(' + JSON.stringify(regionId) + ')';
         const scrollable = await execute('const region = ' + regionQuery + ';' + `
@@ -317,6 +318,10 @@ try {
         assert.match(hint.text, /بقیهٔ ستون‌ها.*کلیدهای جهت‌نما/u);
         await press('\uE004'); // Skip link
         await press('\uE007'); // Main
+        if (file === 'admin-templates.html') {
+          await press('\uE004'); // Link to open Hambaft before the table
+          assert.match(await execute('return document.activeElement.textContent'), /بازکردن هم‌بافت/u);
+        }
         await press('\uE004'); // Table region, before row action buttons
         assert.equal(await execute('return document.activeElement.id'), regionId);
         assert.notEqual(await execute('return getComputedStyle(document.activeElement).outlineStyle'), 'none');
