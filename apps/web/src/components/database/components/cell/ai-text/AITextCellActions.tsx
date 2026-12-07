@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -94,12 +94,28 @@ function AITextCellActions({
   const reviewToken = useRef(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const previewFocusFrom = useRef<HTMLButtonElement | null>(null);
+  const reviewTitle = useRef<HTMLHeadingElement>(null);
   const reviewOpen = Boolean(review && canGenerate && review.type === type);
 
   useEffect(() => () => { reviewToken.current += 1; }, []);
 
+  useLayoutEffect(() => {
+    if (!draft || !reviewOpen) return;
+    const trigger = previewFocusFrom.current;
+
+    previewFocusFrom.current = null;
+    if (!trigger) return;
+    const { activeElement, body } = trigger.ownerDocument;
+
+    // The trigger can be disabled or replaced while its result is arriving.
+    // Never leave keyboard focus on the new Apply action implicitly.
+    if (activeElement === trigger || activeElement === body) reviewTitle.current?.focus();
+  }, [draft, reviewOpen]);
+
   const closeReview = useCallback(() => {
     reviewToken.current += 1;
+    previewFocusFrom.current = null;
     setReview(null);
     setDraft(null);
     onReviewOpenChange(false);
@@ -320,7 +336,11 @@ function AITextCellActions({
             else focusCell();
           }}>
           <DialogHeader className='pe-10'>
-            <DialogTitle>{t(draft ? 'grid.aiCellPreviewResult' : 'grid.aiCellReviewSources')}</DialogTitle>
+            <DialogTitle asChild>
+              <h2 ref={reviewTitle} tabIndex={draft ? -1 : undefined}>
+                {t(draft ? 'grid.aiCellPreviewResult' : 'grid.aiCellReviewSources')}
+              </h2>
+            </DialogTitle>
             <DialogDescription>{t(draft ? 'grid.aiCellPreviewResultDescription' : 'grid.aiCellReviewSourcesDescription')}</DialogDescription>
           </DialogHeader>
           {draft ? (
@@ -389,10 +409,12 @@ function AITextCellActions({
                 {t('grid.aiCellApplyResult')}
               </Button>
             ) : (
-              <Button type='button' disabled={!selected.size} loading={loading} onClick={() => {
+              <Button type='button' disabled={!selected.size} loading={loading} onClick={(event) => {
                 const reviewed = review.fields.filter(({ id }) => selected.has(id));
 
-                if (!reviewed.length) return;
+                if (!reviewed.length || loadingRef.current) return;
+                const trigger = event.currentTarget;
+                previewFocusFrom.current = trigger.ownerDocument.activeElement === trigger ? trigger : null;
                 void handleGenerate(reviewed);
               }}>
                 {t('grid.aiCellGenerateFromSelection')}

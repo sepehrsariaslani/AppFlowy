@@ -170,6 +170,23 @@ it.each(['source', 'destination'])('does not start a write if %s changed while a
   expect(screen.queryByRole('button', { name: 'grid.aiCellApplyResult' })).toBeNull();
 });
 
+it.each([false, true])('focuses the result heading only if the user did not move to Cancel (%s)', async (moved) => {
+  let resolve: (value: string) => void = () => undefined;
+  mockSummary.mockReturnValueOnce(new Promise<string>((done) => { resolve = done; }));
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  const submit = screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' });
+
+  submit.focus();
+  fireEvent.click(submit);
+  const cancel = screen.getByRole('button', { name: 'button.cancel' });
+  if (moved) cancel.focus();
+  await act(async () => { resolve('پیشنهاد تازه'); });
+
+  expect(document.activeElement).toBe(moved ? cancel : screen.getByRole('heading', { name: 'grid.aiCellPreviewResult' }));
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
 it('discards a late draft after closing the review without writing the cell', async () => {
   let finish!: (value: string) => void;
 
