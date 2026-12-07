@@ -513,6 +513,34 @@ describe('GridSprintOverview', () => {
     Object.values(mockRowMap).forEach((doc) => doc.destroy());
   });
 
+  it('keeps task search visible and clearable when the view shrinks to one task', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'incomplete'].map((id) => ({ id, height: 0 })),
+    };
+
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' }) as HTMLInputElement;
+
+    search.focus();
+    fireEvent.change(search, { target: { value: 'بدون تطابق' } });
+    rerender(<GridSprintOverview grouping={{
+      ...grouping, rowOrders: [{ id: 'incomplete', height: 0 }],
+    }} />);
+    expect(screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' })).toBe(search);
+    expect(document.activeElement).toBe(search);
+    expect(search.value).toBe('بدون تطابق');
+    expect(screen.queryByRole('button', { name: 'Task incomplete' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearTaskSearch' }));
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Task matched' })).toBeNull();
+  });
+
   it('counts filtered view tasks per phase without changing totals during sprint-name search', () => {
     mockLocale = 'fa';
     const grouping: GridGrouping = {

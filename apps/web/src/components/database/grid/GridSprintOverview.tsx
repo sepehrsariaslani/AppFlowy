@@ -215,7 +215,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
               ))}
             </div>
           )}
-          {rows.length > 1 && (
+          {rows.length > 0 && (
             <div className='my-2 ms-2 max-w-sm'>
               <label htmlFor={taskSearchId} className='block text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitles')}</label>
               <div className='flex min-w-0 flex-wrap items-center gap-2'>
