@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -22,9 +22,14 @@ import { ReactComponent as InfoIcon } from '@/assets/icons/info.svg';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { copyTextToClipboard } from '@/utils/copy';
+
+type Source = { id: string; name: string; text: string };
+type ReviewedSource = Pick<Source, 'id' | 'name'>;
+type Review = { type: FieldType; fields: ReviewedSource[] };
 
 function AITextCellActions({
   cell,
@@ -32,14 +37,18 @@ function AITextCellActions({
   rowId,
   loading,
   setLoading,
-  onReviewSources,
+  isHovering,
+  onReviewOpenChange,
+  focusCell,
 }: {
   cell?: AICell;
   fieldId: string;
   rowId: string;
   loading: boolean;
   setLoading: (value: boolean) => void;
-  onReviewSources: (names: string[], trigger: HTMLButtonElement) => void;
+  isHovering?: boolean;
+  onReviewOpenChange: (open: boolean) => void;
+  focusCell: () => void;
 }) {
   const { t } = useTranslation();
   const aiEnabled = useAIEnabled();
@@ -72,6 +81,20 @@ function AITextCellActions({
     ? Boolean(generateAISummaryForRow)
     : type === FieldType.Translate && Boolean(generateAITranslateForRow));
 
+  const [review, setReview] = useState<Review | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const returnFocus = useRef<HTMLButtonElement | null>(null);
+  const reviewOpen = Boolean(review && canGenerate && review.type === type);
+
+  const closeReview = useCallback(() => {
+    setReview(null);
+    onReviewOpenChange(false);
+  }, [onReviewOpenChange]);
+
+  useEffect(() => {
+    if (review && !reviewOpen) closeReview();
+  }, [closeReview, review, reviewOpen]);
+
   const getCellData = useCallback(
     (cell: YDatabaseCell, field: YDatabaseField) => {
       if (!currentUser) return '';
@@ -98,24 +121,26 @@ function AITextCellActions({
   const readSourceEntries = useCallback((targetType: FieldType) => {
     const cells = row.get(YjsDatabaseKey.cells);
     const fields = database.get(YjsDatabaseKey.fields);
-    const entries: [string, string][] = [];
+    const entries: Source[] = [];
 
     for (const [sourceId, field] of fields.entries()) {
       if (!field) continue;
       const name = field.get(YjsDatabaseKey.name) || '';
 
-      if (name) entries.push([name, getCellData(cells.get(sourceId), field)]);
+      if (name) entries.push({ id: sourceId, name, text: getCellData(cells.get(sourceId), field) });
     }
 
     // Summary resolves duplicate names before dropping blanks. Translation
     // preserves all nonempty entries in their original order.
-    return (targetType === FieldType.Summary ? Array.from(new Map(entries)) : entries)
-      .filter(([, text]) => text.trim() !== '');
+    const effective = targetType === FieldType.Summary
+      ? Array.from(new Map(entries.map((entry) => [entry.name, entry] as const)).values())
+      : entries;
+    return effective.filter(({ text }) => text.trim() !== '');
   }, [row, database, getCellData]);
 
   const loadingRef = useRef(false);
 
-  const handleGenerate = useCallback(async () => {
+  const handleGenerate = useCallback(async (reviewed?: ReviewedSource[]) => {
     if (!canGenerate || loading || loadingRef.current) return;
     loadingRef.current = true;
     setLoading(true);
@@ -128,7 +153,15 @@ function AITextCellActions({
       const before = cells.get(fieldId);
       const initialText = before?.get(YjsDatabaseKey.data);
       const initialModified = before?.get(YjsDatabaseKey.last_modified);
-      const sourceEntries = readSourceEntries(type);
+      const chosen = reviewed && new Map(reviewed.map(({ id, name }) => [id, name] as const));
+      const readChosen = () => readSourceEntries(type).filter(({ id }) => !chosen || chosen.has(id));
+      const sourceEntries = readChosen();
+
+      if (chosen && (!chosen.size || sourceEntries.length !== chosen.size ||
+        sourceEntries.some(({ id, name }) => chosen.get(id) !== name))) {
+        toast.error(t('grid.aiCellReviewSourcesChanged'));
+        return;
+      }
 
       if (!sourceEntries.length) {
         toast.error(t('grid.aiCellNoSourceText'));
@@ -136,9 +169,9 @@ function AITextCellActions({
       }
 
       const result = type === FieldType.Summary
-        ? await generateAISummaryForRow?.({ Content: Object.fromEntries(sourceEntries) })
+        ? await generateAISummaryForRow?.({ Content: Object.fromEntries(sourceEntries.map(({ name, text }) => [name, text] as const)) })
         : await generateAITranslateForRow?.({
-          cells: sourceEntries.map(([title, content]) => ({ title, content })),
+          cells: sourceEntries.map(({ name: title, text: content }) => ({ title, content })),
           language,
           include_header: false,
         });
@@ -156,10 +189,13 @@ function AITextCellActions({
             current?.get(YjsDatabaseKey.data) !== initialText ||
             current?.get(YjsDatabaseKey.last_modified) !== initialModified) return false;
 
-          const latest = readSourceEntries(type);
+          const latest = readChosen();
 
-          return latest.length === sourceEntries.length &&
-            latest.every(([name, text], index) => name === sourceEntries[index][0] && text === sourceEntries[index][1]);
+          return latest.length === sourceEntries.length && latest.every(({ id, name, text }, index) => {
+            const before = sourceEntries[index];
+
+            return id === before.id && name === before.name && text === before.text;
+          });
         },
       });
 
@@ -176,7 +212,8 @@ function AITextCellActions({
   if (!canGenerate && !cell?.data) return null;
 
   return (
-    <div
+    <>
+    {isHovering && <div
       data-testid={`ai-cell-actions-${rowId}-${fieldId}`}
       onClick={(e) => {
         e.stopPropagation();
@@ -187,9 +224,12 @@ function AITextCellActions({
         <Button type='button' variant='outline' size='icon'
           aria-label={t('grid.aiCellReviewSources')} title={t('grid.aiCellReviewSources')}
           onClick={(event) => {
-            const names = readSourceEntries(type).map(([name]) => name);
+            const fields = readSourceEntries(type).map(({ id, name }) => ({ id, name }));
 
-            onReviewSources(names, event.currentTarget);
+            returnFocus.current = event.currentTarget;
+            setReview({ type, fields });
+            setSelected(new Set(fields.map(({ id }) => id)));
+            onReviewOpenChange(true);
           }}>
           <InfoIcon aria-hidden='true' className='h-5 w-5' />
         </Button>
@@ -204,7 +244,7 @@ function AITextCellActions({
               type='button'
               aria-label={t('tooltip.aiGenerate')}
               loading={loading}
-              onClick={handleGenerate}
+              onClick={() => void handleGenerate()}
               className={
                 'bg-surface-primary hover:border-border-featured-thick hover:bg-surface-primary-hover hover:text-text-featured'
               }
@@ -234,7 +274,57 @@ function AITextCellActions({
           <TooltipContent>{t('settings.menu.clickToCopy')}</TooltipContent>
         </Tooltip>
       )}
-    </div>
+    </div>}
+    <Dialog open={reviewOpen} onOpenChange={(open) => { if (!open) closeReview(); }}>
+      {reviewOpen && review && (
+        <DialogContent className='whitespace-normal' onClick={(event) => event.stopPropagation()}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            const trigger = returnFocus.current;
+
+            returnFocus.current = null;
+            if (trigger?.isConnected) trigger.focus();
+            else focusCell();
+          }}>
+          <DialogHeader className='pe-10'>
+            <DialogTitle>{t('grid.aiCellReviewSources')}</DialogTitle>
+            <DialogDescription>{t('grid.aiCellReviewSourcesDescription')}</DialogDescription>
+          </DialogHeader>
+          {review.fields.length ? (
+            <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
+              {review.fields.map(({ id, name }) => (
+                <li key={id}>
+                  <label className='flex items-start gap-2'>
+                    <input type='checkbox' checked={selected.has(id)} onChange={(event) => {
+                      const checked = event.currentTarget.checked;
+                      setSelected((previous) => {
+                        const next = new Set(previous);
+                        if (checked) next.add(id);
+                        else next.delete(id);
+                        return next;
+                      });
+                    }} />
+                    <bdi dir='auto' className='break-words'>{name}</bdi>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          ) : <p className='text-sm text-text-secondary'>{t('grid.aiCellNoSourceText')}</p>}
+          <DialogFooter>
+            <Button type='button' disabled={!selected.size || loading} onClick={() => {
+              const reviewed = review.fields.filter(({ id }) => selected.has(id));
+
+              if (!reviewed.length) return;
+              closeReview();
+              void handleGenerate(reviewed);
+            }}>
+              {t('grid.aiCellGenerateFromSelection')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      )}
+    </Dialog>
+    </>
   );
 }
 

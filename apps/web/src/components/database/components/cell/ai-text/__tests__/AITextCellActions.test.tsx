@@ -95,6 +95,51 @@ it('reviews only effective input names without sending or saving, even after hov
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 
+it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selected input fields for type %s', async (type) => {
+  mockType = type;
+  mockHasTranslate = true;
+  mockFields.set('excluded', {
+    get: (key) => key === YjsDatabaseKey.type ? FieldType.RichText : key === YjsDatabaseKey.name ? 'ستون دیگر' : undefined,
+  });
+  mockCells.set('excluded', new Map([[YjsDatabaseKey.data, 'مقدار انتخاب‌نشده']]));
+  mockSummary.mockResolvedValueOnce('نتیجه');
+  mockTranslate.mockResolvedValueOnce('نتیجه');
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
+  const submit = screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }) as HTMLButtonElement;
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'عنوان کار' }));
+  expect(submit.disabled).toBe(true);
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockTranslate).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'عنوان کار' }));
+  await act(async () => { fireEvent.click(submit); });
+
+  if (type === FieldType.Summary) {
+    expect(mockSummary).toHaveBeenCalledWith({ Content: { 'عنوان کار': 'کار واقعی' } });
+  } else {
+    expect(mockTranslate).toHaveBeenCalledWith({
+      cells: [{ title: 'عنوان کار', content: 'کار واقعی' }], language: 'English', include_header: false,
+    });
+  }
+  expect(mockSummary.mock.calls.length + mockTranslate.mock.calls.length).toBe(1);
+});
+
+it('does not submit if a selected column is renamed after review', async () => {
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  mockFields.set('field-source', {
+    get: (key) => key === YjsDatabaseKey.type ? FieldType.RichText : key === YjsDatabaseKey.name ? 'عنوان جدید' : undefined,
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }));
+  });
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(mockToastError).toHaveBeenCalledWith('grid.aiCellReviewSourcesChanged');
+});
+
 it('does not send a second request if the pending actions disappear and reappear on hover', async () => {
   let finish!: (value: string) => void;
 

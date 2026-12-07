@@ -2361,7 +2361,9 @@
     "aiCellNoGeneratedText": "AI didn’t return any text.",
     "aiCellResultNotSaved": "AI generated a result, but it was not saved to the cell.",
     "aiCellReviewSources": "Review input fields",
-    "aiCellReviewSourcesDescription": "This shows only the names of fields currently providing input for this row. Previewing does not send or save anything.",
+    "aiCellReviewSourcesDescription": "Nothing is sent until you run. This button sends only values from the selected fields in this row. Your selection is not saved.",
+    "aiCellGenerateFromSelection": "Run with selected fields",
+    "aiCellReviewSourcesChanged": "The selected fields changed. Review them again before running.",
     "aiCellChangedBeforeResult": "The destination cell or row input changed while waiting. The AI result was not saved.",
     "aiCellCopyFailed": "Couldn’t copy the cell text. Try again.",
     "url": {
