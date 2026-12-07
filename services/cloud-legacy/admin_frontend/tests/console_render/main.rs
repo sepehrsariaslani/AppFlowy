@@ -86,6 +86,7 @@ mod tests {
             }.render().unwrap()),
             ("self-profile.html", render_self_profile("<example>")),
             ("self-profile-role.html", render_self_profile("authenticated")),
+            ("self-profile-no-contact.html", render_self_profile_with_contact("authenticated", "", "  ")),
             ("sso-table.html", AdminSsoListFixture { sso_providers: &[
                 SsoRow {
                     id: "fixture-sso",
@@ -527,12 +528,16 @@ mod tests {
     }
 
     fn render_self_profile(role: &'static str) -> String {
+        render_self_profile_with_contact(role, "fixture-profile@example.invalid", "+0000")
+    }
+
+    fn render_self_profile_with_contact(role: &'static str, email: &'static str, phone: &'static str) -> String {
         ConsoleSelfProfileFixture {
             user: &DetailedUser {
                 id: "fixture",
-                email: "fixture-profile@example.invalid",
+                email,
                 role,
-                phone: "+0000",
+                phone,
                 email_confirmed_at: None,
                 phone_confirmed_at: None,
                 last_sign_in_at: None,
@@ -560,6 +565,17 @@ mod tests {
         let css = include_str!("../assets/base.css");
         assert!(css.contains(".console-profile-fa,\nhtml:lang(fa) .console-profile-en {\n  display: none;"));
         assert!(css.contains("html:lang(fa) .console-profile-fa {\n  display: inline;"));
+    }
+
+    #[test]
+    fn explains_missing_contact_values_without_replacing_nonempty_values() {
+        let missing = render_self_profile_with_contact("authenticated", "", "  ");
+        assert!(missing.contains("ایمیلی ثبت نشده است."));
+        assert!(missing.contains("شمارهٔ تلفنی ثبت نشده است."));
+        let present = render_self_profile("authenticated");
+        assert!(!present.contains("ایمیلی ثبت نشده است."));
+        assert!(!present.contains("شمارهٔ تلفنی ثبت نشده است."));
+        assert!(present.contains(r#"<bdi dir="ltr">+0000</bdi>"#));
     }
 
     #[test]

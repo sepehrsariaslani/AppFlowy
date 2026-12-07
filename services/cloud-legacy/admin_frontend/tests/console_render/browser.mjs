@@ -853,6 +853,16 @@ try {
       assert.ok(selfProfile.scrollWidth <= selfProfile.width + 1);
       console.log('Persian console self-profile date checks passed');
 
+      await run(`/session/${session}/url`, 'POST', { url: new URL('self-profile-no-contact.html', page).href });
+      const missingContact = await execute(`
+        return ['email', 'phone'].map((field) => {
+          const value = document.querySelector('[data-console-profile-' + field + ']');
+          const label = value.querySelector('.console-profile-fa');
+          return [label.innerText, getComputedStyle(label).display !== 'none', value.querySelector('bdi').textContent.trim()];
+        });
+      `);
+      assert.deepEqual(missingContact, [['ایمیلی ثبت نشده است.', true, ''], ['شمارهٔ تلفنی ثبت نشده است.', true, '']]);
+
       await run(`/session/${session}/url`, 'POST', { url: new URL('self-profile-role.html', page).href });
       const roleLabel = await execute(`
         const value = document.querySelector('[data-console-profile-auth-role]');

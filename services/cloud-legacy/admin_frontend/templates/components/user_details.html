@@ -3,7 +3,10 @@
     <span class="console-profile-en" lang="en">Email</span>
     <span class="console-profile-fa" lang="fa">ایمیل</span>
   </dt>
-  <dd><bdi dir="ltr">{{ user.email|escape }}</bdi></dd>
+  <dd data-console-profile-email>
+    <bdi dir="ltr">{{ user.email|escape }}</bdi>
+    {% if user.email.trim().is_empty() %}<span class="console-profile-fa" lang="fa">ایمیلی ثبت نشده است.</span>{% endif %}
+  </dd>
   <dt>
     <span class="console-profile-en" lang="en">Role</span>
     <span class="console-profile-fa" lang="fa">نقش احراز هویت</span>
@@ -28,7 +31,10 @@
     <span class="console-profile-en" lang="en">Phone</span>
     <span class="console-profile-fa" lang="fa">شمارهٔ تلفن</span>
   </dt>
-  <dd><bdi dir="ltr">{{ user.phone|escape }}</bdi></dd>
+  <dd data-console-profile-phone>
+    <bdi dir="ltr">{{ user.phone|escape }}</bdi>
+    {% if user.phone.trim().is_empty() %}<span class="console-profile-fa" lang="fa">شمارهٔ تلفنی ثبت نشده است.</span>{% endif %}
+  </dd>
   <dt>
     <span class="console-profile-en" lang="en">Email confirmed at</span>
     <span class="console-profile-fa" lang="fa">زمان تأیید ایمیل</span>
