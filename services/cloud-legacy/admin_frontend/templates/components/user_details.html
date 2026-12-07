@@ -6,9 +6,24 @@
   <dd><bdi dir="ltr">{{ user.email|escape }}</bdi></dd>
   <dt>
     <span class="console-profile-en" lang="en">Role</span>
-    <span class="console-profile-fa" lang="fa">نقش</span>
+    <span class="console-profile-fa" lang="fa">نقش احراز هویت</span>
   </dt>
-  <dd><bdi dir="auto">{{ user.role|escape }}</bdi></dd>
+  <dd data-console-profile-auth-role>
+    {% let role = user.role.trim() %}
+    {% if role == "authenticated" %}
+    <span class="console-profile-fa" lang="fa">کاربر احرازشده؛ </span>
+    {% else if role == "anon" %}
+    <span class="console-profile-fa" lang="fa">نقش ناشناس؛ </span>
+    {% else if role == "service_role" %}
+    <span class="console-profile-fa" lang="fa">نقش سرویس؛ </span>
+    {% else if role.is_empty() %}
+    <span class="console-profile-fa" lang="fa">نقشی ثبت نشده است.</span>
+    {% endif %}
+    <bdi dir="auto">{{ user.role|escape }}</bdi>
+    {% if !role.is_empty() %}
+    <small class="console-profile-fa" lang="fa">این کد، دسترسی شما به فضای کاری را نشان نمی‌دهد.</small>
+    {% endif %}
+  </dd>
   <dt>
     <span class="console-profile-en" lang="en">Phone</span>
     <span class="console-profile-fa" lang="fa">شمارهٔ تلفن</span>

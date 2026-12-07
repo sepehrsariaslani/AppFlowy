@@ -831,7 +831,7 @@ try {
         const profile = document.querySelector('.console-profile');
         const date = profile.querySelector('time');
         return { language: document.documentElement.lang, direction: getComputedStyle(profile).direction,
-          missing: [...profile.querySelectorAll('dd .console-profile-fa')].filter((node) => getComputedStyle(node).display !== 'none').length,
+          missing: [...profile.querySelectorAll('dd:not([data-console-profile-auth-role]) .console-profile-fa')].filter((node) => getComputedStyle(node).display !== 'none').length,
           english: [...profile.querySelectorAll('.console-profile-en')].filter((node) => getComputedStyle(node).display !== 'none').length,
           datetime: date.getAttribute('datetime'),
           localized: date.querySelector('[data-console-local-time]').textContent,
@@ -847,6 +847,21 @@ try {
       assert.equal(selfProfile.originalDirection, 'ltr');
       assert.ok(selfProfile.scrollWidth <= selfProfile.width + 1);
       console.log('Persian console self-profile date checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('self-profile-role.html', page).href });
+      const roleLabel = await execute(`
+        const value = document.querySelector('[data-console-profile-auth-role]');
+        const raw = value.querySelector('bdi');
+        const label = value.querySelector('.console-profile-fa');
+        const help = value.querySelector('small');
+        return { label: label.innerText, explanation: help.innerText, raw: raw.textContent,
+          visible: getComputedStyle(label).display !== 'none', rawDirection: getComputedStyle(raw).direction };
+      `);
+      assert.match(roleLabel.label, /کاربر احرازشده/u);
+      assert.match(roleLabel.explanation, /دسترسی شما به فضای کاری را نشان نمی‌دهد/u);
+      assert.equal(roleLabel.raw, 'authenticated');
+      assert.equal(roleLabel.visible, true);
+      assert.equal(roleLabel.rawDirection, 'ltr');
 
       const toast = await execute(`
         const target = document.getElementById('none');

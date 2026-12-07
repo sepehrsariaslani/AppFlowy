@@ -84,7 +84,8 @@ mod tests {
                 }],
                 app_url: "https://app.example.invalid",
             }.render().unwrap()),
-            ("self-profile.html", render_self_profile()),
+            ("self-profile.html", render_self_profile("<example>")),
+            ("self-profile-role.html", render_self_profile("authenticated")),
             ("sso-table.html", AdminSsoListFixture { sso_providers: &[
                 SsoRow {
                     id: "fixture-sso",
@@ -525,12 +526,12 @@ mod tests {
         user: &'a DetailedUser,
     }
 
-    fn render_self_profile() -> String {
+    fn render_self_profile(role: &'static str) -> String {
         ConsoleSelfProfileFixture {
             user: &DetailedUser {
                 id: "fixture",
                 email: "fixture-profile@example.invalid",
-                role: "<example>",
+                role,
                 phone: "+0000",
                 email_confirmed_at: None,
                 phone_confirmed_at: None,
@@ -543,7 +544,7 @@ mod tests {
 
     #[test]
     fn keeps_the_self_profile_read_only_with_one_value_and_both_locale_labels() {
-        let html = render_self_profile();
+        let html = render_self_profile("<example>");
         assert_eq!(html.matches("data-console-time").count(), 2);
         assert!(html.contains(r#"datetime="2026-12-06T12:15:00Z""#));
         assert_eq!(html.matches("زمانی ثبت نشده است.").count(), 3);
@@ -559,6 +560,22 @@ mod tests {
         let css = include_str!("../assets/base.css");
         assert!(css.contains(".console-profile-fa,\nhtml:lang(fa) .console-profile-en {\n  display: none;"));
         assert!(css.contains("html:lang(fa) .console-profile-fa {\n  display: inline;"));
+    }
+
+    #[test]
+    fn explains_known_self_profile_roles_without_replacing_the_raw_value() {
+        let known = render_self_profile("authenticated");
+        assert!(known.contains("نقش احراز هویت"));
+        assert!(known.contains("کاربر احرازشده"));
+        assert_eq!(known.matches(r#"<bdi dir="auto">authenticated</bdi>"#).count(), 1);
+        assert!(known.contains("دسترسی شما به فضای کاری را نشان نمی‌دهد"));
+
+        let unknown = render_self_profile("custom");
+        assert!(!unknown.contains("کاربر احرازشده"));
+        assert!(unknown.contains(r#"<bdi dir="auto">custom</bdi>"#));
+        let blank = render_self_profile("");
+        assert!(blank.contains("نقشی ثبت نشده است"));
+        assert!(!blank.contains("دسترسی شما به فضای کاری را نشان نمی‌دهد"));
     }
 
     #[test]
