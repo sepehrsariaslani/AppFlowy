@@ -217,6 +217,7 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
   const [mode, setMode] = useState<SprintReviewMode>('all');
   const [query, setQuery] = useState('');
   const searchId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const orderId = useId();
   const scopeCountId = useId();
   const scopeCounts = useMemo(() => {
@@ -318,9 +319,26 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
           <label htmlFor={searchId} className='mb-1 block text-text-secondary'>
             {t('nativeSprint.searchName')}
           </label>
-          <Input id={searchId} type='search' dir='auto' maxLength={120} value={query}
-            className='h-8' onChange={(event) => setQuery(event.currentTarget.value)}
-          />
+          <div className='flex min-w-0 items-center gap-2'>
+            <Input ref={searchInput} id={searchId} type='search' dir='auto' maxLength={120} value={query}
+              className='h-8 min-w-0 flex-1' onChange={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !query) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery('');
+              }}
+            />
+            {query && (
+              <Button type='button' variant='ghost' size='sm' className='shrink-0'
+                onClick={() => {
+                  setQuery('');
+                  searchInput.current?.focus();
+                }}>
+                {t('nativeSprint.clearSearch')}
+              </Button>
+            )}
+          </div>
         </div>
       )}
       {eligible.length > 1 && (

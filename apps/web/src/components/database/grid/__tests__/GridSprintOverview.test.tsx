@@ -243,6 +243,22 @@ describe('GridSprintOverview', () => {
     fireEvent.click(screen.getByText('Task localization'));
     expect(mockNavigate).toHaveBeenCalledWith('localization');
 
+    const planned = screen.getByRole('button', { name: 'nativeSprint.reviewModes.planned' });
+    fireEvent.click(planned);
+    search.focus();
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect((search as HTMLInputElement).value).toBe('پكيج ١٢');
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(search);
+    fireEvent.change(search, { target: { value: 'پنهان' } });
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearSearch' }));
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(planned.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
+    expect(screen.queryByText('Visible release')).toBeNull();
+
     fireEvent.change(search, { target: { value: 'پنهان' } });
     expect(screen.getByRole('status').textContent).toBe('nativeSprint.noSprintSearchMatches');
     fireEvent.click(screen.getByText('nativeSprint.reviewModes.backlog'));
