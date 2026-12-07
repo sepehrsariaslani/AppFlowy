@@ -991,6 +991,23 @@ describe('Hambaft legacy newsletter attribution', () => {
   });
 });
 
+it('finds the project cost subtable help without claiming CSV links rows', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('زیرجدول هزینه');
+    cy.contains('a', 'زیرجدول هزینه‌های پروژه').should('have.attr', 'href', '#project-costs').click();
+  });
+  cy.location('hash').should('eq', '#project-costs');
+  cy.get('#project-costs').within(() => {
+    cy.contains('واردکردن فایل نمونه، رابطه نمی‌سازد').should('be.visible');
+    cy.contains('a', 'فایل نمونهٔ هزینه‌های پروژه').should('have.attr', 'href', '/starter-kits#starter-project-costs');
+    cy.contains('a', 'راهنمای اتصال جدول هزینه‌ها').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-subtables');
+});
+
 describe('Hambaft public site display troubleshooting', () => {
   it('finds the Persian guide and opens the font and loading checks on mobile', () => {
     cy.viewport(390, 844);

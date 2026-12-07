@@ -11,6 +11,7 @@ const description = 'راهنمای فارسی ورود به هم‌بافت، �
 const topics = [
   { id: 'login', label: 'ورود و دسترسی', terms: 'حساب دعوت فضای کاری کاربری لاگین رمز' },
   { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان' },
+  { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
   { id: 'availability', label: 'نصب و تعرفه‌ها', terms: 'نسخه دانلود قیمت خرید اشتراک ویندوز مک لینوکس اندروید iOS' },
   { id: 'site-display', label: 'مشکل نمایش عکس یا فونت', terms: 'تصویر لود بارگذاری عکس فونت قلم پیدا ظاهر سفید خراب مرورگر' },
@@ -76,6 +77,16 @@ export default function HambaftHelpPage() {
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
             <Link className={actionClass} href='/#hambaft-capabilities'>دیدن نمونهٔ مدیریت پروژه</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-missing-costs'>اگر ردیفی در زیرجدول هزینه‌ها دیده نمی‌شود</Link>
+          </div>
+        </section>
+
+        <section id='project-costs' aria-labelledby='help-project-costs-title' className={sectionClass}>
+          <h2 id='help-project-costs-title' className={headingClass}>زیرجدول هزینه‌های پروژه</h2>
+          <p className='mt-3'>در نسخهٔ وبی که زیرجدول دارد، یک بار جدول هزینه‌ها را به دیتابیس پروژه‌ها وصل کنید. هزینه‌ای که از زیرجدول همان پروژه می‌سازید به همان پروژه وصل می‌شود.</p>
+          <p className='mt-3'>واردکردن فایل نمونه، رابطه نمی‌سازد. اگر جمع از انتظار کمتر بود، فیلترها و ردیف‌های هنوز بارگیری‌نشده را بررسی کنید؛ جمع فقط برای ردیف‌های نمایش‌داده‌شده است.</p>
+          <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
+            <Link className={actionClass} href='/use-cases/project-management#project-subtables'>راهنمای اتصال جدول هزینه‌ها</Link>
+            <Link className={actionClass} href='/starter-kits#starter-project-costs'>فایل نمونهٔ هزینه‌های پروژه</Link>
           </div>
         </section>
 
