@@ -120,12 +120,28 @@ function GridProviderContent({
     !databaseContext.readOnly && databaseContext.canWrite !== false && !databaseContext.templateEditingRowId;
   const flat = canChooseSubItemDisplay && flatScope === nativeMetadata.scope;
   const include = flat && includeChoice?.scope === nativeMetadata.scope ? includeChoice.value : 'all';
+  const visibleBranches = useMemo(() => {
+    if (!subItems || !rowOrders || flat || searching || grouping.isGrouped || !canChooseSubItemDisplay) return [];
+    const visible = new Set(rowOrders.map(({ id }) => id));
+    const parents = new Set<string>();
+
+    for (const [child, parent] of subItems.tree.parents) {
+      if (visible.has(child) && visible.has(parent)) parents.add(parent);
+    }
+    return [...parents];
+  }, [canChooseSubItemDisplay, flat, grouping.isGrouped, rowOrders, searching, subItems]);
   const display = useMemo(() => canChooseSubItemDisplay ? {
     flat,
     include,
     chooseIncluded: (value: FlatSubItemInclude) => setIncludeChoice({ scope: nativeMetadata.scope, value }),
     toggleFlat: () => setFlatScope((previous) => previous === nativeMetadata.scope ? undefined : nativeMetadata.scope),
-  } : undefined, [canChooseSubItemDisplay, flat, include, nativeMetadata.scope]);
+    branchActions: subItems && visibleBranches.length ? {
+      canExpand: visibleBranches.some((id) => subItems.collapsed.has(id)),
+      canCollapse: visibleBranches.some((id) => !subItems.collapsed.has(id)),
+      expand: () => subItems.setBranchesCollapsed(visibleBranches, false),
+      collapse: () => subItems.setBranchesCollapsed(visibleBranches, true),
+    } : undefined,
+  } : undefined, [canChooseSubItemDisplay, flat, include, nativeMetadata.scope, subItems, visibleBranches]);
   const scopedDatabaseContext = useNativeRowOpeningContext(databaseContext, nativeMetadata.extra, 'grid');
   const projectedSubItems = useMemo(() => {
     if (hydrating || !subItems) return undefined;

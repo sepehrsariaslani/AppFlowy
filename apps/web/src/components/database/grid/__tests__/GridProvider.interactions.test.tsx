@@ -228,6 +228,20 @@ describe('GridProvider interaction isolation', () => {
     const fold = () => (screen.getByRole('button', { name: 'Fold parent' }) as HTMLButtonElement);
 
     await waitFor(() => expect(tree()).toBe('other:0,parent:0,child:1'));
+    const expandAll = () => screen.getByRole('button', { name: /subItemBranches\.expand|Expand all sub-items/i }) as HTMLButtonElement;
+    const collapseAll = () => screen.getByRole('button', { name: /subItemBranches\.collapse|Collapse all sub-items/i }) as HTMLButtonElement;
+    expect(expandAll().disabled).toBe(true);
+    fireEvent.click(collapseAll());
+    expect(tree()).toBe('other:0,parent:0');
+    expect(collapseAll().disabled).toBe(true);
+
+    rerender(grid(['parent'], 'والد'));
+    expect(screen.queryByRole('button', { name: /subItemBranches\.expand|Expand all sub-items/i })).toBeNull();
+    rerender(grid(ids));
+    expect(tree()).toBe('other:0,parent:0');
+    fireEvent.click(expandAll());
+    expect(tree()).toBe('other:0,parent:0,child:1');
+
     fireEvent.click(fold());
     expect(tree()).toBe('other:0,parent:0');
     fireEvent.click(display());

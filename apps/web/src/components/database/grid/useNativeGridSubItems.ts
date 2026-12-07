@@ -37,8 +37,21 @@ export function useNativeGridSubItems({ scope, extra }: { scope: string; extra: 
     });
   }, [groupScope, scope]);
 
+  const setBranchesCollapsed = useCallback((branches: readonly string[], collapse: boolean) => {
+    setFolded((previous) => {
+      const current = previous?.scope === scope ? previous.ids : EMPTY_COLLAPSED;
+      const next = new Set(current);
+
+      for (const id of branches) {
+        if (collapse) next.add(id);
+        else next.delete(id);
+      }
+      return { scope, ids: next };
+    });
+  }, [scope]);
+
   return useMemo(
-    () => (tree?.enabled ? { tree, collapsed, groupCollapsed, toggle } : undefined),
-    [tree, collapsed, groupCollapsed, toggle]
+    () => (tree?.enabled ? { tree, collapsed, groupCollapsed, toggle, setBranchesCollapsed } : undefined),
+    [tree, collapsed, groupCollapsed, toggle, setBranchesCollapsed]
   );
 }

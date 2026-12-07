@@ -8,6 +8,12 @@ export const GridSubItemDisplayContext = createContext<{
   include: FlatSubItemInclude;
   chooseIncluded: (include: FlatSubItemInclude) => void;
   toggleFlat: () => void;
+  branchActions?: {
+    canExpand: boolean;
+    canCollapse: boolean;
+    expand: () => void;
+    collapse: () => void;
+  };
 } | undefined>(undefined);
 
 export function GridSubItemDisplay() {
@@ -26,6 +32,18 @@ export function GridSubItemDisplay() {
       >
         {t('grid.flatSubItems', 'Show sub-items as separate rows')}
       </button>
+      {display.branchActions && (
+        <div role='group' aria-label={t('grid.subItemBranches.label')} className='flex flex-wrap gap-2'>
+          <button type='button' disabled={!display.branchActions.canExpand} onClick={display.branchActions.expand}
+            className='rounded-lg px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2 disabled:text-text-tertiary'>
+            {t('grid.subItemBranches.expand')}
+          </button>
+          <button type='button' disabled={!display.branchActions.canCollapse} onClick={display.branchActions.collapse}
+            className='rounded-lg px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2 disabled:text-text-tertiary'>
+            {t('grid.subItemBranches.collapse')}
+          </button>
+        </div>
+      )}
       {display.flat && (
         <label className='flex max-w-full flex-wrap items-center gap-2 text-sm text-text-secondary'>
           {t('grid.subItemInclude.label', 'Include rows')}
