@@ -1,7 +1,91 @@
 import 'package:appflowy/plugins/database/application/row/sprint_plan.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shamsi_date/shamsi_date.dart';
+
+/// A search reset must not clear the surrounding sprint review filters.
+class SprintReviewSearchField extends StatefulWidget {
+  const SprintReviewSearchField({
+    super.key,
+    required this.query,
+    required this.label,
+    required this.clearLabel,
+    required this.onChanged,
+  });
+
+  final String query, label, clearLabel;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<SprintReviewSearchField> createState() => _SprintReviewSearchFieldState();
+}
+
+class _SprintReviewSearchFieldState extends State<SprintReviewSearchField> {
+  late final _controller = TextEditingController(text: widget.query);
+  final _inputFocus = FocusNode();
+
+  @override
+  void didUpdateWidget(covariant SprintReviewSearchField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != _controller.text) {
+      _controller.value = TextEditingValue(
+        text: widget.query,
+        selection: TextSelection.collapsed(offset: widget.query.length),
+      );
+    }
+  }
+
+  void _clear() {
+    if (_controller.text.isEmpty) return;
+    _controller.clear();
+    widget.onChanged('');
+    _inputFocus.requestFocus();
+  }
+
+  KeyEventResult _handleKey(FocusNode _, KeyEvent event) {
+    if (event is! KeyDownEvent ||
+        event.logicalKey != LogicalKeyboardKey.escape ||
+        _controller.text.isEmpty) {
+      return KeyEventResult.ignored;
+    }
+    final composing = _controller.value.composing;
+    if (composing.isValid && !composing.isCollapsed) {
+      return KeyEventResult.ignored;
+    }
+    _clear();
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _inputFocus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        onKeyEvent: _handleKey,
+        child: TextField(
+          controller: _controller,
+          focusNode: _inputFocus,
+          onChanged: widget.onChanged,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            labelText: widget.label,
+            suffixIcon: widget.query.isNotEmpty
+                ? IconButton(
+                    tooltip: widget.clearLabel,
+                    onPressed: _clear,
+                    icon: const Icon(Icons.clear),
+                  )
+                : null,
+          ),
+        ),
+      );
+}
 
 /// Formats a civil date, not an instant that can shift in the local zone.
 String? formatSprintReviewDay(String iso, {required bool persian}) {

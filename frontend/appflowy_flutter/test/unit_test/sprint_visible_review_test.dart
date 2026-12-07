@@ -1,9 +1,47 @@
 import 'package:appflowy/plugins/database/application/row/sprint_plan.dart';
 import 'package:appflowy/plugins/database/grid/presentation/sprint_visible_review.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('resets only sprint search by button or Escape and keeps focus',
+      (tester) async {
+    var query = '';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => SprintReviewSearchField(
+              query: query,
+              label: 'جست‌وجوی اسپرینت',
+              clearLabel: 'پاک‌کردن جست‌وجو',
+              onChanged: (value) => setState(() => query = value),
+            ),
+          ),
+        ),
+      ),
+    );
+    final input = find.byType(TextField);
+    final clear = find.byTooltip('پاک‌کردن جست‌وجو');
+    expect(clear, findsNothing);
+    await tester.enterText(input, 'پکیج ۱۲');
+    await tester.pump();
+    expect(query, 'پکیج ۱۲');
+    await tester.tap(clear);
+    await tester.pump();
+    expect(query, '');
+    expect(tester.widget<TextField>(input).focusNode?.hasFocus, isTrue);
+    await tester.enterText(input, 'پکیج ۱۲');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(query, '');
+    expect(clear, findsNothing);
+    expect(tester.widget<TextField>(input).focusNode?.hasFocus, isTrue);
+  });
+
+
   final plan = SprintPlan.empty()
       .create(const Sprint(
         id: 'sprint',

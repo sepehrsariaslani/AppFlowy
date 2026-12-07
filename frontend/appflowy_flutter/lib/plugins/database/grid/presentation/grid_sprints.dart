@@ -640,18 +640,17 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                 _reviewQueryEpoch++;
               }),
             ),
-          TextField(
+          SprintReviewSearchField(
             key: ValueKey(_reviewBySprintName),
+            query: _query,
+            label: _reviewBySprintName
+                ? 'sprintVisibleReview.searchBySprintName'.tr()
+                : _tr(context, 'جست‌وجوی وظایف', 'Search tasks'),
+            clearLabel: 'sprintVisibleReview.clearSearch'.tr(),
             onChanged: (value) => setState(() {
               _query = value;
               _reviewQueryEpoch++;
             }),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              labelText: _reviewBySprintName
-                  ? 'sprintVisibleReview.searchBySprintName'.tr()
-                  : _tr(context,'جست‌وجوی وظایف','Search tasks'),
-            ),
           ),
         ],
         Expanded(child:plan==null
