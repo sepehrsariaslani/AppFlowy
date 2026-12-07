@@ -650,6 +650,23 @@ class _GalleryPageState extends State<GalleryPage> {
       final entries = groupId != null && tree != null
           ? _groupedListCollapse.project(tree, groupId, byId.keys, subgroup: subgroup)
           : null;
+      final branches = groupId != null && tree != null
+          ? tree.visibleBranches(byId.keys)
+          : const <String>{};
+      bool canChange() => !_rowSelectionController.isSelecting &&
+          context.read<PageAccessLevelBloc>().state.isEditable;
+      void changeBranches(bool collapse) {
+        if (groupId == null || !canChange()) return;
+        setState(() {
+          _groupedListCollapse.setBranches(
+            groupId,
+            branches,
+            collapse: collapse,
+            subgroup: subgroup,
+          );
+        });
+      }
+
       Widget wrapRow(RowMetaPB row, SubItemEntry? entry) {
         final card = _buildRowCard(context, row, gallerySettings: gallerySettings);
         return Padding(
@@ -680,6 +697,20 @@ class _GalleryPageState extends State<GalleryPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (groupId != null && branches.isNotEmpty && canChange())
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 16, end: 16),
+              child: ListHierarchyBranchButtons(
+                expandLabel: 'databaseList.expandAllSubItems'.tr(),
+                collapseLabel: 'databaseList.collapseAllSubItems'.tr(),
+                onExpand: branches.any((id) => _groupedListCollapse.isCollapsed(
+                  groupId, id, subgroup: subgroup,
+                ),) ? () => changeBranches(false) : null,
+                onCollapse: branches.any((id) => !_groupedListCollapse.isCollapsed(
+                  groupId, id, subgroup: subgroup,
+                ),) ? () => changeBranches(true) : null,
+              ),
+            ),
           if (entries == null)
             for (final row in rows) wrapRow(row, null)
           else

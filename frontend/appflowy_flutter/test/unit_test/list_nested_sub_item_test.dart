@@ -67,6 +67,24 @@ void main() {
     expect(project('open', a, rows), [('parent', 0), ('child', 1)]);
   });
 
+  test('bulk grouping preserves other subgroups and branches outside the loaded page', () {
+    final tree = SubItemTree.empty()
+        .move('child', 'parent')
+        .move('outside-child', 'outside');
+    final folds = GroupedListCollapse();
+    const a = (fieldId: 'teams', sectionId: 'a');
+    const b = (fieldId: 'teams', sectionId: 'b');
+    final branches = tree.visibleBranches(['parent', 'child']);
+    folds.toggle('open', 'outside', subgroup: a);
+    folds.setBranches('open', branches, collapse: true, subgroup: a);
+    expect(folds.isCollapsed('open', 'parent', subgroup: a), isTrue);
+    expect(folds.isCollapsed('open', 'parent', subgroup: b), isFalse);
+    expect(folds.isCollapsed('done', 'parent', subgroup: a), isFalse);
+    folds.setBranches('open', branches, collapse: false, subgroup: a);
+    expect(folds.isCollapsed('open', 'parent', subgroup: a), isFalse);
+    expect(folds.isCollapsed('open', 'outside', subgroup: a), isTrue);
+  });
+
   testWidgets('RTL disclosure has a separate tap and caps indentation', (tester) async {
     var folded = 0;
     var opened = 0;

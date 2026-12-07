@@ -68,6 +68,23 @@ class GroupedListCollapse {
     if (group.isEmpty) _collapsed.remove(scope);
   }
 
+  void setBranches(
+    String groupId,
+    Set<String> branchIds, {
+    required bool collapse,
+    ListSubgroupScope? subgroup,
+  }) {
+    if (branchIds.isEmpty) return;
+    final scope = (groupId, subgroup);
+    final group = _collapsed.putIfAbsent(scope, () => <String>{});
+    if (collapse) {
+      group.addAll(branchIds);
+    } else {
+      group.removeAll(branchIds);
+    }
+    if (group.isEmpty) _collapsed.remove(scope);
+  }
+
   void remove(String groupId) =>
       _collapsed.removeWhere((scope, _) => scope.$1 == groupId);
 
