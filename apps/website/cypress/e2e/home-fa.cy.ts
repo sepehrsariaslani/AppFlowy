@@ -813,7 +813,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/use-cases/income-expense', '/use-cases/client-approval', '/updates', '/about'].map((path) => origin + path) : []);
+      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/templates', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/use-cases/income-expense', '/use-cases/client-approval', '/use-cases/sales-invoice', '/updates', '/about', '/templates/project-management-fixture', '/templates/agency-planning-fixture'].map((path) => origin + path) : []);
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);

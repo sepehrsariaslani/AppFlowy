@@ -1,12 +1,12 @@
 import { GroupByCategoryTemplateList, Template, TemplateCategory, TemplateSummary } from '@/lib/interface';
 import axios from 'axios';
 
-const hambaftOriginConfigured = Boolean(process.env.NEXT_PUBLIC_HAMBAFT_SITE_URL);
+import { hambaftSiteOrigin } from '@/lib/hambaft-site-metadata';
 const hambaftApiOrigin =
   process.env.APPFLOWY_CLOUD_URL ||
   process.env.NEXT_PUBLIC_HAMBAFT_API_URL ||
   process.env.NEXT_PUBLIC_WEB_APPLICATION_URL;
-const AF_API_BASE_URL = hambaftOriginConfigured
+const AF_API_BASE_URL = hambaftSiteOrigin
   ? typeof window === 'undefined'
     ? hambaftApiOrigin
     : ''

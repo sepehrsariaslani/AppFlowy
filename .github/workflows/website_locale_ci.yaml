@@ -70,7 +70,7 @@ jobs:
           cp cypress/fixtures/chunk-recovery-page.tsx app/hambaft-ci-chunk-recovery/page.tsx
           node cypress/fixtures/template-catalog-server.mjs > "$RUNNER_TEMP/template-fixture.log" 2>&1 &
           template_pid=$!
-          NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:3911 pnpm exec next dev --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/next-website.log" 2>&1 &
+          APPFLOWY_CLOUD_URL=http://127.0.0.1:3911 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:3911 pnpm exec next dev --hostname 127.0.0.1 --port 3000 > "$RUNNER_TEMP/next-website.log" 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" "$template_pid" 2>/dev/null || true; rm -f app/hambaft-ci-chunk-recovery/page.tsx; rmdir app/hambaft-ci-chunk-recovery' EXIT
           for _ in {1..8}; do
