@@ -17,7 +17,7 @@ export type UpdateEntry = {
   surface: Exclude<Scope, 'all'>;
   title: string;
   detail: string;
-  href?: string;
+  link?: { href: string; label: string };
 };
 
 export default function UpdateList({ entries }: { entries: readonly UpdateEntry[] }) {
@@ -66,13 +66,13 @@ export default function UpdateList({ entries }: { entries: readonly UpdateEntry[
         {shown.length ? `${count} تغییر` : 'تغییری با این جست‌وجو در بخش انتخاب‌شده پیدا نشد.'}
       </p>
       <ul id={resultId} className='mt-2 grid min-w-0 gap-3' data-testid='hambaft-update-list'>
-        {shown.map(({ surface, title, detail, href }) => (
+        {shown.map(({ surface, title, detail, link }) => (
           <li key={title} className='min-w-0 rounded-xl border border-border bg-white p-4 sm:p-6'>
             <p className='text-xs font-medium text-text-secondary'>{labels[surface]}</p>
             <h3 className='mt-2 text-base font-bold text-text-primary'>{title}</h3>
             <p className='mt-2 text-sm leading-7 text-text-secondary'>{detail}</p>
-            {href && <Link href={href} className='mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
-              راهنمای زیرجدول پروژه
+            {link && <Link href={link.href} className='mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+              {link.label}
             </Link>}
           </li>
         ))}

@@ -12,9 +12,15 @@ const description = 'تغییرهای تازهٔ نسخهٔ وب، نسخهٔ ن
 const entries: UpdateEntry[] = [
   {
     surface: 'web',
+    title: 'دورهٔ فعال، دورهٔ بعد و بک‌لاگ را کنار هم مرور کنید',
+    detail: 'در «برنامه‌ریزی اسپرینت»، آخرین دورهٔ بسته و کارهای قابل‌مشاهدهٔ هر دوره هم دیده می‌شوند. مرور، موعد یا عضویت کارها را عوض نمی‌کند.',
+    link: { href: '/use-cases/project-management#project-sprint-planning', label: 'راهنمای برنامه‌ریزی اسپرینت' },
+  },
+  {
+    surface: 'web',
     title: 'زیرجدول هزینه‌ها را بدون تمپلیت به پروژه وصل کنید',
     detail: 'در اپ وب جدول هزینه‌ها را یک‌بار به پروژه‌ها وصل کنید. سپس ردیف‌های بارگیری‌شدهٔ هر پروژه را در همان صفحه بر اساس مبلغ، مرحله یا تاریخ بررسی کنید. فیلتر موعد با «از تاریخ»، «تا تاریخ» یا هر دو کار می‌کند.',
-    href: '/use-cases/project-management#project-subtables',
+    link: { href: '/use-cases/project-management#project-subtables', label: 'راهنمای زیرجدول پروژه' },
   },
   {
     surface: 'web',

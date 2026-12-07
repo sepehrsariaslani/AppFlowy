@@ -626,7 +626,7 @@ describe('Persian Hambaft home introduction', () => {
       cy.contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
       cy.get('time[datetime="2026-12-06"]').should('contain.text', '۱۵ آذر');
       cy.get('time[datetime="2026-12-07"]').should('contain.text', '۱۶ آذر ۱۴۰۵');
-      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 8);
+      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 9);
       cy.contains('فیلتر موعد با').should('be.visible');
       cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
       cy.get('[download], a[href*="github.com"]').should('not.exist');
@@ -1298,10 +1298,23 @@ it('filters verified update notes by product area without implying a deployment'
   cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 2);
   cy.contains('پیش‌نمایش فقط‌خواندنی است، نه فایل نصب منتشرشده').should('be.visible');
   cy.contains('button', 'برنامهٔ وب').click().should('have.attr', 'aria-pressed', 'true');
-  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 4);
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 5);
   cy.contains('a', 'راهنمای زیرجدول پروژه').click();
   cy.location('pathname').should('eq', '/use-cases/project-management');
   cy.location('hash').should('eq', '#project-subtables');
+});
+
+it('links the sprint planning update to its Persian project guide on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/updates');
+  cy.contains('a', 'راهنمای برنامه‌ریزی اسپرینت').should('be.visible').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-sprint-planning');
+  cy.get('[data-testid="project-sprint-planning-guide"]').within(() => {
+    cy.contains('h2', 'کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید').should('be.visible');
+    cy.contains('کارها را به دورهٔ دیگری منتقل نمی‌کند').should('be.visible');
+    cy.contains('ممکن است نسخهٔ فعلی فضای کارتان هنوز آن را نداشته باشد').should('be.visible');
+  });
 });
 
 it('searches published update notes in the selected product area with Persian and Arabic spelling', () => {
@@ -1315,7 +1328,7 @@ it('searches published update notes in the selected product area with Persian an
   cy.get('[data-testid="hambaft-update-list"] li').should('not.exist');
   cy.contains('button', 'پاک‌کردن جست‌وجو').click();
   search().should('be.focused').and('have.value', '');
-  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 4);
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 5);
   cy.location('pathname').should('eq', '/updates');
 });
 

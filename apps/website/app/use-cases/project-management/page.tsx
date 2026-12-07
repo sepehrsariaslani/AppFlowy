@@ -92,6 +92,21 @@ export default function ProjectManagementUseCase() {
           این فهرست فقط کارهای زمان‌دارِ قابل‌مشاهدهٔ همین نما را بررسی می‌کند. جست‌وجو، فیلتر و مرتب‌سازی، تاریخ یا پیوند کارها را تغییر نمی‌دهند.
         </p>
       </section>
+      <section id='project-sprint-planning' aria-labelledby='project-sprint-planning-title' data-testid='project-sprint-planning-guide'
+        className={`mt-5 scroll-mt-28 ${surface}`}>
+        <h2 id='project-sprint-planning-title' className='text-lg font-bold text-text-primary'>کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید</h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          فرض کنید تیم فروشگاه می‌خواهد بعد از تحویل نسخهٔ اول، کارهای باقی‌مانده را مرور کند. اگر در جدول نسخهٔ وب گزینهٔ «برنامه‌ریزی اسپرینت» را می‌بینید، از همان‌جا شروع کنید.
+        </p>
+        <ol className='mt-3 list-decimal space-y-2 ps-5 text-sm leading-7 text-text-secondary'>
+          <li>در بخش «اسپرینت‌ها» روی «برنامه‌ریزی اسپرینت» بزنید.</li>
+          <li>کارهای دورهٔ فعال، دورهٔ بعدی، آخرین دورهٔ بسته و بک‌لاگ را بررسی کنید. اگر لازم است، فیلترهای جدول را چک کنید تا بدانید چه کارهایی از نما بیرون مانده‌اند.</li>
+          <li>نام دوره را باز کنید و برای دیدن جزئیات، روی خود کار بزنید. انتخاب این حالت، کارها را به دورهٔ دیگری منتقل نمی‌کند.</li>
+        </ol>
+        <p className='mt-3 text-sm leading-7 text-text-secondary'>
+          این راهنما مربوط به رفتاری است که در کد اپ وب آزمایش شده؛ ممکن است نسخهٔ فعلی فضای کارتان هنوز آن را نداشته باشد.
+        </p>
+      </section>
       <section id='project-subtables' aria-labelledby='project-subtables-title' data-testid='project-subtables-guide'
         className={`mt-5 scroll-mt-28 ${surface}`}>
         <h2 id='project-subtables-title' className='text-lg font-bold text-text-primary'>هزینه‌های هر پروژه را همان‌جا ببینید</h2>
