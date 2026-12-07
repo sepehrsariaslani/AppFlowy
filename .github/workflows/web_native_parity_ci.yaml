@@ -29,6 +29,7 @@ on:
       - 'apps/web/src/application/database-yjs/open-pages-in.ts'
       - 'apps/web/src/application/database-yjs/hooks/useNativeRowOpeningContext.ts'
       - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/list-view-color-settings.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
       - 'apps/web/src/components/editor/components/blocks/ai-meeting/**'
       - 'apps/web/src/components/chat/provider/ai-assistant-provider.tsx'
@@ -269,6 +270,7 @@ on:
       - 'apps/web/src/application/database-yjs/open-pages-in.ts'
       - 'apps/web/src/application/database-yjs/hooks/useNativeRowOpeningContext.ts'
       - 'apps/web/src/application/database-yjs/__tests__/open-pages-in.test.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/list-view-color-settings.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
       - 'apps/web/src/components/editor/components/blocks/ai-meeting/**'
       - 'apps/web/src/components/chat/provider/ai-assistant-provider.tsx'
@@ -522,6 +524,7 @@ jobs:
           src/components/database/components/cell/rollup/RollupCell.test.tsx
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
+          src/application/database-yjs/__tests__/list-view-color-settings.test.ts
           src/application/database-yjs/fields/formula/__tests__/language.test.ts
           src/application/database-yjs/fields/formula/__tests__/field-types.test.ts
           src/components/app/search/__tests__/SearchAIOverview.test.tsx
