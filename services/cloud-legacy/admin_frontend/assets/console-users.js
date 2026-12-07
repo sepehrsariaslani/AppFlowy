@@ -40,22 +40,35 @@
       table: '#admin-users-table', cell: '[data-console-user-email]' },
     { button: '[data-console-sso-sort]', fallback: '[data-console-sso-sort-fallback]', icon: '[data-console-sso-sort-icon]',
       table: '#admin-sso-table', cell: '[data-console-sso-entity]' },
+    { button: '[data-console-user-date-sort]', fallback: '[data-console-user-date-fallback]', icon: '[data-console-user-date-icon]',
+      table: '#admin-users-table', cell: 'time[data-console-sort-time]', numeric: true },
+    { button: '[data-console-sso-date-sort]', fallback: '[data-console-sso-date-fallback]', icon: '[data-console-sso-date-icon]',
+      table: '#admin-sso-table', cell: 'time[data-console-sort-time]', numeric: true },
   ];
 
   function sortRows(button, sorter) {
     const header = button.closest('th');
-    const body = button.closest(sorter.table)?.tBodies[0];
+    const table = button.closest(sorter.table);
+    const body = table?.tBodies[0];
     if (!header || !body) return;
     const ascending = header.getAttribute('aria-sort') !== 'ascending';
     const rows = [...body.rows].map((row, index) => ({
-      row, index, label: row.querySelector(sorter.cell)?.textContent.trim() ?? '',
+      row, index, label: (sorter.numeric
+        ? row.querySelector(sorter.cell)?.dataset.consoleSortTime
+        : row.querySelector(sorter.cell)?.textContent.trim()) ?? '',
     }));
     rows.sort((a, b) => {
       if (!a.label || !b.label) return Number(!a.label) - Number(!b.label) || a.index - b.index;
-      const order = textOrder.compare(a.label, b.label);
+      const order = sorter.numeric ? Number(a.label) - Number(b.label) : textOrder.compare(a.label, b.label);
       return (ascending ? order : -order) || a.index - b.index;
     });
     for (const { row } of rows) body.appendChild(row);
+    for (const other of sorters.filter((item) => item.table === sorter.table && item !== sorter)) {
+      const otherButton = table.querySelector(other.button);
+      otherButton?.closest('th')?.removeAttribute('aria-sort');
+      const otherIcon = otherButton?.querySelector(other.icon);
+      if (otherIcon) otherIcon.textContent = '↕';
+    }
     header.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
     const icon = button.querySelector(sorter.icon);
     if (icon) icon.textContent = ascending ? '↑' : '↓';

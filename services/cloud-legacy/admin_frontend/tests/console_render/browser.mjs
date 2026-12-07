@@ -376,6 +376,27 @@ try {
       assert.equal(sortState.descending.sort, 'descending');
       assert.equal(sortState.descending.visible, 1);
       assert.deepEqual([...sortState.descending.routes].sort(), [...sortState.initial.routes].sort());
+      const dateOrder = (listId, kind, cellSelector) => execute(`
+        const list = document.getElementById(${JSON.stringify(listId)});
+        const previous = list.querySelector('[data-console-${kind}-sort]').closest('th');
+        const button = list.querySelector('[data-console-${kind}-date-sort]');
+        const state = () => ({
+          labels: [...list.querySelectorAll(${JSON.stringify(cellSelector)})].map((cell) => cell.textContent.trim()),
+          visible: [...list.querySelectorAll('tbody tr:not([hidden])')].length,
+          sort: button.closest('th').getAttribute('aria-sort'),
+          prior: previous.getAttribute('aria-sort'),
+        });
+        const initial = state();
+        button.click();
+        const ascending = state();
+        button.click();
+        return { initial, ascending, descending: state() };
+      `);
+      const userDates = await dateOrder('admin-users', 'user', '[data-console-user-email]');
+      const validInCurrentOrder = userDates.initial.labels.filter((label) => !label.startsWith('invalid@'));
+      const invalid = userDates.initial.labels.find((label) => label.startsWith('invalid@'));
+      assert.deepEqual(userDates.ascending, { labels: [...validInCurrentOrder, invalid], visible: 1, sort: 'ascending', prior: null });
+      assert.deepEqual(userDates.descending, { labels: [...validInCurrentOrder, invalid], visible: 1, sort: 'descending', prior: null });
       console.log('Persian console local user search checks passed');
 
       await run(`/session/${session}/url`, 'POST', { url: new URL('sso-table.html', page).href });
@@ -443,6 +464,10 @@ try {
       assert.equal(ssoSort.descending.sort, 'descending');
       assert.equal(ssoSort.descending.visible, 1);
       assert.deepEqual([...ssoSort.descending.routes].sort(), [...ssoSort.initial.routes].sort());
+      const ssoDates = await dateOrder('sso-list', 'sso', '[data-console-sso-entity]');
+      const orderedDates = ['urn:fixture:SECOND', 'fixture-domain.example.invalid'];
+      assert.deepEqual(ssoDates.ascending, { labels: orderedDates, visible: 1, sort: 'ascending', prior: null });
+      assert.deepEqual(ssoDates.descending, { labels: [...orderedDates].reverse(), visible: 1, sort: 'descending', prior: null });
       console.log('Persian console local SSO search checks passed');
 
       const currentItems = () => execute(`
