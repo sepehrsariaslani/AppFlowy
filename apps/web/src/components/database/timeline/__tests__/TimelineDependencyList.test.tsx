@@ -274,3 +274,24 @@ it('orders only the filtered visible items while retaining ties and unknown offs
   expect(sequence()).toEqual([...names(0, 1, 2, 3), 'دیگر']);
   expect(items.map(({ link }) => link.lag)).toEqual(values);
 });
+
+it('orders filtered dependency titles with Persian numeric names and keeps blanks last', () => {
+  const items = [
+    { ...entries[0], key: 'd:10', fromTitle: 'کار ۱۰', toTitle: 'مرحله ۲' },
+    { ...entries[0], key: 'd:2', fromTitle: 'کار ۲', toTitle: 'مرحله ۱۲' },
+    { ...entries[0], key: 'd:empty', fromTitle: '', toTitle: 'مرحله ۳' },
+    { ...entries[0], key: 'd:hidden', fromTitle: 'کار ۱', toTitle: 'خارج' },
+  ];
+  render(<TimelineDependencyList entries={items} conflictKeys={new Set()} />);
+  openList();
+  const dialog = within(screen.getByRole('dialog'));
+  const sort = dialog.getByRole('combobox', { name: 'timeline.dependencyList.sort' });
+  const sequence = () => dialog.getAllByRole('listitem').map((item) => item.querySelectorAll('dd')[1]?.textContent);
+
+  fireEvent.change(dialog.getByRole('textbox'), { target: { value: 'مرحله' } });
+  fireEvent.change(sort, { target: { value: 'predecessor' } });
+  expect(sequence()).toEqual(['مرحله ۱۲', 'مرحله ۲', 'مرحله ۳']);
+  fireEvent.change(sort, { target: { value: 'successor' } });
+  expect(sequence()).toEqual(['مرحله ۲', 'مرحله ۳', 'مرحله ۱۲']);
+  expect(items.map(({ key }) => key)).toEqual(['d:10', 'd:2', 'd:empty', 'd:hidden']);
+});

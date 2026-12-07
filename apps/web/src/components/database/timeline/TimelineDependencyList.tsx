@@ -67,7 +67,7 @@ const offsetModes = ['all', 'earlier', 'later', 'same'] as const;
 type OffsetMode = (typeof offsetModes)[number];
 const searchScopes = ['either', 'predecessor', 'successor'] as const;
 type SearchScope = (typeof searchScopes)[number];
-const sortModes = ['view', 'conflict', 'lagAsc', 'lagDesc'] as const;
+const sortModes = ['view', 'conflict', 'lagAsc', 'lagDesc', 'predecessor', 'successor'] as const;
 type SortMode = (typeof sortModes)[number];
 
 type Props = {
@@ -122,6 +122,16 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   }, [conflicts, entries, offsetMode, onlyConflicts, query, relationType, searchScope, untitled]);
   const sortedResults = useMemo(() => {
     if (sortMode === 'view') return results;
+    if (sortMode === 'predecessor' || sortMode === 'successor') {
+      const field = sortMode === 'predecessor' ? 'fromTitle' : 'toTitle';
+      const compare = new Intl.Collator(i18n?.resolvedLanguage ?? i18n?.language, {
+        numeric: true, sensitivity: 'base',
+      }).compare;
+      return results.map((entry) => ({ entry, label: searchText(entry[field]) })).sort((a, b) => {
+        if (!a.label || !b.label) return Number(Boolean(b.label)) - Number(Boolean(a.label));
+        return compare(a.label, b.label);
+      }).map(({ entry }) => entry);
+    }
     return [...results].sort((a, b) => {
       if (sortMode === 'conflict') return Number(conflictKeys.has(b.key)) - Number(conflictKeys.has(a.key));
       const aValid = Number.isFinite(a.link.lag);
@@ -130,7 +140,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
       if (!aValid || !bValid) return Number(bValid) - Number(aValid);
       return sortMode === 'lagAsc' ? a.link.lag - b.link.lag : b.link.lag - a.link.lag;
     });
-  }, [conflictKeys, results, sortMode]);
+  }, [conflictKeys, i18n?.language, i18n?.resolvedLanguage, results, sortMode]);
   useLayoutEffect(() => {
     const target = nextFocus.current;
 

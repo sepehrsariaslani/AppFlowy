@@ -5438,7 +5438,7 @@
       "copyFailed": "Could not copy the dependencies.",
       "shownCount": "Showing {{shown}} of {{total}} dependencies",
       "sort": "List order",
-      "sortModes": {"view":"Current view order","conflict":"Conflicts first","lagAsc":"Offset: low to high","lagDesc":"Offset: high to low"},
+      "sortModes": {"view":"Current view order","conflict":"Conflicts first","lagAsc":"Offset: low to high","lagDesc":"Offset: high to low","predecessor":"Predecessor name","successor":"Dependent task name"},
       "searchScope": "Search in",
       "searchScopes": {"either":"Both sides","predecessor":"Predecessor only","successor":"Successor only"},
       "clearFilters": "Clear dependency filters",

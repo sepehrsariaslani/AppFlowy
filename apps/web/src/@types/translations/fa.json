@@ -5743,7 +5743,7 @@
       "copyFailed": "کپی وابستگی‌ها انجام نشد.",
       "shownCount": "نمایش {{shown}} از {{total}} وابستگی",
       "sort": "ترتیب فهرست",
-      "sortModes": {"view":"ترتیب فعلی نما","conflict":"اول تداخل‌ها","lagAsc":"فاصله از کم به زیاد","lagDesc":"فاصله از زیاد به کم"},
+      "sortModes": {"view":"ترتیب فعلی نما","conflict":"اول تداخل‌ها","lagAsc":"فاصله از کم به زیاد","lagDesc":"فاصله از زیاد به کم","predecessor":"نام پیش‌نیاز","successor":"نام کار وابسته"},
       "searchScope": "جست‌وجو در",
       "searchScopes": {"either":"هر دو سمت","predecessor":"فقط پیش‌نیاز","successor":"فقط کار وابسته"},
       "clearFilters": "پاک‌کردن فیلترهای وابستگی",
