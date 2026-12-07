@@ -106,7 +106,7 @@ class _GalleryViewSettingsPopoverState
       } else {
         unawaited(_loadSettings());
       }
-    });
+    },);
     widget.databaseController.fieldController.addListener(
       onReceiveFields: _onFieldOrderChanged,
     );
@@ -399,7 +399,7 @@ class _GalleryViewSettingsPopoverState
         .databaseController.fieldController.fieldInfos
         .where((field) =>
             field.fieldType == FieldType.SingleSelect ||
-            field.fieldType == FieldType.MultiSelect)
+            field.fieldType == FieldType.MultiSelect,)
         .map((field) => field.id)
         .toSet();
     if (fieldId != null && !supportedFieldIds.contains(fieldId)) return;
@@ -521,8 +521,8 @@ class _GalleryViewSettingsPopoverState
             Text(_error ?? _loadFailedMessage),
             TextButton(
               onPressed: () => _loadSettings(),
-              child: Text('databaseGallery.previewRetry'.tr())),
-          ]),
+              child: Text('databaseGallery.previewRetry'.tr()),),
+          ],),
         ),
       );
     }
@@ -534,7 +534,7 @@ class _GalleryViewSettingsPopoverState
     final listColorProperties = availableProperties
         .where((field) =>
             field.fieldType == FieldType.SingleSelect ||
-            field.fieldType == FieldType.MultiSelect)
+            field.fieldType == FieldType.MultiSelect,)
         .toList();
     final defaultVisiblePropertyIds = availableProperties
         .where((field) => field.visibility?.isVisibleState() ?? false)
@@ -881,7 +881,7 @@ class _GalleryViewSettingsPopoverState
                             ? null
                             : (visible) => _save((current) {
                                 final next = Set<String>.from(current.visiblePropertyIds ??
-                                    defaultVisiblePropertyIds);
+                                    defaultVisiblePropertyIds,);
                                 if (visible ?? false) {
                                   next.add(field.id);
                                 } else {

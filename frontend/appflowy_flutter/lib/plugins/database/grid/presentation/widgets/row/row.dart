@@ -171,7 +171,7 @@ class _RowLeadingState extends State<_RowLeading> {
   }
 
   Widget _subItemMenuAction(BuildContext context, InlineSubItemsController controller,
-      String action, IconData icon, String fa, String en) {
+      String action, IconData icon, String fa, String en,) {
     final bloc = context.read<GridBloc>();
     return SizedBox(height: GridSize.popoverItemHeight, child: FlowyButton(
       text: FlowyText(subItemText(context,fa,en),overflow:TextOverflow.ellipsis,lineHeight:1),
@@ -180,14 +180,14 @@ class _RowLeadingState extends State<_RowLeading> {
         popoverController.close();
         performInlineSubItemAction(context,controller,bloc,widget.rowId,action);
       },
-    ));
+    ),);
   }
 
   void _selectRow(BuildContext context, GridRowSelectionController controller) {
     final rows = context.read<GridBloc>().state.rowInfos.map((r) => r.rowId);
     final ordered = InlineSubItemsScope.of(context)?.project(rows).map((e) => e.id).toList() ?? rows.toList();
     controller.toggle(widget.rowId, orderedRows: ordered,
-      extend: HardwareKeyboard.instance.isShiftPressed);
+      extend: HardwareKeyboard.instance.isShiftPressed,);
   }
 
   Widget _activeWidget(BuildContext context, GridRowSelectionController? selection) {
@@ -201,7 +201,7 @@ class _RowLeadingState extends State<_RowLeading> {
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             onChanged: (_) => _selectRow(context, selection),
-          ))
+          ),)
         else InsertRowButton(viewId: widget.viewId),
         if (widget.reorderable)
           ReorderableDragStartListener(index: widget.index, child: RowMenuButton(openMenu: popoverController.show))
@@ -350,7 +350,7 @@ class RowContent extends StatelessWidget {
             final List<GridCellAccessoryBuilder> accessories = [];
             if (fieldInfo.field.isPrimary) {
               accessories.add(GridCellAccessoryBuilder(builder: (key) =>
-                InlineAddSubItem(key: key, rowId: cellContext.rowId)));
+                InlineAddSubItem(key: key, rowId: cellContext.rowId),),);
               accessories.add(
                 GridCellAccessoryBuilder(
                   builder: (key) => PrimaryCellAccessory(

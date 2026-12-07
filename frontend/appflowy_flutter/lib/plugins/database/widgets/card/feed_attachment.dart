@@ -175,7 +175,7 @@ class _FeedAttachmentState extends State<FeedAttachment> {
       blockId: widget.playbackBlockId, fieldId: widget.playbackFieldId,
       fileId: widget.playbackFileId,
       uploadType: widget.uploadType, kind: kind, profile: widget.userProfile,
-    ));
+    ),);
   }
 
   @override
@@ -185,7 +185,7 @@ class _FeedAttachmentState extends State<FeedAttachment> {
       const SizedBox(width: 8),
       Expanded(child: Text(widget.name.isEmpty
           ? 'databaseFeed.attachment'.tr() : widget.name,
-        maxLines: 2, overflow: TextOverflow.ellipsis)),
+        maxLines: 2, overflow: TextOverflow.ellipsis,),),
       if (widget.playbackKind != null && widget.url.isNotEmpty)
         IconButton(
           tooltip: 'feedPlayback.play'.tr(),
@@ -195,7 +195,7 @@ class _FeedAttachmentState extends State<FeedAttachment> {
       if (widget.interactive && widget.url.isNotEmpty) ...[
         if (_busy)
           const SizedBox.square(dimension: 20,
-            child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+            child: CircularProgressIndicator.adaptive(strokeWidth: 2),)
         else ...[
           if (widget.uploadType == FileUploadTypePB.NetworkFile &&
               FeedMediaSource.webUri(widget.url) != null)

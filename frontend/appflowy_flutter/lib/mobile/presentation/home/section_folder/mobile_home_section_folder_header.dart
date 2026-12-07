@@ -6,7 +6,7 @@ const Key mobileCreateNewPageButtonKey = Key('mobileCreateNewPageButtonKey');
 
 class MobileSectionFolderHeader extends StatelessWidget {
   const MobileSectionFolderHeader({super.key, required this.title, required this.onPressed,
-    required this.onAdded, required this.isExpanded});
+    required this.onAdded, required this.isExpanded,});
   final String title;
   final VoidCallback onPressed;
   final VoidCallback onAdded;
@@ -25,17 +25,17 @@ class MobileSectionFolderHeader extends StatelessWidget {
               const SizedBox(width: 8),
               Icon(isExpanded ? Icons.keyboard_arrow_down :
                 Directionality.of(context) == TextDirection.rtl ? Icons.keyboard_arrow_left :
-                Icons.keyboard_arrow_right, size: 20, color: colors.onSurfaceVariant),
+                Icons.keyboard_arrow_right, size: 20, color: colors.onSurfaceVariant,),
               const SizedBox(width: 8),
               Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: colors.onSurfaceVariant))),
-            ]),
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: colors.onSurfaceVariant),),),
+            ],),
           ),
-        )),
+        ),),
         IconButton(key: mobileCreateNewPageButtonKey,
           tooltip: 'notionUi.newPage'.tr(), onPressed: onAdded,
-          icon: const Icon(Icons.add, size: 20)),
-      ]),
+          icon: const Icon(Icons.add, size: 20),),
+      ],),
     );
   }
 }

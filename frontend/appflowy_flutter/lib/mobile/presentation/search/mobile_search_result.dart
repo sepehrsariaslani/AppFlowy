@@ -112,7 +112,7 @@ class _MobileSearchResultListState extends State<MobileSearchResultList> {
     final now = DateTime.now();
     displayItems = displayItems.where((item) => _filter.matches(
       title: item.displayName, query: state.query ?? '', view: cachedViews[item.id],
-      views: cachedViews, accountId: accountId, now: now)).toList();
+      views: cachedViews, accountId: accountId, now: now,),).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -130,11 +130,11 @@ class _MobileSearchResultListState extends State<MobileSearchResultList> {
         ),
         const VSpace(4),
         SearchFilters(value: _filter, views: cachedViews, accountId: accountId,
-          onChanged: (value) => setState(() => _filter = value)),
+          onChanged: (value) => setState(() => _filter = value),),
         if (displayItems.isEmpty)
           Padding(padding: const EdgeInsets.all(16), child: isSearching
             ? const Center(child: CircularProgressIndicator.adaptive())
-            : _filter.active ? Text('notionUi.noFilteredResults'.tr()) : const _NoResult()),
+            : _filter.active ? Text('notionUi.noFilteredResults'.tr()) : const _NoResult(),),
         ListView.separated(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),

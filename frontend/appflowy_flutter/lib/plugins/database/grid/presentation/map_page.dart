@@ -138,7 +138,7 @@ class _MapPageState extends State<MapPage> {
           field.fieldType == FieldType.URL,
     );
     final defaultPlaceField = placeFields.where(
-        (field) => field.name.toLowerCase() == 'place' || field.name == 'مکان');
+        (field) => field.name.toLowerCase() == 'place' || field.name == 'مکان',);
     final selectedId = configuredFieldExists
         ? _settings.placeFieldId
         : (defaultPlaceField.isEmpty ? null : defaultPlaceField.first.id);
@@ -553,10 +553,10 @@ class _MapPageState extends State<MapPage> {
                           : 'databaseMap.pinCount'.tr(args: [
                               records
                                   .where((record) =>
-                                      record.location?.hasCoordinates == true)
+                                      record.location?.hasCoordinates == true,)
                                   .length
                                   .toString(),
-                            ]),
+                            ],),
                       style: Theme.of(context).textTheme.labelMedium,
                     ),
                     if (records.any((record) => record.loadError)) ...[
@@ -778,7 +778,7 @@ class _MapPageState extends State<MapPage> {
           loadError: true,
         );
       }
-    }));
+    }),);
   }
 
   Future<String?> _loadRowTitle(RowInfo row) async {
@@ -809,7 +809,7 @@ class _MapPageState extends State<MapPage> {
       } catch (_) {
         return null;
       }
-    }, (_) => null);
+    }, (_) => null,);
   }
 
   Future<void> _selectPlaceField(String? fieldId) async {
@@ -964,7 +964,7 @@ class _MapPageState extends State<MapPage> {
                     (latText.isNotEmpty && lat == null) ||
                     (lonText.isNotEmpty && lon == null)) {
                   setDialogState(
-                      () => error = 'databaseMap.invalidLocation'.tr());
+                      () => error = 'databaseMap.invalidLocation'.tr(),);
                   return;
                 }
                 final location = Location.tryCreate(
@@ -974,7 +974,7 @@ class _MapPageState extends State<MapPage> {
                 );
                 if (location == null) {
                   setDialogState(
-                      () => error = 'databaseMap.invalidLocation'.tr());
+                      () => error = 'databaseMap.invalidLocation'.tr(),);
                   return;
                 }
                 Navigator.of(dialogContext).pop(location);

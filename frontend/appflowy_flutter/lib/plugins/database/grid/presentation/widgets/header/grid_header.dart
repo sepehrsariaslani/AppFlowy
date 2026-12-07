@@ -73,14 +73,14 @@ class _GridHeaderSliverAdaptorState extends State<GridHeaderSliverAdaptor> {
           child: ConstrainedBox(
             constraints: BoxConstraints(minWidth: databaseSize?.fullWidth == true && constraints.maxWidth.isFinite
                 ? (constraints.maxWidth - (widget.shrinkWrap ? horizontalPadding * 2 + paddingLeft : 0)).clamp(0.0, double.infinity).toDouble()
-                : 0),
+                : 0,),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               child: _GridHeader(viewId: widget.viewId, fieldController: fieldController),
             ),
           ),
         ),
-      )),
+      ),),
     );
   }
 }
@@ -190,7 +190,7 @@ class _GridHeaderState extends State<_GridHeader> {
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               onChanged: (_) => selection.toggleAll(ids),
-            ))
+            ),)
           : null,
       ),
     );
@@ -281,7 +281,7 @@ class _CreateFieldButtonState extends State<CreateFieldButton> {
           SizedBox(width: 20, child: Center(child: icon)),
           const SizedBox(width: 8),
           Expanded(child: Text(label, overflow: TextOverflow.ellipsis)),
-        ]),
+        ],),
       );
 
   @override
@@ -308,8 +308,8 @@ class _CreateFieldButtonState extends State<CreateFieldButton> {
           const FlowySvg(FlowySvgs.add_less_padding_s, size: Size.square(16)),
           const SizedBox(width: 6),
           Expanded(child: Text(LocaleKeys.grid_field_newProperty.tr(),
-            overflow: TextOverflow.ellipsis)),
-        ]),
+            overflow: TextOverflow.ellipsis,),),
+        ],),
       ),
     );
   }

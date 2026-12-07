@@ -10,7 +10,7 @@ import 'package:flutter_math_fork/flutter_math.dart';
 /// reference resolution, file operations or template execution.
 class FeedDocumentItem {
   const FeedDocumentItem(this.type, this.text, this.depth, {this.level = 2,
-    this.checked = false, this.unsupported = false, this.runs = const []});
+    this.checked = false, this.unsupported = false, this.runs = const [],});
   final String type, text;
   final int depth, level;
   final bool checked;
@@ -67,7 +67,7 @@ List<FeedDocumentRun> feedBoundedRuns(Object? delta, int limit) {
         code: attributes is Map && attributes['code'] == true,
         link: attributes is Map &&
             (attributes['href'] is String || attributes['link'] is String),
-      ));
+      ),);
     }
     remaining -= runes.length;
     if (remaining <= 0) break;
@@ -133,7 +133,7 @@ FeedDocumentSnapshot extractFeedDocumentSnapshot(DocumentDataPB document) {
         level: level is int ? level : 2,
         checked: data['checked'] == true,
         unsupported: unsupported,
-        runs: runs));
+        runs: runs,),);
     } catch (_) {
       // Malformed attributes are never rendered verbatim.
     }
@@ -238,7 +238,7 @@ class FeedDocumentSnapshotPage extends StatelessWidget {
     if (item.type == 'divider') return const Divider();
     if (item.type == 'math_equation') {
       return SingleChildScrollView(scrollDirection: Axis.horizontal,
-        child: Math.tex(item.text, onErrorFallback: (_) => Text(item.text)));
+        child: Math.tex(item.text, onErrorFallback: (_) => Text(item.text)),);
     }
     final marker = switch (item.type) {
       'image' || 'multi_image' => 'databaseFeed.imageAttachment',
@@ -255,8 +255,8 @@ class FeedDocumentSnapshotPage extends StatelessWidget {
         const Icon(Icons.info_outline, size: 16),
         const SizedBox(width: 8),
         Expanded(child: Text(item.text.trim().isEmpty ? marker.tr() :
-          '${marker.tr()} — ${item.text}', style: theme.textTheme.bodySmall)),
-      ]);
+          '${marker.tr()} — ${item.text}', style: theme.textTheme.bodySmall,),),
+      ],);
     }
     final prefix = switch (item.type) {
       'bulleted_list' => '• ',
@@ -288,7 +288,7 @@ class FeedDocumentSnapshotPage extends StatelessWidget {
   }
 
   TextSpan _textSpan(FeedDocumentItem item, ThemeData theme, TextStyle? style,
-      {String prefix = ''}) {
+      {String prefix = '',}) {
     return TextSpan(
       style: style,
       children: [

@@ -250,7 +250,7 @@ class _HomePageNavigationBar extends StatelessWidget {
           child: Row(children: [
             for (final item in BottomNavigationBarItemType.destinations)
               Expanded(child: _destination(context, item)),
-          ]),
+          ],),
         ),
       ),
     );
@@ -294,8 +294,8 @@ class _HomePageNavigationBar extends StatelessWidget {
                 Text(item.localizedLabel,
                   maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11, height: 1.15, color: color,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400)),
-              ]),
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,),),
+              ],),
             ),
           ),
         ),

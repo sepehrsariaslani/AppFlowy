@@ -133,7 +133,7 @@ class MobileTabBarHeader extends StatelessWidget {
                   return const SizedBox.shrink();
                 }
                 return actions;
-              }),
+              },),
             );
           },
         );
@@ -143,7 +143,7 @@ class MobileTabBarHeader extends StatelessWidget {
             children: [
               const _DatabaseViewSelectorButton(),
               SingleChildScrollView(
-                  scrollDirection: Axis.horizontal, child: controls),
+                  scrollDirection: Axis.horizontal, child: controls,),
             ],
           );
         }
@@ -151,8 +151,8 @@ class MobileTabBarHeader extends StatelessWidget {
           const Expanded(child: _DatabaseViewSelectorButton()),
           const SizedBox(width: 8),
           controls,
-        ]);
-      }),
+        ],);
+      },),
     );
   }
 }
@@ -336,7 +336,7 @@ class _DatabaseViewSelectorButtonState extends State<_DatabaseViewSelectorButton
     }
     if (isFeedDatabaseView(view)) {
       return Icon(Icons.view_stream_outlined,
-          size: 16, color: Theme.of(context).iconTheme.color);
+          size: 16, color: Theme.of(context).iconTheme.color,);
     }
     if (isGalleryDatabaseView(view) || isListDatabaseView(view)) {
       return Icon(
@@ -356,7 +356,7 @@ class _DatabaseViewSelectorButtonState extends State<_DatabaseViewSelectorButton
     }
     if (isMapDatabaseView(view)) {
       return Icon(Icons.map_outlined,
-          size: 16, color: Theme.of(context).iconTheme.color);
+          size: 16, color: Theme.of(context).iconTheme.color,);
     }
     if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       return SizedBox.square(

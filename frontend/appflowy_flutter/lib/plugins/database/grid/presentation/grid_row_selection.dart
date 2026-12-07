@@ -162,7 +162,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
     setState(() => _editing = true);
     try {
       await showDatabaseBulkEdit(context: context, viewId: viewId,
-        selected: selected, stillValid: stillValid);
+        selected: selected, stillValid: stillValid,);
     } finally {
       if (mounted) setState(() => _editing = false);
     }
@@ -279,11 +279,11 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
         spacing: 4,
         children: [
           Text('grid.row.selectedRowsCount'
-              .tr(args: [selectedCount.toString()])),
+              .tr(args: [selectedCount.toString()]),),
           if (availableIds.isNotEmpty)
             TextButton(
               onPressed: _busy || !editable || BulkCellValues.sameSelection(
-                availableIds, controller.selectedRowIds) ? null :
+                availableIds, controller.selectedRowIds,) ? null :
                   () => controller.selectRows(availableIds),
               child: Text(bulkText(context, 'انتخاب همه', 'Select all')),
             ),
@@ -298,7 +298,7 @@ class _GridRowSelectionToolbarState extends State<GridRowSelectionToolbar> {
             onPressed: _busy || !editable || selectedCount == 0 ||
                 selectedCount > BulkCellValues.maxRows ? null : _editSelected,
             icon: _editing ? const SizedBox.square(dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit_outlined, size: 18),
+              child: CircularProgressIndicator(strokeWidth: 2),) : const Icon(Icons.edit_outlined, size: 18),
             label: Text(bulkText(context, 'ویرایش گروهی', 'Bulk edit')),
           ),
           IconButton(

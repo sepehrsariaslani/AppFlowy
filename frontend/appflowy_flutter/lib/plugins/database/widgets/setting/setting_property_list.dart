@@ -75,16 +75,16 @@ class _DatabasePropertyListState extends State<DatabasePropertyList> {
               .where((cell) => cell.fieldInfo.name.toLowerCase().contains(query))
               .toList();
           final visibleCount = state.fieldContexts.where((field) =>
-            field.visibility != FieldVisibility.AlwaysHidden).length;
+            field.visibility != FieldVisibility.AlwaysHidden,).length;
 
           return ReorderableListView(
             header: Padding(
               padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 6),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text('notionUi.propertyVisibility'.tr(args: [
-                  '$visibleCount', '${state.fieldContexts.length}']),
+                  '$visibleCount', '${state.fieldContexts.length}',],),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,),),
                 const SizedBox(height: 8),
                 TextField(
                   onChanged: (value) => setState(() => _query = value),
@@ -97,8 +97,8 @@ class _DatabasePropertyListState extends State<DatabasePropertyList> {
                 ),
                 if (searching && cells.isEmpty)
                   Padding(padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text('notionUi.noMatchingProperties'.tr())),
-              ]),
+                    child: Text('notionUi.noMatchingProperties'.tr()),),
+              ],),
             ),
             proxyDecorator: (child, index, _) => Material(
               color: Colors.transparent,

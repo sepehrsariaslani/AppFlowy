@@ -53,7 +53,7 @@ class FeedReferenceLayoutPreview extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 6),
                 child: Text('${columns[i]}: ${values[i]}',
                   maxLines: 3, overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall),
+                  style: theme.textTheme.bodySmall,),
               ),
         ],
       ),
@@ -70,10 +70,10 @@ class FeedReferenceLayoutPreview extends StatelessWidget {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(section.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleSmall),
+          style: theme.textTheme.titleSmall,),
         for (final index in section.rowIndexes)
           Padding(padding: const EdgeInsets.only(top: 8), child: _card(context, index)),
-      ]),
+      ],),
     );
   }
 
@@ -83,7 +83,7 @@ class FeedReferenceLayoutPreview extends StatelessWidget {
       Text((layout == FeedReferenceLayout.board
           ? 'databaseFeed.referenceBoardPreview'
           : 'databaseFeed.referenceAgendaPreview').tr(),
-        style: Theme.of(context).textTheme.labelSmall),
+        style: Theme.of(context).textTheme.labelSmall,),
       const SizedBox(height: 8),
       if (layout == FeedReferenceLayout.board)
         SingleChildScrollView(scrollDirection: Axis.horizontal,
@@ -93,12 +93,12 @@ class FeedReferenceLayoutPreview extends StatelessWidget {
                 padding: const EdgeInsetsDirectional.only(end: 8),
                 child: SizedBox(width: 220, child: _section(context, section)),
               ),
-          ]))
+          ],),)
       else
         for (final section in sections)
           Padding(padding: const EdgeInsets.only(bottom: 8),
-            child: _section(context, section)),
+            child: _section(context, section),),
       if (limited) Text('databaseFeed.referenceGroupLimit'.tr()),
-    ]);
+    ],);
   }
 }

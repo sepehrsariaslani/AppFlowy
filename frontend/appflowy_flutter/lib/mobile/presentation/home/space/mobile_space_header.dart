@@ -8,7 +8,7 @@ const Key mobileCreateNewPageButtonKey = Key('mobileCreateNewPageButtonKey');
 
 class MobileSpaceHeader extends StatelessWidget {
   const MobileSpaceHeader({super.key, required this.space, required this.onPressed,
-    required this.onAdded, required this.isExpanded, required this.onToggle});
+    required this.onAdded, required this.isExpanded, required this.onToggle,});
   final ViewPB space;
   final VoidCallback onPressed;
   final VoidCallback onAdded;
@@ -25,7 +25,7 @@ class MobileSpaceHeader extends StatelessWidget {
           onPressed: onToggle,
           icon: Icon(isExpanded ? Icons.keyboard_arrow_down :
               Directionality.of(context) == TextDirection.rtl
-                ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right, size: 20),
+                ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right, size: 20,),
         ),
         Expanded(child: Material(
           color: colors.surfaceContainerLow,
@@ -39,20 +39,20 @@ class MobileSpaceHeader extends StatelessWidget {
                 padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 4),
                 child: Row(children: [
                   SpaceIcon(dimension: 24, space: space, svgSize: 14,
-                    textDimension: 18, cornerRadius: 6),
+                    textDimension: 18, cornerRadius: 6,),
                   const SizedBox(width: 8),
                   Expanded(child: Text(space.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600))),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),),),
                   const Icon(Icons.unfold_more, size: 18),
-                ]),
+                ],),
               ),
             ),
           ),
-        )),
+        ),),
         IconButton(key: mobileCreateNewPageButtonKey,
           tooltip: 'notionUi.newPage'.tr(), onPressed: onAdded,
-          icon: const Icon(Icons.add, size: 20)),
-      ]),
+          icon: const Icon(Icons.add, size: 20),),
+      ],),
     );
   }
 }

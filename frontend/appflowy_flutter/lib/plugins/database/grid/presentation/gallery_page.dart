@@ -128,7 +128,7 @@ class _GalleryPageState extends State<GalleryPage> {
         _listSubItems = null;
       });
       unawaited(_loadListSubItems());
-    });
+    },);
   }
 
   @override
@@ -233,7 +233,7 @@ class _GalleryPageState extends State<GalleryPage> {
                         builder: (context, field, hideEmpty) => _buildGallery(
                           context, state, subgroupField: field, hideEmptySubgroups: hideEmpty,
                         ),
-                      )),
+                      ),),
                     ],
                   );
                 },
@@ -485,7 +485,7 @@ class _GalleryPageState extends State<GalleryPage> {
                     tree: section == null ? null : listTree,
                   );
                 },
-        ));
+        ),);
       } else {
         groupChildren.add(
           _buildGroupedCards(
@@ -501,7 +501,7 @@ class _GalleryPageState extends State<GalleryPage> {
         groupChildren.add(const Padding(
           padding: EdgeInsets.all(16),
           child: Center(child: CircularProgressIndicator.adaptive()),
-        ));
+        ),);
       }
       if (hasFailed) {
         groupChildren.add(Padding(
@@ -522,7 +522,7 @@ class _GalleryPageState extends State<GalleryPage> {
               ],
             ),
           ),
-        ));
+        ),);
       } else if (_groupHasMore[group.groupId] == true && visibleRows.isNotEmpty) {
         groupChildren.add(Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 12),
@@ -540,10 +540,10 @@ class _GalleryPageState extends State<GalleryPage> {
                   : const Icon(Icons.expand_more),
               label: Text(isLoading
                   ? 'databaseGallery.loadingGroupRows'.tr()
-                  : 'databaseGallery.loadMore'.tr()),
+                  : 'databaseGallery.loadMore'.tr(),),
             ),
           ),
-        ));
+        ),);
       }
       children.add(
         ExpansionTile(
@@ -569,7 +569,7 @@ class _GalleryPageState extends State<GalleryPage> {
       children.add(Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
         child: _buildCreateCard(context, compact: widget.isListView),
-      ));
+      ),);
     }
     if (children.isEmpty && listTree == null) {
       return Center(
@@ -664,7 +664,7 @@ class _GalleryPageState extends State<GalleryPage> {
               ),
           ],
         );
-      }),
+      },),
     );
   }
 

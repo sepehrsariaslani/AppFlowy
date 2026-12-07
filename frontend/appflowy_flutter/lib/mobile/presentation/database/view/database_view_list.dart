@@ -215,7 +215,7 @@ class MobileDatabaseViewListButton extends StatelessWidget {
       icon = Icon(Icons.dynamic_form_outlined, size: 18, color: Theme.of(context).iconTheme.color);
     } else if (isFeedDatabaseView(view)) {
       icon = Icon(Icons.view_stream_outlined,
-          size: 18, color: Theme.of(context).iconTheme.color);
+          size: 18, color: Theme.of(context).iconTheme.color,);
     } else if (isTimelineDatabaseView(view)) {
       icon = Icon(
         Icons.view_timeline_outlined,
@@ -224,7 +224,7 @@ class MobileDatabaseViewListButton extends StatelessWidget {
       );
     } else if (isMapDatabaseView(view)) {
       icon = Icon(Icons.map_outlined,
-          size: 18, color: Theme.of(context).iconTheme.color);
+          size: 18, color: Theme.of(context).iconTheme.color,);
     } else if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       icon = view.defaultIcon();
     } else {
@@ -317,13 +317,13 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
         switch (kind) {
           case MobileDatabaseKind.table:
             bloc.add(
-                DatabaseTabBarEvent.createView(DatabaseLayoutPB.Grid, name));
+                DatabaseTabBarEvent.createView(DatabaseLayoutPB.Grid, name),);
           case MobileDatabaseKind.board:
             bloc.add(
-                DatabaseTabBarEvent.createView(DatabaseLayoutPB.Board, name));
+                DatabaseTabBarEvent.createView(DatabaseLayoutPB.Board, name),);
           case MobileDatabaseKind.calendar:
             bloc.add(DatabaseTabBarEvent.createView(
-                DatabaseLayoutPB.Calendar, name));
+                DatabaseLayoutPB.Calendar, name,),);
           case MobileDatabaseKind.list:
             await bloc.createListView(name);
           case MobileDatabaseKind.gallery:
@@ -393,7 +393,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
                   decoration: InputDecoration(
                     hintText: LocaleKeys.grid_title_placeholder.tr(),
                     border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8)),
+                        borderRadius: BorderRadius.circular(8),),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -401,7 +401,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
                   ListTile(
                     minTileHeight: 48,
                     shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(6)),
+                        borderRadius: BorderRadius.circular(6),),
                     leading: Icon(
                         switch (candidate) {
                           MobileDatabaseKind.table =>
@@ -423,7 +423,7 @@ class _MobileCreateDatabaseViewState extends State<MobileCreateDatabaseView> {
                           MobileDatabaseKind.map => Icons.map_outlined,
                            MobileDatabaseKind.form => Icons.dynamic_form_outlined,
                         },
-                        size: 20),
+                        size: 20,),
                     title: Text(candidate.label),
                     trailing: candidate == kind
                         ? Icon(Icons.check, color: colors.primary, size: 20)

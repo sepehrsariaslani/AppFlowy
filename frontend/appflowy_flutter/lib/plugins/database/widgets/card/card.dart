@@ -218,7 +218,7 @@ class _RowCardState extends State<RowCard> {
                   Text(field.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: FeedUi.meta(context)),
+                    style: FeedUi.meta(context),),
                 if (!title) const SizedBox(height: 3),
                 if (field.fieldType == FieldType.Media && widget.showFeedMedia)
                   BlocProvider<MediaCellBloc>(
@@ -248,14 +248,14 @@ class _RowCardState extends State<RowCard> {
                   ),
               ],
             ),
-          ));
+          ),);
         }
         final preview = _documentPreview(state.rowMeta);
         final theme = Theme.of(context);
         final ordinaryProperties = cells.skip(1).where((meta) =>
-          widget.fieldController.getField(meta.fieldId)?.fieldType != FieldType.Media).toList();
+          widget.fieldController.getField(meta.fieldId)?.fieldType != FieldType.Media,).toList();
         final mediaProperties = cells.skip(1).where((meta) =>
-          widget.fieldController.getField(meta.fieldId)?.fieldType == FieldType.Media).toList();
+          widget.fieldController.getField(meta.fieldId)?.fieldType == FieldType.Media,).toList();
         return Padding(
           padding: widget.styleConfiguration.cardPadding,
           child: Column(
@@ -270,15 +270,15 @@ class _RowCardState extends State<RowCard> {
                         borderRadius: BorderRadius.circular(4),
                         onTap: widget.feedOnOpen,
                         child: Padding(padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: cell(cells.first, title: true)),
-                      )),
+                          child: cell(cells.first, title: true),),
+                      ),),
                   if (widget.feedOnOpen != null)
                     FeedIconButton(
                       tooltip: 'databaseFeed.openPost'.tr(),
                       onPressed: widget.feedOnOpen,
                       icon: Icons.open_in_new,
                     ),
-                ]),
+                ],),
               if (ordinaryProperties.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 if (widget.feedCompactProperties)
@@ -290,8 +290,8 @@ class _RowCardState extends State<RowCard> {
                     return Wrap(spacing: 12, runSpacing: 10, children: [
                       for (final meta in ordinaryProperties)
                         SizedBox(width: width, child: cell(meta)),
-                    ]);
-                  })
+                    ],);
+                  },)
                 else
                   for (final meta in ordinaryProperties)
                     Padding(padding: const EdgeInsets.only(bottom: 8), child: cell(meta)),
@@ -336,7 +336,7 @@ class _RowCardState extends State<RowCard> {
                     icon: Icons.article_outlined,
                     label: 'databaseFeed.readPost'.tr(),
                   ),
-              ]),
+              ],),
               if (widget.feedDiscussionExpanded && widget.feedToggleDiscussion != null)
                 RowCommentsPanel(
                   key: ValueKey((widget.viewId, state.rowMeta.id)),
@@ -842,14 +842,14 @@ class _FeedMediaFieldState extends State<_FeedMediaField> {
             Expanded(child: Text(
               'databaseFeed.readerPage'.tr(args: ['${_page + 1}']),
               textAlign: TextAlign.center,
-            )),
+            ),),
             IconButton(
               tooltip: 'databaseFeed.nextPage'.tr(),
               onPressed: (_page + 1) * _pageSize >= widget.files.length
                   ? null : () => setState(() => _page++),
               icon: const Icon(Icons.arrow_forward),
             ),
-          ])
+          ],)
         else if (!widget.expanded && widget.files.length > 2)
           Text('databaseFeed.moreContent'.tr()),
       ],

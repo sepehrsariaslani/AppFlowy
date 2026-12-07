@@ -65,7 +65,7 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
             final currentAccess = context.read<PageAccessLevelBloc?>()?.state;
             if ([MobileViewItemBottomSheetBodyAction.rename,
                  MobileViewItemBottomSheetBodyAction.duplicate,
-                 MobileViewItemBottomSheetBodyAction.delete].contains(action) &&
+                 MobileViewItemBottomSheetBodyAction.delete,].contains(action) &&
                 (currentAccess == null || currentAccess.isLoadingLockStatus || !currentAccess.isEditable)) return;
             switch (action) {
               case MobileViewItemBottomSheetBodyAction.rename:
@@ -126,10 +126,10 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
               setState(() => _archiving = false);
               if (success) Navigator.of(context).pop();
               showToastNotification(message: (success ? 'notionUi.archiveSuccess' : 'notionUi.archiveFailure').tr(),
-                type: success ? ToastificationType.success : ToastificationType.warning);
+                type: success ? ToastificationType.success : ToastificationType.warning,);
             },
           ),
-        ]);
+        ],);
       case MobileBottomSheetType.rename:
         return MobileBottomSheetRenameWidget(
           name: widget.view.name,

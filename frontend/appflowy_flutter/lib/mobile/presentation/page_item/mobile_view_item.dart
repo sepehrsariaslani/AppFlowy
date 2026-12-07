@@ -277,7 +277,7 @@ class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
       const HSpace(8),
       Expanded(
         child: FlowyText.regular(widget.view.nameOrDefault,
-          fontSize: 14, figmaLineHeight: 20, overflow: TextOverflow.ellipsis),
+          fontSize: 14, figmaLineHeight: 20, overflow: TextOverflow.ellipsis,),
       ),
       if (canShowMenu)
         IconButton(
@@ -301,12 +301,12 @@ class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
             child: Padding(
               padding: EdgeInsetsDirectional.only(start: indent, end: 4),
               child: IconTheme(data: IconThemeData(color: colors.onSurfaceVariant),
-                child: Row(children: children)),
+                child: Row(children: children),),
             ),
           ),
         ),
       );
-    });
+    },);
 
     if (widget.startActionPane != null || widget.endActionPane != null) {
       child = Slidable(
@@ -345,7 +345,7 @@ class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
     final archive = PageArchiveScope.of(context);
     final state = context.watch<ViewBloc>().state;
     final expandable = state.view.childViews.any((child) =>
-        child.id != widget.view.id && archive?.hides(child) != true);
+        child.id != widget.view.id && archive?.hides(child) != true,);
     if (!expandable) return const SizedBox(width: 44);
     final rtl = Directionality.of(context) == TextDirection.rtl;
     return IconButton(
@@ -353,7 +353,7 @@ class _SingleMobileInnerViewItemState extends State<SingleMobileInnerViewItem> {
       icon: state.isLoading && widget.isExpanded
           ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
           : Icon(widget.isExpanded ? Icons.keyboard_arrow_down
-              : rtl ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right, size: 20),
+              : rtl ? Icons.keyboard_arrow_left : Icons.keyboard_arrow_right, size: 20,),
       constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
       onPressed: widget.isFeedback ? null : () => context.read<ViewBloc>()
           .add(ViewEvent.setIsExpanded(!widget.isExpanded)),

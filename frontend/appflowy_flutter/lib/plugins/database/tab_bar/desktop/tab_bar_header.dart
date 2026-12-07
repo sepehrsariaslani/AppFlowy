@@ -150,7 +150,7 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                   onFeedTap: () {
                     unawaited(context.read<DatabaseTabBarBloc>().createFeedView(
                           'databaseFeed.name'.tr(),
-                        ));
+                        ),);
                   },
                   onGalleryTap: () {
                     unawaited(
@@ -176,7 +176,7 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                   onMapTap: () {
                     unawaited(context.read<DatabaseTabBarBloc>().createMapView(
                           'databaseMap.name'.tr(),
-                        ));
+                        ),);
                   },
                   onFormTap: () async {
                     final bloc = context.read<DatabaseTabBarBloc>();
@@ -195,7 +195,7 @@ class _DatabaseTabBarState extends State<DatabaseTabBar> {
                     unawaited(
                         context.read<DatabaseTabBarBloc>().createDashboardView(
                               'databaseDashboard.name'.tr(),
-                            ));
+                            ),);
                   },
                   onChartTap: () {
                     unawaited(
@@ -493,7 +493,7 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
       );
     } else if (isFeedDatabaseView(widget.view)) {
       icon = Icon(Icons.view_stream_outlined,
-          size: 14, color: Theme.of(context).iconTheme.color);
+          size: 14, color: Theme.of(context).iconTheme.color,);
     } else if (isGalleryDatabaseView(widget.view) ||
         isListDatabaseView(widget.view)) {
       icon = Icon(
@@ -507,7 +507,7 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
       icon = Icon(Icons.dynamic_form_outlined, size: 14, color: Theme.of(context).iconTheme.color);
     } else if (isDashboardDatabaseView(widget.view)) {
       icon = Icon(Icons.dashboard_outlined,
-          size: 14, color: Theme.of(context).iconTheme.color);
+          size: 14, color: Theme.of(context).iconTheme.color,);
     } else if (isChartDatabaseView(widget.view)) {
       icon = Icon(
         Icons.insert_chart_outlined,
@@ -516,7 +516,7 @@ class _TabBarItemButtonState extends State<TabBarItemButton> {
       );
     } else if (isMapDatabaseView(widget.view)) {
       icon = Icon(Icons.map_outlined,
-          size: 14, color: Theme.of(context).iconTheme.color);
+          size: 14, color: Theme.of(context).iconTheme.color,);
     } else if (iconData.isEmpty || iconData.type != FlowyIconType.icon) {
       icon = widget.view.defaultIcon();
     } else {

@@ -506,7 +506,7 @@ class _GridPageContentState extends State<GridPageContent> {
               if (!widget.shrinkWrap)
                 GridRowSelectionToolbar(
                     controller: _rowSelectionController,
-                    showStartButton: false),
+                    showStartButton: false,),
               _GridHeader(
                 headerScrollController: headerScrollController,
                 editable: context.read<PageAccessLevelBloc>().state.isEditable,
@@ -639,7 +639,7 @@ class _GridRowsState extends State<_GridRows> {
         );
         final width = GridLayout.viewportWidth(
             intrinsicWidth, constraints.maxWidth,
-            fullWidth: databaseSize?.fullWidth ?? false);
+            fullWidth: databaseSize?.fullWidth ?? false,);
         return Scrollbar(
           controller: widget.scrollController.horizontalController,
           child: SingleChildScrollView(
@@ -651,7 +651,7 @@ class _GridRowsState extends State<_GridRows> {
             ),
           ),
         );
-      });
+      },);
     } else {
       child = _WrapScrollView(
         scrollController: widget.scrollController,
@@ -781,7 +781,7 @@ class _GridRowsState extends State<_GridRows> {
             items.add(_GridListItem.group(
               group,
               shownCount: include == SubItemInclude.all ? null : rows.length,
-            ));
+            ),);
             if (!controller.isComputedGroupCollapsed(group.id)) {
               final counts = include == SubItemInclude.parents
                   ? {for (final entry in subItemScope!.project(baseIds.where(memberIds.contains))) entry.id: entry.childCount}
@@ -792,7 +792,7 @@ class _GridRowsState extends State<_GridRows> {
                   visibleRowIds.indexOf(rowId),
                   visibleChildCount: counts[rowId],
                   groupId: group.id,
-                ));
+                ),);
               }
             }
           }
@@ -1076,11 +1076,11 @@ class _WrapScrollView extends StatelessWidget {
                 child: SizedBox(
                   width: GridLayout.viewportWidth(
                       contentWidth, constraints.maxWidth,
-                      fullWidth: fullWidth),
+                      fullWidth: fullWidth,),
                   child: child,
                 ),
               ),
-            ));
+            ),);
   }
 }
 
