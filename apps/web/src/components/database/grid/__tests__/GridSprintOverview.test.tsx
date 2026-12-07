@@ -273,4 +273,34 @@ describe('GridSprintOverview', () => {
     fireEvent.click(screen.getByText('nativeSprint.reviewModes.closed'));
     expect(sequence()).toEqual(['Visible release']);
   });
+  it('counts filtered view tasks per phase without changing totals during sprint-name search', () => {
+    mockLocale = 'fa';
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'matched', 'active', 'localization', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const buttonFor = (phase: string) => screen.getByRole('button', { name: `nativeSprint.reviewModes.${phase}` });
+    const countFor = (phase: string) => buttonFor(phase).querySelector('[aria-hidden=true]')?.textContent;
+
+    expect(countFor('all')).toBe('۴');
+    for (const phase of ['active', 'planned', 'closed', 'backlog']) {
+      expect(countFor(phase)).toBe('۱');
+    }
+    const closed = buttonFor('closed');
+    const description = document.getElementById(closed.getAttribute('aria-describedby') ?? '');
+
+    expect(description?.textContent).toContain('nativeSprint.reviewScopeCount:۱');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'پکیج' } });
+    expect(screen.queryByText('Visible release')).toBeNull();
+    expect(countFor('closed')).toBe('۱');
+    expect(countFor('all')).toBe('۴');
+
+    rerender(<GridSprintOverview grouping={{
+      ...grouping, rowOrders: [{ id: 'localization', height: 0 }],
+    }} />);
+    expect(countFor('all')).toBe('۱');
+    expect(countFor('closed')).toBe('۰');
+  });
 });

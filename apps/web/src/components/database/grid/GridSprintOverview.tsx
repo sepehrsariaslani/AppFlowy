@@ -175,6 +175,16 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
   const [query, setQuery] = useState('');
   const searchId = useId();
   const orderId = useId();
+  const scopeCountId = useId();
+  const scopeCounts = useMemo(() => {
+    const counts = { all: summary.backlog.length, backlog: summary.backlog.length, active: 0, planned: 0, closed: 0 };
+
+    for (const { sprint, rows } of summary.sprints) {
+      counts[sprint.phase] += rows.length;
+      counts.all += rows.length;
+    }
+    return counts;
+  }, [summary]);
   const [order, setOrder] = useState<SprintOrder>('view');
   const searchTerms = mode === 'backlog' ? [] : normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const searching = searchTerms.length > 0;
@@ -205,11 +215,17 @@ function ScopedSprintOverview({ summary, navigateToRow, locale }: {
       <div role='group' aria-label={t('nativeSprint.reviewScope')} className='my-1 flex flex-wrap gap-1'>
         {reviewModes.map((choice) => (
           <Button key={choice} type='button' size='sm' variant={mode === choice ? 'secondary' : 'ghost'}
-            aria-pressed={mode === choice} onClick={() => {
+            aria-pressed={mode === choice} aria-label={t(`nativeSprint.reviewModes.${choice}`)}
+            aria-describedby={`${scopeCountId}-${choice}`} onClick={() => {
               setMode(choice);
               if (choice === 'backlog') setQuery('');
             }}
-          >{t(`nativeSprint.reviewModes.${choice}`)}</Button>
+          >{t(`nativeSprint.reviewModes.${choice}`)}
+            <span aria-hidden='true' className='tabular-nums text-text-secondary'>{number.format(scopeCounts[choice])}</span>
+            <span id={`${scopeCountId}-${choice}`} className='sr-only'>
+              {t('nativeSprint.reviewScopeCount', { value: number.format(scopeCounts[choice]) })}
+            </span>
+          </Button>
         ))}
       </div>
       {mode !== 'backlog' && (summary.sprints.length > 0 || searching) && (
