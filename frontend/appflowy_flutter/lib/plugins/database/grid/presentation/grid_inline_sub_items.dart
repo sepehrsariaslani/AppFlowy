@@ -158,6 +158,31 @@ class InlineSubItemsController extends ChangeNotifier{
     );
     notifyListeners();
   }
+  Set<String> visibleBranches(Iterable<String> ids) =>
+      _tree?.visibleBranches(ids) ?? const <String>{};
+
+  void setVisibleBranchesCollapsed(
+    Iterable<String> ids,
+    GridRowSelectionController? selection, {
+    required bool collapse,
+  }) {
+    if (_disposed || !hasHierarchy || flatRequested) {
+      return;
+    }
+    final branches = visibleBranches(ids);
+    if (branches.isEmpty) {
+      return;
+    }
+    if (collapse) {
+      _collapsed.addAll(branches);
+    } else {
+      _collapsed.removeAll(branches);
+    }
+    _invalidateProjection();
+    selection?.retainRows(project(ids).map((entry) => entry.id).toSet());
+    notifyListeners();
+  }
+
   bool collapsed(String id)=>_collapsed.contains(id);
   void toggle(String id,Iterable<String> ids,GridRowSelectionController? selection){
     if(!_collapsed.add(id))_collapsed.remove(id);
@@ -213,7 +238,7 @@ class GridSubItemDisplayButton extends StatelessWidget {
     if (scope == null || !scope.allowFlat || controller == null || !controller.hasHierarchy) {
       return const SizedBox.shrink();
     }
-    final bloc = context.read<GridBloc>();
+    final bloc = context.watch<GridBloc>();
     final selection = GridRowSelectionScope.maybeOf(context);
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
@@ -232,6 +257,37 @@ class GridSubItemDisplayButton extends StatelessWidget {
               child: Text('grid.flatSubItems'.tr()),
             ),
           ),
+          if (!scope.isFlat)
+            ValueListenableBuilder<int>(
+              valueListenable: bloc.databaseController.computedGroupsRevision,
+              builder: (context, _, __) {
+                if (bloc.databaseController.hasComputedGrouping) {
+                  return const SizedBox.shrink();
+                }
+                final branches = controller.visibleBranches(
+                  bloc.state.rowInfos.map((row) => row.rowId),
+                );
+                if (branches.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                void change(bool collapse) {
+                  if (bloc.isClosed || bloc.databaseController.hasComputedGrouping ||
+                      context.read<PageAccessLevelBloc?>()?.state.isEditable != true) {
+                    return;
+                  }
+                  controller.setVisibleBranchesCollapsed(
+                    bloc.state.rowInfos.map((row) => row.rowId), selection, collapse: collapse,
+                  );
+                }
+                return GridSubItemBranchButtons(
+                  expandLabel: 'grid.subItemBranches.expand'.tr(),
+                  collapseLabel: 'grid.subItemBranches.collapse'.tr(),
+                  canExpand: branches.any(controller.collapsed),
+                  canCollapse: branches.any((id) => !controller.collapsed(id)),
+                  onChanged: change,
+                );
+              },
+            ),
           if (scope.isFlat)
             GridSubItemIncludeMenu(
               label: 'grid.subItemInclude.label'.tr(),

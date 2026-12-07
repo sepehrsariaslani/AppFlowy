@@ -79,6 +79,18 @@ class SubItemTree {
     };
   }
 
+  Set<String> visibleBranches(Iterable<String> rowIds) {
+    if (!enabled) {
+      return {};
+    }
+    final visible = rowIds.toSet();
+    return {
+      for (final entry in parents.entries)
+        if (visible.contains(entry.key) && visible.contains(entry.value))
+          entry.value,
+    };
+  }
+
   /// A filtered-out or deleted parent does not hide its visible children.
   /// Projection never deletes stored relationships based on a filtered view.
   List<SubItemEntry> project(

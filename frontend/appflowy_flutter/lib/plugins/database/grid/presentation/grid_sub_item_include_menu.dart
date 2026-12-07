@@ -34,3 +34,33 @@ class GridSubItemIncludeMenu extends StatelessWidget {
         ],
       );
 }
+
+class GridSubItemBranchButtons extends StatelessWidget {
+  const GridSubItemBranchButtons({
+    super.key,
+    required this.expandLabel,
+    required this.collapseLabel,
+    required this.canExpand,
+    required this.canCollapse,
+    required this.onChanged,
+  });
+
+  final String expandLabel, collapseLabel;
+  final bool canExpand, canCollapse;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+        spacing: 8,
+        children: [
+          TextButton(
+            onPressed: canExpand ? () => onChanged(false) : null,
+            child: Text(expandLabel),
+          ),
+          TextButton(
+            onPressed: canCollapse ? () => onChanged(true) : null,
+            child: Text(collapseLabel),
+          ),
+        ],
+      );
+}

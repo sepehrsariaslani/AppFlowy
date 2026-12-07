@@ -4,6 +4,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  testWidgets('bulk fold controls affect only branches with a visible child', (tester) async {
+    final tree = SubItemTree.read({
+      SubItemTree.metadataKey: {
+        'version': 1,
+        'parents': {'child': 'parent', 'hidden-child': 'hidden', 'orphan': 'absent'},
+      },
+    });
+    const visible = ['parent', 'child', 'hidden', 'orphan'];
+    final folded = {'hidden'};
+    final branches = tree.visibleBranches(visible);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, setState) => GridSubItemBranchButtons(
+            expandLabel: 'باز کردن',
+            collapseLabel: 'بستن',
+            canExpand: branches.any(folded.contains),
+            canCollapse: branches.any((id) => !folded.contains(id)),
+            onChanged: (collapse) => setState(() {
+              if (collapse) {
+                folded.addAll(branches);
+              } else {
+                folded.removeAll(branches);
+              }
+            }),
+          ),
+        ),
+      ),
+    ),);
+    expect(branches, {'parent'});
+    await tester.tap(find.text('بستن'));
+    await tester.pump();
+    expect(tree.project(visible, folded).map((row) => row.id), ['parent', 'hidden', 'orphan']);
+    await tester.tap(find.text('باز کردن'));
+    await tester.pump();
+    expect(folded, {'hidden'});
+    expect(tree.project(visible, folded).map((row) => row.id), visible);
+    expect(tree.parents['orphan'], 'absent');
+  });
+
   testWidgets('the RTL sub-item menu emits the explicitly selected mode',
       (tester) async {
     SubItemInclude? chosen;

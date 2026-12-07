@@ -1840,6 +1840,7 @@
     }
   },
   "grid": {
+    "subItemBranches": {"expand":"باز کردن همهٔ زیرتسک‌ها","collapse":"بستن همهٔ زیرتسک‌ها"},
     "flatSubItems": "نمایش زیرتسک‌ها به‌صورت ردیف جدا",
     "subItemInclude": {"label":"نوع ردیف‌ها","all":"والدها و زیرتسک‌ها","parents":"فقط ردیف‌های والد","children":"فقط زیرتسک‌ها","count":"{count} زیرتسک مطابق فیلتر"},
     "calculate": "محاسبه",
