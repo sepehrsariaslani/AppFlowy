@@ -7,6 +7,7 @@ import { navigation, type Item } from '@/lib/config/navigation';
 import { hambaftWorkspaceAction } from '@/lib/web-application';
 import Drawer from '@mui/material/Drawer';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import * as React from 'react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -40,6 +41,7 @@ function isExpandable(item: Item) {
 }
 
 export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNavbarProps) {
+  const pathname = usePathname();
   const [expanded, setExpanded] = useState<string>();
   const container = typeof window !== 'undefined' ? () => window.document.body : undefined;
 
@@ -114,7 +116,8 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
     }
 
     return (
-      <Link key={item.key} href={item.href ?? '/'} className={'drawer-nav-row'} onClick={onClose}>
+      <Link key={item.key} href={item.href ?? '/'} className={'drawer-nav-row'}
+        aria-current={item.href === pathname ? 'page' : undefined} onClick={onClose}>
         <span className={'drawer-nav-row__label'}>{label}</span>
       </Link>
     );
