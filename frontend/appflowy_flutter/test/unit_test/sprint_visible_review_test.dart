@@ -167,6 +167,56 @@ void main() {
     expect(plan.fingerprint, initialPlan);
   });
 
+  testWidgets('reviews planned and closed rows without including hidden or backlog rows', (tester) async {
+    final twoPhases = SprintPlan.read({
+      SprintPlan.metadataKey: {
+        'version': 1,
+        'sprints': [
+          {
+            'id': 'planned', 'name': 'پکیج ۱۲', 'phase': 'planned',
+            'start': '2026-12-06', 'end': '2026-12-13',
+          },
+          {
+            'id': 'closed', 'name': 'اسپرینت بسته', 'phase': 'closed',
+            'start': '2026-12-06', 'end': '2026-12-13',
+            'closedTotal': 1, 'closedDone': 1,
+            'closedCompletion': {'done': true},
+          },
+        ],
+        'assignments': {
+          'planned-row': 'planned', 'done': 'closed', 'outside': 'planned',
+        },
+      },
+    });
+    final before = twoPhases.fingerprint;
+    const visible = {'planned-row', 'done', 'backlog-row'};
+    Finder row(String id) => find.byKey(ValueKey(id));
+
+    await show(
+      tester, visible, reviewPlan: twoPhases,
+      scope: SprintReviewScope.planned, bySprint: true, query: 'پكيج ١٢',
+    );
+    expect(row('planned-row'), findsOneWidget);
+    expect(row('done'), findsNothing);
+    expect(row('outside'), findsNothing);
+    expect(row('backlog-row'), findsNothing);
+
+    await show(
+      tester, visible, reviewPlan: twoPhases,
+      scope: SprintReviewScope.closed, outcome: SprintCloseOutcome.finished,
+    );
+    expect(row('done'), findsOneWidget);
+    expect(row('planned-row'), findsNothing);
+    expect(row('outside'), findsNothing);
+    expect(row('backlog-row'), findsNothing);
+
+    await show(
+      tester, {'planned-row'}, reviewPlan: twoPhases, scope: SprintReviewScope.closed,
+    );
+    expect(find.text('این محدوده کار ندارد'), findsOneWidget);
+    expect(twoPhases.fingerprint, before);
+  });
+
   testWidgets('opens the exact visible row and uses no mutation callback', (tester) async {
     final opened = <String>[];
     await show(tester, {'in-sprint', 'backlog-row'}, onOpen: opened.add);

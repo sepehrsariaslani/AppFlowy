@@ -29,7 +29,7 @@ String? _formatPeriod(Sprint sprint, bool persian) {
   return start == end ? start : '$start – $end';
 }
 
-enum SprintReviewScope { all, active, backlog }
+enum SprintReviewScope { all, active, planned, closed, backlog }
 enum SprintCloseOutcome { all, finished, unfinished, unknown }
 
 bool sprintCloseOutcomeIncludes(Sprint? sprint, String rowId, SprintCloseOutcome outcome) {
@@ -48,6 +48,10 @@ bool sprintReviewIncludes(SprintPlan plan, String id, SprintReviewScope scope) =
     switch (scope) {
       SprintReviewScope.all => true,
       SprintReviewScope.active => plan.active != null && plan.assignments[id] == plan.active?.id,
+      SprintReviewScope.planned =>
+        plan.find(plan.assignments[id])?.phase == SprintPhase.planned,
+      SprintReviewScope.closed =>
+        plan.find(plan.assignments[id])?.phase == SprintPhase.closed,
       SprintReviewScope.backlog => !plan.assignments.containsKey(id),
     };
 

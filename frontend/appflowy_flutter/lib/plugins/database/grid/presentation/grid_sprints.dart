@@ -557,7 +557,9 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                   ),
               ],
             ),
-          if (_reviewVisible && _reviewScope == SprintReviewScope.all &&
+          if (_reviewVisible &&
+              (_reviewScope == SprintReviewScope.all ||
+                  _reviewScope == SprintReviewScope.closed) &&
               (_reviewOutcome != SprintCloseOutcome.all || _visible.any((id) {
                 final sprintId = plan.assignments[id];
                 return sprintId != null && plan.find(sprintId)?.phase == SprintPhase.closed;
@@ -623,6 +625,10 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               outcomeEmptyLabel: 'sprintVisibleReview.outcomeEmpty'.tr(),
               scopeEmptyLabel: switch (_reviewScope) {
                 SprintReviewScope.active => 'sprintVisibleReview.scopeEmpty.active'.tr(),
+                SprintReviewScope.planned =>
+                  'sprintVisibleReview.scopeEmpty.planned'.tr(),
+                SprintReviewScope.closed =>
+                  'sprintVisibleReview.scopeEmpty.closed'.tr(),
                 SprintReviewScope.backlog => 'sprintVisibleReview.scopeEmpty.backlog'.tr(),
                 SprintReviewScope.all => null,
               },
