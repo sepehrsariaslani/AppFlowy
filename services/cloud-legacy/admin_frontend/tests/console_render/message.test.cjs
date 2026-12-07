@@ -31,7 +31,7 @@ function fixture(lang) {
 test('Persian console errors keep original diagnostics as readable literal text', () => {
   const { messages, context } = fixture('fa');
   context.displayHttpFail(409, 'Conflict', '<sample>\nMore detail');
-  assert.equal(messages[0].textContent, 'درخواست انجام نشد.\n409: Conflict\n<sample>\nMore detail');
+  assert.equal(messages[0].textContent, 'درخواست با وضعیت فعلی سازگار نیست.\n409: Conflict\n<sample>\nMore detail');
   assert.equal(messages[0].attributes.role, 'alert');
 });
 
@@ -79,7 +79,9 @@ test('only recognized numeric HTTP statuses get a specific explanation', () => {
     [403, 'دسترسی لازم برای این درخواست وجود ندارد.'],
     [404, 'مورد درخواستی پیدا نشد.'],
     [429, 'تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره امتحان کنید.'],
-    [503, 'درخواست انجام نشد.'],
+    [409, 'درخواست با وضعیت فعلی سازگار نیست.'],
+    [503, 'سرویس موقتاً در دسترس نیست.'],
+    [418, 'درخواست انجام نشد.'],
   ]) {
     fa.context.displayHttpFail(status, 'Reason', '<raw>');
     assert.equal(fa.messages.at(-1).textContent, `${summary}\n${status}: Reason\n<raw>`);

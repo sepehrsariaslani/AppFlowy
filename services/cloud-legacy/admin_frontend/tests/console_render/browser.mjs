@@ -505,6 +505,13 @@ try {
         return { text: notice?.textContent, dir: notice ? getComputedStyle(notice).direction : null };
       `);
       assert.deepEqual(failure, { text: 'دسترسی لازم برای این درخواست وجود ندارد.\n403: Forbidden\n<fixture>', dir: 'rtl' });
+      const unavailable = await execute(`
+        const target = document.getElementById('none');
+        const detail = { failed: true, target, xhr: { status: 503, statusText: 'Service Unavailable', responseText: 'fixture' } };
+        target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
+        return [...document.querySelectorAll('.message[role=alert]')].at(-1)?.textContent;
+      `);
+      assert.equal(unavailable, 'سرویس موقتاً در دسترس نیست.\n503: Service Unavailable\nfixture');
       console.log('Persian console known notification checks passed');
     } finally {
       await run(`/session/${session}`, 'DELETE');
