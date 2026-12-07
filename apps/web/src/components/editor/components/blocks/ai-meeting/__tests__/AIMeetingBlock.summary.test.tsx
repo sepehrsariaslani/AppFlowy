@@ -736,6 +736,34 @@ it('uses one recorded time bound without changing the transcript or calling the 
   expect(mockFetch).not.toHaveBeenCalled();
 });
 
+it('applies transcript time from the keyboard without acting on Enter during composition', () => {
+  const f = renderMeeting();
+  act(() => applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+    speakerNames: { A: 'Annie' },
+    segments: [
+      { speaker: 'A', start: 5, end: 7, text: 'Before boundary' },
+      { speaker: 'A', start: 9, end: 10, text: 'At boundary' },
+    ],
+  }));
+  fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+  const search = screen.getByRole('region', { name: 'Search transcript' });
+  const before = traverseBlock(f.blockId, f.sharedRoot);
+
+  fireEvent.click(within(search).getByText('Filter by recorded time'));
+  const from = within(search).getByRole('textbox', { name: 'From time' });
+  from.focus();
+  fireEvent.change(from, { target: { value: '۰۰:۰۹' } });
+  fireEvent.keyDown(from, { key: 'Enter', isComposing: true });
+  expect(within(search).queryByRole('button', { name: /At boundary/ })).toBeNull();
+
+  fireEvent.keyDown(from, { key: 'Enter' });
+  expect(within(search).getByRole('button', { name: /At boundary/ })).toBeTruthy();
+  expect(within(search).queryByRole('button', { name: /Before boundary/ })).toBeNull();
+  expect(document.activeElement).toBe(from);
+  expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
 it('copies a single transcript result and keeps the editor unchanged when copying fails', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
   const writeText = jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Fixture clipboard denied'));

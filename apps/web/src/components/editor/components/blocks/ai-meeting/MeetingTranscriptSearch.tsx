@@ -98,6 +98,22 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   ) : [];
   const visible = matches.slice(0, limit);
   const hasVisibleTimes = visible.some(({ timestamp }) => Boolean(timestamp));
+  const applyTimeFilter = () => {
+    const from = timeDraft.from.trim();
+    const to = timeDraft.to.trim();
+    const start = from ? parseMeetingOffset(from) : undefined;
+    const end = to ? parseMeetingOffset(to) : undefined;
+    if ((!from && !to) || (from && start === undefined) || (to && end === undefined) ||
+        (start !== undefined && end !== undefined && start > end)) {
+      setTimeError(true);
+      return;
+    }
+    setTimeFilter({ start, end });
+    setTimeError(false);
+    setIncludeTimes(false);
+    setOpenedId(undefined);
+    setLimit(ENTRY_LIMIT);
+  };
 
   return (
     <section contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
@@ -154,6 +170,12 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 {t('document.aiMeeting.transcriptSearch.' + (edge === 'from' ? 'timeFrom' : 'timeTo'))}
                 <Input dir='ltr' placeholder='00:00' maxLength={9}
                   className='h-8 max-w-28' value={timeDraft[edge]} aria-invalid={timeError || undefined}
+                  enterKeyHint='done'
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+                    event.preventDefault();
+                    applyTimeFilter();
+                  }}
                   onChange={(event) => {
                     setTimeDraft((draft) => ({ ...draft, [edge]: event.target.value }));
                     setTimeError(false);
@@ -161,22 +183,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               </label>
             ))}
             <button type='button' className='min-h-8 rounded px-2 text-text-action focus-visible:outline focus-visible:outline-2'
-              onClick={() => {
-                const from = timeDraft.from.trim();
-                const to = timeDraft.to.trim();
-                const start = from ? parseMeetingOffset(from) : undefined;
-                const end = to ? parseMeetingOffset(to) : undefined;
-                if ((!from && !to) || (from && start === undefined) || (to && end === undefined) ||
-                    (start !== undefined && end !== undefined && start > end)) {
-                  setTimeError(true);
-                  return;
-                }
-                setTimeFilter({ start, end });
-                setTimeError(false);
-                setIncludeTimes(false);
-                setOpenedId(undefined);
-                setLimit(ENTRY_LIMIT);
-              }}>{t('document.aiMeeting.transcriptSearch.timeApply')}</button>
+              onClick={applyTimeFilter}>{t('document.aiMeeting.transcriptSearch.timeApply')}</button>
             {timeFilter && <button type='button' className='min-h-8 rounded px-2 text-text-action focus-visible:outline focus-visible:outline-2'
               onClick={() => {
                 setTimeFilter(null);
