@@ -3523,7 +3523,10 @@
     "previewUnavailable": "پیش‌نمایش صفحه در دسترس نیست.",
     "colorByProperty": "رنگ ردیف‌ها بر اساس",
     "colorByNone": "بدون رنگ",
-    "colorByPropertyHint": "رنگ گزینهٔ انتخاب‌شده برای ردیف استفاده می‌شود؛ در چندانتخابی، نخستین گزینه به‌کار می‌رود."
+    "colorByPropertyHint": "رنگ انتخابی یا شرط چک‌باکس فقط ظاهر ردیف را عوض می‌کند.",
+    "checkboxColorCondition": "شرط رنگ چک‌باکس",
+    "checkboxColorChecked": "تیک‌خورده",
+    "checkboxColorUnchecked": "بدون تیک"
   },
   "databaseMobileAppearance": {
     "desktopTitle": "نحوهٔ نمایش این تب",

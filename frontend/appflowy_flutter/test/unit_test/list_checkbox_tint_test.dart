@@ -40,4 +40,29 @@ void main() {
     expect(listCheckboxTint(checked: null, matchUnchecked: false), isNull);
     expect(listCheckboxTint(checked: null, matchUnchecked: true), isNull);
   });
+
+  test('native mode writes retain unrelated options and bind to the same field', () {
+    final extra = {'color_field_id': 'done', 'row_density': 'comfortable'};
+    final updated = applyListColorFieldSettings(
+      extra,
+      fieldId: 'done',
+      matchUnchecked: true,
+    );
+    expect(updated, {...extra, 'color_unchecked_for_field_id': 'done'});
+    expect(extra.containsKey('color_unchecked_for_field_id'), isFalse);
+    expect(
+      applyListColorFieldSettings(updated, fieldId: 'done', matchUnchecked: false),
+      extra,
+    );
+    final switched = applyListColorFieldSettings(updated, fieldId: 'priority');
+    expect(switched, {...extra, 'color_field_id': 'priority'});
+    expect(
+      () => applyListColorFieldSettings(switched, fieldId: 'done', matchUnchecked: true),
+      throwsStateError,
+    );
+    expect(
+      applyListColorFieldSettings(updated, fieldId: null),
+      {'row_density': 'comfortable'},
+    );
+  });
 }

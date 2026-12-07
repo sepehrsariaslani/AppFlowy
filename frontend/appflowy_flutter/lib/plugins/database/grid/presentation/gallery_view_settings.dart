@@ -8,6 +8,7 @@ import 'package:appflowy/features/share_tab/data/models/models.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
 import 'package:appflowy/plugins/database/domain/database_view_kind.dart';
+import 'package:appflowy/plugins/database/domain/list_checkbox_tint.dart';
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/domain/field_service.dart';
 import 'package:appflowy/plugins/database/domain/group_service.dart';
@@ -395,16 +396,19 @@ class _GalleryViewSettingsPopoverState
     }
   }
 
-  Future<void> _saveListColorField(String? fieldId) async {
+  Future<void> _saveListColorField(String? fieldId, {bool? matchUnchecked}) async {
     if (_disabled || !_isList) return;
-    final supportedFieldIds = widget
-        .databaseController.fieldController.fieldInfos
-        .where((field) =>
-            field.fieldType == FieldType.SingleSelect ||
-            field.fieldType == FieldType.MultiSelect,)
-        .map((field) => field.id)
-        .toSet();
-    if (fieldId != null && !supportedFieldIds.contains(fieldId)) return;
+    final field = fieldId == null
+        ? null
+        : widget.databaseController.fieldController.getField(fieldId);
+    final fieldType = field?.fieldType;
+    if (fieldId != null && (field == null || field.isPrimary ||
+        (fieldType != FieldType.SingleSelect &&
+            fieldType != FieldType.MultiSelect &&
+            fieldType != FieldType.Checkbox))) {
+      return;
+    }
+    if (matchUnchecked != null && fieldType != FieldType.Checkbox) return;
 
     setState(() {
       _isSaving = true;
@@ -423,19 +427,13 @@ class _GalleryViewSettingsPopoverState
               storedSettings is! Map) {
             throw const FormatException('Invalid List metadata');
           }
-          final nextSettings = storedSettings is Map
-              ? Map<String, dynamic>.from(storedSettings)
-              : <String, dynamic>{};
-          if (fieldId == null) {
-            nextSettings.remove('color_field_id');
-          } else {
-            nextSettings['color_field_id'] = fieldId;
-          }
-          if (nextSettings['color_unchecked_for_field_id'] !=
-              nextSettings['color_field_id']) {
-            nextSettings.remove('color_unchecked_for_field_id');
-          }
-          extra[appFlowyListViewSettingsKey] = nextSettings;
+          extra[appFlowyListViewSettingsKey] = applyListColorFieldSettings(
+            storedSettings is Map
+                ? Map<String, dynamic>.from(storedSettings)
+                : const {},
+            fieldId: fieldId,
+            matchUnchecked: matchUnchecked,
+          );
         },
       );
       if (!mounted) return;
@@ -542,10 +540,17 @@ class _GalleryViewSettingsPopoverState
           (field) =>
               field.fieldType == FieldType.SingleSelect ||
               field.fieldType == FieldType.MultiSelect ||
-              (field.fieldType == FieldType.Checkbox &&
-                  field.id == _listSettings.colorFieldId),
+              field.fieldType == FieldType.Checkbox,
         )
         .toList();
+    final selectedColorFieldId = _listSettings.colorFieldId;
+    final selectedColorField = selectedColorFieldId == null
+        ? null
+        : widget.databaseController.fieldController.getField(selectedColorFieldId);
+    final checkboxColorField = selectedColorField?.fieldType == FieldType.Checkbox &&
+            selectedColorField?.isPrimary == false
+        ? selectedColorField
+        : null;
     final defaultVisiblePropertyIds = availableProperties
         .where((field) => field.visibility?.isVisibleState() ?? false)
         .map((field) => field.id)
@@ -645,7 +650,6 @@ class _GalleryViewSettingsPopoverState
                       for (final field in listColorProperties)
                         DropdownMenuItem(
                           value: field.id,
-                          enabled: field.fieldType != FieldType.Checkbox,
                           child: Text(field.name),
                         ),
                     ],
@@ -657,6 +661,36 @@ class _GalleryViewSettingsPopoverState
                                   : fieldId,
                             ),
                   ),
+                  if (checkboxColorField != null) ...[
+                    SizedBox(height: spacing.xs),
+                    DropdownButtonFormField<bool>(
+                      key: ValueKey((checkboxColorField.id, _listSettings.colorUnchecked)),
+                      value: _listSettings.colorUnchecked,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'databaseList.checkboxColorCondition'.tr(),
+                      ),
+                      items: [
+                        DropdownMenuItem(
+                          value: false,
+                          child: Text('databaseList.checkboxColorChecked'.tr()),
+                        ),
+                        DropdownMenuItem(
+                          value: true,
+                          child: Text('databaseList.checkboxColorUnchecked'.tr()),
+                        ),
+                      ],
+                      onChanged: _disabled
+                          ? null
+                          : (value) {
+                              if (value != null) {
+                                unawaited(
+                                  _saveListColorField(checkboxColorField.id, matchUnchecked: value),
+                                );
+                              }
+                            },
+                    ),
+                  ],
                   Padding(
                     padding: EdgeInsetsDirectional.only(top: spacing.xs),
                     child: Text(

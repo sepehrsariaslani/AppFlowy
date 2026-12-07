@@ -4728,7 +4728,10 @@
     "previewUnavailable": "Page preview is unavailable.",
     "colorByProperty": "Color rows by",
     "colorByNone": "No color",
-    "colorByPropertyHint": "Rows use the selected option’s color. Multi-select uses its first selected option."
+    "colorByPropertyHint": "The select option or checkbox condition only changes the row’s appearance.",
+    "checkboxColorCondition": "Checkbox color condition",
+    "checkboxColorChecked": "Checked",
+    "checkboxColorUnchecked": "Unchecked"
   },
   "databaseMobileAppearance": {
     "desktopTitle": "Display this tab as",
