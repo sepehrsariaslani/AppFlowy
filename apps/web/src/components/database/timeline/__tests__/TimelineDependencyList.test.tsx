@@ -60,6 +60,25 @@ it('opens the actual RTL dialog, finds Arabic spellings of Persian letters, and 
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+it('searches task names on just the selected side of a dependency', () => {
+  render(<TimelineDependencyList entries={entries} conflictKeys={new Set()} />);
+  openList();
+  const dialog = within(screen.getByRole('dialog'));
+  const search = dialog.getByRole('textbox');
+  fireEvent.change(search, { target: { value: 'بازبینی' } });
+  expect(dialog.getAllByRole('listitem')).toHaveLength(2);
+  const scope = dialog.getByRole('combobox', { name: 'timeline.dependencyList.searchScope' });
+  fireEvent.change(scope, { target: { value: 'predecessor' } });
+  expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+  expect(dialog.getByText('انتشار')).toBeTruthy();
+  fireEvent.change(scope, { target: { value: 'successor' } });
+  expect(dialog.getAllByRole('listitem')).toHaveLength(1);
+  expect(dialog.queryByText('انتشار')).toBeNull();
+  fireEvent.click(dialog.getByRole('button', { name: 'timeline.dependencyList.clearFilters' }));
+  expect(dialog.queryByRole('combobox', { name: 'timeline.dependencyList.searchScope' })).toBeNull();
+  expect(dialog.getAllByRole('listitem')).toHaveLength(2);
+});
+
 it('keeps task titles read-only without a navigation callback and updates the empty result during search', () => {
   render(<TimelineDependencyList entries={entries} conflictKeys={new Set()} />);
   openList();

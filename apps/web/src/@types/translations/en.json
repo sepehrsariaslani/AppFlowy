@@ -5424,6 +5424,8 @@
     "setUpDependenciesHint": "Adds \"Blocked by\" and \"Blocking\" properties and draws arrows between linked items.",
     "dependencyDirection": "Field lists",
     "dependencyList": {
+      "searchScope": "Search in",
+      "searchScopes": {"either":"Both sides","predecessor":"Predecessor only","successor":"Successor only"},
       "clearFilters": "Clear dependency filters",
       "offset": "Date offset",
       "offsetModes": {"all":"Any offset","earlier":"Earlier","later":"Later","same":"No offset"},"allTypes":"All dependency types","title":"Dependency list","description":"Review dated tasks in this view and open either task. This does not change the schedule.","search":"Search task names","empty":"No dependencies match the search.","count":"Dependencies: {{value}}","onlyConflicts":"Only conflicts ({{value}})","noVisibleConflicts":"No conflicts found among dependencies shown in this view.","noMatchingConflicts":"No conflicts match this search.","openTask":"Open task: {{title}}","installed":"From the installed app","conflict":"Schedule conflict","more":"More dependencies"},

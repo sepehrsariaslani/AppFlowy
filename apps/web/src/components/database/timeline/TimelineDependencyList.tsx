@@ -63,6 +63,8 @@ function searchText(text: string): string {
 
 const offsetModes = ['all', 'earlier', 'later', 'same'] as const;
 type OffsetMode = (typeof offsetModes)[number];
+const searchScopes = ['either', 'predecessor', 'successor'] as const;
+type SearchScope = (typeof searchScopes)[number];
 
 type Props = {
   entries: readonly Entry[];
@@ -74,11 +76,13 @@ type Props = {
 export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpenTask }: Props) {
   const { t, i18n } = useTranslation();
   const searchId = useId();
+  const searchScopeId = useId();
   const conflictsId = useId();
   const typeId = useId();
   const offsetId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [searchScope, setSearchScope] = useState<SearchScope>('either');
   const [onlyConflicts, setOnlyConflicts] = useState(false);
   const [relationType, setRelationType] = useState<TimelineDependencyType>();
   const [offsetMode, setOffsetMode] = useState<OffsetMode>('all');
@@ -99,15 +103,18 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
 
     if (terms.length === 0) return source;
     return source.filter(({ fromTitle, toTitle }) => {
-      const label = searchText(`${fromTitle.trim() || untitled} ${toTitle.trim() || untitled}`);
+      const from = fromTitle.trim() || untitled;
+      const to = toTitle.trim() || untitled;
+      const label = searchText(searchScope === 'predecessor' ? from : searchScope === 'successor' ? to : `${from} ${to}`);
 
       return terms.every((term) => label.includes(term));
     });
-  }, [conflicts, entries, offsetMode, onlyConflicts, query, relationType, untitled]);
+  }, [conflicts, entries, offsetMode, onlyConflicts, query, relationType, searchScope, untitled]);
   const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
 
   const resetFilters = () => {
     setQuery('');
+    setSearchScope('either');
     setOnlyConflicts(false);
     setRelationType(undefined);
     setOffsetMode('all');
@@ -158,6 +165,23 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
           setQuery(event.target.value);
           setLimit(PAGE_SIZE);
         }} />
+        {(query || searchScope !== 'either') && (
+          <div className='mt-2 flex min-w-0 flex-wrap items-center gap-2 text-sm'>
+            <label htmlFor={searchScopeId} className='text-text-secondary'>{t('timeline.dependencyList.searchScope')}</label>
+            <select id={searchScopeId} value={searchScope}
+              className='max-w-full rounded-200 border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+              onChange={(event) => {
+                const next = searchScopes.find((scope) => scope === event.currentTarget.value);
+                if (!next) return;
+                setSearchScope(next);
+                setLimit(PAGE_SIZE);
+              }}>
+              {searchScopes.map((scope) => <option key={scope} value={scope}>
+                {t(`timeline.dependencyList.searchScopes.${scope}`)}
+              </option>)}
+            </select>
+          </div>
+        )}
         <div className='mt-2 flex min-w-0 flex-wrap items-center gap-2 text-sm'>
           <label htmlFor={typeId} className='text-text-secondary'>{t('timeline.link.type')}</label>
           <select id={typeId} value={relationType ?? ''}
@@ -193,7 +217,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
             {t('timeline.dependencyList.onlyConflicts', { value: formatNumber.format(conflicts.length) })}
           </label>
         </div>
-        {(query || onlyConflicts || relationType !== undefined || offsetMode !== 'all') && (
+        {(query || searchScope !== 'either' || onlyConflicts || relationType !== undefined || offsetMode !== 'all') && (
           <Button type='button' size='sm' variant='outline' className='mt-2 self-start'
             onClick={() => { resetFilters(); searchInput.current?.focus(); }}>
             {t('timeline.dependencyList.clearFilters')}
