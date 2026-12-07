@@ -440,7 +440,6 @@ class _GalleryPageState extends State<GalleryPage> {
       child: Padding(
         padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
         child: Wrap(
-          alignment: WrapAlignment.start,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           children: [
