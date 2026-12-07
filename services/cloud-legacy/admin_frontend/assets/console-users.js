@@ -1,6 +1,6 @@
 (() => {
   const format = new Intl.NumberFormat('fa-IR');
-  const emailOrder = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+  const textOrder = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
   const filters = [
     {
       input: '[data-console-user-query]', panel: '[data-console-user-filter]', list: '#admin-users',
@@ -35,32 +35,42 @@
     if (status.textContent !== message) status.textContent = message;
   }
 
-  function sortUsers(button) {
+  const sorters = [
+    { button: '[data-console-user-sort]', fallback: '[data-console-user-sort-fallback]', icon: '[data-console-user-sort-icon]',
+      table: '#admin-users-table', cell: '[data-console-user-email]' },
+    { button: '[data-console-sso-sort]', fallback: '[data-console-sso-sort-fallback]', icon: '[data-console-sso-sort-icon]',
+      table: '#admin-sso-table', cell: '[data-console-sso-entity]' },
+  ];
+
+  function sortRows(button, sorter) {
     const header = button.closest('th');
-    const body = button.closest('#admin-users-table')?.tBodies[0];
+    const body = button.closest(sorter.table)?.tBodies[0];
     if (!header || !body) return;
     const ascending = header.getAttribute('aria-sort') !== 'ascending';
     const rows = [...body.rows].map((row, index) => ({
-      row, index, email: row.querySelector('[data-console-user-email]')?.textContent.trim() ?? '',
+      row, index, label: row.querySelector(sorter.cell)?.textContent.trim() ?? '',
     }));
     rows.sort((a, b) => {
-      if (!a.email || !b.email) return Number(!a.email) - Number(!b.email) || a.index - b.index;
-      const order = emailOrder.compare(a.email, b.email);
+      if (!a.label || !b.label) return Number(!a.label) - Number(!b.label) || a.index - b.index;
+      const order = textOrder.compare(a.label, b.label);
       return (ascending ? order : -order) || a.index - b.index;
     });
     for (const { row } of rows) body.appendChild(row);
     header.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
-    const icon = button.querySelector('[data-console-user-sort-icon]');
+    const icon = button.querySelector(sorter.icon);
     if (icon) icon.textContent = ascending ? '↑' : '↓';
   }
 
   function enhance() {
-    const sortButton = document.querySelector('#admin-users [data-console-user-sort]');
-    const fallback = sortButton?.parentElement?.querySelector('[data-console-user-sort-fallback]');
-    if (sortButton && fallback) {
-      const canSort = (sortButton.closest('#admin-users-table')?.tBodies[0]?.rows.length ?? 0) > 1;
-      fallback.hidden = canSort;
-      sortButton.hidden = !canSort;
+    for (const sorter of sorters) {
+      const table = document.querySelector(sorter.table);
+      const button = table?.querySelector(sorter.button);
+      const fallback = button?.parentElement?.querySelector(sorter.fallback);
+      if (button && fallback) {
+        const canSort = (table.tBodies[0]?.rows.length ?? 0) > 1;
+        fallback.hidden = canSort;
+        button.hidden = !canSort;
+      }
     }
     for (const filter of filters) {
       document.querySelectorAll(filter.input).forEach((input) => {
@@ -78,10 +88,12 @@
   });
   document.body.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
-    const sortButton = event.target.closest('[data-console-user-sort]');
-    if (sortButton) {
-      sortUsers(sortButton);
-      return;
+    for (const sorter of sorters) {
+      const sortButton = event.target.closest(sorter.button);
+      if (sortButton) {
+        sortRows(sortButton, sorter);
+        return;
+      }
     }
     const button = event.target.closest('[data-console-filter-clear]');
     if (!button) return;

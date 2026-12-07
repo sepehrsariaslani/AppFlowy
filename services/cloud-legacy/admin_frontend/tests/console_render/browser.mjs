@@ -394,6 +394,32 @@ try {
       assert.match(ssoMissing.status, /در این فهرست پیدا نشد/u);
       assert.deepEqual(await clearSearch('sso-list', 'admin-sso-filter'), cleared);
       assert.equal((await readSso()).visible.length, 2);
+      const ssoSort = await execute(`
+        const list = document.getElementById('sso-list');
+        const button = list.querySelector('[data-console-sso-sort]');
+        const state = () => ({
+          sort: button.closest('th').getAttribute('aria-sort'),
+          visible: [...list.querySelectorAll('tbody tr:not([hidden])')].length,
+          ids: [...list.querySelectorAll('[data-console-sso-entity]')].map((cell) => cell.textContent.trim()),
+          routes: [...list.querySelectorAll('tbody button[hx-delete]')].map((item) => item.getAttribute('hx-delete')),
+        });
+        const input = list.querySelector('input');
+        input.value = 'second';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        const initial = state();
+        button.click();
+        const ascending = state();
+        button.click();
+        return { initial, ascending, descending: state() };
+      `);
+      const expectedSso = [...ssoSort.initial.ids].sort(emailOrder.compare);
+      assert.equal(ssoSort.initial.sort, null);
+      assert.deepEqual(ssoSort.ascending.ids, expectedSso);
+      assert.deepEqual(ssoSort.descending.ids, [...expectedSso].reverse());
+      assert.equal(ssoSort.ascending.sort, 'ascending');
+      assert.equal(ssoSort.descending.sort, 'descending');
+      assert.equal(ssoSort.descending.visible, 1);
+      assert.deepEqual([...ssoSort.descending.routes].sort(), [...ssoSort.initial.routes].sort());
       console.log('Persian console local SSO search checks passed');
 
       const currentItems = () => execute(`

@@ -13,7 +13,13 @@
     <caption id="admin-sso-list-caption">ارائه‌دهندگان ورود یکپارچه</caption>
     <thead>
       <tr>
-        <th scope="col">شناسهٔ ارائه‌دهنده</th>
+        <th scope="col">
+          <span data-console-sso-sort-fallback>شناسهٔ ارائه‌دهنده</span>
+          <button type="button" class="admin-filter-clear" data-console-sso-sort hidden
+            aria-label="مرتب‌کردن ارائه‌دهندگان همین فهرست بر اساس شناسه">
+            شناسهٔ ارائه‌دهنده <span data-console-sso-sort-icon aria-hidden="true">↕</span>
+          </button>
+        </th>
         <th scope="col">زمان ایجاد</th>
         <th scope="col">اقدام‌ها</th>
       </tr>
