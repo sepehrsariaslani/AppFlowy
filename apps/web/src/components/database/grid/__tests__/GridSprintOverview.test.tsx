@@ -3,12 +3,17 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import type { GridGrouping } from '@/application/database-yjs';
+import { FieldType } from '@/application/database-yjs/database.type';
 import { YjsDatabaseKey, YjsEditorKey, type YDoc } from '@/application/types';
 
 import { GridSprintOverview } from '../GridSprintOverview';
 
 let mockLocale = 'en';
 let mockRowMap: Record<string, YDoc> | undefined;
+let mockDoneField: string | undefined;
+let mockDoneType: number = FieldType.Checkbox;
+let mockDoneValues: Record<string, unknown> = {};
+let mockUnloaded = new Set<string>();
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
@@ -30,8 +35,9 @@ jest.mock('sonner', () => ({
 jest.mock('@/application/database-yjs', () => ({
   useDatabaseContext: () => ({ navigateToRow: mockNavigate, rowMap: mockRowMap }),
   usePrimaryFieldId: () => 'title',
-  useIsRowLoaded: () => true,
-  useCellSelector: ({ rowId }: { rowId: string }) => ({ data: `Task ${rowId}` }),
+  useIsRowLoaded: (id: string) => !mockUnloaded.has(id),
+  useFieldSelector: (id: string) => ({ field: id === mockDoneField ? { get: () => mockDoneType } : undefined }),
+  useCellSelector: ({ rowId, fieldId }: { rowId: string; fieldId: string }) => ({ data: fieldId === mockDoneField ? mockDoneValues[rowId] : `Task ${rowId}` }),
 }));
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
   useNativeViewExtra: (enabled: boolean) => ({
@@ -39,6 +45,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
     extra: enabled ? {
       databaseSprintsV1: {
         version: 1,
+        doneField: mockDoneField,
         assignments: { matched: 's1', incomplete: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', localization: 's4', 'filtered-persian': 's5' },
         sprints: [
           {
@@ -59,6 +66,10 @@ describe('GridSprintOverview', () => {
   beforeEach(() => {
     mockLocale = 'en';
     mockRowMap = undefined;
+    mockDoneField = undefined;
+    mockDoneType = FieldType.Checkbox;
+    mockDoneValues = {};
+    mockUnloaded = new Set();
   });
   it('moves focus into each newly shown backlog page, including when the trigger disappears', () => {
     const grouping: GridGrouping = {
@@ -353,6 +364,34 @@ describe('GridSprintOverview', () => {
     fireEvent.click(screen.getByText('nativeSprint.reviewModes.closed'));
     expect(sequence()).toEqual(['Visible release']);
   });
+  it('shows current checkbox completion in open active rows without overwriting closed history', () => {
+    mockDoneField = 'done';
+    mockDoneValues = { active: 'Yes', matched: 'No' };
+    const grouping = {
+      isGrouped: false, hydrating: false, visibleGroups: [],
+      rowOrders: ['active', 'matched'].map((id) => ({ id, height: 0 })),
+    } as GridGrouping;
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Active release'));
+    fireEvent.click(screen.getByText('Visible release'));
+    expect(screen.getByText('nativeSprint.completed')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+    expect(screen.queryByText('nativeSprint.unfinished')).toBeNull();
+
+    mockUnloaded.add('active');
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.getByText('nativeSprint.currentCompletionUnknown')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+
+    mockUnloaded.clear();
+    mockDoneType = FieldType.SingleSelect;
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.queryByText('nativeSprint.completed')).toBeNull();
+    expect(screen.queryByText('nativeSprint.currentCompletionUnknown')).toBeNull();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+  });
+
   it('searches only loaded titles in the open sprint and selected outcome', () => {
     function row(title: string) {
       const doc = new Y.Doc() as YDoc;

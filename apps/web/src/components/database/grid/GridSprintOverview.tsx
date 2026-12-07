@@ -2,9 +2,10 @@ import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState, useS
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
+import { useCellSelector, useDatabaseContext, useFieldSelector, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
+import { FieldType } from '@/application/database-yjs/database.type';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
-import { listVisibleSprintRows, readNativeSprintPlan, sprintDay, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
+import { listVisibleSprintRows, readNativeSprintPlan, readSprintCheckbox, sprintDay, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { createTimelineRowValuesStore } from '@/application/database-yjs/timeline-row-values-store';
 import { YjsDatabaseKey, YjsEditorKey, type YDoc, type YSharedRoot } from '@/application/types';
@@ -74,10 +75,25 @@ function useLoadedSprintTitles(rowIds: string[]) {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot).values;
 }
 
-function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
+function SprintLiveTaskCompletion({ rowId, fieldId }: { rowId: string; fieldId: string }) {
+  const { t } = useTranslation();
+  const { field } = useFieldSelector(fieldId);
+  const loaded = useIsRowLoaded(rowId);
+  const cell = useCellSelector({ rowId, fieldId });
+
+  if (Number(field?.get(YjsDatabaseKey.type)) !== FieldType.Checkbox) return null;
+  const done = loaded ? readSprintCheckbox(cell?.data) : undefined;
+
+  return <span className='px-2 text-xs text-text-secondary'>
+    {t(done === true ? 'nativeSprint.completed' : done === false ? 'nativeSprint.unfinished' : 'nativeSprint.currentCompletionUnknown')}
+  </span>;
+}
+
+function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDoneField }: {
   heading: ReactNode;
   rows: string[];
   visibleCompletion?: ReadonlyMap<string, boolean>;
+  liveDoneField?: string;
   onOpen?: (id: string) => void;
 }) {
   const { t } = useTranslation();
@@ -167,12 +183,12 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
               return (
                 <li key={id} className='flex min-w-0 flex-wrap items-baseline gap-x-1'>
                   <SprintTaskLink rowId={id} onOpen={onOpen} />
-                  {visibleCompletion && (
+                  {visibleCompletion ? (
                     <span className='px-2 text-xs text-text-secondary'>
                       {t(done === true ? 'nativeSprint.completedAtClose' : done === false
                         ? 'nativeSprint.incompleteAtClose' : 'nativeSprint.unknownAtClose')}
                     </span>
-                  )}
+                  ) : liveDoneField && <SprintLiveTaskCompletion rowId={id} fieldId={liveDoneField} />}
                 </li>
               );
             })}
@@ -221,6 +237,7 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
       key={scope}
       summary={summary}
       planningIds={planningIds}
+      liveDoneField={plan?.doneField}
       navigateToRow={navigateToRow}
       locale={i18n?.resolvedLanguage ?? i18n?.language ?? 'en'}
     />
@@ -240,9 +257,10 @@ type SprintReviewMode = (typeof reviewModes)[number];
 const orderModes = ['view', 'startNew', 'startOld'] as const;
 type SprintOrder = (typeof orderModes)[number];
 
-function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
+function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToRow, locale }: {
   summary: ReturnType<typeof listVisibleSprintRows>;
   planningIds: ReadonlySet<string>;
+  liveDoneField?: string;
   navigateToRow?: (id: string) => void;
   locale: string;
 }) {
@@ -421,6 +439,7 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
         <ul key={mode} className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
           {sprints.map(({ sprint, rows, atClose, visibleCompletion }) => (
             <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow} visibleCompletion={visibleCompletion}
+              liveDoneField={sprint.phase === 'closed' ? undefined : liveDoneField}
               heading={(
                 <>
                   <span className='max-w-full truncate'>{sprint.name}</span>
