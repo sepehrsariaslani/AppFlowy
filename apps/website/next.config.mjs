@@ -36,8 +36,6 @@ const securityHeaders = [
 ];
 const redirects = () => {
   return [
-    { source: '/guide', destination: 'https://docs.hambaft.ir', permanent: true },
-    { source: '/guide/:slug', destination: 'https://docs.hambaft.ir/:slug', permanent: true },
     {
       source: '/blog/best-open-source-clickup-alternatives',
       destination: '/blog/best-clickup-alternatives',
