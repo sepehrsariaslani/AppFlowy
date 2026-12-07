@@ -71,6 +71,21 @@ export default function ProjectManagementUseCase() {
           ))}
         </ul>
       </figure>
+      <section id='project-dependencies' aria-labelledby='project-dependencies-title' data-testid='project-dependencies-guide'
+        className={`mt-5 scroll-mt-28 ${surface}`}>
+        <h2 id='project-dependencies-title' className='text-lg font-bold text-text-primary'>قبل از تغییر موعد، وابستگی‌ها را بررسی کنید</h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          فرض کنید «بازبینی نسخهٔ موبایل» عقب افتاده و می‌خواهید ببینید چه کارهایی به آن وابسته‌اند. اگر در نسخهٔ وب کنار تایم‌لاین «فهرست وابستگی‌ها» را می‌بینید، آن را باز کنید.
+        </p>
+        <ol className='mt-3 list-decimal space-y-2 ps-5 text-sm leading-7 text-text-secondary'>
+          <li>«بازبینی نسخهٔ موبایل» را جست‌وجو کنید. «فقط پیش‌نیاز» را انتخاب کنید تا کارهایی را ببینید که بازبینی پیش‌نیازشان است.</li>
+          <li>برای دیدن کارهای لازم قبل از خود بازبینی، همان نام را نگه دارید و «فقط کار وابسته» را انتخاب کنید.</li>
+          <li>«فقط تداخل‌ها» پیوندهایی را نشان می‌دهد که در این نما برایشان تداخل تشخیص داده شده. برای بررسی، صفحهٔ یکی از کارها را باز کنید.</li>
+        </ol>
+        <p className='mt-3 text-sm leading-7 text-text-secondary'>
+          این فهرست فقط کارهای زمان‌دارِ قابل‌مشاهدهٔ همین نما را بررسی می‌کند. جست‌وجو و فیلتر، تاریخ یا پیوند کارها را تغییر نمی‌دهند.
+        </p>
+      </section>
       <section id='project-subtables' aria-labelledby='project-subtables-title' data-testid='project-subtables-guide'
         className={`mt-5 scroll-mt-28 ${surface}`}>
         <h2 id='project-subtables-title' className='text-lg font-bold text-text-primary'>هزینه‌های هر پروژه را همان‌جا ببینید</h2>

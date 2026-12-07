@@ -872,6 +872,20 @@ describe('Persian Hambaft asset recovery', () => {
 });
 
 describe('Persian Hambaft project management guide', () => {
+  it('explains which timeline dependencies are included without claiming automatic rescheduling', () => {
+    cy.viewport(390, 844);
+    cy.visit('/help#first-project');
+    cy.get('#first-project').contains('a', 'راهنمای بررسی وابستگی کارها').click();
+    cy.location('pathname').should('eq', '/use-cases/project-management');
+    cy.location('hash').should('eq', '#project-dependencies');
+    cy.get('[data-testid="project-dependencies-guide"]').within(() => {
+      cy.contains('فقط پیش‌نیاز').should('be.visible');
+      cy.contains('فقط کار وابسته').should('be.visible');
+      cy.contains('کارهای زمان‌دارِ قابل‌مشاهدهٔ همین نما').should('be.visible');
+      cy.contains('تاریخ یا پیوند کارها را تغییر نمی‌دهند').should('be.visible');
+    });
+  });
+
   it('opens the guide from home and reaches the real starter kits on mobile', () => {
     const appUrl = Cypress.env('HAMBAFT_WEB_URL') || '';
     cy.viewport(390, 844);
