@@ -61,6 +61,14 @@ const comparisons = [
     label: 'مستند رابطه و Rollup در Notion',
   },
   {
+    key: 'ai-row-review',
+    topic: 'خلاصه و ترجمهٔ یک ردیف',
+    hambaft: 'در اپ وبِ دارای خلاصه یا ترجمه، می‌توانید برای یک اجرا ستون‌های ورودی همان ردیف را انتخاب کنید و پاسخ را پیش از ذخیره ببینید. این مسیر دستی است و معادل پرکردن خودکار گروهی یا زمان‌بندی‌شده نیست.',
+    notion: 'Basic Autofill برای کارهای ساده مثل خلاصه و ترجمه از محتوای همان ردیف یا صفحه استفاده می‌کند. Custom Agent Autofill در صورت فعال بودن تنظیمات می‌تواند در فضای کاری یا وب هم جست‌وجو کند.',
+    source: 'https://www.notion.com/help/autofill',
+    label: 'مستند رسمی پرکردن فیلد با هوش مصنوعی Notion',
+  },
+  {
     key: 'csv',
     topic: 'شروع با اطلاعات موجود',
     hambaft: 'با یکی از جدول‌های نمونهٔ CSV شروع کنید. وارد کردن جدول در نسخهٔ وبِ پشتیبانی‌شده ممکن است؛ فایل CSV به‌تنهایی نما، اتوماسیون و همهٔ تنظیمات یک فضای کار را منتقل نمی‌کند.',
@@ -99,6 +107,11 @@ export default function CompareHambaftWithNotionPage() {
                 <dt className='font-semibold text-text-primary'>هم‌بافت</dt>
                 <dd className='mt-2 text-sm leading-7 text-text-secondary'>
                   {hambaft}
+                  {key === 'ai-row-review' && (
+                    <div className='mt-2'><Link className={linkClass} href='/help#ai-row-review'>
+                      راهنمای مرور خلاصه و ترجمه در هم‌بافت
+                    </Link></div>
+                  )}
                   {key === 'related-costs' && (
                     <div className='mt-2'><Link className={linkClass} href='/use-cases/project-management#project-subtables'>
                       راهنمای زیرجدول هزینه‌ها در هم‌بافت

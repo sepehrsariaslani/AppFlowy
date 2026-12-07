@@ -1351,6 +1351,24 @@ it('describes direct expense editing as conditional and keeps the installed prev
   });
 });
 
+it('links the AI comparison to the Persian row review guide without claiming automatic writes', () => {
+  cy.viewport(390, 844);
+  cy.visit('/compare/hambaft-vs-notion');
+  cy.get('[data-testid="comparison-ai-row-review"]').within(() => {
+    cy.contains('مسیر دستی است').should('be.visible');
+    cy.contains('a', 'مستند رسمی پرکردن فیلد با هوش مصنوعی Notion')
+      .should('have.attr', 'href', 'https://www.notion.com/help/autofill');
+    cy.contains('a', 'راهنمای مرور خلاصه و ترجمه در هم‌بافت').click();
+  });
+  cy.location('pathname').should('eq', '/help');
+  cy.location('hash').should('eq', '#ai-row-review');
+  cy.get('[data-testid="hambaft-ai-row-guide"]').within(() => {
+    cy.contains('فقط باز کردن این پنجره داده‌ای ارسال نمی‌کند').should('be.visible');
+    cy.contains('کپی پیشنهاد سلول را تغییر نمی‌دهد').should('be.visible');
+    cy.contains('درخواستِ از قبل فرستاده‌شده را لغو نمی‌کند').should('be.visible');
+  });
+});
+
 it('browses Persian starter groups with stable template anchors on mobile', () => {
   cy.viewport(390, 844);
   cy.visit('/starter-kits');

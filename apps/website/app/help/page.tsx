@@ -12,6 +12,7 @@ const topics = [
   { id: 'login', label: 'ورود و دسترسی', terms: 'حساب دعوت فضای کاری کاربری لاگین رمز' },
   { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان' },
   { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
+  { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
   { id: 'availability', label: 'نصب و تعرفه‌ها', terms: 'نسخه دانلود قیمت خرید اشتراک ویندوز مک لینوکس اندروید iOS' },
   { id: 'site-display', label: 'مشکل نمایش عکس یا فونت', terms: 'تصویر لود بارگذاری عکس فونت قلم پیدا ظاهر سفید خراب مرورگر' },
@@ -103,6 +104,17 @@ export default function HambaftHelpPage() {
             <Link className={actionClass} href='/starter-kits#hambaft-starter-import'>دریافت قالب و مراحل وارد کردن</Link>
             <Link className={actionClass} href='/compare/hambaft-vs-notion#csv-migration-pilot'>چک‌لیست آزمون انتقال از Notion</Link>
           </div>
+        </section>
+
+        <section id='ai-row-review' aria-labelledby='help-ai-row-title' className={sectionClass} data-testid='hambaft-ai-row-guide'>
+          <h2 id='help-ai-row-title' className={headingClass}>خلاصه و ترجمهٔ ردیف</h2>
+          <p className='mt-3'>اگر در اپ وب، کنار سلول خلاصه یا ترجمه گزینهٔ «دیدن ستون‌های ورودی» را می‌بینید، می‌توانید با چند ستون مشخص شروع کنید.</p>
+          <ol className='mt-2 list-decimal space-y-2 ps-5'>
+            <li>«دیدن ستون‌های ورودی» را باز کنید و ستون‌هایی را که لازم ندارید از انتخاب بردارید. فقط باز کردن این پنجره داده‌ای ارسال نمی‌کند.</li>
+            <li>«ساخت پیش‌نمایش با ستون‌های انتخاب‌شده» مقدار همان ستون‌های همین ردیف را برای این اجرا می‌فرستد. اطلاعات محرمانه یا ستون غیرضروری را انتخاب نکنید.</li>
+            <li>مقدار قبلی و نتیجهٔ پیشنهادی را مقایسه کنید. کپی پیشنهاد سلول را تغییر نمی‌دهد؛ برای جایگزینی مقدار، خودتان «اعمال نتیجه» را بزنید.</li>
+          </ol>
+          <p className='mt-3'>بستن پیش‌نمایش، پیشنهاد را کنار می‌گذارد و درخواستِ از قبل فرستاده‌شده را لغو نمی‌کند. این راهنما به معنی فعال بودن سرویس هوش مصنوعی در همهٔ فضاهای کاری نیست.</p>
         </section>
 
         <section id='availability' aria-labelledby='help-availability-title' className={sectionClass}>
