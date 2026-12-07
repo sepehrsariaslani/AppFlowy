@@ -391,6 +391,20 @@ try {
       assert.equal(sortState.descending.sort, 'descending');
       assert.equal(sortState.descending.visible, 1);
       assert.deepEqual([...sortState.descending.routes].sort(), [...sortState.initial.routes].sort());
+      const deleteLabels = (listId, cellSelector) => execute(`
+        const list = document.getElementById(${JSON.stringify(listId)});
+        return [...list.querySelectorAll('tbody tr')].map((row) => ({
+          label: row.querySelector(${JSON.stringify(cellSelector)}).textContent.trim(),
+          message: row.querySelector('button[hx-delete]').getAttribute('hx-confirm'),
+        }));
+      `);
+      const checkDeleteLabels = (rows, heading, label) => {
+        for (const row of rows) {
+          assert.equal(row.message, heading + '\n' + label + ': \u2066' + row.label + '\u2069');
+        }
+      };
+      checkDeleteLabels(await deleteLabels('admin-users', '[data-console-user-email]'),
+        'از حذف این کاربر مطمئنید؟', 'ایمیل');
       const dateOrder = (listId, kind, cellSelector) => execute(`
         const list = document.getElementById(${JSON.stringify(listId)});
         const previous = list.querySelector('[data-console-${kind}-sort]').closest('th');
@@ -483,6 +497,8 @@ try {
       const orderedDates = ['urn:fixture:SECOND', 'fixture-domain.example.invalid'];
       assert.deepEqual(ssoDates.ascending, { labels: orderedDates, visible: 1, sort: 'ascending', prior: null });
       assert.deepEqual(ssoDates.descending, { labels: [...orderedDates].reverse(), visible: 1, sort: 'descending', prior: null });
+      checkDeleteLabels(await deleteLabels('sso-list', '[data-console-sso-entity]'),
+        'از حذف این ارائه‌دهندهٔ ورود مطمئنید؟', 'شناسه');
       console.log('Persian console local SSO search checks passed');
 
       const currentItems = () => execute(`

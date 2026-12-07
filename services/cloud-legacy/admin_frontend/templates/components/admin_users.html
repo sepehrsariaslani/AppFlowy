@@ -50,7 +50,7 @@
               type="button"
               class="deleteUserBtn button red"
               hx-delete="../../web-api/admin/user/{{ user.id|escape }}"
-              hx-confirm="از حذف این کاربر مطمئنید؟"
+              hx-confirm="از حذف این کاربر مطمئنید؟{% if !user.email.is_empty() %}&#10;ایمیل: &#x2066;{{ user.email|escape }}&#x2069;{% endif %}"
               hx-target="closest tr"
               hx-swap="delete"
               aria-label="حذف {{ user.email|escape }}"

@@ -144,7 +144,7 @@ mod tests {
         assert!(html.contains(r#"data-console-time datetime="2026-12-06T09:00:00Z""#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/users/synthetic-id""#));
         assert!(html.contains(r#"hx-delete="../../web-api/admin/user/synthetic-id""#));
-        assert!(html.contains(r#"hx-confirm="از حذف این کاربر مطمئنید؟""#));
+        assert!(html.contains(r#"hx-confirm="از حذف این کاربر مطمئنید؟&#10;ایمیل: &#x2066;&lt;x&gt;fixture@example.invalid&#x2069;""#));
         assert!(html.contains(r#"hx-target="closest tr""#));
         assert!(html.contains(r#"hx-swap="delete""#));
         assert!(!html.contains("<x>fixture@example.invalid"));
@@ -359,7 +359,7 @@ mod tests {
         assert!(html.contains(r#"aria-controls="admin-sso-table""#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-delete="../../web-api/admin/sso/synthetic-sso""#));
-        assert!(html.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟""#));
+        assert!(html.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟&#10;شناسه: &#x2066;&lt;x&gt;fixture&#x2069;""#));
         assert!(html.contains(r#"hx-target="closest tr" hx-swap="delete""#));
         let empty = AdminSsoListFixture { sso_providers: &[] }.render().unwrap();
         assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
