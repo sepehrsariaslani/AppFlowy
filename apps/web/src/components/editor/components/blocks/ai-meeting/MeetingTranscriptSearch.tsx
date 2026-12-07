@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element, type Node } from 'slate';
 
@@ -46,6 +46,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const [speakerFilter, setSpeakerFilter] = useState('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(ENTRY_LIMIT);
+  const resultsRef = useRef<HTMLUListElement>(null);
+  const nextMatchFocus = useRef<{ index: number; trigger: HTMLButtonElement }>();
   const [includeTimes, setIncludeTimes] = useState(false);
   const [openedId, setOpenedId] = useState<string>();
   const [timeDraft, setTimeDraft] = useState(emptyTimeDraft);
@@ -89,6 +91,17 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
       return { key, name, occurrence: (nameCounts.get(name) ?? 0) > 1 ? occurrence : null };
     });
   }, [entries]);
+  useLayoutEffect(() => {
+    const pending = nextMatchFocus.current;
+
+    if (!pending) return;
+    nextMatchFocus.current = undefined;
+    const doc = pending.trigger.ownerDocument;
+    const active = doc.activeElement;
+
+    if (active !== pending.trigger && (pending.trigger.isConnected || active !== doc.body)) return;
+    resultsRef.current?.children.item(pending.index)?.querySelector('button')?.focus();
+  }, [limit]);
   if (!entries.length && !speakerFilter && !timeFilter) return null;
   const hasRecordedTimes = entries.some(({ startSecond }) => startSecond !== null);
   const hasCriteria = terms.length > 0 || Boolean(speakerFilter || timeFilter);
@@ -212,7 +225,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 total: matches.length.toLocaleString(locale),
               })}
             </p>
-            <ul className='mt-2 max-h-64 space-y-1 overflow-auto'>
+            <ul ref={resultsRef} className='mt-2 max-h-64 space-y-1 overflow-auto'>
               {visible.map(({ id, name, transcript, timestamp }) => (
                 <li key={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>
                   <button type='button' aria-current={openedId === id ? 'location' : undefined}
@@ -245,7 +258,12 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
             </ul>
             <div className='mt-2 flex flex-wrap items-center gap-2'>
               {matches.length > limit && <button type='button' className='rounded p-1 text-text-action focus-visible:outline focus-visible:outline-2'
-                onClick={() => setLimit((n) => n + ENTRY_LIMIT)}>{t('document.aiMeeting.transcriptSearch.more')}</button>}
+                onClick={(event) => {
+                  const trigger = event.currentTarget;
+
+                  if (trigger.ownerDocument.activeElement === trigger) nextMatchFocus.current = { index: limit, trigger };
+                  setLimit((n) => n + ENTRY_LIMIT);
+                }}>{t('document.aiMeeting.transcriptSearch.more')}</button>}
               {hasVisibleTimes && (
                 <label className='inline-flex items-center gap-2 text-sm text-text-secondary'>
                   <input type='checkbox' checked={includeTimes} onChange={(event) => setIncludeTimes(event.currentTarget.checked)} />

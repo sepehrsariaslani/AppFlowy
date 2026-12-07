@@ -857,7 +857,12 @@ it('downloads only visible transcript search results and never notes or unmatche
     expect(timedPage).toContain('[00:38] Annie: Project item 20');
     expect(timedPage).not.toContain('[00:40]');
     expect(timedPage).not.toContain('Unmatched speech');
-    fireEvent.click(screen.getByRole('button', { name: 'Show more matches' }));
+    const more = screen.getByRole('button', { name: 'Show more matches' });
+
+    more.focus();
+    fireEvent.click(more);
+    expect(screen.queryByRole('button', { name: 'Show more matches' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Project item 21/ }));
     expect(screen.getByText('Showing 21 of 21 matching sections')).not.toBeNull();
     fireEvent.click(download);
     const allVisible = await read(create.mock.calls[2][0]);
