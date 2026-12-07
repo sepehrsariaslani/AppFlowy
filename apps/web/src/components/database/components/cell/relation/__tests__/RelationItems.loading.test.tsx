@@ -381,16 +381,20 @@ describe('RelationItems loading state', () => {
   }, 15000);
 
   it('uses the related database cell editor when both source and target permit writing', async () => {
-    const target = createRelatedDatabaseDoc(['line-1']);
+    const target = createRelatedDatabaseDoc(['line-1', 'unrelated']);
     const database = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
     const fields = database.get(YjsDatabaseKey.fields);
     const website = new Y.Map() as YDatabaseField;
     website.set(YjsDatabaseKey.name, 'Website');
     website.set(YjsDatabaseKey.type, FieldType.URL);
     fields.set('website', website);
+    const amountField = new Y.Map() as YDatabaseField;
+    amountField.set(YjsDatabaseKey.name, 'مبلغ');
+    amountField.set(YjsDatabaseKey.type, FieldType.Number);
+    fields.set('amount', amountField);
     const view = database.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
     const orders = new Y.Array<{ id: string }>();
-    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'website' }]);
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'website' }, { id: 'amount' }]);
     view.set(YjsDatabaseKey.field_orders, orders);
 
     const rowDoc = new Y.Doc() as YDoc;
@@ -404,6 +408,10 @@ describe('RelationItems loading state', () => {
     url.set(YjsDatabaseKey.data, 'https://example.com');
     cells.set(PRIMARY_FIELD_ID, title);
     cells.set('website', url);
+    const amount = new Y.Map();
+    amount.set(YjsDatabaseKey.field_type, FieldType.Number);
+    amount.set(YjsDatabaseKey.data, '10');
+    cells.set('amount', amount);
     row.set(YjsDatabaseKey.cells, cells);
     rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
 
@@ -426,6 +434,22 @@ describe('RelationItems loading state', () => {
     fireEvent.blur(editor);
 
     await waitFor(() => expect(url.get(YjsDatabaseKey.data)).toBe('https://invoice.example.com'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.showTotals' }));
+    const total = () => screen.getByText('relatedSubtables.totalsScope').parentElement?.querySelector('dd')?.textContent;
+    expect(total()).toBe('10');
+    const amountCell = screen.getByTestId('related-subtable-cell-line-1-amount');
+    for (const [typed, expected] of [['۱۷', '17'], ['۰', '0']] as const) {
+      fireEvent.click(within(amountCell).getByText(String(amount.get(YjsDatabaseKey.data))));
+      const numberEditor = await within(amountCell).findByRole('textbox');
+      fireEvent.change(numberEditor, { target: { value: typed } });
+      fireEvent.blur(numberEditor);
+      await waitFor(() => {
+        expect(String(amount.get(YjsDatabaseKey.data))).toBe(expected);
+        expect(total()).toBe(expected);
+      });
+    }
+    expect(mockDatabaseContext.createRow.mock.calls.map(([key]) => key)).toEqual([`${RELATED_VIEW_ID}_rows_line-1`]);
   });
 
   it('keeps related row cells read-only when the target database is locked', async () => {
