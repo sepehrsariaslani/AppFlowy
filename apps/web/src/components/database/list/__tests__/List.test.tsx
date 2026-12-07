@@ -213,6 +213,33 @@ describe('List incremental rendering', () => {
     expect(screen.getByTestId('list-row-row-2').getAttribute('data-reorderable')).toBe('true');
   });
 
+  it('expands and collapses all branches of the ungrouped tree without restoring excluded rows', () => {
+    setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-2', 'row-5': 'row-4', 'outside': 'row-1' });
+    grouping.rowOrders = grouping.rowOrders.slice(0, 5);
+    const { rerender } = render(<List />);
+    const action = (name: string) => screen.getByRole('button', { name: 'grid.subItemBranches.' + name }) as HTMLButtonElement;
+    const branchGroup = () => screen.queryByRole('group', { name: 'grid.subItemBranches.label' });
+
+    expect(branchGroup()).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'grid.subItemInclude.label' }), { target: { value: 'nested' } });
+    expect(action('expand').disabled).toBe(true);
+    fireEvent.click(action('collapse'));
+    for (const id of ['row-2', 'row-3', 'row-5']) expect(screen.queryByTestId('list-row-' + id)).toBeNull();
+
+    mockSearchQuery = 'Search';
+    rerender(<List />);
+    expect(branchGroup()).toBeNull();
+    expect(screen.getByTestId('list-row-row-3')).toBeTruthy();
+    mockSearchQuery = '';
+    rerender(<List />);
+    expect(screen.queryByTestId('list-row-row-3')).toBeNull();
+
+    fireEvent.click(action('expand'));
+    for (const id of ['row-2', 'row-3', 'row-5']) expect(screen.getByTestId('list-row-' + id)).toBeTruthy();
+    expect(action('expand').disabled).toBe(true);
+    expect(screen.queryByTestId('list-row-outside')).toBeNull();
+  });
+
   it('nests only within each visible group and folds repeated parents independently', () => {
     setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1', 'row-4': 'row-1' });
     grouping.isGrouped = true;
