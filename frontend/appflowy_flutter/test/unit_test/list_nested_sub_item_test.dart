@@ -99,4 +99,46 @@ void main() {
     expect(opened, 1);
     expect(tester.getTopRight(button).dx, lessThanOrEqualTo(740));
   });
+
+  testWidgets('bulk List controls only change branches from this loaded page', (tester) async {
+    final tree = SubItemTree.empty()
+        .move('child', 'parent')
+        .move('grandchild', 'child')
+        .move('outside-child', 'outside');
+    const page = ['parent', 'child', 'grandchild'];
+    final branches = tree.visibleBranches(page);
+    final collapsed = {'outside'};
+
+    expect(branches, {'parent', 'child'});
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => ListHierarchyBranchButtons(
+                expandLabel: 'بازکردن همه',
+                collapseLabel: 'جمع‌کردن همه',
+                onExpand: branches.any(collapsed.contains)
+                    ? () => setState(() => collapsed.removeAll(branches))
+                    : null,
+                onCollapse: branches.any((id) => !collapsed.contains(id))
+                    ? () => setState(() => collapsed.addAll(branches))
+                    : null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, 'بازکردن همه')).onPressed, isNull);
+    await tester.tap(find.text('جمع‌کردن همه'));
+    await tester.pump();
+    expect(tree.project(page, collapsed).map((row) => row.id), ['parent']);
+    await tester.tap(find.text('بازکردن همه'));
+    await tester.pump();
+    expect(tree.project(page, collapsed).map((row) => row.id), page);
+    expect(collapsed, {'outside'});
+    expect(tree.parents['outside-child'], 'outside');
+  });
 }

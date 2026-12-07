@@ -3506,6 +3506,8 @@
     "nestedSubItems": "نمای تودرتوی زیرتسک‌ها",
     "expandSubItems": "بازکردن زیرتسک‌ها",
     "collapseSubItems": "جمع‌کردن زیرتسک‌ها",
+    "expandAllSubItems": "بازکردن همهٔ زیرتسک‌ها",
+    "collapseAllSubItems": "جمع‌کردن همهٔ زیرتسک‌ها",
     "keyboardPropertyOrder": "برای تغییر ترتیب، روی ویژگی فوکوس کنید و Alt + بالا یا پایین را بزنید.",
     "noPropertiesMatch": "ویژگی مطابق جست‌وجو پیدا نشد.",
     "name": "فهرست",

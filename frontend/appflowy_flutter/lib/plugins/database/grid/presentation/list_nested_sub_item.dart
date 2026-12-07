@@ -73,3 +73,27 @@ class GroupedListCollapse {
 
   void clear() => _collapsed.clear();
 }
+
+class ListHierarchyBranchButtons extends StatelessWidget {
+  const ListHierarchyBranchButtons({
+    super.key,
+    required this.expandLabel,
+    required this.collapseLabel,
+    this.onExpand,
+    this.onCollapse,
+  });
+
+  final String expandLabel, collapseLabel;
+  final VoidCallback? onExpand, onCollapse;
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 4,
+      children: [
+        TextButton(onPressed: onExpand, child: Text(expandLabel)),
+        TextButton(onPressed: onCollapse, child: Text(collapseLabel)),
+      ],
+    );
+  }
+}

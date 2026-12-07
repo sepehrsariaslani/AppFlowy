@@ -359,7 +359,11 @@ class _GalleryPageState extends State<GalleryPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildHierarchyControl(context),
+          _buildHierarchyControl(
+            context,
+            branches: nested ? tree.visibleBranches(rows.map((row) => row.rowId)) : const <String>{},
+            allowBranchActions: editable,
+          ),
           Expanded(child: list),
         ],
       );
@@ -413,27 +417,60 @@ class _GalleryPageState extends State<GalleryPage> {
         : null;
   }
 
-  Widget _buildHierarchyControl(BuildContext context) {
+  Widget _buildHierarchyControl(
+    BuildContext context, {
+    Set<String> branches = const <String>{},
+    bool allowBranchActions = false,
+  }) {
+    bool canChange() => !_rowSelectionController.isSelecting &&
+        context.read<PageAccessLevelBloc>().state.isEditable;
+    void changeBranches(bool collapse) {
+      if (!allowBranchActions || !canChange()) return;
+      setState(() {
+        if (collapse) {
+          _listCollapsed.addAll(branches);
+        } else {
+          _listCollapsed.removeAll(branches);
+        }
+      });
+    }
+
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: Padding(
-        padding: const EdgeInsetsDirectional.only(start: 16),
-        child: FilterChip(
-          label: Text('databaseList.nestedSubItems'.tr()),
-          selected: _listNested,
-          onSelected: (value) {
-            if (_rowSelectionController.isSelecting ||
-                !context.read<PageAccessLevelBloc>().state.isEditable) {
-              return;
-            }
-            setState(() {
-              _listNested = value;
-              if (!value) {
-                _listCollapsed.clear();
-                _groupedListCollapse.clear();
-              }
-            });
-          },
+        padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
+        child: Wrap(
+          alignment: WrapAlignment.start,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            FilterChip(
+              label: Text('databaseList.nestedSubItems'.tr()),
+              selected: _listNested,
+              onSelected: (value) {
+                if (!canChange()) return;
+                setState(() {
+                  _listNested = value;
+                  if (!value) {
+                    _listCollapsed.clear();
+                    _groupedListCollapse.clear();
+                  }
+                });
+              },
+            ),
+            if (branches.isNotEmpty && allowBranchActions &&
+                !_rowSelectionController.isSelecting)
+              ListHierarchyBranchButtons(
+                expandLabel: 'databaseList.expandAllSubItems'.tr(),
+                collapseLabel: 'databaseList.collapseAllSubItems'.tr(),
+                onExpand: branches.any(_listCollapsed.contains)
+                    ? () => changeBranches(false)
+                    : null,
+                onCollapse: branches.any((id) => !_listCollapsed.contains(id))
+                    ? () => changeBranches(true)
+                    : null,
+              ),
+          ],
         ),
       ),
     );
