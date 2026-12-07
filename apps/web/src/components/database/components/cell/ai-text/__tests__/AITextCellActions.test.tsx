@@ -154,6 +154,22 @@ it('copies only the proposed text without applying it or making a second request
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
+it.each(['source', 'destination'])('does not start a write if %s changed while a draft was visible', async (changed) => {
+  const destination = new Map<string, string>([[YjsDatabaseKey.data, 'مقدار قبلی']]);
+  mockCells.set('field-1', destination);
+  mockSummary.mockResolvedValueOnce('پیشنهاد');
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' })); });
+
+  (changed === 'source' ? mockCells.get('field-source') : destination)?.set(YjsDatabaseKey.data, 'مقدار تازه');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellApplyResult' })); });
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(mockSummary).toHaveBeenCalledTimes(1);
+  expect(mockToastError).toHaveBeenCalledWith('grid.aiCellChangedBeforeResult');
+  expect(screen.queryByRole('button', { name: 'grid.aiCellApplyResult' })).toBeNull();
+});
+
 it('discards a late draft after closing the review without writing the cell', async () => {
   let finish!: (value: string) => void;
 

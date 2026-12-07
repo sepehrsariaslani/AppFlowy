@@ -196,27 +196,31 @@ function AITextCellActions({
         toast.error(t('grid.aiCellNoGeneratedText'));
         return;
       }
-      const save = async () => {
-        const status = await updateCell(result, undefined, {
-          policy: 'skip',
-          shouldWrite: (current) => {
-            if ((reviewed && token !== reviewToken.current) ||
-              row.get(YjsDatabaseKey.cells) !== cells ||
-              database.get(YjsDatabaseKey.fields)?.get(fieldId) !== targetField ||
-              Number(targetField.get(YjsDatabaseKey.type)) !== type ||
-              current !== before ||
-              current?.get(YjsDatabaseKey.data) !== initialText ||
-              current?.get(YjsDatabaseKey.last_modified) !== initialModified) return false;
+      const matchesOriginal = (current: YDatabaseCell | undefined) => {
+        if ((reviewed && token !== reviewToken.current) ||
+          row.get(YjsDatabaseKey.cells) !== cells ||
+          database.get(YjsDatabaseKey.fields)?.get(fieldId) !== targetField ||
+          Number(targetField.get(YjsDatabaseKey.type)) !== type ||
+          current !== before ||
+          current?.get(YjsDatabaseKey.data) !== initialText ||
+          current?.get(YjsDatabaseKey.last_modified) !== initialModified) return false;
 
-            const latest = readChosen();
+        const latest = readChosen();
 
-            return latest.length === sourceEntries.length && latest.every(({ id, name, text }, index) => {
-              const before = sourceEntries[index];
+        return latest.length === sourceEntries.length && latest.every(({ id, name, text }, index) => {
+          const prior = sourceEntries[index];
 
-              return id === before.id && name === before.name && text === before.text;
-            });
-          },
+          return id === prior.id && name === prior.name && text === prior.text;
         });
+      };
+      const save = async () => {
+        // A visible draft may have been open for a while. Avoid even starting
+        // the dispatch for a stale snapshot; its transaction guard still runs.
+        if (reviewed && !matchesOriginal(cells.get(fieldId))) {
+          toast.error(t('grid.aiCellChangedBeforeResult'));
+          return false;
+        }
+        const status = await updateCell(result, undefined, { policy: 'skip', shouldWrite: matchesOriginal });
 
         if (status === 'cancelled') toast.error(t('grid.aiCellChangedBeforeResult'));
         if (status === undefined) toast.error(t('grid.aiCellResultNotSaved'));
