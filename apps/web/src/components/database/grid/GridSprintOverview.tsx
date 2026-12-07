@@ -107,9 +107,10 @@ function SprintLiveTaskCompletion({ rowId, fieldId }: { rowId: string; fieldId: 
   </span>;
 }
 
-function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDoneField }: {
+function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDoneField, number }: {
   heading: ReactNode;
   rows: string[];
+  number: Intl.NumberFormat;
   visibleCompletion?: ReadonlyMap<string, boolean>;
   liveDoneField?: string;
   onOpen?: (id: string) => void;
@@ -152,6 +153,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
 
     return title !== undefined && taskTerms.every((term) => title.includes(term));
   }) : filteredRows;
+  const transformed = taskTerms.length > 0 || filteringCurrent || Boolean(visibleCompletion && outcome !== 'all');
 
   useLayoutEffect(() => {
     const pending = nextTaskFocus.current;
@@ -239,10 +241,12 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
               <p id={taskSearchId + '-hint'} className='mt-1 text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitlesHint')}</p>
             </div>
           )}
-          {shownRows.length === 0 && <p role='status' className='ms-2 text-text-secondary'>
-            {t(taskTerms.length ? 'nativeSprint.noLoadedTaskTitleMatch' :
-              filteringCurrent ? 'nativeSprint.noVisibleCurrentCompletion' : 'nativeSprint.noVisibleCloseOutcome')}
-          </p>}
+          <div role='status' className='ms-2 text-text-secondary'>
+            {shownRows.length === 0
+              ? t(taskTerms.length ? 'nativeSprint.noLoadedTaskTitleMatch' :
+                filteringCurrent ? 'nativeSprint.noVisibleCurrentCompletion' : 'nativeSprint.noVisibleCloseOutcome')
+              : transformed ? t('nativeSprint.matchedTaskCount', { value: number.format(shownRows.length) }) : null}
+          </div>
           <ul ref={taskList} className='ms-2 border-s border-border-primary'>
             {shownRows.slice(0, limit).map((id) => {
               const done = visibleCompletion?.get(id);
@@ -505,7 +509,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
         <ul key={mode} className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
           {sprints.map(({ sprint, rows, atClose, visibleCompletion }) => (
             <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow} visibleCompletion={visibleCompletion}
-              liveDoneField={sprint.phase === 'closed' ? undefined : liveDoneField}
+              liveDoneField={sprint.phase === 'closed' ? undefined : liveDoneField} number={number}
               heading={(
                 <>
                   <span className='max-w-full truncate'>{sprint.name}</span>
@@ -528,7 +532,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
             />
           ))}
           {backlog.length > 0 && (
-            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow}
+            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow} number={number}
               heading={(
                 <>
                   <span>{t('nativeSprint.backlog')}</span>

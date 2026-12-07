@@ -200,6 +200,7 @@ describe('GridSprintOverview', () => {
     const options = within(screen.getByRole('group', { name: 'nativeSprint.closeOutcomeScope' }));
     fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.unfinished' }));
     expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+    expect(screen.getByText('nativeSprint.matchedTaskCount:1')).toBeTruthy();
     expect(screen.queryByText('Task matched')).toBeNull();
     expect(screen.queryByText('Task unsnapshotted')).toBeNull();
     expect(screen.queryByText('Task hidden')).toBeNull();
@@ -393,6 +394,8 @@ describe('GridSprintOverview', () => {
   });
 
   it('filters current sprint checkboxes without treating unloaded tasks as unfinished', async () => {
+    mockLocale = 'fa';
+
     function row(title: string, value: string) {
       const doc = new Y.Doc() as YDoc;
       const meta = new Y.Map();
@@ -427,7 +430,9 @@ describe('GridSprintOverview', () => {
 
     const choose = (choice: string) => fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.' + choice }));
     const task = (id: string) => screen.queryByRole('button', { name: 'Task ' + id });
+    expect(screen.queryByText(/nativeSprint.matchedTaskCount/)).toBeNull();
     choose('unfinished');
+    expect(screen.getByText('nativeSprint.matchedTaskCount:۱')).toBeTruthy();
     expect(task('active-pending')).toBeTruthy();
     expect(task('active')).toBeNull();
     expect(task('active-unknown')).toBeNull();
@@ -440,8 +445,10 @@ describe('GridSprintOverview', () => {
     expect(task('active-pending')).toBeNull();
     await act(async () => { finished.done.set(YjsDatabaseKey.data, 'No'); });
     expect(task('active')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.matchedTaskCount:۱')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearTaskSearch' }));
+    expect(screen.getByText('nativeSprint.matchedTaskCount:۲')).toBeTruthy();
     expect((search as HTMLInputElement).value).toBe('');
     expect(document.activeElement).toBe(search);
     expect(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.unfinished' })
