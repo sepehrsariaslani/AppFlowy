@@ -53,6 +53,14 @@ const comparisons = [
     label: 'مستند زیرتسک و وابستگی Notion',
   },
   {
+    key: 'related-costs',
+    topic: 'هزینه‌ها کنار پروژه',
+    hambaft: 'در نسخهٔ وبِ دارای زیرجدول، یک بار جدول هزینه‌ها را به پروژه‌ها وصل کنید تا هر پروژه ردیف‌های مرتبط خودش را نشان دهد. جمع زیرجدول فقط برای ردیف‌های نمایش‌داده‌شده است و CSV به‌تنهایی پیوند ایجاد نمی‌کند.',
+    notion: 'با Relation ردیف‌های پروژه و هزینه را به هم وصل کنید. با Rollup می‌توانید مقادیر ردیف‌های مرتبط را جمع‌بندی کنید.',
+    source: 'https://www.notion.com/help/relations-and-rollups',
+    label: 'مستند رابطه و Rollup در Notion',
+  },
+  {
     key: 'csv',
     topic: 'شروع با اطلاعات موجود',
     hambaft: 'با یکی از جدول‌های نمونهٔ CSV شروع کنید. وارد کردن جدول در نسخهٔ وبِ پشتیبانی‌شده ممکن است؛ فایل CSV به‌تنهایی نما، اتوماسیون و همهٔ تنظیمات یک فضای کار را منتقل نمی‌کند.',
@@ -76,7 +84,7 @@ export default function CompareHambaftWithNotionPage() {
           هم‌بافت یا <bdi lang='en'>Notion</bdi> برای مدیریت پروژه؟
         </h1>
         <p className='mt-4 text-base leading-8 text-text-secondary'>
-          مقایسه را با سه کار واقعی شروع کنید: دیدن وضعیت پروژه، بررسی موعدها و آوردن جدول کارهای فعلی. این راهنما قول برابری همهٔ قابلیت‌ها یا انتقال کامل فضای کار نمی‌دهد.
+          مقایسه را با کارهای واقعی شروع کنید: دیدن وضعیت پروژه، بررسی موعدها، ثبت هزینه و آوردن جدول کارهای فعلی. این راهنما قول برابری همهٔ قابلیت‌ها یا انتقال کامل فضای کار نمی‌دهد.
         </p>
       </header>
 
@@ -89,7 +97,14 @@ export default function CompareHambaftWithNotionPage() {
             <dl className='mt-4 grid min-w-0 gap-5 md:grid-cols-2'>
               <div className='min-w-0 rounded-xl bg-gray-50 p-4'>
                 <dt className='font-semibold text-text-primary'>هم‌بافت</dt>
-                <dd className='mt-2 text-sm leading-7 text-text-secondary'>{hambaft}</dd>
+                <dd className='mt-2 text-sm leading-7 text-text-secondary'>
+                  {hambaft}
+                  {key === 'related-costs' && (
+                    <div className='mt-2'><Link className={linkClass} href='/use-cases/project-management#project-subtables'>
+                      راهنمای زیرجدول هزینه‌ها در هم‌بافت
+                    </Link></div>
+                  )}
+                </dd>
               </div>
               <div className='min-w-0 rounded-xl border border-border p-4'>
                 <dt className='font-semibold text-text-primary'><bdi lang='en'>Notion</bdi></dt>

@@ -344,6 +344,14 @@ describe('Persian Hambaft home introduction', () => {
           cy.get('a').should('have.attr', 'href').and('match', /^https:\/\/www\.notion\.com\/help\//);
         });
       }
+      cy.get('[data-testid="comparison-related-costs"]').within(() => {
+        cy.get('dt').should('have.length', 2);
+        cy.contains('فقط برای ردیف‌های نمایش‌داده‌شده است').should('be.visible');
+        cy.contains('a', 'مستند رابطه و Rollup در Notion')
+          .should('have.attr', 'href', 'https://www.notion.com/help/relations-and-rollups');
+        cy.contains('a', 'راهنمای زیرجدول هزینه‌ها در هم‌بافت')
+          .should('have.attr', 'href', '/use-cases/project-management#project-subtables');
+      });
       cy.contains('a', 'دریافت جدول نمونه').should('have.attr', 'href', '/starter-kits');
       if (configuredUrl) {
         cy.get('[data-testid="comparison-workspace"]').should('have.attr', 'href', workspaceHref);
