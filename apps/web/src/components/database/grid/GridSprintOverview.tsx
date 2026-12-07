@@ -129,6 +129,12 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const filteringCurrent = Boolean(checkboxId && opened && currentOutcome !== 'all');
   const currentValues = useLoadedSprintCompletion(checkboxId, filteringCurrent ? rows : NO_SEARCH_ROWS);
   const taskSearchId = useId();
+  const taskSearchInput = useRef<HTMLInputElement>(null);
+  const clearTaskQuery = () => {
+    setTaskQuery('');
+    setLimit(TASK_PAGE_SIZE);
+    taskSearchInput.current?.focus();
+  };
   const taskTerms = normalizeDatabaseSearchText(taskQuery).split(/\s+/).filter(Boolean);
   const outcomeRows = useMemo(() => !visibleCompletion || outcome === 'all' ? rows : rows.filter((id) => {
     const saved = visibleCompletion.get(id);
@@ -210,12 +216,26 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
           {rows.length > 1 && (
             <div className='my-2 ms-2 max-w-sm'>
               <label htmlFor={taskSearchId} className='block text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitles')}</label>
-              <Input id={taskSearchId} type='search' dir='auto' maxLength={120} value={taskQuery}
-                aria-describedby={taskSearchId + '-hint'} className='h-8'
-                onChange={(event) => {
-                  setTaskQuery(event.currentTarget.value);
-                  setLimit(TASK_PAGE_SIZE);
-                }} />
+              <div className='flex min-w-0 flex-wrap items-center gap-2'>
+                <Input ref={taskSearchInput} id={taskSearchId} type='search' dir='auto' maxLength={120} value={taskQuery}
+                  aria-describedby={taskSearchId + '-hint'} className='h-8 min-w-0 flex-1'
+                  onChange={(event) => {
+                    setTaskQuery(event.currentTarget.value);
+                    setLimit(TASK_PAGE_SIZE);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !taskQuery) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    clearTaskQuery();
+                  }}
+                />
+                {taskQuery && (
+                  <Button type='button' variant='ghost' size='sm' className='shrink-0' onClick={clearTaskQuery}>
+                    {t('nativeSprint.clearTaskSearch')}
+                  </Button>
+                )}
+              </div>
               <p id={taskSearchId + '-hint'} className='mt-1 text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitlesHint')}</p>
             </div>
           )}

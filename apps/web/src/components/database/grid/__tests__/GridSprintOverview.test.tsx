@@ -441,7 +441,20 @@ describe('GridSprintOverview', () => {
     await act(async () => { finished.done.set(YjsDatabaseKey.data, 'No'); });
     expect(task('active')).toBeTruthy();
 
-    fireEvent.change(search, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearTaskSearch' }));
+    expect(search).toHaveValue('');
+    expect(document.activeElement).toBe(search);
+    expect(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.unfinished' })
+      .getAttribute('aria-pressed')).toBe('true');
+    expect(task('active-unknown')).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'نسخه ١٢' } });
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect(search).toHaveValue('نسخه ١٢');
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search).toHaveValue('');
+    expect(task('active-pending')).toBeTruthy();
+
     choose('unknown');
     expect(task('active-unknown')).toBeTruthy();
     expect(task('active')).toBeNull();
