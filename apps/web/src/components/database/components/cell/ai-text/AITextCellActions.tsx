@@ -190,8 +190,7 @@ function AITextCellActions({
               size={'icon'}
               type='button'
               aria-label={t('tooltip.aiGenerate')}
-              aria-busy={loading}
-              disabled={loading}
+              loading={loading}
               onClick={handleGenerate}
               className={
                 'bg-surface-primary hover:border-border-featured-thick hover:bg-surface-primary-hover hover:text-text-featured'
