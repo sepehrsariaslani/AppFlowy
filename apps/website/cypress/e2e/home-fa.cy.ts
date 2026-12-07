@@ -1336,6 +1336,21 @@ it('searches published update notes in the selected product area with Persian an
   cy.location('pathname').should('eq', '/updates');
 });
 
+it('describes direct expense editing as conditional and keeps the installed preview read-only', () => {
+  cy.viewport(390, 844);
+  cy.visit('/download#which-version');
+  cy.get('[data-testid="hambaft-download-version-guide"]').within(() => {
+    cy.contains('هر دو جدول اجازهٔ ویرایش می‌دهند').should('be.visible');
+    cy.contains('فایل نصب عمومی هنوز در دسترس نیستند').should('be.visible');
+    cy.contains('a', 'خواندن راهنمای زیرجدول هزینه‌ها').click();
+  });
+  cy.location('hash').should('eq', '#project-subtables');
+  cy.get('[data-testid="project-subtables-guide"]').within(() => {
+    cy.contains('همان‌جا روی مبلغ بزنید').should('be.visible');
+    cy.contains('اول دسترسی و قفل جدول را بررسی کنید').should('be.visible');
+  });
+});
+
 it('browses Persian starter groups with stable template anchors on mobile', () => {
   cy.viewport(390, 844);
   cy.visit('/starter-kits');
