@@ -282,7 +282,7 @@ export function WriterOriginalReview({ original, proposal }: {
   proposal?: string;
 }) {
   const { t } = useTranslation();
-  const [compactPair, setCompactPair] = useState<{ before: string; after: string }>();
+  const [compactComparison, setCompactComparison] = useState<ReturnType<typeof compareText>>();
 
   const hasProposal = Boolean(proposal?.trim());
   const originalTruncated = Boolean(original?.truncated || (original?.text.length ?? 0) > previewLimit);
@@ -295,7 +295,7 @@ export function WriterOriginalReview({ original, proposal }: {
 
   if (!original) return null;
   const hasChanges = Boolean(parts?.some((pane) => pane.some(({ changed }) => changed)));
-  const compact = hasChanges && compactPair?.before === before && compactPair?.after === after;
+  const compact = hasChanges && Boolean(comparison && compactComparison === comparison);
   const previewMode = {
     compact,
     omittedLabel: t('chat.writer.unchangedExcerptHidden'),
@@ -314,7 +314,7 @@ export function WriterOriginalReview({ original, proposal }: {
       {hasChanges && (
         <label className='mt-2 flex w-fit items-center gap-2 text-sm text-text-secondary'>
           <input type='checkbox' checked={compact}
-            onChange={(event) => setCompactPair(event.currentTarget.checked ? { before, after } : undefined)} />
+            onChange={(event) => setCompactComparison(event.currentTarget.checked ? comparison : undefined)} />
           {t('chat.writer.showChangesOnly')}
         </label>
       )}

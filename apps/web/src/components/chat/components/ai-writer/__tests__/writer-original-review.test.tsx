@@ -63,6 +63,10 @@ describe('WriterOriginalReview', () => {
     rerender(<WriterOriginalReview original={original} proposal='پروژه فعال با تیم طراحی و موعد یکشنبه' />);
     expect((control as HTMLInputElement).checked).toBe(false);
     expect(container.querySelector('p')?.textContent).toBe(before);
+
+    rerender(<WriterOriginalReview original={original} proposal={after} />);
+    expect((control as HTMLInputElement).checked).toBe(false);
+    expect(container.querySelector('p')?.textContent).toBe(before);
   });
 
   it('focuses the first changed text in the chosen pane without applying the proposal', () => {
