@@ -37,3 +37,9 @@ Notion conditional color را per-view نگه می‌دارد و می‌توان
 2. تکمیل subgroup و filterهای تودرتو طبق ردیف‌های CSV؛ هر مسیر باید backend filter/group را حفظ کند و برای metadata ناشناخته fail-safe باشد.
 3. برای Map، ابتدا قرارداد Location در upstream Collab/Rust و version/migration لازم است؛ نمایش نقشه پیش از آن نباید mock شود.
 4. native layout و pagination واقعی Gallery/List/Timeline نیازمند تغییرهای backend جداگانه است؛ `DatabasePB.rows` و Grid cache هنوز eager هستند.
+
+## بازبینی ۷ دسامبر ۲۰۲۶ — مرز رنگ شرطی وب و نصبی
+
+- **اپ وب، List:** انتخاب یک ستون Select/Multi-select یا Checkbox در هر نما. حالت چک‌باکس تیک‌خورده سبز و بدون تیک زرد است. تنظیم «بدون تیک» به شناسهٔ همان ستون محدود است؛ با تغییر ستون منتقل نمی‌شود. آزمون هدف `47802038968` و آزمون ذخیره و بازخوانی ساختگی `47806734077`.
+- **نصبی، List:** گزینهٔ رنگِ تنظیم‌شده در وب خوانده می‌شود و شرط نیز در تنظیم فهرست نصبی قابل انتخاب است؛ دادهٔ خالی یا بارگیری‌نشده خنثی می‌ماند. آزمون هدف `47813376998` برای قانون انتخاب و ذخیره بود، نه خروجی نصب یا نمایش در حساب واقعی.
+- **Timeline:** مسیر رنگ براساس ویژگی در `frontend/appflowy_flutter/lib/plugins/database/grid/presentation/timeline_page.dart` دیده شد. شواهد `TimelineBar.tsx` و تنظیمات Timeline در اپ وب، همان رفتار را تأیید نمی‌کند. رنگ ستون‌های Board معادل قاعدهٔ رنگ ردیف نیست. دامنهٔ هم‌ارزی ردیف `Conditional color` همچنان «ناتمام یا فقط بخشی» است. [راهنمای Notion](https://www.notion.com/help/database-properties).
