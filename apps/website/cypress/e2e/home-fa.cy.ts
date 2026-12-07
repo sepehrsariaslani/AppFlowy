@@ -1324,6 +1324,11 @@ it('links the sprint planning update to its Persian project guide on mobile', ()
     cy.contains('h2', 'کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید').should('be.visible');
     cy.contains('کارها را به دورهٔ دیگری منتقل نمی‌کند').should('be.visible');
     cy.contains('ممکن است نسخهٔ فعلی فضای کارتان هنوز آن را نداشته باشد').should('be.visible');
+    cy.get('[data-testid="project-closed-sprint-counts"]').within(() => {
+      cy.contains('ناتمام با ثبت‌نشده فرق دارد').should('be.visible');
+      cy.contains('فقط یک کار قطعاً ناتمام بوده').should('be.visible');
+      cy.contains('جمع به کارهای همین نما محدود است').should('be.visible');
+    });
   });
 });
 
