@@ -1,6 +1,7 @@
 (() => {
   function updateRequiredError(input, visible) {
-    if (!(input instanceof HTMLInputElement) || !input.closest('[data-console-section="create-user"]')) return;
+    if (!(input instanceof HTMLInputElement)) return;
+    if (!input.closest('[data-console-section="create-user"], form[data-console-required-form="password"]')) return;
     const id = input.dataset.consoleRequiredError;
     if (!id) return;
     const message = document.getElementById(id);

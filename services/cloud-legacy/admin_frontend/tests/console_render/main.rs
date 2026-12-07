@@ -246,7 +246,10 @@ mod tests {
         assert!(!html.contains(r#"datetime="-""#));
         assert!(html.contains(r##"hx-put="../../web-api/admin/user/synthetic-id" hx-target="#none""##));
         assert!(html.contains(r#"type="password" name="password""#));
-        assert!(html.contains(r#"dir="ltr" autocomplete="new-password" placeholder="***" required"#));
+        assert!(html.contains(r#"dir="ltr" autocomplete="new-password" placeholder="***""#));
+        assert!(html.contains(r#"data-console-required-form="password""#));
+        assert!(html.contains(r#"data-console-required-error="admin-new-password-required" required"#));
+        assert!(html.contains("رمز عبور جدید را وارد کنید."));
         assert!(html.contains(r#"hx-post="../../web-api/admin/user/fixture@example.invalid/generate-link""#));
         assert!(html.contains(r##"hx-target="#inviteLink" hx-trigger="click""##));
         assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly></textarea>"#));

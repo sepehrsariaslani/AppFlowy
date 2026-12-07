@@ -54,11 +54,14 @@
     <dt>آخرین به‌روزرسانی</dt><dd><time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time></dd>
   </dl>
 
-  <form class="admin-user-form" hx-put="../../web-api/admin/user/{{ user.id|escape }}" hx-target="#none">
+  <form class="admin-user-form" hx-put="../../web-api/admin/user/{{ user.id|escape }}" hx-target="#none"
+    data-console-required-form="password">
     <div class="admin-user-form-field">
       <label for="admin-new-password">رمز عبور جدید</label>
       <input id="admin-new-password" class="input" type="password" name="password"
-        dir="ltr" autocomplete="new-password" placeholder="***" required />
+        dir="ltr" autocomplete="new-password" placeholder="***"
+        data-console-required-error="admin-new-password-required" required />
+      <small id="admin-new-password-required" class="admin-field-error" role="alert" hidden>رمز عبور جدید را وارد کنید.</small>
     </div>
     <div class="admin-user-form-actions">
       <button type="submit" class="button cyan">تغییر رمز عبور</button>

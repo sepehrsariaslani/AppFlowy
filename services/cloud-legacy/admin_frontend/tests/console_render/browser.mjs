@@ -336,6 +336,24 @@ try {
         });
         document.execCommand = () => { state.fallbackCount++; return false; };
       `);
+      const passwordRequired = await execute(`
+        const input = document.getElementById('admin-new-password');
+        const message = document.getElementById('admin-new-password-required');
+        const initial = message.hidden;
+        const valid = input.form.checkValidity();
+        const error = [!message.hidden, message.textContent, input.getAttribute('aria-invalid'),
+          input.getAttribute('aria-describedby') === message.id];
+        input.value = 'Synthetic-fixture-only';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return { initial, valid, error,
+          reset: message.hidden && !input.hasAttribute('aria-invalid') && !input.hasAttribute('aria-describedby'),
+          direction: input.dir, required: input.required, type: input.type,
+        };
+      `);
+      assert.deepEqual(passwordRequired, { initial: true, valid: false,
+        error: [true, 'رمز عبور جدید را وارد کنید.', 'true', true],
+        reset: true, direction: 'ltr', required: true, type: 'password',
+      });
       const readCopy = () => execute(`
         const textarea = document.getElementById('inviteLink');
         return {
