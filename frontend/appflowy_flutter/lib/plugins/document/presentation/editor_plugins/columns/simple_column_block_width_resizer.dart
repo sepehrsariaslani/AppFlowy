@@ -80,7 +80,7 @@ class _SimpleColumnBlockWidthResizerState
         widget.editorState.getNodeAtPath(parent.path)?.id != parent.id) return false;
     return listEquals(_ids, parent.children.map((node) => node.id).toList()) &&
         listEquals(_raw, parent.children.map((node) =>
-          node.attributes[SimpleColumnBlockKeys.ratio]).toList());
+          node.attributes[SimpleColumnBlockKeys.ratio],).toList(),);
   }
 
   void _start(DragStartDetails details) {

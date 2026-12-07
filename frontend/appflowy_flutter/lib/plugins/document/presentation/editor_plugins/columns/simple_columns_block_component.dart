@@ -159,7 +159,7 @@ class ColumnsBlockComponentState extends State<ColumnsBlockComponent>
     final children = <Widget>[];
     final ratios = normalizedColumnRatios(node.children.map(
       (child) => child.attributes[SimpleColumnBlockKeys.ratio],
-    ));
+    ),);
     final preview = _previewRatios;
     final hasPreview = preview != null &&
         preview.length == length &&

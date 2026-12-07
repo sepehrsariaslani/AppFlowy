@@ -86,7 +86,7 @@ class _InnerCoverTitleState extends State<_InnerCoverTitle> {
         .textTheme
         .bodyMedium!
         .copyWith(fontSize: UniversalPlatform.isMobile ? 32.0 : 40.0,
-          height: 1.3, fontWeight: FontWeight.w700);
+          height: 1.3, fontWeight: FontWeight.w700,);
     final width = context.read<DocumentAppearanceCubit>().state.width;
     return BlocConsumer<ViewBloc, ViewState>(
       listenWhen: (previous, current) =>

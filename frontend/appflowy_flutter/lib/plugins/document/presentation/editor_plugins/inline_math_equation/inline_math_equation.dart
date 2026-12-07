@@ -63,7 +63,7 @@ class _InlineMathEquationState extends State<InlineMathEquation> {
                   widget.index != originalIndex) return;
               final part = delta.slice(originalIndex, originalIndex + 1);
               if (!part.everyAttributes((attributes) =>
-                  attributes[InlineMathEquationKeys.formula] == originalFormula)) {
+                  attributes[InlineMathEquationKeys.formula] == originalFormula,)) {
                 return;
               }
               popoverController.close();

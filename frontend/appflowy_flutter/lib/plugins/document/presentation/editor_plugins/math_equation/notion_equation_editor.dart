@@ -103,7 +103,7 @@ class _NotionEquationEditorState extends State<NotionEquationEditor> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('notionUi.equationSource'.tr(),
-              style: Theme.of(context).textTheme.labelMedium),
+              style: Theme.of(context).textTheme.labelMedium,),
           const SizedBox(height: 8),
           TextFormField(
             autofocus: true,
@@ -130,7 +130,7 @@ class _NotionEquationEditorState extends State<NotionEquationEditor> {
           ),
           const SizedBox(height: 16),
           Text('notionUi.equationPreview'.tr(),
-              style: Theme.of(context).textTheme.labelMedium),
+              style: Theme.of(context).textTheme.labelMedium,),
           const SizedBox(height: 8),
           Container(
             constraints: const BoxConstraints(minHeight: 64),
