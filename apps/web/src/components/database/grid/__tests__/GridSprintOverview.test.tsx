@@ -442,7 +442,7 @@ describe('GridSprintOverview', () => {
     expect(task('active')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearTaskSearch' }));
-    expect(search).toHaveValue('');
+    expect((search as HTMLInputElement).value).toBe('');
     expect(document.activeElement).toBe(search);
     expect(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.unfinished' })
       .getAttribute('aria-pressed')).toBe('true');
@@ -450,9 +450,9 @@ describe('GridSprintOverview', () => {
 
     fireEvent.change(search, { target: { value: 'نسخه ١٢' } });
     fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
-    expect(search).toHaveValue('نسخه ١٢');
+    expect((search as HTMLInputElement).value).toBe('نسخه ١٢');
     fireEvent.keyDown(search, { key: 'Escape' });
-    expect(search).toHaveValue('');
+    expect((search as HTMLInputElement).value).toBe('');
     expect(task('active-pending')).toBeTruthy();
 
     choose('unknown');
