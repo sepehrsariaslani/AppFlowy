@@ -1304,6 +1304,21 @@ it('filters verified update notes by product area without implying a deployment'
   cy.location('hash').should('eq', '#project-subtables');
 });
 
+it('searches published update notes in the selected product area with Persian and Arabic spelling', () => {
+  cy.viewport(390, 844);
+  cy.visit('/updates');
+  const search = () => cy.get('[data-testid="hambaft-updates"] input[type="search"]');
+  search().should('be.enabled').type('يكپارچه');
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 1).and('contain.text', 'جزئیات ورود یکپارچه');
+  cy.contains('button', 'برنامهٔ وب').click();
+  cy.contains('[role="status"]', 'تغییری با این جست‌وجو در بخش انتخاب‌شده پیدا نشد').should('be.visible');
+  cy.get('[data-testid="hambaft-update-list"] li').should('not.exist');
+  cy.contains('button', 'پاک‌کردن جست‌وجو').click();
+  search().should('be.focused').and('have.value', '');
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 4);
+  cy.location('pathname').should('eq', '/updates');
+});
+
 it('finds and serves the fictional client-approval starter for agencies', () => {
   cy.viewport(390, 844);
   cy.visit('/starter-kits');

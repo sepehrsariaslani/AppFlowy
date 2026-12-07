@@ -1,7 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+
+import { normalizePersianSearch } from '@/lib/normalize-persian-search';
 
 const labels = {
   all: 'همه',
@@ -19,15 +21,39 @@ export type UpdateEntry = {
 };
 
 export default function UpdateList({ entries }: { entries: readonly UpdateEntry[] }) {
+  const inputId = useId();
+  const resultId = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
   const [scope, setScope] = useState<Scope>('all');
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const scopes = (Object.keys(labels) as Scope[]).filter((item) => item === 'all' ||
     entries.some((entry) => entry.surface === item));
-  const shown = scope === 'all' ? entries : entries.filter((entry) => entry.surface === scope);
+  const terms = normalizePersianSearch(query).split(' ').filter(Boolean);
+  const shown = entries.filter(({ surface, title, detail }) => {
+    if (scope !== 'all' && surface !== scope) return false;
+    const text = normalizePersianSearch(`${title} ${detail}`);
+    return terms.every((term) => text.includes(term));
+  });
   const count = new Intl.NumberFormat('fa-IR').format(shown.length);
   return (
     <>
+      <label htmlFor={inputId} className='mt-4 block text-sm font-semibold text-text-primary'>
+        جست‌وجو در تازه‌ها
+      </label>
+      <div className='mt-2 flex max-w-lg flex-wrap items-center gap-2'>
+        <input ref={search} id={inputId} type='search' dir='auto' value={query} maxLength={80}
+          disabled={!ready} aria-controls={resultId} onChange={(event) => setQuery(event.target.value)}
+          className='min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-white px-3 text-sm text-text-primary focus-visible:outline focus-visible:outline-2'
+        />
+        {query && (
+          <button type='button' onClick={() => { setQuery(''); search.current?.focus(); }}
+            className='min-h-11 rounded-lg px-2 text-sm underline focus-visible:outline focus-visible:outline-2'>
+            پاک‌کردن جست‌وجو
+          </button>
+        )}
+      </div>
       <div role='group' aria-label='فیلتر تازه‌ها بر اساس بخش' className='mt-4 flex flex-wrap gap-2'>
         {scopes.map((item) => (
           <button key={item} type='button' aria-pressed={scope === item} disabled={!ready} onClick={() => setScope(item)}
@@ -36,8 +62,10 @@ export default function UpdateList({ entries }: { entries: readonly UpdateEntry[
           </button>
         ))}
       </div>
-      <p role='status' className='mt-3 text-sm text-text-secondary'>{count} تغییر</p>
-      <ul className='mt-2 grid min-w-0 gap-3' data-testid='hambaft-update-list'>
+      <p role='status' className='mt-3 text-sm text-text-secondary'>
+        {shown.length ? `${count} تغییر` : 'تغییری با این جست‌وجو در بخش انتخاب‌شده پیدا نشد.'}
+      </p>
+      <ul id={resultId} className='mt-2 grid min-w-0 gap-3' data-testid='hambaft-update-list'>
         {shown.map(({ surface, title, detail, href }) => (
           <li key={title} className='min-w-0 rounded-xl border border-border bg-white p-4 sm:p-6'>
             <p className='text-xs font-medium text-text-secondary'>{labels[surface]}</p>

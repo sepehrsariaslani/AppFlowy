@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { normalizePersianSearch } from '@/lib/normalize-persian-search';
+
 export type LocalTopic = { id: string; label: string; terms: string };
 
 type FinderLabels = {
@@ -15,14 +17,6 @@ type FinderLabels = {
 
 const directions = new Intl.NumberFormat('fa-IR');
 
-function normalize(value: string) {
-  return value.normalize('NFKC').toLowerCase()
-    .replace(/[يى]/g, 'ی')
-    .replace(/ك/g, 'ک')
-    .replace(/[\u064B-\u065F\u0640]/g, '')
-    .replace(/[\u200c\u200d\s]+/g, ' ')
-    .trim();
-}
 
 export default function LocalTopicFinder({ topics, labels, testId }: {
   topics: readonly LocalTopic[];
@@ -36,9 +30,9 @@ export default function LocalTopicFinder({ topics, labels, testId }: {
   const [ready, setReady] = useState(false);
 
   useEffect(() => { setReady(true); }, []);
-  const terms = normalize(query).split(' ').filter(Boolean);
+  const terms = normalizePersianSearch(query).split(' ').filter(Boolean);
   const results = terms.length === 0 ? [] : topics.filter((topic) => {
-    const label = normalize(`${topic.label} ${topic.terms}`);
+    const label = normalizePersianSearch(`${topic.label} ${topic.terms}`);
     return terms.every((term) => label.includes(term));
   });
 
