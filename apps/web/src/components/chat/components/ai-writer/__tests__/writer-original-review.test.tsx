@@ -131,6 +131,20 @@ describe('WriterOriginalReview', () => {
     expect(panel.getByLabelText('chat.writer.selectedChangesResult').textContent).toBe('پروژه قدیمی با تیم طراحی و موعد جمعه');
   });
 
+  it('makes whitespace-only edits readable while preserving the exact preview', () => {
+    const original = { text: 'مرحله اول', truncated: false };
+    render(<WriterOriginalReview original={original} proposal={'مرحله\nاول'} />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const heading = screen.getByText('chat.writer.selectChangesPreview', { selector: 'summary' });
+    fireEvent.click(heading);
+    const panel = within(heading.parentElement!);
+    expect(panel.getByText('␠').getAttribute('aria-hidden')).toBe('true');
+    expect(panel.getByText('↵').getAttribute('aria-hidden')).toBe('true');
+    expect(panel.getAllByText('chat.writer.whitespaceOnlyChange')).toHaveLength(2);
+    fireEvent.click(panel.getByRole('checkbox'));
+    expect(panel.getByLabelText('chat.writer.selectedChangesResult').textContent).toBe('مرحله\nاول');
+  });
+
   it('indicates identical complete text without offering a changes-only filter', () => {
     render(<WriterOriginalReview original={{ text: 'متن ثابت', truncated: false }} proposal='متن ثابت' />);
     fireEvent.click(screen.getByText('chat.writer.compareProposal'));

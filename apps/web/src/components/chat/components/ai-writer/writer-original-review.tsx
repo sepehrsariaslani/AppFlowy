@@ -171,6 +171,26 @@ function PreviewText({
   );
 }
 
+function ChangeExcerpt({ text }: { text: string }) {
+  const { t } = useTranslation();
+
+  if (!text) return <bdi>{t('chat.writer.noTextOnThisSide')}</bdi>;
+  if (text.trim()) return <bdi className='whitespace-pre-wrap'>{text}</bdi>;
+  const units = text.match(/\r\n|./gsu) ?? [];
+  const visible = units.map((unit) => unit === ' ' ? '␠' : unit === '\t' ? '⇥'
+    : unit === '\r\n' || /[\r\n\u2028\u2029]/u.test(unit) ? '↵' : '␣').join('');
+
+  return <bdi dir='ltr' className='whitespace-pre-wrap break-all'>
+    <span className='sr-only'>{t('chat.writer.whitespaceOnlyChange', {
+      count: units.length,
+      spaces: units.filter((unit) => unit === ' ').length,
+      tabs: units.filter((unit) => unit === '\t').length,
+      lines: units.filter((unit) => unit === '\r\n' || /[\r\n\u2028\u2029]/u.test(unit)).length,
+    })}</span>
+    <span aria-hidden='true'>{visible}</span>
+  </bdi>;
+}
+
 function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] }) {
   const { t } = useTranslation();
   const [selection, setSelection] = useState<{ chunks: typeof chunks; indices: Set<number> }>();
@@ -219,10 +239,10 @@ function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] })
             <span className='min-w-0 break-words'>
               <span className='block font-medium'>{t('chat.writer.selectChangeLabel', { number: i + 1 })}</span>
               <span className='block text-xs text-text-secondary'>
-                {t('chat.writer.originalPreviewLabel')}: <bdi>{chunk.before || t('chat.writer.noTextOnThisSide')}</bdi>
+                {t('chat.writer.originalPreviewLabel')}: <ChangeExcerpt text={chunk.before} />
               </span>
               <span className='block text-xs text-text-secondary'>
-                {t('chat.writer.proposalPreviewLabel')}: <bdi>{chunk.after || t('chat.writer.noTextOnThisSide')}</bdi>
+                {t('chat.writer.proposalPreviewLabel')}: <ChangeExcerpt text={chunk.after} />
               </span>
             </span>
           </label>

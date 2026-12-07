@@ -558,6 +558,7 @@
       "selectChangesPreviewHint": "Choices affect only this preview. Nothing is written to the document.",
       "selectChangeLabel": "Change {{number}}",
       "noTextOnThisSide": "No text",
+      "whitespaceOnlyChange": "{{count}} whitespace characters: {{spaces}} spaces, {{tabs}} tabs and {{lines}} line breaks.",
       "selectedChangesResult": "Result of selected changes",
       "copySelectedChangesResult": "Copy preview result",
       "selectedChangesCopied": "Preview result copied.",

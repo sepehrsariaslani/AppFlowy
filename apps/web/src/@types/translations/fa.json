@@ -4356,6 +4356,7 @@
       "selectChangesPreviewHint": "انتخاب‌ها فقط در این پیش‌نمایش اثر دارند؛ چیزی در سند نوشته نمی‌شود.",
       "selectChangeLabel": "تغییر {{number}}",
       "noTextOnThisSide": "بدون متن",
+      "whitespaceOnlyChange": "{{count}} نویسهٔ فاصله‌گذار؛ {{spaces}} فاصله، {{tabs}} تب و {{lines}} شکست خط.",
       "selectedChangesResult": "نتیجهٔ تغییرهای انتخابی",
       "copySelectedChangesResult": "کپی نتیجهٔ پیش‌نمایش",
       "selectedChangesCopied": "نتیجهٔ پیش‌نمایش کپی شد.",
