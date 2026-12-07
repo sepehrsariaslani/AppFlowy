@@ -60,7 +60,7 @@ class MobileSelectionMenuItemWidget extends StatelessWidget {
                     fontSize: 14.0,
                   ),
                   overflow: TextOverflow.ellipsis,
-                )),
+                ),),
             if (showSubmenu) ...[
               const SizedBox(width: 8),
               Icon(

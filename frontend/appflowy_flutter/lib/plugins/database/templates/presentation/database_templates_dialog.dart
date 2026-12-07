@@ -1370,7 +1370,7 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
                             child: Text((_templatesConflict
                                     ? 'databaseTemplates.reloadAfterConflict'
                                     : 'databaseTemplates.retrySave')
-                                .tr()),
+                                .tr(),),
                           ),
                       ],
                     ),

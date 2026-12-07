@@ -103,7 +103,7 @@ class _MobileSearchTextfieldState extends State<MobileSearchTextfield>
                 },
                 icon: Icon(Directionality.of(context) == TextDirection.rtl
                     ? Icons.arrow_forward : Icons.arrow_back, size: 20,
-                    color: theme.iconColorScheme.primary),
+                    color: theme.iconColorScheme.primary,),
               ),
               Expanded(
                 child: TextFormField(

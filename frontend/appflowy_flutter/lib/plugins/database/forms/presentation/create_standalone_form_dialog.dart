@@ -151,7 +151,7 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
               Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ],
           ],
-        )),
+        ),),
       ),
       actions: [
         TextButton(

@@ -75,7 +75,7 @@ class _MobileCalendarEventsScreenState
           CalendarViewSettings.fromExtra(view.extra).visiblePropertyIds;
       if (_sameIds(_visiblePropertyIds, nextIds)) return;
       setState(() => _visiblePropertyIds = nextIds);
-    });
+    },);
   }
 
   @override

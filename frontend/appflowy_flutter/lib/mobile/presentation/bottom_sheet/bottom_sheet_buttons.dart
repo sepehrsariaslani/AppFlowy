@@ -35,7 +35,7 @@ class BottomSheetDoneButton extends StatelessWidget {
     return TextButton(
       onPressed: onDone ?? () => Navigator.pop(context),
       style: TextButton.styleFrom(minimumSize: const Size(48, 44),
-        padding: const EdgeInsets.symmetric(horizontal: 12)),
+        padding: const EdgeInsets.symmetric(horizontal: 12),),
       child: FlowyText(
           LocaleKeys.button_done.tr(),
           color: Theme.of(context).colorScheme.primary,
@@ -60,7 +60,7 @@ class BottomSheetRemoveButton extends StatelessWidget {
       onPressed: onRemove,
       style: TextButton.styleFrom(minimumSize: const Size(48, 44),
         foregroundColor: Theme.of(context).colorScheme.error,
-        padding: const EdgeInsets.symmetric(horizontal: 12)),
+        padding: const EdgeInsets.symmetric(horizontal: 12),),
       child: FlowyText(
           LocaleKeys.button_remove.tr(),
           color: Theme.of(context).colorScheme.error,

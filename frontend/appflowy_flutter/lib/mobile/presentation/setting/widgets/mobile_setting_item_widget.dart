@@ -38,7 +38,7 @@ class MobileSettingItem extends StatelessWidget {
         // target even when the rest of the settings layout is compact.
         minTileHeight: 48,
         contentPadding: EdgeInsets.zero,
-      )),
+      ),),
     );
   }
 

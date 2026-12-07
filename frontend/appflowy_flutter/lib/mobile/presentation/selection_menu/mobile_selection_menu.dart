@@ -144,7 +144,7 @@ class MobileSelectionMenu extends SelectionMenuService {
               ],
             ),
           ),
-        )));
+        ),),);
       },
     );
 

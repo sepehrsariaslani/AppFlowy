@@ -229,8 +229,8 @@ class _FormResponseReportDialogState extends State<FormResponseReportDialog> {
             leading: const Icon(Icons.notifications_active_outlined),
             title: Text('databaseForm.newResponsesVisible'.tr(namedArgs: {'count': _count(context, _newResponses)})),
             trailing: TextButton(onPressed: () => setState(() => _newResponses = 0),
-              child: Text('databaseForm.markResponsesSeen'.tr())),
-          )),
+              child: Text('databaseForm.markResponsesSeen'.tr()),),
+          ),),
         OutlinedButton.icon(
           onPressed: () => showDatabaseFeatureDialog<void>(
             context: context,

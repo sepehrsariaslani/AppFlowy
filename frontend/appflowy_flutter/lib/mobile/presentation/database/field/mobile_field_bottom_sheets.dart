@@ -92,7 +92,7 @@ Future<Object?> _showNewPropertyTypes(BuildContext context) =>
             Padding(
               padding: const EdgeInsets.all(12),
               child: Text(LocaleKeys.grid_field_newProperty.tr(),
-                style: Theme.of(context).textTheme.titleMedium),
+                style: Theme.of(context).textTheme.titleMedium,),
             ),
             for (final type in mobileSupportedFieldTypes)
               ListTile(
@@ -126,7 +126,7 @@ void mobileCreateFieldWorkflow(
   final selection = includeComputed
       ? await _showNewPropertyTypes(context)
       : await showFieldTypeGridBottomSheet(context,
-          title: LocaleKeys.grid_field_newProperty.tr());
+          title: LocaleKeys.grid_field_newProperty.tr(),);
   if (selection == null || !context.mounted) return;
   if (!await canWriteView(viewId) || !context.mounted) return;
   if (selection == _MobileComputedType.formula) {

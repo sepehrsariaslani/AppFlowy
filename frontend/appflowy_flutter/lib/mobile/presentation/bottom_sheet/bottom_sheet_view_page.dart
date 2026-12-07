@@ -344,7 +344,7 @@ class _DocumentArchiveActionState extends State<_DocumentArchiveAction> {
         showToastNotification(message: (success
             ? (archived ? 'notionUi.restoreArchiveSuccess' : 'notionUi.archiveSuccess')
             : 'notionUi.archiveFailure').tr(),
-          type: success ? ToastificationType.success : ToastificationType.error);
+          type: success ? ToastificationType.success : ToastificationType.error,);
       },
     );
   }

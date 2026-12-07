@@ -127,7 +127,7 @@ class MobileViewPageMoreButton extends StatelessWidget {
             ],
             child: MobileViewPageMoreBottomSheet(view: view,
               archiveWorkspaceId: archiveScopeIsCurrent() ? workspaceId : null,
-              archiveScopeIsCurrent: archiveScopeIsCurrent),
+              archiveScopeIsCurrent: archiveScopeIsCurrent,),
           ),
         );
         if (showHistory == true && context.mounted) {

@@ -30,7 +30,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 class MobileViewPageMoreBottomSheet extends StatelessWidget {
   const MobileViewPageMoreBottomSheet({super.key, required this.view,
-    this.archiveWorkspaceId, this.archiveScopeIsCurrent});
+    this.archiveWorkspaceId, this.archiveScopeIsCurrent,});
 
   final ViewPB view;
   final String? archiveWorkspaceId;
@@ -73,7 +73,7 @@ class MobileViewPageMoreBottomSheet extends StatelessWidget {
     if (id == null || archiveScopeIsCurrent?.call() != true ||
         access.isLoadingLockStatus || !access.isEditable) return false;
     final controller = PageArchiveController(workspaceId: id,
-      isCurrent: () => context.mounted && archiveScopeIsCurrent?.call() == true);
+      isCurrent: () => context.mounted && archiveScopeIsCurrent?.call() == true,);
     try {
       await controller.refresh();
       if (!context.mounted || !controller.active) return false;

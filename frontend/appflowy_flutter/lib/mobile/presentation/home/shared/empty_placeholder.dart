@@ -21,7 +21,7 @@ class EmptySpacePlaceholder extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(type == MobilePageCardType.recent ? Icons.history : Icons.star_border_rounded,
-            size: 36, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            size: 36, color: Theme.of(context).colorScheme.onSurfaceVariant,),
           const VSpace(12.0),
           FlowyText.medium(
             _emptyPageText,

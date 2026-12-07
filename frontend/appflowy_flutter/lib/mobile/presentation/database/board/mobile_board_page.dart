@@ -132,7 +132,7 @@ class _BoardContentState extends State<_BoardContent> {
     setState(() => _bulkEditing = true);
     try {
       await showDatabaseBulkEdit(context: context, viewId: viewId,
-        selected: selected, stillValid: stillValid);
+        selected: selected, stillValid: stillValid,);
     } finally {
       if (mounted) setState(() => _bulkEditing = false);
     }
@@ -184,7 +184,7 @@ class _BoardContentState extends State<_BoardContent> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text('grid.row.selectedRowsCount'.tr(args: [count.toString()]),
-            style: Theme.of(context).textTheme.labelLarge),
+            style: Theme.of(context).textTheme.labelLarge,),
           IconButton(
             tooltip: 'board.clearSelection'.tr(),
             onPressed: _bulkEditing || count == 0 ? null : _clearSelection,
@@ -194,7 +194,7 @@ class _BoardContentState extends State<_BoardContent> {
             onPressed: !canDelete || _bulkEditing || count == 0 ||
                 count > BulkCellValues.maxRows ? null : () => _bulkEdit(context),
             icon: _bulkEditing ? const SizedBox.square(dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit_outlined),
+              child: CircularProgressIndicator(strokeWidth: 2),) : const Icon(Icons.edit_outlined),
             label: Text(bulkText(context, 'ویرایش گروهی', 'Bulk edit')),
           ),
           IconButton(

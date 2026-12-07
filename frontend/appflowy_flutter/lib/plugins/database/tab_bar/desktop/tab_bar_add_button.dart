@@ -159,7 +159,7 @@ class TabBarAddButtonAction extends StatelessWidget {
         if (onFormTap != null && index == cells.length +
             (onDashboardTap == null ? 5 : 6) + (onFeedTap == null ? 0 : 1)) {
           return _customViewCell(context, label: 'databaseForm.createLinkedForm'.tr(),
-            icon: Icons.dynamic_form_outlined, onTap: onFormTap!);
+            icon: Icons.dynamic_form_outlined, onTap: onFormTap!,);
         }
         if (onFeedTap != null &&
             index == cells.length + (onDashboardTap == null ? 5 : 6)) {
