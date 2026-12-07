@@ -58,15 +58,22 @@ export default function RelatedSubtableGrid({
 
           return (
             <tr key={rowId} data-testid={`related-subtable-row-${rowId}`}>
-              {columns.map((column, index) => (
+              {columns.map((column, index) => {
+                const readOnlyValue = canWrite ? null : renderReadOnlyCell(rowId, rows[rowId], column);
+                return (
                 <td key={column.id} dir='auto' className='min-w-24 break-words border-b border-border-primary p-2 align-top'>
                   <div className='flex min-w-0 items-center gap-1'>
                     <div data-testid={`related-subtable-cell-${rowId}-${column.id}`} className='min-w-0 flex-1'>
                       {canWrite
                         ? <RowPropertyCell fieldId={column.id} rowId={rowId} templateStyle />
-                        : renderReadOnlyCell(rowId, rows[rowId], column)}
+                        : index === 0 && onOpenRow
+                          ? <button type='button' className='text-start underline focus-visible:outline focus-visible:outline-2'
+                              onClick={() => onOpenRow(rowId)}>
+                              <span className='sr-only'>{t('relatedSubtables.openRow')} </span>{readOnlyValue}
+                            </button>
+                          : readOnlyValue}
                     </div>
-                    {index === 0 && onOpenRow && (
+                    {canWrite && index === 0 && onOpenRow && (
                       <button
                         type='button'
                         className='shrink-0 rounded px-2 py-1 text-text-action hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
@@ -79,7 +86,8 @@ export default function RelatedSubtableGrid({
                     )}
                   </div>
                 </td>
-              ))}
+                );
+              })}
             </tr>
           );
         })}
