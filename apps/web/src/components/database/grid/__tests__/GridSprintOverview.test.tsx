@@ -46,7 +46,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
       databaseSprintsV1: {
         version: 1,
         doneField: mockDoneField,
-        assignments: { matched: 's1', incomplete: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', localization: 's4', 'filtered-persian': 's5' },
+        assignments: { matched: 's1', incomplete: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', 'active-pending': 's3', 'active-unknown': 's3', 'active-hidden': 's3', localization: 's4', 'filtered-persian': 's5' },
         sprints: [
           {
             id: 's1', name: 'Visible release', phase: 'closed', start: '2026-12-01', end: '2026-12-08',
@@ -390,6 +390,71 @@ describe('GridSprintOverview', () => {
     expect(screen.queryByText('nativeSprint.completed')).toBeNull();
     expect(screen.queryByText('nativeSprint.currentCompletionUnknown')).toBeNull();
     expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+  });
+
+  it('filters current sprint checkboxes without treating unloaded tasks as unfinished', async () => {
+    function row(title: string, value: string) {
+      const doc = new Y.Doc() as YDoc;
+      const meta = new Y.Map();
+      const cells = new Y.Map();
+      const done = new Y.Map();
+      const name = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, meta);
+      meta.set(YjsDatabaseKey.cells, cells);
+      cells.set('done', done);
+      cells.set('title', name);
+      done.set(YjsDatabaseKey.data, value);
+      name.set(YjsDatabaseKey.data, title);
+      return { doc, done };
+    }
+
+    mockDoneField = 'done';
+    const finished = row('نسخه ۱۲', 'Yes');
+    const pending = row('نسخه ۱۳', 'No');
+    const hidden = row('نسخه ۱۲', 'No');
+    mockRowMap = { active: finished.doc, 'active-pending': pending.doc, 'active-hidden': hidden.doc };
+    mockUnloaded.add('active-unknown');
+    const grouping = {
+      isGrouped: false, hydrating: false, visibleGroups: [],
+      rowOrders: ['active', 'active-pending', 'active-unknown', 'matched'].map((id) => ({ id, height: 0 })),
+    } as GridGrouping;
+
+    const { unmount, rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Active release'));
+    fireEvent.click(screen.getByText('Visible release'));
+
+    const choose = (choice: string) => fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.' + choice }));
+    const task = (id: string) => screen.queryByRole('button', { name: 'Task ' + id });
+    choose('unfinished');
+    expect(task('active-pending')).toBeTruthy();
+    expect(task('active')).toBeNull();
+    expect(task('active-unknown')).toBeNull();
+    expect(task('active-hidden')).toBeNull();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+
+    const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' });
+
+    fireEvent.change(search, { target: { value: 'نسخه ١٢' } });
+    expect(task('active-pending')).toBeNull();
+    await act(async () => { finished.done.set(YjsDatabaseKey.data, 'No'); });
+    expect(task('active')).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: '' } });
+    choose('unknown');
+    expect(task('active-unknown')).toBeTruthy();
+    expect(task('active')).toBeNull();
+    expect(task('active-pending')).toBeNull();
+
+    mockDoneType = FieldType.SingleSelect;
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.queryByRole('group', { name: 'nativeSprint.currentCompletionScope' })).toBeNull();
+    expect(task('active')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+
+    unmount();
+    Object.values(mockRowMap).forEach((doc) => doc.destroy());
   });
 
   it('searches only loaded titles in the open sprint and selected outcome', () => {

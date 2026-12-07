@@ -75,6 +75,24 @@ function useLoadedSprintTitles(rowIds: string[]) {
   return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot).values;
 }
 
+function useLoadedSprintCompletion(fieldId: string | undefined, rowIds: string[]) {
+  const { rowMap } = useDatabaseContext();
+  const store = useMemo(() => createTimelineRowValuesStore<boolean>((_, doc) => {
+    if (!fieldId) return undefined;
+    const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+    const cells = root.get(YjsEditorKey.database_row)?.get(YjsDatabaseKey.cells);
+
+    return cells ? readSprintCheckbox(cells.get(fieldId)?.get(YjsDatabaseKey.data)) : undefined;
+  }), [fieldId]);
+
+  useLayoutEffect(() => () => store.dispose(), [store]);
+  useLayoutEffect(() => {
+    store.syncRows(rowIds, rowMap ?? NO_SEARCH_DOCS);
+  }, [store, rowIds, rowMap]);
+
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot).values;
+}
+
 function SprintLiveTaskCompletion({ rowId, fieldId }: { rowId: string; fieldId: string }) {
   const { t } = useTranslation();
   const { field } = useFieldSelector(fieldId);
@@ -103,18 +121,31 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const nextTaskFocus = useRef<{ index: number; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
   const [taskQuery, setTaskQuery] = useState('');
+  const { field: doneField } = useFieldSelector(liveDoneField ?? '');
+  const checkboxId = liveDoneField && Number(doneField?.get(YjsDatabaseKey.type)) === FieldType.Checkbox
+    ? liveDoneField : undefined;
+  const [currentFilter, setCurrentFilter] = useState<{ fieldId: string; choice: SprintOutcome }>();
+  const currentOutcome = checkboxId && currentFilter?.fieldId === checkboxId ? currentFilter.choice : 'all';
+  const filteringCurrent = Boolean(checkboxId && opened && currentOutcome !== 'all');
+  const currentValues = useLoadedSprintCompletion(checkboxId, filteringCurrent ? rows : NO_SEARCH_ROWS);
   const taskSearchId = useId();
   const taskTerms = normalizeDatabaseSearchText(taskQuery).split(/\s+/).filter(Boolean);
   const outcomeRows = useMemo(() => !visibleCompletion || outcome === 'all' ? rows : rows.filter((id) => {
     const saved = visibleCompletion.get(id);
+
     return outcome === 'finished' ? saved === true : outcome === 'unfinished' ? saved === false : saved === undefined;
   }), [rows, visibleCompletion, outcome]);
-  const titles = useLoadedSprintTitles(opened && taskTerms.length ? outcomeRows : NO_SEARCH_ROWS);
-  const shownRows = taskTerms.length ? outcomeRows.filter((id) => {
+  const filteredRows = filteringCurrent ? outcomeRows.filter((id) => {
+    const value = currentValues.get(id);
+
+    return currentOutcome === 'finished' ? value === true : currentOutcome === 'unfinished' ? value === false : value === undefined;
+  }) : outcomeRows;
+  const titles = useLoadedSprintTitles(opened && taskTerms.length ? filteredRows : NO_SEARCH_ROWS);
+  const shownRows = taskTerms.length ? filteredRows.filter((id) => {
     const title = titles.get(id);
 
     return title !== undefined && taskTerms.every((term) => title.includes(term));
-  }) : outcomeRows;
+  }) : filteredRows;
 
   useLayoutEffect(() => {
     const pending = nextTaskFocus.current;
@@ -140,6 +171,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
             if (opened) {
               setLimit(TASK_PAGE_SIZE);
               setTaskQuery('');
+              setCurrentFilter(undefined);
             }
             setOpened(!opened);
           }}
@@ -162,6 +194,19 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
               ))}
             </div>
           )}
+          {checkboxId && (
+            <div role='group' aria-label={t('nativeSprint.currentCompletionScope')} className='my-1 flex flex-wrap gap-1'>
+              {sprintOutcomes.map((choice) => (
+                <Button key={choice} type='button' size='sm' variant={currentOutcome === choice ? 'secondary' : 'ghost'}
+                  aria-pressed={currentOutcome === choice} onClick={() => {
+                    setCurrentFilter({ fieldId: checkboxId, choice });
+                    setLimit(TASK_PAGE_SIZE);
+                  }}>
+                  {t(`nativeSprint.currentCompletionChoices.${choice}`)}
+                </Button>
+              ))}
+            </div>
+          )}
           {rows.length > 1 && (
             <div className='my-2 ms-2 max-w-sm'>
               <label htmlFor={taskSearchId} className='block text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitles')}</label>
@@ -175,7 +220,8 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
             </div>
           )}
           {shownRows.length === 0 && <p role='status' className='ms-2 text-text-secondary'>
-            {t(taskTerms.length ? 'nativeSprint.noLoadedTaskTitleMatch' : 'nativeSprint.noVisibleCloseOutcome')}
+            {t(taskTerms.length ? 'nativeSprint.noLoadedTaskTitleMatch' :
+              filteringCurrent ? 'nativeSprint.noVisibleCurrentCompletion' : 'nativeSprint.noVisibleCloseOutcome')}
           </p>}
           <ul ref={taskList} className='ms-2 border-s border-border-primary'>
             {shownRows.slice(0, limit).map((id) => {
