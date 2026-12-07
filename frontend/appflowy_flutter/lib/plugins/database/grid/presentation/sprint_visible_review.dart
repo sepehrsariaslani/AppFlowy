@@ -29,7 +29,7 @@ String? _formatPeriod(Sprint sprint, bool persian) {
   return start == end ? start : '$start – $end';
 }
 
-enum SprintReviewScope { all, active, planned, closed, backlog }
+enum SprintReviewScope { all, planning, active, planned, closed, backlog }
 enum SprintReviewOrder { view, startNew, startOld }
 enum SprintCloseOutcome { all, finished, unfinished, unknown }
 
@@ -45,9 +45,44 @@ bool sprintCloseOutcomeIncludes(Sprint? sprint, String rowId, SprintCloseOutcome
   };
 }
 
-bool sprintReviewIncludes(SprintPlan plan, String id, SprintReviewScope scope) =>
+/// Select the same planning periods as Web, before filtering any rows.
+Set<String> _planningSprintIds(SprintPlan plan) {
+  final ids = <String>{};
+  Sprint? next;
+  Sprint? last;
+  for (final sprint in plan.sprints) {
+    if (sprint.phase == SprintPhase.active) {
+      ids.add(sprint.id);
+    }
+    if (sprint.phase == SprintPhase.planned &&
+        (next == null || sprint.start.compareTo(next.start) < 0)) {
+      next = sprint;
+    }
+    if (sprint.phase == SprintPhase.closed &&
+        (last == null || sprint.end.compareTo(last.end) > 0)) {
+      last = sprint;
+    }
+  }
+  if (next != null) {
+    ids.add(next.id);
+  }
+  if (last != null) {
+    ids.add(last.id);
+  }
+  return ids;
+}
+
+bool sprintReviewIncludes(
+  SprintPlan plan,
+  String id,
+  SprintReviewScope scope, {
+  Set<String>? planningIds,
+}) =>
     switch (scope) {
       SprintReviewScope.all => true,
+      SprintReviewScope.planning =>
+        !plan.assignments.containsKey(id) ||
+            (planningIds ?? _planningSprintIds(plan)).contains(plan.assignments[id]),
       SprintReviewScope.active => plan.active != null && plan.assignments[id] == plan.active?.id,
       SprintReviewScope.planned =>
         plan.find(plan.assignments[id])?.phase == SprintPhase.planned,
@@ -63,9 +98,13 @@ Map<SprintReviewScope, int> countSprintReviewRows(
 ) {
   final counts = {for (final scope in SprintReviewScope.values) scope: 0};
   final phases = {for (final sprint in plan.sprints) sprint.id: sprint.phase};
+  final planningIds = _planningSprintIds(plan);
 
   for (final id in visibleIds) {
     final assigned = plan.assignments[id];
+    if (assigned == null || planningIds.contains(assigned)) {
+      counts[SprintReviewScope.planning] = counts[SprintReviewScope.planning]! + 1;
+    }
     final scope = assigned == null ? SprintReviewScope.backlog : switch (phases[assigned]) {
       SprintPhase.active => SprintReviewScope.active,
       SprintPhase.planned => SprintReviewScope.planned,
@@ -136,8 +175,13 @@ class SprintVisibleReview extends StatelessWidget {
     var eligible = 0;
     var matchingOutcome = 0;
     final results = <({String id, String title, String? start, int index})>[];
+    final planningIds = scope == SprintReviewScope.planning
+        ? _planningSprintIds(plan)
+        : null;
     for (final id in visibleIds) {
-      if (!sprintReviewIncludes(plan, id, scope)) continue;
+      if (!sprintReviewIncludes(plan, id, scope, planningIds: planningIds)) {
+        continue;
+      }
       eligible++;
       final sprint = sprints[plan.assignments[id]];
       if (!sprintCloseOutcomeIncludes(sprint, id, outcome)) continue;

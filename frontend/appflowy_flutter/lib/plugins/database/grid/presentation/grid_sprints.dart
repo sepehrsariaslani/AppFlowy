@@ -665,6 +665,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               outcome: _reviewOutcome,
               outcomeEmptyLabel: 'sprintVisibleReview.outcomeEmpty'.tr(),
               scopeEmptyLabel: switch (_reviewScope) {
+                SprintReviewScope.planning => 'sprintVisibleReview.scopeEmpty.planning'.tr(),
                 SprintReviewScope.active => 'sprintVisibleReview.scopeEmpty.active'.tr(),
                 SprintReviewScope.planned =>
                   'sprintVisibleReview.scopeEmpty.planned'.tr(),

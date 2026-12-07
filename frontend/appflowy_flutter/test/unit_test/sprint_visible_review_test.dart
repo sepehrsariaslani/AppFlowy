@@ -86,6 +86,7 @@ void main() {
     final before = phases.fingerprint;
     expect(countSprintReviewRows(phases, {'planned-row', 'active-row', 'done', 'backlog'}), {
       SprintReviewScope.all: 4,
+      SprintReviewScope.planning: 4,
       SprintReviewScope.active: 1,
       SprintReviewScope.planned: 1,
       SprintReviewScope.closed: 1,
@@ -93,12 +94,37 @@ void main() {
     });
     expect(countSprintReviewRows(phases, {'backlog'}), {
       SprintReviewScope.all: 1,
+      SprintReviewScope.planning: 1,
       SprintReviewScope.active: 0,
       SprintReviewScope.planned: 0,
       SprintReviewScope.closed: 0,
       SprintReviewScope.backlog: 1,
     });
     expect(phases.fingerprint, before);
+  });
+
+  testWidgets('plans from current rows without replacing a filtered next sprint', (tester) async {
+    final planned = plan.create(const Sprint(
+      id: 'later',
+      name: 'دورهٔ دیرتر',
+      start: '2026-12-20',
+      end: '2026-12-27',
+    ),).assign('later-row', 'later');
+    const visible = {'in-sprint', 'backlog-row', 'later-row'};
+    final before = planned.fingerprint;
+
+    await show(tester, visible, scope: SprintReviewScope.planning, reviewPlan: planned);
+    expect(find.byKey(const ValueKey('in-sprint')), findsOneWidget);
+    expect(find.byKey(const ValueKey('backlog-row')), findsOneWidget);
+    expect(find.byKey(const ValueKey('later-row')), findsNothing);
+    expect(find.byKey(const ValueKey('outside')), findsNothing);
+
+    await show(
+      tester, {...visible, 'outside'}, scope: SprintReviewScope.planning, reviewPlan: planned,
+    );
+    expect(find.byKey(const ValueKey('outside')), findsOneWidget);
+    expect(find.byKey(const ValueKey('later-row')), findsNothing);
+    expect(planned.fingerprint, before);
   });
 
   testWidgets('shows only current rows, with sprint and backlog labels', (tester) async {
