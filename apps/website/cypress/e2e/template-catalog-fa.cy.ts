@@ -13,6 +13,21 @@ describe('Hambaft links next to the upstream template catalog', () => {
     });
   });
 
+  it('keeps the card preview link accessible without a tab stop inside the frame', () => {
+    cy.viewport(1280, 900);
+    cy.visit('/templates/project-management-fixture');
+    cy.contains('a', 'Agency Planning Fixture').closest('.template-item').within(() => {
+      cy.get('a.template-preview')
+        .should('have.attr', 'aria-label', origin ? 'مشاهدهٔ قالب Agency Planning Fixture' : 'View Agency Planning Fixture template')
+        .and('have.attr', 'href', '/templates/agency-planning-fixture')
+        .focus().should('be.focused');
+      cy.get('a.template-preview iframe')
+        .should('have.attr', 'aria-hidden', 'true')
+        .and('have.attr', 'tabindex', '-1')
+        .and('have.css', 'pointer-events', 'none');
+    });
+  });
+
   for (const width of [390, 1280]) {
     it(`separates the catalog from Persian starter files at ${width}px`, () => {
       cy.viewport(width, 900);

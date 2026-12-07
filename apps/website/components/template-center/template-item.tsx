@@ -48,6 +48,8 @@ function TemplateItem({ template, category }: { template: TemplateSummary; categ
         }}
       >
         <iframe
+          aria-hidden='true'
+          tabIndex={-1}
           loading='lazy'
           src={iframeUrl}
           title={hambaftSiteOrigin ? `پیش‌نمایش قالب ${template.name}` : `${template.name} template preview`}
