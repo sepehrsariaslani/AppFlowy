@@ -4,11 +4,16 @@
   const status = document.getElementById('admin-navigation-status');
   const menuButtons = new Set(buttons);
   let currentRequest;
+  let focusCandidate;
   if (!panel || buttons.length === 0) return;
+
+  function renderedSection() {
+    return panel.querySelector(':scope > [data-console-section]')?.getAttribute('data-console-section');
+  }
 
   function syncCurrentSection() {
     // Read the fragment that actually arrived, not the last button pressed.
-    const section = panel.querySelector(':scope > [data-console-section]')?.getAttribute('data-console-section');
+    const section = renderedSection();
     for (const button of buttons) {
       if (section && button.getAttribute('data-console-nav') === section) {
         button.setAttribute('aria-current', 'true');
@@ -22,6 +27,7 @@
     document.body.addEventListener('htmx:beforeSend', ({ detail }) => {
       if (detail?.target !== panel || !menuButtons.has(detail.elt) || !detail.xhr) return;
       currentRequest = detail.xhr;
+      focusCandidate = { xhr: detail.xhr, button: detail.elt };
       panel.setAttribute('aria-busy', 'true');
       status.textContent = status.dataset.loading ?? '';
     });
@@ -29,11 +35,20 @@
     document.body.addEventListener('htmx:afterRequest', ({ detail }) => {
       if (!currentRequest || detail?.xhr !== currentRequest) return;
       currentRequest = undefined;
+      if (detail.failed && focusCandidate?.xhr === detail.xhr) focusCandidate = undefined;
       panel.removeAttribute('aria-busy');
       status.textContent = detail.failed ? status.dataset.failed ?? '' : '';
     });
   }
 
-  panel.addEventListener('htmx:afterSettle', syncCurrentSection);
+  panel.addEventListener('htmx:afterSettle', ({ detail }) => {
+    syncCurrentSection();
+    if (!focusCandidate || detail?.target !== panel || detail.xhr !== focusCandidate.xhr) return;
+    const { button } = focusCandidate;
+    focusCandidate = undefined;
+    if (renderedSection() === button.getAttribute('data-console-nav') && document.activeElement === button) {
+      panel.focus();
+    }
+  });
   syncCurrentSection();
 })();

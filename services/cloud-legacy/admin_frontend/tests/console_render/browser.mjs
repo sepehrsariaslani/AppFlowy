@@ -416,6 +416,10 @@ try {
           },
           finishOld() { emit('htmx:afterRequest', userNav, a, true); },
           finishLatest(failed) { emit('htmx:afterRequest', ssoNav, b, failed); },
+          settle(section, xhr) {
+            panel.querySelector('[data-console-section]').setAttribute('data-console-section', section);
+            emit('htmx:afterSettle', panel, xhr === 'latest' ? b : a, false);
+          },
         };
       `);
       assert.deepEqual(await readNavStatus(), { busy: null, text: '' });
@@ -428,6 +432,23 @@ try {
       assert.deepEqual(await currentItems(), ['tools']);
       await execute('window.consoleNavFixture.sendBoth(); window.consoleNavFixture.finishLatest(false)');
       assert.deepEqual(await readNavStatus(), { busy: null, text: '' });
+      const focus = await execute(`
+        const sso = document.querySelector('[data-console-nav=sso]');
+        const users = document.querySelector('[data-console-nav=users]');
+        const fixture = window.consoleNavFixture;
+        sso.focus();
+        fixture.settle('users', 'old');
+        const ignoresOld = document.activeElement === sso;
+        fixture.settle('sso', 'latest');
+        const movesAfterLatest = document.activeElement.id === 'sidebar-content';
+        sso.focus();
+        fixture.sendBoth();
+        fixture.finishLatest(false);
+        users.focus();
+        fixture.settle('sso', 'latest');
+        return { ignoresOld, movesAfterLatest, preservesNewFocus: document.activeElement === users };
+      `);
+      assert.deepEqual(focus, { ignoresOld: true, movesAfterLatest: true, preservesNewFocus: true });
       console.log('Persian console navigation request-state checks passed');
 
       await run(`/session/${session}/url`, 'POST', { url: page });
