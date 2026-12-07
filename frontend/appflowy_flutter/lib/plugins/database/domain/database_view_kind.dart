@@ -104,7 +104,7 @@ class ChartMetric {
         DatabaseChartAggregation.values.firstWhere(
           (candidate) => candidate.name == value['aggregation'],
           orElse: () => DatabaseChartAggregation.sum,
-        ));
+        ),);
   }
 }
 
@@ -569,7 +569,7 @@ class DashboardCardSettings {
           double? height,
           bool? linkedView,
           String? sourceViewId,
-          bool clearSource = false}) =>
+          bool clearSource = false,}) =>
       DashboardCardSettings(
           id: id,
           title: title ?? this.title,
@@ -577,7 +577,7 @@ class DashboardCardSettings {
           wide: wide ?? this.wide,
           height: height ?? this.height,
           linkedView: linkedView ?? this.linkedView,
-          sourceViewId: clearSource ? null : sourceViewId ?? this.sourceViewId);
+          sourceViewId: clearSource ? null : sourceViewId ?? this.sourceViewId,);
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -600,7 +600,7 @@ class DashboardViewSettings {
     final extra = jsonDecode(raw);
     if (extra is! Map) throw const FormatException('Invalid view metadata');
     return DashboardViewSettings.fromJson(
-        extra[appFlowyDashboardViewSettingsKey]);
+        extra[appFlowyDashboardViewSettingsKey],);
   }
 
   factory DashboardViewSettings.fromJson(Object? raw) {

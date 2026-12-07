@@ -270,11 +270,11 @@ class DatabaseController {
       fieldController.nativeFilters
           .any((filter) =>
               isComputedField(filter.fieldId) ||
-              shouldProtectRichTextField(filter.fieldId)) ||
+              shouldProtectRichTextField(filter.fieldId),) ||
       fieldController.nativeSorts
           .any((sort) =>
               isComputedField(sort.fieldId) ||
-              shouldProtectRichTextField(sort.fieldId));
+              shouldProtectRichTextField(sort.fieldId),);
 
   /// Do not recalculate with cached definitions after a view/account/share
   /// notification. A newer definition may have a different dependency graph.

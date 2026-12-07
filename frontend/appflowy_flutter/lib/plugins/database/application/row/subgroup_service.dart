@@ -31,7 +31,7 @@ class SubgroupService {
         throw StateError('Subgroup configuration changed');
       }
       next.write(extra);
-    });
+    },);
     return SubgroupSettings.fromExtra(result.getOrThrow().extra);
   }
 
@@ -49,12 +49,12 @@ class SubgroupService {
       final entries=await Future.wait(rows.skip(i).take(12).map((id) async {
         try {
           final cell=(await CellBackendService.getCell(viewId:viewId,
-            cellContext:CellContext(rowId:id,fieldId:field.id))).getOrThrow();
+            cellContext:CellContext(rowId:id,fieldId:field.id),)).getOrThrow();
           return MapEntry(id,SubgroupModel.decode(field,cell.data));
         } catch (_) {
           return MapEntry(id,<String>{SubgroupModel.unknown});
         }
-      }));
+      }),);
       result.addEntries(entries);
     }
     return result;

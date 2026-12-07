@@ -109,7 +109,7 @@ class _CalendarRowSelectionToolbarState
     setState(() => _editing = true);
     try {
       await showDatabaseBulkEdit(context: context, viewId: viewId,
-        selected: selected, stillValid: stillValid);
+        selected: selected, stillValid: stillValid,);
     } finally {
       if (mounted) setState(() => _editing = false);
     }
@@ -216,7 +216,7 @@ class _CalendarRowSelectionToolbarState
         spacing: 4,
         children: [
           Text('grid.row.selectedRowsCount'
-              .tr(args: [selectedCount.toString()])),
+              .tr(args: [selectedCount.toString()]),),
           IconButton(
             tooltip: 'grid.row.clearSelection'.tr(),
             onPressed: _busy ? null : controller.clearSelection,
@@ -228,7 +228,7 @@ class _CalendarRowSelectionToolbarState
             onPressed: _busy || !widget.canSelectRows || selectedCount == 0 ||
                 selectedCount > BulkCellValues.maxRows ? null : _editSelected,
             icon: _editing ? const SizedBox.square(dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit_outlined, size: 18),
+              child: CircularProgressIndicator(strokeWidth: 2),) : const Icon(Icons.edit_outlined, size: 18),
             label: Text(bulkText(context, 'ویرایش گروهی', 'Bulk edit')),
           ),
           IconButton(

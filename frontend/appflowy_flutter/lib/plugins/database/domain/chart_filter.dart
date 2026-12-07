@@ -75,7 +75,7 @@ String chartDateString(DateTime date) => '${date.year.toString().padLeft(4, '0')
 
 class ChartFilterRule {
   const ChartFilterRule({required this.fieldId, required this.fieldType,
-    required this.operator, this.value = ''});
+    required this.operator, this.value = '',});
   final String fieldId;
   final int fieldType;
   final ChartFilterOperator operator;
@@ -87,7 +87,7 @@ class ChartFilterRule {
     final op = ChartFilterOperator.values.firstWhereOrNull((item) => item.name == raw['operator']);
     if (op == null || (raw['field_id'] as String).isEmpty) return null;
     return ChartFilterRule(fieldId: raw['field_id'] as String,
-      fieldType: raw['field_type'] as int, operator: op, value: raw['value'] as String);
+      fieldType: raw['field_type'] as int, operator: op, value: raw['value'] as String,);
   }
 
   Map<String, Object?> toJson() => {
@@ -174,7 +174,7 @@ class ChartFilterRule {
 
 class ChartFilterSettings {
   const ChartFilterSettings({this.matchAny = false, this.rules = const [],
-    this.groups = const [], this.malformed = false, this.original});
+    this.groups = const [], this.malformed = false, this.original,});
   static const maxRules = 12;
   static const maxGroupsPerLevel = 4;
   static const maxGroups = 8;
@@ -222,7 +222,7 @@ class ChartFilterSettings {
       groups.add(group);
     }
     return ChartFilterSettings(matchAny: raw['match_any'] as bool,
-      rules: List.unmodifiable(rules), groups: List.unmodifiable(groups));
+      rules: List.unmodifiable(rules), groups: List.unmodifiable(groups),);
   }
 
   Object? toJson() {

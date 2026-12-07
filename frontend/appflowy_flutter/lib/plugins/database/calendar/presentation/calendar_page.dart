@@ -178,7 +178,7 @@ class _CalendarPageState extends State<CalendarPage> {
         return;
       }
       setState(() => _currentView = view);
-    });
+    },);
     _currentPageIndex = _pageIndexForDate(DateTime.now(), isPersian: false);
     _calendarPageController =
         PageController(initialPage: _currentPageIndex, keepPage: widget.shrinkWrap);
@@ -351,7 +351,7 @@ class _CalendarPageState extends State<CalendarPage> {
                         context: context,
                         databaseController: _calendarBloc.databaseController,
                         rowMeta: state.openRow!,
-                      ));
+                      ),);
                     }
                   },
                 ),
@@ -742,7 +742,7 @@ class _CalendarPageState extends State<CalendarPage> {
                     (index) => DropdownMenuItem(
                       value: index + 1,
                       child: Text(DateFormat.MMMM(locale)
-                          .format(DateTime(2023, index + 1))),
+                          .format(DateTime(2023, index + 1)),),
                     ),
                   ),
                   onChanged: (value) {

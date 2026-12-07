@@ -64,7 +64,7 @@ class _DatabaseSettingsListState extends State<DatabaseSettingsList> {
       itemBuilder: (BuildContext context, int index) => index == 0
         ? Padding(padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
             child: Text('notionUi.viewSettings'.tr(), style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurfaceVariant)))
+              fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.onSurfaceVariant,),),)
         : cells[index - 1],
     );
   }

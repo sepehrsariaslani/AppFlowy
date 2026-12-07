@@ -288,11 +288,11 @@ class _BoardContentState extends State<_BoardContent> {
     final selected = widget.focusScope.value.map((row) => row.rowId).toSet();
     bool stillValid() => mounted && !bloc.isClosed && bloc.viewId == viewId &&
         BulkCellValues.sameSelection(selected,
-          widget.focusScope.value.map((row) => row.rowId).toSet());
+          widget.focusScope.value.map((row) => row.rowId).toSet(),);
     setState(() => _bulkEditing = true);
     try {
       await showDatabaseBulkEdit(context: context, viewId: viewId,
-        selected: selected, stillValid: stillValid);
+        selected: selected, stillValid: stillValid,);
     } finally {
       if (mounted) setState(() => _bulkEditing = false);
     }
@@ -322,7 +322,7 @@ class _BoardContentState extends State<_BoardContent> {
                     TextButton.icon(
                       onPressed: _bulkEditing || count > BulkCellValues.maxRows ? null : _bulkEdit,
                       icon: _bulkEditing ? const SizedBox.square(dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.edit_outlined),
+                        child: CircularProgressIndicator(strokeWidth: 2),) : const Icon(Icons.edit_outlined),
                       label: Text(bulkText(context, 'ویرایش گروهی', 'Bulk edit')),
                     ),
                     TextButton(
@@ -372,7 +372,7 @@ class _BoardContentState extends State<_BoardContent> {
               ),
             );
           },
-        )),
+        ),),
       ],
     );
   }
@@ -403,7 +403,7 @@ class _BoardContentState extends State<_BoardContent> {
         return;
       }
       setState(() => _currentView = view);
-    });
+    },);
   }
 
   @override
@@ -576,7 +576,7 @@ class _BoardContentState extends State<_BoardContent> {
               },
             ),
           ),
-        )),
+        ),),
       ),
     );
   }
@@ -1047,7 +1047,7 @@ void _openCard({
     databaseController: databaseController,
     view: view,
     rowMeta: rowMeta,
-  ));
+  ),);
 }
 
 Future<void> _openCardAsync({

@@ -16,7 +16,7 @@ class RowPagePropertyGroup {
 class RowPageLayout {
   const RowPageLayout({this.structure = RowPageStructure.simple,
     this.pinned = const [], this.details = const [], this.groups = const [],
-    this.discussions = true, this.fullWidth = false});
+    this.discussions = true, this.fullWidth = false,});
   final RowPageStructure structure;
   final List<String> pinned;
   final List<String> details;
@@ -46,7 +46,7 @@ class RowPageLayout {
         if (item is! Map || item['id'] is! String || item['name'] is! String ||
             !seen.add(item['id'] as String)) continue;
         groups.add(RowPagePropertyGroup(id: item['id'] as String,
-          name: item['name'] as String, fields: ids(item['fields'])));
+          name: item['name'] as String, fields: ids(item['fields']),),);
       }
     }
     return RowPageLayout(
@@ -59,13 +59,13 @@ class RowPageLayout {
   bool get isDefault => structure == RowPageStructure.simple && assigned.isEmpty && groups.isEmpty && discussions && !fullWidth;
   Map<String, Object?> toJson() => {'version': 1, 'structure': structure.name,
     'pinned': pinned, 'details': details, 'groups': groups.map((group) => group.toJson()).toList(),
-    'discussions': discussions, 'full_width': fullWidth};
+    'discussions': discussions, 'full_width': fullWidth,};
 
   RowPageLayout copyWith({RowPageStructure? structure, List<String>? pinned,
-    List<String>? details, List<RowPagePropertyGroup>? groups, bool? discussions, bool? fullWidth}) =>
+    List<String>? details, List<RowPagePropertyGroup>? groups, bool? discussions, bool? fullWidth,}) =>
       RowPageLayout(structure: structure ?? this.structure, pinned: pinned ?? this.pinned,
         details: details ?? this.details, groups: groups ?? this.groups,
-        discussions: discussions ?? this.discussions, fullWidth: fullWidth ?? this.fullWidth);
+        discussions: discussions ?? this.discussions, fullWidth: fullWidth ?? this.fullWidth,);
 
   /// A property can occupy exactly one region. Unassigned properties remain visible.
   RowPageLayout place(String fieldId, String region) {
@@ -75,7 +75,7 @@ class RowPageLayout {
       id: group.id, name: group.name, fields: [
         ...group.fields.where((id) => id != fieldId),
         if (region == group.id) fieldId,
-      ])];
+      ],),];
     if (region == 'pinned') nextPinned.add(fieldId);
     if (region == 'details') nextDetails.add(fieldId);
     return copyWith(pinned: nextPinned, details: nextDetails, groups: nextGroups);

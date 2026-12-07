@@ -7,7 +7,7 @@ enum SprintPhase { planned, active, closed }
 class Sprint {
   const Sprint({required this.id, required this.name, required this.start,
     required this.end, this.phase = SprintPhase.planned,
-    this.closedTotal, this.closedDone, this.closedCompletion});
+    this.closedTotal, this.closedDone, this.closedCompletion,});
   final String id;
   final String name;
   final String start;
@@ -44,7 +44,7 @@ class Sprint {
     }
     return Sprint(id:id,name:name,start:start,end:end,phase:phase,
       closedTotal:total as int?,closedDone:done as int?,
-      closedCompletion:history == null ? null : Map<String,bool>.unmodifiable(Map<String,bool>.from(history as Map)));
+      closedCompletion:history == null ? null : Map<String,bool>.unmodifiable(Map<String,bool>.from(history as Map)),);
   }
 
   Map<String,dynamic> toJson() => {
@@ -58,7 +58,7 @@ class Sprint {
   Sprint close(Map<String,bool?> completion) => Sprint(id:id,name:name,start:start,end:end,
     phase:SprintPhase.closed,closedTotal:completion.length,
     closedDone:completion.values.where((v)=>v==true).length,
-    closedCompletion:Map.unmodifiable(completion.map((k,v)=>MapEntry(k,v!))));
+    closedCompletion:Map.unmodifiable(completion.map((k,v)=>MapEntry(k,v!))),);
 }
 
 /// Saved counters describe the sprint, not any particular row.
@@ -192,7 +192,7 @@ class SprintPlan {
       }
     }
     return SprintPlan._(sprints.map((s)=>s.id==id?s.close(completion):s).toList(),
-      next,doneField);
+      next,doneField,);
   }
 
   /// Finish, roll over and activate the next sprint in one metadata mutation.
@@ -212,7 +212,7 @@ class SprintPlan {
     }
     var plan = existing == null ? create(nextDraft) : edit(nextDraft);
     plan = plan.finish(id,completion,unfinishedDestination=='next'?nextDraft.id:null,
-      keepUnfinished:unfinishedDestination=='keep').start(nextDraft.id);
+      keepUnfinished:unfinishedDestination=='keep',).start(nextDraft.id);
     if (plan.upcoming.isEmpty) {
       if (futureDraft == null || futureDraft.start.compareTo(nextDraft.end)<=0) {
         throw StateError('A valid future sprint is required');

@@ -88,9 +88,9 @@ class _StandaloneFormPageState extends State<StandaloneFormPage> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text('databaseForm.standaloneUnavailable'.tr(), textAlign: TextAlign.center),
               TextButton(onPressed: () => _switch(_table),
-                child: Text('databaseForm.retryLoad'.tr())),
-            ]),
-          ));
+                child: Text('databaseForm.retryLoad'.tr()),),
+            ],),
+          ),);
         }
         if (_table) {
           final grid = widget.tableBuilder(context);
@@ -122,7 +122,7 @@ class _StandaloneFormPageState extends State<StandaloneFormPage> {
               onShowTable: () => _switch(true),
             ),
           ),
-        ));
+        ),);
         return widget.shrinkWrap
             ? SizedBox(height: 680, child: form)
             : form;

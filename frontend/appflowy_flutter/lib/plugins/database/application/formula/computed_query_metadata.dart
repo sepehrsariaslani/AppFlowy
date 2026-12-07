@@ -74,7 +74,7 @@ class ComputedQueryMetadata {
             fieldType: FieldType.RichText,
             condition: textCondition,
             content: textContent,
-          ));
+          ),);
           break;
         case 'number':
           final numberContent = item['content'];
@@ -89,7 +89,7 @@ class ComputedQueryMetadata {
             fieldType: FieldType.Number,
             condition: numberCondition,
             content: numberContent,
-          ));
+          ),);
           break;
         case 'date':
           final dateCondition = DateFilterConditionPB.valueOf(conditionValue);
@@ -104,7 +104,7 @@ class ComputedQueryMetadata {
             timestamp: _readDate(item, 'timestamp'),
             start: _readDate(item, 'start'),
             end: _readDate(item, 'end'),
-          ));
+          ),);
           break;
         default:
           throw const FormatException('Unknown computed filter type');
@@ -138,7 +138,7 @@ class ComputedQueryMetadata {
         sortId: id,
         fieldId: fieldId,
         condition: condition,
-      ));
+      ),);
     }
     return ComputedQueryMetadata(
       filters: List.unmodifiable(filters),

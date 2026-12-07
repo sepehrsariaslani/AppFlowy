@@ -109,11 +109,11 @@ Future<void> showDatabaseFormDialog(
     navigation.add(ActionNavigationEvent.performAction(
       action: NavigationAction(objectId: created.id),
       showErrorToast: true,
-    ));
+    ),);
   } else {
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
       content: Text('databaseForm.standaloneCreated'.tr()),
-    ));
+    ),);
   }
 }
 
@@ -340,7 +340,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     return _visibleFields.any((field) =>
         field.fieldType == FieldType.RichText &&
         (computed.mustProtectRichText ||
-            (computed.definitions?.fieldIds.contains(field.id) ?? false)));
+            (computed.definitions?.fieldIds.contains(field.id) ?? false)),);
   }
 
   void _applyFormConfiguration(Map<String, dynamic> config) {
@@ -628,7 +628,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                       ? null
                       : _closeForm,
                 child: Text(widget.onShowTable != null || _isPreview
-                    ? _closeFormLabel : 'cancel'.tr()),
+                    ? _closeFormLabel : 'cancel'.tr(),),
               ),
               const SizedBox(width: 8),
               FilledButton(
@@ -764,7 +764,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                       const SizedBox(width: 8),
                       Text('databaseForm.coverNumber'.tr(
                         namedArgs: {'number': '${index + 1}'},
-                      )),
+                      ),),
                     ],
                   ),
                 ),

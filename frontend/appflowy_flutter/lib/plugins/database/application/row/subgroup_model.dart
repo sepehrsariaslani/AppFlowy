@@ -18,7 +18,7 @@ class SubgroupSettings {
       throw const FormatException('Invalid subgroup configuration');
     }
     return SubgroupSettings(fieldId: raw['fieldId'] as String?,
-      hideEmpty: raw['hideEmpty'] == true);
+      hideEmpty: raw['hideEmpty'] == true,);
   }
 
   factory SubgroupSettings.fromExtra(String raw) {
@@ -83,7 +83,7 @@ class SubgroupModel {
     try {
       if (field.fieldType == FieldType.Checkbox) {
         return {data.isNotEmpty && CheckboxCellDataPB.fromBuffer(data).isChecked
-          ? checked : unchecked};
+          ? checked : unchecked,};
       }
       if (!supports(field.fieldType)) return {unknown};
       if (data.isEmpty) return {empty};

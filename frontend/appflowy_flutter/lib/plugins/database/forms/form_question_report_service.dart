@@ -94,7 +94,7 @@ class FormQuestionReportService {
       questions.add(FormReportQuestion(
         field.id, title.isEmpty ? field.name : title,
         field.fieldType, base64Encode(field.writeToBuffer()),
-      ));
+      ),);
     }
     final after = await ViewBackendService.getView(viewId);
     if (after.isFailure || after.getOrThrow().extra != extra) {
@@ -148,8 +148,8 @@ class FormQuestionReportService {
           }
           return MapEntry(question.id, decodeFormReportValue(
             question.type, cell.data, yes: yes, no: no,
-          ));
-        }));
+          ),);
+        }),);
         reads += batch.length;
         values.addEntries(entries);
       }

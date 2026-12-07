@@ -71,7 +71,7 @@ class _FeedMediaImageState extends State<FeedMediaImage> {
     try {
       return await FeedMediaSource(widget.url, widget.uploadType, widget.userProfile)
           .read(client: client, maxBytes: _maxBytes, timeout: _timeout,
-            active: () => mounted && generation == _generation);
+            active: () => mounted && generation == _generation,);
     } finally {
       client.close(force: true);
       if (identical(_client, client)) _client = null;
@@ -87,7 +87,7 @@ class _FeedMediaImageState extends State<FeedMediaImage> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text('databaseFeed.mediaUnavailable'.tr(),
-          style: Theme.of(context).textTheme.bodySmall),
+          style: Theme.of(context).textTheme.bodySmall,),
         IconButton(
           tooltip: 'databaseGallery.previewRetry'.tr(),
           onPressed: _retry,
@@ -211,7 +211,7 @@ class _FeedMediaQueue {
       unawaited(_pending.removeFirst()().whenComplete(() {
         _active--;
         _drain();
-      }));
+      }),);
     }
   }
 }

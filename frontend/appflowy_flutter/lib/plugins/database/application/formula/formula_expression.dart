@@ -546,7 +546,7 @@ class FormulaRichText {
         result.add(style);
       }
       return FormulaTextRun(run.text, styles: Set.unmodifiable(result), url: run.url);
-    }));
+    }),);
   }
 
   FormulaRichText unstyled(List<String> requested) => FormulaRichText(
@@ -554,9 +554,9 @@ class FormulaRichText {
       run.text,
       styles: Set.unmodifiable(requested.isEmpty
           ? <String>{}
-          : run.styles.difference(requested.toSet())),
+          : run.styles.difference(requested.toSet()),),
       url: run.url,
-    )),
+    ),),
   );
 
   FormulaRichText linked(String url) => FormulaRichText(
@@ -1942,7 +1942,7 @@ class _FormulaParser {
       _ => throw FormatException(_formulaError(
           'databaseFormulaError.unsupportedDateUnit',
           namedArgs: {'unit': unit},
-        )),
+        ),),
     };
     return _boundedDateShift(date, amount, microseconds);
   }

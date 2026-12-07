@@ -163,7 +163,7 @@ class _RowDetailPageState extends State<RowDetailPage> {
                         databaseController: widget.databaseController,
                       ),
                       const SizedBox.expand(),
-                    ]),
+                    ],),
                   ),
                 ),
                 Positioned(
@@ -183,14 +183,14 @@ class _RowDetailPageState extends State<RowDetailPage> {
                       onPressed: () => Navigator.of(context).pop(),
                       icon: const Icon(Icons.close, size: 18),
                     ),
-                  ]),
+                  ],),
                 ),
               ],
             ),
           ),
         ),
       ),
-      )),
+      ),),
     );
   }
 

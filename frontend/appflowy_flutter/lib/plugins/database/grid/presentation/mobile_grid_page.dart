@@ -325,8 +325,8 @@ class _GridPageContentState extends State<GridPageContent> {
                           MobileRowDetailPage.argRowId: id,
                           MobileRowDetailPage.argDatabaseController:
                               bloc.databaseController,
-                        });
-                      }),
+                        },);
+                      },),
                     if (!widget.shrinkWrap) const GridTaskDependenciesButton(),
                     if (!widget.shrinkWrap) const GridSprintsButton(),
                     _GridHeader(
@@ -346,7 +346,7 @@ class _GridPageContentState extends State<GridPageContent> {
                     child: Builder(builder: (context) =>
                         InlineSubItemsScope.watch(context)?.include == SubItemInclude.children
                             ? const SizedBox.shrink()
-                            : getGridFabs(context)),
+                            : getGridFabs(context),),
                   ),
               ],
             ),

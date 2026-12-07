@@ -82,7 +82,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
     // definition whose original source disappeared.
     _relationFieldId = widget.initialDefinition != null
         ? (_relationFields.any((field) =>
-                field.id == widget.initialDefinition!.relationFieldId)
+                field.id == widget.initialDefinition!.relationFieldId,)
             ? widget.initialDefinition!.relationFieldId
             : null)
         : _relationFields.firstOrNull?.id;
@@ -143,7 +143,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
       _targetFields.where((field) => field.id == _targetFieldId).firstOrNull;
 
   List<RollupAggregation> _availableAggregations(
-      RollupTargetProperty? targetField) {
+      RollupTargetProperty? targetField,) {
     final aggregations = <RollupAggregation>[
       RollupAggregation.showOriginal,
       RollupAggregation.showUnique,
@@ -260,7 +260,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                     const SizedBox(height: 16),
                     if (_relationFields.isEmpty)
                       const Text(
-                          'برای ساخت Rollup ابتدا یک ویژگی Relation بساز.')
+                          'برای ساخت Rollup ابتدا یک ویژگی Relation بساز.',)
                     else
                       DropdownButtonFormField<String>(
                         isExpanded: true,
@@ -275,7 +275,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                             DropdownMenuItem(
                               value: field.id,
                               child: Text(field.name,
-                                  overflow: TextOverflow.ellipsis),
+                                  overflow: TextOverflow.ellipsis,),
                             ),
                         ],
                         onChanged: (value) {
@@ -297,7 +297,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                             return Text(error is FormatException
                                 ? error.message.toString()
                                 : 'databaseFormulaGraph.relatedReadFailed'
-                                    .tr());
+                                    .tr(),);
                           }
                           if (!snapshot.hasData) {
                             return const LinearProgressIndicator();
@@ -305,7 +305,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                           final fields = snapshot.data!;
                           if (fields.isEmpty) {
                             return const Text(
-                                'در دیتابیس مقصد ویژگی‌ای پیدا نشد.');
+                                'در دیتابیس مقصد ویژگی‌ای پیدا نشد.',);
                           }
                           return DropdownButtonFormField<String>(
                             isExpanded: true,
@@ -358,7 +358,7 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                         child: Text(
                           'databaseFormulaGraph.savedTargetUnavailable'.tr(),
                           style: TextStyle(
-                              color: Theme.of(context).colorScheme.error),
+                              color: Theme.of(context).colorScheme.error,),
                         ),
                       ),
                     const SizedBox(height: 12),
