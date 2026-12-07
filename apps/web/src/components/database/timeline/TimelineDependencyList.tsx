@@ -65,6 +65,8 @@ const offsetModes = ['all', 'earlier', 'later', 'same'] as const;
 type OffsetMode = (typeof offsetModes)[number];
 const searchScopes = ['either', 'predecessor', 'successor'] as const;
 type SearchScope = (typeof searchScopes)[number];
+const sortModes = ['view', 'conflict', 'lagAsc', 'lagDesc'] as const;
+type SortMode = (typeof sortModes)[number];
 
 type Props = {
   entries: readonly Entry[];
@@ -80,12 +82,14 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const conflictsId = useId();
   const typeId = useId();
   const offsetId = useId();
+  const sortId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchScope, setSearchScope] = useState<SearchScope>('either');
   const [onlyConflicts, setOnlyConflicts] = useState(false);
   const [relationType, setRelationType] = useState<TimelineDependencyType>();
   const [offsetMode, setOffsetMode] = useState<OffsetMode>('all');
+  const [sortMode, setSortMode] = useState<SortMode>('view');
   const [limit, setLimit] = useState(PAGE_SIZE);
   const navigating = useRef(false);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -110,6 +114,17 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
       return terms.every((term) => label.includes(term));
     });
   }, [conflicts, entries, offsetMode, onlyConflicts, query, relationType, searchScope, untitled]);
+  const sortedResults = useMemo(() => {
+    if (sortMode === 'view') return results;
+    return [...results].sort((a, b) => {
+      if (sortMode === 'conflict') return Number(conflictKeys.has(b.key)) - Number(conflictKeys.has(a.key));
+      const aValid = Number.isFinite(a.link.lag);
+      const bValid = Number.isFinite(b.link.lag);
+
+      if (!aValid || !bValid) return Number(bValid) - Number(aValid);
+      return sortMode === 'lagAsc' ? a.link.lag - b.link.lag : b.link.lag - a.link.lag;
+    });
+  }, [conflictKeys, results, sortMode]);
   const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
 
   const resetFilters = () => {
@@ -118,6 +133,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
     setOnlyConflicts(false);
     setRelationType(undefined);
     setOffsetMode('all');
+    setSortMode('view');
     setLimit(PAGE_SIZE);
   };
   const changeOpen = (next: boolean) => {
@@ -217,7 +233,20 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
             {t('timeline.dependencyList.onlyConflicts', { value: formatNumber.format(conflicts.length) })}
           </label>
         </div>
-        {(query || searchScope !== 'either' || onlyConflicts || relationType !== undefined || offsetMode !== 'all') && (
+        <div className='mt-2 flex min-w-0 flex-wrap items-center gap-2 text-sm'>
+          <label htmlFor={sortId} className='text-text-secondary'>{t('timeline.dependencyList.sort')}</label>
+          <select id={sortId} value={sortMode}
+            className='max-w-full rounded-200 border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+            onChange={(event) => {
+              const next = sortModes.find((mode) => mode === event.currentTarget.value);
+              if (!next) return;
+              setSortMode(next);
+              setLimit(PAGE_SIZE);
+            }}>
+              {sortModes.map((mode) => <option key={mode} value={mode}>{t(`timeline.dependencyList.sortModes.${mode}`)}</option>)}
+          </select>
+        </div>
+        {(query || searchScope !== 'either' || onlyConflicts || relationType !== undefined || offsetMode !== 'all' || sortMode !== 'view') && (
           <Button type='button' size='sm' variant='outline' className='mt-2 self-start'
             onClick={() => { resetFilters(); searchInput.current?.focus(); }}>
             {t('timeline.dependencyList.clearFilters')}
@@ -235,7 +264,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
               })}
         </p>
         <ul className='mt-2 space-y-2'>
-          {results.slice(0, limit).map((entry) => (
+          {sortedResults.slice(0, limit).map((entry) => (
             <li className='min-w-0 rounded-200 border border-border-primary p-2 text-sm' key={entry.key}>
               <dl className='grid min-w-0 gap-1 break-words sm:grid-cols-2'>
                 <div className='min-w-0'>

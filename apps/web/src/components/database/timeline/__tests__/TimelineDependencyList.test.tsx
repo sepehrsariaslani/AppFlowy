@@ -206,3 +206,30 @@ it('does not count off-screen conflicts and responds to current visible conflict
   expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
   expect(within(dialog).getByText('انتشار')).toBeTruthy();
 });
+
+it('orders only the filtered visible items while retaining ties and unknown offsets', () => {
+  const values = [5, -2, Number.NaN, 5, 0];
+  const items = values.map((lag, index) => ({
+    ...entries[0], fromTitle: index === 4 ? 'دیگر' : `نمونه ${index}`, toTitle: 'پایان',
+    key: `edge:${index}`, link: { ...entries[0].link, lag },
+  }));
+  render(<TimelineDependencyList entries={items} conflictKeys={new Set(['edge:3'])} />);
+  openList();
+  const dialog = within(screen.getByRole('dialog'));
+  const search = dialog.getByRole('textbox');
+  const sort = dialog.getByRole('combobox', { name: 'timeline.dependencyList.sort' });
+  const sequence = () => dialog.getAllByRole('listitem').map((item) => item.querySelector('dd')?.textContent);
+  const names = (...indices: number[]) => indices.map((index) => `نمونه ${index}`);
+  const changeSort = (value: string) => fireEvent.change(sort, { target: { value } });
+
+  fireEvent.change(search, { target: { value: 'نمونه' } });
+  changeSort('conflict');
+  expect(sequence()).toEqual(names(3, 0, 1, 2));
+  changeSort('lagAsc');
+  expect(sequence()).toEqual(names(1, 0, 3, 2));
+  changeSort('lagDesc');
+  expect(sequence()).toEqual(names(0, 3, 1, 2));
+  fireEvent.click(dialog.getByRole('button', { name: 'timeline.dependencyList.clearFilters' }));
+  expect(sequence()).toEqual([...names(0, 1, 2, 3), 'دیگر']);
+  expect(items.map(({ link }) => link.lag)).toEqual(values);
+});

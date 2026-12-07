@@ -5424,6 +5424,8 @@
     "setUpDependenciesHint": "Adds \"Blocked by\" and \"Blocking\" properties and draws arrows between linked items.",
     "dependencyDirection": "Field lists",
     "dependencyList": {
+      "sort": "List order",
+      "sortModes": {"view":"Current view order","conflict":"Conflicts first","lagAsc":"Offset: low to high","lagDesc":"Offset: high to low"},
       "searchScope": "Search in",
       "searchScopes": {"either":"Both sides","predecessor":"Predecessor only","successor":"Successor only"},
       "clearFilters": "Clear dependency filters",
