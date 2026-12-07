@@ -33,7 +33,8 @@ mod tests {
         assert!(html.contains("کنسول مدیریت هم‌بافت"));
         assert!(html.contains("فهرست کاربران"));
         assert!(html.contains(r#"id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true""#));
-        assert!(html.contains("بخش باز نشد. دوباره آن را از منو انتخاب کنید."));
+        assert!(html.contains("بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."));
+        assert!(html.contains(r#"data-console-nav="self-profile""#));
         assert!(html.contains(r#"src="/console-test/assets/console-navigation.js""#));
         assert!(html.contains(r#"data-console-section="tools""#));
         assert_eq!(html.matches(r#"aria-current="true""#).count(), 1);

@@ -471,12 +471,12 @@ try {
       console.log('Persian console local SSO search checks passed');
 
       const currentItems = () => execute(`
-        return Array.from(document.querySelectorAll('#sidebar [aria-current=true]'),
+        return Array.from(document.querySelectorAll('[data-console-nav][aria-current=true]'),
           (item) => item.getAttribute('data-console-nav'));
       `);
       for (const [file, expected] of [['', 'tools'], ['user-times.html', 'users'],
         ['create-user.html', 'create-user'], ['sso-table.html', 'sso'],
-        ['create-sso.html', 'create-sso'], ['sso-detail-scroll.html', 'sso']]) {
+        ['create-sso.html', 'create-sso'], ['self-profile.html', 'self-profile'], ['sso-detail-scroll.html', 'sso']]) {
         await run(`/session/${session}/url`, 'POST', { url: file ? new URL(file, page).href : page });
         assert.deepEqual(await currentItems(), [expected]);
       }
@@ -529,7 +529,7 @@ try {
       await execute('window.consoleNavFixture.finishOld()');
       assert.equal((await readNavStatus()).busy, 'true');
       await execute('window.consoleNavFixture.finishLatest(true)');
-      assert.deepEqual(await readNavStatus(), { busy: null, text: 'بخش باز نشد. دوباره آن را از منو انتخاب کنید.' });
+      assert.deepEqual(await readNavStatus(), { busy: null, text: 'بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید.' });
       assert.deepEqual(await currentItems(), ['tools']);
       await execute('window.consoleNavFixture.sendBoth(); window.consoleNavFixture.finishLatest(false)');
       assert.deepEqual(await readNavStatus(), { busy: null, text: '' });
@@ -550,6 +550,27 @@ try {
         return { ignoresOld, movesAfterLatest, preservesNewFocus: document.activeElement === users };
       `);
       assert.deepEqual(focus, { ignoresOld: true, movesAfterLatest: true, preservesNewFocus: true });
+      const profileNav = await execute(`
+        const panel = document.getElementById('sidebar-content');
+        const profile = document.querySelector('[data-console-nav=self-profile]');
+        const status = document.getElementById('admin-navigation-status');
+        const request = {};
+        const emit = (event, node, failed) => node.dispatchEvent(new CustomEvent(event, {
+          bubbles: true, detail: { target: panel, elt: profile, xhr: request, failed },
+        }));
+        profile.focus();
+        emit('htmx:beforeSend', profile, false);
+        const busy = panel.getAttribute('aria-busy');
+        const loading = status.textContent;
+        panel.querySelector('[data-console-section]').setAttribute('data-console-section', 'self-profile');
+        emit('htmx:afterRequest', profile, false);
+        emit('htmx:afterSettle', panel, false);
+        return { busy, loading, stillBusy: panel.hasAttribute('aria-busy'),
+          relocated: document.activeElement === panel, requestPath: profile.getAttribute('hx-get') };
+      `);
+      assert.deepEqual(profileNav, { busy: 'true', loading: 'در حال باز کردن بخش…',
+        stillBusy: false, relocated: true, requestPath: '../../web/components/user/user' });
+      assert.deepEqual(await currentItems(), ['self-profile']);
       console.log('Persian console navigation request-state checks passed');
 
       await run(`/session/${session}/url`, 'POST', { url: page });

@@ -1,6 +1,6 @@
 (() => {
   const panel = document.getElementById('sidebar-content');
-  const buttons = document.querySelectorAll('#sidebar [data-console-nav]');
+  const buttons = document.querySelectorAll('#sidebar [data-console-nav], #top-menu-bar [data-console-nav]');
   const status = document.getElementById('admin-navigation-status');
   const menuButtons = new Set(buttons);
   let currentRequest;
