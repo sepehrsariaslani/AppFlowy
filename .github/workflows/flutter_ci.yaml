@@ -113,9 +113,10 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ macos-latest ]
+        # This job builds the Intel profile; macos-latest is an ARM runner.
+        os: [ macos-26-intel ]
         include:
-          - os: macos-latest
+          - os: macos-26-intel
             flutter_profile: development-mac-x86_64
             target: x86_64-apple-darwin
     runs-on: ${{ matrix.os }}
