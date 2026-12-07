@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "main"
+      - "develope"
       - "release/*"
     paths:
       - ".github/workflows/flutter_ci.yaml"
