@@ -9,7 +9,7 @@ void main() {
   Widget host(Widget child) => MaterialApp(
     theme: ThemeData(platform: TargetPlatform.macOS),
     home: Directionality(textDirection: TextDirection.rtl,
-      child: Scaffold(body: Center(child: SizedBox(width: 240, child: child)))),
+      child: Scaffold(body: Center(child: SizedBox(width: 240, child: child))),),
   );
 
   testWidgets('legacy button supports keyboard and disabled action is blocked', (tester) async {

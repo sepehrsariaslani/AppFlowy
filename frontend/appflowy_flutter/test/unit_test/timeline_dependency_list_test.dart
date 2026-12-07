@@ -212,6 +212,6 @@ void main() {
     await tester.enterText(find.byType(TextField), longQuery);
     await tester.pump();
     expect(tester.widget<EditableText>(find.byType(EditableText))
-        .controller.text.length, 120);
+        .controller.text.length, 120,);
   });
 }

@@ -5,7 +5,7 @@ void main() {
   test('matches Persian letters, digits and half spaces without changing order', () {
     final titles = ['برنامه‌ریزی ۱۲', 'فروش', 'برنامه ريزي 12'];
     expect(RecentSidebarFilter.matching(titles, 'برنامه ریزی ١٢', (s) => s),
-        [titles.first, titles.last]);
+        [titles.first, titles.last],);
     expect(titles.length, 3);
   });
 

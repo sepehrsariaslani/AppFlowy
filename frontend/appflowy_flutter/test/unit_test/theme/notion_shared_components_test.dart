@@ -93,7 +93,7 @@ void main() {
       ),
       dark: true,
       rtl: true,
-    ));
+    ),);
     final size = tester.getSize(find.byType(AFBaseButton));
     expect(size.width, greaterThanOrEqualTo(44));
     expect(size.height, greaterThanOrEqualTo(44));

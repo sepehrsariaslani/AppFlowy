@@ -27,7 +27,7 @@ void main() {
     var decoration = feedback.decoration! as BoxDecoration;
     expect(decoration.color, light.surfaceColorScheme.primary);
     expect(decoration.borderRadius,
-        BorderRadius.circular(light.borderRadius.m));
+        BorderRadius.circular(light.borderRadius.m),);
 
     await pump(dark);
     feedback = tester.widget<Container>(
@@ -36,6 +36,6 @@ void main() {
     decoration = feedback.decoration! as BoxDecoration;
     expect(decoration.color, dark.surfaceColorScheme.primary);
     expect(decoration.borderRadius,
-        BorderRadius.circular(dark.borderRadius.m));
+        BorderRadius.circular(dark.borderRadius.m),);
   });
 }

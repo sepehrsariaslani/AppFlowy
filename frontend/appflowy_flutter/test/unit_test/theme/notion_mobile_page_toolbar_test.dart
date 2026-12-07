@@ -44,22 +44,22 @@ void main() {
 
     await pump(280, 1, TextDirection.rtl);
     expect(tester.getTopLeft(find.byKey(second)).dy,
-        greaterThan(tester.getBottomLeft(find.byKey(first)).dy));
+        greaterThan(tester.getBottomLeft(find.byKey(first)).dy),);
     expect(tester.getSize(find.byKey(first)).width, 280);
 
     await pump(400, 1, TextDirection.rtl);
     expect(tester.getTopLeft(find.byKey(first)).dy,
-        tester.getTopLeft(find.byKey(second)).dy);
+        tester.getTopLeft(find.byKey(second)).dy,);
     expect(tester.getTopLeft(find.byKey(first)).dx,
-        greaterThan(tester.getTopLeft(find.byKey(second)).dx));
+        greaterThan(tester.getTopLeft(find.byKey(second)).dx),);
 
     await pump(400, 1, TextDirection.ltr);
     expect(tester.getTopLeft(find.byKey(first)).dx,
-        lessThan(tester.getTopLeft(find.byKey(second)).dx));
+        lessThan(tester.getTopLeft(find.byKey(second)).dx),);
 
     await pump(400, 2, TextDirection.rtl);
     expect(tester.getTopLeft(find.byKey(second)).dy,
-        greaterThan(tester.getBottomLeft(find.byKey(first)).dy));
+        greaterThan(tester.getBottomLeft(find.byKey(first)).dy),);
     expect(tester.takeException(), isNull);
   });
 }

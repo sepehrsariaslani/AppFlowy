@@ -22,19 +22,19 @@ void main() {
     test('camelCase function names resolve consistently', () {
       expect(evaluate('toNumber("12")'), 12);
       expect(evaluate('replaceAll("Notion Notion", "N", "M")'),
-          'Motion Motion');
+          'Motion Motion',);
       expect(evaluate('startsWith("Notion", "Not")'), isTrue);
       expect(evaluate('endsWith("Notion", "ion")'), isTrue);
       expect(evaluate('date(parseDate("2024-01-03"))'), 3);
       expect(evaluate('date(dateAdd(parseDate("2024-01-03"), 2, "days"))'), 5);
       expect(evaluate('date(dateSubtract(parseDate("2024-01-03"), 2, "days"))'),
-          1);
+          1,);
     });
 
     test('method syntax uses the same ordinary function evaluator', () {
       expect(evaluate('"12".toNumber()'), 12);
       expect(evaluate('"Notion Notion".replaceAll("N", "M")'),
-          'Motion Motion');
+          'Motion Motion',);
       expect(evaluate('"Notion".contains("ot")'), isTrue);
       expect(evaluate('[1, 2, 3].sum()'), 6);
       expect(evaluate('[1, 2, 3].map(current * 2).sum()'), 12);
@@ -174,9 +174,9 @@ void main() {
       ) as FormulaRichText;
       expect(result.runs.single.styles, {'u', 'blue', 'gray_background'});
       expect((evaluate('style("x", "red").style("blue")') as FormulaRichText)
-          .runs.single.styles, {'blue'});
+          .runs.single.styles, {'blue'},);
       expect((evaluate('style("x", "b").unstyle()') as FormulaRichText)
-          .runs.single.styles, isEmpty);
+          .runs.single.styles, isEmpty,);
       expect(evaluate('style("Notion", "b").length()'), 6);
       expect(evaluate('style("Notion", "b") == "Notion"'), isTrue);
       expect(() => evaluate('style("x", "invalid")'), throwsFormatException);

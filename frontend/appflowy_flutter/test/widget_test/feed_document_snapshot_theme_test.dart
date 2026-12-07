@@ -38,18 +38,18 @@ void main() {
         final selectableText = find.byType(SelectableText);
         final block = tester.widget<Container>(find
             .ancestor(of: selectableText, matching: find.byType(Container))
-            .first);
+            .first,);
         final decoration = block.decoration! as BoxDecoration;
         expect(decoration.color, tokens.surfaceContainerColorScheme.layer01);
         expect(decoration.borderRadius,
-            BorderRadius.circular(tokens.borderRadius.s));
+            BorderRadius.circular(tokens.borderRadius.s),);
         expect(block.padding, EdgeInsets.all(tokens.spacing.m));
 
         final directionalPadding = tester.widget<Padding>(find.ancestor(
           of: selectableText,
           matching: find.byWidgetPredicate((widget) =>
-              widget is Padding && widget.padding is EdgeInsetsDirectional),
-        ).first);
+              widget is Padding && widget.padding is EdgeInsetsDirectional,),
+        ).first,);
         expect(
           directionalPadding.padding.resolve(direction).left,
           direction == TextDirection.ltr ? tokens.spacing.l : 0,

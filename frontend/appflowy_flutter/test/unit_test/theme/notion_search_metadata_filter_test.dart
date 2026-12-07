@@ -9,15 +9,15 @@ void main() {
   final parent = ViewPB(id: 'parent', parentViewId: 'space');
   final page = ViewPB(id: 'page', parentViewId: 'parent', name: 'كتاب',
     createdBy: Int64(7), lastEditedBy: Int64(8),
-    lastEdited: Int64(now.subtract(const Duration(days: 2)).millisecondsSinceEpoch ~/ 1000));
+    lastEdited: Int64(now.subtract(const Duration(days: 2)).millisecondsSinceEpoch ~/ 1000),);
   final views = {for (final view in [space, parent, page]) view.id: view};
   bool matches(SearchMetadataFilter filter, {ViewPB? view, String? account = '7'}) =>
       filter.matches(title: page.name, query: 'کتاب', view: view ?? page,
-        views: views, accountId: account, now: now);
+        views: views, accountId: account, now: now,);
 
   test('combined title, space, author and edited date filters', () {
     const filter = SearchMetadataFilter(match: SearchMatchFilter.title,
-      spaceId: 'space', author: SearchAuthorFilter.createdByMe, edited: SearchEditedFilter.week);
+      spaceId: 'space', author: SearchAuthorFilter.createdByMe, edited: SearchEditedFilter.week,);
     expect(matches(filter), isTrue);
     expect(matches(filter.withEdited(SearchEditedFilter.today)), isFalse);
     expect(matches(filter.withAuthor(SearchAuthorFilter.editedByMe)), isFalse);

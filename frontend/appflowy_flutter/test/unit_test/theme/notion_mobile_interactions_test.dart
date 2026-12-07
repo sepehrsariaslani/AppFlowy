@@ -68,7 +68,7 @@ void main() {
     final controller = TextEditingController();
     await tester.pumpWidget(host(FlowyOptionTile.textField(
       controller: controller, autofocus: true, enable: false,
-    )));
+    ),),);
     final field = tester.widget<TextField>(find.byType(TextField));
     expect(field.enabled, isFalse);
     expect(field.autofocus, isFalse);

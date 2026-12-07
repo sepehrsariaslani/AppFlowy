@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('saved order only reorders current favorites and retains new pages', () {
     expect(FavoriteOrder.sort(['a', 'b', 'c'], ['foreign', 'b', 'a'], (id) => id),
-        ['b', 'a', 'c']);
+        ['b', 'a', 'c'],);
   });
   test('reorder follows Flutter insertion index and rejects invalid positions', () {
     expect(FavoriteOrder.reorder(['a', 'b', 'c'], 0, 3), ['b', 'c', 'a']);
@@ -18,18 +18,18 @@ void main() {
     final result = FavoriteOrder.reorder(all, down.$1, down.$2)!;
     expect(result.where(visible.contains), ['b', 'c', 'a']);
     expect(result.where((id) => id.startsWith('hidden')),
-        ['hidden1', 'hidden2', 'hidden3']);
+        ['hidden1', 'hidden2', 'hidden3'],);
     final up = FavoriteOrder.filteredMove(all, visible, 2, 0, (id) => id)!;
     expect(FavoriteOrder.reorder(all, up.$1, up.$2)!.where(visible.contains),
-        ['c', 'a', 'b']);
+        ['c', 'a', 'b'],);
   });
   test('filtered drag rejects stale or duplicate snapshots', () {
     expect(FavoriteOrder.filteredMove(['a', 'b'], ['b', 'a'], 0, 2, (id) => id),
-        isNull);
+        isNull,);
     expect(FavoriteOrder.filteredMove(['a', 'a'], ['a'], 0, 1, (id) => id),
-        isNull);
+        isNull,);
     expect(FavoriteOrder.filteredMove(['a', 'b'], ['a', 'c'], 0, 2, (id) => id),
-        isNull);
+        isNull,);
   });
   test('invalid stored order falls back safely', () {
     expect(FavoriteOrder.decode('invalid'), isEmpty);

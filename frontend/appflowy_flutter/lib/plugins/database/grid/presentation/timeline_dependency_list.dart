@@ -7,9 +7,9 @@ typedef TimelineDependency = ({String before, String after, bool conflict});
 
 enum TimelineDependencyOrder { view, predecessor, successor }
 
-final _namePieces = RegExp(r'[0-9]+|[^0-9]+');
+final _namePieces = RegExp('[0-9]+|[^0-9]+');
 final _nameDigits = RegExp(r'^[0-9]+$');
-final _leadingZeroes = RegExp(r'^0+(?=[0-9])');
+final _leadingZeroes = RegExp('^0+(?=[0-9])');
 const _persianAlphabet = 'اآبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی';
 
 String _persianSortKey(String text) => String.fromCharCodes(text.runes.map((rune) {

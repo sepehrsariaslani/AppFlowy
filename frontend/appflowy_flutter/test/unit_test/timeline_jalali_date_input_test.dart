@@ -29,6 +29,6 @@ void main() {
       '۱۴۰۴/۰۱/۰۱',
       firstDate: DateTime(2025, 3, 22),
       lastDate: DateTime(2026),
-    ), isNull);
+    ), isNull,);
   });
 }
