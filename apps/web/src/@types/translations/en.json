@@ -4061,6 +4061,9 @@
     "image": "Image"
   },
   "commandPalette": {
+    "aiCopyOverview": "Copy overview text",
+    "aiOverviewCopied": "Overview copied.",
+    "aiOverviewCopyFailed": "Could not copy the overview.",
     "aiCollapseOverview": "Collapse overview",
     "aiOpenableSources": "Open sources ({{total}})",
     "aiUnavailableSources": "Some cited sources currently cannot be opened ({{total}}).",

@@ -4781,6 +4781,9 @@
     "image": "تصویر"
   },
   "commandPalette": {
+    "aiCopyOverview": "کپی متن خلاصه",
+    "aiOverviewCopied": "متن خلاصه کپی شد.",
+    "aiOverviewCopyFailed": "کپی متن خلاصه انجام نشد.",
     "aiCollapseOverview": "جمع‌کردن خلاصه",
     "aiOpenableSources": "بازکردن منابع ({{total}})",
     "aiUnavailableSources": "برخی از منابع ذکرشده فعلاً قابل بازکردن نیستند ({{total}}).",

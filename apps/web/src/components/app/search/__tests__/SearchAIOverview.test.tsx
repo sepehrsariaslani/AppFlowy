@@ -90,6 +90,34 @@ describe('SearchAIOverview', () => {
     expect(screen.getByTestId('ai-overview-markdown')).toBeTruthy();
   });
 
+  it('copies just the rendered overview text on click and reports clipboard denial', async () => {
+    const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const onAskAI = jest.fn();
+      render(<SearchAIOverview askingAI={false} canAskFollowUp={false} loading={false}
+        query='not copied' summary={{ content: '# Result\n\n' + 'Long overview '.repeat(60) }}
+        sources={[]} onAskAI={onAskAI} onClose={jest.fn()} />);
+      const expand = screen.getByRole('button', { name: 'See more' });
+      const rendered = document.getElementById(expand.getAttribute('aria-controls') ?? '');
+      if (!rendered) throw new Error('Missing answer region');
+      Object.defineProperty(rendered, 'innerText', { value: 'Result\n\nRendered overview' });
+      const copy = screen.getByRole('button', { name: 'Copy overview text' });
+      expect(writeText).not.toHaveBeenCalled();
+      fireEvent.click(copy);
+      expect(await screen.findByText('Overview copied.')).toBeTruthy();
+      expect(writeText).toHaveBeenCalledWith('Result\n\nRendered overview');
+      fireEvent.click(copy);
+      expect(await screen.findByText('Could not copy the overview.')).toBeTruthy();
+      expect(expand.getAttribute('aria-expanded')).toBe('false');
+      expect(onAskAI).not.toHaveBeenCalled();
+    } finally {
+      if (before) Object.defineProperty(navigator, 'clipboard', before);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('passes the raw row RAG ID together with its database owner', () => {
     const onAskAI = jest.fn();
 

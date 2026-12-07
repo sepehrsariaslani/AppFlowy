@@ -1,6 +1,6 @@
 import { EditorProvider } from '@appflowyinc/editor';
 import Popover from '@mui/material/Popover';
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { View } from '@/application/types';
@@ -61,6 +61,24 @@ export function MarkdownSummary({
   const locale = useAppLocale();
   const listId = useId();
   const summaryId = useId();
+  const renderedAnswer = useRef<HTMLDivElement>(null);
+  const [copyState, setCopyState] = useState<'idle' | 'copying' | 'copied' | 'failed'>('idle');
+
+  const copyAnswer = async () => {
+    const node = renderedAnswer.current;
+    const text = (node?.innerText ?? '').trim();
+    if (!text) {
+      setCopyState('failed');
+      return;
+    }
+    setCopyState('copying');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyState('copied');
+    } catch {
+      setCopyState('failed');
+    }
+  };
   const formatCount = new Intl.NumberFormat(locale);
   const missing = Math.max(0, (reportedSourceCount ?? sources.length) - sources.length);
   const isLong = content.length > 520;
@@ -69,6 +87,7 @@ export function MarkdownSummary({
     <>
       <div
         id={summaryId}
+        ref={renderedAnswer}
         className={cn(
           'break-words text-sm leading-[22px] text-text-primary',
           !expanded && isLong && 'max-h-[110px] overflow-hidden'
@@ -91,6 +110,17 @@ export function MarkdownSummary({
             : t('search.seeMore', { defaultValue: 'See more' })}
         </button>
       )}
+      <button type='button' disabled={copyState === 'copying'}
+        className='mt-2 block rounded px-2 py-1 text-sm text-text-action hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+        onClick={() => void copyAnswer()}>
+        {t('commandPalette.aiCopyOverview', { defaultValue: 'Copy overview text' })}
+      </button>
+      {copyState === 'copied' && <p role='status' className='mt-1 text-xs text-text-secondary'>
+        {t('commandPalette.aiOverviewCopied', { defaultValue: 'Overview copied.' })}
+      </p>}
+      {copyState === 'failed' && <p role='status' className='mt-1 text-xs text-text-error'>
+        {t('commandPalette.aiOverviewCopyFailed', { defaultValue: 'Could not copy the overview.' })}
+      </p>}
       {sources.length > 0 && (
         <button
           type='button'
