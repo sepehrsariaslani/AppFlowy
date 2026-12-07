@@ -80,7 +80,17 @@
 
   const scrollRegions = '#admin-users[role="region"], #sso-list[role="region"], #admin-templates-table-scroll[role="region"]';
 
+  const codeRegions = 'pre[data-console-code-hint][role="region"]';
+
   function syncScrollHints() {
+    document.querySelectorAll(codeRegions).forEach((region) => {
+      const hint = document.getElementById(region.dataset.consoleCodeHint);
+      if (!hint || hint.parentElement !== region.parentElement) return;
+      const overflow = region.scrollHeight > region.clientHeight + 1;
+      hint.hidden = !overflow;
+      if (overflow) region.setAttribute('aria-describedby', hint.id);
+      else region.removeAttribute('aria-describedby');
+    });
     document.querySelectorAll(scrollRegions).forEach((region) => {
       const table = region.querySelector('table');
       const hint = region.querySelector('[data-console-scroll-hint]');
@@ -101,6 +111,7 @@
       if (table) scrollObserver?.observe(table);
       scrollObserver?.observe(region);
     });
+    document.querySelectorAll(codeRegions).forEach((region) => scrollObserver?.observe(region));
     for (const sorter of sorters) {
       const table = document.querySelector(sorter.table);
       const button = table?.querySelector(sorter.button);

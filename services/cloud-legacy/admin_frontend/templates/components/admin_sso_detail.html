@@ -33,7 +33,8 @@
       {% if xml.trim().is_empty() %}
       <p data-admin-sso-metadata-empty>فرادادهٔ XML برای نمایش در دسترس نیست.</p>
       {% else %}
-      <pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading"><code>{{ xml|escape }}</code></pre>
+      <p id="console-sso-xml-scroll-help" class="admin-code-scroll-hint" hidden>برای دیدن ادامه، این بخش را پیمایش کنید یا پس از انتخاب آن کلیدهای بالا و پایین را بزنید.</p>
+    <pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading" data-console-code-hint="console-sso-xml-scroll-help"><code>{{ xml|escape }}</code></pre>
       {% endif %}
     {% when None %}
       <p data-admin-sso-metadata-empty>فرادادهٔ XML برای نمایش در دسترس نیست.</p>
@@ -50,7 +51,8 @@
       <p data-admin-sso-mapping-empty>نگاشت سفارشی ثبت نشده است.</p>
     {% endmatch %}
     {% if !mapping_json.trim().is_empty() %}
-    <pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading"><code>{{ mapping_json|escape }}</code></pre>
+    <p id="console-sso-mapping-scroll-help" class="admin-code-scroll-hint" hidden>برای دیدن ادامه، این بخش را پیمایش کنید یا پس از انتخاب آن کلیدهای بالا و پایین را بزنید.</p>
+    <pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading" data-console-code-hint="console-sso-mapping-scroll-help"><code>{{ mapping_json|escape }}</code></pre>
     {% else %}
     <p>نمایش دادهٔ خام نگاشت در دسترس نیست.</p>
     {% endif %}

@@ -241,6 +241,10 @@ try {
       await press('\uE004'); // Back
       await press('\uE004'); // XML
       assert.equal(await execute("return document.activeElement.getAttribute('aria-labelledby')"), 'admin-sso-xml-heading');
+      assert.deepEqual(await execute(`
+        const region = document.activeElement;
+        return [document.getElementById(region.dataset.consoleCodeHint).hidden, region.hasAttribute('aria-describedby')];
+      `), [true, false]);
       await press('\uE004'); // JSON
       const codeRegion = await execute(`
         const region = document.activeElement;
@@ -252,6 +256,8 @@ try {
           outline: getComputedStyle(region).outlineStyle,
           overflow: region.scrollHeight > region.clientHeight,
           before: region.scrollTop,
+          scrollHelp: document.getElementById(region.getAttribute('aria-describedby'))?.textContent,
+          hintVisible: !document.getElementById(region.dataset.consoleCodeHint)?.hidden,
         };
       `);
       assert.match(codeRegion.name, /نگاشت ویژگی‌ها/u);
@@ -259,6 +265,8 @@ try {
       assert.equal(codeRegion.dir, 'ltr');
       assert.notEqual(codeRegion.outline, 'none');
       assert.equal(codeRegion.overflow, true);
+      assert.equal(codeRegion.hintVisible, true);
+      assert.match(codeRegion.scrollHelp, /کلیدهای بالا و پایین/u);
       await press('\uE015'); // Down: scroll the focused JSON, not the page alone.
       let codeScroll = codeRegion.before;
       for (let attempt = 0; attempt < 10 && codeScroll === codeRegion.before; attempt += 1) {

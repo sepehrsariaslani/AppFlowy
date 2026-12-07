@@ -474,8 +474,8 @@ mod tests {
         assert!(html.contains(r##"hx-get="../../web/components/admin/sso" hx-target="#sidebar-content" hx-swap="innerHTML""##));
         assert!(html.contains("بازگشت به فهرست ورود یکپارچه"));
         assert!(html.contains(r#"<bdi dir="ltr">domain.example.invalid</bdi>"#));
-        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading">"#));
-        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading">"#));
+        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading" data-console-code-hint="console-sso-xml-scroll-help">"#));
+        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading" data-console-code-hint="console-sso-mapping-scroll-help">"#));
         assert!(html.contains("<code>&lt;synthetic/&gt;\nline two</code>"));
         assert!(html.contains("&lt;example&gt;"));
         assert!(!html.contains("data-admin-sso-metadata-empty"));

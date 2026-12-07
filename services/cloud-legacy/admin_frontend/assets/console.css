@@ -334,6 +334,11 @@ button, input, select, textarea {
   text-align: start;
 }
 
+.admin-code-scroll-hint {
+  margin-block: 0.25rem;
+  font-size: 0.875rem;
+}
+
 .admin-sso-code:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;
