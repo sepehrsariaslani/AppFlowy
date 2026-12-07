@@ -21,6 +21,7 @@ import { scopedSubtableRows } from '@/application/database-yjs/related-subtables
 import { getRowKey } from '@/application/database-yjs/row_meta';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
 import {
+  AccessLevel,
   type YDatabase,
   type YDatabaseCell,
   type YDatabaseField,
@@ -33,6 +34,7 @@ import {
 import { notify } from '@/components/_shared/notify';
 import { parseSearchDay } from '@/components/app/search/search-calendar';
 import { RelationPrimaryValue } from '@/components/database/components/cell/relation/RelationPrimaryValue';
+import RelatedSubtableGrid from '@/components/database/components/cell/relation/RelatedSubtableGrid';
 import { getLiveDatabaseRowIds } from '@/components/database/components/cell/relation/relationRowOrders';
 import { getRelatedSubtableColumns } from './related-subtable-columns';
 import { Input } from '@/components/ui/input';
@@ -201,6 +203,7 @@ function RelationItemsForDatabase({
 
   const createRow = context?.createRow;
   const loadView = context?.loadView;
+  const loadViewMeta = context?.loadViewMeta;
   const navigateToRow = context?.navigateToRow;
   const getViewIdFromDatabaseId = context?.getViewIdFromDatabaseId;
 
@@ -208,6 +211,7 @@ function RelationItemsForDatabase({
   const [rows, setRows] = useState<DatabaseContextState['rowMap'] | null>();
   const [relatedFieldId, setRelatedFieldId] = useState<string | undefined>();
   const [relatedViewId, setRelatedViewId] = useState<string | null>(null);
+  const [relatedViewCanWrite, setRelatedViewCanWrite] = useState(false);
 
   const [databaseDoc, setDatabaseDoc] = useState<YDoc | null>(null);
   const [columns, setColumns] = useState<ReturnType<typeof getRelatedSubtableColumns>>([]);
@@ -325,6 +329,7 @@ function RelationItemsForDatabase({
     setLiveRelatedRowIds(null);
     setRows(undefined);
     setNoAccess(false);
+    setRelatedViewCanWrite(false);
 
     if (!relatedDatabaseId || !hasRelatedRows) {
       setLoading(false);
@@ -358,10 +363,15 @@ function RelationItemsForDatabase({
         setNoAccess(false);
         setRelatedViewId(viewId);
 
-        const viewDoc = await loadView(viewId, false, false, {
-          databaseId: relatedDatabaseId,
-          databaseMetadataOnly: true,
-        });
+        const [viewDoc, viewMeta] = await Promise.all([
+          loadView(viewId, false, false, {
+            databaseId: relatedDatabaseId,
+            databaseMetadataOnly: true,
+          }),
+          subtable && loadViewMeta
+            ? loadViewMeta(viewId, undefined, { authoritative: true }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
 
         if (cancelled) return;
 
@@ -369,6 +379,14 @@ function RelationItemsForDatabase({
           throw new Error('No access');
         }
 
+        setRelatedViewCanWrite(
+          Boolean(
+            subtable &&
+              viewMeta?.view_id === viewId &&
+              !viewMeta.is_locked &&
+              (viewMeta.access_level ?? AccessLevel.ReadOnly) >= AccessLevel.ReadAndWrite
+          )
+        );
         setDatabaseDoc(viewDoc);
       } catch (e) {
         if (cancelled) return;
@@ -382,7 +400,7 @@ function RelationItemsForDatabase({
     return () => {
       cancelled = true;
     };
-  }, [getViewIdFromDatabaseId, hasRelatedRows, loadView, relatedDatabaseId, restoreRevision, subtable]);
+  }, [getViewIdFromDatabaseId, hasRelatedRows, loadView, loadViewMeta, relatedDatabaseId, restoreRevision, subtable]);
 
   useEffect(() => {
     if (!hasRelatedRows) {
@@ -812,6 +830,14 @@ function RelationItemsForDatabase({
       return subtableSort.direction === 'ascending' ? order : -order;
     }).map(({ id }) => id) : visible;
 
+    const canEditRelatedRows = Boolean(
+      context &&
+        relatedViewCanWrite &&
+        context.canWrite === true &&
+        !context.readOnly &&
+        context.dataSource?.type !== 'history'
+    );
+
     const selectedRangeColumn = numericColumns.find((column) => column.id === rangeDraft.id) ?? numericColumns[0];
     const applyRange = () => {
       if (selectedRangeColumn && rangeDraft.emptyOnly) {
@@ -1111,28 +1137,49 @@ function RelationItemsForDatabase({
               </th>
             );
           })}</tr></thead>
-          <tbody>{ordered.map((id) => {
-            const rowDoc = rows?.[id];
-            if (!rowDoc) return null;
-            return (
-              <tr key={id}>{columns.map((column, index) => {
-                const value = Number(column.field.get(YjsDatabaseKey.type)) === FieldType.Checkbox
+          {context && databaseDoc && relatedViewId && rows ? (
+            <RelatedSubtableGrid
+              context={context}
+              databaseDoc={databaseDoc}
+              viewId={relatedViewId}
+              rows={rows}
+              rowIds={ordered}
+              columns={columns}
+              canWrite={canEditRelatedRows}
+              renderReadOnlyCell={(_rowId, rowDoc, column) =>
+                Number(column.field.get(YjsDatabaseKey.type)) === FieldType.Checkbox
                   ? t(checkboxLabels[readSubtableCheckbox(relatedRowCells(rowDoc)?.get(column.id))])
                   : <RelationPrimaryValue rowDoc={rowDoc} fieldId={column.id} field={column.field}
-                    emptyLabel={index === 0 ? t('relatedSubtables.untitledRow') : undefined} />;
-                return (
-                  <td key={column.id} dir='auto' className='min-w-24 break-words border-b border-border-primary p-2'>
-                    {index === 0 && navigateToRow && relatedViewId ? (
-                      <button type='button' className='text-start underline'
-                        onClick={() => navigateToRow(id, relatedViewId !== viewId ? relatedViewId : undefined)}>
-                        <span className='sr-only'>{t('relatedSubtables.openRow')} </span>{value}
-                      </button>
-                    ) : value}
-                  </td>
-                );
-              })}</tr>
-            );
-          })}</tbody>
+                    emptyLabel={column.id === columns[0]?.id ? t('relatedSubtables.untitledRow') : undefined} />
+              }
+              onOpenRow={navigateToRow
+                ? (id) => navigateToRow(id, relatedViewId !== viewId ? relatedViewId : undefined)
+                : undefined}
+            />
+          ) : (
+            <tbody>{ordered.map((id) => {
+              const rowDoc = rows?.[id];
+              if (!rowDoc) return null;
+              return (
+                <tr key={id}>{columns.map((column, index) => {
+                  const value = Number(column.field.get(YjsDatabaseKey.type)) === FieldType.Checkbox
+                    ? t(checkboxLabels[readSubtableCheckbox(relatedRowCells(rowDoc)?.get(column.id))])
+                    : <RelationPrimaryValue rowDoc={rowDoc} fieldId={column.id} field={column.field}
+                      emptyLabel={index === 0 ? t('relatedSubtables.untitledRow') : undefined} />;
+                  return (
+                    <td key={column.id} dir='auto' className='min-w-24 break-words border-b border-border-primary p-2'>
+                      {index === 0 && navigateToRow && relatedViewId ? (
+                        <button type='button' className='text-start underline'
+                          onClick={() => navigateToRow(id, relatedViewId !== viewId ? relatedViewId : undefined)}>
+                          <span className='sr-only'>{t('relatedSubtables.openRow')} </span>{value}
+                        </button>
+                      ) : value}
+                    </td>
+                  );
+                })}</tr>
+              );
+            })}</tbody>
+          )}
         </table>
         </div>
         {numericColumns.length > 0 && (

@@ -7,7 +7,7 @@ import { createRelationField } from '@/application/database-yjs/fields/relation/
 import { getRelatedSubtableSnapshot, markRelatedSubtable, readRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { invalidateDatabaseDependenciesAfterRestore } from '@/application/database-yjs/restore-dependencies';
-import { YDatabase, YDatabaseCell, YDatabaseField, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import { AccessLevel, YDatabase, YDatabaseCell, YDatabaseField, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import RelationItems from '@/components/database/components/cell/relation/RelationItems';
 
 jest.mock('@/utils/runtime-config', () => ({
@@ -19,8 +19,11 @@ const mockDatabaseContext = {
   createRow: jest.fn(),
   getViewIdFromDatabaseId: jest.fn(),
   loadView: jest.fn(),
+  loadViewMeta: jest.fn(),
   navigateToRow: jest.fn(),
   navigateToView: jest.fn(),
+  canWrite: false,
+  readOnly: true,
 };
 let mockRelatedDatabaseId = 'related-database';
 
@@ -145,6 +148,9 @@ describe('RelationItems loading state', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRelatedDatabaseId = 'related-database';
+    mockDatabaseContext.canWrite = false;
+    mockDatabaseContext.readOnly = true;
+    mockDatabaseContext.loadViewMeta.mockResolvedValue(null);
     consoleError = jest.spyOn(console, 'error').mockImplementation(() => undefined);
     mockDatabaseContext.getViewIdFromDatabaseId.mockResolvedValue(RELATED_VIEW_ID);
   });
@@ -233,8 +239,8 @@ describe('RelationItems loading state', () => {
     </>);
     const first = within(screen.getByRole('region', { name: 'پروژه الف' }));
     const second = within(screen.getByRole('region', { name: 'پروژه ب' }));
-    const openA = await first.findByRole('button', { name: /هزینهٔ الف/ });
-    await second.findByRole('button', { name: /هزینهٔ ب/ });
+    const openA = await first.findByRole('button', { name: 'relatedSubtables.openRow' });
+    await second.findByRole('button', { name: 'relatedSubtables.openRow' });
     expect(first.queryByText('هزینهٔ ب')).toBeNull();
     expect(second.queryByText('هزینهٔ الف')).toBeNull();
     expect(first.queryByRole('spinbutton')).toBeNull();
@@ -359,7 +365,7 @@ describe('RelationItems loading state', () => {
     fireEvent.click(openTable);
     await waitFor(() => expect(mockDatabaseContext.navigateToView).toHaveBeenCalledWith(RELATED_VIEW_ID));
     expect(mockDatabaseContext.navigateToRow).not.toHaveBeenCalled();
-    fireEvent.click(await screen.findByRole('button', { name: /Poster printing/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'relatedSubtables.openRow' }));
     expect(mockDatabaseContext.createRow).toHaveBeenCalledTimes(1);
     expect(String(mockDatabaseContext.createRow.mock.calls[0][0])).toContain('mine');
     expect(mockDatabaseContext.navigateToRow).toHaveBeenCalledWith('mine', RELATED_VIEW_ID);
@@ -372,6 +378,96 @@ describe('RelationItems loading state', () => {
     act(() => cell.set(YjsDatabaseKey.data, 'Flyer printing'));
     expect(await screen.findByRole('button', { name: /Flyer printing/ })).toBeTruthy();
     expect(screen.queryByText('relatedSubtables.untitledRow')).toBeNull();
+  });
+
+  it('uses the related database cell editor when both source and target permit writing', async () => {
+    const target = createRelatedDatabaseDoc(['line-1']);
+    const database = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const fields = database.get(YjsDatabaseKey.fields);
+    const website = new Y.Map() as YDatabaseField;
+    website.set(YjsDatabaseKey.name, 'Website');
+    website.set(YjsDatabaseKey.type, FieldType.URL);
+    fields.set('website', website);
+    const view = database.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const orders = new Y.Array<{ id: string }>();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'website' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+
+    const rowDoc = new Y.Doc() as YDoc;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const title = new Y.Map();
+    title.set(YjsDatabaseKey.field_type, FieldType.RichText);
+    title.set(YjsDatabaseKey.data, 'Invoice line');
+    const url = new Y.Map();
+    url.set(YjsDatabaseKey.field_type, FieldType.URL);
+    url.set(YjsDatabaseKey.data, 'https://example.com');
+    cells.set(PRIMARY_FIELD_ID, title);
+    cells.set('website', url);
+    row.set(YjsDatabaseKey.cells, cells);
+    rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+
+    mockDatabaseContext.canWrite = true;
+    mockDatabaseContext.readOnly = false;
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.loadViewMeta.mockResolvedValue({
+      view_id: RELATED_VIEW_ID,
+      access_level: AccessLevel.ReadAndWrite,
+      is_locked: false,
+    });
+    mockDatabaseContext.createRow.mockResolvedValue(rowDoc);
+
+    render(<RelationItems cell={createRelationCell(['line-1'])} fieldId='relation-field' wrap subtable />);
+
+    const websiteCell = await screen.findByTestId('related-subtable-cell-line-1-website');
+    fireEvent.click(screen.getByText('https://example.com'));
+    const editor = await within(websiteCell).findByRole('textbox');
+    fireEvent.change(editor, { target: { value: 'https://invoice.example.com' } });
+    fireEvent.blur(editor);
+
+    await waitFor(() => expect(url.get(YjsDatabaseKey.data)).toBe('https://invoice.example.com'));
+  });
+
+  it('keeps related row cells read-only when the target database is locked', async () => {
+    const target = createRelatedDatabaseDoc(['line-1']);
+    const database = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const fields = database.get(YjsDatabaseKey.fields);
+    const website = new Y.Map() as YDatabaseField;
+    website.set(YjsDatabaseKey.name, 'Website');
+    website.set(YjsDatabaseKey.type, FieldType.URL);
+    fields.set('website', website);
+    const view = database.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const orders = new Y.Array<{ id: string }>();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'website' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    const rowDoc = new Y.Doc() as YDoc;
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const title = new Y.Map();
+    title.set(YjsDatabaseKey.field_type, FieldType.RichText);
+    title.set(YjsDatabaseKey.data, 'Locked line');
+    const url = new Y.Map();
+    url.set(YjsDatabaseKey.field_type, FieldType.URL);
+    url.set(YjsDatabaseKey.data, 'https://locked.example.com');
+    cells.set(PRIMARY_FIELD_ID, title);
+    cells.set('website', url);
+    row.set(YjsDatabaseKey.cells, cells);
+    rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+
+    mockDatabaseContext.canWrite = true;
+    mockDatabaseContext.readOnly = false;
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.loadViewMeta.mockResolvedValue({
+      view_id: RELATED_VIEW_ID,
+      access_level: AccessLevel.ReadAndWrite,
+      is_locked: true,
+    });
+    mockDatabaseContext.createRow.mockResolvedValue(rowDoc);
+    render(<RelationItems cell={createRelationCell(['line-1'])} fieldId='relation-field' wrap subtable />);
+
+    const websiteCell = await screen.findByTestId('related-subtable-cell-line-1-website');
+    fireEvent.click(screen.getByText('https://locked.example.com'));
+    expect(within(websiteCell).queryByRole('textbox')).toBeNull();
   });
 
   it('does not expose the original-table navigation for nonmatching loaded metadata', async () => {
@@ -542,7 +638,7 @@ describe('RelationItems loading state', () => {
     fireEvent.click(await screen.findByText('relatedSubtables.datePresenceFilter'));
     const control = screen.getByRole('combobox', { name: 'relatedSubtables.datePresence' });
     const titles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
-      .map((row) => row.querySelector('td button div')?.textContent);
+      .map((row) => row.querySelector('td [data-testid^="related-subtable-cell-"]')?.textContent);
     expect(screen.getByText('relatedSubtables.unavailableRows')).toBeTruthy();
     fireEvent.change(control, { target: { value: 'missing' } });
     expect(titles()).toEqual(['missing']);
@@ -641,7 +737,7 @@ describe('RelationItems loading state', () => {
     render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
     const sort = await screen.findByRole('button', { name: 'موعد' });
     const bodyTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
-      .map((row) => row.querySelector('td button div')?.textContent);
+      .map((row) => row.querySelector('td [data-testid^="related-subtable-cell-"]')?.textContent);
 
     fireEvent.click(sort);
     expect(screen.getByRole('columnheader', { name: 'موعد' }).getAttribute('aria-sort')).toBe('ascending');
@@ -693,7 +789,7 @@ describe('RelationItems loading state', () => {
     render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
     const sortByAmount = await screen.findByRole('button', { name: 'مبلغ' });
     const bodyTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
-      .map((row) => row.querySelector('td button div')?.textContent);
+      .map((row) => row.querySelector('td [data-testid^="related-subtable-cell-"]')?.textContent);
 
     expect(bodyTitles()).toEqual(['ده', 'بدون مبلغ', 'دو']);
     fireEvent.click(sortByAmount);
@@ -825,7 +921,7 @@ describe('RelationItems loading state', () => {
     render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
     const filter = await screen.findByRole('combobox', { name: 'relatedSubtables.checkboxState' });
     const rowTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
-      .map((row) => row.querySelector('td button div')?.textContent);
+      .map((row) => row.querySelector('td [data-testid^="related-subtable-cell-"]')?.textContent);
     expect(screen.getAllByText('relatedSubtables.checkboxChecked')).toHaveLength(2); // option and cell
     fireEvent.change(filter, { target: { value: 'unchecked' } });
     expect(rowTitles()).toEqual(['unpaid']);
@@ -880,7 +976,7 @@ describe('RelationItems loading state', () => {
     render(<RelationItems cell={relation} fieldId='relation-field' wrap subtable />);
     const sort = await screen.findByRole('button', { name: 'مرحله' });
     const rowTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
-      .map((row) => row.querySelector('td button div')?.textContent);
+      .map((row) => row.querySelector('td [data-testid^="related-subtable-cell-"]')?.textContent);
 
     fireEvent.click(sort);
     expect(rowTitles()).toEqual(['two', 'one', 'empty', 'not-an-id', 'many']);
@@ -935,7 +1031,7 @@ describe('RelationItems loading state', () => {
     fireEvent.click(await screen.findByText('relatedSubtables.selectFilter'));
     const filter = screen.getByRole('combobox', { name: 'relatedSubtables.selectOption' });
     const rowTitles = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
-      .map((row) => row.querySelector('td button div')?.textContent);
+      .map((row) => row.querySelector('td [data-testid^="related-subtable-cell-"]')?.textContent);
     expect(screen.getByRole('option', { name: 'بازبینی (1)' })).toBeTruthy();
     fireEvent.change(filter, { target: { value: 'a' } });
     expect(rowTitles()).toEqual(['first']);

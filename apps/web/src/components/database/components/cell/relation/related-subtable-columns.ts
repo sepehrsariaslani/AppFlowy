@@ -3,12 +3,22 @@ import type { YDatabase, YDatabaseField } from '@/application/types';
 import { DatabaseViewLayout, YjsDatabaseKey as K } from '@/application/types';
 
 const DISPLAYABLE = new Set<FieldType>([
-  FieldType.RichText, FieldType.Number, FieldType.Checkbox, FieldType.DateTime, FieldType.SingleSelect, FieldType.MultiSelect, FieldType.URL,
+  FieldType.RichText,
+  FieldType.Number,
+  FieldType.Checkbox,
+  FieldType.DateTime,
+  FieldType.URL,
+  FieldType.SingleSelect,
+  FieldType.MultiSelect,
+  FieldType.Relation,
+  FieldType.Formula,
+  FieldType.Rollup,
 ]);
 
 export function getRelatedSubtableColumns(database: YDatabase, targetViewId: string | null): Array<{id: string; name: string; field: YDatabaseField}> {
   const primary = getPrimaryFieldId(database);
   const fields = database.get(K.fields);
+
   if (!fields || !primary) return [];
   const views = database.get(K.views);
   const named = targetViewId ? views?.get(targetViewId) : undefined;
@@ -20,8 +30,10 @@ export function getRelatedSubtableColumns(database: YDatabase, targetViewId: str
   const settings = source?.get(K.field_settings);
   const columns = [...new Set(source?.get(K.field_orders)?.toArray().map(({ id }) => id) ?? [])]
     .filter((id) => id !== primary && Number(settings?.get(id)?.get(K.visibility)) !== FieldVisibility.AlwaysHidden);
+
   return [primary, ...columns].flatMap((id) => {
     const field = fields.get(id);
+
     return field && (id === primary || DISPLAYABLE.has(Number(field.get(K.type)))) ?
       [{id, name: field.get(K.name), field}] : [];
   }).slice(0, 5);
