@@ -41,6 +41,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const inputId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const speakerInputId = useId();
+  const timeErrorId = useId();
+  const timeFromInputRef = useRef<HTMLInputElement>(null);
   const [speakerFilter, setSpeakerFilter] = useState('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(ENTRY_LIMIT);
@@ -168,8 +170,9 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
             {(['from', 'to'] as const).map((edge) => (
               <label key={edge} className='grid min-w-0 gap-1'>
                 {t('document.aiMeeting.transcriptSearch.' + (edge === 'from' ? 'timeFrom' : 'timeTo'))}
-                <Input dir='ltr' placeholder='00:00' maxLength={9}
+                <Input ref={edge === 'from' ? timeFromInputRef : undefined} dir='ltr' placeholder='00:00' maxLength={9}
                   className='h-8 max-w-28' value={timeDraft[edge]} aria-invalid={timeError || undefined}
+                  aria-describedby={timeError ? timeErrorId : undefined}
                   enterKeyHint='done'
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -192,8 +195,9 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 setIncludeTimes(false);
                 setOpenedId(undefined);
                 setLimit(ENTRY_LIMIT);
+                (hasRecordedTimes ? timeFromInputRef : searchInputRef).current?.focus();
               }}>{t('document.aiMeeting.transcriptSearch.timeClear')}</button>}
-            {timeError && <p role='alert' className='basis-full text-text-error'>
+            {timeError && <p id={timeErrorId} role='alert' className='basis-full text-text-error'>
               {t('document.aiMeeting.transcriptSearch.timeInvalid')}
             </p>}
           </div>

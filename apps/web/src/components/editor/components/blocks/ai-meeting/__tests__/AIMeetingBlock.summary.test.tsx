@@ -677,11 +677,18 @@ it('filters the transcript by recorded start time with both endpoints included',
 
   fireEvent.change(to, { target: { value: '00:60' } });
   fireEvent.click(apply);
-  expect(within(search).getByRole('alert')).toBeTruthy();
+  const timeError = within(search).getByRole('alert');
+  expect(from.getAttribute('aria-describedby')).toBe(timeError.id);
+  expect(to.getAttribute('aria-describedby')).toBe(timeError.id);
   expect(within(search).getByRole('button', { name: /Later phrase/ })).toBeTruthy();
   fireEvent.change(within(search).getByRole('searchbox'), { target: { value: 'Outside' } });
   expect(within(search).queryByRole('button', { name: /Outside phrase/ })).toBeNull();
-  fireEvent.click(within(search).getByRole('button', { name: 'Clear time filter' }));
+  const clearTime = within(search).getByRole('button', { name: 'Clear time filter' });
+  clearTime.focus();
+  fireEvent.click(clearTime);
+  expect(document.activeElement).toBe(from);
+  expect(from.hasAttribute('aria-describedby')).toBe(false);
+  expect(to.hasAttribute('aria-describedby')).toBe(false);
   expect(within(search).getByRole('button', { name: /Outside phrase/ })).toBeTruthy();
 
   const before = traverseBlock(f.blockId, f.sharedRoot);
