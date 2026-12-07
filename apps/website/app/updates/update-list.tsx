@@ -44,7 +44,13 @@ export default function UpdateList({ entries }: { entries: readonly UpdateEntry[
       </label>
       <div className='mt-2 flex max-w-lg flex-wrap items-center gap-2'>
         <input ref={search} id={inputId} type='search' dir='auto' value={query} maxLength={80}
-          disabled={!ready} aria-controls={resultId} onChange={(event) => setQuery(event.target.value)}
+          disabled={!ready} aria-controls={resultId} aria-keyshortcuts='Escape'
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.defaultPrevented || event.nativeEvent.isComposing || event.key !== 'Escape' || !query) return;
+            event.preventDefault();
+            setQuery('');
+          }}
           className='min-h-11 min-w-0 flex-1 rounded-lg border border-border bg-white px-3 text-sm text-text-primary focus-visible:outline focus-visible:outline-2'
         />
         {query && (

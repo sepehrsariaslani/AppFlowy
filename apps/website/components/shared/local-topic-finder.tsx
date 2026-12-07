@@ -46,7 +46,13 @@ export default function LocalTopicFinder({ topics, labels, testId }: {
       <div className='mt-2 flex min-w-0 flex-wrap items-center gap-2'>
         <input id={`${id}-field`} ref={inputRef} type='search' dir='auto'
           aria-controls={resultId} disabled={!ready} maxLength={80} value={query}
+          aria-keyshortcuts='Escape'
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.defaultPrevented || event.nativeEvent.isComposing || event.key !== 'Escape' || !query) return;
+            event.preventDefault();
+            setQuery('');
+          }}
           placeholder={labels.placeholder}
           className='min-w-0 flex-1 basis-52 rounded-lg border border-border bg-white px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 disabled:opacity-60'
         />

@@ -655,6 +655,12 @@ describe('Persian Hambaft home introduction', () => {
       cy.get('@search').clear().type('موضوع ناموجود');
       cy.get('[role="status"]').should('contain.text', 'موضوعی پیدا نشد');
       cy.get('ul a').should('not.exist');
+      cy.get('@search').trigger('keydown', { key: 'Escape', isComposing: true });
+      cy.get('@search').should('have.value', 'موضوع ناموجود');
+      cy.get('@search').type('{esc}');
+      cy.get('@search').should('have.value', '').and('be.focused');
+      cy.get('[role="status"]').should('be.empty');
+      cy.get('@search').type('فايل CSV');
       cy.contains('button', 'پاک کردن جست‌وجو').click();
       cy.get('@search').should('have.value', '').and('be.focused');
     });
@@ -1330,8 +1336,9 @@ it('searches published update notes in the selected product area with Persian an
   cy.contains('button', 'برنامهٔ وب').click();
   cy.contains('[role="status"]', 'تغییری با این جست‌وجو در بخش انتخاب‌شده پیدا نشد').should('be.visible');
   cy.get('[data-testid="hambaft-update-list"] li').should('not.exist');
-  cy.contains('button', 'پاک‌کردن جست‌وجو').click();
+  search().type('{esc}');
   search().should('be.focused').and('have.value', '');
+  cy.contains('button', 'برنامهٔ وب').should('have.attr', 'aria-pressed', 'true');
   cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 5);
   cy.location('pathname').should('eq', '/updates');
 });
