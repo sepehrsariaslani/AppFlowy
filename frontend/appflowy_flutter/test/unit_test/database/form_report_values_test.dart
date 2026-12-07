@@ -20,7 +20,7 @@ void main() {
       SelectOptionPB(id: 'a', name: 'same'),
       SelectOptionPB(id: 'a', name: 'same'),
       SelectOptionPB(id: 'b', name: 'same'),
-    ]).writeToBuffer());
+    ],).writeToBuffer(),);
     final counts = countFormReportChoices([a, const FormReportValue('same', choices: {'a': 'same'})]);
     expect(counts.map((c) => c.id), ['a', 'b']);
     expect(counts.map((c) => c.count), [2, 1]);

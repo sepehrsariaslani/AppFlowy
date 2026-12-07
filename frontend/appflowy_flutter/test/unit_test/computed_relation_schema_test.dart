@@ -72,29 +72,29 @@ void main() {
       final cell = CellPB(fieldId: 'rel', rowId: 'row', fieldType: FieldType.Relation);
       expect(RollupFieldService.checkedCellValue(cell, field, 'row'), isEmpty);
       expect(() => RollupFieldService.checkedCellValue(cell, field, 'other'),
-          throwsFormatException);
+          throwsFormatException,);
       cell.fieldType = FieldType.RichText;
       expect(() => RollupFieldService.checkedCellValue(cell, field, 'row'),
-          throwsFormatException);
+          throwsFormatException,);
     });
 
     test('rejects blank ids in protobuf rather than counting a page', () {
       final data = RelationCellDataPB()..rowIds.addAll(['a', '']);
       expect(() => RollupFieldService.parseCellValue(FieldType.Relation, data.writeToBuffer()),
-          throwsFormatException);
+          throwsFormatException,);
     });
   });
 
   group('Rollup schema compatibility', () {
     test('numeric rollup rejects changed text target', () {
       expect(() => RollupFieldService.validateAggregation(
-          RollupAggregation.sum, FieldType.RichText), throwsFormatException);
+          RollupAggregation.sum, FieldType.RichText,), throwsFormatException,);
       RollupFieldService.validateAggregation(RollupAggregation.sum, FieldType.Number);
     });
 
     test('date rollup rejects changed numeric target', () {
       expect(() => RollupFieldService.validateAggregation(
-          RollupAggregation.latestDate, FieldType.Number), throwsFormatException);
+          RollupAggregation.latestDate, FieldType.Number,), throwsFormatException,);
       for (final type in [FieldType.DateTime, FieldType.CreatedTime, FieldType.LastEditedTime]) {
         RollupFieldService.validateAggregation(RollupAggregation.latestDate, type);
       }
@@ -121,7 +121,7 @@ void main() {
         rowId: 'r',
         values: {'rel': ['a', 'b']},
         relatedPages: {'rel': [page]},
-      ), throwsFormatException);
+      ), throwsFormatException,);
     });
 
     test('invalid relation does not become an empty list', () {
@@ -129,7 +129,7 @@ void main() {
         rowId: 'r',
         values: {'rel': ['a', 1]},
         relatedPages: {'rel': [page]},
-      ), throwsFormatException);
+      ), throwsFormatException,);
     });
 
     test('related page order follows source and does not count duplicates', () {
@@ -137,7 +137,7 @@ void main() {
         rowId: 'r',
         values: {'rel': ['a', 'a']},
         relatedPages: {'rel': [page]},
-      ), 1);
+      ), 1,);
     });
   });
 
@@ -160,17 +160,17 @@ void main() {
     final field = FieldPB(id: 'rel', fieldType: FieldType.Relation);
     final empty = CellPB(fieldId: 'rel', rowId: 'row');
     expect(() => RollupFieldService.checkedCellValue(empty, field, 'row'),
-        throwsFormatException);
+        throwsFormatException,);
     expect(RollupFieldService.checkedCellValue(
       empty, field, 'row', allowUntypedEmpty: true,
-    ), isEmpty);
+    ), isEmpty,);
   });
 
   test('deleted or mismatched related row metadata is rejected', () {
     expect(() => RollupFieldService.validateRelatedRow('r', null),
-        throwsFormatException);
+        throwsFormatException,);
     expect(() => RollupFieldService.validateRelatedRow('r', RowMetaPB(id: 'other')),
-        throwsFormatException);
+        throwsFormatException,);
     RollupFieldService.validateRelatedRow('r', RowMetaPB(id: 'r'));
   });
 
@@ -186,14 +186,14 @@ void main() {
       rowId: 'r',
       values: {'rel': ['a']},
       relatedPages: {'rel': [const FormulaPageReference(id: 'a', properties: {})]},
-    ), throwsFormatException);
+    ), throwsFormatException,);
     expect(plan.evaluate(
       rowId: 'r',
       values: {'rel': ['a']},
       relatedPages: {
         'rel': [const FormulaPageReference(id: 'a', properties: {'price': null})],
       },
-    ), isNull);
+    ), isNull,);
   });
 
   test('a late read cannot publish after rapid relation invalidation', () async {
@@ -229,7 +229,7 @@ void main() {
       hub = RelatedNotificationHub(listen: (callback) {
         subscriptions++;
         return stream.stream.listen(callback);
-      });
+      },);
     });
 
     tearDown(() async {

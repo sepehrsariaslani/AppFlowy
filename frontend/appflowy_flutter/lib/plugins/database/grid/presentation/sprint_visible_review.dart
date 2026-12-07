@@ -14,7 +14,7 @@ String? formatSprintReviewDay(String iso, {required bool persian}) {
     final raw = '${jalali.year}/${jalali.month.toString().padLeft(2, '0')}/'
         '${jalali.day.toString().padLeft(2, '0')}';
     return raw.replaceAllMapped(
-      RegExp(r'[0-9]'),
+      RegExp('[0-9]'),
       (match) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(match.group(0)!)],
     );
   } catch (_) {

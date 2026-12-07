@@ -106,7 +106,7 @@ void main() {
         raw('r1', ['b', 'a']),
       ]) {
         expect(() => ComputedQueryService.requireSameRawSnapshot(before, changed),
-            throwsFormatException);
+            throwsFormatException,);
       }
     });
 
@@ -236,8 +236,8 @@ void main() {
           sortId: 's',
           fieldId: 'missing',
           condition: SortConditionPB.Ascending,
-        )],
-      ), throwsStateError);
+        ),],
+      ), throwsStateError,);
       expect(() => ComputedQueryService.projectRows(
         revision: 'r',
         candidateRows: rows,
@@ -245,7 +245,7 @@ void main() {
         filters: [filter],
         sorts: const [],
         groupByFieldId: 'missing',
-      ), throwsStateError);
+      ), throwsStateError,);
     });
 
     test('duplicate native candidates are rejected before reading relations', () {
@@ -255,10 +255,10 @@ void main() {
       );
       expect(() => ComputedQueryService.indexRawRows(
         raw, [RowMetaPB(id: 'a'), RowMetaPB(id: 'a')],
-      ), throwsStateError);
+      ), throwsStateError,);
       expect(() => ComputedQueryService.indexRawRows(
         raw, [RowMetaPB(id: 'missing')],
-      ), throwsStateError);
+      ), throwsStateError,);
     });
 
     test('malformed raw row and cell identities fail rather than overwrite', () {
@@ -268,26 +268,26 @@ void main() {
       );
       expect(() => ComputedQueryService.indexRawRows(
         duplicateRows, [RowMetaPB(id: 'a')],
-      ), throwsStateError);
+      ), throwsStateError,);
       final duplicateCells = RawDatabaseRowsPB(
         revision: 'r',
         rows: [RawRowPB(id: 'a', cells: [
           CellPB(fieldId: 'p', rowId: 'a', fieldType: FieldType.Number),
           CellPB(fieldId: 'p', rowId: 'a', fieldType: FieldType.Number),
-        ])],
+        ],),],
       );
       expect(() => ComputedQueryService.indexRawRows(
         duplicateCells, [RowMetaPB(id: 'a')],
-      ), throwsStateError);
+      ), throwsStateError,);
       final wrongCell = RawDatabaseRowsPB(
         revision: 'r',
         rows: [RawRowPB(id: 'a', cells: [
           CellPB(fieldId: 'p', rowId: 'b', fieldType: FieldType.Number),
-        ])],
+        ],),],
       );
       expect(() => ComputedQueryService.indexRawRows(
         wrongCell, [RowMetaPB(id: 'a')],
-      ), throwsStateError);
+      ), throwsStateError,);
     });
   });
 }

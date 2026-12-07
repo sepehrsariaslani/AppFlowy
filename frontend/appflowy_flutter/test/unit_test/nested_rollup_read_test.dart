@@ -85,13 +85,13 @@ void main() {
         field('total', FieldType.RichText),
       ], rollups: {
         'total': rollup('lines', 'subtotal', RollupAggregation.sum),
-      }),
+      },),
       'lines': database('lines', [
         field('items', FieldType.Relation, target: 'items'),
         field('subtotal', FieldType.RichText),
       ], rollups: {
         'subtotal': rollup('items', 'price', RollupAggregation.sum),
-      }),
+      },),
       'items': database('items', [field('price', FieldType.Number)]),
     };
     cells = {
@@ -122,14 +122,14 @@ void main() {
     schemas['items'] = database('items', [
       field('orders', FieldType.Relation, target: 'orders'),
       field('price', FieldType.RichText),
-    ], rollups: {'price': rollup('orders', 'total', RollupAggregation.sum)});
+    ], rollups: {'price': rollup('orders', 'total', RollupAggregation.sum)},);
     await expectLater(session().plan('orders', 'total'), throwsFormatException);
     expect(calls, isEmpty);
   });
 
   test('draft root cannot be reached through an existing target chain', () async {
     await expectLater(session().plan('lines', 'subtotal', forbidden: ('items', 'price')),
-        throwsFormatException);
+        throwsFormatException,);
   });
 
   test('schema path depth is bounded and fails before reading rows', () async {
@@ -139,7 +139,7 @@ void main() {
 
   test('computed formula backing and incompatible nested result fail closed', () async {
     schemas['items'] = database('items', [field('price', FieldType.RichText)],
-        formulas: {'price': '1'});
+        formulas: {'price': '1'},);
     await expectLater(session().plan('orders', 'total'), throwsFormatException);
     schemas['items'] = database('items', [field('price', FieldType.RichText)]);
     await expectLater(session().plan('orders', 'total'), throwsFormatException);
@@ -149,7 +149,7 @@ void main() {
     schemas['orders'] = database('orders', [
       field('lines', FieldType.Relation, target: 'lines'),
       field('subtotal', FieldType.RichText),
-    ], rollups: {'subtotal': rollup('lines', 'subtotal', RollupAggregation.sum)});
+    ], rollups: {'subtotal': rollup('lines', 'subtotal', RollupAggregation.sum)},);
     expect((await session().plan('orders', 'subtotal')).scalarType, FieldType.Number);
   });
 
@@ -224,7 +224,7 @@ void main() {
     final plan = await read.plan('orders', 'total');
     await read.evaluate(plan, ['o1']);
     schemas['lines'] = database('lines', schemas['lines']!.fields.values.toList(),
-        rollups: {'subtotal': rollup('items', 'price', RollupAggregation.average)});
+        rollups: {'subtotal': rollup('items', 'price', RollupAggregation.average)},);
     await expectLater(read.verify(), throwsFormatException);
     expect(calls.length, 3);
   });
@@ -254,7 +254,7 @@ void main() {
     schemas['lines'] = database('lines', [
       FieldPB(id: 'items', fieldType: FieldType.Relation, typeOptionData: [255]),
       field('subtotal', FieldType.RichText),
-    ], rollups: {'subtotal': rollup('items', 'price', RollupAggregation.sum)});
+    ], rollups: {'subtotal': rollup('items', 'price', RollupAggregation.sum)},);
     await expectLater(session().plan('orders', 'total'), throwsFormatException);
   });
 
@@ -274,10 +274,10 @@ void main() {
     expect(NestedRollupPlan.scalarTypeFor(RollupAggregation.dateRange), FieldType.DateTime);
     expect(NestedRollupPlan.scalarTypeFor(RollupAggregation.showOriginal), isNull);
     expect(() => NestedRollupPlan.validateAggregation(RollupAggregation.sum, null),
-        throwsFormatException);
+        throwsFormatException,);
     expect(() => NestedRollupPlan.validateAggregation(
       RollupAggregation.latestDate, FieldType.Number,
-    ), throwsFormatException);
+    ), throwsFormatException,);
     NestedRollupPlan.validateAggregation(RollupAggregation.countValues, null);
   });
 }

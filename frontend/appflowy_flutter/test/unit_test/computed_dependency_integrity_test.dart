@@ -83,7 +83,7 @@ void main() {
 
   group('Computed input and aggregation integrity', () {
     Object? aggregate(RollupAggregation operation, List<Object?> values,
-            {int? total}) =>
+            {int? total,}) =>
         RollupFieldService.aggregate(
           aggregation: operation,
           values: values,
@@ -101,10 +101,10 @@ void main() {
       );
       expect(() => plan.evaluate(
         rowId: 'r', values: {}, relatedPages: {},
-      ), throwsFormatException);
+      ), throwsFormatException,);
       expect(plan.evaluate(
         rowId: 'r', values: {'price': null}, relatedPages: {},
-      ), isNull);
+      ), isNull,);
     });
 
     test('number decode preserves explicit empty, zero and Persian digits', () {
@@ -123,19 +123,19 @@ void main() {
     test('physical numeric values do not coerce booleans or dates', () {
       for (final value in [true, DateTime.utc(2026), '12']) {
         expect(() => aggregate(RollupAggregation.sum, [1, value]),
-          throwsFormatException);
+          throwsFormatException,);
       }
       expect(aggregate(RollupAggregation.sum, [1, null, 2.5]), 3.5);
       expect(() => aggregate(RollupAggregation.sum, [1e308, 1e308]),
-        throwsFormatException);
+        throwsFormatException,);
     });
 
     test('empty wrong-typed payloads are not empty numeric or date cells', () {
       for (final invalid in <Object?>['', ' ', <Object?>[]]) {
         expect(() => aggregate(RollupAggregation.sum, [1, invalid]),
-            throwsFormatException);
+            throwsFormatException,);
         expect(() => aggregate(RollupAggregation.latestDate, [invalid]),
-            throwsFormatException);
+            throwsFormatException,);
       }
       expect(aggregate(RollupAggregation.sum, [null]), isNull);
       expect(aggregate(RollupAggregation.latestDate, [null]), isNull);
@@ -172,7 +172,7 @@ void main() {
       final last = DateTime.utc(2026, 12, 3, 20);
       for (final invalid in ['2026-12-03', 123, false]) {
         expect(() => aggregate(RollupAggregation.latestDate, [first, invalid]),
-          throwsFormatException);
+          throwsFormatException,);
       }
       expect(aggregate(RollupAggregation.latestDate, [first, null, last]), last);
     });
@@ -184,14 +184,14 @@ void main() {
       expect(RollupFieldService.parseTimestampValue(data)?.millisecondsSinceEpoch, 0);
       expect(RollupFieldService.parseCellValue(
         FieldType.CreatedTime, data.writeToBuffer(),
-      ), DateTime.fromMillisecondsSinceEpoch(0));
+      ), DateTime.fromMillisecondsSinceEpoch(0),);
     });
 
     test('legacy ISO timestamp is readable but malformed text is not empty', () {
       expect(RollupFieldService.parseTimestampValue(TimestampCellDataPB()), isNull);
       final data = TimestampCellDataPB(dateTime: '2026-12-03T08:30:00Z');
       expect(RollupFieldService.parseTimestampValue(data)?.toUtc(),
-        DateTime.utc(2026, 12, 3, 8, 30));
+        DateTime.utc(2026, 12, 3, 8, 30),);
       data.dateTime = 'bad date';
       expect(() => RollupFieldService.parseTimestampValue(data), throwsFormatException);
     });
@@ -225,7 +225,7 @@ void main() {
       RollupFieldService.requireSameRelationIds([], []);
       for (final ids in <List<String>>[['b', 'a'], ['a'], ['a', 'b', 'c']]) {
         expect(() => RollupFieldService.requireSameRelationIds(['a', 'b'], ids),
-            throwsFormatException);
+            throwsFormatException,);
       }
     });
 

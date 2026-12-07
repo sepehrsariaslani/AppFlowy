@@ -10,14 +10,14 @@ void main() {
         name: 'اسپرینت ۱۲',
         start: '2026-12-06',
         end: '2026-12-13',
-      ))
+      ),)
       .start('sprint')
       .create(const Sprint(
         id: 'hidden',
         name: 'اسپرینت پنهان',
         start: '2026-12-13',
         end: '2026-12-20',
-      ))
+      ),)
       .assign('in-sprint', 'sprint')
       .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
@@ -177,7 +177,7 @@ void main() {
     expect(tester.takeException(), isNull);
     final opened = <String>[];
     await show(tester, {'done', 'unfinished', 'unknown', 'backlog-row'},
-        reviewPlan: closed, outcome: SprintCloseOutcome.unfinished, onOpen: opened.add);
+        reviewPlan: closed, outcome: SprintCloseOutcome.unfinished, onOpen: opened.add,);
     expect(row('done'), findsNothing);
     expect(row('unfinished'), findsOneWidget);
     expect(row('unknown'), findsNothing);
@@ -186,7 +186,7 @@ void main() {
     expect(opened, ['unfinished']);
 
     await show(tester, {'done', 'unfinished', 'unknown'},
-        reviewPlan: closed, outcome: SprintCloseOutcome.unknown);
+        reviewPlan: closed, outcome: SprintCloseOutcome.unknown,);
     expect(row('unknown'), findsOneWidget);
     expect(row('done'), findsNothing);
 

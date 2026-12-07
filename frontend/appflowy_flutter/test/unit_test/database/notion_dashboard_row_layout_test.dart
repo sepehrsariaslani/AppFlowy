@@ -19,7 +19,7 @@ void main() {
 
   test('axis bounds, reference lines and chart styles round trip', () {
     const original = ChartViewSettings(axisMin: -10, axisMax: 100,
-      referenceLines: [20, 50], showValues: true, showLegend: false);
+      referenceLines: [20, 50], showValues: true, showLegend: false,);
     final restored = ChartViewSettings.fromJson(original.toJson());
     expect(restored.axisMin, -10);
     expect(restored.axisMax, 100);
@@ -32,7 +32,7 @@ void main() {
   test('full width is persisted with the database-wide layout', () {
     final layout = RowPageLayout.fromExtra(jsonEncode({
       rowPageLayoutKey: const RowPageLayout(fullWidth: true).toJson(),
-    }));
+    }),);
     expect(layout.fullWidth, isTrue);
     expect(layout.isDefault, isFalse);
   });
@@ -40,7 +40,7 @@ void main() {
   test('dashboard widgets persist dimensions, identity, chart and linked source', () {
     const original = DashboardCardSettings(id: 'widget', title: 'Board',
       chart: ChartViewSettings(), sourceViewId: 'source', linkedView: true,
-      wide: true, height: 480);
+      wide: true, height: 480,);
     final restored = DashboardCardSettings.fromJson(original.toJson())!;
     expect(restored.id, 'widget');
     expect(restored.sourceViewId, 'source');
@@ -62,7 +62,7 @@ void main() {
   test('one property cannot occupy multiple layout regions', () {
     const layout = RowPageLayout(groups: [
       RowPagePropertyGroup(id: 'group', name: 'گروه'),
-    ]);
+    ],);
     final next = layout.place('price', 'pinned').place('price', 'group')
       .place('status', 'details').copyWith(structure: RowPageStructure.tabbed);
     expect(next.pinned, isEmpty);

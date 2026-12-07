@@ -18,10 +18,10 @@ void main() {
     expect(legacy.activeQuestionIds, isNull);
     expect(() => FormResponseReceipt.fromJson({
       ...receipt.toJson(), 'respondent_id': 'email@example.com',
-    }), throwsFormatException);
+    }), throwsFormatException,);
     expect(() => FormResponseReceipt.fromJson({
       ...receipt.toJson(), 'active_question_ids': ['a', 'a'],
-    }), throwsFormatException);
+    }), throwsFormatException,);
   });
 
   final time = DateTime.utc(2026, 12, 3, 10);
@@ -98,7 +98,7 @@ void main() {
       FormResponseReceipt(rowId: 'today', submittedAt: now.toUtc()),
       FormResponseReceipt(rowId: 'first', submittedAt: DateTime(2026, 11, 27, 12).toUtc()),
       FormResponseReceipt(rowId: 'old', submittedAt: DateTime(2026, 11, 26, 12).toUtc()),
-    ], now);
+    ], now,);
     expect(days.length, 7);
     expect(days.map((day) => day.count), [1, 0, 0, 0, 0, 0, 1]);
   });

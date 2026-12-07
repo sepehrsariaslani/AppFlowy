@@ -16,7 +16,7 @@ void main() {
       File('assets/translations/$language.json').readAsStringSync(),
     ) as Map<String, dynamic>;
     Localization.load(Locale(language == 'fa' ? 'fa' : 'en'),
-        translations: Translations(json));
+        translations: Translations(json),);
   }
 
   Object? evaluate(String expression) =>
@@ -31,14 +31,14 @@ void main() {
       expect(
           () => evaluate(''),
           throwsA(isA<FormatException>().having(
-              (e) => e.message, 'message', messages['emptyExpression'])));
+              (e) => e.message, 'message', messages['emptyExpression'],),),);
       expect(
         () => evaluator.bindPropertyNames('prop("Missing")', {}),
         throwsA(isA<FormatException>().having(
             (e) => e.message,
             'message',
             (messages['propertyMissing'] as String)
-                .replaceAll('{property}', 'Missing'))),
+                .replaceAll('{property}', 'Missing'),),),
       );
       expect(
         () => evaluate('unknownIdentifier'),
@@ -46,7 +46,7 @@ void main() {
             (e) => e.message,
             'message',
             (messages['unknownIdentifier'] as String)
-                .replaceAll('{identifier}', 'unknownIdentifier'))),
+                .replaceAll('{identifier}', 'unknownIdentifier'),),),
       );
       expect(
         () => evaluate('missingFunction()'),
@@ -54,7 +54,7 @@ void main() {
             (e) => e.message,
             'message',
             (messages['unsupportedFunction'] as String)
-                .replaceAll('{function}', 'missingFunction'))),
+                .replaceAll('{function}', 'missingFunction'),),),
       );
     });
   }

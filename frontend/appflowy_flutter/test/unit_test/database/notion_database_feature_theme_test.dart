@@ -22,12 +22,12 @@ void main() {
         home: Builder(builder: (context) {
           compact = databaseFeatureTheme(context);
           return const SizedBox.shrink();
-        }),
-      ));
+        },),
+      ),);
       expect(compact.colorScheme, original.colorScheme);
       expect(compact.dialogTheme.backgroundColor, original.colorScheme.surface);
       expect(compact.textTheme.bodyMedium?.fontFamily,
-          original.textTheme.bodyMedium?.fontFamily);
+          original.textTheme.bodyMedium?.fontFamily,);
       expect(compact.textTheme.bodyMedium?.fontSize, 13);
       expect(compact.listTileTheme.minTileHeight, 32);
       expect(compact.textButtonTheme.style?.minimumSize?.resolve({})?.height, 32);
@@ -46,12 +46,12 @@ void main() {
       home: Builder(builder: (context) {
         compact = databaseFeatureTheme(context);
         return const SizedBox.shrink();
-      }),
-    ));
+      },),
+    ),);
     expect(compact.listTileTheme.minTileHeight, 44);
     expect(compact.textButtonTheme.style?.minimumSize?.resolve({})?.height, 44);
     expect(compact.textButtonTheme.style?.tapTargetSize,
-        MaterialTapTargetSize.padded);
+        MaterialTapTargetSize.padded,);
   });
 
   testWidgets('shared dialog preserves RTL and returns selected result',
@@ -78,9 +78,9 @@ void main() {
             },
             child: const Text('باز کردن'),
           ),
-        )),
+        ),),
       ),
-    ));
+    ),);
     await tester.tap(find.text('باز کردن'));
     await tester.pumpAndSettle();
     final dialog = tester.element(find.byType(AlertDialog));

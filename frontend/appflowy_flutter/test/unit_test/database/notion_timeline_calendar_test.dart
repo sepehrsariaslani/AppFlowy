@@ -11,10 +11,10 @@ void main() {
     expect(TimelineScale.values.length, 8);
     for (final scale in TimelineScale.values) {
       final settings = TimelineViewSettings(scale: scale, showTable: false,
-        showPageIcon: false, showSourceTitle: true, groupFieldId: 'status', colorFieldId: 'priority');
+        showPageIcon: false, showSourceTitle: true, groupFieldId: 'status', colorFieldId: 'priority',);
       final restored = TimelineViewSettings.fromExtra(jsonEncode({
         appFlowyTimelineViewSettingsKey: settings.toJson(),
-      }));
+      }),);
       expect(restored.scale, scale);
       expect(restored.showTable, isFalse);
       expect(restored.showPageIcon, isFalse);
@@ -49,9 +49,9 @@ void main() {
     final leap = Jalali(1399, 12).toDateTime();
     final ordinary = Jalali(1400, 12).toDateTime();
     expect(TimelineGeometry.daysBetween(leap,
-      TimelineCalendar.advance(leap, TimelineScale.month, 1)), 30);
+      TimelineCalendar.advance(leap, TimelineScale.month, 1),), 30,);
     expect(TimelineGeometry.daysBetween(ordinary,
-      TimelineCalendar.advance(ordinary, TimelineScale.month, 1)), 29);
+      TimelineCalendar.advance(ordinary, TimelineScale.month, 1),), 29,);
     expect(Jalali.fromDateTime(TimelineCalendar.advance(leap, TimelineScale.month, 1)), Jalali(1400, 1));
   });
 

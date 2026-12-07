@@ -30,12 +30,12 @@ void main() {
     expect(TimelineViewSettings.fromExtra('').showTable, isTrue);
     final settings = TimelineViewSettings.fromExtra(jsonEncode({
       appFlowyTimelineViewSettingsKey: {'scale': 'quarter', 'date_field_id': 'date'},
-    }));
+    }),);
     expect(settings.showTable, isTrue);
     final hidden = settings.copyWith(showTable: false);
     final reloaded = TimelineViewSettings.fromExtra(jsonEncode({
       appFlowyTimelineViewSettingsKey: hidden.toJson(),
-    }));
+    }),);
     expect(reloaded.showTable, isFalse);
     expect(reloaded.scale, TimelineScale.quarter);
     expect(reloaded.dateFieldId, 'date');

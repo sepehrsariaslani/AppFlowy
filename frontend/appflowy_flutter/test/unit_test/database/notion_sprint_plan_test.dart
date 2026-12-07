@@ -45,7 +45,7 @@ void main() {
     const next=Sprint(id:'b',name:'b',start:'2026-12-15',end:'2026-12-28');
     const future=Sprint(id:'c',name:'c',start:'2026-12-29',end:'2027-01-11');
     final updated=p.finishAndAdvance('a',{'x':true,'y':false},nextDraft:next,
-      unfinishedDestination:'keep',futureDraft:future);
+      unfinishedDestination:'keep',futureDraft:future,);
     expect(updated.active?.id,'b');
     expect(updated.upcoming.single.id,'c');
     expect(updated.last?.id,'a');
@@ -57,7 +57,7 @@ void main() {
     const next=Sprint(id:'b',name:'b',start:'2026-12-15',end:'2026-12-28');
     const future=Sprint(id:'c',name:'c',start:'2026-12-29',end:'2027-01-11');
     final updated=p.finishAndAdvance('a',{'x':true,'y':false},nextDraft:next,
-      unfinishedDestination:'next',futureDraft:future);
+      unfinishedDestination:'next',futureDraft:future,);
     expect(updated.assignments,{'x':'a','y':'b'});
     expect(updated.find('a')?.closedCompletion,{'x':true,'y':false});
   });
@@ -73,6 +73,6 @@ void main() {
     expect(Sprint.validDay('2026-02-30'),isFalse);
     expect(Sprint.validDay('2024-02-29'),isTrue);
     expect(()=>plan().create(const Sprint(id:'c',name:'c',start:'2026-12-14',end:'2026-12-01')),
-      throwsFormatException);
+      throwsFormatException,);
   });
 }

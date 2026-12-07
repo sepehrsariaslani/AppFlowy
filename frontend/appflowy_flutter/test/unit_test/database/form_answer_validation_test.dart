@@ -30,21 +30,21 @@ void main() {
 
   test('email and URL validation', () {
     expect(validateFormTextAnswer('invalid', required: false, kind: FormTextAnswerKind.email),
-        'databaseForm.invalidEmail');
+        'databaseForm.invalidEmail',);
     expect(validateFormTextAnswer('a@example.com', required: true, kind: FormTextAnswerKind.email), isNull);
     expect(validateFormTextAnswer('ftp://example.com', required: false, kind: FormTextAnswerKind.url),
-        'databaseForm.invalidUrl');
+        'databaseForm.invalidUrl',);
     expect(validateFormTextAnswer('example.com:443', required: true, kind: FormTextAnswerKind.url), isNull);
   });
 
   test('choice answer rejects missing, stale and excessive selections', () {
     const available = {'a', 'b'};
     expect(validateFormChoiceAnswer(selected: {}, available: available, required: true),
-        'databaseForm.requiredError');
+        'databaseForm.requiredError',);
     expect(validateFormChoiceAnswer(selected: {'deleted'}, available: available, required: false),
-        'databaseForm.selectedOptionUnavailable');
+        'databaseForm.selectedOptionUnavailable',);
     expect(validateFormChoiceAnswer(selected: available, available: available, required: true, maxSelections: 1),
-        'databaseForm.selectionLimitError');
+        'databaseForm.selectionLimitError',);
     expect(validateFormChoiceAnswer(selected: {'b'}, available: available, required: true, maxSelections: 1), isNull);
   });
 }

@@ -10,7 +10,7 @@ void main() {
       FormResponseReceipt(rowId: 'old', submittedAt: date),
       FormResponseReceipt(rowId: 'a', submittedAt: date, activeQuestionIds: ['q']),
       FormResponseReceipt(rowId: 'b', submittedAt: date, activeQuestionIds: ['other']),
-    ], 'q');
+    ], 'q',);
     expect(counts[FormQuestionEligibility.active], 1);
     expect(counts[FormQuestionEligibility.inactive], 1);
     expect(counts[FormQuestionEligibility.unknown], 1);

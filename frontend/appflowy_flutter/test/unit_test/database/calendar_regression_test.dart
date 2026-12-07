@@ -90,7 +90,7 @@ void main() {
         {'row-1': moved, 'row-2': null, 'row-3': created},
       );
       expect(merged.map((event) => event.event?.eventId).toSet(),
-          {'row-1', 'row-3'});
+          {'row-1', 'row-3'},);
       expect(
         merged.singleWhere((event) => event.event?.eventId == 'row-1').date,
         moved.date,

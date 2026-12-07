@@ -9,8 +9,8 @@ void main() {
         theme: ThemeData(platform: platform),
         home: Scaffold(body: Center(child: FeedIconButton(
           tooltip: 'Open', icon: Icons.open_in_new, onPressed: () {},
-        ))),
-      ));
+        ),),),
+      ),);
       expect(tester.getSize(find.byType(TextButton)), Size.square(expected));
     }
   });
@@ -20,7 +20,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: Column(children: [
       FeedAction(label: 'New', primary: true, onPressed: () => count++),
       const FeedAction(label: 'Disabled', onPressed: null),
-    ]))));
+    ],),),),);
     await tester.tap(find.text('New'));
     await tester.tap(find.text('Disabled'));
     expect(count, 1);

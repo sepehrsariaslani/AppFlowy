@@ -26,14 +26,14 @@ void main() {
   test('select changesets use known option IDs and explicit operation', () {
     final option = SelectOptionPB(id: 'a', name: 'انجام شده');
     final single = FieldPB(id: 's', fieldType: FieldType.SingleSelect,
-      typeOptionData: SingleSelectTypeOptionPB(options: [option]).writeToBuffer());
+      typeOptionData: SingleSelectTypeOptionPB(options: [option]).writeToBuffer(),);
     final multi = FieldPB(id: 'm', fieldType: FieldType.MultiSelect,
-      typeOptionData: MultiSelectTypeOptionPB(options: [option]).writeToBuffer());
+      typeOptionData: MultiSelectTypeOptionPB(options: [option]).writeToBuffer(),);
     expect(BulkCellValues.encodeSelect(single, 'replace', {'a'}),
-      '{"mode":"replace","ids":["a"]}');
+      '{"mode":"replace","ids":["a"]}',);
     expect(BulkCellValues.encodeSelect(single, 'add', {'a'}), isNull);
     expect(BulkCellValues.encodeSelect(multi, 'remove', {'a'}),
-      '{"mode":"remove","ids":["a"]}');
+      '{"mode":"remove","ids":["a"]}',);
     expect(BulkCellValues.encodeSelect(multi, 'add', {}), isNull);
     expect(BulkCellValues.encodeSelect(multi, 'replace', {'missing'}), isNull);
     expect(BulkCellValues.encodeSelect(multi, 'replace', {}), '{"mode":"replace","ids":[]}');

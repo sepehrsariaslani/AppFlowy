@@ -93,43 +93,43 @@ void main() {
       {'databaseFormulaFields': {'price': 3}},
     ]) {
       expect(() => snapshot([view('a', {}), view('b', extra)]),
-          throwsFormatException);
+          throwsFormatException,);
     }
   });
 
   test('conflicting formula text and formula versus rollup are rejected', () {
     expect(() => snapshot([view('a', formula('1')), view('b', formula('2'))]),
-        throwsFormatException);
+        throwsFormatException,);
     expect(() => snapshot([
       view('a', {'databaseFormulaFields': {'total': '1'}}),
       view('b', rollup('sum')),
-    ]), throwsFormatException);
+    ]), throwsFormatException,);
   });
 
   test('conflicting rollup operations or unknown options are rejected', () {
     expect(() => snapshot([view('a', rollup('sum')), view('b', rollup('average'))]),
-        throwsFormatException);
+        throwsFormatException,);
     expect(() => snapshot([
       view('a', rollup('sum', option: 'left')),
       view('b', rollup('sum', option: 'right')),
-    ]), throwsFormatException);
+    ]), throwsFormatException,);
   });
 
   test('revalidation compares metadata from every registered view', () {
     final before = snapshot([view('a', {}), view('b', formula('1'))]);
     expect(before.sameSnapshot(
       snapshot([view('b', formula('1')), view('a', {})], registered: ['b', 'a']),
-    ), isTrue);
+    ), isTrue,);
     expect(before.sameSnapshot(
       snapshot([view('a', {}), view('b', formula('2'))]),
-    ), isFalse);
+    ), isFalse,);
     expect(before.sameSnapshot(
       snapshot([view('a', {})], registered: ['a']),
-    ), isFalse);
+    ), isFalse,);
     expect(before.sameSnapshot(
       snapshot([view('a', {}), view('b', formula('1')), view('c', {})],
-          registered: ['a', 'b', 'c']),
-    ), isFalse);
+          registered: ['a', 'b', 'c'],),
+    ), isFalse,);
   });
 
   group('registered metadata read lifecycle', () {
@@ -182,7 +182,7 @@ void main() {
           reads.add(id);
           return view(id, {});
         },
-      ), throwsFormatException);
+      ), throwsFormatException,);
       expect(reads, ['a']);
     });
 
@@ -198,7 +198,7 @@ void main() {
           if (id == 'b') readsOfB++;
           return view(id, {});
         },
-      ), throwsFormatException);
+      ), throwsFormatException,);
       expect(readsOfB, 1);
     });
 
@@ -211,7 +211,7 @@ void main() {
         await expectLater(read(
           registrations: () async =>
               requests++ == 0 ? [entry('a'), entry('b')] : changed,
-        ), throwsFormatException);
+        ), throwsFormatException,);
         expect(requests, 2);
       }
     });
@@ -270,7 +270,7 @@ void main() {
         update: (extra) {
           (extra['databaseFormulaFields'] as Map)['price'] = '2';
         },
-      ), throwsFormatException);
+      ), throwsFormatException,);
       expect(current, formula('1'));
       expect(original, formula('1'));
     });
@@ -282,7 +282,7 @@ void main() {
       expect(() => before.applyViewUpdate(
         viewId: 'a', extra: current,
         update: (_) { invoked = true; },
-      ), throwsFormatException);
+      ), throwsFormatException,);
       expect(invoked, isFalse);
       expect(current, formula('3'));
     });
@@ -292,11 +292,11 @@ void main() {
       final current = <String, dynamic>{...formula('1')};
       expect(() => before.applyViewUpdate(
         viewId: 'missing', extra: current, update: (_) {},
-      ), throwsFormatException);
+      ), throwsFormatException,);
       expect(() => before.applyViewUpdate(
         viewId: 'a', extra: current,
         update: (extra) => extra['databaseComputedFieldsVersion'] = 999,
-      ), throwsFormatException);
+      ), throwsFormatException,);
       expect(current, formula('1'));
     });
 

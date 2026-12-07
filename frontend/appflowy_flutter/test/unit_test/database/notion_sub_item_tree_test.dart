@@ -30,10 +30,10 @@ void main() {
     expect(extra['unrelated'], isTrue);
     expect(() => SubItemTree.read({SubItemTree.metadataKey: {
       'version':1, 'parents': {'a':'b','b':'a'},
-    }}), throwsFormatException);
+    },}), throwsFormatException,);
     expect(() => SubItemTree.read({SubItemTree.metadataKey: {
       'version':2, 'parents': {},
-    }}), throwsFormatException);
+    },}), throwsFormatException,);
   });
 
   test('sub-items enable state preserves existing relationships and flat projection', () {
@@ -50,13 +50,13 @@ void main() {
   test('legacy hierarchy metadata remains enabled', () {
     final tree=SubItemTree.read({SubItemTree.metadataKey:{
       'version':1,'parents':{'child':'parent'},
-    }});
+    },});
     expect(tree.enabled,isTrue);
   });
   test('deep nesting projects iteratively', () {
     final extra = {SubItemTree.metadataKey: {
       'version': 1, 'parents': {for(var i=1;i<2000;i++) '$i':'${i-1}'},
-    }};
+    },};
     final tree = SubItemTree.read(extra);
     final rows = List.generate(2000, (i) => '$i');
     expect(tree.project(rows, {}).last.depth, 1999);

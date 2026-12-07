@@ -35,10 +35,10 @@ void main() {
     expect(extra['unrelated'], isTrue);
     expect(() => TaskDependencyGraph.read({TaskDependencyGraph.metadataKey:{
       'version':1,'prerequisites':{'a':['b'],'b':['a']},
-    }}), throwsFormatException);
+    },}), throwsFormatException,);
     expect(() => TaskDependencyGraph.read({TaskDependencyGraph.metadataKey:{
       'version':2,'prerequisites':{},
-    }}), throwsFormatException);
+    },}), throwsFormatException,);
   });
   test('disabling dependencies preserves saved edges', () {
     final graph = TaskDependencyGraph.empty().change('b','a',add:true).setEnabled(false);
@@ -51,7 +51,7 @@ void main() {
   test('deep graph traversal is iterative', () {
     final graph = TaskDependencyGraph.read({TaskDependencyGraph.metadataKey:{
       'version':1,'prerequisites':{for(var i=1;i<2000;i++) '$i':['${i-1}']},
-    }});
+    },});
     expect(graph.topologicalOrder().length, 2000);
     expect(graph.canAdd('0','1999'), isFalse);
   });
