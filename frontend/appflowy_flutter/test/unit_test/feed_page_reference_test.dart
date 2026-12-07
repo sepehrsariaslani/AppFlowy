@@ -12,7 +12,7 @@ void main() {
 
   test('rejects malformed or URL-like references', () {
     for (final value in [null, 42, '', ' abc', 'abc ', 'https://example.com',
-      '../view', 'a/b', 'a\n', List.filled(129, 'a').join()]) {
+      '../view', 'a/b', 'a\n', List.filled(129, 'a').join(),]) {
       expect(feedReferencedViewId('sub_page', {'view_id': value}), isNull);
     }
   });

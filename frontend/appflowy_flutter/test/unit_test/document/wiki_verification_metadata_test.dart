@@ -7,9 +7,9 @@ void main() {
     test('schedules refresh at the next civil midnight across year end', () {
       final now = DateTime(2026, 12, 31, 23, 59, 58);
       expect(WikiVerificationMetadata.untilNextCivilDay(now),
-          const Duration(seconds: 2));
+          const Duration(seconds: 2),);
       expect(WikiVerificationMetadata.untilNextCivilDay(DateTime(2027, 1, 1)),
-          DateTime(2027, 1, 2).difference(DateTime(2027, 1, 1)));
+          DateTime(2027, 1, 2).difference(DateTime(2027, 1, 1)),);
     });
 
     test('rejects normalized invalid dates and timestamp values', () {
@@ -19,7 +19,7 @@ void main() {
         '2026-12-03 ', '0000-01-01',
       ]) {
         expect(WikiVerificationMetadata.expirationDate({'verified_until': raw}),
-            isNull, reason: raw);
+            isNull, reason: raw,);
       }
     });
 

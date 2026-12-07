@@ -14,20 +14,20 @@ void main() {
     final mirror = syncedBlockNode(workspaceId: workspace, pageId: page, blockId: original.id);
     final editor = EditorState(document: Document(
       root: pageNode(children: [original, mirror, paragraphNode(text: 'neighbor')]),
-    ));
+    ),);
     addTearDown(editor.dispose);
     return (editor, original, mirror);
   }
 
   SamePageSyncedTextEdit? capture(EditorState editor, Node mirror) =>
       SamePageSyncedTextEdit.capture(editor, mirror,
-        workspaceId: workspace, documentId: page);
+        workspaceId: workspace, documentId: page,);
 
   test('write-through changes the source only and preserves block identity', () async {
     final (editor, source, mirror) = fixture();
     final edit = capture(editor, mirror)!;
     final result = await edit.apply(editor, 'متن جدید',
-        workspaceId: workspace, documentId: page);
+        workspaceId: workspace, documentId: page,);
     expect(result, SamePageSyncedEditResult.applied);
     expect(editor.getNodeAtPath([0])?.id, source.id);
     expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'متن جدید');
@@ -39,7 +39,7 @@ void main() {
     final (editor, source, mirror) = fixture();
     final edit = capture(editor, mirror)!;
     expect(await edit.apply(editor, 'after', workspaceId: workspace, documentId: page),
-        SamePageSyncedEditResult.applied);
+        SamePageSyncedEditResult.applied,);
     expect(performEditorHistory(editor, redo: false), isTrue);
     expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'before');
     expect(editor.getNodeAtPath([0])?.id, source.id);
@@ -82,7 +82,7 @@ void main() {
       source: Node(type: 'unsupported_source', attributes: {}),
     );
     final preview = samePageSyncedPreview(
-        editor, source.id, paragraphNode(text: 'old'));
+        editor, source.id, paragraphNode(text: 'old'),);
     expect(preview.snapshot, isNull);
     expect(preview.stale, isTrue);
   });
@@ -92,11 +92,11 @@ void main() {
     final old = paragraphNode(text: 'before');
     await editor.apply(editor.transaction..replaceText(source, 0, 6, 'changed'));
     expect(samePageSyncedUnlinkSnapshot(editor, source.id,
-        persisted: old, persistedMissing: false, fallback: old), isNull);
+        persisted: old, persistedMissing: false, fallback: old,), isNull,);
     expect(editor.getNodeAtPath([1])?.id, mirror.id);
     final fresh = paragraphNode(text: 'changed');
     final snapshot = samePageSyncedUnlinkSnapshot(editor, source.id,
-        persisted: fresh, persistedMissing: false, fallback: old);
+        persisted: fresh, persistedMissing: false, fallback: old,);
     expect(snapshot?.delta?.toPlainText(), 'changed');
     expect(await unlinkSyncedBlockReference(editor, mirror, snapshot!), isTrue);
     expect(editor.getNodeAtPath([0])?.id, source.id);
@@ -108,12 +108,12 @@ void main() {
     final (editor, source, mirror) = fixture();
     final saved = paragraphNode(text: 'before');
     expect(samePageSyncedUnlinkSnapshot(editor, source.id,
-        persisted: null, persistedMissing: true, fallback: saved), isNull);
+        persisted: null, persistedMissing: true, fallback: saved,), isNull,);
     await editor.apply(editor.transaction..deleteNode(source));
     expect(samePageSyncedUnlinkSnapshot(editor, source.id,
-        persisted: null, persistedMissing: false, fallback: saved), isNull);
+        persisted: null, persistedMissing: false, fallback: saved,), isNull,);
     final snapshot = samePageSyncedUnlinkSnapshot(editor, source.id,
-        persisted: null, persistedMissing: true, fallback: saved);
+        persisted: null, persistedMissing: true, fallback: saved,);
     expect(snapshot?.delta?.toPlainText(), 'before');
     expect(editor.getNodeAtPath([0])?.id, mirror.id);
   });
@@ -123,7 +123,7 @@ void main() {
     final edit = capture(editor, mirror)!;
     await editor.apply(editor.transaction..replaceText(source, 0, 6, 'changed'));
     expect(await edit.apply(editor, 'draft', workspaceId: workspace, documentId: page),
-        SamePageSyncedEditResult.conflict);
+        SamePageSyncedEditResult.conflict,);
     expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'changed');
   });
 
@@ -134,11 +134,11 @@ void main() {
     expect(capture(formatted, formattedMirror), isNull);
     final (editor, _, mirror) = fixture();
     expect(SamePageSyncedTextEdit.capture(editor, mirror,
-        workspaceId: workspace, documentId: 'another'), isNull);
+        workspaceId: workspace, documentId: 'another',), isNull,);
     final edit = capture(editor, mirror)!;
     editor.editable = false;
     expect(await edit.apply(editor, 'new', workspaceId: workspace, documentId: page),
-        SamePageSyncedEditResult.unavailable);
+        SamePageSyncedEditResult.unavailable,);
     expect(editor.getNodeAtPath([0])?.delta?.toPlainText(), 'before');
   });
 
@@ -146,14 +146,14 @@ void main() {
     final (editor, source, mirror) = fixture();
     final edit = capture(editor, mirror)!;
     expect(await edit.apply(editor, 'a\nb', workspaceId: workspace, documentId: page),
-        SamePageSyncedEditResult.invalid);
+        SamePageSyncedEditResult.invalid,);
     await editor.apply(editor.transaction..updateNode(mirror, {
       SyncedBlockKeys.blockId: 'another',
-    }));
+    }),);
     expect(await edit.apply(editor, 'draft', workspaceId: workspace, documentId: page),
-        SamePageSyncedEditResult.conflict);
+        SamePageSyncedEditResult.conflict,);
     await editor.apply(editor.transaction..deleteNode(source));
     expect(await edit.apply(editor, 'draft', workspaceId: workspace, documentId: page),
-        SamePageSyncedEditResult.conflict);
+        SamePageSyncedEditResult.conflict,);
   });
 }

@@ -6,7 +6,7 @@ void main() {
   test('selected substring within a link retains the link destination', () {
     final delta = Delta()..insert('عنوان فارسی', attributes: {
       AppFlowyRichTextKeys.href: 'https://example.com/a',
-    });
+    },);
     expect(selectedExternalLink(delta, 2, 5), 'https://example.com/a');
   });
 
@@ -16,7 +16,7 @@ void main() {
       ..insert('cd', attributes: {
         AppFlowyRichTextKeys.href: 'https://example.com',
         'bold': true,
-      });
+      },);
     expect(selectedExternalLink(delta, 1, 3), 'https://example.com');
   });
 

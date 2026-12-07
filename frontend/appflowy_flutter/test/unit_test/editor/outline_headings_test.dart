@@ -14,7 +14,7 @@ void main() {
       paragraphNode(text: 'Parent', children: [nested, deep]),
       toggleListBlockNode(text: 'Not a heading'),
       headingNode(level: 1),
-    ]));
+    ],),);
     addTearDown(document.dispose);
 
     final result = collectOutlineHeadings(document, 2);
@@ -30,7 +30,7 @@ void main() {
         root: pageNode(children: [
       ...List.generate(5000, (index) => paragraphNode(text: '$index')),
       heading,
-    ]));
+    ],),);
     addTearDown(document.dispose);
     final blank = Document.blank();
     addTearDown(blank.dispose);

@@ -24,12 +24,12 @@ void main() {
       'root': BlockPB(id: 'root', ty: 'page', data: '{}', childrenId: 'root-children'),
       'source': BlockPB(id: 'source', ty: ParagraphBlockKeys.type,
           parentId: 'root', childrenId: 'source-children',
-          data: '{"delta":[{"insert":"hello"}]}'),
+          data: '{"delta":[{"insert":"hello"}]}',),
     },
     meta: MetaPB(childrenMap: {
       'root-children': ChildrenPB(children: ['source']),
       'source-children': ChildrenPB(),
-    }),
+    },),
   );
 
   test('reads a connected source, rejects a detached or corrupt tree', () {

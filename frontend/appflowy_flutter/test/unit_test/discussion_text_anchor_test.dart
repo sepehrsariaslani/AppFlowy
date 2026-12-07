@@ -31,7 +31,7 @@ void main() {
   test('external delta takes precedence and missing external text fails closed', () {
     final doc = DocumentDataPB(
       blocks: {'block': BlockPB(id: 'block', ty: 'paragraph',
-        data: '{"delta":[{"insert":"old"}]}', externalType: 'text', externalId: 'ext')},
+        data: '{"delta":[{"insert":"old"}]}', externalType: 'text', externalId: 'ext',),},
       meta: MetaPB(textMap: {'ext': '[{"insert":"new"}]'}),
     );
     expect(discussionPersistedText(doc, 'block'), 'new');

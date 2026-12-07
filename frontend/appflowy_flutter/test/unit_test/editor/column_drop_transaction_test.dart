@@ -39,7 +39,7 @@ void main() {
     final state = makeState([simpleColumnsNode(children: [
       simpleColumnNode(ratio: .5, children: [paragraphNode(text: 'انتقال')]),
       simpleColumnNode(ratio: .5, children: [paragraphNode(text: 'هدف')]),
-    ])]);
+    ],),]);
     addTearDown(state.dispose);
     final move = buildColumnFromRange(
       state, [state.getNodeAtPath([0,0,0])!],
@@ -51,7 +51,7 @@ void main() {
     expect(columns.first.children.single.delta!.toPlainText(), '');
     expect(columns.last.children.single.delta!.toPlainText(), 'انتقال');
     expect(columns.map((c) => c.attributes[SimpleColumnBlockKeys.ratio] as num)
-        .reduce((a,b) => a+b), closeTo(1, 1e-8));
+        .reduce((a,b) => a+b), closeTo(1, 1e-8),);
   });
 
   test('rejects a target inside the moved subtree and read-only state', () {

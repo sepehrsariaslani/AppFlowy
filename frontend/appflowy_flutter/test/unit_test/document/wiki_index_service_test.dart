@@ -28,17 +28,17 @@ void main() {
     expect(extra['other'], {'keep': true});
     expect(() => WikiPageSettings.update(
       {'wiki_page_settings': {'version': 9}}, enabled: true,
-    ), throwsFormatException);
+    ), throwsFormatException,);
   });
 
   test('verification state distinguishes unreviewed, expired and verified', () {
     const verified = '{"wiki_verification":{"status":"verified","verified_until":"2026-12-03"}}';
     expect(wikiPageReviewState('', now: DateTime(2026, 12, 3)),
-        WikiPageReviewState.unreviewed);
+        WikiPageReviewState.unreviewed,);
     expect(wikiPageReviewState(verified, now: DateTime(2026, 12, 3)),
-        WikiPageReviewState.verified);
+        WikiPageReviewState.verified,);
     expect(wikiPageReviewState(verified, now: DateTime(2026, 12, 4)),
-        WikiPageReviewState.expired);
+        WikiPageReviewState.expired,);
   });
 
   test('indexes descendants without exposing denied branches or unrelated pages', () async {
@@ -77,7 +77,7 @@ void main() {
     final c = page('c', 'root');
     final result = WikiIndexResult(scope, [
       WikiIndexEntry(a, 1), WikiIndexEntry(c, 1), WikiIndexEntry(b, 1),
-    ], false);
+    ], false,);
     final now = DateTime(2026, 12, 3, 23, 59);
     List<String> select(WikiIndexFilter filter, WikiIndexSort sort, [String query = '']) =>
         selectWikiEntries(result, filter: filter, sort: sort, query: query, now: now)

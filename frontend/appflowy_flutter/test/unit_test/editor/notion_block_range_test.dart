@@ -8,7 +8,7 @@ EditorState makeState() => EditorState(document: Document.blank()
     paragraphNode(text: 'دو', children: [paragraphNode(text: 'فرزند')]),
     paragraphNode(text: 'سه'),
     paragraphNode(text: 'چهار'),
-  ]));
+  ]),);
 
 void main() {
   test('moves a sibling range down in a single transaction with IDs', () async {
@@ -25,7 +25,7 @@ void main() {
     expect(move.operations.length, 2);
     await state.apply(move, skipHistoryDebounce: true);
     expect(state.document.root.children.map((n) => n.id),
-      [original[0].id, original[3].id, original[1].id, original[2].id]);
+      [original[0].id, original[3].id, original[1].id, original[2].id],);
     expect(state.getNodeAtPath([2, 0])!.id, childId);
     expect(state.selection!.start.path, [2]);
     expect(state.selection!.end.path, [3]);

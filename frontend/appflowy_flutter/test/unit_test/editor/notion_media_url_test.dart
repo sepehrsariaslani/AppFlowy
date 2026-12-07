@@ -9,7 +9,7 @@ void main() {
   });
   test('rejects unsupported schemes and missing hosts', () {
     for (final value in ['', 'file:///tmp/a', 'javascript:alert(1)',
-      'https://', 'https://user:pass@example.com', 'https://example.com/a b']) {
+      'https://', 'https://user:pass@example.com', 'https://example.com/a b',]) {
       expect(parseNotionMediaUrl(value), isNull, reason: value);
     }
   });

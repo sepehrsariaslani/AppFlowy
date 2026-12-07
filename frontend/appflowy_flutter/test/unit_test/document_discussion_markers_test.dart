@@ -39,11 +39,11 @@ void main() {
       Node(type: 'paragraph', id: 'parent', children: [
         Node(type: 'paragraph', id: 'child', children: [
           Node(type: 'paragraph', id: 'deep'),
-        ]),
+        ],),
         Node(type: 'paragraph', id: 'duplicate'),
-      ]),
+      ],),
       Node(type: 'paragraph', id: 'duplicate'),
-    ]));
+    ],),);
     final groups = discussionMarkerGroups(page, document);
     expect(groups.keys, ['parent']);
     expect(groups['parent']!.map((target) => target.blockId), ['parent', 'child', 'deep']);
@@ -73,8 +73,8 @@ void main() {
       Node(type: 'paragraph', children: [
         Node(type: 'paragraph', id: 'duplicate'),
         Node(type: 'paragraph', id: 'nested'),
-      ]),
-    ]));
+      ],),
+    ],),);
     expect(topLevelDiscussionCounts(page, document), {'top': 1});
   });
 

@@ -45,7 +45,7 @@ void main() {
         offset: offsets.add,
         commit: () => commits++,
         cancel: () {},
-      ));
+      ),);
 
       final gesture = await begin(tester);
       final initial = offsets.isEmpty ? 0.0 : offsets.last;
@@ -54,7 +54,7 @@ void main() {
       await tester.pump();
 
       expect(offsets.last - initial,
-          direction == TextDirection.rtl ? -20 : 20);
+          direction == TextDirection.rtl ? -20 : 20,);
       expect(commits, 1);
     }
   });

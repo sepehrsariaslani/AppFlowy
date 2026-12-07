@@ -6,7 +6,7 @@ void main() {
     final ratios = normalizedColumnRatios([null, 'bad', double.nan, -1]);
     expect(ratios, [.25, .25, .25, .25]);
     expect(normalizedColumnRatios([.2, .4]).reduce((a,b) => a+b),
-      closeTo(1, 1e-10));
+      closeTo(1, 1e-10),);
   });
 
   test('a resize changes only two adjacent columns and conserves width', () {

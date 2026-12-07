@@ -6,7 +6,7 @@ void main() {
   test('legacy feed metadata preserves visibility and uses safe defaults', () {
     final value = FeedViewSettings.fromExtra(jsonEncode({
       appFlowyFeedViewSettingsKey: {'show_content': false},
-    }));
+    }),);
     expect(value.showContent, isFalse);
     expect(value.showCover, isTrue);
     expect(value.openMode, FeedOpenMode.center);
@@ -21,13 +21,13 @@ void main() {
     );
     final value = FeedViewSettings.fromExtra(jsonEncode({
       appFlowyFeedViewSettingsKey: settings.toJson(),
-    }));
+    }),);
     expect(value.openMode, settings.openMode);
     expect(value.cardWidth, settings.cardWidth);
     expect(value.propertyLayout, settings.propertyLayout);
     final invalid = FeedViewSettings.fromExtra(jsonEncode({
       appFlowyFeedViewSettingsKey: {'open_mode': 'unknown'},
-    }));
+    }),);
     expect(invalid.openMode, FeedOpenMode.center);
   });
 }

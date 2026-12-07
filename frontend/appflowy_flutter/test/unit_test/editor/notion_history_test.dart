@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 EditorState makeState() => EditorState(document: Document(root: pageNode(children: [
   paragraphNode(text: 'الف'),
-])));
+],),),);
 
 Future<void> append(EditorState state, String text) async {
   final node = state.getNodeAtPath([0])!;
