@@ -60,7 +60,17 @@ describe('WriterOriginalReview', () => {
     fireEvent.click(within(original).getByRole('button', { name: 'chat.writer.firstTextChange' }));
     expect(document.activeElement).toBe(within(original).getByText('قدیمی'));
     fireEvent.click(within(suggestion).getByRole('button', { name: 'chat.writer.firstTextChange' }));
-    expect(document.activeElement).toBe(within(suggestion).getByText('جدید'));
+    const firstSuggestion = within(suggestion).getByText('جدید');
+    expect(document.activeElement).toBe(firstSuggestion);
+    fireEvent.keyDown(firstSuggestion, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(within(suggestion).getByText('جمعه'));
+    const next = within(suggestion).getByRole('button', { name: 'chat.writer.nextTextChange' }) as HTMLButtonElement;
+    expect(next.disabled).toBe(true);
+    fireEvent.click(within(suggestion).getByRole('button', { name: 'chat.writer.previousTextChange' }));
+    expect(document.activeElement).toBe(firstSuggestion);
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(within(suggestion).getByText('جمعه'));
+    expect((within(original).getByRole('button', { name: 'chat.writer.nextTextChange' }) as HTMLButtonElement).disabled).toBe(false);
 
     rerender(<WriterOriginalReview original={{ text: 'پروژه', truncated: false }} proposal='پروژه جدید' />);
     expect(within(original).queryByRole('button', { name: 'chat.writer.firstTextChange' })).toBeNull();

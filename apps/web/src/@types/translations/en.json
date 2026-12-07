@@ -552,6 +552,8 @@
       "comparisonTooComplex": "These texts are shown side by side without change highlighting.",
       "showChangesOnly": "Show changes only",
       "firstTextChange": "Go to the first change",
+      "previousTextChange": "Previous change",
+      "nextTextChange": "Next change",
       "unchangedExcerptHidden": "Unchanged text omitted",
       "noChangesOnThisSide": "No text changes on this side.",
       "noTextChanges": "The original and proposal have identical text.",

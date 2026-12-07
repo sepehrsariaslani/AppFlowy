@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import type { WriterOriginalSelection } from '@/components/chat/writer/context';
@@ -63,6 +63,7 @@ function compareText(before: string, after: string) {
 
 function PreviewText({
   text, parts, compact = false, omittedLabel, emptyLabel, title, firstChangeLabel,
+  previousChangeLabel, nextChangeLabel, comparison,
 }: {
   text: string;
   parts?: ReviewChunk[];
@@ -71,10 +72,24 @@ function PreviewText({
   emptyLabel: string;
   title?: string;
   firstChangeLabel: string;
+  previousChangeLabel: string;
+  nextChangeLabel: string;
+  comparison?: readonly [ReviewChunk[], ReviewChunk[]];
 }) {
   const headingId = useId();
-  const firstMark = useRef<HTMLElement>(null);
-  const firstChange = parts?.findIndex(({ changed }) => changed) ?? -1;
+  const marks = useRef(new Map<number, HTMLElement>());
+  const [cursor, setCursor] = useState<{ pane: string; comparison: typeof comparison; index: number }>();
+  const changeIndices = parts?.flatMap(({ changed }, index) => changed ? [index] : []) ?? [];
+  const firstChange = changeIndices[0] ?? -1;
+  const active = cursor && cursor.pane === text && cursor.comparison === comparison ? cursor.index : -1;
+  const focusChange = (index: number) => {
+    const partIndex = changeIndices[index];
+    const mark = partIndex === undefined ? undefined : marks.current.get(partIndex);
+
+    if (!mark) return;
+    setCursor({ pane: text, comparison, index });
+    mark.focus();
+  };
 
   return (
     <section aria-labelledby={title ? headingId : undefined} className='min-w-0'>
@@ -82,10 +97,25 @@ function PreviewText({
         <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1'>
           <h3 id={headingId} className='text-xs font-medium text-text-secondary'>{title}</h3>
           {firstChange >= 0 && (
-            <button type='button' onClick={() => firstMark.current?.focus()}
-              className='min-h-7 rounded px-1 text-xs text-text-action focus-visible:outline focus-visible:outline-2'>
-              {firstChangeLabel}
-            </button>
+            <div className='flex flex-wrap gap-1'>
+              <button type='button' onClick={() => focusChange(0)}
+                className='min-h-7 rounded px-1 text-xs text-text-action focus-visible:outline focus-visible:outline-2'>
+                {firstChangeLabel}
+              </button>
+              {changeIndices.length > 1 && (
+                <>
+                  <button type='button' disabled={active <= 0} onClick={() => focusChange(active - 1)}
+                    className='min-h-7 rounded px-1 text-xs text-text-action focus-visible:outline focus-visible:outline-2 disabled:opacity-50'>
+                    {previousChangeLabel}
+                  </button>
+                  <button type='button' disabled={active >= changeIndices.length - 1}
+                    onClick={() => focusChange(active + 1)}
+                    className='min-h-7 rounded px-1 text-xs text-text-action focus-visible:outline focus-visible:outline-2 disabled:opacity-50'>
+                    {nextChangeLabel}
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -93,8 +123,20 @@ function PreviewText({
         {compact && firstChange < 0 ? (
           <span className='text-text-secondary'>{emptyLabel}</span>
         ) : parts ? parts.map(({ text: part, changed }, index) => changed ? (
-          <mark key={index} ref={index === firstChange ? firstMark : undefined}
-            tabIndex={index === firstChange ? -1 : undefined}
+          <mark key={index} ref={(mark) => {
+            if (mark) marks.current.set(index, mark);
+            else marks.current.delete(index);
+          }} tabIndex={-1}
+            onKeyDown={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              const offset = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+              const target = changeIndices.indexOf(index) + offset;
+
+              if (!offset || target < 0 || target >= changeIndices.length) return;
+              event.preventDefault();
+              event.stopPropagation();
+              focusChange(target);
+            }}
             className='rounded-sm border border-border-primary bg-fill-content-hover text-text-primary focus:outline focus:outline-2'>
             {part}
           </mark>
@@ -113,14 +155,15 @@ export function WriterOriginalReview({ original, proposal }: {
   const { t } = useTranslation();
   const [compactPair, setCompactPair] = useState<{ before: string; after: string }>();
 
-  if (!original) return null;
   const hasProposal = Boolean(proposal?.trim());
-  const originalTruncated = original.truncated || original.text.length > previewLimit;
+  const originalTruncated = Boolean(original?.truncated || (original?.text.length ?? 0) > previewLimit);
   const proposalTruncated = Boolean(proposal && proposal.length > previewLimit);
-  const before = original.text.slice(0, previewLimit);
+  const before = original?.text.slice(0, previewLimit) ?? '';
   const after = proposal?.slice(0, previewLimit) ?? '';
-  const canCompare = hasProposal && !originalTruncated && !proposalTruncated;
-  const parts = canCompare ? compareText(before, after) : undefined;
+  const canCompare = Boolean(original && hasProposal && !originalTruncated && !proposalTruncated);
+  const parts = useMemo(() => canCompare ? compareText(before, after) : undefined, [canCompare, before, after]);
+
+  if (!original) return null;
   const hasChanges = Boolean(parts?.some((pane) => pane.some(({ changed }) => changed)));
   const compact = hasChanges && compactPair?.before === before && compactPair?.after === after;
   const previewMode = {
@@ -128,6 +171,9 @@ export function WriterOriginalReview({ original, proposal }: {
     omittedLabel: t('chat.writer.unchangedExcerptHidden'),
     emptyLabel: t('chat.writer.noChangesOnThisSide'),
     firstChangeLabel: t('chat.writer.firstTextChange'),
+    previousChangeLabel: t('chat.writer.previousTextChange'),
+    nextChangeLabel: t('chat.writer.nextTextChange'),
+    comparison: parts ?? undefined,
   };
 
   return (
