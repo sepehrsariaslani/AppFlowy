@@ -6,11 +6,21 @@ import { AITextCell } from '../AITextCell';
 const mockSummary = jest.fn();
 const mockTranslate = jest.fn();
 const mockUpdate = jest.fn();
+const mockCopyText = jest.fn();
+const mockToastSuccess = jest.fn();
+const mockToastError = jest.fn();
 let mockType = FieldType.Summary;
 let mockHasSummary = true;
 let mockHasTranslate = false;
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('@/utils/copy', () => ({ copyTextToClipboard: (text: string) => mockCopyText(text) }));
+jest.mock('sonner', () => ({
+  toast: {
+    success: (message: string) => mockToastSuccess(message),
+    error: (message: string) => mockToastError(message),
+  },
+}));
 jest.mock('@/application/database-yjs', () => ({
   ...jest.requireActual('@/application/database-yjs/database.type'),
   useFieldSelector: () => ({ field: { get: () => mockType }, clock: 0 }),
@@ -83,6 +93,33 @@ it('only offers generation for a supported field with its own callback and in ed
   expect(screen.queryByRole('button', { name: 'tooltip.aiGenerate' })).toBeNull();
   view.rerender(cell(true));
   expect(generate().disabled).toBe(false);
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockTranslate).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('copies only the existing cell text and waits for clipboard success or rejection', async () => {
+  let finish!: () => void;
+
+  mockCopyText.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+  const view = render(cell(true));
+  const copy = () => screen.getByRole('button', { name: 'settings.menu.clickToCopy' });
+
+  expect(screen.queryByRole('button', { name: 'settings.menu.clickToCopy' })).toBeNull();
+  view.rerender(
+    <AITextCell rowId='row-1' fieldId='field-1' wrap={false} isHovering
+      cell={{ fieldType: FieldType.Summary, data: 'متنِ نمایش‌داده‌شده', createdAt: 0, lastModified: 0 }} />
+  );
+  fireEvent.click(copy());
+  expect(mockCopyText).toHaveBeenCalledWith('متنِ نمایش‌داده‌شده');
+  expect(mockToastSuccess).not.toHaveBeenCalled();
+  await act(async () => finish());
+  expect(mockToastSuccess).toHaveBeenCalledWith('grid.url.copiedNotification');
+
+  mockCopyText.mockRejectedValueOnce(new Error('clipboard denied'));
+  await act(async () => { fireEvent.click(copy()); });
+  expect(mockToastError).toHaveBeenCalledWith('grid.aiCellCopyFailed');
+  expect(mockToastSuccess).toHaveBeenCalledTimes(1);
   expect(mockSummary).not.toHaveBeenCalled();
   expect(mockTranslate).not.toHaveBeenCalled();
   expect(mockUpdate).not.toHaveBeenCalled();

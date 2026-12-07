@@ -2356,6 +2356,7 @@
       "hideComplete": "Hide completed tasks",
       "showComplete": "Show all tasks"
     },
+    "aiCellCopyFailed": "Couldn’t copy the cell text. Try again.",
     "url": {
       "launch": "Open link in browser",
       "copy": "Copy link to clipboard",

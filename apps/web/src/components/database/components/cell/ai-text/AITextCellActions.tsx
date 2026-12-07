@@ -49,10 +49,14 @@ function AITextCellActions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [field, clock]);
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!cell?.data) return;
-    void copyTextToClipboard(cell?.data);
-    toast.success(t('grid.url.copiedNotification'));
+    try {
+      await copyTextToClipboard(cell.data);
+      toast.success(t('grid.url.copiedNotification'));
+    } catch {
+      toast.error(t('grid.aiCellCopyFailed'));
+    }
   };
 
   const database = useDatabase();
@@ -203,11 +207,13 @@ function AITextCellActions({
         </Tooltip>
       )}
 
-      {loading ? null : (
+      {!loading && cell?.data && (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               data-testid={`ai-copy-button-${rowId}-${fieldId}`}
+              type='button'
+              aria-label={t('settings.menu.clickToCopy')}
               onClick={handleCopy}
               variant={'outline'}
               size={'icon'}
