@@ -47,6 +47,18 @@ describe('Persian Hambaft home introduction', () => {
     else cy.get('@optionalPeyda.all').should('have.length', 0);
   });
 
+  it('localizes the release banner without attributing upstream releases to Hambaft', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('[data-testid="hambaft-upstream-release-banner"]').should('have.attr', 'dir', 'rtl')
+      .and('have.attr', 'lang', 'fa').within(() => {
+        cy.get('bdi').first().should('have.text', 'AppFlowy').and('have.attr', 'dir', 'ltr');
+        cy.get('button.learn-more-link').should('contain.text', 'جزئیات نسخهٔ AppFlowy')
+          .and('have.attr', 'type', 'button');
+      });
+    cy.get('[data-testid="hambaft-upstream-release-banner"]').should('not.contain.text', "What's New");
+  });
+
   it('shows the Persian Hambaft navigation and shared footer on desktop and mobile', () => {
     cy.viewport(1280, 900);
     cy.visit('/');

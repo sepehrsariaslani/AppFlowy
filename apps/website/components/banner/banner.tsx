@@ -10,6 +10,7 @@ function Banner() {
   const pathname = usePathname();
   const router = useRouter();
   const isPricingPage = pathname === '/pricing';
+  const visible = Boolean(show && version && !isPricingPage);
 
   const progress = ['downloading', 'downloaded'].some((path) => pathname.includes(path)) ? null : (
     <NextTopLoader showSpinner={false} color={'#8427E0'} />
@@ -30,21 +31,25 @@ function Banner() {
   return (
     <div className={'transform translate-z-0'}>
       <div
-        className={`banner`}
+        className='banner'
+        lang='fa'
+        dir='rtl'
+        aria-hidden={!visible}
+        data-testid='hambaft-upstream-release-banner'
         style={{
-          height: show && !isPricingPage ? 36 : 0,
-          opacity: show && !isPricingPage ? 1 : 0,
+          height: visible ? 36 : 0,
+          opacity: visible ? 1 : 0,
           display: isPricingPage ? 'none' : undefined,
         }}
       >
-        <span>
-          {`What's New: `}
-          <span className='max-lg:hidden'>AppFlowy launches</span> v{version}
+        <span className='text-xs sm:text-sm'>
+          تازه‌های <bdi dir='ltr' lang='en'>AppFlowy</bdi>
+          {version && <>{' '}<bdi dir='ltr' lang='en'>{version}</bdi></>}
         </span>
-
-        <span onClick={onClickLearnMore} className={'learn-more-link ml-2'}>
-          Learn more
-        </span>
+        <button type='button' onClick={onClickLearnMore} disabled={!visible}
+          className='learn-more-link ms-2 rounded text-xs focus-visible:outline focus-visible:outline-2 sm:text-sm'>
+          جزئیات نسخهٔ AppFlowy
+        </button>
       </div>
       {progress}
     </div>
