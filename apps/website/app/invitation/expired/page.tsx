@@ -7,24 +7,35 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 };
 
-const action = 'inline-flex min-h-11 items-center rounded font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
+const action =
+  'inline-flex min-h-11 items-center rounded font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
 
 export default function ExpiredInvitationPage() {
   // Treat the old invite URL as presentation only. Its query cannot attest
   // to a user's identity, workspace membership, or the source of an image.
   return (
-    <div lang='fa' dir='rtl' data-testid='hambaft-expired-invitation'
+    <div
+      lang='fa'
+      dir='rtl'
+      data-testid='hambaft-expired-invitation'
       className='mx-auto flex min-h-screen w-full max-w-[640px] flex-col justify-center px-4 py-10 sm:px-8'
     >
       <div className='rounded-2xl border border-border bg-white p-5 sm:p-8'>
         <h1 className='text-style-h1 font-bold text-text-primary'>پیوند دعوت منقضی شده است</h1>
         <p className='mt-3 text-base leading-8 text-text-secondary'>
-          از کسی که دعوت را فرستاده بخواهید پیوند تازه‌ای بفرستد. این صفحه دعوت را تمدید نمی‌کند و عضویت در فضای کاری را تأیید نمی‌کند.
+          از کسی که دعوت را فرستاده بخواهید پیوند تازه‌ای بفرستد. این صفحه دعوت را تمدید نمی‌کند و عضویت در فضای کاری را
+          تأیید نمی‌کند.
         </p>
-        <Link href='/help#login' className={`mt-3 ${action}`}>راهنمای ورود و دسترسی هم‌بافت</Link>
+        <Link href='/help#login' className={`mt-3 ${action}`}>
+          راهنمای ورود و دسترسی هم‌بافت
+        </Link>
         <div className='mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm'>
-          <a href='https://appflowy.com/download' rel='noreferrer' className={action}>دانلود رسمی AppFlowy</a>
-          <a href='https://discord.gg/9Q2xaN37tV' rel='noreferrer' className={action}>دیسکورد AppFlowy</a>
+          <a href='https://appflowy.com/download' rel='noreferrer' className={action}>
+            دانلود رسمی AppFlowy
+          </a>
+          <a href='https://discord.gg/9Q2xaN37tV' rel='noreferrer' className={action}>
+            دیسکورد AppFlowy
+          </a>
         </div>
       </div>
     </div>

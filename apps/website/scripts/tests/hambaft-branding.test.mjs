@@ -66,15 +66,14 @@ test('native app labels use Hambaft while installation identifiers stay compatib
 });
 
 test('translation text does not expose the upstream brand or support address', async () => {
-  for (const relativeDirectory of [
-    'apps/web/src/@types/translations',
-    'frontend/resources/translations',
-    'frontend/appflowy_flutter/assets/translations',
-  ]) {
+  // Flutter assets are copied from resources/translations and are git-ignored generated output.
+  for (const relativeDirectory of ['apps/web/src/@types/translations', 'frontend/resources/translations']) {
     const directory = path.join(repoRoot, relativeDirectory);
+
     for (const filename of (await readdir(directory)).filter((name) => name.endsWith('.json'))) {
       const translations = JSON.parse(await readFile(path.join(directory, filename), 'utf8'));
       const values = stringValues(translations).join('\n');
+
       assert.doesNotMatch(values, /AppFlowy|support@appflowy\.io/i, `${relativeDirectory}/${filename}`);
     }
   }
