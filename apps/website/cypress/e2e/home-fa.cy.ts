@@ -1684,3 +1684,17 @@ it('marks the active Persian top-level link on desktop and in the mobile menu', 
     cy.get('a.drawer-nav-row[href="/"]').should('not.have.attr', 'aria-current');
   });
 });
+
+it('keeps invoice CSV downloads available while explaining the real-use limits in Persian', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/sales-invoice');
+  cy.get('[data-testid="hambaft-sales-invoice-guide"]').should('have.attr', 'dir', 'rtl').within(() => {
+    cy.contains('a', 'دریافت فایل فاکتورها').should('have.attr', 'download', 'hambaft-invoices.csv');
+    cy.contains('a', 'دریافت فایل اقلام فاکتور').should('have.attr', 'download', 'hambaft-invoice-items.csv');
+    cy.get('aside[aria-labelledby="sales-invoice-readiness"]').within(() => {
+      cy.contains('h2', 'پیش از ثبت فاکتور واقعی').should('be.visible');
+      cy.contains('p', 'دو فاکتور آزمایشی').should('contain.text', 'بعد از بارگذاری دوباره');
+      cy.contains('p', 'فرمول یا رول‌آپ').should('contain.text', 'جدا از جمع زیرجدول');
+    });
+  });
+});
