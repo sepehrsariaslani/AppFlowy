@@ -102,7 +102,9 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       final rowResult = await RowBackendService(viewId: sourceViewId).getRowMeta(rowId);
       final row = rowResult.fold((value) => value, (_) => null);
       if (!current() || row == null || row.documentId != documentId ||
-          documentId.isEmpty || row.isDocumentEmpty) return null;
+          documentId.isEmpty || row.isDocumentEmpty) {
+        return null;
+      }
       final source = await ViewBackendService.getView(documentId);
       if (source.isFailure || !await canRead(documentId)) return null;
       final result = await DocumentService().getDocument(documentId: documentId);
@@ -111,11 +113,15 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       if (!current() || persisted == null || persisted.ty != block.type) return null;
       final data = jsonDecode(persisted.data);
       if (data is! Map ||
-          feedReferencedViewId(persisted.ty, data) != targetId) return null;
+          feedReferencedViewId(persisted.ty, data) != targetId) {
+        return null;
+      }
       final targetResult = await ViewBackendService.getView(targetId);
       final target = targetResult.fold((value) => value, (_) => null);
       if (target == null || !await canRead(targetId) || !current() ||
-          !await canRead(sourceViewId) || !current()) return null;
+          !await canRead(sourceViewId) || !current()) {
+        return null;
+      }
       final supported = [
         ViewLayoutPB.Document, ViewLayoutPB.Grid,
         ViewLayoutPB.Board, ViewLayoutPB.Calendar,
@@ -147,7 +153,9 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       final result = await RowBackendService(viewId: sourceView).getRowMeta(rowId);
       final row = result.fold((value) => value, (_) => null);
       if (row == null || row.documentId != documentId || row.isDocumentEmpty ||
-          !current()) return false;
+          !current()) {
+        return false;
+      }
       final docView = await ViewBackendService.getView(documentId);
       final docAccess = await RustPageAccessLevelRepositoryImpl().getAccessLevel(
         documentId, failOnLookupError: true,
@@ -1098,7 +1106,9 @@ class _FeedTextRun {
           if (!used.add(childId)) return null;
           final child = document.blocks[childId];
           if (child == null || child.ty != 'paragraph' ||
-              document.meta.childrenMap[child.childrenId]?.children.isNotEmpty == true) return null;
+              document.meta.childrenMap[child.childrenId]?.children.isNotEmpty == true) {
+            return null;
+          }
           final raw = jsonDecode(child.data);
           dynamic delta = raw is Map ? raw['delta'] : null;
           if (child.externalType == 'text') {

@@ -189,8 +189,10 @@ class _TimelinePageState extends State<TimelinePage> {
         stillValid: () => mounted && widget.view.id == viewId && !_gridBloc.isClosed,);
       if (mounted && widget.view.id == viewId) setState(() => _dependencies = graph);
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-        content: Text('databaseTimeline.dependencySaveFailed'.tr()),),);
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+          content: Text('databaseTimeline.dependencySaveFailed'.tr()),),);
+      }
     } finally { if (mounted) setState(() => _savingDependency = false); }
   }
 
@@ -1197,7 +1199,9 @@ class _TimelinePageState extends State<TimelinePage> {
                   final result = await DateCellBackendService(viewId: widget.view.id, fieldId: field.id, rowId: row.rowId)
                       .update(date: date, includeTime: false, isRange: false);
                   if (!mounted) return;
-                  if (result.isFailure) _restoreTimelineDateAfterSaveFailure();
+                  if (result.isFailure) {
+                    _restoreTimelineDateAfterSaveFailure();
+                  }
                   else { _refreshDates(); _goToDate(date); }
                 },),
             ],);
@@ -1275,7 +1279,9 @@ class _TimelinePageState extends State<TimelinePage> {
         final current = TimelineViewSettings.fromExtra(jsonEncode(extra));
         if (current.dateFieldId != before.dateFieldId || current.endDateFieldId != before.endDateFieldId ||
             current.showTable != before.showTable || current.showPageIcon != before.showPageIcon ||
-            current.showSourceTitle != before.showSourceTitle || current.groupFieldId != before.groupFieldId || current.colorFieldId != before.colorFieldId || _readOpenMode(jsonEncode(extra)) != beforeMode) throw StateError('Timeline changed');
+            current.showSourceTitle != before.showSourceTitle || current.groupFieldId != before.groupFieldId || current.colorFieldId != before.colorFieldId || _readOpenMode(jsonEncode(extra)) != beforeMode) {
+          throw StateError('Timeline changed');
+        }
         _mergeTimelineSettings(extra, {
           if (next.dateFieldId != null) 'date_field_id': next.dateFieldId,
           if (next.endDateFieldId != null) 'end_date_field_id': next.endDateFieldId,
@@ -2488,9 +2494,11 @@ class _TimelinePageState extends State<TimelinePage> {
       cellData = await _loadDateCell(row.rowId, fieldId);
       endCellData = endFieldId == null ? null : await _loadDateCell(row.rowId, endFieldId);
     } catch (_) {
-      if (mounted && generation == _dateLoadGeneration) setState(() {
-        _loadingRows.remove(row.rowId); _dateReadErrors.add(row.rowId);
-      });
+      if (mounted && generation == _dateLoadGeneration) {
+        setState(() {
+          _loadingRows.remove(row.rowId); _dateReadErrors.add(row.rowId);
+        });
+      }
       return;
     }
 
@@ -3093,9 +3101,11 @@ class _TimelineLaneGridPainter extends CustomPainter {
           : weekday == DateTime.saturday || weekday == DateTime.sunday;
       final x = index * dayWidth;
       if (weekend) canvas.drawRect(Rect.fromLTWH(x, 0, dayWidth, size.height), shade);
-      if (hourly) for (var hour = 1; hour < 24; hour++) {
-        final dx = x + hour * dayWidth / 24;
-        canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), line);
+      if (hourly) {
+        for (var hour = 1; hour < 24; hour++) {
+          final dx = x + hour * dayWidth / 24;
+          canvas.drawLine(Offset(dx, 0), Offset(dx, size.height), line);
+        }
       }
       if (dayWidth >= 8) canvas.drawLine(Offset(x + dayWidth, 0), Offset(x + dayWidth, size.height), line);
     }
