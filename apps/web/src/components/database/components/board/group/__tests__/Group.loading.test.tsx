@@ -1,11 +1,18 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import * as Y from 'yjs';
 
 import { useRowsByGroup } from '@/application/database-yjs';
+import { createCell, createRowDoc } from '@/application/database-yjs/__tests__/test-helpers';
+import { type BoardGroupCalculation } from '@/application/database-yjs/board-group-calculation';
+import { CalculationType, FieldType } from '@/application/database-yjs/database.type';
+import { type YDatabaseFields, YjsDatabaseKey } from '@/application/types';
 import { Group } from '@/components/database/components/board/group/Group';
 
 let mockWritable = false;
 let mockActiveView = 'board-a';
 let mockVisibleCards: string[] = [];
+let mockCalculation: BoardGroupCalculation | undefined;
+let mockFields: YDatabaseFields | undefined;
 
 let mockSearchQuery = '';
 let mockSorts: { id: string }[] = [];
@@ -13,7 +20,8 @@ const mockUseColumnsDrag = jest.fn();
 
 jest.mock('@/application/database-yjs', () => ({
   PADDING_END: 100,
-  useBoardLayoutSettings: () => ({ groupCalculation: undefined, showColorColumns: false }),
+  useBoardLayoutSettings: () => ({ groupCalculation: mockCalculation, showColorColumns: false }),
+  useDatabaseFields: () => mockFields,
   useDatabaseContext: () => ({
     activeViewId: mockActiveView, canWrite: mockWritable, navigateToRow: jest.fn(), paddingEnd: 0, paddingStart: 0,
   }),
@@ -36,8 +44,8 @@ jest.mock('@/components/database/components/field/CardField', () => ({
   default: () => null,
 }));
 
-jest.mock('@/components/database/board/useBoardGroupCalculations', () => ({
-  useBoardGroupCalculations: () => null,
+jest.mock('@/application/database-yjs/hooks/useDatabaseFieldsVersion', () => ({
+  useDatabaseFieldsVersion: () => 0,
 }));
 
 jest.mock('@/application/database-yjs/dispatch', () => ({
@@ -57,6 +65,9 @@ jest.mock('@/components/database/components/board/group/Columns', () => {
   const React = jest.requireActual('react') as typeof import('react');
   const { DatabaseContext } = jest.requireActual('@/application/database-yjs/context') as
     typeof import('@/application/database-yjs/context');
+  const { useBoardColumnCalculations } = jest.requireActual(
+    '@/components/database/components/board/group/board-display-context'
+  ) as typeof import('@/components/database/components/board/group/board-display-context');
   const { BoardBulkCardCheckbox } = jest.requireActual('@/components/database/board/BoardBulkSelection') as
     typeof import('@/components/database/board/BoardBulkSelection');
 
@@ -64,8 +75,10 @@ jest.mock('@/components/database/components/board/group/Columns', () => {
     __esModule: true,
     default: React.forwardRef<HTMLDivElement>(() => {
       const context = React.useContext(DatabaseContext);
+      const calculation = useBoardColumnCalculations()?.get('todo');
 
       return <div data-testid='board-columns' data-read-only={String(context?.readOnly)}>Hydrated board
+        {calculation && <output data-testid='board-todo-calculation'>{calculation.text}</output>}
         {mockVisibleCards.map((row, index) => <BoardBulkCardCheckbox key={index} rowId={row} />)}
       </div>;
     }),
@@ -127,6 +140,8 @@ describe('Board group loading state', () => {
     mockWritable = false;
     mockActiveView = 'board-a';
     mockVisibleCards = [];
+    mockCalculation = undefined;
+    mockFields = undefined;
   });
 
   it('keeps the Kanban skeleton through group metadata and first row hydration', () => {
@@ -185,6 +200,34 @@ describe('Board group loading state', () => {
     rerender(<Group groupId='status-group-id' />);
     expect(screen.getByTestId('kanban-skeleton')).toBeTruthy();
     expect(screen.queryByTestId('database-search-empty-state')).toBeNull();
+  });
+
+  it('keeps restored columns visible without publishing a partial aggregate', () => {
+    const fields = new Y.Doc().getMap('fields') as unknown as YDatabaseFields;
+    const field = new Y.Map();
+
+    fields.set('amount', field as never);
+    field.set(YjsDatabaseKey.id, 'amount');
+    field.set(YjsDatabaseKey.name, 'amount');
+    field.set(YjsDatabaseKey.type, FieldType.Number);
+    mockFields = fields;
+    mockCalculation = { type: CalculationType.Sum, fieldId: 'amount' };
+
+    const first = createRowDoc('first', 'db', { amount: createCell(FieldType.Number, '10') });
+    const second = createRowDoc('second', 'db', { amount: createCell(FieldType.Number, '20') });
+    const groupResult = new Map([['todo', [{ id: 'first', height: 36 }, { id: 'second', height: 36 }]]]);
+    const restored = { ...loadingResult, groupRowsReady: true, groupResult };
+
+    mockUseRowsByGroup.mockReturnValue({ ...restored, groupingRows: { first } });
+    const { rerender } = render(<Group groupId='status-group-id' />);
+
+    expect(screen.getByTestId('board-columns')).toBeTruthy();
+    expect(screen.queryByTestId('kanban-skeleton')).toBeNull();
+    expect(screen.getByTestId('board-todo-calculation').textContent).toBe('');
+
+    mockUseRowsByGroup.mockReturnValue({ ...restored, groupingRows: { first, second } });
+    rerender(<Group groupId='status-group-id' />);
+    expect(screen.getByTestId('board-todo-calculation').textContent).toContain('30');
   });
 
   it('tells the drag and drop that the board is sorted (WP09 §1.4)', () => {
