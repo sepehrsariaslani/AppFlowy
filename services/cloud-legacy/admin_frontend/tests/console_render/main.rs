@@ -515,6 +515,8 @@ mod tests {
         assert!(html.contains("جزئیات ورود یکپارچه"));
         assert!(html.contains(r##"hx-get="../../web/components/admin/sso" hx-target="#sidebar-content" hx-swap="innerHTML""##));
         assert!(html.contains("بازگشت به فهرست ورود یکپارچه"));
+        assert!(html.contains(r#"<bdi dir="ltr">synthetic-entity</bdi>"#));
+        assert!(!html.contains("data-admin-sso-entity-empty"));
         assert!(html.contains(r#"<bdi dir="ltr">domain.example.invalid</bdi>"#));
         assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading" data-console-code-hint="console-sso-xml-scroll-help">"#));
         assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading" data-console-code-hint="console-sso-mapping-scroll-help">"#));
@@ -530,11 +532,19 @@ mod tests {
     }
 
     fn render_sso_without_entries(xml: Option<&'static str>, mapping_json: &str) -> String {
+        render_sso_without_entries_for_entity(xml, mapping_json, "synthetic-entity")
+    }
+
+    fn render_sso_without_entries_for_entity(
+        xml: Option<&'static str>,
+        mapping_json: &str,
+        entity_id: &'static str,
+    ) -> String {
         AdminSsoDetailFixture {
             sso_provider: &DetailedSso {
                 id: "synthetic-id",
                 saml: DetailedSaml {
-                    entity_id: "synthetic-entity",
+                    entity_id,
                     metadata_xml: xml,
                     attribute_mapping: FixtureAttributeMapping { keys: None },
                 },
@@ -544,6 +554,19 @@ mod tests {
             },
             mapping_json,
         }.render().unwrap()
+    }
+
+    #[test]
+    fn explains_blank_sso_entity_without_replacing_present_identifiers() {
+        for entity in ["", "  "] {
+            let html = render_sso_without_entries_for_entity(None, "", entity);
+            assert!(html.contains("شناسهٔ ارائه‌دهنده ثبت نشده است."));
+            assert!(html.contains(r#"<bdi dir="ltr">synthetic-id</bdi>"#));
+            assert!(!html.contains("hx-delete"));
+        }
+        let html = render_sso_without_entries_for_entity(None, "", "<fixture>");
+        assert!(html.contains(r#"<bdi dir="ltr">&lt;fixture&gt;</bdi>"#));
+        assert!(!html.contains("data-admin-sso-entity-empty"));
     }
 
     #[test]

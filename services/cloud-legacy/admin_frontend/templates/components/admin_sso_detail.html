@@ -10,7 +10,13 @@
     <dt>شناسهٔ ثبت</dt>
     <dd><bdi dir="ltr">{{ sso_provider.id|escape }}</bdi></dd>
     <dt>شناسهٔ ارائه‌دهنده</dt>
-    <dd><bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi></dd>
+    <dd>
+      {% if sso_provider.saml.entity_id.trim().is_empty() %}
+      <span data-admin-sso-entity-empty>شناسهٔ ارائه‌دهنده ثبت نشده است.</span>
+      {% else %}
+      <bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi>
+      {% endif %}
+    </dd>
     <dt>دامنه‌ها</dt>
     <dd>
       <ul>
