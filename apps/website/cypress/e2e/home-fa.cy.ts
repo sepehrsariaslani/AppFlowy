@@ -1708,7 +1708,10 @@ it('finds meeting follow-up in Persian help and opens the checklist guide on mob
   cy.viewport(390, 844);
   cy.visit('/help');
   cy.get('[data-testid="hambaft-help-search"]').within(() => {
-    cy.get('input[type="search"]').type('پیگیری جلسه');
+    const search = 'input[type="search"]';
+    cy.get(search).type('چكليست جلسه');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up');
+    cy.get(search).clear().type('Markdown جلسه');
     cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
   });
   cy.location('hash').should('eq', '#meeting-follow-up');
