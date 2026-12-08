@@ -65,3 +65,19 @@ test('download and expired invitation pages link to official AppFlowy destinatio
   assert.match(expired, /https:\/\/appflowy\.com\/download/);
   assert.match(expired, /https:\/\/discord\.gg\/9Q2xaN37tV/);
 });
+
+test('AppFlowy Cloud pricing is never presented as Hambaft pricing', async () => {
+  const redirects = await nextConfig.redirects();
+  const pricingRedirects = redirects.filter(({ source }) => source === '/pricing' || source === '/pricing/:path*');
+  const plans = await source('app/plans/page.tsx');
+
+  assert.deepEqual(
+    pricingRedirects.map(({ source, destination, permanent }) => ({ source, destination, permanent })),
+    [
+      { source: '/pricing', destination: '/plans', permanent: true },
+      { source: '/pricing/:path*', destination: '/plans', permanent: true },
+    ]
+  );
+  assert.match(plans, /تعرفه‌های هم‌بافت هنوز اعلام نشده‌اند/);
+  assert.doesNotMatch(plans, /getCloudProPricing|CloudProPricing|BILLING_API_BASE_URL|billing\/api/);
+});
