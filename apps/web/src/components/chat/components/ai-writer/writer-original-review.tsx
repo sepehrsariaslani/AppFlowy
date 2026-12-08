@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -200,17 +200,23 @@ function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] })
   const changes = chunks.flatMap((chunk, index) => chunk.changed ? [{ chunk, index }] : []);
   const preview = chunks.map((chunk, index) => current?.has(index) ? chunk.after : chunk.before).join('');
   const copying = useRef(false);
+  const copyScope = useRef(0);
+  useLayoutEffect(() => () => {
+    copyScope.current += 1;
+  }, [chunks, current]);
   const [copyPending, setCopyPending] = useState(false);
   const canCopy = Boolean(current?.size && preview);
   const copyPreview = async () => {
     if (!canCopy || copying.current) return;
     copying.current = true;
+    const scope = copyScope.current;
+
     setCopyPending(true);
     try {
       await copyTextToClipboard(preview);
-      toast.success(t('chat.writer.selectedChangesCopied'));
+      if (scope === copyScope.current) toast.success(t('chat.writer.selectedChangesCopied'));
     } catch {
-      toast.error(t('chat.writer.selectedChangesCopyFailed'));
+      if (scope === copyScope.current) toast.error(t('chat.writer.selectedChangesCopyFailed'));
     } finally {
       copying.current = false;
       setCopyPending(false);
