@@ -43,6 +43,14 @@ describe('Persian Hambaft product pages', () => {
       });
   });
 
+  it('offers the free starter files when the published template gallery is empty', () => {
+    cy.viewport(390, 844);
+    cy.visit('/templates');
+    cy.get('[data-testid="hambaft-template-gallery-empty"]')
+      .contains('a', 'دیدن فایل‌های شروع')
+      .should('have.attr', 'href', '/starter-kits');
+  });
+
   for (const { slug, heading } of productPages) {
     it(`renders ${slug} in Persian with a working next step`, () => {
       cy.viewport(390, 844);

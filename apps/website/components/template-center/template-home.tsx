@@ -236,11 +236,20 @@ export default function TemplateHome() {
           ) : (
             <>
               {!specialGroups.some((group) => group.posts.length > 0) &&
-                !(homepageTemplates?.template_groups ?? []).some((group) => group.templates.length > 0) && (
-                  <p role='status'>
-                    {isHambaft ? 'هنوز قالبی در گالری ثبت نشده است.' : 'No templates are available yet.'}
-                  </p>
-                )}
+                !(homepageTemplates?.template_groups ?? []).some((group) => group.templates.length > 0) &&
+                (isHambaft ? (
+                  <div role='status' data-testid='hambaft-template-gallery-empty'>
+                    <p>هنوز قالبی در گالری ثبت نشده است.</p>
+                    <Link
+                      href='/starter-kits'
+                      className='mt-2 inline-flex font-medium text-text-primary underline underline-offset-4'
+                    >
+                      دیدن فایل‌های شروع
+                    </Link>
+                  </div>
+                ) : (
+                  <p role='status'>No templates are available yet.</p>
+                ))}
               {specialGroups
                 .filter((group) => group.posts.length > 0)
                 .map((group) => (
