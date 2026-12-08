@@ -101,6 +101,10 @@ mod tests {
                     created_at: "2026-12-05T09:00:00Z",
                 },
             ] }.render().unwrap()),
+            ("user-contact.html", AdminUsersFixture { users: &[
+                AdminRow { id: "missing", email: "  ", created_at: "2026-12-06T09:00:00Z" },
+                AdminRow { id: "known", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
+            ] }.render().unwrap()),
             ("user-times.html", AdminUsersFixture { users: &[
                 AdminRow { id: "valid", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
                 AdminRow { id: "offset", email: "offset@example.invalid", created_at: "2026-12-06T12:30:00+03:30" },

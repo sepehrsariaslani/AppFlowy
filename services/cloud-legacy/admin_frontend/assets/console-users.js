@@ -4,7 +4,7 @@
   const filters = [
     {
       input: '[data-console-user-query]', panel: '[data-console-user-filter]', list: '#admin-users',
-      status: '[data-console-user-filter-status]', cell: 'td[data-console-user-email]',
+      status: '[data-console-user-filter-status]', cell: 'td[data-console-user-email]', value: 'bdi',
       none: 'ایمیلی در این فهرست پیدا نشد.', noun: 'کاربر',
     },
     {
@@ -28,7 +28,8 @@
       const row = cell.closest('tr');
       if (!row) continue;
       total++;
-      const matches = !query || cell.textContent.trim().toLowerCase().includes(query);
+      const value = filter.value ? cell.querySelector(filter.value)?.textContent ?? '' : cell.textContent;
+      const matches = !query || value.trim().toLowerCase().includes(query);
       row.hidden = !matches;
       if (matches) shown++;
     }
@@ -41,7 +42,7 @@
 
   const sorters = [
     { button: '[data-console-user-sort]', fallback: '[data-console-user-sort-fallback]', icon: '[data-console-user-sort-icon]',
-      table: '#admin-users-table', cell: '[data-console-user-email]' },
+      table: '#admin-users-table', cell: '[data-console-user-email] bdi' },
     { button: '[data-console-sso-sort]', fallback: '[data-console-sso-sort-fallback]', icon: '[data-console-sso-sort-icon]',
       table: '#admin-sso-table', cell: '[data-console-sso-entity]' },
     { button: '[data-console-user-date-sort]', fallback: '[data-console-user-date-fallback]', icon: '[data-console-user-date-icon]',

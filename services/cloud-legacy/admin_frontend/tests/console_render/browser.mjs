@@ -449,6 +449,23 @@ try {
           deleteRoute: list.querySelector('tbody tr button[hx-delete]').getAttribute('hx-delete'),
         };
       `);
+      await run(`/session/${session}/url`, 'POST', { url: new URL('user-contact.html', page).href });
+      const contact = await execute(`
+        const missing = document.querySelector('[data-console-user-email-missing]');
+        const sort = document.querySelector('[data-console-user-sort]');
+        const rows = () => [...document.querySelectorAll('#admin-users tbody tr')];
+        const missingLast = () => rows().at(-1).contains(missing);
+        sort.click();
+        const ascending = missingLast();
+        sort.click();
+        return [missing.textContent.trim(), ascending, missingLast(), getComputedStyle(missing).direction];
+      `);
+      assert.deepEqual(contact, ['ایمیلی ثبت نشده است.', true, true, 'rtl']);
+      await setSearch('ایمیلی');
+      assert.equal((await readUsers()).visible, 0);
+      await setSearch('valid@example');
+      assert.equal((await readUsers()).visible, 1);
+      await run(`/session/${session}/url`, 'POST', { url: new URL('user-times.html', page).href });
       await setSearch('  OFFSET@EXAMPLE ');
       const match = await readUsers();
       assert.equal(match.direction, 'ltr');
