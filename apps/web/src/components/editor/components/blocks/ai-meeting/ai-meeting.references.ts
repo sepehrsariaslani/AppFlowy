@@ -134,6 +134,7 @@ export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?:
 const ACTION_SECTION_HEADINGS = new Set([
   'action items', 'follow-up actions', 'next steps',
   'کارهای پیگیری', 'کارهای بعدی', 'اقدام های بعدی', 'اقدامات بعدی', 'گام های بعدی',
+  'اقدام ها', 'اقدام های جلسه', 'اقدامات جلسه', 'موارد پیگیری',
 ]);
 const DECISION_SECTION_HEADINGS = new Set([
   'decisions', 'key decisions', 'decisions made', 'تصمیم ها', 'تصمیمات',

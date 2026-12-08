@@ -281,33 +281,35 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
   });
 
-  it('shows only explicit action-section list blocks without requesting AI or adding tasks', async () => {
-    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
-    const transcript = traverseBlock(transcriptId, sharedRoot)!;
-    const sourceId = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+  it.each(['۵. اقدام‌های بعدی:', 'اقدام‌ها', '۶. اقدام‌هاي جلسه:', 'اقدامات جلسه', 'موارد پيگيري：'])(
+    'shows only explicit action-section list blocks for %s without requesting AI or adding tasks', async (heading) => {
+      const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+      const transcript = traverseBlock(transcriptId, sharedRoot)!;
+      const sourceId = ((transcript.children[0] as Element).children[0] as Element).blockId!;
 
-    act(() => {
-      replaceBlockChildrenWithMarkdown({
-        editor: mockEditor,
-        blockId: summaryId,
-        markdown: [
-          '## گفت‌وگو', '- این مورد فقط گفت‌وگوست', '', '## ۵. اقدام‌های بعدی:',
-          `- بازبینی طرح {ref:${sourceId}}`, '- [ ] تماس با مسئول پروژه',
-          '', '## نتیجه', '- این جمله اقدام نیست',
-        ].join('\n'),
-        referenceBlockIds: new Set([sourceId]),
+      act(() => {
+        replaceBlockChildrenWithMarkdown({
+          editor: mockEditor,
+          blockId: summaryId,
+          markdown: [
+            '## گفت‌وگو', '- این مورد فقط گفت‌وگوست', '', `## ${heading}`,
+            `- بازبینی طرح {ref:${sourceId}}`, '- [ ] تماس با مسئول پروژه',
+            '', '## نتیجه', '- این جمله اقدام نیست',
+          ].join('\n'),
+          referenceBlockIds: new Set([sourceId]),
+        });
       });
-    });
-    const before = traverseBlock(blockId, sharedRoot);
-    const preview = await screen.findByTestId('meeting-action-preview');
+      const before = traverseBlock(blockId, sharedRoot);
+      const preview = await screen.findByTestId('meeting-action-preview');
 
-    fireEvent.click(within(preview).getByText('Review action items'));
-    expect(within(preview).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'بازبینی طرح', 'تماس با مسئول پروژه',
-    ]);
-    expect(mockFetch).not.toHaveBeenCalled();
-    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
-  });
+      fireEvent.click(within(preview).getByText('Review action items'));
+      expect(within(preview).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'بازبینی طرح', 'تماس با مسئول پروژه',
+      ]);
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    }
+  );
 
   it('reviews and copies only explicit decisions in the saved summary', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
