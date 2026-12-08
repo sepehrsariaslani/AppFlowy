@@ -238,6 +238,34 @@ describe('Board group loading state', () => {
     await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toContain('60'));
   });
 
+  it('keeps the board usable with an out-of-range timestamp and updates when a valid date arrives', async () => {
+    const fields = new Y.Doc().getMap('fields') as unknown as YDatabaseFields;
+    const field = new Y.Map();
+
+    fields.set('created', field as never);
+    field.set(YjsDatabaseKey.id, 'created');
+    field.set(YjsDatabaseKey.name, 'created');
+    field.set(YjsDatabaseKey.type, FieldType.CreatedTime);
+    mockFields = fields;
+    mockCalculation = { type: CalculationType.DateLatest, fieldId: 'created' };
+
+    const task = createRowDoc('task', 'db', {}, '8640000000001');
+    const groupResult = new Map([['todo', [{ id: 'task', height: 36 }]]]);
+
+    mockUseRowsByGroup.mockReturnValue({
+      ...loadingResult, groupRowsReady: true, groupResult, groupingRows: { task },
+    });
+    render(<Group groupId='status-group-id' />);
+
+    expect(screen.getByTestId('board-columns')).toBeTruthy();
+    expect(screen.getByTestId('board-todo-calculation').textContent).toBe('');
+
+    const row = task.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow;
+
+    act(() => row.set(YjsDatabaseKey.created_at, '1748779200'));
+    await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toContain('2025'));
+  });
+
   it('tells the drag and drop that the board is sorted (WP09 §1.4)', () => {
     mockSorts = [{ id: 'sort-estimate' }];
     mockUseRowsByGroup.mockReturnValue({ ...loadingResult, groupRowsReady: true });

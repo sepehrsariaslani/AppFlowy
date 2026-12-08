@@ -114,10 +114,12 @@ export type BoardGroupCalculationResult =
 const NONE: BoardGroupCalculationResult = Object.freeze({ kind: 'none' });
 
 function toSeconds(value: unknown): number | undefined {
-  if (value === undefined || value === null || value === '') return undefined;
+  if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) return undefined;
   const seconds = Number(value);
 
-  return Number.isFinite(seconds) ? seconds : undefined;
+  // Finite numbers can still be outside JavaScript's Date range. Treat those
+  // as unavailable rather than letting Intl.DateTimeFormat throw on the board.
+  return Number.isFinite(seconds) && Math.abs(seconds * 1000) <= 8.64e15 ? seconds : undefined;
 }
 
 /** What the calculation needs from one cell, by the field's type (desktop's handlers). */
