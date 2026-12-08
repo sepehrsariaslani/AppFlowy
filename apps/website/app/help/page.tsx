@@ -13,6 +13,7 @@ const topics = [
   { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان' },
   { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
   { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی' },
+  { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چک لیست مارک‌داون متن جلسه رونوشت زمان تصمیم' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
   { id: 'availability', label: 'نصب و تعرفه‌ها', terms: 'نسخه دانلود قیمت خرید اشتراک ویندوز مک لینوکس اندروید iOS' },
   { id: 'site-display', label: 'مشکل نمایش عکس یا فونت', terms: 'تصویر لود بارگذاری عکس فونت قلم پیدا ظاهر سفید خراب مرورگر' },
@@ -119,6 +120,15 @@ export default function HambaftHelpPage() {
             <li>مقدار قبلی و نتیجهٔ پیشنهادی را مقایسه کنید. کپی پیشنهاد سلول را تغییر نمی‌دهد؛ برای جایگزینی مقدار، خودتان «اعمال نتیجه» را بزنید.</li>
           </ol>
           <p className='mt-3'>بستن پیش‌نمایش، پیشنهاد را کنار می‌گذارد و درخواستِ از قبل فرستاده‌شده را لغو نمی‌کند. این راهنما به معنی فعال بودن سرویس هوش مصنوعی در همهٔ فضاهای کاری نیست.</p>
+        </section>
+
+        <section id='meeting-follow-up' aria-labelledby='help-meeting-title' className={sectionClass}>
+          <h2 id='help-meeting-title' className={headingClass}>پیگیری جلسه</h2>
+          <p className='mt-3'>اگر متن و خلاصهٔ جلسه در اپ وب موجودند و ابزارهای مربوط را می‌بینید، می‌توانید حرف‌ها را بر اساس زمان پیدا کنید یا از اقدام‌های نمایش‌داده‌شده چک‌لیست بگیرید. کپی چک‌لیست، تسک یا یادآوری ایجاد نمی‌کند.</p>
+          <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
+            <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-transcript-time'>پیدا کردن حرف‌های جلسه بر اساس زمان</Link>
+            <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-action-checklist'>کپی چک‌لیست اقدام‌های جلسه</Link>
+          </div>
         </section>
 
         <section id='availability' aria-labelledby='help-availability-title' className={sectionClass}>

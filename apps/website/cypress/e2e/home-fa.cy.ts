@@ -1703,3 +1703,22 @@ it('keeps invoice CSV downloads available while explaining the real-use limits i
     });
   });
 });
+
+it('finds meeting follow-up in Persian help and opens the checklist guide on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').type('پیگیری جلسه');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
+  });
+  cy.location('hash').should('eq', '#meeting-follow-up');
+  cy.get('#meeting-follow-up').within(() => {
+    cy.contains('کپی چک‌لیست، تسک یا یادآوری ایجاد نمی‌کند').should('be.visible');
+    cy.contains('a', 'پیدا کردن حرف‌های جلسه بر اساس زمان')
+      .should('have.attr', 'href', '/use-cases/meeting-follow-up#meeting-transcript-time');
+    cy.contains('a', 'کپی چک‌لیست اقدام‌های جلسه').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-action-checklist');
+  cy.get('#meeting-action-checklist').contains('از پیش‌نمایش جلسه چک‌لیست بگیرید').should('be.visible');
+});
