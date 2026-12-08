@@ -30,26 +30,29 @@ describe('Hambaft links next to the upstream template catalog', () => {
 
   it('localizes template share controls and announces copy failure instead of success', () => {
     cy.viewport(390, 844);
-    const writeText = cy.stub().as('writeTemplateLink');
-    writeText.onFirstCall().rejects(new Error('Fixture clipboard denied'));
-    writeText.onSecondCall().resolves();
     cy.visit('/templates/agency-planning-fixture', {
       onBeforeLoad(window) {
+        const writeText = cy.stub().as('writeTemplateLink');
+        writeText.onFirstCall().rejects(new Error('Fixture clipboard denied'));
+        writeText.onSecondCall().resolves(undefined);
         Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } });
       },
     });
     const copyLabel = origin ? 'کپی پیوند قالب' : 'Copy article link';
-    cy.get('.template-sidebar').within(() => {
-      cy.get('button[aria-label="' + (origin ? 'اشتراک‌گذاری در لینکدین' : 'Share on LinkedIn') + '"]').should('exist');
-      cy.get('button[aria-label="' + copyLabel + '"]').click();
-      cy.get('[data-testid="share-copy-status"]').should('be.visible')
-        .and('contain.text', origin ? 'پیوند کپی نشد' : 'The link could not be copied');
-      cy.get('button[aria-label="' + copyLabel + '"]').click();
-      cy.get('[data-testid="share-copy-status"]').should('contain.text', origin ? 'پیوند کپی شد.' : 'Link copied.');
-    });
+    const copyButton = () => cy.get('.template-sidebar button[aria-label="' + copyLabel + '"]');
+    const status = () => cy.get('.template-sidebar [data-testid="share-copy-status"]');
+
+    cy.get('.template-sidebar button[aria-label="' + (origin ? 'اشتراک‌گذاری در لینکدین' : 'Share on LinkedIn') + '"]')
+      .should('exist');
+    copyButton().should('be.enabled').click();
+    cy.get('@writeTemplateLink').should('have.been.calledOnce');
+    status().should('contain.text', origin ? 'پیوند کپی نشد' : 'The link could not be copied');
+    status().should('be.visible');
+    copyButton().click();
+    cy.get('@writeTemplateLink').should('have.been.calledTwice');
+    status().should('contain.text', origin ? 'پیوند کپی شد.' : 'Link copied.');
     cy.location('href').then((currentUrl) => {
-      expect(writeText).to.have.been.calledWith(currentUrl);
-      expect(writeText.callCount).to.equal(2);
+      cy.get('@writeTemplateLink').should('have.been.calledWith', currentUrl);
     });
   });
 
