@@ -18,6 +18,11 @@ const productPages = [
     heading: 'یادداشت و جمع‌بندی جلسه را کنار کار تیم نگه دارید',
   },
   { slug: 'wiki', name: 'ویکی و دانش تیمی', heading: 'صفحه‌های مهم را برای بازبینی دانش تیم پیدا کنید' },
+  {
+    slug: 'automations',
+    name: 'خودکارسازی‌های دیتابیس',
+    heading: 'با تغییر یک ردیف، اقدام بعدی را در همان فضا انجام دهید',
+  },
 ] as const;
 
 describe('Persian Hambaft product pages', () => {
@@ -88,6 +93,7 @@ describe('Persian Hambaft product pages', () => {
             cy.contains('این مسیر در فهرست ارزیابی کد هم‌بافت جزئی ثبت شده').should('be.visible');
           if (slug === 'meeting-notes') cy.contains('قابلیت جلسه در سرویس وب فعلی خاموش است').should('be.visible');
           if (slug === 'wiki') cy.contains('فهرست ویکی در نسخهٔ نصبی هم‌بافت محلی است').should('be.visible');
+          if (slug === 'automations') cy.contains('فقط در فضای کار محلی و مسیر نصبی اجرا می‌شوند').should('be.visible');
           cy.contains('a', 'دیدن همهٔ امکانات').should('have.attr', 'href', '/product');
         });
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');

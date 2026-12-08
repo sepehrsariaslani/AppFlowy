@@ -17,6 +17,7 @@ export const links = [
       { name: 'جست‌وجوی هوشمند', link: '/product/enterprise-search' },
       { name: 'یادداشت جلسهٔ هوشمند', link: '/product/meeting-notes' },
       { name: 'ویکی و دانش تیمی', link: '/product/wiki' },
+      { name: 'خودکارسازی‌های دیتابیس', link: '/product/automations' },
     ],
   },
   {

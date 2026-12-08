@@ -45,7 +45,7 @@ const availableProductFeatures = hambaftProductFeatures.filter(({ slug }) =>
   ['docs', 'projects', 'databases', 'calendar', 'search', 'forms', 'ai'].includes(slug)
 );
 const limitedProductFeatures = hambaftProductFeatures.filter(({ slug }) =>
-  ['agents', 'enterprise-search', 'meeting-notes', 'wiki'].includes(slug)
+  ['agents', 'enterprise-search', 'meeting-notes', 'wiki', 'automations'].includes(slug)
 );
 
 export default function HambaftPlansPage() {

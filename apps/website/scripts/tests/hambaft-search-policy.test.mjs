@@ -33,6 +33,7 @@ test('production robots points to the Hambaft-only sitemap on the configured ori
       'https://hambaft.example.invalid/product/enterprise-search',
       'https://hambaft.example.invalid/product/meeting-notes',
       'https://hambaft.example.invalid/product/wiki',
+      'https://hambaft.example.invalid/product/automations',
       'https://hambaft.example.invalid/plans',
       'https://hambaft.example.invalid/download',
       'https://hambaft.example.invalid/templates',

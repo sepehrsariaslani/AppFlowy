@@ -107,6 +107,13 @@ export const navigation: Item[] = [
             icon: <ProductGuideIcon />,
             href: '/product/wiki',
           },
+          {
+            key: 'product-automations',
+            name: 'خودکارسازی‌های دیتابیس',
+            desc: 'قواعد محدود در نسخهٔ نصبی محلی',
+            icon: <ProductGuideIcon />,
+            href: '/product/automations',
+          },
         ],
       },
       {

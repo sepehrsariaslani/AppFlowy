@@ -46,7 +46,7 @@ describe('Persian Hambaft pricing page', () => {
   it('lists limited features separately from the features shown with plans', () => {
     cy.viewport(1280, 900);
     cy.visit('/plans');
-    const limitedSlugs = ['agents', 'enterprise-search', 'meeting-notes', 'wiki'];
+    const limitedSlugs = ['agents', 'enterprise-search', 'meeting-notes', 'wiki', 'automations'];
 
     cy.get('[data-testid="hambaft-plans-limited-features"]')
       .should('contain.text', 'تضمین‌شدهٔ پلن‌های قابل‌خرید')

@@ -58,6 +58,7 @@ const hambaftPaths = [
   '/product/enterprise-search',
   '/product/meeting-notes',
   '/product/wiki',
+  '/product/automations',
   '/plans',
   '/download',
   '/templates',
