@@ -145,8 +145,9 @@ it('does not switch tabs when an editor refuses row navigation', async () => {
   expect(navigation.prepare).toHaveBeenCalledTimes(1);
 });
 
-it('saves named property groups to the database layout metadata', async () => {
-  let persistedExtra: Record<string, unknown> = mockView.extra;
+it('enables tabs and saves named property groups from a simple row layout', async () => {
+  const simpleExtra = { ...mockView.extra, appflowy_row_page_layout_v1: { ...mockView.extra.appflowy_row_page_layout_v1, structure: 'simple' } };
+  let persistedExtra: Record<string, unknown> = simpleExtra;
   const loadViewMeta = jest.fn().mockImplementation(async () => ({ ...mockView, extra: persistedExtra }));
 
   jest.mocked(pageService.updateExtraIfUnchanged).mockImplementation(async (_workspaceId, _viewId, _expected, extra) => {
@@ -172,7 +173,7 @@ it('saves named property groups to the database layout metadata', async () => {
   expect(pageService.updateExtraIfUnchanged).toHaveBeenCalledWith(
     'workspace',
     'default-view',
-    mockView.extra,
+    simpleExtra,
     expect.objectContaining({
       appflowy_row_page_layout_v1: expect.objectContaining({
         structure: 'tabbed',

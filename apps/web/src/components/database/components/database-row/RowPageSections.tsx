@@ -257,7 +257,7 @@ function LayoutEditor({
                 variant="outline"
                 size="sm"
                 disabled={draft.groups.length >= 20}
-                onClick={() => setDraft((current) => ({ ...current, groups: [...current.groups, newGroup()] }))}
+                onClick={() => setDraft((current) => ({ ...current, structure: 'tabbed', groups: [...current.groups, newGroup()] }))}
               >
                 {t('grid.rowPage.addGroup')}
               </Button>
