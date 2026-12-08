@@ -392,10 +392,12 @@ class InlineAddSubItem extends StatelessWidget{
           await controller.createChild(rowId,()=>!bloc.isClosed&&
             bloc.state.rowInfos.any((r)=>r.rowId==rowId),);
         }catch(_){
-          if(context.mounted)ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-            content:Text(subItemText(context,
-              'اتصال زیرمجموعه تأیید نشد؛ ردیف جدید در صورت ایجاد حفظ می‌شود.',
-              'Sub-item attachment was not confirmed; any created row is retained.',),),),);
+          if (context.mounted) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+              content:Text(subItemText(context,
+                'اتصال زیرمجموعه تأیید نشد؛ ردیف جدید در صورت ایجاد حفظ می‌شود.',
+                'Sub-item attachment was not confirmed; any created row is retained.',),),),);
+          }
         }
       },
     );
@@ -423,8 +425,10 @@ Future<void> performInlineSubItemAction(BuildContext context,
         bloc.state.rowInfos.any((r)=>r.rowId==parent),);
     }
   }catch(_){
-    if(context.mounted)ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-      content:Text(subItemText(context,'تغییر زیرمجموعه تأیید نشد','Sub-item change was not confirmed')),),);
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content:Text(subItemText(context,'تغییر زیرمجموعه تأیید نشد','Sub-item change was not confirmed')),),);
+    }
   }
 }
 
