@@ -114,7 +114,7 @@ String? _formatPeriod(Sprint sprint, bool persian) {
 }
 
 enum SprintReviewScope { all, planning, active, planned, closed, backlog }
-enum SprintReviewOrder { view, startNew, startOld }
+enum SprintReviewOrder { view, startNew, startOld, nameAscending, nameDescending }
 enum SprintCloseOutcome { all, finished, unfinished, unknown }
 
 typedef SprintCloseCounts = ({int finished, int unfinished, int unknown});
@@ -262,7 +262,16 @@ class SprintVisibleReview extends StatelessWidget {
     final needle = PersianSearch.compact(query);
     var eligible = 0;
     var matchingOutcome = 0;
-    final results = <({String id, String title, String? start, int index})>[];
+    final sortByName = order == SprintReviewOrder.nameAscending ||
+        order == SprintReviewOrder.nameDescending;
+    final sprintNames = <String, List<String>>{};
+    final results = <({
+      String id,
+      String title,
+      String? start,
+      List<String>? nameKey,
+      int index,
+    })>[];
     final planningIds = scope == SprintReviewScope.planning
         ? _planningSprintIds(plan)
         : null;
@@ -282,7 +291,18 @@ class SprintVisibleReview extends StatelessWidget {
       final searchLabel = searchBySprintName ? sprintName : loadedTitle;
       if (needle.isEmpty ||
           (searchLabel != null && PersianSearch.compact(searchLabel).contains(needle))) {
-        results.add((id: id, title: title, start: sprint?.start, index: results.length));
+        results.add((
+          id: id,
+          title: title,
+          start: sprint?.start,
+          nameKey: sortByName && sprint != null
+              ? sprintNames.putIfAbsent(
+                  sprint.id,
+                  () => PersianSearch.naturalSortKey(sprint.name),
+                )
+              : null,
+          index: results.length,
+        ));
       }
     }
     if (results.isEmpty) {
@@ -295,6 +315,21 @@ class SprintVisibleReview extends StatelessWidget {
 
     if (order != SprintReviewOrder.view) {
       results.sort((a, b) {
+        if (sortByName) {
+          final first = a.nameKey;
+          final second = b.nameKey;
+          if (first == null || second == null) {
+            if (first == null && second == null) {
+              return a.index.compareTo(b.index);
+            }
+            return first == null ? 1 : -1;
+          }
+          final comparison = PersianSearch.compareNaturalKeys(first, second);
+          if (comparison == 0) return a.index.compareTo(b.index);
+          return order == SprintReviewOrder.nameAscending
+              ? comparison
+              : -comparison;
+        }
         final first = a.start;
         final second = b.start;
 

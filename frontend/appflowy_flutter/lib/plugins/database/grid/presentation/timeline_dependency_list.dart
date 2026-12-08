@@ -7,38 +7,6 @@ typedef TimelineDependency = ({String before, String after, bool conflict});
 
 enum TimelineDependencyOrder { view, predecessor, successor }
 
-final _namePieces = RegExp('[0-9]+|[^0-9]+');
-final _nameDigits = RegExp(r'^[0-9]+$');
-final _leadingZeroes = RegExp('^0+(?=[0-9])');
-const _persianAlphabet = 'اآبپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی';
-
-String _persianSortKey(String text) => String.fromCharCodes(text.runes.map((rune) {
-      final index = _persianAlphabet.indexOf(String.fromCharCode(rune));
-      return index == -1 ? rune : 0x0600 + index;
-    }),);
-
-int _compareNameParts(List<String> first, List<String> second) {
-  for (var index = 0; index < first.length && index < second.length; index++) {
-    final a = first[index];
-    final b = second[index];
-    int comparison;
-    if (_nameDigits.hasMatch(a) && _nameDigits.hasMatch(b)) {
-      final left = a.replaceFirst(_leadingZeroes, '');
-      final right = b.replaceFirst(_leadingZeroes, '');
-      comparison = left.length.compareTo(right.length);
-      if (comparison == 0) {
-        comparison = left.compareTo(right);
-      }
-    } else {
-      comparison = _persianSortKey(a).compareTo(_persianSortKey(b));
-    }
-    if (comparison != 0) {
-      return comparison;
-    }
-  }
-  return first.length.compareTo(second.length);
-}
-
 /// The incoming list is already scoped to filtered rows and stays unchanged.
 List<TimelineDependency> orderTimelineDependencies(
   List<TimelineDependency> entries,
@@ -53,16 +21,16 @@ List<TimelineDependency> orderTimelineDependencies(
       (
         edge: edge,
         index: index,
-        parts: _namePieces.allMatches(PersianSearch.normalize(
+        parts: PersianSearch.naturalSortKey(
           titles[order == TimelineDependencyOrder.predecessor ? edge.before : edge.after] ?? '',
-        ),).map((part) => part.group(0)!).toList(growable: false),
+        ),
       ),
   ];
   decorated.sort((a, b) {
     if (a.parts.isEmpty != b.parts.isEmpty) {
       return a.parts.isEmpty ? 1 : -1;
     }
-    final comparison = _compareNameParts(a.parts, b.parts);
+    final comparison = PersianSearch.compareNaturalKeys(a.parts, b.parts);
     return comparison != 0 ? comparison : a.index.compareTo(b.index);
   });
   return decorated.map((entry) => entry.edge).toList(growable: false);

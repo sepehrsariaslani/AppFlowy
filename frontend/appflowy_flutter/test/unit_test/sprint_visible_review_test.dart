@@ -366,6 +366,40 @@ void main() {
     expect(orderedPlan.fingerprint, before);
   });
 
+  testWidgets('sorts visible sprint names numerically and keeps backlog last',
+      (tester) async {
+    final orderedPlan = plan
+        .create(
+          const Sprint(
+            id: 'small',
+            name: 'اسپرینت ۲',
+            start: '2027-01-15',
+            end: '2027-01-22',
+          ),
+        )
+        .assign('small-row', 'small')
+        .assign('second-active', 'sprint');
+    final before = orderedPlan.fingerprint;
+    const visible = {'backlog-row', 'in-sprint', 'small-row', 'second-active'};
+    List<String> visibleOrder() => tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((tile) => (tile.key! as ValueKey<String>).value)
+        .toList();
+
+    await show(
+      tester, visible, reviewPlan: orderedPlan,
+      order: SprintReviewOrder.nameAscending,
+    );
+    expect(visibleOrder(), ['small-row', 'in-sprint', 'second-active', 'backlog-row']);
+    await show(
+      tester, visible, reviewPlan: orderedPlan,
+      order: SprintReviewOrder.nameDescending,
+    );
+    expect(visibleOrder(), ['in-sprint', 'second-active', 'small-row', 'backlog-row']);
+    expect(find.byKey(const ValueKey('outside')), findsNothing);
+    expect(orderedPlan.fingerprint, before);
+  });
+
   testWidgets('opens the exact visible row and uses no mutation callback', (tester) async {
     final opened = <String>[];
     await show(tester, {'in-sprint', 'backlog-row'}, onOpen: opened.add);
