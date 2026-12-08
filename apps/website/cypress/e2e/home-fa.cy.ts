@@ -1764,3 +1764,17 @@ it('finds the meeting action source guide without changing the app or the downlo
   });
   cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
 });
+
+it('jumps to the selected project topic from the mobile guide navigation', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/project-management');
+  cy.get('[data-testid="hambaft-project-guide-nav"]').within(() => {
+    cy.get('a').should('have.length', 4);
+    cy.contains('a', 'هزینه‌های پروژه').should('have.attr', 'href', '#project-subtables').click();
+  });
+  cy.location('hash').should('eq', '#project-subtables');
+  cy.get('#project-subtables').contains('h2', 'هزینه‌های هر پروژه را همان‌جا ببینید').should('be.visible');
+  cy.get('[data-testid="hambaft-project-guide-nav"]').contains('a', 'مرور اسپرینت').click();
+  cy.location('hash').should('eq', '#project-sprint-planning');
+  cy.get('#project-sprint-planning').contains('h2', 'کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید').should('be.visible');
+});

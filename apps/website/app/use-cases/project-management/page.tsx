@@ -27,6 +27,13 @@ const steps = [
     text: 'قبل از بستن کار، نتیجه را با چک‌لیست داخل صفحه تطبیق دهید. اگر منتظر مشتری هستید، در یادداشت بنویسید چه کسی باید چه چیزی را تأیید کند.',
   },
 ];
+const guideSections = [
+  { id: 'project-list-subtasks', label: 'زیرتسک‌ها' },
+  { id: 'project-dependencies', label: 'وابستگی و موعد' },
+  { id: 'project-sprint-planning', label: 'مرور اسپرینت' },
+  { id: 'project-subtables', label: 'هزینه‌های پروژه' },
+] as const;
+
 const sample = [
   { task: 'نهایی‌کردن متن صفحهٔ محصول', owner: 'تیم محتوا', stage: 'در حال انجام' },
   { task: 'بازبینی نسخهٔ موبایل', owner: 'تیم طراحی', stage: 'در انتظار بازبینی' },
@@ -71,6 +78,14 @@ export default function ProjectManagementUseCase() {
           ))}
         </ul>
       </figure>
+      <nav aria-label='بخش‌های راهنمای پروژه' className='mt-5 flex flex-wrap gap-2' data-testid='hambaft-project-guide-nav'>
+        {guideSections.map(({ id, label }) => (
+          <a key={id} href={`#${id}`}
+            className='inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+            {label}
+          </a>
+        ))}
+      </nav>
       <section id='project-list-colors' aria-labelledby='project-list-colors-title' data-testid='project-list-colors-guide'
         className={`mt-5 scroll-mt-28 ${surface}`}>
         <h2 id='project-list-colors-title' className='text-lg font-bold text-text-primary'>کارهای باز را در نمای فهرست مشخص کنید</h2>
