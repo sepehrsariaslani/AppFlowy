@@ -24,6 +24,13 @@ export const navigation: Item[] = [
         name: 'امکانات فضای کار',
         children: [
           {
+            key: 'product-all-features',
+            name: 'فهرست کامل قابلیت‌ها',
+            desc: 'وضعیت ۳۲۶ قابلیت بررسی‌شده',
+            icon: <ProductGuideIcon />,
+            href: '/product/all-features',
+          },
+          {
             key: 'product-docs',
             name: 'مستندات و یادداشت‌ها',
             desc: 'صفحه‌ها و دانش تیمی',

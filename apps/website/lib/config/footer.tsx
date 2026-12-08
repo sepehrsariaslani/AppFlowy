@@ -5,6 +5,7 @@ export const links = [
     name: 'محصول',
     link: '/product',
     children: [
+      { name: 'فهرست کامل قابلیت‌ها', link: '/product/all-features' },
       { name: 'مستندات و یادداشت‌ها', link: '/product/docs' },
       { name: 'پروژه‌ها و کارها', link: '/product/projects' },
       { name: 'دیتابیس‌ها و نماها', link: '/product/databases' },

@@ -42,7 +42,7 @@ const questions = [
   },
 ] as const;
 const availableProductFeatures = hambaftProductFeatures.filter(({ slug }) =>
-  ['docs', 'projects', 'databases', 'calendar', 'search', 'forms'].includes(slug)
+  ['docs', 'projects', 'databases', 'calendar', 'search', 'forms', 'ai'].includes(slug)
 );
 
 export default function HambaftPlansPage() {
@@ -94,6 +94,13 @@ export default function HambaftPlansPage() {
             </li>
           ))}
         </ul>
+        <Link
+          href='/product/all-features'
+          data-testid='hambaft-plans-all-features'
+          className='min-h-11 mt-5 inline-flex items-center rounded-lg border border-border bg-white px-4 py-2 text-sm font-semibold text-text-primary hover:bg-gray-50 focus-visible:outline focus-visible:outline-2'
+        >
+          دیدن ممیزی کامل ۳۲۶ قابلیت
+        </Link>
       </section>
 
       <p

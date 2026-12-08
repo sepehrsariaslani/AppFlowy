@@ -46,6 +46,7 @@ export const isMarketingPreview =
 const hambaftPaths = [
   '/',
   '/product',
+  '/product/all-features',
   '/product/docs',
   '/product/projects',
   '/product/databases',

@@ -6,7 +6,7 @@ import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metad
 
 const title = 'امکانات هم‌بافت | فضای کار تیمی فارسی';
 const description =
-  'مستندات، پروژه‌ها، دیتابیس‌ها، نمای تقویم، جست‌وجو و فرم‌های داخلی هم‌بافت را بشناسید؛ همراه با توضیح روشن دربارهٔ وضعیت هر قابلیت در نسخهٔ فعلی.';
+  'امکانات هم‌بافت را ببینید و وضعیت ۳۲۶ قابلیت در کد شاخهٔ اصلی را بررسی کنید؛ همراه با توضیح روشن دربارهٔ دامنه و محدودیت هر بخش.';
 
 export const metadata: Metadata = hambaftPageMetadata('/product', title, description);
 

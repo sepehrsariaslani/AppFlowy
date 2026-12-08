@@ -71,6 +71,13 @@ export default function ProductOverview() {
           >
             مقایسهٔ هم‌بافت و Notion
           </Link>
+          <Link
+            href='/product/all-features'
+            data-testid='hambaft-product-all-features'
+            className='text-sm font-semibold text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+          >
+            دیدن فهرست کامل ۳۲۶ قابلیت
+          </Link>
         </div>
         <ProductCards />
       </section>

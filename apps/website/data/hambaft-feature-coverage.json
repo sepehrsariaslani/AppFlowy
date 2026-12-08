@@ -1,0 +1,1969 @@
+{
+  "sourceRevision": "ecf4c97c694ee56fe3535ad3c22125dda1e5cb80",
+  "sourceFile": "doc/notion-feature-inventory-326.fa.csv",
+  "generatedAt": "2026-12-08",
+  "statusCounts": {
+    "موجود/معادل در کد": 67,
+    "ناتمام یا فقط بخشی": 151,
+    "غایب از این checkout": 101,
+    "خارج از دامنهٔ مستقیم اپ": 7
+  },
+  "features": [
+    {
+      "nameEn": "Account settings",
+      "letter": "A",
+      "status": "موجود/معادل در کد",
+      "nameFa": "تنظیمات حساب"
+    },
+    {
+      "nameEn": "Action item extraction Beta",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "استخراج موردهای‌پیگیری از جلسه (بتا)"
+    },
+    {
+      "nameEn": "Add page",
+      "letter": "A",
+      "status": "موجود/معادل در کد",
+      "nameFa": "افزودن صفحه"
+    },
+    {
+      "nameEn": "Advanced filters",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فیلترهای‌پیشرفته"
+    },
+    {
+      "nameEn": "Agent connected-app actions",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "کنش‌های‌عامل در برنامه‌های‌متصل"
+    },
+    {
+      "nameEn": "Agent instructions",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دستورالعمل‌های‌عامل هوش مصنوعی"
+    },
+    {
+      "nameEn": "Agent knowledge",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "منابع دانشی عامل هوش مصنوعی"
+    },
+    {
+      "nameEn": "Agent MCP tools",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ابزارهای‌MCP عامل هوش مصنوعی"
+    },
+    {
+      "nameEn": "Agent Orchestration",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "هماهنگ‌سازی عامل‌های‌هوش مصنوعی"
+    },
+    {
+      "nameEn": "Agent permissions",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مجوزهای‌عامل هوش مصنوعی"
+    },
+    {
+      "nameEn": "Agent run history",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "تاریخچهٔ اجرای عامل هوش مصنوعی"
+    },
+    {
+      "nameEn": "Agent sharing and templates",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "اشتراک‌گذاری عامل و قالب‌ها"
+    },
+    {
+      "nameEn": "Agent templates",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "قالب‌های‌عامل هوش مصنوعی"
+    },
+    {
+      "nameEn": "Agent triggers",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "محرک‌های‌عامل هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI Autofill",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "تکمیل خودکار با هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI chat history",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "تاریخچهٔ گفت‌وگوی هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI connectors",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "اتصال‌دهنده‌های‌هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI custom instructions",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دستورالعمل‌های‌سفارشی هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI editing",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ویرایش با هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI image generation/editing",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "ساخت و ویرایش تصویر با هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI meeting summaries",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "خلاصهٔ جلسه با هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI memory and personalization",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "حافظه و شخصی‌سازی هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI model selection",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "انتخاب مدل هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI properties",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ویژگی‌های‌مبتنی بر هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI Q&A New",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پرسش‌وپاسخ با هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI translation",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ترجمه با هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI web search",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جست‌وجوی وب با هوش مصنوعی"
+    },
+    {
+      "nameEn": "AI writing",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نگارش با هوش مصنوعی"
+    },
+    {
+      "nameEn": "Anonymous and named responses",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پاسخ‌های‌ناشناس و دارای نام"
+    },
+    {
+      "nameEn": "API",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "رابط برنامه‌نویسی API"
+    },
+    {
+      "nameEn": "API rate limits",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "محدودیت نرخ درخواست‌های‌API"
+    },
+    {
+      "nameEn": "API webhooks",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "وب‌هوک‌های‌API"
+    },
+    {
+      "nameEn": "Archive pages",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "آرشیو صفحات"
+    },
+    {
+      "nameEn": "Asana importer",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی از Asana"
+    },
+    {
+      "nameEn": "Audit log",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "گزارش رویدادهای‌حسابرسی"
+    },
+    {
+      "nameEn": "Automation conditions",
+      "letter": "A",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "شرایط اتوماسیون"
+    },
+    {
+      "nameEn": "Availability sharing",
+      "letter": "A",
+      "status": "غایب از این checkout",
+      "nameFa": "اشتراک‌گذاری زمان‌های‌آزاد"
+    },
+    {
+      "nameEn": "Backlinks",
+      "letter": "B",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پیوندهای‌برگشتی"
+    },
+    {
+      "nameEn": "Backups",
+      "letter": "B",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پشتیبان گیری"
+    },
+    {
+      "nameEn": "Bar charts",
+      "letter": "B",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمودارهای‌میله‌ای"
+    },
+    {
+      "nameEn": "Basic blocks",
+      "letter": "B",
+      "status": "موجود/معادل در کد",
+      "nameFa": "بلوک‌های‌پایه"
+    },
+    {
+      "nameEn": "Block action",
+      "letter": "B",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "عملیات بلوک"
+    },
+    {
+      "nameEn": "Block drag and drop",
+      "letter": "B",
+      "status": "موجود/معادل در کد",
+      "nameFa": "جابه‌جایی بلوک با کشیدن و رهاکردن"
+    },
+    {
+      "nameEn": "Block styling",
+      "letter": "B",
+      "status": "موجود/معادل در کد",
+      "nameFa": "سبک‌دهی بلوک"
+    },
+    {
+      "nameEn": "Board view",
+      "letter": "B",
+      "status": "موجود/معادل در کد",
+      "nameFa": "نمای برد"
+    },
+    {
+      "nameEn": "Booking links",
+      "letter": "B",
+      "status": "غایب از این checkout",
+      "nameFa": "لینک های‌رزرو"
+    },
+    {
+      "nameEn": "Breadcrumb",
+      "letter": "B",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مسیر راهنما"
+    },
+    {
+      "nameEn": "Bulk Editor",
+      "letter": "B",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ویرایشگر انبوه"
+    },
+    {
+      "nameEn": "Button actions",
+      "letter": "B",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "کنش‌های‌دکمه"
+    },
+    {
+      "nameEn": "Button block",
+      "letter": "B",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "بلوک دکمه"
+    },
+    {
+      "nameEn": "Button property",
+      "letter": "B",
+      "status": "غایب از این checkout",
+      "nameFa": "ویژگی دکمه"
+    },
+    {
+      "nameEn": "Button trigger",
+      "letter": "B",
+      "status": "غایب از این checkout",
+      "nameFa": "محرک دکمه"
+    },
+    {
+      "nameEn": "Calculations",
+      "letter": "C",
+      "status": "موجود/معادل در کد",
+      "nameFa": "محاسبات"
+    },
+    {
+      "nameEn": "Calendar command menu",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "منوی فرمان تقویم"
+    },
+    {
+      "nameEn": "Calendar mobile apps",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "اپلیکیشن‌های‌موبایل تقویم"
+    },
+    {
+      "nameEn": "Calendar view",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای تقویم"
+    },
+    {
+      "nameEn": "Chart axes and colors",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "محورها و رنگ‌های‌نمودار"
+    },
+    {
+      "nameEn": "Chart view",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای نمودار"
+    },
+    {
+      "nameEn": "Closed access",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دسترسی محدود"
+    },
+    {
+      "nameEn": "Code blocks",
+      "letter": "C",
+      "status": "موجود/معادل در کد",
+      "nameFa": "بلوک های‌کد"
+    },
+    {
+      "nameEn": "Column",
+      "letter": "C",
+      "status": "موجود/معادل در کد",
+      "nameFa": "ستون"
+    },
+    {
+      "nameEn": "Column-based permissions Beta",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "مجوزهای‌مبتنی بر ستون (بتا)"
+    },
+    {
+      "nameEn": "Comment resolution",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "حل‌وفصل نظرها"
+    },
+    {
+      "nameEn": "Comments",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نظرات"
+    },
+    {
+      "nameEn": "Conditional color",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "رنگ مشروط"
+    },
+    {
+      "nameEn": "Conditional form logic",
+      "letter": "C",
+      "status": "موجود/معادل در کد",
+      "nameFa": "منطق شرطی فرم"
+    },
+    {
+      "nameEn": "Confluence importer",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی از Confluence"
+    },
+    {
+      "nameEn": "Connection allowlist",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فهرست مجاز اتصال‌ها"
+    },
+    {
+      "nameEn": "Connections",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "اتصالات"
+    },
+    {
+      "nameEn": "Connections management",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مدیریت اتصالات"
+    },
+    {
+      "nameEn": "Consultants",
+      "letter": "C",
+      "status": "خارج از دامنهٔ مستقیم اپ",
+      "nameFa": "مشاوران"
+    },
+    {
+      "nameEn": "Content ownership transfer",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "انتقال مالکیت محتوا"
+    },
+    {
+      "nameEn": "Contrast support",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "پشتیبانی کنتراست"
+    },
+    {
+      "nameEn": "Copy link to block",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "کپی پیوند بلوک"
+    },
+    {
+      "nameEn": "Creation controls",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "کنترل‌های‌ایجاد محتوا"
+    },
+    {
+      "nameEn": "Credit management",
+      "letter": "C",
+      "status": "خارج از دامنهٔ مستقیم اپ",
+      "nameFa": "مدیریت اعتبار مصرفی"
+    },
+    {
+      "nameEn": "CSV importer",
+      "letter": "C",
+      "status": "موجود/معادل در کد",
+      "nameFa": "درون‌ریزی فایل CSV"
+    },
+    {
+      "nameEn": "Custom Agents",
+      "letter": "C",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "عامل‌های‌هوش مصنوعی سفارشی"
+    },
+    {
+      "nameEn": "Custom domains",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "دامنه های‌سفارشی"
+    },
+    {
+      "nameEn": "Custom emoji uploads",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "بارگذاری ایموجی‌های‌سفارشی"
+    },
+    {
+      "nameEn": "Custom HTML block",
+      "letter": "C",
+      "status": "غایب از این checkout",
+      "nameFa": "بلوک HTML سفارشی"
+    },
+    {
+      "nameEn": "Dark mode and themes",
+      "letter": "D",
+      "status": "موجود/معادل در کد",
+      "nameFa": "حالت تاریک و تم ها"
+    },
+    {
+      "nameEn": "Dashboard view New",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای داشبورد"
+    },
+    {
+      "nameEn": "Dashboard widgets",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ویجت های‌داشبورد"
+    },
+    {
+      "nameEn": "Data loss prevention",
+      "letter": "D",
+      "status": "غایب از این checkout",
+      "nameFa": "پیشگیری از نشت داده"
+    },
+    {
+      "nameEn": "Data residency",
+      "letter": "D",
+      "status": "غایب از این checkout",
+      "nameFa": "محل نگهداری داده"
+    },
+    {
+      "nameEn": "Data retention",
+      "letter": "D",
+      "status": "غایب از این checkout",
+      "nameFa": "مدت نگهداری داده"
+    },
+    {
+      "nameEn": "Database automations",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "خودکارسازی‌های‌پایگاه داده"
+    },
+    {
+      "nameEn": "Database events",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "رویدادهای‌پایگاه داده"
+    },
+    {
+      "nameEn": "Database export to CSV",
+      "letter": "D",
+      "status": "موجود/معادل در کد",
+      "nameFa": "خروجی CSV از پایگاه داده"
+    },
+    {
+      "nameEn": "Database performance optimization",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "بهینه‌سازی کارایی پایگاه داده"
+    },
+    {
+      "nameEn": "Database properties",
+      "letter": "D",
+      "status": "موجود/معادل در کد",
+      "nameFa": "ویژگی‌های‌پایگاه داده"
+    },
+    {
+      "nameEn": "Database search",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جست‌وجو در پایگاه داده"
+    },
+    {
+      "nameEn": "Database sync",
+      "letter": "D",
+      "status": "غایب از این checkout",
+      "nameFa": "همگام‌سازی پایگاه داده"
+    },
+    {
+      "nameEn": "Database tables",
+      "letter": "D",
+      "status": "موجود/معادل در کد",
+      "nameFa": "جدول‌های‌پایگاه داده"
+    },
+    {
+      "nameEn": "Database templates",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "قالب‌های‌پایگاه داده"
+    },
+    {
+      "nameEn": "Database view operators",
+      "letter": "D",
+      "status": "موجود/معادل در کد",
+      "nameFa": "عملگرهای‌نمای پایگاه داده"
+    },
+    {
+      "nameEn": "Default enrollment",
+      "letter": "D",
+      "status": "غایب از این checkout",
+      "nameFa": "ثبت نام پیش فرض"
+    },
+    {
+      "nameEn": "Define variables",
+      "letter": "D",
+      "status": "غایب از این checkout",
+      "nameFa": "تعریف متغیرها"
+    },
+    {
+      "nameEn": "Dependencies",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "وابستگی ها"
+    },
+    {
+      "nameEn": "Desktop apps",
+      "letter": "D",
+      "status": "موجود/معادل در کد",
+      "nameFa": "برنامه های‌دسکتاپ"
+    },
+    {
+      "nameEn": "Desktop tabs",
+      "letter": "D",
+      "status": "موجود/معادل در کد",
+      "nameFa": "زبانه‌های‌دسکتاپ"
+    },
+    {
+      "nameEn": "Developer Mode",
+      "letter": "D",
+      "status": "خارج از دامنهٔ مستقیم اپ",
+      "nameFa": "حالت توسعه‌دهنده"
+    },
+    {
+      "nameEn": "Domain management",
+      "letter": "D",
+      "status": "غایب از این checkout",
+      "nameFa": "مدیریت دامنه"
+    },
+    {
+      "nameEn": "Donut charts",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمودارهای‌حلقه‌ای"
+    },
+    {
+      "nameEn": "Duplicate page",
+      "letter": "D",
+      "status": "موجود/معادل در کد",
+      "nameFa": "صفحه تکراری"
+    },
+    {
+      "nameEn": "Duplicate public pages",
+      "letter": "D",
+      "status": "غایب از این checkout",
+      "nameFa": "تکثیر صفحه‌های‌عمومی"
+    },
+    {
+      "nameEn": "Duplicate view",
+      "letter": "D",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "تکثیر نما"
+    },
+    {
+      "nameEn": "Edit pages",
+      "letter": "E",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ویرایش صفحات"
+    },
+    {
+      "nameEn": "Edit property",
+      "letter": "E",
+      "status": "غایب از این checkout",
+      "nameFa": "ویرایش ویژگی"
+    },
+    {
+      "nameEn": "Email notifications",
+      "letter": "E",
+      "status": "غایب از این checkout",
+      "nameFa": "اعلان های‌ایمیل"
+    },
+    {
+      "nameEn": "Embeds",
+      "letter": "E",
+      "status": "موجود/معادل در کد",
+      "nameFa": "محتوای جاسازی‌شده"
+    },
+    {
+      "nameEn": "Emoji reactions",
+      "letter": "E",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "واکنش‌های‌ایموجی"
+    },
+    {
+      "nameEn": "Enterprise key management Beta",
+      "letter": "E",
+      "status": "غایب از این checkout",
+      "nameFa": "مدیریت کلیدهای‌سازمانی (بتا)"
+    },
+    {
+      "nameEn": "Enterprise search",
+      "letter": "E",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جست‌وجوی سازمانی"
+    },
+    {
+      "nameEn": "Equation block",
+      "letter": "E",
+      "status": "موجود/معادل در کد",
+      "nameFa": "بلوک فرمول ریاضی"
+    },
+    {
+      "nameEn": "Event notifications",
+      "letter": "E",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "اعلان رویدادها"
+    },
+    {
+      "nameEn": "Evernote importer",
+      "letter": "E",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی از Evernote"
+    },
+    {
+      "nameEn": "Export restrictions",
+      "letter": "E",
+      "status": "غایب از این checkout",
+      "nameFa": "محدودیت‌های‌برون‌بری"
+    },
+    {
+      "nameEn": "Favorites",
+      "letter": "F",
+      "status": "موجود/معادل در کد",
+      "nameFa": "موارد دلخواه"
+    },
+    {
+      "nameEn": "Feed view",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای خوراک"
+    },
+    {
+      "nameEn": "Figma embed",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جاسازی Figma"
+    },
+    {
+      "nameEn": "File and image chat",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "گفت‌وگو دربارهٔ فایل و تصویر"
+    },
+    {
+      "nameEn": "File uploads",
+      "letter": "F",
+      "status": "موجود/معادل در کد",
+      "nameFa": "بارگذاری فایل"
+    },
+    {
+      "nameEn": "Find in page",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جست‌وجو در صفحه"
+    },
+    {
+      "nameEn": "Form builder",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فرم‌ساز"
+    },
+    {
+      "nameEn": "Form customization",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "شخصی‌سازی فرم"
+    },
+    {
+      "nameEn": "Form notifications",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "اعلان‌های‌فرم"
+    },
+    {
+      "nameEn": "Form questions",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پرسش‌های‌فرم"
+    },
+    {
+      "nameEn": "Forms on sites",
+      "letter": "F",
+      "status": "غایب از این checkout",
+      "nameFa": "فرم‌های‌سایت"
+    },
+    {
+      "nameEn": "Formula",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فرمول"
+    },
+    {
+      "nameEn": "Formula editor",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ویرایشگر فرمول"
+    },
+    {
+      "nameEn": "Freeze columns",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ثابت‌کردن ستون‌ها"
+    },
+    {
+      "nameEn": "Full-page database",
+      "letter": "F",
+      "status": "موجود/معادل در کد",
+      "nameFa": "پایگاه دادهٔ تمام‌صفحه"
+    },
+    {
+      "nameEn": "Full-width pages",
+      "letter": "F",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "صفحه‌های‌تمام‌عرض"
+    },
+    {
+      "nameEn": "Gallery view",
+      "letter": "G",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای گالری"
+    },
+    {
+      "nameEn": "Generic embed block",
+      "letter": "G",
+      "status": "موجود/معادل در کد",
+      "nameFa": "بلوک جاسازی عمومی"
+    },
+    {
+      "nameEn": "Google Docs importer",
+      "letter": "G",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی از Google Docs"
+    },
+    {
+      "nameEn": "Google Drive embed",
+      "letter": "G",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جاسازی Google Drive"
+    },
+    {
+      "nameEn": "Guest",
+      "letter": "G",
+      "status": "موجود/معادل در کد",
+      "nameFa": "مهمان"
+    },
+    {
+      "nameEn": "Guest invites",
+      "letter": "G",
+      "status": "موجود/معادل در کد",
+      "nameFa": "دعوت از مهمان"
+    },
+    {
+      "nameEn": "Guest management controls",
+      "letter": "G",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "کنترل‌های‌مدیریت مهمان"
+    },
+    {
+      "nameEn": "Help",
+      "letter": "H",
+      "status": "خارج از دامنهٔ مستقیم اپ",
+      "nameFa": "راهنما"
+    },
+    {
+      "nameEn": "HIPAA compliance",
+      "letter": "H",
+      "status": "غایب از این checkout",
+      "nameFa": "انطباق با استاندارد HIPAA"
+    },
+    {
+      "nameEn": "HTML import",
+      "letter": "H",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی HTML"
+    },
+    {
+      "nameEn": "Icon picker",
+      "letter": "I",
+      "status": "موجود/معادل در کد",
+      "nameFa": "انتخابگر نماد"
+    },
+    {
+      "nameEn": "Image editing and captions",
+      "letter": "I",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ویرایش تصویر و نوشتن زیرنویس"
+    },
+    {
+      "nameEn": "Inbox",
+      "letter": "I",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "صندوق ورودی"
+    },
+    {
+      "nameEn": "Inbox management with Notion Agent",
+      "letter": "I",
+      "status": "غایب از این checkout",
+      "nameFa": "مدیریت صندوق ورودی با عامل هوش مصنوعی نوشن"
+    },
+    {
+      "nameEn": "Inline comments",
+      "letter": "I",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نظرهای‌درون‌خطی"
+    },
+    {
+      "nameEn": "Inline database",
+      "letter": "I",
+      "status": "موجود/معادل در کد",
+      "nameFa": "پایگاه دادهٔ درون‌صفحه‌ای"
+    },
+    {
+      "nameEn": "Insert blocks",
+      "letter": "I",
+      "status": "غایب از این checkout",
+      "nameFa": "درج بلوک"
+    },
+    {
+      "nameEn": "Integration directory",
+      "letter": "I",
+      "status": "خارج از دامنهٔ مستقیم اپ",
+      "nameFa": "فهرست یکپارچه‌سازی‌ها"
+    },
+    {
+      "nameEn": "Internal integrations",
+      "letter": "I",
+      "status": "غایب از این checkout",
+      "nameFa": "یکپارچه‌سازی‌های‌داخلی"
+    },
+    {
+      "nameEn": "Invite controls",
+      "letter": "I",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "کنترل‌های‌دعوت"
+    },
+    {
+      "nameEn": "IP address restrictions",
+      "letter": "I",
+      "status": "غایب از این checkout",
+      "nameFa": "محدودیت آدرس IP"
+    },
+    {
+      "nameEn": "Keyboard shortcuts",
+      "letter": "K",
+      "status": "موجود/معادل در کد",
+      "nameFa": "میانبرهای‌صفحه‌کلید"
+    },
+    {
+      "nameEn": "Legal hold",
+      "letter": "L",
+      "status": "غایب از این checkout",
+      "nameFa": "نگهداشت حقوقی داده"
+    },
+    {
+      "nameEn": "Library",
+      "letter": "L",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "کتابخانه"
+    },
+    {
+      "nameEn": "Line charts",
+      "letter": "L",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمودارهای‌خطی"
+    },
+    {
+      "nameEn": "Link previews",
+      "letter": "L",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پیش‌نمایش پیوند"
+    },
+    {
+      "nameEn": "Link to page block",
+      "letter": "L",
+      "status": "موجود/معادل در کد",
+      "nameFa": "پیوند به بلوک صفحه"
+    },
+    {
+      "nameEn": "Linked view of data source",
+      "letter": "L",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای پیوندشدهٔ منبع داده"
+    },
+    {
+      "nameEn": "List view",
+      "letter": "L",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای فهرستی"
+    },
+    {
+      "nameEn": "Live collaboration",
+      "letter": "L",
+      "status": "موجود/معادل در کد",
+      "nameFa": "همکاری زنده"
+    },
+    {
+      "nameEn": "Live database data",
+      "letter": "L",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دادهٔ زندهٔ پایگاه داده"
+    },
+    {
+      "nameEn": "Localization",
+      "letter": "L",
+      "status": "موجود/معادل در کد",
+      "nameFa": "بومی سازی"
+    },
+    {
+      "nameEn": "Locked views",
+      "letter": "L",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نماهای‌قفل‌شده"
+    },
+    {
+      "nameEn": "Locking",
+      "letter": "L",
+      "status": "موجود/معادل در کد",
+      "nameFa": "قفل کردن"
+    },
+    {
+      "nameEn": "Login methods",
+      "letter": "L",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "روش‌های‌ورود"
+    },
+    {
+      "nameEn": "Loom embed",
+      "letter": "L",
+      "status": "غایب از این checkout",
+      "nameFa": "جاسازی Loom"
+    },
+    {
+      "nameEn": "Map embed",
+      "letter": "M",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جاسازی نقشه"
+    },
+    {
+      "nameEn": "Map view",
+      "letter": "M",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای نقشه"
+    },
+    {
+      "nameEn": "Markdown import",
+      "letter": "M",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "درون‌ریزی Markdown"
+    },
+    {
+      "nameEn": "Markdown shortcuts",
+      "letter": "M",
+      "status": "موجود/معادل در کد",
+      "nameFa": "میانبرهای‌Markdown"
+    },
+    {
+      "nameEn": "MCP",
+      "letter": "M",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پروتکل MCP برای اتصال عامل‌ها"
+    },
+    {
+      "nameEn": "MCP connections",
+      "letter": "M",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "اتصال‌های‌MCP"
+    },
+    {
+      "nameEn": "Media blocks",
+      "letter": "M",
+      "status": "موجود/معادل در کد",
+      "nameFa": "بلوک‌های‌رسانه‌ای"
+    },
+    {
+      "nameEn": "Meeting audio recording Beta",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "ضبط صدای جلسه (بتا)"
+    },
+    {
+      "nameEn": "Meeting detection notifications Beta",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "اعلان تشخیص جلسه (بتا)"
+    },
+    {
+      "nameEn": "Meeting transcription Beta",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "رونویسی جلسه (بتا)"
+    },
+    {
+      "nameEn": "Members",
+      "letter": "M",
+      "status": "موجود/معادل در کد",
+      "nameFa": "اعضا"
+    },
+    {
+      "nameEn": "Mentions",
+      "letter": "M",
+      "status": "موجود/معادل در کد",
+      "nameFa": "اشاره به افراد و صفحه‌ها"
+    },
+    {
+      "nameEn": "Mermaid",
+      "letter": "M",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمودارهای‌Mermaid"
+    },
+    {
+      "nameEn": "MFA enforcement",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "الزام احراز هویت چندمرحله‌ای"
+    },
+    {
+      "nameEn": "Miro embed",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "جاسازی Miro"
+    },
+    {
+      "nameEn": "Mobile apps",
+      "letter": "M",
+      "status": "موجود/معادل در کد",
+      "nameFa": "اپلیکیشن‌های‌موبایل"
+    },
+    {
+      "nameEn": "Mobile push notifications",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "اعلان‌های‌فوری موبایل"
+    },
+    {
+      "nameEn": "Mobile share extension",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "افزونهٔ اشتراک‌گذاری موبایل"
+    },
+    {
+      "nameEn": "Mobile widgets",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "ویجت های‌موبایل"
+    },
+    {
+      "nameEn": "Monday.com importer",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی از Monday.com"
+    },
+    {
+      "nameEn": "Move page",
+      "letter": "M",
+      "status": "موجود/معادل در کد",
+      "nameFa": "انتقال صفحه"
+    },
+    {
+      "nameEn": "Multi-block selection",
+      "letter": "M",
+      "status": "موجود/معادل در کد",
+      "nameFa": "انتخاب چند بلوک"
+    },
+    {
+      "nameEn": "Multi-source databases",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "پایگاه‌های‌دادهٔ چندمنبعی"
+    },
+    {
+      "nameEn": "Multiple calendars",
+      "letter": "M",
+      "status": "غایب از این checkout",
+      "nameFa": "چند تقویم"
+    },
+    {
+      "nameEn": "Navigation",
+      "letter": "N",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ناوبری"
+    },
+    {
+      "nameEn": "Nested pages",
+      "letter": "N",
+      "status": "موجود/معادل در کد",
+      "nameFa": "صفحه‌های‌تو‌در‌تو"
+    },
+    {
+      "nameEn": "Network control",
+      "letter": "N",
+      "status": "غایب از این checkout",
+      "nameFa": "کنترل شبکه"
+    },
+    {
+      "nameEn": "No training on your data",
+      "letter": "N",
+      "status": "غایب از این checkout",
+      "nameFa": "استفاده‌نکردن از دادهٔ شما برای آموزش مدل"
+    },
+    {
+      "nameEn": "Notification settings",
+      "letter": "N",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "تنظیمات اعلان"
+    },
+    {
+      "nameEn": "Notifications",
+      "letter": "N",
+      "status": "موجود/معادل در کد",
+      "nameFa": "اطلاعیه ها"
+    },
+    {
+      "nameEn": "Notion Agent",
+      "letter": "N",
+      "status": "غایب از این checkout",
+      "nameFa": "عامل هوش مصنوعی نوشن"
+    },
+    {
+      "nameEn": "Notion Agents app",
+      "letter": "N",
+      "status": "غایب از این checkout",
+      "nameFa": "اپلیکیشن عامل‌های‌هوش مصنوعی نوشن"
+    },
+    {
+      "nameEn": "Notion Calendar",
+      "letter": "N",
+      "status": "غایب از این checkout",
+      "nameFa": "تقویم نوشن"
+    },
+    {
+      "nameEn": "Notion CLI",
+      "letter": "N",
+      "status": "غایب از این checkout",
+      "nameFa": "ابزار خط فرمان نوشن"
+    },
+    {
+      "nameEn": "Notion Sites",
+      "letter": "N",
+      "status": "غایب از این checkout",
+      "nameFa": "سایت‌های‌نوشن"
+    },
+    {
+      "nameEn": "Number charts",
+      "letter": "N",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمودارهای‌عددی"
+    },
+    {
+      "nameEn": "Number format options",
+      "letter": "N",
+      "status": "موجود/معادل در کد",
+      "nameFa": "گزینه‌های‌قالب‌بندی عدد"
+    },
+    {
+      "nameEn": "OAuth for public integrations",
+      "letter": "O",
+      "status": "غایب از این checkout",
+      "nameFa": "OAuth برای یکپارچه‌سازی‌های‌عمومی"
+    },
+    {
+      "nameEn": "Offline access",
+      "letter": "O",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دسترسی آفلاین"
+    },
+    {
+      "nameEn": "Open access",
+      "letter": "O",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دسترسی عمومی"
+    },
+    {
+      "nameEn": "Open page, form, or URL",
+      "letter": "O",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "بازکردن صفحه، فرم یا نشانی اینترنتی"
+    },
+    {
+      "nameEn": "Open pages in preview mode",
+      "letter": "O",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "بازکردن صفحه‌ها در حالت پیش‌نمایش"
+    },
+    {
+      "nameEn": "Owners",
+      "letter": "O",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مالکان"
+    },
+    {
+      "nameEn": "Page added trigger",
+      "letter": "P",
+      "status": "غایب از این checkout",
+      "nameFa": "محرک افزودن صفحه"
+    },
+    {
+      "nameEn": "Page analytics",
+      "letter": "P",
+      "status": "غایب از این checkout",
+      "nameFa": "تحلیل بازدید صفحه"
+    },
+    {
+      "nameEn": "Page cover",
+      "letter": "P",
+      "status": "موجود/معادل در کد",
+      "nameFa": "جلد صفحه"
+    },
+    {
+      "nameEn": "Page export",
+      "letter": "P",
+      "status": "موجود/معادل در کد",
+      "nameFa": "برون‌بری صفحه"
+    },
+    {
+      "nameEn": "Page font options",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "گزینه‌های‌قلم صفحه"
+    },
+    {
+      "nameEn": "Page icons and covers customization",
+      "letter": "P",
+      "status": "موجود/معادل در کد",
+      "nameFa": "شخصی‌سازی نماد و جلد صفحه"
+    },
+    {
+      "nameEn": "Page layout",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "چیدمان صفحه"
+    },
+    {
+      "nameEn": "Page links",
+      "letter": "P",
+      "status": "موجود/معادل در کد",
+      "nameFa": "پیوندهای‌صفحه"
+    },
+    {
+      "nameEn": "Page management",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مدیریت صفحه"
+    },
+    {
+      "nameEn": "Page permission defaults",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مجوزهای‌پیش‌فرض صفحه"
+    },
+    {
+      "nameEn": "Page verification",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "تأیید اعتبار صفحه"
+    },
+    {
+      "nameEn": "Participant identification Beta",
+      "letter": "P",
+      "status": "غایب از این checkout",
+      "nameFa": "شناسایی شرکت‌کنندگان (بتا)"
+    },
+    {
+      "nameEn": "Permissions",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مجوزها"
+    },
+    {
+      "nameEn": "Presence indicators",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نشانگرهای‌حضور"
+    },
+    {
+      "nameEn": "Presentation mode",
+      "letter": "P",
+      "status": "غایب از این checkout",
+      "nameFa": "حالت ارائه"
+    },
+    {
+      "nameEn": "Private access",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دسترسی خصوصی"
+    },
+    {
+      "nameEn": "Profile New",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمایه جدید"
+    },
+    {
+      "nameEn": "Property defaults",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مقدارهای‌پیش‌فرض ویژگی"
+    },
+    {
+      "nameEn": "Property edited trigger",
+      "letter": "P",
+      "status": "غایب از این checkout",
+      "nameFa": "محرک ویرایش ویژگی"
+    },
+    {
+      "nameEn": "Property visibility",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمایش ویژگی"
+    },
+    {
+      "nameEn": "Public integrations",
+      "letter": "P",
+      "status": "غایب از این checkout",
+      "nameFa": "یکپارچه‌سازی‌های‌عمومی"
+    },
+    {
+      "nameEn": "Public page publishing",
+      "letter": "P",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "انتشار عمومی صفحه"
+    },
+    {
+      "nameEn": "Public sharing restrictions",
+      "letter": "P",
+      "status": "غایب از این checkout",
+      "nameFa": "محدودیت‌های‌اشتراک‌گذاری عمومی"
+    },
+    {
+      "nameEn": "Quick capture",
+      "letter": "Q",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ثبت سریع محتوا"
+    },
+    {
+      "nameEn": "Quick filters",
+      "letter": "Q",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فیلترهای‌سریع"
+    },
+    {
+      "nameEn": "Quick find",
+      "letter": "Q",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جست‌وجوی سریع"
+    },
+    {
+      "nameEn": "Quip importer",
+      "letter": "Q",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی از Quip"
+    },
+    {
+      "nameEn": "Recent pages",
+      "letter": "R",
+      "status": "موجود/معادل در کد",
+      "nameFa": "صفحه‌های‌اخیر"
+    },
+    {
+      "nameEn": "Recurring templates",
+      "letter": "R",
+      "status": "غایب از این checkout",
+      "nameFa": "قالب‌های‌تکرارشونده"
+    },
+    {
+      "nameEn": "Relation",
+      "letter": "R",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "رابطهٔ بین ردیف‌ها"
+    },
+    {
+      "nameEn": "Reminders",
+      "letter": "R",
+      "status": "موجود/معادل در کد",
+      "nameFa": "یادآورها"
+    },
+    {
+      "nameEn": "Remove Notion branding",
+      "letter": "R",
+      "status": "خارج از دامنهٔ مستقیم اپ",
+      "nameFa": "حذف نشان تجاری نوشن"
+    },
+    {
+      "nameEn": "Request access",
+      "letter": "R",
+      "status": "غایب از این checkout",
+      "nameFa": "درخواست دسترسی"
+    },
+    {
+      "nameEn": "Required questions",
+      "letter": "R",
+      "status": "موجود/معادل در کد",
+      "nameFa": "پرسش‌های‌اجباری"
+    },
+    {
+      "nameEn": "Response database",
+      "letter": "R",
+      "status": "موجود/معادل در کد",
+      "nameFa": "پایگاه دادهٔ پاسخ‌ها"
+    },
+    {
+      "nameEn": "Restricted member",
+      "letter": "R",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "عضو محدود"
+    },
+    {
+      "nameEn": "Rich text formatting",
+      "letter": "R",
+      "status": "موجود/معادل در کد",
+      "nameFa": "قالب‌بندی متن غنی"
+    },
+    {
+      "nameEn": "Role-based access",
+      "letter": "R",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دسترسی مبتنی بر نقش"
+    },
+    {
+      "nameEn": "Rollup",
+      "letter": "R",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "تجمیع داده‌های‌رابطه‌ای"
+    },
+    {
+      "nameEn": "Row page templates",
+      "letter": "R",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "قالب صفحهٔ ردیف"
+    },
+    {
+      "nameEn": "SAML SSO",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "ورود یکپارچهٔ سازمانی با SAML"
+    },
+    {
+      "nameEn": "Scheduled trigger",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "محرک زمان‌بندی‌شده"
+    },
+    {
+      "nameEn": "Scheduling",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "برنامه ریزی"
+    },
+    {
+      "nameEn": "SCIM API",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "رابط مدیریت اعضای سازمان با SCIM"
+    },
+    {
+      "nameEn": "SDK",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "کیت توسعهٔ نرم‌افزار (SDK)"
+    },
+    {
+      "nameEn": "Search engine indexing",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمایه‌سازی در موتورهای‌جست‌وجو"
+    },
+    {
+      "nameEn": "Search filters",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فیلترهای‌جستجو"
+    },
+    {
+      "nameEn": "Searchable meeting notes Beta",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "جست‌وجو در یادداشت‌های‌جلسه (بتا)"
+    },
+    {
+      "nameEn": "Seat and billing management",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "مدیریت اعضای اشتراک و صورتحساب"
+    },
+    {
+      "nameEn": "Security and compliance",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "امنیت و انطباق"
+    },
+    {
+      "nameEn": "Send email",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "ارسال ایمیل"
+    },
+    {
+      "nameEn": "Send notification",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "ارسال اعلان"
+    },
+    {
+      "nameEn": "Send Slack notification",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "ارسال اعلان در Slack"
+    },
+    {
+      "nameEn": "SEO settings",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "تنظیمات سئو"
+    },
+    {
+      "nameEn": "Session and device management",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "مدیریت نشست‌ها و دستگاه‌ها"
+    },
+    {
+      "nameEn": "Share links",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پیوندهای‌اشتراک‌گذاری"
+    },
+    {
+      "nameEn": "Shareable forms",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فرم‌های‌قابل‌اشتراک‌گذاری"
+    },
+    {
+      "nameEn": "Sharing permissions",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مجوزهای‌اشتراک‌گذاری"
+    },
+    {
+      "nameEn": "Show confirmation",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "نمایش پیام تأیید"
+    },
+    {
+      "nameEn": "Sidebar",
+      "letter": "S",
+      "status": "موجود/معادل در کد",
+      "nameFa": "نوار کناری"
+    },
+    {
+      "nameEn": "Sidebar edit controls",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "کنترل‌های‌ویرایش نوار کناری"
+    },
+    {
+      "nameEn": "Sidebar sections",
+      "letter": "S",
+      "status": "موجود/معادل در کد",
+      "nameFa": "بخش‌های‌نوار کناری"
+    },
+    {
+      "nameEn": "Site analytics",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "تحلیل بازدید سایت"
+    },
+    {
+      "nameEn": "Site themes and styling",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "قالب و ظاهر سایت"
+    },
+    {
+      "nameEn": "Skill templates",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "قالب مهارت‌ها"
+    },
+    {
+      "nameEn": "Skills",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "مهارت‌ها"
+    },
+    {
+      "nameEn": "Slash commands",
+      "letter": "S",
+      "status": "موجود/معادل در کد",
+      "nameFa": "دستورهای‌اسلش"
+    },
+    {
+      "nameEn": "Small text",
+      "letter": "S",
+      "status": "موجود/معادل در کد",
+      "nameFa": "متن کوچک"
+    },
+    {
+      "nameEn": "Sprints",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "اسپرینت‌ها"
+    },
+    {
+      "nameEn": "Stacked and grouped charts",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمودارهای‌انباشته و گروه‌بندی‌شده"
+    },
+    {
+      "nameEn": "Sub-grouping",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "گروه‌بندی تو‌در‌تو"
+    },
+    {
+      "nameEn": "Sub-items",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "زیرموردها"
+    },
+    {
+      "nameEn": "Suggested edits",
+      "letter": "S",
+      "status": "غایب از این checkout",
+      "nameFa": "ویرایش‌های‌پیشنهادی"
+    },
+    {
+      "nameEn": "Synced block updates",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "به‌روزرسانی بلوک‌های‌همگام‌شده"
+    },
+    {
+      "nameEn": "Synced blocks",
+      "letter": "S",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "بلوک‌های‌همگام‌شده"
+    },
+    {
+      "nameEn": "Tabbed view",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای زبانه‌ای"
+    },
+    {
+      "nameEn": "Table",
+      "letter": "T",
+      "status": "موجود/معادل در کد",
+      "nameFa": "جدول"
+    },
+    {
+      "nameEn": "Table of contents",
+      "letter": "T",
+      "status": "موجود/معادل در کد",
+      "nameFa": "فهرست مطالب"
+    },
+    {
+      "nameEn": "Table view",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای جدول"
+    },
+    {
+      "nameEn": "Tabs Beta",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "زبانه‌ها (بتا)"
+    },
+    {
+      "nameEn": "Teamspaces",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فضاهای‌تیمی"
+    },
+    {
+      "nameEn": "Template buttons",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "دکمه‌های‌قالب"
+    },
+    {
+      "nameEn": "Template gallery",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "گالری قالب‌ها"
+    },
+    {
+      "nameEn": "Template marketplace",
+      "letter": "T",
+      "status": "خارج از دامنهٔ مستقیم اپ",
+      "nameFa": "بازار قالب‌ها"
+    },
+    {
+      "nameEn": "Templates",
+      "letter": "T",
+      "status": "موجود/معادل در کد",
+      "nameFa": "قالب ها"
+    },
+    {
+      "nameEn": "Time zone support",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "پشتیبانی از منطقهٔ زمانی"
+    },
+    {
+      "nameEn": "Timeline view",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نمای خط زمانی"
+    },
+    {
+      "nameEn": "Transcription summary Beta",
+      "letter": "T",
+      "status": "غایب از این checkout",
+      "nameFa": "خلاصهٔ رونویسی جلسه (بتا)"
+    },
+    {
+      "nameEn": "Trash and restore",
+      "letter": "T",
+      "status": "موجود/معادل در کد",
+      "nameFa": "سطل زباله و بازیابی"
+    },
+    {
+      "nameEn": "Trello importer",
+      "letter": "T",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی از Trello"
+    },
+    {
+      "nameEn": "Turn into",
+      "letter": "T",
+      "status": "موجود/معادل در کد",
+      "nameFa": "تبدیل بلوک به نوع دیگر"
+    },
+    {
+      "nameEn": "Two-step verification",
+      "letter": "T",
+      "status": "غایب از این checkout",
+      "nameFa": "تأیید دومرحله‌ای"
+    },
+    {
+      "nameEn": "Two-way relations",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "رابطه‌های‌دوسویه"
+    },
+    {
+      "nameEn": "Typeform embed",
+      "letter": "T",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "جاسازی Typeform"
+    },
+    {
+      "nameEn": "User Group",
+      "letter": "U",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "گروه کاربران"
+    },
+    {
+      "nameEn": "Version history",
+      "letter": "V",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "تاریخچهٔ نسخه‌ها"
+    },
+    {
+      "nameEn": "Video meeting join",
+      "letter": "V",
+      "status": "غایب از این checkout",
+      "nameFa": "پیوستن به جلسهٔ ویدیویی"
+    },
+    {
+      "nameEn": "View controls",
+      "letter": "V",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "کنترل‌های‌نما"
+    },
+    {
+      "nameEn": "Web bookmark",
+      "letter": "W",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "نشانک وب"
+    },
+    {
+      "nameEn": "Web Clipper",
+      "letter": "W",
+      "status": "غایب از این checkout",
+      "nameFa": "ذخیره‌ساز وب"
+    },
+    {
+      "nameEn": "Webhook actions",
+      "letter": "W",
+      "status": "غایب از این checkout",
+      "nameFa": "کنش‌های‌وب‌هوک"
+    },
+    {
+      "nameEn": "Wiki",
+      "letter": "W",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "ویکی"
+    },
+    {
+      "nameEn": "Word importer",
+      "letter": "W",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی از Word"
+    },
+    {
+      "nameEn": "Workers",
+      "letter": "W",
+      "status": "غایب از این checkout",
+      "nameFa": "کارگران"
+    },
+    {
+      "nameEn": "Workspace analytics",
+      "letter": "W",
+      "status": "غایب از این checkout",
+      "nameFa": "تحلیل فضای کاری"
+    },
+    {
+      "nameEn": "Workspace directory",
+      "letter": "W",
+      "status": "ناتمام یا فقط بخشی",
+      "nameFa": "فهرست اعضای فضای کاری"
+    },
+    {
+      "nameEn": "Workspace export",
+      "letter": "W",
+      "status": "موجود/معادل در کد",
+      "nameFa": "برون‌بری فضای کاری"
+    },
+    {
+      "nameEn": "Workspace search",
+      "letter": "W",
+      "status": "موجود/معادل در کد",
+      "nameFa": "جست‌وجو در فضای کاری"
+    },
+    {
+      "nameEn": "Workspace settings",
+      "letter": "W",
+      "status": "موجود/معادل در کد",
+      "nameFa": "تنظیمات فضای کاری"
+    },
+    {
+      "nameEn": "Workspace switcher",
+      "letter": "W",
+      "status": "موجود/معادل در کد",
+      "nameFa": "جابه‌جایی بین فضاهای‌کاری"
+    },
+    {
+      "nameEn": "Wrap cell content",
+      "letter": "W",
+      "status": "موجود/معادل در کد",
+      "nameFa": "شکستن متن سلول در چند سطر"
+    },
+    {
+      "nameEn": "ZIP/universal importer",
+      "letter": "Z",
+      "status": "غایب از این checkout",
+      "nameFa": "درون‌ریزی ZIP و قالب‌های‌عمومی"
+    }
+  ]
+}

@@ -20,6 +20,7 @@
     "check-hambaft:production": "node scripts/check-deployed-hambaft-site.js",
     "check-templates:production": "node scripts/check-deployed-templates.js",
     "test:hambaft-pricing": "node --experimental-strip-types --test scripts/tests/hambaft-pricing.test.mjs scripts/tests/hambaft-site-audit.test.mjs",
+    "test:hambaft-features": "node --test scripts/tests/hambaft-feature-directory.test.mjs",
     "generate-sitemap": "node scripts/generate-sitemap.js",
     "generate-sitemap:cached": "node scripts/generate-sitemap.js --reuse-existing-templates",
     "generate-sprite": "node scripts/generate-sprite.js"
