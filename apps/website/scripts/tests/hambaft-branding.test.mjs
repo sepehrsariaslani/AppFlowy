@@ -90,7 +90,8 @@ test('documentation and published-page fallbacks use Hambaft branding', async ()
   ]);
 
   assert.match(middleware, /new URL\('\/guide\/getting-started-hambaft', request\.url\)/);
-  assert.match(nextConfig, /destination: 'https:\/\/docs\.hambaft\.ir'/);
+  assert.doesNotMatch(nextConfig, /source: '\/appflowy-blocks'/);
+  assert.doesNotMatch(nextConfig, /source: '\/guide(?:\/:slug)?'/);
   assert.match(metadata, /'https:\/\/hambaft\.ir'/);
   assert.match(metadata, /'https:\/\/docs\.hambaft\.ir'/);
   assert.match(shareCard, /Hambaft/);

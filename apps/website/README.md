@@ -55,9 +55,10 @@ defaults to `https://docs.hambaft.ir`. Route the docs hostname to the website
 service on port `30013` and issue a TLS certificate that includes
 `docs.hambaft.ir`. The Nginx virtual host example is in
 `deploy/docs.hambaft.ir.nginx.conf`; obtain the certificate before enabling its
-HTTPS server block. Requests to the old `/guide` URLs permanently redirect to
-the new host. The marketing sitemap does not list guide pages; the docs host
-serves its own root-path sitemap and robots file.
+HTTPS server block. The same Persian guide pages remain directly available under
+`/guide` on the marketing host and declare their matching root-path docs URL as
+canonical. The marketing sitemap does not list guide pages; the docs host serves
+its own root-path sitemap and robots file.
 
 Inherited blog/template publishing scripts maintain their separate AppFlowy
 fixtures under `scripts/legacy-seo/`, not under the public routes. Legacy pages

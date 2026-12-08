@@ -64,6 +64,13 @@ export default function HambaftDownloadPage() {
           </p>
         )}
         {shareableWorkspace && <CopyHambaftWorkspaceLink address={shareableWorkspace} />}
+        <div data-testid='hambaft-download-upstream' className='mt-4 text-sm text-text-secondary'>
+          اگر نسخهٔ اصلی AppFlowy را می‌خواهید، به صفحهٔ رسمی دانلود آن بروید.
+          {' '}
+          <a href='https://appflowy.com/download' className='font-medium underline underline-offset-4'>
+            صفحهٔ رسمی دانلود AppFlowy
+          </a>
+        </div>
         {!hambaftWorkspaceUrl && (
           <Link href='/starter-kits' data-testid='hambaft-download-starter'
             className='mt-3 inline-flex min-h-10 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>

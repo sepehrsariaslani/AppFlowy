@@ -22,6 +22,10 @@ export default function ExpiredInvitationPage() {
           از کسی که دعوت را فرستاده بخواهید پیوند تازه‌ای بفرستد. این صفحه دعوت را تمدید نمی‌کند و عضویت در فضای کاری را تأیید نمی‌کند.
         </p>
         <Link href='/help#login' className={`mt-3 ${action}`}>راهنمای ورود و دسترسی هم‌بافت</Link>
+        <div className='mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm'>
+          <a href='https://appflowy.com/download' rel='noreferrer' className={action}>دانلود رسمی AppFlowy</a>
+          <a href='https://discord.gg/9Q2xaN37tV' rel='noreferrer' className={action}>دیسکورد AppFlowy</a>
+        </div>
       </div>
     </div>
   );

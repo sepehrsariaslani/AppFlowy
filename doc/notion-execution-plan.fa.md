@@ -6,6 +6,7 @@
 - فایل‌ها: `apps/website/next.config.mjs`، `app/download{,ed}/page.tsx`، `app/invitation/expired/page.tsx`، `README.md`، `cypress.config.js`، آزمون‌های `cypress/e2e/{legacy-route-attribution-fa.cy.ts,hambaft-mobile-nav-fa.cy.ts}` و `scripts/tests/{hambaft-route-attribution.test.mjs,hambaft-search-policy.test.mjs,hambaft-branding.test.mjs}`.
 - آزمون مسیرها و sitemap در Node، ۴/۴ گذشت؛ چهار بررسی مستقل از آزمون branding نیز ۴/۴ گذشتند. ESLint هدفمند و بررسی Prettier و `git diff --check` موفق شدند. اجرای کامل `hambaft-branding.test.mjs` هنوز در بررسی رشتهٔ `AppFlowy` در locale موجود `am-ET.json` شکست می‌خورد. Cypress جدید به‌دلیل توقف کامپایل Next dev هنگام دریافت فونت Google پاسخ نهایی نداد؛ اجرای کامل `home-fa.cy.ts` هم در این نوبت نتیجهٔ نهایی ندارد. بیلد production در این بسته اجرا نشد.
 - `/plans` و `/help/contact` هنوز صادقانه اعلام می‌کنند که قیمت، خرید، مسیر تماس فروش و checkout فعال نیست. جزئیات پلن‌ها/مبالغ، نشانی تماس فروش و درگاه پرداخت برای تکمیل فروش از کاربر پرسیده شده‌اند؛ تا دریافتشان هیچ پرداخت یا قیمت ساختگی اضافه نمی‌شود. گام بعد: پاسخ تجاری را به مسیر قیمت و تماس واقعی تبدیل کنید، سپس Cypress را با build/فونت در دسترس دوباره اجرا کنید.
+- این بسته به سایت یا سرویس production دست نزد؛ build تولیدی، انتشار و معیار پذیرش مرورگر هنوز بازند.
 
 ## وب — ذخیرهٔ تنظیمات زیرجدول مرتبط (جزئی، ۲۰۲۶-۱۲-۰۸)
 

@@ -20,6 +20,14 @@ test('production robots points to the Hambaft-only sitemap on the configured ori
     hambaftSitemap(origin).map(({ url }) => url),
     [
       'https://hambaft.example.invalid/',
+      'https://hambaft.example.invalid/product',
+      'https://hambaft.example.invalid/product/docs',
+      'https://hambaft.example.invalid/product/projects',
+      'https://hambaft.example.invalid/product/databases',
+      'https://hambaft.example.invalid/product/calendar',
+      'https://hambaft.example.invalid/product/search',
+      'https://hambaft.example.invalid/product/forms',
+      'https://hambaft.example.invalid/product/ai',
       'https://hambaft.example.invalid/plans',
       'https://hambaft.example.invalid/download',
       'https://hambaft.example.invalid/templates',
@@ -61,6 +69,7 @@ test('preview rules do not announce a sitemap and upstream origins are not accep
   ]) {
     assert.equal(resolveHambaftSiteOrigin(invalid), undefined);
   }
+
   assert.equal(hambaftSiteOrigin, 'https://hambaft.ir');
   assert.equal(hambaftSitemap()[0].url, 'https://hambaft.ir/');
   assert.deepEqual(hambaftRobots(undefined, false), {
