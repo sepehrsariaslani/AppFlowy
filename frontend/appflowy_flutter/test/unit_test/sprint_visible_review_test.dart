@@ -60,7 +60,7 @@ void main() {
       .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
 
-  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintReviewScope scope = SprintReviewScope.all, SprintReviewOrder order = SprintReviewOrder.view, SprintCloseOutcome outcome = SprintCloseOutcome.all, SprintPlan? reviewPlan, ValueChanged<String>? onOpen}) =>
+  Future<void> show(WidgetTester tester, Set<String> ids, {String query = '', bool bySprint = false, bool persian = false, SprintReviewScope scope = SprintReviewScope.all, SprintReviewOrder order = SprintReviewOrder.view, SprintCloseOutcome outcome = SprintCloseOutcome.all, SprintPlan? reviewPlan, ValueChanged<String>? onOpen, bool enableCopy = false}) =>
       tester.pumpWidget(
         MaterialApp(
           home: Directionality(
@@ -93,12 +93,47 @@ void main() {
                 searchBySprintName: bySprint,
                 persianCalendar: persian,
                 noSprintMatchLabel: 'اسپرینت هم‌نام در این نما نیست',
+                copyLabels: enableCopy ? (
+                  action: 'کپی مرور',
+                  heading: 'فقط نتایج همین نما',
+                  success: 'کپی شد',
+                  failure: 'کپی ناموفق بود',
+                ) : null,
+                formatCopyGroup: enableCopy
+                    ? (sprint, count) => '${sprint?.name ?? 'بک‌لاگ'}: $count'
+                    : null,
                 onOpen: onOpen,
               ),
             ),
           ),
         ),
       );
+
+  testWidgets('copies counts only for the filtered review without changing the plan',
+      (tester) async {
+    final copied = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await show(tester, {'in-sprint', 'backlog-row'}, query: 'آماده‌سازی',
+        enableCopy: true);
+    expect(copied, isEmpty);
+    await tester.tap(find.text('کپی مرور'));
+    await tester.pump();
+    expect(copied, ['فقط نتایج همین نما\nاسپرینت ۱۲: 1']);
+    expect(plan.fingerprint, initialPlan);
+
+    await show(tester, {'in-sprint', 'backlog-row'}, query: 'بدون تطابق',
+        enableCopy: true);
+    expect(find.text('کپی مرور'), findsNothing);
+    expect(copied, hasLength(1));
+  });
 
   test('counts only visible view membership before applying search', () {
     final phases = SprintPlan.read({

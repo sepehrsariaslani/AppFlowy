@@ -247,6 +247,8 @@ class SprintVisibleReview extends StatelessWidget {
     this.formatCloseCounts,
     this.persianCalendar = false,
     this.onOpen,
+    this.copyLabels,
+    this.formatCopyGroup,
   });
 
   final SprintPlan plan;
@@ -265,6 +267,37 @@ class SprintVisibleReview extends StatelessWidget {
   final String Function(SprintCloseCounts)? formatCloseCounts;
   final bool persianCalendar;
   final ValueChanged<String>? onOpen;
+  final ({String action, String heading, String success, String failure})? copyLabels;
+  final String Function(Sprint? sprint, int count)? formatCopyGroup;
+
+  Future<void> _copyReview(BuildContext context, List<_ReviewTask> rows) async {
+    final labels = copyLabels;
+    final format = formatCopyGroup;
+    if (labels == null || format == null || rows.isEmpty) return;
+
+    final counts = <String?, int>{};
+    for (final row in rows) {
+      final id = plan.assignments[row.id];
+      counts.update(id, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final text = [
+      labels.heading,
+      for (final entry in counts.entries)
+        format(plan.find(entry.key), entry.value),
+    ].join('\n');
+    String message;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      message = labels.success;
+    } catch (_) {
+      message = labels.failure;
+    }
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -409,7 +442,7 @@ class SprintVisibleReview extends StatelessWidget {
     final header = closeSummary;
     final headerCount = header == null ? 0 : 1;
 
-    return ListView.builder(
+    final list = ListView.builder(
       key: const ValueKey('sprint-visible-review'),
       itemCount: results.length + headerCount,
       itemBuilder: (context, index) {
@@ -451,6 +484,22 @@ class SprintVisibleReview extends StatelessWidget {
           ),
         );
       },
+    );
+    final labels = copyLabels;
+    if (labels == null || formatCopyGroup == null) return list;
+
+    return Column(
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            onPressed: () => _copyReview(context, results),
+            icon: const Icon(Icons.copy),
+            label: Text(labels.action),
+          ),
+        ),
+        Expanded(child: list),
+      ],
     );
   }
 }

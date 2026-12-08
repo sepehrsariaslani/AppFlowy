@@ -280,6 +280,10 @@
     "editTooltip": "Edit Rollup"
   },
   "sprintVisibleReview": {
+    "copyReview": "Copy review summary",
+    "copyReviewHeading": "Current review results only",
+    "copyReviewSuccess": "Review summary copied.",
+    "copyReviewFailed": "Could not copy the review summary.",
     "clearSearch": "Clear search",
     "scopeCount": "{scope}, {count} tasks in the current view",
     "orderLabel": "Sprint order",

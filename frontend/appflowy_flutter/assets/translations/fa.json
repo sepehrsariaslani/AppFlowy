@@ -280,6 +280,10 @@
     "editTooltip": "ویرایش Rollup"
   },
   "sprintVisibleReview": {
+    "copyReview": "کپی خلاصهٔ مرور",
+    "copyReviewHeading": "فقط نتایج همین نما",
+    "copyReviewSuccess": "خلاصه کپی شد.",
+    "copyReviewFailed": "کپی خلاصه انجام نشد.",
     "clearSearch": "پاک‌کردن جست‌وجو",
     "scopeCount": "{scope}، {count} تسک در نمای فعلی",
     "orderLabel": "ترتیب اسپرینت‌ها",

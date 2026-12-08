@@ -690,6 +690,21 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                       'unknown': countFormat.format(counts.unknown),
                     },
                   ),
+              copyLabels: (
+                action: 'sprintVisibleReview.copyReview'.tr(),
+                heading: 'sprintVisibleReview.copyReviewHeading'.tr(),
+                success: 'sprintVisibleReview.copyReviewSuccess'.tr(),
+                failure: 'sprintVisibleReview.copyReviewFailed'.tr(),
+              ),
+              formatCopyGroup: (sprint, count) {
+                final label = sprint?.name.replaceAll(RegExp(r'\s+'), ' ').trim() ??
+                    'sprintVisibleReview.backlog'.tr();
+                final scope = sprint == null ? label :
+                    '$label · ${_phase(context, sprint.phase)}';
+                return 'sprintVisibleReview.scopeCount'.tr(
+                  namedArgs: {'scope': scope, 'count': countFormat.format(count)},
+                );
+              },
               closedResultLabels: (
                 done: 'sprintVisibleReview.doneAtClose'.tr(),
                 unfinished: 'sprintVisibleReview.unfinishedAtClose'.tr(),
