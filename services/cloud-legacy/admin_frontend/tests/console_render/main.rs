@@ -676,6 +676,27 @@ mod tests {
     }
 
     #[test]
+    fn explains_blank_self_profile_dates_in_both_shell_languages() {
+        let html = ConsoleSelfProfileFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture@example.invalid",
+                role: "authenticated",
+                phone: "",
+                email_confirmed_at: Some(""),
+                phone_confirmed_at: Some("  "),
+                last_sign_in_at: Some("2026-12-06T09:00:00Z"),
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T10:00:00Z",
+            },
+        }.render().unwrap();
+        assert_eq!(html.matches("زمانی ثبت نشده است.").count(), 2);
+        assert_eq!(html.matches(r#"<bdi dir="ltr">-</bdi>"#).count(), 2);
+        assert_eq!(html.matches("data-console-time").count(), 3);
+        assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+    }
+
+    #[test]
     fn explains_missing_contact_values_without_replacing_nonempty_values() {
         let missing = render_self_profile_with_contact("authenticated", "", "  ");
         assert!(missing.contains("ایمیلی ثبت نشده است."));

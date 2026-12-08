@@ -44,7 +44,12 @@
   <dd>
     {% match user.email_confirmed_at %}
     {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}
+      <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
+      <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
+      {% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
     {% when None %}
       <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
       <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
@@ -57,7 +62,12 @@
   <dd>
     {% match user.phone_confirmed_at %}
     {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}
+      <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
+      <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
+      {% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
     {% when None %}
       <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
       <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
@@ -70,7 +80,12 @@
   <dd>
     {% match user.last_sign_in_at %}
     {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}
+      <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
+      <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
+      {% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
     {% when None %}
       <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
       <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
