@@ -167,6 +167,17 @@ export default function ProjectManagementUseCase() {
             کارهایی که هنوز بارگیری نشده‌اند در «نامشخص» می‌مانند، نه «ناتمام». نتیجه فقط مربوط به کارهای همین نماست و فیلتر چیزی را جابه‌جا نمی‌کند. ممکن است نسخهٔ فعلی فضای کارتان هنوز این فیلتر را نداشته باشد.
           </p>
         </div>
+        <div id='project-sprint-review-reset' className='mt-4 scroll-mt-28 border-t border-border pt-3'>
+          <h3 className='text-sm font-bold text-text-primary'>هنگام مرور، فیلترهای همین اسپرینت را از نو تنظیم کنید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر فیلتر وضعیت و جست‌وجوی عنوان هم‌زمان فعال‌اند و فقط می‌خواهید عبارت جست‌وجو را پاک کنید،
+            «پاک‌کردن جست‌وجوی تسک» را بزنید. فیلتر وضعیت سر جایش می‌ماند.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            برای بازگشت به ترتیب و فیلترهای اولیهٔ همین بخش، اگر «بازنشانی مرور تسک‌ها» را در اپ وب می‌بینید آن را بزنید.
+            این دکمه فیلترهای جدول یا اسپرینت دیگر را عوض نمی‌کند و وضعیت هیچ تسکی تغییر نمی‌کند.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-closed-sprint-counts'>
           <h3 className='text-sm font-bold text-text-primary'>در گزارش دورهٔ بسته، ناتمام با ثبت‌نشده فرق دارد</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>

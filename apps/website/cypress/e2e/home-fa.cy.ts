@@ -1778,3 +1778,19 @@ it('jumps to the selected project topic from the mobile guide navigation', () =>
   cy.location('hash').should('eq', '#project-sprint-planning');
   cy.get('#project-sprint-planning').contains('h2', 'کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید').should('be.visible');
 });
+
+it('finds the sprint review reset guide without implying changes to tasks', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('بازنشانی اسپرینت');
+    cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+  });
+  cy.get('#first-project').contains('a', 'بازنشانی مرور تسک‌های اسپرینت').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-sprint-review-reset');
+  cy.get('#project-sprint-review-reset').within(() => {
+    cy.contains('p', 'فیلتر وضعیت سر جایش می‌ماند').should('be.visible');
+    cy.contains('p', 'وضعیت هیچ تسکی تغییر نمی‌کند').should('be.visible');
+  });
+});
