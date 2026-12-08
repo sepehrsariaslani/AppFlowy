@@ -1351,6 +1351,21 @@ it('opens the current sprint status guide from Persian project help on mobile', 
   });
 });
 
+it('opens the conditional web backlog status guide from Persian project help', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help#first-project');
+  cy.get('#first-project').contains('a', 'پیدا کردن کارهای ناتمام بک‌لاگ').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-backlog-status');
+  cy.get('[data-testid="project-backlog-status-guide"]').within(() => {
+    cy.contains('h3', 'کارهای ناتمامِ بدون اسپرینت را پیدا کنید').should('be.visible');
+    cy.contains('فقط بک‌لاگ').should('be.visible');
+    cy.contains('ستون تیکِ تکمیل').should('be.visible');
+    cy.contains('در «نامشخص» می‌مانند، نه «ناتمام»').should('be.visible');
+    cy.contains('ممکن است نسخهٔ فعلی فضای کارتان هنوز این فیلتر را نداشته باشد').should('be.visible');
+  });
+});
+
 it('searches published update notes in the selected product area with Persian and Arabic spelling', () => {
   cy.viewport(390, 844);
   cy.visit('/updates');

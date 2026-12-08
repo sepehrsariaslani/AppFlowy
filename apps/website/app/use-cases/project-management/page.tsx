@@ -142,6 +142,16 @@ export default function ProjectManagementUseCase() {
             «نامشخص» یعنی وضعیت به‌درستی در دسترس نیست؛ مثلاً ردیف هنوز بارگیری نشده. این کارها را ناتمام حساب نکنید. برای دورهٔ بسته، به نتیجهٔ ثبت‌شدهٔ زمان بستن نگاه کنید، نه چک‌باکس فعلی.
           </p>
         </div>
+        <div id='project-backlog-status' className='mt-4 scroll-mt-28 border-t border-border pt-3'
+          data-testid='project-backlog-status-guide'>
+          <h3 className='text-sm font-bold text-text-primary'>کارهای ناتمامِ بدون اسپرینت را پیدا کنید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            در اپ وب، در بخش «اسپرینت‌ها» روی «فقط بک‌لاگ» بزنید و «بک‌لاگ» را باز کنید. اگر «وضعیت فعلی تسک» را می‌بینید، «ناتمام» را انتخاب کنید. این فیلتر به ستون تیکِ تکمیل که از قبل برای اسپرینت‌ها تنظیم شده نیاز دارد.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            کارهایی که هنوز بارگیری نشده‌اند در «نامشخص» می‌مانند، نه «ناتمام». نتیجه فقط مربوط به کارهای همین نماست و فیلتر چیزی را جابه‌جا نمی‌کند. ممکن است نسخهٔ فعلی فضای کارتان هنوز این فیلتر را نداشته باشد.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-closed-sprint-counts'>
           <h3 className='text-sm font-bold text-text-primary'>در گزارش دورهٔ بسته، ناتمام با ثبت‌نشده فرق دارد</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>

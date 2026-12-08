@@ -81,6 +81,7 @@ export default function HambaftHelpPage() {
             <Link className={actionClass} href='/use-cases/project-management#project-list-subtasks'>دیدن زیرتسک‌ها در نمای فهرست</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-dependencies'>راهنمای بررسی وابستگی کارها</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-current-sprint-status'>پیدا کردن کارهای ناتمام اسپرینت</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-backlog-status'>پیدا کردن کارهای ناتمام بک‌لاگ</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-missing-costs'>اگر ردیفی در زیرجدول هزینه‌ها دیده نمی‌شود</Link>
           </div>
         </section>
