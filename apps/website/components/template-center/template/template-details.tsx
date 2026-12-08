@@ -97,6 +97,7 @@ function TemplateDetails({ template, aboutContent }: { template: Template; about
               <h2>{hambaftSiteOrigin ? 'اشتراک‌گذاری' : 'Share'}</h2>
               <Share
                 compact
+                persian={Boolean(hambaftSiteOrigin)}
                 content={
                   hambaftSiteOrigin
                     ? `قالب ${templateLabel} را در هم‌بافت ببینید.`

@@ -28,6 +28,31 @@ describe('Hambaft links next to the upstream template catalog', () => {
     });
   });
 
+  it('localizes template share controls and announces copy failure instead of success', () => {
+    cy.viewport(390, 844);
+    const writeText = cy.stub().as('writeTemplateLink');
+    writeText.onFirstCall().rejects(new Error('Fixture clipboard denied'));
+    writeText.onSecondCall().resolves();
+    cy.visit('/templates/agency-planning-fixture', {
+      onBeforeLoad(window) {
+        Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } });
+      },
+    });
+    const copyLabel = origin ? 'کپی پیوند قالب' : 'Copy article link';
+    cy.get('.template-sidebar').within(() => {
+      cy.get('button[aria-label="' + (origin ? 'اشتراک‌گذاری در لینکدین' : 'Share on LinkedIn') + '"]').should('exist');
+      cy.get('button[aria-label="' + copyLabel + '"]').click();
+      cy.get('[data-testid="share-copy-status"]').should('be.visible')
+        .and('contain.text', origin ? 'پیوند کپی نشد' : 'The link could not be copied');
+      cy.get('button[aria-label="' + copyLabel + '"]').click();
+      cy.get('[data-testid="share-copy-status"]').should('contain.text', origin ? 'پیوند کپی شد.' : 'Link copied.');
+    });
+    cy.location('href').then((currentUrl) => {
+      expect(writeText).to.have.been.calledWith(currentUrl);
+      expect(writeText.callCount).to.equal(2);
+    });
+  });
+
   for (const width of [390, 1280]) {
     it(`separates the catalog from Persian starter files at ${width}px`, () => {
       cy.viewport(width, 900);
