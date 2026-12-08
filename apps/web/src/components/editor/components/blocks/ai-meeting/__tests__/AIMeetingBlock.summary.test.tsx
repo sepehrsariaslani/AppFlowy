@@ -436,6 +436,15 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       fireEvent.click(preview.getByRole('button', { name: 'Select all shown actions' }));
       fireEvent.click(preview.getByRole('checkbox', { name: 'پیگیری داخلی' }));
       expect(selectionCount.textContent).toBe('2 of 3 shown actions selected.');
+
+      fireEvent.click(preview.getByRole('button', { name: 'Clear action selection' }));
+      expect(selectionCount.textContent).toBe('0 of 3 shown actions selected.');
+      const selectShown = preview.getByRole('button', { name: 'Select all shown actions' });
+
+      expect(document.activeElement).toBe(selectShown);
+      expect(writeText).not.toHaveBeenCalled();
+      fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
+      fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
       fireEvent.click(preview.getByRole('button', { name: 'Copy selected as Markdown checklist' }));
       await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
       expect(writeText).toHaveBeenCalledWith('- [ ] بازبینی طرح\n- [ ] تحویل فایل');

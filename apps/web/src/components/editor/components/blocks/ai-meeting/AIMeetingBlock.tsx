@@ -308,7 +308,11 @@ export const AIMeetingBlock = memo(
         ? actionSelection.indices
         : undefined;
       const selectedItems = actionPreview?.items.filter((_, index) => selectedActions?.has(index)) ?? [];
-      const allShownActionsSelected = selectedItems.length > 0 && selectedItems.length === actionPreview?.items.length;
+      const selectShownActionButton = useRef<HTMLButtonElement>(null);
+      const actionTitle = useRef<HTMLElement>(null);
+      const setShownActionSelection = (indices: readonly number[]) => {
+        if (summarySnapshot) setActionSelection({ snapshot: summarySnapshot, indices: new Set(indices) });
+      };
 
       const openReviewSource = (key: 'notes' | 'transcript', blockId?: string) => {
         if (!availableTabs.some((tab) => tab.key === key)) return;
@@ -725,26 +729,33 @@ export const AIMeetingBlock = memo(
               <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
                 data-testid='meeting-action-preview'
               >
-                <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
+                <summary ref={actionTitle} className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
                   {t('document.aiMeeting.actionPreview.title')}
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.actionPreview.explanation')}</p>
-                {actionPreview.items.length > 1 && (
-                  <Button
-                    type='button'
-                    variant='ghost'
-                    size='sm'
-                    className='mt-2'
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      const indices = allShownActionsSelected ? [] : actionPreview.items.map((_, index) => index);
-
-                      setActionSelection({ snapshot: summarySnapshot, indices: new Set(indices) });
-                    }}
-                  >
-                    {t(allShownActionsSelected ? 'document.aiMeeting.actionPreview.clearSelection' : 'document.aiMeeting.actionPreview.selectShown')}
-                  </Button>
-                )}
+                <div className='mt-2 flex flex-wrap gap-2'>
+                  {actionPreview.items.length > 1 && (
+                    <Button ref={selectShownActionButton} type='button' variant='ghost' size='sm'
+                      aria-disabled={selectedItems.length === actionPreview.items.length}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        if (selectedItems.length === actionPreview.items.length) return;
+                        setShownActionSelection(actionPreview.items.map((_, index) => index));
+                      }}>
+                      {t('document.aiMeeting.actionPreview.selectShown')}
+                    </Button>
+                  )}
+                  {selectedItems.length > 0 && (
+                    <Button type='button' variant='ghost' size='sm'
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setShownActionSelection([]);
+                        (selectShownActionButton.current ?? actionTitle.current)?.focus();
+                      }}>
+                      {t('document.aiMeeting.actionPreview.clearSelection')}
+                    </Button>
+                  )}
+                </div>
                 <p role='status' aria-atomic='true' className='mt-2 text-sm tabular-nums text-text-secondary'>
                   {t('document.aiMeeting.actionPreview.selectionCount', {
                     selected: selectedItems.length.toLocaleString(locale),
