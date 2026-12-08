@@ -1,12 +1,21 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## وب — جابه‌جایی فیلترهای پیشرفته با کشیدن‌ورهاکردن (۲۰۲۶-۱۲-۰۸)
+
+- در پنل ساختار فیلتر، کشیدن از دستگیره و رهاکردن روی لبهٔ ردیف، ترتیب شرط/گروه‌های هم‌والد را تغییر می‌دهد؛ رهاکردن در مرکز گروه، مورد را به انتهای همان گروه می‌برد. انتخاب مقصد و دکمه‌های بالا/پایین برای کنترل دقیق، صفحه‌کلید و صفحهٔ لمسی باقی می‌مانند. تغییر با درخت واقعی Yjs و `executeDatabaseOperations` ثبت می‌شود؛ پیش از نوشتن، ساختار جاری، شناسه، والد، ترتیب، مجوز، عمق مجاز و چرخه دوباره بررسی می‌شود.
+- فایل‌ها: `apps/web/src/components/database/components/filters/advanced/AdvancedFilterStructure.tsx` و `__tests__/AdvancedFilterStructure.test.tsx`؛ ترجمه‌های `apps/web/src/@types/translations/{fa.json,en.json}`؛ ثبت شکاف در `doc/notion-feature-gap-register.fa.md` و `doc/notion-feature-inventory-326.fa.csv`.
+- مبنای مقایسه، [راهنمای رسمی Notion برای نماها و فیلترها](https://www.notion.com/help/views-filters-and-sorts) است؛ فیلترهای پیشرفتهٔ آن گروه‌های AND/OR را تا سه لایه تو در تو پشتیبانی می‌کنند. تطبیق دقیق عمق در همهٔ مسیرهای وب و فیلتر propertyهای محاسبه‌ای در ادامه بررسی می‌شود.
+- دو suite هدفمند Jest با ۸ تست موفق شدند (مدل Yjs و پنل، دسترسی فقط‌خواندنی، انتقال به گروه، بازچینی با لبه، رد چرخه و جداسازی پنل‌ها). یک هشدار Jest دربارهٔ force-exit worker پس از موفقیت تست باقی ماند. ESLint هدفمند موفق شد؛ کلیدهای تازهٔ fa/en و placeholderهایشان برابرند. بررسی کامل fa/en همچنان به‌علت ناهماهنگی قدیمی و نامرتبط `mcp.setup.chatgpt.step4` (`@Hambaft` در انگلیسی در برابر `@هم‌بافت` در فارسی) شکست می‌خورد.
+- بیلد Vite موفق شد: ۱۰٬۳۰۹ ماژول، ۱۳ دقیقه و ۲۰ ثانیه. هشدارهای Browserslist، کلاس‌های مبهم Tailwind، import پویا/ایستای یک ماژول و chunkهای بزرگ (تا ۲٬۰۵۳ کیلوبایت) ثبت شدند. نسخه در `/srv/hambaft/web-release-advanced-filter-dnd-20261208` نصب شد؛ پوشهٔ release قبلی حفظ شد، فقط `appflowy_web` بازآفرینی شد و `nginx -t` موفق بود. روی `app.hambaft.ir`، `/login`، ورودی و bundle فیلتر، bundle مشترک، فایل‌های fa/en، CSS و Peyda همگی ۲۰۰ و اندازهٔ پاسخ برابر `Content-Length` بود.
+- این قابلیت هنوز کامل نیست: تطبیق عمق سه‌لایه، فیلترهای propertyهای محاسبه‌ای و تأیید runtime/Cloud بازند. نشست مجاز، QA موبایل واقعی، RTL و تم تیره انجام نشده‌اند. گام بعد: همین تغییر مستندشده با commit فارسی و push عادی fast-forward منتشر شود؛ سپس به شکاف بعدی فیلترهای محاسبه‌ای برگردید. این بسته پایان parity Notion نیست.
+
 ## وب — ویژگی‌های سنجاق‌شده و پنل جزئیات ردیف (۲۰۲۶-۱۲-۰۸)
 
 - ویرایشگر چیدمان ردیف، سنجاق‌کردن حداکثر ۱۵ ویژگی زیر عنوان و انتقال ویژگی‌ها به پنل جزئیات کنار صفحه را ذخیره می‌کند. یک ویژگی در هر لحظه فقط در یکی از بخش‌های سنجاق‌شده، پنل جزئیات یا گروه قرار می‌گیرد؛ شناسه‌های حذف‌شده هنگام ذخیره کنار گذاشته می‌شوند. نمایش کارت‌مانند از renderer و tokenهای موجود استفاده می‌کند و بازچینی drag برای کارت‌ها خاموش می‌ماند.
 - فایل‌ها: `apps/web/src/application/database-yjs/row-page-layout.ts` و `__tests__/row-page-layout.test.ts`؛ `apps/web/src/components/database/DatabaseRow.tsx`، `components/database/components/database-row/{DatabaseRowProperties.tsx,RowPageSections.tsx}` و `__tests__/RowPageSections.test.tsx`؛ ترجمه‌های `apps/web/src/@types/translations/{en.json,fa.json}`.
 - دو suite Jest هدفمند و ۱۰ تست گذشتند؛ برابری ۵۸ کلید `grid.rowPage` در fa/en و `git diff --check` تأیید شد. ESLint تغییرها بعد از اصلاح فاصله‌گذاری گذشت؛ هشدار import `EditorSkeleton` از قبل موجود است و فایل تست در اجرای ESLint عمومی نادیده گرفته می‌شود. `tsc --noEmit --project tsconfig.web.json` پس از بیش از ۹ دقیقه بی‌خروجی ماند و دستی متوقف شد؛ نتیجهٔ type-check نامشخص است.
 - بیلد Vite با heap چهارگیگ موفق شد: ۱۰٬۳۰۹ ماژول، ۱۲ دقیقه و ۳۷ ثانیه. هشدار Browserslist، کلاس‌های مبهم Tailwind، import پویا/ایستای یک ماژول و chunkهای بزرگ ثبت شدند. release `/srv/hambaft/web-release-rowdetails-20261208` روی `app.hambaft.ir` نصب شد؛ `/login` کد ۲۰۰ داد، JavaScript/CSS/Peyda همگی ۲۰۰ و اندازهٔ پاسخ هر سه برابر `Content-Length` بود. پیکربندی Compose و `nginx -t` موفق‌اند؛ فقط سرویس وب بازآفرینی شد و Cloud دست‌نخورده ماند.
-- گام بعد: پس از نصب روی سایت، همین بسته و این مستندات با commit فارسی و push عادی fast-forward منتشر می‌شوند. ذخیره با نشست واقعی، Cloud CAS، QA موبایل/RTL/تیره و هم‌ترازی کامل native همچنان بازند؛ این بسته پایان parity Notion نیست.
+- این تغییر روی سایت نصب و با commit فارسی و push عادی fast-forward منتشر شد؛ `HEAD` و `origin/main` در `41af9bc` برابر شدند. ذخیره با نشست واقعی، Cloud CAS، QA موبایل/RTL/تیره و هم‌ترازی کامل native همچنان بازند؛ این بسته پایان parity Notion نیست.
 
 ## وب — زبانه‌های زیرجدول مرتبط در جزئیات ردیف (۲۰۲۶-۱۲-۰۸)
 

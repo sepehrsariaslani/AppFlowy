@@ -1,16 +1,38 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import { readAdvancedFilterStructure } from '@/application/database-yjs/advanced-filter-move';
 import { DatabaseContext, type DatabaseContextState } from '@/application/database-yjs/context';
 import { FilterType } from '@/application/database-yjs/database.type';
-import { YjsDatabaseKey, YjsEditorKey, type YDatabaseFilter, type YDatabaseFilters, type YDoc } from '@/application/types';
+import {
+  YjsDatabaseKey,
+  YjsEditorKey,
+  type YDatabaseFilter,
+  type YDatabaseFilters,
+  type YDoc,
+} from '@/application/types';
 
 import { AdvancedFilterStructure } from '../AdvancedFilterStructure';
 
+type AnyConfig = Record<string, (...args: never[]) => unknown> & { element?: HTMLElement };
+const mockAdapter = { dropTargets: [] as AnyConfig[] };
+
+jest.mock('@atlaskit/pragmatic-drag-and-drop/element/adapter', () => ({
+  draggable: () => () => undefined,
+  dropTargetForElements: (config: AnyConfig) => {
+    mockAdapter.dropTargets.push(config);
+    return () => undefined;
+  },
+}));
+
+jest.mock('@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge', () => ({
+  attachClosestEdge: (data: Record<string, unknown>) => ({ ...data, closestEdge: 'top' }),
+  extractClosestEdge: (data: Record<string, unknown>) => data.closestEdge ?? null,
+}));
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { name?: string }) => values?.name ? `${key}:${values.name}` : key,
+    t: (key: string, values?: { name?: string }) => (values?.name ? `${key}:${values.name}` : key),
   }),
 }));
 
@@ -27,6 +49,7 @@ function node(id: string, kind: FilterType, children?: YDatabaseFilter[]) {
   } else {
     result.set(YjsDatabaseKey.field_id, id);
   }
+
   return result as YDatabaseFilter;
 }
 
@@ -45,16 +68,23 @@ function fixture() {
   views.set('grid-view', view);
   view.set(YjsDatabaseKey.filters, filters);
 
-  for (const [id, name] of [['status', 'Status'], ['priority', 'Priority'], ['owner', 'Owner']]) {
+  for (const [id, name] of [
+    ['status', 'Status'],
+    ['priority', 'Priority'],
+    ['owner', 'Owner'],
+  ]) {
     const field = new Y.Map<unknown>();
 
     fields.set(id, field);
     field.set(YjsDatabaseKey.name, name);
   }
-  filters.push([node('root', FilterType.And, [
-    node('group', FilterType.Or, [node('status', FilterType.Data), node('priority', FilterType.Data)]),
-    node('owner', FilterType.Data),
-  ])]);
+
+  filters.push([
+    node('root', FilterType.And, [
+      node('group', FilterType.Or, [node('status', FilterType.Data), node('priority', FilterType.Data)]),
+      node('owner', FilterType.Data),
+    ]),
+  ]);
 
   const context: DatabaseContextState = {
     activeViewId: 'grid-view',
@@ -65,13 +95,19 @@ function fixture() {
     rowMap: {},
     workspaceId: 'workspace',
   };
-  const ids = (parent: string) => readAdvancedFilterStructure(filters)
-    ?.filter(({ parentId }) => parentId === parent).map(({ id }) => id);
+  const ids = (parent: string) =>
+    readAdvancedFilterStructure(filters)
+      ?.filter(({ parentId }) => parentId === parent)
+      .map(({ id }) => id);
 
   return { context, ids };
 }
 
 describe('AdvancedFilterStructure', () => {
+  beforeEach(() => {
+    mockAdapter.dropTargets = [];
+  });
+
   it('moves a real Yjs filter through the Grid panel and preserves sibling order', () => {
     const { context, ids } = fixture();
     const { unmount } = render(
@@ -102,6 +138,117 @@ describe('AdvancedFilterStructure', () => {
     );
 
     expect(screen.queryByText('advancedFilterStructure.title')).toBeNull();
+    expect(ids('group')).toEqual(['status', 'priority']);
+    unmount();
+    context.databaseDoc.destroy();
+  });
+
+  it('moves a filter into a nested group when dropped in its center', () => {
+    const { context, ids } = fixture();
+    const { container, unmount } = render(
+      <DatabaseContext.Provider value={context}>
+        <AdvancedFilterStructure />
+      </DatabaseContext.Provider>
+    );
+
+    fireEvent.click(screen.getByText('advancedFilterStructure.title'));
+    const targetRow = container.querySelector('[data-filter-id="group"]');
+    const target = mockAdapter.dropTargets.find(({ element }) => element === targetRow);
+    const onDrop = target?.onDrop as unknown as (args: unknown) => void;
+
+    expect(targetRow).not.toBeNull();
+    expect(onDrop).toBeDefined();
+    act(() => {
+      onDrop({
+        self: { data: { placement: 'inside' } },
+        source: {
+          data: {
+            type: 'advanced-filter-entry',
+            instanceId: targetRow?.getAttribute('data-filter-instance'),
+            id: 'owner',
+          },
+        },
+      });
+    });
+
+    expect(ids('root')).toEqual(['group']);
+    expect(ids('group')).toEqual(['status', 'priority', 'owner']);
+    unmount();
+    context.databaseDoc.destroy();
+  });
+
+  it('reorders sibling conditions when dropped on a row edge', () => {
+    const { context, ids } = fixture();
+    const { container, unmount } = render(
+      <DatabaseContext.Provider value={context}>
+        <AdvancedFilterStructure />
+      </DatabaseContext.Provider>
+    );
+
+    fireEvent.click(screen.getByText('advancedFilterStructure.title'));
+    const targetRow = container.querySelector('[data-filter-id="status"]');
+    const target = mockAdapter.dropTargets.find(({ element }) => element === targetRow);
+    const onDrop = target?.onDrop as unknown as (args: unknown) => void;
+
+    act(() => {
+      onDrop({
+        self: { data: { placement: 'edge', closestEdge: 'top' } },
+        source: {
+          data: {
+            type: 'advanced-filter-entry',
+            instanceId: targetRow?.getAttribute('data-filter-instance'),
+            id: 'priority',
+          },
+        },
+      });
+    });
+
+    expect(ids('group')).toEqual(['priority', 'status']);
+    unmount();
+    context.databaseDoc.destroy();
+  });
+
+  it('rejects a drop that would move a group inside its own descendant', () => {
+    const { context, ids } = fixture();
+    const { container, unmount } = render(
+      <DatabaseContext.Provider value={context}>
+        <AdvancedFilterStructure />
+      </DatabaseContext.Provider>
+    );
+
+    fireEvent.click(screen.getByText('advancedFilterStructure.title'));
+    const targetRow = container.querySelector('[data-filter-id="status"]');
+    const target = mockAdapter.dropTargets.find(({ element }) => element === targetRow);
+    const canDrop = target?.canDrop as unknown as (args: unknown) => boolean;
+
+    expect(
+      canDrop({
+        source: {
+          data: {
+            type: 'advanced-filter-entry',
+            instanceId: targetRow?.getAttribute('data-filter-instance'),
+            id: 'priority',
+          },
+        },
+      })
+    ).toBe(true);
+    expect(
+      canDrop({
+        source: { data: { type: 'advanced-filter-entry', instanceId: 'another-database', id: 'priority' } },
+      })
+    ).toBe(false);
+    expect(
+      canDrop({
+        source: {
+          data: {
+            type: 'advanced-filter-entry',
+            instanceId: targetRow?.getAttribute('data-filter-instance'),
+            id: 'group',
+          },
+        },
+      })
+    ).toBe(false);
+    expect(ids('root')).toEqual(['group', 'owner']);
     expect(ids('group')).toEqual(['status', 'priority']);
     unmount();
     context.databaseDoc.destroy();
