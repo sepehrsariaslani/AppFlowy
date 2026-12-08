@@ -114,7 +114,24 @@ String? _formatPeriod(Sprint sprint, bool persian) {
 }
 
 enum SprintReviewScope { all, planning, active, planned, closed, backlog }
-enum SprintReviewOrder { view, startNew, startOld, nameAscending, nameDescending }
+enum SprintReviewOrder {
+  view,
+  startNew,
+  startOld,
+  nameAscending,
+  nameDescending,
+  taskAscending,
+  taskDescending,
+}
+
+typedef _ReviewTask = ({
+  String id,
+  String title,
+  String? start,
+  List<String>? nameKey,
+  List<String>? taskKey,
+  int index,
+});
 enum SprintCloseOutcome { all, finished, unfinished, unknown }
 
 typedef SprintCloseCounts = ({int finished, int unfinished, int unknown});
@@ -264,14 +281,10 @@ class SprintVisibleReview extends StatelessWidget {
     var matchingOutcome = 0;
     final sortByName = order == SprintReviewOrder.nameAscending ||
         order == SprintReviewOrder.nameDescending;
+    final sortTasks = order == SprintReviewOrder.taskAscending ||
+        order == SprintReviewOrder.taskDescending;
     final sprintNames = <String, List<String>>{};
-    final results = <({
-      String id,
-      String title,
-      String? start,
-      List<String>? nameKey,
-      int index,
-    })>[];
+    final results = <_ReviewTask>[];
     final planningIds = scope == SprintReviewScope.planning
         ? _planningSprintIds(plan)
         : null;
@@ -301,6 +314,9 @@ class SprintVisibleReview extends StatelessWidget {
                   () => PersianSearch.naturalSortKey(sprint.name),
                 )
               : null,
+          taskKey: sortTasks && loadedTitle != null && loadedTitle.isNotEmpty
+              ? PersianSearch.naturalSortKey(loadedTitle)
+              : null,
           index: results.length,
         ),);
       }
@@ -313,7 +329,34 @@ class SprintVisibleReview extends StatelessWidget {
       return Center(child: Text(message));
     }
 
-    if (order != SprintReviewOrder.view) {
+    if (sortTasks) {
+      // Keep other sprints and the backlog in their original slots.
+      final bySprint = <String?, List<_ReviewTask>>{};
+      for (final row in results) {
+        (bySprint[plan.assignments[row.id]] ??= []).add(row);
+      }
+      for (final tasks in bySprint.values) {
+        final slots = tasks.map((row) => row.index).toList(growable: false);
+        tasks.sort((a, b) {
+          final first = a.taskKey;
+          final second = b.taskKey;
+          final firstMissing = first == null || first.isEmpty;
+          final secondMissing = second == null || second.isEmpty;
+          if (firstMissing != secondMissing) return firstMissing ? 1 : -1;
+          if (first == null || second == null || firstMissing) {
+            return a.index.compareTo(b.index);
+          }
+          final comparison = PersianSearch.compareNaturalKeys(first, second);
+          if (comparison == 0) return a.index.compareTo(b.index);
+          return order == SprintReviewOrder.taskAscending
+              ? comparison
+              : -comparison;
+        });
+        for (var index = 0; index < slots.length; index++) {
+          results[slots[index]] = tasks[index];
+        }
+      }
+    } else if (order != SprintReviewOrder.view) {
       results.sort((a, b) {
         if (sortByName) {
           final first = a.nameKey;

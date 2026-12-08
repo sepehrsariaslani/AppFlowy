@@ -74,6 +74,7 @@ void main() {
                 visibleIds: ids,
                 titles: const {
                   'in-sprint': 'آماده‌سازی ۱۲',
+                  'small-title': 'آماده‌سازی ۲',
                   'backlog-row': 'ارسال',
                   'empty-title': '   ',
                   'literal-untitled': 'بدون عنوان',
@@ -396,6 +397,43 @@ void main() {
       order: SprintReviewOrder.nameDescending,
     );
     expect(visibleOrder(), ['in-sprint', 'second-active', 'small-row', 'backlog-row']);
+    expect(find.byKey(const ValueKey('outside')), findsNothing);
+    expect(orderedPlan.fingerprint, before);
+  });
+
+  testWidgets('sorts task titles only in their original sprint slots',
+      (tester) async {
+    final orderedPlan = plan
+        .assign('planned-row', 'hidden')
+        .assign('small-title', 'sprint')
+        .assign('not-loaded', 'sprint');
+    final before = orderedPlan.fingerprint;
+    const visible = {
+      'not-loaded', 'planned-row', 'in-sprint', 'backlog-row', 'small-title',
+    };
+    List<String> visibleOrder() => tester
+        .widgetList<ListTile>(find.byType(ListTile))
+        .map((tile) => (tile.key! as ValueKey<String>).value)
+        .toList();
+
+    await show(
+      tester,
+      visible,
+      reviewPlan: orderedPlan,
+      order: SprintReviewOrder.taskAscending,
+    );
+    expect(visibleOrder(), [
+      'small-title', 'planned-row', 'in-sprint', 'backlog-row', 'not-loaded',
+    ]);
+    await show(
+      tester,
+      visible,
+      reviewPlan: orderedPlan,
+      order: SprintReviewOrder.taskDescending,
+    );
+    expect(visibleOrder(), [
+      'in-sprint', 'planned-row', 'small-title', 'backlog-row', 'not-loaded',
+    ]);
     expect(find.byKey(const ValueKey('outside')), findsNothing);
     expect(orderedPlan.fingerprint, before);
   });
