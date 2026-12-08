@@ -5,7 +5,7 @@ import { useRowsByGroup } from '@/application/database-yjs';
 import { createCell, createRowDoc } from '@/application/database-yjs/__tests__/test-helpers';
 import { type BoardGroupCalculation } from '@/application/database-yjs/board-group-calculation';
 import { CalculationType, FieldType } from '@/application/database-yjs/database.type';
-import { type YDatabaseFields, type YDatabaseRow, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import { type YDatabaseCells, type YDatabaseFields, type YDatabaseRow, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { Group } from '@/components/database/components/board/group/Group';
 
 let mockWritable = false;
@@ -233,6 +233,12 @@ describe('Board group loading state', () => {
     const secondRow = second.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow;
     const replacement = createRowDoc('second', 'db', { amount: createCell(FieldType.Number, '50') });
     const replacementRow = replacement.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow;
+
+    act(() => secondRow.delete(YjsDatabaseKey.cells));
+    await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toBe(''));
+
+    act(() => secondRow.set(YjsDatabaseKey.cells, new Y.Map() as YDatabaseCells));
+    await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toContain('10'));
 
     act(() => secondRow.set(YjsDatabaseKey.cells, replacementRow.get(YjsDatabaseKey.cells).clone()));
     await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toContain('60'));

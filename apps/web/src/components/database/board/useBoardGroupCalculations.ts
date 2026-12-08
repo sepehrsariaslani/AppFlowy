@@ -1,6 +1,7 @@
 import { debounce } from 'lodash-es';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import * as Y from 'yjs';
 
 import { FieldType, useDatabaseFields } from '@/application/database-yjs';
 import {
@@ -15,8 +16,6 @@ import type { Row } from '@/application/database-yjs/selector';
 import { RowId, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { groupCalculationLabel } from '@/components/database/components/board/column/group-calculation-labels';
 
-import type * as Y from 'yjs';
-
 /** What a column header shows for a calculation: the formatted value (`''` for none) and its tooltip. */
 export interface BoardColumnCalculation {
   text: string;
@@ -24,12 +23,24 @@ export interface BoardColumnCalculation {
 }
 
 /** A row of a column as the calculation reads it. */
-function readCalculationRow(rowDoc: YDoc | undefined, fieldId: string): BoardGroupCalculationRow | undefined {
+function readCalculationRow(
+  rowDoc: YDoc | undefined,
+  fieldId: string,
+  timeField: boolean
+): BoardGroupCalculationRow | undefined {
   const row = rowDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow | undefined;
 
-  if (!row) return undefined;
+  if (!(row instanceof Y.Map)) return undefined;
+  const cells = row.get(YjsDatabaseKey.cells);
+
+  // An empty map is a loaded row with blank cells. No map is not evidence
+  // that those cells are blank. Auto timestamps are stored on the row itself.
+  if (!timeField && !(cells instanceof Y.Map)) return undefined;
+  const cell = !timeField && cells instanceof Y.Map ? cells.get(fieldId) : undefined;
+
+  if (cell !== undefined && !(cell instanceof Y.Map)) return undefined;
   return {
-    cell: row.get(YjsDatabaseKey.cells)?.get(fieldId),
+    cell,
     createdAt: row.get(YjsDatabaseKey.created_at),
     lastModified: row.get(YjsDatabaseKey.last_modified),
   };
@@ -118,7 +129,7 @@ export function useBoardGroupCalculations({
     const result = new Map<string, BoardColumnCalculation>();
 
     groupResult.forEach((rows, columnId) => {
-      const inputs = rows.map((row) => readCalculationRow(groupingRows[row.id], calculation.fieldId));
+      const inputs = rows.map((row) => readCalculationRow(groupingRows[row.id], calculation.fieldId, timeField));
 
       // Restored grouping can render before a row document is resident. A blank
       // cell is a real reading; a missing row would make the whole result partial.
@@ -136,5 +147,5 @@ export function useBoardGroupCalculations({
     });
 
     return result;
-  }, [calculation, cellsVersion, fields, fieldsVersion, groupResult, groupingRows, language, t]);
+  }, [calculation, cellsVersion, fields, fieldsVersion, groupResult, groupingRows, language, t, timeField]);
 }
