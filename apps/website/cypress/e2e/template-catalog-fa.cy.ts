@@ -84,6 +84,12 @@ describe('Hambaft links next to the upstream template catalog', () => {
         cy.get('[data-testid="hambaft-template-detail"]').should('have.attr', 'dir', 'rtl');
         cy.get('[data-testid="hambaft-template-catalog-notice"]').contains('a', 'فایل‌های شروع هم‌بافت')
           .should('have.attr', 'href', '/starter-kits');
+        cy.get('.template-sidebar__creator-links a').then(($links) => {
+          expect([...$links].map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')])).to.deep.equal([
+            ['Fixture Creator در لینکدین', 'https://profiles.example.invalid/fixture'],
+            ['پیوند سازنده: Fixture Creator', 'https://portfolio.example.invalid/fixture'],
+          ]);
+        });
         cy.get('.template-hero__actions').within(() => {
           cy.contains('a', 'استفاده از این قالب')
             .should('have.attr', 'href', 'http://127.0.0.1:3911/fixture/agency-planning?action=duplicate');
@@ -107,6 +113,9 @@ describe('Hambaft links next to the upstream template catalog', () => {
           cy.contains('این قالب در کاتالوگ').should('be.visible');
           cy.contains('قالب‌های شروع هم‌بافت').should('have.attr', 'href', '/starter-kits');
         });
+      cy.get('.template-sidebar__creator-links a').first()
+        .should('have.attr', 'aria-label', 'Fixture Creator on linkedin')
+        .and('have.attr', 'href', 'https://profiles.example.invalid/fixture');
       cy.get('.template-hero__actions').within(() => {
         cy.contains('a', 'Use this template')
           .should('have.attr', 'href', 'http://127.0.0.1:3911/fixture/agency-planning?action=duplicate');
