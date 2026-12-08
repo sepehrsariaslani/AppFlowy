@@ -55,7 +55,9 @@ const getStaticRoutes = () => {
         // config/, layout.tsx, route.ts) are not pages and must not become URLs.
         const pageRoute = route.replace(/\\/g, '/');
 
-        if (pageRoute.includes('[') || EXCLUDED_STATIC_ROUTES.has(pageRoute)) return;
+        if (pageRoute.includes('[') || EXCLUDED_STATIC_ROUTES.has(pageRoute) || pageRoute.startsWith('product/')) {
+          return;
+        }
 
         routes.push({ path: pageRoute });
       }
