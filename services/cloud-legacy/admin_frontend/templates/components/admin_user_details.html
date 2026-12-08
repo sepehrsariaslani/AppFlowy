@@ -35,7 +35,9 @@
     <dd>
       {% match user.email_confirmed_at %}
       {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}زمان تأیید ایمیل ثبت نشده{% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
       {% when None %}زمان تأیید ایمیل ثبت نشده
       {% endmatch %}
     </dd>
@@ -43,7 +45,9 @@
     <dd>
       {% match user.phone_confirmed_at %}
       {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}زمان تأیید تلفن ثبت نشده{% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
       {% when None %}زمان تأیید تلفن ثبت نشده
       {% endmatch %}
     </dd>
@@ -51,7 +55,9 @@
     <dd>
       {% match user.last_sign_in_at %}
       {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}زمان آخرین ورود ثبت نشده{% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
       {% when None %}زمان آخرین ورود ثبت نشده
       {% endmatch %}
     </dd>

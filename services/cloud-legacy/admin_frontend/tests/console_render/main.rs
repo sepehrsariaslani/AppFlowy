@@ -317,6 +317,28 @@ mod tests {
     }
 
     #[test]
+    fn explains_blank_optional_user_dates_without_hiding_a_present_stamp() {
+        let html = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture@example.invalid",
+                role: "authenticated",
+                phone: "",
+                email_confirmed_at: Some(""),
+                phone_confirmed_at: Some("  "),
+                last_sign_in_at: Some("2026-12-06T09:00:00Z"),
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T10:00:00Z",
+            },
+        }.render().unwrap();
+        assert!(html.contains("زمان تأیید ایمیل ثبت نشده"));
+        assert!(html.contains("زمان تأیید تلفن ثبت نشده"));
+        assert!(!html.contains("زمان آخرین ورود ثبت نشده"));
+        assert_eq!(html.matches("data-console-time").count(), 3);
+        assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+    }
+
+    #[test]
     fn renders_persian_admin_user_detail_with_unchanged_password_and_invite_controls() {
         let html = AdminUserDetailsFixture {
             user: &DetailedUser {
