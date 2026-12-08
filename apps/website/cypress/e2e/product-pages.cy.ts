@@ -2,6 +2,8 @@ const productPages = [
   { slug: 'docs', name: 'مستندات و یادداشت‌ها', heading: 'مستندات تیم را کنار کار روزانه نگه دارید' },
   { slug: 'projects', name: 'پروژه‌ها و کارها', heading: 'از برنامه‌ریزی تا تحویل، مسیر پروژه روشن بماند' },
   { slug: 'databases', name: 'دیتابیس‌ها و نماها', heading: 'یک مجموعه داده، چند نمای کاربردی' },
+  { slug: 'calendar', name: 'نمای تقویم', heading: 'مهلت‌ها و برنامه‌ها را در نمای تقویم دیتابیس ببینید' },
+  { slug: 'search', name: 'جست‌وجو در فضای کار', heading: 'صفحه‌های موردنیاز را در فضاهای کاری مجاز پیدا کنید' },
   { slug: 'forms', name: 'فرم‌های داخلی', heading: 'پاسخ‌ها را از ابتدا در دیتابیس درست ثبت کنید' },
   { slug: 'ai', name: 'ابزارهای هوش مصنوعی', heading: 'کمک هوش مصنوعی، با انتخاب و کنترل شما' },
 ] as const;
@@ -16,6 +18,8 @@ describe('Persian Hambaft product pages', () => {
     cy.get('[data-testid="hambaft-hero-workspace"]').should('have.attr', 'href', workspaceHref);
     cy.get('[data-testid="hambaft-header-workspace"]').should('have.attr', 'href', workspaceHref);
     cy.get('[data-testid="hambaft-bottom-workspace"]').should('have.attr', 'href', workspaceHref);
+    cy.get('[data-testid="hambaft-capability-calendar"] a').should('have.attr', 'href', '/product/calendar');
+    cy.get('[data-testid="hambaft-capability-search"] a').should('have.attr', 'href', '/product/search');
   });
 
   it('shows the product hub and links to every current feature page', () => {
@@ -65,6 +69,8 @@ describe('Persian Hambaft product pages', () => {
           cy.get('h1').should('contain.text', heading);
           cy.get(`[data-testid="hambaft-product-${slug}-workspace"]`).should('have.attr', 'href', workspaceHref);
           cy.contains('h2', 'وضعیت نسخهٔ فعلی').should('be.visible');
+          if (slug === 'calendar') cy.contains('تقویم مستقلِ فضای کار').should('be.visible');
+          if (slug === 'search') cy.contains('جست‌وجوی متن کامل').should('be.visible');
           cy.contains('a', 'دیدن همهٔ امکانات').should('have.attr', 'href', '/product');
         });
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');

@@ -110,6 +110,8 @@ test('the Hambaft product hub stays Persian and out of the legacy AppFlowy sitem
   assert.match(layout, /<html lang='fa' dir='rtl'/);
   assert.match(metadata, /'\/product'/);
   assert.match(metadata, /'\/product\/docs'/);
+  assert.match(metadata, /'\/product\/calendar'/);
+  assert.match(metadata, /'\/product\/search'/);
   assert.match(sitemapGenerator, /'product'/);
   assert.doesNotMatch(legacySitemap, /https:\/\/appflowy\.com\/product/);
 });

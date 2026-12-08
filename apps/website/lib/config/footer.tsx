@@ -8,6 +8,8 @@ export const links = [
       { name: 'مستندات و یادداشت‌ها', link: '/product/docs' },
       { name: 'پروژه‌ها و کارها', link: '/product/projects' },
       { name: 'دیتابیس‌ها و نماها', link: '/product/databases' },
+      { name: 'نمای تقویم', link: '/product/calendar' },
+      { name: 'جست‌وجو در فضای کار', link: '/product/search' },
       { name: 'فرم‌های داخلی', link: '/product/forms' },
       { name: 'ابزارهای هوش مصنوعی', link: '/product/ai' },
     ],

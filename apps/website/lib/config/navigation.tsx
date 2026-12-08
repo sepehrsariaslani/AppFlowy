@@ -45,6 +45,20 @@ export const navigation: Item[] = [
             href: '/product/databases',
           },
           {
+            key: 'product-calendar',
+            name: 'نمای تقویم',
+            desc: 'موعدها در نمای همان دیتابیس',
+            icon: <ProductGuideIcon />,
+            href: '/product/calendar',
+          },
+          {
+            key: 'product-search',
+            name: 'جست‌وجو در فضای کار',
+            desc: 'یافتن عنوان صفحه‌های مجاز',
+            icon: <ProductGuideIcon />,
+            href: '/product/search',
+          },
+          {
             key: 'product-forms',
             name: 'فرم‌های داخلی',
             desc: 'ثبت پاسخ در دیتابیس فضای کار',
