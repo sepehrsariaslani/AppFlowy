@@ -123,6 +123,15 @@ export default function ProjectManagementUseCase() {
           <li>کارهای دورهٔ فعال، دورهٔ بعدی، آخرین دورهٔ بسته و بک‌لاگ را بررسی کنید. اگر لازم است، فیلترهای جدول را چک کنید تا بدانید چه کارهایی از نما بیرون مانده‌اند.</li>
           <li>نام دوره را باز کنید و برای دیدن جزئیات، روی خود کار بزنید. انتخاب این حالت، کارها را به دورهٔ دیگری منتقل نمی‌کند.</li>
         </ol>
+        <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-name-order'>
+          <h3 className='text-sm font-bold text-text-primary'>دوره‌ها را بر اساس نام مرتب کنید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر چند اسپرینت در همان بخش دیده می‌شوند و منوی «ترتیب اسپرینت‌ها» در دسترس است، «نام: از ابتدا به انتهای الفبا» را انتخاب کنید. مثلاً «پکیج ۲» قبل از «پکیج ۱۲» می‌آید. برای ترتیب معکوس، گزینهٔ دیگرِ نام را بزنید.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            بک‌لاگ آخر می‌ماند و ترتیب تسک‌های داخل هر دوره تغییر نمی‌کند. «کپی خلاصهٔ همین فهرست» هم همان ترتیب روی صفحه را رعایت می‌کند.
+          </p>
+        </div>
         <div id='project-current-sprint-status' className='mt-4 scroll-mt-28 border-t border-border pt-3'
           data-testid='project-current-sprint-status-guide'>
           <h3 className='text-sm font-bold text-text-primary'>فقط کارهای ناتمامِ همین دوره را پیدا کنید</h3>
