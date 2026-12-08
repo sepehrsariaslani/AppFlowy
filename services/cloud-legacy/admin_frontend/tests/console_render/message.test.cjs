@@ -28,10 +28,11 @@ function fixture(lang) {
   return { messages, timers, context };
 }
 
-test('Persian console errors keep original diagnostics as readable literal text', () => {
+test('Persian console errors show localized summaries without English backend details', () => {
   const { messages, context } = fixture('fa');
   context.displayHttpFail(409, 'Conflict', '<sample>\nMore detail');
-  assert.equal(messages[0].textContent, 'درخواست با وضعیت فعلی سازگار نیست.\n409: Conflict\n<sample>\nMore detail');
+  assert.equal(messages[0].textContent, 'درخواست با وضعیت فعلی سازگار نیست.\nکد خطا: 409');
+  assert.doesNotMatch(messages[0].textContent, /Conflict|sample|More detail/);
   assert.equal(messages[0].attributes.role, 'alert');
 });
 
@@ -44,23 +45,27 @@ test('shared English shell keeps status and diagnostics without Persian copy', a
 
 test('success remains a status notice and keeps the existing lifetime', () => {
   const { messages, timers, context } = fixture('fa');
-  context.displaySuccess('انجام شد');
-  assert.equal(messages[0].textContent, 'انجام شد');
+  context.displaySuccess('User created');
+  assert.equal(messages[0].textContent, 'کاربر ساخته شد.');
   assert.equal(messages[0].attributes.role, 'status');
   assert.equal(timers[0].delay, 2500);
   timers[0].callback();
   assert.equal(messages[0].removed, true);
 });
 
-test('only known admin success messages are localized in the Persian shell', () => {
+test('admin success messages use Persian copy and unknown messages use a safe fallback', () => {
   const fa = fixture('fa');
   for (const [original, translated] of [
     ['User created', 'کاربر ساخته شد.'],
     ['Password changed', 'رمز عبور تغییر کرد.'],
     ['SSO Added', 'ارائه‌دهندهٔ ورود یکپارچه اضافه شد.'],
     ['SSO Deleted', 'ارائه‌دهندهٔ ورود یکپارچه حذف شد.'],
+    ['Invitation sent', 'دعوت‌نامه ارسال شد.'],
+    ['Left workspace', 'از فضای کاری خارج شدید.'],
+    ['Email Verification Sent', 'ایمیل تأیید ارسال شد.'],
+    ['Magic Link Sent', 'پیوند ورود ارسال شد.'],
     ['success', 'عملیات انجام شد.'],
-    ['<new> result', '<new> result'],
+    ['<new> result', 'عملیات انجام شد.'],
   ]) {
     fa.context.displaySuccess(original);
     assert.equal(fa.messages.at(-1).textContent, translated);
@@ -71,7 +76,7 @@ test('only known admin success messages are localized in the Persian shell', () 
   assert.equal(en.messages[0].textContent, 'User created');
 });
 
-test('only recognized numeric HTTP statuses get a specific explanation', () => {
+test('Persian HTTP errors show a localized summary and status code only', () => {
   const fa = fixture('fa');
   for (const [status, summary] of [
     [400, 'درخواست معتبر نیست.'],
@@ -84,7 +89,8 @@ test('only recognized numeric HTTP statuses get a specific explanation', () => {
     [418, 'درخواست انجام نشد.'],
   ]) {
     fa.context.displayHttpFail(status, 'Reason', '<raw>');
-    assert.equal(fa.messages.at(-1).textContent, `${summary}\n${status}: Reason\n<raw>`);
+    assert.equal(fa.messages.at(-1).textContent, `${summary}\nکد خطا: ${status}`);
+    assert.doesNotMatch(fa.messages.at(-1).textContent, /Reason|raw/);
     assert.equal(fa.messages.at(-1).attributes.role, 'alert');
   }
 });

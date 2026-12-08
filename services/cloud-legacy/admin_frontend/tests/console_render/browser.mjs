@@ -53,6 +53,10 @@ try {
     try {
       await run(`/session/${session}/url`, 'POST', { url: page });
       const execute = (script) => run(`/session/${session}/execute/sync`, 'POST', { script, args: [] });
+      const loadedFonts = await run(`/session/${session}/execute/async`, 'POST', {
+        script: 'const done = arguments[arguments.length - 1]; Promise.all([400, 500, 600, 700].map((weight) => document.fonts.load(`${weight} 16px Peyda`))).then(() => done(Array.from(document.fonts, (face) => face.status)));',
+        args: [],
+      });
       const geometry = await execute(`
         const root = document.documentElement;
         const menu = document.querySelector('.admin-console-nav').getBoundingClientRect();
@@ -76,7 +80,8 @@ try {
       assert.equal(geometry.email, 'ltr');
       assert.match(geometry.font, /^["']?Peyda["']?,\s*Tahoma,/);
       assert.equal(geometry.buttonFont, geometry.font);
-      assert.equal(geometry.fontFaces, 0, 'administrator shell must not download a font');
+      assert.equal(geometry.fontFaces, 4, 'administrator shell must bundle the four local Peyda weights');
+      assert.deepEqual(loadedFonts, ['loaded', 'loaded', 'loaded', 'loaded']);
       assert.deepEqual(geometry.brand, ['hambaft', 'true', 32]);
       const icon = await execute(`
         const link = document.querySelector('link[rel=icon][data-console-icon]');

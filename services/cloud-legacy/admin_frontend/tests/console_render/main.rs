@@ -558,7 +558,14 @@ mod tests {
         assert!(css.contains("text-align: start"));
         assert!(css.contains(":focus-visible"));
         assert!(css.contains("@media (max-width: 640px)"));
-        assert!(!css.contains("@font-face"));
+        assert_eq!(css.matches("@font-face").count(), 4);
+        assert!(css.contains("./fonts/peyda/Peyda-Regular.ttf"));
+        assert!(css.contains("./fonts/peyda/Peyda-Medium.ttf"));
+        assert!(css.contains("./fonts/peyda/Peyda-SemiBold.ttf"));
+        assert!(css.contains("./fonts/peyda/Peyda-Bold.ttf"));
+        assert!(css.contains("--console-background: #ffffff"));
+        assert!(css.contains("--console-background: #21232a"));
+        assert!(css.contains("prefers-color-scheme: dark"));
 
         let html = UserFixturePage {
             user: &UserFixture { email: "synthetic@example.invalid" },

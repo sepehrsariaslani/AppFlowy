@@ -35,17 +35,25 @@
     [401, "برای این درخواست باید وارد شوید."],
     [403, "دسترسی لازم برای این درخواست وجود ندارد."],
     [404, "مورد درخواستی پیدا نشد."],
+    [408, "زمان انتظار برای پاسخ تمام شد. دوباره تلاش کنید."],
     [409, "درخواست با وضعیت فعلی سازگار نیست."],
+    [422, "اطلاعات واردشده قابل پردازش نیست."],
     [429, "تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره امتحان کنید."],
+    [500, "خطای داخلی رخ داد. اگر مشکل ادامه داشت، با پشتیبانی تماس بگیرید."],
+    [502, "سرویس بالادستی پاسخ نداد. کمی بعد دوباره تلاش کنید."],
     [503, "سرویس موقتاً در دسترس نیست."],
+    [504, "پاسخ سرویس دیر رسید. کمی بعد دوباره تلاش کنید."],
   ]);
 
   function displayHttpFail(statusCode, statusText, responseText) {
+    if (isPersianConsole()) {
+      const summary = persianConsoleHttpFailure.get(statusCode) ?? "درخواست انجام نشد.";
+      const detail = statusCode ? `کد خطا: ${statusCode}` : "ارتباط با سرویس برقرار نشد.";
+      displayFail(`${summary}\n${detail}`);
+      return;
+    }
     const status = [statusCode, statusText].filter(Boolean).join(": ");
-    const summary = isPersianConsole()
-      ? persianConsoleHttpFailure.get(statusCode) ?? "درخواست انجام نشد."
-      : "";
-    displayFail([summary, status, responseText].filter(Boolean).join("\n"));
+    displayFail([status, responseText].filter(Boolean).join("\n"));
   }
 
   const persianConsoleSuccess = new Map([
@@ -53,11 +61,15 @@
     ["Password changed", "رمز عبور تغییر کرد."],
     ["SSO Added", "ارائه‌دهندهٔ ورود یکپارچه اضافه شد."],
     ["SSO Deleted", "ارائه‌دهندهٔ ورود یکپارچه حذف شد."],
+    ["Invitation sent", "دعوت‌نامه ارسال شد."],
+    ["Left workspace", "از فضای کاری خارج شدید."],
+    ["Email Verification Sent", "ایمیل تأیید ارسال شد."],
+    ["Magic Link Sent", "پیوند ورود ارسال شد."],
     ["success", "عملیات انجام شد."],
   ]);
 
   function displaySuccess(message) {
-    const localized = isPersianConsole() ? persianConsoleSuccess.get(message) ?? message : message;
+    const localized = isPersianConsole() ? persianConsoleSuccess.get(message) ?? "عملیات انجام شد." : message;
     displayMessage(localized, getAfColor("--af-dark-cyan"));
   }
 
