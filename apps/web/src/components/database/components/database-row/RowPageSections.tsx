@@ -22,7 +22,7 @@ import {
 import { updateExtraIfUnchanged } from '@/application/services/domains/page';
 import { YjsDatabaseKey } from '@/application/types';
 import type { View } from '@/application/types';
-import { RowRelatedSubtableTab } from '@/components/database/components/database-row/RowRelatedSubtables';
+import RowRelatedSubtables, { RowRelatedSubtableTab } from '@/components/database/components/database-row/RowRelatedSubtables';
 import { RowPeekNavigationContext } from '@/components/database/row-peek/RowPeekNavigation';
 import { Button } from '@/components/ui/button';
 import {
@@ -752,6 +752,9 @@ export function RowPageSections({
       <div className="row-document-divider px-[var(--row-page-inset,96px)] max-sm:px-6">
         <Separator />
       </div>
+      <div className="min-w-0 px-[var(--row-page-inset,96px)] max-sm:px-6">
+        <RowRelatedSubtables rowId={rowId} fieldIds={linkedDatabases.map(({ id }) => id).filter((fieldId) => !activeLinkedDatabases.includes(fieldId) || layout.structure !== 'tabbed')} />
+      </div>
       {content}
     </div>
   );
@@ -765,10 +768,7 @@ export function RowPageSections({
         : {
             excludedFieldIds: [...assignedFields, ...activePinnedFields, ...activeDetailsFields],
             showAuxiliary: true,
-            relatedSubtableFieldIds:
-              layout.structure === 'tabbed'
-                ? linkedDatabases.map(({ id }) => id).filter((fieldId) => !activeLinkedDatabases.includes(fieldId))
-                : undefined,
+            relatedSubtableFieldIds: [],
           }
     );
   };

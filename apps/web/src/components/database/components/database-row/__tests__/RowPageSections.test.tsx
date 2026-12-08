@@ -50,10 +50,20 @@ jest.mock('react-i18next', () => ({
 }));
 
 jest.mock('@/components/database/components/database-row/RowRelatedSubtables', () => ({
+  __esModule: true,
+  default: ({ fieldIds }: { fieldIds: string[] }) => fieldIds.length ? <div data-testid='inline-subtables'>{fieldIds.join(',')}</div> : null,
   RowRelatedSubtableTab: ({ rowId, fieldId }: { rowId: string; fieldId: string }) => (
     <div data-testid={`linked-tab-${fieldId}`}>{rowId}</div>
   ),
 }));
+
+it('places unassigned subtables after discussion and before the document', async () => {
+  mockRelatedSubtableSnapshot = '["related-field"]';
+  render(<RowPageSections rowId='row-one' properties='properties' discussion={<div data-testid='discussion'>discussion</div>} content={<div data-testid='document'>document</div>} />);
+  const subtable = await screen.findByTestId('inline-subtables');
+  expect(screen.getByTestId('discussion').compareDocumentPosition(subtable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(subtable.compareDocumentPosition(screen.getByTestId('document')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
 
 jest.mock('@/application/services/domains/page', () => ({ updateExtraIfUnchanged: jest.fn() }));
 

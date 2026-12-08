@@ -73,7 +73,7 @@ function RelatedSubtableSection({
 }: {
   rowId: string;
   fieldId: string;
-  display?: 'disclosure' | 'tab';
+  display?: 'disclosure' | 'tab' | 'inline';
 }) {
   const { t } = useTranslation();
   const { field } = useFieldSelector(fieldId);
@@ -84,10 +84,10 @@ function RelatedSubtableSection({
 
   const name = field?.get(K.name) || t('relatedSubtables.title');
 
-  if (display === 'tab') {
+  if (display === 'tab' || display === 'inline') {
     return (
       <section className='min-w-0' aria-label={name} data-testid={`row-related-subtable-tab-${fieldId}`}>
-        <h2 className='sr-only'>
+        <h2 className={display === 'tab' ? 'sr-only' : 'mb-2 text-lg font-semibold'}>
           <bdi>{name}</bdi>
         </h2>
         <LinkedRows key={JSON.stringify([rowId, target])} rowId={rowId} fieldId={fieldId} />
@@ -136,7 +136,7 @@ export default function RowRelatedSubtables({ rowId, fieldIds }: { rowId: string
         {t('relatedSubtables.title')}
       </h2>
       {ids.map((fieldId) => (
-        <RelatedSubtableSection key={fieldId} fieldId={fieldId} rowId={rowId} />
+        <RelatedSubtableSection key={fieldId} fieldId={fieldId} rowId={rowId} display='inline' />
       ))}
     </section>
   );
