@@ -1,4 +1,4 @@
-import { createEditor, Transforms, type Descendant } from 'slate';
+import { createEditor, Editor, Transforms, type Descendant } from 'slate';
 
 import { captureAISelectionGuard } from '../ai-selection-guard';
 
@@ -50,4 +50,15 @@ it('permits a separate block edit when the selection stays exactly the same', ()
 
   Transforms.insertText(editor, 'متن تازه', { at: { path: [1, 0], offset: 0 } });
   expect(current()).toBe(true);
+});
+
+it('rejects a pending replacement after only the selected formatting changes', () => {
+  const { editor, original } = fixture();
+  const current = captureAISelectionGuard(editor, () => true);
+  const originalText = Editor.string(editor, original);
+
+  expect(current()).toBe(true);
+  Editor.addMark(editor, 'bold', true);
+  expect(Editor.string(editor, original)).toBe(originalText);
+  expect(current()).toBe(false);
 });
