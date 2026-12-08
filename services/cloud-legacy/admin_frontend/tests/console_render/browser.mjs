@@ -340,6 +340,17 @@ try {
         await press('\uE004'); // Skip link
         await press('\uE007'); // Main
         if (file === 'admin-templates.html') {
+          const content = await execute('const region = ' + regionQuery + ';' + `
+            const name = region.querySelector('tbody th bdi');
+            const details = region.querySelector('tbody td bdi');
+            return [name, details].map((element) => ({
+              text: element.textContent.trim(), dir: getComputedStyle(element).direction,
+            }));
+          `);
+          assert.deepEqual(content, [
+            { text: 'QA-12 (قالب نمونهٔ مدیریت پروژه)', dir: 'ltr' },
+            { text: 'توضیحات ساختگی برای QA-12 (desktop)', dir: 'rtl' },
+          ]);
           await press('\uE004'); // Link to open Hambaft before the table
           assert.match(await execute('return document.activeElement.textContent'), /بازکردن هم‌بافت/u);
         }

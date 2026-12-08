@@ -15,8 +15,8 @@
       <tbody>
         {% for row in rows %}
         <tr>
-          <th scope="row">{{ row.name|escape }}</th>
-          <td>{{ row.description|escape }}</td>
+          <th scope="row"><bdi dir="auto">{{ row.name|escape }}</bdi></th>
+          <td><bdi dir="auto">{{ row.description|escape }}</bdi></td>
           <td class="admin-template-actions">
             <a href="{{ row.view_url|escape }}" target="_blank" rel="noopener noreferrer">پیش‌نمایش</a>
             <a href="{{ row.edit_url|escape }}" target="_blank" rel="noopener noreferrer">ویرایش اطلاعات قالب</a>

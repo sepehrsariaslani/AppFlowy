@@ -78,8 +78,8 @@ mod tests {
             ("admin-console-role.html", render_admin_user_role("supabase_admin")),
             ("admin-templates.html", AdminTemplatesFixture {
                 rows: &[AdminTemplateRowFixture {
-                    name: "قالب نمونهٔ مدیریت پروژه",
-                    description: "توضیحات ساختگی برای آزمون مرورگر",
+                    name: "QA-12 (قالب نمونهٔ مدیریت پروژه)",
+                    description: "توضیحات ساختگی برای QA-12 (desktop)",
                     view_url: "https://app.example.invalid/preview",
                     edit_url: "https://app.example.invalid/edit",
                 }],
@@ -146,9 +146,9 @@ mod tests {
             app_url,
         }.render().unwrap();
         assert!(populated.contains(r#"<th scope="col">نام قالب</th>"#));
-        assert!(populated.contains(r#"<th scope="row">&lt;b&gt;قالب نمونه&lt;/b&gt;</th>"#));
+        assert!(populated.contains(r#"<th scope="row"><bdi dir="auto">&lt;b&gt;قالب نمونه&lt;/b&gt;</bdi></th>"#));
         assert!(!populated.contains("<b>قالب نمونه</b>"));
-        assert!(populated.contains("پروژهٔ ساختگی"));
+        assert!(populated.contains(r#"<td><bdi dir="auto">پروژهٔ ساختگی</bdi></td>"#));
         assert!(populated.contains(r#"href="https://app.example.invalid/preview" target="_blank" rel="noopener noreferrer""#));
         assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
         assert!(!populated.contains("هنوز قالبی ثبت نشده است."));
