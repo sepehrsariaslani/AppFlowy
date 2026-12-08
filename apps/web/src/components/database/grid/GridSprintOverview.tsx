@@ -129,6 +129,11 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const checkboxId = liveDoneField && Number(doneField?.get(YjsDatabaseKey.type)) === FieldType.Checkbox
     ? liveDoneField : undefined;
   const [currentFilter, setCurrentFilter] = useState<{ fieldId: string; choice: SprintOutcome }>();
+  // Don't resurrect a hidden filter when an earlier completion field reappears.
+  useLayoutEffect(() => {
+    if (currentFilter && currentFilter.fieldId !== checkboxId) setCurrentFilter(undefined);
+  }, [checkboxId, currentFilter]);
+
   const currentOutcome = checkboxId && currentFilter?.fieldId === checkboxId ? currentFilter.choice : 'all';
   const filteringCurrent = Boolean(checkboxId && opened && currentOutcome !== 'all');
   const currentValues = useLoadedSprintCompletion(checkboxId, filteringCurrent ? rows : NO_SEARCH_ROWS);

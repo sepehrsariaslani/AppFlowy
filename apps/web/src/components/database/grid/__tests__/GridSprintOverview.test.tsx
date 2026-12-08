@@ -525,6 +525,13 @@ describe('GridSprintOverview', () => {
     expect(screen.queryByRole('group', { name: 'nativeSprint.currentCompletionScope' })).toBeNull();
     expect(task('done')).not.toBeNull();
 
+    mockDoneType = FieldType.Checkbox;
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.all' })
+      .getAttribute('aria-pressed')).toBe('true');
+    expect(task('done')).not.toBeNull();
+    expect(task('todo')).not.toBeNull();
+
     unmount();
     Object.values(mockRowMap).forEach((doc) => doc.destroy());
   });
