@@ -1196,6 +1196,23 @@ it('finds a starter template by Persian keyboard variants and jumps to the actua
   cy.get('#starter-projects').should('exist');
 });
 
+it('opens a real project example from the starter found by a task-board search on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/starter-kits');
+  cy.get('[data-testid="hambaft-starter-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('کانبان');
+    cy.contains('a', 'مدیریت کارهای پروژه').should('have.attr', 'href', '#starter-projects').click();
+  });
+  cy.location('hash').should('eq', '#starter-projects');
+  cy.get('#starter-projects').within(() => {
+    cy.get('a[download]').should('have.attr', 'download', 'hambaft-project-work.csv');
+    cy.contains('p', 'دسترسی یا اعلان ایجاد نمی‌کند').should('be.visible');
+    cy.contains('a', 'نمونهٔ اجرای پروژه را ببینید').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.get('[data-testid="hambaft-project-use-case"]').should('be.visible');
+});
+
 describe('Public project CSV preview', () => {
   const sample = '/starter-files/hambaft-project-work.csv';
 

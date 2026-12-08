@@ -210,6 +210,20 @@ export default function HambaftStarterKitsPage() {
                       label={id === 'projects' ? 'پیش‌نمایش فایل پروژه' : `پیش‌نمایش ${title}`}
                       testId={id === 'projects' ? 'hambaft-project-csv-preview' : `hambaft-${id}-csv-preview`}
                     />
+                    {id === 'projects' && (
+                      <div className='mt-3 text-sm leading-7 text-text-secondary'>
+                        <p>
+                          با یک پروژهٔ واقعی شروع کنید: ردیف‌های نمونه را با کارهای همین هفته عوض کنید و برای هر کار یک
+                          مسئول و موعد بنویسید. نام مسئول در فایل به‌تنهایی دسترسی یا اعلان ایجاد نمی‌کند.
+                        </p>
+                        <Link
+                          href='/use-cases/project-management'
+                          className='mt-3 inline-flex min-h-11 items-center rounded font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+                        >
+                          نمونهٔ اجرای پروژه را ببینید
+                        </Link>
+                      </div>
+                    )}
                     {id === 'invoice' && (
                       <>
                         <a
