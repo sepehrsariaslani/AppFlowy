@@ -152,14 +152,16 @@ function sectionItemText(block: Element) {
 /** This previews explicit list blocks, not inferred tasks or executable input. */
 function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
   const items: string[] = [];
-  if (!Element.isElement(summary)) return { items, hasMore: false };
+  const sourceItems: string[] = [];
+
+  if (!Element.isElement(summary)) return { items, sourceItems, hasMore: false };
   let inSection = false;
 
   for (const child of summary.children) {
     if (!Element.isElement(child)) continue;
     if (child.type === BlockType.HeadingBlock) {
       const heading = sectionItemText(child).toLowerCase()
-        .replace(/^[0-9۰-۹٠-٩]+[.):\-]\s*/, '')
+        .replace(/^[0-9۰-۹٠-٩]+[.):-]\s*/, '')
         .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک')
         .replace(/\u200c/g, ' ').replace(/\s+/g, ' ')
         .replace(/[:：]\s*$/, '').trim();
@@ -173,11 +175,12 @@ function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
     const text = sectionItemText(child);
 
     if (!text) continue;
-    if (items.length === SECTION_PREVIEW_LIMIT) return { items, hasMore: true };
+    if (items.length === SECTION_PREVIEW_LIMIT) return { items, sourceItems, hasMore: true };
+    sourceItems.push(text);
     items.push(text.length > 400 ? `${text.slice(0, 399).trimEnd()}…` : text);
   }
 
-  return { items, hasMore: false };
+  return { items, sourceItems, hasMore: false };
 }
 
 export const getMeetingActionPreview = (summary: Node) => getMeetingListPreview(summary, ACTION_SECTION_HEADINGS);

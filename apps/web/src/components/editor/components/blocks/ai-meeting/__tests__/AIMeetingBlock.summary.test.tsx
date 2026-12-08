@@ -64,7 +64,7 @@ function renderMeeting(missingSummary = false) {
   const blockId = meeting.get(YjsEditorKey.block_id);
 
   initializeMeetingSections(mockEditor, blockId);
-  const [summaryId, , transcriptId] = getChildrenArray(meeting.get(YjsEditorKey.block_children), sharedRoot).toArray();
+  const [summaryId, notesId, transcriptId] = getChildrenArray(meeting.get(YjsEditorKey.block_children), sharedRoot).toArray();
 
   applyAudioTranscript(mockEditor, blockId, transcriptId, {
     id: 'job', text: 'Fix the search shortcut.', segments: [{ speaker: 'A', start: 403, end: 410, text: 'Fix the search shortcut.' }],
@@ -97,7 +97,7 @@ function renderMeeting(missingSummary = false) {
     );
   }
 
-  return { ...render(<MeetingView />), sharedRoot, blockId, summaryId, transcriptId };
+  return { ...render(<MeetingView />), sharedRoot, blockId, summaryId, notesId, transcriptId };
 }
 
 const originalResizeObserver = Object.getOwnPropertyDescriptor(window, 'ResizeObserver');
@@ -392,6 +392,35 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
       else Reflect.deleteProperty(navigator, 'clipboard');
     }
+  });
+
+  it('adds selected full action text as native todo blocks to Notes and preserves existing notes', async () => {
+    const { sharedRoot, blockId, summaryId, notesId } = renderMeeting();
+    const longAction = `Review the complete brief: ${Array.from({ length: 24 }, (_, index) => `context${index + 1}`).join(' ')}`;
+
+    act(() => {
+      replaceBlockChildrenWithMarkdown({ editor: mockEditor, blockId: notesId, markdown: 'Manual note to preserve.' });
+      replaceBlockChildrenWithMarkdown({ editor: mockEditor, blockId: summaryId, markdown: `## Next steps\n\n- ${longAction}\n- Unselected action` });
+    });
+    const preview = within(await screen.findByTestId('meeting-action-preview'));
+
+    fireEvent.click(preview.getAllByRole('checkbox')[0]);
+    const before = traverseBlock(blockId, sharedRoot);
+
+    fireEvent.click(preview.getByRole('button', { name: 'Add selected to Notes as tasks' }));
+    await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Added 1 tasks to meeting notes.'));
+
+    const notes = traverseBlock(notesId, sharedRoot)!;
+    const noteBlocks = notes.children.filter(Element.isElement);
+    const tasks = noteBlocks.filter((child) => child.type === BlockType.TodoListBlock);
+
+    expect(noteBlocks[0].type).toBe(BlockType.Paragraph);
+    expect(Node.string(noteBlocks[0])).toBe('Manual note to preserve.');
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0].data).toEqual({ checked: false });
+    expect(Node.string(tasks[0])).toBe(longAction);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(traverseBlock(blockId, sharedRoot)).not.toEqual(before);
   });
 
   it('copies chosen follow-ups only and clears selection after a summary edit', async () => {

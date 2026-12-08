@@ -2730,8 +2730,11 @@
         "copyChecklist": "Copy selected as Markdown checklist",
         "copySuccess": "Action items copied.",
         "copyFailed": "Could not copy action items.",
+        "addToNotes": "Add selected to Notes as tasks",
+        "tasksCreated": "Added {{count}} tasks to meeting notes.",
+        "tasksFailed": "Could not add these actions to meeting notes.",
         "title": "Review action items",
-        "explanation": "These are items already written in this summary. No tasks were created.",
+        "explanation": "These items are already in the summary. Select which ones to add to meeting notes as tasks.",
         "more": "See the full summary for additional items."
       },
       "review": {

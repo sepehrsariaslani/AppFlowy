@@ -1,5 +1,13 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## وب — افزودن کارهای صریح جلسه به Notes (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- از بخش action items موجود در خلاصه، کاربر موارد موردنظر را انتخاب می‌کند تا به Todoهای واقعی و تیک‌نخورده در Notes همان جلسه تبدیل شوند. درج یک‌جا با Yjs انجام می‌شود، متن کامل حتی اگر در پیش‌نمایش کوتاه شده باشد حفظ می‌شود و یادداشت‌های قبلی جایگزین نمی‌شوند.
+- پوشش: suiteهای `AIMeetingBlock.summary.test.tsx`، `ai-meeting.actions.test.ts` و `ai-meeting.references.test.ts`؛ ۴۶ تست موفق با `--testTimeout=20000`. یک worker Jest هنگام خروج force-exit شد. lint سه فایل جدید موفق است؛ lint عمومی دو فایل قدیمی UI/تست خطاهای قالب‌بندی از قبل موجود دارد. API زنده `ai_enabled=false` و `enable_meeting=false` می‌دهد.
+- مرجع Notion از [راهنمای رسمی Notetaker](https://www.notion.com/help/how-to-use-notion-notetaker) است: AI Meeting Notes می‌تواند action item بسازد و مهارت پس از جلسهٔ «Create follow-up tasks» دارد. اجرای آن بخش به AI سمت سرور و مجوز فرستادن متن جلسه نیاز دارد؛ در این بسته هیچ درخواست مدل انجام نمی‌شود. استخراج از transcript/یادداشت خام و ساخت task در دیتابیس باز است.
+- Vite با ۱۰٬۳۱۰ ماژول در ۱۰:۵۵ ساخته شد؛ هشدارهای موجود Browserslist، Tailwind، import پویا/ایستا و chunk بزرگ باقی‌اند. release `/srv/hambaft/web-release-meeting-actions-20261208` روی `app.hambaft.ir` نصب و API، login، bundleهای fa/en، CSS و فونت Peyda با ۲۰۰ و `Content-Length` کامل smoke شدند؛ PostgreSQL healthy است و فقط سرویس وب بازآفرینی شد.
+- شمار موجودی ۳۲۶تایی تغییر نمی‌کند؛ «Action item extraction Beta» جزئی می‌ماند. گام بعد: با پاسخ کاربر دربارهٔ سرویس و مجوز AI، استخراج معنایی با مدیریت خطا بررسی شود؛ API زنده اکنون `ai_enabled=false` و `enable_meeting=false` می‌دهد. اگر سرویس/مجوز آماده نیست، به قابلیت وبِ بدون AI بروید.
+
 ## وب — ویژگی‌های سنجاق‌شده و پنل جزئیات ردیف (جزئی، ۲۰۲۶-۱۲-۰۸)
 
 - ویرایشگر layout حداکثر ۱۵ ویژگی مهم را زیر عنوان نشان می‌دهد و ویژگی‌های منتخب را در پنل کنار صفحه می‌گذارد. انتساب featureها میان pin، details و group یکتا می‌ماند؛ کارت‌ها از renderer موجود استفاده می‌کنند و ترتیب ویژگی در کارت‌ها قابل‌کشیدن نیست.

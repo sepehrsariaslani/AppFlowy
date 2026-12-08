@@ -18,6 +18,7 @@ import { useEditorContext } from '@/components/editor/EditorContext';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
+import { addMeetingActionTasks } from './ai-meeting.actions';
 import { initializeMeetingSections } from './ai-meeting.import';
 import { getMeetingActionPreview, getMeetingDecisionPreview, getMeetingReviewCounts } from './ai-meeting.references';
 import {
@@ -296,7 +297,28 @@ export const AIMeetingBlock = memo(
       const selectedActions = actionSelection && actionSelection.preview === actionPreview
         ? actionSelection.indices
         : undefined;
-      const selectedItems = actionPreview?.items.filter((_, index) => selectedActions?.has(index)) ?? [];
+      const selectedItems = useMemo(
+        () => actionPreview?.sourceItems.filter((_, index) => selectedActions?.has(index)) ?? [],
+        [actionPreview, selectedActions]
+      );
+      const notesBlockId = sectionNodes.notesNode && Element.isElement(sectionNodes.notesNode)
+        ? sectionNodes.notesNode.blockId
+        : undefined;
+
+      const handleAddSelectedTasks = useCallback(() => {
+        if (readOnly || !notesBlockId || !selectedItems.length) return;
+
+        try {
+          const createdCount = addMeetingActionTasks(editor, notesBlockId, selectedItems);
+
+          if (!createdCount) return;
+
+          setActionSelection(undefined);
+          notify.success(t('document.aiMeeting.actionPreview.tasksCreated', { count: createdCount }));
+        } catch {
+          notify.error(t('document.aiMeeting.actionPreview.tasksFailed'));
+        }
+      }, [editor, notesBlockId, readOnly, selectedItems, t]);
 
       const openReviewSource = (key: 'notes' | 'transcript') => {
         if (!availableTabs.some((tab) => tab.key === key)) return;
@@ -739,7 +761,7 @@ export const AIMeetingBlock = memo(
                     size='sm'
                     onClick={(event) => {
                       event.stopPropagation();
-                      void handleCopyActions(actionPreview.items);
+                      void handleCopyActions(actionPreview.sourceItems);
                     }}
                   >
                     {t('document.aiMeeting.actionPreview.copy')}
@@ -764,6 +786,14 @@ export const AIMeetingBlock = memo(
                       }}
                     >
                       {t('document.aiMeeting.actionPreview.copyChecklist')}
+                    </Button>
+                  )}
+                  {!readOnly && notesBlockId && selectedItems.length > 0 && (
+                    <Button type='button' variant='outline' size='sm' onClick={(event) => {
+                      event.stopPropagation();
+                      handleAddSelectedTasks();
+                    }}>
+                      {t('document.aiMeeting.actionPreview.addToNotes')}
                     </Button>
                   )}
                 </div>
