@@ -56,6 +56,15 @@ describe('dateBetween with stored date cells', () => {
     expect(between(start, end, false, false, unit)).toBe(expected);
   });
 
+  it('counts completed quarters across the year boundary without hidden times', () => {
+    const start = '2026-11-15T21:40';
+    const end = '2027-02-15T07:20';
+
+    expect(between(start, end, false, false, 'quarters')).toBe(1);
+    expect(between(end, start, false, false, 'quarters')).toBe(-1);
+    expect(between(start, '2027-02-14T23:59', false, false, 'quarters')).toBe(0);
+  });
+
   it.each<[boolean, boolean, number, number]>([
     [true, true, 1, 39],
     [false, true, 2, 57],

@@ -59,6 +59,15 @@ describe.each([
   });
 });
 
+it('clamps a quarter shift to the last day of the destination month', () => {
+  expect(run('dateAdd(parseDate("2026-01-31"), 1, "quarters")')).toEqual(
+    date({ start: dayjs('2026-04-30').valueOf(), includeTime: false })
+  );
+  expect(run('dateSubtract(parseDate("2027-01-31"), 1, "quarters")')).toEqual(
+    date({ start: dayjs('2026-10-31').valueOf(), includeTime: false })
+  );
+});
+
 it('returns Empty rather than Invalid Date for out-of-range shifts', () => {
   const range = 'dateRange(parseDate("2026-11-09"), parseDate("2026-11-11"))';
 
