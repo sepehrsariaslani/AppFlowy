@@ -121,16 +121,24 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
 
-    await show(tester, {'in-sprint', 'backlog-row'}, query: 'آماده‌سازی',
-        enableCopy: true);
+    await show(
+      tester,
+      {'in-sprint', 'backlog-row'},
+      query: 'آماده‌سازی',
+      enableCopy: true,
+    );
     expect(copied, isEmpty);
     await tester.tap(find.text('کپی مرور'));
     await tester.pump();
     expect(copied, ['فقط نتایج همین نما\nاسپرینت ۱۲: 1']);
     expect(plan.fingerprint, initialPlan);
 
-    await show(tester, {'in-sprint', 'backlog-row'}, query: 'بدون تطابق',
-        enableCopy: true);
+    await show(
+      tester,
+      {'in-sprint', 'backlog-row'},
+      query: 'بدون تطابق',
+      enableCopy: true,
+    );
     expect(find.text('کپی مرور'), findsNothing);
     expect(copied, hasLength(1));
   });
