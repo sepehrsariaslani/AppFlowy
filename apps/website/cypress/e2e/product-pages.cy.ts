@@ -7,8 +7,16 @@ const productPages = [
 ] as const;
 
 describe('Persian Hambaft product pages', () => {
-  const configuredUrl = Cypress.env('HAMBAFT_WEB_URL') || '';
-  const workspaceHref = configuredUrl || '/#hambaft-capabilities';
+  const configuredUrl = Cypress.env('HAMBAFT_WEB_URL') || 'https://app.hambaft.ir';
+  const workspaceHref = new URL(configuredUrl).href;
+
+  it('sends the homepage calls to action to the verified Hambaft app by default', () => {
+    cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('[data-testid="hambaft-hero-workspace"]').should('have.attr', 'href', workspaceHref);
+    cy.get('[data-testid="hambaft-header-workspace"]').should('have.attr', 'href', workspaceHref);
+    cy.get('[data-testid="hambaft-bottom-workspace"]').should('have.attr', 'href', workspaceHref);
+  });
 
   it('shows the product hub and links to every current feature page', () => {
     cy.viewport(390, 844);

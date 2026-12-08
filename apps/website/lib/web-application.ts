@@ -1,8 +1,9 @@
-const siteBaseUrl = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://hambaft.ir';
+const defaultHambaftApplicationUrl = 'https://app.hambaft.ir';
+const configuredApplicationUrl = process.env.NEXT_PUBLIC_WEB_APPLICATION_URL?.trim();
 
-export const webApplicationUrl = process.env.NEXT_PUBLIC_WEB_APPLICATION_URL || `${siteBaseUrl}/app`;
+export const webApplicationUrl = configuredApplicationUrl || defaultHambaftApplicationUrl;
 
-/** Branded CTAs require an explicit hosted app, never an inherited upstream fallback. */
+/** Use the verified Hambaft app host by default; reject inherited AppFlowy hosts. */
 export function resolveHambaftWorkspaceUrl(value: string | undefined): string | null {
   if (!value) return null;
   try {
@@ -18,7 +19,7 @@ export function resolveHambaftWorkspaceUrl(value: string | undefined): string | 
   }
 }
 
-export const hambaftWorkspaceUrl = resolveHambaftWorkspaceUrl(process.env.NEXT_PUBLIC_WEB_APPLICATION_URL);
+export const hambaftWorkspaceUrl = resolveHambaftWorkspaceUrl(configuredApplicationUrl || defaultHambaftApplicationUrl);
 export const hambaftWorkspaceAction = hambaftWorkspaceUrl
   ? { href: hambaftWorkspaceUrl, label: 'باز کردن نسخهٔ وب هم‌بافت' }
   : { href: '/#hambaft-capabilities', label: 'آشنایی با هم‌بافت' };

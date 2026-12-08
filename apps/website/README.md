@@ -25,11 +25,11 @@ load Inter, a custom Google Font.
 
 ### Hambaft workspace entry
 
-Set `NEXT_PUBLIC_WEB_APPLICATION_URL` to the verified, public HTTPS address of the
-Hambaft app before building this website. The branded navigation and home
-CTAs show a product overview instead when it is absent, invalid, or one of
-the inherited AppFlowy hosts. This does not configure a payment provider or
-change the upstream links still used by legacy pages.
+The branded navigation and home CTAs default to the verified public HTTPS app
+at `https://app.hambaft.ir`. Set `NEXT_PUBLIC_WEB_APPLICATION_URL` before
+building only when a different Hambaft app or staging host should be used.
+Inherited AppFlowy hosts are rejected for Hambaft CTAs. This does not configure
+a payment provider or change the upstream links still used by legacy pages.
 
 ### Hambaft search and sharing identity
 

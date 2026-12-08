@@ -1,12 +1,11 @@
+import { webApplicationUrl } from '@/lib/web-application';
+
 interface RouteContext {
   params: { path: string[] };
 }
 
 export async function GET(request: Request, { params }: RouteContext) {
-  const cloudOrigin =
-    process.env.APPFLOWY_CLOUD_URL ||
-    process.env.NEXT_PUBLIC_HAMBAFT_API_URL ||
-    process.env.NEXT_PUBLIC_WEB_APPLICATION_URL;
+  const cloudOrigin = process.env.APPFLOWY_CLOUD_URL || process.env.NEXT_PUBLIC_HAMBAFT_API_URL || webApplicationUrl;
 
   if (!cloudOrigin) {
     return Response.json({ message: 'Template service is not configured' }, { status: 503 });
