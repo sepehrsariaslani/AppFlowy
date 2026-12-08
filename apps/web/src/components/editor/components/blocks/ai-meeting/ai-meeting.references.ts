@@ -207,11 +207,12 @@ export function getMeetingActionPreviewWithSources(summary: Node, notes?: Node, 
     itemRefs.push(citedBlockIds(directItemTextNodes(item)));
   });
   const matches = resolveMeetingSourceTypes(new Set(itemRefs.flatMap((ids) => [...ids])), notes, transcript);
-  const sourceTabs = itemRefs.map((ids) => {
-    const types = new Set([...ids].map((id) => matches.get(id)));
+  const sources = itemRefs.map((ids) => (['transcript', 'notes'] as const).flatMap((key) => {
+    const blockIds = [...ids].filter((id) => matches.get(id) === key);
 
-    return (['transcript', 'notes'] as const).filter((type) => types.has(type));
-  });
+    // One shortcut per tab; never guess which of several citations is primary.
+    return blockIds.length > 0 ? [{ key, blockId: blockIds.length === 1 ? blockIds[0] : undefined }] : [];
+  }));
 
-  return { ...preview, sourceTabs };
+  return { ...preview, sources };
 }

@@ -103,7 +103,7 @@ export const AIMeetingBlock = memo(
       const { workspaceId, viewId } = useEditorContext();
       const containerRef = useRef<HTMLDivElement | null>(null);
       const contentRef = useRef<HTMLDivElement | null>(null);
-      const pendingReviewFocus = useRef<'notes' | 'transcript' | null>(null);
+      const pendingReviewFocus = useRef<{ key: 'notes' | 'transcript'; blockId?: string } | null>(null);
       const setRefs = useCallback(
         (element: HTMLDivElement | null) => {
           containerRef.current = element;
@@ -310,18 +310,28 @@ export const AIMeetingBlock = memo(
       const selectedItems = actionPreview?.items.filter((_, index) => selectedActions?.has(index)) ?? [];
       const allShownActionsSelected = selectedItems.length > 0 && selectedItems.length === actionPreview?.items.length;
 
-      const openReviewSource = (key: 'notes' | 'transcript') => {
+      const openReviewSource = (key: 'notes' | 'transcript', blockId?: string) => {
         if (!availableTabs.some((tab) => tab.key === key)) return;
-        pendingReviewFocus.current = key;
+        pendingReviewFocus.current = { key, blockId };
         // Do not persist tab position for a source review.
         handleLocalTabSwitch(key);
       };
 
       useLayoutEffect(() => {
-        if (pendingReviewFocus.current !== activeTabKey) return;
+        const pending = pendingReviewFocus.current;
+
+        if (!pending || pending.key !== activeTabKey) return;
         pendingReviewFocus.current = null;
-        containerRef.current?.querySelector<HTMLButtonElement>(`[data-ai-meeting-tab="${activeTabKey}"]`)
+        const meeting = containerRef.current;
+
+        meeting?.querySelector<HTMLButtonElement>(`[data-ai-meeting-tab="${activeTabKey}"]`)
           ?.focus({ preventScroll: true });
+        if (!meeting || !pending.blockId) return;
+        const matches = Array.from(contentRef.current?.querySelectorAll<HTMLElement>('[data-block-id]') ?? [])
+          .filter((element) => element.dataset.blockId === pending.blockId &&
+            element.closest('[data-ai-meeting-active]') === meeting);
+
+        if (matches.length === 1) matches[0].scrollIntoView?.({ block: 'center', behavior: 'auto' });
       }, [activeTabKey]);
 
       // Listen for tab switch custom events (used by InlineReference in readonly mode)
@@ -763,7 +773,7 @@ export const AIMeetingBlock = memo(
                         />
                         <span dir='auto' className='min-w-0 break-words'>{action}</span>
                       </label>
-                      {actionPreview.sourceTabs[index]?.filter((key) => availableTabs.some((tab) => tab.key === key)).map((key) => {
+                      {actionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
                         const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
                         const label = t(`document.aiMeeting.review.${key}`);
 
@@ -772,7 +782,7 @@ export const AIMeetingBlock = memo(
                             title={label} aria-label={`${label}: ${action}`}
                             onClick={(event) => {
                               event.stopPropagation();
-                              openReviewSource(key);
+                              openReviewSource(key, blockId);
                             }}>
                             <SourceIcon aria-hidden='true' className='h-4 w-4' />
                           </Button>

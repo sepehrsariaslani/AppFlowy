@@ -22,6 +22,7 @@ import { buildMeetingTranscriptVtt } from '../meeting-transcript-vtt';
 let mockEditor: YjsEditor;
 let mockReadOnly = false;
 const mockFetch = jest.fn();
+const mockMeetingSourceScroll = jest.fn();
 const docs: Y.Doc[] = [];
 const mockT = (key: string, options?: Record<string, unknown>) => {
   const value = key.split('.').reduce<unknown>((current, part) => (current as Record<string, unknown>)?.[part], translations);
@@ -51,7 +52,7 @@ jest.mock('../ai-meeting.summary-regenerate', () => ({
   fetchSummaryRegenerateTemplateConfig: jest.fn(async () => null),
 }));
 
-function renderMeeting(missingSummary = false) {
+function renderMeeting(missingSummary = false, mountReferenceTargets = false) {
   const doc = new Y.Doc();
 
   docs.push(doc);
@@ -87,7 +88,13 @@ function renderMeeting(missingSummary = false) {
             <div className='block-element' data-block-type={section.type} key={section.blockId}>
               {section.type === BlockType.AIMeetingTranscriptionBlock
                 ? section.children.filter(Element.isElement).map((child) => (
-                    <div key={child.blockId} data-meeting-speaker-block={child.blockId}>{Node.string(child)}</div>
+                    <div key={child.blockId} data-meeting-speaker-block={child.blockId}>
+                      {mountReferenceTargets ? child.children.filter(Element.isElement).map((part) => (
+                        <span key={part.blockId} data-block-id={part.blockId} ref={(element) => {
+                          if (element) element.scrollIntoView = () => mockMeetingSourceScroll(part.blockId);
+                        }}>{Node.string(part)}</span>
+                      )) : Node.string(child)}
+                    </div>
                   ))
                 : Node.string(section)}
             </div>
@@ -311,8 +318,8 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     }
   );
 
-  it('opens only the valid source tab linked on a shown action without writing the meeting', async () => {
-    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+  it('opens the source tab and scrolls to the one cited paragraph without writing the meeting', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting(false, true);
     const transcript = traverseBlock(transcriptId, sharedRoot)!;
     const source = ((transcript.children[0] as Element).children[0] as Element).blockId!;
 
@@ -330,6 +337,8 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
 
     fireEvent.click(preview.getByRole('button', { name: 'Open transcript: بازبینی طرح' }));
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(mockMeetingSourceScroll).toHaveBeenCalledTimes(1);
+    expect(mockMeetingSourceScroll).toHaveBeenCalledWith(source);
     expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
     expect(mockFetch).not.toHaveBeenCalled();
 
