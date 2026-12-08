@@ -95,6 +95,11 @@ mod tests {
                     description: "توضیحات ساختگی برای QA-12 (desktop)",
                     view_url: "https://app.example.invalid/preview",
                     edit_url: "https://app.example.invalid/edit",
+                }, AdminTemplateRowFixture {
+                    name: "نمونهٔ دوم QA-13",
+                    description: "توضیح دوم",
+                    view_url: "https://app.example.invalid/second",
+                    edit_url: "https://app.example.invalid/edit-second",
                 }],
                 app_url: "https://app.example.invalid",
             }.render().unwrap()),
@@ -159,15 +164,22 @@ mod tests {
                 description: "پروژهٔ ساختگی",
                 view_url: "https://app.example.invalid/preview",
                 edit_url: "https://app.example.invalid/edit",
+            }, AdminTemplateRowFixture {
+                name: "   ",
+                description: "بدون عنوان",
+                view_url: "https://app.example.invalid/unnamed",
+                edit_url: "https://app.example.invalid/edit-unnamed",
             }],
             app_url,
         }.render().unwrap();
         assert!(populated.contains(r#"<th scope="col">نام قالب</th>"#));
-        assert!(populated.contains(r#"<th scope="row"><bdi dir="auto">&lt;b&gt;قالب نمونه&lt;/b&gt;</bdi></th>"#));
+        assert!(populated.contains(r#"<th scope="row"><bdi id="console-template-name-1" dir="auto">&lt;b&gt;قالب نمونه&lt;/b&gt;</bdi></th>"#));
         assert!(!populated.contains("<b>قالب نمونه</b>"));
         assert!(populated.contains(r#"<td><bdi dir="auto">پروژهٔ ساختگی</bdi></td>"#));
         assert!(populated.contains(r#"href="https://app.example.invalid/preview" target="_blank" rel="noopener noreferrer""#));
         assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
+        assert_eq!(populated.matches(r#"aria-describedby="console-template-name-1""#).count(), 2);
+        assert!(!populated.contains("console-template-name-2"));
         assert!(!populated.contains("هنوز قالبی ثبت نشده است."));
     }
 

@@ -364,6 +364,21 @@ try {
             { text: 'QA-12 (قالب نمونهٔ مدیریت پروژه)', dir: 'ltr' },
             { text: 'توضیحات ساختگی برای QA-12 (desktop)', dir: 'rtl' },
           ]);
+          const references = await execute('const region = ' + regionQuery + ';' + `
+            return Array.from(region.querySelectorAll('tbody tr')).map((row) => {
+              const name = row.querySelector('th bdi');
+              const links = Array.from(row.querySelectorAll('td a'));
+              return {
+                id: name.id,
+                text: name.textContent.trim(),
+                references: links.map((link) => document.getElementById(link.getAttribute('aria-describedby')) === name),
+              };
+            });
+          `);
+          assert.deepEqual(references, [
+            { id: 'console-template-name-1', text: 'QA-12 (قالب نمونهٔ مدیریت پروژه)', references: [true, true] },
+            { id: 'console-template-name-2', text: 'نمونهٔ دوم QA-13', references: [true, true] },
+          ]);
           await press('\uE004'); // Link to open Hambaft before the table
           assert.match(await execute('return document.activeElement.textContent'), /بازکردن هم‌بافت/u);
         }
