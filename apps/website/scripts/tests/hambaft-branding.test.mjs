@@ -98,3 +98,18 @@ test('documentation and published-page fallbacks use Hambaft branding', async ()
   assert.match(serverHtml, /https:\/\/hambaft\.ir\/hambaft-share/);
   assert.doesNotMatch(serverHtml, /@appflowy|\/og-image\.png/);
 });
+
+test('the Hambaft product hub stays Persian and out of the legacy AppFlowy sitemap', async () => {
+  const [layout, metadata, sitemapGenerator, legacySitemap] = await Promise.all([
+    source('apps/website/app/layout.tsx'),
+    source('apps/website/lib/hambaft-site-metadata.ts'),
+    source('apps/website/scripts/generate-sitemap.js'),
+    source('apps/website/scripts/legacy-seo/sitemap.xml'),
+  ]);
+
+  assert.match(layout, /<html lang='fa' dir='rtl'/);
+  assert.match(metadata, /'\/product'/);
+  assert.match(metadata, /'\/product\/docs'/);
+  assert.match(sitemapGenerator, /'product'/);
+  assert.doesNotMatch(legacySitemap, /https:\/\/appflowy\.com\/product/);
+});

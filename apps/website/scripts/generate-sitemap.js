@@ -27,6 +27,8 @@ const EXCLUDED_STATIC_ROUTES = new Set([
   // Utility and conversion pages should not compete with their canonical destinations.
   'downloaded',
   'invitation/expired',
+  // Hambaft's product hub belongs to hambaft.ir, not the legacy AppFlowy sitemap.
+  'product',
 ]);
 
 /**

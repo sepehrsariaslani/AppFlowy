@@ -16,8 +16,78 @@ import {
 export const navigation: Item[] = [
   {
     name: 'محصول',
-    href: '/',
     key: 'product',
+    href: '/product',
+    children: [
+      {
+        key: 'product-pages',
+        name: 'امکانات فضای کار',
+        children: [
+          {
+            key: 'product-docs',
+            name: 'مستندات و یادداشت‌ها',
+            desc: 'صفحه‌ها و دانش تیمی',
+            icon: <ProductGuideIcon />,
+            href: '/product/docs',
+          },
+          {
+            key: 'product-projects',
+            name: 'پروژه‌ها و کارها',
+            desc: 'برنامه‌ریزی و پیگیری اجرا',
+            icon: <ProductGuideIcon />,
+            href: '/product/projects',
+          },
+          {
+            key: 'product-databases',
+            name: 'دیتابیس‌ها و نماها',
+            desc: 'اطلاعات ساختاریافته برای کار تیم',
+            icon: <ProductGuideIcon />,
+            href: '/product/databases',
+          },
+          {
+            key: 'product-forms',
+            name: 'فرم‌های داخلی',
+            desc: 'ثبت پاسخ در دیتابیس فضای کار',
+            icon: <ProductGuideIcon />,
+            href: '/product/forms',
+          },
+          {
+            key: 'product-ai',
+            name: 'ابزارهای هوش مصنوعی',
+            desc: 'قابلیت‌های انتخابی نسخه‌های پشتیبانی‌شده',
+            icon: <ProductGuideIcon />,
+            href: '/product/ai',
+          },
+        ],
+      },
+      {
+        key: 'product-start',
+        name: 'شروع و آشنایی',
+        children: [
+          {
+            key: 'product-templates',
+            name: 'قالب‌های آماده',
+            desc: 'گالری قالب‌های هم‌بافت',
+            icon: <TemplatesIcon />,
+            href: '/templates',
+          },
+          {
+            key: 'product-use-cases',
+            name: 'کاربردهای هم‌بافت',
+            desc: 'نمونه‌های کاربردی برای شروع',
+            icon: <ProductGuideIcon />,
+            href: '/use-cases',
+          },
+          {
+            key: 'product-comparison',
+            name: 'مقایسه با Notion',
+            desc: 'بررسی تفاوت‌ها و مسیر انتقال',
+            icon: <ProductGuideIcon />,
+            href: '/compare/hambaft-vs-notion',
+          },
+        ],
+      },
+    ],
   },
   {
     name: 'دانلود',
@@ -70,8 +140,6 @@ export const navigation: Item[] = [
             icon: <WhatsNewIcon />,
             href: '/updates',
           },
-          {
-            key: 'menu.updates',
           {
             key: 'hambaft-use-cases',
             name: 'کاربردهای هم‌بافت',

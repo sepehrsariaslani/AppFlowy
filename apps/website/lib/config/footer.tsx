@@ -2,6 +2,17 @@ import { hambaftWorkspaceAction } from '@/lib/web-application';
 
 export const links = [
   {
+    name: 'محصول',
+    link: '/product',
+    children: [
+      { name: 'مستندات و یادداشت‌ها', link: '/product/docs' },
+      { name: 'پروژه‌ها و کارها', link: '/product/projects' },
+      { name: 'دیتابیس‌ها و نماها', link: '/product/databases' },
+      { name: 'فرم‌های داخلی', link: '/product/forms' },
+      { name: 'ابزارهای هوش مصنوعی', link: '/product/ai' },
+    ],
+  },
+  {
     name: 'شرکت',
     children: [
       {

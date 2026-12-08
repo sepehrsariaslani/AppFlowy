@@ -9,8 +9,6 @@ import { useInView } from 'framer-motion';
 import { collectEvent, EventName } from '@/lib/collect';
 import Link from 'next/link';
 
-const selfHostGuideUrl = 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production';
-
 function MainDownload({ showDesc = true, persian = false }: { showDesc?: boolean; persian?: boolean }) {
   const ref = useRef(null);
   const { isClient } = useClient();
@@ -26,10 +24,7 @@ function MainDownload({ showDesc = true, persian = false }: { showDesc?: boolean
     }
   }, [isClient, inView]);
   return (
-    <div
-      ref={ref}
-      className={'flex flex-col items-center gap-5 max-sm:w-full'}
-    >
+    <div ref={ref} className={'flex flex-col items-center gap-5 max-sm:w-full'}>
       <div
         className={
           'flex w-full items-center justify-center gap-3 max-sm:mx-auto max-sm:w-full max-sm:max-w-[300px] max-sm:flex-col max-sm:gap-3'
@@ -43,16 +38,20 @@ function MainDownload({ showDesc = true, persian = false }: { showDesc?: boolean
           }
         >
           <Link
-            href={selfHostGuideUrl}
-            target={'_blank'}
-            rel={'noopener noreferrer'}
+            href={
+              persian
+                ? '/product'
+                : 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production'
+            }
+            target={persian ? undefined : '_blank'}
+            rel={persian ? undefined : 'noopener noreferrer'}
             onClick={() => {
-              collectEvent(EventName.homePageDownloadBtn, {
-                type: 'click',
-              });
+              if (!persian) {
+                collectEvent(EventName.homePageDownloadBtn, { type: 'click' });
+              }
             }}
           >
-            {persian ? 'راهنمای نصب روی سرور (AppFlowy)' : 'Self-host AppFlowy'}
+            {persian ? 'آشنایی با امکانات هم‌بافت' : 'Self-host AppFlowy'}
           </Link>
         </Button>
         <Button asChild size={'xl'} variant={'outline'} className={'h-[48px] max-sm:w-full'}>

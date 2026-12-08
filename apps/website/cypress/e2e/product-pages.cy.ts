@@ -1,0 +1,70 @@
+const productPages = [
+  { slug: 'docs', name: 'مستندات و یادداشت‌ها', heading: 'مستندات تیم را کنار کار روزانه نگه دارید' },
+  { slug: 'projects', name: 'پروژه‌ها و کارها', heading: 'از برنامه‌ریزی تا تحویل، مسیر پروژه روشن بماند' },
+  { slug: 'databases', name: 'دیتابیس‌ها و نماها', heading: 'یک مجموعه داده، چند نمای کاربردی' },
+  { slug: 'forms', name: 'فرم‌های داخلی', heading: 'پاسخ‌ها را از ابتدا در دیتابیس درست ثبت کنید' },
+  { slug: 'ai', name: 'ابزارهای هوش مصنوعی', heading: 'کمک هوش مصنوعی، با انتخاب و کنترل شما' },
+] as const;
+
+describe('Persian Hambaft product pages', () => {
+  const configuredUrl = Cypress.env('HAMBAFT_WEB_URL') || '';
+  const workspaceHref = configuredUrl || '/#hambaft-capabilities';
+
+  it('shows the product hub and links to every current feature page', () => {
+    cy.viewport(390, 844);
+    cy.visit('/product');
+    cy.document().its('documentElement').should('have.attr', 'lang', 'fa').and('have.attr', 'dir', 'rtl');
+    cy.get('[data-testid="hambaft-product-overview"]')
+      .should(($page) => {
+        expect($page).to.have.attr('lang', 'fa');
+        expect($page).to.have.attr('dir', 'rtl');
+        expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+      })
+      .within(() => {
+        cy.get('h1').should('contain.text', 'ابزارهای تیم');
+        cy.get('[data-testid="hambaft-product-workspace"]').should('have.attr', 'href', workspaceHref);
+        for (const { slug, name } of productPages) {
+          cy.get(`[data-testid="hambaft-product-card-${slug}"]`)
+            .should('contain.text', name)
+            .and('have.attr', 'href', `/product/${slug}`);
+        }
+
+        cy.get('[data-testid="hambaft-product-card-templates"]').should('have.attr', 'href', '/templates');
+        cy.contains('a', 'وضعیت تعرفه‌ها').should('have.attr', 'href', '/plans');
+        cy.contains('a', 'پرسش از پشتیبانی').should('have.attr', 'href', '/help/contact');
+      });
+  });
+
+  for (const { slug, heading } of productPages) {
+    it(`renders ${slug} in Persian with a working next step`, () => {
+      cy.viewport(390, 844);
+      cy.visit(`/product/${slug}`);
+      cy.get(`[data-testid="hambaft-product-detail-${slug}"]`)
+        .should(($page) => {
+          expect($page).to.have.attr('lang', 'fa');
+          expect($page).to.have.attr('dir', 'rtl');
+          expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
+        })
+        .within(() => {
+          cy.get('h1').should('contain.text', heading);
+          cy.get(`[data-testid="hambaft-product-${slug}-workspace"]`).should('have.attr', 'href', workspaceHref);
+          cy.contains('h2', 'وضعیت نسخهٔ فعلی').should('be.visible');
+          cy.contains('a', 'دیدن همهٔ امکانات').should('have.attr', 'href', '/product');
+        });
+      cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
+      cy.get('head meta[property="og:locale"]').should('have.attr', 'content', 'fa_IR');
+    });
+  }
+
+  it('exposes product pages in the sitemap with the branded canonical', () => {
+    const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || 'https://hambaft.ir';
+
+    cy.request('/sitemap.xml')
+      .its('body')
+      .then((body: string) => {
+        for (const { slug } of productPages) expect(body).to.contain(`${origin}/product/${slug}`);
+      });
+    cy.visit('/product/forms');
+    cy.get('head link[rel="canonical"]').should('have.attr', 'href', `${origin}/product/forms`);
+  });
+});

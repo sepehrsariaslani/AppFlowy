@@ -6,6 +6,7 @@ describe('Persian Hambaft home introduction', () => {
     it(`renders Persian copy and keeps the entry links at ${width}px`, () => {
       cy.viewport(width, 900);
       cy.visit('/');
+      cy.document().its('documentElement').should('have.attr', 'lang', 'fa').and('have.attr', 'dir', 'rtl');
       cy.get('[data-testid="hambaft-home-intro"]')
         .should(($intro) => {
           expect($intro).to.have.attr('dir', 'rtl');
@@ -76,6 +77,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('be.enabled').click();
     cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'true');
     cy.get('#hambaft-mobile-menu').should('be.visible').within(() => {
+      cy.contains('a', 'محصول').should('have.attr', 'href', '/product');
       cy.contains('a', 'تعرفه‌ها').should('have.attr', 'href', '/plans');
       cy.contains('button', 'دانلود').click();
       cy.get('.drawer-nav-submenu-list').contains('a', workspaceLabel).should('have.attr', 'href', workspaceHref);

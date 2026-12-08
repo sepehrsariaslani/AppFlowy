@@ -79,6 +79,9 @@ export default function HambaftHomeGuide() {
         </details>
       </div>
       <div className='mt-5 flex flex-wrap gap-x-5 gap-y-2'>
+        <Link className='inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2' href='/product'>
+          دیدن همهٔ امکانات هم‌بافت
+        </Link>
         <a href='/use-cases/project-management' data-testid='hambaft-project-guide-link'
           className='inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
           راهنمای مدیریت پروژه

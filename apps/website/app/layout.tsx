@@ -24,8 +24,7 @@ const inter = Inter({
 });
 
 const metaTitle = 'هم‌بافت | فضای کار و مدیریت پروژه';
-const metaDescription =
-  'هم‌بافت فضای کاری فارسی برای مدیریت پروژه، مستندات و داده‌های تیم است.';
+const metaDescription = 'هم‌بافت فضای کاری فارسی برای مدیریت پروژه، مستندات و داده‌های تیم است.';
 const site_url = process.env.NEXT_PUBLIC_SITE_BASE_URL || 'https://hambaft.ir';
 
 export const metadata: Metadata = {
@@ -77,12 +76,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const hasPeydaWebFont = process.env.HAMBAFT_PEYDA_WEBFONT === '1';
 
   return (
-    <html
-      lang='en'
-      data-hambaft-peyda={hasPeydaWebFont ? 'enabled' : 'disabled'}
-      className={inter.variable}
-    >
-      <body id={'body'}>
+    <html lang='fa' dir='rtl' data-hambaft-peyda={hasPeydaWebFont ? 'enabled' : 'disabled'} className={inter.variable}>
+      <body id={'body'} lang='fa' dir='rtl'>
         <OptionalPeydaStylesheet enabled={hasPeydaWebFont} />
         <ChunkLoadErrorBoundary>
           <App ua={ua} gitData={gitData}>
