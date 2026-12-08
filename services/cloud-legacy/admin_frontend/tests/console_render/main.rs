@@ -75,6 +75,7 @@ mod tests {
             ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
             ("sso-detail-scroll.html", render_sso_without_entries(Some("<synthetic/>"), &scroll_mapping)),
             ("admin-role.html", render_admin_user_role("authenticated")),
+            ("admin-missing-email.html", render_admin_user_contact("authenticated", "  ")),
             ("admin-console-role.html", render_admin_user_role("supabase_admin")),
             ("admin-templates.html", AdminTemplatesFixture {
                 rows: &[AdminTemplateRowFixture {
@@ -312,10 +313,14 @@ mod tests {
     }
 
     fn render_admin_user_role(role: &'static str) -> String {
+        render_admin_user_contact(role, "fixture@example.invalid")
+    }
+
+    fn render_admin_user_contact(role: &'static str, email: &'static str) -> String {
         AdminUserDetailsFixture {
             user: &DetailedUser {
                 id: "fixture",
-                email: "fixture@example.invalid",
+                email,
                 role,
                 phone: "",
                 email_confirmed_at: None,
@@ -362,6 +367,9 @@ mod tests {
             },
         }.render().unwrap();
 
+        let missing_email = render_admin_user_contact("authenticated", " ");
+        assert!(missing_email.contains("ایمیلی ثبت نشده است."));
+        assert!(html.contains(r#"<bdi dir="ltr">fixture@example.invalid</bdi>"#));
         assert!(html.contains("شماره‌ای ثبت نشده"));
         assert!(html.contains("زمان آخرین ورود ثبت نشده"));
         assert!(html.contains("زمان تأیید تلفن ثبت نشده"));

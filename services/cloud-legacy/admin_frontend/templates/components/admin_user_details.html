@@ -7,7 +7,10 @@
     </button>
   </header>
   <dl class="admin-user-facts">
-    <dt>ایمیل</dt><dd><bdi dir="ltr">{{ user.email|escape }}</bdi></dd>
+    <dt>ایمیل</dt>
+    <dd data-admin-contact-email>
+      {% if user.email.trim().is_empty() %}ایمیلی ثبت نشده است.{% else %}<bdi dir="ltr">{{ user.email|escape }}</bdi>{% endif %}
+    </dd>
     <dt>نقش احراز هویت</dt>
     <dd data-admin-auth-role>
       {% let role = user.role.trim() %}

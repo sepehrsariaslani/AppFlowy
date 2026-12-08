@@ -299,7 +299,18 @@ try {
       assert.equal(role.raw, 'authenticated');
       assert.equal(role.rawDirection, 'ltr');
       assert.equal(role.overflowing, false);
-      console.log('Persian console auth role checks passed');
+      const email = await execute(`
+        const value = document.querySelector('[data-admin-contact-email] bdi');
+        return [value.textContent, getComputedStyle(value).direction];
+      `);
+      assert.deepEqual(email, ['fixture@example.invalid', 'ltr']);
+      await run(`/session/${session}/url`, 'POST', { url: new URL('admin-missing-email.html', page).href });
+      const missingEmail = await execute(`
+        const value = document.querySelector('[data-admin-contact-email]');
+        return [value.textContent.trim(), getComputedStyle(value).direction, !!value.querySelector('bdi')];
+      `);
+      assert.deepEqual(missingEmail, ['ایمیلی ثبت نشده است.', 'rtl', false]);
+      console.log('Persian console auth role and contact checks passed');
       await run(`/session/${session}/url`, 'POST', { url: new URL('admin-console-role.html', page).href });
       const systemRole = await execute(`
         const value = document.querySelector('[data-admin-auth-role]');
