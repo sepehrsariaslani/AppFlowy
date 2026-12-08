@@ -43,7 +43,7 @@ describe('Persian Hambaft product pages', () => {
 
         cy.get('[data-testid="hambaft-product-card-templates"]').should('have.attr', 'href', '/templates');
         cy.contains('a', 'وضعیت تعرفه‌ها').should('have.attr', 'href', '/plans');
-        cy.contains('a', 'پرسش از پشتیبانی').should('have.attr', 'href', '/help/contact');
+        cy.contains('a', 'خواندن راهنمای پشتیبانی').should('have.attr', 'href', '/help/contact');
       });
   });
 

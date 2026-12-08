@@ -18,7 +18,7 @@ export const links = [
     name: 'شرکت',
     children: [
       {
-        name: 'راهنما و تماس با هم‌بافت',
+        name: 'راهنما و پشتیبانی هم‌بافت',
         link: '/help/contact',
       },
       {

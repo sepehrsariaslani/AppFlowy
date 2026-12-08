@@ -140,7 +140,7 @@ export default function ProductOverview() {
               href='/help/contact'
               className='min-h-11 inline-flex items-center rounded-lg bg-night-blue px-4 py-2 text-sm font-semibold text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2'
             >
-              پرسش از پشتیبانی
+              خواندن راهنمای پشتیبانی
             </Link>
           </div>
         </div>
