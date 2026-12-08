@@ -115,7 +115,7 @@ describe('Persian Hambaft home introduction', () => {
     cy.location('pathname', { timeout: 20000 }).should('eq', '/plans');
     cy.visit('/');
     cy.get('.appflowy-footer').contains('a', 'تعرفه‌ها').should('have.attr', 'href', '/plans');
-    cy.get('[data-testid="hambaft-home-pricing"]').contains('a', 'وضعیت تعرفه‌ها').click();
+    cy.get('[data-testid="hambaft-home-pricing"]').contains('a', 'دیدن قیمت‌ها و دورهٔ پرداخت').click();
     cy.location('pathname', { timeout: 20000 }).should('eq', '/plans');
     cy.viewport(390, 844);
     cy.get('[data-testid="hambaft-plans"]').should(($page) => {
@@ -123,10 +123,11 @@ describe('Persian Hambaft home introduction', () => {
       expect($page).to.have.attr('lang', 'fa');
     });
     cy.get('[data-testid="hambaft-plans"]').within(() => {
-      cy.contains('تعرفه‌های هم‌بافت هنوز اعلام نشده‌اند').should('be.visible');
+      cy.contains('پلنی را انتخاب کنید که با کار تیم شما جور است').should('be.visible');
+      cy.get('[data-testid="hambaft-pricing-rate"]').should('contain.text', '۳۰۰٬۰۰۰ تومان');
       cy.get('[data-testid="hambaft-plans-workspace"]').should('have.attr', 'href', workspaceHref);
       cy.get('a').should(($links) => {
-        const guidance = new Set(['/starter-kits', '/download', '#hambaft-purchase-status']);
+        const guidance = new Set(['/starter-kits', '/product', '/download', '#hambaft-purchase-status']);
         for (const link of $links) {
           const href = link.getAttribute('href');
           if (link.getAttribute('data-testid') !== 'hambaft-plans-workspace') {
@@ -134,14 +135,15 @@ describe('Persian Hambaft home introduction', () => {
           }
         }
       });
-      cy.get('[data-testid="hambaft-plan-faq-upstream"]').within(() => {
+      cy.get('[data-testid="hambaft-plan-faq-pricing"]').within(() => {
         cy.get('summary').click();
-        cy.contains('تعرفه‌ها و اشتراک‌های AppFlowy مربوط به خدمات خود آن است').should('be.visible');
+        cy.contains('یک‌دهم معادل ریالی قیمت‌های دلاری مرجع').should('be.visible');
       });
-      cy.get('[data-testid="hambaft-plan-faq-upstream"]').should('have.attr', 'open');
+      cy.get('[data-testid="hambaft-plan-faq-pricing"]').should('have.attr', 'open');
       cy.get('form').should('not.exist');
+      cy.get('[data-testid="hambaft-plan-unavailable-plus"]').should('be.disabled');
     });
-    cy.title().should('contain', 'تعرفه‌ها و اشتراک هم‌بافت');
+    cy.title().should('contain', 'تعرفه‌های هم‌بافت');
     cy.get('script[type="application/ld+json"]').should(($scripts) => {
       for (const script of $scripts) expect(script.textContent).not.to.contain('"offers"');
     });
@@ -462,7 +464,7 @@ describe('Persian Hambaft home introduction', () => {
   it('offers free sample files before checkout or account creation', () => {
     cy.viewport(390, 844);
     cy.visit('/plans');
-    cy.contains('دریافت فایل نمونهٔ CSV رایگان است و به ساخت حساب نیاز ندارد').should('be.visible');
+    cy.contains('فایل‌های نمونهٔ CSV رایگان‌اند').should('be.visible');
     cy.get('[data-testid="hambaft-plans-starters"]')
       .should('be.visible').and('have.attr', 'href', '/starter-kits');
     cy.get('[data-testid="hambaft-plans-starters"]').click();
@@ -479,7 +481,7 @@ describe('Persian Hambaft home introduction', () => {
       cy.get('[data-testid="hambaft-plan-faq-billing"]').within(() => {
         cy.get('summary').click();
         cy.contains('هیچ خرید، پرداخت یا تمدیدی انجام نمی‌شود').should('be.visible');
-        cy.contains('a', 'خواندن وضعیت خرید').should('have.attr', 'href', '#hambaft-purchase-status');
+        cy.contains('a', 'دیدن وضعیت پرداخت').should('have.attr', 'href', '#hambaft-purchase-status');
       });
       cy.get('[data-testid="hambaft-plan-faq-versions"]').within(() => {
         cy.get('summary').click();
@@ -487,7 +489,7 @@ describe('Persian Hambaft home introduction', () => {
       });
       cy.get('[data-testid="hambaft-plan-faq-starters"]').within(() => {
         cy.get('summary').click();
-        cy.contains('a', 'دیدن قالب‌های رایگان').click();
+        cy.contains('a', 'دریافت فایل‌های نمونهٔ رایگان').click();
       });
     });
     cy.location('pathname').should('eq', '/starter-kits');
@@ -497,7 +499,7 @@ describe('Persian Hambaft home introduction', () => {
   it('keeps AppFlowy terms and privacy identifiable, even when the DOCX preview fails', () => {
     cy.viewport(390, 844);
     cy.visit('/plans');
-    cy.get('[data-testid="hambaft-purchase-status"]').contains('شرایط خرید و اشتراک هم‌بافت در این سایت هنوز منتشر نشده').should('be.visible');
+    cy.get('[data-testid="hambaft-purchase-status"]').contains('حساب پذیرندهٔ زرین‌پال').should('be.visible');
     cy.get('.appflowy-footer').contains('a', 'سیاست حریم خصوصی AppFlowy').should('have.attr', 'href', '/privacy');
     cy.get('.appflowy-footer').contains('a', 'شرایط استفادهٔ AppFlowy').should('have.attr', 'href', '/terms');
 
@@ -683,7 +685,7 @@ describe('Persian Hambaft home introduction', () => {
       cy.get('a[href="/plans"]').click();
     });
     cy.location('pathname').should('eq', '/plans');
-    cy.get('[data-testid="hambaft-plans"]').should('contain.text', 'فعلاً از این صفحه نمی‌شود اشتراک یا قالب خرید');
+    cy.get('[data-testid="hambaft-purchase-status"]').should('contain.text', 'ثبت سفارش یا تغییر سطح دسترسی انجام نمی‌شود');
   });
 
   it('skips repeated navigation to the main landmark on home and plans', () => {

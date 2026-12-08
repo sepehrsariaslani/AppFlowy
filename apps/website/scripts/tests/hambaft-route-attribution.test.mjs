@@ -78,6 +78,7 @@ test('AppFlowy Cloud pricing is never presented as Hambaft pricing', async () =>
       { source: '/pricing/:path*', destination: '/plans', permanent: true },
     ]
   );
-  assert.match(plans, /تعرفه‌های هم‌بافت هنوز اعلام نشده‌اند/);
+  assert.match(plans, /ثبت سفارش یا تغییر سطح دسترسی انجام نمی‌شود/);
+  assert.match(plans, /حساب پذیرندهٔ زرین‌پال/);
   assert.doesNotMatch(plans, /getCloudProPricing|CloudProPricing|BILLING_API_BASE_URL|billing\/api/);
 });

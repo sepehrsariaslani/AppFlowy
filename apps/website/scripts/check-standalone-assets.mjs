@@ -44,10 +44,12 @@ assert.match(expiredInvite, /data-testid="hambaft-expired-invitation"/);
 assert.match(expiredInvite, /<meta name="referrer" content="no-referrer"/);
 assert.match(expiredInvite, /https:\/\/appflowy\.com\/download/);
 
-const legacyPricing = (await read('/pricing', /^text\/html\b/i)).toString('utf8');
-assert.match(legacyPricing, /<meta name="robots" content="noindex(?:, follow)?"/);
-assert.match(legacyPricing, /<link rel="canonical" href="https:\/\/appflowy\.com\/pricing"/);
-assert.match(legacyPricing, /data-testid="upstream-pricing-notice"/);
+const pricingAlias = await fetch(new URL('/pricing', origin), {
+  redirect: 'manual',
+  signal: AbortSignal.timeout(30_000),
+});
+assert.equal(pricingAlias.status, 308);
+assert.equal(pricingAlias.headers.get('location'), '/plans');
 
 const legacyReleases = (await read('/what-is-new', /^text\/html\b/i)).toString('utf8');
 assert.match(legacyReleases, /<meta name="robots" content="noindex(?:, (?:no)?follow)?"/);
@@ -99,13 +101,14 @@ assert.match(pilotHtml, /پاک‌کردن تیک‌ها/);
 
 const plans = (await read('/plans', /^text\/html\b/i)).toString('utf8');
 assert.match(plans, /data-testid="hambaft-plans-faq"/);
-assert.match(plans, /href="\/starter-kits"[^>]*>دیدن قالب‌های رایگان/);
+assert.match(plans, /href="\/starter-kits"[^>]*>دریافت فایل‌های نمونهٔ رایگان/);
 
 const downloadHtml = (await read('/download', /^text\/html\b/i)).toString('utf8');
-assert.match(downloadHtml, /data-testid="hambaft-download-starter"/);
+assert.match(downloadHtml, /data-testid="hambaft-download-web"/);
+assert.doesNotMatch(downloadHtml, /data-testid="hambaft-download-web-unavailable"/);
 assert.match(downloadHtml, /id="which-version"/);
 assert.match(downloadHtml, /href="\/use-cases\/project-management#project-subtables"/);
-assert.doesNotMatch(downloadHtml, /data-testid="hambaft-download-copy-link"/);
+assert.match(downloadHtml, /data-testid="hambaft-download-copy-link"/);
 
 const downloadedHtml = (await read('/downloaded', /^text\/html\b/i)).toString('utf8');
 assert.match(downloadedHtml, /data-testid="hambaft-legacy-download-notice"/);
@@ -165,12 +168,12 @@ const projectStarter = await read('/starter-files/hambaft-project-work.csv', /^t
 assert.match(projectStarter.toString('utf8'), /عنوان کار,وضعیت,مسئول,موعد,یادداشت/);
 assert.match(projectStarter.toString('utf8'), /بازبینی صفحهٔ محصول,در حال انجام/);
 
-const legacyContact = (await read('/contact', /^text\/html\b/i)).toString('utf8');
-assert.match(legacyContact, /<link rel="canonical" href="https:\/\/appflowy\.com\/contact"/);
-assert.match(legacyContact, /<meta name="robots" content="noindex(?:, (?:no)?follow)?"/);
-assert.match(legacyContact, /data-testid="appflowy-legacy-contact"/);
-assert.match(legacyContact, /href="\/help\/contact"[^>]*>راهنمای هم‌بافت/);
-assert.doesNotMatch(legacyContact, /<(?:form|input|iframe)\b/i);
+const legacyContact = await fetch(new URL('/contact', origin), {
+  redirect: 'manual',
+  signal: AbortSignal.timeout(30_000),
+});
+assert.equal(legacyContact.status, 308);
+assert.equal(legacyContact.headers.get('location'), '/help/contact');
 
 const approvalStarter = await read('/starter-files/hambaft-client-approval.csv', /^text\/csv\b/i);
 const [approvalHeader, ...approvalRows] = approvalStarter.toString('utf8').trim().split(/\r?\n/);
