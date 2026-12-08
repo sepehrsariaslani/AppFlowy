@@ -202,6 +202,34 @@ describe('WriterOriginalReview', () => {
     expect(copy).toHaveBeenNthCalledWith(2, 'پروژه جدید با تیم طراحی و موعد جمعه');
   });
 
+  it('selects all local preview edits and lets the user deselect one without copying', () => {
+    const original = { text: 'پروژه قدیمی با تیم طراحی و موعد دوشنبه', truncated: false };
+    const proposal = 'پروژه جدید با تیم طراحی و موعد جمعه';
+    const copy = jest.mocked(copyTextToClipboard);
+
+    copy.mockClear();
+    render(<WriterOriginalReview original={original} proposal={proposal} />);
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const heading = screen.getByText('chat.writer.selectChangesPreview', { selector: 'summary' });
+
+    fireEvent.click(heading);
+    const panel = within(heading.parentElement!);
+    const selectAll = panel.getByRole('button', { name: 'chat.writer.selectAllChanges' });
+
+    selectAll.focus();
+    fireEvent.click(selectAll);
+    expect(document.activeElement).toBe(selectAll);
+    expect(selectAll.getAttribute('aria-disabled')).toBe('true');
+    expect(panel.getByText('chat.writer.selectedChangesCount:۲/۲')).toBeTruthy();
+    expect(panel.getByLabelText('chat.writer.selectedChangesResult').textContent).toBe(proposal);
+
+    fireEvent.click(panel.getAllByRole('checkbox')[1]);
+    expect(selectAll.getAttribute('aria-disabled')).toBe('false');
+    expect(panel.getByText('chat.writer.selectedChangesCount:۱/۲')).toBeTruthy();
+    expect(panel.getByLabelText('chat.writer.selectedChangesResult').textContent).toBe('پروژه جدید با تیم طراحی و موعد دوشنبه');
+    expect(copy).not.toHaveBeenCalled();
+  });
+
   it('makes whitespace-only edits readable while preserving the exact preview', () => {
     const original = { text: 'مرحله اول', truncated: false };
     render(<WriterOriginalReview original={original} proposal={'مرحله\nاول'} />);

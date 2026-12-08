@@ -236,13 +236,23 @@ function SelectedChangesPreview({ chunks }: { chunks: readonly AlignedChunk[] })
             total: number.format(changes.length),
           })}
         </span>
-        <button type='button' aria-disabled={!current?.size}
-          className='min-h-8 rounded px-2 text-sm text-text-action focus-visible:outline focus-visible:outline-2 aria-disabled:opacity-50'
-          onClick={() => {
-            if (current?.size) setSelection(undefined);
-          }}>
-          {t('chat.writer.clearSelectedChanges')}
-        </button>
+        <div className='flex flex-wrap gap-1'>
+          <button type='button' aria-disabled={current?.size === changes.length}
+            className='min-h-8 rounded px-2 text-sm text-text-action focus-visible:outline focus-visible:outline-2 aria-disabled:opacity-50'
+            onClick={() => {
+              if (current?.size === changes.length) return;
+              setSelection({ chunks, indices: new Set(changes.map(({ index }) => index)) });
+            }}>
+            {t('chat.writer.selectAllChanges')}
+          </button>
+          <button type='button' aria-disabled={!current?.size}
+            className='min-h-8 rounded px-2 text-sm text-text-action focus-visible:outline focus-visible:outline-2 aria-disabled:opacity-50'
+            onClick={() => {
+              if (current?.size) setSelection(undefined);
+            }}>
+            {t('chat.writer.clearSelectedChanges')}
+          </button>
+        </div>
       </div>
       <fieldset className='mt-2 max-h-48 space-y-2 overflow-auto'>
         <legend className='sr-only'>{t('chat.writer.selectChangesPreview')}</legend>

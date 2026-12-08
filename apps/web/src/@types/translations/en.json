@@ -560,6 +560,7 @@
       "noTextOnThisSide": "No text",
       "whitespaceOnlyChange": "{{count}} whitespace characters: {{spaces}} spaces, {{tabs}} tabs and {{lines}} line breaks.",
       "selectedChangesCount": "{{selected}} of {{total}} changes selected",
+      "selectAllChanges": "Select all changes",
       "clearSelectedChanges": "Clear selected changes",
       "selectedChangesResult": "Result of selected changes",
       "copySelectedChangesResult": "Copy preview result",
