@@ -309,7 +309,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
     });
     final initialQueryEpoch = _reviewQueryEpoch;
     final allowed = await canOpen(rowId);
-    if (!_valid) return;
+    if (!mounted || !_valid) return;
     setState(() => _openingRow = false);
     if (!_reviewVisible || initialQueryEpoch != _reviewQueryEpoch) return;
     if (!allowed || !_reviewContains(rowId)) {
@@ -406,7 +406,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       if (_valid) setState((){_busy=false;_statusError=true;});
       return;
     }
-    if (!_valid) return;
+    if (!mounted || !_valid) return;
     setState((){_busy=false;_status=snapshot;});
     if(plan.doneField==null||snapshot.values.any((v)=>v==null)){
       setState(()=>_statusError=true);
@@ -423,7 +423,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       start:Sprint.day(nextStart),end:Sprint.day(DateTime(nextStart.year,nextStart.month,nextStart.day+duration-1)),);
     final next=await showDatabaseFeatureDialog<Sprint>(context:context,
       builder:(_)=>_SprintDraftDialog(existing:proposed,confirmNext:true),);
-    if(!_valid||next==null||!identical(plan,_plan))return;
+    if(!mounted||!_valid||next==null||!identical(plan,_plan))return;
     if(next.start.compareTo(sprint.end)<=0){
       setState(()=>_error=true);
       return;
@@ -446,7 +446,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       ],),),),
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(_tr(c,'انصراف','Cancel')))],
     ),);
-    if(!_valid||destination==null||!identical(plan,_plan))return;
+    if(!mounted||!_valid||destination==null||!identical(plan,_plan))return;
     final confirmed=await showDatabaseFeatureDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:Text(_tr(c,'پایان اسپرینت و شروع بعدی','Complete and start next sprint')),
       content:Text(_tr(c,'اسپرینت فعلی بسته و اسپرینت بعدی فعال می‌شود.','The current sprint closes and the next becomes active.')),
@@ -455,7 +455,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
         FilledButton(onPressed:()=>Navigator.pop(c,true),child:Text(_tr(c,'پایان اسپرینت','Complete sprint'))),
       ],
     ),);
-    if(!_valid||confirmed!=true||!identical(plan,_plan))return;
+    if(!mounted||!_valid||confirmed!=true||!identical(plan,_plan))return;
     final nextEnd=DateTime.parse(next.end);
     final nextBegin=DateTime.parse(next.start);
     final nextDuration=DateTime.utc(nextEnd.year,nextEnd.month,nextEnd.day)
