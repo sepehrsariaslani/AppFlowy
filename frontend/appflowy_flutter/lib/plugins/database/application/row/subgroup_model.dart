@@ -132,6 +132,10 @@ class SubgroupModel {
   }
 }
 
+/// Counts only real rows from one already-scoped primary board column.
+int countSubgroupBoardRows<T>(Iterable<T> rows, String Function(T) rowId) =>
+    rows.map(rowId).where((id) => id.isNotEmpty && id != 'new_card').toSet().length;
+
 class SubgroupBoardColumn<T> {
   const SubgroupBoardColumn(this.id,this.rows);
   final String id;
