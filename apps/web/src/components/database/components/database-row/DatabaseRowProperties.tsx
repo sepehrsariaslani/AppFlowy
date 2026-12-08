@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 
-import { isAIFieldType, usePrimaryFieldId, usePropertiesSelector, useReadOnly } from '@/application/database-yjs';
+import { isAIFieldType, useDatabaseContext, useDatabaseSelector, usePrimaryFieldId, usePropertiesSelector, useReadOnly } from '@/application/database-yjs';
+import { getRelatedSubtableSnapshot } from '@/application/database-yjs/related-subtables';
 import { useReorderColumnDispatch } from '@/application/database-yjs/dispatch';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { DatabaseRowDependencies } from '@/components/database/components/database-row/DatabaseRowDependencies';
@@ -33,6 +34,11 @@ export function DatabaseRowProperties({
   const [isFilterHidden, setIsFilterHidden] = useState(true);
   const [activePropertyId, setActivePropertyId] = useState<string | null>(null);
   const aiEnabled = useAIEnabled();
+  const context = useDatabaseContext();
+  const subtableSnapshot = useDatabaseSelector(getRelatedSubtableSnapshot);
+  const subtableIds = useMemo(() => new Set<string>(JSON.parse(subtableSnapshot)), [subtableSnapshot]);
+  const showSubtablesInContent = !templateStyle && context.dataSource?.type !== 'history' &&
+    !context.templateEditingRowId && !context.isDashboardWidget && Boolean(context.workspaceId && context.getViewIdFromDatabaseId);
 
   const { properties, hiddenProperties } = usePropertiesSelector(isFilterHidden);
   const fields = useMemo(() => {
@@ -43,10 +49,11 @@ export function DatabaseRowProperties({
     return availableProperties.filter(
       (column) =>
         column.id !== primaryFieldId &&
+        (!showSubtablesInContent || !subtableIds.has(column.id)) &&
         (aiEnabled || !isAIFieldType(column.type)) &&
         (fieldIds ? assigned.has(column.id) : !excluded.has(column.id))
     );
-  }, [aiEnabled, excludedFieldIds, fieldIds, hiddenProperties, properties, primaryFieldId]);
+  }, [aiEnabled, excludedFieldIds, fieldIds, hiddenProperties, properties, primaryFieldId, showSubtablesInContent, subtableIds]);
   const visibleHiddenProperties = useMemo(() => {
     return hiddenProperties.filter((column) => aiEnabled || !isAIFieldType(column.type));
   }, [aiEnabled, hiddenProperties]);

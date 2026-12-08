@@ -3360,3 +3360,8 @@ flutter build macos --debug
 
 - زیرجدول‌های بدون زبانه پس از نظرات و پیش از محتوای سند، باز و با عنوان خود نمایش داده می‌شوند؛ زیرجدول‌های اختصاص‌یافته به زبانه در همان زبانه باقی می‌مانند. فایل‌ها: `RowPageSections.tsx`، `RowRelatedSubtables.tsx` و آزمون `RowPageSections.test.tsx`.
 - آزمون `jest src/components/database/components/database-row/__tests__/RowPageSections.test.tsx --runInBand --no-coverage` پس از بیش از دو دقیقه بدون خروجی در محیط با swap پر متوقف شد؛ `git diff --check` موفق است. جدول فعلی همچنان پیاده‌سازی مرتبط موجود است و Grid اصلی نیست؛ جایگزینی امن Grid و بررسی حساب واقعی و انتشار باز است. تنظیم آدرس سرویس در نسخهٔ فعال `/srv/hambaft/web-release-grid-freeze-20261208/index.html` اصلاح و پاسخ عمومی بررسی شد؛ انتشارهای بعدی باید تنظیم runtime را در index تزریق کنند.
+
+## وب — حذف زیرجدول از فهرست ویژگی‌های ردیف (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- ویژگی Relation علامت‌خورده به‌عنوان زیرجدول، در صفحهٔ معمولی که نمایش زیرجدول در محتوا ممکن است از ویژگی‌های ردیف حذف می‌شود؛ داده و Relation باقی می‌مانند. فایل `apps/web/src/components/database/components/database-row/DatabaseRowProperties.tsx`. حالت تاریخچه، قالب و محیط‌های فاقد نمایش زیرجدول رفتار قبلی را حفظ می‌کنند.
+- `git diff --check` موفق است. آزمون `RowPageSections.test.tsx` پس از انتظار بدون خروجی متوقف شد؛ اجرای آن باید پیش از انتشار تکرار شود. Grid اصلی هنوز به زیرجدول متصل نشده است.
