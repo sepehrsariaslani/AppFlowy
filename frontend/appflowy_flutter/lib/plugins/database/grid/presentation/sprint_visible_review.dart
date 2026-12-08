@@ -275,16 +275,43 @@ class SprintVisibleReview extends StatelessWidget {
     final format = formatCopyGroup;
     if (labels == null || format == null || rows.isEmpty) return;
 
-    final counts = <String?, int>{};
+    final rowsBySprint = <String?, List<String>>{};
     for (final row in rows) {
       final id = plan.assignments[row.id];
-      counts.update(id, (count) => count + 1, ifAbsent: () => 1);
+      (rowsBySprint[id] ??= []).add(row.id);
     }
-    final text = [
-      labels.heading,
-      for (final entry in counts.entries)
-        format(plan.find(entry.key), entry.value),
-    ].join('\n');
+    final lines = [labels.heading];
+    final closeFormatter = formatCloseCounts;
+    for (final entry in rowsBySprint.entries) {
+      final sprint = plan.find(entry.key);
+      final parts = [format(sprint, entry.value.length)];
+      final period = sprint == null ? null : _formatPeriod(sprint, persianCalendar);
+      if (period != null) {
+        parts.add(period);
+      }
+      if (sprint?.phase == SprintPhase.closed && closeFormatter != null) {
+        var finished = 0;
+        var unfinished = 0;
+        var unknown = 0;
+        for (final rowId in entry.value) {
+          switch (sprintCompletionAtClose(sprint, rowId)) {
+            case true:
+              finished++;
+            case false:
+              unfinished++;
+            case null:
+              unknown++;
+          }
+        }
+        parts.add(
+          closeFormatter(
+            (finished: finished, unfinished: unfinished, unknown: unknown),
+          ),
+        );
+      }
+      lines.add(parts.join(' · '));
+    }
+    final text = lines.join('\n');
     String message;
     try {
       await Clipboard.setData(ClipboardData(text: text));

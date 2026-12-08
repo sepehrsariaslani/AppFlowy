@@ -130,7 +130,7 @@ void main() {
     expect(copied, isEmpty);
     await tester.tap(find.text('کپی مرور'));
     await tester.pump();
-    expect(copied, ['فقط نتایج همین نما\nاسپرینت ۱۲: 1']);
+    expect(copied, ['فقط نتایج همین نما\nاسپرینت ۱۲: 1 · 2026-12-06 – 2026-12-13']);
     expect(plan.fingerprint, initialPlan);
 
     await show(
@@ -141,6 +141,38 @@ void main() {
     );
     expect(find.text('کپی مرور'), findsNothing);
     expect(copied, hasLength(1));
+
+    final closed = SprintPlan.read({
+      SprintPlan.metadataKey: {
+        'version': 1,
+        'sprints': [
+          {
+            'id': 'closed', 'name': 'اسپرینت بسته', 'phase': 'closed',
+            'start': '2026-12-06', 'end': '2026-12-13',
+            'closedTotal': 3, 'closedDone': 1,
+            'closedCompletion': {'done': true, 'outside': false},
+          },
+        ],
+        'assignments': {'done': 'closed', 'unknown': 'closed', 'outside': 'closed'},
+      },
+    });
+    final before = closed.fingerprint;
+    await show(
+      tester,
+      {'done', 'unknown', 'backlog-row'},
+      reviewPlan: closed,
+      persian: true,
+      scope: SprintReviewScope.closed,
+      enableCopy: true,
+    );
+    await tester.tap(find.text('کپی مرور'));
+    await tester.pump();
+    expect(
+      copied.last,
+      'فقط نتایج همین نما\nاسپرینت بسته: 2 · ۱۴۰۵/۰۹/۱۵ – ۱۴۰۵/۰۹/۲۲'
+      ' · تمام: 1؛ ناتمام: 0؛ نامعلوم: 1',
+    );
+    expect(closed.fingerprint, before);
   });
 
   test('counts only visible view membership before applying search', () {
