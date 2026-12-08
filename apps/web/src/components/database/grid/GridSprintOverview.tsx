@@ -107,10 +107,11 @@ function SprintLiveTaskCompletion({ rowId, fieldId }: { rowId: string; fieldId: 
   </span>;
 }
 
-function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDoneField, number }: {
+function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDoneField, number, nameCollator }: {
   heading: ReactNode;
   rows: string[];
   number: Intl.NumberFormat;
+  nameCollator: Intl.Collator;
   visibleCompletion?: ReadonlyMap<string, boolean>;
   liveDoneField?: string;
   onOpen?: (id: string) => void;
@@ -122,6 +123,8 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const nextTaskFocus = useRef<{ index: number; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
   const [taskQuery, setTaskQuery] = useState('');
+  const [taskOrder, setTaskOrder] = useState<TaskOrder>('view');
+  const taskOrderId = useId();
   const { field: doneField } = useFieldSelector(liveDoneField ?? '');
   const checkboxId = liveDoneField && Number(doneField?.get(YjsDatabaseKey.type)) === FieldType.Checkbox
     ? liveDoneField : undefined;
@@ -147,12 +150,23 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
 
     return currentOutcome === 'finished' ? value === true : currentOutcome === 'unfinished' ? value === false : value === undefined;
   }) : outcomeRows;
-  const titles = useLoadedSprintTitles(opened && taskTerms.length ? filteredRows : NO_SEARCH_ROWS);
-  const shownRows = taskTerms.length ? filteredRows.filter((id) => {
+  const sortTasks = taskOrder !== 'view';
+  const titles = useLoadedSprintTitles(opened && (taskTerms.length || sortTasks) ? filteredRows : NO_SEARCH_ROWS);
+  const matchedRows = taskTerms.length ? filteredRows.filter((id) => {
     const title = titles.get(id);
 
     return title !== undefined && taskTerms.every((term) => title.includes(term));
   }) : filteredRows;
+  const shownRows = sortTasks ? [...matchedRows].sort((a, b) => {
+    const first = titles.get(a);
+    const second = titles.get(b);
+
+    // Empty and unavailable titles remain visible and in input order at the end.
+    if (!first || !second) return first ? -1 : second ? 1 : 0;
+    const comparison = nameCollator.compare(first, second);
+
+    return taskOrder === 'nameAscending' ? comparison : -comparison;
+  }) : matchedRows;
   const transformed = taskTerms.length > 0 || filteringCurrent || Boolean(visibleCompletion && outcome !== 'all');
 
   useLayoutEffect(() => {
@@ -179,6 +193,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
             if (opened) {
               setLimit(TASK_PAGE_SIZE);
               setTaskQuery('');
+              setTaskOrder('view');
               setCurrentFilter(undefined);
             }
             setOpened(!opened);
@@ -239,6 +254,25 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
                 )}
               </div>
               <p id={taskSearchId + '-hint'} className='mt-1 text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitlesHint')}</p>
+              {(rows.length > 1 || sortTasks) && (
+                <div className='mt-2 flex flex-wrap items-center gap-2'>
+                  <label htmlFor={taskOrderId} className='text-xs text-text-secondary'>{t('nativeSprint.taskOrder')}</label>
+                  <select id={taskOrderId} value={taskOrder}
+                    className='max-w-full rounded-200 border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+                    onChange={(event) => {
+                      const next = taskOrderModes.find((choice) => choice === event.currentTarget.value);
+
+                      if (next) {
+                        setTaskOrder(next);
+                        setLimit(TASK_PAGE_SIZE);
+                      }
+                    }}>
+                    {taskOrderModes.map((choice) => (
+                      <option key={choice} value={choice}>{t(`nativeSprint.reviewOrders.${choice}`)}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
           )}
           <div role='status' className='ms-2 text-text-secondary'>
@@ -326,6 +360,8 @@ const emptyReviewLabels = {
 type SprintReviewMode = (typeof reviewModes)[number];
 const orderModes = ['view', 'startNew', 'startOld', 'nameAscending', 'nameDescending'] as const;
 type SprintOrder = (typeof orderModes)[number];
+const taskOrderModes = ['view', 'nameAscending', 'nameDescending'] as const;
+type TaskOrder = (typeof taskOrderModes)[number];
 
 function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToRow, locale }: {
   summary: ReturnType<typeof listVisibleSprintRows>;
@@ -518,7 +554,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
         <ul key={mode} className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
           {sprints.map(({ sprint, rows, atClose, visibleCompletion }) => (
             <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow} visibleCompletion={visibleCompletion}
-              liveDoneField={sprint.phase === 'closed' ? undefined : liveDoneField} number={number}
+              liveDoneField={sprint.phase === 'closed' ? undefined : liveDoneField} number={number} nameCollator={nameCollator}
               heading={(
                 <>
                   <span className='max-w-full truncate'>{sprint.name}</span>
@@ -541,7 +577,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
             />
           ))}
           {backlog.length > 0 && (
-            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow} number={number}
+            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow} number={number} nameCollator={nameCollator}
               heading={(
                 <>
                   <span>{t('nativeSprint.backlog')}</span>

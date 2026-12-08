@@ -518,6 +518,46 @@ describe('GridSprintOverview', () => {
     Object.values(mockRowMap).forEach((doc) => doc.destroy());
   });
 
+  it('sorts already loaded task titles within the open sprint, with unready titles last in both directions', () => {
+    function row(title: string) {
+      const doc = new Y.Doc() as YDoc;
+      const meta = new Y.Map();
+      const cells = new Y.Map();
+      const cell = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, meta);
+      meta.set(YjsDatabaseKey.cells, cells);
+      cells.set('title', cell);
+      cell.set(YjsDatabaseKey.data, title);
+      return doc;
+    }
+
+    mockLocale = 'fa';
+    mockRowMap = { matched: row('پکیج ۱۲'), incomplete: row('پکیج ۲'), hidden: row('پکیج ۱') };
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['unsnapshotted', 'matched', 'incomplete'].map((id) => ({ id, height: 0 })),
+    };
+
+    const { unmount } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const order = screen.getByRole('combobox', { name: 'nativeSprint.taskOrder' });
+    const rowLabels = () => screen.getAllByRole('button', { name: /^Task / }).map((node) => node.textContent);
+
+    expect(rowLabels()).toEqual(['Task unsnapshotted', 'Task matched', 'Task incomplete']);
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+    expect(rowLabels()).toEqual(['Task incomplete', 'Task matched', 'Task unsnapshotted']);
+    fireEvent.change(order, { target: { value: 'nameDescending' } });
+    expect(rowLabels()).toEqual(['Task matched', 'Task incomplete', 'Task unsnapshotted']);
+    expect(screen.queryByRole('button', { name: 'Task hidden' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
+    expect(rowLabels()).toEqual(['Task matched']);
+    unmount();
+    Object.values(mockRowMap).forEach((doc) => doc.destroy());
+  });
+
   it('keeps task search visible and clearable when the view shrinks to one task', () => {
     const grouping: GridGrouping = {
       isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
