@@ -281,10 +281,12 @@ export const AIMeetingBlock = memo(
         return getMeetingReviewCounts(sectionNodes.summaryNode, sectionNodes.notesNode, sectionNodes.transcriptNode);
       }, [activeTabKey, hasSummary, importer.busy, regenerate.isRegeneratingSummary, sectionNodes]);
 
-      const actionPreview = useMemo(() => {
-        if (!reviewCounts || !sectionNodes.summaryNode) return null;
-        return getMeetingActionPreview(sectionNodes.summaryNode);
-      }, [reviewCounts, sectionNodes.summaryNode]);
+      // Keep local picks while the user checks a source tab, but bind them
+      // to the current saved summary instead of to the review panel's visibility.
+      const savedActionPreview = useMemo(() => sectionNodes.summaryNode
+        ? getMeetingActionPreview(sectionNodes.summaryNode)
+        : null, [sectionNodes.summaryNode]);
+      const actionPreview = reviewCounts ? savedActionPreview : null;
 
       const decisionPreview = useMemo(() => {
         if (!reviewCounts || !sectionNodes.summaryNode) return null;

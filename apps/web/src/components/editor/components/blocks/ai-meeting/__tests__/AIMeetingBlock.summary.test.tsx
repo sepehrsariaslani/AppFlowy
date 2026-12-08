@@ -408,13 +408,13 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     }
   });
 
-  it('copies chosen follow-ups only and clears selection after a summary edit', async () => {
+  it('keeps chosen follow-ups across source tabs but clears them if the saved summary changed', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);
 
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     try {
-      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      const { sharedRoot, summaryId } = renderMeeting();
       const replaceSummary = (actions: string) => act(() => {
         replaceBlockChildrenWithMarkdown({
           editor: mockEditor, blockId: summaryId, markdown: `## اقدام‌های بعدی\n\n${actions}`,
@@ -425,20 +425,36 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       const preview = within(await screen.findByTestId('meeting-action-preview'));
       fireEvent.click(preview.getByText('Review action items'));
       const copySelected = preview.getByRole('button', { name: 'Copy selected actions' }) as HTMLButtonElement;
-      const before = traverseBlock(blockId, sharedRoot);
+      const before = traverseBlock(summaryId, sharedRoot);
 
       expect(copySelected.disabled).toBe(true);
       fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
       fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
       expect(copySelected.disabled).toBe(false);
-      fireEvent.click(copySelected);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+      expect(screen.queryByTestId('meeting-action-preview')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+      const restored = within(await screen.findByTestId('meeting-action-preview'));
+
+      fireEvent.click(restored.getByText('Review action items'));
+      expect(restored.getByRole<HTMLInputElement>('checkbox', { name: 'تحویل فایل' }).checked).toBe(true);
+      expect(restored.getByRole<HTMLInputElement>('checkbox', { name: 'بازبینی طرح' }).checked).toBe(true);
+      expect(writeText).not.toHaveBeenCalled();
+      fireEvent.click(restored.getByRole('button', { name: 'Copy selected actions' }));
       await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
       expect(writeText).toHaveBeenCalledWith('• بازبینی طرح\n• تحویل فایل');
-      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+      expect(traverseBlock(summaryId, sharedRoot)).toEqual(before);
 
+      fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
       replaceSummary('- مورد تازه\n- تماس با مسئول');
-      expect(copySelected.disabled).toBe(true);
-      expect((preview.getByRole('checkbox', { name: 'مورد تازه' }) as HTMLInputElement).checked).toBe(false);
+      expect(screen.queryByTestId('meeting-action-preview')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+      const refreshed = within(await screen.findByTestId('meeting-action-preview'));
+
+      fireEvent.click(refreshed.getByText('Review action items'));
+      expect(refreshed.getByRole<HTMLButtonElement>('button', { name: 'Copy selected actions' }).disabled).toBe(true);
+      expect(refreshed.getByRole<HTMLInputElement>('checkbox', { name: 'مورد تازه' }).checked).toBe(false);
       expect(writeText).toHaveBeenCalledTimes(1);
       expect(mockFetch).not.toHaveBeenCalled();
     } finally {
