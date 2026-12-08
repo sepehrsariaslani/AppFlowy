@@ -8,12 +8,13 @@
 - Vite با ۱۰٬۳۱۰ ماژول در ۱۰:۵۵ ساخته شد؛ هشدارهای موجود Browserslist، Tailwind، import پویا/ایستا و chunk بزرگ باقی‌اند. release `/srv/hambaft/web-release-meeting-actions-20261208` روی `app.hambaft.ir` نصب و API، login، bundleهای fa/en، CSS و فونت Peyda با ۲۰۰ و `Content-Length` کامل smoke شدند؛ PostgreSQL healthy است و فقط سرویس وب بازآفرینی شد.
 - شمار موجودی ۳۲۶تایی تغییر نمی‌کند؛ «Action item extraction Beta» جزئی می‌ماند. گام بعد: با پاسخ کاربر دربارهٔ سرویس و مجوز AI، استخراج معنایی با مدیریت خطا بررسی شود؛ API زنده اکنون `ai_enabled=false` و `enable_meeting=false` می‌دهد. اگر سرویس/مجوز آماده نیست، به قابلیت وبِ بدون AI بروید.
 
-## سایت معرفی هم‌بافت — تازه‌های سایت و معرفی محصول (جزئی، ۲۰۲۶-۱۲-۰۸)
+## سایت معرفی هم‌بافت — تازه‌ها و آرشیو جدا از AppFlowy (جزئی، ۲۰۲۶-۱۲-۰۸)
 
-- صفحهٔ `/updates` اکنون بازهٔ ۱۵ تا ۱۷ آذر ۱۴۰۵ را نشان می‌دهد و مرکز امکانات `/product` و معرفی دقیق جست‌وجوی فارسی `/product/search` را فهرست می‌کند. این تغییر معرفی سایت است و شمار یا وضعیت قابلیت‌های ۳۲۶‌گانه را عوض نمی‌کند.
-- فایل‌ها: `apps/website/app/updates/page.tsx`، آزمون مستقل `apps/website/cypress/e2e/updates-fa.cy.ts` و redirect در `apps/website/next.config.mjs`؛ جزئیات اجرا و محدودیت‌های محیط در `doc/notion-execution-plan.fa.md` آمده‌اند.
-- build اصلاح‌شده ۲۱۴/۲۱۴ صفحه ساخت و جدول خروجی شامل `/product`، `/updates` و `/what-is-new` بود؛ یک اجرای قبلی پس از اصلاح redirect به خطای موقت `.next/server/pages/_document.js` رسید. آزمون مستقل تازه‌ها/آرشیو روی dev server ۲/۲ گذشت. اجرای Cypress تولیدی کامل نشد چون `/updates` در بررسی مستقیم ده‌ثانیه‌ای پاسخ نداد؛ suite خانه هم با کد ۱۴۳ و ۱۴ گزارش fail میانی متوقف شده و تأیید نیست. سایت زنده هنوز `/product` را ۴۰۴ می‌دهد و `/updates` آن قدیمی است؛ انتشار انجام نشده.
-- گام بعد: Cypress تولیدی را بدون اجرای هم‌زمان تکرار و خطاهای suite خانه را بررسی کنید؛ سپس انتشار را جداگانه انجام دهید. تا وقتی قیمت، مقصد درخواست فروش و درگاه مشخص نیست، checkout یا فرم پرداخت فعال نشود.
+- `/updates` بازهٔ ۱۵ تا ۱۷ آذر ۱۴۰۵ را نشان می‌دهد و مرکز امکانات `/product` و جست‌وجوی محدود عنوان فارسی `/product/search` را فهرست می‌کند. `/what-is-new` آرشیو AppFlowy را در مسیر جدا نگه می‌دارد و به‌جای redirect، پیوند برگشت به تازه‌های هم‌بافت دارد. این تغییر معرفی سایت است و شمار یا وضعیت قابلیت‌های ۳۲۶گانه را عوض نمی‌کند.
+- فایل‌ها: `apps/website/app/updates/page.tsx`، `apps/website/next.config.mjs`، `apps/website/cypress/e2e/updates-fa.cy.ts` و انتقال رگرسیون از `home-fa.cy.ts`؛ اجرا در `doc/notion-execution-plan.fa.md` ثبت شده است.
+- پیش‌بیلد ۲۲۳ URL را اعتبارسنجی کرد؛ build پاک Next.js با exit code صفر ۲۱۴/۲۱۴ مسیر ساخت. خطای اجرای نخست در `/_document` و retry مستقیم با کد ۱۴۳ ثبت شدند؛ کنارگذاشتن خروجی ناقص `.next` و اجرای کامل پاک مشکل manifest را رفع کرد. Cypress مستقل روی release و روی دامنهٔ عمومی هر دو ۲/۲ گذشتند؛ Prettier و `git diff --check` موفق شدند. هشدارهای ESLint فاصله‌گذاری قدیمی، `sharp` اختیاری، Browserslist کهنه و fallback فعلی API قیمت Cloud بازند.
+- نسخه پیش از push روی `hambaft.ir` نصب شد: `/`, `/updates` و `/what-is-new` همگی ۲۰۰ دادند؛ release قبلی حفظ شده است. `/what-is-new` canonical رسمی AppFlowy دارد و `noindex` است. اجرای کامل `home-fa.cy.ts` همچنان تأیید نشده؛ اجرای پیشین با کد ۱۴۳ و ۱۴ fail میانی بدون گزارش نهایی قطع شد.
+- گام بعد: سناریوهای خانه را به suiteهای کوتاه تقسیم و لینک‌های فروش را بررسی کنید. تا وقتی قیمت، مقصد درخواست فروش و درگاه مشخص نیست، checkout یا فرم پرداخت فعال نشود.
 
 ## وب — ویژگی‌های سنجاق‌شده و پنل جزئیات ردیف (جزئی، ۲۰۲۶-۱۲-۰۸)
 
