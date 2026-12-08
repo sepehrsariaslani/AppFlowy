@@ -897,11 +897,15 @@ describe('Persian Hambaft missing pages', () => {
       .within(() => {
         cy.get('h1').should('have.text', 'این صفحه پیدا نشد');
         cy.contains('a', 'خانهٔ هم‌بافت').should('have.attr', 'href', '/');
-        cy.contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help');
+        cy.contains('a', 'جست‌وجو در راهنمای هم‌بافت').should('have.attr', 'href', '/help#search-help');
       });
-    cy.get('[data-testid="hambaft-not-found"]').contains('a', 'راهنمای هم‌بافت').click();
+    cy.get('[data-testid="hambaft-not-found"]').contains('a', 'جست‌وجو در راهنمای هم‌بافت').click();
     cy.location('pathname').should('eq', '/help');
-    cy.get('[data-testid="hambaft-help"]').should('be.visible');
+    cy.location('hash').should('eq', '#search-help');
+    cy.location('search').should('eq', '');
+    cy.get('#search-help').find('input[type="search"]').should('be.enabled').and('have.value', '').type('ورود');
+    cy.get('#search-help').contains('a', 'ورود و دسترسی').should('have.attr', 'href', '#login').click();
+    cy.location('hash').should('eq', '#login');
   });
 
   it('leaves the direct home recovery link usable on desktop', () => {
