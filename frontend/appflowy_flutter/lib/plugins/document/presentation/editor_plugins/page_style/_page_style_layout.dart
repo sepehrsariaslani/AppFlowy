@@ -156,7 +156,7 @@ class _OptionGroup<T> extends StatelessWidget {
   }
 
   Widget _buildOptionButton(BuildContext context, Widget child, String size,
-      bool selected, bool enabled, VoidCallback onTap) {
+      bool selected, bool enabled, VoidCallback onTap,) {
     final colors = Theme.of(context).colorScheme;
     final tooltip = '$label: $size';
     return Expanded(
