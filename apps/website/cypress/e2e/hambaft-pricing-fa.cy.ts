@@ -42,4 +42,26 @@ describe('Persian Hambaft pricing page', () => {
       .and('contain.text', 'فعلاً هیچ مبلغی دریافت نمی‌شود');
     cy.get('[data-testid="hambaft-plans-faq"]').should('be.visible');
   });
+
+  it('lists limited features separately from the features shown with plans', () => {
+    cy.viewport(1280, 900);
+    cy.visit('/plans');
+    const limitedSlugs = ['agents', 'enterprise-search', 'meeting-notes', 'wiki'];
+
+    cy.get('[data-testid="hambaft-plans-limited-features"]')
+      .should('contain.text', 'تضمین‌شدهٔ پلن‌های قابل‌خرید')
+      .within(() => {
+        for (const slug of limitedSlugs) {
+          cy.get(`[data-testid="hambaft-plans-limited-${slug}"]`).should('have.attr', 'href', `/product/${slug}`);
+        }
+      });
+
+    cy.get('[data-testid="hambaft-plans-core-features"]')
+      .find('a')
+      .then(($links) => {
+        for (const slug of limitedSlugs) {
+          expect([...$links].some((link) => link.getAttribute('href') === `/product/${slug}`)).to.equal(false);
+        }
+      });
+  });
 });

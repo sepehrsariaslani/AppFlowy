@@ -21,6 +21,7 @@ test('production robots points to the Hambaft-only sitemap on the configured ori
     [
       'https://hambaft.example.invalid/',
       'https://hambaft.example.invalid/product',
+      'https://hambaft.example.invalid/product/all-features',
       'https://hambaft.example.invalid/product/docs',
       'https://hambaft.example.invalid/product/projects',
       'https://hambaft.example.invalid/product/databases',
@@ -28,6 +29,10 @@ test('production robots points to the Hambaft-only sitemap on the configured ori
       'https://hambaft.example.invalid/product/search',
       'https://hambaft.example.invalid/product/forms',
       'https://hambaft.example.invalid/product/ai',
+      'https://hambaft.example.invalid/product/agents',
+      'https://hambaft.example.invalid/product/enterprise-search',
+      'https://hambaft.example.invalid/product/meeting-notes',
+      'https://hambaft.example.invalid/product/wiki',
       'https://hambaft.example.invalid/plans',
       'https://hambaft.example.invalid/download',
       'https://hambaft.example.invalid/templates',

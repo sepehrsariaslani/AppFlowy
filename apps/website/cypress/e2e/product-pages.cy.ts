@@ -6,6 +6,18 @@ const productPages = [
   { slug: 'search', name: 'جست‌وجو در فضای کار', heading: 'صفحه‌های موردنیاز را در فضاهای کاری مجاز پیدا کنید' },
   { slug: 'forms', name: 'فرم‌های داخلی', heading: 'پاسخ‌ها را از ابتدا در دیتابیس درست ثبت کنید' },
   { slug: 'ai', name: 'ابزارهای هوش مصنوعی', heading: 'کمک هوش مصنوعی، با انتخاب و کنترل شما' },
+  { slug: 'agents', name: 'عامل‌های هوشمند', heading: 'کارهای چندمرحله‌ای را با عامل‌های قابل‌کنترل پیش ببرید' },
+  {
+    slug: 'enterprise-search',
+    name: 'جست‌وجوی هوشمند',
+    heading: 'پاسخ جست‌وجو را همراه با منبع مرور کنید',
+  },
+  {
+    slug: 'meeting-notes',
+    name: 'یادداشت جلسهٔ هوشمند',
+    heading: 'یادداشت و جمع‌بندی جلسه را کنار کار تیم نگه دارید',
+  },
+  { slug: 'wiki', name: 'ویکی و دانش تیمی', heading: 'صفحه‌های مهم را برای بازبینی دانش تیم پیدا کنید' },
 ] as const;
 
 describe('Persian Hambaft product pages', () => {
@@ -71,6 +83,11 @@ describe('Persian Hambaft product pages', () => {
           cy.contains('h2', 'وضعیت نسخهٔ فعلی').should('be.visible');
           if (slug === 'calendar') cy.contains('تقویم مستقلِ فضای کار').should('be.visible');
           if (slug === 'search') cy.contains('جست‌وجوی متن کامل').should('be.visible');
+          if (slug === 'agents') cy.contains('نسخهٔ وب هم‌بافت آن‌ها را فعال نکرده است').should('be.visible');
+          if (slug === 'enterprise-search')
+            cy.contains('این مسیر در فهرست ارزیابی کد هم‌بافت جزئی ثبت شده').should('be.visible');
+          if (slug === 'meeting-notes') cy.contains('قابلیت جلسه در سرویس وب فعلی خاموش است').should('be.visible');
+          if (slug === 'wiki') cy.contains('فهرست ویکی در نسخهٔ نصبی هم‌بافت محلی است').should('be.visible');
           cy.contains('a', 'دیدن همهٔ امکانات').should('have.attr', 'href', '/product');
         });
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');

@@ -44,6 +44,9 @@ const questions = [
 const availableProductFeatures = hambaftProductFeatures.filter(({ slug }) =>
   ['docs', 'projects', 'databases', 'calendar', 'search', 'forms', 'ai'].includes(slug)
 );
+const limitedProductFeatures = hambaftProductFeatures.filter(({ slug }) =>
+  ['agents', 'enterprise-search', 'meeting-notes', 'wiki'].includes(slug)
+);
 
 export default function HambaftPlansPage() {
   return (
@@ -80,7 +83,7 @@ export default function HambaftPlansPage() {
             پلن‌های پولی وصل نشده است.
           </p>
         </header>
-        <ul className='mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
+        <ul data-testid='hambaft-plans-core-features' className='mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3'>
           {availableProductFeatures.map((feature) => (
             <li key={feature.slug}>
               <Link
@@ -94,6 +97,36 @@ export default function HambaftPlansPage() {
             </li>
           ))}
         </ul>
+        <section
+          aria-labelledby='hambaft-plans-limited-features'
+          data-testid='hambaft-plans-limited-features'
+          className='mt-10 rounded-2xl border border-border bg-gray-50 p-5 sm:p-7'
+        >
+          <header className='max-w-[760px]'>
+            <h3 id='hambaft-plans-limited-features' className='text-style-h3 font-bold text-text-primary'>
+              قابلیت‌های محدود یا وابسته به نسخه
+            </h3>
+            <p className='mt-3 text-sm leading-7 text-text-secondary'>
+              این بخش‌ها در نسخهٔ کد هم‌بافت کامل نیستند یا به سرویس و نسخهٔ نصبی وابسته‌اند؛ آن‌ها را جزو امکانات
+              تضمین‌شدهٔ پلن‌های قابل‌خرید حساب نکرده‌ایم. پیش از استفاده، وضعیت دقیق هر مورد را ببینید.
+            </p>
+          </header>
+          <ul className='mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4'>
+            {limitedProductFeatures.map((feature) => (
+              <li key={feature.slug}>
+                <Link
+                  href={`/product/${feature.slug}`}
+                  data-testid={`hambaft-plans-limited-${feature.slug}`}
+                  className='block h-full rounded-xl border border-border bg-white p-4 hover:bg-gray-50 focus-visible:outline focus-visible:outline-2'
+                >
+                  <span className='text-xs font-medium text-text-secondary'>{feature.category}</span>
+                  <h4 className='mt-2 font-bold text-text-primary'>{feature.name}</h4>
+                  <span className='mt-3 inline-flex text-sm font-medium underline underline-offset-4'>بررسی وضعیت</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
         <Link
           href='/product/all-features'
           data-testid='hambaft-plans-all-features'

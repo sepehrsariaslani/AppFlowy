@@ -9,7 +9,11 @@ export default function ProductDetail({ feature }: { feature: HambaftProductFeat
   const path = `/product/${feature.slug}` as `/product/${string}`;
   const title = `${feature.name} در هم‌بافت | فضای کار فارسی`;
   const description = feature.description;
-  const related = hambaftProductFeatures.filter((item) => item.slug !== feature.slug).slice(0, 2);
+  const related = feature.relatedSlugs
+    ? feature.relatedSlugs
+        .map((slug) => hambaftProductFeatures.find((item) => item.slug === slug))
+        .filter((item): item is HambaftProductFeature => Boolean(item))
+    : hambaftProductFeatures.filter((item) => item.slug !== feature.slug).slice(0, 2);
 
   return (
     <main

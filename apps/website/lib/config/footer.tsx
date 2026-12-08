@@ -13,6 +13,10 @@ export const links = [
       { name: 'جست‌وجو در فضای کار', link: '/product/search' },
       { name: 'فرم‌های داخلی', link: '/product/forms' },
       { name: 'ابزارهای هوش مصنوعی', link: '/product/ai' },
+      { name: 'عامل‌های هوشمند', link: '/product/agents' },
+      { name: 'جست‌وجوی هوشمند', link: '/product/enterprise-search' },
+      { name: 'یادداشت جلسهٔ هوشمند', link: '/product/meeting-notes' },
+      { name: 'ویکی و دانش تیمی', link: '/product/wiki' },
     ],
   },
   {
