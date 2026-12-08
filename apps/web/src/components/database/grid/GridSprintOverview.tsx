@@ -324,7 +324,7 @@ const emptyReviewLabels = {
   backlog: 'nativeSprint.noBacklogInView',
 } as const;
 type SprintReviewMode = (typeof reviewModes)[number];
-const orderModes = ['view', 'startNew', 'startOld'] as const;
+const orderModes = ['view', 'startNew', 'startOld', 'nameAscending', 'nameDescending'] as const;
 type SprintOrder = (typeof orderModes)[number];
 
 function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToRow, locale }: {
@@ -336,6 +336,9 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
 }) {
   const { t } = useTranslation();
   const number = useMemo(() => new Intl.NumberFormat(toIntlLocale(locale)), [locale]);
+  const nameCollator = useMemo(() => new Intl.Collator(toIntlLocale(locale), {
+    numeric: true, sensitivity: 'base',
+  }), [locale]);
   const date = useMemo(() => new Intl.DateTimeFormat(toIntlLocale(locale), {
     dateStyle: 'medium', timeZone: 'UTC',
   }), [locale]);
@@ -385,6 +388,12 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
     return searchTerms.every((term) => name.includes(term));
   }) : eligible;
   const sprints = order === 'view' ? matched : [...matched].sort((a, b) => {
+    if (order === 'nameAscending' || order === 'nameDescending') {
+      const byName = nameCollator.compare(normalizeDatabaseSearchText(a.sprint.name), normalizeDatabaseSearchText(b.sprint.name));
+
+      return order === 'nameAscending' ? byName : -byName;
+    }
+
     // ISO civil start dates are already validated when reading the plan.
     if (a.sprint.start === b.sprint.start) return 0;
     const startComparison = a.sprint.start < b.sprint.start ? -1 : 1;

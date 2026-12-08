@@ -46,7 +46,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
       databaseSprintsV1: {
         version: 1,
         doneField: mockDoneField,
-        assignments: { matched: 's1', incomplete: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', 'active-pending': 's3', 'active-unknown': 's3', 'active-hidden': 's3', localization: 's4', 'filtered-persian': 's5' },
+        assignments: { matched: 's1', incomplete: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', 'active-pending': 's3', 'active-unknown': 's3', 'active-hidden': 's3', localization: 's4', 'filtered-persian': 's5', 'second-persian': 's6' },
         sprints: [
           {
             id: 's1', name: 'Visible release', phase: 'closed', start: '2026-12-01', end: '2026-12-08',
@@ -56,6 +56,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
           { id: 's3', name: 'Active release', phase: 'active', start: '2026-12-01', end: '2026-12-08' },
           { id: 's4', name: 'پکیج ۱۲', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
           { id: 's5', name: 'پکیج ۱۲ پنهان', phase: 'planned', start: '2026-12-01', end: '2026-12-08' },
+          { id: 's6', name: 'پکیج ۲', phase: 'planned', start: '2027-01-15', end: '2027-01-22' },
         ],
       },
     } : null,
@@ -70,6 +71,7 @@ describe('GridSprintOverview', () => {
     mockDoneType = FieldType.Checkbox;
     mockDoneValues = {};
     mockUnloaded = new Set();
+    mockCopyText.mockReset();
   });
   it('moves focus into each newly shown backlog page, including when the trigger disappears', () => {
     const grouping: GridGrouping = {
@@ -542,6 +544,35 @@ describe('GridSprintOverview', () => {
     expect(document.activeElement).toBe(search);
     expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Task matched' })).toBeNull();
+  });
+
+  it('orders only visible sprint names numerically in Persian, and keeps backlog after them', async () => {
+    mockLocale = 'fa';
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['localization', 'second-persian', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+
+    render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const order = screen.getByRole('combobox', { name: 'nativeSprint.reviewOrder' });
+    const sprintNames = () => screen.getAllByText(/^پکیج [۰-۹]/u).map((node) => node.textContent);
+
+    expect(sprintNames()).toEqual(['پکیج ۱۲', 'پکیج ۲']);
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+    expect(sprintNames()).toEqual(['پکیج ۲', 'پکیج ۱۲']);
+    expect(screen.queryByText('پکیج ۱۲ پنهان')).toBeNull();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+    mockCopyText.mockClear().mockResolvedValueOnce(undefined);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.copyReview' })); });
+    const lines = mockCopyText.mock.calls[0][0].split('\n');
+
+    expect(lines[1]).toContain('پکیج ۲');
+    expect(lines[2]).toContain('پکیج ۱۲');
+    expect(lines[3]).toContain('nativeSprint.backlog');
+
+    fireEvent.change(order, { target: { value: 'nameDescending' } });
+    expect(sprintNames()).toEqual(['پکیج ۱۲', 'پکیج ۲']);
   });
 
   it('counts filtered view tasks per phase without changing totals during sprint-name search', () => {
