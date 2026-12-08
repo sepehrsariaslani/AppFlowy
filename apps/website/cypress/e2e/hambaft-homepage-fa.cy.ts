@@ -13,19 +13,42 @@ describe('Persian Hambaft marketing homepage', () => {
         cy.get('[data-testid="hambaft-home-feature-announcement"]')
           .should('be.visible')
           .and('have.attr', 'href', '/product/all-features');
-        cy.get('[data-testid="hambaft-hero-workspace"]')
-          .should('be.visible')
-          .and('have.attr', 'href', workspaceHref);
+        cy.get('[data-testid="hambaft-hero-workspace"]').should('be.visible').and('have.attr', 'href', workspaceHref);
         cy.contains('a', 'دیدن امکانات هم‌بافت').should('be.visible').and('have.attr', 'href', '/product');
       });
+      cy.get('[data-testid="hambaft-home-use-cases"]')
+        .should('be.visible')
+        .within(() => {
+          cy.get('article').should('have.length', 3);
+          cy.contains('این مثال‌ها مسیرهای شروع‌اند، نه داستان مشتری').should('be.visible');
+          cy.contains('a', 'دیدن همهٔ کاربردها').should('have.attr', 'href', '/use-cases');
+          cy.get('[data-testid="hambaft-home-use-case-project-management"] a').should(
+            'have.attr',
+            'href',
+            '/use-cases/project-management'
+          );
+          cy.get('[data-testid="hambaft-home-use-case-content-planning"] a').should(
+            'have.attr',
+            'href',
+            '/use-cases/content-planning'
+          );
+          cy.get('[data-testid="hambaft-home-use-case-sales-invoice"] a').should(
+            'have.attr',
+            'href',
+            '/use-cases/sales-invoice'
+          );
+        });
 
       cy.get('[data-testid="hambaft-project-preview"]')
         .should('be.visible')
         .within(() => {
           cy.contains('نمونهٔ نمایشی').should('be.visible');
           cy.get('li').should('have.length', 3);
-          cy.get('[data-testid="hambaft-preview-project-starter"]')
-            .should('have.attr', 'href', '/starter-kits#starter-projects');
+          cy.get('[data-testid="hambaft-preview-project-starter"]').should(
+            'have.attr',
+            'href',
+            '/starter-kits#starter-projects'
+          );
         });
       cy.document().then((document) => {
         expect(document.documentElement.scrollWidth).to.be.lte(document.documentElement.clientWidth);

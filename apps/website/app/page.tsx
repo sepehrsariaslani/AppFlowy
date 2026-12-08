@@ -8,6 +8,7 @@ import SeoData from '@/components/layout/seo-data';
 import { hambaftPageMetadata, hambaftPageSchema } from '@/lib/hambaft-site-metadata';
 import HambaftPricingNotice from '@/components/product/hambaft-pricing-notice';
 import HambaftCapabilities from '@/components/product/hambaft-capabilities';
+import HambaftUseCaseShowcase from '@/components/product/hambaft-use-case-showcase';
 import HeroUnderlineIcon from '@/components/product/hero-underline-icon';
 import Link from 'next/link';
 
@@ -53,6 +54,7 @@ export default function Page() {
         </div>
       </div>
       <HambaftCapabilities />
+      <HambaftUseCaseShowcase />
       <HambaftPersianWorkspace />
       <HambaftPricingNotice />
       <HambaftHomeGuide />

@@ -1,0 +1,51 @@
+export const hambaftUseCases = [
+  {
+    id: 'project-management',
+    href: '/use-cases/project-management',
+    label: 'مدیریت پروژه',
+    question: 'الان هر کار دست کیست؟',
+    description: 'با یک جدول مشترک، مسئول و موعد را ثبت کنید و کارهای آمادهٔ بازبینی را از بقیه جدا ببینید.',
+  },
+  {
+    id: 'content-planning',
+    href: '/use-cases/content-planning',
+    label: 'برنامه‌ریزی محتوا',
+    question: 'این هفته چه چیزی آمادهٔ انتشار است؟',
+    description: 'ایده‌ها، کانال انتشار و وضعیت بازبینی را کنار هم نگه دارید و با یک جدول فارسی شروع کنید.',
+  },
+  {
+    id: 'customer-follow-up',
+    href: '/use-cases/customer-follow-up',
+    label: 'پیگیری مشتری',
+    question: 'کدام درخواست هنوز پاسخ نگرفته؟',
+    description: 'درخواست‌ها را یک‌جا ثبت کنید و با موعد پیگیری، مشخص کنید اقدام بعدی چیست.',
+  },
+  {
+    id: 'meeting-follow-up',
+    href: '/use-cases/meeting-follow-up',
+    label: 'پیگیری جلسه',
+    question: 'بعد از جلسه، قدم بعدی با کیست؟',
+    description: 'تصمیم‌ها را به فهرستی از اقدام‌ها با مسئول، موعد و وضعیت تبدیل کنید.',
+  },
+  {
+    id: 'client-approval',
+    href: '/use-cases/client-approval',
+    label: 'تأیید تحویل مشتری',
+    question: 'کدام خروجی هنوز منتظر پاسخ است؟',
+    description: 'با یک جدول فارسی، نسخهٔ تحویلی، مسئول پیگیری و بازخورد مشتری را در یک جا ثبت کنید.',
+  },
+  {
+    id: 'income-expense',
+    href: '/use-cases/income-expense',
+    label: 'ثبت دخل‌وخرج',
+    question: 'این مبلغ از کجا آمد یا برای چه خرج شد؟',
+    description: 'دریافت و هزینه را با تاریخ و دسته ثبت کنید و با یک فایل نمونهٔ رایگان شروع کنید.',
+  },
+  {
+    id: 'sales-invoice',
+    href: '/use-cases/sales-invoice',
+    label: 'فاکتور فروش',
+    question: 'هر فاکتور چه ردیف کالاهایی دارد؟',
+    description: 'فاکتورها و اقلام را در دو جدول نگه دارید و از زیرجدول برای دیدن ردیف‌های هر فاکتور استفاده کنید.',
+  },
+] as const;
