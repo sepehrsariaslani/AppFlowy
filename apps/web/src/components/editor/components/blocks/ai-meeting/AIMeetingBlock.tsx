@@ -297,6 +297,7 @@ export const AIMeetingBlock = memo(
         ? actionSelection.indices
         : undefined;
       const selectedItems = actionPreview?.items.filter((_, index) => selectedActions?.has(index)) ?? [];
+      const allShownActionsSelected = selectedItems.length > 0 && selectedItems.length === actionPreview?.items.length;
 
       const openReviewSource = (key: 'notes' | 'transcript') => {
         if (!availableTabs.some((tab) => tab.key === key)) return;
@@ -707,6 +708,22 @@ export const AIMeetingBlock = memo(
                   {t('document.aiMeeting.actionPreview.title')}
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.actionPreview.explanation')}</p>
+                {actionPreview.items.length > 1 && (
+                  <Button
+                    type='button'
+                    variant='ghost'
+                    size='sm'
+                    className='mt-2'
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const indices = allShownActionsSelected ? [] : actionPreview.items.map((_, index) => index);
+
+                      setActionSelection({ preview: actionPreview, indices: new Set(indices) });
+                    }}
+                  >
+                    {t(allShownActionsSelected ? 'document.aiMeeting.actionPreview.clearSelection' : 'document.aiMeeting.actionPreview.selectShown')}
+                  </Button>
+                )}
                 <ul className='mt-2 space-y-2 text-sm leading-6 text-text-primary'>
                   {actionPreview.items.map((action, index) => (
                     <li key={index}>

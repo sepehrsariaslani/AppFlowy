@@ -2693,6 +2693,8 @@
       },
       "decisionPreview": {"title":"Review recorded decisions","explanation":"These are the list items explicitly recorded as decisions in this summary.","copy":"Copy shown decisions","more":"More decisions remain in the saved summary.","copySuccess":"Shown decisions copied.","copyFailed":"The decisions couldn’t be copied."},
       "actionPreview": {
+        "selectShown": "Select all shown actions",
+        "clearSelection": "Clear action selection",
         "copy": "Copy shown actions",
         "copySelected": "Copy selected actions",
         "copyChecklist": "Copy selected as Markdown checklist",
