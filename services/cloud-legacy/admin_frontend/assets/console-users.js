@@ -9,7 +9,7 @@
     },
     {
       input: '[data-console-sso-query]', panel: '[data-console-sso-filter]', list: '#sso-list',
-      status: '[data-console-sso-filter-status]', cell: 'td[data-console-sso-entity]',
+      status: '[data-console-sso-filter-status]', cell: 'td[data-console-sso-entity]', value: 'bdi',
       none: 'شناسه‌ای در این فهرست پیدا نشد.', noun: 'ارائه‌دهنده',
     },
   ];
@@ -44,7 +44,7 @@
     { button: '[data-console-user-sort]', fallback: '[data-console-user-sort-fallback]', icon: '[data-console-user-sort-icon]',
       table: '#admin-users-table', cell: '[data-console-user-email] bdi' },
     { button: '[data-console-sso-sort]', fallback: '[data-console-sso-sort-fallback]', icon: '[data-console-sso-sort-icon]',
-      table: '#admin-sso-table', cell: '[data-console-sso-entity]' },
+      table: '#admin-sso-table', cell: '[data-console-sso-entity] bdi' },
     { button: '[data-console-user-date-sort]', fallback: '[data-console-user-date-fallback]', icon: '[data-console-user-date-icon]',
       table: '#admin-users-table', cell: 'time[data-console-sort-time]', numeric: true },
     { button: '[data-console-sso-date-sort]', fallback: '[data-console-sso-date-fallback]', icon: '[data-console-sso-date-icon]',

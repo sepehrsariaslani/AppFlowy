@@ -686,6 +686,28 @@ try {
       assert.deepEqual(ssoDates.descending, { labels: [...orderedDates].reverse(), visible: 1, sort: 'descending', prior: null });
       checkDeleteLabels(await deleteLabels('sso-list', '[data-console-sso-entity]'),
         'از حذف این ارائه‌دهندهٔ ورود مطمئنید؟', 'شناسه');
+      await run(`/session/${session}/url`, 'POST', { url: new URL('sso-no-entity.html', page).href });
+      const blankSso = await execute(`
+        const list = document.getElementById('sso-list');
+        const missing = list.querySelector('[data-console-sso-entity-missing]');
+        const sort = list.querySelector('[data-console-sso-sort]');
+        const input = list.querySelector('input');
+        const rows = () => [...list.querySelectorAll('tbody tr')];
+        const last = () => rows().at(-1).contains(missing);
+        const search = (value) => {
+          input.value = value;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          return rows().filter((row) => !row.hidden).length;
+        };
+        sort.click();
+        const ascending = last();
+        sort.click();
+        return [missing.textContent, getComputedStyle(missing).direction, ascending, last(),
+          search('ثبت نشده'), search('present'), search(''),
+          missing.closest('tr').querySelector('[hx-delete]').getAttribute('hx-delete')];
+      `);
+      assert.deepEqual(blankSso, ['شناسهٔ ارائه‌دهنده ثبت نشده است.', 'rtl', true, true, 0, 1, 2,
+        '../../web-api/admin/sso/fixture-absent']);
       console.log('Persian console local SSO search checks passed');
 
       const currentItems = () => execute(`
