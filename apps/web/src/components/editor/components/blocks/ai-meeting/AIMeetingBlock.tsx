@@ -281,12 +281,16 @@ export const AIMeetingBlock = memo(
         return getMeetingReviewCounts(sectionNodes.summaryNode, sectionNodes.notesNode, sectionNodes.transcriptNode);
       }, [activeTabKey, hasSummary, importer.busy, regenerate.isRegeneratingSummary, sectionNodes]);
 
-      // Keep local picks while the user checks a source tab, but bind them
-      // to the current saved summary instead of to the review panel's visibility.
-      const savedActionPreview = useMemo(() => sectionNodes.summaryNode
-        ? getMeetingActionPreview(sectionNodes.summaryNode)
-        : null, [sectionNodes.summaryNode]);
-      const actionPreview = reviewCounts ? savedActionPreview : null;
+      const actionPreview = useMemo(() => {
+        if (!reviewCounts || !sectionNodes.summaryNode) return null;
+        return getMeetingActionPreview(sectionNodes.summaryNode);
+      }, [reviewCounts, sectionNodes.summaryNode]);
+
+      // Slate can re-create the summary node when changing the parent tab.
+      // Compare the saved summary content, not the identity of that projection.
+      const summarySnapshot = useMemo(() => sectionNodes.summaryNode
+        ? JSON.stringify([node.blockId, sectionNodes.summaryNode])
+        : null, [node.blockId, sectionNodes.summaryNode]);
 
       const decisionPreview = useMemo(() => {
         if (!reviewCounts || !sectionNodes.summaryNode) return null;
@@ -294,10 +298,13 @@ export const AIMeetingBlock = memo(
       }, [reviewCounts, sectionNodes.summaryNode]);
 
       const [actionSelection, setActionSelection] = useState<{
-        preview: NonNullable<typeof actionPreview>;
+        snapshot: string;
         indices: ReadonlySet<number>;
       }>();
-      const selectedActions = actionSelection && actionSelection.preview === actionPreview
+      useEffect(() => {
+        setActionSelection((previous) => previous?.snapshot === summarySnapshot ? previous : undefined);
+      }, [summarySnapshot]);
+      const selectedActions = actionSelection && actionSelection.snapshot === summarySnapshot
         ? actionSelection.indices
         : undefined;
       const selectedItems = actionPreview?.items.filter((_, index) => selectedActions?.has(index)) ?? [];
@@ -704,7 +711,7 @@ export const AIMeetingBlock = memo(
                 )}
               </details>
             )}
-            {actionPreview && actionPreview.items.length > 0 && (
+            {actionPreview && summarySnapshot && actionPreview.items.length > 0 && (
               <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
                 data-testid='meeting-action-preview'
               >
@@ -722,7 +729,7 @@ export const AIMeetingBlock = memo(
                       event.stopPropagation();
                       const indices = allShownActionsSelected ? [] : actionPreview.items.map((_, index) => index);
 
-                      setActionSelection({ preview: actionPreview, indices: new Set(indices) });
+                      setActionSelection({ snapshot: summarySnapshot, indices: new Set(indices) });
                     }}
                   >
                     {t(allShownActionsSelected ? 'document.aiMeeting.actionPreview.clearSelection' : 'document.aiMeeting.actionPreview.selectShown')}
@@ -746,11 +753,11 @@ export const AIMeetingBlock = memo(
                             const checked = event.currentTarget.checked;
 
                             setActionSelection((previous) => {
-                              const indices = new Set(previous && previous.preview === actionPreview ? previous.indices : undefined);
+                              const indices = new Set(previous && previous.snapshot === summarySnapshot ? previous.indices : undefined);
 
                               if (checked) indices.add(index);
                               else indices.delete(index);
-                              return { preview: actionPreview, indices };
+                              return { snapshot: summarySnapshot, indices };
                             });
                           }}
                         />
