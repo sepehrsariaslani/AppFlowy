@@ -783,6 +783,11 @@ describe('Persian Hambaft home introduction', () => {
     }).within(() => {
       cy.get('tbody th[scope="row"]').should('have.length', 3);
       cy.contains('این جدول برای ثبت دستی است').should('be.visible');
+      cy.get('#meeting-action-checklist').within(() => {
+        cy.contains('h2', 'از پیش‌نمایش جلسه چک‌لیست بگیرید').should('be.visible');
+        cy.contains('p', 'اگر در نسخهٔ وب').should('contain.text', 'انتخاب همهٔ اقدام‌های نمایش‌داده‌شده');
+        cy.contains('p', 'این گزینه در جدول تسک نمی‌سازد').should('be.visible');
+      });
       cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
       cy.contains('a', 'دیدن قالب و راهنمای ورود فایل').click();
     });
