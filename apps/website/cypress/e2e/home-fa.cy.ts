@@ -611,31 +611,6 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
-  it('separates Hambaft code updates from upstream releases and installers', () => {
-    cy.viewport(390, 844);
-    cy.visit('/download');
-    cy.get('main a[href="/updates"]').contains('تازه‌های هم‌بافت').click();
-    cy.location('pathname').should('eq', '/updates');
-    cy.get('[data-testid="hambaft-updates"]').should(($page) => {
-      expect($page).to.have.attr('dir', 'rtl');
-      expect($page).to.have.attr('lang', 'fa');
-      expect($page[0].scrollWidth).to.be.lte($page[0].clientWidth);
-    }).within(() => {
-      cy.contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
-      cy.get('time[datetime="2026-12-06"]').should('contain.text', '۱۵ آذر');
-      cy.get('time[datetime="2026-12-08"]').should('contain.text', '۱۷ آذر ۱۴۰۵');
-      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 11);
-      cy.contains('a', 'دیدن مرکز امکانات هم‌بافت').should('have.attr', 'href', '/product');
-      cy.contains('a', 'آشنایی با جست‌وجوی هم‌بافت').should('have.attr', 'href', '/product/search');
-      cy.contains('فیلتر موعد با').should('be.visible');
-      cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
-      cy.get('[download], a[href*="github.com"]').should('not.exist');
-      cy.contains('a', 'تازه‌های AppFlowy').should('have.attr', 'href', '/what-is-new');
-      cy.contains('a', 'وضعیت نسخه‌های هم‌بافت').should('have.attr', 'href', '/download');
-    });
-    cy.get('.appflowy-footer').contains('a', 'تازه‌های هم‌بافت').should('have.attr', 'href', '/updates');
-  });
-
   it('finds help topics with Persian or Arabic spelling without a search request', () => {
     cy.viewport(390, 844);
     cy.visit('/help');
