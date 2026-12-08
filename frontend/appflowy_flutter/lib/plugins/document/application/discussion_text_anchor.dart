@@ -67,7 +67,9 @@ String? discussionPlainText(Object? delta) {
   };
   for (final op in delta) {
     if (op is! Map || op['insert'] is! String ||
-        op.keys.any((key) => key != 'insert' && key != 'attributes')) return null;
+        op.keys.any((key) => key != 'insert' && key != 'attributes')) {
+      return null;
+    }
     final attrs = op['attributes'];
     if (attrs != null && (attrs is! Map || attrs.keys.any((key) => !allowed.contains(key)))) return null;
     final part = op['insert'] as String;

@@ -75,10 +75,14 @@ Future<void> _highlightDiscussionAfterClose({
   final selection = editor.selection?.normalized;
   if (selection == null || selection.isCollapsed || !selection.isSingle ||
       selection.start.path.isEmpty ||
-      !listEquals(selection.start.path, selection.end.path)) return null;
+      !listEquals(selection.start.path, selection.end.path)) {
+    return null;
+  }
   final node = editor.getNodeAtPath(selection.start.path);
   if (node == null || !isValidDiscussionBlockId(node.id) ||
-      !identical(findDiscussionBlock(editor.document, node.id), node)) return null;
+      !identical(findDiscussionBlock(editor.document, node.id), node)) {
+    return null;
+  }
   final text = discussionPlainText(node.delta?.toJson());
   if (text == null) return null;
   final anchor = DiscussionTextAnchor.capture(
@@ -153,7 +157,9 @@ class DocumentCommentsButton extends StatelessWidget {
         final text = state == null ? null : captureDiscussionText(state);
         if (state != null && !state.isDisposed &&
             sidebar?.open(editor: state, selectedBlockId: selected,
-                textAnchor: text?.blockId == selected ? text?.anchor : null,) == true) return;
+                textAnchor: text?.blockId == selected ? text?.anchor : null,) == true) {
+          return;
+        }
         unawaited(showDialog<void>(
           context: context,
           builder: (_) => DocumentCommentsPanel(
@@ -617,7 +623,9 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
       ),
     );
     if (confirmed != true || !mounted || _invalidated || _saving ||
-        _page?.canComment != true) return;
+        _page?.canComment != true) {
+      return;
+    }
 
     setState(() {
       _saving = true;
@@ -695,7 +703,9 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
     final textAnchor = text ? comment.textAnchor : null;
     if (text && textAnchor == null) return;
     if (_saving || _reading || editor == null || id == null ||
-        !_isCurrentNavigation(editor)) return;
+        !_isCurrentNavigation(editor)) {
+      return;
+    }
     setState(() {
       _saving = true;
       _errorKey = null;
@@ -1323,7 +1333,9 @@ ToolbarItem buildDiscussionTextCommentItem(DiscussionSidebarController sidebar) 
       onPressed: () {
         final current = captureDiscussionText(editor);
         if (current == null || current.blockId != captured.blockId ||
-            current.anchor != captured.anchor) return;
+            current.anchor != captured.anchor) {
+          return;
+        }
         sidebar.open(editor: editor, selectedBlockId: captured.blockId, textAnchor: captured.anchor);
       },
     );
