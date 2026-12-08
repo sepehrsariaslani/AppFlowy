@@ -302,7 +302,7 @@ class SprintVisibleReview extends StatelessWidget {
                 )
               : null,
           index: results.length,
-        ));
+        ),);
       }
     }
     if (results.isEmpty) {
