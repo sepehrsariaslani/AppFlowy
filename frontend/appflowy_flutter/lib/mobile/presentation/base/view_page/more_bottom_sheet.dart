@@ -71,7 +71,9 @@ class MobileViewPageMoreBottomSheet extends StatelessWidget {
     final id = archiveWorkspaceId;
     final access = context.read<PageAccessLevelBloc>().state;
     if (id == null || archiveScopeIsCurrent?.call() != true ||
-        access.isLoadingLockStatus || !access.isEditable) return false;
+        access.isLoadingLockStatus || !access.isEditable) {
+      return false;
+    }
     final controller = PageArchiveController(workspaceId: id,
       isCurrent: () => context.mounted && archiveScopeIsCurrent?.call() == true,);
     try {

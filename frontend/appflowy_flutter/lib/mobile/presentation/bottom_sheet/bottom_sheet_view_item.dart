@@ -66,7 +66,9 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
             if ([MobileViewItemBottomSheetBodyAction.rename,
                  MobileViewItemBottomSheetBodyAction.duplicate,
                  MobileViewItemBottomSheetBodyAction.delete,].contains(action) &&
-                (currentAccess == null || currentAccess.isLoadingLockStatus || !currentAccess.isEditable)) return;
+                (currentAccess == null || currentAccess.isLoadingLockStatus || !currentAccess.isEditable)) {
+              return;
+            }
             switch (action) {
               case MobileViewItemBottomSheetBodyAction.rename:
                 setState(() {
@@ -119,7 +121,9 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
             onTap: () async {
               final currentAccess = context.read<PageAccessLevelBloc?>()?.state;
               if (currentAccess == null || currentAccess.isLoadingLockStatus || !currentAccess.isEditable ||
-                  _archiving || !archive.active || archive.busy || !archive.loaded) return;
+                  _archiving || !archive.active || archive.busy || !archive.loaded) {
+                return;
+              }
               setState(() => _archiving = true);
               final success = await archive.setArchived(widget.view.id, true);
               if (!mounted) return;

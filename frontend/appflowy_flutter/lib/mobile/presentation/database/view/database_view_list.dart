@@ -300,7 +300,9 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
         final access = context.read<PageAccessLevelBloc?>();
         final bloc = context.read<DatabaseTabBarBloc>();
         if (access?.state.isEditable != true ||
-            context.read<ViewBloc>().state.view.isLocked) return;
+            context.read<ViewBloc>().state.view.isLocked) {
+          return;
+        }
         final result =
             await showMobileBottomSheet<(MobileDatabaseKind, String)>(
           context,
@@ -311,7 +313,9 @@ class MobileNewDatabaseViewButton extends StatelessWidget {
             bloc.isClosed ||
             result == null ||
             access?.state.isEditable != true ||
-            context.read<ViewBloc>().state.view.isLocked) return;
+            context.read<ViewBloc>().state.view.isLocked) {
+          return;
+        }
         final kind = result.$1;
         final name = result.$2.isEmpty ? kind.label : result.$2;
         switch (kind) {
