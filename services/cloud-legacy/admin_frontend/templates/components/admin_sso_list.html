@@ -4,8 +4,9 @@
   <div class="admin-user-search" data-console-sso-filter hidden>
     <label for="admin-sso-filter">جست‌وجوی شناسهٔ ارائه‌دهنده در همین فهرست</label>
     <input id="admin-sso-filter" data-console-sso-query type="search" dir="ltr"
-      autocomplete="off" spellcheck="false" aria-controls="admin-sso-table" />
+      autocomplete="off" spellcheck="false" aria-controls="admin-sso-table" aria-describedby="admin-sso-filter-hint" />
     <button class="admin-filter-clear" type="button" data-console-filter-clear hidden>پاک‌کردن جست‌وجو</button>
+    <small id="admin-sso-filter-hint">جست‌وجو فقط شناسهٔ ارائه‌دهنده را می‌سنجد؛ برای دیدن دامنه‌ها، جزئیات ردیف را باز کنید.</small>
     <p data-console-sso-filter-status role="status" aria-atomic="true"></p>
   </div>
   {% endif %}

@@ -492,7 +492,8 @@ mod tests {
         assert!(html.contains(r#"<bdi id="console-sso-entity-1" dir="ltr">&lt;x&gt;fixture</bdi>"#));
         assert_eq!(html.matches(r#"aria-describedby="console-sso-entity-1""#).count(), 2);
         assert!(html.contains("data-console-sso-filter hidden"));
-        assert!(html.contains(r#"aria-controls="admin-sso-table""#));
+        assert!(html.contains(r#"aria-controls="admin-sso-table" aria-describedby="admin-sso-filter-hint""#));
+        assert!(html.contains(r#"<small id="admin-sso-filter-hint">جست‌وجو فقط شناسهٔ ارائه‌دهنده را می‌سنجد"#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-delete="../../web-api/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟&#10;شناسه: &#x2066;&lt;x&gt;fixture&#x2069;""#));
@@ -513,6 +514,7 @@ mod tests {
         assert!(!empty.contains(r#"tabindex="0""#));
         assert!(!empty.contains("hx-delete"));
         assert!(!empty.contains("data-console-sso-query"));
+        assert!(!empty.contains("admin-sso-filter-hint"));
     }
 
     #[derive(Template)]
