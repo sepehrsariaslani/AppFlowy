@@ -6,6 +6,7 @@ import { DatabaseContext, FieldType } from '@/application/database-yjs';
 import type { DatabaseContextState } from '@/application/database-yjs/context';
 import { YDatabase, YDatabaseField, YDatabaseFields, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { GridColumnType } from '@/components/database/components/grid/grid-column/useRenderFields';
+import { GridFrozenColumnContext } from '@/components/database/grid/GridFrozenColumnContext';
 import type { RenderColumn } from '@/components/database/components/grid/grid-column/useRenderFields';
 import { RenderRow, RenderRowType } from '@/components/database/components/grid/grid-row';
 import {
@@ -95,10 +96,12 @@ function virtualItem(index: number, key: string | number): VirtualItem {
 function renderColumns({
   activeCell: initialActiveCell,
   hoverRowKey,
+  frozenColumnIndex = -1,
   onActiveCellChange = jest.fn(),
 }: {
   activeCell?: { rowId: string; rowKey: string; fieldId: string };
   hoverRowKey?: string;
+  frozenColumnIndex?: number;
   onActiveCellChange?: jest.Mock;
 }) {
   function Harness() {
@@ -131,12 +134,16 @@ function renderColumns({
 
     return (
       <DatabaseContext.Provider value={createDatabaseContext()}>
-        <GridContext.Provider value={gridContextValue}>
-          <GridInteractionContext.Provider value={interactionContextValue}>
-            <GridVirtualColumn columns={columns} rowIndex={0} rowData={rows[0]} column={virtualItem(0, 'tags')} />
-            <GridVirtualColumn columns={columns} rowIndex={1} rowData={rows[1]} column={virtualItem(0, 'tags')} />
-          </GridInteractionContext.Provider>
-        </GridContext.Provider>
+        <GridFrozenColumnContext.Provider
+          value={{ fieldId: frozenColumnIndex >= 0 ? 'tags' : undefined, index: frozenColumnIndex }}
+        >
+          <GridContext.Provider value={gridContextValue}>
+            <GridInteractionContext.Provider value={interactionContextValue}>
+              <GridVirtualColumn columns={columns} rowIndex={0} rowData={rows[0]} column={virtualItem(0, 'tags')} />
+              <GridVirtualColumn columns={columns} rowIndex={1} rowData={rows[1]} column={virtualItem(0, 'tags')} />
+            </GridInteractionContext.Provider>
+          </GridContext.Provider>
+        </GridFrozenColumnContext.Provider>
       </DatabaseContext.Provider>
     );
   }
@@ -172,5 +179,15 @@ describe('GridVirtualColumn grouped row identity', () => {
     expect(screen.getByTestId('open-action-row-1').closest('[data-row-key]')?.getAttribute('data-row-key')).toBe(
       rows[1].key
     );
+  });
+
+  it('pins frozen cells at their logical inline-start position', () => {
+    renderColumns({ frozenColumnIndex: 0 });
+
+    const cells = screen.getAllByTestId('grid-cell-content').map((cell) => cell.parentElement!);
+
+    expect(cells[0].style.position).toBe('sticky');
+    expect(cells[0].style.insetInlineStart).toBe('0');
+    expect(cells[0].style.zIndex).toBe('1');
   });
 });

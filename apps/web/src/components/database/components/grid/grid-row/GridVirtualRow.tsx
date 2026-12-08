@@ -3,7 +3,7 @@ import { dropTargetForElements } from '@atlaskit/pragmatic-drag-and-drop/element
 import { attachClosestEdge, extractClosestEdge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
 import { VirtualItem } from '@tanstack/react-virtual';
 import { uniqBy } from 'lodash-es';
-import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useDatabaseContext, useReadOnly, useSortsSelector } from '@/application/database-yjs';
 import { DropRowIndicator } from '@/components/database/components/drag-and-drop/DropRowIndicator';
@@ -166,16 +166,23 @@ function GridVirtualRow({
   });
 
   const children = useMemo(() => {
-    return uniqBy(columnItems, 'key').map((column) => {
+    const items = uniqBy(columnItems, 'key').sort((a, b) => a.index - b.index);
+
+    return items.map((column, index) => {
+      const previous = items[index - 1];
+      const gap = previous ? Math.max(0, column.start - previous.end) : 0;
+
       return (
-        <GridVirtualColumn
-          key={column.key}
-          columns={columns}
-          rowIndex={rowIndex}
-          rowData={rowData}
-          column={column}
-          onResizeColumnStart={onResizeColumnStart}
-        />
+        <Fragment key={column.key}>
+          {gap > 0 && <div aria-hidden className='shrink-0' style={{ width: gap }} />}
+          <GridVirtualColumn
+            columns={columns}
+            rowIndex={rowIndex}
+            rowData={rowData}
+            column={column}
+            onResizeColumnStart={onResizeColumnStart}
+          />
+        </Fragment>
       );
     });
   }, [columnItems, columns, rowIndex, rowData, onResizeColumnStart]);

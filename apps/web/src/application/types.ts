@@ -757,6 +757,7 @@ export enum YjsDatabaseKey {
   visible = 'visible',
   group_color = 'group_color',
   collapsed_group_ids = 'collapsed_group_ids',
+  frozen_column_id = 'frozen_column_id',
   hide_ungrouped_column = 'hide_ungrouped_column',
   hide_empty_groups = 'hide_empty_groups',
   display_mode = 'display_mode',
@@ -1191,6 +1192,8 @@ export interface YDatabaseLayoutSettings extends Y.Map<unknown> {
 
 export interface YDatabaseGridLayoutSetting extends Y.Map<unknown> {
   get(key: YjsDatabaseKey.hide_empty_groups): boolean;
+  /** Field id through which the Grid keeps columns pinned while horizontally scrolling. */
+  get(key: YjsDatabaseKey.frozen_column_id): string | undefined;
 }
 
 export interface YDatabaseBoardLayoutSetting extends Y.Map<unknown> {
@@ -2136,7 +2139,13 @@ export interface RowDocumentSourceExtra {
 
 export interface ViewExtra extends SpaceInfo, DatabaseViewExtra {
   /** Hambaft's per-database library details, stored on the database folder view. */
-  hambaft_library?: { version: 1; owner: string; status: string; description: string; properties: { id: string; name: string; value: string }[] };
+  hambaft_library?: {
+    version: 1;
+    owner: string;
+    status: string;
+    description: string;
+    properties: { id: string; name: string; value: string }[];
+  };
   /** Page width shared with Desktop; absent means the client's default. */
   document_width?: import('./document-width').DocumentWidth;
 

@@ -1,6 +1,7 @@
-import { memo, type UIEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, type UIEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { PADDING_END, useDatabaseContext } from '@/application/database-yjs';
+import { getFrozenColumnIndex, useFrozenGridColumnId } from '@/application/database-yjs/grid-column-freeze';
 import { GridDragContext } from '@/components/database/components/grid/drag-and-drop/GridDragContext';
 import { RenderColumn } from '@/components/database/components/grid/grid-column/useRenderFields';
 import GridGroupHeader from '@/components/database/components/grid/grid-group/GridGroupHeader';
@@ -17,6 +18,7 @@ import DatabaseStickyBottomOverlay from '@/components/database/components/sticky
 import DatabaseStickyHorizontalScrollbar from '@/components/database/components/sticky-overlay/DatabaseStickyHorizontalScrollbar';
 import DatabaseStickyTopOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyTopOverlay';
 import { useGridContext, useGridHydration } from '@/components/database/grid/useGridContext';
+import { GridFrozenColumnContext } from '@/components/database/grid/GridFrozenColumnContext';
 import { getEmbeddedGridViewportStyle } from '@/components/database/layout';
 import { TooltipGroupProvider } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -42,13 +44,17 @@ function GridLoadingRow() {
 
 function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
   const { rows: data, rowOrders } = useGridContext();
-  const { dataSource, embeddedHeight, isDocumentBlock, paddingEnd } = useDatabaseContext();
+  const { dataSource, embeddedHeight, isDocumentBlock, paddingEnd, isDashboardWidget } = useDatabaseContext();
   const isHistoryPreview = dataSource?.type === 'history';
+  const storedFrozenFieldId = useFrozenGridColumnId();
+  const frozenFieldId = isDashboardWidget ? undefined : storedFrozenFieldId;
+  const frozenColumnIndex = getFrozenColumnIndex(columns, frozenFieldId);
 
   const { parentRef, virtualizer, columnVirtualizer, getColumnWidth, scrollMarginTop, isReady, pinColumnHeader, isRtl } =
     useGridVirtualizer({
       data,
       columns,
+      frozenColumnIndex,
     });
   const { handleResizeStart, isResizing } = useColumnResize(columns, parentRef);
 
@@ -73,6 +79,10 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
   const stickyHeaderRef = useRef<HTMLDivElement>(null);
   const { setShowStickyHeader } = useGridContext();
   const stickyHeaderVisibleRef = useRef<boolean | null>(null);
+  const frozenColumnContext = useMemo(
+    () => ({ fieldId: frozenFieldId, index: frozenColumnIndex }),
+    [frozenFieldId, frozenColumnIndex]
+  );
 
   // TanStack keeps the column sizes it computed until `measure()`, whatever
   // `estimateSize` returns since. `getColumnWidth` is new whenever a width may
@@ -139,9 +149,10 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
   );
 
   return (
-    <GridDragContext.Provider value={contextValue}>
-      {/* One tooltip provider for the grid's rows and cells, not one per tooltip (W8). */}
-      <TooltipGroupProvider>
+    <GridFrozenColumnContext.Provider value={frozenColumnContext}>
+      <GridDragContext.Provider value={contextValue}>
+        {/* One tooltip provider for the grid's rows and cells, not one per tooltip (W8). */}
+        <TooltipGroupProvider>
         <div
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
@@ -261,8 +272,9 @@ function GridVirtualizer({ columns }: { columns: RenderColumn[] }) {
             />
           </DatabaseStickyBottomOverlay>
         </div>
-      </TooltipGroupProvider>
-    </GridDragContext.Provider>
+        </TooltipGroupProvider>
+      </GridDragContext.Provider>
+    </GridFrozenColumnContext.Provider>
   );
 }
 

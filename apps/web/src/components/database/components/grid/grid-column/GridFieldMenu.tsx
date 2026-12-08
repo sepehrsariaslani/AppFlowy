@@ -1,7 +1,15 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Pin, PinOff } from 'lucide-react';
 
-import { FieldType, useDatabaseView, useFieldSelector, useFieldWrap } from '@/application/database-yjs';
+import {
+  FieldType,
+  useDatabaseContext,
+  useDatabaseView,
+  useFieldSelector,
+  useFieldWrap,
+} from '@/application/database-yjs';
+import { useSetFrozenGridColumnDispatch } from '@/application/database-yjs/grid-column-freeze';
 import {
   useAddAdvancedFilterAndRebuild,
   useAddFilter,
@@ -29,6 +37,7 @@ import PropertyMenu from '@/components/database/components/property/PropertyMenu
 import PropertyProfile from '@/components/database/components/property/PropertyProfile';
 import { isFieldEditingDisabled } from '@/components/database/utils/field-editing';
 import { useGridContext } from '@/components/database/grid/useGridContext';
+import { useGridFrozenColumn } from '@/components/database/grid/GridFrozenColumnContext';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -78,6 +87,9 @@ function GridFieldMenu({
   const [clearCellsConfirmOpen, setClearCellsConfirmOpen] = useState(false);
 
   const { activePropertyId, activePropertyRowKey, setActivePropertyId } = useGridContext();
+  const { isDashboardWidget } = useDatabaseContext();
+  const { fieldId: frozenFieldId } = useGridFrozenColumn();
+  const setFrozenField = useSetFrozenGridColumnDispatch();
   // A grouped grid repeats its header row once per group, and one copy of the
   // cell shows the property editor: the sticky header's while it holds the
   // field menus, else the one in the header row `activePropertyRowKey` names.
@@ -160,6 +172,32 @@ function GridFieldMenu({
           onHideProperty(fieldId);
         },
       },
+      ...(!isDashboardWidget
+        ? [
+            {
+              testId: 'freeze-up-to-column',
+              label: t('grid.field.freezeUpToColumn'),
+              icon: <Pin />,
+              onSelect: () => {
+                setFrozenField(fieldId);
+                setMenuOpen(false);
+              },
+            },
+            ...(frozenFieldId
+              ? [
+                  {
+                    testId: 'unfreeze-columns',
+                    label: t('grid.field.unfreezeColumns'),
+                    icon: <PinOff />,
+                    onSelect: () => {
+                      setFrozenField(undefined);
+                      setMenuOpen(false);
+                    },
+                  },
+                ]
+              : []),
+          ]
+        : []),
       ...(canCreateFilter
         ? [
             {
@@ -216,6 +254,9 @@ function GridFieldMenu({
     onAddPropertyRight,
     onHideProperty,
     onDuplicateProperty,
+    isDashboardWidget,
+    frozenFieldId,
+    setFrozenField,
     isEditingDisabled,
     canCreateFilter,
     handleCreateFilter,
@@ -232,9 +273,7 @@ function GridFieldMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent onCloseAutoFocus={(e) => e.preventDefault()}>
           {isEditingDisabled && (
-            <div className="mb-2 px-2 py-1.5 text-sm text-text-secondary">
-              {t('common.editNotSupported')}
-            </div>
+            <div className='mb-2 px-2 py-1.5 text-sm text-text-secondary'>{t('common.editNotSupported')}</div>
           )}
           {!isEditingDisabled && (
             <PropertyProfile

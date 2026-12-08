@@ -2175,6 +2175,8 @@
       "label": "Property",
       "hide": "Hide property",
       "show": "Show property",
+      "freezeUpToColumn": "Freeze up to this column",
+      "unfreezeColumns": "Unfreeze columns",
       "insertLeft": "Insert left",
       "insertRight": "Insert right",
       "duplicate": "Duplicate",

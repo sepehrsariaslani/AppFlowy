@@ -1824,6 +1824,8 @@
     },
     "field": {
       "hide": "پنهان کردن",
+      "freezeUpToColumn": "ثابت نگه‌داشتن تا این ستون",
+      "unfreezeColumns": "لغو ثابت‌ماندن ستون‌ها",
       "insertLeft": "درج در چپ",
       "insertRight": "درج در راست",
       "duplicate": "تکرار کردن",

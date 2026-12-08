@@ -13,6 +13,7 @@ import {
 import { getScrollParent } from '@/components/global-comment/utils';
 import { useAppLocale } from '@/i18n/useAppLocale';
 import { getPlatform } from '@/utils/platform';
+import { createFrozenColumnRangeExtractor } from '@/application/database-yjs/grid-column-freeze';
 
 const MIN_HEIGHT = 36;
 /**
@@ -28,7 +29,15 @@ const logDebug = (..._args: Parameters<typeof console.debug>) => {
   // console.debug(..._args);
 };
 
-export function useGridVirtualizer({ data, columns }: { columns: RenderColumn[]; data: RenderRow[] }) {
+export function useGridVirtualizer({
+  data,
+  columns,
+  frozenColumnIndex = -1,
+}: {
+  columns: RenderColumn[];
+  data: RenderRow[];
+  frozenColumnIndex?: number;
+}) {
   const { isDocumentBlock, isDashboardWidget, paddingStart, paddingEnd } = useDatabaseContext();
   const {
     rowMeasure,
@@ -322,6 +331,7 @@ export function useGridVirtualizer({ data, columns }: { columns: RenderColumn[];
   );
 
   const getColumnKey = useCallback((index: number) => columns[index].fieldId || columns[index].type, [columns]);
+  const columnRangeExtractor = useMemo(() => createFrozenColumnRangeExtractor(frozenColumnIndex), [frozenColumnIndex]);
   const columnVirtualizer = useVirtualizer({
     horizontal: true,
     isRtl,
@@ -332,6 +342,7 @@ export function useGridVirtualizer({ data, columns }: { columns: RenderColumn[];
     paddingStart: effectivePaddingStart,
     paddingEnd: effectivePaddingEnd,
     getItemKey: getColumnKey,
+    rangeExtractor: columnRangeExtractor,
   });
 
   return {

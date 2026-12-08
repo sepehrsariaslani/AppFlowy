@@ -7,6 +7,7 @@ import OpenAction from '@/components/database/components/database-row/OpenAction
 import GridCell from '@/components/database/components/grid/grid-cell/GridCell';
 import { GridColumnType, RenderColumn } from '@/components/database/components/grid/grid-column/useRenderFields';
 import { getRenderRowKey, RenderRow, RenderRowType } from '@/components/database/components/grid/grid-row';
+import { useGridFrozenColumn } from '@/components/database/grid/GridFrozenColumnContext';
 import {
   useGridInteractionActions,
   useIsGridCellActive,
@@ -54,6 +55,9 @@ function GridVirtualColumn({
 
   const showActions = Boolean(isHoverRow && columnData.isPrimary && rowData.rowId);
   const rowType = rowData.type;
+  const frozenColumn = useGridFrozenColumn();
+  const isFrozenColumn = frozenColumn.index >= 0 && column.index <= frozenColumn.index;
+  const isFrozenEdge = isFrozenColumn && column.index === frozenColumn.index;
 
   return (
     <div
@@ -85,6 +89,7 @@ function GridVirtualColumn({
       }}
       className={cn(
         'grid-row-cell relative min-h-fit',
+        isFrozenColumn && 'bg-background-primary data-[hover-row=true]:bg-fill-content-hover',
         readOnly ||
           [FieldType.CreatedTime, FieldType.LastEditedTime].includes(fieldType as FieldType) ||
           disableRelationRollupEdit
@@ -98,6 +103,14 @@ function GridVirtualColumn({
       )}
       style={{
         width: column.size,
+        ...(isFrozenColumn
+          ? {
+              position: 'sticky' as const,
+              insetInlineStart: column.start,
+              zIndex: rowType === RenderRowType.Header ? 4 : 1,
+              borderInlineEnd: isFrozenEdge ? '1px solid var(--border-primary)' : undefined,
+            }
+          : {}),
       }}
     >
       <GridCell
