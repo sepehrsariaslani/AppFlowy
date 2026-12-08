@@ -2113,6 +2113,7 @@
       "useAdvancedFilter": "استفاده از فیلتر پیشرفته",
       "addToAdvancedFilter": "افزودن به فیلتر پیشرفته",
       "switchToAdvancedFilter": "تغییر به فیلتر پیشرفته",
+      "maximumGroupDepth": "گروه‌های فیلتر پیشرفته حداکثر تا ۳ سطح تو‌در‌تو می‌شوند.",
       "clearSelection": "پاک کردن انتخاب",
       "addFilterRule": "افزودن قانون فیلتر",
       "deleteAllFilters": "حذف فیلتر"

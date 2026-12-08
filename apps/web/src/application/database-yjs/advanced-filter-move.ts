@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 
 import { FilterType } from '@/application/database-yjs/database.type';
+import { MAX_ADVANCED_FILTER_GROUP_DEPTH } from '@/application/database-yjs/filter';
 import { YjsDatabaseKey, type YDatabaseFilter, type YDatabaseFilters } from '@/application/types';
 
 const DEPTH_LIMIT = 32;
@@ -12,6 +13,7 @@ export type FilterMoveEntry = {
   index: number;
   depth: number;
   height: number;
+  groupHeight: number;
   kind: GroupOperator | FilterType.Data;
   fieldId?: string;
 };
@@ -28,7 +30,7 @@ function indexAdvancedTree(filters: YDatabaseFilters) {
     index: number,
     parentId: string | null,
     depth: number
-  ): number | null => {
+  ): { height: number; groupHeight: number } | null => {
     if (depth > DEPTH_LIMIT) return null;
     const node = siblings.get(index);
 
@@ -44,25 +46,33 @@ function indexAdvancedTree(filters: YDatabaseFilters) {
     const rawChildren = node.get(YjsDatabaseKey.children);
     const group = kind === FilterType.And || kind === FilterType.Or;
     const fieldId = node.get(YjsDatabaseKey.field_id);
+    const hasChildren = rawChildren !== null && rawChildren !== undefined;
 
-    if ((group && !(rawChildren instanceof Y.Array)) || (!group && (rawChildren != null || typeof fieldId !== 'string' || !fieldId))) {
+    if (
+      (group && !(rawChildren instanceof Y.Array)) ||
+      (!group && (hasChildren || typeof fieldId !== 'string' || !fieldId))
+    ) {
       return null;
     }
+
     const children = group ? rawChildren as YDatabaseFilters : undefined;
-    const entry: IndexedEntry = { id, index, parentId, depth, kind, height: 1, node, siblings, children,
+    const entry: IndexedEntry = { id, index, parentId, depth, kind, height: 1, groupHeight: group ? 1 : 0, node, siblings, children,
       fieldId: typeof fieldId === 'string' ? fieldId : undefined,
     };
 
     entries.set(id, entry);
     if (children) {
       for (let child = 0; child < children.length; child += 1) {
-        const height = visit(children, child, id, depth + 1);
+        const childMetrics = visit(children, child, id, depth + 1);
 
-        if (height === null) return null;
-        entry.height = Math.max(entry.height, height + 1);
+        if (childMetrics === null) return null;
+        entry.height = Math.max(entry.height, childMetrics.height + 1);
+
+        if (group) entry.groupHeight = Math.max(entry.groupHeight, childMetrics.groupHeight + 1);
       }
     }
-    return entry.height;
+
+    return { height: entry.height, groupHeight: entry.groupHeight };
   };
 
   if (visit(filters, 0, null, 1) === null || !entries.values().next().value?.children) return null;
@@ -73,8 +83,9 @@ export function readAdvancedFilterStructure(filters: YDatabaseFilters): FilterMo
   const indexed = indexAdvancedTree(filters);
 
   if (!indexed) return null;
-  return Array.from(indexed.values(), ({ id, parentId, index, depth, height, kind, fieldId }) => (
-    { id, parentId, index, depth, height, kind, fieldId }
+
+  return Array.from(indexed.values(), ({ id, parentId, index, depth, height, groupHeight, kind, fieldId }) => (
+    { id, parentId, index, depth, height, groupHeight, kind, fieldId }
   ));
 }
 
@@ -84,12 +95,26 @@ export function canMoveAdvancedFilter(
   if (
     source.parentId === null || parent.kind === FilterType.Data || parent.depth + source.height > DEPTH_LIMIT
   ) return false;
+
+  if (source.groupHeight > 0) {
+    const currentMaxGroupDepth = Math.max(
+      ...Array.from(entries.values()).filter((entry) => entry.kind !== FilterType.Data).map(({ depth }) => depth),
+    );
+
+    const movedGroupDepth = parent.depth + source.groupHeight;
+
+    // Let users rearrange legacy trees that already exceed the current limit,
+    // but do not let a move create a deeper group than the tree already has.
+    if (movedGroupDepth > MAX_ADVANCED_FILTER_GROUP_DEPTH && movedGroupDepth > currentMaxGroupDepth) return false;
+  }
+
   let cursor: FilterMoveEntry | undefined = parent;
 
   while (cursor) {
     if (cursor.id === source.id) return false;
     cursor = cursor.parentId === null ? undefined : entries.get(cursor.parentId);
   }
+
   return true;
 }
 

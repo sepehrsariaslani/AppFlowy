@@ -631,6 +631,9 @@ export interface FilterDraft {
   operator: FilterType.And | FilterType.Or | null;
 }
 
+/** Notion advanced filters allow three nested AND/OR groups. */
+export const MAX_ADVANCED_FILTER_GROUP_DEPTH = 3;
+
 export function resolveRollupFilterTargetFieldType(fieldType: FieldType, field?: YDatabaseField): FieldType | undefined {
   // A formula filter is evaluated with the vocabulary of the formula's result
   // type. Persisting it in the same slot lets the server (which cannot
@@ -791,6 +794,21 @@ export function groupByConsecutiveOperator(
   groups.push({ operator: currentOperator, drafts: currentDrafts });
 
   return groups;
+}
+
+export function getAdvancedFilterGroupDepth(drafts: FilterDraft[]) {
+  return drafts.length ? groupByConsecutiveOperator(drafts).length : 0;
+}
+
+/**
+ * Keep newly-created trees within Notion's three-group limit while allowing
+ * edits that preserve or reduce the depth of older imported trees.
+ */
+export function canCreateAdvancedFilterTree(drafts: FilterDraft[], previousDrafts: FilterDraft[] = []) {
+  const nextDepth = getAdvancedFilterGroupDepth(drafts);
+  const previousDepth = getAdvancedFilterGroupDepth(previousDrafts);
+
+  return nextDepth <= MAX_ADVANCED_FILTER_GROUP_DEPTH || nextDepth <= previousDepth;
 }
 
 type FilterOptions = {

@@ -2083,6 +2083,7 @@
       "useAdvancedFilter": "Use Advanced Filter",
       "addToAdvancedFilter": "Add to advanced filter",
       "switchToAdvancedFilter": "Switch to advanced filter",
+      "maximumGroupDepth": "Advanced filter groups can be nested up to 3 levels.",
       "clearSelection": "Clear selection",
       "addFilterRule": "Add filter rule",
       "deleteAllFilters": "Delete filter"

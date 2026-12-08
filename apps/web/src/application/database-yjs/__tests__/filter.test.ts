@@ -2721,7 +2721,12 @@ describe('personFilter bug fixes', () => {
 // Tree utility tests (groupByConsecutiveOperator)
 // ============================================================
 
-import { groupByConsecutiveOperator, FilterDraft } from '@/application/database-yjs/filter';
+import {
+  canCreateAdvancedFilterTree,
+  getAdvancedFilterGroupDepth,
+  groupByConsecutiveOperator,
+  FilterDraft,
+} from '@/application/database-yjs/filter';
 
 describe('groupByConsecutiveOperator', () => {
   function draft(id: string, op: FilterType.And | FilterType.Or | null): FilterDraft {
@@ -2779,6 +2784,35 @@ describe('groupByConsecutiveOperator', () => {
     const groups = groupByConsecutiveOperator([draft('A', null)]);
     expect(groups).toHaveLength(1);
     expect(groups[0].drafts.map((d) => d.id)).toEqual(['A']);
+  });
+});
+
+describe('advanced filter group depth', () => {
+  const makeDraft = (id: string, operator: FilterType.And | FilterType.Or | null): FilterDraft => ({
+    id, fieldId: 'field', fieldType: 0, condition: 0, content: '', operator,
+  });
+
+  it('allows three nested groups and rejects a new fourth group', () => {
+    const threeGroups = [
+      makeDraft('a', null), makeDraft('b', FilterType.Or), makeDraft('c', FilterType.And), makeDraft('d', FilterType.Or),
+    ];
+    const fourGroups = [...threeGroups, makeDraft('e', FilterType.And)];
+
+    expect(getAdvancedFilterGroupDepth(threeGroups)).toBe(3);
+    expect(canCreateAdvancedFilterTree(threeGroups)).toBe(true);
+    expect(getAdvancedFilterGroupDepth(fourGroups)).toBe(4);
+    expect(canCreateAdvancedFilterTree(fourGroups, threeGroups)).toBe(false);
+  });
+
+  it('allows existing deeper trees to stay the same depth or become shallower', () => {
+    const fourGroups = [
+      makeDraft('a', null), makeDraft('b', FilterType.Or), makeDraft('c', FilterType.And), makeDraft('d', FilterType.Or),
+      makeDraft('e', FilterType.And),
+    ];
+    const threeGroups = fourGroups.slice(0, -1);
+
+    expect(canCreateAdvancedFilterTree(fourGroups, fourGroups)).toBe(true);
+    expect(canCreateAdvancedFilterTree(threeGroups, fourGroups)).toBe(true);
   });
 });
 

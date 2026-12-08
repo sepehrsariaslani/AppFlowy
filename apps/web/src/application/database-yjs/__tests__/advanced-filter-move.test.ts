@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 
-import { moveAdvancedFilter, readAdvancedFilterStructure } from '@/application/database-yjs/advanced-filter-move';
+import { canMoveAdvancedFilter, moveAdvancedFilter, readAdvancedFilterStructure } from '@/application/database-yjs/advanced-filter-move';
 import { FilterType } from '@/application/database-yjs/database.type';
 import { YjsDatabaseKey, type YDatabaseFilter, type YDatabaseFilters } from '@/application/types';
 
@@ -88,6 +88,27 @@ describe('moving native-shaped advanced conditions on the web', () => {
     expect(moveAdvancedFilter(filters, { sourceId: 'a', expectedParentId: 'left', expectedIndex: 0,
       targetParentId: 'right', targetIndex: 1, expectedTargetLength: 2 })).toBe(false);
     expect(filters.toJSON()).toEqual(before);
+    doc.destroy();
+  });
+
+  it('limits new group nesting to three layers while allowing conditions in the third layer', () => {
+    const doc = new Y.Doc();
+    const filters = doc.getArray('filters') as YDatabaseFilters;
+    const deepest = entry('deepest', FilterType.Or, [entry('deep-condition', FilterType.Data)]);
+    const middle = entry('middle', FilterType.And, [deepest]);
+    const sourceCondition = entry('source-condition', FilterType.Data);
+    const sourceGroup = entry('source-group', FilterType.Or, [sourceCondition]);
+    const root = entry('root', FilterType.And, [middle, sourceGroup]);
+
+    filters.push([root as unknown as YDatabaseFilter]);
+    const entries = new Map(readAdvancedFilterStructure(filters)!.map((item) => [item.id, item]));
+
+    expect(canMoveAdvancedFilter(entries, entries.get('source-group')!, entries.get('deepest')!)).toBe(false);
+    expect(canMoveAdvancedFilter(entries, entries.get('source-condition')!, entries.get('deepest')!)).toBe(true);
+    expect(moveAdvancedFilter(filters, {
+      sourceId: 'source-group', expectedParentId: 'root', expectedIndex: 1,
+      targetParentId: 'deepest', targetIndex: 1, expectedTargetLength: 1,
+    })).toBe(false);
     doc.destroy();
   });
 });

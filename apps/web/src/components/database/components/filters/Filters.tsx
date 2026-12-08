@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { useAdvancedFiltersSelector, useFiltersSelector, useConditionsReadOnly } from '@/application/database-yjs';
 import { useAddAdvancedFilterAndRebuild, useAddFilter } from '@/application/database-yjs/dispatch';
@@ -33,7 +34,11 @@ export function Filters() {
   const handleAddFilter = useCallback(
     (fieldId: string) => {
       if (isAdvanced) {
-        addAdvancedFilter(fieldId);
+        if (!addAdvancedFilter(fieldId)) {
+          toast.warning(t('grid.filter.maximumGroupDepth'));
+          return;
+        }
+
         setAdvancedPanelOpen?.(true);
         return;
       }
@@ -42,7 +47,7 @@ export function Filters() {
 
       setOpenFilterId?.(filterId);
     },
-    [addAdvancedFilter, addFilter, isAdvanced, setAdvancedPanelOpen, setOpenFilterId]
+    [addAdvancedFilter, addFilter, isAdvanced, setAdvancedPanelOpen, setOpenFilterId, t]
   );
 
   return (

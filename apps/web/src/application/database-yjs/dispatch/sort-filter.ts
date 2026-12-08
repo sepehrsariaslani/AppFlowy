@@ -21,6 +21,7 @@ import { useDatabaseFields, useDatabaseView, useSharedRoot } from '@/application
 import { FieldType, FilterType, SortCondition } from '@/application/database-yjs/database.type';
 import {
   FilterDraft,
+  canCreateAdvancedFilterTree,
   flattenFilterTree,
   getDefaultFilterCondition,
   groupByConsecutiveOperator,
@@ -989,10 +990,12 @@ function buildFilterTreeFromDrafts(drafts: FilterDraft[]): YDatabaseFilter {
 export function useRebuildFilterTree() {
   const view = useDatabaseView();
   const sharedRoot = useSharedRoot();
+  const fields = useDatabaseFields();
 
   return useCallback(
     (drafts: FilterDraft[]) => {
-      if (!view) return;
+      if (!view) return false;
+      let rebuilt = false;
 
       executeOperations(
         sharedRoot,
@@ -1002,25 +1005,33 @@ export function useRebuildFilterTree() {
 
             if (!filters) return;
 
+            const previousDrafts = flattenFilterTree(filters, fields);
+
+            if (!canCreateAdvancedFilterTree(drafts, previousDrafts)) return;
+
             // Clear existing tree
             filters.delete(0, filters.length);
 
             if (drafts.length === 0) {
               Log.debug('[useRebuildFilterTree] All filters removed');
+              rebuilt = true;
               return;
             }
 
             const rootNode = buildFilterTreeFromDrafts(drafts);
 
             filters.push([rootNode]);
+            rebuilt = true;
 
             Log.debug('[useRebuildFilterTree] Tree rebuilt', { draftCount: drafts.length });
           },
         ],
         'rebuildFilterTree'
       );
+
+      return rebuilt;
     },
-    [view, sharedRoot]
+    [view, sharedRoot, fields]
   );
 }
 
@@ -1037,6 +1048,7 @@ export function useAddAdvancedFilterAndRebuild() {
       if (!view || !fieldId) return;
 
       const id = nanoid(6);
+      let added = false;
 
       executeOperations(
         sharedRoot,
@@ -1093,12 +1105,15 @@ export function useAddAdvancedFilterAndRebuild() {
 
             const allDrafts = [...currentDrafts, newDraft];
 
+            if (!canCreateAdvancedFilterTree(allDrafts, currentDrafts)) return;
+
             // Rebuild tree
             filters.delete(0, filters.length);
 
             const rootNode = buildFilterTreeFromDrafts(allDrafts);
 
             filters.push([rootNode]);
+            added = true;
 
             Log.debug('[useAddAdvancedFilterAndRebuild] Filter added and tree rebuilt', { id });
           },
@@ -1106,7 +1121,7 @@ export function useAddAdvancedFilterAndRebuild() {
         'addAdvancedFilterAndRebuild'
       );
 
-      return id;
+      return added ? id : undefined;
     },
     [view, sharedRoot, fields]
   );

@@ -4,8 +4,8 @@
 
 - پنل وب اکنون شرط/گروه را با drag handle جابه‌جا می‌کند: لبهٔ ردیف برای ترتیب هم‌والد و مرکز گروه برای انتقال به انتهای گروه. مسیرهای انتخاب مقصد و دکمه‌های جابه‌جایی، از جمله برای ورودی لمسی/صفحه‌کلید، حفظ شده‌اند. تغییر از مسیر واقعی Yjs، کنترل ACL و اعتبارسنجی چرخه/عمق عبور می‌کند.
 - دو suite Jest هدفمند و ۸ تست با انتقال واقعی درخت Yjs موفق شدند؛ یک هشدار force-exit worker پس از موفقیت تست ثبت شد. ESLint هدفمند و بررسی حضور کلیدها/برابری placeholderهای تازهٔ fa/en موفق‌اند. بررسی کامل fa/en به‌علت ناهماهنگی قدیمی `mcp.setup.chatgpt.step4` (`@Hambaft`/`@هم‌بافت`) همچنان شکست می‌خورد.
-- مبنا: [راهنمای رسمی فیلترهای Notion](https://www.notion.com/help/views-filters-and-sorts) گروه‌های AND/OR را تا سه لایه تو در تو می‌داند. تطبیق دقیق عمق، فیلتر formula/rollup و پشتیبانی runtime/Cloud هنوز تأیید نشده‌اند؛ UI به معنی تکمیل parity نیست.
-- Vite با ۱۰٬۳۰۹ ماژول در ۱۳:۲۰ موفق شد؛ هشدارهای Browserslist، Tailwind، import پویا/ایستا و chunk بزرگ باقی‌اند. release جدا روی `app.hambaft.ir` نصب شد؛ Nginx معتبر و `/login`، bundle فیلتر، fa/en، CSS و Peyda همگی ۲۰۰ با Content-Length درست بودند. آزمون نشست مجاز و QA موبایل/RTL/تیره انجام نشده‌اند.
+- مبنا: [راهنمای رسمی فیلترهای Notion](https://www.notion.com/help/views-filters-and-sorts) گروه‌های AND/OR را تا سه لایه تو در تو می‌داند. وب ایجاد عمق چهارم را هنگام افزودن/تغییر شرط و انتقال گروه مسدود می‌کند؛ شرط‌های Formula بر پایهٔ نوع نتیجه و Rollup بر پایهٔ نوع هدف/تجمیع فیلتر می‌شوند. درخت‌های قدیمی عمیق‌تر حفظ می‌شوند و تغییرشان نمی‌تواند عمق را بیشتر کند. پوشش اجرایی Cloud/runtime هنوز تأیید نشده؛ UI و تست محلی به معنی تکمیل parity نیست.
+- Vite با ۱۰٬۳۰۹ ماژول در ۲۲:۱۲ موفق شد؛ هشدارهای Browserslist، Tailwind، import پویا/ایستا و chunk بزرگ باقی‌اند. release `/srv/hambaft/web-release-advanced-filter-depth-20261208` روی `app.hambaft.ir` نصب شد. پس از آزادشدن cacheهای pnpm بلااستفاده، PostgreSQL healthy شد و `/api/server-info` و `/login` پاسخ ۲۰۰ دادند. دیسک ریشه هنوز ۹۹٪ پر است (حدود ۷۷۹ MiB آزاد)؛ Nginx بیرونی برای فایل‌های وب با buffering/cache خاموش reload شد تا از نوشتن فایل موقت هنگام پاسخ assetها جلوگیری کند. آزمون نشست مجاز و QA موبایل/RTL/تیره انجام نشده‌اند.
 
 ## وب — ویژگی سنجاق‌شده و پنل جزئیات در layout ردیف (جزئی، ۲۰۲۶-۱۲-۰۸)
 
@@ -475,7 +475,6 @@
 
 ### A
 
-- Action item extraction Beta
 - Agent connected-app actions
 - Agent instructions
 - Agent MCP tools
@@ -678,7 +677,8 @@
 
 ### A
 
-- Advanced filters (گروه‌های تو در توی AND/OR با ویرایش و ذخیرهٔ واقعی در desktop/mobile و کنترل قفل و دسترسی؛ انتقال به گروه و ریشه، تغییر ترتیب و drag-and-drop در وب اضافه شد؛ تطبیق عمق سه‌لایه، propertyهای محاسبه‌ای و تأیید اجرایی Cloud/runtime هنوز باز است)
+- Advanced filters (گروه‌های تو در توی AND/OR با ویرایش و ذخیرهٔ واقعی در desktop/mobile و کنترل قفل و دسترسی؛ وب جابه‌جایی کشیدنی و سقف سه لایه را دارد. فیلتر Formula بر پایهٔ نوع نتیجه و Rollup بر پایهٔ نوع تجمیع در وب آزمون شده‌اند؛ تأیید اجرایی Cloud/runtime، QA نشست مجاز، موبایل، RTL و تم تیره باز است)
+- Action item extraction Beta (وب زیر عنوان‌های صریح خلاصهٔ جلسه فهرست را پیش‌نمایش می‌کند، موردها را انتخاب می‌کند و متن/چک‌لیست Markdown را کپی می‌کند؛ استخراج معنایی مستقل یا ساخت task در دیتابیس انجام نمی‌شود)
 - Agent knowledge
 - AI chat history
 - AI custom instructions

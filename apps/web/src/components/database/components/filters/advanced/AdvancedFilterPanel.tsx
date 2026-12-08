@@ -1,14 +1,15 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { useAdvancedFiltersSelector, useConditionsReadOnly } from '@/application/database-yjs';
 import { FilterType } from '@/application/database-yjs/database.type';
+import { canCreateAdvancedFilterTree, FilterDraft } from '@/application/database-yjs/filter';
 import {
   useAddAdvancedFilterAndRebuild,
   useClearAllFilters,
   useRebuildFilterTree,
 } from '@/application/database-yjs/dispatch';
-import { FilterDraft } from '@/application/database-yjs/filter';
 import { ReactComponent as DeleteIcon } from '@/assets/icons/delete.svg';
 import { ReactComponent as AddIcon } from '@/assets/icons/plus.svg';
 import PropertiesMenu from '@/components/database/components/conditions/PropertiesMenu';
@@ -46,10 +47,17 @@ export function AdvancedFilterPanel() {
 
   const handleAddFilter = useCallback(
     (fieldId: string) => {
-      addFilter(fieldId);
+      const added = addFilter(fieldId);
+
+      if (!added) {
+        toast.warning(t('grid.filter.maximumGroupDepth'));
+        setAddFilterMenuOpen(false);
+        return;
+      }
+
       setAddFilterMenuOpen(false);
     },
-    [addFilter]
+    [addFilter, t]
   );
 
   // Desktop parity: "Delete filter" in the panel footer asks for confirmation
@@ -63,7 +71,7 @@ export function AdvancedFilterPanel() {
 
   const handleOperatorChange = useCallback(
     (filterId: string, newOperator: FilterType.And | FilterType.Or) => {
-      const drafts: FilterDraft[] = filters.map((f, index) => ({
+      const previousDrafts: FilterDraft[] = filters.map((f, index) => ({
         id: f.id,
         fieldId: f.fieldId,
         fieldType: f.fieldType ?? 0,
@@ -71,12 +79,20 @@ export function AdvancedFilterPanel() {
         rollupMetadata: f.rollupMetadata,
         condition: f.condition,
         content: f.content,
-        operator: f.id === filterId ? newOperator : index === 0 ? null : f.operator ?? FilterType.And,
+        operator: index === 0 ? null : f.operator ?? FilterType.And,
       }));
+      const drafts = previousDrafts.map((filter) =>
+        filter.id === filterId ? { ...filter, operator: newOperator } : filter
+      );
 
-      rebuildTree(drafts);
+      if (!canCreateAdvancedFilterTree(drafts, previousDrafts)) {
+        toast.warning(t('grid.filter.maximumGroupDepth'));
+        return;
+      }
+
+      if (!rebuildTree(drafts)) toast.warning(t('grid.filter.maximumGroupDepth'));
     },
-    [filters, rebuildTree]
+    [filters, rebuildTree, t]
   );
 
   return (
