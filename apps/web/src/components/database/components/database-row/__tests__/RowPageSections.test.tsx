@@ -7,6 +7,7 @@ import { RowPeekNavigationContext } from '@/components/database/row-peek/RowPeek
 import { RowPageSections } from '../RowPageSections';
 
 const mockContext: Record<string, unknown> = {};
+let mockRelatedSubtableSnapshot = '[]';
 const mockView = {
   view_id: 'default-view',
   workspace_id: 'workspace',
@@ -27,20 +28,33 @@ jest.mock('@/application/database-yjs', () => ({
     properties: [
       { id: 'field-one', name: 'وضعیت' },
       { id: 'field-two', name: 'موعد' },
+      { id: 'related-field', name: 'مشتری' },
     ],
     hiddenProperties: [],
   }),
+  useDatabaseSelector: () => mockRelatedSubtableSnapshot,
   YjsDatabaseKey: { id: 'id' },
 }));
 
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: Record<string, string>) =>
+      key === 'grid.rowPage.linkedDatabaseTabOption' ? `${key}:${values?.name}` : key,
+  }),
+}));
+
+jest.mock('@/components/database/components/database-row/RowRelatedSubtables', () => ({
+  RowRelatedSubtableTab: ({ rowId, fieldId }: { rowId: string; fieldId: string }) => (
+    <div data-testid={`linked-tab-${fieldId}`}>{rowId}</div>
+  ),
+}));
 
 jest.mock('@/application/services/domains/page', () => ({ updateExtraIfUnchanged: jest.fn() }));
 
 function Draft() {
   const [value, setValue] = useState('');
 
-  return <input aria-label="draft" value={value} onChange={(event) => setValue(event.target.value)} />;
+  return <input aria-label='draft' value={value} onChange={(event) => setValue(event.target.value)} />;
 }
 
 function setContext(overrides: Record<string, unknown> = {}) {
@@ -61,6 +75,7 @@ function setContext(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  mockRelatedSubtableSnapshot = '[]';
   jest.mocked(pageService.updateExtraIfUnchanged).mockReset();
   setContext();
 });
@@ -68,6 +83,7 @@ beforeEach(() => {
 it('loads the shared tabbed layout and keeps the row document mounted across tabs', async () => {
   render(
     <RowPageSections
+      rowId='row-one'
       properties={<span>property value</span>}
       discussion={<span>discussion</span>}
       content={<Draft />}
@@ -104,7 +120,7 @@ it('does not switch tabs when an editor refuses row navigation', async () => {
 
   render(
     <RowPeekNavigationContext.Provider value={navigation}>
-      <RowPageSections properties="properties" discussion="discussion" content="content" />
+      <RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />
     </RowPeekNavigationContext.Provider>
   );
   fireEvent.click(await screen.findByRole('tab', { name: 'grid.rowPage.propertiesTab' }));
@@ -122,7 +138,7 @@ it('saves named property groups to the database layout metadata', async () => {
   });
   setContext({ canWrite: true, readOnly: false, loadViewMeta });
 
-  render(<RowPageSections properties="properties" discussion="discussion" content="content" />);
+  render(<RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />);
 
   fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
   fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addGroup' }));
@@ -149,4 +165,39 @@ it('saves named property groups to the database layout metadata', async () => {
     })
   );
   expect(loadViewMeta).toHaveBeenCalledTimes(3);
-});
+}, 15_000);
+
+it('adds an authenticated related subtable as a persistent row page tab', async () => {
+  mockRelatedSubtableSnapshot = JSON.stringify(['related-field']);
+  const simpleView = { ...mockView, extra: {} };
+  let persistedExtra: Record<string, unknown> = simpleView.extra;
+  const loadViewMeta = jest.fn().mockImplementation(async () => ({ ...simpleView, extra: persistedExtra }));
+
+  jest.mocked(pageService.updateExtraIfUnchanged).mockImplementation(async (_workspaceId, _viewId, _expected, extra) => {
+    persistedExtra = extra;
+  });
+  setContext({ canWrite: true, readOnly: false, loadViewMeta });
+
+  render(<RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'grid.rowPage.linkedDatabaseTabOption:مشتری' }));
+  fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
+
+  const relatedTab = await screen.findByRole('tab', { name: 'مشتری' });
+
+  expect(pageService.updateExtraIfUnchanged).toHaveBeenCalledWith(
+    'workspace',
+    'default-view',
+    simpleView.extra,
+    expect.objectContaining({
+      appflowy_row_page_layout_v1: expect.objectContaining({
+        structure: 'tabbed',
+        linked_databases: ['related-field'],
+      }),
+    })
+  );
+
+  fireEvent.click(relatedTab);
+  expect((await screen.findByTestId('linked-tab-related-field')).textContent).toBe('row-one');
+}, 15_000);

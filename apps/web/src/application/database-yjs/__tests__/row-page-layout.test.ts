@@ -20,10 +20,12 @@ describe('row page layout metadata', () => {
             { id: 'group-a', name: 'اطلاعات', fields: ['field-a', 'field-b'] },
             { id: 'group-b', name: 'پیگیری', fields: ['field-b', 'field-c'] },
           ],
+          linked_databases: ['relation-a', 'relation-b', 'relation-a', '', 42],
         },
       })
     ).toMatchObject({
       structure: 'tabbed',
+      linked_databases: ['relation-a', 'relation-b'],
       groups: [
         { id: 'group-a', name: 'اطلاعات', fields: ['field-a', 'field-b'] },
         { id: 'group-b', name: 'پیگیری', fields: ['field-c'] },
@@ -34,12 +36,12 @@ describe('row page layout metadata', () => {
   it('preserves metadata owned by other view features when saving a layout', () => {
     const merged = mergeRowPageLayout(
       { appflowy_list_view_settings: { row_density: 'compact' }, extension: { enabled: true } },
-      { ...DEFAULT_ROW_PAGE_LAYOUT, structure: 'tabbed' }
+      { ...DEFAULT_ROW_PAGE_LAYOUT, structure: 'tabbed', linked_databases: ['relation-field'] }
     );
 
     expect(merged.appflowy_list_view_settings).toEqual({ row_density: 'compact' });
     expect(merged.extension).toEqual({ enabled: true });
-    expect(parseRowPageLayout(merged).structure).toBe('tabbed');
+    expect(parseRowPageLayout(merged)).toMatchObject({ structure: 'tabbed', linked_databases: ['relation-field'] });
   });
 
   it('refuses unknown layout versions instead of overwriting them', () => {

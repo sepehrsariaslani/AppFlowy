@@ -12,6 +12,7 @@ export interface RowPageLayout {
   pinned: string[];
   details: string[];
   groups: RowPagePropertyGroup[];
+  linked_databases: string[];
   discussions: boolean;
   full_width: boolean;
 }
@@ -22,6 +23,7 @@ export const DEFAULT_ROW_PAGE_LAYOUT: RowPageLayout = {
   pinned: [],
   details: [],
   groups: [],
+  linked_databases: [],
   discussions: true,
   full_width: false,
 };
@@ -80,6 +82,7 @@ export function parseRowPageLayout(extra: unknown): RowPageLayout {
     pinned,
     details,
     groups,
+    linked_databases: uniqueIds(value.linked_databases, new Set()),
     discussions: value.discussions !== false,
     full_width: value.full_width === true,
   };
@@ -94,6 +97,7 @@ export function mergeRowPageLayout(extra: Record<string, unknown>, layout: RowPa
       pinned: layout.pinned,
       details: layout.details,
       groups: layout.groups.map((group) => ({ ...group, fields: [...group.fields] })),
+      linked_databases: [...layout.linked_databases],
       discussions: layout.discussions,
       full_width: layout.full_width,
     },

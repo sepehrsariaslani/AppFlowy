@@ -6,9 +6,11 @@ import { APP_EVENTS } from '@/application/constants';
 import {
   useDatabase,
   useDatabaseContext,
+  useDatabaseSelector,
   usePrimaryFieldId,
   usePropertiesSelector,
 } from '@/application/database-yjs';
+import { getRelatedSubtableSnapshot } from '@/application/database-yjs/related-subtables';
 import {
   DEFAULT_ROW_PAGE_LAYOUT,
   mergeRowPageLayout,
@@ -19,6 +21,7 @@ import {
 import { updateExtraIfUnchanged } from '@/application/services/domains/page';
 import { YjsDatabaseKey } from '@/application/types';
 import type { View } from '@/application/types';
+import { RowRelatedSubtableTab } from '@/components/database/components/database-row/RowRelatedSubtables';
 import { RowPeekNavigationContext } from '@/components/database/row-peek/RowPeekNavigation';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +41,7 @@ interface PropertyRenderOptions {
   fieldIds?: string[];
   excludedFieldIds?: string[];
   showAuxiliary?: boolean;
+  relatedSubtableFieldIds?: string[];
 }
 
 type PropertySlot = ReactNode | ((options?: PropertyRenderOptions) => ReactNode);
@@ -54,9 +58,14 @@ function newGroup(): RowPagePropertyGroup {
   return { id: uuidv4(), name: '', fields: [] };
 }
 
+function relatedDatabaseTabId(fieldId: string): string {
+  return `related:${fieldId}`;
+}
+
 function LayoutEditor({
   initial,
   fields,
+  linkedDatabases,
   saving,
   error,
   onCancel,
@@ -64,6 +73,7 @@ function LayoutEditor({
 }: {
   initial: RowPageLayout;
   fields: Array<{ id: string; name: string }>;
+  linkedDatabases: Array<{ id: string; name: string }>;
   saving: boolean;
   error: string | null;
   onCancel: () => void;
@@ -102,6 +112,16 @@ function LayoutEditor({
       [groups[groupIndex], groups[target]] = [groups[target], groups[groupIndex]];
       return { ...current, groups };
     });
+  };
+
+  const toggleLinkedDatabase = (fieldId: string, checked: boolean) => {
+    setDraft((current) => ({
+      ...current,
+      structure: checked ? 'tabbed' : current.structure,
+      linked_databases: checked
+        ? [...current.linked_databases.filter((id) => id !== fieldId), fieldId]
+        : current.linked_databases.filter((id) => id !== fieldId),
+    }));
   };
 
   return (
@@ -227,6 +247,33 @@ function LayoutEditor({
             {draft.groups.length === 0 && <p className="text-sm text-text-tertiary">{t('grid.rowPage.noGroups')}</p>}
           </section>
 
+          <section className="flex flex-col gap-3" aria-label={t('grid.rowPage.linkedDatabaseTabs')}>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-sm font-medium text-text-primary">{t('grid.rowPage.linkedDatabaseTabs')}</h3>
+              <p className="text-xs text-text-tertiary">{t('grid.rowPage.linkedDatabaseTabsDescription')}</p>
+            </div>
+            <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+              {linkedDatabases.map((database) => (
+                <label
+                  key={database.id}
+                  className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover"
+                >
+                  <input
+                    type="checkbox"
+                    aria-label={t('grid.rowPage.linkedDatabaseTabOption', { name: database.name })}
+                    checked={draft.linked_databases.includes(database.id)}
+                    onChange={(event) => toggleLinkedDatabase(database.id, event.target.checked)}
+                    className="accent-fill-theme-thick"
+                  />
+                  <span className="truncate"><bdi>{database.name}</bdi></span>
+                </label>
+              ))}
+              {linkedDatabases.length === 0 && (
+                <p className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noLinkedDatabaseTabs')}</p>
+              )}
+            </div>
+          </section>
+
           <label className="flex min-h-10 items-center gap-2 text-sm text-text-secondary">
             <input
               type="checkbox"
@@ -267,11 +314,13 @@ function LayoutEditor({
 
 /** A database-wide row page layout stored on the database's default view. */
 export function RowPageSections({
+  rowId,
   properties,
   discussion,
   content,
   onFullWidthChange,
 }: {
+  rowId: string;
   properties: PropertySlot;
   discussion: ReactNode;
   content: ReactNode;
@@ -280,6 +329,7 @@ export function RowPageSections({
   const { t } = useTranslation();
   const navigation = useContext(RowPeekNavigationContext);
   const context = useDatabaseContext();
+  const relatedSubtableSnapshot = useDatabaseSelector(getRelatedSubtableSnapshot);
   const {
     activeViewId,
     canWrite,
@@ -315,7 +365,15 @@ export function RowPageSections({
   access.current = { readOnly, canWrite, ownerViewId };
 
   const databaseId = database?.get(YjsDatabaseKey.id) as string | undefined;
-  const tabIds = useMemo(() => ['content', 'properties', ...layout.groups.map((group) => group.id)], [layout.groups]);
+  const relatedSubtableIds = useMemo(() => {
+    try {
+      const parsed: unknown = JSON.parse(relatedSubtableSnapshot);
+
+      return Array.isArray(parsed) ? [...new Set(parsed.filter((fieldId): fieldId is string => typeof fieldId === 'string'))] : [];
+    } catch {
+      return [];
+    }
+  }, [relatedSubtableSnapshot]);
   const assignedFields = useMemo(() => layout.groups.flatMap((group) => group.fields), [layout.groups]);
   const fields = useMemo(() => {
     const allFields = [...visibleProperties, ...hiddenProperties];
@@ -326,6 +384,33 @@ export function RowPageSections({
     });
     return [...unique.values()];
   }, [hiddenProperties, primaryFieldId, visibleProperties]);
+  const canRenderRelatedSubtables =
+    dataSource?.type !== 'history' &&
+    !context.templateEditingRowId &&
+    !context.isDashboardWidget &&
+    Boolean(workspaceId && getViewIdFromDatabaseId);
+  const linkedDatabases = useMemo(() => {
+    const names = new Map(fields.map((field) => [field.id, field.name]));
+
+    return canRenderRelatedSubtables
+      ? relatedSubtableIds.map((fieldId) => ({
+          id: fieldId,
+          name: names.get(fieldId) || t('relatedSubtables.untitledField'),
+        }))
+      : [];
+  }, [canRenderRelatedSubtables, fields, relatedSubtableIds, t]);
+  const activeLinkedDatabases = useMemo(() => {
+    const available = new Set(linkedDatabases.map(({ id }) => id));
+
+    return layout.linked_databases.filter((fieldId) => available.has(fieldId));
+  }, [layout.linked_databases, linkedDatabases]);
+  const linkedDatabaseIdsRef = useRef(new Set<string>());
+
+  linkedDatabaseIdsRef.current = new Set(linkedDatabases.map(({ id }) => id));
+  const tabIds = useMemo(
+    () => ['content', 'properties', ...layout.groups.map((group) => group.id), ...activeLinkedDatabases.map(relatedDatabaseTabId)],
+    [activeLinkedDatabases, layout.groups]
+  );
 
   const loadLayout = useCallback(async () => {
     const revision = ++loadRevision.current;
@@ -472,7 +557,6 @@ export function RowPageSections({
         }),
       }))
       .filter((group) => group.name.length > 0);
-    const nextLayout = { ...draft, groups };
 
     setSaving(true);
     setSaveError(null);
@@ -492,6 +576,11 @@ export function RowPageSections({
       }
 
       const currentExtra = isRecord(latest.extra) ? latest.extra : {};
+      const nextLayout = {
+        ...draft,
+        groups,
+        linked_databases: draft.linked_databases.filter((fieldId) => linkedDatabaseIdsRef.current.has(fieldId)),
+      };
       const nextExtra = mergeRowPageLayout(currentExtra, nextLayout);
 
       await updateExtraIfUnchanged(context.workspaceId, targetViewId, currentExtra, nextExtra);
@@ -561,7 +650,14 @@ export function RowPageSections({
       properties,
       group
         ? { fieldIds: group.fields, showAuxiliary: false }
-        : { excludedFieldIds: assignedFields, showAuxiliary: true }
+        : {
+            excludedFieldIds: assignedFields,
+            showAuxiliary: true,
+            relatedSubtableFieldIds:
+              layout.structure === 'tabbed'
+                ? linkedDatabases.map(({ id }) => id).filter((fieldId) => !activeLinkedDatabases.includes(fieldId))
+                : undefined,
+          }
     );
   };
 
@@ -604,12 +700,14 @@ export function RowPageSections({
         >
           {tabIds.map((name) => {
             const group = layout.groups.find((item) => item.id === name);
+            const relatedId = name.startsWith('related:') ? name.slice('related:'.length) : undefined;
+            const relatedDatabase = linkedDatabases.find((database) => database.id === relatedId);
             const label =
               name === 'content'
                 ? t('grid.rowPage.contentTab')
                 : name === 'properties'
                 ? t('grid.rowPage.propertiesTab')
-                : group?.name ?? '';
+                : group?.name ?? relatedDatabase?.name ?? '';
 
             return (
               <button
@@ -663,6 +761,23 @@ export function RowPageSections({
         >
           {propertyContent()}
         </div>
+        {activeLinkedDatabases.map((fieldId) => {
+          const tabId = relatedDatabaseTabId(fieldId);
+          const visible = layout.structure === 'tabbed' && active === tabId;
+
+          return (
+            <div
+              key={tabId}
+              id={`${id}-${tabId}-panel`}
+              role={layout.structure === 'tabbed' ? 'tabpanel' : undefined}
+              aria-labelledby={layout.structure === 'tabbed' ? `${id}-${tabId}-tab` : undefined}
+              hidden={!visible}
+              style={{ display: visible ? undefined : 'none' }}
+            >
+              {visible && <RowRelatedSubtableTab rowId={rowId} fieldId={fieldId} />}
+            </div>
+          );
+        })}
       </div>
       <div
         key="row-layout-divider"
@@ -687,6 +802,7 @@ export function RowPageSections({
           key="row-layout-editor"
           initial={layout}
           fields={fields}
+          linkedDatabases={linkedDatabases}
           saving={saving}
           error={saveError}
           onCancel={() => setEditing(false)}

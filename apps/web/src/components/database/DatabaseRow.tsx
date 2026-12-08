@@ -58,6 +58,7 @@ export function DatabaseRow({
 
         <RowPageSections
           key={rowId}
+          rowId={rowId}
           onFullWidthChange={setFullWidth}
           properties={(options) => (
             <Suspense fallback={<TableSkeleton columns={2} rows={4} />}>
@@ -66,6 +67,7 @@ export function DatabaseRow({
                 fieldIds={options?.fieldIds}
                 excludedFieldIds={options?.excludedFieldIds}
                 showAuxiliary={options?.showAuxiliary}
+                relatedSubtableFieldIds={options?.relatedSubtableFieldIds}
               />
             </Suspense>
           )}

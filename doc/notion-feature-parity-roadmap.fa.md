@@ -1,11 +1,18 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## وب — زبانه‌های زیرجدول مرتبط در جزئیات ردیف (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- در ویرایشگر چیدمان، Relationهای معتبرِ دارای marker زیرجدول را می‌توان به زبانهٔ مستقل افزود؛ صفحهٔ تب، دادهٔ واقعی ردیف‌های مرتبط را از مسیر `RelationItems` می‌خواند و نوشتن همچنان به guard مجوز موجود متکی است. زبانهٔ ویژگی‌ها موارد منتخب را دوباره نشان نمی‌دهد؛ در حالت ساده همهٔ زیرجدول‌ها در ویژگی‌ها می‌مانند. تغییر یا حذف marker تب را کنار می‌گذارد و save شناسه‌های دیگر معتبر نیستند را حذف می‌کند.
+- فایل‌ها: `apps/web/src/application/database-yjs/{row-page-layout.ts,related-subtables.ts,__tests__/row-page-layout.test.ts,__tests__/related-subtables.test.ts}`؛ `apps/web/src/components/database/{DatabaseRow.tsx,components/database/components/database-row/DatabaseRowProperties.tsx,components/database/components/database-row/RowPageSections.tsx,components/database/components/database-row/RowRelatedSubtables.tsx,components/database/components/database-row/__tests__/RowPageSections.test.tsx}`؛ `apps/web/src/@types/translations/{en.json,fa.json}`.
+- سه suite Jest و ۱۱ تست، ESLint هدفمند، برابری ۵۲ کلید ترجمه و `git diff --check` موفق شدند. Vite ابتدا با heap دوگیگ OOM شد و با `NODE_OPTIONS=--max-old-space-size=4096` در ۷:۱۸ با موفقیت ساخته شد. Release `/srv/hambaft/web-release-rowtabs-20261208` روی `app.hambaft.ir` پیش از پوش نصب شد؛ login، bundle، CSS و Peyda با ۲۰۰ و طول پاسخ درست smoke شدند؛ تست تعاملی با نشست واردشده انجام نشد.
+- موجودی ۳۲۶‌تایی به‌عنوان شمار یا سطح کامل‌شدن تغییر نکرد؛ خود «Tabbed view» و «Linked view of data source» همچنان جزئی‌اند. فهرست زیرجدول relation معادل view مستقل با فیلتر/مرتب‌سازی/قواعد Notion نیست. گام بعد: ذخیره و تعامل واقعی با نشست مجاز، سپس CAS در Cloud فعال و QA RTL، موبایل و تیره.
+
 ## وب — سازگاری ذخیرهٔ چیدمان ردیف با Cloud فعلی (۲۰۲۶-۱۲-۰۸)
 
 - ذخیره روی مسیر اتمیک سرورهای جدید باقی می‌ماند. برای Cloud فعلی، فقط خطای مشخصِ نبود endpoint به بازخوانی بدون cache، مقایسهٔ کامل metadata و سپس مسیر قدیمی `update-extra` می‌انجامد؛ تعارض یا خطای مجوز و شبکه write جایگزین نمی‌گیرد. چون API قدیمی read/compare/write اتمیک نیست، race کوتاه میان بازخوانی و نوشتن و بررسی Cloud واقعی همچنان باز است.
 - چهار تست Jest و ESLint فایل API گذشتند. تست Rust `page_extra_precondition_tests` در ساخت با کد ۱۴۳ قطع شد. بیلد Vite موفق شد: ۱۰٬۳۰۹ ماژول در ۱۳ دقیقه و ۲۶ ثانیه؛ هشدارهای قبلی Browserslist، کلاس‌های مبهم Tailwind، import پویا/ایستا و chunk بزرگ باقی‌اند.
 - release مستقل `/srv/hambaft/web-release-rowmeta-compat-20261207` روی `app.hambaft.ir` نصب شد. ورود `/login` کد ۲۰۰ داد، پیکربندی Nginx موفق بود، و CSS، JavaScript و فونت Peyda از دامنه کد ۲۰۰ و تعداد بایت برابر با `Content-Length` داشتند. ذخیره با نشست واقعی کاربر آزموده نشده است.
-- شمار موجودی ۳۲۶ مورد تغییر نکرد: ۶۷ موجود/معادل، ۱۵۰ ناقص/جزئی، ۱۰۲ غایب و ۷ خارج از دامنهٔ مستقیم اپ. گام بعد: commit فارسی و push عادی fast-forward و تأیید `origin/main`؛ سپس ذخیرهٔ واقعی با نشست مجاز، حل CAS در Cloud فعال، تب linked database و QA موبایل/RTL/حالت تیره.
+- شمار موجودی ۳۲۶ مورد تغییر نکرد: ۶۷ موجود/معادل، ۱۵۰ ناقص/جزئی، ۱۰۲ غایب و ۷ خارج از دامنهٔ مستقیم اپ. commit `2e22be0` و hash `origin/main` در این مرحله پیش از تغییر بعدی تأیید شده‌اند؛ گام بعدِ مسیر ذخیره همچنان تست نشست مجاز، CAS در Cloud فعال و QA موبایل/RTL/حالت تیره است.
 
 ## جداسازی هویت نمایشی هم‌بافت (۲۰۲۶-۱۲-۰۷)
 
@@ -469,7 +476,7 @@
 - ویرایشگر چیدمان برای کل دیتابیس حالت ساده/تب‌دار، زبانه‌های محتوا و ویژگی‌ها، گروه‌های نام‌گذاری‌شده و مرتب‌پذیر ویژگی، نمایش نظرها و عرض کامل را ذخیره می‌کند. صفحهٔ هر ردیف layout را از نمای پیش‌فرض می‌خواند، ویژگی‌های واگذارشده به گروه را از فهرست عمومی کنار می‌گذارد و با تعویض تب editor محتوا را نصب نگه می‌دارد. نام‌ها و راهنمای فارسی/انگلیسی ترجمه شده‌اند؛ حفظ draft و جلوگیری از تغییر تب هنگام رد خروج ویرایشگر، آزمون دارند.
 - metadata در `appflowy_row_page_layout_v1` و `extra` همان نمای پیش‌فرض قرار می‌گیرد؛ کلیدهای نامرتبط و `pinned/details` native حفظ می‌شوند. endpoint شرطی در Cloud legacy مالکیت/قفل را بررسی می‌کند؛ قفل PostgreSQL در مسیرهای update-page، extra، نام، آیکون و favorite مشترک است. تغییر ساختار پوشه، realtime/WebSocket و Cloud تجاری فعال ممکن است خارج از آن باشند؛ QA اتصال، چندکاربر و دستگاه انجام نشده است.
 - پوشش: سه suite Jest هدفمند و ۸ تست شامل ساخت گروه ویژگی و ذخیرهٔ metadata موفق شدند؛ ESLint هدفمند صفر خطا داد (فایل‌های test به‌طور پیش‌فرض ignore هستند و هشدار import `EditorSkeleton` از قبل وجود دارد)، `rustfmt` و `git diff --check` موفق‌اند. پوشش کامل fa/en به‌دلیل ناسازگاری قبلی `mcp.setup.chatgpt.step4` (`@هم‌بافت` در برابر `@Hambaft`) شکست خورد؛ ۴۸ زیرکلید تازهٔ `grid.rowPage` در دو زبان برابرند. type-check کامل وب نتیجه نداد و پس از حدود ۸ دقیقه متوقف شد. آزمون Rust پس از شروع ساخت سرد وابستگی‌ها متوقف شد و تست اجرا نشد.
-- **باز:** زبانهٔ linked database، آیکون‌ها و جزئیات پین‌شده، تأیید هم‌زمانی میان REST و realtime، Cloud فعال و QA دسکتاپ/موبایل/RTL. این پیاده‌سازی بخش اصلی layout تب‌دار است و parity کامل Notion یا استقرار زنده را ثابت نمی‌کند.
+- زبانهٔ زیرجدول linked database برای Relationهای markerدار اکنون در وب به دادهٔ واقعی همان ردیف وصل است؛ smoke استقرار انجام شد اما تعامل ذخیره با نشست مجاز هنوز آزموده نشده است. **باز:** آیکون‌ها و جزئیات پین‌شده، CAS و هم‌زمانی REST/realtime، Cloud فعال و QA دسکتاپ/موبایل/RTL. این مورد parity کامل Notion یا view مستقل linked-database را ثابت نمی‌کند.
 
 
 ## وب — شروع هفتهٔ فارسی و بازبینی ردیف (۲۰۲۶-۱۲-۰۵)

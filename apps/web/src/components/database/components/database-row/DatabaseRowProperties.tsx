@@ -18,12 +18,14 @@ export function DatabaseRowProperties({
   fieldIds,
   excludedFieldIds,
   showAuxiliary = true,
+  relatedSubtableFieldIds,
 }: {
   rowId: string;
   templateStyle?: boolean;
   fieldIds?: string[];
   excludedFieldIds?: string[];
   showAuxiliary?: boolean;
+  relatedSubtableFieldIds?: string[];
 }) {
   const primaryFieldId = usePrimaryFieldId();
   const [isFilterHidden, setIsFilterHidden] = useState(true);
@@ -120,7 +122,7 @@ export function DatabaseRowProperties({
             />
           );
         })}
-        {showAuxiliary && !templateStyle && <RowRelatedSubtables rowId={rowId} />}
+        {showAuxiliary && !templateStyle && <RowRelatedSubtables rowId={rowId} fieldIds={relatedSubtableFieldIds} />}
         {showAuxiliary && !readOnly && (
           <>
             <RowSwitchFieldsHidden
