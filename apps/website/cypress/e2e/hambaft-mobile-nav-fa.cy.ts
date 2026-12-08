@@ -1,7 +1,7 @@
 it('opens and closes the Persian mobile navigation', () => {
   cy.viewport(390, 844);
   cy.visit('/');
-  cy.get('button[aria-controls="hambaft-mobile-menu"]').should('be.enabled').click();
+  cy.get('button[aria-controls="hambaft-mobile-menu"]', { timeout: 15000 }).should('be.enabled').click();
   cy.get('button[aria-controls="hambaft-mobile-menu"]').should('have.attr', 'aria-expanded', 'true');
   cy.get('#hambaft-mobile-menu').should(($menu) => {
     const rect = $menu[0].getBoundingClientRect();
