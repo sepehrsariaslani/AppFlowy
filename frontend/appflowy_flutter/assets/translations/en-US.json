@@ -280,6 +280,7 @@
     "editTooltip": "Edit Rollup"
   },
   "sprintVisibleReview": {
+    "resetTaskReview": "Reset task review",
     "copyReview": "Copy review summary",
     "copyReviewHeading": "Current review results only",
     "copyReviewSuccess": "Review summary copied.",

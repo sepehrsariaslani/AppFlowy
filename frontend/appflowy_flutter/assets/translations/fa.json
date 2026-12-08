@@ -280,6 +280,7 @@
     "editTooltip": "ویرایش Rollup"
   },
   "sprintVisibleReview": {
+    "resetTaskReview": "بازنشانی مرور تسک‌ها",
     "copyReview": "کپی خلاصهٔ مرور",
     "copyReviewHeading": "فقط نتایج همین نما",
     "copyReviewSuccess": "خلاصه کپی شد.",

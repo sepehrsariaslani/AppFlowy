@@ -641,12 +641,25 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               }),
             ),
           SprintReviewSearchField(
-            key: ValueKey(_reviewBySprintName),
+            key: ValueKey(_reviewVisible),
             query: _query,
             label: _reviewBySprintName
                 ? 'sprintVisibleReview.searchBySprintName'.tr()
                 : _tr(context, 'جست‌وجوی وظایف', 'Search tasks'),
             clearLabel: 'sprintVisibleReview.clearSearch'.tr(),
+            resetReviewLabel: 'sprintVisibleReview.resetTaskReview'.tr(),
+            onResetReview: _reviewVisible && !_busy &&
+                    (_query.isNotEmpty || _reviewBySprintName ||
+                     _reviewOrder != SprintReviewOrder.view ||
+                     _reviewOutcome != SprintCloseOutcome.all)
+                ? () => setState(() {
+                    _query = '';
+                    _reviewBySprintName = false;
+                    _reviewOrder = SprintReviewOrder.view;
+                    _reviewOutcome = SprintCloseOutcome.all;
+                    _reviewQueryEpoch++;
+                  })
+                : null,
             onChanged: (value) => setState(() {
               _query = value;
               _reviewQueryEpoch++;

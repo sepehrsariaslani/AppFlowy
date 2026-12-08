@@ -8,6 +8,7 @@ void main() {
   testWidgets('resets only sprint search by button or Escape and keeps focus',
       (tester) async {
     var query = '';
+    var reviewWasReset = false;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -16,6 +17,11 @@ void main() {
               query: query,
               label: 'جست‌وجوی اسپرینت',
               clearLabel: 'پاک‌کردن جست‌وجو',
+              resetReviewLabel: 'بازنشانی مرور',
+              onResetReview: reviewWasReset ? null : () => setState(() {
+                query = '';
+                reviewWasReset = true;
+              }),
               onChanged: (value) => setState(() => query = value),
             ),
           ),
@@ -39,6 +45,16 @@ void main() {
     expect(query, '');
     expect(clear, findsNothing);
     expect(tester.widget<TextField>(input).focusNode?.hasFocus, isTrue);
+    expect(reviewWasReset, isFalse);
+
+    await tester.enterText(input, 'پکیج ۱۲');
+    await tester.pump();
+    await tester.tap(find.byTooltip('بازنشانی مرور'));
+    await tester.pump();
+    expect(reviewWasReset, isTrue);
+    expect(query, '');
+    expect(tester.widget<TextField>(input).focusNode?.hasFocus, isTrue);
+    expect(find.byTooltip('بازنشانی مرور'), findsNothing);
   });
 
 

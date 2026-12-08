@@ -12,10 +12,14 @@ class SprintReviewSearchField extends StatefulWidget {
     required this.label,
     required this.clearLabel,
     required this.onChanged,
+    this.resetReviewLabel,
+    this.onResetReview,
   });
 
   final String query, label, clearLabel;
   final ValueChanged<String> onChanged;
+  final String? resetReviewLabel;
+  final VoidCallback? onResetReview;
 
   @override
   State<SprintReviewSearchField> createState() => _SprintReviewSearchFieldState();
@@ -28,7 +32,7 @@ class _SprintReviewSearchFieldState extends State<SprintReviewSearchField> {
   @override
   void didUpdateWidget(covariant SprintReviewSearchField oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.query != _controller.text) {
+    if (widget.query != _controller.text || widget.label != oldWidget.label) {
       _controller.value = TextEditingValue(
         text: widget.query,
         selection: TextSelection.collapsed(offset: widget.query.length),
@@ -75,6 +79,16 @@ class _SprintReviewSearchFieldState extends State<SprintReviewSearchField> {
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search),
             labelText: widget.label,
+            icon: widget.onResetReview != null
+                ? IconButton(
+                    tooltip: widget.resetReviewLabel,
+                    onPressed: () {
+                      widget.onResetReview?.call();
+                      _inputFocus.requestFocus();
+                    },
+                    icon: const Icon(Icons.restart_alt),
+                  )
+                : null,
             suffixIcon: widget.query.isNotEmpty
                 ? IconButton(
                     tooltip: widget.clearLabel,
