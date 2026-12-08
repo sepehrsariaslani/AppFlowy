@@ -99,23 +99,27 @@ export function parseSummaryReferences(
   return result.length ? result : [{ text: '' }];
 }
 
-/** Resolve only citations pointing at blocks in this meeting's source sections. */
-export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?: Node) {
+function citedBlockIds(nodes: Iterable<Node>) {
   const ids = new Set<string>();
 
-  for (const [leaf] of Node.texts(summary)) {
-    const blockIds = leaf.reference?.blockIds;
+  for (const node of nodes) {
+    for (const [leaf] of Node.texts(node)) {
+      const blockIds = leaf.reference?.blockIds;
 
-    if (!Array.isArray(blockIds)) continue;
-    for (const id of blockIds) {
-      if (typeof id === 'string' && id.trim()) ids.add(id);
+      if (!Array.isArray(blockIds)) continue;
+      for (const id of blockIds) {
+        if (typeof id === 'string' && id.trim()) ids.add(id);
+      }
     }
   }
 
-  const counts = { notes: 0, transcript: 0, unavailable: 0 };
+  return ids;
+}
 
-  if (!ids.size) return counts;
+/** Resolve only unique citations pointing at blocks in this meeting's source sections. */
+function resolveMeetingSourceTypes(ids: ReadonlySet<string>, notes?: Node, transcript?: Node) {
   const matches = new Map<string, MeetingSummarySource['sourceType'] | null>();
+  if (!ids.size) return matches;
   const sections = [['notes', notes], ['transcript', transcript]] as const;
 
   for (const [type, section] of sections) {
@@ -126,6 +130,14 @@ export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?:
       matches.set(child.blockId, matches.has(child.blockId) ? null : type);
     }
   }
+
+  return matches;
+}
+
+export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?: Node) {
+  const ids = citedBlockIds([summary]);
+  const matches = resolveMeetingSourceTypes(ids, notes, transcript);
+  const counts = { notes: 0, transcript: 0, unavailable: 0 };
 
   for (const id of ids) counts[matches.get(id) ?? 'unavailable'] += 1;
   return counts;
@@ -142,16 +154,19 @@ const DECISION_SECTION_HEADINGS = new Set([
 ]);
 const SECTION_PREVIEW_LIMIT = 20;
 
+function directItemTextNodes(block: Element) {
+  return block.children.filter((child) => Text.isText(child) || (Element.isElement(child) && child.type === YjsEditorKey.text));
+}
+
 function sectionItemText(block: Element) {
-  return block.children
-    .filter((child) => Text.isText(child) || (Element.isElement(child) && child.type === YjsEditorKey.text))
+  return directItemTextNodes(block)
     .flatMap((child) => [...Node.texts(child)].map(([text]) => text.reference ? '' : text.text))
     .join('')
     .trim();
 }
 
 /** This previews explicit list blocks, not inferred tasks or executable input. */
-function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
+function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>, onItem?: (item: Element) => void) {
   const items: string[] = [];
   if (!Element.isElement(summary)) return { items, hasMore: false };
   let inSection = false;
@@ -175,6 +190,7 @@ function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
 
     if (!text) continue;
     if (items.length === SECTION_PREVIEW_LIMIT) return { items, hasMore: true };
+    onItem?.(child);
     items.push(text.length > 400 ? `${text.slice(0, 399).trimEnd()}…` : text);
   }
 
@@ -183,3 +199,19 @@ function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
 
 export const getMeetingActionPreview = (summary: Node) => getMeetingListPreview(summary, ACTION_SECTION_HEADINGS);
 export const getMeetingDecisionPreview = (summary: Node) => getMeetingListPreview(summary, DECISION_SECTION_HEADINGS);
+
+/** A source shortcut exists only for a citation on that displayed action. */
+export function getMeetingActionPreviewWithSources(summary: Node, notes?: Node, transcript?: Node) {
+  const itemRefs: Set<string>[] = [];
+  const preview = getMeetingListPreview(summary, ACTION_SECTION_HEADINGS, (item) => {
+    itemRefs.push(citedBlockIds(directItemTextNodes(item)));
+  });
+  const matches = resolveMeetingSourceTypes(new Set(itemRefs.flatMap((ids) => [...ids])), notes, transcript);
+  const sourceTabs = itemRefs.map((ids) => {
+    const types = new Set([...ids].map((id) => matches.get(id)));
+
+    return (['transcript', 'notes'] as const).filter((type) => types.has(type));
+  });
+
+  return { ...preview, sourceTabs };
+}

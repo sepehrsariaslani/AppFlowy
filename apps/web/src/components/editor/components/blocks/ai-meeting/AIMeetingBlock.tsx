@@ -20,7 +20,7 @@ import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
 import { initializeMeetingSections } from './ai-meeting.import';
-import { getMeetingActionPreview, getMeetingDecisionPreview, getMeetingReviewCounts } from './ai-meeting.references';
+import { getMeetingActionPreviewWithSources, getMeetingDecisionPreview, getMeetingReviewCounts } from './ai-meeting.references';
 import {
   buildCopyText,
   buildTranscriptCopyText,
@@ -283,8 +283,8 @@ export const AIMeetingBlock = memo(
 
       const actionPreview = useMemo(() => {
         if (!reviewCounts || !sectionNodes.summaryNode) return null;
-        return getMeetingActionPreview(sectionNodes.summaryNode);
-      }, [reviewCounts, sectionNodes.summaryNode]);
+        return getMeetingActionPreviewWithSources(sectionNodes.summaryNode, sectionNodes.notesNode, sectionNodes.transcriptNode);
+      }, [reviewCounts, sectionNodes]);
 
       // Slate can re-create the summary node when changing the parent tab.
       // Compare the saved summary content, not the identity of that projection.
@@ -743,8 +743,8 @@ export const AIMeetingBlock = memo(
                 </p>
                 <ul className='mt-2 space-y-2 text-sm leading-6 text-text-primary'>
                   {actionPreview.items.map((action, index) => (
-                    <li key={index}>
-                      <label className='flex min-h-8 cursor-pointer items-start gap-2 rounded px-1 focus-within:outline focus-within:outline-2'>
+                    <li key={index} className='flex flex-wrap items-start gap-x-2'>
+                      <label className='flex min-h-8 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded px-1 focus-within:outline focus-within:outline-2'>
                         <input
                           type='checkbox'
                           checked={selectedActions?.has(index) ?? false}
@@ -763,6 +763,21 @@ export const AIMeetingBlock = memo(
                         />
                         <span dir='auto' className='min-w-0 break-words'>{action}</span>
                       </label>
+                      {actionPreview.sourceTabs[index]?.filter((key) => availableTabs.some((tab) => tab.key === key)).map((key) => {
+                        const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
+                        const label = t(`document.aiMeeting.review.${key}`);
+
+                        return (
+                          <Button key={key} type='button' variant='ghost' size='sm'
+                            title={label} aria-label={`${label}: ${action}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openReviewSource(key);
+                            }}>
+                            <SourceIcon aria-hidden='true' className='h-4 w-4' />
+                          </Button>
+                        );
+                      })}
                     </li>
                   ))}
                 </ul>

@@ -311,6 +311,36 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     }
   );
 
+  it('opens only the valid source tab linked on a shown action without writing the meeting', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const source = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId,
+      markdown: `## اقدام‌ها\n\n- بازبینی طرح {ref:${source}}\n- پیگیری داخلی`,
+      referenceBlockIds: new Set([source]),
+    }));
+    const preview = within(await screen.findByTestId('meeting-action-preview'));
+
+    fireEvent.click(preview.getByText('Review action items'));
+    expect(preview.getAllByRole('button', { name: /Open transcript:/ })).toHaveLength(1);
+    expect(preview.queryByRole('button', { name: /Open transcript: پیگیری داخلی/ })).toBeNull();
+    const before = traverseBlock(blockId, sharedRoot);
+
+    fireEvent.click(preview.getByRole('button', { name: 'Open transcript: بازبینی طرح' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+    act(() => { deleteBlock(sharedRoot, source); });
+    const updated = within(await screen.findByTestId('meeting-action-preview'));
+
+    fireEvent.click(updated.getByText('Review action items'));
+    expect(updated.queryByRole('button', { name: /Open transcript:/ })).toBeNull();
+  });
+
   it('reviews and copies only explicit decisions in the saved summary', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);
