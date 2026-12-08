@@ -1,5 +1,22 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## سایت معرفی هم‌بافت — بازگرداندن مسیرهای فارسی و جداسازی دانلود (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- ریدایرکت‌های عمومی که `/appflowy-blocks`، `/contributors`، `/join`، `/subscribe-newsletter`، `/blog`، `/guide` و مقایسهٔ AppFlowy/Notion را می‌پوشاندند برداشته شدند. صفحه‌های فارسیِ منتسب به AppFlowy و راهنماهای هم‌بافت در نشانی اصلی خود می‌مانند؛ canonical و `noindex` صفحه‌های متعلق به upstream حفظ می‌شوند. مسیر `/downloaded` دوباره راهنمای فارسی و دستیِ AppFlowy را نشان می‌دهد و صفحهٔ دانلود هم‌بافت، لینک رسمی AppFlowy را جدا از فایل‌نصاب‌های منتشرنشده معرفی می‌کند.
+- فایل‌ها: `apps/website/next.config.mjs`، `app/download{,ed}/page.tsx`، `app/invitation/expired/page.tsx`، `README.md`، `cypress.config.js`، آزمون‌های `cypress/e2e/{legacy-route-attribution-fa.cy.ts,hambaft-mobile-nav-fa.cy.ts}` و `scripts/tests/{hambaft-route-attribution.test.mjs,hambaft-search-policy.test.mjs,hambaft-branding.test.mjs}`.
+- آزمون مسیرها و sitemap در Node، ۴/۴ گذشت؛ چهار بررسی مستقل از آزمون branding نیز ۴/۴ گذشتند. ESLint هدفمند و بررسی Prettier و `git diff --check` موفق شدند. اجرای کامل `hambaft-branding.test.mjs` هنوز در بررسی رشتهٔ `AppFlowy` در locale موجود `am-ET.json` شکست می‌خورد. Cypress جدید به‌دلیل توقف کامپایل Next dev هنگام دریافت فونت Google پاسخ نهایی نداد؛ اجرای کامل `home-fa.cy.ts` هم در این نوبت نتیجهٔ نهایی ندارد. بیلد production در این بسته اجرا نشد.
+- `/plans` و `/help/contact` هنوز صادقانه اعلام می‌کنند که قیمت، خرید، مسیر تماس فروش و checkout فعال نیست. جزئیات پلن‌ها/مبالغ، نشانی تماس فروش و درگاه پرداخت برای تکمیل فروش از کاربر پرسیده شده‌اند؛ تا دریافتشان هیچ پرداخت یا قیمت ساختگی اضافه نمی‌شود. گام بعد: پاسخ تجاری را به مسیر قیمت و تماس واقعی تبدیل کنید، سپس Cypress را با build/فونت در دسترس دوباره اجرا کنید.
+
+## وب — ذخیرهٔ تنظیمات زیرجدول مرتبط (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- مرتب‌سازی، بازهٔ عددی، فیلترهای checkbox/date/select و نمایش جمع برای هر Relation و نمای والد در `field_settings` نمای Yjs ذخیره می‌شوند و با بازکردن دوبارهٔ جزئیات بازیابی می‌شوند. جست‌وجو موقت است؛ ترتیب و عضویت رابطه تغییر نمی‌کند و فیلترها فقط ردیف‌های مرتبطِ بارگیری‌شده را می‌بینند.
+- ذخیره پس از بارخوانی معتبر metadata نما، workspace و سطح دسترسی، قفل، نمای جاری و marker زیرجدول را دوباره بررسی می‌کند؛ تغییر با history capture در سند منبع ثبت می‌شود. در نبود مجوز یا هنگام قفل، ذخیره غیرفعال است. این کد به‌تنهایی پشتیبانی Cloud یا CAS چندکلاینتی را ثابت نمی‌کند.
+- فایل‌ها: `apps/web/src/application/database-yjs/related-subtable-view-settings.ts` و تست آن؛ `apps/web/src/components/database/components/cell/relation/RelationItems.tsx` و `__tests__/RelationItems.loading.test.tsx`؛ ترجمه‌های `apps/web/src/@types/translations/{fa.json,en.json}`؛ نقشه‌های parity و inventory.
+- دو suite Jest هدفمند، ۲۸ تست موفق شدند؛ آزمون قفل‌بودن و بازکردن دوبارهٔ نمای ذخیره‌شده را پوشش می‌دهد. Jest در پایان هشدار worker باز داشت. ESLint فایل‌های تازهٔ مدل/تست موفق شد؛ ESLint کامل چهار فایل با ۲۱۸ خطای legacy، عمدتاً قواعد فاصله‌گذاری در فایل‌های قدیمی، موفق نشد. ۷۹ کلید `relatedSubtables` در fa/en برابرند؛ `git diff --check` موفق است.
+- بیلد Vite با heap چهارگیگ و ۱۰٬۳۱۱ ماژول در ۱۶ دقیقه و ۴۶ ثانیه موفق شد. هشدار Browserslist قدیمی، کلاس‌های مبهم Tailwind، import پویا/ایستای یک ماژول و chunkهای بزرگ (تا ۲٬۰۵۴ کیلوبایت) ثبت شدند.
+- release مستقل `/srv/hambaft/web-release-related-subtable-20261208` نصب شد؛ فقط `appflowy_web` بازآفرینی شد. Compose معتبر بود و API `/api/server-info`، `/login`، JS، CSS و Peyda در `app.hambaft.ir` همگی ۲۰۰ دادند؛ اندازهٔ پاسخ کامل با `Content-Length` برای assetها بررسی شد. سرویس‌های Cloud/DB بازآفرینی نشدند. فضای آزاد ریشه پس از نصب حدود ۲۸۰ MiB است.
+- QA با نشست واردشده انجام نشده است. گام بعد: تست ذخیره/بازگشایی با کاربر مجاز و چند کاربر، همگام‌سازی Cloud، موبایل، RTL و تم تیره؛ سپس ادامهٔ شکاف view مستقل linked database، query تمام ردیف‌ها و layoutهای متعدد.
+
 ## سایت معرفی هم‌بافت — انتشار تازه‌ها و جداسازی آرشیو AppFlowy (۲۰۲۶-۱۲-۰۸)
 
 - بازهٔ `/updates` تا ۱۷ آذر ۱۴۰۵ است و دو تغییر واقعی سایت را معرفی می‌کند: مرکز امکانات و صفحه‌های جزئیات محصول، و جست‌وجوی محدود عنوان فارسی/عربی. ادعای جست‌وجوی متن کامل اضافه نشده است. `/what-is-new` آرشیو upstream را در مسیر جدا نگه می‌دارد، به صفحهٔ رسمی AppFlowy canonical می‌دهد و به‌جای redirect به تازه‌های هم‌بافت لینک دارد.

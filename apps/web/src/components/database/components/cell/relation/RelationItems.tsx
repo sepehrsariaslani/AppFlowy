@@ -17,7 +17,15 @@ import { parseSelectOptionTypeOptions } from '@/application/database-yjs/fields/
 import { parseCheckboxValue } from '@/application/database-yjs/fields/text/utils';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseDependencyRestoreRevision } from '@/application/database-yjs/restore-dependencies';
-import { scopedSubtableRows } from '@/application/database-yjs/related-subtables';
+import { readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
+import {
+  parseRelatedSubtableViewSettings,
+  readRelatedSubtableViewSettings,
+  serializeRelatedSubtableViewSettings,
+  writeRelatedSubtableViewSettings,
+  type RelatedSubtableViewSettings,
+} from '@/application/database-yjs/related-subtable-view-settings';
+import { runDatabaseAction } from '@/application/database-yjs/history';
 import { getRowKey } from '@/application/database-yjs/row_meta';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
 import {
@@ -190,6 +198,7 @@ interface RelationItemsProps {
 function RelationItemsForDatabase({
   style,
   cell,
+  fieldId,
   onTextChange,
   wrap,
   subtable,
@@ -220,6 +229,11 @@ function RelationItemsForDatabase({
   const [subtableQuery, setSubtableQuery] = useState('');
   const [subtableSort, setSubtableSort] = useState<SubtableSort | null>(null);
   const [showTotals, setShowTotals] = useState(false);
+  const [savedViewSettings, setSavedViewSettings] = useState<RelatedSubtableViewSettings>({});
+  const [viewSettingsReady, setViewSettingsReady] = useState(!subtable);
+  const [viewSettingsEditable, setViewSettingsEditable] = useState(false);
+  const [savingViewSettings, setSavingViewSettings] = useState(false);
+  const [viewSettingsError, setViewSettingsError] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
   const rangeToggleRef = useRef<HTMLButtonElement>(null);
   const resultCountRef = useRef<HTMLParagraphElement>(null);
@@ -249,7 +263,7 @@ function RelationItemsForDatabase({
   const rangeColumn = range && numericColumns.find((column) => column.id === range.id);
   const locale = useAppLocale();
   const persianDates = usesPersianCalendar(locale);
-  const activeDateBounds = datePresence === 'between' && dateBounds?.persian === persianDates ? dateBounds : null;
+  const activeDateBounds = datePresence === 'between' ? dateBounds : null;
   const hasDateFilter = Boolean(dateColumn && (datePresence === 'between' ? activeDateBounds : datePresence));
   const collator = useMemo(() => subtable
     ? new Intl.Collator(locale, { numeric: true, sensitivity: 'base' })
@@ -266,6 +280,106 @@ function RelationItemsForDatabase({
   // their empty row docs must not keep the cell in a loading state forever.
   const [liveRelatedRowIds, setLiveRelatedRowIds] = useState<string[] | null>(null);
   const docGuid = databaseDoc?.guid ?? null;
+  const sourceViewId = context?.activeViewId || context?.databasePageId;
+  const contextRef = useRef(context);
+  contextRef.current = context;
+  const savedSettingsRef = useRef(savedViewSettings);
+  savedSettingsRef.current = savedViewSettings;
+
+  useEffect(() => {
+    if (!subtable) return;
+    const sourceDatabase = context?.databaseDoc?.getMap(YjsEditorKey.data_section)
+      .get(YjsEditorKey.database) as YDatabase | undefined;
+    const sourceField = sourceDatabase?.get(YjsDatabaseKey.fields)?.get(fieldId);
+    if (!context?.databaseDoc || !sourceViewId || readRelatedSubtable(sourceField) !== relatedDatabaseId) {
+      setViewSettingsReady(true);
+      setViewSettingsEditable(false);
+      return;
+    }
+
+    setViewSettingsReady(!subtable);
+    setSavedViewSettings({});
+    setSubtableSort(null);
+    setShowTotals(false);
+    setRange(null);
+    setRangeDraft(emptyRangeDraft);
+    setRangeInvalid(false);
+    setCheckColumnId('');
+    setCheckState('');
+    setDateColumnId('');
+    setDatePresence('');
+    setDateBounds(null);
+    setDateRangeDraft(emptyDateRange);
+    setDateRangeError(false);
+    setSelectFieldId('');
+    setSelectOptionId('');
+    setViewSettingsError(false);
+    const sourceRoot = context.databaseDoc.getMap(YjsEditorKey.data_section);
+    const sourceView = sourceDatabase?.get(YjsDatabaseKey.views)?.get(sourceViewId);
+    const readSettings = () => {
+      const settings = readRelatedSubtable(sourceField) === relatedDatabaseId
+        ? readRelatedSubtableViewSettings(sourceView, fieldId) : {};
+      setSavedViewSettings(settings);
+      setSubtableSort(settings.sort ?? null);
+      setShowTotals(settings.showTotals === true);
+      setRange(settings.range ?? null);
+      setRangeDraft(settings.range ? {
+        id: settings.range.id,
+        minimum: settings.range.minimum === null ? '' : String(settings.range.minimum),
+        maximum: settings.range.maximum === null ? '' : String(settings.range.maximum),
+        emptyOnly: settings.range.emptyOnly,
+      } : emptyRangeDraft);
+      setCheckColumnId(settings.checkbox?.id ?? '');
+      setCheckState(settings.checkbox?.state ?? '');
+      setDateColumnId(settings.date?.id ?? '');
+      setDatePresence(settings.date?.presence ?? '');
+      setDateRangeDraft({ from: settings.date?.from ?? '', to: settings.date?.to ?? '' });
+      setDateBounds(settings.date?.presence === 'between' && settings.date.start !== undefined && settings.date.end !== undefined
+        ? {
+          from: settings.date.from ?? '',
+          to: settings.date.to ?? '',
+          start: settings.date.start,
+          end: settings.date.end,
+          persian: settings.date.persian === true,
+        }
+        : null);
+      setSelectFieldId(settings.select?.id ?? '');
+      setSelectOptionId(settings.select?.optionId ?? '');
+      setViewSettingsReady(true);
+    };
+
+    readSettings();
+    if (!sourceView) return;
+    const fieldSettings = sourceView.get(YjsDatabaseKey.field_settings);
+    const cleanup = fieldSettings
+      ? subscribeSharedYjsDeep(fieldSettings, readSettings)
+      : subscribeSharedYjsDeep(sourceView, readSettings);
+    return cleanup;
+  }, [context?.databaseDoc, fieldId, relatedDatabaseId, sourceViewId, subtable]);
+
+  useEffect(() => {
+    setViewSettingsEditable(false);
+    if (!subtable || !sourceViewId || !context || context.canWrite !== true || context.readOnly ||
+        context.dataSource?.type === 'history' || context.isDashboardWidget || context.isDocumentBlock ||
+        context.templateEditingRowId || !context.workspaceId || !context.loadViewMeta) return;
+
+    let cancelled = false;
+    void context.loadViewMeta(sourceViewId, undefined, { authoritative: true }).then((view) => {
+      const current = contextRef.current;
+      if (cancelled || !current || current.databaseDoc !== context.databaseDoc ||
+          current.activeViewId !== context.activeViewId || current.databasePageId !== context.databasePageId ||
+          current.workspaceId !== context.workspaceId || !view || view.view_id !== sourceViewId ||
+          (view.workspace_id && view.workspace_id !== context.workspaceId) || view.is_locked ||
+          (view.access_level !== undefined && view.access_level < AccessLevel.ReadAndWrite)) return;
+      setViewSettingsEditable(true);
+    }).catch(() => {
+      if (!cancelled) setViewSettingsEditable(false);
+    });
+
+    return () => { cancelled = true; };
+  }, [context?.activeViewId, context?.canWrite, context?.databasePageId, context?.databaseDoc,
+    context?.dataSource?.type, context?.isDashboardWidget, context?.isDocumentBlock, context?.loadViewMeta,
+    context?.readOnly, context?.templateEditingRowId, context?.workspaceId, sourceViewId, subtable]);
 
   const [rowIds, setRowIds] = useState<string[]>(() => {
     const data = cell.data;
@@ -657,46 +771,40 @@ function RelationItemsForDatabase({
   }, [databaseDoc, hasRelatedRows, relatedViewId, rowIds, subtable]);
 
   useEffect(() => {
-    if (subtableSort && !sortColumn) setSubtableSort(null);
-  }, [sortColumn, subtableSort]);
+    if (columns.length > 0 && subtableSort && !sortColumn) setSubtableSort(null);
+  }, [columns.length, sortColumn, subtableSort]);
 
   useEffect(() => {
-    if (range && !rangeColumn) {
+    if (columns.length > 0 && range && !rangeColumn) {
       setRange(null);
       setRangeDraft(emptyRangeDraft);
       setRangeInvalid(false);
     }
-  }, [range, rangeColumn]);
+  }, [columns.length, range, rangeColumn]);
 
   useEffect(() => {
-    if (checkColumnId && !checkColumn) {
+    if (columns.length > 0 && checkColumnId && !checkColumn) {
       setCheckColumnId('');
       setCheckState('');
     }
-  }, [checkColumn, checkColumnId]);
+  }, [checkColumn, checkColumnId, columns.length]);
 
   useEffect(() => {
-    if (dateColumnId && !dateColumn) {
+    if (columns.length > 0 && dateColumnId && !dateColumn) {
       setDateColumnId('');
       setDatePresence('');
       setDateBounds(null);
       setDateRangeDraft(emptyDateRange);
       setDateRangeError(false);
     }
-  }, [dateColumn, dateColumnId]);
+  }, [columns.length, dateColumn, dateColumnId]);
 
   useEffect(() => {
-    setDateBounds(null);
-    setDateRangeDraft(emptyDateRange);
-    setDateRangeError(false);
-  }, [persianDates]);
-
-  useEffect(() => {
-    if (selectFieldId && !selectColumn) {
+    if (columns.length > 0 && selectFieldId && !selectColumn) {
       setSelectFieldId('');
       setSelectOptionId('');
     }
-  }, [selectColumn, selectFieldId]);
+  }, [columns.length, selectColumn, selectFieldId]);
 
   useEffect(() => {
     if (!viewProjectionActive || !rows || noAccess) return;
@@ -708,6 +816,80 @@ function RelationItemsForDatabase({
     columns.forEach(({ field }) => cleanups.push(subscribeSharedYjsDeep(field, refresh)));
     return () => cleanups.forEach((unsubscribe) => unsubscribe());
   }, [columns, noAccess, rows, viewProjectionActive]);
+
+  const draftViewSettings = useMemo((): RelatedSubtableViewSettings => {
+    const settings: RelatedSubtableViewSettings = {};
+    if (sortColumn && subtableSort) settings.sort = subtableSort;
+    if (showTotals) settings.showTotals = true;
+    if (rangeColumn && range) settings.range = range;
+    if (checkColumn && checkState) settings.checkbox = { id: checkColumn.id, state: checkState };
+    if (dateColumn && datePresence) {
+      if (datePresence !== 'between') settings.date = { id: dateColumn.id, presence: datePresence };
+      else if (activeDateBounds) settings.date = {
+        id: dateColumn.id,
+        presence: datePresence,
+        from: activeDateBounds.from,
+        to: activeDateBounds.to,
+        start: activeDateBounds.start,
+        end: activeDateBounds.end,
+        persian: activeDateBounds.persian,
+      };
+    }
+    if (selectColumn && selectOptionId) settings.select = { id: selectColumn.id, optionId: selectOptionId };
+    return settings;
+  }, [activeDateBounds, checkColumn, checkState, dateColumn, datePresence, range, rangeColumn,
+    selectColumn, selectOptionId, showTotals, sortColumn, subtableSort]);
+  const draftViewSettingsJson = useMemo(() => serializeRelatedSubtableViewSettings(draftViewSettings), [draftViewSettings]);
+  const savedViewSettingsJson = useMemo(() => serializeRelatedSubtableViewSettings(savedViewSettings), [savedViewSettings]);
+  const viewSettingsChanged = draftViewSettingsJson !== savedViewSettingsJson;
+
+  const saveViewSettings = useCallback(async () => {
+    const currentContext = contextRef.current;
+    const currentViewId = currentContext?.activeViewId || currentContext?.databasePageId;
+    const workspaceId = currentContext?.workspaceId;
+    if (savingViewSettings || !viewSettingsEditable || !currentContext || !currentViewId || !workspaceId ||
+        !currentContext.loadViewMeta || !currentContext.databaseDoc || currentContext.canWrite !== true ||
+        currentContext.readOnly || currentContext.dataSource?.type === 'history' || currentContext.isDashboardWidget ||
+        currentContext.isDocumentBlock || currentContext.templateEditingRowId) return;
+
+    setSavingViewSettings(true);
+    setViewSettingsError(false);
+    const expectedSerialized = serializeRelatedSubtableViewSettings(savedSettingsRef.current);
+    const nextSettings = parseRelatedSubtableViewSettings(draftViewSettingsJson);
+    try {
+      const meta = await currentContext.loadViewMeta(currentViewId, undefined, { authoritative: true });
+      const latest = contextRef.current;
+      if (!latest || latest.databaseDoc !== currentContext.databaseDoc ||
+          (latest.activeViewId || latest.databasePageId) !== currentViewId || latest.workspaceId !== workspaceId ||
+          latest.canWrite !== true || latest.readOnly || latest.dataSource?.type === 'history' ||
+          latest.isDashboardWidget || latest.isDocumentBlock || latest.templateEditingRowId || !meta ||
+          meta.view_id !== currentViewId || (meta.workspace_id && meta.workspace_id !== workspaceId) || meta.is_locked ||
+          (meta.access_level !== undefined && meta.access_level < AccessLevel.ReadAndWrite)) {
+        throw new Error('View access changed');
+      }
+
+      const sourceRoot = latest.databaseDoc.getMap(YjsEditorKey.data_section);
+      const sourceDatabase = sourceRoot.get(YjsEditorKey.database) as YDatabase | undefined;
+      const sourceView = sourceDatabase?.get(YjsDatabaseKey.views)?.get(currentViewId);
+      const sourceField = sourceDatabase?.get(YjsDatabaseKey.fields)?.get(fieldId);
+      if (!sourceDatabase || !sourceView || readRelatedSubtable(sourceField) !== relatedDatabaseId ||
+          serializeRelatedSubtableViewSettings(readRelatedSubtableViewSettings(sourceView, fieldId)) !== expectedSerialized) {
+        throw new Error('View settings changed');
+      }
+
+      runDatabaseAction(latest.databaseDoc, {
+        type: 'relatedSubtable.view-settings.update',
+        fieldId,
+        policy: 'capture',
+      }, () => writeRelatedSubtableViewSettings(sourceView, fieldId, nextSettings));
+      setSavedViewSettings(nextSettings);
+      setViewSettingsError(false);
+    } catch {
+      setViewSettingsError(true);
+    } finally {
+      setSavingViewSettings(false);
+    }
+  }, [draftViewSettingsJson, fieldId, relatedDatabaseId, savingViewSettings, viewSettingsEditable]);
 
   if (subtable) {
     const scoped = scopedSubtableRows(rowIds, liveRelatedRowIds);
@@ -914,6 +1096,20 @@ function RelationItemsForDatabase({
             </button>
           )}
         </div>
+        {viewSettingsReady && (
+          <div className='my-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-text-secondary'>
+            <button type='button' disabled={!viewSettingsEditable || !viewSettingsChanged || savingViewSettings}
+              aria-busy={savingViewSettings || undefined}
+              onClick={() => void saveViewSettings()}
+              className='min-h-8 rounded border border-border-primary px-2 text-text-action enabled:hover:bg-fill-content-hover disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2'>
+              {savingViewSettings ? t('relatedSubtables.savingViewSettings') : t('relatedSubtables.saveViewSettings')}
+            </button>
+            <span>{viewSettingsEditable
+              ? viewSettingsChanged ? t('relatedSubtables.viewSettingsUnsaved') : t('relatedSubtables.viewSettingsSaved')
+              : t('relatedSubtables.viewSettingsReadOnly')}</span>
+            {viewSettingsError && <p role='alert' className='text-text-error'>{t('relatedSubtables.viewSettingsFailed')}</p>}
+          </div>
+        )}
         {(displayed.length > 1 || subtableQuery.length > 0) && (
           <input type='search' dir='auto' value={subtableQuery} maxLength={256}
             aria-label={t('relatedSubtables.searchLoadedRows')}

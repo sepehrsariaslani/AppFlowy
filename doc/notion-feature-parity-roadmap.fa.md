@@ -1,5 +1,10 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## سایت معرفی هم‌بافت — مسیرهای فارسی و آمادگی فروش (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- صفحه‌های قدیمیِ فارسی برای معرفی درست ارتباط با AppFlowy و راهنماهای هم‌بافت دیگر با redirect عمومی پوشانده نمی‌شوند. دانلود رسمی AppFlowy از دانلود هم‌بافت جداست و مسیر قدیمی دانلود، شروع خودکار دریافت ندارد. آزمون Node مسیر/sitemap، ۴/۴؛ ESLint و Prettier هدفمند موفق‌اند. Cypress محلی به‌دلیل گیرکردن Next dev روی دریافت فونت Google نتیجهٔ نهایی نداد.
+- این تغییر شمار موجودی ۳۲۶تایی یا parity محصول را عوض نمی‌کند. قیمت‌های واقعی، راه تماس فروش و درگاه پرداخت هم‌بافت هنوز تأیید نشده‌اند؛ صفحهٔ تعرفه و تماس همین وضعیت را نشان می‌دهند. گام بعد: پس از تعیین قیمت، مقصد تماس و provider پرداخت، مسیر فروش واقعی و آزمون مرورگری production را کامل کنید.
+
 ## وب — افزودن کارهای صریح جلسه به Notes (جزئی، ۲۰۲۶-۱۲-۰۸)
 
 - از بخش action items موجود در خلاصه، کاربر موارد موردنظر را انتخاب می‌کند تا به Todoهای واقعی و تیک‌نخورده در Notes همان جلسه تبدیل شوند. درج یک‌جا با Yjs انجام می‌شود، متن کامل حتی اگر در پیش‌نمایش کوتاه شده باشد حفظ می‌شود و یادداشت‌های قبلی جایگزین نمی‌شوند.
@@ -28,7 +33,9 @@
 - در ویرایشگر چیدمان، Relationهای معتبرِ دارای marker زیرجدول را می‌توان به زبانهٔ مستقل افزود؛ صفحهٔ تب، دادهٔ واقعی ردیف‌های مرتبط را از مسیر `RelationItems` می‌خواند و نوشتن همچنان به guard مجوز موجود متکی است. زبانهٔ ویژگی‌ها موارد منتخب را دوباره نشان نمی‌دهد؛ در حالت ساده همهٔ زیرجدول‌ها در ویژگی‌ها می‌مانند. تغییر یا حذف marker تب را کنار می‌گذارد و save شناسه‌های دیگر معتبر نیستند را حذف می‌کند.
 - فایل‌ها: `apps/web/src/application/database-yjs/{row-page-layout.ts,related-subtables.ts,__tests__/row-page-layout.test.ts,__tests__/related-subtables.test.ts}`؛ `apps/web/src/components/database/{DatabaseRow.tsx,components/database/components/database-row/DatabaseRowProperties.tsx,components/database/components/database-row/RowPageSections.tsx,components/database/components/database-row/RowRelatedSubtables.tsx,components/database/components/database-row/__tests__/RowPageSections.test.tsx}`؛ `apps/web/src/@types/translations/{en.json,fa.json}`.
 - سه suite Jest و ۱۱ تست، ESLint هدفمند، برابری ۵۲ کلید ترجمه و `git diff --check` موفق شدند. Vite ابتدا با heap دوگیگ OOM شد و با `NODE_OPTIONS=--max-old-space-size=4096` در ۷:۱۸ با موفقیت ساخته شد. Release `/srv/hambaft/web-release-rowtabs-20261208` روی `app.hambaft.ir` پیش از پوش نصب شد؛ login، bundle، CSS و Peyda با ۲۰۰ و طول پاسخ درست smoke شدند؛ تست تعاملی با نشست واردشده انجام نشد.
-- موجودی ۳۲۶‌تایی به‌عنوان شمار یا سطح کامل‌شدن تغییر نکرد؛ خود «Tabbed view» و «Linked view of data source» همچنان جزئی‌اند. فهرست زیرجدول relation معادل view مستقل با فیلتر/مرتب‌سازی/قواعد Notion نیست. گام بعد: ذخیره و تعامل واقعی با نشست مجاز، سپس CAS در Cloud فعال و QA RTL، موبایل و تیره.
+- مرتب‌سازی، بازهٔ عددی، فیلترهای checkbox/date/select و نمایش جمع برای هر Relation و نمای والد در `field_settings` نمای Yjs ذخیره و پس از بازکردن دوباره بازیابی می‌شوند. Save پیش از نوشتن metadata، workspace، ACL، قفل و marker را دوباره بررسی می‌کند. جست‌وجو موقت می‌ماند و ترتیب/عضویت رابطه را عوض نمی‌کند.
+- فایل‌های این بخش همچنین شامل مدل و آزمون `related-subtable-view-settings.ts`، `RelationItems.tsx` و آزمون بارگذاری آن و localeهای وب است. دو suite Jest، ۲۸/۲۸ تست؛ ESLint مدل/تست تازه؛ برابری ۷۹ کلید fa/en و `git diff --check` موفق شدند. اجرای ESLint کامل چهار فایل به‌خاطر ۲۱۸ خطای legacy، عمدتاً فاصله‌گذاری، نگذشت؛ هشدار force-exit worker Jest باقی ماند.
+- شمار موجودی ۳۲۶تایی تغییر نمی‌کند و «Tabbed view» و «Linked view of data source» جزئی‌اند. زیرجدول هنوز فقط ردیف‌های مرتبطِ بارگیری‌شده را می‌بیند؛ view مستقل با چند layout و query کامل دیتابیس، تعامل نشست واقعی، CAS/sync Cloud و QA موبایل/RTL/تیره تأیید نشده‌اند. Vite با ۱۰٬۳۱۱ ماژول در ۱۶:۴۶ موفق شد و release `/srv/hambaft/web-release-related-subtable-20261208` روی `app.hambaft.ir` نصب شد؛ `/login`، API، JS/CSS و Peyda همگی ۲۰۰ و assetها دارای اندازهٔ پاسخ درست بودند. هشدارهای قبلی Vite باقی‌اند.
 
 ## وب — سازگاری ذخیرهٔ چیدمان ردیف با Cloud فعلی (۲۰۲۶-۱۲-۰۸)
 

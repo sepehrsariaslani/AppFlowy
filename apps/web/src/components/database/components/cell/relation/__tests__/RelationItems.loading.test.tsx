@@ -5,6 +5,7 @@ import { FieldType, FieldVisibility } from '@/application/database-yjs';
 import { RelationCell } from '@/application/database-yjs/cell.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { getRelatedSubtableSnapshot, markRelatedSubtable, readRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { readRelatedSubtableViewSettings } from '@/application/database-yjs/related-subtable-view-settings';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { invalidateDatabaseDependenciesAfterRestore } from '@/application/database-yjs/restore-dependencies';
 import { AccessLevel, YDatabase, YDatabaseCell, YDatabaseField, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
@@ -16,6 +17,9 @@ jest.mock('@/utils/runtime-config', () => ({
 
 const mockDatabaseContext = {
   databasePageId: 'source-view',
+  activeViewId: 'source-view',
+  workspaceId: 'workspace',
+  databaseDoc: null as unknown as YDoc,
   createRow: jest.fn(),
   getViewIdFromDatabaseId: jest.fn(),
   loadView: jest.fn(),
@@ -97,6 +101,25 @@ function createRelatedDatabaseDoc(rowIds?: string[], viewId = RELATED_VIEW_ID, d
   return doc;
 }
 
+function createSourceDatabaseDoc(fieldId = 'relation-field'): YDoc {
+  const doc = new Y.Doc() as YDoc;
+  const database = new Y.Map() as YDatabase;
+  const fields = new Y.Map();
+  const views = new Y.Map();
+  const view = new Y.Map();
+  const field = createRelationField(fieldId, { name: 'Linked tasks', database_id: 'related-database', is_two_way: false });
+
+  markRelatedSubtable(field, 'related-database');
+  fields.set(fieldId, field);
+  view.set(YjsDatabaseKey.field_settings, new Y.Map());
+  views.set('source-view', view);
+  database.set(YjsDatabaseKey.id, 'source-database');
+  database.set(YjsDatabaseKey.fields, fields);
+  database.set(YjsDatabaseKey.views, views);
+  doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database, database);
+  return doc;
+}
+
 function renderItems(rowIds: string[], onTextChange?: (text: string) => void) {
   return render(
     <RelationItems cell={createRelationCell(rowIds)} fieldId='relation-field' onTextChange={onTextChange} wrap={false} />
@@ -148,6 +171,9 @@ describe('RelationItems loading state', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRelatedDatabaseId = 'related-database';
+    mockDatabaseContext.databaseDoc = createSourceDatabaseDoc();
+    mockDatabaseContext.activeViewId = 'source-view';
+    mockDatabaseContext.workspaceId = 'workspace';
     mockDatabaseContext.canWrite = false;
     mockDatabaseContext.readOnly = true;
     mockDatabaseContext.loadViewMeta.mockResolvedValue(null);
@@ -453,6 +479,90 @@ describe('RelationItems loading state', () => {
     }
     expect(mockDatabaseContext.createRow.mock.calls.map(([key]) => key)).toEqual([`${RELATED_VIEW_ID}_rows_line-1`]);
   });
+
+  it('saves sorting with the parent view and restores it when the detail tab is reopened', async () => {
+    const ids = ['row-a', 'row-b'];
+    const target = createRelatedDatabaseDoc(ids);
+    const database = target.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const amount = new Y.Map() as YDatabaseField;
+    amount.set(YjsDatabaseKey.name, 'Amount');
+    amount.set(YjsDatabaseKey.type, FieldType.Number);
+    database.get(YjsDatabaseKey.fields).set('amount', amount);
+    const view = database.get(YjsDatabaseKey.views).get(RELATED_VIEW_ID);
+    const orders = new Y.Array<{ id: string }>();
+    orders.push([{ id: PRIMARY_FIELD_ID }, { id: 'amount' }]);
+    view.set(YjsDatabaseKey.field_orders, orders);
+    view.set(YjsDatabaseKey.field_settings, new Y.Map());
+
+    const rowDoc = (title: string, value: string) => {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const titleCell = new Y.Map();
+      const amountCell = new Y.Map();
+      titleCell.set(YjsDatabaseKey.field_type, FieldType.RichText);
+      titleCell.set(YjsDatabaseKey.data, title);
+      amountCell.set(YjsDatabaseKey.field_type, FieldType.Number);
+      amountCell.set(YjsDatabaseKey.data, value);
+      cells.set(PRIMARY_FIELD_ID, titleCell);
+      cells.set('amount', amountCell);
+      row.set(YjsDatabaseKey.cells, cells);
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      return doc;
+    };
+
+    mockDatabaseContext.canWrite = true;
+    mockDatabaseContext.readOnly = false;
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    let sourceViewLocked = true;
+    const loadViewMeta = async (id: string) => ({
+      view_id: id,
+      workspace_id: 'workspace',
+      access_level: AccessLevel.ReadAndWrite,
+      is_locked: id === 'source-view' && sourceViewLocked,
+    });
+    mockDatabaseContext.loadViewMeta.mockImplementation(loadViewMeta);
+    mockDatabaseContext.createRow.mockImplementation(async (key: string) =>
+      key.endsWith('_row-a') ? rowDoc('Later', '20') : rowDoc('Sooner', '10')
+    );
+
+    const cell = createRelationCell(ids);
+    const lockedRender = render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
+    await screen.findByRole('columnheader', { name: /Amount/u });
+    const lockedSave = await screen.findByRole('button', { name: 'relatedSubtables.saveViewSettings' });
+    expect((lockedSave as HTMLButtonElement).disabled).toBe(true);
+    expect(readRelatedSubtableViewSettings(
+      (mockDatabaseContext.databaseDoc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase)
+        .get(YjsDatabaseKey.views).get('source-view'),
+      'relation-field',
+    )).toEqual({});
+    lockedRender.unmount();
+    sourceViewLocked = false;
+
+    const firstRender = render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
+    const sortedHeader = await screen.findByRole('columnheader', { name: /Amount/u });
+    fireEvent.click(within(sortedHeader).getByRole('button'));
+    const orderedRows = () => Array.from(screen.getByRole('table').querySelectorAll('tbody tr'))
+      .map((row) => row.getAttribute('data-testid'));
+    await waitFor(() => expect(orderedRows()).toEqual(['related-subtable-row-row-b', 'related-subtable-row-row-a']));
+
+    const save = await screen.findByRole('button', { name: 'relatedSubtables.saveViewSettings' });
+    await waitFor(() => expect((save as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => {
+      const sourceDatabase = mockDatabaseContext.databaseDoc.getMap(YjsEditorKey.data_section)
+        .get(YjsEditorKey.database) as YDatabase;
+      const sourceView = sourceDatabase.get(YjsDatabaseKey.views).get('source-view');
+      expect(readRelatedSubtableViewSettings(sourceView, 'relation-field').sort)
+        .toEqual({ id: 'amount', direction: 'ascending' });
+    });
+    firstRender.unmount();
+
+    render(<RelationItems cell={cell} fieldId='relation-field' wrap subtable />);
+    await screen.findByRole('columnheader', { name: /Amount/u });
+    await waitFor(() => expect(orderedRows()).toEqual(['related-subtable-row-row-b', 'related-subtable-row-row-a']));
+    expect(screen.getByRole('columnheader', { name: /Amount/u }).getAttribute('aria-sort')).toBe('ascending');
+  }, 15000);
 
   it('keeps related row cells read-only when the target database is locked', async () => {
     const target = createRelatedDatabaseDoc(['line-1']);
