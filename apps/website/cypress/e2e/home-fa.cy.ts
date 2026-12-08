@@ -623,8 +623,10 @@ describe('Persian Hambaft home introduction', () => {
     }).within(() => {
       cy.contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
       cy.get('time[datetime="2026-12-06"]').should('contain.text', '۱۵ آذر');
-      cy.get('time[datetime="2026-12-07"]').should('contain.text', '۱۶ آذر ۱۴۰۵');
-      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 9);
+      cy.get('time[datetime="2026-12-08"]').should('contain.text', '۱۷ آذر ۱۴۰۵');
+      cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 11);
+      cy.contains('a', 'دیدن مرکز امکانات هم‌بافت').should('have.attr', 'href', '/product');
+      cy.contains('a', 'آشنایی با جست‌وجوی هم‌بافت').should('have.attr', 'href', '/product/search');
       cy.contains('فیلتر موعد با').should('be.visible');
       cy.contains('آماده‌بودن فایل نصب نیست').should('be.visible');
       cy.get('[download], a[href*="github.com"]').should('not.exist');

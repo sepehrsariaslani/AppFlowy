@@ -8,24 +8,42 @@ import UpdateList, { type UpdateEntry } from './update-list';
 
 const path = '/updates';
 const title = 'تازه‌های هم‌بافت | Hambaft';
-const description = 'تغییرهای تازهٔ نسخهٔ وب، نسخهٔ نصبی و سایت هم‌بافت را یک‌جا ببینید و از وضعیت انتشارشان باخبر شوید.';
+const description =
+  'تغییرهای تازهٔ نسخهٔ وب، نسخهٔ نصبی و سایت هم‌بافت را یک‌جا ببینید و از وضعیت انتشارشان باخبر شوید.';
 const entries: UpdateEntry[] = [
+  {
+    surface: 'website',
+    title: 'امکانات هم‌بافت را در یک صفحه مرور کنید',
+    detail:
+      'برای مستندات، پروژه‌ها، دیتابیس‌ها، تقویم، جست‌وجو، فرم‌های داخلی و ابزارهای هوش مصنوعی صفحهٔ معرفی جداگانه اضافه شده است؛ دامنه و وضعیت هر قابلیت در صفحهٔ خودش روشن می‌شود.',
+    link: { href: '/product', label: 'دیدن مرکز امکانات هم‌بافت' },
+  },
+  {
+    surface: 'website',
+    title: 'جست‌وجوی عنوان فارسی و عربی را بهتر بشناسید',
+    detail:
+      'جست‌وجوی عنوان صفحه، شکل‌های رایج حروف و رقم‌های فارسی و عربی را برای پیدا کردن نتیجه‌های نزدیک‌تر یکسان می‌کند؛ جست‌وجوی متن کامل در این معرفی ادعا نمی‌شود.',
+    link: { href: '/product/search', label: 'آشنایی با جست‌وجوی هم‌بافت' },
+  },
   {
     surface: 'web',
     title: 'دورهٔ فعال، دورهٔ بعد و بک‌لاگ را کنار هم مرور کنید',
-    detail: 'در «برنامه‌ریزی اسپرینت»، آخرین دورهٔ بسته و کارهای قابل‌مشاهدهٔ هر دوره را مرور کنید. در نتیجهٔ دورهٔ بسته، ناتمام از ثبت‌نشده جداست. موعد یا عضویت کارها عوض نمی‌شود.',
+    detail:
+      'در «برنامه‌ریزی اسپرینت»، آخرین دورهٔ بسته و کارهای قابل‌مشاهدهٔ هر دوره را مرور کنید. در نتیجهٔ دورهٔ بسته، ناتمام از ثبت‌نشده جداست. موعد یا عضویت کارها عوض نمی‌شود.',
     link: { href: '/use-cases/project-management#project-sprint-planning', label: 'راهنمای برنامه‌ریزی اسپرینت' },
   },
   {
     surface: 'web',
     title: 'زیرجدول هزینه‌ها را بدون تمپلیت به پروژه وصل کنید',
-    detail: 'در اپ وب جدول هزینه‌ها را یک‌بار به پروژه‌ها وصل کنید. سپس ردیف‌های بارگیری‌شدهٔ هر پروژه را در همان صفحه بر اساس مبلغ، مرحله یا تاریخ بررسی کنید. فیلتر موعد با «از تاریخ»، «تا تاریخ» یا هر دو کار می‌کند.',
+    detail:
+      'در اپ وب جدول هزینه‌ها را یک‌بار به پروژه‌ها وصل کنید. سپس ردیف‌های بارگیری‌شدهٔ هر پروژه را در همان صفحه بر اساس مبلغ، مرحله یا تاریخ بررسی کنید. فیلتر موعد با «از تاریخ»، «تا تاریخ» یا هر دو کار می‌کند.',
     link: { href: '/use-cases/project-management#project-subtables', label: 'راهنمای زیرجدول پروژه' },
   },
   {
     surface: 'web',
     title: 'در متن همان جلسه جست‌وجو کنید',
-    detail: 'در تب متن جلسه، بخش موردنظر را با برچسب گوینده یا بازهٔ زمانی پیدا کنید. برای فیلتر زمان، «از زمان»، «تا زمان» یا هر دو کافی است. فیلتر مدل را دوباره اجرا نمی‌کند.',
+    detail:
+      'در تب متن جلسه، بخش موردنظر را با برچسب گوینده یا بازهٔ زمانی پیدا کنید. برای فیلتر زمان، «از زمان»، «تا زمان» یا هر دو کافی است. فیلتر مدل را دوباره اجرا نمی‌کند.',
     link: { href: '/use-cases/meeting-follow-up#meeting-transcript-time', label: 'راهنمای پیدا کردن حرف‌های جلسه' },
   },
   {
@@ -41,12 +59,14 @@ const entries: UpdateEntry[] = [
   {
     surface: 'web',
     title: 'پیش از قبول پیشنهاد هوش مصنوعی متن اولیه را مرور کنید',
-    detail: 'در ویرایش متن انتخاب‌شده، نمایش متن اولیه برای مقایسه مدل را دوباره اجرا نمی‌کند و چیزی را در سند عوض نمی‌کند.',
+    detail:
+      'در ویرایش متن انتخاب‌شده، نمایش متن اولیه برای مقایسه مدل را دوباره اجرا نمی‌کند و چیزی را در سند عوض نمی‌کند.',
   },
   {
     surface: 'installed',
     title: 'در نسخهٔ نصبی نتیجه‌های زیرجدول را بشمارید',
-    detail: 'پیش‌نمایش زیرجدول تعداد عنوان‌های نمایش‌داده‌شده از ردیف‌های بارگیری‌شده را می‌گوید. پاک‌کردن جست‌وجو ترتیب نمایش یا پیوندها را عوض نمی‌کند. این هنوز پیش‌نمایش فقط‌خواندنی است، نه فایل نصب منتشرشده.',
+    detail:
+      'پیش‌نمایش زیرجدول تعداد عنوان‌های نمایش‌داده‌شده از ردیف‌های بارگیری‌شده را می‌گوید. پاک‌کردن جست‌وجو ترتیب نمایش یا پیوندها را عوض نمی‌کند. این هنوز پیش‌نمایش فقط‌خواندنی است، نه فایل نصب منتشرشده.',
   },
   {
     surface: 'installed',
@@ -64,7 +84,10 @@ export const metadata = hambaftPageMetadata(path, title, description);
 
 export default function HambaftUpdatesPage() {
   return (
-    <div lang='fa' dir='rtl' data-testid='hambaft-updates'
+    <div
+      lang='fa'
+      dir='rtl'
+      data-testid='hambaft-updates'
       className='mx-auto w-full max-w-[1040px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
@@ -72,12 +95,13 @@ export default function HambaftUpdatesPage() {
       <header className='max-w-[700px]'>
         <h1 className='text-style-h1 font-bold text-text-primary'>تازه‌های هم‌بافت</h1>
         <p className='mt-3 text-base leading-8 text-text-secondary'>
-          این صفحه تغییرهایی را نشان می‌دهد که در کد هم‌بافت ثبت و آزمایش شده‌اند. ثبت در کد به معنی فعال‌شدن در نسخهٔ آنلاین یا آماده‌بودن فایل نصب نیست.
+          این صفحه تغییرهایی را نشان می‌دهد که در کد هم‌بافت ثبت و آزمایش شده‌اند. ثبت در کد به معنی فعال‌شدن در نسخهٔ
+          آنلاین یا آماده‌بودن فایل نصب نیست.
         </p>
       </header>
       <section aria-labelledby='hambaft-updates-date' className='mt-8'>
         <h2 id='hambaft-updates-date' className='text-style-h4 font-bold text-text-primary'>
-          <time dateTime='2026-12-06'>۱۵ آذر</time> تا <time dateTime='2026-12-07'>۱۶ آذر ۱۴۰۵</time>
+          <time dateTime='2026-12-06'>۱۵ آذر</time> تا <time dateTime='2026-12-08'>۱۷ آذر ۱۴۰۵</time>
         </h2>
         <UpdateList entries={entries} />
       </section>
@@ -87,7 +111,12 @@ export default function HambaftUpdatesPage() {
           برای وضعیت نسخهٔ آنلاین یا لینک نصب، صفحهٔ نسخه‌ها را ببینید.
         </p>
         <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm'>
-          <Link href='/download' className='font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>وضعیت نسخه‌های هم‌بافت</Link>
+          <Link
+            href='/download'
+            className='font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+          >
+            وضعیت نسخه‌های هم‌بافت
+          </Link>
         </div>
       </aside>
     </div>
