@@ -1,5 +1,6 @@
 import '@/styles/product.scss';
 import HambaftHomeGuide, { HambaftProjectPreview } from '@/components/product/hambaft-home-guide';
+import HambaftPersianWorkspace from '@/components/product/hambaft-persian-workspace';
 import HambaftStart from '@/components/product/hambaft-start';
 import MainDownload from '@/components/product/main-download';
 import React from 'react';
@@ -39,6 +40,7 @@ export default function Page() {
         </div>
       </div>
       <HambaftCapabilities />
+      <HambaftPersianWorkspace />
       <HambaftPricingNotice />
       <HambaftHomeGuide />
       <HambaftStart />

@@ -21,6 +21,14 @@ describe('Persian Hambaft home introduction', () => {
         cy.contains('نسخه‌های هم‌بافت').should('have.attr', 'href', '/download#across');
       });
       cy.title().should('contain', 'Hambaft');
+      cy.get('[data-testid="hambaft-persian-workspace"]')
+        .should('have.attr', 'lang', 'fa')
+        .and('have.attr', 'dir', 'rtl')
+        .within(() => {
+          cy.contains('برای تیمی که هر روز به فارسی کار می‌کند').should('be.visible');
+          cy.contains('a', 'بررسی نمای تقویم').should('have.attr', 'href', '/product/calendar');
+          cy.contains('a', 'بررسی جست‌وجوی فضای کار').should('have.attr', 'href', '/product/search');
+        });
     });
   }
 
