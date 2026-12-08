@@ -482,6 +482,53 @@ describe('GridSprintOverview', () => {
     Object.values(mockRowMap).forEach((doc) => doc.destroy());
   });
 
+  it('filters visible unassigned tasks by the configured checkbox without reading other sprint rows', () => {
+    mockDoneField = 'done';
+    function doneDoc(value: string) {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const done = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      row.set(YjsDatabaseKey.cells, cells);
+      cells.set('done', done);
+      done.set(YjsDatabaseKey.data, value);
+      return doc;
+    }
+
+    mockRowMap = { todo: doneDoc('No'), done: doneDoc('Yes'), outside: doneDoc('No'), active: doneDoc('No') };
+    mockDoneValues = { todo: 'No', done: 'Yes' };
+    mockUnloaded.add('pending');
+    const grouping = {
+      isGrouped: false, hydrating: false, visibleGroups: [],
+      rowOrders: ['todo', 'done', 'pending', 'active'].map((id) => ({ id, height: 0 })),
+    } as GridGrouping;
+
+    const { unmount, rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.backlog' }));
+    fireEvent.click(screen.getByText('nativeSprint.backlog'));
+    const choose = (choice: string) =>
+      fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.' + choice }));
+    const task = (id: string) => screen.queryByRole('button', { name: 'Task ' + id });
+
+    choose('unfinished');
+    expect(task('todo')).not.toBeNull();
+    for (const id of ['done', 'pending', 'outside', 'active']) expect(task(id)).toBeNull();
+    choose('unknown');
+    expect(task('pending')).not.toBeNull();
+    expect(task('todo')).toBeNull();
+
+    mockDoneType = FieldType.SingleSelect;
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.queryByRole('group', { name: 'nativeSprint.currentCompletionScope' })).toBeNull();
+    expect(task('done')).not.toBeNull();
+
+    unmount();
+    Object.values(mockRowMap).forEach((doc) => doc.destroy());
+  });
+
   it('searches only loaded titles in the open sprint and selected outcome', () => {
     function row(title: string) {
       const doc = new Y.Doc() as YDoc;

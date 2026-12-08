@@ -577,7 +577,8 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
             />
           ))}
           {backlog.length > 0 && (
-            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow} number={number} nameCollator={nameCollator}
+            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow} liveDoneField={liveDoneField}
+              number={number} nameCollator={nameCollator}
               heading={(
                 <>
                   <span>{t('nativeSprint.backlog')}</span>
