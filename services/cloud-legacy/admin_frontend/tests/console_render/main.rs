@@ -166,7 +166,7 @@ mod tests {
                 edit_url: "https://app.example.invalid/edit",
             }, AdminTemplateRowFixture {
                 name: "   ",
-                description: "بدون عنوان",
+                description: "\t ",
                 view_url: "https://app.example.invalid/unnamed",
                 edit_url: "https://app.example.invalid/edit-unnamed",
             }],
@@ -180,6 +180,8 @@ mod tests {
         assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
         assert_eq!(populated.matches(r#"aria-describedby="console-template-name-1""#).count(), 2);
         assert!(!populated.contains("console-template-name-2"));
+        assert!(populated.contains(r#"<th scope="row"><span>عنوانی ثبت نشده است.</span></th>"#));
+        assert!(populated.contains(r#"<td><span>توضیحی ثبت نشده است.</span></td>"#));
         assert!(!populated.contains("هنوز قالبی ثبت نشده است."));
     }
 
