@@ -107,12 +107,16 @@ const syncedPlainTextLimit = 16000;
 
 String? syncedPlainText(Node? node) {
   if (node == null || node.type != ParagraphBlockKeys.type ||
-      node.children.isNotEmpty) return null;
+      node.children.isNotEmpty) {
+    return null;
+  }
   final delta = node.delta;
   if (delta == null) return null;
   for (final operation in delta) {
     if (operation is! TextInsert ||
-        (operation.attributes?.isNotEmpty ?? false)) return null;
+        (operation.attributes?.isNotEmpty ?? false)) {
+      return null;
+    }
   }
   final text = delta.toPlainText();
   return isValidSyncedPlainText(text) ? text : null;
@@ -542,7 +546,9 @@ class _SyncedBlockComponentState
     _liveEditor = editor;
     _liveEditorSubscription = editor.transactionStream.listen((value) {
       if (value.$1 != TransactionTime.after || !mounted ||
-          !_isSameLocalDocument()) return;
+          !_isSameLocalDocument()) {
+        return;
+      }
       _liveRefreshTimer?.cancel();
       _liveRefreshTimer = Timer(Duration.zero, () {
         if (mounted) setState(() {});
@@ -741,7 +747,9 @@ class _SyncedBlockComponentState
       final profile = bloc.state.userProfilePB;
       if (reference == null || profile == null ||
           profile.userAuthType != AuthTypePB.Local ||
-          profile.workspaceType != WorkspaceTypePB.LocalW) return null;
+          profile.workspaceType != WorkspaceTypePB.LocalW) {
+        return null;
+      }
       final actual =
           (await UserBackendService.getCurrentUserProfile()).toNullable();
       final setting = (await const UserSettingsBackendService()
@@ -751,7 +759,9 @@ class _SyncedBlockComponentState
           actual.id != profile.id || actual.userAuthType != AuthTypePB.Local ||
           actual.workspaceType != WorkspaceTypePB.LocalW ||
           !await _verifySourceAccess() ||
-          !_isCurrentSource(generation, epoch)) return null;
+          !_isCurrentSource(generation, epoch)) {
+        return null;
+      }
       final current =
           (await UserBackendService.getCurrentUserProfile()).toNullable();
       final currentSetting = (await const UserSettingsBackendService()
@@ -762,7 +772,9 @@ class _SyncedBlockComponentState
           current.workspaceType != WorkspaceTypePB.LocalW ||
           currentSetting?.userFolder != setting.userFolder ||
           !await _verifySourceAccess() ||
-          !_isCurrentSource(generation, epoch)) return null;
+          !_isCurrentSource(generation, epoch)) {
+        return null;
+      }
       return (
         userFolder: setting.userFolder,
         userId: actual.id.toString(),
@@ -835,7 +847,9 @@ class _SyncedBlockComponentState
       }
     }
     if (!_isCurrentSource(generation, accessEpoch) ||
-        request != _snapshotRequestGeneration) return;
+        request != _snapshotRequestGeneration) {
+      return;
+    }
     if (!await _verifySourceAccess() ||
         !_isCurrentSource(generation, accessEpoch) ||
         request != _snapshotRequestGeneration) {
