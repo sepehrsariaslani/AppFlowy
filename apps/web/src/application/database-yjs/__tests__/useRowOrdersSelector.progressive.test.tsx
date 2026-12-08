@@ -191,6 +191,10 @@ function renderSelectors(
       contextValue = { ...contextValue, databaseDoc, rowMap };
       rendered.rerender();
     },
+    setScope: (rowIds: string[], scopeKey: string) => {
+      contextValue = { ...contextValue, rowIdScope: { rowIds, scopeKey } };
+      rendered.rerender();
+    },
   };
 }
 
@@ -200,6 +204,20 @@ function destroyFixture(fixture: Fixture) {
 }
 
 describe('useProgressiveRowOrdersSelector', () => {
+  it('only publishes rows linked to the active scoped parent after membership changes', async () => {
+    const fixture = createFixture(() => true);
+    const { result, setScope, unmount } = renderSelectors(fixture, fixture.rowDocs);
+    const first = fixture.rowIds.slice(0, 3);
+    const second = fixture.rowIds.slice(4, 6);
+
+    setScope(first, 'first');
+    await waitFor(() => expect(ids(result.current.progressive.rows)).toEqual(first));
+    setScope(second, 'second');
+    expect(ids(result.current.progressive.rows)).not.toEqual(first);
+    await waitFor(() => expect(ids(result.current.progressive.rows)).toEqual(second));
+    unmount();
+    destroyFixture(fixture);
+  });
   it('publishes the matches among the rows already read while the rest still load', async () => {
     const fixture = createFixture((index) => index % 5 === 0);
     const { result, completeResults, ensureRow, loadRows, unmount } = renderSelectors(

@@ -585,6 +585,7 @@ export function useNewRowDispatch() {
     getViewIdFromDatabaseId,
     bindViewSync,
     loadRowDocument,
+    onRowCreated,
     workspaceId,
     readOnly,
     canWrite,
@@ -833,10 +834,6 @@ export function useNewRowDispatch() {
 
         assertCurrent();
 
-        if ((!suppressAutoOpen && shouldOpenRowModal) || openAfterCreate) {
-          navigateToRow?.(rowId);
-        }
-
         // Backfill reciprocal links for two-way relations seeded from filter prefills.
         // Done after row creation so related row docs can be loaded asynchronously.
         // Independent prefills on different fields are processed in parallel.
@@ -859,6 +856,13 @@ export function useNewRowDispatch() {
           )
         );
         assertCurrent();
+
+        await onRowCreated?.(rowId);
+        assertCurrent();
+
+        if ((!suppressAutoOpen && shouldOpenRowModal) || openAfterCreate) {
+          navigateToRow?.(rowId);
+        }
 
         if (isCalendar && shouldOpenRowModal && !suppressAutoOpen) {
           return null;
@@ -889,6 +893,7 @@ export function useNewRowDispatch() {
       loadView,
       loadViewMeta,
       loadRowDocument,
+      onRowCreated,
       navigateToRow,
       rowMap,
       workspaceId,

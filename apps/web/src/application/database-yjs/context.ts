@@ -78,6 +78,10 @@ export interface DatabaseContextState {
    */
   activeViewId: string;
   rowMap: Record<RowId, YDoc> | null;
+  /** Optional membership boundary for a database rendered inside a related subtable. */
+  rowIdScope?: { rowIds: readonly RowId[]; scopeKey: string };
+  /** Called after this database creates a row, so scoped embeds can attach it to their owner. */
+  onRowCreated?: (rowId: RowId) => void | Promise<void>;
   /** Mounted view orders shared with row peeks in this database component. */
   rowOrdersStore?: RowOrdersStore;
   rowOrdersSource?: RowOrdersSource;

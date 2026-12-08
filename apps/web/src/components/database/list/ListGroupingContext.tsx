@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef } from 'react';
 
-import { useListGroupingSelector, useReadOnly } from '@/application/database-yjs';
+import { useDatabaseContext, useListGroupingSelector, useReadOnly } from '@/application/database-yjs';
 import type { DatabaseGrouping } from '@/application/database-yjs';
 import { useSyncListGroupColumnsDispatch } from '@/application/database-yjs/dispatch';
 import { consumeLocalDatabaseGroupInitialization } from '@/application/database-yjs/group-column';
@@ -17,6 +17,7 @@ export function useListGrouping() {
 
 export function useSyncListGroupingMetadata(grouping: DatabaseGrouping) {
   const readOnly = useReadOnly();
+  const { rowIdScope } = useDatabaseContext();
   const syncGroupColumns = useSyncListGroupColumnsDispatch(grouping.groupId);
   const metadataGroupIdsRef = useRef(grouping.metadataGroupIds ?? grouping.activeGroupIds);
   const metadataInitializationGroupRef = useRef(grouping.metadataInitializationGroup);
@@ -29,7 +30,7 @@ export function useSyncListGroupingMetadata(grouping: DatabaseGrouping) {
   }, [grouping.activeGroupIds, grouping.metadataGroupIds, grouping.metadataInitializationGroup]);
 
   useEffect(() => {
-    if (readOnly || !grouping.isGrouped || !grouping.ready || !hasMetadataGroupIds) return;
+    if (readOnly || rowIdScope || !grouping.isGrouped || !grouping.ready || !hasMetadataGroupIds) return;
 
     syncGroupColumns(metadataGroupIdsRef.current);
 
@@ -44,6 +45,7 @@ export function useSyncListGroupingMetadata(grouping: DatabaseGrouping) {
     hasPendingMetadataInitialization,
     syncGroupColumns,
     readOnly,
+    rowIdScope,
   ]);
 }
 

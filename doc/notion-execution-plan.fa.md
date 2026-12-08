@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## وب — ادغام نمای اصلی برای زیرجدول مرتبط (در حال بررسی، ۲۰۲۶-۱۲-۰۹)
+
+- بخش‌های مرتبط از commit `370e7cfd3eb` شاخهٔ `codex/subtable-row-content` با چیدمان و زبانه‌های فعلی ادغام شدند: `RowRelatedSubtables.tsx` از `Database` و `DatabaseViews` استفاده می‌کند، با شناسه‌های Relation دامنهٔ ردیف‌ها محدود می‌شود و هنگام ساخت ردیف، پیوند از مسیر Relation ثبت می‌شود. بارگذاری گروه‌ها محدود و همگام‌سازی metadata گروه برای زیرجدول خاموش است؛ کنترل مجوز و قفل نمای مقصد، همگام‌سازی سند و بازگرداندن خطای پیوند حفظ شده‌اند. زیرجدول در محتوای ردیف است و برای گروه/زبانهٔ تنظیم‌شده قابل انتخاب است.
+- فایل‌های فنی: `application/database-yjs/{context.ts,selector.ts,dispatch/row.ts}`، `components/database/{Database.tsx,components/database-row/RowRelatedSubtables.tsx,grid/GridGroupingContext.tsx,list/ListGroupingContext.tsx}`، `components/editor/components/blocks/database/components/DatabaseContent.tsx` و آزمون‌های `useRowOrdersSelector.progressive.test.tsx` و `RowRelatedSubtables.native.test.tsx`.
+- آزمون‌ها: دو مجموعهٔ قبلی ۲۶/۲۶، آزمون مجزای تغییر دامنهٔ والد ۱/۱ و آزمون نمایش Database بدون آکاردئون با mock مرزها ۱/۱. Jest با `--forceExit` پایان یافت. `git diff --check` موفق؛ کنترل متمرکز قواعد hook و فاصله‌گذاری موفق. `tsc --noEmit --project tsconfig.web.json --pretty false` پس از حدود ۱۱ دقیقه با کد ۱۴۳ و بدون نتیجه متوقف شد. build تولیدی در حال اجراست؛ آزمون مرورگر با حساب واردشده هنوز انجام نشده است.
+- گام بعد: تأیید build، کنترل فایل و تنظیم دامنه، انتشار سرویس وب و تست عمومی؛ سپس بررسی واقعی workspace، ویرایش سلول و ساخت/پیوند ردیف، تغییر مجوز، نماها و گروه‌ها. تا این بررسی‌ها ادعای parity کامل نشود.
+
 ## وب — زیرجدول اصلی و تنظیم زبانه‌های صفحهٔ ردیف (در حال انجام، ۲۰۲۶-۱۲-۰۹)
 
 - به درخواست کاربر نمایش آکاردئونی پذیرفته نشد و انتشار آزمایشی `/srv/hambaft/web-release-row-subtables-20261208-r2` بازگردانده شد؛ نسخهٔ فعال `/srv/hambaft/web-release-grid-freeze-20261208` است. تست مرورگر عمومی انتشار آزمایشی ۲۰۰ و بدون خطای console بود اما با حساب واقعی آزمایش نشد. swap موقت build جمع شد.

@@ -1,116 +1,257 @@
-import { useId, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
+import * as Y from 'yjs';
 
-import {
-  FieldType,
-  useCellSelector,
-  useDatabaseContext,
-  useDatabaseSelector,
-  useFieldSelector,
-  useIsRowLoaded,
-} from '@/application/database-yjs';
+import { useCellSelector, useDatabaseContext, useDatabaseSelector, useFieldSelector } from '@/application/database-yjs';
 import type { RelationCell } from '@/application/database-yjs/cell.type';
-import {
-  filterRelatedSubtableIds,
-  getRelatedSubtableSnapshot,
-  readRelatedSubtable,
-} from '@/application/database-yjs/related-subtables';
-import { YjsDatabaseKey as K } from '@/application/types';
+import { useUpdateRelationCell } from '@/application/database-yjs/dispatch/relation';
+import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
+import { filterRelatedSubtableIds, getRelatedSubtableSnapshot, readRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { getRelationRowIdsFromCell, normalizeRelationRowIds } from '@/application/database-yjs/relation/cell';
+import { AccessLevel, type YDatabase, type YDatabaseCell, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
+import { Database } from '@/components/database';
 import RelationCellMenu from '@/components/database/components/cell/relation/RelationCellMenu';
-import RelationItems from '@/components/database/components/cell/relation/RelationItems';
 import { Button } from '@/components/ui/button';
 
-const EMPTY_RELATION_CELL: RelationCell = {
-  fieldType: FieldType.Relation,
-  data: undefined as unknown as RelationCell['data'],
-  createdAt: 0,
-  lastModified: 0,
+type LoadedTarget = {
+  databaseId: string;
+  databaseDoc: YDoc;
+  baseViewId: string;
+  name: string;
+  canWrite: boolean;
 };
 
-function LinkedRows({ rowId, fieldId }: { rowId: string; fieldId: string }) {
+function relationRowIds(cell?: RelationCell): string[] {
+  return cell?.data instanceof Y.Array ? normalizeRelationRowIds(cell.data.toArray()) : [];
+}
+
+function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: string }) {
   const { t } = useTranslation();
   const context = useDatabaseContext();
-  const loaded = useIsRowLoaded(rowId);
+  const { canWrite: ownerCanWrite, readOnly, getViewIdFromDatabaseId, loadView, loadViewMeta, workspaceId, bindViewSync, scheduleDeferredCleanup, rowMap, ensureRow, navigateToView } = context;
+  const { field } = useFieldSelector(fieldId);
+  const targetDatabaseId = readRelatedSubtable(field);
   const cell = useCellSelector({ rowId, fieldId }) as RelationCell | undefined;
+  const relationData = cell?.data;
+  const [rowIds, setRowIds] = useState(() => relationRowIds(cell));
+  const [loadedTarget, setLoadedTarget] = useState<LoadedTarget | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [activeViewId, setActiveViewId] = useState('');
+  const [writableViewId, setWritableViewId] = useState('');
   const [adding, setAdding] = useState(false);
-  const canAdd = loaded && context.canWrite === true && !context.readOnly && Boolean(context.createRow);
-  const relationCell = cell ?? EMPTY_RELATION_CELL;
+  const labelId = useId();
+  const relationOption = field ? parseRelationTypeOption(field) : undefined;
+  const updateRelationCell = useUpdateRelationCell(rowId, fieldId,
+    relationOption?.is_two_way ? undefined : relationOption);
+
+  const updateRowIds = useCallback(() => {
+    const next = relationData instanceof Y.Array ? normalizeRelationRowIds(relationData.toArray()) : [];
+
+    setRowIds((current) => current.length === next.length && current.every((id, index) => id === next[index])
+      ? current
+      : next);
+  }, [relationData]);
+
+  useEffect(() => {
+    updateRowIds();
+    if (!(relationData instanceof Y.Array)) return;
+    relationData.observe(updateRowIds);
+    return () => relationData.unobserve(updateRowIds);
+  }, [relationData, updateRowIds]);
+
+  useEffect(() => {
+    setLoadedTarget(null);
+    setFailed(false);
+    if (!targetDatabaseId) {
+      setLoading(false);
+      return;
+    }
+
+    if (!getViewIdFromDatabaseId || !loadView) {
+      setLoading(false);
+      setFailed(true);
+      return;
+    }
+
+    let cancelled = false;
+    const getTargetViewId = getViewIdFromDatabaseId;
+    const loadTargetView = loadView;
+
+    setLoading(true);
+
+    void (async () => {
+      try {
+        const baseViewId = await getTargetViewId(targetDatabaseId);
+
+        if (!baseViewId) throw new Error('Related database view is unavailable');
+
+        const [databaseDoc, viewMeta] = await Promise.all([
+          loadTargetView(baseViewId, false, false, {
+            databaseId: targetDatabaseId,
+            databaseMetadataOnly: true,
+          }),
+          loadViewMeta
+            ? loadViewMeta(baseViewId, undefined, { authoritative: true }).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+
+        if (cancelled) return;
+
+        const database = databaseDoc?.getMap(E.data_section).get(E.database) as YDatabase | undefined;
+
+        if (!databaseDoc || database?.get(K.id) !== targetDatabaseId) {
+          throw new Error('Related database is unavailable');
+        }
+
+        const canWrite = Boolean(
+          ownerCanWrite === true && !readOnly &&
+          viewMeta?.view_id === baseViewId && (!viewMeta.workspace_id || viewMeta.workspace_id === workspaceId) && !viewMeta.is_locked &&
+          (viewMeta.access_level ?? AccessLevel.ReadOnly) >= AccessLevel.ReadAndWrite
+        );
+        const loaded: LoadedTarget = {
+          databaseId: targetDatabaseId,
+          databaseDoc,
+          baseViewId,
+          name: viewMeta?.name || field?.get(K.name) || t('relatedSubtables.title'),
+          canWrite,
+        };
+
+        setLoadedTarget(loaded);
+        setActiveViewId(baseViewId);
+        setWritableViewId(canWrite ? baseViewId : '');
+      } catch {
+        if (!cancelled) setFailed(true);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ownerCanWrite, getViewIdFromDatabaseId, loadView, loadViewMeta,
+    readOnly, workspaceId, field, targetDatabaseId, t]);
+
+  useEffect(() => {
+    if (!loadedTarget || loadedTarget.databaseId !== targetDatabaseId || !bindViewSync) return;
+    const doc = loadedTarget.databaseDoc;
+
+    if (!scheduleDeferredCleanup) {
+      bindViewSync(doc);
+      return;
+    }
+
+    const wasBound = (doc as YDoc & { _syncBound?: boolean })._syncBound === true;
+    const binding = bindViewSync(doc, { retain: true });
+
+    if (!binding || (!wasBound && (doc as YDoc & { _syncBound?: boolean })._syncBound)) return;
+    return () => scheduleDeferredCleanup?.(binding.doc.guid);
+  }, [bindViewSync, scheduleDeferredCleanup, loadedTarget, targetDatabaseId]);
+
+  useEffect(() => {
+    if (!activeViewId || !loadedTarget) return;
+    let cancelled = false;
+
+    setWritableViewId('');
+    void loadViewMeta?.(activeViewId, undefined, { authoritative: true }).then((view) => {
+      if (!cancelled && loadedTarget.canWrite && view?.view_id === activeViewId && !view.is_locked &&
+        (!view.workspace_id || view.workspace_id === workspaceId) &&
+        (view.access_level ?? AccessLevel.ReadOnly) >= AccessLevel.ReadAndWrite) setWritableViewId(activeViewId);
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [activeViewId, loadViewMeta, workspaceId, loadedTarget]);
+
+  const onRowCreated = useCallback(async (createdRowId: string) => {
+    if (!targetDatabaseId || readRelatedSubtable(field) !== targetDatabaseId || !ownerCanWrite || readOnly) {
+      toast.error(t('relatedSubtables.createdWithoutLink'));
+      throw new Error('Related row was created but could not be linked');
+    }
+
+    try {
+      await updateRelationCell({ insertedRowIds: [createdRowId] });
+      let sourceDoc = rowMap?.[rowId];
+
+      if (!sourceDoc && ensureRow) {
+        const ensured = await ensureRow(rowId);
+
+        if (ensured) sourceDoc = ensured;
+      }
+
+      const sourceRow = sourceDoc?.getMap(E.data_section).get(E.database_row);
+      const sourceCells = (sourceRow as Y.Map<unknown> | undefined)?.get(K.cells) as Y.Map<unknown> | undefined;
+      const sourceCell = sourceCells?.get(fieldId) as YDatabaseCell | undefined;
+      const linked = getRelationRowIdsFromCell(sourceCell);
+
+      if (!linked.includes(createdRowId)) throw new Error('Related row was created but could not be linked');
+    } catch {
+      toast.error(t('relatedSubtables.createdWithoutLink'));
+      throw new Error('Related row was created but could not be linked');
+    }
+  }, [ownerCanWrite, readOnly, rowMap, ensureRow, field, fieldId, rowId, t, targetDatabaseId, updateRelationCell]);
+
+  const scope = useMemo(() => ({
+    rowIds,
+    scopeKey: JSON.stringify([rowId, fieldId, targetDatabaseId, rowIds]),
+  }), [fieldId, rowId, rowIds, targetDatabaseId]);
+
+  if (!targetDatabaseId) return null;
+
+  const targetIsCurrent = loadedTarget?.databaseId === targetDatabaseId;
+  const selectedViewId = targetIsCurrent && activeViewId ? activeViewId : loadedTarget?.baseViewId ?? '';
+  const canWrite = Boolean(targetIsCurrent && loadedTarget?.canWrite && writableViewId === selectedViewId);
 
   return (
-    <div className='mt-2 min-w-0'>
-      {!loaded ? (
-        <p role='status'>{t('loading')}</p>
-      ) : (
+    <section aria-labelledby={labelId} className='my-6 min-w-0'
+      data-testid='row-related-subtable'>
+      <h3 id={labelId} className='mb-3 break-words text-base font-semibold'>
+        <bdi>{field?.get(K.name) || t('relatedSubtables.title')}</bdi>
+      </h3>
+      {targetIsCurrent && selectedViewId ? (
         <>
-          <RelationItems cell={relationCell} fieldId={fieldId} wrap subtable />
-          {canAdd && (
-            <div className='relative mt-2 w-fit'>
+          {canWrite && (
+            <div className='relative mb-3 w-fit'>
               <Button type='button' size='sm' variant='outline' onClick={() => setAdding(true)}>
                 {t('relatedSubtables.addRow')}
               </Button>
-              {adding && (
-                <RelationCellMenu
-                  cell={cell}
-                  fieldId={fieldId}
-                  rowId={rowId}
-                  open={adding}
-                  onOpenChange={setAdding}
-                  subtable
-                />
-              )}
+              {adding && <RelationCellMenu cell={cell} fieldId={fieldId} rowId={rowId} open={adding}
+                onOpenChange={setAdding} subtable />}
             </div>
           )}
+          <Database
+            {...context}
+            doc={loadedTarget.databaseDoc}
+            databasePageId={loadedTarget.baseViewId}
+            activeViewId={selectedViewId}
+            databaseName={loadedTarget.name}
+            rowIdScope={scope}
+            onRowCreated={canWrite ? onRowCreated : undefined}
+            readOnly={!canWrite}
+            canWrite={canWrite}
+            canShare={false}
+            canComment={canWrite && Boolean(context.canComment)}
+            isDocumentBlock={false}
+            embeddedHeight={undefined}
+            paddingStart={0}
+            paddingEnd={0}
+            showActions
+            onChangeView={(viewId) => { setWritableViewId(''); setActiveViewId(viewId); }}
+            onViewAdded={(viewId) => { setWritableViewId(''); setActiveViewId(viewId); }}
+            onOpenRowPage={(childRowId) => navigateToView?.(loadedTarget.baseViewId, childRowId)}
+          />
         </>
-      )}
-    </div>
-  );
-}
-
-function RelatedSubtableSection({
-  rowId,
-  fieldId,
-  display = 'disclosure',
-}: {
-  rowId: string;
-  fieldId: string;
-  display?: 'disclosure' | 'tab' | 'inline';
-}) {
-  const { t } = useTranslation();
-  const { field } = useFieldSelector(fieldId);
-  const target = readRelatedSubtable(field);
-  const [opened, setOpened] = useState(false);
-
-  if (!target) return null;
-
-  const name = field?.get(K.name) || t('relatedSubtables.title');
-
-  if (display === 'tab' || display === 'inline') {
-    return (
-      <section className='min-w-0' aria-label={name} data-testid={`row-related-subtable-tab-${fieldId}`}>
-        <h2 className={display === 'tab' ? 'sr-only' : 'mb-2 text-lg font-semibold'}>
-          <bdi>{name}</bdi>
-        </h2>
-        <LinkedRows key={JSON.stringify([rowId, target])} rowId={rowId} fieldId={fieldId} />
-      </section>
-    );
-  }
-
-  return (
-    <details
-      className='mx-2 my-2 min-w-0 rounded-lg border border-border-primary p-3'
-      onToggle={(event) => setOpened(event.currentTarget.open)}
-    >
-      <summary className='cursor-pointer break-words font-medium'>
-        <bdi>{name}</bdi>
-        <span className='ms-2 text-sm text-text-secondary'>{t('relatedSubtables.title')}</span>
-      </summary>
-      {opened && <LinkedRows key={JSON.stringify([rowId, target])} rowId={rowId} fieldId={fieldId} />}
-    </details>
+      ) : loading ? (
+        <p role='status' className='py-6 text-center text-sm text-text-secondary'>{t('loading')}</p>
+      ) : failed ? (
+        <p role='alert' className='py-6 text-center text-sm text-text-secondary'>{t('relatedSubtables.targetUnavailable')}</p>
+      ) : null}
+    </section>
   );
 }
 
 export function RowRelatedSubtableTab({ rowId, fieldId }: { rowId: string; fieldId: string }) {
-  return <RelatedSubtableSection rowId={rowId} fieldId={fieldId} display='tab' />;
+  return <RelatedSubtableSection key={`${rowId}:${fieldId}`} rowId={rowId} fieldId={fieldId} />;
 }
 
 export default function RowRelatedSubtables({ rowId, fieldIds }: { rowId: string; fieldIds?: string[] }) {
@@ -120,24 +261,13 @@ export default function RowRelatedSubtables({ rowId, fieldIds }: { rowId: string
   const { t } = useTranslation();
   const ids = filterRelatedSubtableIds(JSON.parse(snapshot) as string[], fieldIds);
 
-  if (
-    !ids.length ||
-    context.dataSource?.type === 'history' ||
-    context.templateEditingRowId ||
-    context.isDashboardWidget ||
-    !context.workspaceId ||
-    !context.getViewIdFromDatabaseId
-  )
-    return null;
+  if (!ids.length || context.dataSource?.type === 'history' || context.templateEditingRowId ||
+      context.isDashboardWidget || !context.workspaceId || !context.getViewIdFromDatabaseId) return null;
 
   return (
-    <section aria-labelledby={label} data-testid='row-related-subtables'>
-      <h2 id={label} className='sr-only'>
-        {t('relatedSubtables.title')}
-      </h2>
-      {ids.map((fieldId) => (
-        <RelatedSubtableSection key={fieldId} fieldId={fieldId} rowId={rowId} display='inline' />
-      ))}
+    <section aria-labelledby={label} data-testid='row-related-subtables' className='min-w-0'>
+      <h2 id={label} className='sr-only'>{t('relatedSubtables.title')}</h2>
+      {ids.map((fieldId) => <RelatedSubtableSection key={`${rowId}:${fieldId}`} fieldId={fieldId} rowId={rowId} />)}
     </section>
   );
 }
