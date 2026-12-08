@@ -24,13 +24,14 @@ export interface BoardColumnCalculation {
 }
 
 /** A row of a column as the calculation reads it. */
-function readCalculationRow(rowDoc: YDoc | undefined, fieldId: string): BoardGroupCalculationRow {
+function readCalculationRow(rowDoc: YDoc | undefined, fieldId: string): BoardGroupCalculationRow | undefined {
   const row = rowDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database_row) as YDatabaseRow | undefined;
 
+  if (!row) return undefined;
   return {
-    cell: row?.get(YjsDatabaseKey.cells)?.get(fieldId),
-    createdAt: row?.get(YjsDatabaseKey.created_at),
-    lastModified: row?.get(YjsDatabaseKey.last_modified),
+    cell: row.get(YjsDatabaseKey.cells)?.get(fieldId),
+    createdAt: row.get(YjsDatabaseKey.created_at),
+    lastModified: row.get(YjsDatabaseKey.last_modified),
   };
 }
 
@@ -115,11 +116,16 @@ export function useBoardGroupCalculations({
     const result = new Map<string, BoardColumnCalculation>();
 
     groupResult.forEach((rows, columnId) => {
-      const value = computeBoardGroupCalculation({
-        type: calculation.type,
-        field,
-        rows: rows.map((row) => readCalculationRow(groupingRows[row.id], calculation.fieldId)),
-      });
+      const inputs = rows.map((row) => readCalculationRow(groupingRows[row.id], calculation.fieldId));
+
+      // Restored grouping can render before a row document is resident. A blank
+      // cell is a real reading; a missing row would make the whole result partial.
+      if (!inputs.every((row): row is BoardGroupCalculationRow => row !== undefined)) {
+        result.set(columnId, { text: '', tooltip });
+        return;
+      }
+
+      const value = computeBoardGroupCalculation({ type: calculation.type, field, rows: inputs });
 
       result.set(columnId, {
         text: formatBoardGroupCalculation(value, { type: calculation.type, field, locale, labels }),

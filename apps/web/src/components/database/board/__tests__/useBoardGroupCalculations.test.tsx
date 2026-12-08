@@ -139,6 +139,26 @@ describe('useBoardGroupCalculations', () => {
     expect(result.current).not.toBe(initial);
   });
 
+  it('does not count an unavailable row as empty, but counts a hydrated row without a cell', () => {
+    const { groupResult, groupingRows: { r1 } } = createBoard();
+    const readyWithoutAmount = createRowDoc('r2', 'db', { note: createCell(FieldType.RichText, 'loaded') });
+    const calculation = { type: CalculationType.CountEmpty, fieldId: 'amount' };
+    const separateRow = { id: 'r1', height: 36 };
+
+    groupResult.set('other', [separateRow]);
+    const { result, rerender } = renderHook(
+      (groupingRows: Record<string, YDoc>) => useBoardGroupCalculations({ groupResult, groupingRows, calculation }),
+      { initialProps: { r1 } as Record<string, YDoc> }
+    );
+
+    expect(result.current?.get('col')?.text).toBe('');
+    expect(result.current?.get('other')?.text).toBe('0');
+    rerender({ r1, r2: new Y.Doc() as YDoc });
+    expect(result.current?.get('col')?.text).toBe('');
+    rerender({ r1, r2: readyWithoutAmount });
+    expect(result.current?.get('col')?.text).toBe('1');
+  });
+
   it('shows card counts (null) without a calculation', () => {
     const board = createBoard();
     const { result } = renderHook(() => useBoardGroupCalculations({ ...board, calculation: undefined }));
