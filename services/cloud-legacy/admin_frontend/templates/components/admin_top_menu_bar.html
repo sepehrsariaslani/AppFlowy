@@ -10,9 +10,12 @@
       class="button red admin-self-profile-button"
       data-console-nav="self-profile"
       aria-label="مشاهدهٔ حساب من"
+      {% if !user.email.trim().is_empty() %}aria-describedby="console-self-profile-email"{% endif %}
     >
       <span>حساب من</span>
-      <bdi dir="ltr">{{ user.email|escape }}</bdi>
+      {% if !user.email.trim().is_empty() %}
+      <bdi id="console-self-profile-email" dir="ltr">{{ user.email|escape }}</bdi>
+      {% endif %}
     </button>
   </div>
 

@@ -44,12 +44,24 @@ mod tests {
         assert!(html.contains(r##"hx-target="#sidebar-content""##));
         assert!(html.contains(r#"hx-get="../../web/components/admin/users""#));
         assert!(html.contains(r#"hx-post="../../web-api/logout""#));
-        assert!(html.contains(r#"<bdi dir="ltr">&lt;b&gt;synthetic@example.invalid&lt;/b&gt;</bdi>"#));
+        assert!(html.contains(r#"aria-describedby="console-self-profile-email""#));
+        assert!(html.contains(r#"<bdi id="console-self-profile-email" dir="ltr">&lt;b&gt;synthetic@example.invalid&lt;/b&gt;</bdi>"#));
         assert!(!html.contains("<b>synthetic@example.invalid</b>"));
         assert!(html.contains("مدیریت پایگاه‌دادهٔ"));
         assert!(html.contains("مدیریت فضای ذخیره‌سازی اشیا"));
         assert!(html.contains(r#"href="/pgadmin" aria-label="باز کردن pgAdmin""#));
         assert!(html.contains(r#"href="/minio""#));
+    }
+
+    #[test]
+    fn keeps_self_profile_action_available_without_an_email_description() {
+        let html = AdminFixture {
+            user: &UserFixture { email: "  \t" },
+            path_prefix: "/console-test",
+        }.render().unwrap();
+        assert!(html.contains(r#"aria-label="مشاهدهٔ حساب من""#));
+        assert!(html.contains(r#"hx-get="../../web/components/user/user""#));
+        assert!(!html.contains("console-self-profile-email"));
     }
 
     #[test]

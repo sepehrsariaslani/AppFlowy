@@ -64,12 +64,14 @@ try {
         const main = document.querySelector('#sidebar-content').getBoundingClientRect();
         const skip = document.querySelector('.admin-console-skip');
         const brand = document.querySelector('#top-menu-bar [data-console-brand]');
+        const selfProfile = document.querySelector('[data-console-nav="self-profile"]');
+        const accountEmail = document.getElementById(selfProfile.getAttribute('aria-describedby'));
         return {
           language: root.lang, direction: getComputedStyle(root).direction,
           font: getComputedStyle(document.body).fontFamily,
           buttonFont: getComputedStyle(document.querySelector('#logoutBtn')).fontFamily,
           fontFaces: document.fonts.size,
-          email: getComputedStyle(document.querySelector('#top-menu-bar bdi')).direction,
+          email: accountEmail && selfProfile.contains(accountEmail) ? getComputedStyle(accountEmail).direction : null,
           menuX: menu.left, mainX: main.left, menuBottom: menu.bottom, mainTop: main.top,
           width: root.clientWidth, scrollWidth: root.scrollWidth,
           unfocusedSkipWidth: skip.getBoundingClientRect().width,
