@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { copyTextToClipboard } from '@/utils/copy';
 
 type Source = { id: string; name: string; text: string };
@@ -52,6 +53,7 @@ function AITextCellActions({
   focusCell: () => void;
 }) {
   const { t } = useTranslation();
+  const locale = useAppLocale();
   const aiEnabled = useAIEnabled();
   const { field, clock } = useFieldSelector(fieldId);
 
@@ -357,24 +359,50 @@ function AITextCellActions({
               </div>
             </div>
           ) : review.fields.length ? (
-            <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
-              {review.fields.map(({ id, name }) => (
-                <li key={id}>
-                  <label className='flex items-start gap-2'>
-                    <input type='checkbox' checked={selected.has(id)} disabled={loading} onChange={(event) => {
-                      const checked = event.currentTarget.checked;
-                      setSelected((previous) => {
-                        const next = new Set(previous);
-                        if (checked) next.add(id);
-                        else next.delete(id);
-                        return next;
-                      });
-                    }} />
-                    <bdi dir='auto' className='break-words'>{name}</bdi>
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <div className='min-w-0'>
+              <div className='mb-2 flex flex-wrap gap-2'>
+                <Button type='button' variant='ghost' size='sm' disabled={loading}
+                  aria-disabled={selected.size === review.fields.length || loading}
+                  onClick={() => {
+                    if (loadingRef.current || selected.size === review.fields.length) return;
+                    setSelected(new Set(review.fields.map(({ id }) => id)));
+                  }}>
+                  {t('grid.aiCellSelectAllSources')}
+                </Button>
+                <Button type='button' variant='ghost' size='sm' disabled={loading}
+                  aria-disabled={!selected.size || loading}
+                  onClick={() => {
+                    if (loadingRef.current || !selected.size) return;
+                    setSelected(new Set());
+                  }}>
+                  {t('grid.aiCellClearSources')}
+                </Button>
+                <p role='status' aria-atomic='true' className='px-1 text-sm text-text-secondary'>
+                  {t('grid.aiCellSelectedSourceCount', {
+                    selected: selected.size.toLocaleString(locale),
+                    total: review.fields.length.toLocaleString(locale),
+                  })}
+                </p>
+              </div>
+              <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
+                {review.fields.map(({ id, name }) => (
+                  <li key={id}>
+                    <label className='flex items-start gap-2'>
+                      <input type='checkbox' checked={selected.has(id)} disabled={loading} onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setSelected((previous) => {
+                          const next = new Set(previous);
+                          if (checked) next.add(id);
+                          else next.delete(id);
+                          return next;
+                        });
+                      }} />
+                      <bdi dir='auto' className='break-words'>{name}</bdi>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : <p className='text-sm text-text-secondary'>{t('grid.aiCellNoSourceText')}</p>}
           <DialogFooter>
             <Button type='button' variant='outline' onClick={closeReview}>{t('button.cancel')}</Button>

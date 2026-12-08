@@ -109,8 +109,20 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   }
   render(cell(true));
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
   const submit = screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }) as HTMLButtonElement;
+  const clear = screen.getByRole('button', { name: 'grid.aiCellClearSources' });
+  const selectAll = screen.getByRole('button', { name: 'grid.aiCellSelectAllSources' });
+
+  fireEvent.click(clear);
+  expect(submit.disabled).toBe(true);
+  expect(screen.getAllByRole<HTMLInputElement>('checkbox').every((input) => !input.checked)).toBe(true);
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockTranslate).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  fireEvent.click(selectAll);
+  expect(screen.getAllByRole<HTMLInputElement>('checkbox').every((input) => input.checked)).toBe(true);
+  expect(screen.getByText('grid.aiCellSelectedSourceCount')).toBeTruthy();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
 
   fireEvent.click(screen.getByRole('checkbox', { name: 'عنوان کار' }));
   expect(submit.disabled).toBe(true);
