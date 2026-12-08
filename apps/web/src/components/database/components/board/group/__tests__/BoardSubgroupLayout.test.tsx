@@ -100,6 +100,9 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
     .toEqual(['/covers/m_cover_image_2.png', '/covers/m_cover_image_2.png']);
   expect(within(screen.getByTestId('board-subgroup-unknown')).queryByTestId('board-subgroup-cover-image')).toBeNull();
   expect(screen.queryByText('hidden')).toBeNull();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
+  expect(screen.getByTestId('board-subgroup-column-count-done').textContent).toBe('1');
+  expect(screen.queryByTestId('board-subgroup-column-count-hidden')).toBeNull();
   expect(checked.getAllByText('due')).toHaveLength(2);
   expect(checked.getAllByText('due').every((node) => node.dataset.readonly === 'true')).toBe(true);
   expect(screen.queryByText('hidden-property')).toBeNull();
@@ -137,9 +140,11 @@ it('bounds card placements and preserves the historical board without live metad
 
   expect(screen.getAllByTestId(/^board-subgroup-task-/)).toHaveLength(50);
   expect(screen.queryByTestId('board-subgroup-task-task-51')).toBeNull();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
   fireEvent.click(screen.getByRole('button', { name: 'grid.row.loadMore' }));
   expect(screen.getByTestId('board-subgroup-task-task-51')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'grid.row.loadMore' })).toBeNull();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
 
   jest.mocked(useDatabaseContext).mockReturnValue({
     dataSource: { type: 'history', id: 'snapshot' },

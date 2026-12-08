@@ -22,6 +22,7 @@ import {
 } from '@/components/database/gallery/GallerySubgroupCards';
 
 import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
+import { useAppLocale } from '@/i18n/useAppLocale';
 
 import { BoardCardPropertySelectionContext } from './board-display-context';
 
@@ -122,6 +123,15 @@ function BoardLanes({
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const columnIds = useMemo(() => columns.map(({ id }) => id), [columns]);
+  const locale = useAppLocale();
+  const number = useMemo(() => new Intl.NumberFormat(locale), [locale]);
+  const columnCounts = useMemo(() => new Map(columnIds.map((id) => {
+    const rowIds = new Set((groupResult.get(id) ?? []).map((row) => row.id));
+
+    rowIds.delete('');
+    rowIds.delete('new_card');
+    return [id, rowIds.size] as const;
+  })), [columnIds, groupResult]);
   const visibleRows = useMemo(() => {
     const unique = new Map<string, Row>();
 
@@ -217,7 +227,9 @@ function BoardLanes({
         <div className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3' data-testid='board-subgroups'>
           <div className='w-fit min-w-full'>
             <div className={COLUMN_LAYOUT}>
-              {columns.map(({ id }) => <SubgroupColumnHeader fieldId={fieldId} id={id} key={id} />)}
+              {columns.map(({ id }) => (
+                <SubgroupColumnHeader count={number.format(columnCounts.get(id) ?? 0)} fieldId={fieldId} id={id} key={id} />
+              ))}
             </div>
             {sections}
             {projection.totalOpenPlacements > limit ? (
@@ -232,10 +244,18 @@ function BoardLanes({
   );
 }
 
-function SubgroupColumnHeader({ fieldId, id }: { fieldId: string; id: string }) {
+function SubgroupColumnHeader({ count, fieldId, id }: { count: string; fieldId: string; id: string }) {
+  const { t } = useTranslation();
   const { header } = useRenderColumn(id, fieldId);
 
-  return <div className='min-w-0 rounded-md bg-surface-layer-01 px-2 py-1 text-sm'>{header}</div>;
+  return (
+    <div className='flex min-w-0 items-center justify-between gap-2 rounded-md bg-surface-layer-01 px-2 py-1 text-sm'>
+      <span className='min-w-0 truncate'>{header}</span>
+      <bdi aria-hidden='true' className='shrink-0 tabular-nums text-text-secondary'
+        data-testid={`board-subgroup-column-count-${id}`}>{count}</bdi>
+      <span className='sr-only'>{t('board.subgroupColumnCount', { value: count })}</span>
+    </div>
+  );
 }
 
 function SubgroupTask({ fieldId, propertyIds, rowId }: { fieldId: string; propertyIds: string[]; rowId: string }) {

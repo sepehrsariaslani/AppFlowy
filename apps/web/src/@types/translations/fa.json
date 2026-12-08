@@ -2284,6 +2284,7 @@
     },
     "slashMenu": {
       "board": {
+    "subgroupColumnCount": "تعداد کارت‌های ستون: {{value}}",
         "selectABoardToLinkTo": "یک بورد برای لینک کردن انتخاب کنید.",
         "createANewBoard": "ایجاد یک بورد جدید"
       },
