@@ -472,6 +472,27 @@ describe('GridSprintOverview', () => {
     expect(task('active')).toBeNull();
     expect(task('active-pending')).toBeNull();
 
+    const activeScope = within(activeRelease!);
+    const order = activeScope.getByRole<HTMLSelectElement>('combobox', { name: 'nativeSprint.taskOrder' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
+    fireEvent.change(search, { target: { value: 'نسخه' } });
+    fireEvent.change(order, { target: { value: 'nameDescending' } });
+    fireEvent.click(activeScope.getByRole('button', { name: 'nativeSprint.resetTaskReview' }));
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(order.value).toBe('view');
+    expect(document.activeElement).toBe(search);
+    expect(activeScope.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.all' })
+      .getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' })
+      .getAttribute('aria-pressed')).toBe('true');
+    expect(task('active')).toBeTruthy();
+    expect(task('active-pending')).toBeTruthy();
+    expect(task('active-unknown')).toBeTruthy();
+    expect(task('active-hidden')).toBeNull();
+    expect(finished.done.get(YjsDatabaseKey.data)).toBe('No');
+
+    choose('unknown');
     mockDoneType = FieldType.SingleSelect;
     rerender(<GridSprintOverview grouping={grouping} />);
     expect(screen.queryByRole('group', { name: 'nativeSprint.currentCompletionScope' })).toBeNull();
@@ -608,6 +629,9 @@ describe('GridSprintOverview', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
     expect(rowLabels()).toEqual(['Task matched']);
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.resetTaskReview' }));
+    expect(rowLabels()).toEqual(['Task unsnapshotted', 'Task matched', 'Task incomplete']);
+    expect(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.all' }).getAttribute('aria-pressed')).toBe('true');
     unmount();
     Object.values(mockRowMap).forEach((doc) => doc.destroy());
   });

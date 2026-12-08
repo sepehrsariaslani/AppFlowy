@@ -120,6 +120,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const [opened, setOpened] = useState(false);
   const [limit, setLimit] = useState(TASK_PAGE_SIZE);
   const taskList = useRef<HTMLUListElement>(null);
+  const headingButton = useRef<HTMLButtonElement>(null);
   const nextTaskFocus = useRef<{ index: number; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
   const [taskQuery, setTaskQuery] = useState('');
@@ -173,6 +174,16 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
     return taskOrder === 'nameAscending' ? comparison : -comparison;
   }) : matchedRows;
   const transformed = taskTerms.length > 0 || filteringCurrent || Boolean(visibleCompletion && outcome !== 'all');
+  const canResetReview = transformed || Boolean(taskQuery) || sortTasks;
+  const resetTaskReview = () => {
+    setOutcome('all');
+    setCurrentFilter(undefined);
+    setTaskOrder('view');
+    setTaskQuery('');
+    setLimit(TASK_PAGE_SIZE);
+    nextTaskFocus.current = undefined;
+    (taskSearchInput.current ?? headingButton.current)?.focus();
+  };
 
   useLayoutEffect(() => {
     const pending = nextTaskFocus.current;
@@ -193,6 +204,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
         <button
           type='button'
           aria-expanded={opened}
+          ref={headingButton}
           className='flex max-w-full flex-wrap gap-x-2 rounded text-start hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
           onClick={() => {
             if (opened) {
@@ -286,6 +298,11 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
                 filteringCurrent ? 'nativeSprint.noVisibleCurrentCompletion' : 'nativeSprint.noVisibleCloseOutcome')
               : transformed ? t('nativeSprint.matchedTaskCount', { value: number.format(shownRows.length) }) : null}
           </div>
+          {canResetReview && (
+            <Button type='button' variant='ghost' size='sm' className='ms-2' onClick={resetTaskReview}>
+              {t('nativeSprint.resetTaskReview')}
+            </Button>
+          )}
           <ul ref={taskList} className='ms-2 border-s border-border-primary'>
             {shownRows.slice(0, limit).map((id) => {
               const done = visibleCompletion?.get(id);
