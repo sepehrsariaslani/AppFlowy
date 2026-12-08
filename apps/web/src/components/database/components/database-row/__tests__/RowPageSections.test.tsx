@@ -39,7 +39,13 @@ jest.mock('@/application/database-yjs', () => ({
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) =>
-      key === 'grid.rowPage.linkedDatabaseTabOption' ? `${key}:${values?.name}` : key,
+      [
+        'grid.rowPage.linkedDatabaseTabOption',
+        'grid.rowPage.pinPropertyOption',
+        'grid.rowPage.detailPropertyOption',
+      ].includes(key)
+        ? `${key}:${values?.name}`
+        : key,
   }),
 }));
 
@@ -200,4 +206,37 @@ it('adds an authenticated related subtable as a persistent row page tab', async 
 
   fireEvent.click(relatedTab);
   expect((await screen.findByTestId('linked-tab-related-field')).textContent).toBe('row-one');
+}, 15_000);
+
+it('pins important properties below the title and places selected details in the side panel', async () => {
+  const simpleView = { ...mockView, extra: {} };
+  let persistedExtra: Record<string, unknown> = simpleView.extra;
+  const loadViewMeta = jest.fn().mockImplementation(async () => ({ ...simpleView, extra: persistedExtra }));
+  const propertySlot = jest.fn((options?: { fieldIds?: string[] }) => (
+    <div data-testid={`rendered-${options?.fieldIds?.join('-') || 'remaining-properties'}`} />
+  ));
+
+  jest.mocked(pageService.updateExtraIfUnchanged).mockImplementation(async (_workspaceId, _viewId, _expected, extra) => {
+    persistedExtra = extra;
+  });
+  setContext({ canWrite: true, readOnly: false, loadViewMeta });
+
+  render(<RowPageSections rowId='row-one' properties={propertySlot} discussion='discussion' content='content' />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'grid.rowPage.pinPropertyOption:وضعیت' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'grid.rowPage.detailPropertyOption:موعد' }));
+  fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
+
+  expect(await screen.findByTestId('rendered-field-one')).toBeTruthy();
+  expect(await screen.findByTestId('rendered-field-two')).toBeTruthy();
+  expect(screen.getByRole('complementary', { name: 'grid.rowPage.detailsPanel' })).toBeTruthy();
+  expect(propertySlot).toHaveBeenCalledWith(
+    expect.objectContaining({ fieldIds: ['field-one'], showAuxiliary: false, displayMode: 'cards' })
+  );
+  expect(propertySlot).toHaveBeenCalledWith(expect.objectContaining({ fieldIds: ['field-two'], showAuxiliary: false }));
+  expect(persistedExtra.appflowy_row_page_layout_v1).toMatchObject({
+    pinned: ['field-one'],
+    details: ['field-two'],
+  });
 }, 15_000);

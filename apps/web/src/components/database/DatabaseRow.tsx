@@ -68,6 +68,7 @@ export function DatabaseRow({
                 excludedFieldIds={options?.excludedFieldIds}
                 showAuxiliary={options?.showAuxiliary}
                 relatedSubtableFieldIds={options?.relatedSubtableFieldIds}
+                displayMode={options?.displayMode}
               />
             </Suspense>
           )}

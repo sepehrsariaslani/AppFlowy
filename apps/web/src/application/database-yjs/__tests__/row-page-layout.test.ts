@@ -33,6 +33,20 @@ describe('row page layout metadata', () => {
     });
   });
 
+  it('limits pinned properties to the supported maximum before assigning other fields', () => {
+    const pinned = Array.from({ length: 18 }, (_, index) => `field-${index}`);
+    const layout = parseRowPageLayout({
+      [ROW_PAGE_LAYOUT_EXTRA_KEY]: {
+        version: 1,
+        pinned,
+        details: ['field-17', 'detail-field'],
+      },
+    });
+
+    expect(layout.pinned).toHaveLength(15);
+    expect(layout.details).toEqual(['detail-field']);
+  });
+
   it('preserves metadata owned by other view features when saving a layout', () => {
     const merged = mergeRowPageLayout(
       { appflowy_list_view_settings: { row_density: 'compact' }, extension: { enabled: true } },

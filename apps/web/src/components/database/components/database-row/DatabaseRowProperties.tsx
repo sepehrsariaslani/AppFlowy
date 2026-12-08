@@ -19,6 +19,7 @@ export function DatabaseRowProperties({
   excludedFieldIds,
   showAuxiliary = true,
   relatedSubtableFieldIds,
+  displayMode = 'list',
 }: {
   rowId: string;
   templateStyle?: boolean;
@@ -26,6 +27,7 @@ export function DatabaseRowProperties({
   excludedFieldIds?: string[];
   showAuxiliary?: boolean;
   relatedSubtableFieldIds?: string[];
+  displayMode?: 'list' | 'cards';
 }) {
   const primaryFieldId = usePrimaryFieldId();
   const [isFilterHidden, setIsFilterHidden] = useState(true);
@@ -90,7 +92,7 @@ export function DatabaseRowProperties({
   }, [dom]);
 
   const dragContentValue = useDragContextValue({
-    enabled: !readOnly,
+    enabled: !readOnly && displayMode === 'list',
     data: dragData,
     reorderAction: onReorder,
     container,
@@ -102,16 +104,22 @@ export function DatabaseRowProperties({
         ref={setDom}
         data-read-only={readOnly}
         className={cn(
-          'row-properties flex w-full flex-col py-2',
+          displayMode === 'cards'
+            ? 'row-properties grid w-full grid-cols-1 gap-2 py-2 sm:grid-cols-2 lg:grid-cols-3'
+            : 'row-properties flex w-full flex-col py-2',
           readOnly
             ? 'px-[var(--row-page-inset,96px)] max-sm:px-6'
             : 'px-[max(8px,calc(var(--row-page-inset,96px)-26px))] max-sm:px-2',
           templateStyle && 'px-0 py-0'
         )}
       >
-        {showAuxiliary && !templateStyle && <DatabaseRowDependencies rowId={rowId} />}
+        {showAuxiliary && !templateStyle && (
+          <div className={displayMode === 'cards' ? 'col-span-full' : undefined}>
+            <DatabaseRowDependencies rowId={rowId} />
+          </div>
+        )}
         {fields.map((field) => {
-          return (
+          const property = (
             <RowProperty
               key={field.id}
               rowId={rowId}
@@ -121,10 +129,22 @@ export function DatabaseRowProperties({
               templateStyle={templateStyle}
             />
           );
+
+          return displayMode === 'cards' ? (
+            <div key={field.id} className='min-w-0 rounded-400 border border-border-primary p-2'>
+              {property}
+            </div>
+          ) : (
+            property
+          );
         })}
-        {showAuxiliary && !templateStyle && <RowRelatedSubtables rowId={rowId} fieldIds={relatedSubtableFieldIds} />}
+        {showAuxiliary && !templateStyle && (
+          <div className={displayMode === 'cards' ? 'col-span-full' : undefined}>
+            <RowRelatedSubtables rowId={rowId} fieldIds={relatedSubtableFieldIds} />
+          </div>
+        )}
         {showAuxiliary && !readOnly && (
-          <>
+          <div className={displayMode === 'cards' ? 'col-span-full' : undefined}>
             <RowSwitchFieldsHidden
               hideCount={visibleHiddenProperties.length}
               isFilterHidden={isFilterHidden}
@@ -134,7 +154,7 @@ export function DatabaseRowProperties({
               }}
             />
             {!templateStyle ? <RowNewProperty setActivePropertyId={setActivePropertyId} /> : null}
-          </>
+          </div>
         )}
       </div>
     </DragContext.Provider>

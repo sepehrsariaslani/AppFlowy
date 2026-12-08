@@ -1,4 +1,5 @@
 export const ROW_PAGE_LAYOUT_EXTRA_KEY = 'appflowy_row_page_layout_v1';
+export const MAX_PINNED_ROW_PAGE_PROPERTIES = 15;
 
 export interface RowPagePropertyGroup {
   id: string;
@@ -52,7 +53,7 @@ export function parseRowPageLayout(extra: unknown): RowPageLayout {
 
   const value = raw as Record<string, unknown>;
   const usedFields = new Set<string>();
-  const pinned = uniqueIds(value.pinned, usedFields);
+  const pinned = uniqueIds(value.pinned, usedFields).slice(0, MAX_PINNED_ROW_PAGE_PROPERTIES);
   const details = uniqueIds(value.details, usedFields);
   const groupIds = new Set<string>();
   const groups = Array.isArray(value.groups)

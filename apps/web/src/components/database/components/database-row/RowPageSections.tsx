@@ -13,6 +13,7 @@ import {
 import { getRelatedSubtableSnapshot } from '@/application/database-yjs/related-subtables';
 import {
   DEFAULT_ROW_PAGE_LAYOUT,
+  MAX_PINNED_ROW_PAGE_PROPERTIES,
   mergeRowPageLayout,
   parseRowPageLayout,
   type RowPageLayout,
@@ -35,13 +36,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 
-import type { KeyboardEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 
 interface PropertyRenderOptions {
   fieldIds?: string[];
   excludedFieldIds?: string[];
   showAuxiliary?: boolean;
   relatedSubtableFieldIds?: string[];
+  displayMode?: 'list' | 'cards';
 }
 
 type PropertySlot = ReactNode | ((options?: PropertyRenderOptions) => ReactNode);
@@ -81,8 +83,6 @@ function LayoutEditor({
 }) {
   const { t } = useTranslation();
   const [draft, setDraft] = useState(initial);
-  const assigned = useMemo(() => new Set(draft.groups.flatMap((group) => group.fields)), [draft.groups]);
-
   const updateGroup = (groupId: string, update: (group: RowPagePropertyGroup) => RowPagePropertyGroup) => {
     setDraft((current) => ({
       ...current,
@@ -93,12 +93,40 @@ function LayoutEditor({
   const toggleField = (groupId: string, fieldId: string, checked: boolean) => {
     setDraft((current) => ({
       ...current,
+      pinned: checked ? current.pinned.filter((id) => id !== fieldId) : current.pinned,
+      details: checked ? current.details.filter((id) => id !== fieldId) : current.details,
       groups: current.groups.map((group) => {
         const fields = group.fields.filter((id) => id !== fieldId);
 
         if (group.id === groupId && checked) fields.push(fieldId);
         return { ...group, fields };
       }),
+    }));
+  };
+
+  const togglePinnedProperty = (fieldId: string, checked: boolean) => {
+    setDraft((current) => ({
+      ...current,
+      pinned: checked
+        ? [...current.pinned.filter((id) => id !== fieldId), fieldId].slice(0, MAX_PINNED_ROW_PAGE_PROPERTIES)
+        : current.pinned.filter((id) => id !== fieldId),
+      details: checked ? current.details.filter((id) => id !== fieldId) : current.details,
+      groups: checked
+        ? current.groups.map((group) => ({ ...group, fields: group.fields.filter((id) => id !== fieldId) }))
+        : current.groups,
+    }));
+  };
+
+  const toggleDetailProperty = (fieldId: string, checked: boolean) => {
+    setDraft((current) => ({
+      ...current,
+      details: checked
+        ? [...current.details.filter((id) => id !== fieldId), fieldId]
+        : current.details.filter((id) => id !== fieldId),
+      pinned: checked ? current.pinned.filter((id) => id !== fieldId) : current.pinned,
+      groups: checked
+        ? current.groups.map((group) => ({ ...group, fields: group.fields.filter((id) => id !== fieldId) }))
+        : current.groups,
     }));
   };
 
@@ -155,6 +183,71 @@ function LayoutEditor({
               </label>
             ))}
           </fieldset>
+
+          <section className="flex flex-col gap-3" aria-label={t('grid.rowPage.pinnedProperties')}>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-sm font-medium text-text-primary">{t('grid.rowPage.pinnedProperties')}</h3>
+              <p className="text-xs text-text-tertiary">
+                {t('grid.rowPage.pinnedPropertiesDescription', { count: MAX_PINNED_ROW_PAGE_PROPERTIES })}
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+              {fields.map((field) => {
+                const selected = draft.pinned.includes(field.id);
+
+                return (
+                  <label
+                    key={field.id}
+                    className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover"
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={t('grid.rowPage.pinPropertyOption', { name: field.name })}
+                      checked={selected}
+                      disabled={!selected && draft.pinned.length >= MAX_PINNED_ROW_PAGE_PROPERTIES}
+                      onChange={(event) => togglePinnedProperty(field.id, event.target.checked)}
+                      className="accent-fill-theme-thick"
+                    />
+                    <span className="truncate"><bdi>{field.name}</bdi></span>
+                  </label>
+                );
+              })}
+              {fields.length === 0 && (
+                <p className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noProperties')}</p>
+              )}
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-3" aria-label={t('grid.rowPage.detailsPanel')}>
+            <div className="flex flex-col gap-1">
+              <h3 className="text-sm font-medium text-text-primary">{t('grid.rowPage.detailsPanel')}</h3>
+              <p className="text-xs text-text-tertiary">{t('grid.rowPage.detailsPanelDescription')}</p>
+            </div>
+            <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+              {fields.map((field) => {
+                const selected = draft.details.includes(field.id);
+
+                return (
+                  <label
+                    key={field.id}
+                    className="flex min-h-9 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary hover:bg-fill-content-hover"
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={t('grid.rowPage.detailPropertyOption', { name: field.name })}
+                      checked={selected}
+                      onChange={(event) => toggleDetailProperty(field.id, event.target.checked)}
+                      className="accent-fill-theme-thick"
+                    />
+                    <span className="truncate"><bdi>{field.name}</bdi></span>
+                  </label>
+                );
+              })}
+              {fields.length === 0 && (
+                <p className="col-span-full px-2 text-sm text-text-tertiary">{t('grid.rowPage.noProperties')}</p>
+              )}
+            </div>
+          </section>
 
           <section className="flex flex-col gap-3" aria-label={t('grid.rowPage.propertyGroups')}>
             <div className="flex items-center justify-between gap-3">
@@ -218,7 +311,6 @@ function LayoutEditor({
                 <div className="grid max-h-44 grid-cols-1 gap-1 overflow-y-auto sm:grid-cols-2">
                   {fields.map((field) => {
                     const selected = group.fields.includes(field.id);
-                    const assignedElsewhere = assigned.has(field.id) && !selected;
 
                     return (
                       <label
@@ -228,7 +320,6 @@ function LayoutEditor({
                         <input
                           type="checkbox"
                           checked={selected}
-                          disabled={assignedElsewhere}
                           onChange={(event) => toggleField(group.id, field.id, event.target.checked)}
                           className="accent-fill-theme-thick"
                         />
@@ -384,6 +475,15 @@ export function RowPageSections({
     });
     return [...unique.values()];
   }, [hiddenProperties, primaryFieldId, visibleProperties]);
+  const validFieldIds = useMemo(() => new Set(fields.map((field) => field.id)), [fields]);
+  const activePinnedFields = useMemo(
+    () => layout.pinned.filter((fieldId) => validFieldIds.has(fieldId)),
+    [layout.pinned, validFieldIds]
+  );
+  const activeDetailsFields = useMemo(
+    () => layout.details.filter((fieldId) => validFieldIds.has(fieldId)),
+    [layout.details, validFieldIds]
+  );
   const canRenderRelatedSubtables =
     dataSource?.type !== 'history' &&
     !context.templateEditingRowId &&
@@ -545,14 +645,24 @@ export function RowPageSections({
     }
 
     const validFieldIds = new Set(fields.map((field) => field.id));
-    const seen = new Set<string>();
+    const usedFieldIds = new Set<string>();
+    const pinned = draft.pinned
+      .filter((fieldId) => validFieldIds.has(fieldId) && !usedFieldIds.has(fieldId))
+      .slice(0, MAX_PINNED_ROW_PAGE_PROPERTIES);
+
+    pinned.forEach((fieldId) => usedFieldIds.add(fieldId));
+    const details = draft.details.filter((fieldId) => {
+      if (!validFieldIds.has(fieldId) || usedFieldIds.has(fieldId)) return false;
+      usedFieldIds.add(fieldId);
+      return true;
+    });
     const groups = draft.groups
       .map((group) => ({
         ...group,
         name: group.name.trim().slice(0, 64),
         fields: group.fields.filter((fieldId) => {
-          if (!validFieldIds.has(fieldId) || seen.has(fieldId)) return false;
-          seen.add(fieldId);
+          if (!validFieldIds.has(fieldId) || usedFieldIds.has(fieldId)) return false;
+          usedFieldIds.add(fieldId);
           return true;
         }),
       }))
@@ -578,6 +688,8 @@ export function RowPageSections({
       const currentExtra = isRecord(latest.extra) ? latest.extra : {};
       const nextLayout = {
         ...draft,
+        pinned,
+        details,
         groups,
         linked_databases: draft.linked_databases.filter((fieldId) => linkedDatabaseIdsRef.current.has(fieldId)),
       };
@@ -651,7 +763,7 @@ export function RowPageSections({
       group
         ? { fieldIds: group.fields, showAuxiliary: false }
         : {
-            excludedFieldIds: assignedFields,
+            excludedFieldIds: [...assignedFields, ...activePinnedFields, ...activeDetailsFields],
             showAuxiliary: true,
             relatedSubtableFieldIds:
               layout.structure === 'tabbed'
@@ -660,6 +772,16 @@ export function RowPageSections({
           }
     );
   };
+
+  const pinnedContent = renderPropertySlot(properties, {
+    fieldIds: activePinnedFields,
+    showAuxiliary: false,
+    displayMode: 'cards',
+  });
+  const detailsContent = renderPropertySlot(properties, {
+    fieldIds: activeDetailsFields,
+    showAuxiliary: false,
+  });
 
   return (
     <div ref={root} className="row-page-body flex w-full flex-1 flex-col gap-4">
@@ -691,6 +813,19 @@ export function RowPageSections({
         </div>
       )}
 
+      {activePinnedFields.length > 0 && (
+        <section aria-label={t('grid.rowPage.pinnedProperties')}>
+          {pinnedContent}
+        </section>
+      )}
+      <div
+        className={
+          activeDetailsFields.length > 0
+            ? 'flex min-w-0 flex-1 flex-col gap-6 lg:flex-row lg:rtl:flex-row-reverse'
+            : 'flex min-w-0 flex-1 flex-col'
+        }
+      >
+        <div className="min-w-0 flex-1">
       {layout.structure === 'tabbed' && (
         <div
           key="row-layout-tablist"
@@ -796,6 +931,18 @@ export function RowPageSections({
         style={{ display: layout.structure === 'tabbed' && active !== 'content' ? 'none' : undefined }}
       >
         {contentBlock}
+      </div>
+        </div>
+        {activeDetailsFields.length > 0 && (
+          <aside
+            aria-label={t('grid.rowPage.detailsPanel')}
+            className="min-w-0 rounded-400 border border-border-primary p-3 lg:sticky lg:top-4 lg:w-72 lg:shrink-0 lg:self-start"
+            style={{ '--row-page-inset': '12px' } as CSSProperties}
+          >
+            <h2 className="mb-2 text-sm font-medium text-text-primary">{t('grid.rowPage.detailsPanel')}</h2>
+            {detailsContent}
+          </aside>
+        )}
       </div>
       {editing && (
         <LayoutEditor
