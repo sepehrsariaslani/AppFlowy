@@ -16,6 +16,7 @@ import { AIMeetingNode, EditorElementProps } from '@/components/editor/editor.ty
 import { useMeetingEnabled } from '@/components/app/hooks/useMeetingEnabled';
 import { useEditorContext } from '@/components/editor/EditorContext';
 import { Button } from '@/components/ui/button';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
 import { initializeMeetingSections } from './ai-meeting.import';
@@ -93,6 +94,7 @@ export const AIMeetingBlock = memo(
   forwardRef<HTMLDivElement, EditorElementProps<AIMeetingNode>>(
     ({ node, children, className, ...attributes }, ref) => {
       const { t } = useTranslation();
+      const locale = useAppLocale();
       const editor = useSlateStatic() as YjsEditor;
       const slateReadOnly = useReadOnly();
       const meetingEnabled = useMeetingEnabled();
@@ -724,6 +726,12 @@ export const AIMeetingBlock = memo(
                     {t(allShownActionsSelected ? 'document.aiMeeting.actionPreview.clearSelection' : 'document.aiMeeting.actionPreview.selectShown')}
                   </Button>
                 )}
+                <p role='status' aria-atomic='true' className='mt-2 text-sm tabular-nums text-text-secondary'>
+                  {t('document.aiMeeting.actionPreview.selectionCount', {
+                    selected: selectedItems.length.toLocaleString(locale),
+                    shown: actionPreview.items.length.toLocaleString(locale),
+                  })}
+                </p>
                 <ul className='mt-2 space-y-2 text-sm leading-6 text-text-primary'>
                   {actionPreview.items.map((action, index) => (
                     <li key={index}>

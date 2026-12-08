@@ -382,16 +382,21 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       fireEvent.click(preview.getByText('Review action items'));
       const before = traverseBlock(blockId, sharedRoot);
       expect(preview.queryByRole('button', { name: 'Copy selected as Markdown checklist' })).toBeNull();
+      const selectionCount = preview.getByRole('status');
+      expect(selectionCount.textContent).toBe('0 of 3 shown actions selected.');
 
       fireEvent.click(preview.getByRole('button', { name: 'Select all shown actions' }));
       expect(preview.getAllByRole<HTMLInputElement>('checkbox').every((checkbox) => checkbox.checked)).toBe(true);
+      expect(selectionCount.textContent).toBe('3 of 3 shown actions selected.');
       fireEvent.click(preview.getByRole('button', { name: 'Clear action selection' }));
       expect(preview.getAllByRole<HTMLInputElement>('checkbox').some((checkbox) => checkbox.checked)).toBe(false);
+      expect(selectionCount.textContent).toBe('0 of 3 shown actions selected.');
       expect(writeText).not.toHaveBeenCalled();
       expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
 
       fireEvent.click(preview.getByRole('button', { name: 'Select all shown actions' }));
       fireEvent.click(preview.getByRole('checkbox', { name: 'پیگیری داخلی' }));
+      expect(selectionCount.textContent).toBe('2 of 3 shown actions selected.');
       fireEvent.click(preview.getByRole('button', { name: 'Copy selected as Markdown checklist' }));
       await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
       expect(writeText).toHaveBeenCalledWith('- [ ] بازبینی طرح\n- [ ] تحویل فایل');
