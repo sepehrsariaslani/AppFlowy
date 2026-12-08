@@ -114,7 +114,10 @@ export type BoardGroupCalculationResult =
 const NONE: BoardGroupCalculationResult = Object.freeze({ kind: 'none' });
 
 function toSeconds(value: unknown): number | undefined {
-  if (value === undefined || value === null || (typeof value === 'string' && !value.trim())) return undefined;
+  // Native timestamps use numbers (including Yjs int64) or numeric text.
+  // Never coerce malformed metadata like true, [] or plain objects into dates.
+  if (typeof value !== 'number' && typeof value !== 'bigint' && typeof value !== 'string') return undefined;
+  if (typeof value === 'string' && !value.trim()) return undefined;
   const seconds = Number(value);
 
   // Finite numbers can still be outside JavaScript's Date range. Treat those

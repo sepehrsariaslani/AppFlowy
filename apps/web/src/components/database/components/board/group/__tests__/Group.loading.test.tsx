@@ -244,7 +244,7 @@ describe('Board group loading state', () => {
     await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toContain('60'));
   });
 
-  it('keeps the board usable with an out-of-range timestamp and updates when a valid date arrives', async () => {
+  it('ignores malformed and out-of-range timestamps and updates when a valid date arrives', async () => {
     const fields = new Y.Doc().getMap('fields') as unknown as YDatabaseFields;
     const field = new Y.Map();
 
@@ -270,6 +270,14 @@ describe('Board group loading state', () => {
 
     act(() => row.set(YjsDatabaseKey.created_at, '1748779200'));
     await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toContain('2025'));
+
+    // A corrupted boolean is not a date one second after the Unix epoch.
+    act(() => (row as unknown as Y.Map<unknown>).set(YjsDatabaseKey.created_at, true));
+    await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toBe(''));
+    expect(screen.getByTestId('board-columns')).toBeTruthy();
+
+    act(() => row.set(YjsDatabaseKey.created_at, '1780272000'));
+    await waitFor(() => expect(screen.getByTestId('board-todo-calculation').textContent).toContain('2026'));
   });
 
   it('tells the drag and drop that the board is sorted (WP09 §1.4)', () => {
