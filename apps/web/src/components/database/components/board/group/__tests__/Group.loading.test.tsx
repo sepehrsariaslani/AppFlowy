@@ -19,6 +19,7 @@ let mockSorts: { id: string }[] = [];
 const mockUseColumnsDrag = jest.fn();
 
 jest.mock('@/application/database-yjs', () => ({
+  FieldType: jest.requireActual('@/application/database-yjs/database.type').FieldType,
   PADDING_END: 100,
   useBoardLayoutSettings: () => ({ groupCalculation: mockCalculation, showColorColumns: false }),
   useDatabaseFields: () => mockFields,
