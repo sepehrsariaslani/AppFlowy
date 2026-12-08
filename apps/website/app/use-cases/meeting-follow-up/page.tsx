@@ -68,6 +68,21 @@ export default function MeetingFollowUpPage() {
           فیلتر مدل را دوباره اجرا نمی‌کند و متن جلسه را تغییر نمی‌دهد. بخش‌هایی که زمان ثبت‌شده ندارند در نتیجهٔ فیلتر زمان دیده نمی‌شوند. بعد از مرور، اقدام را خودتان در جدول ثبت کنید.
         </p>
       </section>
+      <section id='meeting-action-source' aria-labelledby='meeting-action-source-title'
+        className='mt-5 scroll-mt-28 rounded-2xl border border-border bg-white p-5 sm:p-7'>
+        <h2 id='meeting-action-source-title' className='text-lg font-bold text-text-primary'>
+          منبع یک اقدام را پیش از ثبت بررسی کنید
+        </h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر کنار اقدام در اپ وب «باز کردن متن جلسه» یا «باز کردن یادداشت‌ها» را می‌بینید، همان را بزنید.
+          اگر در آن تب فقط یک ارجاع معتبر وجود داشته باشد و بند در صفحه نمایش داده شود، به همان بند می‌روید.
+          وقتی چند ارجاع هست، تب باز می‌شود تا خودتان بخش مرتبط را بررسی کنید.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر دکمهٔ منبع نیست، از متن یا یادداشت جلسه بررسی کنید که اقدام درست برداشت شده. باز کردن منبع دوباره
+          خلاصه نمی‌سازد و چیزی در جدول تسک ثبت نمی‌کند.
+        </p>
+      </section>
       <section id='meeting-action-checklist' aria-labelledby='meeting-action-checklist-title'
         className='mt-5 scroll-mt-28 rounded-2xl border border-border bg-white p-5 sm:p-7'>
         <h2 id='meeting-action-checklist-title' className='text-lg font-bold text-text-primary'>

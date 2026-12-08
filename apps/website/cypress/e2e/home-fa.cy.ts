@@ -1746,3 +1746,21 @@ it('finds meeting follow-up in Persian help and opens the checklist guide on mob
   cy.location('hash').should('eq', '#meeting-action-checklist');
   cy.get('#meeting-action-checklist').contains('از پیش‌نمایش جلسه چک‌لیست بگیرید').should('be.visible');
 });
+
+it('finds the meeting action source guide without changing the app or the download', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('منبع اقدام');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
+  });
+  cy.get('#meeting-follow-up').contains('a', 'باز کردن منبع اقدام جلسه').click();
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-action-source');
+  cy.get('#meeting-action-source').within(() => {
+    cy.contains('h2', 'منبع یک اقدام را پیش از ثبت بررسی کنید').should('be.visible');
+    cy.contains('p', 'چند ارجاع هست').should('contain.text', 'تب باز می‌شود');
+    cy.contains('p', 'چیزی در جدول تسک ثبت نمی‌کند').should('exist');
+  });
+  cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
+});
