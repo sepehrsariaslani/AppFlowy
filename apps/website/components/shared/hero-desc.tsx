@@ -29,20 +29,40 @@ function HeroDesc({ inView, persian = false }: { inView?: boolean; persian?: boo
   };
 
   return (
-    <div className={'hero-desc text-[#854CFF] text-center text-style-caption flex flex-col gap-2 sm:flex-row sm:gap-4'}>
+    <div
+      className={`hero-desc text-style-caption flex flex-col gap-2 text-center sm:flex-row sm:gap-4 ${
+        persian ? 'text-text-secondary' : 'text-[#854CFF]'
+      }`}
+    >
       <Link
-        className='no-underline text-sm hover:text-[#6931E2]'
+        className={`text-sm no-underline ${
+          persian ? 'text-text-secondary hover:text-text-primary' : 'hover:text-[#6931E2]'
+        }`}
         onClick={() => onClick(EventName.homePageWhatIsNewLink)}
         href={'/what-is-new'}
-      >{persian ? 'تازه‌های نسخه' : gitData?.lastVersion ? `What's new in ${gitData.lastVersion}` : "What's new"}</Link>
-      <span className='text-gray-300 hidden sm:flex'>{`|`}</span>
-      <Link className='no-underline text-sm hover:text-[#6931E2]' onClick={() => onClick(EventName.homePageGetTemplatesLink)} href={persian ? '/starter-kits' : '/templates'}>{persian ? 'قالب‌های آماده' : 'Get templates'}</Link>
-      <span className='text-gray-300 hidden sm:flex'>{`|`}</span>
+      >
+        {persian ? 'تازه‌های نسخه' : gitData?.lastVersion ? `What's new in ${gitData.lastVersion}` : "What's new"}
+      </Link>
+      <span className='hidden text-gray-300 sm:flex'>{`|`}</span>
       <Link
-        className='no-underline text-sm hover:text-[#6931E2]'
+        className={`text-sm no-underline ${
+          persian ? 'text-text-secondary hover:text-text-primary' : 'hover:text-[#6931E2]'
+        }`}
+        onClick={() => onClick(EventName.homePageGetTemplatesLink)}
+        href={persian ? '/starter-kits' : '/templates'}
+      >
+        {persian ? 'قالب‌های آماده' : 'Get templates'}
+      </Link>
+      <span className='hidden text-gray-300 sm:flex'>{`|`}</span>
+      <Link
+        className={`text-sm no-underline ${
+          persian ? 'text-text-secondary hover:text-text-primary' : 'hover:text-[#6931E2]'
+        }`}
         onClick={() => onClick(EventName.homePageMorePlatformsLink)}
         href={'/download#across'}
-      >{persian ? 'نسخه‌های هم‌بافت' : 'More platforms'}</Link>
+      >
+        {persian ? 'نسخه‌های هم‌بافت' : 'More platforms'}
+      </Link>
     </div>
   );
 }

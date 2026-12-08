@@ -9,6 +9,7 @@ export default function ProductDetail({ feature }: { feature: HambaftProductFeat
   const path = `/product/${feature.slug}` as `/product/${string}`;
   const title = `${feature.name} در هم‌بافت | فضای کار فارسی`;
   const description = feature.description;
+  const primaryAction = feature.primaryAction ?? hambaftWorkspaceAction;
   const related = feature.relatedSlugs
     ? feature.relatedSlugs
         .map((slug) => hambaftProductFeatures.find((item) => item.slug === slug))
@@ -51,11 +52,11 @@ export default function ProductDetail({ feature }: { feature: HambaftProductFeat
           <p className='mt-5 text-base leading-8 text-text-secondary'>{feature.description}</p>
           <div className='mt-7 flex flex-wrap gap-3'>
             <Link
-              href={hambaftWorkspaceAction.href}
-              data-testid={`hambaft-product-${feature.slug}-workspace`}
+              href={primaryAction.href}
+              data-testid={`hambaft-product-${feature.slug}-primary-action`}
               className='min-h-11 inline-flex items-center rounded-lg bg-night-blue px-5 py-3 text-sm font-semibold text-white hover:bg-night-blue/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
             >
-              {hambaftWorkspaceAction.label}
+              {primaryAction.label}
             </Link>
             <Link
               href={feature.nextStep.href}

@@ -1,5 +1,31 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## سایت هم‌بافت — بازطراحی صفحهٔ اصلی با الگوی معرفی Notion (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- از ساختار صفحهٔ اصلی رسمی Notion — تیتر مرکزی، نمایش محصول، بخش‌های توضیح قابلیت و دعوت به اقدام — برای چیدمان استفاده شد؛ رنگ، تایپوگرافی و اجزای صفحه با توکن‌های خود هم‌بافت، فارسی و راست‌چین باقی ماندند. [صفحهٔ اصلی Notion](https://www.notion.com/)
+- خانه اکنون پیوند فهرست فارسی امکانات، CTA اصلی ورود به نسخهٔ وب و CTA دوم به هاب محصول دارد. پیش‌نمایش پروژه به قاب فضای کار گسترش یافت و سه ردیف آن با «نمونهٔ نمایشی» مشخص است. بخش قابلیت‌ها، فضای فارسی، تعرفه، راهنما و CTA پایانی حفظ شدند. لوگو، آمار مشتری یا قابلیت عامل ابریِ تأییدنشده افزوده نشد.
+- فایل‌ها: `apps/website/app/page.tsx`، `components/product/main-download.tsx`، `components/product/hambaft-home-guide.tsx`، `components/shared/hero-desc.tsx`، `styles/product.scss` و آزمون تازهٔ `cypress/e2e/hambaft-homepage-fa.cy.ts`.
+- بررسی‌ها: Next.js 14.2.35 با lint و بررسی نوع‌ها موفق و ۲۲۱ مسیر ساخته شد؛ آزمون Node هدفمند ۱۱/۱۱؛ Cypress محلی صفحهٔ خانه ۲/۲، صفحات محصول ۱۷/۱۷ و تعرفه ۳/۳؛ Cypress صفحهٔ خانه روی دامنهٔ عمومی ۲/۲؛ ممیزی sitemap عمومی ۳۳/۳۳. هشت مسیر مهم release و CSS آن نیز با کاربر `www-data` پاسخ ۲۰۰ دادند. قیمت Plus/Business با فرمول تأییدشدهٔ کاربر محاسبه و نشان داده می‌شود، اما پرداخت واقعی هنوز خاموش است.
+- انتشار: release `website-product-pages-20261208-r4` اکنون فعال است و r3 برای rollback باقی مانده؛ DNS و Nginx تغییر نکردند. اجرای کامل فایل قدیمی `home-fa.cy.ts` در این محیط پیش از پایان متوقف شد و چهار آزمون مربوط به راهنمای زیرجدول، جست‌وجوی قالب و فیلتر/جست‌وجوی تازه‌ها خطا گزارش کردند؛ این موارد در این نوبت تحلیل یا اصلاح نشدند. آزمون محدود صفحهٔ اصلی و آزمون‌های محصول/تعرفه در specهای مستقل گذشتند.
+- گام بعد فروش: پذیرندگی و شناسهٔ پذیرندهٔ زرین‌پال، backend امن برای ایجاد/تأیید پرداخت و فعال‌سازی/لغو اشتراک، و مقصد درخواست سازمانی لازم‌اند. تا آن زمان دکمهٔ خرید و فرم سرنخ فعال نمی‌شوند.
+
+## وب — حذف زیرجدول از فهرست ویژگی‌های ردیف (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- ویژگی Relation علامت‌خورده به‌عنوان زیرجدول، در صفحهٔ معمولی که نمایش زیرجدول در محتوا ممکن است از ویژگی‌های ردیف حذف می‌شود؛ داده و Relation باقی می‌مانند. فایل `apps/web/src/components/database/components/database-row/DatabaseRowProperties.tsx`. حالت تاریخچه، قالب و محیط‌های فاقد نمایش زیرجدول رفتار قبلی را حفظ می‌کنند.
+- `git diff --check` موفق است. آزمون `RowPageSections.test.tsx` پس از انتظار بدون خروجی متوقف شد؛ اجرای آن باید پیش از انتشار تکرار شود. Grid اصلی هنوز به زیرجدول متصل نشده است.
+
+## وب — جابه‌جایی زیرجدول صفحهٔ ردیف (در حال بررسی، ۲۰۲۶-۱۲-۰۸)
+
+- زیرجدول‌های بدون زبانه پس از نظرات و پیش از محتوای سند، باز و با عنوان خود نمایش داده می‌شوند؛ زیرجدول‌های اختصاص‌یافته به زبانه در همان زبانه باقی می‌مانند. فایل‌ها: `RowPageSections.tsx`، `RowRelatedSubtables.tsx` و آزمون `RowPageSections.test.tsx`.
+- آزمون `jest src/components/database/components/database-row/__tests__/RowPageSections.test.tsx --runInBand --no-coverage` پس از بیش از دو دقیقه بدون خروجی در محیط با swap پر متوقف شد؛ `git diff --check` موفق است. جدول فعلی همچنان پیاده‌سازی مرتبط موجود است و Grid اصلی نیست؛ جایگزینی امن Grid و بررسی حساب واقعی و انتشار باز است. تنظیم آدرس سرویس در نسخهٔ فعال `/srv/hambaft/web-release-grid-freeze-20261208/index.html` اصلاح و پاسخ عمومی بررسی شد؛ انتشارهای بعدی باید تنظیم runtime را در index تزریق کنند.
+
+## سایت معرفی هم‌بافت — مرزبندی صفحهٔ Sites و انتشار عمومی (جزئی، ۲۰۲۶-۱۲-۰۸)
+
+- [تعرفهٔ رسمی Notion](https://www.notion.com/pricing) قابلیت Sites، تنظیمات SEO و فرم روی سایت را فهرست می‌کند؛ در inventory این checkout، Notion Sites، دامنهٔ اختصاصی و Forms on sites غایب‌اند و لینک عمومی فرم برای پاسخ‌دهندهٔ بدون دسترسی هنوز پشتیبانی نمی‌شود. به همین دلیل صفحهٔ فارسی /product/sites به‌عنوان شرح وضعیت و مرز قابلیت ساخته شد، نه وعدهٔ سایت‌ساز.
+- متن صفحه روشن می‌کند hambaft.ir سایت معرفی محصول است و نشانهٔ وجود سایت‌ساز در فضای کار کاربران نیست. تفاوت صفحهٔ عمومی/اشتراک‌گذاری با وب‌سایت کامل، دامنهٔ اختصاصی، تنظیم SEO و فرم قابل‌پاسخ‌گویی بدون دسترسی توضیح داده می‌شود. مسیر به محصول، منوی محصول، پاورقی و sitemap وصل است و در تعرفه زیر گروه ویژگی‌های محدود/وابسته به نسخه قرار دارد.
+- فایل‌ها: apps/website/lib/hambaft-product.ts، apps/website/app/plans/page.tsx، apps/website/lib/config/navigation.tsx، apps/website/lib/config/footer.tsx، apps/website/lib/hambaft-site-metadata.ts، آزمون‌های Cypress محصول/تعرفه، آزمون scripts/tests/hambaft-search-policy.test.mjs و همین plan/roadmap.
+- صفحه و مسیر sitemap در build تولیدی و ممیزی ۳۳ مسیرهٔ دامنهٔ عمومی بررسی شدند؛ release r4 در بخش بازطراحی صفحهٔ اصلی ثبت شده است. پرداخت واقعی همچنان به پذیرندگی/شناسهٔ زرین‌پال، backend امن سفارش و اعمال اشتراک و مقصد تماس سازمانی نیاز دارد؛ صفحهٔ Sites جایگزین این مسیر فروش نیست.
+
 ## سایت معرفی هم‌بافت — معرفی خودکارسازی دیتابیس (جزئی، ۲۰۲۶-۱۲-۰۸)
 
 - صفحهٔ فارسی /product/automations به معرفی محصول، navigation، پاورقی و sitemap افزوده شد. محتوای آن با پیاده‌سازی فعلی منطبق است: قاعدهٔ محلی و یک‌باره با محرک دستی یا تغییر مستقیم چک‌باکس/متن، شرط چک‌باکس/خالی‌بودن متن/مقایسهٔ عددی و اقدام محدود روی همان ردیف برای تنظیم چک‌باکس، متن یا عدد. مجوزهای فضای کار در خود قابلیت حفظ می‌شوند.
@@ -3355,13 +3381,3 @@ flutter build macos --debug
 - پوستهٔ مدیریت با رنگ‌های معنایی AppFlowy، حالت روشن/تیره، چیدمان واکنش‌گرا و فونت محلی Peyda در چهار وزن هماهنگ شد. پیام‌های سیستمی فارسی شدند و جزئیات خام انگلیسی خطا در پوستهٔ فارسی نمایش داده نمی‌شود؛ رابط انگلیسی مشترک بدون تغییر می‌ماند.
 - فایل‌ها: `services/cloud-legacy/admin_frontend/assets/console.css`، چهار فایل فونت `assets/fonts/peyda/`، `templates/components/admin_top_menu_bar.html`، `templates/components/message.html`، `tests/console_render/message.test.cjs`، `tests/console_render/main.rs` و `tests/console_render/browser.mjs`.
 - بررسی‌ها: `node --test services/cloud-legacy/admin_frontend/tests/console_render/message.test.cjs` (۵ تست)، `node --check services/cloud-legacy/admin_frontend/tests/console_render/browser.mjs` و `git diff --check` موفق‌اند. آزمون Rust با دستور `cargo test -p admin_frontend --test console_render console_styles_are_scoped_and_have_directional_layout_and_focus` از مسیر `services/cloud-legacy` شروع شد، اما بیش از ده دقیقه پشت قفل پوشهٔ build ماند؛ اجرای هم‌زمان `cargo test -p appflowy-cloud page_extra_precondition_tests --lib` همان پوشه را در اختیار داشت و آزمون پنل متوقف شد. Chrome و ChromeDriver موجود نیستند؛ اجرای مرورگر نیازمند ساخت fixture با `CONSOLE_BROWSER_FIXTURE=tests/console_render/admin.html cargo test -p admin_frontend --test console_render exports_synthetic_persian_console_for_isolated_browser` و سپس `node tests/console_render/browser.mjs tests/console_render/admin.html` است. بیلد Docker، انتشار و بررسی کنسول زنده انجام نشده‌اند؛ گام بعد اجرای آزمون Rust/مرورگر پس از آزادشدن build و QA پس از استقرار است.
-
-## وب — جابه‌جایی زیرجدول صفحهٔ ردیف (در حال بررسی، ۲۰۲۶-۱۲-۰۸)
-
-- زیرجدول‌های بدون زبانه پس از نظرات و پیش از محتوای سند، باز و با عنوان خود نمایش داده می‌شوند؛ زیرجدول‌های اختصاص‌یافته به زبانه در همان زبانه باقی می‌مانند. فایل‌ها: `RowPageSections.tsx`، `RowRelatedSubtables.tsx` و آزمون `RowPageSections.test.tsx`.
-- آزمون `jest src/components/database/components/database-row/__tests__/RowPageSections.test.tsx --runInBand --no-coverage` پس از بیش از دو دقیقه بدون خروجی در محیط با swap پر متوقف شد؛ `git diff --check` موفق است. جدول فعلی همچنان پیاده‌سازی مرتبط موجود است و Grid اصلی نیست؛ جایگزینی امن Grid و بررسی حساب واقعی و انتشار باز است. تنظیم آدرس سرویس در نسخهٔ فعال `/srv/hambaft/web-release-grid-freeze-20261208/index.html` اصلاح و پاسخ عمومی بررسی شد؛ انتشارهای بعدی باید تنظیم runtime را در index تزریق کنند.
-
-## وب — حذف زیرجدول از فهرست ویژگی‌های ردیف (جزئی، ۲۰۲۶-۱۲-۰۸)
-
-- ویژگی Relation علامت‌خورده به‌عنوان زیرجدول، در صفحهٔ معمولی که نمایش زیرجدول در محتوا ممکن است از ویژگی‌های ردیف حذف می‌شود؛ داده و Relation باقی می‌مانند. فایل `apps/web/src/components/database/components/database-row/DatabaseRowProperties.tsx`. حالت تاریخچه، قالب و محیط‌های فاقد نمایش زیرجدول رفتار قبلی را حفظ می‌کنند.
-- `git diff --check` موفق است. آزمون `RowPageSections.test.tsx` پس از انتظار بدون خروجی متوقف شد؛ اجرای آن باید پیش از انتشار تکرار شود. Grid اصلی هنوز به زیرجدول متصل نشده است.

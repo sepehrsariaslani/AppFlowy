@@ -5,6 +5,18 @@
 
   &.hambaft-home {
     @apply w-full;
+
+    .section-1 {
+      @apply gap-12 pb-12 pt-16 max-md:pt-12 max-sm:pt-10;
+    }
+
+    .hero-blob {
+      display: none;
+    }
+
+    .section-1 .main-content {
+      @apply max-w-[920px] gap-4;
+    }
   }
 
   .af-container {

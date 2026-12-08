@@ -34,36 +34,36 @@ function MainDownload({ showDesc = true, persian = false }: { showDesc?: boolean
           asChild
           size={'xl'}
           className={
-            'flex-1 rounded-lg bg-night-blue text-white transition-colors hover:bg-[#2C254C] max-sm:w-full max-sm:flex-none'
+            'flex-1 rounded-lg bg-night-blue text-white transition-colors hover:bg-night-blue/90 max-sm:w-full max-sm:flex-none'
           }
         >
           <Link
             href={
               persian
-                ? '/product'
+                ? hambaftWorkspaceAction.href
                 : 'https://appflowy.com/docs/Step-by-step-Self-Hosting-Guide---From-Zero-to-Production'
             }
             target={persian ? undefined : '_blank'}
             rel={persian ? undefined : 'noopener noreferrer'}
+            data-testid={persian ? 'hambaft-hero-workspace' : undefined}
             onClick={() => {
-              if (!persian) {
-                collectEvent(EventName.homePageDownloadBtn, { type: 'click' });
-              }
+              collectEvent(persian ? EventName.homePageTryForFreeBtn : EventName.homePageDownloadBtn, { type: 'click' });
             }}
           >
-            {persian ? 'آشنایی با امکانات هم‌بافت' : 'Self-host AppFlowy'}
+            {persian ? hambaftWorkspaceAction.label : 'Self-host AppFlowy'}
           </Link>
         </Button>
         <Button asChild size={'xl'} variant={'outline'} className={'h-[48px] max-sm:w-full'}>
           <Link
-            href={persian ? hambaftWorkspaceAction.href : webApplicationUrl}
-            data-testid={persian ? 'hambaft-hero-workspace' : undefined}
+            href={persian ? '/product' : webApplicationUrl}
             onClick={() => {
-              if (persian && hambaftWorkspaceAction.href.startsWith('/#')) return;
-              collectEvent(EventName.homePageTryForFreeBtn, { type: 'click' });
+              if (!persian)
+                collectEvent(EventName.homePageTryForFreeBtn, {
+                  type: 'click',
+                });
             }}
           >
-            {persian ? hambaftWorkspaceAction.label : 'Get started free'}
+            {persian ? 'دیدن امکانات هم‌بافت' : 'Get started free'}
           </Link>
         </Button>
       </div>

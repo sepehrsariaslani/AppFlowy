@@ -23,6 +23,11 @@ const productPages = [
     name: 'خودکارسازی‌های دیتابیس',
     heading: 'با تغییر یک ردیف، اقدام بعدی را در همان فضا انجام دهید',
   },
+  {
+    slug: 'sites',
+    name: 'انتشار سایت و دامنهٔ اختصاصی',
+    heading: 'وضعیت ساخت و انتشار سایت‌های عمومی در هم‌بافت',
+  },
 ] as const;
 
 describe('Persian Hambaft product pages', () => {
@@ -84,7 +89,13 @@ describe('Persian Hambaft product pages', () => {
         })
         .within(() => {
           cy.get('h1').should('contain.text', heading);
-          cy.get(`[data-testid="hambaft-product-${slug}-workspace"]`).should('have.attr', 'href', workspaceHref);
+          if (slug === 'sites') {
+            cy.get(`[data-testid="hambaft-product-${slug}-primary-action"]`)
+              .should('have.attr', 'href', '/product/all-features')
+              .and('contain.text', 'دیدن وضعیت قابلیت‌های هم‌بافت');
+          } else {
+            cy.get(`[data-testid="hambaft-product-${slug}-primary-action"]`).should('have.attr', 'href', workspaceHref);
+          }
           cy.contains('h2', 'وضعیت نسخهٔ فعلی').should('be.visible');
           if (slug === 'calendar') cy.contains('تقویم مستقلِ فضای کار').should('be.visible');
           if (slug === 'search') cy.contains('جست‌وجوی متن کامل').should('be.visible');
@@ -94,6 +105,8 @@ describe('Persian Hambaft product pages', () => {
           if (slug === 'meeting-notes') cy.contains('قابلیت جلسه در سرویس وب فعلی خاموش است').should('be.visible');
           if (slug === 'wiki') cy.contains('فهرست ویکی در نسخهٔ نصبی هم‌بافت محلی است').should('be.visible');
           if (slug === 'automations') cy.contains('فقط در فضای کار محلی و مسیر نصبی اجرا می‌شوند').should('be.visible');
+          if (slug === 'sites')
+            cy.contains('سایت hambaft.ir سایت معرفی هم‌بافت است و به‌معنای وجود سایت‌ساز').should('be.visible');
           cy.contains('a', 'دیدن همهٔ امکانات').should('have.attr', 'href', '/product');
         });
       cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');

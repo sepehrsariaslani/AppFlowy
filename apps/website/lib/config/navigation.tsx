@@ -114,6 +114,13 @@ export const navigation: Item[] = [
             icon: <ProductGuideIcon />,
             href: '/product/automations',
           },
+          {
+            key: 'product-sites',
+            name: 'انتشار سایت و دامنهٔ اختصاصی',
+            desc: 'وضعیت سایت‌ساز عمومی و فرم‌های روی سایت',
+            icon: <ProductGuideIcon />,
+            href: '/product/sites',
+          },
         ],
       },
       {

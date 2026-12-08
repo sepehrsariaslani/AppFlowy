@@ -18,6 +18,7 @@ export const links = [
       { name: 'یادداشت جلسهٔ هوشمند', link: '/product/meeting-notes' },
       { name: 'ویکی و دانش تیمی', link: '/product/wiki' },
       { name: 'خودکارسازی‌های دیتابیس', link: '/product/automations' },
+      { name: 'انتشار سایت و دامنهٔ اختصاصی', link: '/product/sites' },
     ],
   },
   {
