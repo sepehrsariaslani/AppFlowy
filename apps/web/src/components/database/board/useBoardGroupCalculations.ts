@@ -47,6 +47,8 @@ function touchesCalculation(events: Y.YEvent[], fieldId: string, timeField: bool
 
     // The row itself was replaced.
     if (event.path.length === 0) return event.keys.has(YjsEditorKey.database_row);
+    // A replacement of the row's entire cell map can change this field too.
+    if (event.path.length === 1 && event.keys.has(YjsDatabaseKey.cells)) return true;
     if (section === YjsDatabaseKey.cells) {
       return cellFieldId === undefined ? event.keys.has(fieldId) : cellFieldId === fieldId;
     }
