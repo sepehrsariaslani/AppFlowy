@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## ادامهٔ ادغام هفت شاخهٔ باز
+
+- هفت شاخه باز مانده‌اند: `codex/main-map-release`، `codex/p04-gallery-list-pagination`، `codex/p09-acl-local-80df`، سه شاخهٔ `codex/p13-append-race-*` و `codex/wip-local-before-upstream-20261201`. P04 ساختار cache ردیف‌های گروه در Rust را تغییر می‌دهد؛ P09 نبود مجوز مؤثر سرور را بسته نگه می‌دارد اما مسیر جاری بر شواهد اشتراک مستقیم تکیه دارد؛ P13 درج را تا API اتمیک غیرفعال می‌کند و با الزام حفظ رفتار موجود نیاز به راهکار اتمیک دارد. به دلیل نبود Flutter و فضای محدود برای build Rust، آزمون‌های مرتبط و تصمیم ادغام نهایی بازند.
+- بررسی‌ها: `git diff --check origin/main...main` و parse ترجمه‌های فارسی و انگلیسی Flutter موفق؛ `flutter test` و آزمون Rust اجرا نشدند. گام بعد: پیاده‌سازی و آزمون قرارداد اتمیک درج و مجوز مؤثر، تطبیق cache گروه و ممیزی تغییرات WIP پیش از ادغام و push.
+
+
 - شاخهٔ `codex/p10-history-collab-local` در تاریخچه ادغام شد: preview و diff در `snapshot_history_action.dart` و `snapshot_text_diff.dart` موجودند؛ کنترل فعلی Cloud برای snapshot از درخواست سند backend استفاده می‌کند. قرارداد سهم مستقیم/تو‌در‌تو و revoke در Cloud زنده تأیید نشده است. `git diff --cached --check` موفق؛ آزمون Flutter/Rust باز است.
 
 
