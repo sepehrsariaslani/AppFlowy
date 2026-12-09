@@ -141,7 +141,7 @@ class _Step {
     if (r >= 0x0660 && r <= 0x0669) return r - 0x0660 + 48;
     if (r == 0x066b) return 46;
     return r;
-  }));
+  }),);
 
   static bool _validNumber(String value) =>
       RegExp(r'^-?[0-9]+(\.[0-9]+)?$').stringMatch(value) == value &&
@@ -349,9 +349,9 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
       final ids = steps.map((step) => step.fieldId).toList();
       return ids.isNotEmpty && ids.length <= 8 && ids.toSet().length == ids.length &&
           steps.every((step) => data.fields.any((field) =>
-              field.id == step.fieldId && field.fieldType == step.fieldType) &&
+              field.id == step.fieldId && field.fieldType == step.fieldType,) &&
               (!step.isText || _Step._validText(step.text)) &&
-              (!step.isNumber || _Step._validNumber(step.text)));
+              (!step.isNumber || _Step._validNumber(step.text)),);
     }
     return (_mode == 'always' ? _conditions.isEmpty : validList(_conditions)) && validList(_actions) &&
         (!_automatic || _triggerFields(data).any((field) => field.id == _triggerStep.fieldId));
@@ -423,7 +423,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
       'enabled': enabled,
       'trigger': _automatic
           ? {_triggerKind: {'field_id': _triggerStep.fieldId!,
-              if (_triggerKind == 'checkbox_changed') 'checked': _triggerStep.checked}}
+              if (_triggerKind == 'checkbox_changed') 'checked': _triggerStep.checked,},}
           : 'manual',
       'condition_mode': _nativeMode,
       'conditions': _conditionPayload(),
@@ -616,7 +616,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
                   items: data.fields.map((field) => DropdownMenuItem(
                     value: field.id,
                     child: Text(field.name, overflow: TextOverflow.ellipsis),
-                  )).toList(),
+                  ),).toList(),
                   onChanged: _locked ? null : (id) => _changed(() {
                     final field = data.fields.where((field) => field.id == id).firstOrNull;
                     final isText = field?.fieldType == FieldType.RichText;
@@ -643,10 +643,10 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
                 decoration: InputDecoration(labelText: 'databaseAutomation.numberComparison'.tr()),
                 items: _Step.comparisons.map((value) => DropdownMenuItem(
                   value: value, child: Text('databaseAutomation.numberCompare.$value'.tr()),
-                )).toList(),
+                ),).toList(),
                 onChanged: _locked ? null : (value) => _changed(() {
                   steps[i] = _Step(steps[i].fieldId, true, isNumber: true,
-                      text: steps[i].text, comparison: value ?? 'equal');
+                      text: steps[i].text, comparison: value ?? 'equal',);
                 }),
               ),
             TextFormField(
@@ -660,7 +660,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
               ),
               onChanged: (value) => _changed(() {
                 steps[i] = _Step(steps[i].fieldId, true, isNumber: true,
-                    text: _Step._normalizeNumber(value), comparison: steps[i].comparison);
+                    text: _Step._normalizeNumber(value), comparison: steps[i].comparison,);
               }),
             ),
           ] else if (!condition && steps[i].isText) ...[
@@ -697,7 +697,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
                 () => _changed(() => steps.add(const _Step(null, true))),
             icon: const Icon(Icons.add, size: 16),
             label: Text((condition ? 'databaseAutomation.addCondition' :
-                'databaseAutomation.addAction').tr()),
+                'databaseAutomation.addAction').tr(),),
           ),
         ),
       ],
@@ -728,8 +728,8 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
               value: rule.id,
               child: Text('${rule.name} · ${(rule.enabled ?
                 "databaseAutomation.enabled" : "databaseAutomation.disabled").tr()}',
-                overflow: TextOverflow.ellipsis),
-            )),
+                overflow: TextOverflow.ellipsis,),
+            ),),
           ],
           onChanged: _locked ? null : (id) {
             final rule = rules.where((r) => r.id == id).firstOrNull;
@@ -782,7 +782,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
             items: _triggerFields(data).map((field) => DropdownMenuItem(
               value: field.id,
               child: Text(field.name, overflow: TextOverflow.ellipsis),
-            )).toList(),
+            ),).toList(),
             onChanged: _locked ? null : (id) => _changed(() {
               _triggerStep = _Step(id, _triggerStep.checked);
             }),
@@ -796,7 +796,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
             }),
           ),
           Text('databaseAutomation.foregroundNote'.tr(),
-              style: TextStyle(color: colors.onSurfaceVariant)),
+              style: TextStyle(color: colors.onSurfaceVariant),),
         ],
         const SizedBox(height: 12),
         if (data.fields.isEmpty)
@@ -824,7 +824,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
         const SizedBox(height: 8),
         if (_mode == 'always')
           Text('databaseAutomation.alwaysNote'.tr(),
-              style: TextStyle(color: colors.onSurfaceVariant))
+              style: TextStyle(color: colors.onSurfaceVariant),)
         else
           _steps(data, condition: true),
         const Divider(),
@@ -833,7 +833,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
         _steps(data, condition: false),
         Text('databaseAutomation.stepLimit'.tr()),
         if (!_valid(data)) Text('databaseAutomation.invalidSteps'.tr(),
-          style: TextStyle(color: colors.onSurfaceVariant)),
+          style: TextStyle(color: colors.onSurfaceVariant),),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -850,7 +850,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
                 onPressed: !_locked && !_dirty && (selected.enabled || (_valid(data) && !_historyFull(data)))
                     ? () => _toggle(data) : null,
                 child: Text((selected.enabled ? 'databaseAutomation.disableRule' :
-                    'databaseAutomation.enableRule').tr()),
+                    'databaseAutomation.enableRule').tr(),),
               ),
           ],
         ),
@@ -858,7 +858,7 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
           Text('databaseAutomation.unsaved'.tr()),
         if (selected != null && !selected.enabled)
           Text((_automatic ? 'databaseAutomation.disabledAutomaticNote' :
-              'databaseAutomation.disabledNote').tr()),
+              'databaseAutomation.disabledNote').tr(),),
         if (_automatic && selected != null && selected.enabled && !_dirty)
           Text('databaseAutomation.automaticEnabled'.tr()),
         if (_notice != null) Text(_notice!.tr()),
@@ -876,13 +876,13 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
           const SizedBox(height: 8),
           Text((_saving ? 'databaseAutomation.saving' :
               _dispatched ? 'databaseAutomation.dispatched' :
-              'databaseAutomation.preflight').tr()),
+              'databaseAutomation.preflight').tr(),),
         ],
         if (_status != null) ...[
           const SizedBox(height: 8),
           Text(_statusText(_status!), style: TextStyle(color:
             ['accepted', 'no_change', 'condition_not_met'].contains(_status)
-                ? colors.onSurface : colors.error)),
+                ? colors.onSurface : colors.error,),),
           if (_duplicate) Text('databaseAutomation.duplicate'.tr()),
         ],
         const Divider(),
@@ -890,14 +890,14 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
         const SizedBox(height: 6),
         if (_historyUnavailable) Text('databaseAutomation.historyError'.tr()),
         if (_historyFull(data)) Text('databaseAutomation.historyLimit'.tr(),
-          style: TextStyle(color: colors.error)),
+          style: TextStyle(color: colors.error),),
         if (history.isEmpty) Text('databaseAutomation.emptyHistory'.tr())
         else ...history.take(20).map((entry) {
           final sourceLabel = entry.sourceRuleId.isEmpty ? '' :
               '\n${'databaseAutomation.ruleRun'.tr(args: [
                 entry.sourceRuleId,
                 '${entry.sourceRuleRevision}',
-              ])}';
+              ],)}';
           return ListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(_statusText(entry.status)),
@@ -937,12 +937,12 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
                   Navigator.pop(context);
                 },
                 child: Text((_submitted && !_busy ? 'databaseAutomation.close' :
-                    'databaseAutomation.cancel').tr()),
+                    'databaseAutomation.cancel').tr(),),
               ),
               if (!_automatic) FilledButton(
                 onPressed: data != null && _canRun(data) ? () => _run(data) : null,
                 child: Text((_selected == null ? 'databaseAutomation.runOnce' :
-                    'databaseAutomation.runSaved').tr()),
+                    'databaseAutomation.runSaved').tr(),),
               ),
             ],
           );
