@@ -345,6 +345,7 @@
     "settingsUpdateButton": "به‌روزرسانی"
   },
   "notionUi": {
+    "chatAppendUnavailable": "افزودن پیام به صفحهٔ موجود فعلاً در دسترس نیست. می‌توانید پیام‌ها را کپی کنید.",
     "chatSourceChecking": "در حال بررسی منبع…",
     "chatSourceUnavailable": "منبع در دسترس نیست",
 

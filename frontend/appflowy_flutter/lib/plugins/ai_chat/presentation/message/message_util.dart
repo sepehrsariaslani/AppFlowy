@@ -67,14 +67,11 @@ bool showChatInsertResult(ChatInsertResult result) {
         type: ToastificationType.error,
       );
       return false;
-    case ChatInsertResult.uncertain:
+    case ChatInsertResult.unavailable:
       showToastNotification(
-        message: 'notionUi.chatSaveUncertain'.tr(),
+        message: 'notionUi.chatAppendUnavailable'.tr(),
         type: ToastificationType.error,
       );
       return false;
-    case ChatInsertResult.accepted:
-      showToastNotification(message: 'notionUi.chatSaveAccepted'.tr());
-      return true;
   }
 }

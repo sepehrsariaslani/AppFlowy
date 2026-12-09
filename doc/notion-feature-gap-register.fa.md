@@ -1046,6 +1046,8 @@
 
 - ۱ دسامبر — P02.02 / CSV ردیف ۲۷۶ Sidebar edit controls: drag feedback صفحه اکنون از رنگ سطح و radius semantic تم استفاده می‌کند؛ تست روشن/تیره افزوده شد ولی اجرا نشده است. کد `draggable_view_item.dart` و `view_item.dart`؛ تست `sidebar_view_drag_feedback_test.dart`. این تغییر رفتار DnD یا مجوز را تأیید نمی‌کند؛ QA pointer، RTL، persistence و permission همچنان بازند.
 - ۱ دسامبر — ممیزی P02.03: `TabsBloc` مقصد تاریخچه را با lookup backend تازه می‌سنجد و فقط خطای `RecordNotFound` را از history حذف می‌کند؛ خطاهای موقت مسیر را نگه می‌دارند. یادداشت قبلی CSV مبنی بر بازبودن skip مقصد ناموجود کهنه بود و اصلاح شد؛ reveal اجداد و QA واقعی باقی است.
+
+- append پیام AI به سند موجود تا وجود append اتمیک با اعتبارسنجی anchor و مجوز/قفل backend و lease همهٔ مصرف‌کنندگان غیرفعال است. `DocumentManager` هنگام open مالکیت نمی‌دهد و close نشست مشترک را خارج می‌کند؛ صف isolate و readback پس از write جلوی race سایر مصرف‌کنندگان را نمی‌گیرند. شکست بخشی و persistence و QA واقعی بازند.
 - ۱ دسامبر — P04.02 / Feed reader snapshot: fallbackهای Quote/Code/Callout و بلوک ناشناخته از surface/radius/spacing توکن‌های AppFlowy UI استفاده می‌کنند؛ indent با EdgeInsetsDirectional در RTL/LTR حفظ می‌شود. تست widget برای light/dark و LTR/RTL افزوده شد ولی اجرا نشده؛ فایل‌ها `feed_document_snapshot.dart` و `feed_document_snapshot_theme_test.dart`. این بهبود style، رندر کامل بلوک‌ها یا مجوز/Cloud را تأیید نمی‌کند.
 
 - P13: log مستقیم متن prompt/پاسخ/context/query و JSON نامعتبر در مسیرهای منتخب AI حذف شد؛ ممیزی همهٔ خطاها و سرویس‌ها، تست log capture و runtime و پاک‌سازی داده‌های قبلی انجام نشده‌اند.

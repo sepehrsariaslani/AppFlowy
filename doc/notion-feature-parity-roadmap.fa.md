@@ -1889,6 +1889,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - ۱ دسامبر — feat: semantics ردیف List در موبایل؛ P04.01. MobileRowCardTapTarget نقش button و action screen reader را به همان callback بازکردن وصل می‌کند؛ pointer tap حفظ شده است. تست widget برای role/action و لمس نوشته شد اما اجرا نشده؛ analyze/build/Cloud طبق plan به صف QA موکول‌اند. هیچ کد Rust، صفحه‌بندی یا Chart لمس نشد. گام بعد: اجرای regression و QA VoiceOver/TalkBack؛ native List و visibility مستقل گروه همچنان بازند.
 - ۱ دسامبر — P02.02 / ردیف کاتالوگ ۲۷۶ «Sidebar edit controls»: کارت بازخورد drag صفحه در درخت sidebar از `AppFlowyTheme.of(context).surfaceColorScheme.primary` و `borderRadius.m` استفاده می‌کند؛ سفید/مشکی ثابت حذف شد تا تم سفارشی و روشن/تیره رعایت شوند. تست widget برای هر دو پوسته افزوده شد؛ تست، analyze و build اجرا نشده‌اند. این فقط بهبود نمایش feedback است؛ DnD، مجوز، pointer/RTL و QA واقعی همچنان بازند.
 
+- ۱ دسامبر — append پیام AI در صفحهٔ موجود به دلیل race anchor و مالکیت session fail closed شد؛ قرارداد اتمیک backend و lease و تست هم‌زمانی برای بازفعال‌سازی لازم‌اند.
+
 
 ### ممیزی قرارداد دادهٔ Location برای P07 (۱ دسامبر ۲۰۲۶)
 

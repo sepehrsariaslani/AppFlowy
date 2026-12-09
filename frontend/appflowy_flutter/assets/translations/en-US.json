@@ -324,6 +324,7 @@
     "openFailed": "This task is no longer available in the current view."
   },
   "notionUi": {
+    "chatAppendUnavailable": "Adding messages to an existing page is temporarily unavailable. You can copy the messages.",
     "chatSourceChecking": "Checking source…",
     "chatSourceUnavailable": "Source unavailable",
 
