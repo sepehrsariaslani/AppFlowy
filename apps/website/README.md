@@ -47,18 +47,19 @@ the public map lists no URLs.
 
 ### Hambaft documentation hostname
 
-The public guide is served at `https://docs.hambaft.ir/`. The same website service
-uses the `docs.hambaft.ir` Host header to map `/` to the Persian getting-started
-page and `/:article-slug` to the matching guide page. Set
+The public guide is served at `https://docs.hambaft.ir/` by the separate
+`hambaft-docs.service` on port `3101`. The docs hostname maps `/` to the Persian
+getting-started page and `/:article-slug` to the matching guide page. Set
 `NEXT_PUBLIC_HAMBAFT_DOCS_URL` only when the documentation origin changes; it
-defaults to `https://docs.hambaft.ir`. Route the docs hostname to the website
-service on port `30013` and issue a TLS certificate that includes
-`docs.hambaft.ir`. The Nginx virtual host example is in
-`deploy/docs.hambaft.ir.nginx.conf`; obtain the certificate before enabling its
-HTTPS server block. The same Persian guide pages remain directly available under
-`/guide` on the marketing host and declare their matching root-path docs URL as
-canonical. The marketing sitemap does not list guide pages; the docs host serves
-its own root-path sitemap and robots file.
+defaults to `https://docs.hambaft.ir`. The Nginx virtual host is in
+`deploy/docs.hambaft.ir.nginx.conf`; obtain a TLS certificate before enabling
+its HTTPS block. Add the locations in `deploy/hambaft-guide-redirects.nginx.conf`
+to the marketing server so legacy `/guide` paths permanently redirect to the
+docs host. Guide metadata points to clean root paths on the docs hostname; the
+marketing sitemap excludes guide routes, and the docs host serves its own
+sitemap and robots file. The article text ships with the website release;
+editing it from `console.hambaft.ir` still needs an authenticated API and durable
+content store.
 
 Inherited blog/template publishing scripts maintain their separate AppFlowy
 fixtures under `scripts/legacy-seo/`, not under the public routes. Legacy pages
