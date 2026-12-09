@@ -45,7 +45,7 @@ class _SkillPickerState extends State<LocalAgentSkillPicker> {
         : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('agentSkill.hint'.tr()),
           TextField(onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
-            decoration: InputDecoration(labelText: 'agentSkill.search'.tr())),
+            decoration: InputDecoration(labelText: 'agentSkill.search'.tr()),),
           FutureBuilder<List<ViewPB>>(future: _pages, builder: (context, state) {
             if (state.hasError) return Text('agentSkill.failed'.tr());
             if (!state.hasData) return const LinearProgressIndicator();
@@ -56,10 +56,10 @@ class _SkillPickerState extends State<LocalAgentSkillPicker> {
                 final page = pages[i];
                 return ListTile(title: Text(page.nameOrDefault),
                   selected: preview?.id == page.id, enabled: !_busy,
-                  onTap: () => _read(page));
+                  onTap: () => _read(page),);
               },
-            ));
-          }),
+            ),);
+          },),
           if (_busy) const LinearProgressIndicator(),
           if (_failed) Text('agentSkill.failed'.tr()),
           if (preview != null) ...[
@@ -68,12 +68,12 @@ class _SkillPickerState extends State<LocalAgentSkillPicker> {
             Text(preview.name),
             SelectableText(preview.instructions),
           ],
-        ]))),
+        ],),),),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text('agentRunner.cancel'.tr())),
         FilledButton(onPressed: !_valid || _busy || preview == null ? null : () {
           if (_valid) Navigator.pop(context, preview);
-        }, child: Text('agentSkill.use'.tr())),
+        }, child: Text('agentSkill.use'.tr()),),
       ],
     );
   }
