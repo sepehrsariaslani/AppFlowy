@@ -1,4 +1,4 @@
-import { type Dispatch, type ReactNode, type SetStateAction, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type Dispatch, type ReactNode, type SetStateAction, useContext, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldVisibility, isAIFieldType, useCellSelector, useDatabaseContext, useFieldSelector, useFieldsSelector, usePrimaryFieldId, useRowMetaSelector } from '@/application/database-yjs';
@@ -130,6 +130,7 @@ function BoardLanes({
     (!allowedProperties || allowedProperties.has(field.fieldId))
   )).map(({ fieldId }) => fieldId), [aiEnabled, allowedProperties, fieldId, fields, primaryFieldId]);
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const lanePanelPrefix = useId();
   const scroller = useRef<HTMLDivElement>(null);
   const nextFocus = useRef<{ trigger: HTMLButtonElement; firstNewIndex: number } | null>(null);
 
@@ -222,13 +223,15 @@ function BoardLanes({
       return next;
     });
   };
-  const sections = projection.sections.map(({ lane, expanded, shownColumns }) => {
+  const sections = projection.sections.map(({ lane, expanded, shownColumns }, index) => {
+    const panelId = `${lanePanelPrefix}-${index}`;
 
     return (
       <section data-testid={`board-subgroup-${lane.id}`} key={lane.id}>
         <h4>
           <button
             aria-expanded={expanded}
+            aria-controls={panelId}
             className='my-2 flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
             onClick={() => setClosed((current) => {
               const next = new Set(current);
@@ -239,21 +242,19 @@ function BoardLanes({
             })}
             type='button'
           >
-            {lane.label ?? t(`gallery.subgroups.${lane.id}`)}
-            <span className='text-text-secondary'>{lane.uniqueCount}</span>
+            <bdi dir='auto'>{lane.label ?? t(`gallery.subgroups.${lane.id}`)}</bdi>
+            <bdi dir='ltr' className='text-text-secondary'>{number.format(lane.uniqueCount)}</bdi>
           </button>
         </h4>
-        {expanded ? (
-          <div className={COLUMN_LAYOUT}>
-            {shownColumns.map(({ id, shown }) => (
+        <div id={panelId} hidden={!expanded} className={expanded ? COLUMN_LAYOUT : undefined}>
+            {expanded ? shownColumns.map(({ id, shown }) => (
               <div className='min-w-0 space-y-2 rounded-md bg-surface-layer-01 p-2' data-column-id={id} key={id}>
                 {primaryFieldId ? shown.map((row) => (
                   <SubgroupTask fieldId={primaryFieldId} key={row.id} propertyIds={propertyIds} rowId={row.id} />
                 )) : null}
               </div>
-            ))}
-          </div>
-        ) : null}
+            )) : null}
+        </div>
       </section>
     );
   });

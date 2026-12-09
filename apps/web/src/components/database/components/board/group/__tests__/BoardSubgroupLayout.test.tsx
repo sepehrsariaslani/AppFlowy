@@ -94,7 +94,12 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   );
   const checked = within(screen.getByTestId('board-subgroup-checked'));
 
-  expect(checked.getByRole('button', { name: 'gallery.subgroups.checked 1' })).toBeTruthy();
+  const checkedToggle = checked.getByRole('button', { name: 'gallery.subgroups.checked 1' });
+  const panelId = checkedToggle.getAttribute('aria-controls');
+  const checkedPanel = panelId && document.getElementById(panelId);
+
+  expect(checkedPanel).toBeTruthy();
+  expect(checkedPanel && checkedPanel.hidden).toBe(false);
   expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
   expect(checked.getAllByTestId('board-subgroup-cover-image').map((img) => img.getAttribute('src')))
     .toEqual(['/covers/m_cover_image_2.png', '/covers/m_cover_image_2.png']);
@@ -119,10 +124,14 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   expect(collapse.getAttribute('aria-disabled')).toBe('true');
   expect(screen.queryByTestId('board-subgroup-task-shared')).toBeNull();
   expect(screen.queryByTestId('board-subgroup-task-pending')).toBeNull();
+  expect(checkedToggle.getAttribute('aria-controls')).toBe(panelId);
+  expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
+  expect(checkedPanel && checkedPanel.hidden).toBe(true);
   expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
   expect(navigateToRow).not.toHaveBeenCalled();
   fireEvent.click(expand);
   expect(expand.getAttribute('aria-disabled')).toBe('true');
+  expect(checkedPanel && checkedPanel.hidden).toBe(false);
   expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
   expect(screen.getByTestId('board-subgroup-task-pending')).toBeTruthy();
   fireEvent.click(checked.getAllByTestId('board-subgroup-task-shared')[0]);
