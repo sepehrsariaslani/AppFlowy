@@ -13,9 +13,19 @@ final _safeSegment = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 File? _file(_Scope scope) {
   if (!p.isAbsolute(scope.userFolder) ||
       ![scope.userId, scope.workspaceId, scope.pageId, scope.blockId]
-          .every(_safeSegment.hasMatch)) return null;
-  return File(p.join(scope.userFolder, 'p09-snapshot-cache-v1',
-      scope.userId, scope.workspaceId, scope.pageId, '${scope.blockId}.json'));
+          .every(_safeSegment.hasMatch)) {
+    return null;
+  }
+  return File(
+    p.join(
+      scope.userFolder,
+      'p09-snapshot-cache-v1',
+      scope.userId,
+      scope.workspaceId,
+      scope.pageId,
+      '${scope.blockId}.json',
+    ),
+  );
 }
 
 Map<String, dynamic> _identity(_Scope scope) => {
@@ -29,15 +39,21 @@ Map<String, dynamic> _identity(_Scope scope) => {
 Future<String?> readSnapshot(_Scope scope) async {
   final file = _file(scope);
   if (file == null || !await file.exists() ||
-      await file.length() > _maxBytes) return null;
+      await file.length() > _maxBytes) {
+    return null;
+  }
   final bytes = <int>[];
   await for (final chunk in file.openRead()) {
     if (bytes.length + chunk.length > _maxBytes) return null;
     bytes.addAll(chunk);
   }
   final decoded = jsonDecode(utf8.decode(bytes));
-  if (decoded is! Map || !_identity(scope).entries.every(
-      (entry) => decoded[entry.key] == entry.value)) return null;
+  if (decoded is! Map ||
+      !_identity(scope).entries.every(
+        (entry) => decoded[entry.key] == entry.value,
+      )) {
+    return null;
+  }
   final snapshot = decoded['snapshot'];
   return snapshot is String ? snapshot : null;
 }
@@ -57,7 +73,9 @@ Future<void> writeSnapshot(
     var count = 0;
     await for (final entry in directory.list(followLinks: false)) {
       if (entry is File && entry.path.endsWith('.json') &&
-          ++count >= _maxEntriesPerPage) return;
+          ++count >= _maxEntriesPerPage) {
+        return;
+      }
     }
   }
   final temp = await directory.createTemp('.pending-');
