@@ -17,7 +17,8 @@ let mockUnloaded = new Set<string>();
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { value: string }) => options ? `${key}:${options.value}` : key,
+    t: (key: string, options?: { value: string } | { sprints: string; tasks: string }) =>
+      !options ? key : 'value' in options ? `${key}:${options.value}` : `${key}:${options.sprints}:${options.tasks}`,
     i18n: { resolvedLanguage: mockLocale },
   }),
 }));
@@ -254,6 +255,9 @@ describe('GridSprintOverview', () => {
     const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchName' });
 
     fireEvent.change(search, { target: { value: 'پكيج ١٢' } });
+    const one = new Intl.NumberFormat(mockLocale).format(1);
+
+    expect(screen.getByRole('status').textContent).toBe(`nativeSprint.sprintSearchResultCount:${one}:${one}`);
     expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
     expect(screen.queryByText('Visible release')).toBeNull();
     expect(screen.queryByText('پکیج ۱۲ پنهان')).toBeNull();
@@ -270,6 +274,7 @@ describe('GridSprintOverview', () => {
     fireEvent.keyDown(search, { key: 'Escape' });
     expect((search as HTMLInputElement).value).toBe('');
     expect(document.activeElement).toBe(search);
+    expect(screen.queryByText(/nativeSprint.sprintSearchResultCount/)).toBeNull();
     fireEvent.change(search, { target: { value: 'پنهان' } });
     fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearSearch' }));
     expect((search as HTMLInputElement).value).toBe('');

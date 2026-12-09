@@ -562,6 +562,14 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
           </select>
         </div>
       )}
+      {searching && sprints.length > 0 && (
+        <p role='status' className='my-2 text-text-secondary'>
+          {t('nativeSprint.sprintSearchResultCount', {
+            sprints: number.format(sprints.length),
+            tasks: number.format(sprints.reduce((count, item) => count + item.rows.length, 0)),
+          })}
+        </p>
+      )}
       {(sprints.length > 0 || backlog.length > 0) && (
         <Button type='button' variant='outline' size='sm' className='my-1' loading={copying}
           onClick={() => void copyVisibleReview()}>
