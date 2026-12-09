@@ -156,8 +156,11 @@ it('bounds card placements and preserves the historical board without live metad
   expect(screen.getAllByTestId(/^board-subgroup-task-/)).toHaveLength(50);
   expect(screen.queryByTestId('board-subgroup-task-task-51')).toBeNull();
   expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
-  fireEvent.click(screen.getByRole('button', { name: 'grid.row.loadMore' }));
-  expect(screen.getByTestId('board-subgroup-task-task-51')).toBeTruthy();
+  const more = screen.getByRole('button', { name: 'grid.row.loadMore' });
+
+  more.focus();
+  fireEvent.click(more);
+  expect(document.activeElement).toBe(screen.getByTestId('board-subgroup-task-task-51'));
   expect(screen.queryByRole('button', { name: 'grid.row.loadMore' })).toBeNull();
   expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
 
@@ -299,8 +302,13 @@ it('limits subgroup edits to displayed cards, deduplicates copies, and invalidat
   expect(screen.getByTestId('subgroup-selected-rows').textContent).toBe('shared');
   expect(screen.queryByRole('checkbox', { name: 'task-49' })).toBeNull();
   expect(screen.getAllByTestId('board-subgroup-task-shared').every((node) => (node as HTMLButtonElement).disabled)).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'grid.row.loadMore' }));
-  expect(screen.getByRole('checkbox', { name: 'task-49' })).toBeTruthy();
+  const more = screen.getByRole('button', { name: 'grid.row.loadMore' });
+
+  more.focus();
+  fireEvent.click(more);
+  expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'task-49' }));
+  expect(screen.getByTestId('subgroup-selected-rows').textContent).toBe('shared');
+  expect(navigateToRow).not.toHaveBeenCalled();
 
   const lane = within(screen.getByTestId('board-subgroup-unknown')).getByRole('button', { name: /50$/ });
 

@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useMemo, useState } from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldVisibility, isAIFieldType, useCellSelector, useDatabaseContext, useFieldSelector, useFieldsSelector, usePrimaryFieldId, useRowMetaSelector } from '@/application/database-yjs';
@@ -121,6 +121,23 @@ function BoardLanes({
     (!allowedProperties || allowedProperties.has(field.fieldId))
   )).map(({ fieldId }) => fieldId), [aiEnabled, allowedProperties, fieldId, fields, primaryFieldId]);
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const scroller = useRef<HTMLDivElement>(null);
+  const nextFocus = useRef<{ trigger: HTMLButtonElement; firstNewIndex: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const pending = nextFocus.current;
+    const container = scroller.current;
+    if (!pending || !container) return;
+    nextFocus.current = null;
+
+    const { activeElement, body } = container.ownerDocument;
+
+    if (activeElement !== pending.trigger && activeElement !== body) return;
+    const card = container.querySelectorAll('[data-board-subgroup-placement]')[pending.firstNewIndex];
+    const control = card?.querySelector<HTMLElement>('input[type="checkbox"]:enabled, [data-board-subgroup-card-button]:enabled');
+
+    (control ?? container).focus();
+  }, [limit]);
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const columnIds = useMemo(() => columns.map(({ id }) => id), [columns]);
   const locale = useAppLocale();
@@ -249,7 +266,7 @@ function BoardLanes({
         </div>
       )}
       <BoardBulkSelectionContext.Provider value={bulkContext}>
-        <div className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3' data-testid='board-subgroups'>
+        <div ref={scroller} tabIndex={-1} className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3' data-testid='board-subgroups'>
           <div className='w-fit min-w-full'>
             <div className={COLUMN_LAYOUT}>
               {columns.map(({ id }) => (
@@ -258,7 +275,12 @@ function BoardLanes({
             </div>
             {sections}
             {projection.totalOpenPlacements > limit ? (
-              <button className='mt-2 rounded-md px-2 py-1 text-sm hover:bg-fill-content-hover' onClick={() => setLimit((n) => n + PAGE_SIZE)} type='button'>
+              <button className='mt-2 rounded-md px-2 py-1 text-sm hover:bg-fill-content-hover' onClick={(event) => {
+                const trigger = event.currentTarget;
+
+                if (trigger.ownerDocument.activeElement === trigger) nextFocus.current = { trigger, firstNewIndex: limit };
+                setLimit((n) => n + PAGE_SIZE);
+              }} type='button'>
                 {t('grid.row.loadMore')}
               </button>
             ) : null}
@@ -292,10 +314,11 @@ function SubgroupTask({ fieldId, propertyIds, rowId }: { fieldId: string; proper
   const title = typeof cell?.data === 'string' && cell.data.trim() ? cell.data : t('grid.row.titlePlaceholder');
 
   return (
-    <div className='overflow-hidden rounded-md bg-surface-primary shadow-card'>
+    <div className='overflow-hidden rounded-md bg-surface-primary shadow-card' data-board-subgroup-placement=''>
       <BoardBulkCardCheckbox rowId={rowId} />
       <button
         className='block w-full truncate px-2 py-2 text-start text-sm font-medium disabled:cursor-default enabled:hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+        data-board-subgroup-card-button=''
         data-testid={`board-subgroup-task-${rowId}`}
         disabled={selecting || !navigateToRow}
         onClick={() => { if (!selecting) navigateToRow?.(rowId); }}
