@@ -1865,6 +1865,8 @@ it('finds the guide for copying decisions rather than action checklists', () => 
   cy.get('#meeting-decision-markdown').within(() => {
     cy.contains('p', 'نه چک‌لیست اقدام').should('be.visible');
     cy.contains('p', 'متن جلسه و ارجاع‌ها کپی نمی‌شوند').should('be.visible');
+    cy.contains('p', 'بدون ارجاع معتبر به همین جلسه').should('be.visible');
+    cy.contains('p', 'فقط متن همان تصمیم کپی شود').should('be.visible');
   });
   cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
 });
