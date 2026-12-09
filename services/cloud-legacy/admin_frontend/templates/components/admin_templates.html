@@ -1,7 +1,8 @@
 <section lang="fa" dir="rtl" data-console-section="templates" aria-labelledby="admin-templates-heading">
   <h2 id="admin-templates-heading">مدیریت قالب‌های هم‌بافت</h2>
   <p>قالب‌ها از صفحه‌های منتشرشده ساخته می‌شوند. برای افزودن قالب، صفحه را در اپ باز کنید و از بخش اشتراک‌گذاری، آن را به‌عنوان قالب ثبت کنید.</p>
-  <p><a href="{{ app_url|escape }}" target="_blank" rel="noopener noreferrer">بازکردن هم‌بافت برای افزودن قالب</a></p>
+  <p id="console-template-external-note">پیوندهای افزودن، پیش‌نمایش و ویرایش قالب در برگهٔ جدید باز می‌شوند.</p>
+  <p><a href="{{ app_url|escape }}" target="_blank" rel="noopener noreferrer" aria-describedby="console-template-external-note">بازکردن هم‌بافت برای افزودن قالب</a></p>
   {% if rows.is_empty() %}
   <p role="status">هنوز قالبی ثبت نشده است.</p>
   {% else %}
@@ -18,10 +19,10 @@
           <th scope="row">{% if row.name.trim().is_empty() %}<span>عنوانی ثبت نشده است.</span>{% else %}<bdi id="console-template-name-{{ loop.index }}" dir="auto">{{ row.name|escape }}</bdi>{% endif %}</th>
           <td>{% if row.description.trim().is_empty() %}<span>توضیحی ثبت نشده است.</span>{% else %}<bdi dir="auto">{{ row.description|escape }}</bdi>{% endif %}</td>
           <td class="admin-template-actions">
-            <a href="{{ row.view_url|escape }}" target="_blank" rel="noopener noreferrer"{% if !row.name.trim().is_empty() %}
-              aria-describedby="console-template-name-{{ loop.index }}"{% endif %}>پیش‌نمایش</a>
-            <a href="{{ row.edit_url|escape }}" target="_blank" rel="noopener noreferrer"{% if !row.name.trim().is_empty() %}
-              aria-describedby="console-template-name-{{ loop.index }}"{% endif %}>ویرایش اطلاعات قالب</a>
+            <a href="{{ row.view_url|escape }}" target="_blank" rel="noopener noreferrer"
+              aria-describedby="{% if !row.name.trim().is_empty() %}console-template-name-{{ loop.index }} {% endif %}console-template-external-note">پیش‌نمایش</a>
+            <a href="{{ row.edit_url|escape }}" target="_blank" rel="noopener noreferrer"
+              aria-describedby="{% if !row.name.trim().is_empty() %}console-template-name-{{ loop.index }} {% endif %}console-template-external-note">ویرایش اطلاعات قالب</a>
           </td>
         </tr>
         {% endfor %}

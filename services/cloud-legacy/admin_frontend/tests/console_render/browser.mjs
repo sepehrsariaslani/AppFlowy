@@ -371,7 +371,13 @@ try {
               return {
                 id: name.id,
                 text: name.textContent.trim(),
-                references: links.map((link) => document.getElementById(link.getAttribute('aria-describedby')) === name),
+                references: links.map((link) => {
+                  const ids = link.getAttribute('aria-describedby')?.split(/\\s+/) ?? [];
+                  const note = document.getElementById('console-template-external-note');
+                  return ids.length === 2 && document.getElementById(ids[0]) === name &&
+                    document.getElementById(ids[1]) === note &&
+                    note?.textContent.includes('در برگهٔ جدید باز می‌شوند') && link.target === '_blank';
+                }),
               };
             });
           `);
