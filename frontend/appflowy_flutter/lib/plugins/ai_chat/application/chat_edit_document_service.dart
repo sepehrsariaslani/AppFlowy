@@ -125,10 +125,6 @@ class ChatEditDocumentService {
     var submitted = false;
     try {
       if (!await canWrite()) return ChatInsertResult.rejected;
-      final documentResult = await documentService.openDocument(
-        documentId: documentId,
-      );
-      if (documentResult.isFailure) return ChatInsertResult.rejected;
       final messageDocument = customMarkdownToDocument(
         completeMessage,
         tableWidth: 250.0,
@@ -136,6 +132,10 @@ class ChatEditDocumentService {
       if (messageDocument.isEmpty || !await canWrite()) {
         return ChatInsertResult.rejected;
       }
+      final documentResult = await documentService.openDocument(
+        documentId: documentId,
+      );
+      if (documentResult.isFailure) return ChatInsertResult.rejected;
       // A fresh snapshot narrows the race; it does not make the write atomic.
       final snapshot = await documentService.getDocument(documentId: documentId);
       final document = snapshot.toNullable()?.toDocument();

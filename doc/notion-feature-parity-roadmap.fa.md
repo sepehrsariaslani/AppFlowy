@@ -3324,3 +3324,5 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ### ادغام محافظ anchor هوش مصنوعی
 
 صف محلی، بازخوانی سند و بررسی anchor در `frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_edit_document_service.dart` ادغام شد. کنترل بین کلاینت‌ها اتمیک نیست؛ نشست، آزمون Flutter و Cloud باز است.
+
+- در ادغام P13 تبدیل پیام و بررسی دسترسی پیش از بازکردن سند قرار گرفت؛ آزمون نشست و هم‌زمانی همچنان باز است.
