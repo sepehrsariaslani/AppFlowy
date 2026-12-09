@@ -412,7 +412,19 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
     expect(mockMeetingSourceScroll).toHaveBeenCalledWith(source);
     expect(screen.queryByRole('button', { name: 'Back to meeting action items' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to meeting decision' }));
+    const restored = await screen.findByTestId('meeting-decision-preview') as HTMLDetailsElement;
+    const sourceButton = within(restored).getByRole('button', { name: 'Open transcript: انتشار مرحله‌ای' });
+
+    expect(restored.open).toBe(true);
+    expect(document.activeElement).toBe(sourceButton);
+    expect(screen.queryByRole('button', { name: 'Back to meeting decision' })).toBeNull();
     expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    fireEvent.click(sourceButton);
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId, markdown: '## تصمیم‌های جلسه\n\n- تصمیم تازه',
+    }));
+    expect(screen.queryByRole('button', { name: 'Back to meeting decision' })).toBeNull();
     expect(mockFetch).not.toHaveBeenCalled();
   });
 

@@ -54,7 +54,7 @@ import { SUMMARY_LANGUAGE_OPTIONS, useAIMeetingRegenerate } from './useAIMeeting
 import './ai-meeting.scss';
 
 const DEFAULT_TITLE = 'Meeting';
-type ActionSourceTrail = { key: 'notes' | 'transcript'; index: number; snapshot: string };
+type ReviewSourceTrail = { kind: 'action' | 'decision'; key: 'notes' | 'transcript'; index: number; snapshot: string };
 
 const TAB_DEFS = [
   {
@@ -341,30 +341,34 @@ export const AIMeetingBlock = memo(
       const selectShownActionButton = useRef<HTMLButtonElement>(null);
       const actionTitle = useRef<HTMLElement>(null);
       const actionDetails = useRef<HTMLDetailsElement>(null);
-      const [actionSourceTrail, setActionSourceTrail] = useState<ActionSourceTrail | null>(null);
-      const pendingActionReturn = useRef<ActionSourceTrail | null>(null);
+      const decisionTitle = useRef<HTMLElement>(null);
+      const decisionDetails = useRef<HTMLDetailsElement>(null);
+      const [reviewSourceTrail, setReviewSourceTrail] = useState<ReviewSourceTrail | null>(null);
+      const pendingReviewReturn = useRef<ReviewSourceTrail | null>(null);
 
       useEffect(() => {
-        setActionSourceTrail((previous) => previous?.snapshot === summarySnapshot ? previous : null);
+        setReviewSourceTrail((previous) => previous?.snapshot === summarySnapshot ? previous : null);
       }, [summarySnapshot]);
 
-      const canReturnToAction = Boolean(actionSourceTrail &&
-        actionSourceTrail.key === activeTabKey && actionSourceTrail.snapshot === summarySnapshot &&
+      const canReturnToReview = Boolean(reviewSourceTrail &&
+        reviewSourceTrail.key === activeTabKey && reviewSourceTrail.snapshot === summarySnapshot &&
         availableTabs.some((tab) => tab.key === 'summary') && !importer.busy && !regenerate.isRegeneratingSummary);
 
       useLayoutEffect(() => {
-        const pending = pendingActionReturn.current;
+        const pending = pendingReviewReturn.current;
         if (!pending || activeTabKey !== 'summary') return;
-        pendingActionReturn.current = null;
-        const details = actionDetails.current;
+        pendingReviewReturn.current = null;
+        const isDecision = pending.kind === 'decision';
+        const details = isDecision ? decisionDetails.current : actionDetails.current;
 
         if (!details || pending.snapshot !== summarySnapshot) return;
         details.open = true;
-        const target = details.querySelector<HTMLInputElement>(
-          `[data-meeting-action-index="${pending.index}"] input[type="checkbox"]`
-        );
+        const selector = isDecision
+          ? `[data-meeting-decision-index="${pending.index}"] [data-meeting-decision-source="${pending.key}"]`
+          : `[data-meeting-action-index="${pending.index}"] input[type="checkbox"]`;
+        const target = details.querySelector<HTMLElement>(selector);
 
-        (target ?? actionTitle.current)?.focus();
+        (target ?? (isDecision ? decisionTitle.current : actionTitle.current))?.focus();
       }, [activeTabKey, summarySnapshot]);
       const setShownActionSelection = (indices: readonly number[]) => {
         if (summarySnapshot) setActionSelection({ snapshot: summarySnapshot, indices: new Set(indices) });
@@ -420,7 +424,7 @@ export const AIMeetingBlock = memo(
 
       const handleTabChange = useCallback(
         (index: number) => {
-          setActionSourceTrail(null);
+          setReviewSourceTrail(null);
           setActiveIndex(index);
           const tabKey = availableTabs[index]?.key;
           // Flutter has no tab for generating a first summary, so that choice is not stored.
@@ -629,13 +633,15 @@ export const AIMeetingBlock = memo(
                     })}
                   </div>
                   <div className="flex items-center gap-2">
-                    {canReturnToAction && (
+                    {canReturnToReview && (
                       <Button type='button' size='sm' variant='outline' onClick={() => {
-                        pendingActionReturn.current = actionSourceTrail;
-                        setActionSourceTrail(null);
+                        pendingReviewReturn.current = reviewSourceTrail;
+                        setReviewSourceTrail(null);
                         handleLocalTabSwitch('summary');
                       }}>
-                        {t('document.aiMeeting.actionPreview.backFromSource')}
+                        {t(reviewSourceTrail?.kind === 'decision'
+                          ? 'document.aiMeeting.decisionPreview.backFromSource'
+                          : 'document.aiMeeting.actionPreview.backFromSource')}
                       </Button>
                     )}
                     {activeTabKey === 'transcript' && !readOnly && (
@@ -770,14 +776,14 @@ export const AIMeetingBlock = memo(
             )}
             {decisionPreview && decisionPreview.items.length > 0 && (
               <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
-                data-testid='meeting-decision-preview'>
-                <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
+                data-testid='meeting-decision-preview' ref={decisionDetails}>
+                <summary ref={decisionTitle} className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
                   {t('document.aiMeeting.decisionPreview.title')}
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.decisionPreview.explanation')}</p>
                 <ul className='mt-2 list-disc space-y-1 ps-5 text-sm text-text-primary'>
                   {decisionPreview.items.map((decision, index) => (
-                    <li key={index}>
+                    <li key={index} data-meeting-decision-index={index}>
                       <div className='flex min-w-0 items-center gap-2'>
                         <span dir='auto' className='min-w-0 flex-1 break-words'>{decision}</span>
                         <ReviewCopyButton busy={copyingReview} label={`${t('document.aiMeeting.decisionPreview.copyOne')}: ${decision}`}
@@ -793,10 +799,10 @@ export const AIMeetingBlock = memo(
 
                           return (
                             <Button key={key} type='button' variant='ghost' size='sm'
-                              title={label} aria-label={`${label}: ${decision}`}
+                              title={label} aria-label={`${label}: ${decision}`} data-meeting-decision-source={key}
                               onClick={(event) => {
                                 event.stopPropagation();
-                                setActionSourceTrail(null);
+                                if (summarySnapshot) setReviewSourceTrail({ kind: 'decision', key, index, snapshot: summarySnapshot });
                                 openReviewSource(key, blockId);
                               }}>
                               <SourceIcon aria-hidden='true' className='h-4 w-4' />
@@ -899,7 +905,7 @@ export const AIMeetingBlock = memo(
                             title={label} aria-label={`${label}: ${action}`}
                             onClick={(event) => {
                               event.stopPropagation();
-                              setActionSourceTrail({ key, index, snapshot: summarySnapshot });
+                              setReviewSourceTrail({ kind: 'action', key, index, snapshot: summarySnapshot });
                               openReviewSource(key, blockId);
                             }}>
                             <SourceIcon aria-hidden='true' className='h-4 w-4' />
