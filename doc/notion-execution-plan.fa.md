@@ -1,5 +1,10 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## ادغام آزمون لغو دسترسی تاریخچه
+
+- آزمون `snapshot_preview_is_denied_when_access_is_revoked_after_size_check` و ابزار آن در `frontend/rust-lib/flowy-document/tests/document/` به کد جدید اضافه شد. `git diff --cached --check` موفق بود. دستور `cargo test -p flowy-document snapshot_preview_is_denied_when_access_is_revoked_after_size_check` از `frontend/rust-lib` شروع به ساخت کرد اما به علت تنها ۵ گیگابایت فضای آزاد و نیاز به build تازه متوقف شد؛ نتیجهٔ آزمون و Cloud زنده باز است.
+
+
 ## ادغام تقویم قدیمی
 
 - شاخهٔ `codex/calendar-p12-p14-p15-43bd33b` با حفظ پیاده‌سازی جدیدتر ادغام شد: بارگذاری رویداد و حذف رویداد بی‌تاریخ یا پنهان، بروزرسانی فهرست موبایل از state، کنترل دسترسی و جلوگیری از بازگشت دادهٔ قدیمی در `calendar_bloc.dart` و `mobile_calendar_events_screen.dart` بررسی شدند. Flutter در PATH نیست؛ اجرای `flutter analyze` و آزمون‌های Calendar در `frontend/appflowy_flutter` و QA واقعی باز است.
