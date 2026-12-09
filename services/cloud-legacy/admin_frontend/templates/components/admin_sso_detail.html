@@ -1,4 +1,4 @@
-<section lang="fa" dir="rtl" aria-labelledby="admin-sso-detail-heading" data-console-section="sso" class="admin-user-details">
+<section lang="fa" dir="rtl" aria-labelledby="admin-sso-detail-heading" aria-describedby="admin-sso-detail-help" data-console-section="sso" class="admin-user-details">
   <header class="admin-detail-header">
     <h2 id="admin-sso-detail-heading" tabindex="-1" data-console-detail-heading>جزئیات ورود یکپارچه</h2>
     <button type="button" class="admin-detail-back" data-console-return="sso"
@@ -6,6 +6,7 @@
       بازگشت به فهرست ورود یکپارچه
     </button>
   </header>
+  <p id="admin-sso-detail-help">این صفحه فقط برای مشاهدهٔ مشخصات ورود یکپارچه است. «شناسهٔ ثبت» شناسهٔ این ثبت در کنسول است و «شناسهٔ ارائه‌دهنده» شناسه‌ای است که سرویس ورود معرفی می‌کند.</p>
   <dl class="admin-user-facts">
     <dt>شناسهٔ ثبت</dt>
     <dd><bdi dir="ltr">{{ sso_provider.id|escape }}</bdi></dd>

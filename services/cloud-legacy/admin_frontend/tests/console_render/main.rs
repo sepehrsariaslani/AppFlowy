@@ -629,6 +629,8 @@ mod tests {
         assert!(html.contains("جزئیات ورود یکپارچه"));
         assert!(html.contains(r##"hx-get="../../web/components/admin/sso" hx-target="#sidebar-content" hx-swap="innerHTML""##));
         assert!(html.contains("بازگشت به فهرست ورود یکپارچه"));
+        assert!(html.contains(r#"aria-describedby="admin-sso-detail-help""#));
+        assert!(html.contains(r#"<p id="admin-sso-detail-help">این صفحه فقط برای مشاهدهٔ مشخصات ورود یکپارچه است. «شناسهٔ ثبت» شناسهٔ این ثبت در کنسول است و «شناسهٔ ارائه‌دهنده» شناسه‌ای است که سرویس ورود معرفی می‌کند.</p>"#));
         assert!(html.contains(r#"<bdi dir="ltr">synthetic-entity</bdi>"#));
         assert!(!html.contains("data-admin-sso-entity-empty"));
         assert!(html.contains(r#"<bdi dir="ltr">domain.example.invalid</bdi>"#));
