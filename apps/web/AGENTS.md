@@ -52,6 +52,12 @@ This is a regression checklist and record of user expectations, not a claim that
 - These findings establish a missing conversion in the rich-text cell handlers, rather than a proven regression from previously working automatic conversion. Integration of the prepared fixes is pending.
 - PR #719 follow-up (2026-11-15): seed pasted page mentions with the copied URL as their stored fallback title. Rejected, missing, empty, or unconfigured metadata must not persist the default new-page name; preserve page/block IDs and verify save/reopen in both Text properties and row titles. A resolved page name still takes precedence. Browser coverage must exercise metadata failure, fixture reload, further edits, and recovery with real Slate/Yjs and a mocked metadata boundary.
 
+## ستون‌های سفارشیِ محلی در زیرجدول (گزارش‌شده ۲۰۲۶-۱۲-۰۷)
+
+- ستون‌های انتخاب‌شده از دیتابیس مقصد، مثل نام و قیمت کالا، از همان طرح و ردیف‌های دیتابیس مقصد خوانده می‌شوند. ستون سفارشیِ متنی که از دکمهٔ «ویژگی جدید» در گرید زیرجدول اضافه می‌شود، به فرادادهٔ Relation منبع تعلق دارد و مقدار هر سلولش در ردیف والد، با شناسهٔ ردیف کالای مرتبط ذخیره می‌شود؛ بنابراین به طرح یا سند ردیف کالا وارد نمی‌شود.
+- مقدارهای محلی باید با تغییر داده در همان Relation دوباره رندر شوند، فقط برای ردیف‌های فعلیِ پیوندخورده نوشته شوند و از ردیف/دیتابیس توکارِ مستقل یا پنجرهٔ جزئیات ردیف به ارث نرسند. مجوز ویرایش آن‌ها از ردیف فاکتور می‌آید؛ مجوز ویرایش کالای مقصد جداست.
+- نمای گرید و فهرست ستون و مقدار محلی را نشان می‌دهند. در حال حاضر نوع ستون محلی متن است؛ تغییر نوع، مرتب‌سازی و فیلتر این ستون، و حذف ستون در این تغییر پیاده‌سازی نشده است. آزمون‌های `related-subtables.test.ts` و `RowRelatedSubtables.native.test.tsx` پس از ادغام ۷/۷ گذشتند؛ build، بررسی نوع کامل و QA فضای کاری واقعی هنوز انجام نشده‌اند.
+
 ## Collaboration branch identity
 
 - Regression checked 2026-11-09: missing remote collab-version metadata is no evidence of a branch
