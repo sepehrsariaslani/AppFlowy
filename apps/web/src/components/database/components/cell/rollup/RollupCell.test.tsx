@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import * as ts from 'typescript';
 
 import { RollupCell as RollupCellType } from '@/application/database-yjs/cell.type';
 import { CalculationType, FieldType, RollupDisplayMode } from '@/application/database-yjs/database.type';
@@ -175,5 +177,19 @@ describe('RollupCell list navigation', () => {
     );
     expect(screen.getByText('2 days')).toBeTruthy();
     expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+});
+
+describe('Rollup property picker compilation', () => {
+  it('parses the actual TSX menu, including search and empty-state branches', () => {
+    const fileName = require.resolve('@/components/database/components/property/rollup/RollupPropertyMenuContent');
+    const { diagnostics = [] } = ts.transpileModule(readFileSync(fileName, 'utf8'), {
+      fileName,
+      compilerOptions: { jsx: ts.JsxEmit.ReactJSX },
+      reportDiagnostics: true,
+    });
+
+    expect(diagnostics.filter(({ category }) => category === ts.DiagnosticCategory.Error)
+      .map(({ messageText }) => ts.flattenDiagnosticMessageText(messageText, '\n'))).toEqual([]);
   });
 });
