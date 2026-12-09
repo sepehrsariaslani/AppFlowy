@@ -279,6 +279,23 @@ describe('RollupPropertyMenuContent Calculate menu', () => {
     expect(mockSelectTargetField).toHaveBeenCalledWith(expect.objectContaining({ id: 'target-fa', name: 'هزینهٔ پکیج ۱۲' }));
   });
 
+  it('does not carry a property query over when choosing another relation', () => {
+    const data = mockUseRollupData();
+    const expenses = { id: 'expenses-relation', name: 'Expenses' };
+
+    mockUseRollupData.mockReturnValue({ ...data, relationFields: [...data.relationFields, expenses] });
+    render(<RollupPropertyMenuContent fieldId={'rollup-field'} />);
+    const search = screen.getByRole<HTMLInputElement>('textbox', { name: 'Search for a property...' });
+
+    fireEvent.change(search, { target: { value: 'old query' } });
+    expect(screen.getByText('No result')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('rollup-relation-option-expenses-relation'));
+
+    expect(search.value).toBe('');
+    expect(mockSelectRelationField).toHaveBeenCalledWith(expenses);
+    expect(mockSelectTargetField).not.toHaveBeenCalled();
+  });
+
   it('disables target property selection when the configured relation was deleted', () => {
     const data = mockUseRollupData();
 

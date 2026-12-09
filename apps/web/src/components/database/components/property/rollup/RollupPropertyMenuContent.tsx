@@ -273,7 +273,10 @@ function RollupPropertyMenuContent({ fieldId, variant = 'field' }: { fieldId: st
                   <DropdownMenuItem
                     key={relation.id}
                     data-testid={`rollup-relation-option-${relation.id}`}
-                    onSelect={() => void selectRelationField(relation)}
+                    onSelect={() => {
+                      setPropertySearch('');
+                      void selectRelationField(relation);
+                    }}
                   >
                     <RelationIcon className={'h-5 w-5'} />
                     <span className={'truncate'}>{relation.name}</span>
