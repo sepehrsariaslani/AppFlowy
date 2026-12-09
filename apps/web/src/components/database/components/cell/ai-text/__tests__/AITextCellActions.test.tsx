@@ -152,6 +152,16 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   expect(search.value).toBe('');
   expect(document.activeElement).toBe(search);
   expect((screen.getByRole<HTMLInputElement>('checkbox', { name: 'عنوان کار' })).checked).toBe(false);
+  fireEvent.change(search, { target: { value: 'عنوان کار' } });
+  const clearSearch = screen.getByRole('button', { name: 'grid.aiCellClearSourceSearch' });
+
+  clearSearch.focus();
+  fireEvent.click(clearSearch);
+  expect(search.value).toBe('');
+  expect(document.activeElement).toBe(search);
+  expect(screen.queryByRole('button', { name: 'grid.aiCellClearSourceSearch' })).toBeNull();
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'ستون دیگر' }).checked).toBe(true);
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'عنوان کار' }).checked).toBe(false);
   expect(mockSummary).not.toHaveBeenCalled();
   expect(mockTranslate).not.toHaveBeenCalled();
 

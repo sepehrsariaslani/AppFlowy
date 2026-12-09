@@ -425,10 +425,22 @@ function AITextCellActions({
             </div>
           ) : review.fields.length ? (
             <div className='min-w-0'>
-              <Input ref={sourceSearchInput} type='search' dir='auto' value={sourceSearch} maxLength={100} disabled={loading}
-                aria-label={t('grid.aiCellSearchSources')} placeholder={t('grid.aiCellSearchSources')}
-                className='mb-2'
-                onChange={(event) => setSourceSearch(event.currentTarget.value)} />
+              <div className='mb-2 flex min-w-0 items-center gap-2'>
+                <Input ref={sourceSearchInput} type='search' dir='auto' value={sourceSearch} maxLength={100} disabled={loading}
+                  aria-label={t('grid.aiCellSearchSources')} placeholder={t('grid.aiCellSearchSources')}
+                  className='min-w-0 flex-1'
+                  onChange={(event) => setSourceSearch(event.currentTarget.value)} />
+                {sourceSearch && (
+                  <Button type='button' variant='ghost' size='sm' disabled={loading}
+                    onClick={() => {
+                      if (loadingRef.current) return;
+                      setSourceSearch('');
+                      sourceSearchInput.current?.focus();
+                    }}>
+                    {t('grid.aiCellClearSourceSearch')}
+                  </Button>
+                )}
+              </div>
               <div className='mb-2 flex flex-wrap gap-2'>
                 <Button asChild variant='ghost' size='sm'>
                   <button type='button' disabled={loading} aria-disabled={!canSelectMatches || loading || undefined}
