@@ -1826,3 +1826,23 @@ it('keeps one main landmark and skip target in both Persian guide templates', ()
     cy.focused().should('have.attr', 'id', 'hambaft-main-content');
   }
 });
+
+it('finds Persian guide phrases typed with Arabic letters and clears search without losing focus', () => {
+  cy.viewport(390, 844);
+  cy.visit('/hambaft-ci-chunk-recovery?guide=index');
+  cy.get('[data-testid="hambaft-guide-index"]').within(() => {
+    const input = () => cy.get('#guide-search');
+
+    input().type('پيمايش با نوار كناری');
+    cy.contains('a', 'پیمایش با نوار کناری').should('be.visible');
+    cy.contains('a', 'ساخت اولین صفحه').should('not.exist');
+    input().type('{esc}').should('have.value', '');
+    cy.focused().should('have.attr', 'id', 'guide-search');
+    cy.contains('a', 'ساخت اولین صفحه').should('be.visible');
+    input().type('عبارت بی‌نتیجه');
+    cy.contains('[role="status"]', 'مقاله‌ای با این عبارت پیدا نشد.').should('be.visible');
+    cy.contains('button', 'پاک‌کردن').click();
+    cy.focused().should('have.attr', 'id', 'guide-search');
+    input().should('have.value', '');
+  });
+});

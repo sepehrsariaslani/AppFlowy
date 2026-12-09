@@ -1,23 +1,26 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import type { GuideArticle } from '@/lib/hambaft-guide';
+import { normalizePersianSearch } from '@/lib/normalize-persian-search';
 
 export default function GuideSearch({ articles }: { articles: GuideArticle[] }) {
   const [query, setQuery] = useState('');
-  const visible = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase('fa');
-    if (!normalized) return articles;
-    return articles.filter((article) =>
-      `${article.title} ${article.category} ${article.summary} ${article.sections
-        .flatMap((section) => [section.title, ...section.paragraphs, ...(section.steps ?? [])])
-        .join(' ')}`
-        .toLocaleLowerCase('fa')
-        .includes(normalized)
-    );
-  }, [articles, query]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const index = useMemo(() => articles.map((article) => ({
+    article,
+    searchable: normalizePersianSearch(
+      [article.title, article.category, article.summary, ...article.sections.flatMap(
+        (section) => [section.title, ...section.paragraphs, ...(section.steps ?? [])]
+      )].join(' ')
+    ),
+  })), [articles]);
+  const normalized = normalizePersianSearch(query);
+  const visible = normalized
+    ? index.filter(({ searchable }) => searchable.includes(normalized)).map(({ article }) => article)
+    : articles;
 
   const categories = [...new Set(visible.map((article) => article.category))];
 
@@ -28,17 +31,27 @@ export default function GuideSearch({ articles }: { articles: GuideArticle[] }) 
       </label>
       <div className='mx-auto mt-8 flex max-w-2xl gap-2 rounded-xl border border-border bg-white p-2 focus-within:ring-2 focus-within:ring-blue-500'>
         <input
+          ref={inputRef}
           id='guide-search'
           type='search'
+          dir='auto'
           value={query}
           onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape' || event.nativeEvent.isComposing || !query) return;
+            event.preventDefault();
+            setQuery('');
+          }}
           placeholder='دنبال چه چیزی می‌گردید؟'
           className='min-h-11 min-w-0 flex-1 bg-transparent px-3 text-sm text-text-primary outline-none placeholder:text-text-secondary'
         />
         {query && (
           <button
             type='button'
-            onClick={() => setQuery('')}
+            onClick={() => {
+              setQuery('');
+              inputRef.current?.focus();
+            }}
             className='min-h-11 rounded-lg px-3 text-sm text-text-secondary hover:bg-gray-50'
           >
             پاک‌کردن
