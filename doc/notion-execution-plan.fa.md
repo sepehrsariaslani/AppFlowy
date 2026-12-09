@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## هم‌ترازی DocType فریپ — گام زیرجدول مستقل (در حال انجام، ۲۰۲۶-۱۲-۰۹)
+
+- مستند رسمی Frappe بررسی شد. محدوده و ماتریس نگاشت فیلد، چیدمان، child table، اعتبارسنجی، naming، دسترسی و گردش‌کار در `doc/frappe-doctype-parity.fa.md` ثبت شده است. این کار نصب Frappe یا اجرای controller پایتون نیست و نباید شکاف‌های backend به‌صورت UI ساختگی پوشانده شوند.
+- تغییر جاری مسیر زیرجدول مستقل را به‌عنوان دیتابیس/نمای معمول AppFlowy می‌سازد: Relation به کالا، تعداد و قیمت واحد؛ از ردیف نمونه جلوگیری و عنوان اجباری فقط در نما پنهان می‌شود. Relationهای مستقیم قبلی حذف نمی‌شوند، اما تبدیل خودکار مقدارهای قبلی به ردیف‌های فرزند هنوز باز است.
+- فایل‌های کد این گام در `apps/web/src/application/database-yjs/child-table-schema.ts`، `apps/web/src/application/services/js-services/http/page-default-creation.ts` و اجزای تنظیم زیرجدول/ترجمه هستند؛ سند نگاشت `doc/frappe-doctype-parity.fa.md` است. آزمون سه suite هدفمند ۲۷/۲۷ گذشت؛ ESLint هدفمند و `git diff --check` موفق‌اند و JSON ترجمه‌های fa/en معتبر است. Vite 6.4.2 با ۱۰٬۳۱۴ ماژول در ۱۱:۰۹ build شد؛ خروجی ۴۷ MiB است و smoke محلیِ index و سه دارایی اصلی ۲۰۰ داد. هشدارهای Browserslist، کلاس Tailwind و import پویا ثبت شدند؛ Jest هشدار force-exit worker داشت. QA فضای کاری واردشده و ذخیرهٔ Cloud انجام نشده است.
+- گام بعد: ثبت commit محلی و انتشار همین برش روی `app.hambaft.ir` بدون push به GitHub؛ بعداً مهاجرت دادهٔ قبلی و مرحله‌های مستقل چیدمان/schema، validation/naming، ACL و workflow. این انتشار معادل کامل DocType نیست.
+
 ## سایت هم‌بافت — صفحه‌های معرفی مخاطبان (جزئی، ۲۰۲۶-۱۲-۰۹)
 
 - ساختار صفحه‌های عمومی Notion شامل خانه، محصول، سازمان‌ها، قیمت، قالب‌ها، راهنما و مشتریان مرور شد. در هم‌بافت، مسیرهای فارسی `/for`، `/for/small-business`، `/for/startups`، `/for/enterprise` و `/for/developers` با متن، نمونهٔ رابط و توکن‌های خود سایت اضافه شدند؛ تصویر یا نشان Notion و ادعای مشتریان آن کپی نشده است. صفحهٔ خانه نیز سه نمونهٔ کاربردی دارد.
