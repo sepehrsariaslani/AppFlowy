@@ -20,7 +20,7 @@ import {
   type RowPagePropertyGroup,
 } from '@/application/database-yjs/row-page-layout';
 import { updateExtraIfUnchanged } from '@/application/services/domains/page';
-import { YjsDatabaseKey } from '@/application/types';
+import { AccessLevel, YjsDatabaseKey } from '@/application/types';
 import type { View } from '@/application/types';
 import RowRelatedSubtables, { RowRelatedSubtableTab } from '@/components/database/components/database-row/RowRelatedSubtables';
 import { RowPeekNavigationContext } from '@/components/database/row-peek/RowPeekNavigation';
@@ -514,10 +514,10 @@ export function RowPageSections({
 
   const loadLayout = useCallback(async () => {
     const revision = ++loadRevision.current;
-    const viewId =
-      databaseId && getViewIdFromDatabaseId
-        ? await getViewIdFromDatabaseId(databaseId)
-        : databasePageId || activeViewId;
+    const defaultViewId = databaseId && getViewIdFromDatabaseId
+      ? await getViewIdFromDatabaseId(databaseId)
+      : null;
+    const viewId = defaultViewId || databasePageId || activeViewId;
 
     if (!mounted.current || revision !== loadRevision.current) return;
     if (!viewId || !loadViewMeta) {
@@ -678,6 +678,8 @@ export function RowPageSections({
         !latest ||
         latest.view_id !== targetViewId ||
         (latest.workspace_id && latest.workspace_id !== context.workspaceId) ||
+        latest.is_locked ||
+        (latest.access_level !== undefined && latest.access_level < AccessLevel.ReadAndWrite) ||
         currentAccess.ownerViewId !== targetViewId ||
         currentAccess.readOnly ||
         currentAccess.canWrite !== true

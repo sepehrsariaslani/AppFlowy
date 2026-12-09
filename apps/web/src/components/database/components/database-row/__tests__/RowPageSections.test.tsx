@@ -96,6 +96,44 @@ beforeEach(() => {
   setContext();
 });
 
+it('offers layout editing when the database has no resolved default view', async () => {
+  let extra: Record<string, unknown> = {};
+  const loadViewMeta = jest.fn().mockImplementation(async () => ({ ...mockView, view_id: 'page-view', extra }));
+
+  jest.mocked(pageService.updateExtraIfUnchanged).mockImplementation(async (_workspaceId, _viewId, _expected, next) => {
+    extra = next;
+  });
+
+  setContext({
+    readOnly: false,
+    canWrite: true,
+    getViewIdFromDatabaseId: jest.fn().mockResolvedValue(null),
+    loadViewMeta,
+  });
+  render(<RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
+  expect(await screen.findByRole('dialog')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addGroup' }));
+  fireEvent.change(screen.getByRole('textbox', { name: 'grid.rowPage.groupName' }), { target: { value: 'کالاها' } });
+  fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
+  expect(await screen.findByRole('tab', { name: 'کالاها' })).toBeTruthy();
+  expect(pageService.updateExtraIfUnchanged).toHaveBeenCalledWith('workspace', 'page-view', {}, expect.any(Object));
+  expect(loadViewMeta).toHaveBeenCalledWith('page-view', undefined, { authoritative: true });
+});
+
+it('does not save layout when the destination view is locked', async () => {
+  const loadViewMeta = jest.fn().mockResolvedValue({ ...mockView, is_locked: true });
+
+  setContext({ readOnly: false, canWrite: true, loadViewMeta });
+  render(<RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
+  fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
+  expect(await screen.findByRole('alert')).toBeTruthy();
+  expect(pageService.updateExtraIfUnchanged).not.toHaveBeenCalled();
+});
+
 it('loads the shared tabbed layout and keeps the row document mounted across tabs', async () => {
   render(
     <RowPageSections

@@ -218,6 +218,27 @@ describe('useProgressiveRowOrdersSelector', () => {
     unmount();
     destroyFixture(fixture);
   });
+
+  it('keeps an unfiltered grid restricted when the linked rows change', async () => {
+    const fixture = createFixture(() => true);
+    const database = fixture.databaseDoc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const filters = database.get(YjsDatabaseKey.views).get(viewId).get(YjsDatabaseKey.filters);
+
+    filters.delete(0, filters.length);
+    const { result, setScope, unmount } = renderSelectors(fixture, fixture.rowDocs);
+    const first = fixture.rowIds.slice(0, 2);
+    const second = fixture.rowIds.slice(5, 6);
+
+    setScope(first, 'first');
+    await waitFor(() => expect(ids(result.current.progressive.rows)).toEqual(first));
+    setScope(second, 'second');
+    expect(ids(result.current.progressive.rows)).not.toEqual(first);
+    await waitFor(() => expect(ids(result.current.progressive.rows)).toEqual(second));
+    setScope([], 'empty');
+    await waitFor(() => expect(ids(result.current.progressive.rows)).toEqual([]));
+    unmount();
+    destroyFixture(fixture);
+  });
   it('publishes the matches among the rows already read while the rest still load', async () => {
     const fixture = createFixture((index) => index % 5 === 0);
     const { result, completeResults, ensureRow, loadRows, unmount } = renderSelectors(
