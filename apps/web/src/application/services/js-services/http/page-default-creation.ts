@@ -81,6 +81,12 @@ export function prepareDefaultPage(
   const layout = DATABASE_LAYOUTS[payload.layout];
 
   if (!layout) throw new Error('Unsupported default database layout');
+  const initialRowCount = payload.initial_row_count ?? 3;
+
+  if (!Number.isInteger(initialRowCount) || initialRowCount < 0 || initialRowCount > 100) {
+    throw new Error('Initial database row count must be an integer between 0 and 100');
+  }
+
   const embedded = parent.view_id !== workspaceId && parent.layout === ViewLayout.Document && !isSpaceView(parent);
   const primaryViewId = newId();
   const withoutInitialRows = [ViewLayout.Calendar, ViewLayout.Timeline, ViewLayout.Form].includes(payload.layout);
@@ -98,7 +104,7 @@ export function prepareDefaultPage(
         layout: layout.layout,
         embedded,
         responses_view_id: payload.layout === ViewLayout.Form ? newId() : null,
-        initial_row_ids: withoutInitialRows ? [] : [newId(), newId(), newId()],
+        initial_row_ids: withoutInitialRows ? [] : Array.from({ length: initialRowCount }, () => newId()),
         timezone_id: [ViewLayout.Calendar, ViewLayout.Timeline].includes(payload.layout) ? timezone : null,
       },
     },

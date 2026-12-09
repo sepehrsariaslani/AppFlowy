@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { FieldType, useFieldWrap, useIsRowLoaded, useReadOnly } from '@/application/database-yjs';
+import { FieldType, useCellSelector, useDatabaseContext, useFieldWrap, useIsRowLoaded, useReadOnly } from '@/application/database-yjs';
 import { CellProps, Cell as CellType } from '@/application/database-yjs/cell.type';
 import { useFieldSelector } from '@/application/database-yjs/selector';
 import { FieldId, YjsDatabaseKey } from '@/application/types';
@@ -21,7 +21,36 @@ export interface GridCellProps {
   rowIndex: number;
 }
 
-export function GridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
+function LocalSubtableGridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
+  const { localSubtable } = useDatabaseContext();
+  const localField = localSubtable?.fields.find((field) => field.id === fieldId);
+  const cell = useCellSelector({ rowId, fieldId });
+  const active = useIsGridCellActive(rowKey, fieldId);
+  const { setActiveCell } = useGridInteractionActions();
+  const setEditing = useCallback((editing: boolean) => {
+    setActiveCell(editing ? { rowId, rowKey, fieldId } : undefined);
+  }, [fieldId, rowId, rowKey, setActiveCell]);
+
+  if (!localField) return null;
+
+  return (
+    <div
+      data-testid={`grid-cell-${rowId}-${fieldId}`}
+      aria-label={localField.name}
+      className='grid-cell flex h-full w-full items-start overflow-hidden px-2 py-2 text-sm'
+      onClick={(event) => {
+        if (!localSubtable?.canWrite) return;
+        event.stopPropagation();
+        setEditing(true);
+      }}
+    >
+      <Cell cell={cell} fieldId={fieldId} rowId={rowId} readOnly={!localSubtable?.canWrite}
+        editing={active} setEditing={setEditing} wrap />
+    </div>
+  );
+}
+
+function RegularGridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
   const ref = useRef<HTMLDivElement>(null);
   const rowContext = React.useContext(GridRowContext);
   const subItem = rowContext?.subItem;
@@ -152,6 +181,15 @@ export function GridRowCell({ rowId, rowKey, fieldId }: GridCellProps) {
       </CellValue>
     </div>
   );
+}
+
+export function GridRowCell(props: GridCellProps) {
+  const context = useDatabaseContext();
+  const isLocalSubtableField = context.localSubtable?.fields.some((field) => field.id === props.fieldId);
+
+  if (isLocalSubtableField) return <LocalSubtableGridRowCell {...props} />;
+
+  return <RegularGridRowCell {...props} />;
 }
 
 export default GridRowCell;

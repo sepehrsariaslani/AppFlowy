@@ -21,7 +21,7 @@ import { BOARD_GROUPABLE_FIELD_TYPES, resolveDefaultBoardGroup } from '@/applica
 import { isUngroupedColumnHidden, resolveBoardColumnVisibility } from '@/application/database-yjs/board-visibility';
 import { createCalendarLayoutStore } from '@/application/database-yjs/calendar-layout';
 import { parseYDatabaseCellToCell } from '@/application/database-yjs/cell.parse';
-import { DateTimeCell, FormulaCell, RollupCell } from '@/application/database-yjs/cell.type';
+import { DateTimeCell, FormulaCell, RollupCell, TextCell } from '@/application/database-yjs/cell.type';
 import { hasRowConditionData, invalidateRowConditionCache } from '@/application/database-yjs/condition-value-cache';
 import { DEFAULT_FIELD_WRAP, getCell, MIN_COLUMN_WIDTH } from '@/application/database-yjs/const';
 import {
@@ -196,6 +196,7 @@ export interface Column {
   wrap?: boolean;
   isPrimary: boolean;
   fieldType?: FieldType;
+  localSubtableField?: boolean;
 }
 
 export interface Row {
@@ -815,9 +816,11 @@ export function useDatabaseViewLayout() {
   return layout;
 }
 
-export function useFieldsSelector(visibilitys: FieldVisibility[] = defaultVisible) {
+export function useFieldsSelector(visibilitys: FieldVisibility[] = defaultVisible, includeLocalSubtable = false) {
   const view = useDatabaseView();
   const database = useDatabase();
+  const { localSubtable } = useDatabaseContext();
+  const localFields = localSubtable?.fields;
   const [columns, setColumns] = useState<Column[]>([]);
 
   useEffect(() => {
@@ -826,14 +829,14 @@ export function useFieldsSelector(visibilitys: FieldVisibility[] = defaultVisibl
     const fieldsOrder = view?.get(YjsDatabaseKey.field_orders);
     const fieldSettings = view?.get(YjsDatabaseKey.field_settings);
     const getColumns = () => {
-      if (!fields || !fieldsOrder) return [];
+      const fieldIds = fields && fieldsOrder
+        ? (fieldsOrder.toJSON() as { id: string }[]).map((item) => item.id)
+        : [];
 
-      const fieldIds = (fieldsOrder.toJSON() as { id: string }[]).map((item) => item.id);
-
-      return fieldIds
+      const databaseColumns = fieldIds
         .map((fieldId) => {
           const setting = fieldSettings?.get(fieldId);
-          const field = fields.get(fieldId);
+          const field = fields?.get(fieldId);
 
           return {
             fieldId,
@@ -850,6 +853,19 @@ export function useFieldsSelector(visibilitys: FieldVisibility[] = defaultVisibl
         .filter((column) => {
           return visibilitys.includes(column.visibility);
         });
+
+      const localColumns: Column[] = (includeLocalSubtable ? localFields ?? [] : []).map((field) => ({
+        fieldId: field.id,
+        fieldName: field.name,
+        isPrimary: false,
+        width: 200,
+        visibility: FieldVisibility.AlwaysShown,
+        wrap: true,
+        fieldType: field.fieldType as FieldType,
+        localSubtableField: true,
+      }));
+
+      return [...databaseColumns, ...localColumns];
     };
 
     const observerEvent = () => {
@@ -866,7 +882,8 @@ export function useFieldsSelector(visibilitys: FieldVisibility[] = defaultVisibl
               column.isPrimary === next[index].isPrimary &&
               column.visibility === next[index].visibility &&
               column.width === next[index].width &&
-              column.wrap === next[index].wrap
+              column.wrap === next[index].wrap &&
+              column.localSubtableField === next[index].localSubtableField
           );
 
         return unchanged ? current : next;
@@ -884,7 +901,7 @@ export function useFieldsSelector(visibilitys: FieldVisibility[] = defaultVisibl
       fieldSettings?.unobserveDeep(observerEvent);
       fields?.unobserveDeep(observerEvent);
     };
-  }, [database, view, visibilitys]);
+  }, [database, includeLocalSubtable, localFields, view, visibilitys]);
 
   return columns;
 }
@@ -2433,8 +2450,10 @@ export function useDatabaseGroupingSelector(layout: DatabaseViewLayout): Databas
     const sourceRowOrders = (rawRowOrders?.toJSON() as Row[] | undefined) ?? rowOrders;
 
     const all = materializeVisibleRowOrders(sourceRowOrders, inlineRowOrders?.toJSON() as Row[] | undefined);
+
     if (!all || !rowIdScope) return all;
     const allowed = new Set(rowIdScope.rowIds);
+
     return all.filter(({ id }) => allowed.has(id));
   }, [groupingViewRevision, inlineRowOrders, rawRowOrders, rowOrders, rowIdScope]);
   const groupingRowsSnapshot = useSyncExternalStore(
@@ -4591,13 +4610,20 @@ export function useFormulaResultType(fieldId: string): FormulaType {
 const CELL_RENDER_PARSE = { richText: true };
 
 export function useCellSelector({ rowId, fieldId }: { rowId: string; fieldId: string }) {
-  const { dataSource } = useDatabaseContext();
+  const { dataSource, localSubtable } = useDatabaseContext();
   const { row } = useRowDataSelector(rowId);
   const cells = row?.get(YjsDatabaseKey.cells);
   const { field, clock: fieldClock } = useFieldSelector(fieldId);
   const cell = cells?.get(fieldId);
   const [clock, setClock] = useState<number>(0);
   const fieldType = Number(field?.get(YjsDatabaseKey.type)) as FieldType;
+  const isLocalSubtableField = Boolean(localSubtable?.fields.some((item) => item.id === fieldId));
+  const localCellValue = useMemo<TextCell | undefined>(() => isLocalSubtableField ? {
+    createdAt: 0,
+    lastModified: 0,
+    fieldType: FieldType.RichText,
+    data: localSubtable?.getValue(rowId, fieldId) ?? '',
+  } : undefined, [fieldId, isLocalSubtableField, localSubtable, rowId]);
   const rollupCell = useRollupCellValue({ row, field, rowId, fieldId, fieldClock });
   const formulaCell = useFormulaCellValue({ row, field, rowId, fieldId, fieldClock });
 
@@ -4655,6 +4681,8 @@ export function useCellSelector({ rowId, fieldId }: { rowId: string; fieldId: st
   if (fieldType === FieldType.Formula) {
     return formulaCell;
   }
+
+  if (isLocalSubtableField) return localCellValue;
 
   return cellValue;
 }

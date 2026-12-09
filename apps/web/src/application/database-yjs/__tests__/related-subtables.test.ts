@@ -1,4 +1,16 @@
-import { filterRelatedSubtableIds } from '../related-subtables';
+import * as Y from 'yjs';
+
+import { FieldType } from '../database.type';
+import type { YDatabaseField } from '@/application/types';
+
+import {
+  filterRelatedSubtableIds,
+  RELATED_SUBTABLE_FIELDS_KEY,
+  readRelatedSubtableFields,
+  readRelatedSubtableValue,
+  relatedSubtableValueKey,
+  writeRelatedSubtableField,
+} from '../related-subtables';
 
 describe('filterRelatedSubtableIds', () => {
   it('keeps every available relation field when no tab filter is supplied', () => {
@@ -14,5 +26,60 @@ describe('filterRelatedSubtableIds', () => {
 
   it('renders no relation subtables when the Properties tab owns every linked database tab', () => {
     expect(filterRelatedSubtableIds(['relation-a', 'relation-b'], [])).toEqual([]);
+  });
+});
+
+describe('related subtable local columns', () => {
+  it('stores custom column metadata on the Relation in stable order', () => {
+    const doc = new Y.Doc();
+    const relation = new Y.Map<unknown>() as YDatabaseField;
+
+    doc.getMap('root').set('relation', relation);
+
+    writeRelatedSubtableField(relation, {
+      id: 'local-price',
+      name: 'قیمت',
+      fieldType: FieldType.RichText,
+      createdAt: 20,
+    });
+    writeRelatedSubtableField(relation, {
+      id: 'local-quantity',
+      name: 'تعداد',
+      fieldType: FieldType.RichText,
+      createdAt: 10,
+    });
+
+    expect(readRelatedSubtableFields(relation).map(({ id }) => id)).toEqual(['local-quantity', 'local-price']);
+  });
+
+  it('keeps values scoped to a related row and local field', () => {
+    const doc = new Y.Doc();
+    const relationCell = new Y.Map<unknown>();
+    doc.getMap('root').set('relation', relationCell);
+    const first = relatedSubtableValueKey('product:1', 'local:quantity');
+    const second = relatedSubtableValueKey('product:2', 'local:quantity');
+
+    relationCell.set(first, '3');
+    relationCell.set(second, '8');
+
+    expect(readRelatedSubtableValue(relationCell, 'product:1', 'local:quantity')).toBe('3');
+    expect(readRelatedSubtableValue(relationCell, 'product:2', 'local:quantity')).toBe('8');
+    expect(readRelatedSubtableValue(relationCell, 'product:1', 'local:price')).toBe('');
+  });
+
+  it('ignores malformed legacy metadata without discarding keyed local columns', () => {
+    const doc = new Y.Doc();
+    const relation = new Y.Map<unknown>() as YDatabaseField;
+
+    doc.getMap('root').set('relation', relation);
+    relation.set(RELATED_SUBTABLE_FIELDS_KEY, '{malformed');
+    writeRelatedSubtableField(relation, {
+      id: 'local-quantity',
+      name: 'تعداد',
+      fieldType: FieldType.RichText,
+      createdAt: 1,
+    });
+
+    expect(readRelatedSubtableFields(relation).map(({ id }) => id)).toEqual(['local-quantity']);
   });
 });

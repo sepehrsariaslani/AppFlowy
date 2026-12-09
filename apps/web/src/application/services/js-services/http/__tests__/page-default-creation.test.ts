@@ -45,6 +45,24 @@ describe('server-owned page recipes', () => {
     expect(result.selectedViewId).not.toBe(result.request.container_id);
   });
 
+  it('supports an empty database without placeholder rows for child tables', () => {
+    const result = prepareDefaultPage('workspace', parent(), {
+      layout: ViewLayout.Grid,
+      name: 'ردیف کالا',
+      view_id: 'stable-container',
+      initial_row_count: 0,
+    }, ids());
+
+    if (result.kind !== 'database') throw new Error('expected database');
+    expect(result.request.container_id).toBe('stable-container');
+    expect(result.request.database.initial_row_ids).toEqual([]);
+  });
+
+  it('rejects invalid initial row counts instead of silently creating a different table', () => {
+    expect(() => prepareDefaultPage('workspace', parent(), { layout: ViewLayout.Grid, initial_row_count: -1 }, ids())).toThrow();
+    expect(() => prepareDefaultPage('workspace', parent(), { layout: ViewLayout.Grid, initial_row_count: 1.5 }, ids())).toThrow();
+  });
+
   it('keeps workspace-root databases standalone and resolves insertion only against current siblings', () => {
     const result = prepareDefaultPage('workspace', parent({ view_id: 'workspace', is_space: false, children: [parent({ view_id: 'sibling' })] }), {
       layout: ViewLayout.Grid, prev_view_id: 'sibling',

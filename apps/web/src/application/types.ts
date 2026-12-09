@@ -2621,6 +2621,8 @@ export interface CreatePagePayload {
   page_data?: unknown;
   /** Use a caller-generated view ID. The backend generates one when omitted. */
   view_id?: string;
+  /** Default rows created with a new database view (normally three). */
+  initial_row_count?: number;
   /** Insert the new page after this sibling. When omitted the backend prepends. */
   prev_view_id?: string | null;
 }

@@ -58,6 +58,13 @@ export function useStoredCellValue({ rowId, fieldId }: { rowId: string; fieldId:
   const row = boundRow ?? seedRow;
   const cells = row?.get(YjsDatabaseKey.cells);
   const { field, clock: fieldClock } = useFieldSelector(fieldId);
+  const isLocalSubtableField = Boolean(context?.localSubtable?.fields.some((item) => item.id === fieldId));
+  const localCellValue = useMemo<CellType | undefined>(() => isLocalSubtableField ? {
+    createdAt: 0,
+    lastModified: 0,
+    fieldType: FieldType.RichText,
+    data: context?.localSubtable?.getValue(rowId, fieldId) ?? '',
+  } : undefined, [context?.localSubtable, fieldId, isLocalSubtableField, rowId]);
   const cell = cells?.get(fieldId);
   const [clock, setClock] = useState<number>(0);
   const fieldType = Number(field?.get(YjsDatabaseKey.type)) as FieldType;
@@ -99,6 +106,8 @@ export function useStoredCellValue({ rowId, fieldId }: { rowId: string; fieldId:
       cell?.unobserveDeep(bump);
     };
   }, [cells, cell, field, fieldId]);
+
+  if (isLocalSubtableField) return localCellValue;
 
   return cellValue;
 }
@@ -157,7 +166,8 @@ export function Cell(props: CellProps<CellType>) {
   const { rowId, fieldId, style, wrap, isHovering } = props;
   const { field } = useFieldSelector(fieldId);
   const context = useDatabaseContextOptional();
-  const fieldType = Number(field?.get(YjsDatabaseKey.type)) as FieldType;
+  const isLocalSubtableField = Boolean(context?.localSubtable?.fields.some((item) => item.id === fieldId));
+  const fieldType = isLocalSubtableField ? FieldType.RichText : Number(field?.get(YjsDatabaseKey.type)) as FieldType;
   const disableRelationRollupEdit = isFieldEditingDisabled(fieldType);
 
   const Component = useMemo(() => {
@@ -217,8 +227,9 @@ export function Cell(props: CellProps<CellType>) {
     return <HistoryValueUnavailable />;
   }
 
+  const fieldReadOnly = isLocalSubtableField ? !context?.localSubtable?.canWrite : context?.readOnly;
   const cellProps =
-    disableRelationRollupEdit || context?.readOnly
+    disableRelationRollupEdit || fieldReadOnly
       ? {
           ...props,
           readOnly: true,

@@ -52,6 +52,13 @@ This is a regression checklist and record of user expectations, not a claim that
 - These findings establish a missing conversion in the rich-text cell handlers, rather than a proven regression from previously working automatic conversion. Integration of the prepared fixes is pending.
 - PR #719 follow-up (2026-11-15): seed pasted page mentions with the copied URL as their stored fallback title. Rejected, missing, empty, or unconfigured metadata must not persist the default new-page name; preserve page/block IDs and verify save/reopen in both Text properties and row titles. A resolved page name still takes precedence. Browser coverage must exercise metadata failure, fixture reload, further edits, and recovery with real Slate/Yjs and a mocked metadata boundary.
 
+## ستون‌های سفارشیِ محلی در زیرجدول (گزارش‌شده ۲۰۲۶-۱۲-۰۷)
+
+- ستون‌های انتخاب‌شده از دیتابیس مقصد، مثل نام و قیمت کالا، از همان طرح و ردیف‌های دیتابیس مقصد خوانده می‌شوند. ستون سفارشیِ متنی که از دکمهٔ «ویژگی جدید» در گرید زیرجدول اضافه می‌شود، به فرادادهٔ Relation منبع تعلق دارد و مقدار هر سلولش در ردیف والد، با شناسهٔ ردیف کالای مرتبط ذخیره می‌شود؛ بنابراین به طرح یا سند ردیف کالا وارد نمی‌شود.
+- مقدارهای محلی باید با تغییر داده در همان Relation دوباره رندر شوند، فقط برای ردیف‌های فعلیِ پیوندخورده نوشته شوند و از ردیف/دیتابیس توکارِ مستقل یا پنجرهٔ جزئیات ردیف به ارث نرسند. مجوز ویرایش آن‌ها از ردیف فاکتور می‌آید؛ مجوز ویرایش کالای مقصد جداست.
+- نمای گرید و فهرست ستون و مقدار محلی را نشان می‌دهند. در حال حاضر نوع ستون محلی متن است؛ تغییر نوع، مرتب‌سازی و فیلتر این ستون، و حذف ستون در این تغییر پیاده‌سازی نشده است. آزمون‌های `related-subtables.test.ts` و `RowRelatedSubtables.native.test.tsx` پس از ادغام ۷/۷ گذشتند؛ build، بررسی نوع کامل و QA فضای کاری واقعی هنوز انجام نشده‌اند.
+- برای ردیف مستقلِ اقلام، تنظیم زیرجدول دیتابیس تازه‌ای با Relation واقعی به کالا و دو فیلد عددی می‌سازد و عنوان اجباری را پنهان می‌کند؛ مقدارهای Relation قبلی حذف یا خودکار منتقل نمی‌شوند. سه suite مربوط به schema، پنجرهٔ ساخت و ساخت دیتابیس با ۲۷/۲۷ گذشتند؛ build، بررسی نوع کامل، QA فضای کاری واقعی و مهاجرت مقدارهای قبلی هنوز بازند.
+
 ## Collaboration branch identity
 
 - Regression checked 2026-11-09: missing remote collab-version metadata is no evidence of a branch
@@ -320,3 +327,9 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 
 - Normalize Persian and Arabic-Indic numeric input before the database number parser, but localize only the rendered digits; keep exact stored decimal strings and English behavior. Check both row and grid editors.
 - History timeline markers use logical start offsets. The inline comment panel sits on the left in RTL; account for it in side peek and page-modal geometry. Color previews show the selected icon itself, and stale icon loads must not replace a newer color.
+
+## Related subtables in row content (2026-12-07)
+
+- Render the related database below the row's text editor with the shared `Database` component and its normal view tabs. Keep membership scoped to the current parent's linked row IDs and disable database-wide blob prefetch for the scoped view.
+- New rows created from that scoped view must link back through the existing Relation dispatch. Recheck target view permissions before enabling writes, and clear the scope when rendering a separate inline database block.
+- Browser QA, regression tests and build were not run for this change; do not describe the feature as live-verified.

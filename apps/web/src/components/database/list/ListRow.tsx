@@ -106,11 +106,13 @@ function ListEditablePropertyCell({ field, leading, rowId, existingRelationTarge
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
   const { t } = useTranslation();
   const readOnly = useReadOnly();
-  const { canWrite, dataSource } = useDatabaseContext();
+  const { canWrite, dataSource, localSubtable } = useDatabaseContext();
   const isLoaded = useIsRowLoaded(rowId);
   const [editing, setEditing] = useState(false);
   const minWidth = leading ? getListLeadingFieldMinWidth(field.fieldType) : undefined;
-  const editable = !readOnly && canWrite !== false && dataSource?.type !== 'history' && isLoaded &&
+  const fieldReadOnly = field.localSubtableField ? !localSubtable?.canWrite : readOnly;
+  const fieldCanWrite = field.localSubtableField ? Boolean(localSubtable?.canWrite) : canWrite !== false;
+  const editable = !fieldReadOnly && fieldCanWrite && dataSource?.type !== 'history' && isLoaded &&
     (field.fieldType === FieldType.Relation
       ? canWrite === true && Boolean(existingRelationTarget)
       : field.fieldType !== undefined && EDITABLE_LIST_PROPERTY_TYPES.has(field.fieldType));
@@ -155,9 +157,9 @@ function ListEditablePropertyCell({ field, leading, rowId, existingRelationTarge
       {editing && editable ? (
         <Cell cell={cell || undefined} fieldId={field.fieldId} rowId={rowId}
           style={{ ...listCellStyle, overflow: 'visible', minWidth: 80 }} editing setEditing={setEditing}
-          existingRelationTarget={existingRelationTarget} wrap={false} />
+          existingRelationTarget={existingRelationTarget} wrap={false} readOnly={fieldReadOnly} />
       ) : <ListCell cell={cell || undefined} field={field} rowId={rowId} style={listCellStyle}
-        disableEditing={!isLoaded || canWrite === false || dataSource?.type === 'history'} />}
+        disableEditing={fieldReadOnly || !isLoaded || !fieldCanWrite || dataSource?.type === 'history'} />}
     </div>
   );
 }

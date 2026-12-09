@@ -1,7 +1,7 @@
-import { useMemo, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FieldType, useFieldSelector, useReadOnly } from '@/application/database-yjs';
+import { FieldType, useDatabaseContext, useFieldSelector, useReadOnly } from '@/application/database-yjs';
 import { YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as AIIndicatorSvg } from '@/assets/icons/database/ai.svg';
 import GridFieldMenu from '@/components/database/components/grid/grid-column/GridFieldMenu';
@@ -17,6 +17,70 @@ import { FieldDisplay } from 'src/components/database/components/field/FieldDisp
 import { ResizeHandle } from './ResizeHandle';
 
 const DASHBOARD_HEADER_ICON_CLASS = '!h-4 !w-4 shrink-0 text-dash-tool-icon';
+
+function LocalSubtableHeader({ column }: { column: RenderColumn }) {
+  const { t } = useTranslation();
+  const { localSubtable } = useDatabaseContext();
+  const fieldId = column.fieldId || '';
+  const fieldName = column.fieldName || '';
+  const editing = localSubtable?.editingFieldId === fieldId;
+  const cancelBlurRef = useRef(false);
+  const [name, setName] = useState(fieldName);
+
+  useEffect(() => {
+    setName(fieldName);
+  }, [fieldName]);
+
+  if (editing) {
+    return (
+      <div className='flex h-full w-full items-center px-2'>
+        <input
+          autoFocus
+          aria-label={t('grid.field.editProperty')}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onMouseDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              localSubtable?.updateField(fieldId, name);
+              localSubtable?.setEditingFieldId(undefined);
+            } else if (event.key === 'Escape') {
+              cancelBlurRef.current = true;
+              setName(fieldName);
+              localSubtable?.setEditingFieldId(undefined);
+            }
+          }}
+          onBlur={() => {
+            if (cancelBlurRef.current) {
+              cancelBlurRef.current = false;
+              return;
+            }
+
+            localSubtable?.updateField(fieldId, name);
+            localSubtable?.setEditingFieldId(undefined);
+          }}
+          className='h-7 min-w-0 flex-1 rounded border border-border-theme bg-bg-body px-1 text-sm text-text-primary outline-none'
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className='group flex h-full w-full items-center gap-1 px-2 text-sm text-text-secondary'>
+      <button
+        type='button'
+        onClick={(event) => {
+          event.stopPropagation();
+          if (localSubtable?.canWrite) localSubtable.setEditingFieldId(fieldId);
+        }}
+        className='min-w-0 flex-1 truncate text-start'
+        title={fieldName}
+      >
+        {fieldName}
+      </button>
+    </div>
+  );
+}
 
 export function GridHeaderColumn({
   column,
@@ -97,6 +161,8 @@ export function GridHeaderColumn({
   if (isNewProperty) {
     return <GridNewProperty rowKey={rowKey} />;
   }
+
+  if (column.localSubtableField) return <LocalSubtableHeader column={column} />;
 
   // The menu sits beside the content, so moving it between the two header rows
   // as the sticky header pins or unpins mounts or unmounts only the menu.

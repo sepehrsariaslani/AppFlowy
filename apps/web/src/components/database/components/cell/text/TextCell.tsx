@@ -31,6 +31,7 @@ export function TextCell({
   const ref = useRef<HTMLDivElement>(null);
   const databaseContext = useDatabaseContextOptional();
   const templateEditingRowId = databaseContext?.templateEditingRowId;
+  const isLocalSubtableField = Boolean(databaseContext?.localSubtable?.fields.some((item) => item.id === fieldId));
   // The field decides, not the cell: an empty URL cell has no cell yet. Its
   // live type comes from the renderer that picked this component, which
   // already observes the field (see CellProps).
@@ -39,7 +40,7 @@ export function TextCell({
   // share this component but stay plain. So does a row template's source
   // row: templates store plain values, so formatting typed there would be
   // dropped when the template is applied.
-  const isRichText = cellType === FieldType.RichText && templateEditingRowId !== rowId;
+  const isRichText = cellType === FieldType.RichText && templateEditingRowId !== rowId && !isLocalSubtableField;
   const richText = isRichText ? (cell as TextCellType | undefined)?.richText : undefined;
   // Formatting saved by a newer version of AppFlowy is shown, never edited:
   // a request to edit shows the update notice instead (rich text spec R53).
