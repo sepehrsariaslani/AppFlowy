@@ -285,6 +285,11 @@ function BoardLanes({
               ))}
             </div>
             {sections}
+            <div role='status'>
+              {!anyOpen && anyClosed && (
+                <p className='mt-2 px-2 text-sm text-text-secondary'>{t('board.subgroupAllCollapsed')}</p>
+              )}
+            </div>
             {primaryFieldId && projection.totalOpenPlacements > PAGE_SIZE && (
               <p role='status' data-testid='board-subgroup-page-count' className='mt-2 px-2 text-sm text-text-secondary'>
                 {t('board.subgroupPageCount', {

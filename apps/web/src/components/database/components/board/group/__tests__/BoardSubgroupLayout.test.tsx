@@ -111,6 +111,7 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
 
   expect(checkedPanel).toBeTruthy();
   expect(checkedPanel && checkedPanel.hidden).toBe(false);
+  expect(screen.queryByText('board.subgroupAllCollapsed')).toBeNull();
   expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
   expect(checked.getAllByTestId('board-subgroup-cover-image').map((img) => img.getAttribute('src')))
     .toEqual(['/covers/m_cover_image_2.png', '/covers/m_cover_image_2.png']);
@@ -138,6 +139,7 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   expect(checkedToggle.getAttribute('aria-controls')).toBe(panelId);
   expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
   expect(checkedPanel && checkedPanel.hidden).toBe(true);
+  expect(screen.getByRole('status').textContent).toBe('board.subgroupAllCollapsed');
   expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
   expect(navigateToRow).not.toHaveBeenCalled();
   fireEvent.click(expand);
