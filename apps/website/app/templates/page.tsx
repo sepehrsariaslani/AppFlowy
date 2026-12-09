@@ -45,15 +45,15 @@ async function Page() {
   } catch (error) {
     if (!hambaftSiteOrigin) throw error;
     return (
-      <main lang='fa' dir='rtl' className='mx-auto w-full max-w-[1160px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'>
-        <h1 className='text-style-h1 font-bold text-text-primary'>گالری قالب‌های هم‌بافت</h1>
+      <section lang='fa' dir='rtl' aria-labelledby='hambaft-template-gallery-title' className='mx-auto w-full max-w-[1160px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'>
+        <h1 id='hambaft-template-gallery-title' className='text-style-h1 font-bold text-text-primary'>گالری قالب‌های هم‌بافت</h1>
         <p role='status' data-testid='hambaft-template-gallery-error' className='mt-4 leading-8 text-text-secondary'>
           دریافت قالب‌ها فعلاً ممکن نیست. کمی بعد دوباره تلاش کنید یا فایل‌های شروع را ببینید.
         </p>
         <a href='/starter-kits' className='mt-4 inline-flex underline underline-offset-4'>
           دیدن فایل‌های شروع
         </a>
-      </main>
+      </section>
     );
   }
   const { homepageTemplates, categories, templateSlugs } = data;

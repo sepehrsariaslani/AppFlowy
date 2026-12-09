@@ -1270,6 +1270,8 @@ it('reaches the Persian income and expense example and downloads the real offlin
 it('separates upstream Flutter packages from Hambaft templates in Persian', () => {
   cy.viewport(390, 844);
   cy.visit('/appflowy-blocks');
+  cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
+  cy.get('section[aria-labelledby="upstream-blocks-title"]').should('be.visible');
   cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
   cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/appflowy-blocks');
   cy.get('[data-testid="appflowy-legacy-blocks"]').should(($page) => {

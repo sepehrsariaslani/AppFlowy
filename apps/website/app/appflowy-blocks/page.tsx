@@ -33,10 +33,10 @@ const action = 'inline-flex min-h-11 items-center rounded font-semibold underlin
 
 export default function AppFlowyBlocksAttributionPage() {
   return (
-    <main lang='fa' dir='rtl' data-testid='appflowy-legacy-blocks'
+    <section lang='fa' dir='rtl' aria-labelledby='upstream-blocks-title' data-testid='appflowy-legacy-blocks'
       className='mx-auto w-full max-w-[880px] px-4 pb-20 pt-28 sm:px-8 sm:pt-36'
     >
-      <h1 className='text-style-h1 font-bold text-text-primary'>اجزای توسعهٔ <bdi lang='en'>AppFlowy</bdi></h1>
+      <h1 id='upstream-blocks-title' className='text-style-h1 font-bold text-text-primary'>اجزای توسعهٔ <bdi lang='en'>AppFlowy</bdi></h1>
       <p className='mt-4 max-w-[720px] text-base leading-8 text-text-secondary'>
         این دو بسته متعلق به پروژهٔ اصلی <bdi lang='en'>AppFlowy</bdi> هستند و برای ساخت نرم‌افزار با فلاتر استفاده می‌شوند؛ قالب یا محصول هم‌بافت نیستند.
       </p>
@@ -55,6 +55,6 @@ export default function AppFlowyBlocksAttributionPage() {
         <a href={upstream} className={action}>صفحهٔ رسمی AppFlowy</a>
         <Link href='/starter-kits' className={action}>دیدن قالب‌های فارسی هم‌بافت</Link>
       </div>
-    </main>
+    </section>
   );
 }
