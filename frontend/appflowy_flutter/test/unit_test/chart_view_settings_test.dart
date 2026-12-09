@@ -129,7 +129,7 @@ void main() {
       );
     });
 
-    test('writes an empty map so reset clears saved overrides', () {
+    test('omits empty overrides and decodes them as cleared', () {
       final cleared = ChartViewSettings(
         donutCategoryColors: {
           donutCategoryColorKey('status-field', 'select-option:done'):
@@ -137,7 +137,8 @@ void main() {
         },
       ).copyWith(donutCategoryColors: const {});
 
-      expect(cleared.toJson()['donut_category_colors'], isEmpty);
+      expect(cleared.toJson().containsKey('donut_category_colors'), isFalse);
+      expect(ChartViewSettings.fromJson(cleared.toJson()).donutCategoryColors, isEmpty);
     });
   });
 }

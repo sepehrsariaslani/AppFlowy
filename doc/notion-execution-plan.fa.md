@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- آزمون قدیمی بازنشانی رنگ در `chart_view_settings_test.dart` با قرارداد کنونی حذف کلید خالی و خواندن دوباره هماهنگ شد؛ مسیر ذخیره در `chart_page.dart` کلید قبلی را حذف می‌کند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
+
+
 - شاخهٔ `codex/p04-04-category-color-43bd33b` ادغام شد: پیاده‌سازی فعلی رنگ دسته‌های نمودار که رنگ‌های بیشتر و API مجموعه دارد حفظ شد؛ آزمون شاخه در `chart_donut_category_colors_test.dart` با API فعلی تطبیق داده شد و آزمون تنظیمات نیز حفظ شد. کلیدهای زبان در فایل‌های فعلی وجود دارند؛ `git diff --cached --check` موفق. اجرای `flutter test test/unit_test/chart_donut_category_colors_test.dart test/unit_test/chart_view_settings_test.dart` به دلیل نبود Flutter باز است.
 
 
