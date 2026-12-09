@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p04-04-chart-review-de7eadf` ادغام شد؛ patch کد با `00cba77dbce` یکسان است و اسناد قبلی در تاریخچه محفوظ‌اند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
+
+
 - شاخهٔ `codex/p04-04-chart-review-9355f7a` ادغام شد؛ patch کد با `00cba77dbce` یکسان است و اسناد قبلی در تاریخچه محفوظ‌اند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
 
 
