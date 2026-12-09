@@ -333,6 +333,7 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     fireEvent.click(preview.getByText('Review action items'));
     expect(preview.getAllByRole('button', { name: /Open transcript:/ })).toHaveLength(1);
     expect(preview.queryByRole('button', { name: /Open transcript: پیگیری داخلی/ })).toBeNull();
+    fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
     const before = traverseBlock(blockId, sharedRoot);
 
     fireEvent.click(preview.getByRole('button', { name: 'Open transcript: بازبینی طرح' }));
@@ -342,11 +343,18 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
     expect(mockFetch).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to meeting action items' }));
+    const restored = (await screen.findByTestId('meeting-action-preview')) as HTMLDetailsElement;
+    const check = within(restored).getByRole('checkbox', { name: 'بازبینی طرح' }) as HTMLInputElement;
+
+    expect(restored.open).toBe(true);
+    expect(document.activeElement).toBe(check);
+    expect(check.checked).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Back to meeting action items' })).toBeNull();
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
     act(() => { deleteBlock(sharedRoot, source); });
     const updated = within(await screen.findByTestId('meeting-action-preview'));
 
-    fireEvent.click(updated.getByText('Review action items'));
     expect(updated.queryByRole('button', { name: /Open transcript:/ })).toBeNull();
   });
 

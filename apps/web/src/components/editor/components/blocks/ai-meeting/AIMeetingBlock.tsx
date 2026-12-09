@@ -53,6 +53,7 @@ import { SUMMARY_LANGUAGE_OPTIONS, useAIMeetingRegenerate } from './useAIMeeting
 import './ai-meeting.scss';
 
 const DEFAULT_TITLE = 'Meeting';
+type ActionSourceTrail = { key: 'notes' | 'transcript'; index: number; snapshot: string };
 
 const TAB_DEFS = [
   {
@@ -337,6 +338,27 @@ export const AIMeetingBlock = memo(
       const selectedItems = actionPreview?.items.filter((_, index) => selectedActions?.has(index)) ?? [];
       const selectShownActionButton = useRef<HTMLButtonElement>(null);
       const actionTitle = useRef<HTMLElement>(null);
+      const actionDetails = useRef<HTMLDetailsElement>(null);
+      const [actionSourceTrail, setActionSourceTrail] = useState<ActionSourceTrail | null>(null);
+      const pendingActionReturn = useRef<ActionSourceTrail | null>(null);
+      const canReturnToAction = Boolean(actionSourceTrail &&
+        actionSourceTrail.key === activeTabKey && actionSourceTrail.snapshot === summarySnapshot &&
+        availableTabs.some((tab) => tab.key === 'summary') && !importer.busy && !regenerate.isRegeneratingSummary);
+
+      useLayoutEffect(() => {
+        const pending = pendingActionReturn.current;
+        if (!pending || activeTabKey !== 'summary') return;
+        pendingActionReturn.current = null;
+        const details = actionDetails.current;
+
+        if (!details || pending.snapshot !== summarySnapshot) return;
+        details.open = true;
+        const target = details.querySelector<HTMLInputElement>(
+          `[data-meeting-action-index="${pending.index}"] input[type="checkbox"]`
+        );
+
+        (target ?? actionTitle.current)?.focus();
+      }, [activeTabKey, summarySnapshot]);
       const setShownActionSelection = (indices: readonly number[]) => {
         if (summarySnapshot) setActionSelection({ snapshot: summarySnapshot, indices: new Set(indices) });
       };
@@ -391,6 +413,7 @@ export const AIMeetingBlock = memo(
 
       const handleTabChange = useCallback(
         (index: number) => {
+          setActionSourceTrail(null);
           setActiveIndex(index);
           const tabKey = availableTabs[index]?.key;
           // Flutter has no tab for generating a first summary, so that choice is not stored.
@@ -599,6 +622,15 @@ export const AIMeetingBlock = memo(
                     })}
                   </div>
                   <div className="flex items-center gap-2">
+                    {canReturnToAction && (
+                      <Button type='button' size='sm' variant='outline' onClick={() => {
+                        pendingActionReturn.current = actionSourceTrail;
+                        setActionSourceTrail(null);
+                        handleLocalTabSwitch('summary');
+                      }}>
+                        {t('document.aiMeeting.actionPreview.backFromSource')}
+                      </Button>
+                    )}
                     {activeTabKey === 'transcript' && !readOnly && (
                       <AIMeetingTranscriptLanguage
                         value={importer.language}
@@ -755,6 +787,7 @@ export const AIMeetingBlock = memo(
             {actionPreview && summarySnapshot && actionPreview.items.length > 0 && (
               <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
                 data-testid='meeting-action-preview'
+                ref={actionDetails}
               >
                 <summary ref={actionTitle} className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
                   {t('document.aiMeeting.actionPreview.title')}
@@ -791,7 +824,7 @@ export const AIMeetingBlock = memo(
                 </p>
                 <ul className='mt-2 space-y-2 text-sm leading-6 text-text-primary'>
                   {actionPreview.items.map((action, index) => (
-                    <li key={index} className='flex flex-wrap items-start gap-x-2'>
+                    <li key={index} data-meeting-action-index={index} className='flex flex-wrap items-start gap-x-2'>
                       <label className='flex min-h-8 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded px-1 focus-within:outline focus-within:outline-2'>
                         <input
                           type='checkbox'
@@ -820,6 +853,7 @@ export const AIMeetingBlock = memo(
                             title={label} aria-label={`${label}: ${action}`}
                             onClick={(event) => {
                               event.stopPropagation();
+                              setActionSourceTrail({ key, index, snapshot: summarySnapshot });
                               openReviewSource(key, blockId);
                             }}>
                             <SourceIcon aria-hidden='true' className='h-4 w-4' />
