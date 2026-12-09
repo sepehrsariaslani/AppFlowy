@@ -210,7 +210,7 @@ mod tests {
         let admin = AdminFixture { user: &user, path_prefix: "/console-test" }.render().unwrap();
         let ordinary = UserFixturePage { user: &user, is_admin: false, path_prefix: "/console-test" }.render().unwrap();
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
-        let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1">"#;
+        let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">"#;
         assert!(admin.find(skip).unwrap() < admin.find(r#"id="top-menu-bar""#).unwrap());
         assert!(admin.contains(r#"<header id="top-menu-bar" aria-labelledby="admin-console-title">"#));
         assert!(admin.contains(r#"<h1 id="admin-console-title">کنسول مدیریت هم‌بافت</h1>"#));
