@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- نسخهٔ تاریخی قرارداد موقعیت از شاخهٔ `codex/p07-location-data-contract` در `doc/p07-location-field-contract-2026-12-01.fa.md` حفظ شد؛ قرارداد به‌روز در `doc/p07-location-field-contract.fa.md` مبناست. بررسی `git diff --cached --check` انجام شد؛ آزمون اجرایی برای سند نیاز نبود.
+
+
 - ممیزی تاریخی نمای پیوندی از شاخهٔ `codex/p04-05-linked-views-local` در `doc/linked-view-audit-2026-12-01.fa.md` حفظ شد. بررسی `git diff --cached --check`؛ آزمون اجرایی لازم نبود. وضعیت روز و بررسی ACL در نقشهٔ راه جاری پیگیری می‌شود.
 
 
