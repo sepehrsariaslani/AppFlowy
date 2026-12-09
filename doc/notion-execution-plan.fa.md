@@ -1,5 +1,10 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## ادغام شاخهٔ قدیمی تاریخچه
+
+- شاخهٔ `codex/p10-snapshot-revoke-4017dcb` و یادداشت محلی آن در تاریخچه حفظ شد. کنترل دسترسی جاری در `frontend/rust-lib/flowy-core/src/deps_resolve/document_deps.rs` بررسی عضویت و دریافت سند از سرور را دارد و برای فضای محلی و بازیابی کنترل‌های بعدی را نیز نگه می‌دارد؛ کد قدیمی جایگزین آن نشد. بررسی Cloud زنده و سناریوهای revoke باز است.
+
+
 ## ادغام تغییرات زیرجدول (۲۰۲۶-۱۲-۰۹)
 
 - شاخهٔ `codex/hambaft-integrated` شامل ستون‌های محلی و زیرجدول مستقل با تغییرهای تازهٔ انتخاب دیتابیس کالا ترکیب شد. ترجمه‌های `apps/web/src/@types/translations/fa.json` و `en.json` و فایل‌های مرتبط زیر `apps/web/src/application/database-yjs/` و `apps/web/src/components/database/` ادغام شدند.
