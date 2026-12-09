@@ -263,6 +263,7 @@ mod tests {
         assert!(html.contains(r#"hx-swap="delete""#));
         assert!(!html.contains("<x>fixture@example.invalid"));
         assert!(!html.contains("کاربری برای نمایش وجود ندارد."));
+        assert!(!html.contains("data-console-users-empty-help"));
     }
 
     #[test]
@@ -285,6 +286,7 @@ mod tests {
     fn renders_a_persian_empty_user_list_without_any_row_action() {
         let html = AdminUsersFixture { users: &[] }.render().unwrap();
         assert!(html.contains("کاربری برای نمایش وجود ندارد."));
+        assert!(html.contains("در منوی مدیریت به «ساخت کاربر» بروید."));
         assert!(!html.contains("data-console-user-query"));
         assert!(!html.contains(r#"tabindex="0""#));
         assert!(!html.contains("hx-delete"));
@@ -562,6 +564,8 @@ mod tests {
         assert!(!no_entity.contains("شناسه: &#x2066;"));
         let empty = AdminSsoListFixture { sso_providers: &[] }.render().unwrap();
         assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
+        assert!(empty.contains("در منوی مدیریت به «ساخت ورود یکپارچه» بروید."));
+        assert!(!no_entity.contains("data-console-sso-empty-help"));
         assert!(!empty.contains(r#"tabindex="0""#));
         assert!(!empty.contains("hx-delete"));
         assert!(!empty.contains("data-console-sso-query"));
