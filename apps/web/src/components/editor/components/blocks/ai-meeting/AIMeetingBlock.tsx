@@ -341,6 +341,11 @@ export const AIMeetingBlock = memo(
       const actionDetails = useRef<HTMLDetailsElement>(null);
       const [actionSourceTrail, setActionSourceTrail] = useState<ActionSourceTrail | null>(null);
       const pendingActionReturn = useRef<ActionSourceTrail | null>(null);
+
+      useEffect(() => {
+        setActionSourceTrail((previous) => previous?.snapshot === summarySnapshot ? previous : null);
+      }, [summarySnapshot]);
+
       const canReturnToAction = Boolean(actionSourceTrail &&
         actionSourceTrail.key === activeTabKey && actionSourceTrail.snapshot === summarySnapshot &&
         availableTabs.some((tab) => tab.key === 'summary') && !importer.busy && !regenerate.isRegeneratingSummary);

@@ -358,6 +358,39 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(updated.queryByRole('button', { name: /Open transcript:/ })).toBeNull();
   });
 
+  it('drops the action return shortcut when the saved summary changes in the source tab', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const source = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId,
+      markdown: `## اقدام‌ها\n\n- بازبینی طرح {ref:${source}}`,
+      referenceBlockIds: new Set([source]),
+    }));
+    const preview = within(await screen.findByTestId('meeting-action-preview'));
+
+    fireEvent.click(preview.getByText('Review action items'));
+    fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
+    fireEvent.click(preview.getByRole('button', { name: 'Open transcript: بازبینی طرح' }));
+    expect(screen.getByRole('button', { name: 'Back to meeting action items' })).toBeTruthy();
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId, markdown: '## اقدام‌ها\n\n- بررسی نسخه تازه',
+    }));
+
+    expect(screen.queryByRole('button', { name: 'Back to meeting action items' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(mockFetch).not.toHaveBeenCalled();
+    const updated = traverseBlock(blockId, sharedRoot);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+    const refreshed = within(await screen.findByTestId('meeting-action-preview'));
+
+    fireEvent.click(refreshed.getByText('Review action items'));
+    expect((refreshed.getByRole('checkbox', { name: 'بررسی نسخه تازه' }) as HTMLInputElement).checked).toBe(false);
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(updated);
+  });
+
   it('reviews and copies only explicit decisions in the saved summary', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);
