@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p04-04-chart-review-80dfcbe` ادغام شد: نگهبان انتخاب فیلد محاسباتی در `chart_field_eligibility.dart` و `chart_page.dart` در نسخهٔ جاری وجود دارد و آزمون تاریخی `chart_field_eligibility_test.dart` حفظ شد. کلیدهای ترجمه در دو زبان موجودند؛ `git diff --cached --check` موفق. اجرای آزمون Flutter و QA نمودار باز است.
+
+
 - شاخهٔ `codex/p04-04-chart-review-b257e4a` ادغام شد: بیست‌وچهار کلید نمودار در فارسی و انگلیسی حفظ و کد جدیدتر نمودار و آزمون‌های هماهنگ‌شده حفظ شد. JSON و `git diff --cached --check` موفق؛ `flutter test` و QA نمودار به دلیل نبود Flutter بازند.
 
 
