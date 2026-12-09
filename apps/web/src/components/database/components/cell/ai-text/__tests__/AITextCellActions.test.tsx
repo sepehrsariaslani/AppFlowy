@@ -115,13 +115,17 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   const clear = screen.getByRole('button', { name: 'grid.aiCellClearSources' });
   const selectAll = screen.getByRole('button', { name: 'grid.aiCellSelectAllSources' });
 
+  clear.focus();
   fireEvent.click(clear);
+  expect(clear.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(clear);
   expect(submit.disabled).toBe(true);
   expect(screen.getAllByRole<HTMLInputElement>('checkbox').every((input) => !input.checked)).toBe(true);
   expect(mockSummary).not.toHaveBeenCalled();
   expect(mockTranslate).not.toHaveBeenCalled();
   expect(mockUpdate).not.toHaveBeenCalled();
   fireEvent.click(selectAll);
+  expect(clear.getAttribute('aria-disabled')).toBeNull();
   expect(screen.getAllByRole<HTMLInputElement>('checkbox').every((input) => input.checked)).toBe(true);
   expect(screen.getByText('grid.aiCellSelectedSourceCount')).toBeTruthy();
   const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'grid.aiCellSearchSources' });
@@ -131,6 +135,15 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   expect(screen.getByText('grid.aiCellSelectedOutsideSearch')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellSelectOnlyMatchingSources' }));
   expect(screen.queryByText('grid.aiCellSelectedOutsideSearch')).toBeNull();
+  fireEvent.change(search, { target: { value: 'بدون تطابق' } });
+  const selectMatching = screen.getByRole('button', { name: 'grid.aiCellSelectOnlyMatchingSources' });
+
+  selectMatching.focus();
+  expect(selectMatching.getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(selectMatching);
+  expect(document.activeElement).toBe(selectMatching);
+  expect(screen.getByText('grid.aiCellSelectedOutsideSearch')).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'ستون ديگر' } });
   search.focus();
   fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
   expect(search.value).toBe('ستون ديگر');

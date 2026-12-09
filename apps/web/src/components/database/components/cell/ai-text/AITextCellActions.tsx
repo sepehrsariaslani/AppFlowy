@@ -430,21 +430,23 @@ function AITextCellActions({
                 className='mb-2'
                 onChange={(event) => setSourceSearch(event.currentTarget.value)} />
               <div className='mb-2 flex flex-wrap gap-2'>
-                <Button type='button' variant='ghost' size='sm' disabled={loading}
-                  aria-disabled={!canSelectMatches || loading}
-                  onClick={() => {
-                    if (loadingRef.current || !canSelectMatches) return;
-                    setSelected(new Set(matchingSources.map(({ id }) => id)));
-                  }}>
-                  {t(sourceTerms.length ? 'grid.aiCellSelectOnlyMatchingSources' : 'grid.aiCellSelectAllSources')}
+                <Button asChild variant='ghost' size='sm'>
+                  <button type='button' disabled={loading} aria-disabled={!canSelectMatches || loading || undefined}
+                    onClick={() => {
+                      if (loadingRef.current || !canSelectMatches) return;
+                      setSelected(new Set(matchingSources.map(({ id }) => id)));
+                    }}>
+                    {t(sourceTerms.length ? 'grid.aiCellSelectOnlyMatchingSources' : 'grid.aiCellSelectAllSources')}
+                  </button>
                 </Button>
-                <Button type='button' variant='ghost' size='sm' disabled={loading}
-                  aria-disabled={!selected.size || loading}
-                  onClick={() => {
-                    if (loadingRef.current || !selected.size) return;
-                    setSelected(new Set());
-                  }}>
-                  {t('grid.aiCellClearSources')}
+                <Button asChild variant='ghost' size='sm'>
+                  <button type='button' disabled={loading} aria-disabled={!selected.size || loading || undefined}
+                    onClick={() => {
+                      if (loadingRef.current || !selected.size) return;
+                      setSelected(new Set());
+                    }}>
+                    {t('grid.aiCellClearSources')}
+                  </button>
                 </Button>
                 <p role='status' aria-atomic='true' className='px-1 text-sm text-text-secondary'>
                   {t('grid.aiCellSelectedSourceCount', {
