@@ -1728,6 +1728,7 @@ it('keeps invoice CSV downloads available while explaining the real-use limits i
     cy.contains('a', 'دریافت فایل اقلام فاکتور').should('have.attr', 'download', 'hambaft-invoice-items.csv');
     cy.get('aside[aria-labelledby="sales-invoice-readiness"]').within(() => {
       cy.contains('h2', 'پیش از ثبت فاکتور واقعی').should('be.visible');
+      cy.contains('p', 'برای هر فاکتور یک ردیف جدا').should('contain.text', 'همان کالای کاتالوگ');
       cy.contains('p', 'دو فاکتور آزمایشی').should('contain.text', 'بعد از بارگذاری دوباره');
       cy.contains('p', 'فرمول یا رول‌آپ').should('contain.text', 'جدا از جمع زیرجدول');
     });
