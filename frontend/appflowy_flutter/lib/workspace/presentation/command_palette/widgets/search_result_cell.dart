@@ -76,8 +76,11 @@ class _SearchResultCellState extends State<SearchResultCell> {
         onKeyEvent: (node, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;
           if (event.logicalKey == LogicalKeyboardKey.arrowDown || event.logicalKey == LogicalKeyboardKey.arrowUp) {
-            if (event.logicalKey == LogicalKeyboardKey.arrowDown) node.nextFocus();
-            else node.previousFocus();
+            if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+              node.nextFocus();
+            } else {
+              node.previousFocus();
+            }
             return KeyEventResult.handled;
           }
           if (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space) {

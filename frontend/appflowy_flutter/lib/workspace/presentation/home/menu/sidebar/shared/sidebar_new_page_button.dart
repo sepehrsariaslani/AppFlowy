@@ -76,7 +76,9 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
       builder: (_) => CreateStandaloneFormDialog(parentViewId: space.id),
     );
     if (view == null || !mounted || tabs.isClosed ||
-        context.read<SpaceBloc>().state.currentSpace?.id != space.id) return;
+        context.read<SpaceBloc>().state.currentSpace?.id != space.id) {
+      return;
+    }
     tabs.openPlugin(view);
   }
 

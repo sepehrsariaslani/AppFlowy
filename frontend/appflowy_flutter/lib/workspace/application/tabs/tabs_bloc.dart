@@ -326,7 +326,9 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
                 if (!view.isSpace && view.id != workspaceId) view.id: view,};
               final confirmed = await FolderEventGetCurrentWorkspaceSetting().send();
               if (!current() || confirmed.isFailure ||
-                  confirmed.getOrThrow().workspaceId != workspaceId) return;
+                  confirmed.getOrThrow().workspaceId != workspaceId) {
+                return;
+              }
               final entries = saved?.tabs ?? <SavedTab>[
                 if (workspace.hasLatestView()) (id: workspace.latestView.id, pinned: false),
               ];

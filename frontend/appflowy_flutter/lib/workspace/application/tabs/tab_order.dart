@@ -8,7 +8,9 @@ class TabOrder {
   static List<T>? reorder<T>(List<T> items, int oldIndex, int newIndex,
       bool Function(T) isPinned) {
     if (oldIndex < 0 || oldIndex >= items.length ||
-        newIndex < 0 || newIndex > items.length) return null;
+        newIndex < 0 || newIndex > items.length) {
+      return null;
+    }
     final item = items[oldIndex];
     final copy = List<T>.of(items)..removeAt(oldIndex);
     var target = newIndex > oldIndex ? newIndex - 1 : newIndex;

@@ -180,7 +180,9 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
       }
       Future<_LibraryRow?> read(ViewPB view) async {
         if (!current() || view.isSpace || widget.isArchived(view) ||
-            view.id == view.parentViewId) return null;
+            view.id == view.parentViewId) {
+          return null;
+        }
         final root = rootOf(view);
         SharedSectionType section;
         if (widget.isLocal) {
@@ -274,7 +276,9 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
     }
     for (final row in matches) {
       if (_query.isEmpty && matchingIds.contains(row.view.parentViewId) &&
-          _expanded.contains(row.view.parentViewId)) continue;
+          _expanded.contains(row.view.parentViewId)) {
+        continue;
+      }
       visit(row, 0);
     }
     // A malformed cycle must not hide matching pages.
@@ -291,7 +295,9 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
       final profile = (await UserBackendService.getCurrentUserProfile()).toNullable();
       final workspace = (await UserBackendService.getCurrentWorkspace()).toNullable();
       if (!_valid || profile?.id.toString() != _userId ||
-          workspace?.id != widget.workspaceId) return;
+          workspace?.id != widget.workspaceId) {
+        return;
+      }
       final latest = (await ViewBackendService.getView(view.id)).toNullable();
       if (latest != null && !widget.isArchived(latest) &&
           await _access.canReadPage(latest.id) && _valid) {
@@ -319,7 +325,9 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
       final profile = (await UserBackendService.getCurrentUserProfile()).getOrThrow();
       final workspace = (await UserBackendService.getCurrentWorkspace()).getOrThrow();
       if (!_valid || workspace.id != widget.workspaceId ||
-          profile.id.toString() != _userId) return;
+          profile.id.toString() != _userId) {
+        return;
+      }
       final name = switch (kind) {
         LibraryKind.skill => _tr(context, 'مهارت جدید', 'New skill'),
         LibraryKind.agent => _tr(context, 'تعریف عامل جدید', 'New agent definition'),

@@ -69,7 +69,9 @@ class NavigationHistory extends ChangeNotifier {
   /// original revision. Keep the current page and adjust its index.
   bool discardTarget(int index, int revision) {
     if (revision != _revision || index == _cursor ||
-        index < 0 || index >= _ids.length) return false;
+        index < 0 || index >= _ids.length) {
+      return false;
+    }
     _ids.removeAt(index);
     if (index < _cursor) --_cursor;
     ++_revision;
