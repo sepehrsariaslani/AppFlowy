@@ -431,7 +431,7 @@ export const AIMeetingBlock = memo(
       };
 
       // --- Clipboard hook ---
-      const { handleCopy, handleCopyActions } = useAIMeetingClipboard({
+      const { handleCopy, handleCopyActions, copyingReview } = useAIMeetingClipboard({
         contentRef,
         activeCopyItem,
         resolveSpeakerName,
@@ -713,6 +713,7 @@ export const AIMeetingBlock = memo(
                   {decisionPreview.items.map((decision, index) => <li key={index} dir='auto'>{decision}</li>)}
                 </ul>
                 <Button type='button' variant='outline' size='sm' className='mt-2'
+                  aria-disabled={copyingReview} aria-busy={copyingReview}
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -807,6 +808,8 @@ export const AIMeetingBlock = memo(
                     type='button'
                     variant='outline'
                     size='sm'
+                    aria-disabled={copyingReview}
+                    aria-busy={copyingReview}
                     onClick={(event) => {
                       event.stopPropagation();
                       void handleCopyActions(actionPreview.items);
@@ -819,6 +822,8 @@ export const AIMeetingBlock = memo(
                     variant='outline'
                     size='sm'
                     disabled={selectedItems.length === 0}
+                    aria-disabled={selectedItems.length === 0 || copyingReview}
+                    aria-busy={copyingReview}
                     onClick={(event) => {
                       event.stopPropagation();
                       void handleCopyActions(selectedItems);
@@ -828,6 +833,7 @@ export const AIMeetingBlock = memo(
                   </Button>
                   {selectedItems.length > 0 && (
                     <Button type='button' variant='outline' size='sm'
+                      aria-disabled={copyingReview} aria-busy={copyingReview}
                       onClick={(event) => {
                         event.stopPropagation();
                         void handleCopyActions(selectedItems, 'checklist');

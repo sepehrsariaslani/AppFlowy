@@ -456,6 +456,47 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     }
   });
 
+  it('does not queue a second review clipboard format while the first write is pending', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    let completeCopy!: () => void;
+    const writeText = jest.fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { completeCopy = resolve; }))
+      .mockResolvedValue(undefined);
+
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      act(() => replaceBlockChildrenWithMarkdown({
+        editor: mockEditor, blockId: summaryId, markdown: '## اقدام‌های بعدی\n\n- تحویل فایل',
+      }));
+      const preview = within(await screen.findByTestId('meeting-action-preview'));
+      fireEvent.click(preview.getByText('Review action items'));
+      fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
+      const markdown = preview.getByRole('button', { name: 'Copy selected as Markdown checklist' });
+      const plain = preview.getByRole('button', { name: 'Copy selected actions' });
+      const before = traverseBlock(blockId, sharedRoot);
+
+      markdown.focus();
+      fireEvent.click(markdown);
+      expect(plain.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(plain);
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(writeText).toHaveBeenCalledWith('- [ ] تحویل فایل');
+      expect(document.activeElement).toBe(markdown);
+
+      await act(async () => completeCopy());
+      expect(plain.getAttribute('aria-disabled')).toBe('false');
+      fireEvent.click(plain);
+      await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(2));
+      expect(writeText).toHaveBeenLastCalledWith('• تحویل فایل');
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('keeps chosen follow-ups across source tabs but clears them if the saved summary changed', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);

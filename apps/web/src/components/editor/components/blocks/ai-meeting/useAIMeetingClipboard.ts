@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { notify } from '@/components/_shared/notify';
@@ -62,6 +62,8 @@ export function useAIMeetingClipboard({
 }) {
   const { t } = useTranslation();
   const isProgrammaticCopyRef = useRef(false);
+  const reviewCopyInFlight = useRef(false);
+  const [copyingReview, setCopyingReview] = useState(false);
 
   const getSectionElementByTab = useCallback((tabKey: TabKey) => {
     const contentElement = contentRef.current;
@@ -245,7 +247,7 @@ export function useAIMeetingClipboard({
     format: 'text' | 'checklist' = 'text',
     kind: 'actionPreview' | 'decisionPreview' = 'actionPreview'
   ) => {
-    if (items.length === 0) return false;
+    if (items.length === 0 || reviewCopyInFlight.current) return false;
     // Copy only the text already disclosed in the review, never meeting
     // citations, the transcript, or hidden formatting.
     const plainText = items.map((item) => {
@@ -258,18 +260,26 @@ export function useAIMeetingClipboard({
       return `- [ ] ${label}`;
     }).join('\n');
     const payload = { plainText, html: '' };
-    let copied = await writePayloadToClipboard(payload);
 
-    if (!copied) {
-      isProgrammaticCopyRef.current = true;
-      copied = fallbackCopyWithExecCommand(payload);
-      isProgrammaticCopyRef.current = false;
+    reviewCopyInFlight.current = true;
+    setCopyingReview(true);
+    try {
+      let copied = await writePayloadToClipboard(payload);
+
+      if (!copied) {
+        isProgrammaticCopyRef.current = true;
+        copied = fallbackCopyWithExecCommand(payload);
+        isProgrammaticCopyRef.current = false;
+      }
+
+      if (copied) notify.success(t(`document.aiMeeting.${kind}.copySuccess`));
+      else notify.error(t(`document.aiMeeting.${kind}.copyFailed`));
+
+      return copied;
+    } finally {
+      reviewCopyInFlight.current = false;
+      setCopyingReview(false);
     }
-
-    if (copied) notify.success(t(`document.aiMeeting.${kind}.copySuccess`));
-    else notify.error(t(`document.aiMeeting.${kind}.copyFailed`));
-
-    return copied;
   }, [fallbackCopyWithExecCommand, t, writePayloadToClipboard]);
 
   // Intercept native copy events within the meeting block to strip references.
@@ -361,6 +371,7 @@ export function useAIMeetingClipboard({
   return {
     handleCopy,
     handleCopyActions,
+    copyingReview,
     getSectionElementByTab,
   };
 }
