@@ -1811,7 +1811,12 @@ it('checks marketing guide redirects without visiting an external host', () => {
 
 it('keeps one main landmark and skip target on the locally rewritten Persian docs article', () => {
   cy.viewport(390, 844);
-  cy.visit({ url: '/getting-started-with-appflowy', headers: { Host: 'docs.hambaft.ir' } });
+  // Cypress resolves this hostname to the loopback Next server; Next sees the
+  // docs host from the initial navigation and from the hydration requests.
+  const port = new URL(Cypress.config('baseUrl') || 'http://localhost:3000').port;
+
+  cy.visit(`http://docs.hambaft.ir:${port}/getting-started-with-appflowy`);
+  cy.get('[data-testid="hambaft-guide-article"]').should('be.visible');
   cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
   cy.get('section[aria-labelledby="hambaft-guide-article-title"]')
     .should('have.attr', 'dir', 'rtl').and('have.attr', 'lang', 'fa');
