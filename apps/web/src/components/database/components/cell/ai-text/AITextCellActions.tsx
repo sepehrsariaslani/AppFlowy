@@ -516,9 +516,15 @@ function AITextCellActions({
               </Button>
             )}
             {draft ? (
-              <Button type='button' loading={loading} onClick={async () => {
+              <Button type='button' loading={loading} onClick={async (event) => {
                 if (!canGenerate || loading || loadingRef.current) return;
                 const token = reviewToken.current;
+                const trigger = event.currentTarget;
+                const wasFocused = trigger.ownerDocument.activeElement === trigger;
+                const discardDraft = () => {
+                  stageFocus.current = wasFocused ? { trigger, preview: false } : null;
+                  setDraft(null);
+                };
 
                 loadingRef.current = true;
                 setLoading(true);
@@ -528,10 +534,10 @@ function AITextCellActions({
                   if (token !== reviewToken.current) return;
                   // A failed guard invalidates the displayed draft; never retry implicitly.
                   if (written) closeReview();
-                  else setDraft(null);
+                  else discardDraft();
                 } catch {
                   toast.error(t('grid.aiCellResultNotSaved'));
-                  if (token === reviewToken.current) setDraft(null);
+                  if (token === reviewToken.current) discardDraft();
                 } finally {
                   loadingRef.current = false;
                   setLoading(false);

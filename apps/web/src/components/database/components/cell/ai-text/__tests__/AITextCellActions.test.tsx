@@ -229,7 +229,11 @@ it.each(['source', 'destination'])('does not start a write if %s changed while a
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' })); });
 
   (changed === 'source' ? mockCells.get('field-source') : destination)?.set(YjsDatabaseKey.data, 'مقدار تازه');
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellApplyResult' })); });
+  const apply = screen.getByRole('button', { name: 'grid.aiCellApplyResult' });
+
+  apply.focus();
+  await act(async () => { fireEvent.click(apply); });
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'grid.aiCellReviewSources' }));
   expect(mockUpdate).not.toHaveBeenCalled();
   expect(mockSummary).toHaveBeenCalledTimes(1);
   expect(mockToastError).toHaveBeenCalledWith('grid.aiCellChangedBeforeResult');
