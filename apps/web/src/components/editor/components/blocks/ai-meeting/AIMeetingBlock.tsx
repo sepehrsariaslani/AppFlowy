@@ -9,6 +9,7 @@ import { notify } from '@/components/_shared/notify';
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { BlockType } from '@/application/types';
+import { ReactComponent as CopyIcon } from '@/assets/icons/copy.svg';
 import { ReactComponent as TranscriptIcon } from '@/assets/icons/ai_meeting_transcript_tab.svg';
 import { ReactComponent as NotesIcon } from '@/assets/icons/ai_notes.svg';
 import { ReactComponent as SummaryIcon } from '@/assets/icons/ai_summary_tab.svg';
@@ -91,7 +92,8 @@ const parseTabIndex = (raw: unknown) => {
   return typeof index === 'number' && !Number.isNaN(index) ? index : 0;
 };
 
-function ReviewCopyButton({ busy, disabled, className, children, onClick }: {
+function ReviewCopyButton({ busy, disabled, className, children, onClick, label }: {
+  label?: string;
   busy: boolean;
   disabled?: boolean;
   className?: string;
@@ -102,7 +104,7 @@ function ReviewCopyButton({ busy, disabled, className, children, onClick }: {
   // so waiting for clipboard permission doesn't drop keyboard focus.
   return (
     <Button asChild variant='outline' size='sm' className={cn(className, busy && 'cursor-not-allowed opacity-70')}>
-      <button type='button' disabled={disabled} aria-disabled={Boolean(disabled || busy)} aria-busy={busy}
+      <button type='button' disabled={disabled} aria-label={label} aria-disabled={Boolean(disabled || busy)} aria-busy={busy}
         onClick={(event) => {
           if (busy) {
             event.preventDefault();
@@ -774,7 +776,20 @@ export const AIMeetingBlock = memo(
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.decisionPreview.explanation')}</p>
                 <ul className='mt-2 list-disc space-y-1 ps-5 text-sm text-text-primary'>
-                  {decisionPreview.items.map((decision, index) => <li key={index} dir='auto'>{decision}</li>)}
+                  {decisionPreview.items.map((decision, index) => (
+                    <li key={index}>
+                      <div className='flex min-w-0 items-center gap-2'>
+                        <span dir='auto' className='min-w-0 flex-1 break-words'>{decision}</span>
+                        <ReviewCopyButton busy={copyingReview} label={`${t('document.aiMeeting.decisionPreview.copyOne')}: ${decision}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void handleCopyActions([decision], 'plain-line', 'decisionPreview');
+                          }}>
+                          <CopyIcon aria-hidden='true' className='h-4 w-4' />
+                        </ReviewCopyButton>
+                      </div>
+                    </li>
+                  ))}
                 </ul>
                 <ReviewCopyButton busy={copyingReview} className='mt-2'
                   onClick={(event) => {

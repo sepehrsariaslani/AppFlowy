@@ -244,7 +244,7 @@ export function useAIMeetingClipboard({
 
   const handleCopyActions = useCallback(async (
     items: readonly string[],
-    format: 'text' | 'checklist' | 'markdown-list' = 'text',
+    format: 'text' | 'checklist' | 'markdown-list' | 'plain-line' = 'text',
     kind: 'actionPreview' | 'decisionPreview' = 'actionPreview'
   ) => {
     if (items.length === 0 || reviewCopyInFlight.current) return false;
@@ -252,6 +252,7 @@ export function useAIMeetingClipboard({
     // citations, the transcript, or hidden formatting.
     const plainText = items.map((item) => {
       const line = item.replace(/\s*[\r\n]+\s*/g, ' ');
+      if (format === 'plain-line') return line;
       if (format === 'text') return `• ${line}`;
 
       // Literal labels rather than links, images, HTML or inline syntax.
@@ -272,7 +273,7 @@ export function useAIMeetingClipboard({
         isProgrammaticCopyRef.current = false;
       }
 
-      if (copied) notify.success(t(`document.aiMeeting.${kind}.copySuccess`));
+      if (copied) notify.success(t(`document.aiMeeting.${kind}.${format === 'plain-line' ? 'copyOneSuccess' : 'copySuccess'}`));
       else notify.error(t(`document.aiMeeting.${kind}.copyFailed`));
 
       return copied;
