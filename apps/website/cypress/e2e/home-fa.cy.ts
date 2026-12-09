@@ -1801,6 +1801,22 @@ it('finds the sprint review reset guide without implying changes to tasks', () =
   });
 });
 
+it('finds the sprint-name guide and explains counts within the current view', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('نام اسپرینت');
+    cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+  });
+  cy.get('#first-project').contains('a', 'جست‌وجو و شمارش اسپرینت‌ها').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-sprint-name-search');
+  cy.get('#project-sprint-name-search').within(() => {
+    cy.contains('p', 'بک‌لاگ در شمارش جست‌وجو نیست').should('be.visible');
+    cy.contains('p', 'فیلترهای جدول به‌هم نمی‌خورند').should('be.visible');
+  });
+});
+
 it('checks marketing guide redirects without visiting an external host', () => {
   for (const [url, destination] of [
     ['/guide', 'https://docs.hambaft.ir'],

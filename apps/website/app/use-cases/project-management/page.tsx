@@ -147,6 +147,17 @@ export default function ProjectManagementUseCase() {
             بک‌لاگ آخر می‌ماند و ترتیب تسک‌های داخل هر دوره تغییر نمی‌کند. «کپی خلاصهٔ همین فهرست» هم همان ترتیب روی صفحه را رعایت می‌کند.
           </p>
         </div>
+        <div id='project-sprint-name-search' className='mt-4 scroll-mt-28 border-t border-border pt-3'>
+          <h3 className='text-sm font-bold text-text-primary'>اسپرینت را با نام پیدا کنید و تعداد نتیجه‌ها را بخوانید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر گزینهٔ «جست‌وجوی نام اسپرینت» را در اپ وب می‌بینید، بخشی از اسم دوره را بنویسید.
+            شمارش نتیجه فقط اسپرینت‌های مطابق و تسک‌های قابل‌مشاهدهٔ آن‌ها در همین نما را نشان می‌دهد؛ بک‌لاگ در شمارش جست‌وجو نیست.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر «بازنشانی جست‌وجو و ترتیب اسپرینت‌ها» در دسترس است، آن را بزنید تا نام جست‌وجوشده و ترتیب به حالت اولیه برگردند.
+            حالت انتخابی، مثل «برنامه‌ریزی اسپرینت»، و فیلترهای جدول به‌هم نمی‌خورند.
+          </p>
+        </div>
         <div id='project-current-sprint-status' className='mt-4 scroll-mt-28 border-t border-border pt-3'
           data-testid='project-current-sprint-status-guide'>
           <h3 className='text-sm font-bold text-text-primary'>فقط کارهای ناتمامِ همین دوره را پیدا کنید</h3>

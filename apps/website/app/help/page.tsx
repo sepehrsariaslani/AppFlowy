@@ -10,7 +10,7 @@ const title = 'راهنمای هم‌بافت | Hambaft';
 const description = 'راهنمای فارسی ورود به هم‌بافت، شروع اولین پروژه، وارد کردن قالب، نصب و تعرفه‌ها.';
 const topics = [
   { id: 'login', label: 'ورود و دسترسی', terms: 'حساب دعوت فضای کاری کاربری لاگین رمز' },
-  { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان اسپرینت فیلتر بازنشانی' },
+  { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان اسپرینت فیلتر بازنشانی جست‌وجوی نام شمارش نتیجه' },
   { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
   { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی زبان مقصد' },
   { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چکلیست مارک‌داون مارکداون markdown متن جلسه رونوشت ترنسکریپت transcript زمان تصمیم منبع منابع ارجاع بند یادداشت بازگشت اقدام' },
@@ -82,6 +82,7 @@ export default function HambaftHelpPage() {
             <Link className={actionClass} href='/use-cases/project-management#project-list-subtasks'>دیدن زیرتسک‌ها در نمای فهرست</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-dependencies'>راهنمای بررسی وابستگی کارها</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-current-sprint-status'>پیدا کردن کارهای ناتمام اسپرینت</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-sprint-name-search'>جست‌وجو و شمارش اسپرینت‌ها</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-sprint-review-reset'>بازنشانی مرور تسک‌های اسپرینت</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-backlog-status'>پیدا کردن کارهای ناتمام بک‌لاگ</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-missing-costs'>اگر ردیفی در زیرجدول هزینه‌ها دیده نمی‌شود</Link>
