@@ -32,7 +32,9 @@ class BulkCellValues {
   static String? encodeSelect(FieldPB field, String mode, Set<String> ids) {
     if (!isSelect(field.fieldType) || !['replace', 'add', 'remove'].contains(mode) ||
         (field.fieldType == FieldType.SingleSelect && (mode != 'replace' || ids.length > 1)) ||
-        (mode != 'replace' && ids.isEmpty)) return null;
+        (mode != 'replace' && ids.isEmpty)) {
+      return null;
+    }
     final known = options(field).map((option) => option.id).toSet();
     if (ids.any((id) => id.isEmpty || !known.contains(id))) return null;
     return jsonEncode({'mode': mode, 'ids': ids.toList()});
@@ -97,7 +99,9 @@ class BulkCellService {
     required bool Function() stillValid,
   }) async {
     if (rowIds.isEmpty || rowIds.length > BulkCellValues.maxRows ||
-        rowIds.any((id) => id.isEmpty)) throw ArgumentError('Invalid row selection');
+        rowIds.any((id) => id.isEmpty)) {
+      throw ArgumentError('Invalid row selection');
+    }
     final fields = await editableFields(viewId);
     final fresh = fields.where((f) => f.id == field.id).firstOrNull;
     if (fresh == null || fresh.fieldType != field.fieldType ||

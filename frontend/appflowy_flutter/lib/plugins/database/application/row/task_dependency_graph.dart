@@ -61,7 +61,9 @@ class TaskDependencyGraph {
   /// Iterative traversal avoids recursion limits for deep dependency chains.
   bool canAdd(String task, String prerequisite) {
     if (task.isEmpty || prerequisite.isEmpty || task == prerequisite ||
-        has(task, prerequisite)) return false;
+        has(task, prerequisite)) {
+      return false;
+    }
     final pending = <String>[prerequisite];
     final seen = <String>{};
     while (pending.isNotEmpty) {

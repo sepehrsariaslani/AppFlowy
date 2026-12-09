@@ -1013,7 +1013,9 @@ class RollupFieldService {
           workspace == null ||
           user.workspaceType != WorkspaceTypePB.LocalW ||
           workspace.workspaceType != WorkspaceTypePB.LocalW ||
-          workspace.workspaceId.isEmpty) return null;
+          workspace.workspaceId.isEmpty) {
+        return null;
+      }
       return (user.id.toString(), workspace.workspaceId);
     } catch (_) {
       return null;
