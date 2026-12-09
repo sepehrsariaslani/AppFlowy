@@ -182,6 +182,21 @@ function BoardLanes({
   const bulkContext = useMemo(() => mode.active ? {
     selection: mode.selection, busy: mode.busy, rowIds: projection.rowIds,
   } : null, [mode.active, mode.selection, mode.busy, projection.rowIds]);
+  const anyOpen = projection.sections.some(({ expanded }) => expanded);
+  const anyClosed = projection.sections.some(({ expanded }) => !expanded);
+  const setAllVisibleLanes = (open: boolean) => {
+    if (mode.active || mode.busy || (open ? !anyClosed : !anyOpen)) return;
+    setClosed((previous) => {
+      const next = new Set(previous);
+
+      for (const { id } of lanes) {
+        if (open) next.delete(id);
+        else next.add(id);
+      }
+
+      return next;
+    });
+  };
   const sections = projection.sections.map(({ lane, expanded, shownColumns }) => {
 
     return (
@@ -223,6 +238,16 @@ function BoardLanes({
       <DatabaseBulkToolbar canSelect={canSelect} mode={mode} testId='board-subgroup-bulk-toolbar'
         startDisabled={!projection.rowIds.size} />
       {!canSelect ? <span className='px-3 text-sm text-text-secondary'>{t('board.subgroupReadOnly')}</span> : null}
+      {lanes.length > 1 && (
+        <div className='flex flex-wrap gap-2 px-3 py-1 text-sm'>
+          <button type='button' aria-disabled={!anyOpen || mode.active || mode.busy}
+            className='rounded-md px-2 py-1 focus-visible:ring-1 focus-visible:ring-fill-theme-thick aria-disabled:opacity-50'
+            onClick={() => setAllVisibleLanes(false)}>{t('board.collapseVisibleSubgroups')}</button>
+          <button type='button' aria-disabled={!anyClosed || mode.active || mode.busy}
+            className='rounded-md px-2 py-1 focus-visible:ring-1 focus-visible:ring-fill-theme-thick aria-disabled:opacity-50'
+            onClick={() => setAllVisibleLanes(true)}>{t('board.expandVisibleSubgroups')}</button>
+        </div>
+      )}
       <BoardBulkSelectionContext.Provider value={bulkContext}>
         <div className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3' data-testid='board-subgroups'>
           <div className='w-fit min-w-full'>

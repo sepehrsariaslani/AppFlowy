@@ -2811,6 +2811,8 @@
     "creating": "Creating...",
     "slashMenu": {
       "board": {
+    "collapseVisibleSubgroups": "Collapse visible subgroups",
+    "expandVisibleSubgroups": "Expand visible subgroups",
     "subgroupColumnCount": "Cards in this column: {{value}}",
         "selectABoardToLinkTo": "Select a Board to link to",
         "createANewBoard": "Create a new Board"

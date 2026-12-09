@@ -110,6 +110,21 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   expect(screen.queryByText('status')).toBeNull();
   expect(within(screen.getByTestId('board-subgroup-unknown')).getByTestId('board-subgroup-task-pending')).toBeTruthy();
   expect(screen.queryByTestId('board-subgroup-unchecked')).toBeNull();
+  const collapse = screen.getByRole('button', { name: 'board.collapseVisibleSubgroups' });
+  const expand = screen.getByRole('button', { name: 'board.expandVisibleSubgroups' });
+
+  collapse.focus();
+  fireEvent.click(collapse);
+  expect(document.activeElement).toBe(collapse);
+  expect(collapse.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.queryByTestId('board-subgroup-task-shared')).toBeNull();
+  expect(screen.queryByTestId('board-subgroup-task-pending')).toBeNull();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
+  expect(navigateToRow).not.toHaveBeenCalled();
+  fireEvent.click(expand);
+  expect(expand.getAttribute('aria-disabled')).toBe('true');
+  expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  expect(screen.getByTestId('board-subgroup-task-pending')).toBeTruthy();
   fireEvent.click(checked.getAllByTestId('board-subgroup-task-shared')[0]);
   expect(navigateToRow).toHaveBeenCalledWith('shared');
 
