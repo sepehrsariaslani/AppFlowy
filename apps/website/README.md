@@ -52,12 +52,10 @@ uses the `docs.hambaft.ir` Host header to map `/` to the Persian getting-started
 page and `/:article-slug` to the matching guide page. Set
 `NEXT_PUBLIC_HAMBAFT_DOCS_URL` only when the documentation origin changes; it
 defaults to `https://docs.hambaft.ir`. Route the docs hostname to the website
-service on port `30013` and issue a TLS certificate that includes
+isolated documentation service on port `3101` and issue a TLS certificate that includes
 `docs.hambaft.ir`. The Nginx virtual host example is in
 `deploy/docs.hambaft.ir.nginx.conf`; obtain the certificate before enabling its
-HTTPS server block. The same Persian guide pages remain directly available under
-`/guide` on the marketing host and declare their matching root-path docs URL as
-canonical. The marketing sitemap does not list guide pages; the docs host serves
+HTTPS server block. Marketing-host `/guide` paths redirect to the documentation host; guide pages declare their matching root-path docs URL as canonical. The marketing sitemap does not list guide pages; the docs host serves
 its own root-path sitemap and robots file.
 
 Inherited blog/template publishing scripts maintain their separate AppFlowy
