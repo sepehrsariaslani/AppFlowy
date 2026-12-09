@@ -40,6 +40,8 @@ test('shared English shell keeps status and diagnostics without Persian copy', a
   context.displayHttpStatusAndPayload({ status: 400, statusText: 'Bad request', text: async () => 'Body' });
   await Promise.resolve();
   assert.equal(messages[0].textContent, '400: Bad request\nBody');
+  context.displayHttpFail(504, 'Gateway Timeout', 'Fixture');
+  assert.equal(messages[1].textContent, '504: Gateway Timeout\nFixture');
 });
 
 test('success remains a status notice and keeps the existing lifetime', () => {
@@ -80,7 +82,10 @@ test('only recognized numeric HTTP statuses get a specific explanation', () => {
     [404, 'مورد درخواستی پیدا نشد.'],
     [429, 'تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره امتحان کنید.'],
     [409, 'درخواست با وضعیت فعلی سازگار نیست.'],
+    [500, 'سرور نتوانست درخواست را کامل کند.'],
+    [502, 'پاسخ سرویس پشتیبان معتبر نبود.'],
     [503, 'سرویس موقتاً در دسترس نیست.'],
+    [504, 'پاسخ سرویس پشتیبان به‌موقع نرسید.'],
     [418, 'درخواست انجام نشد.'],
   ]) {
     fa.context.displayHttpFail(status, 'Reason', '<raw>');
