@@ -26,7 +26,9 @@ final _pendingCuts = <EditorState>{};
 
 CommandShortcutEventHandler _cutCommandHandler = (editorState) {
   if (editorState.isDisposed || !editorState.editable ||
-      editorState.selection == null) return KeyEventResult.ignored;
+      editorState.selection == null) {
+    return KeyEventResult.ignored;
+  }
   final context = editorState.document.root.context;
   if (context == null || !context.mounted) return KeyEventResult.ignored;
   if (!_pendingCuts.add(editorState)) return KeyEventResult.handled;

@@ -54,13 +54,17 @@ class _InlineMathEquationState extends State<InlineMathEquation> {
             initialText: originalFormula,
             onSubmit: (value) async {
               if (!mounted || editorState.isDisposed || !editorState.editable ||
-                  !isValidNotionEquation(value)) return;
+                  !isValidNotionEquation(value)) {
+                return;
+              }
               final current = editorState.getNodeAtPath(widget.node.path);
               final delta = current?.delta;
               if (current == null || current.id != originalId ||
                   delta == null || originalIndex < 0 ||
                   originalIndex >= delta.length ||
-                  widget.index != originalIndex) return;
+                  widget.index != originalIndex) {
+                return;
+              }
               final part = delta.slice(originalIndex, originalIndex + 1);
               if (!part.everyAttributes((attributes) =>
                   attributes[InlineMathEquationKeys.formula] == originalFormula,)) {

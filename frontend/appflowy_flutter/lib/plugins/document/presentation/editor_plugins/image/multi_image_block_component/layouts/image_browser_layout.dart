@@ -171,7 +171,9 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
                             userProfile: _userProfile,
                             onDeleted: () async {
                               if (!mounted || widget.editorState.isDisposed || !widget.editorState.editable ||
-                                  widget.editorState.getNodeAtPath(widget.node.path)?.id != widget.node.id) return;
+                                  widget.editorState.getNodeAtPath(widget.node.path)?.id != widget.node.id) {
+                                return;
+                              }
                               final transaction =
                                   widget.editorState.transaction;
 
@@ -279,7 +281,9 @@ class _ImageBrowserLayoutState extends State<ImageBrowserLayout> {
             onDeleteImage: widget.editorState.editable ? (index) async {
               if (!mounted || widget.editorState.isDisposed || !widget.editorState.editable ||
                   widget.editorState.getNodeAtPath(widget.node.path)?.id != widget.node.id ||
-                  index < 0 || index >= widget.images.length) return;
+                  index < 0 || index >= widget.images.length) {
+                return;
+              }
               final transaction = widget.editorState.transaction;
               final newImages = widget.images.toList();
               newImages.removeAt(index);

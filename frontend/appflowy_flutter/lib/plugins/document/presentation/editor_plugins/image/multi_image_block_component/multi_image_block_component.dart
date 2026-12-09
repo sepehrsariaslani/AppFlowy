@@ -403,7 +403,9 @@ class _GalleryCaptions extends StatelessWidget {
     if (!context.mounted || value == null || editor.isDisposed || !editor.editable) return;
     final current = editor.getNodeAtPath(node.path);
     if (current == null || current.id != node.id ||
-        !const DeepCollectionEquality().equals(snapshot, current.attributes[MultiImageBlockKeys.images])) return;
+        !const DeepCollectionEquality().equals(snapshot, current.attributes[MultiImageBlockKeys.images])) {
+      return;
+    }
     final updated = snapshot.map((image) => Map<String, dynamic>.from(image)).toList();
     if (value.isEmpty) {
       updated[index].remove('caption');
