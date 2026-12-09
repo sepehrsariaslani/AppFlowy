@@ -646,10 +646,12 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
                 ],),);
         }
         final ready = source.isReady && !state.loadingState.isLoading();
-        if (card.linkedView) return ready ? DashboardLinkedView(
-          key: ValueKey((card.id, source.viewId)), source: source, state: state,
-          view: view, height: card.height,
-        ) : const SizedBox(height: 180, child: Center(child: CircularProgressIndicator.adaptive()));
+        if (card.linkedView) {
+          return ready ? DashboardLinkedView(
+            key: ValueKey((card.id, source.viewId)), source: source, state: state,
+            view: view, height: card.height,
+          ) : const SizedBox(height: 180, child: Center(child: CircularProgressIndicator.adaptive()));
+        }
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 0),
             child: Row(children: [

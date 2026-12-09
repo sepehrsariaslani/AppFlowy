@@ -129,15 +129,21 @@ class _DashboardLinkedViewState extends State<DashboardLinkedView> {
 
   Future<void> _move(_LinkedRowDrag drag, GroupPB target) async {
     if (_moving || !_canMove || !identical(drag.owner, _owner) ||
-        drag.revision != _revision || drag.groupId == target.groupId) return;
+        drag.revision != _revision || drag.groupId == target.groupId) {
+      return;
+    }
     final revision = _revision;
     setState(() => _moving = true);
     try {
       if (!await widget.source.authorize() || !await canWriteView(widget.view.id) ||
-          !mounted || revision != _revision) return;
+          !mounted || revision != _revision) {
+        return;
+      }
       final groups = _groups ?? const <GroupPB>[];
       if (!groups.any((g) => g.groupId == drag.groupId && g.rows.any((r) => r.id == drag.rowId)) ||
-          !groups.any((g) => g.groupId == target.groupId)) return;
+          !groups.any((g) => g.groupId == target.groupId)) {
+        return;
+      }
       final result = await DatabaseViewBackendService(viewId: widget.view.id).moveGroupRow(
         fromRowId: drag.rowId, fromGroupId: drag.groupId, toGroupId: target.groupId,);
       if (result.isFailure) throw StateError('Move failed');

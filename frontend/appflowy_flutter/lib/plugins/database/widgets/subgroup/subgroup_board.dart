@@ -114,8 +114,9 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
         _pending=true;
       }
     }catch(_){
-      if(valid())setState((){_values={};_loadedIds={};_error=true;});
-      else if(mounted&&field==widget.field){
+      if(valid()){
+        setState((){_values={};_loadedIds={};_error=true;});
+      }else if(mounted&&field==widget.field){
         _dirty.addAll(requested);
         _pending=true;
       }

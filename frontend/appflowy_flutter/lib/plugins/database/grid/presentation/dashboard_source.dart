@@ -80,11 +80,15 @@ class DashboardSourceAccess {
       final view = result.getOrThrow();
       // No recursive dashboard sources; this dashboard's own rows are allowed.
       if (!isDashboardSourceView(view) ||
-          (id != dashboardViewId && isDashboardDatabaseView(view))) return null;
+          (id != dashboardViewId && isDashboardDatabaseView(view))) {
+        return null;
+      }
       final access = RustPageAccessLevelRepositoryImpl();
       if (!await access.canReadPage(dashboardViewId) ||
           (id != dashboardViewId && !await access.canReadPage(id)) ||
-          await _workspaceId() != expected) return null;
+          await _workspaceId() != expected) {
+        return null;
+      }
       return view;
     } catch (_) { return null; }
   }

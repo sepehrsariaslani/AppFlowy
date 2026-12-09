@@ -39,7 +39,9 @@ Future<void> copyDatabaseViewLink(BuildContext context, String viewId) async {
   if (workspace == null ||
       workspace.workspaceType == WorkspaceTypePB.LocalW ||
       tabBar == null ||
-      access == null) return;
+      access == null) {
+    return;
+  }
 
   final workspaceId = workspace.workspaceId;
   final parentId = tabBar.state.parentView.id;
