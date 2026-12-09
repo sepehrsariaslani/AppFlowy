@@ -197,10 +197,11 @@ mod tests {
         assert!(populated.contains(r#"href="https://app.example.invalid/preview" target="_blank" rel="noopener noreferrer""#));
         assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
         assert_eq!(populated.matches(r#"aria-describedby="console-template-name-1 console-template-external-note""#).count(), 2);
-        assert_eq!(populated.matches(r#"aria-describedby="console-template-external-note""#).count(), 3);
+        assert_eq!(populated.matches(r#"aria-describedby="console-template-external-note""#).count(), 1);
+        assert_eq!(populated.matches(r#"aria-describedby="console-template-name-2 console-template-external-note""#).count(), 2);
         assert!(populated.contains(r#"<p id="console-template-external-note">پیوندهای افزودن، پیش‌نمایش و ویرایش قالب در برگهٔ جدید باز می‌شوند.</p>"#));
-        assert!(!populated.contains("console-template-name-2"));
-        assert!(populated.contains(r#"<th scope="row"><span>عنوانی ثبت نشده است.</span></th>"#));
+        assert_eq!(populated.matches(r#"id="console-template-name-2""#).count(), 1);
+        assert!(populated.contains(r#"<th scope="row"><span id="console-template-name-2">عنوانی ثبت نشده است.</span></th>"#));
         assert!(populated.contains(r#"<td><span>توضیحی ثبت نشده است.</span></td>"#));
         assert!(!populated.contains("هنوز قالبی ثبت نشده است."));
     }
