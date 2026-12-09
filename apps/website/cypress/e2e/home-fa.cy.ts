@@ -1753,6 +1753,7 @@ it('finds meeting follow-up in Persian help and opens the checklist guide on mob
   cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
   cy.location('hash').should('eq', '#meeting-action-checklist');
   cy.get('#meeting-action-checklist').contains('از پیش‌نمایش جلسه چک‌لیست بگیرید').should('be.visible');
+  cy.get('#meeting-action-checklist').contains('p', 'تیک‌های دیگر عوض نمی‌شوند').should('be.visible');
 });
 
 it('finds the meeting action source guide without changing the app or the download', () => {
