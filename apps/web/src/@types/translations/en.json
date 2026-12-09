@@ -2733,6 +2733,7 @@
       },
       "review": {
         "title": "Review summary sources",
+        "multipleInTab": "Multiple references",
         "followSources": "Use the numbered references in the summary to inspect individual excerpts.",
         "noSources": "No available sources are linked here. Check the original notes before relying on the summary.",
         "transcript": "Open transcript",

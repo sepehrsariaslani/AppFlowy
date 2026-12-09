@@ -795,7 +795,8 @@ export const AIMeetingBlock = memo(
                         </ReviewCopyButton>
                         {decisionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
                           const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
-                          const label = t(`document.aiMeeting.review.${key}`);
+                          const tabLabel = t(`document.aiMeeting.review.${key}`);
+                          const label = blockId ? tabLabel : `${tabLabel} · ${t('document.aiMeeting.review.multipleInTab')}`;
 
                           return (
                             <Button key={key} type='button' variant='ghost' size='sm'
@@ -905,7 +906,8 @@ export const AIMeetingBlock = memo(
                       </ReviewCopyButton>
                       {actionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
                         const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
-                        const label = t(`document.aiMeeting.review.${key}`);
+                        const tabLabel = t(`document.aiMeeting.review.${key}`);
+                          const label = blockId ? tabLabel : `${tabLabel} · ${t('document.aiMeeting.review.multipleInTab')}`;
 
                         return (
                           <Button key={key} type='button' variant='ghost' size='sm'

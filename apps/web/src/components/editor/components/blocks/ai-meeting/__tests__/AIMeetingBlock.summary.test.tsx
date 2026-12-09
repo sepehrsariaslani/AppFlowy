@@ -52,7 +52,7 @@ jest.mock('../ai-meeting.summary-regenerate', () => ({
   fetchSummaryRegenerateTemplateConfig: jest.fn(async () => null),
 }));
 
-function renderMeeting(missingSummary = false, mountReferenceTargets = false) {
+function renderMeeting(missingSummary = false, mountReferenceTargets = false, multipleSources = false) {
   const doc = new Y.Doc();
 
   docs.push(doc);
@@ -68,7 +68,10 @@ function renderMeeting(missingSummary = false, mountReferenceTargets = false) {
   const [summaryId, , transcriptId] = getChildrenArray(meeting.get(YjsEditorKey.block_children), sharedRoot).toArray();
 
   applyAudioTranscript(mockEditor, blockId, transcriptId, {
-    id: 'job', text: 'Fix the search shortcut.', segments: [{ speaker: 'A', start: 403, end: 410, text: 'Fix the search shortcut.' }],
+    id: 'job', text: 'Fix the search shortcut.', segments: [
+      { speaker: 'A', start: 403, end: 410, text: 'Fix the search shortcut.' },
+      ...(multipleSources ? [{ speaker: 'B', start: 412, end: 418, text: 'Review the shortcut.' }] : []),
+    ],
   });
   if (missingSummary) deleteBlock(sharedRoot, summaryId);
   const subscribe = (onChange: () => void) => {
@@ -425,6 +428,30 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       editor: mockEditor, blockId: summaryId, markdown: '## تصمیم‌های جلسه\n\n- تصمیم تازه',
     }));
     expect(screen.queryByRole('button', { name: 'Back to meeting decision' })).toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('labels decisions with several cited paragraphs and opens only the source tab', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting(false, true, true);
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const ids = transcript.children.flatMap((speaker) => Element.isElement(speaker)
+      ? speaker.children.flatMap((part) => Element.isElement(part) && part.blockId ? [part.blockId] : [])
+      : []);
+
+    expect(ids).toHaveLength(2);
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId,
+      markdown: `## تصمیم‌های جلسه\n\n- بررسی میان‌بر {ref:${ids.join(',')}}`,
+      referenceBlockIds: new Set(ids),
+    }));
+    const preview = within(await screen.findByTestId('meeting-decision-preview'));
+
+    fireEvent.click(preview.getByText('Review recorded decisions'));
+    const before = traverseBlock(blockId, sharedRoot);
+    fireEvent.click(preview.getByRole('button', { name: 'Open transcript · Multiple references: بررسی میان‌بر' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(mockMeetingSourceScroll).not.toHaveBeenCalled();
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
