@@ -784,6 +784,14 @@ export const AIMeetingBlock = memo(
                   }}>
                   {t('document.aiMeeting.decisionPreview.copy')}
                 </ReviewCopyButton>
+                <ReviewCopyButton busy={copyingReview} className='mt-2 ms-2'
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void handleCopyActions(decisionPreview.items, 'markdown-list', 'decisionPreview');
+                  }}>
+                  {t('document.aiMeeting.decisionPreview.copyMarkdown')}
+                </ReviewCopyButton>
                 {decisionPreview.hasMore && (
                   <p className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.decisionPreview.more')}</p>
                 )}

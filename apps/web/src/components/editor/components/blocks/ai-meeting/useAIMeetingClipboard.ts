@@ -244,7 +244,7 @@ export function useAIMeetingClipboard({
 
   const handleCopyActions = useCallback(async (
     items: readonly string[],
-    format: 'text' | 'checklist' = 'text',
+    format: 'text' | 'checklist' | 'markdown-list' = 'text',
     kind: 'actionPreview' | 'decisionPreview' = 'actionPreview'
   ) => {
     if (items.length === 0 || reviewCopyInFlight.current) return false;
@@ -254,10 +254,10 @@ export function useAIMeetingClipboard({
       const line = item.replace(/\s*[\r\n]+\s*/g, ' ');
       if (format === 'text') return `• ${line}`;
 
-      // Literal task labels rather than links, images, HTML or inline syntax.
+      // Literal labels rather than links, images, HTML or inline syntax.
       const markdownPunctuation = '\\`*_{}[]<>!|~&';
       const label = Array.from(line, (char) => markdownPunctuation.includes(char) ? '\\' + char : char).join('');
-      return `- [ ] ${label}`;
+      return format === 'checklist' ? `- [ ] ${label}` : `- ${label}`;
     }).join('\n');
     const payload = { plainText, html: '' };
 
