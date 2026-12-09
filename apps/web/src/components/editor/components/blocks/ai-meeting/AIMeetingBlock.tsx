@@ -800,14 +800,16 @@ export const AIMeetingBlock = memo(
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.actionPreview.explanation')}</p>
                 <div className='mt-2 flex flex-wrap gap-2'>
                   {actionPreview.items.length > 1 && (
-                    <Button ref={selectShownActionButton} type='button' variant='ghost' size='sm'
-                      aria-disabled={selectedItems.length === actionPreview.items.length}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        if (selectedItems.length === actionPreview.items.length) return;
-                        setShownActionSelection(actionPreview.items.map((_, index) => index));
-                      }}>
-                      {t('document.aiMeeting.actionPreview.selectShown')}
+                    <Button asChild variant='ghost' size='sm'>
+                      <button ref={selectShownActionButton} type='button'
+                        aria-disabled={selectedItems.length === actionPreview.items.length || undefined}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (selectedItems.length === actionPreview.items.length) return;
+                          setShownActionSelection(actionPreview.items.map((_, index) => index));
+                        }}>
+                        {t('document.aiMeeting.actionPreview.selectShown')}
+                      </button>
                     </Button>
                   )}
                   {selectedItems.length > 0 && (
