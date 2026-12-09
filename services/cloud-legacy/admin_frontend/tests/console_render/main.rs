@@ -425,6 +425,9 @@ mod tests {
         assert!(html.contains(r#"dir="ltr" autocomplete="new-password" placeholder="***""#));
         assert!(html.contains(r#"data-console-required-form="password""#));
         assert!(html.contains(r#"data-console-required-error="admin-new-password-required" required"#));
+        assert!(html.contains(r#"aria-describedby="admin-new-password-help""#));
+        assert_eq!(html.matches(r#"id="admin-new-password-help""#).count(), 1);
+        assert!(html.contains("کاربری است که جزئیاتش در همین صفحه باز است"));
         assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly aria-describedby="admin-invite-link-help">"#));
         assert_eq!(html.matches(r#"id="admin-invite-link-help""#).count(), 1);
         assert!(html.contains("«کپی پیوند» آن را برای کسی نمی‌فرستد."));
