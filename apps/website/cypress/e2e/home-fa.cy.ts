@@ -1823,6 +1823,22 @@ it('finds the sprint-name guide and explains counts within the current view', ()
   });
 });
 
+it('finds the mobile project guide that explains visible and unique board counts', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('کارت زیرگروه');
+    cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+  });
+  cy.get('#first-project').contains('a', 'خواندن شمار کارت‌های برد').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-board-subgroups');
+  cy.get('#project-board-subgroups').within(() => {
+    cy.contains('p', 'زیرگروه‌های بسته در این شمارش نیستند').should('be.visible');
+    cy.contains('p', 'کارهای یکتای همان ستون را می‌شمارد').should('be.visible');
+  });
+});
+
 it('checks marketing guide redirects without visiting an external host', () => {
   for (const [url, destination] of [
     ['/guide', 'https://docs.hambaft.ir'],

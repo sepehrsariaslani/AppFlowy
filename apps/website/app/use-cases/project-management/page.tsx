@@ -29,6 +29,7 @@ const steps = [
 ];
 const guideSections = [
   { id: 'project-list-subtasks', label: 'زیرتسک‌ها' },
+  { id: 'project-board-subgroups', label: 'شمار کارت‌های برد' },
   { id: 'project-dependencies', label: 'وابستگی و موعد' },
   { id: 'project-sprint-planning', label: 'مرور اسپرینت' },
   { id: 'project-subtables', label: 'هزینه‌های پروژه' },
@@ -104,6 +105,20 @@ export default function ProjectManagementUseCase() {
         </p>
         <p className='mt-2 text-sm leading-7 text-text-secondary'>
           وقتی در همین نما به حالت تودرتو برگردید، شاخه‌های جمع‌شده همچنان بسته می‌مانند. این جابه‌جایی فیلترهای نما را کنار نمی‌زند و هیچ تسکی را جابه‌جا یا ذخیره نمی‌کند. اگر گزینه را نمی‌بینید، نوع نما، دسترسی و نسخهٔ فضای کار را بررسی کنید.
+        </p>
+      </section>
+      <section id='project-board-subgroups' aria-labelledby='project-board-subgroups-title'
+        className={`mt-5 scroll-mt-28 ${surface}`}>
+        <h2 id='project-board-subgroups-title' className='text-lg font-bold text-text-primary'>
+          شمار کارت‌های نمایان را با تعداد کارهای یکتا اشتباه نگیرید
+        </h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر برد زیرگروه‌های نسخهٔ وب شمار کارت‌های نمایان را نشان می‌دهد، «۵۰ از ۵۱» یعنی در بخش‌های باز ۵۰ کارت می‌بینید.
+          با «نمایش بیشتر» کارت باقی‌مانده را ببینید. زیرگروه‌های بسته در این شمارش نیستند.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر کاری در چند جای برد نمایش داده شود، هر کارت جدا حساب می‌شود. عدد کنار عنوان ستون، کارهای یکتای همان ستون را می‌شمارد.
+          بازکردن زیرگروه یا دیدن کارت بیشتر هیچ کاری را جابه‌جا نمی‌کند.
         </p>
       </section>
       <section id='project-dependencies' aria-labelledby='project-dependencies-title' data-testid='project-dependencies-guide'
