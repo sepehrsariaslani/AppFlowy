@@ -25,7 +25,11 @@ const mockFields = new Map<string, { get: (key: string) => string | number | und
 ]);
 const mockCells = new Map<string, Map<string, string>>();
 
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: { value?: string }) => key === 'grid.aiCellMatchingSourcesCount' ? `${key}:${values?.value}` : key,
+  }),
+}));
 jest.mock('@/utils/copy', () => ({ copyTextToClipboard: (text: string) => mockCopyText(text) }));
 jest.mock('sonner', () => ({
   toast: {
@@ -132,6 +136,9 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
 
   fireEvent.change(search, { target: { value: 'ستون ديگر' } });
   expect(screen.queryByRole('checkbox', { name: 'عنوان کار' })).toBeNull();
+  const stats = screen.getByRole('status');
+
+  expect(stats.textContent).toContain('grid.aiCellMatchingSourcesCount:1');
   expect(screen.getByText('grid.aiCellSelectedOutsideSearch')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellSelectOnlyMatchingSources' }));
   expect(screen.queryByText('grid.aiCellSelectedOutsideSearch')).toBeNull();
@@ -140,6 +147,7 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
 
   selectMatching.focus();
   expect(selectMatching.getAttribute('aria-disabled')).toBe('true');
+  expect(stats.textContent).toContain('grid.aiCellNoSourceMatches');
   fireEvent.click(selectMatching);
   expect(document.activeElement).toBe(selectMatching);
   expect(screen.getByText('grid.aiCellSelectedOutsideSearch')).toBeTruthy();
@@ -160,6 +168,8 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   expect(search.value).toBe('');
   expect(document.activeElement).toBe(search);
   expect(screen.queryByRole('button', { name: 'grid.aiCellClearSourceSearch' })).toBeNull();
+  expect(stats.textContent).not.toContain('grid.aiCellMatchingSourcesCount');
+  expect(stats.textContent).not.toContain('grid.aiCellNoSourceMatches');
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'ستون دیگر' }).checked).toBe(true);
   expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'عنوان کار' }).checked).toBe(false);
   expect(mockSummary).not.toHaveBeenCalled();

@@ -2136,6 +2136,7 @@
     "aiCellClearSources": "پاک‌کردن انتخاب ستون‌ها",
     "aiCellSelectedSourceCount": "{{selected}} از {{total}} ستون انتخاب شده است.",
     "aiCellClearSourceSearch": "پاک‌کردن جست‌وجوی ستون",
+    "aiCellMatchingSourcesCount": "تعداد ستون‌های مطابق جست‌وجو: {{value}}",
     "aiCellSearchSources": "جست‌وجوی نام ستون",
     "aiCellSelectOnlyMatchingSources": "فقط انتخاب نتیجه‌های جست‌وجو",
     "aiCellSelectedOutsideSearch": "{{value}} ستون انتخاب‌شده بیرون از نتایج جست‌وجو است.",

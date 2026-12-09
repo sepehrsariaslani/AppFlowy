@@ -465,14 +465,16 @@ function AITextCellActions({
                     selected: selected.size.toLocaleString(locale),
                     total: review.fields.length.toLocaleString(locale),
                   })}
+                  {sourceTerms.length > 0 && <span className='ms-2'>
+                    {matchingSources.length
+                      ? t('grid.aiCellMatchingSourcesCount', { value: matchingSources.length.toLocaleString(locale) })
+                      : t('grid.aiCellNoSourceMatches')}
+                  </span>}
                   {selectedOutsideSearch > 0 && <span className='ms-2'>
                     {t('grid.aiCellSelectedOutsideSearch', { value: selectedOutsideSearch.toLocaleString(locale) })}
                   </span>}
                 </p>
               </div>
-              {!matchingSources.length && (
-                <p className='text-sm text-text-secondary'>{t('grid.aiCellNoSourceMatches')}</p>
-              )}
               <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
                 {matchingSources.map(({ id, name }) => (
                   <li key={id}>

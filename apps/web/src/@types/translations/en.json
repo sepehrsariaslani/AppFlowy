@@ -2383,6 +2383,7 @@
     "aiCellClearSources": "Clear field selection",
     "aiCellSelectedSourceCount": "{{selected}} of {{total}} fields selected.",
     "aiCellClearSourceSearch": "Clear field search",
+    "aiCellMatchingSourcesCount": "Matching columns: {{value}}",
     "aiCellSearchSources": "Search field names",
     "aiCellSelectOnlyMatchingSources": "Select only matching fields",
     "aiCellSelectedOutsideSearch": "{{value}} selected field(s) are outside the search results.",
