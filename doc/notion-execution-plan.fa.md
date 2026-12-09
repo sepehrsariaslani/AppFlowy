@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p10-history-collab-local` در تاریخچه ادغام شد: preview و diff در `snapshot_history_action.dart` و `snapshot_text_diff.dart` موجودند؛ کنترل فعلی Cloud برای snapshot از درخواست سند backend استفاده می‌کند. قرارداد سهم مستقیم/تو‌در‌تو و revoke در Cloud زنده تأیید نشده است. `git diff --cached --check` موفق؛ آزمون Flutter/Rust باز است.
+
+
 - شاخهٔ `codex/p09-synced-wiki-local` در تاریخچه ادغام شد: نگهبان ancestry نامعتبر و آزمون‌های آن در `flowy-folder/src/manager.rs` وجود دارند؛ سیاست جدیدتر به‌جای استنتاج اشتراک ارثی از cache، شواهد اشتراک مستقیم می‌خواهد. سهم ارثی و مجوز Cloud نیازمند آزمون زنده است. `git diff --cached --check` موفق؛ آزمون Flutter/Rust باز است.
 
 
