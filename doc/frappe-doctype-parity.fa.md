@@ -6,6 +6,12 @@
 
 منابع رسمی: [Understanding DocTypes](https://docs.frappe.io/framework/user/en/basics/doctypes)، [Field Types](https://docs.frappe.io/framework/user/en/basics/doctypes/fieldtypes)، [DocField](https://docs.frappe.io/framework/user/en/basics/doctypes/docfield)، [Child / Table DocType](https://docs.frappe.io/framework/user/en/basics/doctypes/child-doctype)، [Naming](https://docs.frappe.io/framework/user/en/basics/doctypes/naming)، [Users and Permissions](https://docs.frappe.io/framework/user/en/basics/users-and-permissions) و [DocType Layout](https://docs.frappe.io/framework/doctypes/doctype-layout).
 
+## وضعیت انتشار
+
+- گام نخست در commit محلی `d42a32f5d34` ساخته شد. release فعال وب `/srv/hambaft/web-release-frappe-doctype-20261209` است؛ release قبلی `/srv/hambaft/web-release-native-subtable-20261209-r2` و نسخهٔ قبلی `hambaft.stage.yml` برای بازگشت نگه داشته شده‌اند.
+- `nginx -t` موفق بود. روی `https://app.hambaft.ir` مسیرهای `/`، `/login`، `/api/server-info` و سه دارایی اصلی index پاسخ ۲۰۰ دادند و runtime config درست بود. آزمون در مرورگر واردشده یا فضای کاری واقعی انجام نشده است.
+- در زیرجدول تازه، Relation کالا، تعداد و قیمت واحد موجود است. Relation مستقیم قبلی حذف نشده، ولی مقدارهایش هنوز به ردیف‌های جدول فرزند مهاجرت نمی‌شوند. این انتشار فقط گام اول است، نه پیاده‌سازی کامل DocType.
+
 ## ماتریس نگاشت و وضعیت
 
 | قابلیت Frappe | نزدیک‌ترین قابلیت موجود | وضعیت و شرط تکمیل |

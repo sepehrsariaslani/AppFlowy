@@ -3,7 +3,7 @@
 ## DocType فریپ — نقشهٔ هم‌ترازی (در حال انجام، ۲۰۲۶-۱۲-۰۹)
 
 - برای قابلیت‌های فیلد، layout، child table، validation، naming، دسترسی و workflow ماتریس و معیار پذیرش در [نقشهٔ DocType](frappe-doctype-parity.fa.md) ثبت شد. مدل هدف Database/DatabaseView و ردیف‌های Yjs خود AppFlowy است؛ اجرای controller پایتون Frappe در محدوده نیست.
-- زیرجدول مستقل ردیف کالا در این تغییر پیاده‌سازی شد: جدول فرزند عادی با Relation به دیتابیس کالا، تعداد و قیمت واحد و بدون ردیف‌های placeholder. سه suite هدفمند ۲۷/۲۷، ESLint هدفمند و build Vite 6.4.2 با ۱۰٬۳۱۴ ماژول موفق شدند؛ smoke محلی index و سه دارایی ۲۰۰ بود. QA فضای کاری واقعی و persistence در Cloud انجام نشده و فعال‌سازی روی دامنهٔ عمومی هنوز باز است.
+- زیرجدول مستقل ردیف کالا در commit محلی `d42a32f5d34` پیاده‌سازی و روی `app.hambaft.ir` فعال شد؛ release `/srv/hambaft/web-release-frappe-doctype-20261209`. سه suite هدفمند ۲۷/۲۷، ESLint، build Vite 6.4.2 با ۱۰٬۳۱۴ ماژول، `nginx -t` و smoke عمومی مسیرهای اصلی/دارایی‌ها موفق‌اند. تبدیل Relationهای قبلی، QA فضای کاری واقعی و persistence Cloud باز هستند.
 - فهرست کامل fieldtypeها، layoutهای شرطی/ارث‌بری‌شونده، validation و naming سمت سرور، مجوزهای role/field-level و workflow در مراحل بعدی باقی است. انتشار زیرجدول به معنی parity کامل DocType نیست؛ هیچ نوع/مجوزی بدون پشتیبانی واقعی سرور شبیه‌سازی نمی‌شود.
 
 ## سایت هم‌بافت — صفحه‌های معرفی مخاطبان (جزئی، ۲۰۲۶-۱۲-۰۹)
