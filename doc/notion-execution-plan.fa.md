@@ -1,5 +1,10 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## ادغام تقویم قدیمی
+
+- شاخهٔ `codex/calendar-p12-p14-p15-43bd33b` با حفظ پیاده‌سازی جدیدتر ادغام شد: بارگذاری رویداد و حذف رویداد بی‌تاریخ یا پنهان، بروزرسانی فهرست موبایل از state، کنترل دسترسی و جلوگیری از بازگشت دادهٔ قدیمی در `calendar_bloc.dart` و `mobile_calendar_events_screen.dart` بررسی شدند. Flutter در PATH نیست؛ اجرای `flutter analyze` و آزمون‌های Calendar در `frontend/appflowy_flutter` و QA واقعی باز است.
+
+
 ## ادامهٔ ادغام شاخه‌ها
 
 - ادغام شاخهٔ `codex/calendar-p12-p14-p15-43bd33b` در فایل‌های Calendar موبایل، bloc، router و سه سند تعارض داشت و لغو شد؛ ۵۱ شاخه هنوز در `main` ادغام نشده‌اند. Flutter در PATH موجود نیست؛ پس از حل تعارض‌ها اجرای آزمون‌های Calendar و `flutter analyze` از `frontend/appflowy_flutter` و QA پلتفرم باز است. ادغام با انتخاب کورکورانهٔ یک طرف و حذف شاخه‌ها مجاز نیست. گام بعد: مقایسهٔ رفتار Calendar در دو طرف، حل تعارض و بررسی سایر شاخه‌ها. انتشار GitHub هنوز انجام نشده است.
