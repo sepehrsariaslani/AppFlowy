@@ -196,6 +196,18 @@ it('bounds card placements and preserves the historical board without live metad
   expect(pageCount.textContent).toBe('board.subgroupPageCount:51/51');
   expect(screen.queryByRole('button', { name: 'grid.row.loadMore' })).toBeNull();
   expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
+  const firstPage = screen.getByRole('button', { name: 'board.subgroupFirstPage' });
+  const scroller = screen.getByRole('region', { name: 'board.subgroupBoardRegion' });
+
+  scroller.scrollTop = 100;
+  firstPage.focus();
+  fireEvent.click(firstPage);
+  expect(document.activeElement).toBe(scroller);
+  expect(scroller.scrollTop).toBe(0);
+  expect(screen.queryByTestId('board-subgroup-task-task-51')).toBeNull();
+  expect(pageCount.textContent).toBe('board.subgroupPageCount:50/51');
+  expect(screen.getByRole('button', { name: 'grid.row.loadMore' })).toBeTruthy();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
 
   jest.mocked(useDatabaseContext).mockReturnValue({
     dataSource: { type: 'history', id: 'snapshot' },

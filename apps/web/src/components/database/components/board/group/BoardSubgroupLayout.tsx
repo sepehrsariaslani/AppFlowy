@@ -293,6 +293,22 @@ function BoardLanes({
                 })}
               </p>
             )}
+            {primaryFieldId && limit > PAGE_SIZE && projection.totalOpenPlacements > PAGE_SIZE && (
+              <button type='button' aria-disabled={mode.active || mode.busy}
+                className='mt-2 rounded-md px-2 py-1 text-sm hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick aria-disabled:opacity-50'
+                onClick={(event) => {
+                  if (mode.active || mode.busy) return;
+                  const container = scroller.current;
+
+                  if (container) {
+                    if (container.ownerDocument.activeElement === event.currentTarget) container.focus({ preventScroll: true });
+                    container.scrollTop = 0;
+                  }
+                  setLimit(PAGE_SIZE);
+                }}>
+                {t('board.subgroupFirstPage')}
+              </button>
+            )}
             {projection.totalOpenPlacements > limit ? (
               <button className='mt-2 rounded-md px-2 py-1 text-sm hover:bg-fill-content-hover' onClick={(event) => {
                 const trigger = event.currentTarget;
