@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p11-p13-foundation` ادغام شد: منبع داخلی AI پیش از نمایش و بازکردن با `canReadPage` بررسی می‌شود؛ کلیدهای فارسی/انگلیسی به ترجمه افزوده شد. محافظ درج تازه‌تر حفظ شد. `git diff --cached --check` و اعتبار JSON موفق؛ Flutter و QA Cloud در دسترس نبودند و بررسی ACL زنده و هم‌زمانی باز است.
+
+
 - شاخهٔ `codex/p13-append-api-80df` ادغام شد: گزارش خطای نبود پایگاه ذخیره در `collab_builder.rs` وجود دارد و `doc/notion-ai-append-contract.fa.md` با نسخهٔ شاخه یکسان است. `git diff --cached --check` موفق؛ اجرای آزمون Rust و API اتمیک درج باز است.
 
 

@@ -324,6 +324,9 @@
     "openFailed": "This task is no longer available in the current view."
   },
   "notionUi": {
+    "chatSourceChecking": "Checking source…",
+    "chatSourceUnavailable": "Source unavailable",
+
     "sharedSectionEmptyTitle": "Nothing shared with you",
     "sharedSectionEmptyDescription": "Pages shared with you will show here",
     "sharedSectionLoading": "Loading shared pages",

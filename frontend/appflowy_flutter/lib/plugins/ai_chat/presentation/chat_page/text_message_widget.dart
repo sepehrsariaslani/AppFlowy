@@ -1,18 +1,17 @@
 import 'package:appflowy/ai/ai.dart';
 import 'package:appflowy/plugins/ai_chat/application/ai_chat_prelude.dart';
 import 'package:appflowy/plugins/ai_chat/application/chat_message_height_manager.dart';
+import 'package:appflowy/plugins/ai_chat/application/chat_reference_access.dart';
 import 'package:appflowy/plugins/ai_chat/application/chat_reference_url.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/chat_related_question.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/message/ai_text_message.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/message/error_text_message.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/message/message_util.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/message/user_text_message.dart';
-import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy/workspace/presentation/widgets/dialogs.dart';
 import 'package:appflowy_backend/log.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
-import 'package:appflowy_result/appflowy_result.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -145,8 +144,7 @@ class TextMessageWidget extends StatelessWidget {
   ) async {
     // When the source of metatdata is appflowy, which means it is a appflowy page
     if (metadata.source == "appflowy") {
-      final sidebarView =
-          await ViewBackendService.getView(metadata.id).toNullable();
+      final sidebarView = await readableChatReference(metadata.id);
       if (context.mounted) {
         openPageFromMessage(context, sidebarView);
       }

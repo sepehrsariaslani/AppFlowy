@@ -345,6 +345,9 @@
     "settingsUpdateButton": "به‌روزرسانی"
   },
   "notionUi": {
+    "chatSourceChecking": "در حال بررسی منبع…",
+    "chatSourceUnavailable": "منبع در دسترس نیست",
+
     "sharedSectionEmptyTitle": "هنوز صفحه‌ای با شما به اشتراک گذاشته نشده است",
     "sharedSectionEmptyDescription": "صفحه‌هایی که با شما به اشتراک گذاشته می‌شوند، اینجا نمایش داده خواهند شد.",
     "sharedSectionLoading": "در حال بارگیری صفحه‌های اشتراکی",

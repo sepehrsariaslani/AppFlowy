@@ -1,10 +1,10 @@
 import 'package:appflowy/generated/flowy_svgs.g.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:appflowy/plugins/ai_chat/application/chat_entity.dart';
+import 'package:appflowy/plugins/ai_chat/application/chat_reference_access.dart';
 import 'package:appflowy/plugins/ai_chat/application/chat_reference_url.dart';
 import 'package:appflowy/workspace/application/view/view_bloc.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
-import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/style_widget/button.dart';
@@ -83,15 +83,17 @@ class _AIMessageMetadataState extends State<AIMessageMetadata> {
                     );
                   } else if (isUUID(m.id)) {
                     return FutureBuilder<ViewPB?>(
-                      future: ViewBackendService.getView(m.id)
-                          .then((f) => f.toNullable()),
+                      future: readableChatReference(m.id),
                       builder: (context, snapshot) {
                         final data = snapshot.data;
                         if (!snapshot.hasData ||
                             snapshot.connectionState != ConnectionState.done ||
                             data == null) {
                           return _MetadataButton(
-                            name: m.name,
+                            name: (snapshot.connectionState == ConnectionState.done
+                                    ? 'notionUi.chatSourceUnavailable'
+                                    : 'notionUi.chatSourceChecking')
+                                .tr(),
                             onTap: () => widget.onSelectedMetadata?.call(m),
                           );
                         }
