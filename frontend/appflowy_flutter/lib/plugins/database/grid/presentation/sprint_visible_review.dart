@@ -257,6 +257,7 @@ class SprintVisibleReview extends StatelessWidget {
     this.outcome = SprintCloseOutcome.all,
     this.outcomeEmptyLabel,
     this.noSprintMatchLabel,
+    this.formatSearchCounts,
     this.closedResultLabels,
     this.formatCloseCounts,
     this.persianCalendar = false,
@@ -277,6 +278,7 @@ class SprintVisibleReview extends StatelessWidget {
   final SprintCloseOutcome outcome;
   final String? outcomeEmptyLabel;
   final String? noSprintMatchLabel;
+  final String Function(int sprints, int tasks)? formatSearchCounts;
   final ({String done, String unfinished, String unknown})? closedResultLabels;
   final String Function(SprintCloseCounts)? formatCloseCounts;
   final bool persianCalendar;
@@ -527,18 +529,38 @@ class SprintVisibleReview extends StatelessWidget {
       },
     );
     final labels = copyLabels;
-    if (labels == null || formatCopyGroup == null) return list;
+    final formatCounts = formatSearchCounts;
+    final searchSummary = searchBySprintName && needle.isNotEmpty && formatCounts != null
+        ? formatCounts(
+            results.map((row) => plan.assignments[row.id]).whereType<String>().toSet().length,
+            results.length,
+          )
+        : null;
+    final canCopy = labels != null && formatCopyGroup != null;
+    if (!canCopy && searchSummary == null) return list;
 
     return Column(
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TextButton.icon(
-            onPressed: () => _copyReview(context, results),
-            icon: const Icon(Icons.copy),
-            label: Text(labels.action),
+        if (searchSummary != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 4),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(searchSummary, style: Theme.of(context).textTheme.bodySmall),
+              ),
+            ),
           ),
-        ),
+        if (labels != null && canCopy)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () => _copyReview(context, results),
+              icon: const Icon(Icons.copy),
+              label: Text(labels.action),
+            ),
+          ),
         Expanded(child: list),
       ],
     );

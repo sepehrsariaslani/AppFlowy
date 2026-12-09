@@ -73,6 +73,7 @@ void main() {
         end: '2026-12-20',
       ),)
       .assign('in-sprint', 'sprint')
+      .assign('also-in-sprint', 'sprint')
       .assign('outside', 'hidden');
   final initialPlan = plan.fingerprint;
 
@@ -109,6 +110,7 @@ void main() {
                 searchBySprintName: bySprint,
                 persianCalendar: persian,
                 noSprintMatchLabel: 'اسپرینت هم‌نام در این نما نیست',
+                formatSearchCounts: (sprints, tasks) => 'نتیجه: $sprints اسپرینت، $tasks تسک',
                 copyLabels: enableCopy ? (
                   action: 'کپی مرور',
                   heading: 'فقط نتایج همین نما',
@@ -544,12 +546,14 @@ void main() {
   });
 
   testWidgets('searches visible sprint names without trying task titles or hidden sprints', (tester) async {
-    await show(tester, {'in-sprint', 'backlog-row'}, bySprint: true, query: 'اسپرينت ١٢');
+    await show(tester, {'in-sprint', 'also-in-sprint', 'backlog-row'}, bySprint: true, query: 'اسپرينت ١٢');
+    expect(find.text('نتیجه: 1 اسپرینت، 2 تسک'), findsOneWidget);
     expect(find.text('آماده‌سازی ۱۲'), findsOneWidget);
     expect(find.text('ارسال'), findsNothing);
     expect(find.text('نباید دیده شود'), findsNothing);
 
     await show(tester, {'in-sprint'}, bySprint: true, query: 'آماده سازی');
+    expect(find.text('نتیجه: 1 اسپرینت، 2 تسک'), findsNothing);
     expect(find.text('اسپرینت هم‌نام در این نما نیست'), findsOneWidget);
     await show(tester, {'in-sprint'}, bySprint: true, query: 'پنهان');
     expect(find.text('اسپرینت هم‌نام در این نما نیست'), findsOneWidget);
