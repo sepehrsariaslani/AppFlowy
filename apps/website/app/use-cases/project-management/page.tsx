@@ -120,6 +120,11 @@ export default function ProjectManagementUseCase() {
           اگر کاری در چند جای برد نمایش داده شود، هر کارت جدا حساب می‌شود. عدد کنار عنوان ستون، کارهای یکتای همان ستون را می‌شمارد.
           بازکردن زیرگروه یا دیدن کارت بیشتر هیچ کاری را جابه‌جا نمی‌کند.
         </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر کنترل «رفتن به زیرگروه» را می‌بینید، نام گروه را انتخاب کنید و «برو به زیرگروه» را بزنید.
+          به عنوان همان گروه می‌روید، ولی اگر گروه بسته است، بسته می‌ماند. پس از دیدن کارت‌های بیشتر هم می‌توانید
+          با «برگشت به کارت‌های صفحهٔ اول» به ابتدای برد و تعداد اولیه برگردید، بدون اینکه کارت‌ها جابه‌جا شوند.
+        </p>
       </section>
       <section id='project-dependencies' aria-labelledby='project-dependencies-title' data-testid='project-dependencies-guide'
         className={`mt-5 scroll-mt-28 ${surface}`}>
