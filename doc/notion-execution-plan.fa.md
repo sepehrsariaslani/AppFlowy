@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p13-append-api-80df` ادغام شد: گزارش خطای نبود پایگاه ذخیره در `collab_builder.rs` وجود دارد و `doc/notion-ai-append-contract.fa.md` با نسخهٔ شاخه یکسان است. `git diff --cached --check` موفق؛ اجرای آزمون Rust و API اتمیک درج باز است.
+
+
 - شاخهٔ `codex/p13-main-safe-local` ادغام شد: تبدیل پیام و بررسی مجوز پیش از بازکردن نشست در `chat_edit_document_service.dart` انجام می‌شود تا ورودی نامعتبر نشست اضافه نسازد. `git diff --cached --check` موفق؛ آزمون Flutter و هم‌زمانی بین کلاینت‌ها باز است.
 
 
