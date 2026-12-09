@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p01-fa-rtl-ee6f4a1` ادغام شد؛ ممیزی آن با `doc/persian-rtl-audit-2026-12-03.fa.md` یکسان است و کلیدهای فارسی آن در JSON فعلی وجود دارند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
+
+
 - ادغام شاخهٔ `codex/p01-fa-rtl-20261203`: کلیدهای ترجمه در JSON فعلی وجود دارند و placeholder خطای بارگیری `@:appName` حفظ شده است. ممیزی تاریخی در `doc/persian-rtl-audit-2026-12-03.fa.md` ثبت شد؛ `git diff --cached --check` موفق و آزمون Flutter به علت نبود ابزار باز است.
 
 
