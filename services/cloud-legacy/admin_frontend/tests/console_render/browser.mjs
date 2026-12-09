@@ -349,7 +349,7 @@ try {
         }
         assert.equal(hint.visible, true);
         assert.equal(hint.linked, true);
-        assert.match(hint.text, /بقیهٔ ستون‌ها.*کلیدهای جهت‌نما/u);
+        assert.match(hint.text, /بقیهٔ ستون‌ها.*جدول را به پهلو بکشید.*کلیدهای جهت‌نما/u);
         await press('\uE004'); // Skip link
         await press('\uE007'); // Main
         if (file === 'admin-templates.html') {
