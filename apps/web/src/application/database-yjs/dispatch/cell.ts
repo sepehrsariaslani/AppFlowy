@@ -259,13 +259,15 @@ export function writeCellToRow({
       }
 
       const raw = cell?.get(YjsDatabaseKey.data);
-      if (raw != null && typeof raw !== 'string') {
+
+      if (raw !== null && raw !== undefined && typeof raw !== 'string') {
         status = 'cancelled';
         return;
       }
 
       const existing = typeof raw === 'string' && raw ? raw.split(',') : [];
       const requested = new Set(data.split(','));
+
       if (requested.has('') || existing.includes('')) {
         status = 'cancelled';
         return;
@@ -349,7 +351,9 @@ function reportCellWrite(status: CellWriteStatus, onWritten: () => void) {
 }
 
 export function useUpdateCellDispatch(rowId: string, fieldId: string) {
-  const { databaseDoc, rowMap, ensureRow, markCellLocalMutation } = useDatabaseContext();
+  const context = useDatabaseContext();
+  const { databaseDoc, rowMap, ensureRow, markCellLocalMutation } = context;
+  const { localSubtable } = context;
   const { field } = useFieldSelector(fieldId);
   const currentUser = useCurrentUserOptional();
   const actorUid = resolveUserAttributionUid(currentUser);
@@ -359,6 +363,12 @@ export function useUpdateCellDispatch(rowId: string, fieldId: string) {
       // Callers that do not need the outcome ignore it; a refusal has already
       // been reported to the user.
       return (async (): Promise<CellWriteStatus | undefined> => {
+        if (localSubtable?.fields.some((item) => item.id === fieldId)) {
+          if (!localSubtable.canWrite || typeof data !== 'string') return;
+          await localSubtable.updateValue(rowId, fieldId, data);
+          return 'written';
+        }
+
         if (!field) {
           Log.warn('[useUpdateCellDispatch] Field not found', { rowId, fieldId });
           return;
@@ -402,7 +412,7 @@ export function useUpdateCellDispatch(rowId: string, fieldId: string) {
         return undefined;
       });
     },
-    [actorUid, databaseDoc, ensureRow, field, fieldId, markCellLocalMutation, rowMap, rowId]
+    [actorUid, databaseDoc, ensureRow, field, fieldId, localSubtable, markCellLocalMutation, rowMap, rowId]
   );
 }
 

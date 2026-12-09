@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 
-import { FieldType } from '@/application/database-yjs';
+import { FieldType, useDatabaseContext } from '@/application/database-yjs';
 import { useNewPropertyDispatch } from '@/application/database-yjs/dispatch';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { useGridContext } from '@/components/database/grid/useGridContext';
@@ -9,6 +9,7 @@ import { useGridContext } from '@/components/database/grid/useGridContext';
 function GridNewProperty ({ rowKey }: { rowKey: string }) {
   const { t } = useTranslation();
   const onNewProperty = useNewPropertyDispatch();
+  const { localSubtable } = useDatabaseContext();
   const {
     setActivePropertyId,
   } = useGridContext();
@@ -16,6 +17,16 @@ function GridNewProperty ({ rowKey }: { rowKey: string }) {
   return <div
     data-testid="grid-new-property-button"
     onClick={() => {
+      if (localSubtable) {
+        if (localSubtable.canWrite) {
+          const id = localSubtable.createField(t('grid.field.textFieldName'));
+
+          if (id) localSubtable.setEditingFieldId(id);
+        }
+
+        return;
+      }
+
       const id = onNewProperty(FieldType.RichText, t('grid.field.textFieldName'));
 
       setActivePropertyId(id, rowKey);

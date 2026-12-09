@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-import { FieldType, isAIFieldType, useReadOnly } from '@/application/database-yjs';
+import { FieldType, isAIFieldType, useDatabaseContext, useReadOnly } from '@/application/database-yjs';
 import { FieldVisibility } from '@/application/database-yjs/database.type';
 import { useFieldsSelector } from '@/application/database-yjs/selector';
 import { FieldId } from '@/application/types';
@@ -19,10 +19,14 @@ export type RenderColumn = {
   width: number;
   wrap?: boolean;
   isPrimary?: boolean;
+  localSubtableField?: boolean;
 };
 
 export function useRenderFields () {
-  const fields = useFieldsSelector();
+  const fields = useFieldsSelector(undefined, true);
+  const { localSubtable } = useDatabaseContext();
+  const hasLocalSubtable = Boolean(localSubtable);
+  const canWriteLocalSubtable = Boolean(localSubtable?.canWrite);
   const aiEnabled = useAIEnabled();
 
   const readOnly = useReadOnly();
@@ -32,9 +36,12 @@ export function useRenderFields () {
       .map((column) => ({
         ...column,
         type: GridColumnType.Field,
+        localSubtableField: column.localSubtableField,
       }));
 
-    if (!readOnly) {
+    const canAddProperty = hasLocalSubtable ? canWriteLocalSubtable : !readOnly;
+
+    if (canAddProperty) {
       data.push({
         type: GridColumnType.NewProperty,
         width: 150,
@@ -43,7 +50,7 @@ export function useRenderFields () {
     }
 
     return data;
-  }, [aiEnabled, fields, readOnly]);
+  }, [aiEnabled, canWriteLocalSubtable, fields, hasLocalSubtable, readOnly]);
 
   return {
     fields: renderColumns,

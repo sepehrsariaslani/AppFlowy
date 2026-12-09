@@ -30,7 +30,7 @@ function GridDragColumn ({ columnIndex, column, children }: {
   const [state, setState] = useState<ItemState>(idleState);
   const { fieldId } = column;
   const readOnly = useReadOnly();
-  const isRegularColumn = column.type === GridColumnType.Field;
+  const isRegularColumn = column.type === GridColumnType.Field && !column.localSubtableField;
 
   useEffect(() => {
     const element = innerRef.current;

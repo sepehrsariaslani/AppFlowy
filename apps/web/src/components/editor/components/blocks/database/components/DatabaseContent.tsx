@@ -98,7 +98,7 @@ export const DatabaseContent = ({
         }}
       >
         {context.variant === UIVariant.App && typeof databaseId === 'string' && (
-          <EmbeddedDatabaseDetails databaseId={databaseId as string} viewId={baseViewId} />
+          <EmbeddedDatabaseDetails databaseId={databaseId} viewId={baseViewId} />
         )}
         <Database
           {...context}
@@ -111,6 +111,7 @@ export const DatabaseContent = ({
           initialRowMap={initialRowMap}
           rowIdScope={undefined}
           onRowCreated={undefined}
+            localSubtable={undefined}
           databasePageId={baseViewId}
           activeViewId={selectedViewId}
           createRow={createRow}

@@ -3,11 +3,22 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import * as Y from 'yjs';
 
-import { useCellSelector, useDatabaseContext, useDatabaseSelector, useFieldSelector } from '@/application/database-yjs';
+import { FieldType, useCellSelector, useDatabaseContext, useDatabaseSelector, useFieldSelector } from '@/application/database-yjs';
 import type { RelationCell } from '@/application/database-yjs/cell.type';
 import { useUpdateRelationCell } from '@/application/database-yjs/dispatch/relation';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
-import { filterRelatedSubtableIds, getRelatedSubtableSnapshot, readRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { runDatabaseAction, runDatabaseRowAction } from '@/application/database-yjs/history';
+import {
+  filterRelatedSubtableIds,
+  getRelatedSubtableSnapshot,
+  readRelatedSubtable,
+  readRelatedSubtableFields,
+  readRelatedSubtableValue,
+  relatedSubtableValueKey,
+  writeRelatedSubtableField,
+} from '@/application/database-yjs/related-subtables';
+import type { DatabaseLocalSubtableContext } from '@/application/database-yjs/context';
+import { generateUUID } from '@/application/database-yjs/const';
 import { getRelationRowIdsFromCell, normalizeRelationRowIds } from '@/application/database-yjs/relation/cell';
 import { AccessLevel, type YDatabase, type YDatabaseCell, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 import { Database } from '@/components/database';
@@ -41,10 +52,95 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
   const [activeViewId, setActiveViewId] = useState('');
   const [writableViewId, setWritableViewId] = useState('');
   const [adding, setAdding] = useState(false);
+  const [editingFieldId, setEditingFieldId] = useState<string>();
   const labelId = useId();
   const relationOption = field ? parseRelationTypeOption(field) : undefined;
   const updateRelationCell = useUpdateRelationCell(rowId, fieldId,
     relationOption?.is_two_way ? undefined : relationOption);
+  const localFields = readRelatedSubtableFields(field);
+
+  const getOwnerCell = useCallback(() => {
+    const sourceRow = rowMap?.[rowId]?.getMap(E.data_section).get(E.database_row);
+    const sourceCells = (sourceRow as Y.Map<unknown> | undefined)?.get(K.cells) as Y.Map<unknown> | undefined;
+
+    return sourceCells?.get(fieldId) as Y.Map<unknown> | undefined;
+  }, [fieldId, rowId, rowMap]);
+
+  const createLocalField = useCallback((name: string) => {
+    const actual = context.databaseDoc.getMap(E.data_section).get(E.database)?.get(K.fields)?.get(fieldId);
+
+    if (!actual || !ownerCanWrite || readOnly || readRelatedSubtable(actual) !== targetDatabaseId) return;
+
+    const id = `local-${generateUUID()}`;
+
+    runDatabaseAction(context.databaseDoc, { type: 'relation.subtable-local-field.create', fieldId, policy: 'skip' }, () => {
+      writeRelatedSubtableField(actual, { id, name, fieldType: FieldType.RichText, createdAt: Date.now() });
+    });
+    return id;
+  }, [context.databaseDoc, fieldId, ownerCanWrite, readOnly, targetDatabaseId]);
+
+  const updateLocalField = useCallback((localFieldId: string, name: string) => {
+    const actual = context.databaseDoc.getMap(E.data_section).get(E.database)?.get(K.fields)?.get(fieldId);
+
+    if (!actual || !ownerCanWrite || readOnly || readRelatedSubtable(actual) !== targetDatabaseId) return;
+
+    const current = readRelatedSubtableFields(actual).find((item) => item.id === localFieldId);
+
+    if (!current) return;
+
+    runDatabaseAction(context.databaseDoc, { type: 'relation.subtable-local-field.rename', fieldId, policy: 'skip' }, () => {
+      writeRelatedSubtableField(actual, { ...current, name: name.trim() || current.name });
+    });
+  }, [context.databaseDoc, fieldId, ownerCanWrite, readOnly, targetDatabaseId]);
+
+  const updateLocalValue = useCallback(async (childRowId: string, localFieldId: string, value: string) => {
+    try {
+      const actual = context.databaseDoc.getMap(E.data_section).get(E.database)?.get(K.fields)?.get(fieldId);
+
+      if (!actual || !ownerCanWrite || readOnly || readRelatedSubtable(actual) !== targetDatabaseId ||
+        !readRelatedSubtableFields(actual).some((item) => item.id === localFieldId)) return;
+
+      let sourceDoc = rowMap?.[rowId];
+
+      if (!sourceDoc && ensureRow) {
+        const ensured = await ensureRow(rowId);
+
+        if (ensured) sourceDoc = ensured;
+      }
+
+      if (!sourceDoc) return;
+
+      const sourceRow = sourceDoc.getMap(E.data_section).get(E.database_row) as Y.Map<unknown> | undefined;
+      const sourceCells = sourceRow?.get(K.cells) as Y.Map<unknown> | undefined;
+      const ownerCell = sourceCells?.get(fieldId) as Y.Map<unknown> | undefined;
+      const linkedRows = ownerCell?.get(K.data);
+
+      if (!(ownerCell instanceof Y.Map) || !(linkedRows instanceof Y.Array) ||
+        !normalizeRelationRowIds(linkedRows.toArray()).includes(childRowId)) return;
+
+      const key = relatedSubtableValueKey(childRowId, localFieldId);
+
+      if (ownerCell.get(key) === value) return;
+
+      runDatabaseRowAction(sourceDoc, { type: 'relation.subtable-local-value', rowId, fieldId, fieldType: FieldType.Relation }, () => {
+        ownerCell.set(key, value);
+      });
+    } catch {
+      toast.error(t('relatedSubtables.localValueFailed'));
+    }
+  }, [context.databaseDoc, ensureRow, fieldId, ownerCanWrite, readOnly, rowId, rowMap, t, targetDatabaseId]);
+
+  const localSubtable = useMemo<DatabaseLocalSubtableContext>(() => ({
+    fields: localFields,
+    canWrite: ownerCanWrite === true && !readOnly,
+    editingFieldId,
+    setEditingFieldId,
+    createField: createLocalField,
+    updateField: updateLocalField,
+    getValue: (childRowId, localFieldId) => readRelatedSubtableValue(getOwnerCell(), childRowId, localFieldId),
+    updateValue: updateLocalValue,
+  }), [createLocalField, editingFieldId, getOwnerCell, localFields, ownerCanWrite, readOnly,
+    updateLocalField, updateLocalValue]);
 
   const updateRowIds = useCallback(() => {
     const next = relationData instanceof Y.Array ? normalizeRelationRowIds(relationData.toArray()) : [];
@@ -227,6 +323,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
             databaseName={loadedTarget.name}
             rowIdScope={scope}
             onRowCreated={canWrite ? onRowCreated : undefined}
+            localSubtable={localSubtable}
             readOnly={!canWrite}
             canWrite={canWrite}
             canShare={false}

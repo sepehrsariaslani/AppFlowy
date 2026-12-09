@@ -20,6 +20,7 @@ import { hasRowConditionData } from '@/application/database-yjs/condition-value-
 import {
   DatabaseExtraFiltersContext,
   DatabaseViewOverlayContext,
+  type DatabaseLocalSubtableContext,
   type NavigateToRowOptions,
   type RowPassState,
 
@@ -411,6 +412,8 @@ export interface Database2Props {
   rowIdScope?: { rowIds: readonly RowId[]; scopeKey: string };
   /** Optional follow-up for row creation in a scoped database. */
   onRowCreated?: (rowId: RowId) => void | Promise<void>;
+  /** Columns whose schema and values belong to the owning Relation, not this database. */
+  localSubtable?: DatabaseLocalSubtableContext;
   readOnly?: boolean;
   /** Authenticated read-only embeds still need row data for filters and sorts. */
   loadReadOnlyRows?: boolean;
@@ -2331,6 +2334,7 @@ function Database(props: Database2Props) {
       rowOrdersStore,
       rowIdScope: props.rowIdScope,
       onRowCreated: props.onRowCreated,
+      localSubtable: props.localSubtable,
       readOnly,
       canComment,
       canWrite,
@@ -2390,6 +2394,7 @@ function Database(props: Database2Props) {
       rowOrdersStore,
       props.rowIdScope,
       props.onRowCreated,
+      props.localSubtable,
       readOnly,
       canComment,
       canWrite,
@@ -2477,6 +2482,7 @@ function Database(props: Database2Props) {
             loadRowFromSeed: modalState.databaseDoc ? undefined : loadRowFromSeed,
             peekRowDocFromSeed: modalState.databaseDoc ? undefined : peekRowDocFromSeed,
             bindRowSync: modalState.databaseDoc ? undefined : bindRowSync,
+            localSubtable: undefined,
             isDatabaseRowPage: false,
             navigateToRow: handleNavigateInPeek,
             openRowInHostPeek: handleOpenRow,

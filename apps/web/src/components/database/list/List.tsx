@@ -46,6 +46,7 @@ import { useListDisplaySettings } from './useListDisplaySettings';
 import type { Edge } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge';
 
 const NO_COLLAPSED = new Set<string>();
+
 type ListHierarchyMode = FlatSubItemInclude | 'nested';
 
 const LIST_FIELD_VISIBILITIES = [
@@ -66,7 +67,7 @@ function ListContent() {
   const direction = i18n?.dir?.() === 'rtl' ? 'rtl' : 'ltr';
   const { showIcon, showCover } = useListDisplaySettings();
   const grouping = useListGrouping();
-  const allFields = useFieldsSelector(LIST_FIELD_VISIBILITIES);
+  const allFields = useFieldsSelector(LIST_FIELD_VISIBILITIES, true);
   const listSettings = useListViewSettings();
   const aiEnabled = useAIEnabled();
   const fields = useMemo(
@@ -128,6 +129,7 @@ function ListContent() {
     if (!nested || searchQuery || !tree || !rowOrders) return groups;
     const idsIn = (ids: Iterable<string>) => projectNativeSubItems(ids, tree, NO_COLLAPSED)
       .filter(({ childCount }) => childCount > 0).map(({ id }) => id);
+
     if (!useGroupedView) {
       const branches = idsIn(visibleIds);
 
@@ -140,6 +142,7 @@ function ListContent() {
         if (branches.length) groups.set(JSON.stringify([group.id]), branches);
       }
     }
+
     return groups;
   }, [grouping.visibleGroups, nested, rowOrders, searchQuery, subgroupFieldId, tree, useGroupedView, visibleIds]);
   const nestedById = useMemo(() => new Map(nestedEntries?.map((entry) => [entry.id, entry] as const)), [nestedEntries]);
@@ -168,6 +171,7 @@ function ListContent() {
       return { scope: includeScope, groups };
     });
   };
+
   const setBranchesCollapsed = (collapse: boolean, branches: ReadonlyMap<string | null, readonly string[]> = branchesByGroup) => {
     if (!branches.size || !nested || searchQuery) return;
     setCollapsedRows((previous) => {
@@ -175,16 +179,20 @@ function ListContent() {
 
       for (const [scope, ids] of branches) {
         const next = new Set(groups.get(scope) ?? NO_COLLAPSED);
+
         for (const id of ids) {
           if (collapse) next.add(id);
           else next.delete(id);
         }
+
         if (next.size) groups.set(scope, next);
         else groups.delete(scope);
       }
+
       return { scope: includeScope, groups };
     });
   };
+
   const [visibleRowLimit, setVisibleRowLimit] = useState(LIST_INITIAL_ROW_LIMIT);
   const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
   const scrollContainerRef = useRef<HTMLDivElement>(null);

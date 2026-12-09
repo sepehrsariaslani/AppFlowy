@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## ادغام تغییرات زیرجدول (۲۰۲۶-۱۲-۰۹)
+
+- شاخهٔ `codex/hambaft-integrated` شامل ستون‌های محلی و زیرجدول مستقل با تغییرهای تازهٔ انتخاب دیتابیس کالا ترکیب شد. ترجمه‌های `apps/web/src/@types/translations/fa.json` و `en.json` و فایل‌های مرتبط زیر `apps/web/src/application/database-yjs/` و `apps/web/src/components/database/` ادغام شدند.
+- بررسی: دو suite `related-subtables.test.ts` و `RowRelatedSubtables.native.test.tsx` با Jest، ۷/۷ موفق؛ `git diff --cached --check` موفق. QA فضای کاری واقعی و پایداری Cloud باز است. گام بعد: بررسی بقیهٔ شاخه‌ها و تعارض‌های آنها.
+
+
 ## زیرجدول مستقل فاکتور — انتخاب مستقیم کالا (در حال بررسی، ۲۰۲۶-۱۲-۰۹)
 
 - تنظیم ساخت ردیف کالا اکنون انتخاب مستقیم دیتابیس کالا را بدون نیاز به Relation قبلی در فاکتور فراهم می‌کند؛ ستون کالای تازه به یک کالا محدود می‌شود. فایل‌ها: `RelatedSubtableSetup.tsx`، `child-table-schema.ts` و ترجمه‌های وب. آزمون تنظیم زیرجدول و schema در دو suite، ۱۰/۱۰ گذشت؛ هشدار خروج اجباری Jest باقی است. بررسی تکمیلی محدودیت انتخاب یک کالا و ESLint پس از اصلاح قالب کد در حال اجرا هستند. این برش هنوز build و منتشر نشده است.

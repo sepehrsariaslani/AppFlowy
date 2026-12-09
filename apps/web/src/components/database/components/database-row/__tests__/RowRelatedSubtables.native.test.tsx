@@ -21,6 +21,10 @@ jest.mock('@/application/database-yjs', () => ({
 jest.mock('@/application/database-yjs/related-subtables', () => ({
   getRelatedSubtableSnapshot: jest.fn(),
   readRelatedSubtable: () => 'target-database',
+  readRelatedSubtableFields: () => [],
+  readRelatedSubtableValue: () => '',
+  relatedSubtableValueKey: () => 'local-value',
+  writeRelatedSubtableField: jest.fn(),
   filterRelatedSubtableIds: (ids: string[], selected?: string[]) => ids.filter((id) => !selected || selected.includes(id)),
 }));
 jest.mock('@/application/database-yjs/dispatch/relation', () => ({ useUpdateRelationCell: () => jest.fn() }));
@@ -32,10 +36,12 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockTranslate })
 it('renders the shared database scoped to the related rows without an accordion', async () => {
   const target = new Y.Doc();
   const database = new Y.Map();
+
   database.set(K.id, 'target-database');
   target.getMap(E.data_section).set(E.database, database);
   const source = new Y.Doc();
   const relation = source.getArray<string>('relation');
+
   relation.push(['one', 'two']);
   mockCell = { data: relation };
   Object.assign(mockContext, {
@@ -47,6 +53,7 @@ it('renders the shared database scoped to the related rows without an accordion'
 
   const { container, unmount } = render(<RowRelatedSubtables rowId='parent' />);
   const native = await screen.findByTestId('native-database');
+
   await waitFor(() => expect(native.getAttribute('data-readonly')).toBe('false'));
   expect(JSON.parse(native.getAttribute('data-scope') || '[]')).toEqual(['one', 'two']);
   expect(container.querySelector('details')).toBeNull();
