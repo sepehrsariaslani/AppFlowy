@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p04-02-feed-local` ادغام شد؛ کد و آزمون تم Feed با نسخه فعلی مقایسه شدند و فقط تفاوت قالب‌بندی داشتند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
+
+
 - شاخهٔ `codex/p04-01-list-row-preview-80dfcbe` ادغام شد. پیش‌نمایش فشرده و کلیدهای فارسی/انگلیسی در کد فعلی وجود دارند؛ بررسی دوبارهٔ مجوز و ردیف پس از بارگذاری و نمایش زیرآیتم‌های جدید در `row_document_preview.dart` و `gallery_page.dart` حفظ شدند. `git diff --cached --check` موفق؛ آزمون Flutter و QA نمای فهرست باز است.
 
 
