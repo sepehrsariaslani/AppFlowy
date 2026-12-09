@@ -69,10 +69,26 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
           <h1 id='hambaft-guide-article-title' className='text-style-h1 mt-2 font-bold text-text-primary'>{article.title}</h1>
           <p className='mt-3 text-base leading-8 text-text-secondary'>{article.summary}</p>
         </header>
+        {article.sections.length > 1 && (
+          <nav aria-labelledby='hambaft-guide-toc' className='mt-6 rounded-xl border border-border p-3 sm:p-4'>
+            <p id='hambaft-guide-toc' className='text-sm font-semibold text-text-primary'>در این مقاله</p>
+            <ol className='mt-2 grid gap-1 text-sm sm:grid-cols-2'>
+              {article.sections.map(({ title }, index) => (
+                <li key={title}>
+                  <a href={`#section-${index + 1}`}
+                    className='flex min-h-11 items-center rounded-md px-2 text-text-primary hover:bg-gray-50 focus-visible:outline focus-visible:outline-2'>
+                    {title}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </nav>
+        )}
         <div className='prose prose-lg mt-7 max-w-none prose-headings:text-text-primary prose-p:leading-8 prose-p:text-text-secondary'>
           {article.sections.map((section, index) => (
-            <section key={section.title} id={`section-${index + 1}`} className='mb-8 scroll-mt-24'>
-              <h2 className='text-xl font-bold text-text-primary'>{section.title}</h2>
+            <section key={section.title} id={`section-${index + 1}`} tabIndex={-1}
+              aria-labelledby={`section-heading-${index + 1}`} className='mb-8 scroll-mt-24 focus-visible:outline focus-visible:outline-2'>
+              <h2 id={`section-heading-${index + 1}`} className='text-xl font-bold text-text-primary'>{section.title}</h2>
               {section.paragraphs.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}

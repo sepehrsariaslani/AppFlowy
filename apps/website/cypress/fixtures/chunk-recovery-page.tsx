@@ -9,6 +9,9 @@ export default function ChunkRecoveryTestPage({ searchParams }: { searchParams?:
   if (searchParams?.guide === 'article') {
     return <GuideArticlePage params={{ slug: 'getting-started-with-appflowy' }} />;
   }
+  if (searchParams?.guide === 'sections') {
+    return <GuideArticlePage params={{ slug: 'create-your-first-page' }} />;
+  }
 
   return (
     <div className='px-8 pb-12 pt-32'>
