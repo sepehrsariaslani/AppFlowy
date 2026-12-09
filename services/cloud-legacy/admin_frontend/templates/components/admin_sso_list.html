@@ -54,7 +54,7 @@
             <button type="button" class="deleteUserBtn button red"
               aria-describedby="console-sso-entity-{{ loop.index }}"
               hx-delete="../../web-api/admin/sso/{{ sso_provider.id|escape }}"
-              hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟{% if !sso_provider.saml.entity_id.is_empty() %}&#10;شناسه: &#x2066;{{ sso_provider.saml.entity_id|escape }}&#x2069;{% endif %}"
+              hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟{% if !sso_provider.saml.entity_id.trim().is_empty() %}&#10;شناسه: &#x2066;{{ sso_provider.saml.entity_id|escape }}&#x2069;{% else %}&#10;شناسهٔ ثبت: &#x2066;{{ sso_provider.id|escape }}&#x2069;{% endif %}"
               hx-target="closest tr" hx-swap="delete">
               حذف
             </button>

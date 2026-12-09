@@ -563,17 +563,20 @@ mod tests {
         assert!(html.contains(r#"hx-delete="../../web-api/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟&#10;شناسه: &#x2066;&lt;x&gt;fixture&#x2069;""#));
         assert!(html.contains(r#"hx-target="closest tr" hx-swap="delete""#));
-        let no_entity = AdminSsoListFixture {
-            sso_providers: &[SsoRow {
-                id: "fixture-absent",
-                saml: SsoSaml { entity_id: "" },
-                created_at: "2026-12-06T09:00:00Z",
-            }],
-        }.render().unwrap();
-        assert!(no_entity.contains(r#"<span id="console-sso-entity-1" data-console-sso-entity-missing>"#));
-        assert_eq!(no_entity.matches(r#"aria-describedby="console-sso-entity-1""#).count(), 2);
-        assert!(no_entity.contains(r#"hx-delete="../../web-api/admin/sso/fixture-absent""#));
-        assert!(!no_entity.contains("شناسه: &#x2066;"));
+        for entity in ["", "  "] {
+            let no_entity = AdminSsoListFixture {
+                sso_providers: &[SsoRow {
+                    id: "fixture-absent",
+                    saml: SsoSaml { entity_id: entity },
+                    created_at: "2026-12-06T09:00:00Z",
+                }],
+            }.render().unwrap();
+            assert!(no_entity.contains(r#"<span id="console-sso-entity-1" data-console-sso-entity-missing>"#));
+            assert_eq!(no_entity.matches(r#"aria-describedby="console-sso-entity-1""#).count(), 2);
+            assert!(no_entity.contains(r#"hx-delete="../../web-api/admin/sso/fixture-absent""#));
+            assert!(no_entity.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟&#10;شناسهٔ ثبت: &#x2066;fixture-absent&#x2069;""#));
+            assert!(!no_entity.contains("شناسه: &#x2066;"));
+        }
         let empty = AdminSsoListFixture { sso_providers: &[] }.render().unwrap();
         assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
         assert!(empty.contains("در منوی مدیریت به «افزودن ارائه‌دهندهٔ ورود یکپارچه» بروید."));
