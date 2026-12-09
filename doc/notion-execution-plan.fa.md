@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p09-acl-gate-main-b257e4a` ادغام شد: patch سه تغییر کد با شاخهٔ ادغام‌شدهٔ `codex/p09-acl-gate-main-80dfcbe` یکسان است؛ اسناد در تاریخچه محفوظ‌اند. `git diff --cached --check` موفق؛ آزمون Flutter/Rust و Cloud باز است.
+
+
 - شاخهٔ `codex/p09-acl-gate-main-80dfcbe` ادغام شد: سیاست و آزمون دسترسی در Flutter با شاخه یکسان‌اند؛ `flowy-folder/src/manager.rs` همان کنترل‌های اشتراک همراه بهبودهای بعدی را دارد. `git diff --cached --check` موفق؛ اجرای آزمون Flutter/Rust و ACL زنده باز است.
 
 
