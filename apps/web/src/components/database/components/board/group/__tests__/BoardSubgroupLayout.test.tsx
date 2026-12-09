@@ -130,12 +130,22 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
 
   await act(async () => { cell.set(YjsDatabaseKey.data, 'No'); });
   expect(screen.queryByTestId('board-subgroup-checked')).toBeNull();
-  expect(within(screen.getByTestId('board-subgroup-unchecked')).getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  const uncheckedLane = () => within(screen.getByTestId('board-subgroup-unchecked'));
+  const uncheckedToggle = () => uncheckedLane().getByRole('button', { name: 'gallery.subgroups.unchecked 1' });
+
+  expect(uncheckedLane().getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  fireEvent.click(uncheckedToggle());
   fireEvent.click(screen.getByRole('button', { name: 'board.showRegularBoard' }));
   expect(screen.getByTestId('ordinary-board')).toBeTruthy();
   expect(screen.queryByTestId('board-subgroups')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'board.showSubgroupBoard' }));
   expect(screen.getByTestId('board-subgroups')).toBeTruthy();
+  expect(uncheckedToggle().getAttribute('aria-expanded')).toBe('false');
+  expect(uncheckedLane().queryByTestId('board-subgroup-task-shared')).toBeNull();
+  expect(screen.getByTestId('board-subgroup-task-pending')).toBeTruthy();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
+  fireEvent.click(uncheckedToggle());
+  expect(uncheckedLane().getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
 
   unmount();
   fieldDoc.destroy();

@@ -1,4 +1,4 @@
-import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type Dispatch, type ReactNode, type SetStateAction, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldVisibility, isAIFieldType, useCellSelector, useDatabaseContext, useFieldSelector, useFieldsSelector, usePrimaryFieldId, useRowMetaSelector } from '@/application/database-yjs';
@@ -77,6 +77,7 @@ function BoardSubgroupMode({
 }: BoardSubgroupProps & { model: NativeSubgroupField; secondaryFieldId: string; hideEmpty: boolean }) {
   const { t } = useTranslation();
   const [regular, setRegular] = useState(false);
+  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const visible = useMemo(() => getRenderedBoardColumns(columns, groupResult), [columns, groupResult]);
 
   if (!visible.length) return <>{children}</>;
@@ -95,6 +96,8 @@ function BoardSubgroupMode({
       {regular ? children : (
         <BoardLanes
           columns={visible}
+          closed={closed}
+          setClosed={setClosed}
           fieldId={fieldId}
           groupResult={groupResult}
           groupingRows={groupingRows}
@@ -108,8 +111,14 @@ function BoardSubgroupMode({
 }
 
 function BoardLanes({
-  columns, fieldId, groupResult, groupingRows, model, secondaryFieldId, hideEmpty,
-}: Omit<BoardSubgroupProps, 'children'> & { model: NativeSubgroupField; secondaryFieldId: string; hideEmpty: boolean }) {
+  columns, fieldId, groupResult, groupingRows, model, secondaryFieldId, hideEmpty, closed, setClosed,
+}: Omit<BoardSubgroupProps, 'children'> & {
+  model: NativeSubgroupField;
+  secondaryFieldId: string;
+  hideEmpty: boolean;
+  closed: ReadonlySet<string>;
+  setClosed: Dispatch<SetStateAction<ReadonlySet<string>>>;
+}) {
   const { t } = useTranslation();
   const primaryFieldId = usePrimaryFieldId();
   const fields = useFieldsSelector();
@@ -138,7 +147,6 @@ function BoardLanes({
 
     (control ?? container).focus();
   }, [limit]);
-  const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
   const columnIds = useMemo(() => columns.map(({ id }) => id), [columns]);
   const locale = useAppLocale();
   const number = useMemo(() => new Intl.NumberFormat(locale), [locale]);
