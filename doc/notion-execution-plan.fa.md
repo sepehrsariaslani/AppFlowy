@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## بررسی ادامهٔ ادغام P04
+
+- بررسی `codex/p04-gallery-list-pagination` نشان داد تغییر `GroupData.rows` از `Vec<Row>` به `Vec<RowId>`، در `frontend/rust-lib/flowy-database2/src/entities/group_entities/group.rs` خروجی `GroupPB.rows` را به metadata فقط شناسه تبدیل می‌کند. مسیرهای `view_editor.rs` و `services/group/configuration.rs` همچنان `GroupPB::from` را برای ارسال گروه به مصرف‌کننده‌ها استفاده می‌کنند؛ بدون بازیابی metadata، جایگزینی مستقیم می‌تواند اطلاعات ردیف را حذف کند. ادغام آزمایشی لغو شد؛ شاخه حفظ است.
+- دستور بررسی: `git diff --cached` هنگام ادغام آزمایشی؛ نتیجه و بررسی فراخوانی‌ها با `rg GroupPB::from`. Flutter و Dart در PATH موجود نیستند. گام بعد: بازسازی metadata در همهٔ مرزهای `GroupPB` و آزمون Board/Gallery/List و مصرف‌کننده‌های اعلان، سپس ادغام شاخه.
+
+
 ## ادامهٔ ادغام هفت شاخهٔ باز
 
 - هفت شاخه باز مانده‌اند: `codex/main-map-release`، `codex/p04-gallery-list-pagination`، `codex/p09-acl-local-80df`، سه شاخهٔ `codex/p13-append-race-*` و `codex/wip-local-before-upstream-20261201`. P04 ساختار cache ردیف‌های گروه در Rust را تغییر می‌دهد؛ P09 نبود مجوز مؤثر سرور را بسته نگه می‌دارد اما مسیر جاری بر شواهد اشتراک مستقیم تکیه دارد؛ P13 درج را تا API اتمیک غیرفعال می‌کند و با الزام حفظ رفتار موجود نیاز به راهکار اتمیک دارد. به دلیل نبود Flutter و فضای محدود برای build Rust، آزمون‌های مرتبط و تصمیم ادغام نهایی بازند.
