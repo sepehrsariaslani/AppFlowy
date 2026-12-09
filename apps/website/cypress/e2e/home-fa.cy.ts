@@ -1770,7 +1770,7 @@ it('finds the meeting action source guide without changing the app or the downlo
   cy.location('hash').should('eq', '#meeting-action-source');
   cy.get('#meeting-action-source').within(() => {
     cy.contains('h2', 'منبع یک اقدام را پیش از ثبت بررسی کنید').should('be.visible');
-    cy.contains('p', 'چند ارجاع هست').should('contain.text', 'تب باز می‌شود');
+    cy.contains('p', '«چند ارجاع»').should('contain.text', 'تب باز می‌شود بی‌آنکه به یک بند خاص بپرد');
     cy.contains('p', 'بازگشت به اقدام‌های جلسه').should('contain.text', 'تیک‌های قبلی سر جایشان می‌مانند');
     cy.contains('p', 'خلاصهٔ تازه را دوباره بررسی کنید').should('be.visible');
     cy.contains('p', 'چیزی در جدول تسک ثبت نمی‌کند').should('exist');
