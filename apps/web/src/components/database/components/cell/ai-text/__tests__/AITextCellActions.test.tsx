@@ -508,3 +508,21 @@ it.each(['direct-pending', 'preview-pending', 'preview-before-apply'])(
     expect(mockToastError).toHaveBeenCalledWith('grid.aiCellTranslateLanguageChanged');
   }
 );
+
+it('shows the reviewed translation language and refuses a different language before sending', async () => {
+  mockType = FieldType.Translate;
+  mockHasTranslate = true;
+  render(cell(true));
+
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  expect(screen.getByText('grid.aiCellTargetLanguages.english')).toBeTruthy();
+  mockLanguage = 1;
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' })); });
+
+  expect(mockTranslate).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(mockToastError).toHaveBeenCalledWith('grid.aiCellReviewLanguageChanged');
+  fireEvent.click(screen.getByRole('button', { name: 'button.cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  expect(screen.getByText('grid.aiCellTargetLanguages.french')).toBeTruthy();
+});

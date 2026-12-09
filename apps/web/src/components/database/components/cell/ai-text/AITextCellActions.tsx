@@ -32,8 +32,20 @@ import { copyTextToClipboard } from '@/utils/copy';
 
 type Source = { id: string; name: string; text: string };
 type ReviewedSource = Pick<Source, 'id' | 'name'>;
-type Review = { type: FieldType; fields: ReviewedSource[] };
+type Review = { type: FieldType; fields: ReviewedSource[]; language?: string };
 type Draft = { original: string; text: string; save: () => Promise<boolean> };
+
+const targetLanguageKeys: Record<string, string> = {
+  English: 'english',
+  'Traditional Chinese': 'traditionalChinese',
+  Spanish: 'spanish',
+  French: 'french',
+  German: 'german',
+  Hindi: 'hindi',
+  Portuguese: 'portuguese',
+  'Standard Arabic': 'arabic',
+  'Simplified Chinese': 'simplifiedChinese',
+};
 
 function readTranslateLanguage(field: YDatabaseField) {
   const language = parseAITranslateTypeOption(field).language;
@@ -184,7 +196,7 @@ function AITextCellActions({
 
   const loadingRef = useRef(false);
 
-  const handleGenerate = useCallback(async (reviewed?: ReviewedSource[]) => {
+  const handleGenerate = useCallback(async (reviewed?: ReviewedSource[], reviewedLanguage?: string) => {
     if (!canGenerate || loading || loadingRef.current) return;
     const token = reviewToken.current;
 
@@ -215,6 +227,12 @@ function AITextCellActions({
       }
 
       const language = type === FieldType.Translate ? readTranslateLanguage(targetField) : '';
+
+      if (reviewed && type === FieldType.Translate && language !== reviewedLanguage) {
+        toast.error(t('grid.aiCellReviewLanguageChanged'));
+        return;
+      }
+
       const languageChanged = () => type === FieldType.Translate && readTranslateLanguage(targetField) !== language;
       const result = type === FieldType.Summary
         ? await generateAISummaryForRow?.({ Content: Object.fromEntries(sourceEntries.map(({ name, text }) => [name, text] as const)) })
@@ -299,7 +317,7 @@ function AITextCellActions({
 
             returnFocus.current = event.currentTarget;
             setDraft(null);
-            setReview({ type, fields });
+            setReview({ type, fields, language: type === FieldType.Translate && field ? readTranslateLanguage(field) : undefined });
             setSelected(new Set(fields.map(({ id }) => id)));
             setSourceSearch('');
             onReviewOpenChange(true);
@@ -384,6 +402,14 @@ function AITextCellActions({
             </DialogTitle>
             <DialogDescription>{t(draft ? 'grid.aiCellPreviewResultDescription' : 'grid.aiCellReviewSourcesDescription')}</DialogDescription>
           </DialogHeader>
+          {review.language && (
+            <p className='text-sm text-text-secondary'>
+              {t('grid.aiCellTargetLanguage')}{' '}
+              <bdi dir='auto'>{targetLanguageKeys[review.language]
+                ? t(`grid.aiCellTargetLanguages.${targetLanguageKeys[review.language]}`)
+                : review.language}</bdi>
+            </p>
+          )}
           {draft ? (
             <div className='grid max-h-[45dvh] min-w-0 gap-3 overflow-y-auto sm:grid-cols-2'>
               <div className='min-w-0 rounded border border-border-primary p-3'>
@@ -504,7 +530,7 @@ function AITextCellActions({
                 if (!reviewed.length || loadingRef.current) return;
                 const trigger = event.currentTarget;
                 stageFocus.current = trigger.ownerDocument.activeElement === trigger ? { trigger, preview: true } : null;
-                void handleGenerate(reviewed);
+                void handleGenerate(reviewed, review.language);
               }}>
                 {t('grid.aiCellGenerateFromSelection')}
               </Button>
