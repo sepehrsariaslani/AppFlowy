@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- نسخهٔ تاریخی قرارداد صفحه‌بندی ردیف از شاخهٔ `codex/p04-storage-row-pagination-80dfcbe` در `doc/database-view-pagination-contract-2026-12-01.fa.md` نگهداری شد؛ سند جاری `doc/database-view-pagination-contract.fa.md` مبناست. بررسی `git diff --cached --check` انجام شد؛ آزمون اجرایی برای سند نیاز نبود.
+
+
 - نسخهٔ تاریخی قرارداد موقعیت از شاخهٔ `codex/p07-location-data-contract` در `doc/p07-location-field-contract-2026-12-01.fa.md` حفظ شد؛ قرارداد به‌روز در `doc/p07-location-field-contract.fa.md` مبناست. بررسی `git diff --cached --check` انجام شد؛ آزمون اجرایی برای سند نیاز نبود.
 
 
