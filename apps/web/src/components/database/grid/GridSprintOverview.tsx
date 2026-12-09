@@ -417,6 +417,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
   const [query, setQuery] = useState('');
   const searchId = useId();
   const searchInput = useRef<HTMLInputElement>(null);
+  const overviewHeading = useRef<HTMLElement>(null);
   const orderId = useId();
   const scopeCountId = useId();
   const scopeCounts = useMemo(() => {
@@ -499,7 +500,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
 
   return (
     <details className='mx-2 mb-1 shrink-0 rounded border border-border-primary px-2 py-1 text-sm'>
-      <summary className='cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2'>
+      <summary ref={overviewHeading} className='cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2'>
         {t('nativeSprint.overview')}
       </summary>
       <p className='mt-1 text-text-secondary'>{t('nativeSprint.visibleOnly')}</p>
@@ -561,6 +562,15 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
             ))}
           </select>
         </div>
+      )}
+      {mode !== 'backlog' && (query || order !== 'view') && (
+        <Button type='button' variant='ghost' size='sm' className='my-1' onClick={() => {
+          setQuery('');
+          setOrder('view');
+          (searchInput.current ?? overviewHeading.current)?.focus();
+        }}>
+          {t('nativeSprint.resetSprintList')}
+        </Button>
       )}
       {searching && sprints.length > 0 && (
         <p role='status' className='my-2 text-text-secondary'>

@@ -696,6 +696,22 @@ describe('GridSprintOverview', () => {
 
     fireEvent.change(order, { target: { value: 'nameDescending' } });
     expect(sprintNames()).toEqual(['پکیج ۱۲', 'پکیج ۲']);
+
+    const planned = screen.getByRole('button', { name: 'nativeSprint.reviewModes.planned' });
+    const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'nativeSprint.searchName' });
+
+    fireEvent.click(planned);
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+    fireEvent.change(search, { target: { value: 'پکیج ۲' } });
+    expect(sprintNames()).toEqual(['پکیج ۲']);
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.resetSprintList' }));
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect((order as HTMLSelectElement).value).toBe('view');
+    expect(planned.getAttribute('aria-pressed')).toBe('true');
+    expect(sprintNames()).toEqual(['پکیج ۱۲', 'پکیج ۲']);
+    expect(screen.queryByText('nativeSprint.backlog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'nativeSprint.resetSprintList' })).toBeNull();
   });
 
   it('counts filtered view tasks per phase without changing totals during sprint-name search', () => {
