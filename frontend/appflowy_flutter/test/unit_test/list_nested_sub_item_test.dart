@@ -171,21 +171,23 @@ void main() {
     state.nested = true;
     state.ungrouped.add('parent');
     state.grouped.toggle('a', 'parent');
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: StatefulBuilder(
-          builder: (context, setState) {
-            refresh = setState;
-            return ListHierarchyModeChip(
-              label: 'نمای تودرتو',
-              state: state,
-              canChange: () => state.isCurrent(active),
-              onChanged: () => setState(() {}),
-            );
-          },
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              refresh = setState;
+              return ListHierarchyModeChip(
+                label: 'نمای تودرتو',
+                state: state,
+                canChange: () => state.isCurrent(active),
+                onChanged: () => setState(() {}),
+              );
+            },
+          ),
         ),
       ),
-    ));
+    );
     final chip = find.widgetWithText(FilterChip, 'نمای تودرتو');
     await tester.tap(chip);
     await tester.pump();

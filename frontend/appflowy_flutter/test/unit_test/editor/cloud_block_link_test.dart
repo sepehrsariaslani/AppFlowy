@@ -11,9 +11,10 @@ void main() {
     expect(link?.pageId, 'page');
     expect(link?.blockId, 'block');
     expect(
-        parseCloudBlockLink('https://appflowy.com/app/w/p', 'appflowy.com')
-            ?.pageId,
-        'p');
+      parseCloudBlockLink('https://appflowy.com/app/w/p', 'appflowy.com')
+          ?.pageId,
+      'p',
+    );
   });
 
   test('rejects other origins and unsupported or malformed links', () {
