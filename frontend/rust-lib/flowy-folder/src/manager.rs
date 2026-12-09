@@ -805,12 +805,11 @@ impl FolderManager {
     let workspace = self.user.get_active_user_workspace()?;
     let role = workspace.role;
 
-    // If the user is a Guest, check if they have access to this view through shared views
+    // Cloud returns directly shared roots, not effective ACLs for descendants.
+    // Only a listed root is sufficient for this client-side guest guard.
     if let Some(Role::Guest) = role {
-      let flatten_shared_views = self.get_flatten_shared_pages().await?;
-      let has_access = flatten_shared_views
-        .iter()
-        .any(|shared_view| shared_view.id == view_id);
+      let shared_roots = self.get_shared_pages().await?.shared_views;
+      let has_access = is_explicitly_shared_root(&shared_roots, view_id);
 
       if !has_access {
         return Err(FlowyError::new(
@@ -901,8 +900,7 @@ impl FolderManager {
     let workspace = self.user.get_active_user_workspace()?;
     // Match get_view_pb: guests must not discover unrelated pages by listing.
     let shared = if let Some(Role::Guest) = workspace.role {
-      Some(self.get_flatten_shared_pages().await?
-        .into_iter().map(|view| view.id.clone()).collect::<std::collections::HashSet<_>>())
+      Some(direct_shared_root_ids(&self.get_shared_pages().await?.shared_views))
     } else {
       None
     };
@@ -2588,7 +2586,7 @@ impl FolderManager {
     )?;
 
     // The endpoint returns shared roots, not an effective ACL for descendants.
-    // This local subtree expansion remains a documented server-contract gate.
+    // Do not attach cached child views to a Cloud share result.
     let result = RepeatedSharedViewResponsePB {
       shared_views: response
         .shared_views
@@ -2598,13 +2596,7 @@ impl FolderManager {
             .iter()
             .find(|view| view.id == shared_view.view_id.to_string())?;
           Some(SharedViewPB {
-            view: view_pb_with_all_child_views(view.clone(), &|parent_id| {
-              all_views
-                .iter()
-                .filter(|view| view.parent_view_id == *parent_id)
-                .cloned()
-                .collect()
-            }),
+            view: view_pb_without_child_views_from_arc(view.clone()),
             access_level: AFAccessLevelPB::from(shared_view.access_level),
           })
         })
@@ -2692,6 +2684,13 @@ fn is_explicitly_shared_root(shared_views: &[SharedViewPB], view_id: &str) -> bo
     .any(|shared_view| shared_view.view.id == view_id)
 }
 
+fn direct_shared_root_ids(shared_views: &[SharedViewPB]) -> HashSet<String> {
+  shared_views
+    .iter()
+    .map(|shared_view| shared_view.view.id.clone())
+    .collect()
+}
+
 fn section_from_cloud_root_lookup(
   shared_roots: FlowyResult<Vec<SharedViewPB>>,
   view_id: &str,
@@ -2744,8 +2743,8 @@ fn resolve_actual_view_section(
 #[cfg(test)]
 mod view_section_ancestry_tests {
   use super::{
-    is_explicitly_shared_root, resolve_actual_view_section, section_from_cloud_root_lookup,
-    SharedViewPB, SharedViewSectionPB, ViewPB,
+    direct_shared_root_ids, is_explicitly_shared_root, resolve_actual_view_section,
+    section_from_cloud_root_lookup, SharedViewPB, SharedViewSectionPB, ViewPB,
   };
   use flowy_error::FlowyError;
   use std::collections::HashMap;
@@ -2836,6 +2835,10 @@ mod view_section_ancestry_tests {
       id: "nested-child".to_string(),
       ..Default::default()
     });
+
+    let direct_ids = direct_shared_root_ids(&[root.clone()]);
+    assert!(direct_ids.contains("shared-root"));
+    assert!(!direct_ids.contains("nested-child"));
 
     assert_eq!(
       section_from_cloud_root_lookup(Ok(vec![root]), "nested-child").unwrap(),
