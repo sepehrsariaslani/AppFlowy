@@ -38,7 +38,7 @@ class DiscussionTextAnchor {
 
   factory DiscussionTextAnchor.fromJson(Map<String, dynamic> json) {
     final result = capture(blockType: json['block_type'] as String,
-      text: json['snapshot'] as String, start: json['start'] as int, end: json['end'] as int);
+      text: json['snapshot'] as String, start: json['start'] as int, end: json['end'] as int,);
     if (result == null) throw const FormatException('Invalid text anchor');
     return result;
   }

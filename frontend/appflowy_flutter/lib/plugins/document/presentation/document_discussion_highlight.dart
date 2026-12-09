@@ -171,7 +171,7 @@ class _DiscussionOutlinePainter extends CustomPainter {
           canvas.drawRect(box, Paint()..color = color.withValues(alpha: 0.20));
           canvas.drawLine(box.bottomLeft, box.bottomRight, Paint()
             ..color = color
-            ..strokeWidth = 2);
+            ..strokeWidth = 2,);
         }
         canvas.restore();
       } catch (_) {
@@ -189,7 +189,7 @@ class _DiscussionOutlinePainter extends CustomPainter {
     canvas.drawRRect(outline, Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2);
+      ..strokeWidth = 2,);
     canvas.restore();
   }
 

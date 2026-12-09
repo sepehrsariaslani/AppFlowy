@@ -9,7 +9,7 @@ class BreadcrumbPath {
     return ancestors.where((view) =>
         view.id.isNotEmpty && view.id != workspaceId &&
         view.parentViewId.isNotEmpty && (!guest || !view.isSpace) &&
-        seen.add(view.id)).toList();
+        seen.add(view.id),).toList();
   }
 
   static List<int> hiddenIndices(int length, {required bool compact}) {

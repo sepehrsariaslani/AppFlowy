@@ -78,7 +78,7 @@ class ViewTitleBarBloc extends Bloc<ViewTitleBarEvent, ViewTitleBarState> {
           break;
         default: break;
       }
-    });
+    },);
     _subscription = RustStreamReceiver.listen(parser.parse);
     add(const ViewTitleBarEvent.reload());
   }

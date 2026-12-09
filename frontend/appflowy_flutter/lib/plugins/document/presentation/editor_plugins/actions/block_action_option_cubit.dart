@@ -280,7 +280,7 @@ class BlockActionOptionCubit extends Cubit<BlockActionOptionState> {
         editorState.editable &&
         targets.isNotEmpty &&
         targets.every((target) =>
-            editorState.getNodeAtPath(target.path)?.id == target.id);
+            editorState.getNodeAtPath(target.path)?.id == target.id,);
 
     final workspace = await FolderEventReadCurrentWorkspace().send();
     if (!targetsAreLive() || context?.mounted != true) return;

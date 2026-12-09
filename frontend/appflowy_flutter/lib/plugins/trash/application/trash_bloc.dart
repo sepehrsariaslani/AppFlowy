@@ -92,15 +92,15 @@ class TrashBloc extends Bloc<TrashEvent, TrashState> {
       if (revision == _readRevision) {
         emit(refreshed.fold(
           (items) => state.copyWith(objects: items.items,
-              successOrFailure: FlowyResult.success(null)),
+              successOrFailure: FlowyResult.success(null),),
           (error) => state.copyWith(successOrFailure: FlowyResult.failure(error)),
-        ));
+        ),);
       }
     } catch (error) {
       Log.error(error);
       if (!isClosed && !emit.isDone) {
         emit(state.copyWith(successOrFailure:
-            FlowyResult.failure(FlowyError(msg: error.toString()))));
+            FlowyResult.failure(FlowyError(msg: error.toString())),),);
       }
     } finally {
       _mutationInProgress = false;

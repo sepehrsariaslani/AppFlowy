@@ -201,7 +201,7 @@ Future<void> convertUrlToMention(
   transaction.afterSelection = Selection.collapsed(Position(
     path: node.path,
     offset: selection.startIndex + MentionBlockKeys.mentionChar.length,
-  ));
+  ),);
   await editorState.apply(transaction);
 }
 
@@ -228,7 +228,7 @@ Future<void> convertLinkBlockToOtherLinkBlock(
   if (nodeType == toType) {
     if (current.attributes[LinkPreviewBlockKeys.url] == afterUrl) return;
     await editorState.apply(editorState.transaction
-      ..updateNode(current, {LinkPreviewBlockKeys.url: afterUrl}));
+      ..updateNode(current, {LinkPreviewBlockKeys.url: afterUrl}),);
     return;
   }
   final previewType = node.attributes[LinkEmbedKeys.previewType];

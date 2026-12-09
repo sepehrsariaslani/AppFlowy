@@ -53,7 +53,7 @@ class ImageBlockData {
 
   Map<String, dynamic> toJson() {
     return {'url': url, 'type': type.toIntValue(),
-      if (caption.isNotEmpty) 'caption': caption};
+      if (caption.isNotEmpty) 'caption': caption,};
   }
 
   ImageProvider toImageProvider() {

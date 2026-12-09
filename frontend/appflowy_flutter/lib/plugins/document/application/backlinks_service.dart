@@ -162,7 +162,7 @@ class BacklinksService {
           !containsDocument(fresh, referenceViewId) ||
           await _readScope() != scope ||
           countReferencingBlocks(source, targetViewId,
-              workspaceId: scope.workspaceId) == 0) {
+              workspaceId: scope.workspaceId,) == 0) {
         return false;
       }
       return await _canReadPage(targetViewId) &&

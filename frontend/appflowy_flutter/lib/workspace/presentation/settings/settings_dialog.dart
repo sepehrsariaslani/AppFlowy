@@ -104,7 +104,7 @@ class SettingsDialog extends StatelessWidget {
                     builder: (context, state) {
                       final workspace = state.currentWorkspace;
                       if (workspace == null) return const Expanded(
-                        child: Center(child: CircularProgressIndicator.adaptive()));
+                        child: Center(child: CircularProgressIndicator.adaptive()),);
                       return Expanded(
                         child: getSettingsView(
                           workspace,

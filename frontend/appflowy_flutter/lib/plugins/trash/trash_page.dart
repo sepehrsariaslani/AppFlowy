@@ -82,13 +82,13 @@ class _TrashPageState extends State<TrashPage> {
   Widget _renderTrashList(BuildContext context, TrashState state) {
     const barSize = 6.0;
     final items = TrashSearch.filter(state.objects, _query,
-        LocaleKeys.menuAppHeader_defaultNewPageName.tr());
+        LocaleKeys.menuAppHeader_defaultNewPageName.tr(),);
     if (items.isEmpty) {
       return Expanded(child: Center(child: Text(
         state.objects.isEmpty ? LocaleKeys.trash_mobile_empty.tr() :
             (context.locale.languageCode == 'fa' ? 'نتیجه‌ای یافت نشد' : 'No results found'),
         style: Theme.of(context).textTheme.bodyMedium,
-      )));
+      ),),);
     }
     return Expanded(
       child: ScrollbarListStack(

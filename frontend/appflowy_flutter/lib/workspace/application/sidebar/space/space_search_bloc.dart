@@ -35,7 +35,7 @@ class SpaceSearchBloc extends Bloc<SpaceSearchEvent, SpaceSearchState> {
     if (PersianSearch.compact(_query).isEmpty) return null;
     final seen = <String>{};
     final matches = _allViews.where((view) =>
-        seen.add(view.id) && PersianSearch.matches(view.name, _query)).toList();
+        seen.add(view.id) && PersianSearch.matches(view.name, _query),).toList();
     // Stable relevance ranking: exact, prefix, then substring, preserving
     // the backend's order for pages with equal relevance.
     final indexed = matches.asMap().entries.toList();

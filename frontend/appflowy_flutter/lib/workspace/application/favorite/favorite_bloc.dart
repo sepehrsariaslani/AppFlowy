@@ -113,7 +113,7 @@ class FavoriteBloc extends Bloc<FavoriteEvent, FavoriteState> {
               await storage.set(_orderKey, jsonEncode([
                 ...saved.where((id) => !ids.contains(id)),
                 ...ids,
-              ]));
+              ]),);
             } catch (error) {
               Log.error(error);
             } finally {

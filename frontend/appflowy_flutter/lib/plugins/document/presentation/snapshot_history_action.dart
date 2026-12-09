@@ -260,7 +260,7 @@ class _SnapshotHistoryDialogState extends State<_SnapshotHistoryDialog> {
   ) async {
     final selected = snapshots
         .where((snapshot) =>
-            _selectedSnapshotIds.contains(snapshot.snapshotId))
+            _selectedSnapshotIds.contains(snapshot.snapshotId),)
         .toList();
     if (selected.length != 2) return;
     // The metadata list is newest first, so keep the comparison chronological.

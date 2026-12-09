@@ -39,7 +39,7 @@ class SettingsCategory extends StatelessWidget {
               ).copyWith(fontSize: 16),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-            )),
+            ),),
             if (tooltip != null) ...[
               const HSpace(4),
               FlowyTooltip(
