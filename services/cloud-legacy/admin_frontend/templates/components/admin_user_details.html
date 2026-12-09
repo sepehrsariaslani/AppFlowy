@@ -61,8 +61,18 @@
       {% when None %}زمان آخرین ورود ثبت نشده
       {% endmatch %}
     </dd>
-    <dt>زمان ایجاد</dt><dd><time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time></dd>
-    <dt>آخرین به‌روزرسانی</dt><dd><time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time></dd>
+    <dt>زمان ایجاد</dt>
+    <dd>
+      {% if user.created_at.trim().is_empty() %}زمان ایجاد ثبت نشده{% else %}
+      <time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time>
+      {% endif %}
+    </dd>
+    <dt>آخرین به‌روزرسانی</dt>
+    <dd>
+      {% if user.updated_at.trim().is_empty() %}زمان آخرین به‌روزرسانی ثبت نشده{% else %}
+      <time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time>
+      {% endif %}
+    </dd>
   </dl>
 
   <form class="admin-user-form" hx-put="../../web-api/admin/user/{{ user.id|escape }}" hx-target="#none"

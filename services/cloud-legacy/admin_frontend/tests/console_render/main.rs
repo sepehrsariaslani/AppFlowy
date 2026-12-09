@@ -319,6 +319,27 @@ mod tests {
     }
 
     #[test]
+    fn explains_blank_record_user_dates_and_preserves_a_valid_sign_in_stamp() {
+        let html = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture@example.invalid",
+                role: "authenticated",
+                phone: "",
+                email_confirmed_at: None,
+                phone_confirmed_at: None,
+                last_sign_in_at: Some("2026-12-06T09:00:00Z"),
+                created_at: "",
+                updated_at: "   ",
+            },
+        }.render().unwrap();
+        assert!(html.contains("زمان ایجاد ثبت نشده"));
+        assert!(html.contains("زمان آخرین به‌روزرسانی ثبت نشده"));
+        assert_eq!(html.matches("data-console-time").count(), 1);
+        assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+    }
+
+    #[test]
     fn explains_blank_optional_user_dates_without_hiding_a_present_stamp() {
         let html = AdminUserDetailsFixture {
             user: &DetailedUser {
