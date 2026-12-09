@@ -420,11 +420,12 @@ try {
         const initial = message.hidden;
         const valid = input.form.checkValidity();
         const error = [!message.hidden, message.textContent, input.getAttribute('aria-invalid'),
-          input.getAttribute('aria-describedby') === message.id];
+          input.getAttribute('aria-describedby') === 'admin-new-password-help ' + message.id];
         input.value = 'Synthetic-fixture-only';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         return { initial, valid, error,
-          reset: message.hidden && !input.hasAttribute('aria-invalid') && !input.hasAttribute('aria-describedby'),
+          reset: message.hidden && !input.hasAttribute('aria-invalid') &&
+            input.getAttribute('aria-describedby') === 'admin-new-password-help',
           direction: input.dir, required: input.required, type: input.type,
         };
       `);
