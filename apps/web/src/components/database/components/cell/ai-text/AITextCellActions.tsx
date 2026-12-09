@@ -15,6 +15,7 @@ import { getCellDataText } from '@/application/database-yjs/cell.parse';
 import { AICell } from '@/application/database-yjs/cell.type';
 import { useUpdateCellDispatch } from '@/application/database-yjs/dispatch';
 import { languageTexts, parseAITranslateTypeOption } from '@/application/database-yjs/fields/ai-translate';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { YDatabaseCell, YDatabaseField, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as AIIcon } from '@/assets/icons/ai_improve_writing.svg';
 import { ReactComponent as CopyIcon } from '@/assets/icons/copy.svg';
@@ -23,6 +24,7 @@ import { useAIEnabled } from '@/components/app/app.hooks';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAppLocale } from '@/i18n/useAppLocale';
@@ -95,6 +97,16 @@ function AITextCellActions({
   const [draft, setDraft] = useState<Draft | null>(null);
   const reviewToken = useRef(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [sourceSearch, setSourceSearch] = useState('');
+  const sourceTerms = normalizeDatabaseSearchText(sourceSearch).split(/\s+/).filter(Boolean);
+  const matchingSources = review?.fields.filter(({ name }) => {
+    const normalized = normalizeDatabaseSearchText(name);
+
+    return sourceTerms.every((term) => normalized.includes(term));
+  }) ?? [];
+  const selectedOutsideSearch = selected.size - matchingSources.filter(({ id }) => selected.has(id)).length;
+  const matchesAlreadySelected = selected.size === matchingSources.length && selectedOutsideSearch === 0;
+  const canSelectMatches = matchingSources.length > 0 && !matchesAlreadySelected;
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const stageFocus = useRef<{ trigger: HTMLButtonElement; preview: boolean } | null>(null);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
@@ -279,6 +291,7 @@ function AITextCellActions({
             setDraft(null);
             setReview({ type, fields });
             setSelected(new Set(fields.map(({ id }) => id)));
+            setSourceSearch('');
             onReviewOpenChange(true);
           }}>
           <InfoIcon aria-hidden='true' className='h-5 w-5' />
@@ -360,14 +373,24 @@ function AITextCellActions({
             </div>
           ) : review.fields.length ? (
             <div className='min-w-0'>
+              <Input type='search' dir='auto' value={sourceSearch} maxLength={100} disabled={loading}
+                aria-label={t('grid.aiCellSearchSources')} placeholder={t('grid.aiCellSearchSources')}
+                className='mb-2'
+                onChange={(event) => setSourceSearch(event.currentTarget.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' || event.nativeEvent.isComposing || !sourceSearch) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setSourceSearch('');
+                }} />
               <div className='mb-2 flex flex-wrap gap-2'>
                 <Button type='button' variant='ghost' size='sm' disabled={loading}
-                  aria-disabled={selected.size === review.fields.length || loading}
+                  aria-disabled={!canSelectMatches || loading}
                   onClick={() => {
-                    if (loadingRef.current || selected.size === review.fields.length) return;
-                    setSelected(new Set(review.fields.map(({ id }) => id)));
+                    if (loadingRef.current || !canSelectMatches) return;
+                    setSelected(new Set(matchingSources.map(({ id }) => id)));
                   }}>
-                  {t('grid.aiCellSelectAllSources')}
+                  {t(sourceTerms.length ? 'grid.aiCellSelectOnlyMatchingSources' : 'grid.aiCellSelectAllSources')}
                 </Button>
                 <Button type='button' variant='ghost' size='sm' disabled={loading}
                   aria-disabled={!selected.size || loading}
@@ -382,10 +405,16 @@ function AITextCellActions({
                     selected: selected.size.toLocaleString(locale),
                     total: review.fields.length.toLocaleString(locale),
                   })}
+                  {selectedOutsideSearch > 0 && <span className='ms-2'>
+                    {t('grid.aiCellSelectedOutsideSearch', { value: selectedOutsideSearch.toLocaleString(locale) })}
+                  </span>}
                 </p>
               </div>
+              {!matchingSources.length && (
+                <p className='text-sm text-text-secondary'>{t('grid.aiCellNoSourceMatches')}</p>
+              )}
               <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
-                {review.fields.map(({ id, name }) => (
+                {matchingSources.map(({ id, name }) => (
                   <li key={id}>
                     <label className='flex items-start gap-2'>
                       <input type='checkbox' checked={selected.has(id)} disabled={loading} onChange={(event) => {

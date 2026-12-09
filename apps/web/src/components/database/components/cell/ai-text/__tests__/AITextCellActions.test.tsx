@@ -122,6 +122,20 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   fireEvent.click(selectAll);
   expect(screen.getAllByRole<HTMLInputElement>('checkbox').every((input) => input.checked)).toBe(true);
   expect(screen.getByText('grid.aiCellSelectedSourceCount')).toBeTruthy();
+  const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'grid.aiCellSearchSources' });
+
+  fireEvent.change(search, { target: { value: 'ستون ديگر' } });
+  expect(screen.queryByRole('checkbox', { name: 'عنوان کار' })).toBeNull();
+  expect(screen.getByText('grid.aiCellSelectedOutsideSearch')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellSelectOnlyMatchingSources' }));
+  expect(screen.queryByText('grid.aiCellSelectedOutsideSearch')).toBeNull();
+  fireEvent.keyDown(search, { key: 'Escape' });
+  expect(search.value).toBe('');
+  expect((screen.getByRole<HTMLInputElement>('checkbox', { name: 'عنوان کار' })).checked).toBe(false);
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockTranslate).not.toHaveBeenCalled();
+
+  fireEvent.click(selectAll);
   fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
 
   fireEvent.click(screen.getByRole('checkbox', { name: 'عنوان کار' }));
