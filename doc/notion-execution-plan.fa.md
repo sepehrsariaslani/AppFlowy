@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p13-anchor-main43bd` ادغام شد: `chat_edit_document_service.dart` درج‌های همین isolate را صف می‌کند، پیش از درج تصویر تازه می‌خواند، anchor و درخت درج‌شده را کنترل می‌کند و نشست مشترک را خودسرانه نمی‌بندد. این کنترل اتمیک بین کلاینت‌ها نیست و نشست ممکن است باز بماند. `git diff --cached --check` موفق؛ Flutter در PATH نیست و آزمون هم‌زمانی، session و QA Cloud باز است. گام بعد: تصمیم فنی دربارهٔ API درج اتمیک و ادغام شاخه‌های P13.
+
+
 - شاخهٔ `codex/p12-p14-p15-audit` ادغام شد: صفحهٔ روز تقویم موبایل در `mobile_calendar_events_screen.dart` از `state.allEvents` وضعیت جاری را می‌خواند و تغییر و حذف رویداد را پوشش می‌دهد. اسناد قبلی در تاریخچه محفوظ‌اند؛ `git diff --cached --check` موفق و آزمون Flutter باز است.
 
 

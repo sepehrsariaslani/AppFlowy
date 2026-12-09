@@ -3320,3 +3320,7 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 
 - ۲۰۲۶-۱۲-۰۹: انتخاب مستقیم دیتابیس کالا برای ساخت زیرجدول مستقل در حال بررسی است؛ آزمون تنظیم ۶/۶ گذشت. انتشار و QA فضای کاری هنوز انجام نشده است؛ جزئیات و گام بعد در `doc/notion-execution-plan.fa.md` است.
+
+### ادغام محافظ anchor هوش مصنوعی
+
+صف محلی، بازخوانی سند و بررسی anchor در `frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_edit_document_service.dart` ادغام شد. کنترل بین کلاینت‌ها اتمیک نیست؛ نشست، آزمون Flutter و Cloud باز است.
