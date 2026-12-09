@@ -8,6 +8,7 @@ import {
   usesRollupCondition,
 } from '@/application/database-yjs/fields/rollup/condition';
 import { RollupShowAsType, RollupVisualizationOption } from '@/application/database-yjs/fields/rollup/rollup.type';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { ReactComponent as FormulaIcon } from '@/assets/icons/formula.svg';
 import { ReactComponent as RelationIcon } from '@/assets/icons/relation.svg';
 import { ReactComponent as SearchIcon } from '@/assets/icons/search.svg';
@@ -222,9 +223,9 @@ function RollupPropertyMenuContent({ fieldId, variant = 'field' }: { fieldId: st
   const selectedOptionIds = readRollupCondition(rollupOption.condition_value);
   const calculationGroups = getRollupCalculationGroups(targetField?.effectiveType ?? targetField?.type);
   const displayModes = getAvailableRollupDisplayModes(targetField?.effectiveType ?? targetField?.type);
-  const normalizedSearch = propertySearch.trim().toLocaleLowerCase();
+  const normalizedSearch = normalizeDatabaseSearchText(propertySearch.trim());
   const filteredRelatedFields = normalizedSearch
-    ? relatedFields.filter((relatedField) => relatedField.name.toLocaleLowerCase().includes(normalizedSearch))
+    ? relatedFields.filter((relatedField) => normalizeDatabaseSearchText(relatedField.name).includes(normalizedSearch))
     : relatedFields;
 
   const selectedRelation = relationFields.find((item) => item.id === rollupOption.relation_field_id);
@@ -309,11 +310,11 @@ function RollupPropertyMenuContent({ fieldId, variant = 'field' }: { fieldId: st
           <DropdownMenuPortal>
             <DropdownMenuSubContent className={'w-[280px] p-1'}>
               <div className={'relative p-1'}>
-                <SearchIcon className={'pointer-events-none absolute left-3 top-3 h-4 w-4 text-icon-tertiary'} />
+                <SearchIcon className={'pointer-events-none absolute start-3 top-3 h-4 w-4 text-icon-tertiary'} />
                 <Input
                   autoFocus
                   aria-label={t('grid.rollup.searchProperty', { defaultValue: 'Search for a property...' })}
-                  className={'w-full pl-8'}
+                  className={'w-full ps-8'}
                   placeholder={t('grid.rollup.searchProperty', { defaultValue: 'Search for a property...' })}
                   value={propertySearch}
                   onKeyDown={(event) => {

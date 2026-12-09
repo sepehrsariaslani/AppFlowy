@@ -259,6 +259,26 @@ describe('RollupPropertyMenuContent Calculate menu', () => {
     expect(mockSelectTargetField).toHaveBeenCalledWith(expect.objectContaining({ id: 'target-2' }));
   });
 
+  it('finds a Persian rollup field using Arabic keyboard letters and digits without renaming it', () => {
+    const data = mockUseRollupData();
+
+    mockUseRollupData.mockReturnValue({
+      ...data,
+      relatedFields: [
+        data.relatedFields[0],
+        { id: 'target-fa', name: 'هزینهٔ پکیج ۱۲', type: FieldType.Number, field: {} },
+      ],
+    });
+    render(<RollupPropertyMenuContent fieldId={'rollup-field'} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search for a property...' }), {
+      target: { value: 'پكيج ١٢' },
+    });
+
+    expect(screen.getByTestId('rollup-property-option-target-fa').textContent).toContain('هزینهٔ پکیج ۱۲');
+    fireEvent.click(screen.getByTestId('rollup-property-option-target-fa'));
+    expect(mockSelectTargetField).toHaveBeenCalledWith(expect.objectContaining({ id: 'target-fa', name: 'هزینهٔ پکیج ۱۲' }));
+  });
+
   it('disables target property selection when the configured relation was deleted', () => {
     const data = mockUseRollupData();
 
