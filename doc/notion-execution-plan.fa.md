@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p08-forms-main-43bd33b` ادغام شد: آپلود بایتی فرم در `database_form_dialog.dart`، `document_service.dart` و `flowy-storage/src/manager.rs` موجود است؛ کنترل دیررس picker و پاک‌سازی فایل موقت جدیدتر حفظ شد. کلیدهای زبان موجودند؛ `git diff --cached --check` موفق. اجرای Flutter/Rust و QA وب و storage باز است.
+
+
 - شاخهٔ `codex/p08-forms-mainline-5cefb8f` ادغام شد: در `database_form_dialog.dart` خوانایی فایل محلی پیش از ایجاد ردیف با `XFile.length` بررسی می‌شود؛ مسیر آپلود بایتی وب حفظ شد. `git diff --cached --check` موفق؛ اجرای آزمون Flutter و QA فایل محلی/وب باز است.
 
 
