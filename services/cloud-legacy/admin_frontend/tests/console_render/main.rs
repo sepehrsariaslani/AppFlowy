@@ -576,11 +576,11 @@ mod tests {
             assert!(no_entity.contains(r#"hx-delete="../../web-api/admin/sso/fixture-absent""#));
             assert!(no_entity.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟&#10;شناسهٔ ثبت: &#x2066;fixture-absent&#x2069;""#));
             assert!(!no_entity.contains("شناسه: &#x2066;"));
+            assert!(!no_entity.contains("data-console-sso-empty-help"));
         }
         let empty = AdminSsoListFixture { sso_providers: &[] }.render().unwrap();
         assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
         assert!(empty.contains("در منوی مدیریت به «افزودن ارائه‌دهندهٔ ورود یکپارچه» بروید."));
-        assert!(!no_entity.contains("data-console-sso-empty-help"));
         assert!(!empty.contains(r#"tabindex="0""#));
         assert!(!empty.contains("hx-delete"));
         assert!(!empty.contains("data-console-sso-query"));
