@@ -1055,7 +1055,8 @@ it('copies a single transcript result and keeps the editor unchanged when copyin
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search transcript' }), { target: { value: 'project' } });
     const first = screen.getByRole('button', { name: /First project phrase/ }).closest('li');
     if (!first) throw new Error('Missing transcript result');
-    const copy = within(first).getByRole('button', { name: 'Copy this excerpt' });
+    const copy = within(first).getByRole('button', { name: 'Copy this excerpt', description: /00:05.*First project phrase/ });
+    expect(screen.getByRole('button', { name: 'Copy this excerpt', description: /00:09.*Second project phrase/ })).toBeTruthy();
     fireEvent.click(copy);
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Excerpt copied.'));
     expect(writeText).toHaveBeenCalledTimes(1);

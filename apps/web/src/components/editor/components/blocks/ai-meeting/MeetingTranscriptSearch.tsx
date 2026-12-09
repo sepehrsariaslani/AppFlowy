@@ -234,9 +234,9 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               })}
             </p>
             <ul ref={resultsRef} className='mt-2 max-h-64 space-y-1 overflow-auto'>
-              {visible.map(({ id, name, transcript, timestamp }) => (
+              {visible.map(({ id, name, transcript, timestamp }, index) => (
                 <li key={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>
-                  <button type='button' aria-current={openedId === id ? 'location' : undefined}
+                  <button id={`${inputId}-result-${index}`} type='button' aria-current={openedId === id ? 'location' : undefined}
                     className='block min-w-0 flex-1 basis-44 rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
                     onClick={() => {
                       if (onJump(id)) setOpenedId(id);
@@ -250,7 +250,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                     {timestamp && <bdi className='ms-2 text-text-secondary' dir='ltr'>{timestamp}</bdi>}
                     <span dir='auto' className='line-clamp-3 break-words text-text-secondary'>{transcript}</span>
                   </button>
-                  <button type='button' className='min-h-8 rounded px-2 text-xs text-text-action focus-visible:outline focus-visible:outline-2'
+                  <button type='button' aria-describedby={`${inputId}-result-${index}`}
+                    className='min-h-8 rounded px-2 text-xs text-text-action focus-visible:outline focus-visible:outline-2'
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(formatTranscriptResult(name, transcript, timestamp));
