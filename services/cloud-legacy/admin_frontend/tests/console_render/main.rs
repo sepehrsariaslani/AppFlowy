@@ -42,6 +42,7 @@ mod tests {
         assert!(html.contains(r#"data-console-section="tools""#));
         assert_eq!(html.matches(r#"aria-current="true""#).count(), 1);
         assert!(html.contains(r##"hx-target="#sidebar-content""##));
+        assert!(html.contains("افزودن ارائه‌دهندهٔ ورود یکپارچه"));
         assert!(html.contains(r#"hx-get="../../web/components/admin/users""#));
         assert!(html.contains(r#"hx-post="../../web-api/logout""#));
         assert!(html.contains(r#"aria-describedby="console-self-profile-email""#));
@@ -568,7 +569,7 @@ mod tests {
         assert!(!no_entity.contains("شناسه: &#x2066;"));
         let empty = AdminSsoListFixture { sso_providers: &[] }.render().unwrap();
         assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
-        assert!(empty.contains("در منوی مدیریت به «ساخت ورود یکپارچه» بروید."));
+        assert!(empty.contains("در منوی مدیریت به «افزودن ارائه‌دهندهٔ ورود یکپارچه» بروید."));
         assert!(!no_entity.contains("data-console-sso-empty-help"));
         assert!(!empty.contains(r#"tabindex="0""#));
         assert!(!empty.contains("hx-delete"));
