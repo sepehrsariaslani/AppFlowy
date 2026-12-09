@@ -16,8 +16,10 @@ let session;
 
 async function run(route, method = 'GET', data) {
   const operation = route.replace(/^\/session\/[^/]+(?=\/|$)/, '/session/:id');
+  // Starting isolated Chrome can take longer on a cold CI runner than a page command.
+  const timeoutMs = method === 'POST' && route === '/session' ? 45_000 : 15_000;
   const response = await fetch(host + route, {
-    method, signal: AbortSignal.timeout(15000),
+    method, signal: AbortSignal.timeout(timeoutMs),
     ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
   }).catch((cause) => {
     throw new Error(`Console browser fixture: WebDriver ${method} ${operation} failed`, { cause });
