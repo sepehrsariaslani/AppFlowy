@@ -1861,3 +1861,18 @@ it('jumps to real sections in a Persian guide article without adding a menu to a
   cy.get('#section-2').should('have.attr', 'aria-labelledby', 'section-heading-2')
     .contains('h2', 'محتوا را اضافه کنید').should('be.visible');
 });
+
+it('finds the target language guide and distinguishes review from direct translation', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('زبان مقصد ترجمه');
+    cy.contains('a', 'خلاصه و ترجمهٔ ردیف').should('have.attr', 'href', '#ai-row-review').click();
+  });
+  cy.location('hash').should('eq', '#ai-row-review');
+  cy.get('[data-testid="hambaft-ai-row-guide"]').within(() => {
+    cy.contains('p', 'قبل از ساخت پیش‌نمایش آن را چک کنید').should('be.visible');
+    cy.contains('p', 'بازبینیِ قبلی با زبان تازه چیزی نمی‌فرستد').should('be.visible');
+    cy.contains('p', 'دکمهٔ اجرای مستقیم، مرحلهٔ بازبینی و تأیید این مسیر را ندارد').should('be.visible');
+  });
+});
