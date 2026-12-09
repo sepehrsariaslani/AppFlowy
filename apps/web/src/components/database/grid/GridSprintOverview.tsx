@@ -280,6 +280,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
                       const next = taskOrderModes.find((choice) => choice === event.currentTarget.value);
 
                       if (next) {
+                        if (next === 'view' && rows.length === 1) taskSearchInput.current?.focus();
                         setTaskOrder(next);
                         setLimit(TASK_PAGE_SIZE);
                       }

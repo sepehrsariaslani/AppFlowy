@@ -641,6 +641,30 @@ describe('GridSprintOverview', () => {
     Object.values(mockRowMap).forEach((doc) => doc.destroy());
   });
 
+  it('keeps focus when turning off task-name sorting after the sprint shrinks to one task', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'incomplete'].map((id) => ({ id, height: 0 })),
+    };
+
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const order = screen.getByRole<HTMLSelectElement>('combobox', { name: 'nativeSprint.taskOrder' });
+
+    order.focus();
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+    rerender(<GridSprintOverview grouping={{
+      ...grouping, rowOrders: [{ id: 'incomplete', height: 0 }],
+    }} />);
+    expect(document.activeElement).toBe(order);
+    expect(order.value).toBe('nameAscending');
+    fireEvent.change(order, { target: { value: 'view' } });
+    expect(screen.queryByRole('combobox', { name: 'nativeSprint.taskOrder' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' }));
+    expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+  });
+
   it('keeps task search visible and clearable when the view shrinks to one task', () => {
     const grouping: GridGrouping = {
       isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
