@@ -1241,8 +1241,10 @@ describe('Public project CSV preview', () => {
     cy.get('[data-testid="hambaft-project-csv-preview"]').find('[role="status"]')
       .should('contain.text', 'پیش‌نمایش بارگذاری نشد');
     cy.get('#starter-projects a[download]').should('have.attr', 'href', sample);
-    cy.get('[data-testid="hambaft-project-csv-preview"]').contains('button', 'تلاش دوباره').click();
+    cy.get('[data-testid="hambaft-project-csv-preview"]').contains('button', 'تلاش دوباره').focus().click();
     cy.get('[data-testid="hambaft-project-csv-preview"]').find('tbody tr').should('have.length', 3);
+    cy.focused().should('match', '[data-testid="hambaft-project-csv-preview"] summary');
+    cy.get('[data-testid="hambaft-project-csv-preview"]').should('have.attr', 'open');
   });
 });
 

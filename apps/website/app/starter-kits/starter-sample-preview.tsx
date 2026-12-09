@@ -29,6 +29,7 @@ export default function StarterSamplePreview({ filename, fields, label, testId }
 }) {
   const file = `/starter-files/${encodeURIComponent(filename)}`;
   const details = useRef<HTMLDetailsElement>(null);
+  const previewHeading = useRef<HTMLElement>(null);
   const [ready, setReady] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -70,7 +71,7 @@ export default function StarterSamplePreview({ filename, fields, label, testId }
     <details ref={details} data-testid={testId} data-ready={ready}
       className='mt-4 w-full min-w-0 rounded-lg border border-border p-3'
     >
-      <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
+      <summary ref={previewHeading} className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
         {label}
       </summary>
       {expanded && preview.kind === 'loading' && (
@@ -79,7 +80,12 @@ export default function StarterSamplePreview({ filename, fields, label, testId }
       {expanded && preview.kind === 'failed' && (
         <div className='mt-2 text-sm leading-7 text-text-secondary'>
           <p role='status'>پیش‌نمایش بارگذاری نشد. می‌توانید لینک دانلود بالا را جداگانه امتحان کنید.</p>
-          <button type='button' onClick={() => setAttempt((previous) => previous + 1)}
+          <button type='button' onClick={(event) => {
+            if (event.currentTarget.ownerDocument.activeElement === event.currentTarget) {
+              previewHeading.current?.focus();
+            }
+            setAttempt((previous) => previous + 1);
+          }}
             className='mt-1 rounded font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
           >تلاش دوباره</button>
         </div>
