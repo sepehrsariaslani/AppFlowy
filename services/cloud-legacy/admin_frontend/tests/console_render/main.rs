@@ -49,7 +49,8 @@ mod tests {
         assert!(!html.contains("<b>synthetic@example.invalid</b>"));
         assert!(html.contains("مدیریت پایگاه‌دادهٔ"));
         assert!(html.contains("مدیریت فضای ذخیره‌سازی اشیا"));
-        assert!(html.contains(r#"href="/pgadmin" aria-label="باز کردن pgAdmin""#));
+        assert!(html.contains(r#"href="/pgadmin" aria-label="باز کردن pgAdmin" aria-describedby="admin-console-pgadmin-purpose admin-console-service-access""#));
+        assert!(html.contains(r#"href="/minio" aria-label="باز کردن MinIO" aria-describedby="admin-console-minio-purpose admin-console-service-access""#));
         assert!(html.contains(r#"href="/minio""#));
     }
 
