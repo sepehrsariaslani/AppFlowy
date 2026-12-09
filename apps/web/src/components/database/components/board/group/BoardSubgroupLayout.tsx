@@ -211,6 +211,11 @@ function BoardLanes({
     selection: mode.selection, busy: mode.busy, rowIds: projection.rowIds,
   } : null, [mode.active, mode.selection, mode.busy, projection.rowIds]);
   const jumpIndex = lanes.findIndex(({ id }) => id === jumpLane);
+
+  useLayoutEffect(() => {
+    if (jumpLane && jumpIndex < 0) setJumpLane('');
+  }, [jumpIndex, jumpLane]);
+
   const jumpToLane = () => {
     const container = scroller.current;
     if (!container || jumpIndex < 0) return;

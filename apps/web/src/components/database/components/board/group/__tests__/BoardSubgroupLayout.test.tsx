@@ -163,6 +163,13 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
 
   await act(async () => { cell.set(YjsDatabaseKey.data, 'No'); });
   expect(screen.queryByTestId('board-subgroup-checked')).toBeNull();
+  expect(jump.value).toBe('');
+  expect(go.disabled).toBe(true);
+  await act(async () => { cell.set(YjsDatabaseKey.data, 'Yes'); });
+  expect(screen.getByTestId('board-subgroup-checked')).toBeTruthy();
+  expect(jump.value).toBe('');
+  expect(go.disabled).toBe(true);
+  await act(async () => { cell.set(YjsDatabaseKey.data, 'No'); });
   const uncheckedLane = () => within(screen.getByTestId('board-subgroup-unchecked'));
   const uncheckedToggle = () => uncheckedLane().getByRole('button', { name: 'gallery.subgroups.unchecked 1' });
 
