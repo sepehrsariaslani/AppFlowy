@@ -140,6 +140,17 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
   expect(checkedPanel && checkedPanel.hidden).toBe(true);
   expect(screen.getByRole('status').textContent).toBe('board.subgroupAllCollapsed');
+  const jump = screen.getByRole<HTMLSelectElement>('combobox', { name: 'board.subgroupJumpLabel' });
+  const go = screen.getByRole<HTMLButtonElement>('button', { name: 'board.subgroupJumpGo' });
+
+  expect(go.disabled).toBe(true);
+  jump.focus();
+  fireEvent.change(jump, { target: { value: 'checked' } });
+  expect(document.activeElement).toBe(jump);
+  fireEvent.click(go);
+  expect(document.activeElement).toBe(checkedToggle);
+  expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByTestId('board-subgroup-task-shared')).toBeNull();
   expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
   expect(navigateToRow).not.toHaveBeenCalled();
   fireEvent.click(expand);

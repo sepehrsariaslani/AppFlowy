@@ -131,6 +131,8 @@ function BoardLanes({
   )).map(({ fieldId }) => fieldId), [aiEnabled, allowedProperties, fieldId, fields, primaryFieldId]);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const lanePanelPrefix = useId();
+  const [jumpLane, setJumpLane] = useState('');
+  const jumpSelectId = useId();
   const scroller = useRef<HTMLDivElement>(null);
   const nextFocus = useRef<{ trigger: HTMLButtonElement; firstNewIndex: number } | null>(null);
 
@@ -208,6 +210,15 @@ function BoardLanes({
   const bulkContext = useMemo(() => mode.active ? {
     selection: mode.selection, busy: mode.busy, rowIds: projection.rowIds,
   } : null, [mode.active, mode.selection, mode.busy, projection.rowIds]);
+  const jumpIndex = lanes.findIndex(({ id }) => id === jumpLane);
+  const jumpToLane = () => {
+    const container = scroller.current;
+    if (!container || jumpIndex < 0) return;
+    const target = container.ownerDocument.getElementById(`${lanePanelPrefix}-${jumpIndex}-toggle`);
+    if (!target || !container.contains(target)) return;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  };
   const anyOpen = projection.sections.some(({ expanded }) => expanded);
   const anyClosed = projection.sections.some(({ expanded }) => !expanded);
   const setAllVisibleLanes = (open: boolean) => {
@@ -232,6 +243,7 @@ function BoardLanes({
           <button
             aria-expanded={expanded}
             aria-controls={panelId}
+            id={`${panelId}-toggle`}
             className='my-2 flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium hover:bg-fill-content-hover focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
             onClick={() => setClosed((current) => {
               const next = new Set(current);
@@ -272,6 +284,21 @@ function BoardLanes({
           <button type='button' aria-disabled={!anyClosed || mode.active || mode.busy}
             className='rounded-md px-2 py-1 focus-visible:ring-1 focus-visible:ring-fill-theme-thick aria-disabled:opacity-50'
             onClick={() => setAllVisibleLanes(true)}>{t('board.expandVisibleSubgroups')}</button>
+          <div className='flex min-w-0 flex-wrap items-center gap-2'>
+            <label htmlFor={jumpSelectId}>{t('board.subgroupJumpLabel')}</label>
+            <select id={jumpSelectId} value={jumpIndex < 0 ? '' : jumpLane}
+              className='min-w-0 max-w-full rounded-md border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+              onChange={(event) => setJumpLane(event.currentTarget.value)}>
+              <option value=''>{t('board.subgroupJumpPlaceholder')}</option>
+              {lanes.map((lane) => (
+                <option key={lane.id} value={lane.id}>{lane.label ?? t(`gallery.subgroups.${lane.id}`)}</option>
+              ))}
+            </select>
+            <button type='button' disabled={jumpIndex < 0} onClick={jumpToLane}
+              className='rounded-md px-2 py-1 focus-visible:ring-1 focus-visible:ring-fill-theme-thick disabled:opacity-50'>
+              {t('board.subgroupJumpGo')}
+            </button>
+          </div>
         </div>
       )}
       <BoardBulkSelectionContext.Provider value={bulkContext}>
