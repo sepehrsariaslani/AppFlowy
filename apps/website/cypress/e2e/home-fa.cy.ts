@@ -1867,6 +1867,7 @@ it('finds the guide for copying decisions rather than action checklists', () => 
     cy.contains('p', 'نه چک‌لیست اقدام').should('be.visible');
     cy.contains('p', 'متن جلسه و ارجاع‌ها کپی نمی‌شوند').should('be.visible');
     cy.contains('p', 'بدون ارجاع معتبر به همین جلسه').should('be.visible');
+    cy.contains('p', 'اگر «چند ارجاع» می‌بینید').should('be.visible');
     cy.contains('p', 'بازگشت به تصمیم جلسه').should('be.visible');
     cy.contains('p', 'خلاصهٔ تازه را دوباره بررسی کنید').should('be.visible');
     cy.contains('p', 'فقط متن همان تصمیم کپی شود').should('be.visible');
