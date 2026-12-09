@@ -247,6 +247,9 @@ mod tests {
         assert!(html.contains(r#"<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl""#));
         assert!(html.contains(r#"role="region" aria-labelledby="admin-users-caption" tabindex="0""#));
         assert!(html.contains(r#"<caption id="admin-users-caption">فهرست کاربران</caption>"#));
+        assert!(html.contains(r#"aria-describedby="admin-user-filter-hint""#));
+        assert_eq!(html.matches(r#"id="admin-user-filter-hint""#).count(), 1);
+        assert!(html.contains("برای دیدن حساب‌های بدون ایمیل، جست‌وجو را پاک کنید."));
         assert!(html.contains("<span data-console-user-sort-fallback>ایمیل</span>"));
         assert!(html.contains("مرتب‌کردن کاربران همین فهرست بر اساس ایمیل"));
         assert!(html.contains(r#"data-console-user-filter hidden"#));
@@ -287,6 +290,7 @@ mod tests {
         let html = AdminUsersFixture { users: &[] }.render().unwrap();
         assert!(html.contains("کاربری برای نمایش وجود ندارد."));
         assert!(html.contains("در منوی مدیریت به «ساخت کاربر» بروید."));
+        assert!(!html.contains("admin-user-filter-hint"));
         assert!(!html.contains("data-console-user-query"));
         assert!(!html.contains(r#"tabindex="0""#));
         assert!(!html.contains("hx-delete"));

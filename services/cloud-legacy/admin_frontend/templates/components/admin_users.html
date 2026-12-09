@@ -4,8 +4,10 @@
   <div class="admin-user-search" data-console-user-filter hidden>
     <label for="admin-user-filter">جست‌وجوی ایمیل در همین فهرست</label>
     <input id="admin-user-filter" data-console-user-query type="search" dir="ltr"
-      autocomplete="off" spellcheck="false" maxlength="254" aria-controls="admin-users-table" />
+      autocomplete="off" spellcheck="false" maxlength="254" aria-controls="admin-users-table"
+      aria-describedby="admin-user-filter-hint" />
     <button class="admin-filter-clear" type="button" data-console-filter-clear hidden>پاک‌کردن جست‌وجو</button>
+    <small id="admin-user-filter-hint">جست‌وجو فقط ایمیل‌های همین فهرست را می‌سنجد. برای دیدن حساب‌های بدون ایمیل، جست‌وجو را پاک کنید.</small>
     <p data-console-user-filter-status role="status" aria-atomic="true"></p>
   </div>
   {% endif %}
