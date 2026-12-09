@@ -1,21 +1,24 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
-## بررسی ادامهٔ ادغام P04
+## بررسی نتیجهٔ شاخهٔ P04
 
-- بررسی `codex/p04-gallery-list-pagination` نشان داد تغییر `GroupData.rows` از `Vec<Row>` به `Vec<RowId>`، در `frontend/rust-lib/flowy-database2/src/entities/group_entities/group.rs` خروجی `GroupPB.rows` را به metadata فقط شناسه تبدیل می‌کند. مسیرهای `view_editor.rs` و `services/group/configuration.rs` همچنان `GroupPB::from` را برای ارسال گروه به مصرف‌کننده‌ها استفاده می‌کنند؛ بدون بازیابی metadata، جایگزینی مستقیم می‌تواند اطلاعات ردیف را حذف کند. ادغام آزمایشی لغو شد؛ شاخه حفظ است.
-- دستور بررسی: `git diff --cached` هنگام ادغام آزمایشی؛ نتیجه و بررسی فراخوانی‌ها با `rg GroupPB::from`. Flutter و Dart در PATH موجود نیستند. گام بعد: بازسازی metadata در همهٔ مرزهای `GroupPB` و آزمون Board/Gallery/List و مصرف‌کننده‌های اعلان، سپس ادغام شاخه.
+- تاریخچهٔ `codex/p04-gallery-list-pagination` ثبت شد؛ کد جاری `GetGroupSummaries`/`GetGroupRowsPage`، اتصال Gallery/List، revision تازهٔ گروه پیش از اعلان group-by، صف حداکثر چهار صفحه و پاک‌سازی انتخاب ردیف حذف‌شده را دارد. `GalleryPage`, `database_view_service.dart`, `database_controller.dart` و `view_editor.rs` بررسی شدند.
+- بهینه‌سازی همان شاخه که `GroupData.rows` را از `Vec<Row>` به `Vec<RowId>` تبدیل می‌کند اعمال نشد: `GroupPB::from` و مصرف‌کننده‌های قدیمی مانند Board و مسیرهای اعلان هنوز `RowMetaPB` کامل می‌خواهند؛ تبدیل به metadata فقط شناسه، فیلدهای ردیف را خالی می‌فرستد. بهینه‌سازی cache پس از مهاجرت یا hydrate کردن همهٔ consumerهای legacy و آزمون آن‌ها قابل انجام است.
+- بررسی ایستا با `rg` و خواندن مسیرهای مصرف‌کننده انجام شد؛ Flutter/Dart در PATH نیست. `cargo fmt` به فایل protobuf تولیدشدهٔ موجودنبود برخورد کرد و آزمون Rust با ۵٫۹ گیگابایت فضای آزاد اجرا نشد. گام بعد: مهاجرت Board/consumerهای legacy به API صفحه‌بندی یا hydrate امن metadata، سپس آزمون Rust و Flutter.
 
 
-## ادامهٔ ادغام سه شاخهٔ باز
+## ادامهٔ ادغام دو شاخهٔ باز
 
-- سه شاخه باز مانده‌اند: `codex/main-map-release`، `codex/p04-gallery-list-pagination` و `codex/wip-local-before-upstream-20261201`. هر سه شاخهٔ درج AI در تاریخچه ادغام شده‌اند و append موجود تا backend اتمیک و leaseدار غیرفعال است. P09 در تاریخچه ثبت شد؛ Cloud مهمان فقط به ریشه‌ای دسترسی می‌گیرد که پاسخ مستقیم فعلی Cloud فهرست کند، نه فرزندهایی که صرفاً در cache دیده می‌شوند. کد شاخهٔ P09 که فهرست Cloud را از cache محلی و refresh پس‌زمینه می‌ساخت انتخاب نشد، چون پاسخ cacheشده برای مجوز کافی نیست. Flutter/Rust و Cloud زنده هنوز آزمون می‌خواهند.
-- بررسی‌ها تا این مرحله: `git diff --cached --check`، parse JSON فارسی/انگلیسی و ممیزی مسیرهای مصرف‌کننده انجام شد. گام بعد: بررسی سه شاخهٔ باقی‌مانده، اجرای آزمون Rust محدود در صورت کفایت فضای دیسک، سپس بررسی کامل تاریخچه/درخت و آمادگی push عادی.
+- دو شاخه باز مانده‌اند: `codex/main-map-release` و `codex/wip-local-before-upstream-20261201`. سه شاخهٔ درج AI، شاخهٔ ACL و شاخهٔ صفحه‌بندی گروه در تاریخچهٔ `main` ثبت‌اند؛ محدودیت‌ها و تغییرهایی که به دلیل ناسازگاری رفتاری وارد نشدند در بخش‌های بالا ثبت شده‌اند. بررسی‌های باقی‌مانده: ممیزی تغییرهای map/WIP، سپس بررسی کامل تاریخچه/درخت و آمادگی push عادی.
+- بررسی‌ها تا این مرحله: `git diff --check` و parse JSON فارسی/انگلیسی موفق؛ Flutter/Dart موجود نیست. `cargo fmt -p flowy-folder -- --check` به فایل تولیدشدهٔ protobuf موجودنبود برخورد کرد؛ rustfmt مستقیم اختلاف‌های قالب‌بندی قدیمی همین فایل را نیز نشان داد. فضای آزاد ۵٫۹ گیگابایت و `target` فقط ۲۲ مگابایت بود؛ build/test Rust شروع نشد تا فضای کاربر پر نشود.
 
 - شاخهٔ `codex/p13-append-race-de7` ادغام شد: درج پیام در سند موجود قبل از بازکردن سند متوقف می‌شود، کلید `chatAppendUnavailable` در فارسی/انگلیسی افزوده شد و تست برای پیام خالی، فراخوانی هم‌زمان و پشت‌سرهم اضافه شد. ساخت صفحهٔ تازه تغییر نکرده است. این گارد race واقعی backend را حل نمی‌کند؛ درج تا پیاده‌سازی append اتمیک و lease backend غیرفعال می‌ماند. آزمون Flutter، analyze، build و QA اجرا نشده‌اند چون Flutter/Dart در محیط موجود نیست.
 
 - شاخه‌های تکراری `codex/p13-append-race-2186` و `codex/p13-append-race-43bd` پس از مقایسهٔ تغییر کد با گارد `de7` در تاریخچه ثبت شدند؛ تست جاری علاوه بر هم‌زمانی، متن خالی و درخواست پشت‌سرهم را نیز پوشش می‌دهد. تفاوت رفتار مفیدی بیرون از گاردی که ادغام شد باقی نماند.
 
 - شاخهٔ `codex/p09-acl-local-80df` در تاریخچه ثبت شد. `flowy-folder/src/manager.rs` اکنون پاسخ Cloud را فقط برای ریشه‌های صریح نگه می‌دارد؛ child viewهای cacheشده از پاسخ share حذف می‌شوند و فهرست/دریافت مهمان فقط ریشه‌های مستقیماً فهرست‌شده را می‌پذیرد. مسیر جاری Cloud ابتدا API احراز‌شده را می‌خواند؛ بازنویسی شاخه به پاسخ cache محلی همراه refresh پس‌زمینه ادغام نشد. سیاست کلی Dart که همهٔ Cloud را رد می‌کرد هم اعمال نشد، چون چندین مسیر جاری از lookup مستقیم Cloud استفاده می‌کنند. تست Rust جدید نوشته شد ولی اجرا و QA زنده بازند.
+
+- شاخهٔ `codex/p04-gallery-list-pagination` در تاریخچه ثبت شد؛ API صفحه‌بندی و کنترل‌های revision/selection آن در پیاده‌سازی جاری موجود بود. بهینه‌سازی نگهداری فقط `RowId` به دلیل خروجی ناقص `GroupPB.rows` و مصرف‌کننده‌های قدیمی اعمال نشد؛ این مورد به‌عنوان کار باز و نه قابلیت تکمیل‌شده ثبت شد.
 
 
 - شاخهٔ `codex/p10-history-collab-local` در تاریخچه ادغام شد: preview و diff در `snapshot_history_action.dart` و `snapshot_text_diff.dart` موجودند؛ کنترل فعلی Cloud برای snapshot از درخواست سند backend استفاده می‌کند. قرارداد سهم مستقیم/تو‌در‌تو و revoke در Cloud زنده تأیید نشده است. `git diff --cached --check` موفق؛ آزمون Flutter/Rust باز است.

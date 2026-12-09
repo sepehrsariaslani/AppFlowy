@@ -1050,6 +1050,8 @@
 - append پیام AI به سند موجود تا وجود append اتمیک با اعتبارسنجی anchor و مجوز/قفل backend و lease همهٔ مصرف‌کنندگان غیرفعال است. `DocumentManager` هنگام open مالکیت نمی‌دهد و close نشست مشترک را خارج می‌کند؛ صف isolate و readback پس از write جلوی race سایر مصرف‌کنندگان را نمی‌گیرند. شکست بخشی و persistence و QA واقعی بازند.
 
 - P09 / مجوز Cloud مهمان: پاسخ احراز‌شدهٔ `get_shared_views` فقط ریشه‌های مستقیم را مجاز می‌کند؛ child viewهای cacheشده دیگر به‌عنوان فرزند مجاز وارد پاسخ نمی‌شوند و فهرست/دریافت مهمان به شناسهٔ ریشه محدود است. پاسخ DTO هنوز freshness/effective ACL برای فرزند را تضمین نمی‌کند؛ دسترسی مهمان به child تا قرارداد سرور و آزمون revoke زنده باز است. منبع پاسخ در نسخهٔ جاری درخواست Cloud است، نه cache محلی با refresh پس‌زمینه.
+
+- P04 / حافظهٔ گروه: Gallery/List اکنون صفحه‌بندی گروه و cache محدود دارند، اما Rust `GroupData` هنوز `Row` کامل نگه می‌دارد چون `GroupPB` قدیمی برای Board و اعلان‌ها `RowMetaPB` کامل می‌فرستد. تبدیل cache به شناسه تنها پس از مهاجرت/hydrate consumerها امن است؛ مصرف حافظهٔ گروه‌های چندانتخابی و آزمون آن باز است.
 - ۱ دسامبر — P04.02 / Feed reader snapshot: fallbackهای Quote/Code/Callout و بلوک ناشناخته از surface/radius/spacing توکن‌های AppFlowy UI استفاده می‌کنند؛ indent با EdgeInsetsDirectional در RTL/LTR حفظ می‌شود. تست widget برای light/dark و LTR/RTL افزوده شد ولی اجرا نشده؛ فایل‌ها `feed_document_snapshot.dart` و `feed_document_snapshot_theme_test.dart`. این بهبود style، رندر کامل بلوک‌ها یا مجوز/Cloud را تأیید نمی‌کند.
 
 - P13: log مستقیم متن prompt/پاسخ/context/query و JSON نامعتبر در مسیرهای منتخب AI حذف شد؛ ممیزی همهٔ خطاها و سرویس‌ها، تست log capture و runtime و پاک‌سازی داده‌های قبلی انجام نشده‌اند.
