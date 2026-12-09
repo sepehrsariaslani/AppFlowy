@@ -1797,17 +1797,25 @@ it('finds the sprint review reset guide without implying changes to tasks', () =
   });
 });
 
-it('keeps one keyboard navigation landmark on the Persian guide index and article', () => {
-  cy.viewport(390, 844);
-  for (const [url, id] of [
-    ['/guide', 'hambaft-guide-index-title'],
-    ['/guide/getting-started-with-appflowy', 'hambaft-guide-article-title'],
+it('checks marketing guide redirects without visiting an external host', () => {
+  for (const [url, destination] of [
+    ['/guide', 'https://docs.hambaft.ir'],
+    ['/guide/getting-started-with-appflowy', 'https://docs.hambaft.ir/getting-started-with-appflowy'],
   ]) {
-    cy.visit(url);
-    cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
-    cy.get(`section[aria-labelledby="${id}"]`).should('have.attr', 'dir', 'rtl').and('have.attr', 'lang', 'fa');
-    cy.get(`h1#${id}`).should('be.visible');
-    cy.get('.hambaft-skip-link').focus().click();
-    cy.focused().should('have.attr', 'id', 'hambaft-main-content');
+    cy.request({ url, followRedirect: false }).then((response) => {
+      expect(response.status).to.equal(308);
+      expect(String(response.headers.location).replace(/\/$/, '')).to.equal(destination);
+    });
   }
+});
+
+it('keeps one main landmark and skip target on the locally rewritten Persian docs article', () => {
+  cy.viewport(390, 844);
+  cy.visit({ url: '/getting-started-with-appflowy', headers: { Host: 'docs.hambaft.ir' } });
+  cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
+  cy.get('section[aria-labelledby="hambaft-guide-article-title"]')
+    .should('have.attr', 'dir', 'rtl').and('have.attr', 'lang', 'fa');
+  cy.get('h1#hambaft-guide-article-title').should('be.visible');
+  cy.get('.hambaft-skip-link').focus().click();
+  cy.focused().should('have.attr', 'id', 'hambaft-main-content');
 });
