@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p04-04-category-color-5cefb8f` ادغام شد؛ patch کد آن با `00cba77dbce` ادغام‌شده یکسان است و اسناد قدیمی در تاریخچه حفظ شدند. `git diff --cached --check` موفق؛ آزمون Flutter باز است.
+
+
 - آزمون قدیمی بازنشانی رنگ در `chart_view_settings_test.dart` با قرارداد کنونی حذف کلید خالی و خواندن دوباره هماهنگ شد؛ مسیر ذخیره در `chart_page.dart` کلید قبلی را حذف می‌کند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
 
 
