@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p05-failclosed-migration-contract` ادغام شد. مدل metadata و آزمون‌های شاخه با نسخه جاری مقایسه شدند؛ نگهبان ویرایش در `text_cell_bloc.dart` و `editable_cell_skeleton/text.dart` شامل بررسی مجدد هنگام ذخیره است. `git diff --cached --check` موفق؛ اجرای آزمون Flutter و QA باز است.
+
+
 - شاخهٔ `codex/p04-gallery-list-pagination-main43bd` ادغام شد: مدل نسل درخواست و دو آزمون آن با نسخه فعلی یکسان‌اند؛ صف محدود درخواست‌ها، پاک‌کردن انتخاب ردیف حذف‌شده و کنترل نسل در `gallery_page.dart` بررسی شدند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter و QA باز است.
 
 
