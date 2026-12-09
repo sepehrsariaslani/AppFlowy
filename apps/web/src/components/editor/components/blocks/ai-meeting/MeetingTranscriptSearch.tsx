@@ -51,7 +51,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const [includeTimes, setIncludeTimes] = useState(false);
   const [openedId, setOpenedId] = useState<string>();
   const [timeDraft, setTimeDraft] = useState(emptyTimeDraft);
-  const [timeError, setTimeError] = useState(false);
+  const [timeError, setTimeError] = useState<'from' | 'to' | 'both' | null>(null);
   const [timeFilter, setTimeFilter] = useState<{ start?: number; end?: number } | null>(null);
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const entries = useMemo(() => {
@@ -118,13 +118,21 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
     const to = timeDraft.to.trim();
     const start = from ? parseMeetingOffset(from) : undefined;
     const end = to ? parseMeetingOffset(to) : undefined;
-    if ((!from && !to) || (from && start === undefined) || (to && end === undefined) ||
+    const invalidFrom = Boolean(from) && start === undefined;
+    const invalidTo = Boolean(to) && end === undefined;
+
+    if ((!from && !to) || (invalidFrom && invalidTo) ||
         (start !== undefined && end !== undefined && start > end)) {
-      setTimeError(true);
+      setTimeError('both');
+      return;
+    }
+
+    if (invalidFrom || invalidTo) {
+      setTimeError(invalidFrom ? 'from' : 'to');
       return;
     }
     setTimeFilter({ start, end });
-    setTimeError(false);
+    setTimeError(null);
     setIncludeTimes(false);
     setOpenedId(undefined);
     setLimit(ENTRY_LIMIT);
@@ -144,7 +152,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               setSpeakerFilter('');
               setTimeFilter(null);
               setTimeDraft(emptyTimeDraft);
-              setTimeError(false);
+              setTimeError(null);
               setLimit(ENTRY_LIMIT);
               setIncludeTimes(false);
               setOpenedId(undefined);
@@ -184,8 +192,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               <label key={edge} className='grid min-w-0 gap-1'>
                 {t('document.aiMeeting.transcriptSearch.' + (edge === 'from' ? 'timeFrom' : 'timeTo'))}
                 <Input ref={edge === 'from' ? timeFromInputRef : undefined} dir='ltr' placeholder='00:00' maxLength={9}
-                  className='h-8 max-w-28' value={timeDraft[edge]} aria-invalid={timeError || undefined}
-                  aria-describedby={timeError ? timeErrorId : undefined}
+                  className='h-8 max-w-28' value={timeDraft[edge]} aria-invalid={timeError === 'both' || timeError === edge || undefined}
+                  aria-describedby={timeError === 'both' || timeError === edge ? timeErrorId : undefined}
                   enterKeyHint='done'
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -194,7 +202,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                   }}
                   onChange={(event) => {
                     setTimeDraft((draft) => ({ ...draft, [edge]: event.target.value }));
-                    setTimeError(false);
+                    setTimeError(null);
                   }} />
               </label>
             ))}
@@ -204,7 +212,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               onClick={() => {
                 setTimeFilter(null);
                 setTimeDraft(emptyTimeDraft);
-                setTimeError(false);
+                setTimeError(null);
                 setIncludeTimes(false);
                 setOpenedId(undefined);
                 setLimit(ENTRY_LIMIT);

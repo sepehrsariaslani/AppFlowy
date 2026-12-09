@@ -938,6 +938,12 @@ it('filters the transcript by recorded start time with both endpoints included',
   fireEvent.change(to, { target: { value: '00:60' } });
   fireEvent.click(apply);
   const timeError = within(search).getByRole('alert');
+  expect(from.hasAttribute('aria-describedby')).toBe(false);
+  expect(to.getAttribute('aria-describedby')).toBe(timeError.id);
+  expect(to.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.change(from, { target: { value: '00:09' } });
+  fireEvent.change(to, { target: { value: '00:08' } });
+  fireEvent.click(apply);
   expect(from.getAttribute('aria-describedby')).toBe(timeError.id);
   expect(to.getAttribute('aria-describedby')).toBe(timeError.id);
   expect(within(search).getByRole('button', { name: /Later phrase/ })).toBeTruthy();
