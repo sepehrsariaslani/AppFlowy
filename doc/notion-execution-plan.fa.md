@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p10-snapshot-acl-43bd33b` ادغام شد: کنترل دسترسی جاری در `document_deps.rs` از بررسی سند در backend و کنترل مجزای محیط محلی استفاده می‌کند و جایگزین بررسی قدیمی ancestry شده است. اسناد و کد پیشین در تاریخچه محفوظ‌اند؛ `git diff --cached --check` موفق و آزمون Rust و Cloud باز است.
+
+
 - چهار شاخهٔ `codex/p10-snapshot-audit-4017dcb`، `codex/p10-snapshot-revoke-43bd33b`، `codex/p10-snapshot-revoke-9355f7a` و `codex/p10-snapshot-revoke-de7eadf` پس از مقایسهٔ patch کد با `ee716e763f4` ادغام شدند؛ کد یکسان بود و اسناد قدیمی در تاریخچه محفوظ‌اند. `git diff --cached --check` موفق؛ اجرای آزمون Rust و QA Cloud باز است.
 
 
