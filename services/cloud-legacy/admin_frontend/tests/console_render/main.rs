@@ -502,7 +502,10 @@ mod tests {
         assert!(html.contains("نوع ورود یکپارچه"));
         assert!(html.contains(r##"hx-post="../../web-api/admin/sso" hx-target="#none""##));
         assert!(html.contains(r#"name="type" class="input" dir="ltr""#));
-        assert!(html.contains(r#"<option value="saml">SAML</option>"#));
+        assert!(html.contains(r#"<select id="admin-sso-type" name="type" class="input" dir="ltr" aria-describedby="admin-sso-type-help">"#));
+        assert!(html.contains(r#"<option value="saml" lang="en">SAML</option>"#));
+        assert_eq!(html.matches(r#"id="admin-sso-type-help""#).count(), 1);
+        assert!(html.contains(r#"فقط ارائه‌دهندهٔ <bdi lang="en" dir="ltr">SAML</bdi> پشتیبانی می‌شود."#));
         assert!(html.contains(r#"name="metadata_url""#));
         assert!(html.contains(r#"inputmode="url""#));
         assert!(!html.contains(r#"type="url""#));
