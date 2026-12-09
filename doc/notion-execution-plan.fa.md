@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p04-01-list-row-preview-80dfcbe` ادغام شد. پیش‌نمایش فشرده و کلیدهای فارسی/انگلیسی در کد فعلی وجود دارند؛ بررسی دوبارهٔ مجوز و ردیف پس از بارگذاری و نمایش زیرآیتم‌های جدید در `row_document_preview.dart` و `gallery_page.dart` حفظ شدند. `git diff --cached --check` موفق؛ آزمون Flutter و QA نمای فهرست باز است.
+
+
 - شاخهٔ `codex/p03-block-link-80df` ادغام شد: بررسی اعتبار بلوک و فضای کاری، نتیجهٔ clipboard و ترجمهٔ پیام با نسخه فعلی مقایسه شد؛ قابلیت جدیدتر بلوک همگام نیز حفظ شد. `git diff --cached --check` موفق؛ آزمون Flutter و clipboard واقعی باز است.
 
 
