@@ -17,7 +17,9 @@ void main() {
   test('closed history ignores blank and bounds memory', () {
     final history = ClosedTabHistory()..record('');
     expect(history.last, isNull);
-    for (var i = 0; i < 50; i++) history.record('$i');
+    for (var i = 0; i < 50; i++) {
+      history.record('$i');
+    }
     var count = 0;
     while (history.last != null) {
       history.remove(history.last!);

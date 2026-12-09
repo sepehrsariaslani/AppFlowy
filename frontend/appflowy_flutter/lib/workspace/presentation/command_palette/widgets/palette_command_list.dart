@@ -75,8 +75,10 @@ class PaletteCommandListState extends State<PaletteCommandList> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || _selectedId != id) return;
         final row = _rowKeys[id]?.currentContext;
-        if (row != null) Scrollable.ensureVisible(row, alignment: .5,
-          duration: Duration.zero,);
+        if (row != null) {
+          Scrollable.ensureVisible(row, alignment: .5,
+            duration: Duration.zero,);
+        }
       });
     }
     return true;

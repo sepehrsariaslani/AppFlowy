@@ -415,7 +415,9 @@ enum MoreOptionCommand {
   Future<void> onExecute(EditorState editorState, BuildContext context) async {
     final selection = editorState.selection;
     if (editorState.isDisposed || !editorState.editable ||
-        selection == null || selection.isCollapsed) return;
+        selection == null || selection.isCollapsed) {
+      return;
+    }
     if (this == link) {
       final nodes = editorState.getNodesInSelection(selection);
       final isHref = nodes.allSatisfyInSelection(selection, (delta) {

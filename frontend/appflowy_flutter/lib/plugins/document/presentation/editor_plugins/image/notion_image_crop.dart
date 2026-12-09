@@ -70,8 +70,10 @@ Future<String?> showNotionImageCrop(BuildContext context, String source, UserPro
       picture.dispose();
     }
   } catch (_) {
-    if (context.mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text('notionUi.cropFailed'.tr())),);
+    if (context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('notionUi.cropFailed'.tr())),);
+    }
     return null;
   } finally {
     image?.dispose();

@@ -103,8 +103,10 @@ class SettingsDialog extends StatelessWidget {
                   BlocBuilder<UserWorkspaceBloc, UserWorkspaceState>(
                     builder: (context, state) {
                       final workspace = state.currentWorkspace;
-                      if (workspace == null) return const Expanded(
-                        child: Center(child: CircularProgressIndicator.adaptive()),);
+                      if (workspace == null) {
+                        return const Expanded(
+                          child: Center(child: CircularProgressIndicator.adaptive()),);
+                      }
                       return Expanded(
                         child: getSettingsView(
                           workspace,

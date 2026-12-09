@@ -384,8 +384,9 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                       onChanged: _selectedTargetField == null
                           ? null
                           : (value) {
-                              if (value != null)
-                                setState(() => _aggregation = value);
+                              if (value != null) {
+                                  setState(() => _aggregation = value);
+                              }
                             },
                     ),
                     if (_saveError != null) ...[

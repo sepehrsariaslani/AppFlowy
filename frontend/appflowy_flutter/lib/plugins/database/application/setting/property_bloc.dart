@@ -85,8 +85,10 @@ class DatabasePropertyBloc
               Log.error(r);
               // Reconcile optimistic order with the current authoritative fields.
               final actual = _fieldController.fieldInfos;
-              if (!isClosed) emit(state.copyWith(fieldContexts:
-                actual.isEmpty ? previous : List<FieldInfo>.from(actual),),);
+              if (!isClosed) {
+                emit(state.copyWith(fieldContexts:
+                  actual.isEmpty ? previous : List<FieldInfo>.from(actual),),);
+              }
             });
           },
         );

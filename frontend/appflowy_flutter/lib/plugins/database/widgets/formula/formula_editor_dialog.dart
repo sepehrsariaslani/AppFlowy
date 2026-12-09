@@ -852,8 +852,9 @@ class _FormulaSyntaxController extends TextEditingController {
     final children = <TextSpan>[];
     var offset = 0;
     for (final match in _pattern.allMatches(text)) {
-      if (match.start > offset)
-        children.add(TextSpan(text: text.substring(offset, match.start)));
+      if (match.start > offset) {
+          children.add(TextSpan(text: text.substring(offset, match.start)));
+      }
       final token = match.group(0)!;
       final color = token.startsWith('/*')
           ? theme.colorScheme.onSurfaceVariant
@@ -869,8 +870,9 @@ class _FormulaSyntaxController extends TextEditingController {
       children.add(TextSpan(text: token, style: TextStyle(color: color)));
       offset = match.end;
     }
-    if (offset < text.length)
-      children.add(TextSpan(text: text.substring(offset)));
+    if (offset < text.length) {
+        children.add(TextSpan(text: text.substring(offset)));
+    }
     return TextSpan(style: style, children: children);
   }
 }

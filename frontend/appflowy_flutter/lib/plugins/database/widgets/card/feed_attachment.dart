@@ -118,9 +118,11 @@ class _FeedAttachmentState extends State<FeedAttachment> {
   }
 
   void _message(String key) {
-    if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(key.tr())),
-    );
+    if (mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(key.tr())),
+      );
+    }
   }
 
   Future<void> _act({required bool openLink}) async {
