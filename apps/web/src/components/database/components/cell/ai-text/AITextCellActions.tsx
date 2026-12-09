@@ -98,6 +98,7 @@ function AITextCellActions({
   const reviewToken = useRef(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [sourceSearch, setSourceSearch] = useState('');
+  const sourceSearchInput = useRef<HTMLInputElement>(null);
   const sourceTerms = normalizeDatabaseSearchText(sourceSearch).split(/\s+/).filter(Boolean);
   const matchingSources = review?.fields.filter(({ name }) => {
     const normalized = normalizeDatabaseSearchText(name);
@@ -342,6 +343,22 @@ function AITextCellActions({
     <Dialog open={reviewOpen} onOpenChange={(open) => { if (!open) closeReview(); }}>
       {reviewOpen && review && (
         <DialogContent className='whitespace-normal' onClick={(event) => event.stopPropagation()}
+          onEscapeKeyDown={(event) => {
+            const input = sourceSearchInput.current;
+
+            // Radix handles Escape in a document capture listener before the
+            // input's keydown handler can consume it.
+            if (!input || input !== input.ownerDocument.activeElement) return;
+            if (event.isComposing) {
+              event.preventDefault();
+              return;
+            }
+
+            if (sourceSearch) {
+              event.preventDefault();
+              setSourceSearch('');
+            }
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const trigger = returnFocus.current;
@@ -373,16 +390,10 @@ function AITextCellActions({
             </div>
           ) : review.fields.length ? (
             <div className='min-w-0'>
-              <Input type='search' dir='auto' value={sourceSearch} maxLength={100} disabled={loading}
+              <Input ref={sourceSearchInput} type='search' dir='auto' value={sourceSearch} maxLength={100} disabled={loading}
                 aria-label={t('grid.aiCellSearchSources')} placeholder={t('grid.aiCellSearchSources')}
                 className='mb-2'
-                onChange={(event) => setSourceSearch(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Escape' || event.nativeEvent.isComposing || !sourceSearch) return;
-                  event.preventDefault();
-                  event.stopPropagation();
-                  setSourceSearch('');
-                }} />
+                onChange={(event) => setSourceSearch(event.currentTarget.value)} />
               <div className='mb-2 flex flex-wrap gap-2'>
                 <Button type='button' variant='ghost' size='sm' disabled={loading}
                   aria-disabled={!canSelectMatches || loading}

@@ -129,8 +129,13 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   expect(screen.getByText('grid.aiCellSelectedOutsideSearch')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellSelectOnlyMatchingSources' }));
   expect(screen.queryByText('grid.aiCellSelectedOutsideSearch')).toBeNull();
+  search.focus();
+  fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+  expect(search.value).toBe('ستون ديگر');
   fireEvent.keyDown(search, { key: 'Escape' });
+  expect(screen.getByRole('dialog')).toBeTruthy();
   expect(search.value).toBe('');
+  expect(document.activeElement).toBe(search);
   expect((screen.getByRole<HTMLInputElement>('checkbox', { name: 'عنوان کار' })).checked).toBe(false);
   expect(mockSummary).not.toHaveBeenCalled();
   expect(mockTranslate).not.toHaveBeenCalled();
