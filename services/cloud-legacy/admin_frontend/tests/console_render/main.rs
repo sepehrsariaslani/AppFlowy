@@ -601,6 +601,37 @@ mod tests {
         assert!(!html.contains("hx-delete"));
     }
 
+    #[test]
+    fn explains_missing_sso_dates_in_details_and_list() {
+        let list = AdminSsoListFixture {
+            sso_providers: &[SsoRow {
+                id: "fixture-sso",
+                saml: SsoSaml { entity_id: "fixture-issuer" },
+                created_at: "  ",
+            }],
+        }.render().unwrap();
+        let detail = AdminSsoDetailFixture {
+            sso_provider: &DetailedSso {
+                id: "fixture-sso",
+                saml: DetailedSaml {
+                    entity_id: "fixture-issuer",
+                    metadata_xml: None,
+                    attribute_mapping: FixtureAttributeMapping { keys: None },
+                },
+                domains: vec![],
+                created_at: "",
+                updated_at: "2026-12-06T09:00:00Z",
+            },
+            mapping_json: "{}",
+        }.render().unwrap();
+
+        assert!(list.contains("زمان ایجاد ثبت نشده"));
+        assert!(!list.contains("data-console-time"));
+        assert!(detail.contains("زمان ایجاد ثبت نشده"));
+        assert_eq!(detail.matches("data-console-time").count(), 1);
+        assert!(detail.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+    }
+
     fn render_sso_without_entries(xml: Option<&'static str>, mapping_json: &str) -> String {
         render_sso_without_entries_for_entity(xml, mapping_json, "synthetic-entity")
     }

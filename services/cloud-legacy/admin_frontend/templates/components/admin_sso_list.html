@@ -38,7 +38,11 @@
       {% for sso_provider in sso_providers %}
       <tr>
         <td data-console-sso-entity>{% if sso_provider.saml.entity_id.trim().is_empty() %}<span id="console-sso-entity-{{ loop.index }}" data-console-sso-entity-missing>شناسهٔ ارائه‌دهنده ثبت نشده است.</span>{% else %}<bdi id="console-sso-entity-{{ loop.index }}" dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi>{% endif %}</td>
-        <td><time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time></td>
+        <td>
+          {% if sso_provider.created_at.trim().is_empty() %}زمان ایجاد ثبت نشده{% else %}
+          <time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time>
+          {% endif %}
+        </td>
         <td>
           <div class="admin-user-actions">
             <button type="button" class="button cyan"

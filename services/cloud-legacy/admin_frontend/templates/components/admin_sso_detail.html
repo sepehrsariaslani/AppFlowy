@@ -28,9 +28,17 @@
       </ul>
     </dd>
     <dt>زمان ایجاد</dt>
-    <dd><time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time></dd>
+    <dd>
+      {% if sso_provider.created_at.trim().is_empty() %}زمان ایجاد ثبت نشده{% else %}
+      <time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time>
+      {% endif %}
+    </dd>
     <dt>آخرین به‌روزرسانی</dt>
-    <dd><time class="console-date" data-console-time datetime="{{ sso_provider.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.updated_at|escape }}</bdi></time></dd>
+    <dd>
+      {% if sso_provider.updated_at.trim().is_empty() %}زمان آخرین به‌روزرسانی ثبت نشده{% else %}
+      <time class="console-date" data-console-time datetime="{{ sso_provider.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.updated_at|escape }}</bdi></time>
+      {% endif %}
+    </dd>
   </dl>
   <section aria-labelledby="admin-sso-xml-heading">
     <h3 id="admin-sso-xml-heading">فرادادهٔ <bdi lang="en" dir="ltr">XML</bdi></h3>
