@@ -21,6 +21,42 @@ mod tests {
         path_prefix: &'a str,
     }
 
+    #[derive(Template)]
+    #[template(path = "pages/login.html")]
+    struct LegacyLoginFixture<'a> {
+        path_prefix: &'a str,
+        oauth_providers: &'a [&'a str],
+        redirect_to: Option<&'a str>,
+        oauth_redirect_to: &'a str,
+    }
+
+    #[test]
+    fn legacy_console_login_is_persian_without_changing_form_contracts() {
+        let html = LegacyLoginFixture {
+            path_prefix: "/console-test",
+            oauth_providers: &["Google"],
+            redirect_to: Some("/console-test/admin/home"),
+            oauth_redirect_to: "/console-test/login-callback",
+        }.render().unwrap();
+
+        for expected in [
+            r#"<html lang="fa" dir="rtl">"#,
+            r#"<label for="email">ایمیل</label>"#,
+            r#"<label for="password">گذرواژه</label>"#,
+            "اگر گذرواژه وارد نکنید",
+            "ثبت‌نام",
+            r#"name="redirect_to" value="/console-test/admin/home""#,
+            r#"hx-post="../web-api/signin""#,
+            r#"hx-post="../web-api/signup""#,
+            r#"/gotrue/authorize?provider=Google"#,
+            r#"<bdi lang="en" dir="ltr">Google</bdi>"#,
+            r#"<a href="https://appflowy.io/terms">شرایط استفاده</a>"#,
+            r#"<a href="https://appflowy.io/privacy">سیاست حریم خصوصی</a>"#,
+        ] {
+            assert!(html.contains(expected), "missing {expected}");
+        }
+    }
+
     #[test]
     fn preserves_admin_controls_and_renders_the_rtl_shell_from_real_templates() {
         let html = AdminFixture {
