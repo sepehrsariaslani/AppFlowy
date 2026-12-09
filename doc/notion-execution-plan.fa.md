@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p04-03-board-timeline-local` ادغام شد: بیست کلید فارسی و انگلیسی قدیمی در فایل‌های ترجمه حفظ شدند، قابلیت‌های فعلی Timeline در `timeline_page.dart` حفظ شد و آزمون `database_timeline_localization_test.dart` اضافه شد. JSON و `git diff --cached --check` بررسی شد؛ دستور `flutter test test/widget_test/database_timeline_localization_test.dart` به علت نبود Flutter و QA واقعی باز است.
+
+
 - شاخهٔ `codex/p04-02-feed-local` ادغام شد؛ کد و آزمون تم Feed با نسخه فعلی مقایسه شدند و فقط تفاوت قالب‌بندی داشتند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
 
 

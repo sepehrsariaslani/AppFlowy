@@ -4784,6 +4784,27 @@
     "copy": "Copy link to view"
   },
   "databaseTimeline": {
+    "showTaskTable": "Show task table",
+    "hideTaskTable": "Hide task table",
+    "searchTasks": "Search tasks",
+    "searchTaskTitles": "Search task titles",
+    "dateReadFailed": "Could not read dates for {count} rows.",
+    "manageInCalendar": "Manage in Calendar",
+    "createTask": "New",
+    "undatedRowsCount": "No date ({count}{more})",
+    "loadedRowsOnly": "This count includes loaded rows only.",
+    "emptyUndatedRows": "There are no undated tasks here.",
+    "titleReadFailed": "Could not read the title.",
+    "showDataSourceTitle": "Show data source title",
+    "showTimelineBy": "Show timeline by",
+    "separateStartAndEndDates": "Use separate start and end dates",
+    "defaultColor": "Default",
+    "clickOrDragToSetRange": "Click or drag to set a date range",
+    "expandSubtasks": "Expand subtasks",
+    "collapseSubtasks": "Collapse subtasks",
+    "createdRangeSaveFailed": "The task was created, but saving its full date range could not be confirmed.",
+    "createTaskFailed": "Could not create the task.",
+
     "dependencyList": {
       "orderLabel": "List order",
       "orderView": "Current view order",

@@ -3579,6 +3579,27 @@
     "copy": "کپی پیوند این نما"
   },
   "databaseTimeline": {
+    "showTaskTable": "نمایش جدول",
+    "hideTaskTable": "مخفی کردن جدول",
+    "searchTasks": "جست‌وجوی وظایف",
+    "searchTaskTitles": "جست‌وجوی عنوان وظایف",
+    "dateReadFailed": "خواندن تاریخ {count} ردیف ناموفق بود.",
+    "manageInCalendar": "مدیریت در تقویم",
+    "createTask": "جدید",
+    "undatedRowsCount": "بدون تاریخ ({count}{more})",
+    "loadedRowsOnly": "این شمارش فقط ردیف‌های بارگیری‌شده را دربر می‌گیرد.",
+    "emptyUndatedRows": "در این بخش وظیفهٔ بدون تاریخ وجود ندارد.",
+    "titleReadFailed": "خواندن عنوان ناموفق بود.",
+    "showDataSourceTitle": "نمایش عنوان منبع داده",
+    "showTimelineBy": "نمایش خط زمانی بر اساس",
+    "separateStartAndEndDates": "استفاده از تاریخ شروع و پایان جداگانه",
+    "defaultColor": "پیش‌فرض",
+    "clickOrDragToSetRange": "برای تعیین بازه کلیک کنید یا بکشید",
+    "expandSubtasks": "باز کردن زیرمجموعه‌ها",
+    "collapseSubtasks": "بستن زیرمجموعه‌ها",
+    "createdRangeSaveFailed": "وظیفه ساخته شد، اما ذخیرهٔ کامل بازهٔ تاریخ تأیید نشد.",
+    "createTaskFailed": "ساخت وظیفه ناموفق بود.",
+
     "dependencyList": {
       "orderLabel": "ترتیب فهرست",
       "orderView": "ترتیب فعلی نما",
