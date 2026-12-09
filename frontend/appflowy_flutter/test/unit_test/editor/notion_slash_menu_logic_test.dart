@@ -36,14 +36,17 @@ void main() {
     expect(isSlashCommandSpan(
       text: 'قبل /جدول بعد', start: 4, end: 9,
       query: 'جدول', hasSlash: true,
-    ), isTrue);
+    ), isTrue,
+    );
     expect(isSlashCommandSpan(
       text: 'قبل xجدول بعد', start: 4, end: 9,
       query: 'جدول', hasSlash: true,
-    ), isFalse);
+    ), isFalse,
+    );
     expect(isSlashCommandSpan(
       text: 'قبل', start: -1, end: 3,
       query: 'قبل', hasSlash: true,
-    ), isFalse);
+    ), isFalse,
+    );
   });
 }
