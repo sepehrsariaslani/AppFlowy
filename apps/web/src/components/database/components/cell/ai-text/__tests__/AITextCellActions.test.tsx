@@ -13,6 +13,7 @@ const mockToastError = jest.fn();
 let mockType = FieldType.Summary;
 let mockHasSummary = true;
 let mockHasTranslate = false;
+let mockLanguage = 0;
 const mockTargetField = {
   get: (key: string) => key === YjsDatabaseKey.type ? mockType : key === YjsDatabaseKey.name ? 'سلول خروجی AI' : undefined,
 };
@@ -47,8 +48,8 @@ jest.mock('@/application/database-yjs/cell.parse', () => ({
 }));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useUpdateCellDispatch: () => mockUpdate }));
 jest.mock('@/application/database-yjs/fields/ai-translate', () => ({
-  languageTexts: [{ value: 0, label: 'English' }],
-  parseAITranslateTypeOption: () => ({ language: 0 }),
+  languageTexts: [{ value: 0, label: 'English' }, { value: 1, label: 'French' }],
+  parseAITranslateTypeOption: () => ({ language: mockLanguage }),
 }));
 jest.mock('@/components/app/app.hooks', () => ({ useAIEnabled: () => true }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUser: () => ({}) }));
@@ -71,6 +72,7 @@ beforeEach(() => {
   mockType = FieldType.Summary;
   mockHasSummary = true;
   mockHasTranslate = false;
+  mockLanguage = 0;
   mockCells.clear();
   mockCells.set('field-source', new Map<string, string>([[YjsDatabaseKey.data, 'کار واقعی']]));
   mockFields.clear();
@@ -471,3 +473,38 @@ it('does not send an earlier value masked by an empty duplicate name', async () 
   expect(mockUpdate).not.toHaveBeenCalled();
   expect(mockToastError).toHaveBeenCalledWith('grid.aiCellNoSourceText');
 });
+
+it.each(['direct-pending', 'preview-pending', 'preview-before-apply'])(
+  'discards a translation when the target language changes: %s',
+  async (stage) => {
+    mockType = FieldType.Translate;
+    mockHasTranslate = true;
+    let finish!: (value: string) => void;
+
+    mockTranslate.mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+    render(cell(true));
+    if (stage === 'direct-pending') {
+      fireEvent.click(generate());
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+      fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }));
+    }
+
+    expect(mockTranslate).toHaveBeenCalledWith(expect.objectContaining({ language: 'English' }));
+    if (stage === 'preview-before-apply') {
+      await act(async () => finish('Old translation'));
+      mockLanguage = 1;
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellApplyResult' }));
+      });
+    } else {
+      mockLanguage = 1;
+      await act(async () => finish('Old translation'));
+    }
+
+    expect(screen.queryByText('Old translation')).toBeNull();
+    expect(mockTranslate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockToastError).toHaveBeenCalledWith('grid.aiCellTranslateLanguageChanged');
+  }
+);

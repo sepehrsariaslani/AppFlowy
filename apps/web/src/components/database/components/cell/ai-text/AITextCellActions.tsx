@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -35,6 +35,12 @@ type ReviewedSource = Pick<Source, 'id' | 'name'>;
 type Review = { type: FieldType; fields: ReviewedSource[] };
 type Draft = { original: string; text: string; save: () => Promise<boolean> };
 
+function readTranslateLanguage(field: YDatabaseField) {
+  const language = parseAITranslateTypeOption(field).language;
+
+  return languageTexts.find((option) => option.value === language)?.label ?? languageTexts[0].label;
+}
+
 function AITextCellActions({
   cell,
   fieldId,
@@ -57,14 +63,7 @@ function AITextCellActions({
   const { t } = useTranslation();
   const locale = useAppLocale();
   const aiEnabled = useAIEnabled();
-  const { field, clock } = useFieldSelector(fieldId);
-
-  const language = useMemo(() => {
-    const lang = parseAITranslateTypeOption(field).language;
-
-    return languageTexts.find((option) => option.value === lang)?.label || languageTexts[0].label;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [field, clock]);
+  const { field } = useFieldSelector(fieldId);
 
   const copyInFlight = useRef(false);
   const [copying, setCopying] = useState(false);
@@ -215,6 +214,8 @@ function AITextCellActions({
         return;
       }
 
+      const language = type === FieldType.Translate ? readTranslateLanguage(targetField) : '';
+      const languageChanged = () => type === FieldType.Translate && readTranslateLanguage(targetField) !== language;
       const result = type === FieldType.Summary
         ? await generateAISummaryForRow?.({ Content: Object.fromEntries(sourceEntries.map(({ name, text }) => [name, text] as const)) })
         : await generateAITranslateForRow?.({
@@ -223,6 +224,11 @@ function AITextCellActions({
           include_header: false,
         });
       if (reviewed && token !== reviewToken.current) return;
+      if (languageChanged()) {
+        toast.error(t('grid.aiCellTranslateLanguageChanged'));
+        return;
+      }
+
       if (typeof result !== 'string' || !result.trim()) {
         toast.error(t('grid.aiCellNoGeneratedText'));
         return;
@@ -232,6 +238,7 @@ function AITextCellActions({
           row.get(YjsDatabaseKey.cells) !== cells ||
           database.get(YjsDatabaseKey.fields)?.get(fieldId) !== targetField ||
           Number(targetField.get(YjsDatabaseKey.type)) !== type ||
+          languageChanged() ||
           current !== before ||
           current?.get(YjsDatabaseKey.data) !== initialText ||
           current?.get(YjsDatabaseKey.last_modified) !== initialModified) return false;
@@ -248,12 +255,14 @@ function AITextCellActions({
         // A visible draft may have been open for a while. Avoid even starting
         // the dispatch for a stale snapshot; its transaction guard still runs.
         if (reviewed && !matchesOriginal(cells.get(fieldId))) {
-          toast.error(t('grid.aiCellChangedBeforeResult'));
+          toast.error(t(languageChanged() ? 'grid.aiCellTranslateLanguageChanged' : 'grid.aiCellChangedBeforeResult'));
           return false;
         }
         const status = await updateCell(result, undefined, { policy: 'skip', shouldWrite: matchesOriginal });
 
-        if (status === 'cancelled') toast.error(t('grid.aiCellChangedBeforeResult'));
+        if (status === 'cancelled') {
+          toast.error(t(languageChanged() ? 'grid.aiCellTranslateLanguageChanged' : 'grid.aiCellChangedBeforeResult'));
+        }
         if (status === undefined) toast.error(t('grid.aiCellResultNotSaved'));
         return status === 'written' || status === 'noop';
       };
@@ -269,7 +278,7 @@ function AITextCellActions({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [canGenerate, database, fieldId, generateAISummaryForRow, generateAITranslateForRow, language, loading, readSourceEntries, row, setLoading, t, type, updateCell]);
+  }, [canGenerate, database, fieldId, generateAISummaryForRow, generateAITranslateForRow, loading, readSourceEntries, row, setLoading, t, type, updateCell]);
 
   if (!canGenerate && !cell?.data) return null;
 

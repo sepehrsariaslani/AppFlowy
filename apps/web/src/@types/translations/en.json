@@ -2397,6 +2397,7 @@
     "aiCellPreviewResultDescription": "The result is not saved. Choose Apply result to replace the cell value.",
     "aiCellApplyResult": "Apply result",
     "aiCellReviewSourcesChanged": "The selected fields changed. Review them again before running.",
+    "aiCellTranslateLanguageChanged": "The target language changed. The translation was not saved. Run it again.",
     "aiCellChangedBeforeResult": "The destination cell or row input changed while waiting. The AI result was not saved.",
     "aiCellCopyFailed": "Couldn’t copy the cell text. Try again.",
     "url": {
