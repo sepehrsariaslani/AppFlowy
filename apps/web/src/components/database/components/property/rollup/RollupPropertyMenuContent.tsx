@@ -324,7 +324,7 @@ function RollupPropertyMenuContent({ fieldId, variant = 'field' }: { fieldId: st
               <div className={'appflowy-scroller max-h-[312px] overflow-y-auto'}>
                 {filteredRelatedFields.length === 0 ? (
                   <DropdownMenuItem disabled>
-                    {searchQuery}
+                    {searchQuery
                       ? t('grid.rollup.noResult', { defaultValue: 'No result' })
                       : t('grid.rollup.noRelatedFields', { defaultValue: 'No related fields' })}
                   </DropdownMenuItem>
