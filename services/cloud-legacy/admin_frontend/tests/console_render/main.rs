@@ -257,6 +257,22 @@ mod tests {
     }
 
     #[test]
+    fn explains_missing_user_created_at_in_list_without_changing_actions() {
+        let html = AdminUsersFixture {
+            users: &[
+                AdminRow { id: "fixture-absent", email: "missing@example.invalid", created_at: " " },
+                AdminRow { id: "fixture-present", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
+            ],
+        }.render().unwrap();
+
+        assert!(html.contains("زمان ایجاد ثبت نشده"));
+        assert_eq!(html.matches("data-console-time").count(), 1);
+        assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+        assert!(html.contains(r#"hx-get="../../web/components/admin/users/fixture-absent""#));
+        assert!(html.contains(r#"hx-delete="../../web-api/admin/user/fixture-absent""#));
+    }
+
+    #[test]
     fn renders_a_persian_empty_user_list_without_any_row_action() {
         let html = AdminUsersFixture { users: &[] }.render().unwrap();
         assert!(html.contains("کاربری برای نمایش وجود ندارد."));
