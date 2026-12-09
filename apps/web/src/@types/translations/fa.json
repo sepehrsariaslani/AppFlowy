@@ -2309,6 +2309,7 @@
     "collapseVisibleSubgroups": "جمع‌کردن زیرگروه‌های قابل‌مشاهده",
     "expandVisibleSubgroups": "بازکردن زیرگروه‌های قابل‌مشاهده",
     "subgroupBoardRegion": "برد زیرگروه‌ها",
+    "subgroupPageCount": "{{shown}} از {{total}} کارت در زیرگروه‌های باز نمایش داده شده؛ کارت‌های تکراری جدا شمرده می‌شوند.",
     "subgroupColumnCount": "تعداد کارت‌های ستون: {{value}}",
         "selectABoardToLinkTo": "یک بورد برای لینک کردن انتخاب کنید.",
         "createANewBoard": "ایجاد یک بورد جدید"

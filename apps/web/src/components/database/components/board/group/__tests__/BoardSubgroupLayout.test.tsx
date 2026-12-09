@@ -44,7 +44,13 @@ jest.mock('@/components/database/components/board/column/useRenderColumn', () =>
 jest.mock('@/components/database/grid/GridBulkFields', () => ({
   GridBulkFields: ({ ids }: { ids: () => string[] }) => <output data-testid='subgroup-selected-rows'>{ids().join(',')}</output>,
 }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: { shown?: string; total?: string }) => key === 'board.subgroupPageCount'
+      ? `${key}:${values?.shown}/${values?.total}`
+      : key,
+  }),
+}));
 
 function setFixture() {
   const fieldDoc = new Y.Doc();
@@ -181,10 +187,13 @@ it('bounds card placements and preserves the historical board without live metad
   expect(screen.queryByTestId('board-subgroup-task-task-51')).toBeNull();
   expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
   const more = screen.getByRole('button', { name: 'grid.row.loadMore' });
+  const pageCount = screen.getByTestId('board-subgroup-page-count');
 
+  expect(pageCount.textContent).toBe('board.subgroupPageCount:50/51');
   more.focus();
   fireEvent.click(more);
   expect(document.activeElement).toBe(screen.getByTestId('board-subgroup-task-task-51'));
+  expect(pageCount.textContent).toBe('board.subgroupPageCount:51/51');
   expect(screen.queryByRole('button', { name: 'grid.row.loadMore' })).toBeNull();
   expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
 

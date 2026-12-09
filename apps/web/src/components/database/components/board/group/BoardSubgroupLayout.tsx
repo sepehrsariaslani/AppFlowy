@@ -285,6 +285,14 @@ function BoardLanes({
               ))}
             </div>
             {sections}
+            {primaryFieldId && projection.totalOpenPlacements > PAGE_SIZE && (
+              <p role='status' data-testid='board-subgroup-page-count' className='mt-2 px-2 text-sm text-text-secondary'>
+                {t('board.subgroupPageCount', {
+                  shown: number.format(Math.min(limit, projection.totalOpenPlacements)),
+                  total: number.format(projection.totalOpenPlacements),
+                })}
+              </p>
+            )}
             {projection.totalOpenPlacements > limit ? (
               <button className='mt-2 rounded-md px-2 py-1 text-sm hover:bg-fill-content-hover' onClick={(event) => {
                 const trigger = event.currentTarget;
