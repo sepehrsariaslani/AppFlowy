@@ -1850,6 +1850,23 @@ it('finds the mobile project guide that explains visible and unique board counts
   });
 });
 
+it('finds the guide for copying decisions rather than action checklists', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('کپی تصمیم');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
+  });
+  cy.get('#meeting-follow-up').contains('a', 'کپی فهرست تصمیم‌های جلسه').click();
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-decision-markdown');
+  cy.get('#meeting-decision-markdown').within(() => {
+    cy.contains('p', 'نه چک‌لیست اقدام').should('be.visible');
+    cy.contains('p', 'متن جلسه و ارجاع‌ها کپی نمی‌شوند').should('be.visible');
+  });
+  cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
+});
+
 it('checks marketing guide redirects without visiting an external host', () => {
   for (const [url, destination] of [
     ['/guide', 'https://docs.hambaft.ir'],

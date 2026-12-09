@@ -101,6 +101,19 @@ export default function MeetingFollowUpPage() {
           برای هر اقدام هنوز خودتان باید مسئول و موعد مشخص کنید.
         </p>
       </section>
+      <section id='meeting-decision-markdown' aria-labelledby='meeting-decision-markdown-title'
+        className='mt-5 scroll-mt-28 rounded-2xl border border-border bg-white p-5 sm:p-7'>
+        <h2 id='meeting-decision-markdown-title' className='text-lg font-bold text-text-primary'>
+          تصمیم‌های جلسه را به‌شکل فهرست کپی کنید
+        </h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر در اپ وب «مرور تصمیم‌های ثبت‌شده» را می‌بینید، آن را باز کنید. «کپی تصمیم‌های نمایش‌داده‌شده به‌صورت مارک‌داون»
+          برای چسباندن در یک سند یا یادداشت به شما فهرست ساده می‌دهد، نه چک‌لیست اقدام.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          فقط تصمیم‌های همین پیش‌نمایش کپی می‌شوند؛ متن جلسه و ارجاع‌ها کپی نمی‌شوند. این کار تسک نمی‌سازد و چیزی را برای کسی نمی‌فرستد.
+        </p>
+      </section>
       <p className='mt-6 max-w-[720px] text-sm leading-7 text-text-secondary'>
         این جدول برای ثبت دستی است. جلسه را ضبط نمی‌کند، خلاصه نمی‌سازد و به‌صورت خودکار به کسی پیام یا یادآوری نمی‌فرستد.
       </p>
