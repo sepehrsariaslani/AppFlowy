@@ -9,6 +9,7 @@ export function resolveHambaftSiteOrigin(value?: string): string | undefined {
   try {
     const url = new URL(value.trim());
     const host = url.hostname.toLowerCase().replace(/\.$/, '');
+
     if (
       url.protocol !== 'https:' ||
       url.username ||
@@ -24,6 +25,7 @@ export function resolveHambaftSiteOrigin(value?: string): string | undefined {
     ) {
       return undefined;
     }
+
     return `https://${host}`;
   } catch {
     return undefined;
@@ -60,6 +62,11 @@ const hambaftPaths = [
   '/product/wiki',
   '/product/automations',
   '/product/sites',
+  '/for',
+  '/for/enterprise',
+  '/for/small-business',
+  '/for/startups',
+  '/for/developers',
   '/plans',
   '/download',
   '/templates',
@@ -78,7 +85,13 @@ const hambaftPaths = [
   '/updates',
   '/about',
 ] as const;
-type HambaftPath = (typeof hambaftPaths)[number] | '/guide' | `/guide/${string}` | `/product/${string}`;
+
+type HambaftPath =
+  | (typeof hambaftPaths)[number]
+  | '/guide'
+  | `/guide/${string}`
+  | `/product/${string}`
+  | `/for/${string}`;
 
 export function hambaftSitemap(origin = hambaftSiteOrigin): MetadataRoute.Sitemap {
   return origin ? hambaftPaths.map((path) => ({ url: new URL(path, origin).href })) : [];
@@ -96,8 +109,10 @@ export function hambaftRobots(origin = hambaftSiteOrigin, preview = isMarketingP
 function hambaftCanonical(path: HambaftPath): string | undefined {
   if (path === '/guide' || path.startsWith('/guide/')) {
     const docsPath = path === '/guide' || path === '/guide/getting-started-hambaft' ? '/' : path.replace(/^\/guide/, '');
+
     return hambaftDocsOrigin ? new URL(docsPath, hambaftDocsOrigin).href : undefined;
   }
+
   return hambaftSiteOrigin ? new URL(path, hambaftSiteOrigin).href : undefined;
 }
 

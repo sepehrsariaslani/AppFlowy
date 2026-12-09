@@ -15,6 +15,47 @@ import {
  */
 export const navigation: Item[] = [
   {
+    name: 'برای تیم‌ها',
+    href: '/for',
+    key: 'audiences',
+    children: [
+      {
+        key: 'hambaft-audience-pages',
+        name: 'مسیرهای کاری',
+        children: [
+          {
+            key: 'audience-enterprise',
+            name: 'تیم‌های سازمانی',
+            desc: 'بررسی نیازها و وضعیت نسخه',
+            icon: <ProductGuideIcon />,
+            href: '/for/enterprise',
+          },
+          {
+            key: 'audience-small-business',
+            name: 'کسب‌وکارهای کوچک',
+            desc: 'فروش، مشتری و دخل‌وخرج',
+            icon: <ProductGuideIcon />,
+            href: '/for/small-business',
+          },
+          {
+            key: 'audience-startups',
+            name: 'استارتاپ‌ها',
+            desc: 'برنامه‌ریزی محصول و محتوا',
+            icon: <ProductGuideIcon />,
+            href: '/for/startups',
+          },
+          {
+            key: 'audience-developers',
+            name: 'تیم‌های توسعه',
+            desc: 'کارهای فنی و دانش پروژه',
+            icon: <DeveloperDocsIcon />,
+            href: '/for/developers',
+          },
+        ],
+      },
+    ],
+  },
+  {
     name: 'محصول',
     key: 'product',
     href: '/product',

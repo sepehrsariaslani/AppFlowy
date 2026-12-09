@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## سایت هم‌بافت — صفحه‌های معرفی مخاطبان (جزئی، ۲۰۲۶-۱۲-۰۹)
+
+- ساختار صفحه‌های عمومی Notion شامل خانه، محصول، سازمان‌ها، قیمت، قالب‌ها، راهنما و مشتریان مرور شد. در هم‌بافت، مسیرهای فارسی `/for`، `/for/small-business`، `/for/startups`، `/for/enterprise` و `/for/developers` با متن، نمونهٔ رابط و توکن‌های خود سایت اضافه شدند؛ تصویر یا نشان Notion و ادعای مشتریان آن کپی نشده است. صفحهٔ خانه نیز سه نمونهٔ کاربردی دارد.
+- فایل‌ها: `apps/website/app/for/page.tsx`، `apps/website/app/for/[slug]/page.tsx`، `apps/website/components/product/hambaft-audience-page.tsx`، `apps/website/components/product/hambaft-use-case-showcase.tsx`، `apps/website/lib/hambaft-audiences.ts`، `apps/website/lib/config/navigation.tsx`، `apps/website/lib/config/footer.tsx`، `apps/website/components/layout/nav/drawer-nav.tsx`، `apps/website/lib/hambaft-site-metadata.ts`، `apps/website/cypress/e2e/hambaft-audience-pages-fa.cy.ts`، `apps/website/cypress/e2e/hambaft-homepage-fa.cy.ts`، `apps/website/cypress/e2e/hambaft-mobile-nav-fa.cy.ts` و `apps/website/scripts/tests/hambaft-search-policy.test.mjs`.
+- بررسی‌ها: `next build --no-lint` موفق و ۲۲۶ مسیر تولید شد؛ ESLint هدفمند و Prettier موفق؛ آزمون سیاست جست‌وجو ۲/۲؛ Cypress صفحه‌های مخاطبان ۹/۹، خانه ۲/۲ و منوی موبایل ۱/۱، جمعاً ۱۲/۱۲. هشدارهای موجود شامل نبود اختیاری `sharp`، دادهٔ قدیمی Browserslist و مسیر پویای تعرفهٔ Cloud باقی‌اند.
+- محدودیت و گام بعد: هنوز سایت تازه منتشر نشده است. زرین‌پال merchant ID و backend امن سفارش/تأیید پرداخت و اشتراک ندارد؛ قیمت فقط برای معرفی نمایش داده می‌شود و پرداخت واقعی فعال نیست. پس از ادغام ورک‌تری‌های هم‌بافت، شاخهٔ نتیجه بازبینی و به GitHub فرستاده شود؛ فروش واقعی پس از فراهم‌شدن پذیرندگی و backend پیگیری شود.
+
 ## وب — ردیف مستقل زیرجدول و دسترسی به ویرایش چیدمان (در حال انجام، ۲۰۲۶-۱۲-۰۹)
 
 - کاربر تأیید کرد هر ردیف والد باید زیرجدولی با ردیف‌های مستقل، فیلدهای خودش مانند تعداد و قیمت، و Relation هر ردیف به جدول کالا داشته باشد. پیاده‌سازی فعلی Relation را مستقیماً به جدول کالا وصل می‌کند؛ بنابراین همان schema و ردیف‌های کالا را نشان می‌دهد و نیاز تازه را برآورده نمی‌کند. دادهٔ فعلی نباید با تغییر marker یا پاک‌کردن Relation بازنویسی شود.

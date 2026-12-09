@@ -53,7 +53,8 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
   }, [activePageKey, open]);
 
   const resourceItem = useMemo(() => navigation.find((item) => item.key === 'resources'), []);
-  const featuredResource = resourceItem?.children?.find((group) => group.key === 'featured')
+  const featuredResource = resourceItem?.children
+    ?.find((group) => group.key === 'featured')
     ?.children?.find((item) => item.key === 'hambaft-featured-help');
 
   const resourceGroups = useMemo(
@@ -74,17 +75,20 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
 
           return group;
         }) ?? [],
-    [resourceItem],
+    [resourceItem]
   );
 
   const downloadGroups = useMemo(
     () => navigation.find((item) => item.key === 'download')?.children?.[0]?.children ?? [],
-    [],
+    []
   );
 
   const topLevelItems = useMemo(
-    () => navigation.filter((item) => ['product', 'download', 'resources', 'pricing', 'self-host'].includes(item.key)),
-    [],
+    () =>
+      navigation.filter((item) =>
+        ['product', 'audiences', 'download', 'resources', 'pricing', 'self-host'].includes(item.key)
+      ),
+    []
   );
 
   const renderTopLevelItem = (item: Item) => {
@@ -123,12 +127,7 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
   const renderDownloadMenu = () => (
     <div className={'drawer-nav-submenu-list'}>
       {downloadGroups.map((item) => (
-        <Link
-          key={item.key}
-          href={item.href ?? '/download'}
-          className={'drawer-nav-submenu-link'}
-          onClick={onClose}
-        >
+        <Link key={item.key} href={item.href ?? '/download'} className={'drawer-nav-submenu-link'} onClick={onClose}>
           <span className={'drawer-nav-submenu-link__icon'}>{item.icon}</span>
           <span className={'drawer-nav-submenu-link__title'}>{getItemLabel(item)}</span>
         </Link>
@@ -160,11 +159,7 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
         </div>
       ))}
       {featuredResource?.image ? (
-        <Link
-          href={featuredResource.href ?? '/resources'}
-          className={'drawer-nav-resource-banner'}
-          onClick={onClose}
-        >
+        <Link href={featuredResource.href ?? '/resources'} className={'drawer-nav-resource-banner'} onClick={onClose}>
           <ResourceNavImage key={featuredResource.image.src} src={featuredResource.image.src} sizes='100vw' />
           <span className={'drawer-nav-resource-banner__overlay'} />
           <span className={'drawer-nav-resource-banner__content'}>
@@ -225,8 +220,12 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
               <Link href={hambaftWorkspaceAction.href} className={'drawer-nav-actions__primary'} onClick={onClose}>
                 {hambaftWorkspaceAction.label}
               </Link>
-              <Link href='/help/contact' className='drawer-nav-actions__secondary'
-                onClick={onClose} data-testid='hambaft-drawer-contact'>
+              <Link
+                href='/help/contact'
+                className='drawer-nav-actions__secondary'
+                onClick={onClose}
+                data-testid='hambaft-drawer-contact'
+              >
                 راهنما و پشتیبانی
               </Link>
             </div>

@@ -2,6 +2,16 @@ import { hambaftWorkspaceAction } from '@/lib/web-application';
 
 export const links = [
   {
+    name: 'برای تیم‌ها',
+    link: '/for',
+    children: [
+      { name: 'تیم‌های سازمانی', link: '/for/enterprise' },
+      { name: 'کسب‌وکارهای کوچک', link: '/for/small-business' },
+      { name: 'استارتاپ‌ها', link: '/for/startups' },
+      { name: 'تیم‌های توسعه', link: '/for/developers' },
+    ],
+  },
+  {
     name: 'محصول',
     link: '/product',
     children: [

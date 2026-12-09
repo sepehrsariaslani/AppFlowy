@@ -34,6 +34,7 @@ export default function HambaftUseCaseShowcase() {
           <span aria-hidden='true'>←</span>
         </Link>
       </div>
+
       <ul className='grid min-w-0 gap-4 md:grid-cols-3'>
         {featuredUseCases.map(({ id, href, label, question, description }) => (
           <li key={id} className='min-w-0'>
@@ -41,14 +42,32 @@ export default function HambaftUseCaseShowcase() {
               data-testid={`hambaft-home-use-case-${id}`}
               className='flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card p-5 text-start sm:p-6'
             >
+              <div aria-hidden='true' className='mb-5 rounded-xl border border-border bg-muted p-3'>
+                <div className='flex items-center justify-between gap-3 text-xs font-medium text-text-secondary'>
+                  <span>{label}</span>
+                  <span className='rounded-full border border-border bg-card px-2.5 py-1'>نمونهٔ نمایشی</span>
+                </div>
+                <div className='mt-3 rounded-lg border border-border bg-card p-3'>
+                  <div className='flex items-center gap-2'>
+                    <span className='h-2.5 w-2.5 rounded-sm bg-night-blue' />
+                    <span className='h-2 w-24 rounded-full bg-muted' />
+                  </div>
+                  <div className='mt-3 grid grid-cols-3 gap-2'>
+                    <span className='h-2 rounded-full bg-muted' />
+                    <span className='h-2 rounded-full bg-muted' />
+                    <span className='h-2 rounded-full bg-muted' />
+                    <span className='h-7 rounded-md border border-border bg-muted' />
+                    <span className='h-7 rounded-md border border-border bg-muted' />
+                    <span className='h-7 rounded-md border border-border bg-muted' />
+                  </div>
+                </div>
+              </div>
               <p className='text-sm font-semibold text-text-secondary'>{label}</p>
-              <h3 className='text-style-h4 mt-4 rounded-xl bg-muted p-4 font-bold leading-7 text-text-primary'>
-                {question}
-              </h3>
-              <p className='mt-4 text-sm leading-7 text-text-secondary'>{description}</p>
+              <h3 className='text-style-h4 mt-2 font-bold leading-7 text-text-primary'>{question}</h3>
+              <p className='mt-3 flex-1 text-sm leading-7 text-text-secondary'>{description}</p>
               <Link
                 href={href}
-                className='min-h-11 mt-auto inline-flex items-center gap-2 pt-4 text-sm font-semibold text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+                className='min-h-11 mt-3 inline-flex items-center gap-2 pt-2 text-sm font-semibold text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
               >
                 دیدن نمونهٔ {label}
                 <span aria-hidden='true'>←</span>
