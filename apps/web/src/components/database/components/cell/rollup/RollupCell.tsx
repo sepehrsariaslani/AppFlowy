@@ -84,13 +84,14 @@ export function RollupCell({
   const isList = listItems.length > 0;
   const invalidNumber = cell?.errorCode === 'invalid-number';
   const isEmpty = !isList && !value && !invalidNumber;
+  const visualizationType = cell?.visualization?.type;
   const canVisualize =
     !isCardCell &&
     cell?.showAs === RollupDisplayMode.Calculated &&
     ![CalculationType.DateEarliest, CalculationType.DateLatest, CalculationType.DateRange].includes(
       cell.calculationType ?? CalculationType.Count
     ) &&
-    cell.visualization?.type !== RollupShowAsType.Number &&
+    (visualizationType === RollupShowAsType.Bar || visualizationType === RollupShowAsType.Ring) &&
     cell.rawNumeric !== undefined;
   const handleOpenChange = useCallback(
     (open: boolean) => {

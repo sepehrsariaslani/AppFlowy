@@ -91,6 +91,27 @@ describe('RollupCell list navigation', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
+  it.each(['0', '40'])('keeps calculated value %s visible without a bar or ring setting', (data) => {
+    render(
+      <RollupCell
+        cell={createCell({
+          data,
+          rawNumeric: Number(data),
+          calculationType: CalculationType.Sum,
+          showAs: RollupDisplayMode.Calculated,
+        })}
+        rowId='row'
+        fieldId='rollup'
+        placeholder='No value'
+        wrap={false}
+      />
+    );
+
+    expect(screen.getByText(data)).toBeTruthy();
+    expect(screen.queryByText('No value')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+  });
+
   it('renders the Desktop bar visualization using the configured divisor', () => {
     render(
       <RollupCell
