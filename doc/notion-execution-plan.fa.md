@@ -1,5 +1,10 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## ادغام ممیزی قدیمی نمای List
+
+- سند تاریخی `doc/native-list-layout-contract.fa.md` از شاخهٔ `codex/p04-01-native-list-audit-43bd` حفظ شد. متن وضعیت جاری و نقشهٔ راه جدیدتر مبناست؛ سند قدیمی به‌تنهایی نشانهٔ تأیید رفتار فعلی نیست. `git diff --cached --check` بررسی شد؛ آزمون اجرایی برای ادغام سند انجام نشد. گام بعد: بررسی شاخه‌های مستقل باقی‌مانده.
+
+
 ## بررسی مسیر نقشه و ادغام باقی‌مانده
 
 - دو نمونهٔ UTF-8 نامعتبر از `codex/main-map-release` در `frontend/appflowy_flutter/test/unit_test/plugins/database/map_url_coordinates_test.dart` حفظ شد؛ parser جاری خطای `FormatException` را در هر دو مسیر Google و OpenStreetMap می‌بندد. آزمون `flutter test test/unit_test/plugins/database/map_url_coordinates_test.dart` از `frontend/appflowy_flutter` به علت نبود Flutter اجرا نشد. ادغام شاخهٔ مادر به علت تعارض‌های بیشتر در فرم، نمودار و دیتابیس هنوز باز است.
