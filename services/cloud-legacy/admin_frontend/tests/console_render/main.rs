@@ -212,6 +212,10 @@ mod tests {
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
         let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1">"#;
         assert!(admin.find(skip).unwrap() < admin.find(r#"id="top-menu-bar""#).unwrap());
+        assert!(admin.contains(r#"<header id="top-menu-bar" aria-labelledby="admin-console-title">"#));
+        assert!(admin.contains(r#"<h1 id="admin-console-title">کنسول مدیریت هم‌بافت</h1>"#));
+        assert_eq!(admin.matches(r#"id="admin-console-title""#).count(), 1);
+        assert!(!ordinary.contains("admin-console-title"));
         assert!(admin.contains(target));
         assert_eq!(admin.matches(r#"id="sidebar-content""#).count(), 1);
         assert!(!ordinary.contains("admin-console-skip"));
