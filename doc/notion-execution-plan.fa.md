@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p04-04-category-color-43bd33b` ادغام شد: پیاده‌سازی فعلی رنگ دسته‌های نمودار که رنگ‌های بیشتر و API مجموعه دارد حفظ شد؛ آزمون شاخه در `chart_donut_category_colors_test.dart` با API فعلی تطبیق داده شد و آزمون تنظیمات نیز حفظ شد. کلیدهای زبان در فایل‌های فعلی وجود دارند؛ `git diff --cached --check` موفق. اجرای `flutter test test/unit_test/chart_donut_category_colors_test.dart test/unit_test/chart_view_settings_test.dart` به دلیل نبود Flutter باز است.
+
+
 - شاخهٔ `codex/p04-03-board-timeline-local` ادغام شد: بیست کلید فارسی و انگلیسی قدیمی در فایل‌های ترجمه حفظ شدند، قابلیت‌های فعلی Timeline در `timeline_page.dart` حفظ شد و آزمون `database_timeline_localization_test.dart` اضافه شد. JSON و `git diff --cached --check` بررسی شد؛ دستور `flutter test test/widget_test/database_timeline_localization_test.dart` به علت نبود Flutter و QA واقعی باز است.
 
 
