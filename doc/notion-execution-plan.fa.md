@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p09-synced-wiki-local` در تاریخچه ادغام شد: نگهبان ancestry نامعتبر و آزمون‌های آن در `flowy-folder/src/manager.rs` وجود دارند؛ سیاست جدیدتر به‌جای استنتاج اشتراک ارثی از cache، شواهد اشتراک مستقیم می‌خواهد. سهم ارثی و مجوز Cloud نیازمند آزمون زنده است. `git diff --cached --check` موفق؛ آزمون Flutter/Rust باز است.
+
+
 - شاخهٔ `codex/p08-forms-main-43bd33b` ادغام شد: آپلود بایتی فرم در `database_form_dialog.dart`، `document_service.dart` و `flowy-storage/src/manager.rs` موجود است؛ کنترل دیررس picker و پاک‌سازی فایل موقت جدیدتر حفظ شد. کلیدهای زبان موجودند؛ `git diff --cached --check` موفق. اجرای Flutter/Rust و QA وب و storage باز است.
 
 
