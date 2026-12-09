@@ -55,9 +55,10 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
   const next = guideArticles[currentIndex + 1];
 
   return (
-    <main
+    <section
       lang='fa'
       dir='rtl'
+      aria-labelledby='hambaft-guide-article-title'
       data-testid='hambaft-guide-article'
       className='mx-auto grid w-full max-w-[1240px] gap-8 px-4 pb-16 pt-28 sm:px-8 sm:pt-36 lg:grid-cols-[minmax(0,1fr)_280px]'
     >
@@ -65,7 +66,7 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
         <HambaftBreadcrumbs current={article.title} parents={[{ href: '/', label: 'راهنما' }]} />
         <header className='border-b border-border pb-6'>
           <p className='text-sm font-semibold text-text-secondary'>{article.category}</p>
-          <h1 className='text-style-h1 mt-2 font-bold text-text-primary'>{article.title}</h1>
+          <h1 id='hambaft-guide-article-title' className='text-style-h1 mt-2 font-bold text-text-primary'>{article.title}</h1>
           <p className='mt-3 text-base leading-8 text-text-secondary'>{article.summary}</p>
         </header>
         <div className='prose prose-lg mt-7 max-w-none prose-headings:text-text-primary prose-p:leading-8 prose-p:text-text-secondary'>
@@ -148,6 +149,6 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
           ))}
         </ul>
       </aside>
-    </main>
+    </section>
   );
 }

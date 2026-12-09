@@ -1796,3 +1796,18 @@ it('finds the sprint review reset guide without implying changes to tasks', () =
     cy.contains('p', 'وضعیت هیچ تسکی تغییر نمی‌کند').should('be.visible');
   });
 });
+
+it('keeps one keyboard navigation landmark on the Persian guide index and article', () => {
+  cy.viewport(390, 844);
+  for (const [url, id] of [
+    ['/guide', 'hambaft-guide-index-title'],
+    ['/guide/getting-started-with-appflowy', 'hambaft-guide-article-title'],
+  ]) {
+    cy.visit(url);
+    cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
+    cy.get(`section[aria-labelledby="${id}"]`).should('have.attr', 'dir', 'rtl').and('have.attr', 'lang', 'fa');
+    cy.get(`h1#${id}`).should('be.visible');
+    cy.get('.hambaft-skip-link').focus().click();
+    cy.focused().should('have.attr', 'id', 'hambaft-main-content');
+  }
+});
