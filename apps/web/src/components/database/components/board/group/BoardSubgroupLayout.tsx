@@ -275,7 +275,9 @@ function BoardLanes({
         </div>
       )}
       <BoardBulkSelectionContext.Provider value={bulkContext}>
-        <div ref={scroller} tabIndex={-1} className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3' data-testid='board-subgroups'>
+        <div ref={scroller} tabIndex={0} role='region' aria-label={t('board.subgroupBoardRegion')}
+          className='appflowy-custom-scroller min-h-0 flex-1 overflow-auto px-3 pb-3 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-theme-thick'
+          data-testid='board-subgroups'>
           <div className='w-fit min-w-full'>
             <div className={COLUMN_LAYOUT}>
               {columns.map(({ id }) => (

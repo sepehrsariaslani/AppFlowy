@@ -2307,6 +2307,7 @@
       "board": {
     "collapseVisibleSubgroups": "جمع‌کردن زیرگروه‌های قابل‌مشاهده",
     "expandVisibleSubgroups": "بازکردن زیرگروه‌های قابل‌مشاهده",
+    "subgroupBoardRegion": "برد زیرگروه‌ها",
     "subgroupColumnCount": "تعداد کارت‌های ستون: {{value}}",
         "selectABoardToLinkTo": "یک بورد برای لینک کردن انتخاب کنید.",
         "createANewBoard": "ایجاد یک بورد جدید"

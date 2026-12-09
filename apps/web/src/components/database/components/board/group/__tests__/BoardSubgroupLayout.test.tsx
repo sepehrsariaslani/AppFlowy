@@ -93,6 +93,11 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
     </BoardSubgroupLayout>
   );
   const checked = within(screen.getByTestId('board-subgroup-checked'));
+  const board = screen.getByRole('region', { name: 'board.subgroupBoardRegion' });
+
+  expect(board.tabIndex).toBe(0);
+  board.focus();
+  expect(document.activeElement).toBe(board);
 
   const checkedToggle = checked.getByRole('button', { name: 'gallery.subgroups.checked 1' });
   const panelId = checkedToggle.getAttribute('aria-controls');
