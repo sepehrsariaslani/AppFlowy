@@ -547,10 +547,14 @@ class _ChartPageState extends State<ChartPage> {
               section('databaseChart.xAxis'.tr()),
               if (groups.isNotEmpty) select<String>('databaseChart.chooseProperty'.tr(), groupId,
                 [for (final field in groups) DropdownMenuItem(value: field.id, child: Text(field.name))],
-                (id) { if (id != null) update(() => draft = draft.copyWith(
-                  groupByFieldId: id,
-                  clearSubgroupByFieldId: draft.subgroupByFieldId == id,
-                ),); }),
+                (id) {
+                  if (id != null) {
+                    update(() => draft = draft.copyWith(
+                      groupByFieldId: id,
+                      clearSubgroupByFieldId: draft.subgroupByFieldId == id,
+                    ),);
+                  }
+                }),
               if (date) select<DatabaseChartDateBucket>('databaseChart.dateBucket'.tr(), draft.dateBucket,
                 [for (final bucket in DatabaseChartDateBucket.values) DropdownMenuItem(value: bucket, child: Text('databaseChart.dateBucket_${bucket.name}'.tr()))],
                 (v) { if (v != null) update(() => draft = draft.copyWith(dateBucket: v)); },),
@@ -674,8 +678,12 @@ class _ChartPageState extends State<ChartPage> {
             select<String>('databaseChart.chooseProperty'.tr(), valueId,
               [DropdownMenuItem(value: '', child: Text('databaseChart.countRecords'.tr())),
                 for (final field in numbers) DropdownMenuItem(value: field.id, child: Text(field.name)),],
-              (id) { if (id != null) update(() => draft = draft.copyWith(valueFieldId: id, clearValueFieldId: id.isEmpty,
-                additionalMetrics: draft.additionalMetrics.where((m) => m.fieldId != id).toList(),),); }),
+              (id) {
+                if (id != null) {
+                  update(() => draft = draft.copyWith(valueFieldId: id, clearValueFieldId: id.isEmpty,
+                    additionalMetrics: draft.additionalMetrics.where((m) => m.fieldId != id).toList(),),);
+                }
+              }),
             if (valueId.isNotEmpty) select<DatabaseChartAggregation>('databaseChart.aggregation'.tr(), draft.aggregation,
               [for (final aggregation in DatabaseChartAggregation.values) DropdownMenuItem(value: aggregation, child: Text('databaseChart.aggregation_${aggregation.name}'.tr()))],
               (v) { if (v != null) update(() => draft = draft.copyWith(aggregation: v)); },),
