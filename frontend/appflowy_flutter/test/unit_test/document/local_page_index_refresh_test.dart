@@ -9,18 +9,42 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('only relevant notifications invalidate the local index', () {
-    final update = SubscribeObject(source: 'Document',
-        ty: DocumentNotification.DidReceiveUpdate.value);
+    final update = SubscribeObject(
+      source: 'Document',
+      ty: DocumentNotification.DidReceiveUpdate.value,
+    );
     expect(invalidatesLocalPageIndex(update, documents: true), isTrue);
     expect(invalidatesLocalPageIndex(update, documents: false), isFalse);
-    expect(invalidatesLocalPageIndex(SubscribeObject(source: 'Workspace',
-        ty: FolderNotification.DidUpdateChildViews.value),
-        documents: false), isTrue);
-    expect(invalidatesLocalPageIndex(SubscribeObject(source: 'Workspace',
-        ty: FolderNotification.DidUpdateRecentViews.value),
-        documents: true), isFalse);
-    expect(invalidatesLocalPageIndex(SubscribeObject(source: 'User',
-        ty: UserNotification.DidOpenWorkspace.value), documents: true), isTrue);
+    expect(
+      invalidatesLocalPageIndex(
+        SubscribeObject(
+          source: 'Workspace',
+          ty: FolderNotification.DidUpdateChildViews.value,
+        ),
+        documents: false,
+      ),
+      isTrue,
+    );
+    expect(
+      invalidatesLocalPageIndex(
+        SubscribeObject(
+          source: 'Workspace',
+          ty: FolderNotification.DidUpdateRecentViews.value,
+        ),
+        documents: true,
+      ),
+      isFalse,
+    );
+    expect(
+      invalidatesLocalPageIndex(
+        SubscribeObject(
+          source: 'User',
+          ty: UserNotification.DidOpenWorkspace.value,
+        ),
+        documents: true,
+      ),
+      isTrue,
+    );
   });
 
   testWidgets('invalidates immediately and coalesces while a scan drains',
@@ -40,8 +64,10 @@ void main() {
     );
     refresh.start();
     expect(loads, 1);
-    final event = SubscribeObject(source: 'Workspace',
-        ty: FolderNotification.DidUpdateView.value);
+    final event = SubscribeObject(
+      source: 'Workspace',
+      ty: FolderNotification.DidUpdateView.value,
+    );
     events.add(event);
     events.add(event);
     expect(invalidations, 3);
