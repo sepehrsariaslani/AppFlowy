@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p03-block-link-80df` ادغام شد: بررسی اعتبار بلوک و فضای کاری، نتیجهٔ clipboard و ترجمهٔ پیام با نسخه فعلی مقایسه شد؛ قابلیت جدیدتر بلوک همگام نیز حفظ شد. `git diff --cached --check` موفق؛ آزمون Flutter و clipboard واقعی باز است.
+
+
 - شاخهٔ `codex/p01-fa-rtl-ee6f4a1` ادغام شد؛ ممیزی آن با `doc/persian-rtl-audit-2026-12-03.fa.md` یکسان است و کلیدهای فارسی آن در JSON فعلی وجود دارند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
 
 
