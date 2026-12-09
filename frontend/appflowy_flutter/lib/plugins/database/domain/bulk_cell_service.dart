@@ -48,7 +48,7 @@ class BulkCellValues {
         if (r >= 0x0660 && r <= 0x0669) return r - 0x0660 + 48;
         if (r == 0x066b) return 46;
         return r;
-      }));
+      }),);
       if (normalized.isEmpty) return '';
       final number = double.tryParse(normalized);
       return number != null && number.isFinite ? normalized : null;
@@ -109,6 +109,6 @@ class BulkCellService {
       ..viewId = viewId
       ..fieldId = field.id
       ..rowIds.addAll(rowIds)
-      ..cellChangeset = value).send()).getOrThrow();
+      ..cellChangeset = value,).send()).getOrThrow();
   }
 }

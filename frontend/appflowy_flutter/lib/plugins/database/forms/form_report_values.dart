@@ -21,7 +21,7 @@ class FormReportValue {
 
 /// Decode native cell types. Missing data is unknown, not a negative answer.
 FormReportValue decodeFormReportValue(
-  FieldType type, List<int> data, {required String yes, required String no}
+  FieldType type, List<int> data, {required String yes, required String no,}
 ) {
   if (data.isEmpty) return const FormReportValue('');
   switch (type) {
@@ -56,7 +56,7 @@ FormReportValue decodeFormReportValue(
       ).toIso8601String();
       final start = iso(date.timestamp.toInt());
       return FormReportValue(date.isRange && date.hasEndTimestamp()
-          ? '$start / ${iso(date.endTimestamp.toInt())}' : start);
+          ? '$start / ${iso(date.endTimestamp.toInt())}' : start,);
     case FieldType.Relation:
       final count = RelationCellDataPB.fromBuffer(data).rowIds.toSet().length;
       return FormReportValue(count == 0 ? '' : '$count');

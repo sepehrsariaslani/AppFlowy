@@ -130,7 +130,7 @@ class ComputedQueryService {
         if (cell == null) continue; // complete snapshot: absent cell is empty
         relatedIds.addAll(RollupFieldService.relationIds(
           RollupFieldService.checkedCellValue(cell, relationField!.field, row.id),
-        ));
+        ),);
       }
       relatedPagesByField[entry.key] = await RollupFieldService.loadRelatedPages(
         databaseController: controller,
