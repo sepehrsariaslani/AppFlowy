@@ -1699,6 +1699,7 @@ it('links the meeting update to the Persian guide for one-sided transcript time 
   cy.get('[data-testid="hambaft-meeting-time-guide"]').within(() => {
     cy.contains('فقط «از زمان»').should('be.visible');
     cy.contains('فقط «تا زمان»').should('be.visible');
+    cy.contains('p', 'آخرین بازهٔ اعمال‌شده باقی می‌ماند').should('contain.text', 'دوباره «اعمال فیلتر زمان» را بزنید');
     cy.contains('فیلتر مدل را دوباره اجرا نمی‌کند').should('be.visible');
   });
 });
