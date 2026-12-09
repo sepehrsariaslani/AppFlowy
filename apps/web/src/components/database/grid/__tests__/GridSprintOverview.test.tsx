@@ -703,7 +703,9 @@ describe('GridSprintOverview', () => {
     fireEvent.click(planned);
     fireEvent.change(order, { target: { value: 'nameAscending' } });
     fireEvent.change(search, { target: { value: 'پکیج ۲' } });
-    expect(sprintNames()).toEqual(['پکیج ۲']);
+    expect(sprintNames()).toEqual(['پکیج ۲', 'پکیج ۱۲']);
+    fireEvent.change(search, { target: { value: 'پکیج ۱۲' } });
+    expect(sprintNames()).toEqual(['پکیج ۱۲']);
     fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.resetSprintList' }));
     expect(search.value).toBe('');
     expect(document.activeElement).toBe(search);
