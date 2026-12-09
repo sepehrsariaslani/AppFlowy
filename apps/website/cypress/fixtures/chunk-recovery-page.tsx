@@ -1,31 +1,18 @@
-'use client';
-
-import { useEffect, useState } from 'react';
+import GuideIndexPage from '@/app/guide/page';
+import GuideArticlePage from '@/app/guide/[slug]/page';
 import { ChunkLoadErrorBoundary } from '@/components/error-boundary/chunk-load-error-boundary';
+import { ChunkRecoveryTrigger } from '@/cypress/fixtures/chunk-recovery-trigger';
 
-function Trigger() {
-  const [broken, setBroken] = useState(false);
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
-
-  if (broken) {
-    const error = new Error('Hambaft smoke fixture chunk failure');
-    error.name = 'ChunkLoadError';
-    throw error;
+// This module becomes a route only in the temporary CI checkout.
+export default function ChunkRecoveryTestPage({ searchParams }: { searchParams?: { guide?: string } }) {
+  if (searchParams?.guide === 'index') return <GuideIndexPage />;
+  if (searchParams?.guide === 'article') {
+    return <GuideArticlePage params={{ slug: 'getting-started-with-appflowy' }} />;
   }
 
   return (
-    <button type='button' disabled={!ready} onClick={() => setBroken(true)} data-testid='hambaft-test-chunk-trigger'>
-      Trigger chunk failure
-    </button>
-  );
-}
-
-// This module becomes a route only in the temporary CI checkout.
-export default function ChunkRecoveryTestPage() {
-  return (
     <div className='px-8 pb-12 pt-32'>
-      <ChunkLoadErrorBoundary><Trigger /></ChunkLoadErrorBoundary>
+      <ChunkLoadErrorBoundary><ChunkRecoveryTrigger /></ChunkLoadErrorBoundary>
     </div>
   );
 }
