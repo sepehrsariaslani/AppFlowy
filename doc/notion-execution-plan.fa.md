@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- ادغام شاخهٔ `codex/p01-fa-rtl-20261203`: کلیدهای ترجمه در JSON فعلی وجود دارند و placeholder خطای بارگیری `@:appName` حفظ شده است. ممیزی تاریخی در `doc/persian-rtl-audit-2026-12-03.fa.md` ثبت شد؛ `git diff --cached --check` موفق و آزمون Flutter به علت نبود ابزار باز است.
+
+
 - نسخهٔ تاریخی قرارداد صفحه‌بندی ردیف از شاخهٔ `codex/p04-storage-row-pagination-80dfcbe` در `doc/database-view-pagination-contract-2026-12-01.fa.md` نگهداری شد؛ سند جاری `doc/database-view-pagination-contract.fa.md` مبناست. بررسی `git diff --cached --check` انجام شد؛ آزمون اجرایی برای سند نیاز نبود.
 
 
