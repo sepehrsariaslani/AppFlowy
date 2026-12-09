@@ -93,7 +93,9 @@ class MobileDatabaseInsertion {
         !state.editable ||
         parentId.isEmpty ||
         !selection.isCollapsed ||
-        selection.end.path.length != 1) return null;
+        selection.end.path.length != 1) {
+      return null;
+    }
     final node = state.getNodeAtPath(selection.end.path);
     if (node == null || node.delta == null) return null;
     return MobileDatabaseInsertion._(
@@ -120,8 +122,9 @@ class MobileDatabaseInsertion {
       state.getNodeAtPath(path)?.id == nodeId;
 
   Transaction? buildTransaction(ViewPB view, {String? referenceParentId}) {
-    if (!isCurrent || view.id.isEmpty || !isDatabaseLayout(view.layout))
+    if (!isCurrent || view.id.isEmpty || !isDatabaseLayout(view.layout)) {
       return null;
+    }
     final node = state.getNodeAtPath(path)!;
     final empty = node.type == ParagraphBlockKeys.type &&
         node.delta?.isEmpty == true &&

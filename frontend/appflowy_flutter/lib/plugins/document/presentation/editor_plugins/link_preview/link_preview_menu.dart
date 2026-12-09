@@ -112,7 +112,9 @@ class _CustomLinkPreviewMenuState extends State<CustomLinkPreviewMenu> {
     final node = widget.node;
     if (editorState.isDisposed ||
         editorState.getNodeAtPath(node.path)?.id != node.id ||
-        (!editorState.editable && command != LinkPreviewMenuCommand.copyLink)) return;
+        (!editorState.editable && command != LinkPreviewMenuCommand.copyLink)) {
+      return;
+    }
     final url = node.attributes[LinkPreviewBlockKeys.url];
     switch (command) {
       case LinkPreviewMenuCommand.convertToMention:

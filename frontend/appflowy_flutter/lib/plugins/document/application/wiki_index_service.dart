@@ -206,7 +206,9 @@ class WikiIndexService {
     final freshRoot = fresh[rootId];
     if (freshRoot == null || freshRoot.layout != ViewLayoutPB.Document ||
         WikiPageSettings.read(freshRoot.extra)?.enabled != true ||
-        !await _canReadPage(rootId)) throw StateError('Wiki unavailable');
+        !await _canReadPage(rootId)) {
+      throw StateError('Wiki unavailable');
+    }
     final accepted = <String>{rootId};
     final result = <WikiIndexEntry>[];
     for (final entry in entries) {
@@ -235,14 +237,18 @@ class WikiIndexService {
       final views = _uniqueViews(await _readViews());
       final root = views[rootId];
       if (root == null || root.layout != ViewLayoutPB.Document ||
-          WikiPageSettings.read(root.extra)?.enabled != true) return false;
+          WikiPageSettings.read(root.extra)?.enabled != true) {
+        return false;
+      }
       final seen = <String>{};
       var id = pageId;
       for (var depth = 0; depth <= maxDepth; depth++) {
         final view = views[id];
         if (view == null || view.layout != ViewLayoutPB.Document ||
             !seen.add(id) || await _readScope() != scope ||
-            !await _canReadPage(id)) return false;
+            !await _canReadPage(id)) {
+          return false;
+        }
         if (id == rootId) {
           // A permission lookup may yield while a page moves or the wiki
           // is disabled. Compare the entire authorized ancestry again.
@@ -253,7 +259,9 @@ class WikiIndexService {
             final current = fresh[checkedId];
             if (previous == null || current == null ||
                 current.layout != ViewLayoutPB.Document ||
-                current.parentViewId != previous.parentViewId) return false;
+                current.parentViewId != previous.parentViewId) {
+              return false;
+            }
           }
           final freshRoot = fresh[rootId];
           return freshRoot != null &&

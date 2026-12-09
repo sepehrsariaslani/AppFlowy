@@ -78,7 +78,9 @@ class NotionDesktopSlashMenu extends SelectionMenuService {
     final rects = editorState.selectionRects();
     if (box == null || !box.attached || !box.hasSize ||
         overlayBox is! RenderBox || !overlayBox.hasSize ||
-        rects.isEmpty) return;
+        rects.isEmpty) {
+      return;
+    }
 
     final origin = overlayBox.localToGlobal(Offset.zero);
     final editorRect = (box.localToGlobal(Offset.zero) - origin) & box.size;
@@ -194,11 +196,15 @@ class NotionDesktopSlashMenu extends SelectionMenuService {
         await editorState.apply(transaction);
       }
       if (_closed || editorState.isDisposed || !editorState.editable ||
-          !actionContext.mounted) return;
+          !actionContext.mounted) {
+        return;
+      }
       final selection = editorState.selection;
       if (selection == null || !selection.isCollapsed ||
           selection.start.offset != _start ||
-          editorState.getNodeAtPath(selection.start.path)?.id != _nodeId) return;
+          editorState.getNodeAtPath(selection.start.path)?.id != _nodeId) {
+        return;
+      }
 
       // The pinned item wraps its handler with automatic slash deletion.
       // We already removed the validated command span above. Temporarily

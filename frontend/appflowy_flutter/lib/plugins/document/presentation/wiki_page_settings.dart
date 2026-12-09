@@ -45,11 +45,15 @@ class WikiPageSettings {
       }
       final raw = decoded[wikiPageSettingsKey];
       if (raw is! Map || raw['version'] != 1 ||
-          (raw.containsKey('enabled') && raw['enabled'] is! bool)) return null;
+          (raw.containsKey('enabled') && raw['enabled'] is! bool)) {
+        return null;
+      }
       final owner = raw['review_owner'];
       if (owner != null && (owner is! Map ||
           owner['id'] is! String || (owner['id'] as String).isEmpty ||
-          owner['name'] is! String)) return null;
+          owner['name'] is! String)) {
+        return null;
+      }
       return WikiPageSettings(
         enabled: raw['enabled'] == true,
         reviewOwnerId: owner is Map ? owner['id'] as String : null,

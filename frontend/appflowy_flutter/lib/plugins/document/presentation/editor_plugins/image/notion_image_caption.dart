@@ -35,10 +35,14 @@ class _NotionImageCaptionState extends State<NotionImageCaption> {
         builder: (_) => NotionCaptionDialog(initial: original),
       );
       if (!mounted || editor != widget.editorState || !_editable ||
-          value == null || value == original) return;
+          value == null || value == original) {
+        return;
+      }
       final current = editor.getNodeAtPath(widget.node.path);
       if (current == null || current.id != id ||
-          notionImageCaption(current) != original) return;
+          notionImageCaption(current) != original) {
+        return;
+      }
       await editor.apply(editor.transaction
         ..updateNode(current, {notionImageCaptionKey: value}),);
     } finally {
