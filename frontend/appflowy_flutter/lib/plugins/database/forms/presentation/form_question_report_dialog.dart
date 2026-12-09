@@ -67,9 +67,11 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
         await _loadQuestion(selected);
       }
     } catch (_) {
-      if (_active(generation)) setState(() {
-        _loading = false; _error = 'databaseForm.reportLoadFailed'.tr();
-      });
+      if (_active(generation)) {
+        setState(() {
+          _loading = false; _error = 'databaseForm.reportLoadFailed'.tr();
+        });
+      }
     }
   }
 

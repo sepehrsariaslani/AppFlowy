@@ -1629,7 +1629,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (context.locale.languageCode == 'fa') {
       const digits = '۰۱۲۳۴۵۶۷۸۹';
       formattedTime = formattedTime.replaceAllMapped(
-        RegExp(r'[0-9]'),
+        RegExp('[0-9]'),
         (match) => digits[int.parse(match.group(0)!)],
       );
     }
@@ -2932,10 +2932,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final schemaFailure = await schema.check();
     if (schemaFailure != null) {
       _submissionFileBytes.clear();
-      if (mounted) setState(() {
-        _isSubmitting = false;
-        _error = _submissionSchemaError(schemaFailure);
-      });
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _error = _submissionSchemaError(schemaFailure);
+        });
+      }
       return;
     }
     if (!await session.isCurrent() || !mounted) {

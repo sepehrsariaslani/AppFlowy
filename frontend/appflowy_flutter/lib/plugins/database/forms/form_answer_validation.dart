@@ -49,9 +49,9 @@ bool isValidFormUrl(String value) {
   final trimmed = value.trim();
   if (trimmed.isEmpty || RegExp(r'\s').hasMatch(trimmed)) return false;
 
-  final hasWebScheme = RegExp(r'^https?://', caseSensitive: false)
+  final hasWebScheme = RegExp('^https?://', caseSensitive: false)
       .hasMatch(trimmed);
-  final hasOtherScheme = RegExp(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
+  final hasOtherScheme = RegExp('^[a-zA-Z][a-zA-Z0-9+.-]*:')
       .hasMatch(trimmed);
   final looksLikeHostAndPort =
       RegExp(r'^[^:/?#]+:\d+(?:[/?#]|$)').hasMatch(trimmed);

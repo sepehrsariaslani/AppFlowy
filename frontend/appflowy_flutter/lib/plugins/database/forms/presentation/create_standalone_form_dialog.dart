@@ -119,12 +119,14 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
       }
       if (mounted) Navigator.of(context).pop(created);
     } catch (_) {
-      if (mounted) setState(() {
-        _outcomeUnknown = requested;
-        _error = (requested
-            ? 'databaseForm.standaloneOutcomeUnknown'
-            : widget.linked ? 'databaseForm.linkedFormUnavailable' : 'databaseForm.standaloneParentUnavailable').tr();
-      });
+      if (mounted) {
+        setState(() {
+          _outcomeUnknown = requested;
+          _error = (requested
+              ? 'databaseForm.standaloneOutcomeUnknown'
+              : widget.linked ? 'databaseForm.linkedFormUnavailable' : 'databaseForm.standaloneParentUnavailable').tr();
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

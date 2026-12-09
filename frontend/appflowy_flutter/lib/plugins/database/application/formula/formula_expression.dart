@@ -80,7 +80,7 @@ DateTime? _parseIsoCalendarDate(String source) {
       minute > 59 ||
       second > 59 ||
       (hour == 24 &&
-          (minute != 0 || second != 0 || RegExp(r'[1-9]').hasMatch(fraction)))) {
+          (minute != 0 || second != 0 || RegExp('[1-9]').hasMatch(fraction)))) {
     return null;
   }
 
@@ -2178,7 +2178,7 @@ class _FormulaParser {
     final first = discarded.codeUnitAt(0);
     final increase = first > 53 ||
         (first == 53 &&
-            (value > 0 || RegExp(r'[1-9]').hasMatch(discarded.substring(1))));
+            (value > 0 || RegExp('[1-9]').hasMatch(discarded.substring(1))));
     final retained =
         keep == 0 ? BigInt.zero : BigInt.parse(digits.substring(0, keep));
     final rounded = retained + (increase ? BigInt.one : BigInt.zero);

@@ -87,7 +87,7 @@ class TimelineCalendar {
     return days + (timed ? (date.hour * 60 + date.minute + date.second / 60) / 1440 : .5);
   }
 
-  static String digits(String value) => value.replaceAllMapped(RegExp(r'[0-9]'),
+  static String digits(String value) => value.replaceAllMapped(RegExp('[0-9]'),
       (m) => '۰۱۲۳۴۵۶۷۸۹'[int.parse(m.group(0)!)],);
 
   /// Keep date-only tasks date-only. Hourly edits preserve the minute offset.

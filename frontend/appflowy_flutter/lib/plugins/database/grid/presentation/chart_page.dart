@@ -2949,10 +2949,12 @@ class _ChartPageState extends State<ChartPage> {
     _clearCellListeners();
     _cellValuesByRowId.clear();
     _matchingRowIds = {};
-    if (mounted) setState(() {
-      _chartDataFailed = false;
-      _isLoadingChartData = true;
-    });
+    if (mounted) {
+      setState(() {
+        _chartDataFailed = false;
+        _isLoadingChartData = true;
+      });
+    }
   }
 
   void _loadChartData(GridState state) {

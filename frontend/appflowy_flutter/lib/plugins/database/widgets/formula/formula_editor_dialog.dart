@@ -357,7 +357,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     }
                     var end = offset;
                     while (end < value.text.length &&
-                        RegExp(r'[A-Za-z0-9_]').hasMatch(value.text[end])) {
+                        RegExp('[A-Za-z0-9_]').hasMatch(value.text[end])) {
                       end++;
                     }
                     final hasParen =
@@ -859,9 +859,9 @@ class _FormulaSyntaxController extends TextEditingController {
           ? theme.colorScheme.onSurfaceVariant
           : token.startsWith('"') || token.startsWith("'")
               ? (dark ? const Color(0xFF8FBD83) : const Color(0xFF448361))
-              : RegExp(r'^[0-9]').hasMatch(token)
+              : RegExp('^[0-9]').hasMatch(token)
                   ? (dark ? const Color(0xFFE0A66E) : const Color(0xFF976D57))
-                  : RegExp(r'^[A-Za-z_]').hasMatch(token)
+                  : RegExp('^[A-Za-z_]').hasMatch(token)
                       ? (dark
                           ? const Color(0xFFC0A1DE)
                           : const Color(0xFF6940A5))
