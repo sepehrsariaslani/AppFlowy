@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p05-failclosed-migration-contract-43bd33b` ادغام شد؛ patch کد با `8cd381f75a2` که قبلاً ادغام شد یکسان بود و اسناد در تاریخچه حفظ شدند. `git diff --cached --check` موفق؛ اجرای آزمون Flutter باز است.
+
+
 - شاخهٔ `codex/p05-failclosed-migration-contract` ادغام شد. مدل metadata و آزمون‌های شاخه با نسخه جاری مقایسه شدند؛ نگهبان ویرایش در `text_cell_bloc.dart` و `editable_cell_skeleton/text.dart` شامل بررسی مجدد هنگام ذخیره است. `git diff --cached --check` موفق؛ اجرای آزمون Flutter و QA باز است.
 
 
