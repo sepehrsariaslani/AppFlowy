@@ -82,6 +82,8 @@ void main() {
       for (final url in [
         'https://www.google.com/maps/search/?query=%FF',
         'https://www.openstreetmap.org/?mlat=%FF&mlon=0',
+        'https://maps.google.com/maps/search/?query=%C3%28',
+        'https://www.openstreetmap.org/?mlat=%C3%28&mlon=51',
       ]) {
         expect(parseMapUrlLocation(url).status, MapUrlCoordinateStatus.invalid);
         expect(validateMapUrlCoordinates(url), MapUrlCoordinateStatus.invalid);

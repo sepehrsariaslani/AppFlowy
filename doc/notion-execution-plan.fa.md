@@ -1,5 +1,10 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## بررسی مسیر نقشه و ادغام باقی‌مانده
+
+- دو نمونهٔ UTF-8 نامعتبر از `codex/main-map-release` در `frontend/appflowy_flutter/test/unit_test/plugins/database/map_url_coordinates_test.dart` حفظ شد؛ parser جاری خطای `FormatException` را در هر دو مسیر Google و OpenStreetMap می‌بندد. آزمون `flutter test test/unit_test/plugins/database/map_url_coordinates_test.dart` از `frontend/appflowy_flutter` به علت نبود Flutter اجرا نشد. ادغام شاخهٔ مادر به علت تعارض‌های بیشتر در فرم، نمودار و دیتابیس هنوز باز است.
+
+
 ## ادغام آزمون لغو دسترسی تاریخچه
 
 - آزمون `snapshot_preview_is_denied_when_access_is_revoked_after_size_check` و ابزار آن در `frontend/rust-lib/flowy-document/tests/document/` به کد جدید اضافه شد. `git diff --cached --check` موفق بود. دستور `cargo test -p flowy-document snapshot_preview_is_denied_when_access_is_revoked_after_size_check` از `frontend/rust-lib` شروع به ساخت کرد اما به علت تنها ۵ گیگابایت فضای آزاد و نیاز به build تازه متوقف شد؛ نتیجهٔ آزمون و Cloud زنده باز است.
