@@ -617,6 +617,7 @@ export const AIMeetingBlock = memo(
                           key={tab.key}
                           type="button"
                           data-ai-meeting-tab={tab.key}
+                          aria-pressed={isActive}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => handleTabChange(index)}
                           className={cn(

@@ -448,8 +448,12 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
 
     fireEvent.click(preview.getByText('Review recorded decisions'));
     const before = traverseBlock(blockId, sharedRoot);
+    expect(screen.getByRole('button', { name: 'Summary', pressed: true })).toBeTruthy();
     fireEvent.click(preview.getByRole('button', { name: 'Open transcript · Multiple references: بررسی میان‌بر' }));
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript', pressed: true }));
+    expect(screen.getByRole('button', { name: 'Summary', pressed: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to meeting decision' }));
+    expect(screen.getByRole('button', { name: 'Summary', pressed: true })).toBeTruthy();
     expect(mockMeetingSourceScroll).not.toHaveBeenCalled();
     expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
     expect(mockFetch).not.toHaveBeenCalled();
