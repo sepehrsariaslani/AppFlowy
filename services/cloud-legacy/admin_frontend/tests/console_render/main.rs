@@ -424,10 +424,13 @@ mod tests {
         assert!(html.contains(r#"dir="ltr" autocomplete="new-password" placeholder="***""#));
         assert!(html.contains(r#"data-console-required-form="password""#));
         assert!(html.contains(r#"data-console-required-error="admin-new-password-required" required"#));
+        assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly aria-describedby="admin-invite-link-help">"#));
+        assert_eq!(html.matches(r#"id="admin-invite-link-help""#).count(), 1);
+        assert!(html.contains("«کپی پیوند» آن را برای کسی نمی‌فرستد."));
         assert!(html.contains("رمز عبور جدید را وارد کنید."));
         assert!(html.contains(r#"hx-post="../../web-api/admin/user/fixture@example.invalid/generate-link""#));
         assert!(html.contains(r##"hx-target="#inviteLink" hx-trigger="click""##));
-        assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly></textarea>"#));
+        assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly aria-describedby="admin-invite-link-help"></textarea>"#));
         assert!(html.contains(r#"id="admin-invite-copy-status" role="status""#));
     }
 
