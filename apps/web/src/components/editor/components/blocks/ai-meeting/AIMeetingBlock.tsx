@@ -1,6 +1,6 @@
 import CircularProgress from '@mui/material/CircularProgress';
 import TextareaAutosize from '@mui/material/TextareaAutosize';
-import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEventHandler, type ReactNode, forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element, Node } from 'slate';
 import { useReadOnly, useSlateStatic } from 'slate-react';
@@ -89,6 +89,33 @@ const parseTabIndex = (raw: unknown) => {
 
   return typeof index === 'number' && !Number.isNaN(index) ? index : 0;
 };
+
+function ReviewCopyButton({ busy, disabled, className, children, onClick }: {
+  busy: boolean;
+  disabled?: boolean;
+  className?: string;
+  children: ReactNode;
+  onClick: MouseEventHandler<HTMLButtonElement>;
+}) {
+  // Button computes its own aria state; the Slot child owns these attributes
+  // so waiting for clipboard permission doesn't drop keyboard focus.
+  return (
+    <Button asChild variant='outline' size='sm' className={cn(className, busy && 'cursor-not-allowed opacity-70')}>
+      <button type='button' disabled={disabled} aria-disabled={Boolean(disabled || busy)} aria-busy={busy}
+        onClick={(event) => {
+          if (busy) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+
+          onClick(event);
+        }}>
+        {children}
+      </button>
+    </Button>
+  );
+}
 
 export const AIMeetingBlock = memo(
   forwardRef<HTMLDivElement, EditorElementProps<AIMeetingNode>>(
@@ -712,15 +739,14 @@ export const AIMeetingBlock = memo(
                 <ul className='mt-2 list-disc space-y-1 ps-5 text-sm text-text-primary'>
                   {decisionPreview.items.map((decision, index) => <li key={index} dir='auto'>{decision}</li>)}
                 </ul>
-                <Button type='button' variant='outline' size='sm' className='mt-2'
-                  aria-disabled={copyingReview} aria-busy={copyingReview}
+                <ReviewCopyButton busy={copyingReview} className='mt-2'
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
                     void handleCopyActions(decisionPreview.items, 'text', 'decisionPreview');
                   }}>
                   {t('document.aiMeeting.decisionPreview.copy')}
-                </Button>
+                </ReviewCopyButton>
                 {decisionPreview.hasMore && (
                   <p className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.decisionPreview.more')}</p>
                 )}
@@ -804,43 +830,34 @@ export const AIMeetingBlock = memo(
                   ))}
                 </ul>
                 <div className='mt-2 flex flex-wrap gap-2'>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
-                    aria-disabled={copyingReview}
-                    aria-busy={copyingReview}
+                  <ReviewCopyButton
+                    busy={copyingReview}
                     onClick={(event) => {
                       event.stopPropagation();
                       void handleCopyActions(actionPreview.items);
                     }}
                   >
                     {t('document.aiMeeting.actionPreview.copy')}
-                  </Button>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
+                  </ReviewCopyButton>
+                  <ReviewCopyButton
+                    busy={copyingReview}
                     disabled={selectedItems.length === 0}
-                    aria-disabled={selectedItems.length === 0 || copyingReview}
-                    aria-busy={copyingReview}
                     onClick={(event) => {
                       event.stopPropagation();
                       void handleCopyActions(selectedItems);
                     }}
                   >
                     {t('document.aiMeeting.actionPreview.copySelected')}
-                  </Button>
+                  </ReviewCopyButton>
                   {selectedItems.length > 0 && (
-                    <Button type='button' variant='outline' size='sm'
-                      aria-disabled={copyingReview} aria-busy={copyingReview}
+                    <ReviewCopyButton busy={copyingReview}
                       onClick={(event) => {
                         event.stopPropagation();
                         void handleCopyActions(selectedItems, 'checklist');
                       }}
                     >
                       {t('document.aiMeeting.actionPreview.copyChecklist')}
-                    </Button>
+                    </ReviewCopyButton>
                   )}
                 </div>
                 {actionPreview.hasMore && (
