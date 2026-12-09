@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p12-p14-p15-audit` ادغام شد: صفحهٔ روز تقویم موبایل در `mobile_calendar_events_screen.dart` از `state.allEvents` وضعیت جاری را می‌خواند و تغییر و حذف رویداد را پوشش می‌دهد. اسناد قبلی در تاریخچه محفوظ‌اند؛ `git diff --cached --check` موفق و آزمون Flutter باز است.
+
+
 - شاخهٔ `codex/p10-snapshot-acl-5cefb8f` ادغام شد؛ patch کد با `6ba66c319b2` ادغام‌شده یکسان است و اسناد در تاریخچه محفوظ‌اند. `git diff --cached --check` موفق؛ اجرای آزمون Rust و Cloud باز است.
 
 
