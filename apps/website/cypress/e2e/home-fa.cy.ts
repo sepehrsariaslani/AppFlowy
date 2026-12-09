@@ -1856,7 +1856,7 @@ it('finds the guide for copying decisions rather than action checklists', () => 
   cy.viewport(390, 844);
   cy.visit('/help');
   cy.get('[data-testid="hambaft-help-search"]').within(() => {
-    cy.get('input[type="search"]').should('be.enabled').type('کپی تصمیم');
+    cy.get('input[type="search"]').should('be.enabled').type('بازگشت تصمیم');
     cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
   });
   cy.get('#meeting-follow-up').contains('a', 'کپی فهرست تصمیم‌های جلسه').click();
@@ -1866,6 +1866,8 @@ it('finds the guide for copying decisions rather than action checklists', () => 
     cy.contains('p', 'نه چک‌لیست اقدام').should('be.visible');
     cy.contains('p', 'متن جلسه و ارجاع‌ها کپی نمی‌شوند').should('be.visible');
     cy.contains('p', 'بدون ارجاع معتبر به همین جلسه').should('be.visible');
+    cy.contains('p', 'بازگشت به تصمیم جلسه').should('be.visible');
+    cy.contains('p', 'خلاصهٔ تازه را دوباره بررسی کنید').should('be.visible');
     cy.contains('p', 'فقط متن همان تصمیم کپی شود').should('be.visible');
   });
   cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
