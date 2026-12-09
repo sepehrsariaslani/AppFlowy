@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p09-acl-gate-main-80dfcbe` ادغام شد: سیاست و آزمون دسترسی در Flutter با شاخه یکسان‌اند؛ `flowy-folder/src/manager.rs` همان کنترل‌های اشتراک همراه بهبودهای بعدی را دارد. `git diff --cached --check` موفق؛ اجرای آزمون Flutter/Rust و ACL زنده باز است.
+
+
 - شاخهٔ `codex/p11-p13-foundation` ادغام شد: منبع داخلی AI پیش از نمایش و بازکردن با `canReadPage` بررسی می‌شود؛ کلیدهای فارسی/انگلیسی به ترجمه افزوده شد. محافظ درج تازه‌تر حفظ شد. `git diff --cached --check` و اعتبار JSON موفق؛ Flutter و QA Cloud در دسترس نبودند و بررسی ACL زنده و هم‌زمانی باز است.
 
 
