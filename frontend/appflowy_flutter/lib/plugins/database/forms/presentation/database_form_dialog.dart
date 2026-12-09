@@ -3187,7 +3187,15 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
       for (final file in _fileAnswers[field.id] ?? const <XFile>[]) {
         // On Web XFile.fromData.path is a browser object URL, not a local file
         // path. Read the selected bytes and use the storage byte-upload route.
-        if (!kIsWeb && file.path.isNotEmpty) continue;
+        if (!kIsWeb && file.path.isNotEmpty) {
+          try {
+            await file.length();
+          } catch (_) {
+            _submissionFileBytes.clear();
+            return 'databaseForm.fileUnreadable'.tr();
+          }
+          continue;
+        }
 
         try {
           _submissionFileBytes[file] = await file.readAsBytes();

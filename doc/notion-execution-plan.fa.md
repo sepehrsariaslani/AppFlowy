@@ -1,5 +1,8 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+- شاخهٔ `codex/p08-forms-mainline-5cefb8f` ادغام شد: در `database_form_dialog.dart` خوانایی فایل محلی پیش از ایجاد ردیف با `XFile.length` بررسی می‌شود؛ مسیر آپلود بایتی وب حفظ شد. `git diff --cached --check` موفق؛ اجرای آزمون Flutter و QA فایل محلی/وب باز است.
+
+
 - شاخهٔ `codex/p09-acl-gate-main-b257e4a` ادغام شد: patch سه تغییر کد با شاخهٔ ادغام‌شدهٔ `codex/p09-acl-gate-main-80dfcbe` یکسان است؛ اسناد در تاریخچه محفوظ‌اند. `git diff --cached --check` موفق؛ آزمون Flutter/Rust و Cloud باز است.
 
 
