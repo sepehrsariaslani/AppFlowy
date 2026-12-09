@@ -169,6 +169,7 @@ mod tests {
         assert!(empty.contains(r#"href="https://app.example.invalid""#));
         assert!(!empty.contains("<table"));
         assert!(!empty.contains("admin-templates-table-scroll"));
+        assert!(!empty.contains("admin-templates-caption"));
 
         let populated = AdminTemplatesFixture {
             rows: &[AdminTemplateRowFixture {
@@ -185,6 +186,9 @@ mod tests {
             app_url,
         }.render().unwrap();
         assert!(populated.contains(r#"<th scope="col">نام قالب</th>"#));
+        assert!(populated.contains(r#"role="region" aria-labelledby="admin-templates-caption" tabindex="0""#));
+        assert!(populated.contains(r#"<caption id="admin-templates-caption">فهرست قالب‌ها</caption>"#));
+        assert_eq!(populated.matches(r#"id="admin-templates-caption""#).count(), 1);
         assert!(populated.contains(r#"<th scope="row"><bdi id="console-template-name-1" dir="auto">&lt;b&gt;قالب نمونه&lt;/b&gt;</bdi></th>"#));
         assert!(!populated.contains("<b>قالب نمونه</b>"));
         assert!(populated.contains(r#"<td><bdi dir="auto">پروژهٔ ساختگی</bdi></td>"#));
