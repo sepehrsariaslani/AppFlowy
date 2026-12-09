@@ -83,7 +83,9 @@ class ChartFilterRule {
 
   static ChartFilterRule? fromJson(Object? raw) {
     if (raw is! Map || raw['field_id'] is! String || raw['field_type'] is! int ||
-        raw['operator'] is! String || raw['value'] is! String) return null;
+        raw['operator'] is! String || raw['value'] is! String) {
+      return null;
+    }
     final op = ChartFilterOperator.values.firstWhereOrNull((item) => item.name == raw['operator']);
     if (op == null || (raw['field_id'] as String).isEmpty) return null;
     return ChartFilterRule(fieldId: raw['field_id'] as String,
@@ -97,7 +99,9 @@ class ChartFilterRule {
   bool isValidFor(List<FieldInfo> fields) {
     final field = fields.firstWhereOrNull((item) => item.id == fieldId);
     if (field == null || field.fieldType.value != fieldType ||
-        !chartOperators(field.fieldType).contains(operator)) return false;
+        !chartOperators(field.fieldType).contains(operator)) {
+      return false;
+    }
     if (!chartOperatorNeedsValue(operator)) return true;
     if (value.trim().isEmpty) return false;
     if (field.fieldType == FieldType.Number) return parseChartNumber(value) != null;

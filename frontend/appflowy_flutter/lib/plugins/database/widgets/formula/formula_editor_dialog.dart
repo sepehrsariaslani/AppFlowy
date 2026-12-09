@@ -303,8 +303,9 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
             return const SizedBox.shrink();
           }
           final offset = selection.extentOffset;
-          if (offset < 0 || offset > value.text.length)
+          if (offset < 0 || offset > value.text.length) {
             return const SizedBox.shrink();
+          }
           final before = value.text.substring(0, offset);
           final match = RegExp(r'[A-Za-z_][A-Za-z0-9_]*$').firstMatch(before);
           if (match == null) return const SizedBox.shrink();

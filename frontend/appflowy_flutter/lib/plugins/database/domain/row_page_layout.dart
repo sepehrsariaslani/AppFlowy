@@ -44,7 +44,9 @@ class RowPageLayout {
     if (raw['groups'] is List) {
       for (final item in raw['groups'] as List) {
         if (item is! Map || item['id'] is! String || item['name'] is! String ||
-            !seen.add(item['id'] as String)) continue;
+            !seen.add(item['id'] as String)) {
+          continue;
+        }
         groups.add(RowPagePropertyGroup(id: item['id'] as String,
           name: item['name'] as String, fields: ids(item['fields']),),);
       }

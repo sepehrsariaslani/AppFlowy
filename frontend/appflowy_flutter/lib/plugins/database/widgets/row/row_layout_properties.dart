@@ -108,7 +108,9 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
   Future<void> _customize() async {
     final owner = _owner;
     if (!_ready || _saving || owner == null || !await canWriteView(owner) ||
-        !await canWriteView(widget.controller.viewId) || !mounted) return;
+        !await canWriteView(widget.controller.viewId) || !mounted) {
+      return;
+    }
     final original = _layout;
     final fields = widget.controller.fieldController.fieldInfos.where((f) => !f.isPrimary).toList();
     final draft = await showDatabaseFeatureDialog<RowPageLayout>(context: context,
@@ -116,7 +118,9 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
         fields: {for (final field in fields) field.id: field.name},
         supportsFullWidth: widget.onFullWidthChanged != null,),);
     if (draft == null || !mounted || !await canWriteView(owner) ||
-        !await canWriteView(widget.controller.viewId) || !mounted) return;
+        !await canWriteView(widget.controller.viewId) || !mounted) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       final result = await ViewBackendService.updateViewExtra(viewId: owner, update: (extra) {

@@ -12,13 +12,17 @@ import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 Future<bool> canUseLinkedFormSource(String sourceId, {required bool write}) async {
   try {
     if (!await RustPageAccessLevelRepositoryImpl().canReadPage(sourceId) ||
-        (write && !await canWriteView(sourceId))) return false;
+        (write && !await canWriteView(sourceId))) {
+      return false;
+    }
     final result = await ViewBackendService.getView(sourceId);
     if (result.isFailure) return false;
     final source = result.getOrThrow();
     if (source.layout != ViewLayoutPB.Grid &&
         source.layout != ViewLayoutPB.Board &&
-        source.layout != ViewLayoutPB.Calendar) return false;
+        source.layout != ViewLayoutPB.Calendar) {
+      return false;
+    }
     final metadata = ComputedFieldMetadata.readViewExtra(source.extra);
     return metadata.isReadable && metadata.definitions!.fieldIds.isEmpty;
   } catch (_) {

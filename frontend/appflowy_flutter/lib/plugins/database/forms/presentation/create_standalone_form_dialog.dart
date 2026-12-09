@@ -52,7 +52,9 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
       if (sourceId != null) {
         final result = await ViewBackendService.getView(sourceId);
         if (result.isFailure || !await access.canReadPage(sourceId) ||
-            !await canWriteView(sourceId)) throw StateError('Source unavailable');
+            !await canWriteView(sourceId)) {
+          throw StateError('Source unavailable');
+        }
         source = result.getOrThrow();
       }
       final parentId = widget.linked ? source!.id : (widget.parentViewId ?? source!.parentViewId);
@@ -61,7 +63,9 @@ class _CreateStandaloneFormDialogState extends State<CreateStandaloneFormDialog>
       }
       final parentResult = await ViewBackendService.getView(parentId);
       if (parentResult.isFailure || !await access.canReadPage(parentId) ||
-          !await canWriteView(parentId)) throw StateError('Parent unavailable');
+          !await canWriteView(parentId)) {
+        throw StateError('Parent unavailable');
+      }
       if (!widget.linked && parentResult.getOrThrow().layout != ViewLayoutPB.Document) {
         throw StateError('Parent must be a document or space');
       }

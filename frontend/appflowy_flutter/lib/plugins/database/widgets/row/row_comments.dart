@@ -255,7 +255,9 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
       ),
     );
     if (confirm != true || !mounted || _invalidated ||
-        _reading || _saving || _page?.canComment != true) return;
+        _reading || _saving || _page?.canComment != true) {
+      return;
+    }
     setState(() { _saving = true; _errorKey = null; });
     try {
       await _repository.remove(comment.id);

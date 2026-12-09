@@ -212,7 +212,9 @@ class RowCommentRepository {
       if (index >= 0) {
         final old = comments[index];
         if (!old.deleted && old.authorId == identity.user.id.toString() &&
-            old.body == body && old.replyTo == replyTo) return;
+            old.body == body && old.replyTo == replyTo) {
+          return;
+        }
         throw const RowCommentException(RowCommentFailure.invalid);
       }
       if (comments.length >= _maxLocalComments) {

@@ -112,8 +112,9 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
         relationFieldId: definition.relationFieldId,
         rowId: widget.cellContext.rowId,
       );
-      if (!mounted || requestNumber != _requestNumber || !watch.canPublish)
+      if (!mounted || requestNumber != _requestNumber || !watch.canPublish) {
         return;
+      }
       final values = await RollupFieldService.loadRelatedValues(
         databaseController: widget.databaseController,
         relationFieldId: definition.relationFieldId,
@@ -133,8 +134,9 @@ class _EditableRollupCellState extends GridCellState<EditableRollupCell> {
         values: values,
         totalRelatedRows: rowIds.length,
       );
-      if (!mounted || requestNumber != _requestNumber || !watch.canPublish)
+      if (!mounted || requestNumber != _requestNumber || !watch.canPublish) {
         return;
+      }
       setState(() {
         _value = value;
         _isLoading = false;

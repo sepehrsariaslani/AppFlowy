@@ -988,8 +988,9 @@ class _MapPageState extends State<MapPage> {
     address.dispose();
     latitude.dispose();
     longitude.dispose();
-    if (value == null || !mounted || !await canWriteView(widget.view.id))
+    if (value == null || !mounted || !await canWriteView(widget.view.id)) {
       return;
+    }
 
     final saved = await CellBackendService.updateCell(
       viewId: widget.view.id,

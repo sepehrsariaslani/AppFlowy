@@ -2565,7 +2565,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (isStandaloneFormView(widget.controller.view)) {
       final current = await ViewBackendService.getView(viewId);
       if (current.isFailure || !isStandaloneFormView(current.getOrThrow()) ||
-          !await canUseFormSource(current.getOrThrow(), write: true)) return false;
+          !await canUseFormSource(current.getOrThrow(), write: true)) {
+        return false;
+      }
       return canWriteView(viewId);
     }
     if (FeatureFlag.sharedSection.isOn) return canWriteView(viewId);
