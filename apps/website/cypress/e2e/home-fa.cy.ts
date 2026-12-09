@@ -1446,13 +1446,17 @@ it('links the AI comparison to the Persian row review guide without claiming aut
 it('browses Persian starter groups with stable template anchors on mobile', () => {
   cy.viewport(390, 844);
   cy.visit('/starter-kits');
-  cy.get('[data-testid="hambaft-starter-group-nav"]').contains('a', 'هزینه و دخل‌وخرج').click();
+  cy.get('[data-testid="hambaft-starter-group-nav"]').within(() => {
+    cy.contains('a', 'پروژه و کار تیمی').should('contain.text', '۲ قالب');
+    cy.contains('a', 'هزینه و دخل‌وخرج').should('contain.text', '۳ قالب').click();
+  });
   cy.location('hash').should('eq', '#starter-group-money');
   cy.get('#starter-group-money').within(() => {
     cy.contains('h2', 'هزینه و دخل‌وخرج').should('be.visible');
     cy.contains('h3', 'ثبت هزینه‌های پروژه').should('be.visible');
     cy.contains('h3', 'ثبت دخل‌وخرج ساده').should('be.visible');
     cy.contains('h3', 'فاکتور فروش با جدول اقلام').should('be.visible');
+    cy.get('article').should('have.length', 3);
     cy.get('a[download]').should('have.length', 4).then(($downloads) => {
       expect($downloads.toArray().map((link) => link.getAttribute('download')).sort()).to.deep.equal([
         'hambaft-income-expense.csv',
