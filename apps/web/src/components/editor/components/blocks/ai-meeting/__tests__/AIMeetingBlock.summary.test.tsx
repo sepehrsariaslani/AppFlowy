@@ -391,6 +391,31 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(traverseBlock(blockId, sharedRoot)).toEqual(updated);
   });
 
+  it('follows a cited decision only to its visible source in the same meeting', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting(false, true);
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const source = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId,
+      markdown: `## تصمیم‌های جلسه\n\n- انتشار مرحله‌ای {ref:${source}}\n- تصمیم بدون منبع`,
+      referenceBlockIds: new Set([source]),
+    }));
+    const preview = within(await screen.findByTestId('meeting-decision-preview'));
+
+    fireEvent.click(preview.getByText('Review recorded decisions'));
+    expect(preview.getAllByRole('button', { name: /Open transcript:/ })).toHaveLength(1);
+    expect(preview.queryByRole('button', { name: 'Open transcript: تصمیم بدون منبع' })).toBeNull();
+    const before = traverseBlock(blockId, sharedRoot);
+
+    fireEvent.click(preview.getByRole('button', { name: 'Open transcript: انتشار مرحله‌ای' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(mockMeetingSourceScroll).toHaveBeenCalledWith(source);
+    expect(screen.queryByRole('button', { name: 'Back to meeting action items' })).toBeNull();
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('reviews and copies only explicit decisions in the saved summary', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);

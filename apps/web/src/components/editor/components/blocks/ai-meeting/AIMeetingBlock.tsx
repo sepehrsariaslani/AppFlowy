@@ -21,7 +21,7 @@ import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
 import { initializeMeetingSections } from './ai-meeting.import';
-import { getMeetingActionPreviewWithSources, getMeetingDecisionPreview, getMeetingReviewCounts } from './ai-meeting.references';
+import { getMeetingActionPreviewWithSources, getMeetingDecisionPreviewWithSources, getMeetingReviewCounts } from './ai-meeting.references';
 import {
   buildCopyText,
   buildTranscriptCopyText,
@@ -324,8 +324,8 @@ export const AIMeetingBlock = memo(
 
       const decisionPreview = useMemo(() => {
         if (!reviewCounts || !sectionNodes.summaryNode) return null;
-        return getMeetingDecisionPreview(sectionNodes.summaryNode);
-      }, [reviewCounts, sectionNodes.summaryNode]);
+        return getMeetingDecisionPreviewWithSources(sectionNodes.summaryNode, sectionNodes.notesNode, sectionNodes.transcriptNode);
+      }, [reviewCounts, sectionNodes]);
 
       const [actionSelection, setActionSelection] = useState<{
         snapshot: string;
@@ -787,6 +787,22 @@ export const AIMeetingBlock = memo(
                           }}>
                           <CopyIcon aria-hidden='true' className='h-4 w-4' />
                         </ReviewCopyButton>
+                        {decisionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
+                          const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
+                          const label = t(`document.aiMeeting.review.${key}`);
+
+                          return (
+                            <Button key={key} type='button' variant='ghost' size='sm'
+                              title={label} aria-label={`${label}: ${decision}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setActionSourceTrail(null);
+                                openReviewSource(key, blockId);
+                              }}>
+                              <SourceIcon aria-hidden='true' className='h-4 w-4' />
+                            </Button>
+                          );
+                        })}
                       </div>
                     </li>
                   ))}

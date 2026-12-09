@@ -200,10 +200,10 @@ function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>, onI
 export const getMeetingActionPreview = (summary: Node) => getMeetingListPreview(summary, ACTION_SECTION_HEADINGS);
 export const getMeetingDecisionPreview = (summary: Node) => getMeetingListPreview(summary, DECISION_SECTION_HEADINGS);
 
-/** A source shortcut exists only for a citation on that displayed action. */
-export function getMeetingActionPreviewWithSources(summary: Node, notes?: Node, transcript?: Node) {
+/** A source shortcut exists only for a citation on that displayed item. */
+function getMeetingListPreviewWithSources(summary: Node, headings: ReadonlySet<string>, notes?: Node, transcript?: Node) {
   const itemRefs: Set<string>[] = [];
-  const preview = getMeetingListPreview(summary, ACTION_SECTION_HEADINGS, (item) => {
+  const preview = getMeetingListPreview(summary, headings, (item) => {
     itemRefs.push(citedBlockIds(directItemTextNodes(item)));
   });
   const matches = resolveMeetingSourceTypes(new Set(itemRefs.flatMap((ids) => [...ids])), notes, transcript);
@@ -216,3 +216,9 @@ export function getMeetingActionPreviewWithSources(summary: Node, notes?: Node, 
 
   return { ...preview, sources };
 }
+
+export const getMeetingActionPreviewWithSources = (summary: Node, notes?: Node, transcript?: Node) =>
+  getMeetingListPreviewWithSources(summary, ACTION_SECTION_HEADINGS, notes, transcript);
+
+export const getMeetingDecisionPreviewWithSources = (summary: Node, notes?: Node, transcript?: Node) =>
+  getMeetingListPreviewWithSources(summary, DECISION_SECTION_HEADINGS, notes, transcript);
