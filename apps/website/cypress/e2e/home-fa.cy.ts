@@ -1781,7 +1781,15 @@ it('jumps to the selected project topic from the mobile guide navigation', () =>
   cy.viewport(390, 844);
   cy.visit('/use-cases/project-management');
   cy.get('[data-testid="hambaft-project-guide-nav"]').within(() => {
-    cy.get('a').should('have.length', 4);
+    cy.get('a').should(($links) => {
+      expect($links.toArray().map((link) => link.getAttribute('href'))).to.deep.equal([
+        '#project-list-subtasks',
+        '#project-board-subgroups',
+        '#project-dependencies',
+        '#project-sprint-planning',
+        '#project-subtables',
+      ]);
+    });
     cy.contains('a', 'هزینه‌های پروژه').should('have.attr', 'href', '#project-subtables').click();
   });
   cy.location('hash').should('eq', '#project-subtables');
@@ -1789,6 +1797,9 @@ it('jumps to the selected project topic from the mobile guide navigation', () =>
   cy.get('[data-testid="hambaft-project-guide-nav"]').contains('a', 'مرور اسپرینت').click();
   cy.location('hash').should('eq', '#project-sprint-planning');
   cy.get('#project-sprint-planning').contains('h2', 'کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید').should('be.visible');
+  cy.get('[data-testid="hambaft-project-guide-nav"]').contains('a', 'شمار کارت‌های برد').click();
+  cy.location('hash').should('eq', '#project-board-subgroups');
+  cy.get('#project-board-subgroups').contains('h2', 'شمار کارت‌های نمایان را با تعداد کارهای یکتا اشتباه نگیرید').should('be.visible');
 });
 
 it('finds the sprint review reset guide without implying changes to tasks', () => {
