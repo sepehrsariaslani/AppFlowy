@@ -1,6 +1,7 @@
 import * as Y from 'yjs';
 
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
+import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import type { YDatabase, YDatabaseField } from '@/application/types';
 import { YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
@@ -50,6 +51,8 @@ it('adds editable product, quantity, and price fields first while retaining the 
   expect(f.fields.get(ids.product)?.get(K.type)).toBe(FieldType.Relation);
   expect((f.fields.get(ids.product)?.get(K.type_option)?.get(String(FieldType.Relation)) as Y.Map<unknown>).get(K.database_id))
     .toBe('products');
+  expect((f.fields.get(ids.product)?.get(K.type_option)?.get(String(FieldType.Relation)) as Y.Map<unknown>).get(K.source_limit))
+    .toBe(RelationLimit.OneOnly);
   expect(f.fields.get(ids.quantity)?.get(K.type)).toBe(FieldType.Number);
   expect(f.fields.get(ids.unitPrice)?.get(K.type)).toBe(FieldType.Number);
 });

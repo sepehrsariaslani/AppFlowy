@@ -174,3 +174,26 @@ it('does not attach a table if a loader returns a different database identity', 
   expect(f.source.fields.size).toBe(0);
   expect(f.addPage).not.toHaveBeenCalled();
 });
+
+it('creates line items by selecting the products table without a parent product relation', async () => {
+  const child = database('created');
+  const products = database('expense');
+  const f = fixture({
+    getViewIdFromDatabaseId: jest.fn(async (id: string) => `${id}-view`),
+    loadView: jest.fn(async (_id: string, _a: unknown, _b: unknown, options?: { databaseId?: string }) =>
+      options?.databaseId === 'expense' ? products.doc : child.doc),
+  });
+
+  await screen.findByRole('option', { name: 'هزینه‌ها' });
+  fireEvent.click(screen.getByLabelText('relatedSubtables.createLineItems'));
+  fireEvent.change(screen.getByRole('combobox', { name: 'relatedSubtables.productDatabase' }), { target: { value: 'expense' } });
+  fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
+  const product = Array.from(child.fields.values()).find((field) => Number(field.get(K.type)) === FieldType.Relation);
+
+  expect((product?.get(K.type_option)?.get(String(FieldType.Relation)) as Y.Map<unknown>).get(K.database_id)).toBe('expense');
+  const [fieldId] = JSON.parse(getRelatedSubtableSnapshot(f.source.data)) as string[];
+
+  expect(readRelatedSubtable(f.source.fields.get(fieldId))).toBe('created');
+});

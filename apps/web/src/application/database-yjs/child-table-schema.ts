@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
 import { addFieldToAllViews } from '@/application/database-yjs/dispatch/relation';
 import { NumberFormat } from '@/application/database-yjs/fields/number/number.type';
+import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import type { YDatabase, YDatabaseField, YDatabaseFieldSetting, YDatabaseFieldTypeOption, YMapFieldTypeOption } from '@/application/types';
 import { YjsDatabaseKey as K } from '@/application/types';
@@ -68,6 +69,7 @@ export function ensureChildTableSchema(
   if (!existingProduct) fields.set(ids.product, createRelationField(ids.product, {
     name: labels.product,
     database_id: productDatabaseId,
+    source_limit: RelationLimit.OneOnly,
   }));
   if (!existingQuantity) fields.set(ids.quantity, createNumberField(ids.quantity, labels.quantity));
   if (!existingUnitPrice) fields.set(ids.unitPrice, createNumberField(ids.unitPrice, labels.unitPrice));

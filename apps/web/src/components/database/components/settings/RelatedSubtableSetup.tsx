@@ -50,6 +50,7 @@ export default function RelatedSubtableSetup({
   const [selected, setSelected] = useState('');
   const [name, setName] = useState(initialName ? `${initialName} — ${t('relatedSubtables.lineItemsSuffix')}` : '');
   const [productFieldId, setProductFieldId] = useState('');
+  const [productDatabaseId, setProductDatabaseId] = useState(initialProductDatabaseId || '');
   const [error, setError] = useState('');
   const [issued, setIssued] = useState<Destination | 'unconfirmed'>();
   const [busy, setBusy] = useState(false);
@@ -85,18 +86,20 @@ export default function RelatedSubtableSetup({
     return result;
   }, [database, sourceId]);
   const selectedProductRelation = productRelations.find((field) => field.id === productFieldId);
+  const productDatabase = items.find((item) => item.databaseId === productDatabaseId);
   const disabled = busy || issued === 'unconfirmed' || (!issued && (mode === 'new' ? !name.trim() :
-    mode === 'line-items' ? !name.trim() || !selectedProductRelation : !target));
+    mode === 'line-items' ? !name.trim() || !productDatabaseId || Boolean(replaceFieldId && productDatabaseId !== initialProductDatabaseId) || (!selectedProductRelation && !productDatabase) : !target));
 
   useEffect(() => {
-    if (initialProductDatabaseId) {
+    if (initialProductDatabaseId && !productFieldId && productDatabaseId === initialProductDatabaseId) {
       const matching = productRelations.find((field) => field.databaseId === initialProductDatabaseId);
 
-      if (matching) setProductFieldId(matching.id);
-    } else if (productRelations.length === 1 && !productFieldId) {
+      if (matching) { setProductFieldId(matching.id); setProductDatabaseId(matching.databaseId); }
+    } else if (productRelations.length === 1 && !productDatabaseId) {
       setProductFieldId(productRelations[0].id);
+      setProductDatabaseId(productRelations[0].databaseId);
     }
-  }, [initialProductDatabaseId, productFieldId, productRelations]);
+  }, [initialProductDatabaseId, productFieldId, productDatabaseId, productRelations]);
 
   async function submit() {
     if (busyRef.current || disabled || !context.loadViewMeta || !database) return;
@@ -207,8 +210,8 @@ export default function RelatedSubtableSetup({
       }
 
       if (mode === 'line-items') {
-        if (!selectedProductRelation || !context.loadView) throw new Error('Product relation is unavailable');
-        const product = await loadDatabase(selectedProductRelation.databaseId, undefined, false);
+        if (!productDatabaseId || !context.loadView) throw new Error('Product database is unavailable');
+        const product = await loadDatabase(productDatabaseId, productDatabase?.viewId, false);
 
         if (product.binding) context.scheduleDeferredCleanup?.(product.binding.doc.guid);
         const targetDatabase = await loadDatabase(destination.id, destination.viewId, true);
@@ -224,15 +227,15 @@ export default function RelatedSubtableSetup({
           }
 
           const schemaIds = {
-            product: uuidv5(`${destination.id}:${selectedProductRelation.id}:product`, uuidv5.URL),
-            quantity: uuidv5(`${destination.id}:${selectedProductRelation.id}:quantity`, uuidv5.URL),
-            unitPrice: uuidv5(`${destination.id}:${selectedProductRelation.id}:unit-price`, uuidv5.URL),
+            product: uuidv5(`${destination.id}:${selectedProductRelation?.id ?? productDatabaseId}:product`, uuidv5.URL),
+            quantity: uuidv5(`${destination.id}:${selectedProductRelation?.id ?? productDatabaseId}:quantity`, uuidv5.URL),
+            unitPrice: uuidv5(`${destination.id}:${selectedProductRelation?.id ?? productDatabaseId}:unit-price`, uuidv5.URL),
           };
 
           runDatabaseAction(targetDatabase.doc, {
             type: 'doctype.child-table.initialize',
             policy: 'skip',
-          }, () => ensureChildTableSchema(targetDatabase.database, selectedProductRelation.databaseId, schemaIds, {
+          }, () => ensureChildTableSchema(targetDatabase.database, productDatabaseId, schemaIds, {
             product: t('relatedSubtables.lineItemProduct'),
             quantity: t('relatedSubtables.lineItemQuantity'),
             unitPrice: t('relatedSubtables.lineItemUnitPrice'),
@@ -253,13 +256,13 @@ export default function RelatedSubtableSetup({
         ? fields.get(replaceFieldId) as YDatabaseField | undefined
         : undefined;
 
-      if (mode === 'line-items' && (!liveProductRelation || Number(liveProductRelation.get(K.type)) !== FieldType.Relation ||
-          parseRelationTypeOption(liveProductRelation).database_id !== selectedProductRelation?.databaseId)) {
+      if (mode === 'line-items' && selectedProductRelation && (!liveProductRelation || Number(liveProductRelation.get(K.type)) !== FieldType.Relation ||
+          parseRelationTypeOption(liveProductRelation).database_id !== productDatabaseId)) {
         throw new Error('Product relation changed before setup');
       }
 
       if (replaceFieldId && (!legacyField || Number(legacyField.get(K.type)) !== FieldType.Relation ||
-          parseRelationTypeOption(legacyField).database_id !== selectedProductRelation?.databaseId)) {
+          parseRelationTypeOption(legacyField).database_id !== productDatabaseId)) {
         throw new Error('Original product relation changed before conversion');
       }
 
@@ -339,9 +342,8 @@ export default function RelatedSubtableSetup({
                   <input type='radio' name='related-subtable-mode' checked={mode === 'new'} onChange={() => setMode('new')} />
                   {t('relatedSubtables.new')}
                 </label>
-                <label className='flex items-center gap-2' data-disabled={productRelations.length === 0}>
+                <label className='flex items-center gap-2'>
                   <input type='radio' name='related-subtable-mode' checked={mode === 'line-items'}
-                    disabled={productRelations.length === 0}
                     onChange={() => setMode('line-items')} />
                   {t('relatedSubtables.createLineItems')}
                 </label>
@@ -349,12 +351,20 @@ export default function RelatedSubtableSetup({
             )}
             {mode === 'line-items' && (
               <label className='flex flex-col gap-1'>
-                <span>{t('relatedSubtables.productRelation')}</span>
-                <select aria-label={t('relatedSubtables.productRelation')} value={productFieldId}
-                  onChange={(event) => setProductFieldId(event.target.value)}
-                  className='min-w-0 rounded border border-border-primary bg-background p-2'>
-                  <option value=''>{t(productRelations.length ? 'relatedSubtables.select' : 'relatedSubtables.noProductRelations')}</option>
-                  {productRelations.map((field) => <option key={field.id} value={field.id}>{field.name}</option>)}
+                <span>{t('relatedSubtables.productDatabase')}</span>
+                <select aria-label={t('relatedSubtables.productDatabase')} value={productDatabaseId}
+                  onChange={(event) => {
+                    const id = event.target.value;
+
+                    setProductDatabaseId(id);
+                    setProductFieldId(productRelations.find((field) => field.databaseId === id)?.id || '');
+                  }} className='min-w-0 rounded border border-border-primary bg-background p-2'>
+                  <option value=''>{t('relatedSubtables.select')}</option>
+                  {items.map((item) => <option key={item.databaseId} value={item.databaseId}>
+                    {item.path.join(' / ') || item.displayView.name}
+                  </option>)}
+                  {productRelations.filter((field) => !items.some((item) => item.databaseId === field.databaseId))
+                    .map((field) => <option key={field.databaseId} value={field.databaseId}>{field.name}</option>)}
                 </select>
               </label>
             )}
