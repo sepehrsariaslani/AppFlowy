@@ -896,6 +896,13 @@ export const AIMeetingBlock = memo(
                         />
                         <span dir='auto' className='min-w-0 break-words'>{action}</span>
                       </label>
+                      <ReviewCopyButton busy={copyingReview} label={`${t('document.aiMeeting.actionPreview.copyOne')}: ${action}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void handleCopyActions([action], 'plain-line');
+                        }}>
+                        <CopyIcon aria-hidden='true' className='h-4 w-4' />
+                      </ReviewCopyButton>
                       {actionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
                         const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
                         const label = t(`document.aiMeeting.review.${key}`);

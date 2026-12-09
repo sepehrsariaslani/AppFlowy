@@ -549,6 +549,15 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       fireEvent.click(preview.getByRole('button', { name: 'Copy selected as Markdown checklist' }));
       await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
       expect(writeText).toHaveBeenCalledWith('- [ ] بازبینی طرح\n- [ ] تحویل فایل');
+      const one = preview.getByRole('button', { name: 'Copy action: پیگیری داخلی' });
+
+      await waitFor(() => expect(one.getAttribute('aria-busy')).toBe('false'));
+      one.focus();
+      fireEvent.click(one);
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('پیگیری داخلی'));
+      await waitFor(() => expect(one.getAttribute('aria-busy')).toBe('false'));
+      expect(document.activeElement).toBe(one);
+      expect(selectionCount.textContent).toBe('2 of 3 shown actions selected.');
       expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
       expect(mockFetch).not.toHaveBeenCalled();
     } finally {
