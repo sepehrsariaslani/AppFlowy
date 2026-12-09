@@ -716,6 +716,32 @@ describe('GridSprintOverview', () => {
     expect(screen.queryByRole('button', { name: 'nativeSprint.resetSprintList' })).toBeNull();
   });
 
+  it('keeps the active sort accessible when the view shrinks to one sprint', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['localization', 'second-persian', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const order = screen.getByRole<HTMLSelectElement>('combobox', { name: 'nativeSprint.reviewOrder' });
+    order.focus();
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+
+    rerender(<GridSprintOverview grouping={{
+      ...grouping, rowOrders: ['localization', 'backlog'].map((id) => ({ id, height: 0 })),
+    }} />);
+    expect(screen.getByRole('combobox', { name: 'nativeSprint.reviewOrder' })).toBe(order);
+    expect(document.activeElement).toBe(order);
+    expect(order.value).toBe('nameAscending');
+    expect(screen.queryByText('پکیج ۲')).toBeNull();
+
+    fireEvent.change(order, { target: { value: 'view' } });
+    expect(screen.queryByRole('combobox', { name: 'nativeSprint.reviewOrder' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'nativeSprint.searchName' }));
+    expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+  });
+
   it('counts filtered view tasks per phase without changing totals during sprint-name search', () => {
     mockLocale = 'fa';
     const grouping: GridGrouping = {

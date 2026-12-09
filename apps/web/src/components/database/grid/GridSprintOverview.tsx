@@ -547,7 +547,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
           </div>
         </div>
       )}
-      {eligible.length > 1 && (
+      {(eligible.length > 1 || (eligible.length === 1 && order !== 'view')) && (
         <div className='my-2 flex min-w-0 flex-wrap items-center gap-2'>
           <label htmlFor={orderId} className='text-text-secondary'>{t('nativeSprint.reviewOrder')}</label>
           <select id={orderId} value={order}
@@ -555,7 +555,10 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
             onChange={(event) => {
               const next = orderModes.find((choice) => choice === event.currentTarget.value);
 
-              if (next) setOrder(next);
+              if (next) {
+                if (next === 'view' && eligible.length === 1) searchInput.current?.focus();
+                setOrder(next);
+              }
             }}>
             {orderModes.map((choice) => (
               <option key={choice} value={choice}>{t(`nativeSprint.reviewOrders.${choice}`)}</option>
