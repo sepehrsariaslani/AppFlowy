@@ -994,9 +994,24 @@ try {
         const detail = { failed: true, target, xhr: { status: 403, statusText: 'Forbidden', responseText: '<fixture>' } };
         target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
         const notice = [...document.querySelectorAll('.message[role=alert]')].at(-1);
-        return { text: notice?.textContent, dir: notice ? getComputedStyle(notice).direction : null };
+        const text = notice?.textContent;
+        const leftOf = (token) => {
+          const index = text.indexOf(token);
+          const range = document.createRange();
+          range.setStart(notice.firstChild, index);
+          range.setEnd(notice.firstChild, index + token.length);
+          return range.getBoundingClientRect().left;
+        };
+        return {
+          text, dir: notice ? getComputedStyle(notice).direction : null,
+          bidi: notice ? getComputedStyle(notice).unicodeBidi : null,
+          statusInReadingOrder: notice && leftOf('403') < leftOf('Forbidden'),
+        };
       `);
-      assert.deepEqual(failure, { text: 'دسترسی لازم برای این درخواست وجود ندارد.\n403: Forbidden\n<fixture>', dir: 'rtl' });
+      assert.deepEqual(failure, {
+        text: 'دسترسی لازم برای این درخواست وجود ندارد.\n403: Forbidden\n<fixture>',
+        dir: 'rtl', bidi: 'plaintext', statusInReadingOrder: true,
+      });
       const unavailable = await execute(`
         const target = document.getElementById('none');
         const detail = { failed: true, target, xhr: { status: 503, statusText: 'Service Unavailable', responseText: 'fixture' } };
