@@ -304,6 +304,23 @@ it('discards a late draft after closing the review without writing the cell', as
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 
+it('ignores a late failure after closing the review and restores the generate control', async () => {
+  let fail!: (reason: Error) => void;
+
+  mockSummary.mockReturnValueOnce(new Promise<string>((_, reject) => { fail = reject; }));
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }));
+  fireEvent.click(screen.getByRole('button', { name: 'button.cancel' }));
+  await act(async () => fail(new Error('late test failure')));
+
+  expect(mockSummary).toHaveBeenCalledTimes(1);
+  expect(mockToastError).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(generate().disabled).toBe(false);
+});
+
 it('does not submit if a selected column is renamed after review', async () => {
   render(cell(true));
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));

@@ -291,7 +291,9 @@ function AITextCellActions({
         await save();
       }
     } catch {
-      toast.error(t('grid.aiCellGenerationFailed'));
+      if (!reviewed || token === reviewToken.current) {
+        toast.error(t('grid.aiCellGenerationFailed'));
+      }
     } finally {
       loadingRef.current = false;
       setLoading(false);
