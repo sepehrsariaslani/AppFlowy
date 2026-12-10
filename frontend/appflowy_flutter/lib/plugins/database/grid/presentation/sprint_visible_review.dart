@@ -263,6 +263,7 @@ class SprintVisibleReview extends StatelessWidget {
     this.persianCalendar = false,
     this.onOpen,
     this.copyLabels,
+    this.planningLabels,
     this.formatCopyGroup,
   });
 
@@ -284,7 +285,17 @@ class SprintVisibleReview extends StatelessWidget {
   final bool persianCalendar;
   final ValueChanged<String>? onOpen;
   final ({String action, String heading, String success, String failure})? copyLabels;
-  final String Function(Sprint? sprint, int count)? formatCopyGroup;
+  final ({String next, String lastClosed})? planningLabels;
+  final String Function(Sprint? sprint, int count, String? planningLabel)? formatCopyGroup;
+
+  String? _planningLabel(Sprint? sprint) {
+    if (scope != SprintReviewScope.planning) return null;
+    return switch (sprint?.phase) {
+      SprintPhase.planned => planningLabels?.next,
+      SprintPhase.closed => planningLabels?.lastClosed,
+      _ => null,
+    };
+  }
 
   Future<void> _copyReview(BuildContext context, List<_ReviewTask> rows) async {
     final labels = copyLabels;
@@ -300,7 +311,7 @@ class SprintVisibleReview extends StatelessWidget {
     final closeFormatter = formatCloseCounts;
     for (final entry in rowsBySprint.entries) {
       final sprint = plan.find(entry.key);
-      final parts = [format(sprint, entry.value.length)];
+      final parts = [format(sprint, entry.value.length, _planningLabel(sprint))];
       final period = sprint == null ? null : _formatPeriod(sprint, persianCalendar);
       if (period != null) {
         parts.add(period);
@@ -498,6 +509,8 @@ class SprintVisibleReview extends StatelessWidget {
         final row = results[index - headerCount];
         final sprint = sprints[plan.assignments[row.id]];
         final period = sprint == null ? null : periodFor(sprint);
+        final name = sprint?.name ?? backlogLabel;
+        final planningLabel = _planningLabel(sprint);
 
         final labels = closedResultLabels;
         String? closedResult;
@@ -519,7 +532,11 @@ class SprintVisibleReview extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(sprint?.name ?? backlogLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(
+                planningLabel == null ? name : '$planningLabel · $name',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               if (period != null)
                 Text(period, maxLines: 1, overflow: TextOverflow.ellipsis),
               if (closedResult != null) Text(closedResult),

@@ -280,6 +280,8 @@
     "editTooltip": "ویرایش Rollup"
   },
   "sprintVisibleReview": {
+    "planningNext": "اسپرینت بعدی",
+    "planningLastClosed": "آخرین اسپرینت بسته‌شده",
     "searchResultCount": "نتیجهٔ جست‌وجو: {sprints} اسپرینت، {tasks} تسک در این نما",
     "resetTaskReview": "بازنشانی مرور تسک‌ها",
     "copyReview": "کپی خلاصهٔ مرور",

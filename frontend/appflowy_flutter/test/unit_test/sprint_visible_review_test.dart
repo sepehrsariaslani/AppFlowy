@@ -117,8 +117,15 @@ void main() {
                   success: 'کپی شد',
                   failure: 'کپی ناموفق بود',
                 ) : null,
+                planningLabels: (
+                  next: 'اسپرینت بعدی',
+                  lastClosed: 'آخرین اسپرینت بسته‌شده',
+                ),
                 formatCopyGroup: enableCopy
-                    ? (sprint, count) => '${sprint?.name ?? 'بک‌لاگ'}: $count'
+                    ? (sprint, count, label) {
+                        final name = sprint?.name ?? 'بک‌لاگ';
+                        return label == null ? '$name: $count' : '$name · $label: $count';
+                      }
                     : null,
                 onOpen: onOpen,
               ),
@@ -261,6 +268,55 @@ void main() {
     expect(find.byKey(const ValueKey('outside')), findsOneWidget);
     expect(find.byKey(const ValueKey('later-row')), findsNothing);
     expect(planned.fingerprint, before);
+  });
+
+  testWidgets('labels and copies visible planning roles only in planning scope',
+      (tester) async {
+    final planned = SprintPlan.read({
+      SprintPlan.metadataKey: {
+        'version': 1,
+        'sprints': [
+          {
+            'id': 'next', 'name': 'کار بعد', 'phase': 'planned',
+            'start': '2026-12-13', 'end': '2026-12-20',
+          },
+          {
+            'id': 'last', 'name': 'کار قبلی', 'phase': 'closed',
+            'start': '2026-12-01', 'end': '2026-12-06',
+          },
+        ],
+        'assignments': {'outside': 'next', 'in-sprint': 'last'},
+      },
+    });
+    final copied = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+
+    final initial = planned.fingerprint;
+    const visible = {'outside', 'in-sprint'};
+    await show(
+      tester, visible, scope: SprintReviewScope.planning, reviewPlan: planned,
+      enableCopy: true,
+    );
+    expect(find.text('اسپرینت بعدی · کار بعد'), findsOneWidget);
+    expect(find.text('آخرین اسپرینت بسته‌شده · کار قبلی'), findsOneWidget);
+    expect(copied, isEmpty);
+    await tester.tap(find.text('کپی مرور'));
+    await tester.pump();
+    expect(copied.single, contains('کار بعد · اسپرینت بعدی: 1'));
+    expect(copied.single, contains('کار قبلی · آخرین اسپرینت بسته‌شده: 1'));
+
+    await show(tester, visible, reviewPlan: planned);
+    expect(find.text('کار بعد'), findsOneWidget);
+    expect(find.text('کار قبلی'), findsOneWidget);
+    expect(find.textContaining('اسپرینت بعدی'), findsNothing);
+    expect(planned.fingerprint, initial);
   });
 
   testWidgets('shows only current rows, with sprint and backlog labels', (tester) async {

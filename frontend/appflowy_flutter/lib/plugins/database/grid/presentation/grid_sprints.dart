@@ -716,11 +716,15 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                 success: 'sprintVisibleReview.copyReviewSuccess'.tr(),
                 failure: 'sprintVisibleReview.copyReviewFailed'.tr(),
               ),
-              formatCopyGroup: (sprint, count) {
+              planningLabels: (
+                next: 'sprintVisibleReview.planningNext'.tr(),
+                lastClosed: 'sprintVisibleReview.planningLastClosed'.tr(),
+              ),
+              formatCopyGroup: (sprint, count, planningLabel) {
                 final label = sprint?.name.replaceAll(RegExp(r'\s+'), ' ').trim() ??
                     'sprintVisibleReview.backlog'.tr();
                 final scope = sprint == null ? label :
-                    '$label · ${_phase(context, sprint.phase)}';
+                    '$label · ${planningLabel ?? _phase(context, sprint.phase)}';
                 return 'sprintVisibleReview.scopeCount'.tr(
                   namedArgs: {'scope': scope, 'count': countFormat.format(count)},
                 );
