@@ -1405,7 +1405,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             const SizedBox(height: 12),
           ],
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (_formIconEmoji.isNotEmpty) ...[
                 Text(
@@ -2091,7 +2090,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
-                    value: null,
                     hint: Text(
                       selectedLabels.isEmpty
                           ? 'databaseForm.chooseOptions'.tr()
@@ -2366,7 +2364,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           return FlowyNetworkImage(
             url: _formCoverValue,
             userProfilePB: profile,
-            fit: BoxFit.cover,
           );
         },
       );

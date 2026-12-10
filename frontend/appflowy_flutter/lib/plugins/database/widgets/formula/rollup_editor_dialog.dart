@@ -247,7 +247,6 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                     TextFormField(
                       controller: _nameController,
                       autofocus: true,
-                      textAlign: TextAlign.start,
                       style: Theme.of(context).textTheme.bodyMedium,
                       decoration: const InputDecoration(
                         labelText: 'نام ویژگی',
@@ -264,7 +263,6 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                     else
                       DropdownButtonFormField<String>(
                         isExpanded: true,
-                        isDense: true,
                         style: Theme.of(context).textTheme.bodyMedium,
                         value: _relationFieldId,
                         decoration: const InputDecoration(
@@ -309,7 +307,6 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                           }
                           return DropdownButtonFormField<String>(
                             isExpanded: true,
-                            isDense: true,
                             style: Theme.of(context).textTheme.bodyMedium,
                             value: fields
                                     .any((field) => field.id == _targetFieldId)
@@ -364,7 +361,6 @@ class _RollupEditorDialogState extends State<_RollupEditorDialog> {
                     const SizedBox(height: 12),
                     DropdownButtonFormField<RollupAggregation>(
                       isExpanded: true,
-                      isDense: true,
                       style: Theme.of(context).textTheme.bodyMedium,
                       value: _availableAggregations(_selectedTargetField)
                               .contains(_aggregation)

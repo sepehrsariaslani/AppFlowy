@@ -659,8 +659,6 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   children: [
                     TextFormField(
                       controller: _nameController,
-                      autofocus: false,
-                      textAlign: TextAlign.start,
                       style: Theme.of(context).textTheme.bodyMedium,
                       decoration: InputDecoration(
                         labelText: 'databaseFormulaEditor.fieldName'.tr(),

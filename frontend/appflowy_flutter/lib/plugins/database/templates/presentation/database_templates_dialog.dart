@@ -468,7 +468,6 @@ class _DatabaseTemplatesDialogState extends State<DatabaseTemplatesDialog> {
         dialogTitle: 'databaseTemplates.import'.tr(),
         type: FileType.custom,
         allowedExtensions: const ['json'],
-        allowMultiple: false,
         withData: UniversalPlatform.isWeb,
         withReadStream: true,
         lockParentWindow: true,
