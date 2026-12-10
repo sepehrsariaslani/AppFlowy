@@ -381,6 +381,7 @@ const emptyReviewLabels = {
   backlog: 'nativeSprint.noBacklogInView',
 } as const;
 type SprintReviewMode = (typeof reviewModes)[number];
+const planningPhaseOrder = { active: 0, planned: 1, closed: 2 } satisfies Record<NativeSprint['phase'], number>;
 const orderModes = ['view', 'startNew', 'startOld', 'nameAscending', 'nameDescending'] as const;
 type SprintOrder = (typeof orderModes)[number];
 const taskOrderModes = ['view', 'nameAscending', 'nameDescending'] as const;
@@ -447,7 +448,9 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
 
     return searchTerms.every((term) => name.includes(term));
   }) : eligible;
-  const sprints = order === 'view' ? matched : [...matched].sort((a, b) => {
+  const sprints = order === 'view' && mode !== 'planning' ? matched : [...matched].sort((a, b) => {
+    if (order === 'view') return planningPhaseOrder[a.sprint.phase] - planningPhaseOrder[b.sprint.phase];
+
     if (order === 'nameAscending' || order === 'nameDescending') {
       const byName = nameCollator.compare(normalizeDatabaseSearchText(a.sprint.name), normalizeDatabaseSearchText(b.sprint.name));
 
@@ -571,7 +574,9 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
               }
             }}>
             {orderModes.map((choice) => (
-              <option key={choice} value={choice}>{t(`nativeSprint.reviewOrders.${choice}`)}</option>
+              <option key={choice} value={choice}>
+                {t(mode === 'planning' && choice === 'view' ? 'nativeSprint.planningOrder' : `nativeSprint.reviewOrders.${choice}`)}
+              </option>
             ))}
           </select>
         </div>

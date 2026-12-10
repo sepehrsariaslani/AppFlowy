@@ -126,12 +126,28 @@ describe('GridSprintOverview', () => {
     const next = screen.getByText('پکیج ۱۲ پنهان').closest('li')!;
 
     expect(within(next).getByText('nativeSprint.planningNext')).toBeTruthy();
+    const listings = () => screen.getAllByRole('listitem').map((item) => item.textContent);
+    const order = screen.getByRole('combobox', { name: 'nativeSprint.reviewOrder' });
+
+    expect(listings()).toEqual([
+      expect.stringContaining('Active release'),
+      expect.stringContaining('پکیج ۱۲ پنهان'),
+      expect.stringContaining('Visible release'),
+      expect.stringContaining('nativeSprint.backlog'),
+    ]);
+    expect(screen.getByRole('option', { name: 'nativeSprint.planningOrder' })).toBeTruthy();
+    fireEvent.change(order, { target: { value: 'startOld' } });
+    expect(listings()[0]).toContain('Visible release');
+    fireEvent.change(order, { target: { value: 'view' } });
+    expect(listings()[1]).toContain('پکیج ۱۲ پنهان');
     mockCopyText.mockResolvedValueOnce(undefined);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.copyReview' })); });
     const copied = mockCopyText.mock.calls[0]?.[0];
 
     expect(copied).toContain('پکیج ۱۲ پنهان · nativeSprint.planningNext');
     expect(copied).toContain('Visible release · nativeSprint.planningLastClosed');
+    expect(copied.indexOf('Active release')).toBeLessThan(copied.indexOf('پکیج ۱۲ پنهان'));
+    expect(copied.indexOf('پکیج ۱۲ پنهان')).toBeLessThan(copied.indexOf('Visible release'));
     expect(copied).not.toContain('Outside release');
 
     fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.all' }));
