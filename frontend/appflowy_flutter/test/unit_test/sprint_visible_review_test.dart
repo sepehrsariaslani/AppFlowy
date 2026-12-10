@@ -283,6 +283,8 @@ void main() {
           {
             'id': 'last', 'name': 'کار قبلی', 'phase': 'closed',
             'start': '2026-12-01', 'end': '2026-12-06',
+            'closedTotal': 1, 'closedDone': 1,
+            'closedCompletion': {'in-sprint': true},
           },
         ],
         'assignments': {'outside': 'next', 'in-sprint': 'last'},
