@@ -1,6 +1,5 @@
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 
 /// Return only geometry belonging to this viewport. Detached, off-screen or

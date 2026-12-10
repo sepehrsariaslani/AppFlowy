@@ -9,8 +9,6 @@ import 'package:appflowy_backend/dispatch/dispatch.dart';
 
 import 'package:appflowy/core/notification/grid_notification.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
-import 'package:appflowy_backend/protobuf/flowy-database2/notification.pb.dart';
-import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
