@@ -617,7 +617,12 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                     for (final order in SprintReviewOrder.values)
                       DropdownMenuItem(
                         value: order,
-                        child: Text('sprintVisibleReview.order.${order.name}'.tr()),
+                        child: Text(
+                          _reviewScope == SprintReviewScope.planning &&
+                                  order == SprintReviewOrder.view
+                              ? 'sprintVisibleReview.planningOrder'.tr()
+                              : 'sprintVisibleReview.order.${order.name}'.tr(),
+                        ),
                       ),
                   ],
                   onChanged: _busy ? null : (order) {

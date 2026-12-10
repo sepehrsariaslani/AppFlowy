@@ -416,7 +416,18 @@ class SprintVisibleReview extends StatelessWidget {
       return Center(child: Text(message));
     }
 
-    if (sortTasks) {
+    if (order == SprintReviewOrder.view && scope == SprintReviewScope.planning) {
+      int phaseRank(_ReviewTask row) => switch (sprints[plan.assignments[row.id]]?.phase) {
+        SprintPhase.active => 0,
+        SprintPhase.planned => 1,
+        SprintPhase.closed => 2,
+        null => 3,
+      };
+      results.sort((a, b) {
+        final comparison = phaseRank(a).compareTo(phaseRank(b));
+        return comparison == 0 ? a.index.compareTo(b.index) : comparison;
+      });
+    } else if (sortTasks) {
       // Keep other sprints and the backlog in their original slots.
       final bySprint = <String?, List<_ReviewTask>>{};
       for (final row in results) {

@@ -270,7 +270,7 @@ void main() {
     expect(planned.fingerprint, before);
   });
 
-  testWidgets('labels and copies visible planning roles only in planning scope',
+  testWidgets('orders and labels visible periods in planning and its copy',
       (tester) async {
     final planned = SprintPlan.read({
       SprintPlan.metadataKey: {
@@ -286,8 +286,12 @@ void main() {
             'closedTotal': 1, 'closedDone': 1,
             'closedCompletion': {'in-sprint': true},
           },
+          {
+            'id': 'active', 'name': 'کار فعال', 'phase': 'active',
+            'start': '2026-12-06', 'end': '2026-12-13',
+          },
         ],
-        'assignments': {'outside': 'next', 'in-sprint': 'last'},
+        'assignments': {'outside': 'next', 'in-sprint': 'last', 'active-row': 'active'},
       },
     });
     final copied = <String>[];
@@ -301,20 +305,30 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(SystemChannels.platform, null));
 
     final initial = planned.fingerprint;
-    const visible = {'outside', 'in-sprint'};
+    const visible = {'backlog-row', 'in-sprint', 'outside', 'active-row'};
     await show(
       tester, visible, scope: SprintReviewScope.planning, reviewPlan: planned,
       enableCopy: true,
     );
     expect(find.text('اسپرینت بعدی · کار بعد'), findsOneWidget);
     expect(find.text('آخرین اسپرینت بسته‌شده · کار قبلی'), findsOneWidget);
+    double top(String id) =>
+        tester.getTopLeft(find.byKey(ValueKey(id))).dy;
+    expect(top('active-row'), lessThan(top('outside')));
+    expect(top('outside'), lessThan(top('in-sprint')));
+    expect(top('in-sprint'), lessThan(top('backlog-row')));
     expect(copied, isEmpty);
     await tester.tap(find.text('کپی مرور'));
     await tester.pump();
     expect(copied.single, contains('کار بعد · اسپرینت بعدی: 1'));
     expect(copied.single, contains('کار قبلی · آخرین اسپرینت بسته‌شده: 1'));
+    final copy = copied.single;
+    expect(copy.indexOf('کار فعال'), lessThan(copy.indexOf('کار بعد')));
+    expect(copy.indexOf('کار بعد'), lessThan(copy.indexOf('کار قبلی')));
+    expect(copy.indexOf('کار قبلی'), lessThan(copy.indexOf('بک‌لاگ')));
 
     await show(tester, visible, reviewPlan: planned);
+    expect(top('backlog-row'), lessThan(top('active-row')));
     expect(find.text('کار بعد'), findsOneWidget);
     expect(find.text('کار قبلی'), findsOneWidget);
     expect(find.textContaining('اسپرینت بعدی'), findsNothing);

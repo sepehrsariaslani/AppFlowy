@@ -280,6 +280,7 @@
     "editTooltip": "Edit Rollup"
   },
   "sprintVisibleReview": {
+    "planningOrder": "Planning order: active, next, most recently closed, backlog",
     "planningNext": "Next sprint",
     "planningLastClosed": "Most recently closed sprint",
     "searchResultCount": "Search results: {sprints} sprints, {tasks} tasks in this view",
