@@ -128,9 +128,17 @@ describe('Persian Hambaft home introduction', () => {
         cy.contains('تعرفه‌ها و اشتراک‌های AppFlowy مربوط به خدمات خود آن است').should('be.visible');
       });
       cy.get('[data-testid="hambaft-plan-faq-upstream"]').should('have.attr', 'open');
-      cy.get('form').should('not.exist');
     });
     cy.title().should('contain', 'تعرفه‌ها و اشتراک هم‌بافت');
+  });
+
+  it('checks for forms and advertised offers independently of the pricing guidance links', () => {
+    cy.viewport(390, 844);
+    cy.visit('/plans');
+    cy.get('[data-testid="hambaft-plans"]').within(() => {
+      cy.get('#hambaft-purchase-status').should('be.visible');
+      cy.get('form').should('not.exist');
+    });
     cy.get('script[type="application/ld+json"]').should(($scripts) => {
       for (const script of $scripts) expect(script.textContent).not.to.contain('"offers"');
     });
