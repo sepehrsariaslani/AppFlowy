@@ -99,7 +99,7 @@ describe('GridSprintOverview', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith('pending-41');
   });
 
-  it('reviews active, next, last closed and backlog without replacing a hidden next sprint', () => {
+  it('labels and copies the real next and last closed sprints without replacing a hidden next sprint', async () => {
     const grouping: GridGrouping = {
       isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
       rowOrders: ['active', 'matched', 'backlog', 'localization'].map((id) => ({ id, height: 0 })),
@@ -112,6 +112,8 @@ describe('GridSprintOverview', () => {
     expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
     expect(screen.queryByText('پکیج ۱۲')).toBeNull();
     expect(screen.queryByText('پکیج ۱۲ پنهان')).toBeNull();
+    expect(screen.queryByText('nativeSprint.planningNext')).toBeNull();
+    expect(screen.getByText('nativeSprint.planningLastClosed')).toBeTruthy();
 
     rerender(<GridSprintOverview grouping={{
       ...grouping,
@@ -121,6 +123,20 @@ describe('GridSprintOverview', () => {
     expect(screen.queryByText('پکیج ۱۲')).toBeNull();
     expect(screen.getByRole('button', { name: 'nativeSprint.reviewModes.planning' })
       .getAttribute('aria-pressed')).toBe('true');
+    const next = screen.getByText('پکیج ۱۲ پنهان').closest('li')!;
+
+    expect(within(next).getByText('nativeSprint.planningNext')).toBeTruthy();
+    mockCopyText.mockResolvedValueOnce(undefined);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.copyReview' })); });
+    const copied = mockCopyText.mock.calls[0]?.[0];
+
+    expect(copied).toContain('پکیج ۱۲ پنهان · nativeSprint.planningNext');
+    expect(copied).toContain('Visible release · nativeSprint.planningLastClosed');
+    expect(copied).not.toContain('Outside release');
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.all' }));
+    expect(screen.queryByText('nativeSprint.planningNext')).toBeNull();
+    expect(screen.queryByText('nativeSprint.planningLastClosed')).toBeNull();
   });
 
   it('counts matched rows once even across groups, without including hidden or out-of-filter rows', () => {

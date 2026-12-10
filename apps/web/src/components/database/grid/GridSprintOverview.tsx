@@ -464,13 +464,22 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
   const [copying, setCopying] = useState(false);
   const copyInFlight = useRef(false);
 
+  const planningPhaseLabel = (phase: NativeSprint['phase']) => {
+    if (mode === 'planning') {
+      if (phase === 'planned') return t('nativeSprint.planningNext');
+      if (phase === 'closed') return t('nativeSprint.planningLastClosed');
+    }
+
+    return t(`nativeSprint.phase.${phase}`);
+  };
+
   const copyVisibleReview = async () => {
     if (copyInFlight.current || (!sprints.length && !backlog.length)) return;
     const lines = sprints.map(({ sprint, rows, atClose }) => {
       const first = sprintDay(sprint.start);
       const last = sprintDay(sprint.end);
       const name = sprint.name.replace(/\s+/gu, ' ').trim();
-      const parts = [name, t(`nativeSprint.phase.${sprint.phase}`)];
+      const parts = [name, planningPhaseLabel(sprint.phase)];
 
       if (first && last) parts.push(sprint.start === sprint.end ? date.format(first) : `${date.format(first)} – ${date.format(last)}`);
       parts.push(t('nativeSprint.taskCount', { value: number.format(rows.length) }));
@@ -602,7 +611,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
               heading={(
                 <>
                   <span className='max-w-full truncate'>{sprint.name}</span>
-                  <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
+                  <span className='text-text-secondary'>{planningPhaseLabel(sprint.phase)}</span>
                   {sprintPeriod(sprint.start, sprint.end)}
                   <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(rows.length) })}</span>
                   {atClose && (
