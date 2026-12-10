@@ -115,6 +115,21 @@ mod tests {
             html.replace_range(start..end, "");
         }
         std::fs::write(&output, &html).unwrap();
+        // Legacy login has its own layout and serves assets relative to /web.
+        let login = LegacyLoginFixture {
+            path_prefix: "..",
+            oauth_providers: &["Google"],
+            redirect_to: Some("/web/admin/home"),
+            oauth_redirect_to: "/web/login-callback",
+        }.render().unwrap();
+        // Keep the fixture offline without changing the real template or its links.
+        let login = login.replacen(
+            "<head>",
+            r#"<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src file: 'unsafe-inline'; img-src file: data:; form-action 'none'">"#,
+            1,
+        );
+        std::fs::write(output.parent().unwrap().join("../legacy-login.html"), login).unwrap();
+
         let start = html.find(r#"<main id="sidebar-content""#).unwrap();
         let content = start + html[start..].find('>').unwrap() + 1;
         let end = content + html[content..].find("</main>").unwrap();

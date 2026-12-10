@@ -1005,6 +1005,44 @@ try {
       `);
       assert.equal(unavailable, 'سرویس موقتاً در دسترس نیست.\n503: Service Unavailable\nfixture');
       console.log('Persian console known notification checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('../legacy-login.html', page).href });
+      const login = await execute(`
+        const root = document.documentElement;
+        const form = document.querySelector('#login-signin form');
+        const email = form.elements.namedItem('email');
+        const password = form.elements.namedItem('password');
+        const controls = [email, password, ...form.querySelectorAll('button')];
+        return {
+          language: root.lang, direction: getComputedStyle(form).direction,
+          emailDirection: getComputedStyle(email).direction,
+          labels: [email, password].map((input) => input.labels[0].textContent.trim()),
+          endpoints: [...form.querySelectorAll('button')].map((button) => button.getAttribute('hx-post')),
+          redirectsTo: form.elements.namedItem('redirect_to').value,
+          fonts: controls.map((control) => getComputedStyle(control).fontFamily),
+          width: root.clientWidth, scrollWidth: root.scrollWidth,
+          targetsVisible: controls.every((control) => {
+            const rect = control.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= root.clientWidth + 1;
+          }),
+        };
+      `);
+      assert.equal(login.language, 'fa');
+      assert.equal(login.direction, 'rtl');
+      assert.equal(login.emailDirection, 'ltr');
+      assert.deepEqual(login.labels, ['ایمیل', 'گذرواژه']);
+      assert.deepEqual(login.endpoints, ['../web-api/signin', '../web-api/signup']);
+      assert.equal(login.redirectsTo, '/web/admin/home');
+      assert.ok(login.fonts.every((font) => /^["']?Peyda["']?,\s*Tahoma,/.test(font)));
+      assert.ok(login.scrollWidth <= login.width + 1);
+      assert.ok(login.targetsVisible);
+      if (mobile) assert.equal(login.width, 390);
+      for (const selector of ['#email', '#password', '[hx-post="../web-api/signin"]', '[hx-post="../web-api/signup"]']) {
+        await press('\uE004');
+        assert.equal(await execute(`return document.activeElement.matches(${JSON.stringify(selector)});`), true);
+      }
+      console.log(`Persian legacy console login ${mobile ? '390px mobile' : 'desktop'} fixture checks passed`);
+
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;
