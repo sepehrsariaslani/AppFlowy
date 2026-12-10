@@ -158,6 +158,15 @@ export default function ProjectManagementUseCase() {
           <li>کارهای دورهٔ فعال، دورهٔ بعدی، آخرین دورهٔ بسته و بک‌لاگ را بررسی کنید. اگر لازم است، فیلترهای جدول را چک کنید تا بدانید چه کارهایی از نما بیرون مانده‌اند.</li>
           <li>نام دوره را باز کنید و برای دیدن جزئیات، روی خود کار بزنید. انتخاب این حالت، کارها را به دورهٔ دیگری منتقل نمی‌کند.</li>
         </ol>
+        <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-planning-default'>
+          <h3 className='text-sm font-bold text-text-primary'>ترتیب پیش‌فرض برنامه‌ریزی را بخوانید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر گزینهٔ «ترتیب برنامه‌ریزی: فعال، بعدی، آخرین بسته» را در اپ وب می‌بینید، اسپرینت فعال اول است، اسپرینت بعدی و آخرین اسپرینت بسته‌شده بعد از آن می‌آیند و بک‌لاگ آخر می‌ماند.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر فیلترهای جدول یا جست‌وجو اسپرینت بعدی را پنهان کنند، اسپرینت دیگری جای آن نمی‌آید. خلاصهٔ قابل‌کپی همان بخش‌های روی صفحه را به همان ترتیب نشان می‌دهد.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-name-order'>
           <h3 className='text-sm font-bold text-text-primary'>دوره‌ها را بر اساس نام مرتب کنید</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>

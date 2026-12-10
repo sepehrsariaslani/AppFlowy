@@ -1362,6 +1362,12 @@ it('links the sprint planning update to its Persian project guide on mobile', ()
     cy.contains('h2', 'کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید').should('be.visible');
     cy.contains('کارها را به دورهٔ دیگری منتقل نمی‌کند').should('be.visible');
     cy.contains('ممکن است نسخهٔ فعلی فضای کارتان هنوز آن را نداشته باشد').should('be.visible');
+    cy.get('[data-testid="project-sprint-planning-default"]').within(() => {
+      cy.contains('ترتیب برنامه‌ریزی: فعال، بعدی، آخرین بسته').should('be.visible');
+      cy.contains('بک‌لاگ آخر می‌ماند').should('be.visible');
+      cy.contains('اسپرینت دیگری جای آن نمی‌آید').should('be.visible');
+      cy.contains('همان بخش‌های روی صفحه را به همان ترتیب').should('be.visible');
+    });
     cy.get('[data-testid="project-sprint-name-order"]').within(() => {
       cy.contains('h3', 'دوره‌ها را بر اساس نام مرتب کنید').should('be.visible');
       cy.contains('پکیج ۲» قبل از «پکیج ۱۲').should('be.visible');
