@@ -53,11 +53,15 @@ runs:
         cat > "$shim_dir/unzip" <<'SHIM'
         #!/usr/bin/env bash
         set -euo pipefail
-        if [[ $# -ne 5 || "$1" != -q || "$2" != -o || "$4" != -d ]]; then
-          echo "This unzip fallback only supports Flutter SDK extraction." >&2
-          exit 2
+        tar_exe="$(cygpath -u "$WINDIR")/System32/tar.exe"
+        if [[ $# -eq 5 && "$1" == -q && "$2" == -o && "$4" == -d ]]; then
+          exec "$tar_exe" -xf "$(cygpath -aw "$3")" -C "$(cygpath -aw "$5")"
+        elif [[ $# -eq 2 && "$1" == -q && "$2" == tmp ]]; then
+          # install-action extracts a checksum-verified ZIP named tmp.
+          exec "$tar_exe" -k -xf "$(cygpath -aw "$2")"
         fi
-        exec "$(cygpath -u "$WINDIR")/System32/tar.exe" -xf "$(cygpath -aw "$3")" -C "$(cygpath -aw "$5")"
+        echo "Unsupported invocation for the Windows CI unzip fallback." >&2
+        exit 2
         SHIM
         chmod +x "$shim_dir/unzip"
         mkdir -p "$probe/source dir" "$probe/output dir"
@@ -66,6 +70,10 @@ runs:
         "$(cygpath -u "$WINDIR")/System32/tar.exe" -caf "$(cygpath -aw "$probe/sdk probe.zip")" -C "$(cygpath -aw "$probe/source dir")" probe.txt
         "$shim_dir/unzip" -q -o "$probe/sdk probe.zip" -d "$probe/output dir"
         test "$(cat "$probe/output dir/probe.txt")" = 'flutter-zip-probe'
+        mkdir -p "$probe/tool dir"
+        cp "$probe/sdk probe.zip" "$probe/tool dir/tmp"
+        (cd "$probe/tool dir" && "$shim_dir/unzip" -q tmp)
+        test "$(cat "$probe/tool dir/probe.txt")" = 'flutter-zip-probe'
         cygpath -aw "$shim_dir" >> "$GITHUB_PATH"
 
     - name: Install flutter
