@@ -51,7 +51,7 @@ class _OAuthState extends State<LocalAgentDeviceOAuthDialog> {
     if (!_valid() || _busy) return;
     final config = LocalAgentOAuthConfig(resourceUrl: widget.connection.url,
       deviceUrl: _device.text.trim(), tokenUrl: _tokenUrl.text.trim(),
-      revokeUrl: _revoke.text.trim(), clientId: _clientId.text.trim(), scope: _scope.text.trim());
+      revokeUrl: _revoke.text.trim(), clientId: _clientId.text.trim(), scope: _scope.text.trim(),);
     if (!config.isValid) {
       setState(() => _status = 'agentOAuth.invalid');
       return;
@@ -158,7 +158,7 @@ class _OAuthState extends State<LocalAgentDeviceOAuthDialog> {
             controller: controller, enabled: !_busy && token == null,
             autocorrect: false, enableSuggestions: false,
             decoration: InputDecoration(labelText: key.tr()),
-          )),
+          ),),
           if (_busy) const LinearProgressIndicator(),
           if (challenge != null) ...[
             Text('agentOAuth.codeHint'.tr()),
@@ -171,12 +171,12 @@ class _OAuthState extends State<LocalAgentDeviceOAuthDialog> {
             Text('agentOAuth.sessionHint'.tr()),
             Wrap(spacing: 8, children: [
               OutlinedButton(onPressed: _busy || token.refreshToken == null ? null : () => _manage(revoke: false),
-                child: Text('agentOAuth.refresh'.tr())),
+                child: Text('agentOAuth.refresh'.tr()),),
               OutlinedButton(onPressed: _busy || client == null || client.config.revokeUrl.isEmpty
-                ? null : () => _manage(revoke: true), child: Text('agentOAuth.revoke'.tr())),
-            ]),
+                ? null : () => _manage(revoke: true), child: Text('agentOAuth.revoke'.tr()),),
+            ],),
           ],
-        ]) : Text('agentConnections.changed'.tr()))),
+        ],) : Text('agentConnections.changed'.tr()),),),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text('agentRunner.cancel'.tr())),
         if (valid && token == null)
@@ -184,7 +184,7 @@ class _OAuthState extends State<LocalAgentDeviceOAuthDialog> {
         if (valid && token != null)
           FilledButton(onPressed: _busy || !token.usable ? null : () {
             if (_valid() && token.usable) Navigator.pop(context, LocalAgentOAuthAccess(token.accessToken, token.expiresAt));
-          }, child: Text('agentOAuth.use'.tr())),
+          }, child: Text('agentOAuth.use'.tr()),),
       ],
     );
   }

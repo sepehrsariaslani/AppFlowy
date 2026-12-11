@@ -80,9 +80,9 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
         content: Text('agentConnections.removeHint'.tr()),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false),
-            child: Text('agentRunner.cancel'.tr())),
+            child: Text('agentRunner.cancel'.tr()),),
           FilledButton(onPressed: () => Navigator.pop(context, true),
-            child: Text('agentConnections.remove'.tr())),
+            child: Text('agentConnections.remove'.tr()),),
         ],
       ),
     );
@@ -122,7 +122,7 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
             LocalAgentConnectionSelection(entry, entry.grant(
               _oauthAccess[entry.id]?.token ?? _selected[entry.id]!.text,
               _oauthAccess[entry.id]?.expiresAt,
-            )),
+            ),),
     ];
     if ((select && picked.isEmpty) ||
         !validLocalAgentMcpGrants(picked.map((item) => item.grant).toList())) {
@@ -131,7 +131,7 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
     }
     Navigator.pop(context, LocalAgentConnectionDraft(
       List.unmodifiable(_entries), List.unmodifiable(picked),
-    ));
+    ),);
   }
 
   @override
@@ -142,7 +142,7 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
         title: Text('agentConnections.title'.tr()),
         content: Text('agentConnections.changed'.tr()),
         actions: [TextButton(onPressed: () => Navigator.pop(context),
-          child: Text('agentRunner.close'.tr()))],
+          child: Text('agentRunner.close'.tr()),),],
       );
     }
     return AlertDialog(
@@ -160,7 +160,7 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
                   onPressed: _entries.length >= maxLocalAgentConnections ? null : () => _edit(),
                   icon: const Icon(Icons.add),
                   label: Text('agentConnections.add'.tr()),
-                )),
+                ),),
               if (_entries.isEmpty) Text('agentConnections.empty'.tr()),
               for (final entry in _entries) ...[
                 const Divider(),
@@ -191,11 +191,11 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
                       _deselect(entry.id);
                       _entries[_entries.indexWhere((item) => item.id == entry.id)] =
                           entry.withEnabled(value);
-                    })),
+                    }),),
                     IconButton(tooltip: 'agentConnections.edit'.tr(),
-                      icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(entry)),
+                      icon: const Icon(Icons.edit_outlined), onPressed: () => _edit(entry),),
                     IconButton(tooltip: 'agentConnections.remove'.tr(),
-                      icon: const Icon(Icons.delete_outline), onPressed: () => _remove(entry)),
+                      icon: const Icon(Icons.delete_outline), onPressed: () => _remove(entry),),
                   ],
                 ),
                 if (_selected.containsKey(entry.id)) ...[
@@ -213,12 +213,12 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
                     OutlinedButton(onPressed: () => _authorize(entry), child: Text('agentOAuth.title'.tr())),
                     if (_oauthAccess.containsKey(entry.id))
                       TextButton(onPressed: () => setState(() => _oauthAccess.remove(entry.id)),
-                        child: Text('agentOAuth.forget'.tr())),
-                  ]),
+                        child: Text('agentOAuth.forget'.tr()),),
+                  ],),
                 ],
               ],
               if (_error != null) Text(_error!.tr(),
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),),
             ],
           ),
         ),
@@ -227,7 +227,7 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: Text('agentRunner.cancel'.tr())),
         OutlinedButton(onPressed: () => _submit(select: false), child: Text('agentConnections.saveOnly'.tr())),
         FilledButton(onPressed: _selected.isEmpty ? null : () => _submit(select: true),
-          child: Text('agentConnections.saveSelect'.tr())),
+          child: Text('agentConnections.saveSelect'.tr()),),
       ],
     );
   }
@@ -286,12 +286,12 @@ class _ConnectionEditorState extends State<_ConnectionEditor> {
             ])
               Padding(padding: const EdgeInsets.only(top: 8),
                 child: TextField(controller: controller,
-                  decoration: InputDecoration(labelText: key.tr()))),
+                  decoration: InputDecoration(labelText: key.tr()),),),
             if (_invalid) Text('agentConnections.invalid'.tr(),
-              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),),
           ],
         ) : Text('agentConnections.changed'.tr()),
-      )),
+      ),),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: Text('agentRunner.cancel'.tr())),
         FilledButton(onPressed: valid ? _save : null, child: Text('agentConnections.saveOnly'.tr())),

@@ -316,7 +316,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     });
     _setStatus(input == null
         ? 'agentRunner.historyRetryNeedsTask'
-        : 'agentRunner.historyRetryPrepared');
+        : 'agentRunner.historyRetryPrepared',);
   }
 
   void _openHistoryOutput(LocalAgentRunHistoryEntry entry) {
@@ -458,7 +458,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         context: context,
         builder: (_) => LocalAgentPipelineDialog(agents: agents,
           workspaceId: widget.workspaceId, accountId: scope.accountId,
-          stillValid: () => _skillScopeMatches(scope)),
+          stillValid: () => _skillScopeMatches(scope),),
       );
     } catch (_) {
       if (mounted) _setStatus('agentPipeline.changed');
@@ -479,7 +479,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   LocalAgentSkillService _skillService(LocalAgentMemoryScope scope) =>
       LocalAgentSkillService(accountId: scope.accountId, workspaceId: scope.workspaceId,
-        stillValid: () => _skillScopeMatches(scope));
+        stillValid: () => _skillScopeMatches(scope),);
 
   Future<void> _chooseSkill() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
@@ -559,7 +559,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         return;
       }
       if (!await _connectionStore.replace(scope: scope, expected: original,
-          entries: draft.entries, stillValid: valid) || !valid()) {
+          entries: draft.entries, stillValid: valid,) || !valid()) {
         _finishRunBeforeRequest('agentConnections.changed');
         return;
       }
@@ -794,7 +794,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       builder: (dialogContext) => AlertDialog(
         title: Text('agentRunner.deleteConfirmTitle'.tr()),
         content: Text('agentRunner.deleteConfirmBody'.tr() + '\n\n' +
-            'agentMemory.deleteAgentHint'.tr()),
+            'agentMemory.deleteAgentHint'.tr(),),
         actions: [
           if (_activeCancellation != null)
             TextButton(
@@ -1185,7 +1185,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         task: task,
         includedDocument: includeDocument,
         knownSecrets: [apiKey.trim(), mcpAuthorization.trim(),
-          ...selectedConnections.map((item) => item.grant.authorization.trim())],
+          ...selectedConnections.map((item) => item.grant.authorization.trim()),],
         saveResponse: saveResponse,
         sensitivePromptParts: [
           task,
@@ -1632,7 +1632,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     final colorScheme = Theme.of(context).colorScheme;
     final history = _runHistory
         .where((entry) =>
-            _selectedAgentId == null || entry.agentId == _selectedAgentId)
+            _selectedAgentId == null || entry.agentId == _selectedAgentId,)
         .toList(growable: false);
     final visibleHistory = _showAllHistory ? history : history.take(12).toList();
     final materialLocalizations = MaterialLocalizations.of(context);
@@ -1858,7 +1858,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                             .map((agent) => DropdownMenuItem(
                                   value: agent.id,
                                   child: Text(agent.name),
-                                ))
+                                ),)
                             .toList(),
                         onChanged: _busy ||
                                 _historyMutationBusy ||
@@ -1887,7 +1887,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                               ? null : _openPipeline,
                           icon: const Icon(Icons.account_tree_outlined),
                           label: Text('agentPipeline.title'.tr()),
-                        )),
+                        ),),
                     if (!kIsWeb)
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -1980,7 +1980,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                             Text('${item.connection.label} · ${item.connection.url}\n'
                                 '${item.connection.allowedTools.join(', ')}'),
                         TextButton(onPressed: _busy ? null : () => setState(_clearConnectionSelection),
-                          child: Text('agentConnections.disconnectRun'.tr())),
+                          child: Text('agentConnections.disconnectRun'.tr()),),
                       ],
                     ],
                     _field(_serverLabel, 'agentRunner.serverLabel'),
@@ -2034,13 +2034,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                                 _runIsUncertain || _insertIsUncertain ? null : _chooseSkill,
                             icon: const Icon(Icons.auto_awesome_outlined),
                             label: Text('agentSkill.select'.tr()),
-                          )),
+                          ),),
                         if (hasSkill && _skillScope != null && _skillScopeMatches(_skillScope!)) ...[
                           Text('agentSkill.preview'.tr()),
                           Text(_skill!.name),
                           SelectableText(_skill!.instructions),
                           TextButton(onPressed: _busy ? null : () => setState(_clearSkill),
-                            child: Text('agentSkill.clear'.tr())),
+                            child: Text('agentSkill.clear'.tr()),),
                         ],
                       ],
                       Align(
@@ -2162,7 +2162,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                               'agentRunner.historyOutputPage'.tr(args: [
                                 (_historyOutputPage + 1).toString(),
                                 _outputPageCount.toString(),
-                              ]),
+                              ],),
                             ),
                             IconButton(
                               tooltip:
