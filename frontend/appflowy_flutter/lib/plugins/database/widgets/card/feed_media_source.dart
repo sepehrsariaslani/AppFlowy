@@ -24,7 +24,9 @@ class FeedMediaSource {
     if (url.length > 8192) return null;
     final uri = Uri.tryParse(url);
     if (uri == null || !['https', 'http'].contains(uri.scheme) ||
-        uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+        uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      return null;
+    }
     return uri;
   }
 
@@ -34,7 +36,9 @@ class FeedMediaSource {
     final user = result.fold((value) => value, (_) => null);
     if (user == null || user.id != profile?.id ||
         (user.userAuthType != AuthTypePB.Local &&
-            user.workspaceType != WorkspaceTypePB.LocalW)) return null;
+            user.workspaceType != WorkspaceTypePB.LocalW)) {
+      return null;
+    }
     final path = url.startsWith('file:') ? Uri.parse(url).toFilePath() : url;
     if (!p.isAbsolute(path)) return null;
     final root = await getIt<ApplicationDataStorage>().getPath();
@@ -58,14 +62,18 @@ class FeedMediaSource {
     if (type != FileUploadTypePB.CloudFile) return null;
     final base = webUri(getIt<AppFlowyCloudSharedEnv>().appflowyCloudConfig.base_url);
     if (base == null || uri.scheme != base.scheme || uri.host != base.host ||
-        uri.port != base.port) return null;
+        uri.port != base.port) {
+      return null;
+    }
     final segments = uri.pathSegments;
     final storage = segments.indexOf('file_storage');
     if (storage < 1 || segments[storage - 1] != 'api' ||
         storage + 2 >= segments.length ||
         segments.skip(storage + 2).every((segment) => segment != 'blob') ||
         segments.any((segment) => segment == '..' || segment == '.' ||
-            segment.contains('/') || segment.contains('\\'),)) return null;
+            segment.contains('/') || segment.contains('\\'),)) {
+      return null;
+    }
     final workspaceResult = await UserBackendService.getCurrentWorkspace();
     final workspace = workspaceResult.fold((value) => value, (_) => null);
     if (workspace == null || segments[storage + 1] != workspace.id) return null;

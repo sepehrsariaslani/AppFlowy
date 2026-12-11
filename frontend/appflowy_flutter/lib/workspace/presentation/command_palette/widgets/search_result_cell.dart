@@ -92,12 +92,14 @@ class _SearchResultCellState extends State<SearchResultCell> {
         onFocusChange: (hasFocus) {
           if (!mounted) return;
           setState(() {
-            if (hasFocus) searchResultBloc.add(
-              SearchResultListEvent.onHoverResult(
-                item: item,
-                userHovered: true,
-              ),
-            );
+            if (hasFocus) {
+              searchResultBloc.add(
+                SearchResultListEvent.onHoverResult(
+                  item: item,
+                  userHovered: true,
+                ),
+              );
+            }
             _hasFocus = hasFocus;
           });
         },

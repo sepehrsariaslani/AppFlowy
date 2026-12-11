@@ -286,7 +286,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   void _retryHistoryEntry(LocalAgentRunHistoryEntry entry) {
     if (_busy || _historyMutationBusy || _runIsUncertain ||
-        _insertIsUncertain || !_isCurrentWorkspace()) return;
+        _insertIsUncertain || !_isCurrentWorkspace()) {
+      return;
+    }
     final agent = _agents
         .where((candidate) => candidate.id == entry.agentId)
         .firstOrNull;
@@ -321,7 +323,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   void _openHistoryOutput(LocalAgentRunHistoryEntry entry) {
     if (_busy || _historyMutationBusy || _runIsUncertain ||
-        _insertIsUncertain || !_isCurrentWorkspace()) return;
+        _insertIsUncertain || !_isCurrentWorkspace()) {
+      return;
+    }
     setState(() {
       _output = entry.output;
       _restrictedOutputScope = null;
@@ -420,7 +424,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   Future<void> _openPublicResearch() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
-        kIsWeb || !_isCurrentWorkspace()) return;
+        kIsWeb || !_isCurrentWorkspace()) {
+      return;
+    }
     final accountId = _dialogAccountId;
     if (accountId == null) return;
     setState(() {
@@ -443,7 +449,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   Future<void> _openPipeline() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
-        !_agentStoreLoaded || _agentStoreFailed || kIsWeb) return;
+        !_agentStoreLoaded || _agentStoreFailed || kIsWeb) {
+      return;
+    }
     final scope = _memoryScopeFor(_selectedAgentId);
     if (scope == null || !_skillScopeMatches(scope)) {
       _setStatus('agentPipeline.changed');
@@ -483,7 +491,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   Future<void> _chooseSkill() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
-        _selectedConnections.isNotEmpty || _serverUrl.text.trim().isNotEmpty) return;
+        _selectedConnections.isNotEmpty || _serverUrl.text.trim().isNotEmpty) {
+      return;
+    }
     final scope = _memoryScopeFor(_selectedAgentId);
     if (scope == null || !_skillScopeMatches(scope)) {
       _setStatus('agentSkill.changed');
@@ -596,7 +606,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     if (!_isCurrentWorkspace() || agentId == null || agentId.isEmpty || kIsWeb) return null;
     final state = context.read<UserWorkspaceBloc?>()?.state;
     if (state == null ||
-        state.currentWorkspace?.workspaceId != widget.workspaceId) return null;
+        state.currentWorkspace?.workspaceId != widget.workspaceId) {
+      return null;
+    }
     final accountId = state.userProfile.id.toString();
     if (accountId.isEmpty || accountId == '0') return null;
     return LocalAgentMemoryScope(
@@ -609,7 +621,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   Future<void> _manageMemory() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
-        !_agentStoreLoaded || _agentStoreFailed) return;
+        !_agentStoreLoaded || _agentStoreFailed) {
+      return;
+    }
     final scope = _memoryScopeFor(_selectedAgentId);
     if (scope == null) {
       _setStatus('agentMemory.unavailable');
@@ -674,7 +688,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   Future<void> _chooseTemplate() async {
     if (_busy || _historyMutationBusy || _runIsUncertain ||
         _insertIsUncertain || !_agentStoreLoaded || _agentStoreFailed ||
-        !_isCurrentWorkspace()) return;
+        !_isCurrentWorkspace()) {
+      return;
+    }
     final template = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -706,7 +722,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       ),
     );
     if (template == null || !_isCurrentWorkspace() || _busy ||
-        _historyMutationBusy || _runIsUncertain || _insertIsUncertain) return;
+        _historyMutationBusy || _runIsUncertain || _insertIsUncertain) {
+      return;
+    }
     // A template is a fresh, unsaved definition. Never copy a credential,
     // tool allowlist, document scope, task or prior execution consent.
     final model = _model.text.trim();
@@ -816,7 +834,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       ),
     );
     if (confirmed != true || !mounted || !_isCurrentWorkspace() ||
-        _selectedAgentId != id || _busy) return;
+        _selectedAgentId != id || _busy) {
+      return;
+    }
     if (!kIsWeb && (memoryScope == null || !_memoryScopeMatches(memoryScope))) {
       _setStatus('agentMemory.unavailable');
       return;
@@ -1030,7 +1050,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       final workspace = (await UserBackendService.getCurrentWorkspace()).toNullable();
       if (!_memoryScopeMatches(runScope) || cancellation.isCancelled ||
           user?.id.toString() != runScope.accountId ||
-          workspace?.id != runScope.workspaceId) return false;
+          workspace?.id != runScope.workspaceId) {
+        return false;
+      }
       if (includeDocument && !await _canReadCurrentPage()) return false;
       return _memoryScopeMatches(runScope) && !cancellation.isCancelled &&
           (!includeDocument || (_hasOpenDocument() && _currentDocumentText() == documentText));
@@ -1038,7 +1060,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     Future<bool> connectionsValid() async {
       if (!catalogRun) return true;
       if (connectionScope == null || !_connectionScopeMatches(connectionScope, selectedAgent.id) ||
-          cancellation.isCancelled) return false;
+          cancellation.isCancelled) {
+        return false;
+      }
       if (includeDocument && !await _canReadCurrentPage()) return false;
       final current = await _connectionStore.load(connectionScope);
       return _connectionScopeMatches(connectionScope, selectedAgent.id) &&
@@ -1179,20 +1203,22 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         },
       );
       if (mounted) setState(() => _activeCancellation = null);
-      if (_memoryScopeMatches(runScope)) await _recordRun(
-        agent,
-        result,
-        task: task,
-        includedDocument: includeDocument,
-        knownSecrets: [apiKey.trim(), mcpAuthorization.trim(),
-          ...selectedConnections.map((item) => item.grant.authorization.trim()),],
-        saveResponse: saveResponse,
-        sensitivePromptParts: [
-          task,
-          agent.instructions,
-          if (includeDocument) documentText,
-        ],
-      );
+      if (_memoryScopeMatches(runScope)) {
+        await _recordRun(
+          agent,
+          result,
+          task: task,
+          includedDocument: includeDocument,
+          knownSecrets: [apiKey.trim(), mcpAuthorization.trim(),
+            ...selectedConnections.map((item) => item.grant.authorization.trim()),],
+          saveResponse: saveResponse,
+          sensitivePromptParts: [
+            task,
+            agent.instructions,
+            if (includeDocument) documentText,
+          ],
+        );
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -1257,13 +1283,15 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
             ? LocalAgentRunStatus.uncertain
             : LocalAgentRunStatus.rejected,
       );
-      if (_memoryScopeMatches(runScope)) await _recordRun(
-        agent,
-        result,
-        task: task,
-        includedDocument: includeDocument,
-        knownSecrets: [apiKey.trim(), mcpAuthorization.trim()],
-      );
+      if (_memoryScopeMatches(runScope)) {
+        await _recordRun(
+          agent,
+          result,
+          task: task,
+          includedDocument: includeDocument,
+          knownSecrets: [apiKey.trim(), mcpAuthorization.trim()],
+        );
+      }
       if (mounted) {
         setState(() {
           _busy = false;

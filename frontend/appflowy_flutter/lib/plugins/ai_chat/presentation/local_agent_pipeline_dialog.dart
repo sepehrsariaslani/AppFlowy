@@ -54,7 +54,9 @@ class _PipelineState extends State<LocalAgentPipelineDialog> {
   Future<void> _run() async {
     if (!_valid || _busy || _stopped || _complete || !_consent ||
         !validLocalAgentPipeline(_stages) || _task.text.trim().isEmpty ||
-        _key.text.trim().isEmpty || (_handoff && !_canHandoff)) return;
+        _key.text.trim().isEmpty || (_handoff && !_canHandoff)) {
+      return;
+    }
     final stages = List<LocalAgentDefinition>.unmodifiable(_stages);
     final index = _outputs.length;
     final task = _task.text;
@@ -105,11 +107,13 @@ class _PipelineState extends State<LocalAgentPipelineDialog> {
     } catch (_) {
       if (_valid) setState(() { _stopped = true; _status = 'agentPipeline.uncertain'; });
     } finally {
-      if (mounted) setState(() {
-        _active = null;
-        _busy = false;
-        if (_stopped || _complete || !_valid) _key.clear();
-      });
+      if (mounted) {
+        setState(() {
+          _active = null;
+          _busy = false;
+          if (_stopped || _complete || !_valid) _key.clear();
+        });
+      }
     }
   }
 

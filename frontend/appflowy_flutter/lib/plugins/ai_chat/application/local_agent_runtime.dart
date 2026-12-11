@@ -539,12 +539,16 @@ bool localAgentObservedCallsMatch(
     if (approval == null || !seen.add(approval.requestId) ||
         item['server_label'] != approval.serverLabel ||
         item['name'] != approval.toolName ||
-        !grants.any((grant) => grant.permits(approval))) return false;
+        !grants.any((grant) => grant.permits(approval))) {
+      return false;
+    }
     final raw = item['arguments'];
     if (raw is! String || raw.length > 30000) return false;
     try {
       if (_canonicalMcpJson(jsonDecode(raw)) !=
-          _canonicalMcpJson(approval.arguments)) return false;
+          _canonicalMcpJson(approval.arguments)) {
+        return false;
+      }
     } catch (_) {
       return false;
     }

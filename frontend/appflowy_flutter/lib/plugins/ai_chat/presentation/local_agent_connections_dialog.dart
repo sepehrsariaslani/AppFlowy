@@ -105,7 +105,9 @@ class _ConnectionsState extends State<LocalAgentConnectionsDialog> {
       ),
     );
     if (!mounted || !widget.stillValid() || access == null ||
-        !_selected.containsKey(entry.id) || !_entries.any((item) => identical(item, entry))) return;
+        !_selected.containsKey(entry.id) || !_entries.any((item) => identical(item, entry))) {
+      return;
+    }
     setState(() {
       _selected[entry.id]!.clear();
       _oauthAccess[entry.id] = access;

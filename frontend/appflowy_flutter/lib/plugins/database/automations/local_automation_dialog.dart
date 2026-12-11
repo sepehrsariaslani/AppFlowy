@@ -394,7 +394,9 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
     if (currentUser.id.toString() != data.scope['owner_id'] ||
         currentUser.userAuthType != AuthTypePB.Local ||
         currentUser.workspaceType != WorkspaceTypePB.LocalW ||
-        currentWorkspace.id != data.scope['workspace_id']) return false;
+        currentWorkspace.id != data.scope['workspace_id']) {
+      return false;
+    }
     if (!checkFields) return true;
     final fresh = await BulkCellService.editableFields(widget.viewId);
     bool sameField(String? id, FieldType expected) {
@@ -460,15 +462,19 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
         _notice = 'databaseAutomation.ruleSaved';
       });
     } catch (_) {
-      if (mounted) setState(() {
-        _ruleStorageError = true;
-        _notice = 'databaseAutomation.ruleSaveUnknown';
-      });
+      if (mounted) {
+        setState(() {
+          _ruleStorageError = true;
+          _notice = 'databaseAutomation.ruleSaveUnknown';
+        });
+      }
     } finally {
-      if (mounted) setState(() {
-        _busy = false;
-        _saving = false;
-      });
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _saving = false;
+        });
+      }
     }
   }
 
@@ -494,7 +500,9 @@ class _LocalAutomationDialogState extends State<LocalAutomationDialog> {
         ),
       );
       if (!mounted || confirmed != true || _selected?.id != selected.id ||
-          _selected?.revision != selected.revision || _dirty || _locked) return;
+          _selected?.revision != selected.revision || _dirty || _locked) {
+        return;
+      }
     }
     await _save(data, enabled: !selected.enabled, toggle: true);
   }

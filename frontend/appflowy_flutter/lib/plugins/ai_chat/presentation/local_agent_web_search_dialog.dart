@@ -167,16 +167,20 @@ class _WebSearchState extends State<LocalAgentWebSearchDialog> {
         }
       });
     } catch (_) {
-      if (mounted) setState(() {
-        _uncertain = cancellation.mayHaveReachedProvider;
-        _status = _uncertain ? 'agentWeb.uncertain' : 'agentWeb.noAnswer';
-      });
+      if (mounted) {
+        setState(() {
+          _uncertain = cancellation.mayHaveReachedProvider;
+          _status = _uncertain ? 'agentWeb.uncertain' : 'agentWeb.noAnswer';
+        });
+      }
     } finally {
-      if (mounted) setState(() {
-        _active = null;
-        _busy = false;
-        _apiKey.clear();
-      });
+      if (mounted) {
+        setState(() {
+          _active = null;
+          _busy = false;
+          _apiKey.clear();
+        });
+      }
     }
   }
 
