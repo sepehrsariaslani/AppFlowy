@@ -177,31 +177,6 @@ class ChartFilterRule {
 }
 
 class ChartFilterSettings {
-  const ChartFilterSettings({this.matchAny = false, this.rules = const [],
-    this.groups = const [], this.malformed = false, this.original,});
-  static const maxRules = 12;
-  static const maxGroupsPerLevel = 4;
-  static const maxGroups = 8;
-  static const maxNestingDepth = 2;
-  final bool matchAny;
-  final List<ChartFilterRule> rules;
-  final List<ChartFilterSettings> groups;
-  final bool malformed;
-  final Object? original;
-
-  int get ruleCount => rules.length +
-      groups.fold<int>(0, (count, group) => count + group.ruleCount);
-
-  int get groupCount => groups.length +
-      groups.fold<int>(0, (count, group) => count + group.groupCount);
-
-  bool get hasConditions => ruleCount > 0;
-
-  Iterable<ChartFilterRule> get allRules => [
-        ...rules,
-        for (final group in groups) ...group.allRules,
-      ];
-
   factory ChartFilterSettings.fromJson(Object? raw) {
     if (raw == null) return const ChartFilterSettings();
     if (raw is! Map || raw['rules'] is! List || raw['match_any'] is! bool ||
@@ -228,6 +203,31 @@ class ChartFilterSettings {
     return ChartFilterSettings(matchAny: raw['match_any'] as bool,
       rules: List.unmodifiable(rules), groups: List.unmodifiable(groups),);
   }
+
+  const ChartFilterSettings({this.matchAny = false, this.rules = const [],
+    this.groups = const [], this.malformed = false, this.original,});
+  static const maxRules = 12;
+  static const maxGroupsPerLevel = 4;
+  static const maxGroups = 8;
+  static const maxNestingDepth = 2;
+  final bool matchAny;
+  final List<ChartFilterRule> rules;
+  final List<ChartFilterSettings> groups;
+  final bool malformed;
+  final Object? original;
+
+  int get ruleCount => rules.length +
+      groups.fold<int>(0, (count, group) => count + group.ruleCount);
+
+  int get groupCount => groups.length +
+      groups.fold<int>(0, (count, group) => count + group.groupCount);
+
+  bool get hasConditions => ruleCount > 0;
+
+  Iterable<ChartFilterRule> get allRules => [
+        ...rules,
+        for (final group in groups) ...group.allRules,
+      ];
 
   Object? toJson() {
     if (malformed) return original;

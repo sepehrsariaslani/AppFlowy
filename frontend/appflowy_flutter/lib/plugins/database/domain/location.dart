@@ -3,6 +3,33 @@
 /// This value can carry a user-supplied address, coordinates, or both. It is
 /// not a database field and does not resolve addresses or contact a provider.
 class Location {
+  factory Location.fromJson(Object? raw) {
+    if (raw is! Map) {
+      throw const FormatException('Location must be a JSON object.');
+    }
+
+    final rawAddress = raw['address'];
+    final rawLatitude = raw['latitude'];
+    final rawLongitude = raw['longitude'];
+    if ((rawAddress != null && rawAddress is! String) ||
+        (rawLatitude != null && rawLatitude is! num) ||
+        (rawLongitude != null && rawLongitude is! num)) {
+      throw const FormatException(
+        'Location contains a value of the wrong type.',
+      );
+    }
+
+    final location = Location.tryCreate(
+      address: rawAddress as String?,
+      latitude: (rawLatitude as num?)?.toDouble(),
+      longitude: (rawLongitude as num?)?.toDouble(),
+    );
+    if (location == null) {
+      throw const FormatException('Location has invalid or incomplete values.');
+    }
+    return location;
+  }
+
   const Location._({
     this.address,
     this.latitude,
@@ -37,33 +64,6 @@ class Location {
       latitude: latitude,
       longitude: longitude,
     );
-  }
-
-  factory Location.fromJson(Object? raw) {
-    if (raw is! Map) {
-      throw const FormatException('Location must be a JSON object.');
-    }
-
-    final rawAddress = raw['address'];
-    final rawLatitude = raw['latitude'];
-    final rawLongitude = raw['longitude'];
-    if ((rawAddress != null && rawAddress is! String) ||
-        (rawLatitude != null && rawLatitude is! num) ||
-        (rawLongitude != null && rawLongitude is! num)) {
-      throw const FormatException(
-        'Location contains a value of the wrong type.',
-      );
-    }
-
-    final location = Location.tryCreate(
-      address: rawAddress as String?,
-      latitude: (rawLatitude as num?)?.toDouble(),
-      longitude: (rawLongitude as num?)?.toDouble(),
-    );
-    if (location == null) {
-      throw const FormatException('Location has invalid or incomplete values.');
-    }
-    return location;
   }
 
   final String? address;

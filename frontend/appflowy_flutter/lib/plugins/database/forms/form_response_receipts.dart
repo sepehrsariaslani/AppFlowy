@@ -4,27 +4,6 @@ const formResponseReceiptsKey = 'database_form_response_receipts';
 const maxFormResponseReceipts = 1000;
 
 class FormResponseReceipt {
-  const FormResponseReceipt({
-    required this.rowId,
-    required this.submittedAt,
-    this.respondentId,
-    this.activeQuestionIds,
-  });
-
-  final String rowId;
-  final DateTime submittedAt;
-  /// Optional account ID, volunteered by the respondent; not server attestation.
-  final String? respondentId;
-  /// Null for legacy receipts. No answer contents are stored in view extra.
-  final List<String>? activeQuestionIds;
-
-  Map<String, dynamic> toJson() => {
-        'row_id': rowId,
-        'submitted_at_ms': submittedAt.millisecondsSinceEpoch,
-        if (respondentId != null) 'respondent_id': respondentId,
-        if (activeQuestionIds != null) 'active_question_ids': activeQuestionIds,
-      };
-
   factory FormResponseReceipt.fromJson(Object? value) {
     if (value is! Map ||
         value['row_id'] is! String ||
@@ -54,6 +33,28 @@ class FormResponseReceipt {
       submittedAt: DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true),
     );
   }
+
+  const FormResponseReceipt({
+    required this.rowId,
+    required this.submittedAt,
+    this.respondentId,
+    this.activeQuestionIds,
+  });
+
+  final String rowId;
+  final DateTime submittedAt;
+  /// Optional account ID, volunteered by the respondent; not server attestation.
+  final String? respondentId;
+  /// Null for legacy receipts. No answer contents are stored in view extra.
+  final List<String>? activeQuestionIds;
+
+  Map<String, dynamic> toJson() => {
+        'row_id': rowId,
+        'submitted_at_ms': submittedAt.millisecondsSinceEpoch,
+        if (respondentId != null) 'respondent_id': respondentId,
+        if (activeQuestionIds != null) 'active_question_ids': activeQuestionIds,
+      };
+
 }
 
 class FormResponseReceipts {

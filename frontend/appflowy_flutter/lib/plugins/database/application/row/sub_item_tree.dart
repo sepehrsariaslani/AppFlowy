@@ -3,13 +3,6 @@ enum SubItemInclude { all, parents, children }
 /// Versioned, per-view parent relationships. Row IDs are real database IDs;
 /// changing a parent never copies or deletes a row.
 class SubItemTree {
-  SubItemTree._(Map<String, String> parents, {required this.enabled})
-      : parents = Map.unmodifiable(parents);
-
-  static const metadataKey = 'databaseSubItemsV1';
-  final Map<String, String> parents;
-  final bool enabled;
-
   factory SubItemTree.empty() => SubItemTree._({}, enabled: false);
 
   factory SubItemTree.read(Map<dynamic, dynamic> extra) {
@@ -44,6 +37,13 @@ class SubItemTree {
     }
     return SubItemTree._(parents, enabled: raw['enabled'] as bool? ?? parents.isNotEmpty);
   }
+
+  SubItemTree._(Map<String, String> parents, {required this.enabled})
+      : parents = Map.unmodifiable(parents);
+
+  static const metadataKey = 'databaseSubItemsV1';
+  final Map<String, String> parents;
+  final bool enabled;
 
   bool canMove(String child, String? parent) {
     if (child.isEmpty || parent == '' || child == parent) return false;

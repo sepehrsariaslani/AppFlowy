@@ -4,11 +4,6 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 
 /// Per-view secondary grouping, independent of the existing Rust primary group.
 class SubgroupSettings {
-  const SubgroupSettings({this.fieldId, this.hideEmpty = false});
-  static const key = 'databaseSubgroupV1';
-  final String? fieldId;
-  final bool hideEmpty;
-
   factory SubgroupSettings.read(Map extra) {
     final raw = extra[key];
     if (raw == null) return const SubgroupSettings();
@@ -26,6 +21,11 @@ class SubgroupSettings {
     if (extra is! Map) throw const FormatException('Invalid view metadata');
     return SubgroupSettings.read(extra);
   }
+
+  const SubgroupSettings({this.fieldId, this.hideEmpty = false});
+  static const key = 'databaseSubgroupV1';
+  final String? fieldId;
+  final bool hideEmpty;
 
   void write(Map<String,dynamic> extra) {
     final previous = extra[key];

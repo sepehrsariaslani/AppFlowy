@@ -12,15 +12,6 @@ typedef TaskScheduleConflict = ({String prerequisiteId, String taskId});
 /// Finish-to-start dependency graph: each task maps to its prerequisites.
 /// Stored row IDs refer to existing database rows, not copies of tasks.
 class TaskDependencyGraph {
-  TaskDependencyGraph._(Map<String, Set<String>> values, {required this.enabled})
-      : prerequisites = Map.unmodifiable(values.map(
-          (id, ids) => MapEntry(id, Set<String>.unmodifiable(ids)),
-        ),);
-
-  static const metadataKey = 'databaseTaskDependenciesV1';
-  final Map<String, Set<String>> prerequisites;
-  final bool enabled;
-
   factory TaskDependencyGraph.empty() => TaskDependencyGraph._({}, enabled: false);
 
   factory TaskDependencyGraph.read(Map<dynamic, dynamic> extra) {
@@ -49,6 +40,15 @@ class TaskDependencyGraph {
     graph.topologicalOrder();
     return graph;
   }
+
+  TaskDependencyGraph._(Map<String, Set<String>> values, {required this.enabled})
+      : prerequisites = Map.unmodifiable(values.map(
+          (id, ids) => MapEntry(id, Set<String>.unmodifiable(ids)),
+        ),);
+
+  static const metadataKey = 'databaseTaskDependenciesV1';
+  final Map<String, Set<String>> prerequisites;
+  final bool enabled;
 
   Set<String> before(String task) => prerequisites[task] ?? const <String>{};
   Set<String> after(String task) => {
