@@ -116,7 +116,6 @@ class _LinkReplaceMenuState extends State<LinkReplaceMenu> {
             autofocus: true,
             focusNode: focusNode,
             textDirection: TextDirection.ltr,
-            textAlign: TextAlign.start,
             controller: textEditingController,
             style: TextStyle(
               fontSize: 14,

@@ -278,7 +278,6 @@ class _LinkEditMenuState extends State<LinkEditMenu> {
         autovalidateMode: AutovalidateMode.onUserInteraction,
         focusNode: textFocusNode,
         autofocus: true,
-        textAlign: TextAlign.start,
         controller: linkNameController,
         style: TextStyle(
           fontSize: 14,

@@ -171,7 +171,6 @@ class _FindMenuState extends State<FindMenu> {
     return Row(
       children: [
         _FindAndReplaceIcon(
-          compact: false,
           icon: widget.showReplaceMenu
               ? FlowySvgs.drop_menu_show_s
               : FlowySvgs.drop_menu_hide_s,
@@ -186,26 +185,22 @@ class _FindMenuState extends State<FindMenu> {
         SizedBox(width: theme.spacing.s),
         SizedBox(width: 92, child: _buildMatchCount(context)),
         _FindAndReplaceIcon(
-          compact: false,
           icon: FlowySvgs.text_s,
           tooltipText: LocaleKeys.findAndReplace_caseSensitive.tr(),
           onPressed: _toggleCaseSensitive,
           isSelected: caseSensitive,
         ),
         _FindAndReplaceIcon(
-          compact: false,
           onPressed: () => widget.searchService.navigateToMatch(moveUp: true),
           icon: FlowySvgs.arrow_up_s,
           tooltipText: LocaleKeys.findAndReplace_previousMatch.tr(),
         ),
         _FindAndReplaceIcon(
-          compact: false,
           onPressed: () => widget.searchService.navigateToMatch(),
           icon: FlowySvgs.arrow_down_s,
           tooltipText: LocaleKeys.findAndReplace_nextMatch.tr(),
         ),
         _FindAndReplaceIcon(
-          compact: false,
           onPressed: widget.onDismiss,
           icon: FlowySvgs.close_s,
           tooltipText: LocaleKeys.findAndReplace_close.tr(),
