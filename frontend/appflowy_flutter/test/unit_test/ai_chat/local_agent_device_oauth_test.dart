@@ -24,8 +24,8 @@ void main() {
     final client = LocalAgentOAuthClient(config, client: MockClient((req) async {
       expect(req.followRedirects, isFalse);
       return http.Response(jsonEncode({'device_code':'secret','user_code':'code',
-        'verification_uri':'https://other.example.com/verify','expires_in':120}), 200);
-    }));
+        'verification_uri':'https://other.example.com/verify','expires_in':120,}), 200,);
+    }),);
     addTearDown(client.close);
     await expectLater(client.start(() => true), throwsA(isA<LocalAgentOAuthError>()));
   });
@@ -36,8 +36,8 @@ void main() {
       expect(req.followRedirects, isFalse);
       return http.Response('', 307, headers: {
         'location': 'https://other.example.com/device',
-      });
-    }));
+      },);
+    }),);
     addTearDown(client.close);
     await expectLater(client.start(() => true), throwsA(isA<LocalAgentOAuthError>()));
     expect(calls, 1);
@@ -45,7 +45,7 @@ void main() {
 
   test('large OAuth responses are rejected', () async {
     final client = LocalAgentOAuthClient(config, client: MockClient((_) async =>
-      http.Response(List.filled(65537, 'x').join(), 200)));
+      http.Response(List.filled(65537, 'x').join(), 200),),);
     addTearDown(client.close);
     await expectLater(client.start(() => true), throwsA(isA<LocalAgentOAuthError>()));
   });
@@ -58,11 +58,11 @@ void main() {
         calls++;
         await Future<void>.delayed(const Duration(milliseconds: 50));
         return http.Response('{}', 200);
-      }));
+      }),);
     addTearDown(client.close);
     await expectLater(client.start(() => true), throwsA(
       isA<LocalAgentOAuthError>().having((error) => error.code, 'code', 'timeout'),
-    ));
+    ),);
     await expectLater(client.start(() => true), throwsA(isA<LocalAgentOAuthError>()));
     expect(calls, 1);
   });
@@ -74,13 +74,13 @@ void main() {
       if (req.url.path == '/token') {
         expect(req.bodyFields['grant_type'], 'refresh_token');
         return http.Response(jsonEncode({'access_token':'new-access','refresh_token':'new-refresh',
-          'token_type':'Bearer','expires_in':3600}),200);
+          'token_type':'Bearer','expires_in':3600,}),200,);
       }
       return http.Response('',200);
-    }));
+    }),);
     addTearDown(client.close);
     final old = LocalAgentOAuthToken(accessToken:'old-access',refreshToken:'old-refresh',
-      expiresAt:DateTime.now());
+      expiresAt:DateTime.now(),);
     final next = await client.refresh(old, () => true);
     expect(next.refreshToken,'new-refresh');
     expect(next.usable,isTrue);
@@ -96,7 +96,7 @@ void main() {
       cancellation:cancellation,apiKey:'not-real',task:'test',
       includeDocument:false,documentText:'',mcpAuthorization:'',
       approvedConnections:[LocalAgentMcpGrant(label:'one',url:config.resourceUrl,
-        allowedTools:['read'],authorization:'token',authorizationExpiresAt:DateTime.now())],
+        allowedTools:['read'],authorization:'token',authorizationExpiresAt:DateTime.now(),),],
       connectionsStillAuthorized:() async=>true,approveMcpCall:(_) async=>false,
     );
     expect(result.status,LocalAgentRunStatus.rejected);

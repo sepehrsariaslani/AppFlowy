@@ -19,7 +19,7 @@ void main() {
       final cancel = LocalAgentRunCancellation();
       final result = await const LocalAgentRuntime().run(
         agent: LocalAgentDefinition(id:'a',name:'a',instructions:'x',model:'test',
-          mcpServerLabel:'one',mcpServerUrl:url,mcpAllowedTools:['read']),
+          mcpServerLabel:'one',mcpServerUrl:url,mcpAllowedTools:['read'],),
         cancellation:cancel,apiKey:'not-real',task:'test',includeDocument:false,
         documentText:'',mcpAuthorization:'',approvedMemory:memory,
         approvedSkillInstructions:'skill',approveMcpCall:(_) async=>false,

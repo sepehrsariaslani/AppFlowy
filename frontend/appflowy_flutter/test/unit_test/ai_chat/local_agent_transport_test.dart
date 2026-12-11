@@ -28,7 +28,7 @@ void main() {
     final result = await run(MockClient((_) async {
       calls++;
       return http.Response('', 500);
-    }), authorized: () async => false);
+    }), authorized: () async => false,);
     expect(calls, 0);
     expect(result.status, LocalAgentRunStatus.permissionRejected);
   });
@@ -36,7 +36,7 @@ void main() {
   test('permission lookup error fails closed before HTTP', () async {
     final result = await run(MockClient((_) async {
       fail('Request must not be sent');
-    }), authorized: () async => throw StateError('permission unavailable'));
+    }), authorized: () async => throw StateError('permission unavailable'),);
     expect(result.status, LocalAgentRunStatus.permissionRejected);
   });
 
@@ -48,8 +48,8 @@ void main() {
       expect(request.url.host, 'api.openai.com');
       return http.Response('', 307, headers: {
         'location': 'https://example.com/redirect',
-      });
-    }));
+      },);
+    }),);
     expect(calls, 1);
     expect(result.status, LocalAgentRunStatus.rejected);
     expect(result.httpStatus, 307);
@@ -58,14 +58,14 @@ void main() {
   test('oversized response is uncertain and cannot become preview text', () async {
     final result = await run(MockClient((_) async => http.Response(
       List.filled(maxLocalAgentResponseBytes + 1, 'a').join(), 200,
-    )));
+    ),),);
     expect(result.status, LocalAgentRunStatus.uncertain);
     expect(result.text, isEmpty);
   });
 
   test('malformed UTF-8 is uncertain', () async {
     final result = await run(MockClient((_) async =>
-      http.Response.bytes([0xff, 0xfe], 200)));
+      http.Response.bytes([0xff, 0xfe], 200),),);
     expect(result.status, LocalAgentRunStatus.uncertain);
   });
 
@@ -74,10 +74,10 @@ void main() {
       utf8.encode(jsonEncode({'status': 'completed', 'output': [
         {'type': 'message', 'role': 'assistant', 'content': [
           {'type': 'output_text', 'text': 'سلام'},
-        ]},
-      ]})),
+        ],},
+      ],}),),
       200,
-    )));
+    ),),);
     expect(result.status, LocalAgentRunStatus.completed);
     expect(result.text, 'سلام');
   });

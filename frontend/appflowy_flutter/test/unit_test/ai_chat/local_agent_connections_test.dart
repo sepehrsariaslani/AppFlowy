@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 LocalAgentConnection profile(String id, {bool enabled = true, List<String> tools = const ['read']}) =>
     LocalAgentConnection(id: id, name: id, label: id, url: 'https://$id.example.com/mcp',
-      allowedTools: tools, enabled: enabled);
+      allowedTools: tools, enabled: enabled,);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -16,15 +16,15 @@ void main() {
   test('catalog scope and snapshot conflicts', () async {
     final entries = [profile('one'), profile('two')];
     expect(await store.replace(scope: scope, expected: [], entries: entries,
-      stillValid: () => true), isTrue);
+      stillValid: () => true,), isTrue,);
     expect(await store.load(const LocalAgentConnectionScope('other', 'workspace')), isEmpty);
     expect(await store.load(const LocalAgentConnectionScope('account', 'other')), isEmpty);
     expect(await store.replace(scope: scope, expected: [], entries: [],
-      stillValid: () => true), isFalse);
+      stillValid: () => true,), isFalse,);
     expect(await store.replace(scope: scope, expected: entries, entries: [],
-      stillValid: () => false), isFalse);
+      stillValid: () => false,), isFalse,);
     expect(await store.replace(scope: scope, expected: entries, entries: [],
-      stillValid: () => true), isTrue);
+      stillValid: () => true,), isTrue,);
     expect(await store.load(scope), isEmpty);
   });
 
@@ -42,9 +42,9 @@ void main() {
     expect(catalogSnapshot([one]), isNot(contains('temporary-token')));
     expect(grant.toTool()['require_approval'], 'always');
     expect(grant.permits(const LocalAgentMcpApproval(requestId: 'x',
-      serverLabel: 'two', toolName: 'read', arguments: {})), isFalse);
+      serverLabel: 'two', toolName: 'read', arguments: {},),), isFalse,);
     expect(grant.permits(const LocalAgentMcpApproval(requestId: 'x',
-      serverLabel: 'one', toolName: 'write', arguments: {})), isFalse);
+      serverLabel: 'one', toolName: 'write', arguments: {},),), isFalse,);
     expect(validLocalAgentMcpGrants([grant, grant]), isFalse);
     expect(validLocalAgentMcpGrants([grant, profile('two').grant()]), isTrue);
   });
@@ -52,11 +52,11 @@ void main() {
   test('observed call must match approved server, tool and arguments', () {
     final grant = profile('one').grant();
     final approved = {'x': const LocalAgentMcpApproval(requestId: 'x',
-      serverLabel: 'one', toolName: 'read', arguments: {'a': 1, 'b': [2]})};
+      serverLabel: 'one', toolName: 'read', arguments: {'a': 1, 'b': [2]},),};
     Map<String, dynamic> call({String id = 'x', String label = 'one',
-      String tool = 'read', String args = '{"b":[2],"a":1}'}) =>
+      String tool = 'read', String args = '{"b":[2],"a":1}',}) =>
       {'type': 'mcp_call', 'approval_request_id': id, 'server_label': label,
-        'name': tool, 'arguments': args};
+        'name': tool, 'arguments': args,};
     bool matches(Map<String, dynamic> item) =>
       localAgentObservedCallsMatch({'output': [item]}, approved, [grant]);
     expect(matches(call()), isTrue);

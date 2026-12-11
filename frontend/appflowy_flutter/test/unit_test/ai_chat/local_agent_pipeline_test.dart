@@ -22,7 +22,7 @@ void main() {
       final cancel = LocalAgentRunCancellation();
       final result = await const LocalAgentPipeline().runStep(stages:[a,b],
         index:index,task:'task',apiKey:'not-real',approvedPreviousOutput:previous,
-        cancellation:cancel,stillAuthorized:() async=>allowed);
+        cancellation:cancel,stillAuthorized:() async=>allowed,);
       expect(result.status,LocalAgentRunStatus.rejected);
       expect(cancel.mayHaveReachedProvider,isFalse);
     }

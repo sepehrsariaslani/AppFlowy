@@ -11,9 +11,9 @@ void main() {
       LocalAgentDefinition(id: id, name: name, instructions: 'test', model: 'test');
 
   Future<bool> write(List<LocalAgentDefinition> expected,
-      List<LocalAgentDefinition> next, {bool allowed = true, String workspace = 'w'}) =>
+      List<LocalAgentDefinition> next, {bool allowed = true, String workspace = 'w',}) =>
       store.replace(workspaceId: workspace, expected: expected,
-        definitions: next, stillValid: () => allowed);
+        definitions: next, stillValid: () => allowed,);
 
   test('stale editors cannot overwrite saved definitions', () async {
     final original = [agent('first')];
@@ -33,7 +33,7 @@ void main() {
 
   test('duplicate identifiers are rejected before storage', () async {
     await expectLater(write([], [agent('first'), agent('second')]),
-      throwsArgumentError);
+      throwsArgumentError,);
     expect(await store.load('w'), isEmpty);
   });
 

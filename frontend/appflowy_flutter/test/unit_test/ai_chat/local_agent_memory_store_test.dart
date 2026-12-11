@@ -11,7 +11,7 @@ void main() {
 
   Future<bool> write(String before, String after, {bool allowed = true}) =>
       store.replace(scope: scope, expected: before, note: after,
-        stillValid: () => allowed);
+        stillValid: () => allowed,);
 
   test('scope includes account, workspace and agent without key collisions', () async {
     expect(await write('', 'فارسی'), isTrue);
