@@ -37,6 +37,37 @@ runs:
         override: true
         profile: minimal
 
+    - name: Check Windows Flutter ZIP prerequisite
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        if command -v unzip >/dev/null 2>&1; then
+          exit 0
+        fi
+
+        # The Flutter setup action uses unzip -q -o archive -d destination
+        # on SDK cache misses. Use the existing Windows BSD tar, not a download.
+        shim_dir="$(mktemp -d "$(cygpath -u "$RUNNER_TEMP")/flutter-unzip.XXXXXX")"
+        probe="$(mktemp -d "$(cygpath -u "$RUNNER_TEMP")/flutter-zip-check.XXXXXX")"
+        trap 'rm -rf "$probe"' EXIT
+        cat > "$shim_dir/unzip" <<'SHIM'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        if [[ $# -ne 5 || "$1" != -q || "$2" != -o || "$4" != -d ]]; then
+          echo "This unzip fallback only supports Flutter SDK extraction." >&2
+          exit 2
+        fi
+        exec "$(cygpath -u "$WINDIR")/System32/tar.exe" -xf "$(cygpath -aw "$3")" -C "$(cygpath -aw "$5")"
+        SHIM
+        chmod +x "$shim_dir/unzip"
+        mkdir -p "$probe/source dir" "$probe/output dir"
+        printf '%s\n' 'flutter-zip-probe' > "$probe/source dir/probe.txt"
+        printf '%s\n' 'old' > "$probe/output dir/probe.txt"
+        "$(cygpath -u "$WINDIR")/System32/tar.exe" -caf "$(cygpath -aw "$probe/sdk probe.zip")" -C "$(cygpath -aw "$probe/source dir")" probe.txt
+        "$shim_dir/unzip" -q -o "$probe/sdk probe.zip" -d "$probe/output dir"
+        test "$(cat "$probe/output dir/probe.txt")" = 'flutter-zip-probe'
+        cygpath -aw "$shim_dir" >> "$GITHUB_PATH"
+
     - name: Install flutter
       id: flutter
       uses: subosito/flutter-action@v2
