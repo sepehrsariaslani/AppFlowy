@@ -16,10 +16,10 @@ bool validLocalAgentPipeline(List<LocalAgentDefinition> stages) =>
     stages.map((agent) => agent.id).toSet().length == stages.length;
 
 bool pipelineDefinitionsCurrent(List<LocalAgentDefinition> selected,
-    List<LocalAgentDefinition> current) =>
+    List<LocalAgentDefinition> current,) =>
     validLocalAgentPipeline(selected) && selected.every((stage) =>
       current.where((agent) => agent.id == stage.id).length == 1 &&
-      current.any((agent) => jsonEncode(stage.toJson()) == jsonEncode(agent.toJson())));
+      current.any((agent) => jsonEncode(stage.toJson()) == jsonEncode(agent.toJson())),);
 
 /// Each call is exactly one user-approved step. No background scheduler,
 /// automatic retry, implicit handoff, external tools or document reads.
@@ -35,7 +35,7 @@ class LocalAgentPipeline {
     required Future<bool> Function() stillAuthorized,
   }) async {
     LocalAgentRunResult reject() => LocalAgentRunResult(
-      operationId: cancellation.operationId, status: LocalAgentRunStatus.rejected);
+      operationId: cancellation.operationId, status: LocalAgentRunStatus.rejected,);
     if (!validLocalAgentPipeline(stages) || index < 0 || index >= stages.length ||
         task.trim().isEmpty || task.length > 8000 || apiKey.trim().isEmpty ||
         (approvedPreviousOutput != null && (index == 0 ||

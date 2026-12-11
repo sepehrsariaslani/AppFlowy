@@ -63,7 +63,7 @@ bool currentLocalAgentConnections(
   List<LocalAgentConnection> approved, List<LocalAgentConnection> current,
 ) => approved.isNotEmpty && approved.every((selected) => selected.enabled &&
     current.any((entry) => entry.enabled &&
-        jsonEncode(entry.toJson()) == jsonEncode(selected.toJson())));
+        jsonEncode(entry.toJson()) == jsonEncode(selected.toJson()),),);
 
 class LocalAgentConnectionScope {
   const LocalAgentConnectionScope(this.accountId, this.workspaceId);

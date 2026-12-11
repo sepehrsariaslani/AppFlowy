@@ -81,7 +81,7 @@ class LocalAgentSkillService {
     }
     final candidates = views.where((view) => view.layout == ViewLayoutPB.Document &&
         !view.isSpace && !hidden.contains(view.id) && inWorkspace(view) &&
-        LibraryDefinition.kind(view) == LibraryKind.skill).toList();
+        LibraryDefinition.kind(view) == LibraryKind.skill,).toList();
     if (!await _scopeConfirmed()) throw StateError('Skill scope unavailable');
     return candidates;
   }

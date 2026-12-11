@@ -1,7 +1,7 @@
 /// Provider-supplied citations, never links inferred from model prose.
 class LocalAgentWebCitation {
   const LocalAgentWebCitation({required this.url, required this.title,
-    required this.start, required this.end});
+    required this.start, required this.end,});
   final Uri url;
   final String title;
   /// UTF-16 offsets for use with Dart substring, converted from code points.
@@ -32,7 +32,7 @@ bool validLocalAgentSearchDomains(List<String> domains) =>
           labels.length >= 2 && RegExp(r'^[a-z]{2,63}$').hasMatch(labels.last) &&
           !['local', 'localhost', 'internal', 'test', 'invalid', 'example'].contains(labels.last) &&
           labels.every((label) => label.length <= 63 &&
-              RegExp(r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$').hasMatch(label));
+              RegExp(r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$').hasMatch(label),);
     });
 
 List<String> parseLocalAgentSearchDomains(String input) {
@@ -98,7 +98,7 @@ LocalAgentWebAnswer parseLocalAgentWebAnswer(Map<String, dynamic> response, {
           throw const FormatException('Invalid search citation');
         }
         citations.add(LocalAgentWebCitation(url: url, title: title,
-          start: offset + boundaries[start], end: offset + boundaries[end]));
+          start: offset + boundaries[start], end: offset + boundaries[end],),);
       }
       chunks.add(text);
       offset += text.length;

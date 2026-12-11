@@ -20,6 +20,6 @@ class MoveDestinationGuard {
         (!destination.isSpace && destination.layout != ViewLayoutPB.Document) ||
         PageArchiveIndex.archived(destination)) return false;
     return !ancestors.any((node) =>
-        node.id == freshSource.id || PageArchiveIndex.archived(node));
+        node.id == freshSource.id || PageArchiveIndex.archived(node),);
   }
 }

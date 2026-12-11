@@ -28,7 +28,7 @@ class LocalAgentMemoryScope {
     }
     final encoded = base64Url.encode(utf8.encode(jsonEncode(
       [accountId, workspaceId, agentId],
-    )));
+    ),),);
     return 'appflowy.localAgentMemory.v1.$encoded';
   }
 }
@@ -82,7 +82,7 @@ class LocalAgentMemoryStore {
           : await preferences.setString(key, jsonEncode({
               'version': 1,
               'note': next,
-            }));
+            }),);
       if (!saved) throw StateError('Memory write not confirmed');
       await preferences.reload();
       return _read(preferences, key) == next;
