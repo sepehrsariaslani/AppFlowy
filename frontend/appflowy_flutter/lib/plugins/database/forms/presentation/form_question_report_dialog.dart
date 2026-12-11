@@ -272,8 +272,9 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
         isExpanded: true,
         value: _eligibilityFilter,
         items: [
-          DropdownMenuItem<FormQuestionEligibility?>(value: null,
-            child: Text('databaseForm.allEligibility'.tr()),),
+          DropdownMenuItem<FormQuestionEligibility?>(
+            child: Text('databaseForm.allEligibility'.tr()),
+          ),
           for (final status in FormQuestionEligibility.values)
             DropdownMenuItem<FormQuestionEligibility?>(value: status, child: Text(_eligibilityLabel(status))),
         ],

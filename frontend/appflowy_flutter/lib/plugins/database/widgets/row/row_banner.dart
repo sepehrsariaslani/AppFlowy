@@ -650,7 +650,6 @@ class _TitleSkin extends IEditableTextCellSkin {
         readOnly: readOnly,
         autofocus: true,
         textDirection: workspaceDirection(context),
-        textAlign: TextAlign.start,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 28, fontWeight: FontWeight.w600, height: 1.3),
         maxLines: null,
         decoration: InputDecoration(

@@ -726,7 +726,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                                 FieldType.DateTime ||
                                 FieldType.CreatedTime ||
                                 FieldType.LastEditedTime =>
-                                  DateTime(2024, 1, 1),
+                                  DateTime(2024, 1),
                                 FieldType.Relation => [
                                     const FormulaPageReference(
                                       id: 'preview',
