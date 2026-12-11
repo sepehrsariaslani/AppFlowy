@@ -5,16 +5,23 @@ import { v5 as uuidv5 } from 'uuid';
 import * as Y from 'yjs';
 
 import { FieldType, useDatabase, useDatabaseContext } from '@/application/database-yjs';
+import { resolveUserAttributionUid } from '@/application/database-yjs/attribution';
 import { ensureChildTableSchema } from '@/application/database-yjs/child-table-schema';
-import { FieldVisibility } from '@/application/database-yjs/database.type';
-import { addFieldToAllViews } from '@/application/database-yjs/dispatch/relation';
+import { createCloudRow } from '@/application/database-yjs/creation/create-row';
+import { FieldVisibility, RowMetaKey } from '@/application/database-yjs/database.type';
+import { populateNewRowCells } from '@/application/database-yjs/dispatch/new-row-cells';
+import { addFieldToAllViews, getRelationRowIdsFromCell, setRelationCellRowIds } from '@/application/database-yjs/dispatch/relation';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { runDatabaseAction } from '@/application/database-yjs/history';
-import { markRelatedSubtable, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
-import { AccessLevel, ViewLayout, type YDatabase, type YDatabaseField, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
+import { markRelatedSubtable, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
+import { initialDatabaseRow } from '@/application/database-yjs/row';
+import { generateRowMeta, getRowKey } from '@/application/database-yjs/row_meta';
+import { AccessLevel, ViewLayout, type YDatabase, type YDatabaseField, type YDatabaseFieldSettings, type YDatabaseRow, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 import { isDatabaseContainer } from '@/application/view-utils';
 import { loadRelationDatabaseCandidates, type RelationDatabaseCandidate } from '@/components/database/components/property/relation/relationDatabaseCandidates';
+import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -36,6 +43,8 @@ export default function RelatedSubtableSetup({
   const { t } = useTranslation();
   const context = useDatabaseContext();
   const database = useDatabase();
+  const currentUser = useCurrentUserOptional();
+  const actorUid = resolveUserAttributionUid(currentUser);
   const latest = useRef({ context, database });
 
   latest.current = { context, database };
@@ -106,7 +115,7 @@ export default function RelatedSubtableSetup({
     busyRef.current = true;
     setBusy(true);
     setError('');
-    let createdId = issued && issued !== 'unconfirmed' ? issued : undefined;
+    let createdId = issued && typeof issued !== 'string' ? issued : undefined;
     let newRequest = false;
 
     const assertCurrent = () => {
@@ -132,13 +141,13 @@ export default function RelatedSubtableSetup({
       return view;
     };
 
-    const loadDatabase = async (databaseId: string, preferredViewId?: string, requireWrite = false) => {
+    const loadDatabase = async (databaseId: string, preferredViewId?: string, requireWrite = false, forceFetch = false) => {
       if (!context.loadView || !context.loadViewMeta) throw new Error('Database loading is unavailable');
       const viewId = preferredViewId ?? await context.getViewIdFromDatabaseId?.(databaseId);
 
       if (!viewId) throw new Error('Database view is unavailable');
       const [doc, view] = await Promise.all([
-        context.loadView(viewId, false, false, { databaseId, databaseMetadataOnly: true }),
+        context.loadView(viewId, false, false, { databaseId, databaseMetadataOnly: true, forceFetch }),
         context.loadViewMeta(viewId, undefined, { authoritative: true }),
       ]);
 
@@ -161,9 +170,25 @@ export default function RelatedSubtableSetup({
       assertCurrent();
       const host = await getSource();
       let destination: Destination;
+      const legacyBeforeMigration = replaceFieldId
+        ? database.get(K.fields)?.get(replaceFieldId) as YDatabaseField | undefined
+        : undefined;
+      const pendingMigrationTarget = (legacyBeforeMigration as Y.Map<unknown> | undefined)
+        ?.get(RELATED_SUBTABLE_PENDING_MIGRATION_KEY);
 
       if (createdId) {
         destination = createdId;
+      } else if (mode === 'line-items' && replaceFieldId &&
+        typeof pendingMigrationTarget === 'string') {
+        const pendingTargetId = pendingMigrationTarget;
+        const pendingViewId = await context.getViewIdFromDatabaseId?.(pendingTargetId);
+        const pendingMeta = pendingViewId
+          ? await context.loadViewMeta?.(pendingViewId, undefined, { authoritative: true })
+          : null;
+
+        assertCurrent();
+        if (!pendingViewId || pendingMeta?.view_id !== pendingViewId) throw new Error('Pending child table is unavailable');
+        destination = { id: pendingTargetId, name: pendingMeta.name || name.trim(), viewId: pendingViewId };
       } else if (mode === 'new' || mode === 'line-items') {
         if (!context.addPage || !host.parent_view_id) throw new Error('no writable parent');
         let parentId = host.parent_view_id;
@@ -209,9 +234,35 @@ export default function RelatedSubtableSetup({
         destination = { id: target.databaseId, name: target.displayView.name || t('relatedSubtables.title'), viewId: target.viewId };
       }
 
+      if (mode === 'line-items' && replaceFieldId) {
+        const legacy = database.get(K.fields)?.get(replaceFieldId) as YDatabaseField | undefined;
+        const legacyMap = legacy as Y.Map<unknown> | undefined;
+        const pendingTarget = legacyMap?.get(RELATED_SUBTABLE_PENDING_MIGRATION_KEY);
+
+        if (!legacy || Number(legacy.get(K.type)) !== FieldType.Relation ||
+            parseRelationTypeOption(legacy).database_id !== productDatabaseId ||
+            (pendingTarget && pendingTarget !== destination.id)) {
+          throw new Error('Original product relation changed before migration');
+        }
+
+        if (!pendingTarget) {
+          runDatabaseAction(context.databaseDoc, {
+            type: 'doctype.child-table.migration.reserve',
+            policy: 'skip',
+          }, () => legacyMap?.set(RELATED_SUBTABLE_PENDING_MIGRATION_KEY, destination.id));
+        }
+      }
+
+      let lineItemSchemaIds: { product: string; quantity: string; unitPrice: string } | undefined;
+      let liveProductRowIds: Set<string> | undefined;
+
       if (mode === 'line-items') {
         if (!productDatabaseId || !context.loadView) throw new Error('Product database is unavailable');
         const product = await loadDatabase(productDatabaseId, productDatabase?.viewId, false);
+
+        const productRowIds = getLiveDatabaseRowIds(product.database);
+
+        liveProductRowIds = productRowIds ? new Set(productRowIds) : undefined;
 
         if (product.binding) context.scheduleDeferredCleanup?.(product.binding.doc.guid);
         const targetDatabase = await loadDatabase(destination.id, destination.viewId, true);
@@ -240,6 +291,7 @@ export default function RelatedSubtableSetup({
             quantity: t('relatedSubtables.lineItemQuantity'),
             unitPrice: t('relatedSubtables.lineItemUnitPrice'),
           }));
+          lineItemSchemaIds = schemaIds;
         } finally {
           if (targetDatabase.binding) context.scheduleDeferredCleanup?.(targetDatabase.binding.doc.guid);
         }
@@ -266,17 +318,128 @@ export default function RelatedSubtableSetup({
         throw new Error('Original product relation changed before conversion');
       }
 
-      const fieldId = nanoid(6);
+      const fieldId = replaceFieldId && mode === 'line-items'
+        ? uuidv5(`${sourceId}:${replaceFieldId}:${destination.id}:subtable`, uuidv5.URL)
+        : nanoid(6);
+      let subtableField = fields.get(fieldId) as YDatabaseField | undefined;
 
-      runDatabaseAction(context.databaseDoc, { type: 'relation.create-field', fieldId, policy: 'skip' }, () => {
-        if (legacyField && replaceFieldId) {
-          const settingViews = database.get(K.views);
+      if (subtableField && (Number(subtableField.get(K.type)) !== FieldType.Relation ||
+          parseRelationTypeOption(subtableField).database_id !== destination.id ||
+          (subtableField as Y.Map<unknown>).get(RELATED_SUBTABLE_SOURCE_FIELD_KEY) !== replaceFieldId)) {
+        throw new Error('Subtable relation identity conflicts with the saved schema');
+      }
 
-          settingViews?.forEach((view) => {
+      if (!subtableField) {
+        subtableField = createRelationField(fieldId, { name: destination.name, database_id: destination.id });
+        if (replaceFieldId && mode === 'line-items') {
+          (subtableField as Y.Map<unknown>).set(RELATED_SUBTABLE_SOURCE_FIELD_KEY, replaceFieldId);
+        }
+
+        const fieldToAdd = subtableField;
+
+        runDatabaseAction(context.databaseDoc, { type: 'relation.create-field', fieldId, policy: 'skip' }, () => {
+          fields.set(fieldId, fieldToAdd);
+          markRelatedSubtable(fieldToAdd, destination.id);
+          addFieldToAllViews(database, fieldId);
+        });
+      }
+
+      if (legacyField && replaceFieldId && mode === 'line-items') {
+        const schemaIds = lineItemSchemaIds;
+
+        if (!schemaIds) throw new Error('Child table schema is unavailable for migration');
+        const child = await loadDatabase(destination.id, destination.viewId, true, true);
+
+        try {
+          const childIds = getLiveDatabaseRowIds(child.database);
+          const childRowIds = new Set(childIds ?? []);
+          const ownerRowIds = getLiveDatabaseRowIds(database);
+
+          if (!ownerRowIds) throw new Error('Invoice row membership is unavailable');
+          for (const ownerRowId of ownerRowIds) {
+            assertCurrent();
+            const ownerDoc = context.rowMap?.[ownerRowId] ?? await context.ensureRow?.(ownerRowId);
+            const ownerRow = ownerDoc?.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
+            const ownerCells = ownerRow?.get(K.cells);
+
+            if (!ownerDoc || ownerRow?.get(K.id) !== ownerRowId || ownerRow?.get(K.database_id) !== sourceId || !ownerCells) {
+              throw new Error('Invoice row could not be loaded for migration');
+            }
+
+            const productIds = getRelationRowIdsFromCell(ownerCells.get(replaceFieldId));
+
+            if (productIds.length > 0 && !context.createRow) throw new Error('Cloud row creation is unavailable');
+
+            for (const productRowId of productIds) {
+              if (!liveProductRowIds?.has(productRowId)) throw new Error('A linked product row is unavailable');
+              const childRowId = uuidv5(`${sourceId}:${replaceFieldId}:${destination.id}:${ownerRowId}:${productRowId}`, uuidv5.URL);
+
+              if (!childRowIds.has(childRowId)) {
+                const rowDoc = new Y.Doc({ guid: childRowId }) as YDoc;
+
+                try {
+                  rowDoc.transact(() => {
+                    initialDatabaseRow(childRowId, destination.id, rowDoc, actorUid);
+                    const row = rowDoc.getMap(E.data_section).get(E.database_row) as YDatabaseRow;
+
+                    populateNewRowCells({ row, database: child.database, cellsData: { [schemaIds.product]: productRowId } });
+                    const meta = rowDoc.getMap(E.data_section).get(E.meta) as Y.Map<unknown>;
+
+                    Object.entries(generateRowMeta(childRowId, { [RowMetaKey.IsDocumentEmpty]: true })).forEach(([key, value]) => {
+                      meta.set(key, value);
+                    });
+                  });
+                  await createCloudRow({
+                    workspaceId,
+                    databaseId: destination.id,
+                    databaseDoc: child.doc,
+                    sourceViewId: child.viewId,
+                    rowId: childRowId,
+                    rowDoc,
+                    rowKey: getRowKey(child.doc.guid, childRowId),
+                    position: { kind: 'end' },
+                    assertCurrent,
+                    registerRow: () => context.createRow!(getRowKey(child.doc.guid, childRowId)),
+                  });
+                } catch (createError) {
+                  const refreshed = await loadDatabase(destination.id, destination.viewId, true, true);
+
+                  try {
+                    const refreshedIds = getLiveDatabaseRowIds(refreshed.database);
+
+                    if (!refreshedIds?.includes(childRowId)) throw createError;
+                    refreshedIds.forEach((id) => childRowIds.add(id));
+                  } finally {
+                    if (refreshed.binding) context.scheduleDeferredCleanup?.(refreshed.doc.guid);
+                  }
+                } finally {
+                  rowDoc.destroy();
+                }
+
+                childRowIds.add(childRowId);
+              }
+
+              const currentChildren = getRelationRowIdsFromCell(ownerCells.get(fieldId));
+
+              if (!currentChildren.includes(childRowId)) {
+                const result = setRelationCellRowIds(ownerDoc, fieldId, [...currentChildren, childRowId], actorUid);
+
+                if (result !== 'written' && result !== 'noop') throw new Error('Invoice row could not be linked to its child row');
+              }
+            }
+          }
+        } finally {
+          if (child.binding) context.scheduleDeferredCleanup?.(child.doc.guid);
+        }
+      }
+
+      if (legacyField && replaceFieldId) {
+        runDatabaseAction(context.databaseDoc, { type: 'doctype.child-table.migration.finish', policy: 'skip' }, () => {
+          database.get(K.views)?.forEach((view) => {
             let settings = view.get(K.field_settings);
 
             if (!(settings instanceof Y.Map)) {
-              settings = new Y.Map();
+              settings = new Y.Map() as YDatabaseFieldSettings;
               view.set(K.field_settings, settings);
             }
 
@@ -289,22 +452,17 @@ export default function RelatedSubtableSetup({
 
             setting.set(K.visibility, FieldVisibility.AlwaysHidden);
           });
-          // Keep the old product cell values intact while replacing their presentation.
+          (legacyField as Y.Map<unknown>).delete(RELATED_SUBTABLE_PENDING_MIGRATION_KEY);
           unmarkRelatedSubtable(legacyField);
-        }
+        });
+      }
 
-        const field = createRelationField(fieldId, { name: destination.name, database_id: destination.id });
-
-        fields.set(fieldId, field);
-        markRelatedSubtable(field, destination.id);
-        addFieldToAllViews(database, fieldId);
-      });
       onClose();
     } catch {
       if (mounted.current) {
         if (newRequest && !createdId) setIssued('unconfirmed');
-        setError(t(createdId ? 'relatedSubtables.attachFailed'
-          : newRequest ? 'relatedSubtables.createUnconfirmed' : 'relatedSubtables.setupFailed'));
+        setError(String(t(createdId ? 'relatedSubtables.attachFailed'
+          : newRequest ? 'relatedSubtables.createUnconfirmed' : 'relatedSubtables.setupFailed')));
       }
     } finally {
       busyRef.current = false;
@@ -327,7 +485,7 @@ export default function RelatedSubtableSetup({
               {t('relatedSubtables.existing')}
             </label>
             {mode === 'existing' && (
-              <select aria-label={t('relatedSubtables.destination')} value={selected} onChange={(event) => setSelected(event.target.value)}
+              <select aria-label={String(t('relatedSubtables.destination'))} value={selected} onChange={(event) => setSelected(event.target.value)}
                 className='min-w-0 rounded border border-border-primary bg-background p-2'>
                 <option value=''>{t(choices.state === 'error' ? 'relatedSubtables.catalogError'
                   : choices.state === 'loading' ? 'loading' : 'relatedSubtables.select')}</option>
@@ -352,7 +510,7 @@ export default function RelatedSubtableSetup({
             {mode === 'line-items' && (
               <label className='flex flex-col gap-1'>
                 <span>{t('relatedSubtables.productDatabase')}</span>
-                <select aria-label={t('relatedSubtables.productDatabase')} value={productDatabaseId}
+                <select aria-label={String(t('relatedSubtables.productDatabase'))} value={productDatabaseId}
                   onChange={(event) => {
                     const id = event.target.value;
 
@@ -370,7 +528,7 @@ export default function RelatedSubtableSetup({
             )}
             {(mode === 'new' || mode === 'line-items') && (
               <Input dir='auto' value={name} maxLength={100} onChange={(event) => setName(event.target.value)}
-                placeholder={t('relatedSubtables.name')} aria-label={t('relatedSubtables.name')} />
+                placeholder={String(t('relatedSubtables.name'))} aria-label={String(t('relatedSubtables.name'))} />
             )}
           </fieldset>
         )}

@@ -6,7 +6,7 @@ import { addFieldToAllViews } from '@/application/database-yjs/dispatch/relation
 import { NumberFormat } from '@/application/database-yjs/fields/number/number.type';
 import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
-import type { YDatabase, YDatabaseField, YDatabaseFieldSetting, YDatabaseFieldTypeOption, YMapFieldTypeOption } from '@/application/types';
+import type { YDatabase, YDatabaseField, YDatabaseFieldSetting, YDatabaseFieldSettings, YDatabaseFieldTypeOption, YMapFieldTypeOption } from '@/application/types';
 import { YjsDatabaseKey as K } from '@/application/types';
 
 export interface ChildTableSchemaIds {
@@ -98,7 +98,7 @@ export function ensureChildTableSchema(
     }
 
     if (primaryId && !(settings instanceof Y.Map)) {
-      settings = new Y.Map();
+      settings = new Y.Map() as YDatabaseFieldSettings;
       view.set(K.field_settings, settings);
     }
 

@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { getRelatedSubtableSnapshot, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
+import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { AccessLevel, ViewLayout, type YDatabase, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 
 import RelatedSubtableSetup from '../RelatedSubtableSetup';
@@ -11,9 +12,12 @@ import RelatedSubtableSetup from '../RelatedSubtableSetup';
 let mockDatabase: YDatabase;
 let mockContext: Record<string, unknown>;
 const mockCandidates = jest.fn();
+const mockCreateCloudRow = jest.fn();
 
 jest.mock('@/utils/runtime-config', () => ({ getConfigValue: (_key: string, fallback: string) => fallback }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => undefined }));
+jest.mock('@/application/database-yjs/creation/create-row', () => ({ createCloudRow: (...args: unknown[]) => mockCreateCloudRow(...args) }));
 jest.mock('@/application/database-yjs', () => ({
   ...jest.requireActual('@/application/database-yjs'),
   useDatabase: () => mockDatabase,
@@ -30,8 +34,10 @@ function database(id: string) {
   const view = new Y.Map();
   const views = new Y.Map();
   const order = new Y.Array<{ id: string }>();
+  const rowOrders = new Y.Array<{ id: string; is_deleted?: boolean }>();
 
   view.set(K.field_orders, order);
+  view.set(K.row_orders, rowOrders);
   view.set(K.field_settings, new Y.Map());
   views.set('grid', view);
   data.set(K.id, id);
@@ -196,4 +202,77 @@ it('creates line items by selecting the products table without a parent product 
   const [fieldId] = JSON.parse(getRelatedSubtableSnapshot(f.source.data)) as string[];
 
   expect(readRelatedSubtable(f.source.fields.get(fieldId))).toBe('created');
+});
+
+it('migrates existing product links into independent rows and hides the old field only after linking', async () => {
+  const child = database('created');
+  const childView = new Y.Map();
+
+  childView.set(K.row_orders, new Y.Array<{ id: string; height: number; is_deleted?: boolean }>());
+  child.data.get(K.views)?.set('created-view', childView);
+  const products = database('products');
+
+  products.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([{ id: 'product-1', height: 0 }]);
+  const sourceRowDoc = new Y.Doc({ guid: 'invoice-1' });
+  const row = new Y.Map();
+  const cells = new Y.Map();
+  const oldCell = new Y.Map();
+  const productIds = new Y.Array<string>();
+
+  productIds.push(['product-1']);
+  oldCell.set(K.field_type, FieldType.Relation);
+  oldCell.set(K.data, productIds);
+  cells.set('product-link', oldCell);
+  row.set(K.id, 'invoice-1');
+  row.set(K.database_id, 'source');
+  row.set(K.cells, cells);
+  sourceRowDoc.getMap(E.data_section).set(E.database_row, row);
+  const registerCreated = jest.fn(async () => new Y.Doc());
+  const f = fixture({
+    rowMap: { 'invoice-1': sourceRowDoc },
+    createRow: registerCreated,
+    getViewIdFromDatabaseId: jest.fn(async (id: string) => `${id}-view`),
+    loadView: jest.fn(async (_id: string, _a: unknown, _b: unknown, options?: { databaseId?: string }) =>
+      options?.databaseId === 'products' ? products.doc : child.doc),
+  }, { initialProductDatabaseId: 'products', initialName: 'کالا', replaceFieldId: 'product-link' }, (source) => {
+    source.fields.set('product-link', createRelationField('product-link', { database_id: 'products', name: 'کالا' }));
+    source.order.push([{ id: 'product-link' }]);
+    source.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([{ id: 'invoice-1', height: 0 }]);
+  });
+  const addTargetRow = async (intent: { rowId: string; sourceViewId: string; registerRow: () => Promise<Y.Doc>; databaseDoc: Y.Doc }) => {
+    const targetDatabase = intent.databaseDoc.getMap(E.data_section).get(E.database) as YDatabase;
+
+    targetDatabase.get(K.views)?.get(intent.sourceViewId)?.get(K.row_orders)?.push([{ id: intent.rowId, height: 0 }]);
+    await intent.registerRow();
+  };
+
+  mockCreateCloudRow.mockReset().mockRejectedValueOnce(new Error('temporary network failure')).mockImplementationOnce(addTargetRow);
+  fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.attachFailed');
+  expect(f.onClose).not.toHaveBeenCalled();
+  expect(f.source.fields.get('product-link')?.get('hambaftRelatedSubtablePendingMigrationV1')).toBe('created');
+  expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get('product-link')?.get(K.visibility))
+    .not.toBe(FieldVisibility.AlwaysHidden);
+
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
+
+  expect(mockCreateCloudRow).toHaveBeenCalledTimes(2);
+  const childRowId = mockCreateCloudRow.mock.calls[1][0].rowId as string;
+
+  expect(mockCreateCloudRow.mock.calls[0][0].rowId).toBe(childRowId);
+  const newRelationId = Array.from(f.source.fields.keys()).find((id) => id !== 'product-link');
+  const migratedIds = getRelationRowIdsFromCell(cells.get(newRelationId));
+  const childProductFieldId = Array.from(child.fields.keys()).find((id) => Number(child.fields.get(id)?.get(K.type)) === FieldType.Relation);
+  const childRowDoc = mockCreateCloudRow.mock.calls[1][0].rowDoc as Y.Doc;
+  const childRow = childRowDoc.getMap(E.data_section).get(E.database_row) as Y.Map<unknown>;
+
+  expect(migratedIds).toEqual([childRowId]);
+  expect(getRelationRowIdsFromCell((childRow.get(K.cells) as Y.Map<unknown>).get(childProductFieldId))).toEqual(['product-1']);
+  expect(getRelationRowIdsFromCell(cells.get('product-link'))).toEqual(['product-1']);
+  expect(child.data.get(K.views)?.get('created-view')?.get(K.row_orders)?.toArray()).toEqual([{ id: childRowId, height: 0 }]);
+  expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get('product-link')?.get(K.visibility))
+    .toBe(FieldVisibility.AlwaysHidden);
+  expect(f.source.fields.get('product-link')?.get('hambaftRelatedSubtablePendingMigrationV1')).toBeUndefined();
 });

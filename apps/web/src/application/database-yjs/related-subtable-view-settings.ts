@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 
-import type { YDatabaseView } from '@/application/types';
+import type { YDatabaseFieldSettings, YDatabaseView } from '@/application/types';
 import { YjsDatabaseKey as K } from '@/application/types';
 
 export const RELATED_SUBTABLE_VIEW_SETTINGS_KEY = 'hambaftRelatedSubtableViewSettingsV1';
@@ -155,7 +155,7 @@ export function writeRelatedSubtableViewSettings(
   let fieldSettings = view.get(K.field_settings);
 
   if (!fieldSettings) {
-    fieldSettings = new Y.Map();
+    fieldSettings = new Y.Map() as YDatabaseFieldSettings;
     view.set(K.field_settings, fieldSettings);
   }
 

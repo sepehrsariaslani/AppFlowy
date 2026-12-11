@@ -16,8 +16,8 @@ import {
 import { AbstractType, Map as YMap, type Transaction, type YEvent } from 'yjs';
 
 import { subscribeRowDocRelease } from '@/application/database-blob/row-doc-retention';
-import { readBoardGroupCalculation } from '@/application/database-yjs/board-group-calculation';
 import { BOARD_GROUPABLE_FIELD_TYPES, resolveDefaultBoardGroup } from '@/application/database-yjs/board-default-group';
+import { readBoardGroupCalculation } from '@/application/database-yjs/board-group-calculation';
 import { isUngroupedColumnHidden, resolveBoardColumnVisibility } from '@/application/database-yjs/board-visibility';
 import { createCalendarLayoutStore } from '@/application/database-yjs/calendar-layout';
 import { parseYDatabaseCellToCell } from '@/application/database-yjs/cell.parse';
@@ -109,6 +109,7 @@ import {
 import { useTimelineRowSource } from '@/application/database-yjs/hooks/TimelineRowValuesProvider';
 import { useTimelineRowValuesSnapshot } from '@/application/database-yjs/hooks/useTimelineRowValues';
 import { createLocalFirstObserver } from '@/application/database-yjs/local-first-observer';
+import { parseStoredGalleryCardSize } from '@/application/database-yjs/native-gallery-settings';
 import { createNumberGroupingPolicy, NumberGroupingPolicy } from '@/application/database-yjs/number-grouping';
 import {
   ensureRelationGroupLabel,
@@ -171,7 +172,6 @@ import { useCurrentUser } from '@/components/main/app.hooks';
 import { useWeekStart } from '@/i18n/useWeekStart';
 import { getDateFormat, getTimeFormat, renderDateInAppLocale } from '@/utils/time';
 
-import { parseStoredGalleryCardSize } from '@/application/database-yjs/native-gallery-settings';
 import { sameChartExtendedSettings } from './chart-extended-settings';
 import { ChartLayoutSettings, parseChartLayoutSettings } from './chart.type';
 import {
@@ -848,6 +848,7 @@ export function useFieldsSelector(visibilitys: FieldVisibility[] = defaultVisibl
             ) as FieldVisibility,
             wrap: setting?.get(YjsDatabaseKey.wrap) ?? DEFAULT_FIELD_WRAP,
             fieldType: Number(field?.get(YjsDatabaseKey.type)) as FieldType,
+            localSubtableField: false,
           };
         })
         .filter((column) => {

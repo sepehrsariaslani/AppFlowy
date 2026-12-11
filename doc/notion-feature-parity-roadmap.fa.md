@@ -3,7 +3,8 @@
 ## DocType فریپ — نقشهٔ هم‌ترازی (در حال انجام، ۲۰۲۶-۱۲-۰۹)
 
 - برای قابلیت‌های فیلد، layout، child table، validation، naming، دسترسی و workflow ماتریس و معیار پذیرش در [نقشهٔ DocType](frappe-doctype-parity.fa.md) ثبت شد. مدل هدف Database/DatabaseView و ردیف‌های Yjs خود AppFlowy است؛ اجرای controller پایتون Frappe در محدوده نیست.
-- زیرجدول مستقل ردیف کالا در commit محلی `d42a32f5d34` پیاده‌سازی و روی `app.hambaft.ir` فعال شد؛ release `/srv/hambaft/web-release-frappe-doctype-20261209`. سه suite هدفمند ۲۷/۲۷، ESLint، build Vite 6.4.2 با ۱۰٬۳۱۴ ماژول، `nginx -t` و smoke عمومی مسیرهای اصلی/دارایی‌ها موفق‌اند. دانلود مرورگر Playwright با ۴۰۳ منطقه‌ای ناموفق بود، بنابراین آزمون مرورگری و فضای کاری واقعی انجام نشده است. تبدیل Relationهای قبلی و persistence Cloud باز هستند.
+- مهاجرت Relation مستقیم قدیمی به Rowهای فرزند مستقل و Relation یک‌کالایی روی هر Row در release `/srv/hambaft/web-release-line-items-migration-20261211` فعال شد. شناسهٔ قطعی و مقصد ذخیره‌شده تلاش مجدد را idempotent می‌کنند؛ Relation قدیمی تا پایان انتقال سالم پنهان نمی‌شود. suite تنظیم زیرجدول ۷/۷ و lint هدفمند موفق‌اند؛ تایپ‌چک در فایل‌های همین مسیر خطا ندارد و سه خطای importشدهٔ خارج از دامنه ثبت شده‌اند. build Vite با ۱۰٬۳۱۴ ماژول موفق؛ Compose، Nginx، مسیرهای عمومی و تطبیق بایت‌به‌بایت دارایی‌های اصلی، bundle مهاجرت و ترجمهٔ فارسی تأیید شدند.
+- حساب واقعی و ذخیره/بازگشایی چندکاربرهٔ Cloud هنوز آزمایش نشده؛ Playwright مرورگر نصب‌شده در این میزبان ندارد. نسخهٔ قبلی `/srv/hambaft/web-release-line-items-direct-20261210` و backup تنظیم Compose حفظ شدند. هیچ push به GitHub انجام نشد.
 - فهرست کامل fieldtypeها، layoutهای شرطی/ارث‌بری‌شونده، validation و naming سمت سرور، مجوزهای role/field-level و workflow در مراحل بعدی باقی است. انتشار زیرجدول به معنی parity کامل DocType نیست؛ هیچ نوع/مجوزی بدون پشتیبانی واقعی سرور شبیه‌سازی نمی‌شود.
 
 ## سایت هم‌بافت — صفحه‌های معرفی مخاطبان (جزئی، ۲۰۲۶-۱۲-۰۹)

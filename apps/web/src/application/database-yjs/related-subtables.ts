@@ -6,6 +6,8 @@ import type { YDatabase, YDatabaseField } from '@/application/types';
 import { YjsDatabaseKey as K } from '@/application/types';
 
 export const RELATED_SUBTABLE_KEY = 'hambaftRelatedSubtableV1';
+export const RELATED_SUBTABLE_SOURCE_FIELD_KEY = 'hambaftRelatedSubtableSourceFieldV1';
+export const RELATED_SUBTABLE_PENDING_MIGRATION_KEY = 'hambaftRelatedSubtablePendingMigrationV1';
 export const RELATED_SUBTABLE_FIELDS_KEY = 'hambaftRelatedSubtableFieldsV1';
 export const RELATED_SUBTABLE_FIELD_PREFIX = 'hambaftRelatedSubtableFieldV1:';
 export const RELATED_SUBTABLE_VALUE_PREFIX = 'hambaftRelatedSubtableValueV1:';
