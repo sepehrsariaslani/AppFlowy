@@ -44,6 +44,7 @@ function CardToolbar({ onEdit, visible, rowId }: { rowId: string; visible: boole
         <TooltipTrigger asChild>
           <Button
             variant={'ghost'}
+            aria-label={t('button.edit')}
             onClick={() => {
               onEdit();
             }}
@@ -59,7 +60,11 @@ function CardToolbar({ onEdit, visible, rowId }: { rowId: string; visible: boole
         <Tooltip>
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
-              <Button variant={'ghost'} className={'h-6 w-6 rounded-none  p-0 text-icon-secondary'}>
+              <Button
+                variant={'ghost'}
+                aria-label={`${t('button.more')}: ${t('button.duplicate')}، ${t('button.delete')}`}
+                className={'h-6 w-6 rounded-none p-0 text-icon-secondary'}
+              >
                 <MoreIcon className={'h-4 w-4'} />
               </Button>
             </DropdownMenuTrigger>

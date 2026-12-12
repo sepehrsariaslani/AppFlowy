@@ -76,6 +76,7 @@ const CardBody = forwardRef<HTMLDivElement, CardProps & { fields: CardFieldInfo[
     );
     const readOnly = useReadOnly();
     const [hovered, setHovered] = useState(false);
+    const [focusWithin, setFocusWithin] = useState(false);
 
     const dataCardId = `${columnId}/${rowId}`;
     const editing = useMemo(() => {
@@ -175,6 +176,14 @@ const CardBody = forwardRef<HTMLDivElement, CardProps & { fields: CardFieldInfo[
         onMouseLeave={() => {
           setHovered(false);
         }}
+        onFocus={(event) => {
+          if (event.currentTarget.contains(event.target)) setFocusWithin(true);
+        }}
+        onBlur={(event) => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+            setFocusWithin(false);
+          }
+        }}
         ref={ref}
         data-card-id={dataCardId}
         className={cn(
@@ -201,7 +210,7 @@ const CardBody = forwardRef<HTMLDivElement, CardProps & { fields: CardFieldInfo[
           })}
         </div>
 
-        {!readOnly && <CardToolbar visible={hovered && !editing} onEdit={onEdit} rowId={rowId} />}
+        {!readOnly && <CardToolbar visible={(hovered || focusWithin) && !editing} onEdit={onEdit} rowId={rowId} />}
       </div>
     );
   }
