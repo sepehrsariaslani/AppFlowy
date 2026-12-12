@@ -270,6 +270,12 @@ it('returns from preview to the existing selection without sending or saving aga
   fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
   await act(async () => { fireEvent.click(generateDraft()); });
   expect(screen.getByText('پیشنهاد اول')).toBeTruthy();
+  const firstSources = screen.getByText('grid.aiCellPreviewSourceFields').closest('details');
+
+  expect(firstSources?.querySelector('li bdi')?.textContent).toBe('عنوان کار');
+  expect(firstSources?.querySelectorAll('li')).toHaveLength(1);
+  expect(firstSources?.textContent).not.toContain('ستون دیگر');
+  expect(firstSources?.textContent).not.toContain('کار واقعی');
   const back = screen.getByRole('button', { name: 'grid.aiCellReturnToSources' });
 
   back.focus();
@@ -286,6 +292,13 @@ it('returns from preview to the existing selection without sending or saving aga
   await act(async () => { fireEvent.click(generateDraft()); });
   expect(mockSummary).toHaveBeenLastCalledWith({ Content: { 'ستون دیگر': 'محتوای ستون دیگر' } });
   expect(screen.getByText('پیشنهاد دوم')).toBeTruthy();
+  const secondSources = screen.getByText('grid.aiCellPreviewSourceFields').closest('details');
+
+  expect(secondSources?.querySelector('li bdi')?.textContent).toBe('ستون دیگر');
+  expect(secondSources?.querySelectorAll('li')).toHaveLength(1);
+  expect(secondSources?.textContent).not.toContain('عنوان کار');
+  expect(secondSources?.textContent).not.toContain('محتوای ستون دیگر');
+  expect(mockSummary).toHaveBeenCalledTimes(2);
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 

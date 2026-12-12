@@ -2181,6 +2181,7 @@
     "aiCellPreviewCopied": "نتیجهٔ پیشنهادی کپی شد؛ سلول تغییر نکرد.",
     "aiCellPreviewCurrentValue": "مقدار سلول پیش از اجرا",
     "aiCellPreviewSuggestedValue": "نتیجهٔ پیشنهادی",
+    "aiCellPreviewSourceFields": "ستون‌های ورودی این پیشنهاد",
     "aiCellPreviewEmptyValue": "سلول خالی بود.",
     "aiCellPreviewResultDescription": "نتیجه هنوز در جدول ذخیره نشده است. برای جایگزینی مقدار سلول، «اعمال نتیجه» را بزنید.",
     "aiCellApplyResult": "اعمال نتیجه",

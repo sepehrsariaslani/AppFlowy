@@ -2441,6 +2441,7 @@
     "aiCellPreviewCopied": "Suggested result copied. The cell was not changed.",
     "aiCellPreviewCurrentValue": "Cell value before the request",
     "aiCellPreviewSuggestedValue": "Suggested result",
+    "aiCellPreviewSourceFields": "Input fields for this suggestion",
     "aiCellPreviewEmptyValue": "The cell was empty.",
     "aiCellPreviewResultDescription": "The result is not saved. Choose Apply result to replace the cell value.",
     "aiCellApplyResult": "Apply result",
