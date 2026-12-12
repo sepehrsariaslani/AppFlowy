@@ -246,7 +246,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
                   {t(`nativeSprint.closeOutcomeChoices.${choice}`)}
                   <span aria-hidden='true' className='tabular-nums text-text-secondary'>{number.format(closeOutcomeCounts[choice])}</span>
                   <span id={`${closeOutcomeCountId}-${choice}`} className='sr-only'>
-                    {t('nativeSprint.reviewScopeCount', { value: number.format(closeOutcomeCounts[choice]) })}
+                    {t('nativeSprint.closeOutcomeOptionCount', { value: number.format(closeOutcomeCounts[choice]) })}
                   </span>
                 </Button>
               ))}

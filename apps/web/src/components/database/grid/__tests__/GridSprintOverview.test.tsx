@@ -238,7 +238,7 @@ describe('GridSprintOverview', () => {
 
       expect(button.querySelector('[aria-hidden="true"]')?.textContent).toBe(String(count));
       expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent?.trim())
-        .toBe(`nativeSprint.reviewScopeCount:${count}`);
+        .toBe(`nativeSprint.closeOutcomeOptionCount:${count}`);
     };
 
     expectCount('all', 3);
