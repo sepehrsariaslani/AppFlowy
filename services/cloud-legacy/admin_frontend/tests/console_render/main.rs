@@ -323,6 +323,23 @@ mod tests {
     }
 
     #[test]
+    fn explains_missing_user_email_in_delete_confirmation() {
+        for email in ["", "  \t"] {
+            let html = AdminUsersFixture {
+                users: &[AdminRow {
+                    id: "fixture-no-email",
+                    email,
+                    created_at: "2026-12-06T09:00:00Z",
+                }],
+            }.render().unwrap();
+
+            assert!(html.contains(r#"hx-confirm="از حذف این کاربر مطمئنید؟&#10;ایمیلی ثبت نشده است.""#));
+            assert!(html.contains(r#"hx-delete="../../web-api/admin/user/fixture-no-email""#));
+            assert!(!html.contains("&#x2066;"));
+        }
+    }
+
+    #[test]
     fn explains_missing_user_created_at_in_list_without_changing_actions() {
         let html = AdminUsersFixture {
             users: &[
