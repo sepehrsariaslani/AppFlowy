@@ -127,7 +127,11 @@ describe('Persian Hambaft home introduction', () => {
       cy.get('[data-testid="hambaft-pricing-rate"]').should('contain.text', '۳۰۰٬۰۰۰ تومان');
       cy.get('[data-testid="hambaft-plans-workspace"]').should('have.attr', 'href', workspaceHref);
       cy.get('a').should(($links) => {
-        const guidance = new Set(['/starter-kits', '/product', '/download', '#hambaft-purchase-status']);
+        const featurePaths = [
+          'all-features', 'docs', 'projects', 'databases', 'calendar', 'search', 'forms',
+          'ai', 'agents', 'enterprise-search', 'meeting-notes', 'wiki', 'automations', 'sites',
+        ].map((slug) => '/product/' + slug);
+        const guidance = new Set(['/starter-kits', '/product', '/download', '#hambaft-purchase-status', ...featurePaths]);
         for (const link of $links) {
           const href = link.getAttribute('href');
           if (link.getAttribute('data-testid') !== 'hambaft-plans-workspace') {
@@ -135,6 +139,7 @@ describe('Persian Hambaft home introduction', () => {
           }
         }
       });
+      cy.get('[data-testid="hambaft-plans-core-features"] a[href="/product/docs"]').should('be.visible');
       cy.get('[data-testid="hambaft-plan-faq-pricing"]').within(() => {
         cy.get('summary').click();
         cy.contains('یک‌دهم معادل ریالی قیمت‌های دلاری مرجع').should('be.visible');
