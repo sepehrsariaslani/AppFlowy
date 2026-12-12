@@ -1143,7 +1143,6 @@ class ViewItemDefaultLeftIcon extends StatelessWidget {
       button: true,
       child: FlowyIconButton(
         width: 16,
-        iconPadding: EdgeInsets.zero,
         icon: Icon(
           isExpanded ? Icons.keyboard_arrow_down :
               Directionality.of(context) == TextDirection.rtl

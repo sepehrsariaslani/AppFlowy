@@ -66,7 +66,6 @@ class _WorkspaceMoreActionListState extends State<WorkspaceMoreActionList> {
       constraints: const BoxConstraints(minWidth: 220),
       animationDuration: Durations.short3,
       slideDistance: 2,
-      beginScaleFactor: 1.0,
       beginOpacity: 0.8,
       onClosed: () => isPopoverOpen = false,
       asBarrier: true,

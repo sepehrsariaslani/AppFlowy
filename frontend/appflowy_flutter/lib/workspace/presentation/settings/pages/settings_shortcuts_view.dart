@@ -467,7 +467,6 @@ class KeyBadge extends StatelessWidget {
         border: Border.all(color: colors.outlineVariant),
       ),
       child: Align(
-        alignment: Alignment.center,
         widthFactor: 1,
         heightFactor: 1,
         child: iconData != null
