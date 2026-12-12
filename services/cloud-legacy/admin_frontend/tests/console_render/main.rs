@@ -8,6 +8,7 @@ mod tests {
         user: &'a UserFixture,
         path_prefix: &'a str,
         workspaces_nav_label: &'a str,
+        invitations_nav_label: &'a str,
     }
 
     struct UserFixture {
@@ -84,6 +85,56 @@ mod tests {
         member_count: i64,
         created_at: &'static str,
         is_deleted: bool,
+    }
+
+    struct InvitationLabelsFixture {
+        title: &'static str,
+        description: &'static str,
+        total: &'static str,
+        table_caption: &'static str,
+        workspace_name: &'static str,
+        workspace_id: &'static str,
+        invite_id: &'static str,
+        invitee: &'static str,
+        inviter: &'static str,
+        role: &'static str,
+        status: &'static str,
+        created_at: &'static str,
+        updated_at: &'static str,
+        not_recorded: &'static str,
+        empty: &'static str,
+        page: &'static str,
+        of: &'static str,
+        pagination: &'static str,
+        previous: &'static str,
+        next: &'static str,
+    }
+
+    struct InvitationRowFixture {
+        invite_id: &'static str,
+        workspace_id: &'static str,
+        workspace_name: &'static str,
+        invitee_email: &'static str,
+        inviter_name: &'static str,
+        inviter_email: &'static str,
+        role: &'static str,
+        status: &'static str,
+        created_at: &'static str,
+        updated_at: &'static str,
+    }
+
+    #[derive(Template)]
+    #[template(path = "components/admin_invitations.html")]
+    struct AdminInvitationsFixture<'a> {
+        rows: &'a [InvitationRowFixture],
+        total_count: i64,
+        current_page: u32,
+        page_count: u32,
+        previous_page: u32,
+        next_page: u32,
+        show_previous: bool,
+        show_next: bool,
+        labels: &'a InvitationLabelsFixture,
     }
 
     #[derive(Template)]
@@ -185,6 +236,68 @@ mod tests {
     }
 
     #[test]
+    fn admin_invitation_list_renders_translated_values_and_escapes_data() {
+        let rows = [InvitationRowFixture {
+            invite_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
+            workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
+            workspace_name: "فضای <اصلی>",
+            invitee_email: "<guest>@example.invalid",
+            inviter_name: "دعوت‌کننده",
+            inviter_email: "owner@example.invalid",
+            role: "مهمان",
+            status: "در انتظار",
+            created_at: "2026-12-12T10:00:00Z",
+            updated_at: "2026-12-12T10:30:00Z",
+        }];
+        let labels = InvitationLabelsFixture {
+            title: "دعوت‌های فضاهای کاری",
+            description: "این فهرست فقط خواندنی است.",
+            total: "تعداد دعوت‌ها",
+            table_caption: "فهرست دعوت‌ها",
+            workspace_name: "فضای کاری",
+            workspace_id: "شناسهٔ فضا",
+            invite_id: "شناسهٔ دعوت",
+            invitee: "دعوت‌شده",
+            inviter: "دعوت‌کننده",
+            role: "نقش",
+            status: "وضعیت",
+            created_at: "زمان ارسال",
+            updated_at: "آخرین تغییر",
+            not_recorded: "ثبت نشده",
+            empty: "دعوتی برای نمایش وجود ندارد.",
+            page: "صفحه",
+            of: "از",
+            pagination: "صفحه‌بندی دعوت‌ها",
+            previous: "صفحهٔ قبل",
+            next: "صفحهٔ بعد",
+        };
+        let html = AdminInvitationsFixture {
+            rows: &rows,
+            total_count: 51,
+            current_page: 2,
+            page_count: 2,
+            previous_page: 1,
+            next_page: 3,
+            show_previous: true,
+            show_next: false,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+
+        assert!(html.contains(r#"data-console-section="invitations""#));
+        assert!(html.contains("دعوت‌های فضاهای کاری"));
+        assert!(html.contains("&lt;guest&gt;@example.invalid"));
+        assert!(html.contains("&lt;اصلی&gt;"));
+        assert!(html.contains("مهمان"));
+        assert!(html.contains("در انتظار"));
+        assert!(html.contains("page=1&amp;page_size=50"));
+        assert!(!html.contains("<guest>"));
+        assert!(!html.contains("<اصلی>"));
+        assert!(!html.contains("page=3&amp;page_size=50"));
+    }
+
+    #[test]
     fn hambaft_login_uses_persian_labels_and_only_configured_oauth_providers() {
         let html = LoginV2Fixture {
             path_prefix: "/hambaft-console",
@@ -248,6 +361,7 @@ mod tests {
             user: &UserFixture { email: "<b>synthetic@example.invalid</b>" },
             path_prefix: "/console-test",
             workspaces_nav_label: "فهرست فضاهای کاری",
+            invitations_nav_label: "فهرست دعوت‌ها",
         }.render().unwrap();
 
         assert!(html.contains(r#"<html lang="fa" dir="rtl">"#));
@@ -258,6 +372,7 @@ mod tests {
         assert!(html.contains("فهرست کاربران"));
         assert!(html.contains(r#"data-console-nav="health""#));
         assert!(html.contains(r#"data-console-nav="workspaces""#));
+        assert!(html.contains(r#"data-console-nav="invitations""#));
         assert!(html.contains(r#"id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true""#));
         assert!(html.contains("بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."));
         assert!(html.contains(r#"data-console-nav="self-profile""#));
@@ -285,6 +400,7 @@ mod tests {
             user: &UserFixture { email: "  \t" },
             path_prefix: "/console-test",
             workspaces_nav_label: "فهرست فضاهای کاری",
+            invitations_nav_label: "فهرست دعوت‌ها",
         }.render().unwrap();
         assert!(html.contains(r#"aria-label="مشاهدهٔ حساب من""#));
         assert!(html.contains(r#"hx-get="../../web/components/user/user""#));
@@ -300,6 +416,7 @@ mod tests {
             user: &user,
             path_prefix: "../..",
             workspaces_nav_label: "فهرست فضاهای کاری",
+            invitations_nav_label: "فهرست دعوت‌ها",
         }.render().unwrap();
         let remote_source = r#"src="https://unpkg.com/htmx.org@1.9.6""#;
         if let Some(src) = html.find(remote_source) {
@@ -457,6 +574,7 @@ mod tests {
             user: &user,
             path_prefix: "/console-test",
             workspaces_nav_label: "فهرست فضاهای کاری",
+            invitations_nav_label: "فهرست دعوت‌ها",
         }.render().unwrap();
         let ordinary = UserFixturePage { user: &user, is_admin: false, path_prefix: "/console-test" }.render().unwrap();
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;

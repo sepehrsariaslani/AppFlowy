@@ -31,6 +31,40 @@ pub struct AdminWorkspaceLabels {
   pub next: String,
 }
 
+pub struct AdminInvitationLabels {
+  pub nav: String,
+  pub load_failed: String,
+  pub title: String,
+  pub description: String,
+  pub total: String,
+  pub table_caption: String,
+  pub workspace_name: String,
+  pub workspace_id: String,
+  pub invite_id: String,
+  pub invitee: String,
+  pub inviter: String,
+  pub role: String,
+  pub owner_role: String,
+  pub member_role: String,
+  pub guest_role: String,
+  pub unknown_role: String,
+  pub status: String,
+  pub pending: String,
+  pub accepted: String,
+  pub rejected: String,
+  pub unknown_status: String,
+  pub created_at: String,
+  pub updated_at: String,
+  pub not_recorded: String,
+  pub unnamed_workspace: String,
+  pub empty: String,
+  pub page: String,
+  pub of: String,
+  pub pagination: String,
+  pub previous: String,
+  pub next: String,
+}
+
 pub fn admin_workspace_labels() -> AdminWorkspaceLabels {
   let translations = translations("fa");
   let section = translations
@@ -63,6 +97,55 @@ pub fn admin_workspace_labels() -> AdminWorkspaceLabels {
     unnamed: text("unnamed"),
     unknown_owner: text("unknownOwner"),
     not_recorded: text("notRecorded"),
+    empty: text("empty"),
+    page: text("page"),
+    of: text("of"),
+    pagination: text("pagination"),
+    previous: text("previous"),
+    next: text("next"),
+  }
+}
+
+pub fn admin_invitation_labels() -> AdminInvitationLabels {
+  let translations = translations("fa");
+  let section = translations
+    .get("adminInvitations")
+    .and_then(Value::as_object)
+    .expect("adminInvitations translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminInvitations translation: {key}"))
+      .to_owned()
+  };
+
+  AdminInvitationLabels {
+    nav: text("nav"),
+    load_failed: text("loadFailed"),
+    title: text("title"),
+    description: text("description"),
+    total: text("total"),
+    table_caption: text("tableCaption"),
+    workspace_name: text("workspaceName"),
+    workspace_id: text("workspaceId"),
+    invite_id: text("inviteId"),
+    invitee: text("invitee"),
+    inviter: text("inviter"),
+    role: text("role"),
+    owner_role: text("ownerRole"),
+    member_role: text("memberRole"),
+    guest_role: text("guestRole"),
+    unknown_role: text("unknownRole"),
+    status: text("status"),
+    pending: text("pending"),
+    accepted: text("accepted"),
+    rejected: text("rejected"),
+    unknown_status: text("unknownStatus"),
+    created_at: text("createdAt"),
+    updated_at: text("updatedAt"),
+    not_recorded: text("notRecorded"),
+    unnamed_workspace: text("unnamedWorkspace"),
     empty: text("empty"),
     page: text("page"),
     of: text("of"),
@@ -113,6 +196,54 @@ mod tests {
         "unnamed",
         "unknownOwner",
         "notRecorded",
+        "empty",
+        "page",
+        "of",
+        "pagination",
+        "previous",
+        "next",
+      ] {
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
+      }
+    }
+  }
+
+  #[test]
+  fn admin_invitation_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminInvitations")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin invitation locale section");
+      for key in [
+        "nav",
+        "loadFailed",
+        "title",
+        "description",
+        "total",
+        "tableCaption",
+        "workspaceName",
+        "workspaceId",
+        "inviteId",
+        "invitee",
+        "inviter",
+        "role",
+        "ownerRole",
+        "memberRole",
+        "guestRole",
+        "unknownRole",
+        "status",
+        "pending",
+        "accepted",
+        "rejected",
+        "unknownStatus",
+        "createdAt",
+        "updatedAt",
+        "notRecorded",
+        "unnamedWorkspace",
         "empty",
         "page",
         "of",

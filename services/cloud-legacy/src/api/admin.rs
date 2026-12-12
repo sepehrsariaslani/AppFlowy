@@ -16,10 +16,11 @@ const MAX_PAGE_SIZE: u32 = 100;
 pub fn admin_scope() -> Scope {
   web::scope("/api/admin")
     .service(web::resource("/workspaces").route(web::get().to(list_workspaces_handler)))
+    .service(web::resource("/invitations").route(web::get().to(list_invitations_handler)))
 }
 
 #[derive(Debug, Deserialize)]
-struct WorkspaceListQuery {
+struct AdminListQuery {
   page: Option<u32>,
   page_size: Option<u32>,
 }
@@ -43,10 +44,32 @@ struct AdminWorkspacePage {
   total_count: i64,
 }
 
+#[derive(Debug, Serialize, FromRow)]
+struct AdminInvitation {
+  invite_id: Uuid,
+  workspace_id: Uuid,
+  workspace_name: Option<String>,
+  invitee_email: String,
+  inviter_name: Option<String>,
+  inviter_email: Option<String>,
+  role_id: i32,
+  status: i16,
+  created_at: Option<DateTime<Utc>>,
+  updated_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize)]
+struct AdminInvitationPage {
+  invitations: Vec<AdminInvitation>,
+  page: u32,
+  page_size: u32,
+  total_count: i64,
+}
+
 async fn list_workspaces_handler(
   auth: Authorization,
   state: Data<AppState>,
-  query: Query<WorkspaceListQuery>,
+  query: Query<AdminListQuery>,
 ) -> actix_web::Result<JsonAppResponse<AdminWorkspacePage>> {
   if !is_admin_role(&auth.claims.role) {
     return Err(actix_web::error::ErrorForbidden("admin role required"));
@@ -105,11 +128,71 @@ async fn list_workspaces_handler(
   )
 }
 
+async fn list_invitations_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  query: Query<AdminListQuery>,
+) -> actix_web::Result<JsonAppResponse<AdminInvitationPage>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let (page, page_size, offset) = normalized_pagination(&query);
+  let total_count =
+    sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM public.af_workspace_invitation")
+      .fetch_one(&state.pg_pool)
+      .await
+      .map_err(|error| {
+        tracing::error!("Failed to count admin invitations: {:?}", error);
+        actix_web::error::ErrorInternalServerError("invitation listing failed")
+      })?;
+
+  let invitations = sqlx::query_as::<_, AdminInvitation>(
+    r#"
+      SELECT
+        i.id AS invite_id,
+        i.workspace_id,
+        w.workspace_name,
+        i.invitee_email,
+        inviter.name AS inviter_name,
+        inviter.email AS inviter_email,
+        i.role_id,
+        i.status,
+        i.created_at,
+        i.updated_at
+      FROM public.af_workspace_invitation i
+      LEFT JOIN public.af_workspace w ON w.workspace_id = i.workspace_id
+      LEFT JOIN public.af_user inviter ON inviter.uid = i.inviter
+      ORDER BY i.updated_at DESC, i.id DESC
+      LIMIT $1 OFFSET $2
+    "#,
+  )
+  .bind(i64::from(page_size))
+  .bind(offset)
+  .fetch_all(&state.pg_pool)
+  .await
+  .map_err(|error| {
+    tracing::error!("Failed to read admin invitation page: {:?}", error);
+    actix_web::error::ErrorInternalServerError("invitation listing failed")
+  })?;
+
+  Ok(
+    AppResponse::Ok()
+      .with_data(AdminInvitationPage {
+        invitations,
+        page,
+        page_size,
+        total_count,
+      })
+      .into(),
+  )
+}
+
 fn is_admin_role(role: &str) -> bool {
   role == "supabase_admin"
 }
 
-fn normalized_pagination(query: &WorkspaceListQuery) -> (u32, u32, i64) {
+fn normalized_pagination(query: &AdminListQuery) -> (u32, u32, i64) {
   let page = query.page.unwrap_or(1).max(1);
   let page_size = query
     .page_size
@@ -121,7 +204,7 @@ fn normalized_pagination(query: &WorkspaceListQuery) -> (u32, u32, i64) {
 
 #[cfg(test)]
 mod tests {
-  use super::{is_admin_role, normalized_pagination, WorkspaceListQuery};
+  use super::{is_admin_role, normalized_pagination, AdminListQuery};
 
   #[test]
   fn global_workspace_listing_requires_admin_role() {
@@ -133,21 +216,21 @@ mod tests {
   #[test]
   fn global_workspace_pagination_has_safe_defaults_and_caps() {
     assert_eq!(
-      normalized_pagination(&WorkspaceListQuery {
+      normalized_pagination(&AdminListQuery {
         page: None,
         page_size: None,
       }),
       (1, 50, 0)
     );
     assert_eq!(
-      normalized_pagination(&WorkspaceListQuery {
+      normalized_pagination(&AdminListQuery {
         page: Some(0),
         page_size: Some(500),
       }),
       (1, 100, 0)
     );
     assert_eq!(
-      normalized_pagination(&WorkspaceListQuery {
+      normalized_pagination(&AdminListQuery {
         page: Some(3),
         page_size: Some(20),
       }),

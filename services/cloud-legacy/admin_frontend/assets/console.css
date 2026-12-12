@@ -925,6 +925,10 @@ textarea {
   margin-top: 16px;
 }
 
+.admin-invitations-scroll {
+  margin-top: 16px;
+}
+
 .admin-workspace-id {
   color: var(--console-muted);
   display: block;

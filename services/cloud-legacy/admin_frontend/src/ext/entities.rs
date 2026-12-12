@@ -58,6 +58,28 @@ pub struct AdminWorkspace {
   pub member_count: i64,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct AdminInvitationPage {
+  pub invitations: Vec<AdminInvitation>,
+  pub page: u32,
+  pub page_size: u32,
+  pub total_count: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AdminInvitation {
+  pub invite_id: Uuid,
+  pub workspace_id: Uuid,
+  pub workspace_name: Option<String>,
+  pub invitee_email: String,
+  pub inviter_name: Option<String>,
+  pub inviter_email: Option<String>,
+  pub role_id: i32,
+  pub status: i16,
+  pub created_at: Option<String>,
+  pub updated_at: String,
+}
+
 #[derive(Deserialize)]
 #[allow(dead_code)]
 pub struct UserProfile {

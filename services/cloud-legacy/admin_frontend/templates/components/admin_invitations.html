@@ -1,0 +1,70 @@
+<section class="admin-console-tools admin-invitations" lang="fa" dir="rtl" data-console-section="invitations"
+  aria-labelledby="admin-invitations-heading">
+  <h2 id="admin-invitations-heading">{{ labels.title|escape }}</h2>
+  <p>{{ labels.description|escape }}</p>
+  <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
+
+  {% if rows.is_empty() %}
+  <p>{{ labels.empty|escape }}</p>
+  {% else %}
+  <div class="admin-users-scroll admin-invitations-scroll" role="region" aria-labelledby="admin-invitations-caption" tabindex="0">
+    <table class="admin-users-table">
+      <caption id="admin-invitations-caption">{{ labels.table_caption|escape }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ labels.invitee|escape }}</th>
+          <th scope="col">{{ labels.workspace_name|escape }}</th>
+          <th scope="col">{{ labels.inviter|escape }}</th>
+          <th scope="col">{{ labels.role|escape }}</th>
+          <th scope="col">{{ labels.status|escape }}</th>
+          <th scope="col">{{ labels.created_at|escape }}</th>
+          <th scope="col">{{ labels.updated_at|escape }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td>
+            <bdi dir="ltr">{{ row.invitee_email|escape }}</bdi>
+            <small class="admin-workspace-id">{{ labels.invite_id|escape }}: <bdi dir="ltr">{{ row.invite_id|escape }}</bdi></small>
+          </td>
+          <td>
+            <strong>{{ row.workspace_name|escape }}</strong>
+            <small class="admin-workspace-id">{{ labels.workspace_id|escape }}: <bdi dir="ltr">{{ row.workspace_id|escape }}</bdi></small>
+          </td>
+          <td>
+            {% if !row.inviter_name.is_empty() %}<span>{{ row.inviter_name|escape }}</span>{% else %}<span>{{ labels.not_recorded|escape }}</span>{% endif %}
+            <br />
+            {% if !row.inviter_email.is_empty() %}<bdi dir="ltr">{{ row.inviter_email|escape }}</bdi>{% else %}<span>{{ labels.not_recorded|escape }}</span>{% endif %}
+          </td>
+          <td>{{ row.role|escape }}</td>
+          <td>{{ row.status|escape }}</td>
+          <td>
+            {% if !row.created_at.is_empty() %}
+            <time class="console-date" data-console-time datetime="{{ row.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ row.created_at|escape }}</bdi></time>
+            {% else %}{{ labels.not_recorded|escape }}{% endif %}
+          </td>
+          <td>
+            <time class="console-date" data-console-time datetime="{{ row.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ row.updated_at|escape }}</bdi></time>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if page_count > 1 %}
+  <nav class="admin-workspace-pagination" aria-label="{{ labels.pagination|escape }}">
+    {% if show_previous %}
+    <button type="button" class="button" hx-target="#sidebar-content"
+      hx-get="../../web/components/admin/invitations?page={{ previous_page }}&amp;page_size=50">{{ labels.previous|escape }}</button>
+    {% endif %}
+    <span>{{ labels.page|escape }} {{ current_page }} {{ labels.of|escape }} {{ page_count }}</span>
+    {% if show_next %}
+    <button type="button" class="button" hx-target="#sidebar-content"
+      hx-get="../../web/components/admin/invitations?page={{ next_page }}&amp;page_size=50">{{ labels.next|escape }}</button>
+    {% endif %}
+  </nav>
+  {% endif %}
+</section>
