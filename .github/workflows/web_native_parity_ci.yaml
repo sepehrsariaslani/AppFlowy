@@ -17,6 +17,8 @@ on:
       - 'apps/web/src/application/database-yjs/sort.ts'
       - 'apps/web/src/application/database-yjs/filter.ts'
       - 'apps/web/src/components/database/components/cell/rollup/**'
+      - 'apps/web/src/components/database/components/property/rollup/RollupPropertyMenuContent.tsx'
+      - 'apps/web/src/components/database/components/property/rollup/RollupPropertyMenuContent.test.tsx'
       - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
       - 'apps/web/src/application/database-yjs/dispatch/relation.ts'
       - 'apps/web/src/application/database-yjs/__tests__/relation-two-way-reciprocal.test.tsx'
@@ -258,6 +260,8 @@ on:
       - 'apps/web/src/application/database-yjs/sort.ts'
       - 'apps/web/src/application/database-yjs/filter.ts'
       - 'apps/web/src/components/database/components/cell/rollup/**'
+      - 'apps/web/src/components/database/components/property/rollup/RollupPropertyMenuContent.tsx'
+      - 'apps/web/src/components/database/components/property/rollup/RollupPropertyMenuContent.test.tsx'
       - 'apps/web/src/application/database-yjs/__tests__/relation-count-membership.test.ts'
       - 'apps/web/src/application/database-yjs/dispatch/relation.ts'
       - 'apps/web/src/application/database-yjs/__tests__/relation-two-way-reciprocal.test.tsx'
@@ -522,6 +526,7 @@ jobs:
           src/application/database-yjs/__tests__/rollup-desktop-parity.test.ts
           src/application/database-yjs/__tests__/rollup-formula-combinations.test.ts
           src/components/database/components/cell/rollup/RollupCell.test.tsx
+          src/components/database/components/property/rollup/RollupPropertyMenuContent.test.tsx
           src/application/database-yjs/__tests__/native-sub-items.test.ts
           src/application/database-yjs/__tests__/open-pages-in.test.ts
           src/application/database-yjs/__tests__/list-view-color-settings.test.ts
