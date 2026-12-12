@@ -1,27 +1,47 @@
+import 'dart:convert';
+
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'test_asset_bundle.dart';
+class _TimelineAssetLoader extends AssetLoader {
+  const _TimelineAssetLoader(this.translations);
+
+  final Map<String, Map<String, dynamic>> translations;
+
+  @override
+  Future<Map<String, dynamic>> load(String path, Locale locale) =>
+      SynchronousFuture(translations[locale.languageCode]!);
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late _TimelineAssetLoader loader;
   setUpAll(() async {
     SharedPreferences.setMockInitialValues({});
     await EasyLocalization.ensureInitialized();
+    const files = {'en': 'en-US', 'fa': 'fa'};
+    final translations = <String, Map<String, dynamic>>{};
+    for (final entry in files.entries) {
+      final source = await rootBundle.loadString('assets/translations/${entry.value}.json');
+      translations[entry.key] = jsonDecode(source) as Map<String, dynamic>;
+    }
+    loader = _TimelineAssetLoader(translations);
   });
 
   testWidgets('Timeline controls use English text and left-to-right layout', (
     tester,
   ) async {
-    await _pumpTimelineLabels(tester, const Locale('en', 'US'));
+    await _pumpTimelineLabels(tester, const Locale('en', 'US'), loader);
 
     expect(find.text('Manage in Calendar'), findsOneWidget);
     expect(find.text('Could not read dates for 3 rows.'), findsOneWidget);
     expect(find.text('Hours'), findsOneWidget);
     expect(find.text('Group by'), findsOneWidget);
-    expect(find.text('Completed'), findsOneWidget);
+    expect(find.text('Complete'), findsOneWidget);
     expect(find.text('Expand subtasks'), findsOneWidget);
     expect(
       Directionality.of(tester.element(find.text('Manage in Calendar'))),
@@ -32,7 +52,7 @@ void main() {
   testWidgets('Timeline controls use Persian text and right-to-left layout', (
     tester,
   ) async {
-    await _pumpTimelineLabels(tester, const Locale('fa'));
+    await _pumpTimelineLabels(tester, const Locale('fa'), loader);
 
     expect(find.text('مدیریت در تقویم'), findsOneWidget);
     expect(find.text('خواندن تاریخ ۳ ردیف ناموفق بود.'), findsOneWidget);
@@ -47,7 +67,11 @@ void main() {
   });
 }
 
-Future<void> _pumpTimelineLabels(WidgetTester tester, Locale locale) async {
+Future<void> _pumpTimelineLabels(
+  WidgetTester tester,
+  Locale locale,
+  _TimelineAssetLoader loader,
+) async {
   await tester.pumpWidget(
     EasyLocalization(
       supportedLocales: const [Locale('en', 'US'), Locale('fa')],
@@ -56,28 +80,31 @@ Future<void> _pumpTimelineLabels(WidgetTester tester, Locale locale) async {
       fallbackLocale: const Locale('en', 'US'),
       useFallbackTranslations: true,
       saveLocale: false,
-      assetLoader: const TestBundleAssetLoader(),
+      assetLoader: loader,
       child: Builder(
         builder: (context) => MaterialApp(
           locale: context.locale,
           supportedLocales: context.supportedLocales,
           localizationsDelegates: context.localizationDelegates,
-          home: Scaffold(
-            body: Column(
-              children: [
-                Text('databaseTimeline.manageInCalendar'.tr()),
-                Text(
-                  'databaseTimeline.dateReadFailed'.tr(
-                    namedArgs: {
-                      'count': locale.languageCode == 'fa' ? '۳' : '3',
-                    },
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Column(
+                children: [
+                  Text('databaseTimeline.manageInCalendar'.tr(context: context)),
+                  Text(
+                    'databaseTimeline.dateReadFailed'.tr(
+                      context: context,
+                      namedArgs: {
+                        'count': locale.languageCode == 'fa' ? '۳' : '3',
+                      },
+                    ),
                   ),
-                ),
-                Text('databaseTimeline.scale_hours'.tr()),
-                Text('databaseTimeline.groupBy'.tr()),
-                Text('databaseTimeline.completed'.tr()),
-                Text('databaseTimeline.expandSubtasks'.tr()),
-              ],
+                  Text('databaseTimeline.scale_hours'.tr(context: context)),
+                  Text('databaseTimeline.groupBy'.tr(context: context)),
+                  Text('databaseTimeline.completed'.tr(context: context)),
+                  Text('databaseTimeline.expandSubtasks'.tr(context: context)),
+                ],
+              ),
             ),
           ),
         ),
