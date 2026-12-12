@@ -1,4 +1,5 @@
 import 'package:appflowy/generated/locale_keys.g.dart';
+import 'package:appflowy/plugins/ai_chat/application/chat_insert_guard.dart';
 import 'package:appflowy/plugins/document/application/document_data_pb_extension.dart';
 import 'package:appflowy/shared/markdown_to_document.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
@@ -8,7 +9,7 @@ import 'package:appflowy_result/appflowy_result.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 
-enum ChatInsertResult { rejected, unavailable }
+export 'package:appflowy/plugins/ai_chat/application/chat_insert_guard.dart' show ChatInsertResult;
 
 class ChatEditDocumentService {
   const ChatEditDocumentService._();
@@ -53,8 +54,6 @@ class ChatEditDocumentService {
     String documentId,
     List<TextMessage> messages,
   ) async {
-    final text = messages.map((message) => message.text).join('\n').trimRight();
-    if (text.isEmpty) return ChatInsertResult.rejected;
-    return ChatInsertResult.unavailable;
+    return evaluateChatInsertGuard(messages.map((message) => message.text));
   }
 }

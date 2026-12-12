@@ -1,11 +1,16 @@
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'test_asset_bundle.dart';
 
 void main() {
-  setUpAll(EasyLocalization.ensureInitialized);
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    SharedPreferences.setMockInitialValues({});
+    await EasyLocalization.ensureInitialized();
+  });
 
   testWidgets('Timeline controls use English text and left-to-right layout', (
     tester,

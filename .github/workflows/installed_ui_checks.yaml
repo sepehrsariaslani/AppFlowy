@@ -12,6 +12,8 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/ai_chat/presentation/local_agent_insert_status.dart'
       - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_edit_document_service.dart'
       - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_append_guard_test.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_insert_policy_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_insert_guard.dart'
       - 'frontend/appflowy_flutter/test/widget_test/database_timeline_localization_test.dart'
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/widgets/header/*.dart'
@@ -68,6 +70,8 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/ai_chat/presentation/local_agent_insert_status.dart'
       - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_edit_document_service.dart'
       - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_append_guard_test.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_insert_policy_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_insert_guard.dart'
       - 'frontend/appflowy_flutter/test/widget_test/database_timeline_localization_test.dart'
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/widgets/header/*.dart'
@@ -159,7 +163,7 @@ jobs:
         run: |
           set +e
           log="$RUNNER_TEMP/installed-agent-insert.log"
-          flutter test --reporter expanded test/unit_test/ai_chat/chat_append_guard_test.dart > "$log" 2>&1
+          flutter test --reporter expanded test/unit_test/ai_chat/chat_insert_policy_test.dart > "$log" 2>&1
           status=$?
           grep -m 18 -E 'Error:|Expected:|Actual:|Exception:|\[E\]' "$log" || true
           tail -n 25 "$log"
