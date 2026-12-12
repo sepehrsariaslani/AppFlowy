@@ -78,7 +78,8 @@ try {
           buttonFont: getComputedStyle(document.querySelector('#logoutBtn')).fontFamily,
           fontFaces: document.fonts.size,
           email: accountEmail && selfProfile.contains(accountEmail) ? getComputedStyle(accountEmail).direction : null,
-          menuX: menu.left, mainX: main.left, menuBottom: menu.bottom, mainTop: main.top,
+          menuX: menu.left, mainX: main.left, mainRight: main.right,
+          menuBottom: menu.bottom, mainTop: main.top,
           width: root.clientWidth, scrollWidth: root.scrollWidth,
           unfocusedSkipWidth: skip.getBoundingClientRect().width,
           brand: [brand?.dataset.consoleBrand, brand?.getAttribute('aria-hidden'), brand?.getBoundingClientRect().width],
@@ -107,6 +108,8 @@ try {
       assert.ok(geometry.unfocusedSkipWidth <= 1, 'skip link should be visually hidden until focused');
       if (mobile) {
         assert.equal(geometry.width, 390);
+        assert.ok(geometry.mainX >= -1 && geometry.mainRight <= geometry.width + 1,
+          'the padded main panel must fit inside the mobile viewport');
         assert.ok(geometry.menuBottom <= geometry.mainTop + 1, 'mobile menu should be above content');
         const headerButtons = await execute(`
           return Array.from(document.querySelectorAll('#top-menu-bar button.button'), (button) => {

@@ -818,7 +818,10 @@ textarea {
     padding-inline: 0.75rem;
   }
 
-  .admin-console-content {
+  #sidebar-content.admin-console-content {
+    /* In the stacked layout, let the main box stretch including its padding. */
+    inline-size: auto;
+    box-sizing: border-box;
     padding: 0.875rem;
   }
 
