@@ -265,7 +265,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
       return;
     }
     final source = await _sourceAccess.getAuthorizedView(selected);
-    if (!_editable || source == null ||
+    if (!mounted || !_editable || source == null ||
         _settings!.cards.length >= DashboardViewSettings.maxCards) {
       return;
     }
@@ -287,7 +287,7 @@ class _DashboardPageState extends State<DashboardPage> with WidgetsBindingObserv
     final previous = _sourceId(card);
     final selected = await showDatabaseFeatureDialog<String>(context: context,
       builder: (_) => DashboardSourcePicker(access: _sourceAccess, selectedId: previous),);
-    if (!_editable || selected == null || selected == previous) return;
+    if (!mounted || !_editable || selected == null || selected == previous) return;
     final confirmed = await showDatabaseFeatureDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
