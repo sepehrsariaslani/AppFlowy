@@ -1698,15 +1698,19 @@ it('marks the active Persian top-level link on desktop and in the mobile menu', 
   cy.visit('/plans');
   cy.get('nav[aria-label="منوی اصلی هم‌بافت"]').within(() => {
     cy.get('.navigation a[href="/plans"]').should('have.attr', 'aria-current', 'page');
-    cy.get('.navigation a[href="/"]').should('not.have.attr', 'aria-current');
+    cy.get('a[aria-label="خانهٔ هم‌بافت"]')
+      .should('have.attr', 'href', '/').and('not.have.attr', 'aria-current');
   });
 
   cy.viewport(390, 844);
   cy.get('button[aria-label="باز کردن منو"]').should('not.be.disabled').click();
   cy.get('#hambaft-mobile-menu').within(() => {
     cy.get('a.drawer-nav-row[href="/plans"]').should('have.attr', 'aria-current', 'page');
-    cy.get('a.drawer-nav-row[href="/"]').should('not.have.attr', 'aria-current');
+    cy.get('a[aria-label="خانهٔ هم‌بافت"]')
+      .should('have.attr', 'href', '/').and('not.have.attr', 'aria-current').click();
   });
+  cy.location('pathname').should('eq', '/');
+  cy.get('#hambaft-mobile-menu').should('not.be.visible');
 });
 
 it('keeps invoice CSV downloads available while explaining the real-use limits in Persian', () => {
