@@ -308,7 +308,7 @@ class RowCommentRepository {
     if (resolvedPath != expectedPath || !p.isWithin(rootPath, resolvedPath)) {
       throw const RowCommentException(RowCommentFailure.forbidden);
     }
-    final path = p.join(resolvedPath, _validId(rowId) + '.json');
+    final path = p.join(resolvedPath, '${_validId(rowId)}.json');
     final previous = _localLocks[path] ?? Future<void>.value();
     final done = Completer<void>();
     _localLocks[path] = done.future;
@@ -354,7 +354,7 @@ class RowCommentRepository {
         if (bytes.length > _maxLocalBytes) {
           throw const RowCommentException(RowCommentFailure.limit);
         }
-        final temp = File('$path.' + uuid() + '.tmp');
+        final temp = File('$path.${uuid()}.tmp');
         try {
           await temp.writeAsBytes(bytes, flush: true);
           await temp.rename(file.path);

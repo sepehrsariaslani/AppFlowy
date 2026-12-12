@@ -304,8 +304,8 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
       try {
         final jalali = Jalali.fromDateTime(local);
         String two(int value) => value.toString().padLeft(2, '0');
-        return [jalali.year, two(jalali.month), two(jalali.day)].join('/') +
-          '  ' + two(local.hour) + ':' + two(local.minute);
+        return '${jalali.year}/${two(jalali.month)}/${two(jalali.day)}  '
+            '${two(local.hour)}:${two(local.minute)}';
       } catch (_) {
         // Fallback for an out-of-range date.
       }
@@ -347,10 +347,11 @@ class _RowCommentsPanelState extends State<RowCommentsPanel> {
                       ? 'rowComments.unknownAuthor'.tr() : comment.authorName,
                     style: theme.textTheme.titleSmall, maxLines: 1,
                     overflow: TextOverflow.ellipsis,),
-                  Text(_date(comment.createdAt) +
-                    (comment.updatedAt.isAfter(comment.createdAt) && !comment.deleted
-                      ? ' · ' + 'rowComments.edited'.tr() : ''),
-                    style: FeedUi.meta(context),),
+                  Text(
+                    '${_date(comment.createdAt)}'
+                    '${comment.updatedAt.isAfter(comment.createdAt) && !comment.deleted ? ' · ${'rowComments.edited'.tr()}' : ''}',
+                    style: FeedUi.meta(context),
+                  ),
                 ],
               ),),
               if (canEdit || canDelete || canResolve)
