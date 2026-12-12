@@ -1874,14 +1874,20 @@ it('finds the guide for copying decisions rather than action checklists', () => 
 
 it('checks marketing guide redirects without visiting an external host', () => {
   for (const [url, destination] of [
-    ['/guide', 'https://docs.hambaft.ir'],
-    ['/guide/getting-started-with-appflowy', 'https://docs.hambaft.ir/getting-started-with-appflowy'],
+    ['/guide', 'https://docs.hambaft.ir/'],
+    ['/guide/getting-started-with-appflowy?from=marketing', 'https://docs.hambaft.ir/getting-started-with-appflowy?from=marketing'],
   ]) {
-    cy.request({ url, followRedirect: false }).then((response) => {
-      expect(response.status).to.equal(308);
-      expect(String(response.headers.location).replace(/\/$/, '')).to.equal(destination);
-    });
+    for (const host of ['hambaft.ir', 'www.hambaft.ir']) {
+      cy.request({ url, headers: { Host: host }, followRedirect: false }).then((response) => {
+        expect(response.status).to.equal(308);
+        expect(response.headers.location).to.equal(destination);
+      });
+    }
   }
+  cy.request({ url: '/guide', followRedirect: false }).then((response) => {
+    expect(response.status).to.equal(200);
+    expect(response.body).to.contain('data-testid="hambaft-guide-index"');
+  });
 });
 
 it('keeps one main landmark and skip target in both Persian guide templates', () => {
