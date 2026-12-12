@@ -28,8 +28,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 bool isDashboardSourceView(ViewPB view) =>
-    (view.layout == ViewLayoutPB.Grid || view.layout == ViewLayoutPB.Board ||
-      view.layout == ViewLayoutPB.Calendar);
+    view.layout == ViewLayoutPB.Grid ||
+    view.layout == ViewLayoutPB.Board ||
+    view.layout == ViewLayoutPB.Calendar;
 
 /// Existing folder permission checks reject private, trashed and unshared guest
 /// views. Bind a dashboard to the current workspace and verify both pages.

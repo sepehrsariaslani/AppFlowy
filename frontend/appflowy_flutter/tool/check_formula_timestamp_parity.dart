@@ -143,7 +143,7 @@ Future<void> main() async {
       url, workspaceId: 'private-workspace', viewId: 'timeline-tab',
     );
     expect(validate('https://workspace.example.test/app/private-workspace/timeline-tab'),
-        'https://workspace.example.test/app/private-workspace/timeline-tab');
+        'https://workspace.example.test/app/private-workspace/timeline-tab',);
     expect(validate('https://workspace.example.test/app/private-workspace/parent'), null);
     expect(validate('https://workspace.example.test/app/another/timeline-tab'), null);
     expect(validate('https://workspace.example.test/app/private-workspace/timeline-tab?token=x'), null);
@@ -283,7 +283,7 @@ Future<void> main() async {
     expect(evaluator.evaluate(
       'toNumber(prop("date"))',
       propertyValue: (_) => FormulaDateRangeValue(start: date, end: later),
-    ), date.millisecondsSinceEpoch);
+    ), date.millisecondsSinceEpoch,);
     expect(evaluate('toNumber("۲".style("b"))'), 2);
     expect(evaluate('abs("1,5")'), 1.5);
   });

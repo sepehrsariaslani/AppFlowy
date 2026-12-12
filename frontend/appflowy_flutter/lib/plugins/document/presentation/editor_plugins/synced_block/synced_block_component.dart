@@ -994,7 +994,7 @@ class _SyncedBlockComponentState
 
               final theme = Theme.of(context);
               final spacing = AppFlowyTheme.of(context).spacing;
-              Widget child = Material(
+              final Widget child = Material(
                 color: Colors.transparent,
                 child: Ink(
                   key: widgetKey,
