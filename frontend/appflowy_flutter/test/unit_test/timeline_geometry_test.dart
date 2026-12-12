@@ -10,7 +10,7 @@ void main() {
     );
     expect(geometry.dayAtOffset(35.999), DateTime(2026, 3, 19));
     expect(geometry.dayAtOffset(36.0), DateTime(2026, 3, 20));
-    expect(geometry.dayAtOffset(36.0 * 13 + 12.5), DateTime(2026, 4, 1));
+    expect(geometry.dayAtOffset(36.0 * 13 + 12.5), DateTime(2026, 4));
   });
 
   test('keeps the same civil day on an hourly scale and handles DST', () {
@@ -34,8 +34,8 @@ void main() {
     expect(geometry.containsDay(DateTime(2024, 3, 13, 23, 59)), isTrue);
     expect(geometry.containsDay(DateTime(2024, 3, 14)), isFalse);
     expect(geometry.containsDay(DateTime(2024, 3, 8, 23, 59)), isFalse);
-    expect(geometry.containsDay(DateTime(1990, 1, 1)), isFalse);
-    expect(geometry.containsDay(DateTime(2045, 1, 1)), isFalse);
+    expect(geometry.containsDay(DateTime(1990, 1)), isFalse);
+    expect(geometry.containsDay(DateTime(2045, 1)), isFalse);
     expect(
       TimelineGeometry(start: geometry.start, dayCount: 5, dayWidth: 0)
           .containsDay(geometry.start),
@@ -44,7 +44,7 @@ void main() {
   });
 
   test('clamps overscroll and falls back for unattached or invalid geometry', () {
-    final start = DateTime(2026, 1, 1);
+    final start = DateTime(2026, 1);
     final geometry = TimelineGeometry(start: start, dayCount: 3, dayWidth: 20);
     expect(geometry.dayAtOffset(-20), start);
     expect(geometry.dayAtOffset(null), start);

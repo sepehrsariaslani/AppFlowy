@@ -7,16 +7,16 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('calendar day offsets remain independent of timezone and DST', () {
     expect(TimelineGeometry.daysBetween(DateTime(2026, 3, 28), DateTime(2026, 3, 30)), 2);
-    expect(TimelineGeometry.daysBetween(DateTime(2026, 12, 31), DateTime(2027, 1, 1)), 1);
+    expect(TimelineGeometry.daysBetween(DateTime(2026, 12, 31), DateTime(2027, 1)), 1);
   });
 
   test('today marker and centered scroll follow the same scale', () {
-    final geometry = TimelineGeometry(start: DateTime(2026, 12, 1), dayCount: 31, dayWidth: 36);
-    expect(geometry.centerOfDay(DateTime(2026, 12, 1)), 18);
+    final geometry = TimelineGeometry(start: DateTime(2026, 12), dayCount: 31, dayWidth: 36);
+    expect(geometry.centerOfDay(DateTime(2026, 12)), 18);
     expect(geometry.centerOfDay(DateTime(2026, 12, 10)), 342);
-    expect(geometry.centerOfDay(DateTime(2027, 1, 1)), isNull);
+    expect(geometry.centerOfDay(DateTime(2027, 1)), isNull);
     expect(geometry.scrollToDate(DateTime(2026, 12, 10), 200, 916), 242);
-    expect(geometry.scrollToDate(DateTime(2026, 12, 1), 200, 916), 0);
+    expect(geometry.scrollToDate(DateTime(2026, 12), 200, 916), 0);
     expect(geometry.scrollToDate(DateTime(2026, 12, 31), 200, 916), 916);
   });
 

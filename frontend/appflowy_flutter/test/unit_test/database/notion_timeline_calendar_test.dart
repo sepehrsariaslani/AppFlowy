@@ -52,7 +52,7 @@ void main() {
       TimelineCalendar.advance(leap, TimelineScale.month, 1),), 30,);
     expect(TimelineGeometry.daysBetween(ordinary,
       TimelineCalendar.advance(ordinary, TimelineScale.month, 1),), 29,);
-    expect(Jalali.fromDateTime(TimelineCalendar.advance(leap, TimelineScale.month, 1)), Jalali(1400, 1));
+    expect(Jalali.fromDateTime(TimelineCalendar.advance(leap, TimelineScale.month, 1)), Jalali(1400));
   });
 
   test('quarter, year and five-year range follow Jalali boundaries', () {
@@ -61,12 +61,12 @@ void main() {
     expect(Jalali.fromDateTime(quarter), Jalali(1405, 7));
     expect(Jalali.fromDateTime(TimelineCalendar.advance(quarter, TimelineScale.quarter, 1)), Jalali(1405, 10));
     final year = TimelineCalendar.start(date, TimelineScale.year);
-    expect(Jalali.fromDateTime(year), Jalali(1405, 1));
-    expect(Jalali.fromDateTime(TimelineCalendar.advance(year, TimelineScale.fiveYears, 1)), Jalali(1410, 1));
+    expect(Jalali.fromDateTime(year), Jalali(1405));
+    expect(Jalali.fromDateTime(TimelineCalendar.advance(year, TimelineScale.fiveYears, 1)), Jalali(1410));
   });
 
   test('hourly zoom uses minute offsets while date-only tasks retain day snapping', () {
-    final start = DateTime(2026, 12, 1);
+    final start = DateTime(2026, 12);
     final date = DateTime(2026, 12, 1, 9, 30);
     expect(TimelineCalendar.dayOffset(start, date, timed: true), closeTo(9.5 / 24, 1e-10));
     expect(TimelineCalendar.dayOffset(start, date), .5);
