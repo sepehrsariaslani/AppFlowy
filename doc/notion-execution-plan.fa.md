@@ -220,7 +220,8 @@
 ## ممیزی قرارداد نوع‌فیلد DocType (۲۰۲۶-۱۲-۱۲)
 
 - مستند رسمی Field Types فریپ با enumهای کد مقایسه شد. وب AppFlowy شناسه‌های ۰–۱۹ دارد؛ Collab فقط ۰–۱۶ را به‌عنوان `FieldType` می‌شناسد و Rust database2 فقط ۰–۱۴ را. تبدیل شناسهٔ ناشناخته در هر دو مدل Rust به RichText می‌افتد؛ در نتیجه Person/Rollup در database2 و CreatedBy/LastEditedBy/Formula در enum فعال Collab هم‌ترازی کامل ندارند. ماتریس و شرط پذیرش در `doc/frappe-doctype-parity.fa.md` به‌روز شد.
-- این ممیزی فقط بررسی کد و مستندات بود؛ کد runtime تغییر نکرد و build تازه‌ای لازم نبود. گام بعد: قرارداد شناسهٔ wire و آزمون round-trip وب/Collab/native را پیش از افزودن نوع‌های تازه بررسی کنید؛ QA زیرجدول با نشست واردشده هم به دسترسی workspace نیاز دارد.
+- بازبینی مسیر native نشان داد `flowy-database2` مصرف‌کنندهٔ زندهٔ `flowy-core` و Flutter است. `FieldPB::new` نوع Collab را به enum محلی ۰–۱۴ تبدیل می‌کند؛ `impl_into_field_type!` مقدار ناشناخته را RichText می‌کند و type option پیش‌فرض RichText می‌سازد. آزمون فعلی فقط پایداری ۰–۱۴ و همین fallback ناشناخته را تثبیت می‌کند. Collab برای Person/Rollup در ۱۵/۱۶ type option دارد، اما در Flowy database2 برای Person، type option protobuf و cell renderer بومی پیدا نشد. در Flutter، Formula/Rollup فعلی در `ViewPB.extra` نگهداری می‌شوند و با RichText پشتیبان کار می‌کنند؛ تغییر مستقیم enum می‌تواند قرارداد فعلی را بشکند.
+- کد runtime در این ممیزی تغییر نکرد. `cargo` در دسترس است اما فضای آزاد ۱٫۱ GiB بود؛ suite Rust اجرا نشد تا build هدف پر نشود. فرمان هدف پس از فراهم‌شدن فضا: `cd frontend/rust-lib && cargo test -p flowy-database2 field_type_contract_tests --lib`. گام بعد پیش از افزودن شناسه: طراحی نوع opaque/حفظ شناسهٔ ناشناخته و جلوگیری از نوشتن destructive در API native، سپس پیاده‌سازی Person به‌صورت end-to-end و آزمون round-trip مختلط Web/Collab/Flutter؛ قرارداد Formula/Rollup جداگانه بماند تا مهاجرت metadata طراحی شود. QA زیرجدول با نشست واردشده نیز به workspace واقعی نیاز دارد.
 
 ## DocType فریپ — توضیح ویژگی‌ها (منتشرشده، ۲۰۲۶-۱۲-۱۲)
 
