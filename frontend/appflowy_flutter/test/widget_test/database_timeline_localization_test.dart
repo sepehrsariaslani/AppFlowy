@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,8 +12,11 @@ class _TimelineAssetLoader extends AssetLoader {
   final Map<String, Map<String, dynamic>> translations;
 
   @override
-  Future<Map<String, dynamic>> load(String path, Locale locale) =>
-      SynchronousFuture(translations[locale.languageCode]!);
+  Future<Map<String, dynamic>> load(String path, Locale locale) {
+    // Easy Localization combines loaders with Future.wait, which expects
+    // callbacks to run after registration, not inline as in SynchronousFuture.
+    return Future.value(translations[locale.languageCode]!);
+  }
 }
 
 void main() {
@@ -28,8 +30,11 @@ void main() {
     for (final entry in files.entries) {
       final source = await rootBundle.loadString('assets/translations/${entry.value}.json');
       final messages = jsonDecode(source) as Map<String, dynamic>;
-      expect(messages['databaseTimeline'], contains('manageInCalendar'),
-          reason: 'The bundled ${entry.value} timeline locale must be complete');
+      expect(
+        messages['databaseTimeline'],
+        contains('manageInCalendar'),
+        reason: 'The bundled ${entry.value} timeline locale must be complete',
+      );
       translations[entry.key] = messages;
     }
     loader = _TimelineAssetLoader(translations);
