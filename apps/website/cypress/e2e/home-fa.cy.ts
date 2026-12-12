@@ -796,11 +796,24 @@ describe('Persian Hambaft home introduction', () => {
   });
 
   it('serves independent robots and sitemap without upstream URLs', () => {
-    const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
+    const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || 'https://hambaft.ir';
+    const paths = [
+      '/', '/product', '/product/all-features', '/product/docs', '/product/projects',
+      '/product/databases', '/product/calendar', '/product/search', '/product/forms',
+      '/product/ai', '/product/agents', '/product/enterprise-search', '/product/meeting-notes',
+      '/product/wiki', '/product/automations', '/product/sites',
+      '/for', '/for/enterprise', '/for/small-business', '/for/startups', '/for/developers',
+      '/plans', '/download', '/templates', '/starter-kits', '/help', '/help/contact',
+      '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management',
+      '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up',
+      '/use-cases/income-expense', '/use-cases/client-approval', '/use-cases/sales-invoice',
+      '/updates', '/about', '/templates/project-management-fixture', '/templates/agency-planning-fixture',
+    ];
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
       const urls = Array.from(String(body).matchAll(/<loc>(.*?)<\/loc>/g), (match) => match[1]);
-      expect(urls).to.deep.equal(origin ? ['/', '/plans', '/download', '/templates', '/starter-kits', '/help', '/help/contact', '/compare/hambaft-vs-notion', '/use-cases', '/use-cases/project-management', '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up', '/use-cases/income-expense', '/use-cases/client-approval', '/use-cases/sales-invoice', '/updates', '/about', '/templates/project-management-fixture', '/templates/agency-planning-fixture'].map((path) => origin + path) : []);
+      expect(new Set(urls).size, 'unique canonical URLs').to.equal(urls.length);
+      expect([...urls].sort()).to.deep.equal(paths.map((path) => origin + path).sort());
     });
     cy.request('/robots.txt').then(({ status, body }) => {
       expect(status).to.equal(200);
