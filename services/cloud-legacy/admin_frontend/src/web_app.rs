@@ -442,8 +442,15 @@ async fn login_v2_handler(
     "{}{}",
     state.config.path_prefix, DEFAULT_OAUTH_REDIRECT_TO_WITHOUT_PREFIX
   );
+  let external = state
+    .gotrue_client
+    .settings()
+    .await
+    .map_err(|_| WebAppError::LoginRedirectRequired(state.config.path_prefix.clone()))?
+    .external;
+  let oauth_providers = external.oauth_providers();
   render_template(templates::LoginV2 {
-    oauth_providers: &["Google", "Apple", "Github", "Discord"],
+    oauth_providers: &oauth_providers,
     redirect_to: redirect_to.as_deref(),
     oauth_redirect_to: oauth_redirect_to
       .as_deref()

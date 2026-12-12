@@ -30,6 +30,45 @@ mod tests {
         oauth_redirect_to: &'a str,
     }
 
+    #[derive(Template)]
+    #[template(path = "pages/login_v2.html")]
+    struct LoginV2Fixture<'a> {
+        path_prefix: &'a str,
+        oauth_providers: &'a [&'a str],
+        redirect_to: Option<&'a str>,
+        oauth_redirect_to: &'a str,
+    }
+
+    #[test]
+    fn hambaft_login_uses_persian_labels_and_only_configured_oauth_providers() {
+        let html = LoginV2Fixture {
+            path_prefix: "/hambaft-console",
+            oauth_providers: &[],
+            redirect_to: Some("/hambaft-console/web/admin/home"),
+            oauth_redirect_to: "/hambaft-console/web/login-callback",
+        }
+        .render()
+        .unwrap();
+
+        for expected in [
+            r#"<html lang="fa" dir="rtl">"#,
+            "ورود به هم‌بافت",
+            r#"<label for="email">نشانی ایمیل</label>"#,
+            "ایمیل خود را وارد کنید",
+            "دریافت پیوند ورود",
+            "برای ساخت یا بازیابی حساب هم‌بافت، با مدیر سامانه تماس بگیرید.",
+            r#"hx-post="../web-api/signin""#,
+            r#"name="redirect_to" value="/hambaft-console/web/admin/home""#,
+        ] {
+            assert!(html.contains(expected), "missing {expected}");
+        }
+        assert!(!html.contains("Continue with"));
+        assert!(!html.contains("Google"));
+        assert!(!html.contains("Apple"));
+        assert!(!html.contains("Github"));
+        assert!(!html.contains("Discord"));
+    }
+
     #[test]
     fn legacy_console_login_is_persian_without_changing_form_contracts() {
         let html = LegacyLoginFixture {
@@ -831,7 +870,7 @@ mod tests {
         assert!(!html.contains("<form"));
         assert!(!html.contains("hx-"));
 
-        let css = include_str!("../assets/base.css");
+        let css = include_str!("../../assets/base.css");
         assert!(css.contains(".console-profile-fa,\nhtml:lang(fa) .console-profile-en {\n  display: none;"));
         assert!(css.contains("html:lang(fa) .console-profile-fa {\n  display: inline;"));
     }
@@ -890,11 +929,11 @@ mod tests {
 
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
-        let css = include_str!("../assets/console.css");
+        let css = include_str!("../../assets/console.css");
         assert!(css.contains("border-inline-end"));
         assert!(css.contains("text-align: start"));
         assert!(css.contains(":focus-visible"));
-        assert!(css.contains("@media (max-width: 640px)"));
+        assert!(css.contains("@media (max-width: 760px)"));
         assert_eq!(css.matches("@font-face").count(), 4);
         assert!(css.contains("./fonts/peyda/Peyda-Regular.ttf"));
         assert!(css.contains("./fonts/peyda/Peyda-Medium.ttf"));

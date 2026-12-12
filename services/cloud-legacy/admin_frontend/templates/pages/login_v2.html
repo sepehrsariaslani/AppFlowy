@@ -3,6 +3,8 @@
 
 <!-- prettier-ignore -->
 {% block title %}ورود به هم‌بافت{% endblock %}
+{% block page_language %}fa{% endblock %}
+{% block page_direction %}rtl{% endblock %}
 
 <!-- prettier-ignore -->
 {% block head %}
@@ -24,13 +26,14 @@
       {% endif %}
 
       <div>
+        <label for="email">نشانی ایمیل</label>
         <input
           class="input"
           style="width: 100%; border-radius: 8px; padding: 8px; margin: 4px; margin-bottom: 8px;"
           type="text"
           id="email"
           name="email"
-          placeholder="Please enter your email address"
+          placeholder="ایمیل خود را وارد کنید"
         />
         <button
           hx-post="../web-api/signin"
@@ -39,7 +42,7 @@
           type="submit"
           style="width: 100%; padding: 8px 8px; border-radius: 8px; margin-top: 8px"
         >
-          Continue
+          دریافت پیوند ورود
         </button>
       </div>
     </form>
@@ -51,7 +54,7 @@
         <td style="width: 100%; margin: auto;">
           <hr class="divider" />
         </td>
-        <td style="flex: 1; text-align: center;">&nbsp;or&nbsp;</td>
+        <td style="flex: 1; text-align: center;">&nbsp;یا&nbsp;</td>
         <td style="width: 100%; margin: auto;">
           <hr class="divider" />
         </td>
@@ -75,7 +78,7 @@
                 ></div>
               </div>
               <span> &nbsp </span>
-              <div> Continue with {{ provider }} </div>
+              <div>ادامه با <bdi lang="en" dir="ltr">{{ provider }}</bdi></div>
             </div>
           </a>
         </div>
