@@ -110,7 +110,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
                 navigationHistory.accept(target.index, revision);
                 _resetOpenDeduplication();
                 _setLatestOpenView(view, false);
-                _expandAncestors(view);
+                unawaited(_expandAncestors(view));
                 return;
               }
             } catch (error) {
@@ -166,7 +166,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
                 closedTabs.remove(id);
                 _resetOpenDeduplication();
                 _setLatestOpenView(view);
-                _expandAncestors(view);
+                unawaited(_expandAncestors(view));
                 return;
               }
             } catch (error) {
@@ -184,7 +184,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               _resetOpenDeduplication();
               _setLatestOpenView();
               final view = menuSharedState.latestOpenView;
-              if (view != null) _expandAncestors(view);
+              if (view != null) unawaited(_expandAncestors(view));
             }
           },
           moveTab: (oldIndex, newIndex) {
@@ -229,7 +229,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
             emit(state.openView(plugin));
             _resetOpenDeduplication();
             _setLatestOpenView(view);
-            _expandAncestors(view);
+            unawaited(_expandAncestors(view));
           },
           openPlugin: (Plugin plugin, ViewPB? view, bool setLatest) {
             final now = DateTime.now();
@@ -259,7 +259,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
                 return;
               }
               _setLatestOpenView(view);
-              if (view != null) _expandAncestors(view);
+              if (view != null) unawaited(_expandAncestors(view));
             }
           },
           closeOtherTabs: (String pluginId) {
@@ -367,7 +367,7 @@ class TabsBloc extends Bloc<TabsEvent, TabsState> {
               }
               _setLatestOpenView();
               final view = menuSharedState.latestOpenView;
-              if (view != null) _expandAncestors(view);
+              if (view != null) unawaited(_expandAncestors(view));
             } catch (error) {
               Log.error(error);
             } finally {
