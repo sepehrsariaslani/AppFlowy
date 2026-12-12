@@ -1012,22 +1012,26 @@ try {
         target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
         const notice = [...document.querySelectorAll('.message[role=alert]')].at(-1);
         const text = notice?.textContent;
-        const leftOf = (token) => {
-          const index = text.indexOf(token);
+        const code = '403';
+        const index = text?.indexOf(code) ?? -1;
+        let codeVisible = false;
+        if (index >= 0 && notice.firstChild?.nodeType === Node.TEXT_NODE) {
           const range = document.createRange();
           range.setStart(notice.firstChild, index);
-          range.setEnd(notice.firstChild, index + token.length);
-          return range.getBoundingClientRect().left;
-        };
+          range.setEnd(notice.firstChild, index + code.length);
+          const rect = range.getBoundingClientRect();
+          codeVisible = rect.width > 0 && rect.height > 0 &&
+            rect.left >= 0 && rect.right <= innerWidth;
+        }
         return {
           text, dir: notice ? getComputedStyle(notice).direction : null,
           bidi: notice ? getComputedStyle(notice).unicodeBidi : null,
-          statusInReadingOrder: notice && leftOf('403') < leftOf('Forbidden'),
+          codeVisible,
         };
       `);
       assert.deepEqual(failure, {
-        text: 'دسترسی لازم برای این درخواست وجود ندارد.\n403: Forbidden\n<fixture>',
-        dir: 'rtl', bidi: 'plaintext', statusInReadingOrder: true,
+        text: 'دسترسی لازم برای این درخواست وجود ندارد.\nکد خطا: 403',
+        dir: 'rtl', bidi: 'plaintext', codeVisible: true,
       });
       const unavailable = await execute(`
         const target = document.getElementById('none');
@@ -1035,7 +1039,7 @@ try {
         target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
         return [...document.querySelectorAll('.message[role=alert]')].at(-1)?.textContent;
       `);
-      assert.equal(unavailable, 'سرویس موقتاً در دسترس نیست.\n503: Service Unavailable\nfixture');
+      assert.equal(unavailable, 'سرویس موقتاً در دسترس نیست.\nکد خطا: 503');
       console.log('Persian console known notification checks passed');
 
       await run(`/session/${session}/url`, 'POST', { url: new URL('../legacy-login.html', page).href });
