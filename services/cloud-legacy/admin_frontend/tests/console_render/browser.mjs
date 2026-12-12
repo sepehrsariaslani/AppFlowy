@@ -504,9 +504,16 @@ try {
         sort.click();
         const ascending = missingLast();
         sort.click();
-        return [missing.textContent.trim(), ascending, missingLast(), getComputedStyle(missing).direction];
+        const actions = [...missing.closest('tr').querySelectorAll('button[hx-get], button[hx-delete]')];
+        const descriptions = actions.map((button) => {
+          const description = document.getElementById(button.getAttribute('aria-describedby'));
+          return description === missing ? description.textContent.trim() : null;
+        });
+        return [missing.textContent.trim(), ascending, missingLast(), getComputedStyle(missing).direction, descriptions];
       `);
-      assert.deepEqual(contact, ['ایمیلی ثبت نشده است.', true, true, 'rtl']);
+      assert.deepEqual(contact, ['ایمیلی ثبت نشده است.', true, true, 'rtl', [
+        'ایمیلی ثبت نشده است.', 'ایمیلی ثبت نشده است.',
+      ]]);
       await setSearch('ایمیلی');
       assert.equal((await readUsers()).visible, 0);
       await setSearch('valid@example');

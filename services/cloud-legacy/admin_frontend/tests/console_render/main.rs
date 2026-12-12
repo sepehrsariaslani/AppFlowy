@@ -335,6 +335,8 @@ mod tests {
 
             assert!(html.contains(r#"hx-confirm="از حذف این کاربر مطمئنید؟&#10;ایمیلی ثبت نشده است.""#));
             assert!(html.contains(r#"hx-delete="../../web-api/admin/user/fixture-no-email""#));
+            assert!(html.contains(r#"<span id="console-user-email-1" data-console-user-email-missing>ایمیلی ثبت نشده است.</span>"#));
+            assert_eq!(html.matches(r#"aria-describedby="console-user-email-1""#).count(), 2);
             assert!(!html.contains("&#x2066;"));
         }
     }

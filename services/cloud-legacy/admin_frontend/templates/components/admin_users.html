@@ -39,7 +39,7 @@
       {% for user in users %}
       <tr>
         <td data-console-user-email>
-          {% if user.email.trim().is_empty() %}<span data-console-user-email-missing>ایمیلی ثبت نشده است.</span>
+          {% if user.email.trim().is_empty() %}<span id="console-user-email-{{ loop.index }}" data-console-user-email-missing>ایمیلی ثبت نشده است.</span>
           {% else %}<bdi id="console-user-email-{{ loop.index }}" dir="ltr">{{ user.email|escape }}</bdi>{% endif %}
         </td>
         <td>
@@ -54,8 +54,8 @@
               class="button cyan"
               data-console-open="users" hx-target="#admin-users"
               hx-get="../../web/components/admin/users/{{ user.id|escape }}"
-              aria-label="جزئیات کاربر"{% if !user.email.trim().is_empty() %}
-              aria-describedby="console-user-email-{{ loop.index }}"{% endif %}
+              aria-label="جزئیات کاربر"
+              aria-describedby="console-user-email-{{ loop.index }}"
             >
               جزئیات
             </button>
@@ -66,8 +66,8 @@
               hx-confirm="از حذف این کاربر مطمئنید؟&#10;{% if user.email.trim().is_empty() %}ایمیلی ثبت نشده است.{% else %}ایمیل: &#x2066;{{ user.email|escape }}&#x2069;{% endif %}"
               hx-target="closest tr"
               hx-swap="delete"
-              aria-label="حذف کاربر"{% if !user.email.trim().is_empty() %}
-              aria-describedby="console-user-email-{{ loop.index }}"{% endif %}
+              aria-label="حذف کاربر"
+              aria-describedby="console-user-email-{{ loop.index }}"
             >
               حذف
             </button>
