@@ -85,15 +85,16 @@ test('Persian HTTP errors show a localized summary and status code only', () => 
     [401, 'برای این درخواست باید وارد شوید.'],
     [403, 'دسترسی لازم برای این درخواست وجود ندارد.'],
     [404, 'مورد درخواستی پیدا نشد.'],
+    [408, 'زمان انتظار برای پاسخ تمام شد. دوباره تلاش کنید.'],
     [413, 'حجم درخواست بیشتر از حد مجاز است.'],
     [415, 'قالب دادهٔ فرستاده‌شده پشتیبانی نمی‌شود.'],
-    [422, 'سرور نتوانست دادهٔ درخواست را پردازش کند.'],
+    [422, 'اطلاعات واردشده قابل پردازش نیست.'],
     [429, 'تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره امتحان کنید.'],
     [409, 'درخواست با وضعیت فعلی سازگار نیست.'],
-    [500, 'سرور نتوانست درخواست را کامل کند.'],
-    [502, 'پاسخ سرویس پشتیبان معتبر نبود.'],
+    [500, 'خطای داخلی رخ داد. اگر مشکل ادامه داشت، با پشتیبانی تماس بگیرید.'],
+    [502, 'سرویس بالادستی پاسخ نداد. کمی بعد دوباره تلاش کنید.'],
     [503, 'سرویس موقتاً در دسترس نیست.'],
-    [504, 'پاسخ سرویس پشتیبان به‌موقع نرسید.'],
+    [504, 'پاسخ سرویس دیر رسید. کمی بعد دوباره تلاش کنید.'],
     [418, 'درخواست انجام نشد.'],
   ]) {
     fa.context.displayHttpFail(status, 'Reason', '<raw>');
@@ -101,6 +102,15 @@ test('Persian HTTP errors show a localized summary and status code only', () => 
     assert.doesNotMatch(fa.messages.at(-1).textContent, /Reason|raw/);
     assert.equal(fa.messages.at(-1).attributes.role, 'alert');
   }
+});
+
+test('a Persian network failure without a status does not invent a code', () => {
+  const fa = fixture('fa');
+  fa.context.displayHttpFail(0, 'Unknown reason', '<raw>');
+  const notice = fa.messages.at(-1);
+  assert.equal(notice.textContent, 'درخواست انجام نشد.\nارتباط با سرویس برقرار نشد.');
+  assert.doesNotMatch(notice.textContent, /Unknown|raw|کد خطا/);
+  assert.equal(notice.attributes.role, 'alert');
 });
 
 test('unconfirmed Persian responses do not report success or display their raw body', () => {
