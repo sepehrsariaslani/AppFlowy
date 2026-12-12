@@ -233,6 +233,18 @@ describe('GridSprintOverview', () => {
     fireEvent.click(screen.getByText('nativeSprint.overview'));
     fireEvent.click(screen.getByText('Visible release'));
     const options = within(screen.getByRole('group', { name: 'nativeSprint.closeOutcomeScope' }));
+    const expectCount = (choice: string, count: number) => {
+      const button = options.getByRole('button', { name: `nativeSprint.closeOutcomeChoices.${choice}` });
+
+      expect(button.querySelector('[aria-hidden="true"]')?.textContent).toBe(String(count));
+      expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent?.trim())
+        .toBe(`nativeSprint.reviewScopeCount:${count}`);
+    };
+
+    expectCount('all', 3);
+    expectCount('finished', 1);
+    expectCount('unfinished', 1);
+    expectCount('unknown', 1);
     fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.unfinished' }));
     expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
     expect(screen.getByText('nativeSprint.matchedTaskCount:1')).toBeTruthy();
@@ -248,6 +260,10 @@ describe('GridSprintOverview', () => {
     rerender(<GridSprintOverview grouping={{ ...grouping, rowOrders: [{ id: 'matched', height: 0 }] }} />);
     expect(screen.getByRole('status').textContent).toBe('nativeSprint.noVisibleCloseOutcome');
     expect(screen.queryByText('Task unsnapshotted')).toBeNull();
+    expectCount('all', 1);
+    expectCount('finished', 1);
+    expectCount('unfinished', 0);
+    expectCount('unknown', 0);
     fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
     expect(screen.getByRole('button', { name: 'Task matched' })).toBeTruthy();
   });

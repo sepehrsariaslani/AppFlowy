@@ -126,6 +126,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const [taskQuery, setTaskQuery] = useState('');
   const [taskOrder, setTaskOrder] = useState<TaskOrder>('view');
   const taskOrderId = useId();
+  const closeOutcomeCountId = useId();
   const { field: doneField } = useFieldSelector(liveDoneField ?? '');
   const checkboxId = liveDoneField && Number(doneField?.get(YjsDatabaseKey.type)) === FieldType.Checkbox
     ? liveDoneField : undefined;
@@ -137,6 +138,18 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
 
   const currentOutcome = checkboxId && currentFilter?.fieldId === checkboxId ? currentFilter.choice : 'all';
   const filteringCurrent = Boolean(checkboxId && opened && currentOutcome !== 'all');
+  const closeOutcomeCounts = useMemo(() => {
+    if (!opened || !visibleCompletion) return undefined;
+    const counts = { all: rows.length, finished: 0, unfinished: 0, unknown: 0 };
+
+    for (const id of rows) {
+      const saved = visibleCompletion.get(id);
+
+      counts[saved === true ? 'finished' : saved === false ? 'unfinished' : 'unknown'] += 1;
+    }
+
+    return counts;
+  }, [opened, rows, visibleCompletion]);
   const currentValues = useLoadedSprintCompletion(checkboxId, filteringCurrent ? rows : NO_SEARCH_ROWS);
   const taskSearchId = useId();
   const taskSearchInput = useRef<HTMLInputElement>(null);
@@ -221,15 +234,20 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
       ) : <div className='flex flex-wrap gap-x-2'>{heading}</div>}
       {opened && onOpen && (
         <>
-          {visibleCompletion && (
+          {closeOutcomeCounts && (
             <div role='group' aria-label={t('nativeSprint.closeOutcomeScope')} className='my-1 flex flex-wrap gap-1'>
               {sprintOutcomes.map((choice) => (
                 <Button key={choice} type='button' size='sm' variant={outcome === choice ? 'secondary' : 'ghost'}
-                  aria-pressed={outcome === choice} onClick={() => {
+                  aria-pressed={outcome === choice} aria-label={t(`nativeSprint.closeOutcomeChoices.${choice}`)}
+                  aria-describedby={`${closeOutcomeCountId}-${choice}`} onClick={() => {
                     setOutcome(choice);
                     setLimit(TASK_PAGE_SIZE);
                   }}>
                   {t(`nativeSprint.closeOutcomeChoices.${choice}`)}
+                  <span aria-hidden='true' className='tabular-nums text-text-secondary'>{number.format(closeOutcomeCounts[choice])}</span>
+                  <span id={`${closeOutcomeCountId}-${choice}`} className='sr-only'>
+                    {t('nativeSprint.reviewScopeCount', { value: number.format(closeOutcomeCounts[choice]) })}
+                  </span>
                 </Button>
               ))}
             </div>
