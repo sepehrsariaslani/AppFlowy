@@ -74,16 +74,16 @@ impl IntoResponse for WebAppError {
         status::StatusCode::BAD_REQUEST.into_response()
       },
       WebAppError::BadGateway(e) => {
-        tracing::error!("upstream template service error: {:?}", e);
+        tracing::error!("upstream service error: {:?}", e);
         (
           status::StatusCode::BAD_GATEWAY,
-          "سرویس قالب‌ها فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید.",
+          "سرویس موردنیاز این بخش فعلاً در دسترس نیست. کمی بعد دوباره تلاش کنید.",
         )
           .into_response()
       },
       WebAppError::Forbidden => (
         status::StatusCode::FORBIDDEN,
-        "دسترسی به مدیریت قالب‌ها برای این حساب مجاز نیست.",
+        "دسترسی به بخش مدیریت برای این حساب مجاز نیست.",
       )
         .into_response(),
     }

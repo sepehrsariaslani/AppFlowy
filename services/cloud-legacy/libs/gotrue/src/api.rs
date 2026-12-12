@@ -185,6 +185,21 @@ impl Client {
     to_gotrue_result(resp).await
   }
 
+  pub async fn admin_list_user_page(
+    &self,
+    access_token: &str,
+    page: u32,
+    per_page: u32,
+  ) -> Result<AdminListUsersResponse, GoTrueError> {
+    let url = format!("{}/admin/users", self.base_url);
+    let resp = self
+      .http_client_with_auth(Method::GET, &url, access_token)
+      .query(&[("page", page), ("per_page", per_page)])
+      .send()
+      .await?;
+    to_gotrue_result(resp).await
+  }
+
   pub async fn admin_user_details(
     &self,
     access_token: &str,

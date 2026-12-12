@@ -41,6 +41,7 @@ mod tests {
 
         for expected in [
             r#"<html lang="fa" dir="rtl">"#,
+            "ورود به هم‌بافت",
             r#"<label for="email">ایمیل</label>"#,
             r#"<label for="password">گذرواژه</label>"#,
             "اگر گذرواژه وارد نکنید",
@@ -50,11 +51,11 @@ mod tests {
             r#"hx-post="../web-api/signup""#,
             r#"/gotrue/authorize?provider=Google"#,
             r#"<bdi lang="en" dir="ltr">Google</bdi>"#,
-            r#"<a href="https://appflowy.io/terms">شرایط استفاده</a>"#,
-            r#"<a href="https://appflowy.io/privacy">سیاست حریم خصوصی</a>"#,
+            "برای ساخت یا بازیابی حساب هم‌بافت، با مدیر سامانه تماس بگیرید.",
         ] {
             assert!(html.contains(expected), "missing {expected}");
         }
+        assert!(!html.contains("appflowy.io"));
     }
 
     #[test]
@@ -186,12 +187,12 @@ mod tests {
             ("user-contact.html", AdminUsersFixture { users: &[
                 AdminRow { id: "missing", email: "  ", created_at: "2026-12-06T09:00:00Z" },
                 AdminRow { id: "known", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
-            ] }.render().unwrap()),
+            ], user_count: 2 }.render().unwrap()),
             ("user-times.html", AdminUsersFixture { users: &[
                 AdminRow { id: "valid", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
                 AdminRow { id: "offset", email: "offset@example.invalid", created_at: "2026-12-06T12:30:00+03:30" },
                 AdminRow { id: "invalid", email: "invalid@example.invalid", created_at: "2026-02-31T09:00:00Z" },
-            ] }.render().unwrap()),
+            ], user_count: 3 }.render().unwrap()),
         ] {
             let rendered = format!("{}{}{}", &html[..content], fragment, &html[end..]);
             std::fs::write(output.with_file_name(filename), rendered).unwrap();
@@ -279,6 +280,7 @@ mod tests {
     #[template(path = "components/admin_users.html")]
     struct AdminUsersFixture<'a> {
         users: &'a [AdminRow],
+        user_count: usize,
     }
 
     struct AdminRow {
@@ -295,11 +297,13 @@ mod tests {
                 email: "<x>fixture@example.invalid",
                 created_at: "2026-12-06T09:00:00Z",
             }],
+            user_count: 1,
         }.render().unwrap();
 
         assert!(html.contains(r#"<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl""#));
         assert!(html.contains(r#"role="region" aria-labelledby="admin-users-caption" tabindex="0""#));
         assert!(html.contains(r#"<caption id="admin-users-caption">فهرست کاربران</caption>"#));
+        assert!(html.contains("تعداد کاربران فعال: <strong>1</strong>"));
         assert!(html.contains(r#"aria-describedby="admin-user-filter-hint""#));
         assert_eq!(html.matches(r#"id="admin-user-filter-hint""#).count(), 1);
         assert!(html.contains("برای دیدن حساب‌های بدون ایمیل، جست‌وجو را پاک کنید."));
@@ -329,6 +333,7 @@ mod tests {
                 AdminRow { id: "fixture-absent", email: "missing@example.invalid", created_at: " " },
                 AdminRow { id: "fixture-present", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
             ],
+            user_count: 2,
         }.render().unwrap();
 
         assert!(html.contains("زمان ایجاد ثبت نشده"));
@@ -340,7 +345,7 @@ mod tests {
 
     #[test]
     fn renders_a_persian_empty_user_list_without_any_row_action() {
-        let html = AdminUsersFixture { users: &[] }.render().unwrap();
+        let html = AdminUsersFixture { users: &[], user_count: 0 }.render().unwrap();
         assert!(html.contains("کاربری برای نمایش وجود ندارد."));
         assert!(html.contains("در منوی مدیریت به «ساخت کاربر» بروید."));
         assert!(!html.contains("admin-user-filter-hint"));

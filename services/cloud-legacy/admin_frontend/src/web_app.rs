@@ -14,11 +14,14 @@ use axum::response::{IntoResponse, Redirect, Result};
 use axum::{response::Html, routing::get, Router};
 use axum_extra::extract::CookieJar;
 use gotrue_entity::dto::User;
+use std::collections::HashSet;
 use std::time::Duration;
 
 use crate::{templates, AppState};
 
 static DEFAULT_OAUTH_REDIRECT_TO_WITHOUT_PREFIX: &str = "/web/login-callback";
+const ADMIN_USER_PAGE_SIZE: u32 = 1_000;
+const MAX_ADMIN_USER_PAGES: u32 = 1_000;
 
 pub fn router(state: AppState) -> Router<AppState> {
   Router::new()
@@ -207,6 +210,7 @@ async fn admin_sso_detail_handler(
   session: UserSession,
   Path(sso_provider_id): Path<String>,
 ) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
   let sso_provider = state
     .gotrue_client
     .admin_get_sso_provider(&session.token.access_token, &sso_provider_id)
@@ -222,7 +226,11 @@ async fn admin_sso_detail_handler(
   })
 }
 
-async fn admin_sso_create_handler() -> Result<Html<String>, WebAppError> {
+async fn admin_sso_create_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
   render_template(templates::SsoCreate)
 }
 
@@ -230,6 +238,7 @@ async fn admin_sso_handler(
   State(state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
   let sso_providers = state
     .gotrue_client
     .admin_list_sso_providers(&session.token.access_token)
@@ -245,7 +254,11 @@ async fn user_navigate_handler() -> Result<Html<String>, WebAppError> {
   render_template(templates::Navigate)
 }
 
-async fn admin_navigate_handler() -> Result<Html<String>, WebAppError> {
+async fn admin_navigate_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
   render_template(templates::AdminNavigate)
 }
 
@@ -350,7 +363,11 @@ async fn workspace_usage_handler(
   render_template(templates::WorkspaceUsageList { workspace_usages })
 }
 
-async fn admin_users_create_handler() -> Result<Html<String>, WebAppError> {
+async fn admin_users_create_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
   render_template(templates::CreateUser)
 }
 
@@ -467,11 +484,7 @@ async fn admin_home_handler(
   State(state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
-  let user = state
-    .gotrue_client
-    .user_info(&session.token.access_token)
-    .await
-    .map_err(|_| WebAppError::LoginRedirectRequired(state.config.path_prefix.clone()))?;
+  let user = require_admin(&state, &session).await?;
   render_template(templates::AdminHome {
     user: &user,
     path_prefix: &state.config.path_prefix,
@@ -482,33 +495,63 @@ async fn admin_users_handler(
   State(state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
-  let users = state
-    .gotrue_client
-    .admin_list_user(&session.token.access_token, None)
-    .await
-    .map_or_else(
-      |err| {
-        tracing::error!("Error getting user list: {:?}", err);
-        vec![]
-      },
-      |r| r.users,
-    )
-    .into_iter()
-    .filter(|user| user.deleted_at.is_none())
-    .collect::<Vec<_>>();
+  require_admin(&state, &session).await?;
+  let users = load_all_admin_users(&state, &session).await?;
 
-  render_template(templates::AdminUsers { users: &users })
+  render_template(templates::AdminUsers {
+    users: &users,
+    user_count: users.len(),
+  })
+}
+
+async fn load_all_admin_users(
+  state: &AppState,
+  session: &UserSession,
+) -> Result<Vec<User>, WebAppError> {
+  let mut users = Vec::new();
+  let mut seen_ids = HashSet::new();
+
+  for page in 1..=MAX_ADMIN_USER_PAGES {
+    let response = state
+      .gotrue_client
+      .admin_list_user_page(&session.token.access_token, page, ADMIN_USER_PAGE_SIZE)
+      .await
+      .map_err(|error| {
+        tracing::error!("Error getting user list page {}: {:?}", page, error);
+        WebAppError::BadGateway("فهرست کاربران فعلاً در دسترس نیست.".to_owned())
+      })?;
+    let page_len = response.users.len();
+    let old_count = seen_ids.len();
+
+    for user in response.users {
+      if seen_ids.insert(user.id.clone()) && user.deleted_at.is_none() {
+        users.push(user);
+      }
+    }
+
+    if page_len < ADMIN_USER_PAGE_SIZE as usize {
+      return Ok(users);
+    }
+
+    if seen_ids.len() == old_count {
+      tracing::error!("User list pagination returned a repeated page at {}", page);
+      return Err(WebAppError::BadGateway(
+        "شمارش کامل کاربران از سرویس احراز هویت دریافت نشد.".to_owned(),
+      ));
+    }
+  }
+
+  tracing::error!("User list exceeded the configured pagination safety limit");
+  Err(WebAppError::BadGateway(
+    "فهرست کاربران از حد مجاز صفحه‌بندی فراتر رفت.".to_owned(),
+  ))
 }
 
 async fn admin_templates_handler(
   State(state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
-  let user = state
-    .gotrue_client
-    .user_info(&session.token.access_token)
-    .await
-    .map_err(|_| WebAppError::LoginRedirectRequired(state.config.path_prefix.clone()))?;
+  let user = require_admin(&state, &session).await?;
   if !is_template_manager(&user) {
     return Err(WebAppError::Forbidden);
   }
@@ -580,6 +623,7 @@ async fn admin_user_details_handler(
   session: UserSession,
   Path(user_id): Path<String>,
 ) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
   let user = state
     .gotrue_client
     .admin_user_details(&session.token.access_token, &user_id)
@@ -598,44 +642,36 @@ where
 }
 
 fn is_admin(user: &User) -> bool {
-  user.role == "supabase_admin"
+  is_admin_role(&user.role)
+}
+
+fn is_admin_role(role: &str) -> bool {
+  role == "supabase_admin"
+}
+
+async fn require_admin(state: &AppState, session: &UserSession) -> Result<User, WebAppError> {
+  let user = state
+    .gotrue_client
+    .user_info(&session.token.access_token)
+    .await
+    .map_err(|_| WebAppError::LoginRedirectRequired(state.config.path_prefix.clone()))?;
+  if !is_admin(&user) {
+    return Err(WebAppError::Forbidden);
+  }
+  Ok(user)
 }
 
 fn is_template_manager(user: &User) -> bool {
-  is_template_manager_identity(&user.role, &user.email)
-}
-
-fn is_template_manager_identity(role: &str, email: &str) -> bool {
-  role == "supabase_admin"
-    && (email.eq_ignore_ascii_case("admin@hambaft.ir")
-      || email.to_ascii_lowercase().ends_with("@appflowy.io"))
+  is_admin(user)
 }
 
 #[cfg(test)]
 mod tests {
-  use super::is_template_manager_identity;
+  use super::is_admin_role;
 
   #[test]
-  fn template_console_requires_a_supported_admin_account() {
-    assert!(is_template_manager_identity(
-      "supabase_admin",
-      "admin@hambaft.ir"
-    ));
-    assert!(is_template_manager_identity(
-      "supabase_admin",
-      "ADMIN@HAMBAFT.IR"
-    ));
-    assert!(is_template_manager_identity(
-      "supabase_admin",
-      "template-admin@appflowy.io"
-    ));
-    assert!(!is_template_manager_identity(
-      "authenticated",
-      "admin@hambaft.ir"
-    ));
-    assert!(!is_template_manager_identity(
-      "supabase_admin",
-      "user@hambaft.ir"
-    ));
+  fn admin_authorization_uses_the_local_role_only() {
+    assert!(is_admin_role("supabase_admin"));
+    assert!(!is_admin_role("authenticated"));
   }
 }

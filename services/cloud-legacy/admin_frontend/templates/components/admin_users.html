@@ -1,5 +1,6 @@
 <div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl" data-console-section="users"
   {% if !users.is_empty() %}role="region" aria-labelledby="admin-users-caption" tabindex="0"{% endif %}>
+  <p class="admin-users-count" role="status">تعداد کاربران فعال: <strong>{{ user_count }}</strong></p>
   {% if !users.is_empty() %}
   <div class="admin-user-search" data-console-user-filter hidden>
     <label for="admin-user-filter">جست‌وجوی ایمیل در همین فهرست</label>
