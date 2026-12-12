@@ -1,4 +1,5 @@
 import 'package:appflowy/plugins/ai_chat/application/chat_edit_document_service.dart';
+import 'package:appflowy/plugins/ai_chat/presentation/local_agent_insert_status.dart';
 import 'package:flutter_chat_core/flutter_chat_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -31,6 +32,18 @@ void main() {
       ),
     ]);
     expect(results, [ChatInsertResult.unavailable, ChatInsertResult.unavailable]);
+  });
+
+  test('the runner distinguishes an unavailable append from rejection', () async {
+    final result = await ChatEditDocumentService.addMessagesToPage(
+      'document',
+      [message('1', 'Keep this output available for copying.')],
+    );
+    expect(localAgentInsertStatusKey(result), 'notionUi.chatAppendUnavailable');
+    expect(
+      localAgentInsertStatusKey(ChatInsertResult.rejected),
+      'agentRunner.insertRejected',
+    );
   });
 
   test('requests with no insertable text are rejected', () async {
