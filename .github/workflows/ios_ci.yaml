@@ -4,7 +4,7 @@ on:
   push:
     branches:
       - "main"
-      - "develope"
+      - "develop"
     paths:
       - ".github/workflows/ios_ci.yaml"
       - ".github/workflows/mobile_ci.yaml"

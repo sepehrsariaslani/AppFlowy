@@ -2,7 +2,7 @@ name: Installed Formula Parity
 
 on:
   push:
-    branches: [main, develope]
+    branches: [main, develop]
     paths:
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_expression.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/formula_error_message.dart'

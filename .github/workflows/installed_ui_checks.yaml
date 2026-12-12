@@ -2,7 +2,7 @@ name: Installed UI Checks
 
 on:
   push:
-    branches: [main, develope]
+    branches: [main, develop]
     paths:
       - '.github/workflows/installed_ui_checks.yaml'
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
