@@ -6,7 +6,7 @@ use collab_database::fields::media_type_option::MediaCellData;
 use collab_database::fields::select_type_option::SelectOptionIds;
 use collab_database::rows::{Cell, Cells, get_field_type_from_cell};
 use collab_database::template::relation_parse::RelationCellData;
-use flowy_error::{FlowyError, FlowyResult};
+use flowy_error::{ErrorCode, FlowyError, FlowyResult};
 use lib_infra::box_any::BoxAny;
 use tracing::trace;
 
@@ -212,6 +212,22 @@ pub struct CellBuilder<'a> {
   field_maps: HashMap<String, &'a Field>,
 }
 
+/// Reject create-row payloads that would otherwise be interpreted using this
+/// client's legacy RichText fallback for a field it does not understand.
+pub fn validate_cell_builder_fields(
+  cell_by_field_id: &HashMap<String, String>,
+  fields: &[Field],
+) -> FlowyResult<()> {
+  for field in fields {
+    if cell_by_field_id.contains_key(&field.id)
+      && !FieldType::is_supported_wire_value(field.field_type)
+    {
+      return Err(FlowyError::from(ErrorCode::FieldInvalidOperation));
+    }
+  }
+  Ok(())
+}
+
 impl<'a> CellBuilder<'a> {
   /// Build list of Cells from HashMap of cell string by field id.
   pub fn with_cells(cell_by_field_id: HashMap<String, String>, fields: &'a [Field]) -> Self {
@@ -223,6 +239,13 @@ impl<'a> CellBuilder<'a> {
     let mut cells = Cells::new();
     for (field_id, cell_str) in cell_by_field_id {
       if let Some(field) = field_maps.get(&field_id) {
+        if !FieldType::is_supported_wire_value(field.field_type) {
+          tracing::warn!(
+            field_type = field.field_type,
+            "CellBuilder skipped a value for an unsupported database field type"
+          );
+          continue;
+        }
         let field_type = FieldType::from(field.field_type);
         trace!("Field type: {:?}, cell_str: {}", field_type, cell_str);
         match field_type {
@@ -286,8 +309,21 @@ impl<'a> CellBuilder<'a> {
     self.cells
   }
 
+  fn supported_field(&self, field_id: &str) -> Option<&'a Field> {
+    let field = *self.field_maps.get(field_id)?;
+    if FieldType::is_supported_wire_value(field.field_type) {
+      Some(field)
+    } else {
+      tracing::warn!(
+        field_type = field.field_type,
+        "CellBuilder rejected a value for an unsupported database field type"
+      );
+      None
+    }
+  }
+
   pub fn insert_text_cell(&mut self, field_id: &str, data: String) {
-    match self.field_maps.get(field_id) {
+    match self.supported_field(field_id) {
       None => tracing::warn!("Can't find the text field with id: {}", field_id),
       Some(field) => {
         self
@@ -298,7 +334,7 @@ impl<'a> CellBuilder<'a> {
   }
 
   pub fn insert_url_cell(&mut self, field_id: &str, data: String) {
-    match self.field_maps.get(field_id) {
+    match self.supported_field(field_id) {
       None => tracing::warn!("Can't find the url field with id: {}", field_id),
       Some(field) => {
         self
@@ -309,7 +345,7 @@ impl<'a> CellBuilder<'a> {
   }
 
   pub fn insert_number_cell(&mut self, field_id: &str, num: i64) {
-    match self.field_maps.get(field_id) {
+    match self.supported_field(field_id) {
       None => tracing::warn!("Can't find the number field with id: {}", field_id),
       Some(field) => {
         self
@@ -320,7 +356,7 @@ impl<'a> CellBuilder<'a> {
   }
 
   pub fn insert_checkbox_cell(&mut self, field_id: &str, is_checked: bool) {
-    match self.field_maps.get(field_id) {
+    match self.supported_field(field_id) {
       None => tracing::warn!("Can't find the checkbox field with id: {}", field_id),
       Some(field) => {
         self
@@ -331,7 +367,7 @@ impl<'a> CellBuilder<'a> {
   }
 
   pub fn insert_date_cell(&mut self, field_id: &str, timestamp: i64, include_time: Option<bool>) {
-    match self.field_maps.get(field_id) {
+    match self.supported_field(field_id) {
       None => tracing::warn!("Can't find the date field with id: {}", field_id),
       Some(field) => {
         self.cells.insert(
@@ -343,7 +379,7 @@ impl<'a> CellBuilder<'a> {
   }
 
   pub fn insert_select_option_cell(&mut self, field_id: &str, option_ids: Vec<String>) {
-    match self.field_maps.get(field_id) {
+    match self.supported_field(field_id) {
       None => tracing::warn!("Can't find the select option field with id: {}", field_id),
       Some(field) => {
         self.cells.insert(
@@ -358,7 +394,7 @@ impl<'a> CellBuilder<'a> {
     field_id: &str,
     new_tasks: Vec<ChecklistCellInsertChangeset>,
   ) {
-    match self.field_maps.get(field_id) {
+    match self.supported_field(field_id) {
       None => tracing::warn!("Can't find the field with id: {}", field_id),
       Some(field) => {
         self
@@ -366,5 +402,27 @@ impl<'a> CellBuilder<'a> {
           .insert(field_id.to_owned(), insert_checklist_cell(new_tasks, field));
       },
     }
+  }
+}
+
+#[cfg(test)]
+mod cell_builder_field_type_tests {
+  use super::*;
+
+  #[test]
+  fn rejects_initial_values_for_field_types_this_client_does_not_support() {
+    let fields = [Field::new(
+      "future-field".into(),
+      "Future field".into(),
+      15,
+      false,
+    )];
+    let data = HashMap::from([("future-field".to_owned(), "would be text".to_owned())]);
+
+    assert!(validate_cell_builder_fields(&data, &fields).is_err());
+
+    let mut builder = CellBuilder::with_cells(HashMap::new(), &fields);
+    builder.insert_text_cell("future-field", "would be text".to_owned());
+    assert!(builder.build().is_empty());
   }
 }

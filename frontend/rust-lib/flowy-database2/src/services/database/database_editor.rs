@@ -160,6 +160,21 @@ fn decode_bulk_cell_changeset(
   }
 }
 
+/// Older native clients keep a legacy `From<i64> -> RichText` conversion for
+/// best-effort reads. Never use that conversion to authorize a write: a newer
+/// web or Collab field may have a different stored cell representation.
+fn ensure_supported_field_type(field: &Field) -> FlowyResult<()> {
+  if FieldType::is_supported_wire_value(field.field_type) {
+    Ok(())
+  } else {
+    warn!(
+      field_type = field.field_type,
+      "Native client rejected write for an unsupported database field type"
+    );
+    Err(FlowyError::from(ErrorCode::FieldInvalidOperation))
+  }
+}
+
 
 pub struct DatabaseEditor {
   database_id: Uuid,
@@ -524,23 +539,18 @@ impl DatabaseEditor {
   }
 
   pub async fn delete_field(&self, field_id: &str) -> FlowyResult<()> {
-    let is_primary = self
-      .database
-      .write()
-      .await
-      .get_field(field_id)
-      .map(|field| field.is_primary)
-      .unwrap_or(false);
-
-    if is_primary {
-      return Err(FlowyError::new(
-        ErrorCode::Internal,
-        "Can not delete primary field",
-      ));
-    }
-
     let database_id = {
       let mut database = self.database.write().await;
+      let field = database.get_field(field_id).ok_or_else(|| {
+        FlowyError::record_not_found().with_context(format!("Field {field_id} not found"))
+      })?;
+      ensure_supported_field_type(&field)?;
+      if field.is_primary {
+        return Err(FlowyError::new(
+          ErrorCode::Internal,
+          "Can not delete primary field",
+        ));
+      }
       database.delete_field(field_id);
       database.get_database_id()
     };
@@ -556,11 +566,11 @@ impl DatabaseEditor {
   }
 
   pub async fn clear_field(&self, view_id: &str, field_id: &str) -> FlowyResult<()> {
-    let field_type: FieldType = self
-      .get_field(field_id)
-      .await
-      .map(|field| field.field_type.into())
-      .unwrap_or_default();
+    let field = self.get_field(field_id).await.ok_or_else(|| {
+      FlowyError::record_not_found().with_context(format!("Field {field_id} not found"))
+    })?;
+    ensure_supported_field_type(&field)?;
+    let field_type: FieldType = field.field_type.into();
 
     if matches!(
       field_type,
@@ -588,6 +598,7 @@ impl DatabaseEditor {
     type_option_data: TypeOptionData,
     old_field: Field,
   ) -> FlowyResult<()> {
+    ensure_supported_field_type(&old_field)?;
     let view_editors = self.database_views.editors().await;
     {
       let mut database = self.database.write().await;
@@ -612,6 +623,7 @@ impl DatabaseEditor {
   ) -> FlowyResult<()> {
     let mut database = self.database.write().await;
     if let Some(field) = database.get_field(field_id) {
+      ensure_supported_field_type(&field)?;
       if field.is_primary {
         return Err(FlowyError::new(
           ErrorCode::Internal,
@@ -659,12 +671,13 @@ impl DatabaseEditor {
 
   pub async fn duplicate_field(&self, view_id: &str, field_id: &str) -> FlowyResult<()> {
     let mut database = self.database.write().await;
-    let is_primary = database
-      .get_field(field_id)
-      .map(|field| field.is_primary)
-      .unwrap_or(false);
+    let field = match database.get_field(field_id) {
+      Some(field) => field,
+      None => return Ok(()),
+    };
+    ensure_supported_field_type(&field)?;
 
-    if is_primary {
+    if field.is_primary {
       return Err(FlowyError::new(
         ErrorCode::Internal,
         "Can not duplicate primary field",
@@ -766,13 +779,21 @@ impl DatabaseEditor {
       .v_move_group_row(&row, to_group, to_row.clone())
       .await;
     if !updated_cells.is_empty() {
-      self
+      self.init_database_row(&row.id).await?;
+      let mut database = self.database.write().await;
+      for field_id in updated_cells.keys() {
+        let field = database.get_field(field_id).ok_or_else(|| {
+          FlowyError::record_not_found().with_context(format!("Field {field_id} not found"))
+        })?;
+        ensure_supported_field_type(&field)?;
+      }
+      database
         .update_row(row.id, |row| {
           row
             .set_last_modified(timestamp())
             .set_cells(Cells::from(updated_cells));
         })
-        .await?;
+        .await;
     }
 
     let to_row = if to_row.is_some() {
@@ -803,6 +824,12 @@ impl DatabaseEditor {
     let params = view_editor.v_will_create_row(params).await?;
 
     let mut database = self.database.write().await;
+    for field_id in params.cells.keys() {
+      let field = database.get_field(field_id).ok_or_else(|| {
+        FlowyError::record_not_found().with_context(format!("Field {field_id} not found"))
+      })?;
+      ensure_supported_field_type(&field)?;
+    }
     let (index, row_order) = database
       .create_row_in_view(&view_editor.view_id, params)
       .await?;
@@ -1185,6 +1212,7 @@ impl DatabaseEditor {
           Err(FlowyError::internal().with_context(msg))
         },
       }?;
+      ensure_supported_field_type(&field)?;
       (field, database.get_cell(field_id, row_id).await.cell)
     };
 
@@ -1219,6 +1247,7 @@ impl DatabaseEditor {
         FlowyError::record_not_found()
           .with_context(format!("Field with id:{field_id} not found for bulk update"))
       })?;
+      ensure_supported_field_type(&field)?;
       let field_type = FieldType::from(field.field_type);
       if field_type != expected_type {
         return Err(FlowyError::from(ErrorCode::FieldInvalidOperation)
@@ -1281,6 +1310,7 @@ impl DatabaseEditor {
         return Err(FlowyError::record_not_found());
       }
       let field = database.get_field(field_id).ok_or_else(FlowyError::record_not_found)?;
+      ensure_supported_field_type(&field)?;
       if FieldType::from(field.field_type) != FieldType::Checkbox {
         return Err(FlowyError::from(ErrorCode::FieldInvalidOperation));
       }
@@ -1328,6 +1358,7 @@ impl DatabaseEditor {
         return Err(FlowyError::record_not_found());
       }
       let field = database.get_field(field_id).ok_or_else(FlowyError::record_not_found)?;
+      ensure_supported_field_type(&field)?;
       if FieldType::from(field.field_type) != FieldType::RichText {
         return Err(FlowyError::from(ErrorCode::FieldInvalidOperation));
       }
@@ -1383,6 +1414,9 @@ impl DatabaseEditor {
           AutomationCondition::Always => results.push(true),
           AutomationCondition::CheckboxEquals { field_id, checked } => {
             let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if ensure_supported_field_type(&field).is_err() {
+              return RunStatus::Rejected;
+            }
             if FieldType::from(field.field_type) != FieldType::Checkbox { return RunStatus::Rejected; }
             let cell = database.get_cell(field_id, &row_id).await.cell;
             let actual = cell.as_ref().is_some_and(|cell| CheckboxCellDataPB::from(cell).is_checked);
@@ -1390,6 +1424,9 @@ impl DatabaseEditor {
           },
           AutomationCondition::TextIsEmpty { field_id, empty } => {
             let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if ensure_supported_field_type(&field).is_err() {
+              return RunStatus::Rejected;
+            }
             if FieldType::from(field.field_type) != FieldType::RichText { return RunStatus::Rejected; }
             let cell = database.get_cell(field_id, &row_id).await.cell;
             let actual_empty = cell.as_ref().map(|cell| stringify_cell(cell, &field)).unwrap_or_default().is_empty();
@@ -1397,6 +1434,9 @@ impl DatabaseEditor {
           },
           AutomationCondition::NumberCompare { field_id, comparison, value } => {
             let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+            if ensure_supported_field_type(&field).is_err() {
+              return RunStatus::Rejected;
+            }
             if FieldType::from(field.field_type) != FieldType::Number { return RunStatus::Rejected; }
             let Some(expected) = crate::automation::automation_decimal(value) else { return RunStatus::Rejected; };
             let cell = database.get_cell(field_id, &row_id).await.cell;
@@ -1427,6 +1467,9 @@ impl DatabaseEditor {
           AutomationAction::SetNumber { field_id, .. } => (field_id, FieldType::Number),
         };
         let Some(field) = database.get_field(field_id) else { return RunStatus::Rejected; };
+        if ensure_supported_field_type(&field).is_err() {
+          return RunStatus::Rejected;
+        }
         if FieldType::from(field.field_type) != expected_type { return RunStatus::Rejected; }
         if TypeOptionCellExt::new(&field, Some(self.cell_cache.clone())).get_type_option_cell_data_handler().is_none() {
           return RunStatus::Rejected;
@@ -1548,6 +1591,7 @@ impl DatabaseEditor {
         FlowyError::record_not_found()
           .with_context(format!("Field with id:{field_id} not found for bulk update"))
       })?;
+      ensure_supported_field_type(&field)?;
       let field_type = FieldType::from(field.field_type);
       if matches!(field_type, FieldType::CreatedTime | FieldType::LastEditedTime) {
         return Err(FlowyError::from(ErrorCode::FieldInvalidOperation)
@@ -1621,18 +1665,29 @@ impl DatabaseEditor {
     field_id: &str,
     new_cell: Cell,
   ) -> FlowyResult<()> {
-    // Get the old row before updating the cell. It would be better to get the old cell
-    let old_row = self.get_row(view_id, row_id).await;
+    self.init_database_row(row_id).await?;
     trace!("[Database Row]: update cell: {:?}", new_cell);
-    self
-      .update_row(row_id.clone(), |row_update| {
+    let old_row = {
+      let mut database = self.database.write().await;
+      let field = database.get_field(field_id).ok_or_else(|| {
+        FlowyError::record_not_found().with_context(format!("Field {field_id} not found"))
+      })?;
+      ensure_supported_field_type(&field)?;
+      let old_row = if database.contains_row(view_id, row_id) {
+        Some(database.get_row(row_id).await)
+      } else {
+        None
+      };
+      database.update_row(row_id.clone(), |row_update| {
         row_update
           .set_last_modified(timestamp())
           .update_cells(|cell_update| {
             cell_update.insert(field_id, new_cell);
           });
       })
-      .await?;
+      .await;
+      old_row
+    };
 
     self
       .did_update_row(view_id, row_id, field_id, old_row)
@@ -1651,17 +1706,28 @@ impl DatabaseEditor {
   }
 
   pub async fn clear_cell(&self, view_id: &str, row_id: RowId, field_id: &str) -> FlowyResult<()> {
-    // Get the old row before updating the cell. It would be better to get the old cell
-    let old_row = self.get_row(view_id, &row_id).await;
-    self
-      .update_row(row_id.clone(), |row_update| {
+    self.init_database_row(&row_id).await?;
+    let old_row = {
+      let mut database = self.database.write().await;
+      let field = database.get_field(field_id).ok_or_else(|| {
+        FlowyError::record_not_found().with_context(format!("Field {field_id} not found"))
+      })?;
+      ensure_supported_field_type(&field)?;
+      let old_row = if database.contains_row(view_id, &row_id) {
+        Some(database.get_row(&row_id).await)
+      } else {
+        None
+      };
+      database.update_row(row_id.clone(), |row_update| {
         row_update
           .set_last_modified(timestamp())
           .update_cells(|cell_update| {
             cell_update.clear(field_id);
           });
       })
-      .await?;
+      .await;
+      old_row
+    };
 
     self
       .did_update_row(view_id, &row_id, field_id, old_row)
@@ -3058,6 +3124,14 @@ pub async fn update_field_type_option_fn(
     warn!("Update type option with empty data");
     return Ok(());
   }
+  let current_field = database.get_field(&old_field.id).ok_or_else(|| {
+    FlowyError::record_not_found().with_context(format!("Field {} not found", old_field.id))
+  })?;
+  ensure_supported_field_type(&current_field)?;
+  if current_field.field_type != old_field.field_type {
+    return Err(FlowyError::from(ErrorCode::FieldInvalidOperation));
+  }
+  ensure_supported_field_type(old_field)?;
   let field_type = FieldType::from(old_field.field_type);
   database.update_field(&old_field.id, |update| {
     if old_field.is_primary {
@@ -3154,6 +3228,43 @@ async fn remove_row_sync_plugin(row_id: &str, row: Weak<RwLock<DatabaseRow>>) {
         .write()
         .await
         .remove_plugins_for_types(vec![CollabPluginType::CloudStorage]);
+    }
+  }
+}
+
+#[cfg(test)]
+mod unsupported_field_type_write_guard_tests {
+  use super::*;
+
+  #[test]
+  fn rejects_field_types_this_native_client_would_misread_as_text() {
+    for wire_type in [15, 16, 17, 18, 19, 255] {
+      let field = Field::new(
+        format!("field-{wire_type}"),
+        "Future field".into(),
+        wire_type,
+        false,
+      );
+      assert!(
+        ensure_supported_field_type(&field).is_err(),
+        "wire type {wire_type}"
+      );
+    }
+  }
+
+  #[test]
+  fn permits_field_types_implemented_by_this_native_client() {
+    for wire_type in 0..=i64::from(FieldType::Media) {
+      let field = Field::new(
+        format!("field-{wire_type}"),
+        "Supported field".into(),
+        wire_type,
+        false,
+      );
+      assert!(
+        ensure_supported_field_type(&field).is_ok(),
+        "wire type {wire_type}"
+      );
     }
   }
 }

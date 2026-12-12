@@ -510,6 +510,15 @@ impl From<&FieldType> for FieldType {
 }
 
 impl FieldType {
+  /// Whether this native client can safely interpret a persisted field type.
+  ///
+  /// Keep this separate from `From<i64>`: the latter retains its historic
+  /// RichText fallback for callers that only need a best-effort display type,
+  /// while write paths must fail closed for newer or unknown wire values.
+  pub fn is_supported_wire_value(value: i64) -> bool {
+    (0..=i64::from(FieldType::Media)).contains(&value)
+  }
+
   pub fn value(&self) -> i64 {
     (*self).into()
   }
@@ -659,6 +668,17 @@ mod field_type_contract_tests {
   fn unknown_field_type_values_keep_legacy_text_fallback() {
     assert_eq!(FieldType::from(u8::MAX), FieldType::RichText);
     assert_eq!(FieldType::from(i64::MAX), FieldType::RichText);
+  }
+
+  #[test]
+  fn unsupported_wire_values_are_not_safe_for_native_writes() {
+    assert!(FieldType::is_supported_wire_value(0));
+    assert!(FieldType::is_supported_wire_value(i64::from(
+      FieldType::Media
+    )));
+    for unsupported in [-1, 15, 16, 17, 18, 19, i64::MAX] {
+      assert!(!FieldType::is_supported_wire_value(unsupported));
+    }
   }
 }
 

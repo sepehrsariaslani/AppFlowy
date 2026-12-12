@@ -13,7 +13,7 @@ use crate::entities::{
 };
 use crate::notification::{DatabaseNotification, database_notification_builder};
 use crate::services::calculations::{Calculation, CalculationChangeset, CalculationsController};
-use crate::services::cell::{CellBuilder, CellCache};
+use crate::services::cell::{CellBuilder, CellCache, validate_cell_builder_fields};
 use crate::services::database::{DatabaseRowEvent, UpdatedRow, database_view_setting_pb_from_view};
 use crate::services::database_view::view_calculations::make_calculations_controller;
 use crate::services::database_view::view_filter::make_filter_controller;
@@ -207,6 +207,7 @@ impl DatabaseViewEditor {
 
     // fill in cells from the frontend
     let fields = self.delegate.get_fields(&params.view_id, None).await;
+    validate_cell_builder_fields(&params.data, &fields)?;
     let mut cells = CellBuilder::with_cells(params.data, &fields).build();
 
     // fill in cells according to group_id if supplied
