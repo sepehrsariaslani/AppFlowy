@@ -46,9 +46,11 @@ jest.mock('@/components/database/grid/GridBulkFields', () => ({
 }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { shown?: string; total?: string }) => key === 'board.subgroupPageCount'
-      ? `${key}:${values?.shown}/${values?.total}`
-      : key,
+    t: (key: string, values?: { shown?: string; total?: string; name?: string }) => {
+      if (key === 'board.subgroupPageCount') return `${key}:${values?.shown}/${values?.total}`;
+      if (key === 'board.subgroupJumpOption') return `${values?.name} (cards: ${values?.total})`;
+      return key;
+    },
   }),
 }));
 
@@ -141,6 +143,8 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   expect(checkedPanel && checkedPanel.hidden).toBe(true);
   expect(screen.getByRole('status').textContent).toBe('board.subgroupAllCollapsed');
   const jump = screen.getByRole<HTMLSelectElement>('combobox', { name: 'board.subgroupJumpLabel' });
+  expect(within(jump).getByRole('option', { name: 'gallery.subgroups.checked (cards: 1)' }).getAttribute('value')).toBe('checked');
+  expect(within(jump).getByRole('option', { name: 'gallery.subgroups.unknown (cards: 1)' }).getAttribute('value')).toBe('unknown');
   const go = screen.getByRole<HTMLButtonElement>('button', { name: 'board.subgroupJumpGo' });
 
   expect(go.disabled).toBe(true);

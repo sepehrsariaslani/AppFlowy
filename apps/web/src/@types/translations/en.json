@@ -2892,6 +2892,7 @@
     "subgroupAllCollapsed": "All subgroups in this view are collapsed. Expand a subgroup to see its cards.",
     "subgroupJumpLabel": "Jump to subgroup",
     "subgroupJumpPlaceholder": "Choose a subgroup",
+    "subgroupJumpOption": "{{name}} (cards: {{total}})",
     "subgroupJumpGo": "Go to subgroup",
     "subgroupPageCount": "{{shown}} of {{total}} card placements shown in expanded subgroups. Repeated cards are counted separately.",
     "subgroupColumnCount": "Cards in this column: {{value}}",

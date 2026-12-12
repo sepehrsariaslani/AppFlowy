@@ -296,7 +296,12 @@ function BoardLanes({
               onChange={(event) => setJumpLane(event.currentTarget.value)}>
               <option value=''>{t('board.subgroupJumpPlaceholder')}</option>
               {lanes.map((lane) => (
-                <option key={lane.id} value={lane.id}>{lane.label ?? t(`gallery.subgroups.${lane.id}`)}</option>
+                <option key={lane.id} value={lane.id} dir='auto'>
+                  {t('board.subgroupJumpOption', {
+                    name: lane.label ?? t(`gallery.subgroups.${lane.id}`),
+                    total: number.format(lane.uniqueCount),
+                  })}
+                </option>
               ))}
             </select>
             <button type='button' disabled={jumpIndex < 0} onClick={jumpToLane}

@@ -2348,6 +2348,7 @@
     "subgroupAllCollapsed": "همهٔ زیرگروه‌های این نما بسته‌اند. برای دیدن کارت‌ها، یک زیرگروه را باز کنید.",
     "subgroupJumpLabel": "رفتن به زیرگروه",
     "subgroupJumpPlaceholder": "زیرگروه را انتخاب کنید",
+    "subgroupJumpOption": "{{name}} ({{total}} کارت)",
     "subgroupJumpGo": "برو به زیرگروه",
     "subgroupPageCount": "{{shown}} از {{total}} کارت در زیرگروه‌های باز نمایش داده شده؛ کارت‌های تکراری جدا شمرده می‌شوند.",
     "subgroupColumnCount": "تعداد کارت‌های ستون: {{value}}",
