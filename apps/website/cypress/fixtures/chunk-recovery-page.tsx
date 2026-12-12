@@ -7,7 +7,7 @@ import { ChunkRecoveryTrigger } from '@/cypress/fixtures/chunk-recovery-trigger'
 export default function ChunkRecoveryTestPage({ searchParams }: { searchParams?: { guide?: string } }) {
   if (searchParams?.guide === 'index') return <GuideIndexPage />;
   if (searchParams?.guide === 'article') {
-    return <GuideArticlePage params={{ slug: 'getting-started-with-appflowy' }} />;
+    return <GuideArticlePage params={{ slug: 'getting-started-hambaft' }} />;
   }
   if (searchParams?.guide === 'sections') {
     return <GuideArticlePage params={{ slug: 'create-your-first-page' }} />;

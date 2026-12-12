@@ -1944,6 +1944,7 @@ it('finds Persian guide phrases typed with Arabic letters and clears search with
 it('jumps to real sections in a Persian guide article without adding a menu to a single-section guide', () => {
   cy.viewport(390, 844);
   cy.visit('/hambaft-ci-chunk-recovery?guide=article');
+  cy.get('[data-testid="hambaft-guide-article"]').contains('h1', 'شروع کار با هم‌بافت').should('be.visible');
   cy.get('nav[aria-labelledby="hambaft-guide-toc"]').should('not.exist');
   cy.visit('/hambaft-ci-chunk-recovery?guide=sections');
   cy.get('nav[aria-labelledby="hambaft-guide-toc"]').within(() => {
