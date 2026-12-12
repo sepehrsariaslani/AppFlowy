@@ -317,15 +317,17 @@ class _GridPageState extends State<GridPage> {
       rowCache: rowCache,
     );
 
-    FlowyOverlay.show(
-      context: context,
-      builder: (_) => BlocProvider.value(
-        value: context.read<UserWorkspaceBloc>(),
-        child: RowDetailPage(
-          databaseController: context.read<GridBloc>().databaseController,
-          rowController: rowController,
-          userProfile: context.read<GridBloc>().userProfile,
-          sidePeek: !widget.shrinkWrap && openMode == DatabasePageOpenMode.side,
+    unawaited(
+      FlowyOverlay.show(
+        context: context,
+        builder: (_) => BlocProvider.value(
+          value: context.read<UserWorkspaceBloc>(),
+          child: RowDetailPage(
+            databaseController: context.read<GridBloc>().databaseController,
+            rowController: rowController,
+            userProfile: context.read<GridBloc>().userProfile,
+            sidePeek: !widget.shrinkWrap && openMode == DatabasePageOpenMode.side,
+          ),
         ),
       ),
     );

@@ -114,7 +114,7 @@ class _BoardViewSettingsButtonState extends State<BoardViewSettingsButton> {
 }
 
 class BoardViewSettingsPanel extends StatefulWidget {
-  const BoardViewSettingsPanel({required this.databaseController});
+  const BoardViewSettingsPanel({super.key, required this.databaseController});
 
   final DatabaseController databaseController;
 
