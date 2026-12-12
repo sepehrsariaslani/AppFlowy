@@ -424,6 +424,7 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
             sections.add(FeedReferenceSection(_groupLabel(group, groupField, i), indexes));
           }
         } else if (previewLayout == FeedReferenceLayout.agenda) {
+          if (!mounted) return;
           final byDay = <String, List<int>>{};
           for (var i = 0; i < pageRows.length; i++) {
             final timestamp = dates[pageRows[i].id];
