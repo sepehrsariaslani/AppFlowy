@@ -89,24 +89,6 @@ class _LocalAutomationButtonState extends State<LocalAutomationButton> {
 
 class _Step {
   const _Step(this.fieldId, this.checked, {this.isText = false, this.text = '', this.isNumber = false, this.comparison = 'equal'});
-  final String? fieldId;
-  final bool checked;
-  final bool isText;
-  final String text;
-  final bool isNumber;
-  final String comparison;
-  FieldType get fieldType => isNumber ? FieldType.Number : isText ? FieldType.RichText : FieldType.Checkbox;
-  static const comparisons = ['equal', 'not_equal', 'greater', 'greater_or_equal', 'less', 'less_or_equal'];
-
-  Map<String, Object> json(String kind) => isNumber
-      ? kind == 'checkbox_equals'
-          ? {'kind': 'number_compare', 'field_id': fieldId!, 'comparison': comparison, 'value': text}
-          : {'kind': 'set_number', 'field_id': fieldId!, 'value': text}
-      : isText
-      ? kind == 'checkbox_equals'
-          ? {'kind': 'text_is_empty', 'field_id': fieldId!, 'empty': checked}
-          : {'kind': 'set_text', 'field_id': fieldId!, 'text': text}
-      : {'kind': kind, 'field_id': fieldId!, 'checked': checked};
 
   factory _Step.fromJson(Object? value, String kind) {
     final json = value as Map<String, dynamic>;
@@ -135,6 +117,25 @@ class _Step {
     throw const FormatException();
   }
 
+  final String? fieldId;
+  final bool checked;
+  final bool isText;
+  final String text;
+  final bool isNumber;
+  final String comparison;
+  FieldType get fieldType => isNumber ? FieldType.Number : isText ? FieldType.RichText : FieldType.Checkbox;
+  static const comparisons = ['equal', 'not_equal', 'greater', 'greater_or_equal', 'less', 'less_or_equal'];
+
+  Map<String, Object> json(String kind) => isNumber
+      ? kind == 'checkbox_equals'
+          ? {'kind': 'number_compare', 'field_id': fieldId!, 'comparison': comparison, 'value': text}
+          : {'kind': 'set_number', 'field_id': fieldId!, 'value': text}
+      : isText
+      ? kind == 'checkbox_equals'
+          ? {'kind': 'text_is_empty', 'field_id': fieldId!, 'empty': checked}
+          : {'kind': 'set_text', 'field_id': fieldId!, 'text': text}
+      : {'kind': kind, 'field_id': fieldId!, 'checked': checked};
+
   static String _normalizeNumber(String value) => String.fromCharCodes(value.runes.map((r) {
     if (r >= 0x06f0 && r <= 0x06f9) return r - 0x06f0 + 48;
     if (r >= 0x0660 && r <= 0x0669) return r - 0x0660 + 48;
@@ -162,15 +163,6 @@ class _Rule {
     required this.conditions,
     required this.actions,
   });
-  final String id;
-  final int revision;
-  final String name;
-  final bool enabled;
-  final String mode;
-  final String triggerKind;
-  final _Step? triggerStep;
-  final List<_Step> conditions;
-  final List<_Step> actions;
 
   factory _Rule.fromJson(Object? value, Map<String, String> scope) {
     final json = value as Map<String, dynamic>;
@@ -225,6 +217,16 @@ class _Rule {
       actions: actions,
     );
   }
+
+  final String id;
+  final int revision;
+  final String name;
+  final bool enabled;
+  final String mode;
+  final String triggerKind;
+  final _Step? triggerStep;
+  final List<_Step> conditions;
+  final List<_Step> actions;
 }
 
 class _Prepared {

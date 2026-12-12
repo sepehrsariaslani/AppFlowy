@@ -107,8 +107,6 @@ class MobileSelectionMenuStyle extends SelectionMenuStyle {
     required this.selectionMenuItemRightIconColor,
   });
 
-  final Color selectionMenuItemRightIconColor;
-
   factory MobileSelectionMenuStyle.fromTheme(ThemeData theme) {
     final c = theme.colorScheme;
     return MobileSelectionMenuStyle(
@@ -130,6 +128,8 @@ class MobileSelectionMenuStyle extends SelectionMenuStyle {
       selectionMenuTabIndicatorColor: c.primary,
     );
   }
+
+  final Color selectionMenuItemRightIconColor;
 
   static const MobileSelectionMenuStyle light = MobileSelectionMenuStyle(
     selectionMenuBackgroundColor: Color(0xFFFFFFFF),

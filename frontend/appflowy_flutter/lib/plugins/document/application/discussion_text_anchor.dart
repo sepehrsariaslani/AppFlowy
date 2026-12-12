@@ -8,6 +8,14 @@ enum DiscussionTextAnchorStatus { matchesSnapshot, changed, unavailable }
 /// UTF-16 code units. Never search for a similar quote after an edit.
 class DiscussionTextAnchor {
   const DiscussionTextAnchor._(this.blockType, this.snapshot, this.start, this.end);
+
+  factory DiscussionTextAnchor.fromJson(Map<String, dynamic> json) {
+    final result = capture(blockType: json['block_type'] as String,
+      text: json['snapshot'] as String, start: json['start'] as int, end: json['end'] as int,);
+    if (result == null) throw const FormatException('Invalid text anchor');
+    return result;
+  }
+
   final String blockType;
   final String snapshot;
   final int start;
@@ -34,13 +42,6 @@ class DiscussionTextAnchor {
       return null;
     }
     return DiscussionTextAnchor._(blockType, text, start, end);
-  }
-
-  factory DiscussionTextAnchor.fromJson(Map<String, dynamic> json) {
-    final result = capture(blockType: json['block_type'] as String,
-      text: json['snapshot'] as String, start: json['start'] as int, end: json['end'] as int,);
-    if (result == null) throw const FormatException('Invalid text anchor');
-    return result;
   }
 
   String get quote => snapshot.substring(start, end);

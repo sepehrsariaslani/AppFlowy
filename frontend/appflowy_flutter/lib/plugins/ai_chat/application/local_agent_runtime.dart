@@ -34,6 +34,23 @@ class LocalAgentDefinition {
     this.mcpAllowedTools = const [],
   });
 
+  factory LocalAgentDefinition.fromJson(Map<Object?, Object?> json) {
+    if (json['version'] != 1) {
+      throw const FormatException('Unsupported local agent definition version');
+    }
+    return LocalAgentDefinition(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      instructions: json['instructions'] as String,
+      model: json['model'] as String,
+      mcpServerLabel: json['mcpServerLabel'] as String? ?? '',
+      mcpServerUrl: json['mcpServerUrl'] as String? ?? '',
+      mcpAllowedTools: (json['mcpAllowedTools'] as List<Object?>? ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+    );
+  }
+
   final String id;
   final String name;
   final String instructions;
@@ -52,23 +69,6 @@ class LocalAgentDefinition {
         'mcpServerUrl': mcpServerUrl,
         'mcpAllowedTools': mcpAllowedTools,
       };
-
-  factory LocalAgentDefinition.fromJson(Map<Object?, Object?> json) {
-    if (json['version'] != 1) {
-      throw const FormatException('Unsupported local agent definition version');
-    }
-    return LocalAgentDefinition(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      instructions: json['instructions'] as String,
-      model: json['model'] as String,
-      mcpServerLabel: json['mcpServerLabel'] as String? ?? '',
-      mcpServerUrl: json['mcpServerUrl'] as String? ?? '',
-      mcpAllowedTools: (json['mcpAllowedTools'] as List<Object?>? ?? const [])
-          .whereType<String>()
-          .toList(growable: false),
-    );
-  }
 }
 
 class LocalAgentDefinitionStore {
@@ -221,26 +221,6 @@ class LocalAgentRunHistoryEntry {
     this.outputTruncated = false,
   });
 
-  final String operationId;
-  final String agentId;
-  final LocalAgentRunStatus status;
-  final DateTime createdAt;
-  final String output;
-  final bool outputTruncated;
-
-  Map<String, Object?> toJson() => {
-        'version': 1,
-        'operationId': operationId,
-        'agentId': agentId,
-        'status': status.name,
-        'createdAt': createdAt.toIso8601String(),
-        'output': output.runes.length > maxLocalAgentRunOutputCharacters
-            ? _truncateStoredOutput(output)
-            : output,
-        'outputTruncated': outputTruncated ||
-            output.runes.length > maxLocalAgentRunOutputCharacters,
-      };
-
   factory LocalAgentRunHistoryEntry.fromJson(Map<Object?, Object?> json) {
     if (json['version'] != 1) {
       throw const FormatException('Unsupported local agent run history version');
@@ -273,6 +253,26 @@ class LocalAgentRunHistoryEntry {
           storedOutput.runes.length > maxLocalAgentRunOutputCharacters,
     );
   }
+
+  final String operationId;
+  final String agentId;
+  final LocalAgentRunStatus status;
+  final DateTime createdAt;
+  final String output;
+  final bool outputTruncated;
+
+  Map<String, Object?> toJson() => {
+        'version': 1,
+        'operationId': operationId,
+        'agentId': agentId,
+        'status': status.name,
+        'createdAt': createdAt.toIso8601String(),
+        'output': output.runes.length > maxLocalAgentRunOutputCharacters
+            ? _truncateStoredOutput(output)
+            : output,
+        'outputTruncated': outputTruncated ||
+            output.runes.length > maxLocalAgentRunOutputCharacters,
+      };
 }
 
 class LocalAgentRunHistoryStore {
