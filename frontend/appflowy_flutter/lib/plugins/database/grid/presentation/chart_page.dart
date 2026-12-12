@@ -1845,7 +1845,9 @@ class _ChartPageState extends State<ChartPage> {
             }
             return loaded;
           });
-          if (!mounted || generation != _loadGeneration) throw StateError('databaseChart.dataChangedTitle'.tr());
+          if (!context.mounted || !mounted || generation != _loadGeneration) {
+            throw StateError('databaseChart.dataChangedTitle'.tr());
+          }
           return _formatDrilldownValue(context, field, value);
         },);
         },),);
@@ -3068,7 +3070,7 @@ class _ChartPageState extends State<ChartPage> {
                   ? await _loadCell(row, field)
                   : await pool.run(() async {
                       if (!mounted || generation != _loadGeneration) return null;
-                      return await _loadCell(row, field);
+                      return _loadCell(row, field);
                     });
             }
           }
