@@ -136,7 +136,6 @@ class _SearchResultCellState extends State<SearchResultCell> {
                       flex: 2,
                       child: RichText(
                         maxLines: 1,
-                        textAlign: TextAlign.start,
                         overflow: TextOverflow.ellipsis,
                         text: buildHighLightSpan(
                           content: title,

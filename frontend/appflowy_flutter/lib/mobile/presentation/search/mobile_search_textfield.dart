@@ -109,7 +109,6 @@ class _MobileSearchTextfieldState extends State<MobileSearchTextfield>
                 child: TextFormField(
                   autovalidateMode: AutovalidateMode.onUserInteraction,
                   focusNode: focusNode,
-                  textAlign: TextAlign.start,
                   controller: controller,
                   style: theme.textStyle.heading4.standard(
                     color: theme.textColorScheme.primary,

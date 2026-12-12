@@ -305,7 +305,6 @@ class FlowyOptionTile extends StatelessWidget {
           controller: controller,
           autofocus: enable && (autofocus ?? false),
           enabled: enable,
-          textAlign: TextAlign.start,
           textInputAction: TextInputAction.done,
           decoration: InputDecoration(
             border: InputBorder.none,
@@ -343,7 +342,6 @@ class _Toggle extends StatelessWidget {
           width: 46,
           height: 30,
           child: FittedBox(
-            fit: BoxFit.contain,
             child: CupertinoSwitch(
               value: value,
               activeTrackColor: Theme.of(context).colorScheme.primary,
