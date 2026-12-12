@@ -8,8 +8,8 @@ void main() {
       final now = DateTime(2026, 12, 31, 23, 59, 58);
       expect(WikiVerificationMetadata.untilNextCivilDay(now),
           const Duration(seconds: 2),);
-      expect(WikiVerificationMetadata.untilNextCivilDay(DateTime(2027, 1, 1)),
-          DateTime(2027, 1, 2).difference(DateTime(2027, 1, 1)),);
+      expect(WikiVerificationMetadata.untilNextCivilDay(DateTime(2027)),
+          DateTime(2027, 1, 2).difference(DateTime(2027)),);
     });
 
     test('rejects normalized invalid dates and timestamp values', () {
@@ -29,7 +29,7 @@ void main() {
       );
       expect(date, DateTime(2028, 2, 29));
       expect(WikiVerificationMetadata.isExpired(date!, now: DateTime(2028, 2, 29, 23, 59)), isFalse);
-      expect(WikiVerificationMetadata.isExpired(date, now: DateTime(2028, 3, 1)), isTrue);
+      expect(WikiVerificationMetadata.isExpired(date, now: DateTime(2028, 3)), isTrue);
       expect(WikiVerificationMetadata.encodeDate(date), '2028-02-29');
     });
   });
