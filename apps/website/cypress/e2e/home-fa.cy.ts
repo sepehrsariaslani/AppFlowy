@@ -509,11 +509,10 @@ describe('Persian Hambaft home introduction', () => {
     cy.viewport(390, 844);
     cy.visit('/plans');
     cy.get('[data-testid="hambaft-purchase-status"]').contains('حساب پذیرندهٔ زرین‌پال').should('be.visible');
-    cy.get('.appflowy-footer').contains('a', 'سیاست حریم خصوصی AppFlowy').should('have.attr', 'href', '/privacy');
-    cy.get('.appflowy-footer').contains('a', 'شرایط استفادهٔ AppFlowy').should('have.attr', 'href', '/terms');
-
     cy.intercept('GET', '/privacy.docx', { statusCode: 503, body: 'Preview unavailable' }).as('privacyPreview');
-    cy.visit('/privacy');
+    cy.get('.appflowy-footer').contains('a', 'سیاست حریم خصوصی AppFlowy')
+      .should('have.attr', 'href', '/privacy').scrollIntoView().click();
+    cy.location('pathname').should('eq', '/privacy');
     cy.wait('@privacyPreview');
     cy.get('[data-testid="upstream-legal-notice"]').should('have.attr', 'dir', 'rtl').within(() => {
       cy.contains('سند حقوقی هم‌بافت نیست').should('be.visible');
@@ -525,7 +524,9 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[role="alert"]').contains('پیش‌نمایش باز نشد').should('be.visible');
     cy.get('#preview-container').should('have.attr', 'aria-busy', 'false');
 
-    cy.visit('/terms');
+    cy.get('.appflowy-footer').contains('a', 'شرایط استفادهٔ AppFlowy')
+      .should('have.attr', 'href', '/terms').scrollIntoView().click();
+    cy.location('pathname').should('eq', '/terms');
     cy.get('[data-testid="upstream-legal-notice"]').within(() => {
       cy.get('h1').should('contain.text', 'شرایط استفادهٔ AppFlowy');
       cy.contains('a', 'دانلود اصل سند AppFlowy').should('have.attr', 'href', '/terms.docx');

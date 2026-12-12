@@ -96,6 +96,14 @@ export const links = [
         name: 'تازه‌های هم‌بافت',
         link: '/updates',
       },
+      {
+        name: 'سیاست حریم خصوصی AppFlowy',
+        link: '/privacy',
+      },
+      {
+        name: 'شرایط استفادهٔ AppFlowy',
+        link: '/terms',
+      },
     ],
   },
   {
