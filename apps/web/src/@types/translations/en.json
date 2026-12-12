@@ -4198,6 +4198,7 @@
     "aiOverviewSource": "Reference sources",
     "aiSearchSourceNames": "Search cited source names",
     "aiNoSourceNameMatches": "No openable source matches this name.",
+    "aiClearSourceSearch": "Clear source search",
     "aiPreparingOverview": "Preparing AI overview…",
     "aiStopOverview": "Stop waiting for overview",
     "aiAskFollowUp": "Ask follow-up",

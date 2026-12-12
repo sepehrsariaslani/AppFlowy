@@ -4923,6 +4923,7 @@
     "aiOverviewSource": "منابع پاسخ",
     "aiSearchSourceNames": "جست‌وجوی نام منابع پاسخ",
     "aiNoSourceNameMatches": "منبع قابل بازکردنی با این نام پیدا نشد.",
+    "aiClearSourceSearch": "پاک‌کردن جست‌وجوی منابع",
     "aiPreparingOverview": "در حال آماده‌کردن خلاصهٔ هوش مصنوعی…",
     "aiStopOverview": "لغو دریافت خلاصه",
     "aiAskFollowUp": "پرسش تکمیلی",

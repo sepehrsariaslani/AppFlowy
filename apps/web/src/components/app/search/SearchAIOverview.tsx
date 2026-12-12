@@ -196,6 +196,7 @@ function ReferenceSources({
   const navigateToView = useToView();
   const [query, setQuery] = useState('');
   const searchId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const open = Boolean(anchorEl);
   const direction = i18n?.dir?.() === 'rtl' ? 'rtl' : 'ltr';
   const horizontal = direction === 'rtl' ? 'right' : 'left';
@@ -232,10 +233,21 @@ function ReferenceSources({
           <label htmlFor={searchId} className='mb-1 block text-xs text-text-secondary'>
             {t('commandPalette.aiSearchSourceNames', { defaultValue: 'Search cited source names' })}
           </label>
-          <Input id={searchId} type='search' dir='auto' maxLength={120} aria-controls={listId} value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            className='h-8'
-          />
+          <div className='flex min-w-0 flex-wrap items-center gap-2'>
+            <Input ref={searchInput} id={searchId} type='search' dir='auto' maxLength={120} aria-controls={listId} value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              className='h-8 min-w-0 flex-1'
+            />
+            {query && (
+              <button type='button' className='min-h-8 shrink-0 rounded px-2 text-sm text-text-action hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+                onClick={() => {
+                  setQuery('');
+                  searchInput.current?.focus();
+                }}>
+                {t('commandPalette.aiClearSourceSearch', { defaultValue: 'Clear source search' })}
+              </button>
+            )}
+          </div>
         </div>
       )}
       {visibleSources.length === 0 && (

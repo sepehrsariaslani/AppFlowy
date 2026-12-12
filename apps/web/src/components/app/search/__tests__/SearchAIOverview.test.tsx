@@ -306,6 +306,13 @@ describe('SearchAIOverview', () => {
 
     fireEvent.change(input, { target: { value: 'view-0' } });
     expect(screen.getByRole('status').textContent).toBe('No openable source matches this name.');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear source search' }));
+    expect((input as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole('button', { name: 'بودجه' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Clear source search' })).toBeNull();
+    expect(mockNavigateToView).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: 'پكيج ١٢' } });
     expect(screen.getByRole('button', { name: 'پکیج ۱۲' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'بودجه' })).toBeNull();
