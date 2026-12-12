@@ -3286,6 +3286,7 @@
     "showSubgroupBoard": "نمایش زیرگروه‌ها",
     "subgroupReadOnly": "برای ویرایش، تسک را باز کنید یا به برد معمولی برگردید.",
     "column": {
+      "previewHiddenGroup": "پیش‌نمایش گروه پنهان",
       "createNewCard": "ایجاد",
       "calculate": "محاسبه",
       "calculationTooltip": "{{calculation}} {{property}}",

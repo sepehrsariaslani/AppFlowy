@@ -140,6 +140,8 @@ on:
       - 'apps/web/src/components/database/components/board/group/Group.tsx'
       - 'apps/web/src/components/database/board/BoardBulkSelection.tsx'
       - 'apps/web/src/components/database/components/board/card/CardPrimitive.tsx'
+      - 'apps/web/src/components/database/components/board/column/HiddenColumnItem.tsx'
+      - 'apps/web/src/components/database/components/board/column/__tests__/HiddenColumnItem.test.tsx'
       - 'apps/web/src/components/database/components/board/card/CardToolbar.tsx'
       - 'apps/web/src/components/database/components/board/card/__tests__/CardPrimitive.test.tsx'
       - 'apps/web/src/components/database/components/board/group/BoardSubgroupLayout.tsx'
@@ -385,6 +387,8 @@ on:
       - 'apps/web/src/components/database/components/board/group/Group.tsx'
       - 'apps/web/src/components/database/board/BoardBulkSelection.tsx'
       - 'apps/web/src/components/database/components/board/card/CardPrimitive.tsx'
+      - 'apps/web/src/components/database/components/board/column/HiddenColumnItem.tsx'
+      - 'apps/web/src/components/database/components/board/column/__tests__/HiddenColumnItem.test.tsx'
       - 'apps/web/src/components/database/components/board/card/CardToolbar.tsx'
       - 'apps/web/src/components/database/components/board/card/__tests__/CardPrimitive.test.tsx'
       - 'apps/web/src/components/database/components/board/group/BoardSubgroupLayout.tsx'
@@ -603,6 +607,7 @@ jobs:
           src/application/database-yjs/__tests__/gallery-selector.test.tsx
           src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx
           src/components/database/components/board/card/__tests__/CardPrimitive.test.tsx
+          src/components/database/components/board/column/__tests__/HiddenColumnItem.test.tsx
           src/application/database-yjs/__tests__/native-board-properties.test.ts
           src/components/database/components/board/group/__tests__/Columns.onscreen.test.tsx
           src/components/database/components/field/__tests__/CardField.memo.test.tsx

@@ -3580,6 +3580,7 @@
     "showSubgroupBoard": "Show subgroups",
     "subgroupReadOnly": "Open a task or switch to the regular board to edit.",
     "column": {
+      "previewHiddenGroup": "Preview hidden group",
       "label": "Column",
       "createNewCard": "New",
       "renameGroupTooltip": "Press to rename group",

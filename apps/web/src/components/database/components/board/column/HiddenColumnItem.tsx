@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Row } from '@/application/database-yjs';
@@ -30,6 +30,8 @@ function HiddenColumnItem({
 }) {
   const { t } = useTranslation();
   const { header } = useRenderColumn(id, fieldId);
+  const previewLabelId = useId();
+  const groupNameId = useId();
   const getRows = useCallback(() => {
     return getRowsProp(id);
   }, [getRowsProp, id]);
@@ -53,31 +55,41 @@ function HiddenColumnItem({
       className={cn(dropdownMenuItemVariants({ variant: 'default' }))}
     >
       <DragItem id={id}>
-        <HiddenItemMenu getRows={getRows}>
-          <div className={'flex w-full items-center gap-1.5'}>
-            <div data-testid={'board-hidden-group-name'} className={'w-auto max-w-[150px] overflow-hidden'}>
+        <div className='flex w-full min-w-0 items-center gap-1.5'>
+          <div className='relative flex min-w-0 flex-1 items-center gap-1.5'>
+            <div id={groupNameId} data-testid='board-hidden-group-name' className='w-auto max-w-[150px] overflow-hidden'>
               {header}
             </div>
-            <span className={'text-xs text-text-secondary'}>{count}</span>
-
-            <Button
-              data-testid={isShownOnBoard ? 'board-hidden-group-hide' : 'board-hidden-group-show'}
-              aria-label={isShownOnBoard ? t('board.column.hideColumn') : t('board.mobile.showGroup')}
-              className={cn('ml-auto', hover ? 'opacity-100' : 'opacity-0')}
-              size={'icon'}
-              variant={'ghost'}
-              onClick={(e) => {
-                e.stopPropagation();
-                const shouldShow = !isShownOnBoard;
-
-                setColumnRendered(id, shouldShow, automaticallyHidden);
-              }}
-            >
-              {/* Desktop HiddenGroupCard: a 16px hide/show eye inside the 20px icon button. */}
-              {isShownOnBoard ? <HideIcon className={'h-4 w-4'} /> : <ShowIcon className={'h-4 w-4'} />}
-            </Button>
+            <span className='text-xs text-text-secondary'>{count}</span>
+            <HiddenItemMenu getRows={getRows}>
+              <button
+                type='button'
+                data-testid='board-hidden-group-preview'
+                aria-labelledby={`${previewLabelId} ${groupNameId}`}
+                className='absolute inset-0 w-full cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-theme-thick'
+              >
+                <span id={previewLabelId} className='sr-only'>{t('board.column.previewHiddenGroup')}</span>
+              </button>
+            </HiddenItemMenu>
           </div>
-        </HiddenItemMenu>
+
+          <Button
+            data-testid={isShownOnBoard ? 'board-hidden-group-hide' : 'board-hidden-group-show'}
+            aria-label={isShownOnBoard ? t('board.column.hideColumn') : t('board.mobile.showGroup')}
+            className={cn('ms-auto shrink-0 focus-visible:opacity-100', hover ? 'opacity-100' : 'opacity-0')}
+            size='icon'
+            variant='ghost'
+            onClick={(e) => {
+              e.stopPropagation();
+              const shouldShow = !isShownOnBoard;
+
+              setColumnRendered(id, shouldShow, automaticallyHidden);
+            }}
+          >
+            {/* Desktop HiddenGroupCard: a 16px hide/show eye inside the 20px icon button. */}
+            {isShownOnBoard ? <HideIcon className='h-4 w-4' /> : <ShowIcon className='h-4 w-4' />}
+          </Button>
+        </div>
       </DragItem>
     </div>
   );
