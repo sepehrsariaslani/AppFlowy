@@ -153,12 +153,28 @@ jobs:
           test/unit_test/sprint_visible_review_test.dart
           test/unit_test/rollup_numeric_aggregation_test.dart
           test/unit_test/mobile_view_appearance_test.dart
-      - name: Verify safe agent insert and timeline localization
+      - name: Verify the agent insert guard
         if: always() && steps.pub.outcome == 'success'
-        run: >-
-          flutter test --reporter expanded
-          test/unit_test/ai_chat/chat_append_guard_test.dart
-          test/widget_test/database_timeline_localization_test.dart
+        shell: bash
+        run: |
+          set +e
+          log="$RUNNER_TEMP/installed-agent-insert.log"
+          flutter test --reporter expanded test/unit_test/ai_chat/chat_append_guard_test.dart > "$log" 2>&1
+          status=$?
+          grep -m 18 -E 'Error:|Expected:|Actual:|Exception:|\[E\]' "$log" || true
+          tail -n 25 "$log"
+          exit "$status"
+      - name: Verify timeline localization
+        if: always() && steps.pub.outcome == 'success'
+        shell: bash
+        run: |
+          set +e
+          log="$RUNNER_TEMP/installed-timeline-locale.log"
+          flutter test --reporter expanded test/widget_test/database_timeline_localization_test.dart > "$log" 2>&1
+          status=$?
+          grep -m 18 -E 'Error:|Expected:|Actual:|Exception:|\[E\]' "$log" || true
+          tail -n 25 "$log"
+          exit "$status"
       - name: Verify the tile provider contract
         id: map
         if: always() && steps.pub.outcome == 'success'
