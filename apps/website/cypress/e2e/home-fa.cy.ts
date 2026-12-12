@@ -1706,8 +1706,10 @@ it('marks the active Persian top-level link on desktop and in the mobile menu', 
   cy.get('button[aria-label="باز کردن منو"]').should('not.be.disabled').click();
   cy.get('#hambaft-mobile-menu').within(() => {
     cy.get('a.drawer-nav-row[href="/plans"]').should('have.attr', 'aria-current', 'page');
-    cy.get('a[aria-label="خانهٔ هم‌بافت"]')
-      .should('have.attr', 'href', '/').and('not.have.attr', 'aria-current').click();
+    cy.get('a[aria-label="خانهٔ هم‌بافت"]').should(($home) => {
+      expect($home).to.have.attr('href', '/');
+      expect($home).not.to.have.attr('aria-current');
+    }).click();
   });
   cy.location('pathname').should('eq', '/');
   cy.get('#hambaft-mobile-menu').should('not.be.visible');
