@@ -1,5 +1,8 @@
 describe('Hambaft links next to the upstream template catalog', () => {
-  const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
+  // The merged marketing configuration defaults to the Hambaft origin,
+  // including when an upstream AppFlowy origin is rejected.
+  const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') ?? '';
+  const hambaftOrigin = origin || 'https://hambaft.ir';
 
   it('keeps template cards usable if the creator portrait cannot load', () => {
     cy.viewport(390, 844);
@@ -18,7 +21,7 @@ describe('Hambaft links next to the upstream template catalog', () => {
     cy.visit('/templates/project-management-fixture');
     cy.contains('a', 'Agency Planning Fixture').closest('.template-item').within(() => {
       cy.get('a.template-preview')
-        .should('have.attr', 'aria-label', origin ? 'مشاهدهٔ قالب Agency Planning Fixture' : 'View Agency Planning Fixture template')
+        .should('have.attr', 'aria-label', hambaftOrigin ? 'مشاهدهٔ قالب Agency Planning Fixture' : 'View Agency Planning Fixture template')
         .and('have.attr', 'href', '/templates/agency-planning-fixture')
         .focus().should('be.focused');
       cy.get('a.template-preview iframe')
@@ -38,19 +41,19 @@ describe('Hambaft links next to the upstream template catalog', () => {
         Object.defineProperty(window.navigator, 'clipboard', { configurable: true, value: { writeText } });
       },
     });
-    const copyLabel = origin ? 'کپی پیوند قالب' : 'Copy article link';
+    const copyLabel = hambaftOrigin ? 'کپی پیوند قالب' : 'Copy article link';
     const copyButton = () => cy.get('.template-sidebar button[aria-label="' + copyLabel + '"]');
     const status = () => cy.get('.template-sidebar [data-testid="share-copy-status"]');
 
-    cy.get('.template-sidebar button[aria-label="' + (origin ? 'اشتراک‌گذاری در لینکدین' : 'Share on LinkedIn') + '"]')
+    cy.get('.template-sidebar button[aria-label="' + (hambaftOrigin ? 'اشتراک‌گذاری در لینکدین' : 'Share on LinkedIn') + '"]')
       .should('exist');
     copyButton().should('be.enabled').click();
     cy.get('@writeTemplateLink').should('have.been.calledOnce');
-    status().should('contain.text', origin ? 'پیوند کپی نشد' : 'The link could not be copied');
+    status().should('contain.text', hambaftOrigin ? 'پیوند کپی نشد' : 'The link could not be copied');
     status().should('be.visible');
     copyButton().click();
     cy.get('@writeTemplateLink').should('have.been.calledTwice');
-    status().should('contain.text', origin ? 'پیوند کپی شد.' : 'Link copied.');
+    status().should('contain.text', hambaftOrigin ? 'پیوند کپی شد.' : 'Link copied.');
     cy.location('href').then((currentUrl) => {
       cy.get('@writeTemplateLink').should('have.been.calledWith', currentUrl);
     });
@@ -60,9 +63,9 @@ describe('Hambaft links next to the upstream template catalog', () => {
     it(`separates the catalog from Persian starter files at ${width}px`, () => {
       cy.viewport(width, 900);
       cy.visit('/templates');
-      if (origin) {
+      if (hambaftOrigin) {
         cy.title().should('include', 'گالری قالب‌های هم‌بافت');
-        cy.get('head link[rel="canonical"]').should('have.attr', 'href', origin + '/templates');
+        cy.get('head link[rel="canonical"]').should('have.attr', 'href', hambaftOrigin + '/templates');
         cy.get('head meta[name="robots"]').its('0.content').should('include', 'noindex');
         cy.get('head meta[property="og:site_name"]').should('have.attr', 'content', 'هم‌بافت');
         cy.get('[data-testid="hambaft-template-gallery"]').should('have.attr', 'lang', 'fa')
@@ -98,16 +101,16 @@ describe('Hambaft links next to the upstream template catalog', () => {
     it(`explains upstream ownership on category and individual template landings at ${width}px`, () => {
       cy.viewport(width, 900);
       cy.visit('/templates/project-management-fixture');
-      if (origin) {
+      if (hambaftOrigin) {
         cy.title().should('include', 'گالری قالب‌های هم‌بافت');
-        cy.get('head link[rel="canonical"]').should('have.attr', 'href', origin + '/templates/project-management-fixture');
+        cy.get('head link[rel="canonical"]').should('have.attr', 'href', hambaftOrigin + '/templates/project-management-fixture');
         cy.get('head meta[name="robots"]').its('0.content').should('include', 'noindex');
         cy.get('[data-testid="hambaft-template-category"]').should('have.attr', 'dir', 'rtl')
           .find('h1').should('contain.text', 'Project Management Fixture');
         cy.contains('a', 'Agency Planning Fixture').click();
         cy.location('pathname').should('eq', '/templates/agency-planning-fixture');
         cy.title().should('include', 'قالب هم‌بافت');
-        cy.get('head link[rel="canonical"]').should('have.attr', 'href', origin + '/templates/agency-planning-fixture');
+        cy.get('head link[rel="canonical"]').should('have.attr', 'href', hambaftOrigin + '/templates/agency-planning-fixture');
         cy.get('head meta[name="robots"]').its('0.content').should('include', 'noindex');
         cy.get('[data-testid="hambaft-template-detail"]').should('have.attr', 'dir', 'rtl');
         cy.get('[data-testid="hambaft-template-catalog-notice"]').contains('a', 'فایل‌های شروع هم‌بافت')
