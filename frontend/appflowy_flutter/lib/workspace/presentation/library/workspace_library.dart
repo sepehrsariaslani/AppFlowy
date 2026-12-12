@@ -358,7 +358,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
     if (context.locale.languageCode == 'fa') {
       final j = Jalali.fromDateTime(date);
       final raw = '${j.year}/${j.month.toString().padLeft(2, '0')}/${j.day.toString().padLeft(2, '0')}';
-      return raw.replaceAllMapped(RegExp(r'[0-9]'), (match) =>
+      return raw.replaceAllMapped(RegExp('[0-9]'), (match) =>
         '۰۱۲۳۴۵۶۷۸۹'[int.parse(match.group(0)!)],);
     }
     return DateFormat.yMMMd(context.locale.toString()).format(date);

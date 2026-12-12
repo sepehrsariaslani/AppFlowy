@@ -811,8 +811,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('agentRunner.deleteConfirmTitle'.tr()),
-        content: Text('agentRunner.deleteConfirmBody'.tr() + '\n\n' +
-            'agentMemory.deleteAgentHint'.tr(),),
+        content: Text(
+          '${'agentRunner.deleteConfirmBody'.tr()}\n\n'
+          '${'agentMemory.deleteAgentHint'.tr()}',
+        ),
         actions: [
           if (_activeCancellation != null)
             TextButton(

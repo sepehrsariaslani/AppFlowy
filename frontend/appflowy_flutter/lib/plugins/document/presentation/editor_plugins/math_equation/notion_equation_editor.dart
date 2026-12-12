@@ -116,7 +116,7 @@ class _NotionEquationEditorState extends State<NotionEquationEditor> {
             autocorrect: false,
             enableSuggestions: false,
             decoration: InputDecoration(
-              hintText: r'E = mc^2',
+              hintText: 'E = mc^2',
               errorText: !empty && !_valid
                   ? 'notionUi.equationInvalid'.tr()
                   : null,

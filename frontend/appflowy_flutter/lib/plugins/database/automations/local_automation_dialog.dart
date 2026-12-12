@@ -145,7 +145,7 @@ class _Step {
 
   static bool _validNumber(String value) =>
       RegExp(r'^-?[0-9]+(\.[0-9]+)?$').stringMatch(value) == value &&
-      value.replaceAll(RegExp(r'[^0-9]'), '').length <= 18;
+      value.replaceAll(RegExp('[^0-9]'), '').length <= 18;
 
   static bool _validText(String value) => utf8.encode(value).length <= 256 &&
       !value.runes.any((r) => (r < 32 && r != 9 && r != 10) || (r >= 127 && r <= 159));
