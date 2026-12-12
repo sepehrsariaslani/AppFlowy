@@ -185,6 +185,13 @@ mod tests {
         pagination: &'static str,
         previous: &'static str,
         next: &'static str,
+        actions: &'static str,
+        promote: &'static str,
+        promote_confirmation: &'static str,
+        promote_success: &'static str,
+        remove: &'static str,
+        remove_confirmation: &'static str,
+        remove_success: &'static str,
     }
 
     struct GuestRowFixture {
@@ -511,7 +518,7 @@ mod tests {
         }];
         let labels = GuestLabelsFixture {
             title: "مهمان‌های فضاهای کاری",
-            description: "این فهرست فقط خواندنی است.",
+            description: "مهمان فعال را به عضو تبدیل یا از فضا حذف کنید.",
             total: "تعداد مهمان‌ها",
             table_caption: "فهرست مهمان‌ها",
             guest: "مهمان",
@@ -528,6 +535,13 @@ mod tests {
             pagination: "صفحه‌بندی مهمان‌ها",
             previous: "صفحهٔ قبل",
             next: "صفحهٔ بعد",
+            actions: "عملیات",
+            promote: "تبدیل به عضو",
+            promote_confirmation: "دسترسی مهمان عوض شود؟",
+            promote_success: "دسترسی مهمان تغییر کرد.",
+            remove: "حذف از فضا",
+            remove_confirmation: "مهمان از این فضا حذف شود؟",
+            remove_success: "مهمان حذف شد.",
         };
         let html = AdminGuestsFixture {
             rows: &rows,
@@ -548,6 +562,10 @@ mod tests {
         assert!(html.contains("&lt;guest&gt;@example.invalid"));
         assert!(html.contains("&lt;ویژه&gt;"));
         assert!(html.contains("&lt;اصلی&gt;"));
+        assert!(html.contains("hx-post=\"../../web-api/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/guests/8f8b50aa-8dcb-4139-bb56-0883a221416e/promote\""));
+        assert!(html.contains("hx-delete=\"../../web-api/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/guests/8f8b50aa-8dcb-4139-bb56-0883a221416e/remove\""));
+        assert!(html.contains("دسترسی مهمان عوض شود؟"));
+        assert!(html.contains("مهمان از این فضا حذف شود؟"));
         assert!(html.contains("page=1&amp;page_size=50"));
         assert!(!html.contains("<guest>"));
         assert!(!html.contains("<ویژه>"));

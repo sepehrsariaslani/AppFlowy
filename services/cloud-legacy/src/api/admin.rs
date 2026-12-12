@@ -27,6 +27,14 @@ pub fn admin_scope() -> Scope {
         .route(web::delete().to(cancel_workspace_invitation_handler)),
     )
     .service(
+      web::resource("/workspaces/{workspace_id}/guests/{guest_id}/promote")
+        .route(web::post().to(promote_workspace_guest_handler)),
+    )
+    .service(
+      web::resource("/workspaces/{workspace_id}/guests/{guest_id}")
+        .route(web::delete().to(remove_workspace_guest_handler)),
+    )
+    .service(
       web::resource("/workspaces/{workspace_id}/members")
         .route(web::get().to(list_workspace_members_handler)),
     )
@@ -472,6 +480,58 @@ async fn cancel_workspace_invitation_handler(
   if deleted.rows_affected() != 1 {
     return Err(actix_web::error::ErrorConflict(
       "pending invitation not found",
+    ));
+  }
+
+  Ok(AppResponse::Ok().into())
+}
+
+async fn promote_workspace_guest_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  path: web::Path<(Uuid, Uuid)>,
+) -> actix_web::Result<JsonAppResponse<()>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let (workspace_id, guest_id) = path.into_inner();
+  let promoted = crate::biz::workspace::ops::promote_active_workspace_guest(
+    &state.pg_pool,
+    &workspace_id,
+    &guest_id,
+    state.workspace_access_control.clone(),
+  )
+  .await?;
+  if !promoted {
+    return Err(actix_web::error::ErrorConflict(
+      "active workspace guest not found",
+    ));
+  }
+
+  Ok(AppResponse::Ok().into())
+}
+
+async fn remove_workspace_guest_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  path: web::Path<(Uuid, Uuid)>,
+) -> actix_web::Result<JsonAppResponse<()>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let (workspace_id, guest_id) = path.into_inner();
+  let removed = crate::biz::workspace::ops::remove_active_workspace_guest(
+    &state.pg_pool,
+    &workspace_id,
+    &guest_id,
+    state.workspace_access_control.clone(),
+  )
+  .await?;
+  if !removed {
+    return Err(actix_web::error::ErrorConflict(
+      "active workspace guest not found",
     ));
   }
 

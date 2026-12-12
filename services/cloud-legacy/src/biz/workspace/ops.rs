@@ -3,10 +3,10 @@ use database_entity::dto::{
 };
 use std::collections::HashMap;
 
-use anyhow::{anyhow, Context};
+use anyhow::{Context, anyhow};
 use redis::AsyncCommands;
 use serde_json::json;
-use sqlx::{types::uuid, PgPool};
+use sqlx::{PgPool, types::uuid};
 use std::ops::DerefMut;
 use std::sync::Arc;
 use std::time::Instant;
@@ -566,6 +566,90 @@ pub async fn remove_workspace_members(
     .await
     .context("Commit transaction to delete workspace members")?;
   Ok(())
+}
+
+pub async fn promote_active_workspace_guest(
+  pg_pool: &PgPool,
+  workspace_id: &Uuid,
+  guest_uuid: &Uuid,
+  workspace_access_control: Arc<dyn WorkspaceAccessControl>,
+) -> Result<bool, AppError> {
+  let guest_uid = sqlx::query_scalar::<_, i64>(
+    r#"
+      UPDATE public.af_workspace_member AS member
+      SET role_id = $1, updated_at = CURRENT_TIMESTAMP
+      FROM public.af_user AS user_account, public.af_workspace AS workspace
+      WHERE member.workspace_id = $2
+        AND member.uid = user_account.uid
+        AND member.workspace_id = workspace.workspace_id
+        AND user_account.uuid = $3
+        AND user_account.deleted_at IS NULL
+        AND workspace.deleted_at IS NULL
+        AND workspace.owner_uid <> member.uid
+        AND member.role_id = $4
+      RETURNING member.uid
+    "#,
+  )
+  .bind(AFRole::Member as i32)
+  .bind(workspace_id)
+  .bind(guest_uuid)
+  .bind(AFRole::Guest as i32)
+  .fetch_optional(pg_pool)
+  .await?;
+
+  let Some(guest_uid) = guest_uid else {
+    return Ok(false);
+  };
+
+  workspace_access_control
+    .insert_role(&guest_uid, workspace_id, AFRole::Member)
+    .await?;
+  Ok(true)
+}
+
+pub async fn remove_active_workspace_guest(
+  pg_pool: &PgPool,
+  workspace_id: &Uuid,
+  guest_uuid: &Uuid,
+  workspace_access_control: Arc<dyn WorkspaceAccessControl>,
+) -> Result<bool, AppError> {
+  let mut txn = pg_pool
+    .begin()
+    .await
+    .context("Begin transaction to remove workspace guest")?;
+  let guest_uid = sqlx::query_scalar::<_, i64>(
+    r#"
+      DELETE FROM public.af_workspace_member AS member
+      USING public.af_user AS user_account, public.af_workspace AS workspace
+      WHERE member.workspace_id = $1
+        AND member.uid = user_account.uid
+        AND member.workspace_id = workspace.workspace_id
+        AND user_account.uuid = $2
+        AND user_account.deleted_at IS NULL
+        AND workspace.deleted_at IS NULL
+        AND workspace.owner_uid <> member.uid
+        AND member.role_id = $3
+      RETURNING member.uid
+    "#,
+  )
+  .bind(workspace_id)
+  .bind(guest_uuid)
+  .bind(AFRole::Guest as i32)
+  .fetch_optional(&mut *txn)
+  .await?;
+
+  let Some(guest_uid) = guest_uid else {
+    return Ok(false);
+  };
+
+  workspace_access_control
+    .remove_user_from_workspace(&guest_uid, workspace_id)
+    .await?;
+  txn
+    .commit()
+    .await
+    .context("Commit transaction to remove workspace guest")?;
+  Ok(true)
 }
 
 pub async fn get_workspace_members_exclude_guest(

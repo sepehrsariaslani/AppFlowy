@@ -1,5 +1,7 @@
 <section class="admin-console-tools admin-guests" lang="fa" dir="rtl" data-console-section="guests"
-  aria-labelledby="admin-guests-heading">
+  data-refresh-url="../../web/components/admin/guests"
+  data-promote-success="{{ labels.promote_success|escape }}"
+  data-remove-success="{{ labels.remove_success|escape }}" aria-labelledby="admin-guests-heading">
   <h2 id="admin-guests-heading">{{ labels.title|escape }}</h2>
   <p>{{ labels.description|escape }}</p>
   <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
@@ -15,6 +17,7 @@
           <th scope="col">{{ labels.guest|escape }}</th>
           <th scope="col">{{ labels.workspace_name|escape }}</th>
           <th scope="col">{{ labels.joined_at|escape }}</th>
+          <th scope="col">{{ labels.actions|escape }}</th>
         </tr>
       </thead>
       <tbody>
@@ -34,6 +37,18 @@
             {% if !row.joined_at.is_empty() %}
             <time class="console-date" data-console-time datetime="{{ row.joined_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ row.joined_at|escape }}</bdi></time>
             {% else %}{{ labels.not_recorded|escape }}{% endif %}
+          </td>
+          <td>
+            <div class="admin-user-actions">
+              <button type="button" class="button cyan" title="{{ labels.promote|escape }}"
+                aria-label="{{ labels.promote|escape }}: {{ row.guest_email|escape }}"
+                hx-post="../../web-api/admin/workspaces/{{ row.workspace_id|escape }}/guests/{{ row.guest_id|escape }}/promote"
+                hx-target="#none" hx-confirm="{{ labels.promote_confirmation|escape }}">{{ labels.promote|escape }}</button>
+              <button type="button" class="button red" title="{{ labels.remove|escape }}"
+                aria-label="{{ labels.remove|escape }}: {{ row.guest_email|escape }}"
+                hx-delete="../../web-api/admin/workspaces/{{ row.workspace_id|escape }}/guests/{{ row.guest_id|escape }}/remove"
+                hx-target="#none" hx-confirm="{{ labels.remove_confirmation|escape }}">{{ labels.remove|escape }}</button>
+            </div>
           </td>
         </tr>
         {% endfor %}

@@ -69,6 +69,11 @@
     ["Magic Link Sent", "پیوند ورود ارسال شد."],
     ["success", "عملیات انجام شد."],
   ]);
+  const refreshedAdminActions = new Map([
+    ["Invitation canceled", { section: "invitations", successKey: "cancelSuccess" }],
+    ["Guest promoted", { section: "guests", successKey: "promoteSuccess" }],
+    ["Guest removed", { section: "guests", successKey: "removeSuccess" }],
+  ]);
 
   function displaySuccess(message) {
     const localized = isPersianConsole() ? persianConsoleSuccess.get(message) ?? "عملیات انجام شد." : message;
@@ -84,11 +89,12 @@
     }
     const message = result?.message;
     if (typeof message === "string" && message.trim() && (result.code === undefined || result.code === 0)) {
-      if (message === "Invitation canceled") {
-        const invitationList = document.querySelector('[data-console-section="invitations"]');
-        const refreshUrl = invitationList?.dataset.refreshUrl;
-        const cancelSuccess = invitationList?.dataset.cancelSuccess;
-        if (cancelSuccess) displayMessage(cancelSuccess, getAfColor("--af-dark-cyan"));
+      const refreshedAction = refreshedAdminActions.get(message);
+      if (refreshedAction) {
+        const list = document.querySelector(`[data-console-section="${refreshedAction.section}"]`);
+        const refreshUrl = list?.dataset.refreshUrl;
+        const successMessage = list?.dataset[refreshedAction.successKey];
+        if (successMessage) displayMessage(successMessage, getAfColor("--af-dark-cyan"));
         else displaySuccess(message);
         if (refreshUrl) htmx.ajax("GET", refreshUrl, { target: "#sidebar-content" });
       } else {

@@ -197,6 +197,52 @@ pub async fn get_admin_guests(
   from_json_response(resp).await
 }
 
+pub async fn promote_admin_workspace_guest(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  workspace_id: &str,
+  guest_id: &str,
+) -> Result<(), Error> {
+  let http_client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(15))
+    .build()?;
+  let resp = http_client
+    .post(format!(
+      "{}/api/admin/workspaces/{}/guests/{}/promote",
+      appflowy_cloud_base_url.trim_end_matches('/'),
+      workspace_id,
+      guest_id
+    ))
+    .header("Authorization", format!("Bearer {}", access_token))
+    .send()
+    .await?;
+
+  check_response(resp).await
+}
+
+pub async fn remove_admin_workspace_guest(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  workspace_id: &str,
+  guest_id: &str,
+) -> Result<(), Error> {
+  let http_client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(15))
+    .build()?;
+  let resp = http_client
+    .delete(format!(
+      "{}/api/admin/workspaces/{}/guests/{}",
+      appflowy_cloud_base_url.trim_end_matches('/'),
+      workspace_id,
+      guest_id
+    ))
+    .header("Authorization", format!("Bearer {}", access_token))
+    .send()
+    .await?;
+
+  check_response(resp).await
+}
+
 pub async fn get_user_workspace_usages(
   access_token: &str,
   appflowy_cloud_base_url: &str,

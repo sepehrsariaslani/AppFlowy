@@ -2,7 +2,7 @@ use crate::error::WebApiError;
 use crate::ext::api::{
   accept_workspace_invitation, cancel_admin_workspace_invitation,
   create_admin_workspace_invitation, delete_current_user, invite_user_to_workspace,
-  leave_workspace, verify_token_cloud,
+  leave_workspace, promote_admin_workspace_guest, remove_admin_workspace_guest, verify_token_cloud,
 };
 use crate::models::{AppState, WebApiLoginRequest};
 use crate::models::{
@@ -71,6 +71,14 @@ pub fn router() -> Router<AppState> {
     .route(
       "/admin/invitations/:invite_id/cancel",
       delete(admin_invitation_cancel_handler),
+    )
+    .route(
+      "/admin/workspaces/:workspace_id/guests/:guest_id/promote",
+      post(admin_guest_promote_handler),
+    )
+    .route(
+      "/admin/workspaces/:workspace_id/guests/:guest_id/remove",
+      delete(admin_guest_remove_handler),
     )
 }
 
@@ -195,23 +203,7 @@ async fn admin_workspace_invite_handler(
   headers: HeaderMap,
   Form(param): Form<WebApiAdminWorkspaceInviteRequest>,
 ) -> Result<WebApiResponse<()>, WebApiError<'static>> {
-  if !is_same_origin_htmx_request(&headers) {
-    return Err(WebApiError::new(
-      StatusCode::FORBIDDEN,
-      "same-origin request required",
-    ));
-  }
-
-  let user = state
-    .gotrue_client
-    .user_info(&session.token.access_token)
-    .await?;
-  if user.role != "supabase_admin" {
-    return Err(WebApiError::new(
-      StatusCode::FORBIDDEN,
-      "admin role required",
-    ));
-  }
+  require_admin_htmx_request(&state, &session, &headers).await?;
 
   let role = match param.role.as_str() {
     "member" => AFRole::Member,
@@ -249,7 +241,62 @@ async fn admin_invitation_cancel_handler(
   Path(invite_id): Path<uuid::Uuid>,
   headers: HeaderMap,
 ) -> Result<WebApiResponse<()>, WebApiError<'static>> {
-  if !is_same_origin_htmx_request(&headers) {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+
+  cancel_admin_workspace_invitation(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &invite_id.to_string(),
+  )
+  .await?;
+
+  Ok(WebApiResponse::<()>::from_str("Invitation canceled".into()))
+}
+
+async fn admin_guest_promote_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path((workspace_id, guest_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+  headers: HeaderMap,
+) -> Result<WebApiResponse<()>, WebApiError<'static>> {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+
+  promote_admin_workspace_guest(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &workspace_id.to_string(),
+    &guest_id.to_string(),
+  )
+  .await?;
+
+  Ok(WebApiResponse::<()>::from_str("Guest promoted".into()))
+}
+
+async fn admin_guest_remove_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path((workspace_id, guest_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+  headers: HeaderMap,
+) -> Result<WebApiResponse<()>, WebApiError<'static>> {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+
+  remove_admin_workspace_guest(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &workspace_id.to_string(),
+    &guest_id.to_string(),
+  )
+  .await?;
+
+  Ok(WebApiResponse::<()>::from_str("Guest removed".into()))
+}
+
+async fn require_admin_htmx_request(
+  state: &AppState,
+  session: &UserSession,
+  headers: &HeaderMap,
+) -> Result<(), WebApiError<'static>> {
+  if !is_same_origin_htmx_request(headers) {
     return Err(WebApiError::new(
       StatusCode::FORBIDDEN,
       "same-origin request required",
@@ -267,14 +314,7 @@ async fn admin_invitation_cancel_handler(
     ));
   }
 
-  cancel_admin_workspace_invitation(
-    &session.token.access_token,
-    &state.appflowy_cloud_url,
-    &invite_id.to_string(),
-  )
-  .await?;
-
-  Ok(WebApiResponse::<()>::from_str("Invitation canceled".into()))
+  Ok(())
 }
 
 fn is_same_origin_htmx_request(headers: &HeaderMap) -> bool {

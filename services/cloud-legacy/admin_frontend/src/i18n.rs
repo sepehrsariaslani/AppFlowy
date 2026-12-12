@@ -92,6 +92,13 @@ pub struct AdminGuestLabels {
   pub pagination: String,
   pub previous: String,
   pub next: String,
+  pub actions: String,
+  pub promote: String,
+  pub promote_confirmation: String,
+  pub promote_success: String,
+  pub remove: String,
+  pub remove_confirmation: String,
+  pub remove_success: String,
 }
 
 pub struct AdminWorkspaceMemberLabels {
@@ -256,6 +263,13 @@ pub fn admin_guest_labels() -> AdminGuestLabels {
     pagination: text("pagination"),
     previous: text("previous"),
     next: text("next"),
+    actions: text("actions"),
+    promote: text("promote"),
+    promote_confirmation: text("promoteConfirmation"),
+    promote_success: text("promoteSuccess"),
+    remove: text("remove"),
+    remove_confirmation: text("removeConfirmation"),
+    remove_success: text("removeSuccess"),
   }
 }
 
@@ -447,6 +461,13 @@ mod tests {
         "pagination",
         "previous",
         "next",
+        "actions",
+        "promote",
+        "promoteConfirmation",
+        "promoteSuccess",
+        "remove",
+        "removeConfirmation",
+        "removeSuccess",
       ] {
         assert!(
           section
