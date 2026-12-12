@@ -246,6 +246,57 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(screen.queryByRole('button', { name: /Open transcript/ })).toBeNull();
   });
 
+  it('previews the first summary without changing the existing Yjs meeting until Save', async () => {
+    const { sharedRoot, blockId, summaryId } = renderMeeting();
+    expect(Node.string(traverseBlock(summaryId, sharedRoot)!)).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Notes' }));
+    const beforePreview = traverseBlock(blockId, sharedRoot);
+
+    mockFetch.mockImplementation(async (_payload, callback) => {
+      callback('Candidate first summary.', '');
+      return { streamPromise: Promise.resolve() };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview a new summary' }));
+    const draft = await screen.findByTestId('meeting-summary-draft');
+
+    expect(within(draft).getByText('Candidate first summary.')).toBeTruthy();
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(beforePreview);
+    expect(screen.queryByRole('button', { name: 'Generate summary' })).toBeNull();
+    fireEvent.click(within(draft).getByRole('button', { name: 'Save as first summary' }));
+
+    expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
+    expect(Node.string(traverseBlock(summaryId, sharedRoot)!)).toBe('Candidate first summary.');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not save a first draft after its source is removed', async () => {
+    const { sharedRoot, summaryId, transcriptId } = renderMeeting();
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const sourceId = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+    const before = traverseBlock(summaryId, sharedRoot);
+
+    mockFetch.mockImplementation(async (_payload, callback) => {
+      callback('Stale first draft.', '');
+      return { streamPromise: Promise.resolve() };
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Preview a new summary' }));
+    await screen.findByTestId('meeting-summary-draft');
+    act(() => { deleteBlock(sharedRoot, sourceId); });
+    fireEvent.click(screen.getByRole('button', { name: 'Save as first summary' }));
+
+    expect(traverseBlock(summaryId, sharedRoot)).toEqual(before);
+    expect(notify.error).toHaveBeenCalledWith(translations.document.aiMeeting.draft.changed);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not request a preview for an empty read-only summary', () => {
+    mockReadOnly = true;
+    renderMeeting();
+
+    expect(screen.queryByRole('button', { name: 'Preview a new summary' })).toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('keeps the saved summary until a draft is explicitly applied', async () => {
     const { sharedRoot, summaryId } = renderMeeting();
 

@@ -2758,6 +2758,8 @@
         "preview": "Preview a new summary",
         "explanation": "This draft is not saved. Check it before replacing the current summary.",
         "apply": "Replace saved summary",
+        "firstExplanation": "This first draft is not saved. Check it before adding it to the meeting.",
+        "save": "Save as first summary",
         "discard": "Discard draft",
         "changed": "The summary or its sources changed. The saved summary was not replaced."
       },

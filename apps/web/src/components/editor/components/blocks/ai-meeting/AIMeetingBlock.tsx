@@ -530,8 +530,15 @@ export const AIMeetingBlock = memo(
       }, [activeTabKey, handleRegenerateMenuClose]);
 
       const showSummaryRegenerate = activeTabKey === 'summary' && activeCopyItem.hasContent && !regenerate.draftMarkdown;
-      const canRequestDraft = showSummaryRegenerate && hasSource && !readOnly && meetingEnabled &&
-        regenerate.isAIEnabled && !importer.busy && !regenerate.isRegeneratingSummary;
+      const canRequestDraft = Boolean(sectionNodes.summaryNode) && !regenerate.draftMarkdown && hasSource &&
+        !readOnly && meetingEnabled && regenerate.isAIEnabled && !importer.busy && !regenerate.isRegeneratingSummary;
+      const previewDraftControl = canRequestDraft ? (
+        <Button type='button' size='sm' variant='outline'
+          onClick={() => { void regenerate.handleRegenerateSummary({ previewOnly: true }); }}
+        >
+          {t('document.aiMeeting.draft.preview')}
+        </Button>
+      ) : null;
       const summaryControl = !readOnly && regenerate.isAIEnabled && !importer.busy && !regenerate.isRegeneratingSummary && (hasSource || hasSummary) ? (
         <RegenerateMenu
           action={hasSummary ? 'regenerate' : 'generate'}
@@ -607,7 +614,8 @@ export const AIMeetingBlock = memo(
                   {t('button.cancel')}
                 </Button>
               )}
-              {!hasSummary && summaryControl}
+              {!hasSummary && !regenerate.draftMarkdown && summaryControl}
+              {!hasSummary && previewDraftControl}
             </div>
             {!readOnly && regenerate.isAIEnabled && meetingEnabled && workspaceId && viewId && (
               <AIMeetingRecording
@@ -680,13 +688,7 @@ export const AIMeetingBlock = memo(
                         onChange={importer.setLanguage}
                       />
                     )}
-                    {canRequestDraft && (
-                      <Button type='button' size='sm' variant='outline'
-                        onClick={() => { void regenerate.handleRegenerateSummary({ previewOnly: true }); }}
-                      >
-                        {t('document.aiMeeting.draft.preview')}
-                      </Button>
-                    )}
+                    {hasSummary && activeTabKey === 'summary' && previewDraftControl}
                     {showSummaryRegenerate && summaryControl}
                     <AIMeetingMoreMenu activeCopyItem={activeCopyItem} onCopy={handleCopy}
                       onDownloadTranscript={activeTabKey === 'transcript' && hasTranscript ? downloadTranscript : undefined}
@@ -738,17 +740,17 @@ export const AIMeetingBlock = memo(
             ) : regenerate.isRegeneratingSummary && activeTabKey === 'summary' ? (
               <AIMeetingImportProgress stage={regenerate.isPreprocessingSpeakers ? 'analyzing' : 'summarizing'} />
             ) : null}
-            {activeTabKey === 'summary' && regenerate.draftMarkdown && (
+            {(activeTabKey === 'summary' || regenerate.isFirstDraft) && regenerate.draftMarkdown && (
               <section contentEditable={false} className='mx-4 mb-3 rounded-lg border border-border-primary p-3'
                 aria-label={t('document.aiMeeting.draft.preview')} data-testid='meeting-summary-draft'
               >
-                <p className='text-sm font-medium text-text-primary'>{t('document.aiMeeting.draft.explanation')}</p>
+                <p className='text-sm font-medium text-text-primary'>{t(regenerate.isFirstDraft ? 'document.aiMeeting.draft.firstExplanation' : 'document.aiMeeting.draft.explanation')}</p>
                 <pre dir='auto' className='my-3 max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-sm text-text-primary'>
                   {regenerate.draftMarkdown.replace(/\{ref:[^}]+\}/g, '')}
                 </pre>
                 <div className='flex flex-wrap gap-2'>
                   <Button type='button' size='sm' onClick={regenerate.applyDraft}>
-                    {t('document.aiMeeting.draft.apply')}
+                    {t(regenerate.isFirstDraft ? 'document.aiMeeting.draft.save' : 'document.aiMeeting.draft.apply')}
                   </Button>
                   <Button type='button' variant='outline' size='sm' onClick={regenerate.dismissDraft}>
                     {t('document.aiMeeting.draft.discard')}
