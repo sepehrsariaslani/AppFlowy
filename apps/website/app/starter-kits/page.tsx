@@ -140,6 +140,12 @@ export default function HambaftStarterKitsPage() {
           به‌جای جدول خالی، با یک نمونهٔ فارسی شروع کنید. این فایل‌ها رایگان‌اند و چند ردیف نمونه دارند که می‌توانید با
           کارهای خودتان جایگزین کنید.
         </p>
+        <p className='mt-3 text-sm leading-7 text-text-secondary'>
+          فایل‌های این صفحه با قالب‌های قابل‌پیش‌نمایش گالری فرق دارند.{' '}
+          <Link href='/templates' data-testid='hambaft-starter-gallery' className='font-medium underline underline-offset-4'>
+            دیدن گالری قالب‌ها
+          </Link>
+        </p>
       </header>
       <LocalTopicFinder
         topics={starters.map(({ id, title, fields, summary }) => ({

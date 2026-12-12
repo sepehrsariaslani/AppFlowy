@@ -341,7 +341,10 @@ describe('Persian Hambaft home introduction', () => {
       });
     }
     cy.get('[data-testid="starter-customer-follow-up"]').contains('تماس خودکار راه نمی‌اندازد').should('be.visible');
-    cy.get('[data-testid="hambaft-starters"]').contains('a', 'فهرست جداگانهٔ قالب‌های AppFlowy').should('have.attr', 'href', '/templates');
+    cy.get('[data-testid="hambaft-starter-gallery"]')
+      .should('be.visible')
+      .and('contain.text', 'دیدن گالری قالب‌ها')
+      .and('have.attr', 'href', '/templates');
   });
 
   it('opens the Persian help from mobile resources and offers only verified Hambaft links', () => {
