@@ -2185,6 +2185,8 @@
     },
     "field": {
       "label": "Property",
+      "description": "Property description",
+      "descriptionPlaceholder": "Add guidance for this property…",
       "hide": "Hide property",
       "show": "Show property",
       "freezeUpToColumn": "Freeze up to this column",

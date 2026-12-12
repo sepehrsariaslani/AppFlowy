@@ -9,6 +9,7 @@
  * - useAddPropertyRightDispatch
  * - useDeletePropertyDispatch
  * - useUpdatePropertyNameDispatch
+ * - useUpdatePropertyDescriptionDispatch
  * - useUpdatePropertyIconDispatch
  * - useHidePropertyDispatch
  * - useShowPropertyDispatch
@@ -26,6 +27,7 @@ export {
   useAddPropertyRightDispatch,
   useDeletePropertyDispatch,
   useUpdatePropertyNameDispatch,
+  useUpdatePropertyDescriptionDispatch,
   useUpdatePropertyIconDispatch,
   useHidePropertyDispatch,
   useShowPropertyDispatch,

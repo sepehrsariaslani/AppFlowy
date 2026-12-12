@@ -1717,6 +1717,38 @@ export function useUpdatePropertyNameDispatch(fieldId: string) {
   );
 }
 
+export function useUpdatePropertyDescriptionDispatch(fieldId: string) {
+  const database = useDatabase();
+  const sharedRoot = useSharedRoot();
+
+  return useCallback(
+    (description: string) => {
+      executeOperations(
+        sharedRoot,
+        [
+          () => {
+            const field = database?.get(YjsDatabaseKey.fields)?.get(fieldId);
+
+            if (!field) {
+              throw new Error(`Field not found`);
+            }
+
+            field.set(YjsDatabaseKey.last_modified, String(dayjs().unix()));
+
+            if (description.length > 0) {
+              field.set(YjsDatabaseKey.description, description);
+            } else {
+              field.delete(YjsDatabaseKey.description);
+            }
+          },
+        ],
+        'updatePropertyDescription'
+      );
+    },
+    [database, fieldId, sharedRoot]
+  );
+}
+
 function createField(type: FieldType, fieldId: string, fieldName?: string, createdAt?: string) {
   const createSimpleField = (fieldType: FieldType, initTypeOption?: (typeOption: YMapFieldTypeOption) => void) => {
     const field = new Y.Map() as YDatabaseField;
@@ -2509,6 +2541,12 @@ export function useDuplicatePropertyDispatch() {
             newField.set(YjsDatabaseKey.last_modified, String(dayjs().unix()));
             newField.set(YjsDatabaseKey.is_primary, false);
             newField.set(YjsDatabaseKey.icon, field.get(YjsDatabaseKey.icon));
+            const description = field.get(YjsDatabaseKey.description);
+
+            if (typeof description === 'string') {
+              newField.set(YjsDatabaseKey.description, description);
+            }
+
             const fieldTypeOptionMap = field.get(YjsDatabaseKey.type_option);
 
             if (fieldTypeOptionMap) {

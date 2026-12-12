@@ -8,6 +8,7 @@ import {
   useDuplicatePropertyDispatch,
   useReorderColumnDispatch,
   useUpdateNumberTypeOption,
+  useUpdatePropertyDescriptionDispatch,
   useUpdatePropertyIconDispatch,
   useUpdatePropertyNameDispatch,
 } from '@/application/database-yjs/dispatch';
@@ -153,6 +154,7 @@ function createWrapper(fixture: Fixture) {
 
 function useFieldMetadataHistory() {
   const updateName = useUpdatePropertyNameDispatch(textFieldId);
+  const updateDescription = useUpdatePropertyDescriptionDispatch(textFieldId);
   const updateIcon = useUpdatePropertyIconDispatch(textFieldId);
   const updateRelationName = useUpdatePropertyNameDispatch(relationFieldId);
   const updateRelationIcon = useUpdatePropertyIconDispatch(relationFieldId);
@@ -167,6 +169,7 @@ function useFieldMetadataHistory() {
     reorderField,
     updateIcon,
     updateName,
+    updateDescription,
     updateNumberTypeOption,
     updateRelationIcon,
     updateRelationName,
@@ -193,13 +196,14 @@ function getNumberFormat(fixture: Fixture) {
     .get(YjsDatabaseKey.format);
 }
 
-function expectOrdinaryDuplicate(fixture: Fixture, duplicatedFieldId: string) {
+function expectOrdinaryDuplicate(fixture: Fixture, duplicatedFieldId: string, description?: string) {
   const field = fixture.fields.get(duplicatedFieldId);
 
   expect(field).toBeDefined();
   expect(field.get(YjsDatabaseKey.name)).toBe('Text (copy)');
   expect(field.get(YjsDatabaseKey.type)).toBe(FieldType.RichText);
   expect(field.get(YjsDatabaseKey.icon)).toBe('text-icon');
+  if (description !== undefined) expect(field.get(YjsDatabaseKey.description)).toBe(description);
   expect(getFieldOrderIds(fixture)).toEqual([
     textFieldId,
     duplicatedFieldId,
@@ -270,6 +274,23 @@ describe('field metadata production hooks use database history', () => {
     expect(fixture.fields.get(textFieldId).get(YjsDatabaseKey.icon)).toBe('updated-icon');
   });
 
+  it('updates and clears a field description with undo and redo support', () => {
+    const fixture = createFixture();
+    const { result } = renderHook(useFieldMetadataHistory, { wrapper: createWrapper(fixture) });
+
+    act(() => result.current.updateDescription('Quantity charged for each product'));
+    expect(fixture.fields.get(textFieldId).get(YjsDatabaseKey.description)).toBe('Quantity charged for each product');
+
+    act(() => result.current.history.undo());
+    expect(fixture.fields.get(textFieldId).has(YjsDatabaseKey.description)).toBe(false);
+
+    act(() => result.current.history.redo());
+    expect(fixture.fields.get(textFieldId).get(YjsDatabaseKey.description)).toBe('Quantity charged for each product');
+
+    act(() => result.current.updateDescription(''));
+    expect(fixture.fields.get(textFieldId).has(YjsDatabaseKey.description)).toBe(false);
+  });
+
   it('renames a Relation field and undoes and redoes the local name', () => {
     const fixture = createFixture();
     const { result } = renderHook(useFieldMetadataHistory, { wrapper: createWrapper(fixture) });
@@ -314,13 +335,15 @@ describe('field metadata production hooks use database history', () => {
 
   it('duplicates a non-relation field atomically and undoes and redoes every local copy', () => {
     const fixture = createFixture();
+
+    fixture.fields.get(textFieldId).set(YjsDatabaseKey.description, 'Shared help text');
     const { result } = renderHook(useFieldMetadataHistory, { wrapper: createWrapper(fixture) });
     let duplicatedFieldId = '';
 
     act(() => {
       duplicatedFieldId = result.current.duplicateField(textFieldId);
     });
-    expectOrdinaryDuplicate(fixture, duplicatedFieldId);
+    expectOrdinaryDuplicate(fixture, duplicatedFieldId, 'Shared help text');
 
     act(() => result.current.history.undo());
     expect(fixture.fields.has(duplicatedFieldId)).toBe(false);
@@ -329,7 +352,7 @@ describe('field metadata production hooks use database history', () => {
     expect(getRow(fixture).get(YjsDatabaseKey.cells).has(duplicatedFieldId)).toBe(false);
 
     act(() => result.current.history.redo());
-    expectOrdinaryDuplicate(fixture, duplicatedFieldId);
+    expectOrdinaryDuplicate(fixture, duplicatedFieldId, 'Shared help text');
   });
 
   it('duplicates a Relation field as one-way and undoes and redoes every local copy', () => {

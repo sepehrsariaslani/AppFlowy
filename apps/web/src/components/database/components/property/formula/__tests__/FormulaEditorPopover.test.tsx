@@ -244,6 +244,30 @@ describe('formula editor opened from a cell', () => {
 });
 
 describe('formula editor opened from the property menu', () => {
+  it('saves and clears the field description from the property menu', () => {
+    const f = fixture();
+
+    render(<PropertyMenu fieldId={'double'} open onOpenChange={jest.fn()} />, { wrapper: f.wrapper });
+    const description = screen.getByTestId('property-description-editor').querySelector('textarea');
+
+    expect(description).not.toBeNull();
+    fireEvent.change(description!, { target: { value: 'Calculated as twice the price' } });
+    expect(f.fields.get('double').get(YjsDatabaseKey.description)).toBe('Calculated as twice the price');
+
+    fireEvent.change(description!, { target: { value: '' } });
+    expect(f.fields.get('double').has(YjsDatabaseKey.description)).toBe(false);
+  });
+
+  it('lets system attribution fields keep metadata editing without enabling type switching', () => {
+    const f = fixture();
+
+    f.fields.get('double').set(YjsDatabaseKey.type, FieldType.CreatedBy);
+    render(<PropertyMenu fieldId={'double'} open onOpenChange={jest.fn()} />, { wrapper: f.wrapper });
+
+    expect(screen.getByTestId('property-description-editor')).toBeTruthy();
+    expect(screen.queryByTestId('property-type-trigger')).toBeNull();
+  });
+
   it('stays a centered dialog with the same editor', async () => {
     const f = fixture();
 

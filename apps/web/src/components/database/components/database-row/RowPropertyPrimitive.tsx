@@ -36,6 +36,8 @@ function RowPropertyPrimitive({
   const fieldType = Number(field?.get(YjsDatabaseKey.type)) as FieldType;
   const isAIField = [FieldType.Summary, FieldType.Translate].includes(fieldType);
   const fieldName = field?.get(YjsDatabaseKey.name) || '';
+  const rawDescription = field?.get(YjsDatabaseKey.description);
+  const fieldDescription = typeof rawDescription === 'string' ? rawDescription.trim() : '';
   const isEditingDisabled = isFieldEditingDisabled(fieldType);
   const fallbackFieldName =
     fieldType === FieldType.Relation
@@ -53,7 +55,7 @@ function RowPropertyPrimitive({
       <PropertyMenu
         open={isActive}
         onOpenChange={(status) => {
-          if (status && (readOnly || isEditingDisabled || disableFieldEditing)) {
+          if (status && (readOnly || disableFieldEditing)) {
             return;
           }
 
@@ -81,7 +83,16 @@ function RowPropertyPrimitive({
                 className={'flex-1 gap-1.5 truncate text-sm text-text-primary'}
               />
             </TooltipTrigger>
-            <TooltipContent side={'left'}>{tooltipContent}</TooltipContent>
+            <TooltipContent side={'left'}>
+              {fieldDescription ? (
+                <div className='max-w-xs space-y-1'>
+                  <div>{tooltipContent}</div>
+                  <p className='text-xs text-text-secondary'>{fieldDescription}</p>
+                </div>
+              ) : (
+                tooltipContent
+              )}
+            </TooltipContent>
           </Tooltip>
           {isAIField && <AIIndicatorSvg className={'h-5 w-5 min-w-5 text-text-featured'} />}
         </div>

@@ -688,6 +688,7 @@ export enum YjsDatabaseKey {
   created_by = 'created_by',
   last_edited_by = 'last_edited_by',
   name = 'name',
+  description = 'description',
   type = 'ty',
   type_option = 'type_option',
   content = 'content',

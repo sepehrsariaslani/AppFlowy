@@ -7,6 +7,7 @@ import {
   useHidePropertyDispatch,
   useShowPropertyDispatch,
   useSwitchPropertyType,
+  useUpdatePropertyDescriptionDispatch,
   useUpdatePropertyNameDispatch,
 } from '@/application/database-yjs/dispatch';
 import { useUpdateRelationTypeOption } from '@/application/database-yjs/dispatch/relation';
@@ -39,6 +40,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { TextareaAutosize } from '@/components/ui/textarea-autosize';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Log } from '@/utils/log';
 
@@ -73,7 +75,9 @@ function PropertyMenu({
   const [formulaDialogOpen, setFormulaDialogOpen] = useState(false);
   const switchType = useSwitchPropertyType();
   const updatePropertyName = useUpdatePropertyNameDispatch(fieldId);
+  const updatePropertyDescription = useUpdatePropertyDescriptionDispatch(fieldId);
   const updateRelationTypeOption = useUpdateRelationTypeOption(fieldId);
+  const fieldDescription = field?.get(YjsDatabaseKey.description);
   const initialRelationFieldName =
     field?.get(YjsDatabaseKey.name) || t('grid.field.relationFieldName');
 
@@ -186,10 +190,6 @@ function PropertyMenu({
     }
   }, [fieldId, type, handleRequestFormula]);
 
-  if (isEditingDisabled) {
-    return children ? <>{children}</> : null;
-  }
-
   return (
     <>
       <DropdownMenu open={open} onOpenChange={onOpenChange}>
@@ -198,24 +198,41 @@ function PropertyMenu({
         </DropdownMenuTrigger>
         <DropdownMenuContent side={'bottom'} align={'start'} onCloseAutoFocus={(e) => e.preventDefault()}>
           <PropertyProfile onEnter={() => onOpenChange?.(false)} className={'mb-2'} fieldId={fieldId} />
-          {isPrimary ? (
-            <Tooltip disableHoverableContent>
-              <TooltipTrigger asChild>
-                <div>
-                  <PropertySelectTrigger fieldId={fieldId} disabled />
-                </div>
-              </TooltipTrigger>
-              <TooltipContent side={'bottom'}>{t('grid.field.switchPrimaryFieldTooltip')}</TooltipContent>
-            </Tooltip>
-          ) : (
-            <PropertySelectTrigger
-              fieldId={fieldId}
-              onRequestRelation={handleRequestRelation}
-              onRequestFormula={handleRequestFormula}
-            />
-          )}
+          {!isEditingDisabled &&
+            (isPrimary ? (
+              <Tooltip disableHoverableContent>
+                <TooltipTrigger asChild>
+                  <div>
+                    <PropertySelectTrigger fieldId={fieldId} disabled />
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side={'bottom'}>{t('grid.field.switchPrimaryFieldTooltip')}</TooltipContent>
+              </Tooltip>
+            ) : (
+              <PropertySelectTrigger
+                fieldId={fieldId}
+                onRequestRelation={handleRequestRelation}
+                onRequestFormula={handleRequestFormula}
+              />
+            ))}
 
           {propertyContent}
+          <div className='space-y-1 px-2 py-2' data-testid='property-description-editor'>
+            <label htmlFor={`property-description-${fieldId}`} className='text-xs font-medium text-text-secondary'>
+              {t('grid.field.description')}
+            </label>
+            <TextareaAutosize
+              id={`property-description-${fieldId}`}
+              aria-label={t('grid.field.description')}
+              placeholder={t('grid.field.descriptionPlaceholder')}
+              minRows={2}
+              maxRows={5}
+              className='w-full'
+              value={typeof fieldDescription === 'string' ? fieldDescription : ''}
+              onChange={(event) => updatePropertyDescription(event.target.value)}
+              onKeyDown={(event) => event.stopPropagation()}
+            />
+          </div>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             {operations.map((operation) => (

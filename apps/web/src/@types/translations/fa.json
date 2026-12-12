@@ -1823,6 +1823,8 @@
       "isNotEmpty": "خالی نیست"
     },
     "field": {
+      "description": "توضیحات ویژگی",
+      "descriptionPlaceholder": "برای این ویژگی راهنما بنویسید…",
       "hide": "پنهان کردن",
       "freezeUpToColumn": "ثابت نگه‌داشتن تا این ستون",
       "unfreezeColumns": "لغو ثابت‌ماندن ستون‌ها",
