@@ -80,6 +80,24 @@ pub struct AdminInvitation {
   pub updated_at: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct AdminGuestPage {
+  pub guests: Vec<AdminGuest>,
+  pub page: u32,
+  pub page_size: u32,
+  pub total_count: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AdminGuest {
+  pub guest_id: Uuid,
+  pub guest_name: Option<String>,
+  pub guest_email: String,
+  pub workspace_id: Uuid,
+  pub workspace_name: Option<String>,
+  pub joined_at: Option<String>,
+}
+
 #[derive(Deserialize)]
 #[allow(dead_code)]
 pub struct UserProfile {

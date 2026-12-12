@@ -5,7 +5,7 @@ use gotrue_entity::{dto::User, sso::SSOProvider};
 use crate::{
   askama_entities::WorkspaceWithMembers,
   ext::entities::WorkspaceUsageLimits,
-  i18n::{AdminInvitationLabels, AdminWorkspaceLabels},
+  i18n::{AdminGuestLabels, AdminInvitationLabels, AdminWorkspaceLabels},
 };
 
 #[derive(Template)]
@@ -120,6 +120,7 @@ pub struct AdminHome<'a> {
   pub user: &'a User,
   pub workspaces_nav_label: &'a str,
   pub invitations_nav_label: &'a str,
+  pub guests_nav_label: &'a str,
 }
 
 #[derive(Template)]
@@ -171,6 +172,29 @@ pub struct AdminInvitationRow {
   pub status: String,
   pub created_at: String,
   pub updated_at: String,
+}
+
+#[derive(Template)]
+#[template(path = "components/admin_guests.html")]
+pub struct AdminGuests<'a> {
+  pub rows: &'a [AdminGuestRow],
+  pub total_count: i64,
+  pub current_page: u32,
+  pub page_count: u32,
+  pub previous_page: u32,
+  pub next_page: u32,
+  pub show_previous: bool,
+  pub show_next: bool,
+  pub labels: &'a AdminGuestLabels,
+}
+
+pub struct AdminGuestRow {
+  pub guest_id: String,
+  pub guest_name: String,
+  pub guest_email: String,
+  pub workspace_id: String,
+  pub workspace_name: String,
+  pub joined_at: String,
 }
 
 pub struct AdminHealthCheck {

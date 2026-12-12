@@ -17,6 +17,7 @@ pub fn admin_scope() -> Scope {
   web::scope("/api/admin")
     .service(web::resource("/workspaces").route(web::get().to(list_workspaces_handler)))
     .service(web::resource("/invitations").route(web::get().to(list_invitations_handler)))
+    .service(web::resource("/guests").route(web::get().to(list_guests_handler)))
 }
 
 #[derive(Debug, Deserialize)]
@@ -61,6 +62,24 @@ struct AdminInvitation {
 #[derive(Debug, Serialize)]
 struct AdminInvitationPage {
   invitations: Vec<AdminInvitation>,
+  page: u32,
+  page_size: u32,
+  total_count: i64,
+}
+
+#[derive(Debug, Serialize, FromRow)]
+struct AdminGuest {
+  guest_id: Uuid,
+  guest_name: Option<String>,
+  guest_email: String,
+  workspace_id: Uuid,
+  workspace_name: Option<String>,
+  joined_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Serialize)]
+struct AdminGuestPage {
+  guests: Vec<AdminGuest>,
   page: u32,
   page_size: u32,
   total_count: i64,
@@ -180,6 +199,72 @@ async fn list_invitations_handler(
     AppResponse::Ok()
       .with_data(AdminInvitationPage {
         invitations,
+        page,
+        page_size,
+        total_count,
+      })
+      .into(),
+  )
+}
+
+async fn list_guests_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  query: Query<AdminListQuery>,
+) -> actix_web::Result<JsonAppResponse<AdminGuestPage>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let (page, page_size, offset) = normalized_pagination(&query);
+  let total_count = sqlx::query_scalar::<_, i64>(
+    r#"
+      SELECT COUNT(*)
+      FROM public.af_workspace_member m
+      JOIN public.af_workspace w ON w.workspace_id = m.workspace_id
+      JOIN public.af_user u ON u.uid = m.uid
+      WHERE m.role_id = $1 AND w.deleted_at IS NULL AND u.deleted_at IS NULL
+    "#,
+  )
+  .bind(AFRole::Guest as i32)
+  .fetch_one(&state.pg_pool)
+  .await
+  .map_err(|error| {
+    tracing::error!("Failed to count admin guests: {:?}", error);
+    actix_web::error::ErrorInternalServerError("guest listing failed")
+  })?;
+
+  let guests = sqlx::query_as::<_, AdminGuest>(
+    r#"
+      SELECT
+        u.uuid AS guest_id,
+        u.name AS guest_name,
+        u.email AS guest_email,
+        w.workspace_id,
+        w.workspace_name,
+        m.created_at AS joined_at
+      FROM public.af_workspace_member m
+      JOIN public.af_workspace w ON w.workspace_id = m.workspace_id
+      JOIN public.af_user u ON u.uid = m.uid
+      WHERE m.role_id = $1 AND w.deleted_at IS NULL AND u.deleted_at IS NULL
+      ORDER BY m.created_at DESC NULLS LAST, w.workspace_id, u.uuid
+      LIMIT $2 OFFSET $3
+    "#,
+  )
+  .bind(AFRole::Guest as i32)
+  .bind(i64::from(page_size))
+  .bind(offset)
+  .fetch_all(&state.pg_pool)
+  .await
+  .map_err(|error| {
+    tracing::error!("Failed to read admin guest page: {:?}", error);
+    actix_web::error::ErrorInternalServerError("guest listing failed")
+  })?;
+
+  Ok(
+    AppResponse::Ok()
+      .with_data(AdminGuestPage {
+        guests,
         page,
         page_size,
         total_count,

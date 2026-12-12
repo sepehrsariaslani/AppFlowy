@@ -65,6 +65,30 @@ pub struct AdminInvitationLabels {
   pub next: String,
 }
 
+pub struct AdminGuestLabels {
+  pub nav: String,
+  pub load_failed: String,
+  pub title: String,
+  pub description: String,
+  pub total: String,
+  pub table_caption: String,
+  pub guest: String,
+  pub guest_id: String,
+  pub email: String,
+  pub workspace_name: String,
+  pub workspace_id: String,
+  pub joined_at: String,
+  pub not_recorded: String,
+  pub unnamed_workspace: String,
+  pub unknown_guest: String,
+  pub empty: String,
+  pub page: String,
+  pub of: String,
+  pub pagination: String,
+  pub previous: String,
+  pub next: String,
+}
+
 pub fn admin_workspace_labels() -> AdminWorkspaceLabels {
   let translations = translations("fa");
   let section = translations
@@ -146,6 +170,45 @@ pub fn admin_invitation_labels() -> AdminInvitationLabels {
     updated_at: text("updatedAt"),
     not_recorded: text("notRecorded"),
     unnamed_workspace: text("unnamedWorkspace"),
+    empty: text("empty"),
+    page: text("page"),
+    of: text("of"),
+    pagination: text("pagination"),
+    previous: text("previous"),
+    next: text("next"),
+  }
+}
+
+pub fn admin_guest_labels() -> AdminGuestLabels {
+  let translations = translations("fa");
+  let section = translations
+    .get("adminGuests")
+    .and_then(Value::as_object)
+    .expect("adminGuests translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminGuests translation: {key}"))
+      .to_owned()
+  };
+
+  AdminGuestLabels {
+    nav: text("nav"),
+    load_failed: text("loadFailed"),
+    title: text("title"),
+    description: text("description"),
+    total: text("total"),
+    table_caption: text("tableCaption"),
+    guest: text("guest"),
+    guest_id: text("guestId"),
+    email: text("email"),
+    workspace_name: text("workspaceName"),
+    workspace_id: text("workspaceId"),
+    joined_at: text("joinedAt"),
+    not_recorded: text("notRecorded"),
+    unnamed_workspace: text("unnamedWorkspace"),
+    unknown_guest: text("unknownGuest"),
     empty: text("empty"),
     page: text("page"),
     of: text("of"),
@@ -244,6 +307,44 @@ mod tests {
         "updatedAt",
         "notRecorded",
         "unnamedWorkspace",
+        "empty",
+        "page",
+        "of",
+        "pagination",
+        "previous",
+        "next",
+      ] {
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
+      }
+    }
+  }
+
+  #[test]
+  fn admin_guest_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminGuests")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin guest locale section");
+      for key in [
+        "nav",
+        "loadFailed",
+        "title",
+        "description",
+        "total",
+        "tableCaption",
+        "guest",
+        "guestId",
+        "email",
+        "workspaceName",
+        "workspaceId",
+        "joinedAt",
+        "notRecorded",
+        "unnamedWorkspace",
+        "unknownGuest",
         "empty",
         "page",
         "of",

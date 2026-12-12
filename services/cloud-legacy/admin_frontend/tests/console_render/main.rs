@@ -9,6 +9,7 @@ mod tests {
         path_prefix: &'a str,
         workspaces_nav_label: &'a str,
         invitations_nav_label: &'a str,
+        guests_nav_label: &'a str,
     }
 
     struct UserFixture {
@@ -121,6 +122,50 @@ mod tests {
         status: &'static str,
         created_at: &'static str,
         updated_at: &'static str,
+    }
+
+    struct GuestLabelsFixture {
+        title: &'static str,
+        description: &'static str,
+        total: &'static str,
+        table_caption: &'static str,
+        guest: &'static str,
+        guest_id: &'static str,
+        email: &'static str,
+        workspace_name: &'static str,
+        workspace_id: &'static str,
+        joined_at: &'static str,
+        not_recorded: &'static str,
+        unknown_guest: &'static str,
+        empty: &'static str,
+        page: &'static str,
+        of: &'static str,
+        pagination: &'static str,
+        previous: &'static str,
+        next: &'static str,
+    }
+
+    struct GuestRowFixture {
+        guest_id: &'static str,
+        guest_name: &'static str,
+        guest_email: &'static str,
+        workspace_id: &'static str,
+        workspace_name: &'static str,
+        joined_at: &'static str,
+    }
+
+    #[derive(Template)]
+    #[template(path = "components/admin_guests.html")]
+    struct AdminGuestsFixture<'a> {
+        rows: &'a [GuestRowFixture],
+        total_count: i64,
+        current_page: u32,
+        page_count: u32,
+        previous_page: u32,
+        next_page: u32,
+        show_previous: bool,
+        show_next: bool,
+        labels: &'a GuestLabelsFixture,
     }
 
     #[derive(Template)]
@@ -298,6 +343,62 @@ mod tests {
     }
 
     #[test]
+    fn admin_guest_list_renders_translated_values_and_escapes_data() {
+        let rows = [GuestRowFixture {
+            guest_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
+            guest_name: "مهمان <ویژه>",
+            guest_email: "<guest>@example.invalid",
+            workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
+            workspace_name: "فضای <اصلی>",
+            joined_at: "2026-12-12T10:30:00Z",
+        }];
+        let labels = GuestLabelsFixture {
+            title: "مهمان‌های فضاهای کاری",
+            description: "این فهرست فقط خواندنی است.",
+            total: "تعداد مهمان‌ها",
+            table_caption: "فهرست مهمان‌ها",
+            guest: "مهمان",
+            guest_id: "شناسهٔ کاربر",
+            email: "ایمیل",
+            workspace_name: "فضای کاری",
+            workspace_id: "شناسهٔ فضا",
+            joined_at: "زمان عضویت",
+            not_recorded: "ثبت نشده",
+            unknown_guest: "نام ثبت نشده",
+            empty: "مهمانی برای نمایش وجود ندارد.",
+            page: "صفحه",
+            of: "از",
+            pagination: "صفحه‌بندی مهمان‌ها",
+            previous: "صفحهٔ قبل",
+            next: "صفحهٔ بعد",
+        };
+        let html = AdminGuestsFixture {
+            rows: &rows,
+            total_count: 51,
+            current_page: 2,
+            page_count: 2,
+            previous_page: 1,
+            next_page: 3,
+            show_previous: true,
+            show_next: false,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+
+        assert!(html.contains(r#"data-console-section="guests""#));
+        assert!(html.contains("مهمان‌های فضاهای کاری"));
+        assert!(html.contains("&lt;guest&gt;@example.invalid"));
+        assert!(html.contains("&lt;ویژه&gt;"));
+        assert!(html.contains("&lt;اصلی&gt;"));
+        assert!(html.contains("page=1&amp;page_size=50"));
+        assert!(!html.contains("<guest>"));
+        assert!(!html.contains("<ویژه>"));
+        assert!(!html.contains("<اصلی>"));
+        assert!(!html.contains("page=3&amp;page_size=50"));
+    }
+
+    #[test]
     fn hambaft_login_uses_persian_labels_and_only_configured_oauth_providers() {
         let html = LoginV2Fixture {
             path_prefix: "/hambaft-console",
@@ -362,6 +463,7 @@ mod tests {
             path_prefix: "/console-test",
             workspaces_nav_label: "فهرست فضاهای کاری",
             invitations_nav_label: "فهرست دعوت‌ها",
+            guests_nav_label: "فهرست مهمان‌ها",
         }.render().unwrap();
 
         assert!(html.contains(r#"<html lang="fa" dir="rtl">"#));
@@ -373,6 +475,7 @@ mod tests {
         assert!(html.contains(r#"data-console-nav="health""#));
         assert!(html.contains(r#"data-console-nav="workspaces""#));
         assert!(html.contains(r#"data-console-nav="invitations""#));
+        assert!(html.contains(r#"data-console-nav="guests""#));
         assert!(html.contains(r#"id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true""#));
         assert!(html.contains("بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."));
         assert!(html.contains(r#"data-console-nav="self-profile""#));
@@ -401,6 +504,7 @@ mod tests {
             path_prefix: "/console-test",
             workspaces_nav_label: "فهرست فضاهای کاری",
             invitations_nav_label: "فهرست دعوت‌ها",
+            guests_nav_label: "فهرست مهمان‌ها",
         }.render().unwrap();
         assert!(html.contains(r#"aria-label="مشاهدهٔ حساب من""#));
         assert!(html.contains(r#"hx-get="../../web/components/user/user""#));
@@ -417,6 +521,7 @@ mod tests {
             path_prefix: "../..",
             workspaces_nav_label: "فهرست فضاهای کاری",
             invitations_nav_label: "فهرست دعوت‌ها",
+            guests_nav_label: "فهرست مهمان‌ها",
         }.render().unwrap();
         let remote_source = r#"src="https://unpkg.com/htmx.org@1.9.6""#;
         if let Some(src) = html.find(remote_source) {
@@ -575,6 +680,7 @@ mod tests {
             path_prefix: "/console-test",
             workspaces_nav_label: "فهرست فضاهای کاری",
             invitations_nav_label: "فهرست دعوت‌ها",
+            guests_nav_label: "فهرست مهمان‌ها",
         }.render().unwrap();
         let ordinary = UserFixturePage { user: &user, is_admin: false, path_prefix: "/console-test" }.render().unwrap();
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
