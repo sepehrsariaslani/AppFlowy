@@ -487,6 +487,40 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
   });
 
+  it('copies the full text of one explicitly selected long decision without expanding bulk copy', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    const longDecision = 'بازنگری طرح ' + 'الف '.repeat(210) + 'انتهای تصمیم کامل';
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    try {
+      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      act(() => replaceBlockChildrenWithMarkdown({
+        editor: mockEditor, blockId: summaryId,
+        markdown: ['## تصمیم‌های جلسه', `- ${longDecision}`, '- تصمیم دوم', '## اقدام‌های بعدی', '- پیگیری محرمانهٔ ساختگی'].join('\n'),
+      }));
+      const preview = within(await screen.findByTestId('meeting-decision-preview'));
+      fireEvent.click(preview.getByText('Review recorded decisions'));
+      const before = traverseBlock(blockId, sharedRoot);
+      const full = preview.getByRole('button', { name: /^Copy full decision: / });
+
+      expect(preview.queryByText(longDecision)).toBeNull();
+      expect(full.textContent).toContain('Copy full decision');
+      fireEvent.click(full);
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(longDecision));
+      await waitFor(() => expect(full.getAttribute('aria-busy')).toBe('false'));
+      fireEvent.click(preview.getByRole('button', { name: 'Copy shown decisions' }));
+      const excerpt = longDecision.slice(0, 399).trimEnd() + '…';
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith(`• ${excerpt}\n• تصمیم دوم`));
+      expect(writeText).toHaveBeenCalledTimes(2);
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
   it('reviews and copies only explicit decisions in the saved summary', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);

@@ -805,37 +805,46 @@ export const AIMeetingBlock = memo(
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.decisionPreview.explanation')}</p>
                 <ul className='mt-2 list-disc space-y-1 ps-5 text-sm text-text-primary'>
-                  {decisionPreview.items.map((decision, index) => (
-                    <li key={index} data-meeting-decision-index={index}>
-                      <div className='flex min-w-0 items-center gap-2'>
-                        <span dir='auto' className='min-w-0 flex-1 break-words'>{decision}</span>
-                        <ReviewCopyButton busy={copyingReview} label={`${t('document.aiMeeting.decisionPreview.copyOne')}: ${decision}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void handleCopyActions([decision], 'plain-line', 'decisionPreview');
-                          }}>
-                          <CopyIcon aria-hidden='true' className='h-4 w-4' />
-                        </ReviewCopyButton>
-                        {decisionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
-                          const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
-                          const tabLabel = t(`document.aiMeeting.review.${key}`);
-                          const label = blockId ? tabLabel : `${tabLabel} · ${t('document.aiMeeting.review.multipleInTab')}`;
+                  {decisionPreview.items.map((decision, index) => {
+                    const fullDecision = decisionPreview.sourceItems[index] ?? decision;
+                    const isExcerpt = fullDecision !== decision;
+                    const copyLabel = t(isExcerpt
+                      ? 'document.aiMeeting.decisionPreview.copyFullOne'
+                      : 'document.aiMeeting.decisionPreview.copyOne');
 
-                          return (
-                            <Button key={key} type='button' variant='ghost' size='sm'
-                              title={label} aria-label={`${label}: ${decision}`} data-meeting-decision-source={key}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                if (summarySnapshot) setReviewSourceTrail({ kind: 'decision', key, index, snapshot: summarySnapshot });
-                                openReviewSource(key, blockId);
-                              }}>
-                              <SourceIcon aria-hidden='true' className='h-4 w-4' />
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    </li>
-                  ))}
+                    return (
+                      <li key={index} data-meeting-decision-index={index}>
+                        <div className={cn('flex min-w-0 items-center gap-2', isExcerpt && 'flex-wrap')}>
+                          <span dir='auto' className={cn('min-w-0 flex-1 break-words', isExcerpt && 'basis-full')}>{decision}</span>
+                          <ReviewCopyButton busy={copyingReview} label={`${copyLabel}: ${decision}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void handleCopyActions([fullDecision], 'plain-line', 'decisionPreview');
+                            }}>
+                            <CopyIcon aria-hidden='true' className='h-4 w-4' />
+                            {isExcerpt && copyLabel}
+                          </ReviewCopyButton>
+                          {decisionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
+                            const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
+                            const tabLabel = t(`document.aiMeeting.review.${key}`);
+                            const label = blockId ? tabLabel : `${tabLabel} · ${t('document.aiMeeting.review.multipleInTab')}`;
+
+                            return (
+                              <Button key={key} type='button' variant='ghost' size='sm'
+                                title={label} aria-label={`${label}: ${decision}`} data-meeting-decision-source={key}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  if (summarySnapshot) setReviewSourceTrail({ kind: 'decision', key, index, snapshot: summarySnapshot });
+                                  openReviewSource(key, blockId);
+                                }}>
+                                <SourceIcon aria-hidden='true' className='h-4 w-4' />
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
                 <ReviewCopyButton busy={copyingReview} className='mt-2'
                   onClick={(event) => {
