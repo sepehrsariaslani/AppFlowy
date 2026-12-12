@@ -127,6 +127,11 @@ export default function ProjectManagementUseCase() {
           پس از دیدن کارت‌های بیشتر هم می‌توانید
           با «برگشت به کارت‌های صفحهٔ اول» به ابتدای برد و تعداد اولیه برگردید، بدون اینکه کارت‌ها جابه‌جا شوند.
         </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          برای دیدن یک کار در گروه پنهان، بخش «گروه‌های پنهان» را باز کنید و روی نام گروه بزنید. کنار ردیف دلخواه،
+          «بازکردن ردیف» را انتخاب کنید. با کلید تب هم می‌توانید به همین دکمه برسید. این کار گروه را دوباره روی برد نمایش نمی‌دهد؛
+          دکمهٔ چشم فقط برای تغییر نمایش گروه است.
+        </p>
       </section>
       <section id='project-dependencies' aria-labelledby='project-dependencies-title' data-testid='project-dependencies-guide'
         className={`mt-5 scroll-mt-28 ${surface}`}>
