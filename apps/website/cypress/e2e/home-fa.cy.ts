@@ -558,16 +558,14 @@ describe('Persian Hambaft home introduction', () => {
       expect($content[0].scrollWidth).to.be.lte($content[0].clientWidth);
     });
 
-    cy.visit('/contact');
-    cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/contact');
-    cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-    cy.get('[data-testid="appflowy-legacy-contact"]').should('have.attr', 'dir', 'rtl').within(() => {
-      cy.get('form, input, iframe').should('not.exist');
-      cy.contains('a', 'رفتن به فرم رسمی AppFlowy').should('have.attr', 'href', 'https://appflowy.com/contact');
-      cy.contains('a', 'وضعیت تعرفه‌های هم‌بافت').should('have.attr', 'href', '/plans');
-      cy.contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help/contact').click();
+    cy.request({ url: '/contact', followRedirect: false }).then(({ status, headers }) => {
+      const expected = new URL('/help/contact', Cypress.config('baseUrl')!);
+      expect(status).to.equal(308);
+      expect(new URL(String(headers.location), expected).href).to.equal(expected.href);
     });
+    cy.visit('/contact');
     cy.location('pathname').should('eq', '/help/contact');
+    cy.get('[data-testid="hambaft-contact"]').find('form, input, iframe').should('not.exist');
   });
 
   it('opens the content-planning guide and downloads the matching starter', () => {
@@ -684,17 +682,19 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-updates"]').contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
   });
 
-  it('clearly separates a direct legacy pricing visit from Hambaft pricing', () => {
+  it('redirects old pricing aliases only to Hambaft plans without enabling checkout', () => {
     cy.viewport(390, 844);
+    for (const path of ['/pricing', '/pricing/legacy']) {
+      cy.request({ url: path, followRedirect: false }).then(({ status, headers }) => {
+        const expected = new URL('/plans', Cypress.config('baseUrl')!);
+        expect(status).to.equal(308);
+        expect(new URL(String(headers.location), expected).href).to.equal(expected.href);
+      });
+    }
     cy.visit('/pricing');
-    cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
-    cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/pricing');
-    cy.get('[data-testid="upstream-pricing-notice"]').should('have.attr', 'dir', 'rtl').within(() => {
-      cy.contains('قیمت‌ها و اشتراک‌های پایین').should('be.visible');
-      cy.contains('a', 'صفحهٔ رسمی تعرفه‌های AppFlowy').should('have.attr', 'href', 'https://appflowy.com/pricing');
-      cy.get('a[href="/plans"]').click();
-    });
     cy.location('pathname').should('eq', '/plans');
+    cy.get('[data-testid="hambaft-plans"]').should('have.attr', 'dir', 'rtl')
+      .find('form, iframe, a[href*="checkout"], a[href="https://appflowy.com/pricing"]').should('not.exist');
     cy.get('[data-testid="hambaft-purchase-status"]').should('contain.text', 'ثبت سفارش یا تغییر سطح دسترسی انجام نمی‌شود');
   });
 
@@ -853,13 +853,18 @@ describe('Persian Hambaft home introduction', () => {
     cy.viewport(390, 844);
     cy.visit('/');
     cy.get('#hambaft-capabilities').should('have.attr', 'dir', 'rtl').within(() => {
-      cy.get('article').should('have.length', 3);
+      const features = ['docs', 'projects', 'databases', 'calendar', 'search', 'forms', 'ai'];
+      cy.get('article').should('have.length', features.length);
+      for (const feature of features) {
+        cy.get(`article[data-testid="hambaft-capability-${feature}"]`)
+          .contains('a', 'جزئیات این بخش').should('have.attr', 'href', `/product/${feature}`);
+      }
       cy.contains('دیدن قالب‌های آماده').should('have.attr', 'href', '/starter-kits');
       cy.get('[data-testid="hambaft-capability-projects"]').within(() => {
         cy.contains('نمونهٔ نمایشی').should('exist');
         cy.get('summary').click();
         cy.get('details').should('have.attr', 'open');
-        cy.contains('تداخل زمان‌بندی').should('be.visible');
+        cy.contains('نمونه‌های فارسی مدیریت پروژه و برنامه‌ریزی محتوا').should('be.visible');
       });
     });
     cy.get('#hambaft-capabilities').then(($section) => {
