@@ -27,7 +27,10 @@ void main() {
     final translations = <String, Map<String, dynamic>>{};
     for (final entry in files.entries) {
       final source = await rootBundle.loadString('assets/translations/${entry.value}.json');
-      translations[entry.key] = jsonDecode(source) as Map<String, dynamic>;
+      final messages = jsonDecode(source) as Map<String, dynamic>;
+      expect(messages['databaseTimeline'], contains('manageInCalendar'),
+          reason: 'The bundled ${entry.value} timeline locale must be complete');
+      translations[entry.key] = messages;
     }
     loader = _TimelineAssetLoader(translations);
   });
