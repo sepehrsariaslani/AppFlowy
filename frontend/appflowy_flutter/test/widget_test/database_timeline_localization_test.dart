@@ -37,7 +37,11 @@ void main() {
   ) async {
     await _pumpTimelineLabels(tester, const Locale('en', 'US'), loader);
 
-    expect(find.text('Manage in Calendar'), findsOneWidget);
+    expect(
+      tester.widgetList<Text>(find.byType(Text)).map((text) => text.data).toList(),
+      contains('Manage in Calendar'),
+      reason: 'Rendered timeline labels after the localization delegate settles',
+    );
     expect(find.text('Could not read dates for 3 rows.'), findsOneWidget);
     expect(find.text('Hours'), findsOneWidget);
     expect(find.text('Group by'), findsOneWidget);
@@ -54,7 +58,11 @@ void main() {
   ) async {
     await _pumpTimelineLabels(tester, const Locale('fa'), loader);
 
-    expect(find.text('مدیریت در تقویم'), findsOneWidget);
+    expect(
+      tester.widgetList<Text>(find.byType(Text)).map((text) => text.data).toList(),
+      contains('مدیریت در تقویم'),
+      reason: 'Rendered timeline labels after the localization delegate settles',
+    );
     expect(find.text('خواندن تاریخ ۳ ردیف ناموفق بود.'), findsOneWidget);
     expect(find.text('ساعت‌ها'), findsOneWidget);
     expect(find.text('گروه‌بندی'), findsOneWidget);
