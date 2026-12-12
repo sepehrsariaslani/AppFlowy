@@ -72,8 +72,10 @@ Future<void> _pumpTimelineLabels(
   Locale locale,
   _TimelineAssetLoader loader,
 ) async {
-  await tester.pumpWidget(
-    EasyLocalization(
+  // Let Flutter's internationalization delegates finish asynchronous data loads.
+  await tester.runAsync(() async {
+    await tester.pumpWidget(
+      EasyLocalization(
       supportedLocales: const [Locale('en', 'US'), Locale('fa')],
       startLocale: locale,
       path: 'assets/translations',
@@ -110,6 +112,7 @@ Future<void> _pumpTimelineLabels(
         ),
       ),
     ),
-  );
-  await tester.pumpAndSettle();
+    );
+    await tester.pumpAndSettle();
+  });
 }
