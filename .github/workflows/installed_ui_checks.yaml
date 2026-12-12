@@ -176,7 +176,7 @@ jobs:
           log="$RUNNER_TEMP/installed-timeline-locale.log"
           flutter test --reporter expanded test/widget_test/database_timeline_localization_test.dart > "$log" 2>&1
           status=$?
-          grep -m 18 -E 'Error:|Expected:|Actual:|Exception:|\[E\]' "$log" || true
+          grep -m 10 -A 10 -E 'Actual:|Exception:|\[WARNING\]|\[ERROR\]' "$log" || true
           tail -n 25 "$log"
           exit "$status"
       - name: Verify the tile provider contract
