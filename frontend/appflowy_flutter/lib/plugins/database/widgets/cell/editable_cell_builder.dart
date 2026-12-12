@@ -7,6 +7,8 @@ import 'package:appflowy/plugins/database/widgets/cell/editable_cell_skeleton/me
 import 'package:appflowy/plugins/database/widgets/cell/editable_cell_skeleton/translate.dart';
 import 'package:appflowy/plugins/database/widgets/formula/editable_formula_cell.dart';
 import 'package:appflowy/plugins/database/widgets/formula/editable_rollup_cell.dart';
+import 'package:appflowy/plugins/database/widgets/cell/unsupported_field_type_notice.dart';
+import 'package:appflowy/util/field_type_extension.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 
 import '../row/accessory/cell_accessory.dart';
@@ -65,12 +67,15 @@ class EditableCellBuilder {
       );
     }
 
-    final fieldType = databaseController.fieldController
-        .getField(cellContext.fieldId)!
-        .fieldType;
     final key = ValueKey(
       "${databaseController.viewId}${cellContext.fieldId}${cellContext.rowId}",
     );
+    final field =
+        databaseController.fieldController.getField(cellContext.fieldId)!;
+    if (!field.field.hasSupportedNativeType) {
+      return _UnsupportedFieldCell(key: key);
+    }
+    final fieldType = field.fieldType;
     return switch (fieldType) {
       FieldType.Checkbox => EditableCheckboxCell(
           databaseController: databaseController,
@@ -202,11 +207,14 @@ class EditableCellBuilder {
       );
     }
 
-    final fieldType = fieldController.getField(cellContext.fieldId)!.fieldType;
-
     final key = ValueKey(
       "${databaseController.viewId}${cellContext.fieldId}${cellContext.rowId}",
     );
+    final field = fieldController.getField(cellContext.fieldId)!;
+    if (!field.field.hasSupportedNativeType) {
+      return _UnsupportedFieldCell(key: key);
+    }
+    final fieldType = field.fieldType;
     assert(skinMap.has(fieldType));
     return switch (fieldType) {
       FieldType.Checkbox => EditableCheckboxCell(
@@ -298,6 +306,22 @@ class EditableCellBuilder {
       _ => throw UnimplementedError(),
     };
   }
+}
+
+class _UnsupportedFieldCell extends EditableCellWidget {
+  _UnsupportedFieldCell({super.key});
+
+  @override
+  State<_UnsupportedFieldCell> createState() => _UnsupportedFieldCellState();
+}
+
+class _UnsupportedFieldCellState
+    extends GridCellState<_UnsupportedFieldCell> {
+  @override
+  void onRequestFocus() {}
+
+  @override
+  Widget build(BuildContext context) => const UnsupportedFieldTypeNotice();
 }
 
 abstract class CellEditable {

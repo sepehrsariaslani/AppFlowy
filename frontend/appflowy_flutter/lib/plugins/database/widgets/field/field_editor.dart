@@ -520,6 +520,25 @@ class FieldTypeOptionEditor extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<FieldEditorBloc, FieldEditorState>(
       builder: (context, state) {
+        if (!state.field.field.hasSupportedNativeType) {
+          return SizedBox(
+            height: GridSize.popoverItemHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8.0),
+              child: FlowyButton(
+                text: FlowyText(
+                  LocaleKeys.grid_field_unsupportedType.tr(),
+                  lineHeight: 1.0,
+                  color: Theme.of(context).disabledColor,
+                ),
+                leftIcon: FlowySvg(
+                  FlowySvgs.warning_s,
+                  color: Theme.of(context).disabledColor,
+                ),
+              ),
+            ),
+          );
+        }
         if (state.field.isPrimary) {
           return const SizedBox.shrink();
         }
@@ -733,6 +752,28 @@ class _SwitchFieldButtonState extends State<SwitchFieldButton> {
   Widget build(BuildContext context) {
     return BlocBuilder<FieldEditorBloc, FieldEditorState>(
       builder: (context, state) {
+        if (!state.field.field.hasSupportedNativeType) {
+          return SizedBox(
+            height: GridSize.popoverItemHeight,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8.0),
+              child: FlowyTooltip(
+                message: LocaleKeys.grid_field_unsupportedType.tr(),
+                child: FlowyButton(
+                  text: FlowyText(
+                    LocaleKeys.grid_field_unsupportedType.tr(),
+                    lineHeight: 1.0,
+                    color: Theme.of(context).disabledColor,
+                  ),
+                  leftIcon: FlowySvg(
+                    FlowySvgs.warning_s,
+                    color: Theme.of(context).disabledColor,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
         if (state.field.isPrimary) {
           return SizedBox(
             height: GridSize.popoverItemHeight,

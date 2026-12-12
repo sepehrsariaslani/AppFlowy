@@ -1280,6 +1280,7 @@
       "insertRight": "درج در راست",
       "duplicate": "تکرار کردن",
       "delete": "حذف کردن",
+      "unsupportedType": "نوع فیلد در این نسخه پشتیبانی نمی‌شود",
       "textFieldName": "متن",
       "checkboxFieldName": "موارد انتخابی",
       "dateFieldName": "تاریخ",

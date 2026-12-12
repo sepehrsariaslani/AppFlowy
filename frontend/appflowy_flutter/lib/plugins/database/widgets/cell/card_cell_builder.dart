@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/database_controller.dart';
+import 'package:appflowy/plugins/database/widgets/cell/unsupported_field_type_notice.dart';
+import 'package:appflowy/util/field_type_extension.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/field_entities.pb.dart';
 
 import 'card_cell_skeleton/card_cell.dart';
@@ -32,9 +34,12 @@ class CardCellBuilder {
     EditableCardNotifier? cellNotifier,
     required bool hasNotes,
   }) {
-    final fieldType = databaseController.fieldController
-        .getField(cellContext.fieldId)!
-        .fieldType;
+    final field =
+        databaseController.fieldController.getField(cellContext.fieldId)!;
+    if (!field.field.hasSupportedNativeType) {
+      return const UnsupportedFieldTypeNotice();
+    }
+    final fieldType = field.fieldType;
     final key = ValueKey(
       "${databaseController.viewId}${cellContext.fieldId}${cellContext.rowId}",
     );

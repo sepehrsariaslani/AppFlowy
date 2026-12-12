@@ -164,3 +164,12 @@ extension FieldTypeExtension on FieldType {
     }
   }
 }
+
+extension FieldPBTypeSupport on FieldPB {
+  /// Whether this native client knows how to render and edit the persisted
+  /// field type. `fieldType` alone is not sufficient because the protobuf enum
+  /// intentionally falls back to RichText for unknown wire values.
+  bool get hasSupportedNativeType => FieldType.values.any(
+        (type) => type.value == rawFieldType.toInt(),
+      );
+}

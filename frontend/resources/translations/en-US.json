@@ -2016,6 +2016,7 @@
       "insertRight": "Insert right",
       "duplicate": "Duplicate",
       "delete": "Delete",
+      "unsupportedType": "This field type is not supported in this version",
       "wrapCellContent": "Wrap text",
       "clear": "Clear cells",
       "switchPrimaryFieldTooltip": "Cannot change field type of primary field",

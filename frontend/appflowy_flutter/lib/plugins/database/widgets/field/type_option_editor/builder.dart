@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:appflowy/plugins/database/widgets/field/type_option_editor/media.dart';
 import 'package:appflowy/plugins/database/widgets/field/type_option_editor/translate.dart';
+import 'package:appflowy/util/field_type_extension.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_popover/appflowy_popover.dart';
 
@@ -60,6 +61,10 @@ Widget? makeTypeOptionEditor({
   required PopoverMutex popoverMutex,
   required TypeOptionDataCallback onTypeOptionUpdated,
 }) {
+  if (!field.hasSupportedNativeType) {
+    return null;
+  }
+
   final editorBuilder = TypeOptionEditorFactory.makeBuilder(field.fieldType);
   return editorBuilder.build(
     context: context,
