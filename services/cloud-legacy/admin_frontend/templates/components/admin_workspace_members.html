@@ -8,6 +8,24 @@
   <button type="button" class="button" hx-target="#sidebar-content"
     hx-get="../../web/components/admin/workspaces">{{ labels.back|escape }}</button>
 
+  <form class="admin-user-form admin-workspace-invitation-form" hx-post="../../web-api/admin/workspaces/{{ workspace_id|escape }}/invite" hx-target="#none">
+    <h3>{{ labels.invite_member|escape }}</h3>
+    <div class="admin-user-form-field">
+      <label for="admin-workspace-invite-email">{{ labels.invite_email|escape }}</label>
+      <input id="admin-workspace-invite-email" class="input" name="email" type="email" dir="ltr" maxlength="320" autocomplete="email" required />
+    </div>
+    <div class="admin-user-form-field">
+      <label for="admin-workspace-invite-role">{{ labels.invite_role|escape }}</label>
+      <select id="admin-workspace-invite-role" class="input" name="role" required>
+        <option value="member">{{ labels.regular_role|escape }}</option>
+        <option value="guest">{{ labels.guest_role|escape }}</option>
+      </select>
+    </div>
+    <div class="admin-user-form-actions">
+      <button type="submit" class="button cyan">{{ labels.send_invitation|escape }}</button>
+    </div>
+  </form>
+
   {% if rows.is_empty() %}
   <p>{{ labels.empty|escape }}</p>
   {% else %}

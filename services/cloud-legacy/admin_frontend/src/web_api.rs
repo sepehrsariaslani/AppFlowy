@@ -1,33 +1,34 @@
 use crate::error::WebApiError;
 use crate::ext::api::{
-  accept_workspace_invitation, delete_current_user, invite_user_to_workspace, leave_workspace,
-  verify_token_cloud,
+  accept_workspace_invitation, create_admin_workspace_invitation, delete_current_user,
+  invite_user_to_workspace, leave_workspace, verify_token_cloud,
 };
 use crate::models::{AppState, WebApiLoginRequest};
 use crate::models::{
   LoginParams, OAuthRedirect, OAuthRedirectToken, WebApiAdminCreateUserRequest,
-  WebApiChangePasswordRequest, WebApiCreateSSOProviderRequest, WebApiInviteUserRequest,
-  WebApiPutUserRequest,
+  WebApiAdminWorkspaceInviteRequest, WebApiChangePasswordRequest, WebApiCreateSSOProviderRequest,
+  WebApiInviteUserRequest, WebApiPutUserRequest,
 };
 use crate::response::WebApiResponse;
-use crate::session::{self, new_session_cookie, CodeSession, UserSession};
+use crate::session::{self, CodeSession, UserSession, new_session_cookie};
+use axum::Form;
 use axum::extract::{Path, Query};
-use axum::http::{status, HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, status};
 use axum::response::{IntoResponse, Redirect, Result};
 use axum::routing::{delete, get};
-use axum::Form;
-use axum::{extract::State, routing::post, Router};
-use axum_extra::extract::cookie::Cookie;
+use axum::{Router, extract::State, routing::post};
 use axum_extra::extract::CookieJar;
+use axum_extra::extract::cookie::Cookie;
 use base64::engine::Engine;
 use base64::prelude::BASE64_STANDARD_NO_PAD;
+use database_entity::dto::AFRole;
 use gotrue::params::{
   AdminDeleteUserParams, AdminUserParams, CreateSSOProviderParams, GenerateLinkParams,
   MagicLinkParams,
 };
 use gotrue_entity::dto::{GotrueTokenResponse, SignUpResponse, UpdateGotrueUserParams, User};
-use rand::distributions::Alphanumeric;
 use rand::Rng;
+use rand::distributions::Alphanumeric;
 use sha2::Digest;
 use tracing::info;
 
@@ -62,6 +63,10 @@ pub fn router() -> Router<AppState> {
     )
     .route("/admin/sso", post(admin_create_sso_handler))
     .route("/admin/sso/:provider_id", delete(admin_delete_sso_handler))
+    .route(
+      "/admin/workspaces/:workspace_id/invite",
+      post(admin_workspace_invite_handler),
+    )
 }
 
 async fn admin_delete_sso_handler(
@@ -117,12 +122,12 @@ async fn open_app_handler(
   session: UserSession,
 ) -> Result<axum::response::Response, WebApiError<'static>> {
   let app_sign_in_url = format!(
-      "appflowy-flutter://login-callback#access_token={}&expires_at={}&expires_in={}&refresh_token={}&token_type={}",
-        session.token.access_token,
-        session.token.expires_at,
-        session.token.expires_in,
-        session.token.refresh_token,
-        session.token.token_type,
+    "appflowy-flutter://login-callback#access_token={}&expires_at={}&expires_in={}&refresh_token={}&token_type={}",
+    session.token.access_token,
+    session.token.expires_at,
+    session.token.expires_in,
+    session.token.refresh_token,
+    session.token.token_type,
   );
   Ok(htmx_redirect(&app_sign_in_url).into_response())
 }
@@ -176,6 +181,126 @@ async fn workspace_invite_handler(
   .await?;
 
   Ok(WebApiResponse::<()>::from_str("Invitation sent".into()))
+}
+
+async fn admin_workspace_invite_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(workspace_id): Path<String>,
+  headers: HeaderMap,
+  Form(param): Form<WebApiAdminWorkspaceInviteRequest>,
+) -> Result<WebApiResponse<()>, WebApiError<'static>> {
+  if !is_same_origin_htmx_request(&headers) {
+    return Err(WebApiError::new(
+      StatusCode::FORBIDDEN,
+      "same-origin request required",
+    ));
+  }
+
+  let user = state
+    .gotrue_client
+    .user_info(&session.token.access_token)
+    .await?;
+  if user.role != "supabase_admin" {
+    return Err(WebApiError::new(
+      StatusCode::FORBIDDEN,
+      "admin role required",
+    ));
+  }
+
+  let role = match param.role.as_str() {
+    "member" => AFRole::Member,
+    "guest" => AFRole::Guest,
+    _ => {
+      return Err(WebApiError::new(
+        StatusCode::BAD_REQUEST,
+        "valid role required",
+      ));
+    },
+  };
+  let email = param.email.trim();
+  if email.is_empty() || email.len() > 320 || !email.contains('@') {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      "valid email required",
+    ));
+  }
+
+  create_admin_workspace_invitation(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &workspace_id,
+    email,
+    role,
+  )
+  .await?;
+
+  Ok(WebApiResponse::<()>::from_str("Invitation sent".into()))
+}
+
+fn is_same_origin_htmx_request(headers: &HeaderMap) -> bool {
+  let is_htmx = headers
+    .get("hx-request")
+    .and_then(|value| value.to_str().ok())
+    .is_some_and(|value| value.eq_ignore_ascii_case("true"));
+  if !is_htmx {
+    return false;
+  }
+
+  if let Some(fetch_site) = headers.get("sec-fetch-site") {
+    return fetch_site.to_str().ok() == Some("same-origin");
+  }
+
+  let origin = headers.get("origin").and_then(|value| value.to_str().ok());
+  let host = headers.get("host").and_then(|value| value.to_str().ok());
+  let origin_host = origin.and_then(|origin| {
+    origin
+      .strip_prefix("https://")
+      .or_else(|| origin.strip_prefix("http://"))
+  });
+  origin_host.is_some() && origin_host == host
+}
+
+#[cfg(test)]
+mod admin_workspace_invitation_tests {
+  use super::is_same_origin_htmx_request;
+  use axum::http::{HeaderMap, HeaderValue};
+
+  #[test]
+  fn admin_invitation_requires_same_origin_htmx_request() {
+    let mut same_origin = HeaderMap::new();
+    same_origin.insert("hx-request", HeaderValue::from_static("true"));
+    same_origin.insert("sec-fetch-site", HeaderValue::from_static("same-origin"));
+    assert!(is_same_origin_htmx_request(&same_origin));
+
+    let mut cross_site = same_origin.clone();
+    cross_site.insert("sec-fetch-site", HeaderValue::from_static("cross-site"));
+    assert!(!is_same_origin_htmx_request(&cross_site));
+
+    let mut missing_htmx = same_origin;
+    missing_htmx.remove("hx-request");
+    assert!(!is_same_origin_htmx_request(&missing_htmx));
+
+    let mut same_origin_without_fetch_metadata = HeaderMap::new();
+    same_origin_without_fetch_metadata.insert("hx-request", HeaderValue::from_static("true"));
+    same_origin_without_fetch_metadata.insert(
+      "origin",
+      HeaderValue::from_static("https://console.example.com"),
+    );
+    same_origin_without_fetch_metadata
+      .insert("host", HeaderValue::from_static("console.example.com"));
+    assert!(is_same_origin_htmx_request(
+      &same_origin_without_fetch_metadata
+    ));
+
+    same_origin_without_fetch_metadata.insert(
+      "origin",
+      HeaderValue::from_static("https://attacker.example"),
+    );
+    assert!(!is_same_origin_htmx_request(
+      &same_origin_without_fetch_metadata
+    ));
+  }
 }
 
 async fn leave_workspace_handler(

@@ -96,6 +96,10 @@ pub struct AdminWorkspaceMemberLabels {
   pub description: String,
   pub total: String,
   pub back: String,
+  pub invite_member: String,
+  pub invite_email: String,
+  pub invite_role: String,
+  pub send_invitation: String,
   pub table_caption: String,
   pub workspace_name: String,
   pub workspace_id: String,
@@ -267,6 +271,10 @@ pub fn admin_workspace_member_labels() -> AdminWorkspaceMemberLabels {
     description: text("description"),
     total: text("total"),
     back: text("back"),
+    invite_member: text("inviteMember"),
+    invite_email: text("inviteEmail"),
+    invite_role: text("inviteRole"),
+    send_invitation: text("sendInvitation"),
     table_caption: text("tableCaption"),
     workspace_name: text("workspaceName"),
     workspace_id: text("workspaceId"),
@@ -338,10 +346,12 @@ mod tests {
         "next",
         "viewMembers",
       ] {
-        assert!(section
-          .get(key)
-          .and_then(serde_json::Value::as_str)
-          .is_some());
+        assert!(
+          section
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .is_some()
+        );
       }
     }
   }
@@ -386,10 +396,12 @@ mod tests {
         "previous",
         "next",
       ] {
-        assert!(section
-          .get(key)
-          .and_then(serde_json::Value::as_str)
-          .is_some());
+        assert!(
+          section
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .is_some()
+        );
       }
     }
   }
@@ -424,10 +436,12 @@ mod tests {
         "previous",
         "next",
       ] {
-        assert!(section
-          .get(key)
-          .and_then(serde_json::Value::as_str)
-          .is_some());
+        assert!(
+          section
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .is_some()
+        );
       }
     }
   }
@@ -445,6 +459,10 @@ mod tests {
         "description",
         "total",
         "back",
+        "inviteMember",
+        "inviteEmail",
+        "inviteRole",
+        "sendInvitation",
         "tableCaption",
         "workspaceName",
         "workspaceId",
@@ -465,10 +483,12 @@ mod tests {
         "previous",
         "next",
       ] {
-        assert!(section
-          .get(key)
-          .and_then(serde_json::Value::as_str)
-          .is_some());
+        assert!(
+          section
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .is_some()
+        );
       }
     }
   }

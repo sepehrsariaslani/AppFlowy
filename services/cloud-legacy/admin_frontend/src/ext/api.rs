@@ -100,6 +100,36 @@ pub async fn get_admin_workspace_members(
   from_json_response(resp).await
 }
 
+pub async fn create_admin_workspace_invitation(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  workspace_id: &str,
+  email: &str,
+  role: AFRole,
+) -> Result<(), Error> {
+  let invitation = vec![WorkspaceMemberInvitation {
+    email: email.to_owned(),
+    role,
+    skip_email_send: false,
+    wait_email_send: true,
+  }];
+  let http_client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(30))
+    .build()?;
+  let resp = http_client
+    .post(format!(
+      "{}/api/admin/workspaces/{}/invitations",
+      appflowy_cloud_base_url.trim_end_matches('/'),
+      workspace_id
+    ))
+    .header("Authorization", format!("Bearer {}", access_token))
+    .json(&invitation)
+    .send()
+    .await?;
+
+  check_response(resp).await
+}
+
 pub async fn get_admin_invitations(
   access_token: &str,
   appflowy_cloud_base_url: &str,

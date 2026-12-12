@@ -1,10 +1,12 @@
 use actix_web::web::{Data, Query};
-use actix_web::{web, Scope};
+use actix_web::{Scope, web};
 use chrono::{DateTime, Utc};
 use database_entity::dto::AFRole;
 use serde::{Deserialize, Serialize};
+use shared_entity::dto::workspace_dto::WorkspaceMemberInvitation;
 use sqlx::FromRow;
 use uuid::Uuid;
+use validator::ValidateEmail;
 
 use crate::biz::authentication::jwt::Authorization;
 use crate::state::AppState;
@@ -16,6 +18,10 @@ const MAX_PAGE_SIZE: u32 = 100;
 pub fn admin_scope() -> Scope {
   web::scope("/api/admin")
     .service(web::resource("/workspaces").route(web::get().to(list_workspaces_handler)))
+    .service(
+      web::resource("/workspaces/{workspace_id}/invitations")
+        .route(web::post().to(create_workspace_invitation_handler)),
+    )
     .service(
       web::resource("/workspaces/{workspace_id}/members")
         .route(web::get().to(list_workspace_members_handler)),
@@ -106,6 +112,12 @@ struct AdminWorkspaceMemberPage {
   page: u32,
   page_size: u32,
   total_count: i64,
+}
+
+#[derive(Debug, Deserialize)]
+struct AdminWorkspaceInvitationRequest {
+  email: String,
+  role: AFRole,
 }
 
 async fn list_workspaces_handler(
@@ -375,8 +387,75 @@ async fn list_workspace_members_handler(
   )
 }
 
+async fn create_workspace_invitation_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  workspace_id: web::Path<Uuid>,
+  payload: web::Json<AdminWorkspaceInvitationRequest>,
+) -> actix_web::Result<JsonAppResponse<()>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let email = payload.email.trim().to_owned();
+  if !is_valid_invitation_email(&email) {
+    return Err(actix_web::error::ErrorBadRequest("valid email required"));
+  }
+  let role = payload.role.clone();
+  if !is_invitable_workspace_role(&role) {
+    return Err(actix_web::error::ErrorBadRequest(
+      "workspace invitations can only grant member or guest roles",
+    ));
+  }
+
+  let workspace_id = workspace_id.into_inner();
+  let workspace_is_active = sqlx::query_scalar::<_, bool>(
+    "SELECT EXISTS(SELECT 1 FROM public.af_workspace WHERE workspace_id = $1 AND deleted_at IS NULL)",
+  )
+  .bind(workspace_id)
+  .fetch_one(&state.pg_pool)
+  .await
+  .map_err(|error| {
+    tracing::error!("Failed to validate admin invitation workspace: {:?}", error);
+    actix_web::error::ErrorInternalServerError("workspace invitation failed")
+  })?;
+  if !workspace_is_active {
+    return Err(actix_web::error::ErrorNotFound(
+      "active workspace not found",
+    ));
+  }
+
+  let inviter = auth
+    .uuid()
+    .map_err(|_| actix_web::error::ErrorForbidden("admin user required"))?;
+  crate::biz::workspace::ops::invite_workspace_members(
+    &state.mailer,
+    &state.pg_pool,
+    &inviter,
+    &workspace_id,
+    vec![WorkspaceMemberInvitation {
+      email,
+      role,
+      skip_email_send: false,
+      wait_email_send: true,
+    }],
+    &state.config.appflowy_web_url,
+  )
+  .await?;
+
+  Ok(AppResponse::Ok().into())
+}
+
 fn is_admin_role(role: &str) -> bool {
   role == "supabase_admin"
+}
+
+fn is_invitable_workspace_role(role: &AFRole) -> bool {
+  matches!(role, AFRole::Member | AFRole::Guest)
+}
+
+fn is_valid_invitation_email(email: &str) -> bool {
+  !email.is_empty() && email.len() <= 320 && email.validate_email()
 }
 
 fn normalized_pagination(query: &AdminListQuery) -> (u32, u32, i64) {
@@ -391,13 +470,35 @@ fn normalized_pagination(query: &AdminListQuery) -> (u32, u32, i64) {
 
 #[cfg(test)]
 mod tests {
-  use super::{is_admin_role, normalized_pagination, AdminListQuery};
+  use super::{
+    AdminListQuery, is_admin_role, is_invitable_workspace_role, is_valid_invitation_email,
+    normalized_pagination,
+  };
+  use database_entity::dto::AFRole;
 
   #[test]
   fn global_workspace_listing_requires_admin_role() {
     assert!(is_admin_role("supabase_admin"));
     assert!(!is_admin_role("authenticated"));
     assert!(!is_admin_role("service_role"));
+  }
+
+  #[test]
+  fn admin_workspace_invitation_cannot_grant_owner_role() {
+    assert!(is_invitable_workspace_role(&AFRole::Member));
+    assert!(is_invitable_workspace_role(&AFRole::Guest));
+    assert!(!is_invitable_workspace_role(&AFRole::Owner));
+  }
+
+  #[test]
+  fn admin_workspace_invitation_requires_a_valid_email() {
+    assert!(is_valid_invitation_email("member@example.com"));
+    assert!(!is_valid_invitation_email(""));
+    assert!(!is_valid_invitation_email("missing-at-sign.example.com"));
+    assert!(!is_valid_invitation_email(&format!(
+      "{}@example.com",
+      "a".repeat(320)
+    )));
   }
 
   #[test]

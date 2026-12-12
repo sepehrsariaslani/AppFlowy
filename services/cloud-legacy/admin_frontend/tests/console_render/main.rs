@@ -94,6 +94,12 @@ mod tests {
         description: &'static str,
         total: &'static str,
         back: &'static str,
+        invite_member: &'static str,
+        invite_email: &'static str,
+        invite_role: &'static str,
+        send_invitation: &'static str,
+        regular_role: &'static str,
+        guest_role: &'static str,
         table_caption: &'static str,
         workspace_name: &'static str,
         workspace_id: &'static str,
@@ -341,9 +347,15 @@ mod tests {
         }];
         let labels = WorkspaceMemberLabelsFixture {
             title: "اعضای فضای کاری",
-            description: "این فهرست فقط خواندنی است.",
+            description: "اعضای فعال و نقش‌ها را ببینید و دعوت بفرستید.",
             total: "تعداد اعضا",
             back: "بازگشت به فضاهای کاری",
+            invite_member: "دعوت از عضو جدید",
+            invite_email: "نشانی ایمیل",
+            invite_role: "نقش دسترسی",
+            send_invitation: "ارسال دعوت‌نامه",
+            regular_role: "عضو عادی",
+            guest_role: "مهمان",
             table_caption: "فهرست اعضا",
             workspace_name: "نام فضا",
             workspace_id: "شناسهٔ فضا",
@@ -378,6 +390,16 @@ mod tests {
 
         assert!(html.contains(r#"data-console-section="workspace-members""#));
         assert!(html.contains("بازگشت به فضاهای کاری"));
+        assert!(html.contains("دعوت از عضو جدید"));
+        assert!(html.contains(
+            "hx-post=\"../../web-api/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/invite\""
+        ));
+        assert!(html.contains(
+            r#"name="email" type="email" dir="ltr" maxlength="320" autocomplete="email" required"#
+        ));
+        assert!(html.contains(r#"name="role""#));
+        assert!(html.contains(r#"<option value="member">"#));
+        assert!(html.contains(r#"<option value="guest">"#));
         assert!(html.contains("&lt;مالک اصلی&gt;"));
         assert!(html.contains("owner@example.invalid"));
         assert!(html.contains("مالک"));

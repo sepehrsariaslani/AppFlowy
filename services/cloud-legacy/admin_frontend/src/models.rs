@@ -47,6 +47,12 @@ pub struct WebApiInviteUserRequest {
 }
 
 #[derive(Deserialize)]
+pub struct WebApiAdminWorkspaceInviteRequest {
+  pub email: String,
+  pub role: String,
+}
+
+#[derive(Deserialize)]
 pub struct WebApiCreateSSOProviderRequest {
   #[serde(rename = "type")]
   pub type_: String,
