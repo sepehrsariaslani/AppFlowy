@@ -18,7 +18,7 @@
 
 | قابلیت Frappe | نزدیک‌ترین قابلیت موجود | وضعیت و شرط تکمیل |
 | --- | --- | --- |
-| Data، Int/Float/Currency، Check، Date/Time، Select، Link، Attach و انواع محتوایی | `FieldType`، type options، cell renderer و Relation | ناقص: فهرست Frappe بسیار گسترده‌تر است؛ Date مستقل، Email/Phone/Data validation، Barcode، Signature، Geolocation، Duration، JSON و چند نوع دیگر نگاشت مستقیم ندارند. برای هر نوع باید ذخیره، renderer، فیلتر/مرتب‌سازی، import/export و localization بررسی شود. |
+| Data، Int/Float/Currency، Check، Date/Time، Select، Link/Dynamic Link، Table و Table MultiSelect، Attachment و انواع محتوایی/نمایشی | `FieldType`، type options، cell renderer و Relation | ناقص: Frappe بیش از ۳۰ نوع دارد؛ Data می‌تواند اعتبارسنجی Name/Email/Phone/URL داشته باشد و نوع‌های meta مانند Section/Column/Tab Break داده ذخیره نمی‌کنند. وب AppFlowy شناسه‌های ۰ تا ۱۹ دارد: RichText، Number، DateTime، Single/MultiSelect، Checkbox، URL، Checklist، LastEditedTime، CreatedTime، Relation، Summary، Translate، Time، Media، Person، Rollup، CreatedBy، LastEditedBy و Formula. `services/collab/collab/src/database/entity.rs` فقط ۰ تا ۱۶ را می‌شناسد و شناسهٔ ناشناخته را RichText می‌کند؛ `frontend/rust-lib/flowy-database2/src/entities/field_entities.rs` فقط ۰ تا ۱۴ را می‌پذیرد و ناشناخته را نیز RichText می‌کند. پس شناسه‌های ۱۵–۱۶ و ۱۷–۱۹ در همهٔ لایه‌ها هم‌تراز نیستند و هیچ فیلد تازه‌ای تا تعیین قرارداد wire و رفتار ذخیره/خواندن چندکلاینتی نباید «پشتیبانی‌شده» معرفی شود. Number format در وب نمایش ارز و درصد دارد، اما این به‌تنهایی semantics جداگانهٔ Currency/Percent در Frappe نیست. Date مستقل، Dynamic Link، Barcode، Signature، Geolocation، Duration، JSON، Password و اعتبارسنجی سمت سرور نگاشت کامل ندارند. |
 | Label، default، description، mandatory، unique، depends-on و read-only شرطی | metadata فیلد و editorهای ویژگی | ناقص: کنترل اجباری/یکتایی/شرطی در چندکلاینت باید در لایهٔ معتبرِ سمت سرور هم اجرا شود؛ صرفاً غیرفعال‌کردن کنترل UI پذیرفته نیست. |
 | Section/Column/Tab break و چند Form Layout ارث‌بری‌شونده/شرطی | layout صفحهٔ ردیف، تب‌های قابل‌ویرایش و DatabaseView | جزئی: گروه و زبانهٔ ردیف موجود است و ترتیب ویژگی در هر گروه تنظیم می‌شود؛ چیدمان چندگانهٔ نوع‌محور، شرط فعال‌سازی layout، ارث‌بری و Tab/Section/Column break هم‌ارزی کامل ندارند. |
 | Child / Table با `parent`, `parenttype`, `parentfield`, `idx` | دیتابیس فرزند معمولی + ردیف‌های مستقل + Relation به والد/کالا | جزئی و منتشرشده: ساخت ردیف مستقل، Relation کالا، تعداد/قیمت، ترتیب ستون و مهاجرت retry-safe Relationهای قدیمی پیاده‌سازی شده‌اند. مهاجرت از مسیر `createCloudRow` و کنترل نوشتن موجود استفاده می‌کند. QA حساب واقعی، ذخیره/بازخوانی Cloud، دو کاربر هم‌زمان، حذف/ویرایش ردیف فرزند و پاک‌سازی ردیف orphan هنوز باز است؛ بنابراین هنوز هم‌ارزی کامل `parentfield/idx` و پذیرش چندکاربر تأیید نشده است. |
@@ -38,7 +38,7 @@
 
 ### گام ۲ — سازندهٔ schema و چیدمان
 
-- کاتالوگ فیلد از انواع ذخیره‌شدهٔ موجود استخراج و تفاوت هر نوع Frappe ثبت شود.
+- کاتالوگ Frappe با منبع رسمی Field Types مرور شد و enumهای وب، Collab و Rust database2 با هم مقایسه شدند؛ اختلاف شناسه‌های ۱۵–۱۹ و fallback به RichText ثبت شده است. گام اول اجرایی: قرارداد wire و آزمون round-trip بین وب، Collab و کلاینت native را برای هر FieldType هم‌تراز کنید؛ سپس یک‌به‌یک نوع‌های Frappe را به ذخیره‌سازی، renderer، فیلتر/مرتب‌سازی و localization موجود نگاشت کنید.
 - ترتیب، گروه، زبانه، visibility، default و تنظیمات نوع در همان Database/DatabaseView ذخیره شوند.
 - پیاده‌سازی هر نوع جدید به renderer سلول، فرم ردیف، جست‌وجو/فیلتر/مرتب‌سازی، خروجی و fa/en نیاز دارد.
 

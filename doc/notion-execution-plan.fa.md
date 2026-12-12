@@ -211,6 +211,11 @@
 - release `/srv/hambaft/web-release-row-tab-order-20261212` از طریق سرویس `hambaftstage-appflowy_web-1` روی `https://app.hambaft.ir` فعال شد. backup تنظیمات در `/root/hambaft-deployment/cloud/hambaft.stage.yml.before-row-tab-order-20261212` و release قبلی `/srv/hambaft/web-release-line-items-migration-20261211` برای بازگشت حفظ شدند. Compose config و `nginx -t` موفق‌اند؛ `/`، `/login` و `/api/server-info` همگی HTTP 200 دادند. index، JS اصلی، common، CSS، Database، ترجمهٔ فارسی و انگلیسی با release بایت‌به‌بایت برابر شدند؛ bundle فارسی سه کلید جدید ترتیب را دارد.
 - QA تعاملی با حساب workspace واقعی در دسترس نبود؛ بنابراین عملکرد ذخیره و بازخوانی چیدمان از Cloud در نشست واقعی تأیید نشده است. type-check کامل پروژه همچنان با خطاهای موجود شکست می‌خورد؛ نتیجه سبز تلقی نمی‌شود. هیچ push به GitHub انجام نشد. گام بعد طبق نقشهٔ DocType: آزمون واردشدهٔ create/edit/reload/ACL برای زیرجدول، سپس ادامهٔ سازندهٔ schema و پوشش فیلدها؛ validation/naming سمت سرور و role/field permission و workflow همچنان مراحل باز هستند.
 
+## ممیزی قرارداد نوع‌فیلد DocType (۲۰۲۶-۱۲-۱۲)
+
+- مستند رسمی Field Types فریپ با enumهای کد مقایسه شد. وب AppFlowy شناسه‌های ۰–۱۹ دارد؛ Collab فقط ۰–۱۶ را به‌عنوان `FieldType` می‌شناسد و Rust database2 فقط ۰–۱۴ را. تبدیل شناسهٔ ناشناخته در هر دو مدل Rust به RichText می‌افتد؛ در نتیجه Person/Rollup در database2 و CreatedBy/LastEditedBy/Formula در enum فعال Collab هم‌ترازی کامل ندارند. ماتریس و شرط پذیرش در `doc/frappe-doctype-parity.fa.md` به‌روز شد.
+- این ممیزی فقط بررسی کد و مستندات بود؛ کد runtime تغییر نکرد و build تازه‌ای لازم نبود. گام بعد: قرارداد شناسهٔ wire و آزمون round-trip وب/Collab/native را پیش از افزودن نوع‌های تازه بررسی کنید؛ QA زیرجدول با نشست واردشده هم به دسترسی workspace نیاز دارد.
+
 ## سایت هم‌بافت — صفحه‌های معرفی مخاطبان (جزئی، ۲۰۲۶-۱۲-۰۹)
 
 - ساختار صفحه‌های عمومی Notion شامل خانه، محصول، سازمان‌ها، قیمت، قالب‌ها، راهنما و مشتریان مرور شد. در هم‌بافت، مسیرهای فارسی `/for`، `/for/small-business`، `/for/startups`، `/for/enterprise` و `/for/developers` با متن، نمونهٔ رابط و توکن‌های خود سایت اضافه شدند؛ تصویر یا نشان Notion و ادعای مشتریان آن کپی نشده است. صفحهٔ خانه نیز سه نمونهٔ کاربردی دارد.
