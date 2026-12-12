@@ -116,6 +116,19 @@ pub struct AdminHome<'a> {
   pub user: &'a User,
 }
 
+pub struct AdminHealthCheck {
+  pub name: &'static str,
+  pub status: &'static str,
+  pub detail: &'static str,
+  pub is_healthy: bool,
+}
+
+#[derive(Template)]
+#[template(path = "components/admin_health.html")]
+pub struct AdminHealth<'a> {
+  pub checks: &'a [AdminHealthCheck],
+}
+
 #[derive(Template)]
 #[template(path = "components/admin_users.html")]
 pub struct AdminUsers<'a> {

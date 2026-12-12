@@ -7,6 +7,7 @@ pub struct Config {
   pub redis_url: String,
   pub gotrue_url: String,
   pub appflowy_cloud_url: String,
+  pub search_health_url: String,
   pub oauth: OAuthConfig,
   pub path_prefix: String,
 }
@@ -30,6 +31,10 @@ impl Config {
       appflowy_cloud_url: get_or_default(
         "ADMIN_FRONTEND_APPFLOWY_CLOUD_URL",
         "http://localhost:8000",
+      ),
+      search_health_url: get_or_default(
+        "ADMIN_FRONTEND_SEARCH_HEALTH_URL",
+        "http://localhost:4002/health",
       ),
       oauth: OAuthConfig {
         client_id: get_or_default("ADMIN_FRONTEND_OAUTH_CLIENT_ID", "appflowy_cloud"),

@@ -1,0 +1,15 @@
+<section class="admin-console-tools admin-console-health" data-console-section="health" aria-labelledby="admin-health-heading">
+  <h2 id="admin-health-heading">سلامت سرویس‌های هم‌بافت</h2>
+  <p>وضعیت لحظه‌ای سرویس‌هایی که برای ورود و کار کنسول لازم‌اند.</p>
+  <ul class="admin-health-list">
+    {% for check in checks %}
+    <li data-health-state="{% if check.is_healthy %}healthy{% else %}unavailable{% endif %}">
+      <div class="admin-health-heading">
+        <h3>{{ check.name }}</h3>
+        <strong class="admin-health-status">{{ check.status }}</strong>
+      </div>
+      <p>{{ check.detail }}</p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>

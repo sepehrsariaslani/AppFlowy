@@ -34,6 +34,12 @@ impl SessionStorage {
     Self { redis_client }
   }
 
+  pub async fn health_check(&self) -> redis::RedisResult<()> {
+    let mut connection = self.redis_client.clone();
+    let _: String = redis::cmd("PING").query_async(&mut connection).await?;
+    Ok(())
+  }
+
   pub async fn get_user_session(
     &self,
     session_id: &str,

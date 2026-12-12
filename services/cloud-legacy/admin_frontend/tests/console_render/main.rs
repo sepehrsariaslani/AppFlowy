@@ -39,6 +39,45 @@ mod tests {
         oauth_redirect_to: &'a str,
     }
 
+    struct HealthCheckFixture {
+        name: &'static str,
+        status: &'static str,
+        detail: &'static str,
+        is_healthy: bool,
+    }
+
+    #[derive(Template)]
+    #[template(path = "components/admin_health.html")]
+    struct AdminHealthFixture<'a> {
+        checks: &'a [HealthCheckFixture],
+    }
+
+    #[test]
+    fn admin_health_lists_live_services_in_persian() {
+        let checks = [
+            HealthCheckFixture {
+                name: "ورود کاربران",
+                status: "در دسترس",
+                detail: "بررسی سلامت موفق بود.",
+                is_healthy: true,
+            },
+            HealthCheckFixture {
+                name: "جست‌وجو",
+                status: "پاسخ‌گو نیست",
+                detail: "اتصال یا بررسی سلامت سرویس ناموفق بود.",
+                is_healthy: false,
+            },
+        ];
+        let html = AdminHealthFixture { checks: &checks }.render().unwrap();
+
+        assert!(html.contains(r#"data-console-section="health""#));
+        assert!(html.contains("سلامت سرویس‌های هم‌بافت"));
+        assert!(html.contains(r#"data-health-state="healthy""#));
+        assert!(html.contains(r#"data-health-state="unavailable""#));
+        assert!(html.contains("ورود کاربران"));
+        assert!(html.contains("جست‌وجو"));
+    }
+
     #[test]
     fn hambaft_login_uses_persian_labels_and_only_configured_oauth_providers() {
         let html = LoginV2Fixture {
@@ -110,6 +149,7 @@ mod tests {
         assert!(html.contains(r#"href="/console-test/assets/hambaft-console-mark.svg" data-console-icon"#));
         assert!(html.contains(r#"data-console-brand="hambaft" aria-hidden="true" focusable="false""#));
         assert!(html.contains("فهرست کاربران"));
+        assert!(html.contains(r#"data-console-nav="health""#));
         assert!(html.contains(r#"id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true""#));
         assert!(html.contains("بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."));
         assert!(html.contains(r#"data-console-nav="self-profile""#));

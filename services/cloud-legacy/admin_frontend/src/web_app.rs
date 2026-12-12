@@ -61,6 +61,7 @@ fn component_router() -> Router<AppState> {
     .route("/admin/users", get(admin_users_handler))
     .route("/admin/users/:user_id", get(admin_user_details_handler))
     .route("/admin/users/create", get(admin_users_create_handler))
+    .route("/admin/health", get(admin_health_handler))
     .route("/admin/templates", get(admin_templates_handler))
     // SSO
     .route("/admin/sso", get(admin_sso_handler))
@@ -260,6 +261,77 @@ async fn admin_navigate_handler(
 ) -> Result<Html<String>, WebAppError> {
   require_admin(&state, &session).await?;
   render_template(templates::AdminNavigate)
+}
+
+async fn admin_health_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
+
+  let client = reqwest::Client::new();
+  let cloud_health_url = format!(
+    "{}/api/health",
+    state.config.appflowy_cloud_url.trim_end_matches('/')
+  );
+  let gotrue_health_url = format!("{}/health", state.config.gotrue_url.trim_end_matches('/'));
+  let (cloud, auth, search, redis) = tokio::join!(
+    check_http_health(&client, "سرویس فضای کاری", &cloud_health_url),
+    check_http_health(&client, "ورود کاربران", &gotrue_health_url),
+    check_http_health(&client, "جست‌وجو", &state.config.search_health_url),
+    check_redis_health(&state.session_store),
+  );
+  let checks = vec![cloud, auth, search, redis];
+
+  render_template(templates::AdminHealth { checks: &checks })
+}
+
+async fn check_http_health(
+  client: &reqwest::Client,
+  name: &'static str,
+  url: &str,
+) -> templates::AdminHealthCheck {
+  let is_healthy = client
+    .get(url)
+    .timeout(Duration::from_secs(3))
+    .send()
+    .await
+    .is_ok_and(|response| response.status().is_success());
+
+  templates::AdminHealthCheck {
+    name,
+    status: if is_healthy {
+      "در دسترس"
+    } else {
+      "پاسخ‌گو نیست"
+    },
+    detail: if is_healthy {
+      "بررسی سلامت موفق بود."
+    } else {
+      "اتصال یا بررسی سلامت سرویس ناموفق بود."
+    },
+    is_healthy,
+  }
+}
+
+async fn check_redis_health(
+  session_store: &session::SessionStorage,
+) -> templates::AdminHealthCheck {
+  let is_healthy = session_store.health_check().await.is_ok();
+  templates::AdminHealthCheck {
+    name: "نشست‌های کنسول",
+    status: if is_healthy {
+      "در دسترس"
+    } else {
+      "پاسخ‌گو نیست"
+    },
+    detail: if is_healthy {
+      "اتصال ذخیرهٔ نشست‌ها برقرار است."
+    } else {
+      "اتصال ذخیرهٔ نشست‌ها ناموفق بود."
+    },
+    is_healthy,
+  }
 }
 
 async fn shared_workspaces_handler(

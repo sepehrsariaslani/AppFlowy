@@ -879,3 +879,44 @@ textarea {
   flex-wrap: wrap;
   gap: 0.5rem 1rem;
 }
+
+.admin-health-list {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.admin-health-list li {
+  background: var(--console-surface);
+  border: 1px solid var(--console-border);
+  border-radius: var(--console-radius-md);
+  padding: 16px;
+}
+
+.admin-health-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.admin-health-heading h3,
+.admin-health-list p {
+  margin: 0;
+}
+
+.admin-health-status {
+  color: var(--console-danger);
+}
+
+.admin-health-list [data-health-state="healthy"] .admin-health-status {
+  color: var(--console-featured);
+}
+
+.admin-health-list p {
+  color: var(--console-muted);
+  margin-top: 8px;
+}
