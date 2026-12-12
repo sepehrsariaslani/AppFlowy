@@ -43,22 +43,37 @@ pub struct FieldPB {
   /// An empty value means the Relation should use its normal presentation.
   #[pb(index = 7)]
   pub related_subtable_target_id: String,
+
+  /// The persisted Collab field type before projecting it onto this client's
+  /// smaller `FieldType` enum. This keeps future field IDs observable across
+  /// the native protobuf boundary instead of silently presenting them as text.
+  #[pb(index = 8)]
+  pub raw_field_type: i64,
 }
 
 impl FieldPB {
   pub fn new(field: Field) -> Self {
-    let field_type = field.field_type.into();
-    let type_option = field
-      .get_any_type_option(field_type)
-      .unwrap_or_else(|| default_type_option_data_from_type(field_type));
+    let raw_field_type = field.field_type;
+    let field_type = FieldType::from(raw_field_type);
+    let type_option_data = if FieldType::is_supported_wire_value(raw_field_type) {
+      let type_option = field
+        .get_any_type_option(field_type)
+        .unwrap_or_else(|| default_type_option_data_from_type(field_type));
+      type_option_to_pb(type_option, &field_type).to_vec()
+    } else {
+      // We cannot decode another client's type option as RichText. Keep the
+      // opaque type ID and omit a fabricated RichText option.
+      Vec::new()
+    };
     Self {
       id: field.id,
       name: field.name,
       icon: field.icon,
       field_type,
       is_primary: field.is_primary,
-      type_option_data: type_option_to_pb(type_option, &field_type).to_vec(),
+      type_option_data,
       related_subtable_target_id: String::new(),
+      raw_field_type,
     }
   }
 
@@ -81,6 +96,24 @@ impl FieldPB {
 #[cfg(test)]
 mod related_subtable_tests {
   use super::*;
+
+  #[test]
+  fn field_descriptor_preserves_unknown_wire_type_without_faking_text_options() {
+    let field = Field::new("future-field".into(), "Future field".into(), 15, false)
+      .with_type_option_data(15, collab_database::fields::TypeOptionData::default());
+
+    let descriptor = FieldPB::new(field);
+
+    assert_eq!(descriptor.raw_field_type, 15);
+    assert_eq!(descriptor.field_type, FieldType::RichText);
+    assert!(descriptor.type_option_data.is_empty());
+
+    let bytes: Vec<u8> = descriptor.clone().try_into().unwrap();
+    let decoded = FieldPB::try_from(bytes.as_slice()).unwrap();
+    assert_eq!(decoded.raw_field_type, 15);
+    assert_eq!(decoded.field_type, FieldType::RichText);
+    assert!(decoded.type_option_data.is_empty());
+  }
 
   #[test]
   fn exposes_only_a_nonempty_marker_matching_the_existing_relation() {
