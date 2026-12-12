@@ -217,6 +217,12 @@ describe('Persian Hambaft home introduction', () => {
 
   it('explains which version works for project costs without offering an installer', () => {
     cy.viewport(390, 844);
+    cy.visit('/');
+    cy.get('.appflowy-footer').contains('a', 'راهنمای انتخاب نسخهٔ هم‌بافت')
+      .should('have.attr', 'href', '/download#which-version').scrollIntoView().click();
+    cy.location('pathname').should('eq', '/download');
+    cy.location('hash').should('eq', '#which-version');
+    cy.get('[data-testid="hambaft-download-version-guide"]').should('be.visible');
     cy.visit('/download');
     cy.contains('a', 'فرق وب و نسخهٔ نصبی').click();
     cy.location('hash').should('eq', '#which-version');

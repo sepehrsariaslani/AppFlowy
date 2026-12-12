@@ -85,8 +85,8 @@ export const links = [
         link: 'https://docs.hambaft.ir/',
       },
       {
-        name: 'راهنمای نصب هم‌بافت',
-        link: 'https://docs.hambaft.ir/',
+        name: 'راهنمای انتخاب نسخهٔ هم‌بافت',
+        link: '/download#which-version',
       },
       {
         name: 'قالب‌های آماده',
