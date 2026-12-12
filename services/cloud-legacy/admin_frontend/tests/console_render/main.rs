@@ -889,7 +889,9 @@ mod tests {
         assert!(css.contains("border-inline-end"));
         assert!(css.contains("text-align: start"));
         assert!(css.contains(":focus-visible"));
-        assert!(css.contains("@media (max-width: 640px)"));
+        assert!(css.contains("@media (max-width: 760px)"));
+        assert!(css.contains("@media (max-width: 480px)"));
+        assert!(css.contains("flex-direction: column"));
         assert_eq!(css.matches("@font-face").count(), 4);
         assert!(css.contains("./fonts/peyda/Peyda-Regular.ttf"));
         assert!(css.contains("./fonts/peyda/Peyda-Medium.ttf"));

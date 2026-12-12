@@ -87,7 +87,7 @@ try {
       assert.equal(geometry.language, 'fa');
       assert.equal(geometry.direction, 'rtl');
       assert.equal(geometry.email, 'ltr');
-      assert.match(geometry.font, /^["']?Peyda["']?,\s*Tahoma,/);
+      assert.match(geometry.font, /^["']?Peyda["']?,\s*["']?Inter["']?,\s*system-ui,\s*sans-serif$/);
       assert.equal(geometry.buttonFont, geometry.font);
       assert.equal(geometry.fontFaces, 4, 'administrator shell must bundle the four local Peyda weights');
       assert.deepEqual(loadedFonts, ['loaded', 'loaded', 'loaded', 'loaded']);
@@ -116,8 +116,20 @@ try {
         `);
         assert.deepEqual(headerButtons, [true, true, true], 'mobile header controls should be reachable touch targets');
       } else {
-        assert.ok(geometry.width > 640);
+        assert.ok(geometry.width > 760);
         assert.ok(geometry.menuX > geometry.mainX, 'desktop menu should be on the right');
+        for (const [width, direction, sidebar] of [[760, 'column', 'flex'], [761, 'row', 'grid']]) {
+          await run(`/session/${session}/window/rect`, 'POST', { width, height: 850 });
+          const layout = await execute(`
+            const body = document.querySelector('.admin-console-body');
+            const sidebar = document.querySelector('#sidebar');
+            return { width: innerWidth, direction: getComputedStyle(body).flexDirection,
+              sidebar: getComputedStyle(sidebar).display };
+          `);
+          assert.deepEqual(layout, { width, direction, sidebar },
+            `${width}px must use the correct console and sidebar layout`);
+        }
+        await run(`/session/${session}/window/rect`, 'POST', { width: 1120, height: 850 });
       }
 
       await press('\uE004');
