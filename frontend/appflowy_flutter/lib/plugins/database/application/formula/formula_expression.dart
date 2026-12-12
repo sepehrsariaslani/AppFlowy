@@ -208,8 +208,10 @@ class FormulaExpressionEvaluator {
     return result;
   }
 
-  static String quotePropertyReference(String value) =>
-      '"' + value.replaceAll(r'\', r'\\').replaceAll('"', r'\"') + '"';
+  static String quotePropertyReference(String value) {
+    final escaped = value.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+    return '"$escaped"';
+  }
 
   Set<String> referencedFieldIds(String expression) {
     final tokens = _FormulaParser._tokenize(expression);

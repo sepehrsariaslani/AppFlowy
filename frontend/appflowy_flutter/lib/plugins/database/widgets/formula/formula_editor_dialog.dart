@@ -175,9 +175,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
 
   void _insertProperty(FieldInfo field) {
     final reference = _evaluator.displayPropertyNames(
-      'prop(' +
-          FormulaExpressionEvaluator.quotePropertyReference(field.id) +
-          ')',
+      'prop(${FormulaExpressionEvaluator.quotePropertyReference(field.id)})',
       _propertyNames,
     );
     _insertExpression(reference);
@@ -455,9 +453,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           item((
             field.name,
             'databaseFormulaEditor.currentProperty'.tr(),
-            'prop(' +
-                FormulaExpressionEvaluator.quotePropertyReference(field.name) +
-                ')'
+            'prop(${FormulaExpressionEvaluator.quotePropertyReference(field.name)})'
           ), () => _insertProperty(field), icon: Icons.view_column_outlined,),
           if (field.fieldType == FieldType.Relation)
             item((

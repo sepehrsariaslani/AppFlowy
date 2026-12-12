@@ -83,9 +83,7 @@ void main() {
 
     test('quoted property names and ambiguous names are handled safely', () {
       const name = r'قیمت "ویژه" \ واحد';
-      final source = 'prop(' +
-          FormulaExpressionEvaluator.quotePropertyReference(name) +
-          ')';
+      final source = 'prop(${FormulaExpressionEvaluator.quotePropertyReference(name)})';
       expect(evaluator.bindPropertyNames(source, {'a': name}), 'prop("a")');
       expect(evaluator.displayPropertyNames('prop("a")', {'a': name}), source);
       expect(

@@ -273,7 +273,8 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
     final h = seconds ~/ 3600;
     final m = (seconds ~/ 60) % 60;
     final s = seconds % 60;
-    return h > 0 ? '$h:' + two(m) + ':' + two(s) : two(m) + ':' + two(s);
+    final minutesAndSeconds = '${two(m)}:${two(s)}';
+    return h > 0 ? '$h:$minutesAndSeconds' : minutesAndSeconds;
   }
 
   Widget _controls(Player player) {
