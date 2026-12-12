@@ -1052,9 +1052,13 @@ describe('Persian Hambaft product attribution', () => {
       expect($page.find('img')).to.have.length(0);
     }).within(() => {
       cy.contains('h1', 'دربارهٔ هم‌بافت').should('be.visible');
-      cy.contains('مربوط به همان پروژه است، نه هم‌بافت').should('be.visible');
-      cy.contains('a', 'دیدن پروژهٔ AppFlowy در گیت‌هاب')
-        .should('have.attr', 'href', 'https://github.com/AppFlowy-IO/AppFlowy');
+      cy.get('section[aria-labelledby="hambaft-upstream-title"]').within(() => {
+        cy.contains('h2', 'نسبت هم‌بافت با AppFlowy').should('be.visible');
+        cy.contains('مربوط به همان پروژه است، نه هم‌بافت').should('be.visible');
+        cy.contains('a', 'دیدن پروژهٔ AppFlowy در گیت‌هاب')
+          .should('have.attr', 'href', 'https://github.com/AppFlowy-IO/AppFlowy');
+      });
+      cy.contains('a', 'خواندن مستندات هم‌بافت').should('have.attr', 'href', 'https://docs.hambaft.ir/');
       cy.contains('a', 'دیدن نمونهٔ مدیریت پروژه').should('have.attr', 'href', '/use-cases/project-management');
     });
   });
