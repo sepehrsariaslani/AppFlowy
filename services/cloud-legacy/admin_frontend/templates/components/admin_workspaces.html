@@ -25,6 +25,8 @@
           <td>
             <strong>{{ row.workspace_name|escape }}</strong>
             <small class="admin-workspace-id">{{ labels.workspace_id|escape }}: <bdi dir="ltr">{{ row.workspace_id|escape }}</bdi></small>
+            <button type="button" class="button" hx-target="#sidebar-content"
+              hx-get="../../web/components/admin/workspaces/{{ row.workspace_id|escape }}/members">{{ labels.view_members|escape }}</button>
           </td>
           <td>
             {% if !row.owner_name.is_empty() %}<span>{{ row.owner_name|escape }}</span>{% else %}<span>{{ labels.unknown_owner|escape }}</span>{% endif %}

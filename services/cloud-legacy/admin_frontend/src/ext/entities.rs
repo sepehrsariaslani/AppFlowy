@@ -48,6 +48,25 @@ pub struct AdminWorkspacePage {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct AdminWorkspaceMemberPage {
+  pub workspace_id: Uuid,
+  pub workspace_name: Option<String>,
+  pub members: Vec<AdminWorkspaceMember>,
+  pub page: u32,
+  pub page_size: u32,
+  pub total_count: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AdminWorkspaceMember {
+  pub user_id: Uuid,
+  pub name: Option<String>,
+  pub email: String,
+  pub role_id: i32,
+  pub joined_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct AdminWorkspace {
   pub workspace_id: Uuid,
   pub workspace_name: Option<String>,

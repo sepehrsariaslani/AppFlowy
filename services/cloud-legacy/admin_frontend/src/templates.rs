@@ -5,7 +5,9 @@ use gotrue_entity::{dto::User, sso::SSOProvider};
 use crate::{
   askama_entities::WorkspaceWithMembers,
   ext::entities::WorkspaceUsageLimits,
-  i18n::{AdminGuestLabels, AdminInvitationLabels, AdminWorkspaceLabels},
+  i18n::{
+    AdminGuestLabels, AdminInvitationLabels, AdminWorkspaceLabels, AdminWorkspaceMemberLabels,
+  },
 };
 
 #[derive(Template)]
@@ -145,6 +147,30 @@ pub struct AdminWorkspaceRow {
   pub member_count: i64,
   pub created_at: String,
   pub is_deleted: bool,
+}
+
+#[derive(Template)]
+#[template(path = "components/admin_workspace_members.html")]
+pub struct AdminWorkspaceMembers<'a> {
+  pub rows: &'a [AdminWorkspaceMemberRow],
+  pub workspace_id: &'a str,
+  pub workspace_name: &'a str,
+  pub total_count: i64,
+  pub current_page: u32,
+  pub page_count: u32,
+  pub previous_page: u32,
+  pub next_page: u32,
+  pub show_previous: bool,
+  pub show_next: bool,
+  pub labels: &'a AdminWorkspaceMemberLabels,
+}
+
+pub struct AdminWorkspaceMemberRow {
+  pub user_id: String,
+  pub name: String,
+  pub email: String,
+  pub role: String,
+  pub joined_at: String,
 }
 
 #[derive(Template)]

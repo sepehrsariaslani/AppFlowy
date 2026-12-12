@@ -1,0 +1,58 @@
+<section class="admin-console-tools admin-workspace-members" lang="fa" dir="rtl" data-console-section="workspace-members"
+  aria-labelledby="admin-workspace-members-heading">
+  <h2 id="admin-workspace-members-heading">{{ labels.title|escape }}</h2>
+  <p>{{ labels.description|escape }}</p>
+  <p><strong>{{ labels.workspace_name|escape }}: {{ workspace_name|escape }}</strong></p>
+  <p class="admin-workspace-id">{{ labels.workspace_id|escape }}: <bdi dir="ltr">{{ workspace_id|escape }}</bdi></p>
+  <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
+  <button type="button" class="button" hx-target="#sidebar-content"
+    hx-get="../../web/components/admin/workspaces">{{ labels.back|escape }}</button>
+
+  {% if rows.is_empty() %}
+  <p>{{ labels.empty|escape }}</p>
+  {% else %}
+  <div class="admin-users-scroll admin-workspace-members-scroll" role="region" aria-labelledby="admin-workspace-members-caption" tabindex="0">
+    <table class="admin-users-table">
+      <caption id="admin-workspace-members-caption">{{ labels.table_caption|escape }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ labels.member|escape }}</th>
+          <th scope="col">{{ labels.role|escape }}</th>
+          <th scope="col">{{ labels.joined_at|escape }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td>
+            <strong>{{ row.name|escape }}</strong>
+            <small>{{ labels.email|escape }}: <bdi dir="ltr">{{ row.email|escape }}</bdi></small>
+            <small class="admin-workspace-id">{{ labels.member_id|escape }}: <bdi dir="ltr">{{ row.user_id|escape }}</bdi></small>
+          </td>
+          <td>{{ row.role|escape }}</td>
+          <td>
+            {% if !row.joined_at.is_empty() %}
+            <time class="console-date" data-console-time datetime="{{ row.joined_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ row.joined_at|escape }}</bdi></time>
+            {% else %}{{ labels.not_recorded|escape }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if page_count > 1 %}
+  <nav class="admin-workspace-pagination" aria-label="{{ labels.pagination|escape }}">
+    {% if show_previous %}
+    <button type="button" class="button" hx-target="#sidebar-content"
+      hx-get="../../web/components/admin/workspaces/{{ workspace_id|escape }}/members?page={{ previous_page }}&amp;page_size=50">{{ labels.previous|escape }}</button>
+    {% endif %}
+    <span>{{ labels.page|escape }} {{ current_page }} {{ labels.of|escape }} {{ page_count }}</span>
+    {% if show_next %}
+    <button type="button" class="button" hx-target="#sidebar-content"
+      hx-get="../../web/components/admin/workspaces/{{ workspace_id|escape }}/members?page={{ next_page }}&amp;page_size=50">{{ labels.next|escape }}</button>
+    {% endif %}
+  </nav>
+  {% endif %}
+</section>

@@ -2,9 +2,10 @@ use crate::askama_entities::WorkspaceWithMembers;
 use crate::error::WebAppError;
 use crate::ext::api::{
   accept_workspace_invitation, get_accepted_workspace_invitations, get_admin_guests,
-  get_admin_invitations, get_admin_workspaces, get_pending_workspace_invitations,
-  get_user_owned_workspaces, get_user_profile, get_user_workspace_limit, get_user_workspace_usages,
-  get_user_workspaces, get_workspace_members, verify_token_cloud,
+  get_admin_invitations, get_admin_workspace_members, get_admin_workspaces,
+  get_pending_workspace_invitations, get_user_owned_workspaces, get_user_profile,
+  get_user_workspace_limit, get_user_workspace_usages, get_user_workspaces, get_workspace_members,
+  verify_token_cloud,
 };
 use crate::models::{LoginParams, OAuthLoginAction, WebAppOAuthLoginRequest};
 use crate::session::{self, new_session_cookie, UserSession};
@@ -66,6 +67,10 @@ fn component_router() -> Router<AppState> {
     .route("/admin/users/create", get(admin_users_create_handler))
     .route("/admin/health", get(admin_health_handler))
     .route("/admin/workspaces", get(admin_workspaces_handler))
+    .route(
+      "/admin/workspaces/:workspace_id/members",
+      get(admin_workspace_members_handler),
+    )
     .route("/admin/invitations", get(admin_invitations_handler))
     .route("/admin/guests", get(admin_guests_handler))
     .route("/admin/templates", get(admin_templates_handler))
@@ -343,6 +348,68 @@ async fn admin_workspaces_handler(
 
   render_template(templates::AdminWorkspaces {
     rows: &rows,
+    total_count: page.total_count,
+    current_page: page.page,
+    page_count,
+    previous_page: page.page.saturating_sub(1),
+    next_page: page.page.saturating_add(1),
+    show_previous: page.page > 1,
+    show_next: page.page < page_count,
+    labels: &labels,
+  })
+}
+
+async fn admin_workspace_members_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(workspace_id): Path<String>,
+  Query(query): Query<AdminWorkspacePageQuery>,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let labels = crate::i18n::admin_workspace_member_labels();
+  let page = get_admin_workspace_members(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &workspace_id,
+    query.page.unwrap_or(1).max(1),
+    ADMIN_WORKSPACE_PAGE_SIZE,
+  )
+  .await
+  .map_err(|error| {
+    tracing::error!("Error getting admin workspace members: {:?}", error);
+    WebAppError::BadGateway(labels.load_failed.clone())
+  })?;
+
+  let rows = page
+    .members
+    .into_iter()
+    .map(|member| templates::AdminWorkspaceMemberRow {
+      user_id: member.user_id.to_string(),
+      name: member
+        .name
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| labels.not_recorded.clone()),
+      email: member.email,
+      role: match member.role_id {
+        1 => labels.owner_role.clone(),
+        2 => labels.regular_role.clone(),
+        3 => labels.guest_role.clone(),
+        _ => labels.unknown_role.clone(),
+      },
+      joined_at: member.joined_at.unwrap_or_default(),
+    })
+    .collect::<Vec<_>>();
+  let page_count = admin_page_count(page.total_count, page.page_size);
+  let workspace_id = page.workspace_id.to_string();
+  let workspace_name = page
+    .workspace_name
+    .filter(|name| !name.trim().is_empty())
+    .unwrap_or_else(|| labels.not_recorded.clone());
+
+  render_template(templates::AdminWorkspaceMembers {
+    rows: &rows,
+    workspace_id: &workspace_id,
+    workspace_name: &workspace_name,
     total_count: page.total_count,
     current_page: page.page,
     page_count,

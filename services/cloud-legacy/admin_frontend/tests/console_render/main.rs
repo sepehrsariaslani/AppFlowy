@@ -76,6 +76,7 @@ mod tests {
         pagination: &'static str,
         previous: &'static str,
         next: &'static str,
+        view_members: &'static str,
     }
 
     struct WorkspaceRowFixture {
@@ -86,6 +87,36 @@ mod tests {
         member_count: i64,
         created_at: &'static str,
         is_deleted: bool,
+    }
+
+    struct WorkspaceMemberLabelsFixture {
+        title: &'static str,
+        description: &'static str,
+        total: &'static str,
+        back: &'static str,
+        table_caption: &'static str,
+        workspace_name: &'static str,
+        workspace_id: &'static str,
+        member: &'static str,
+        member_id: &'static str,
+        email: &'static str,
+        role: &'static str,
+        joined_at: &'static str,
+        not_recorded: &'static str,
+        empty: &'static str,
+        page: &'static str,
+        of: &'static str,
+        pagination: &'static str,
+        previous: &'static str,
+        next: &'static str,
+    }
+
+    struct WorkspaceMemberRowFixture {
+        user_id: &'static str,
+        name: &'static str,
+        email: &'static str,
+        role: &'static str,
+        joined_at: &'static str,
     }
 
     struct InvitationLabelsFixture {
@@ -196,6 +227,22 @@ mod tests {
         labels: &'a WorkspaceLabelsFixture,
     }
 
+    #[derive(Template)]
+    #[template(path = "components/admin_workspace_members.html")]
+    struct AdminWorkspaceMembersFixture<'a> {
+        rows: &'a [WorkspaceMemberRowFixture],
+        workspace_id: &'a str,
+        workspace_name: &'a str,
+        total_count: i64,
+        current_page: u32,
+        page_count: u32,
+        previous_page: u32,
+        next_page: u32,
+        show_previous: bool,
+        show_next: bool,
+        labels: &'a WorkspaceMemberLabelsFixture,
+    }
+
     #[test]
     fn admin_health_lists_live_services_in_persian() {
         let checks = [
@@ -254,6 +301,7 @@ mod tests {
             pagination: "صفحه‌بندی",
             previous: "صفحهٔ قبل",
             next: "صفحهٔ بعد",
+            view_members: "نمایش اعضا",
         };
         let html = AdminWorkspacesFixture {
             rows: &rows,
@@ -275,9 +323,67 @@ mod tests {
         assert!(html.contains("owner@example.invalid"));
         assert!(html.contains("حذف‌شده"));
         assert!(html.contains("تعداد فضاهای کاری"));
+        assert!(html.contains("نمایش اعضا"));
+        assert!(html.contains("workspaces/8f8b50aa-8dcb-4139-bb56-0883a221416e/members"));
         assert!(html.contains("page=1&amp;page_size=50"));
         assert!(!html.contains("page=3&amp;page_size=50"));
         assert!(!html.contains("<اصلی>"));
+    }
+
+    #[test]
+    fn admin_workspace_members_renders_roles_and_escapes_data() {
+        let rows = [WorkspaceMemberRowFixture {
+            user_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
+            name: "<مالک اصلی>",
+            email: "owner@example.invalid",
+            role: "مالک",
+            joined_at: "2026-12-12T10:00:00Z",
+        }];
+        let labels = WorkspaceMemberLabelsFixture {
+            title: "اعضای فضای کاری",
+            description: "این فهرست فقط خواندنی است.",
+            total: "تعداد اعضا",
+            back: "بازگشت به فضاهای کاری",
+            table_caption: "فهرست اعضا",
+            workspace_name: "نام فضا",
+            workspace_id: "شناسهٔ فضا",
+            member: "عضو",
+            member_id: "شناسهٔ کاربر",
+            email: "ایمیل",
+            role: "نقش",
+            joined_at: "زمان عضویت",
+            not_recorded: "ثبت نشده",
+            empty: "عضوی برای نمایش وجود ندارد.",
+            page: "صفحه",
+            of: "از",
+            pagination: "صفحه‌بندی اعضا",
+            previous: "صفحهٔ قبل",
+            next: "صفحهٔ بعد",
+        };
+        let html = AdminWorkspaceMembersFixture {
+            rows: &rows,
+            workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
+            workspace_name: "فضای کاری نمونه",
+            total_count: 51,
+            current_page: 2,
+            page_count: 2,
+            previous_page: 1,
+            next_page: 3,
+            show_previous: true,
+            show_next: false,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+
+        assert!(html.contains(r#"data-console-section="workspace-members""#));
+        assert!(html.contains("بازگشت به فضاهای کاری"));
+        assert!(html.contains("&lt;مالک اصلی&gt;"));
+        assert!(html.contains("owner@example.invalid"));
+        assert!(html.contains("مالک"));
+        assert!(html.contains("page=1&amp;page_size=50"));
+        assert!(!html.contains("<مالک اصلی>"));
+        assert!(!html.contains("page=3&amp;page_size=50"));
     }
 
     #[test]

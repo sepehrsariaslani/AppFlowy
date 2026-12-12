@@ -29,6 +29,7 @@ pub struct AdminWorkspaceLabels {
   pub pagination: String,
   pub previous: String,
   pub next: String,
+  pub view_members: String,
 }
 
 pub struct AdminInvitationLabels {
@@ -89,6 +90,33 @@ pub struct AdminGuestLabels {
   pub next: String,
 }
 
+pub struct AdminWorkspaceMemberLabels {
+  pub load_failed: String,
+  pub title: String,
+  pub description: String,
+  pub total: String,
+  pub back: String,
+  pub table_caption: String,
+  pub workspace_name: String,
+  pub workspace_id: String,
+  pub member: String,
+  pub member_id: String,
+  pub email: String,
+  pub role: String,
+  pub owner_role: String,
+  pub regular_role: String,
+  pub guest_role: String,
+  pub unknown_role: String,
+  pub joined_at: String,
+  pub not_recorded: String,
+  pub empty: String,
+  pub page: String,
+  pub of: String,
+  pub pagination: String,
+  pub previous: String,
+  pub next: String,
+}
+
 pub fn admin_workspace_labels() -> AdminWorkspaceLabels {
   let translations = translations("fa");
   let section = translations
@@ -127,6 +155,7 @@ pub fn admin_workspace_labels() -> AdminWorkspaceLabels {
     pagination: text("pagination"),
     previous: text("previous"),
     next: text("next"),
+    view_members: text("viewMembers"),
   }
 }
 
@@ -218,6 +247,48 @@ pub fn admin_guest_labels() -> AdminGuestLabels {
   }
 }
 
+pub fn admin_workspace_member_labels() -> AdminWorkspaceMemberLabels {
+  let translations = translations("fa");
+  let section = translations
+    .get("adminWorkspaceMembers")
+    .and_then(Value::as_object)
+    .expect("adminWorkspaceMembers translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminWorkspaceMembers translation: {key}"))
+      .to_owned()
+  };
+
+  AdminWorkspaceMemberLabels {
+    load_failed: text("loadFailed"),
+    title: text("title"),
+    description: text("description"),
+    total: text("total"),
+    back: text("back"),
+    table_caption: text("tableCaption"),
+    workspace_name: text("workspaceName"),
+    workspace_id: text("workspaceId"),
+    member: text("member"),
+    member_id: text("memberId"),
+    email: text("email"),
+    role: text("role"),
+    owner_role: text("ownerRole"),
+    regular_role: text("regularRole"),
+    guest_role: text("guestRole"),
+    unknown_role: text("unknownRole"),
+    joined_at: text("joinedAt"),
+    not_recorded: text("notRecorded"),
+    empty: text("empty"),
+    page: text("page"),
+    of: text("of"),
+    pagination: text("pagination"),
+    previous: text("previous"),
+    next: text("next"),
+  }
+}
+
 fn translations(locale: &str) -> &'static Value {
   static FA: OnceLock<Value> = OnceLock::new();
   static EN: OnceLock<Value> = OnceLock::new();
@@ -265,6 +336,7 @@ mod tests {
         "pagination",
         "previous",
         "next",
+        "viewMembers",
       ] {
         assert!(section
           .get(key)
@@ -345,6 +417,47 @@ mod tests {
         "notRecorded",
         "unnamedWorkspace",
         "unknownGuest",
+        "empty",
+        "page",
+        "of",
+        "pagination",
+        "previous",
+        "next",
+      ] {
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
+      }
+    }
+  }
+
+  #[test]
+  fn admin_workspace_member_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminWorkspaceMembers")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin workspace member locale section");
+      for key in [
+        "loadFailed",
+        "title",
+        "description",
+        "total",
+        "back",
+        "tableCaption",
+        "workspaceName",
+        "workspaceId",
+        "member",
+        "memberId",
+        "email",
+        "role",
+        "ownerRole",
+        "regularRole",
+        "guestRole",
+        "unknownRole",
+        "joinedAt",
+        "notRecorded",
         "empty",
         "page",
         "of",
