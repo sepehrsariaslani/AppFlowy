@@ -1869,6 +1869,8 @@ it('finds the mobile project guide that explains visible and unique board counts
   cy.get('#project-board-subgroups').within(() => {
     cy.contains('p', 'زیرگروه‌های بسته در این شمارش نیستند').should('be.visible');
     cy.contains('p', 'کارهای یکتای همان ستون را می‌شمارد').should('be.visible');
+    cy.contains('p', 'آن عدد تعداد کارهای یکتای همان زیرگروه است، حتی اگر بسته باشد').should('be.visible');
+    cy.contains('p', 'در عدد کنار نام گروه فقط یک بار شمرده می‌شود').should('be.visible');
     cy.contains('p', 'اگر گروه بسته است، بسته می‌ماند').should('be.visible');
     cy.contains('p', 'برگشت به کارت‌های صفحهٔ اول').should('be.visible');
   });
