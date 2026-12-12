@@ -142,6 +142,25 @@ function LayoutEditor({
     });
   };
 
+  const moveField = (groupId: string, fieldId: string, direction: -1 | 1) => {
+    setDraft((current) => ({
+      ...current,
+      groups: current.groups.map((group) => {
+        if (group.id !== groupId) return group;
+
+        const fieldIndex = group.fields.indexOf(fieldId);
+        const targetIndex = fieldIndex + direction;
+
+        if (fieldIndex < 0 || targetIndex < 0 || targetIndex >= group.fields.length) return group;
+
+        const fields = [...group.fields];
+
+        [fields[fieldIndex], fields[targetIndex]] = [fields[targetIndex], fields[fieldIndex]];
+        return { ...group, fields };
+      }),
+    }));
+  };
+
   const toggleLinkedDatabase = (fieldId: string, checked: boolean) => {
     setDraft((current) => ({
       ...current,
@@ -333,6 +352,44 @@ function LayoutEditor({
                     </span>
                   )}
                 </div>
+                {group.fields.length > 0 && (
+                  <div className="flex flex-col gap-1" aria-label={t('grid.rowPage.selectedGroupFields')}>
+                    <h4 className="text-xs font-medium text-text-secondary">{t('grid.rowPage.selectedGroupFields')}</h4>
+                    {group.fields.map((fieldId, fieldIndex) => {
+                      const field = fields.find((item) => item.id === fieldId);
+
+                      if (!field) return null;
+
+                      return (
+                        <div key={fieldId} className="flex min-h-11 items-center gap-2 rounded-300 px-2 text-sm text-text-secondary">
+                          <span className="min-w-0 flex-1 truncate"><bdi>{field.name}</bdi></span>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="min-h-11 min-w-11"
+                            aria-label={t('grid.rowPage.moveFieldUp', { name: field.name })}
+                            disabled={fieldIndex === 0}
+                            onClick={() => moveField(group.id, fieldId, -1)}
+                          >
+                            ↑
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="min-h-11 min-w-11"
+                            aria-label={t('grid.rowPage.moveFieldDown', { name: field.name })}
+                            disabled={fieldIndex === group.fields.length - 1}
+                            onClick={() => moveField(group.id, fieldId, 1)}
+                          >
+                            ↓
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </fieldset>
             ))}
             {draft.groups.length === 0 && <p className="text-sm text-text-tertiary">{t('grid.rowPage.noGroups')}</p>}

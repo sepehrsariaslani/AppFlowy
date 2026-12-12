@@ -1,11 +1,22 @@
 import {
   DEFAULT_ROW_PAGE_LAYOUT,
   mergeRowPageLayout,
+  orderRowPageProperties,
   parseRowPageLayout,
   ROW_PAGE_LAYOUT_EXTRA_KEY,
 } from '../row-page-layout';
 
 describe('row page layout metadata', () => {
+  it('orders selected properties by their saved tab order without duplicating missing fields', () => {
+    const properties = [{ id: 'field-a' }, { id: 'field-b' }, { id: 'field-c' }];
+
+    expect(orderRowPageProperties(properties, ['field-c', 'missing', 'field-a', 'field-c'])).toEqual([
+      { id: 'field-c' },
+      { id: 'field-a' },
+    ]);
+    expect(orderRowPageProperties(properties)).toBe(properties);
+  });
+
   it('uses the shared native defaults when the view has no layout', () => {
     expect(parseRowPageLayout({})).toEqual(DEFAULT_ROW_PAGE_LAYOUT);
   });

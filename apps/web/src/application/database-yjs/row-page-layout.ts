@@ -29,6 +29,22 @@ export const DEFAULT_ROW_PAGE_LAYOUT: RowPageLayout = {
   full_width: false,
 };
 
+/** Orders a row-page property subset without changing the database schema order. */
+export function orderRowPageProperties<T extends { id: string }>(properties: T[], fieldIds?: string[]): T[] {
+  if (!fieldIds) return properties;
+
+  const propertiesById = new Map(properties.map((property) => [property.id, property]));
+  const used = new Set<string>();
+
+  return fieldIds.flatMap((fieldId) => {
+    const property = propertiesById.get(fieldId);
+
+    if (!property || used.has(fieldId)) return [];
+    used.add(fieldId);
+    return [property];
+  });
+}
+
 function uniqueIds(value: unknown, used: Set<string>): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((id): id is string => {

@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import { isAIFieldType, useDatabaseContext, useDatabaseSelector, usePrimaryFieldId, usePropertiesSelector, useReadOnly } from '@/application/database-yjs';
-import { getRelatedSubtableSnapshot } from '@/application/database-yjs/related-subtables';
 import { useReorderColumnDispatch } from '@/application/database-yjs/dispatch';
+import { getRelatedSubtableSnapshot } from '@/application/database-yjs/related-subtables';
+import { orderRowPageProperties } from '@/application/database-yjs/row-page-layout';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { DatabaseRowDependencies } from '@/components/database/components/database-row/DatabaseRowDependencies';
 import RowNewProperty from '@/components/database/components/database-row/RowNewProperty';
@@ -46,13 +47,15 @@ export function DatabaseRowProperties({
     const excluded = new Set(excludedFieldIds);
     const availableProperties = fieldIds ? [...properties, ...hiddenProperties] : properties;
 
-    return availableProperties.filter(
+    const selectedProperties = availableProperties.filter(
       (column) =>
         column.id !== primaryFieldId &&
         (!showSubtablesInContent || !subtableIds.has(column.id)) &&
         (aiEnabled || !isAIFieldType(column.type)) &&
         (fieldIds ? assigned.has(column.id) : !excluded.has(column.id))
     );
+
+    return orderRowPageProperties(selectedProperties, fieldIds);
   }, [aiEnabled, excludedFieldIds, fieldIds, hiddenProperties, properties, primaryFieldId, showSubtablesInContent, subtableIds]);
   const visibleHiddenProperties = useMemo(() => {
     return hiddenProperties.filter((column) => aiEnabled || !isAIFieldType(column.type));
@@ -99,7 +102,7 @@ export function DatabaseRowProperties({
   }, [dom]);
 
   const dragContentValue = useDragContextValue({
-    enabled: !readOnly && displayMode === 'list',
+    enabled: !readOnly && displayMode === 'list' && fieldIds === undefined,
     data: dragData,
     reorderAction: onReorder,
     container,

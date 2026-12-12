@@ -43,6 +43,8 @@ jest.mock('react-i18next', () => ({
         'grid.rowPage.linkedDatabaseTabOption',
         'grid.rowPage.pinPropertyOption',
         'grid.rowPage.detailPropertyOption',
+        'grid.rowPage.moveFieldUp',
+        'grid.rowPage.moveFieldDown',
       ].includes(key)
         ? `${key}:${values?.name}`
         : key,
@@ -61,6 +63,7 @@ it('places unassigned subtables after discussion and before the document', async
   mockRelatedSubtableSnapshot = '["related-field"]';
   render(<RowPageSections rowId='row-one' properties='properties' discussion={<div data-testid='discussion'>discussion</div>} content={<div data-testid='document'>document</div>} />);
   const subtable = await screen.findByTestId('inline-subtables');
+
   expect(screen.getByTestId('discussion').compareDocumentPosition(subtable) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(subtable.compareDocumentPosition(screen.getByTestId('document')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -221,6 +224,36 @@ it('enables tabs and saves named property groups from a simple row layout', asyn
   );
   expect(loadViewMeta).toHaveBeenCalledTimes(3);
 }, 15_000);
+
+it('saves the chosen field order within a tab without changing database column order', async () => {
+  const simpleView = { ...mockView, extra: {} };
+  let persistedExtra: Record<string, unknown> = simpleView.extra;
+  const loadViewMeta = jest.fn().mockImplementation(async () => ({ ...simpleView, extra: persistedExtra }));
+
+  jest.mocked(pageService.updateExtraIfUnchanged).mockImplementation(async (_workspaceId, _viewId, _expected, extra) => {
+    persistedExtra = extra;
+  });
+  setContext({ canWrite: true, readOnly: false, loadViewMeta });
+
+  render(<RowPageSections rowId='row-one' properties='properties' discussion='discussion' content='content' />);
+
+  fireEvent.click(await screen.findByRole('button', { name: 'grid.rowPage.customizeLayout' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.rowPage.addGroup' }));
+  const group = screen.getByRole('group', { name: 'grid.rowPage.groupNumber' });
+
+  fireEvent.change(screen.getByRole('textbox', { name: 'grid.rowPage.groupName' }), { target: { value: 'ترتیب دلخواه' } });
+  fireEvent.click(within(group).getByLabelText('وضعیت'));
+  fireEvent.click(within(group).getByLabelText('موعد'));
+  fireEvent.click(within(group).getByRole('button', { name: 'grid.rowPage.moveFieldUp:موعد' }));
+  fireEvent.click(screen.getByRole('button', { name: 'button.save' }));
+
+  await waitFor(() =>
+    expect(persistedExtra.appflowy_row_page_layout_v1).toMatchObject({
+      groups: [expect.objectContaining({ name: 'ترتیب دلخواه', fields: ['field-two', 'field-one'] })],
+    })
+  );
+  expect(loadViewMeta).toHaveBeenCalledTimes(3);
+});
 
 it('adds an authenticated related subtable as a persistent row page tab', async () => {
   mockRelatedSubtableSnapshot = JSON.stringify(['related-field']);
