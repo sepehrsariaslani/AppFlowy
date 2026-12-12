@@ -146,6 +146,10 @@ mod tests {
         pagination: &'static str,
         previous: &'static str,
         next: &'static str,
+        actions: &'static str,
+        cancel: &'static str,
+        cancel_confirmation: &'static str,
+        cancel_success: &'static str,
     }
 
     struct InvitationRowFixture {
@@ -157,6 +161,7 @@ mod tests {
         inviter_email: &'static str,
         role: &'static str,
         status: &'static str,
+        is_pending: bool,
         created_at: &'static str,
         updated_at: &'static str,
     }
@@ -410,21 +415,37 @@ mod tests {
 
     #[test]
     fn admin_invitation_list_renders_translated_values_and_escapes_data() {
-        let rows = [InvitationRowFixture {
-            invite_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
-            workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
-            workspace_name: "فضای <اصلی>",
-            invitee_email: "<guest>@example.invalid",
-            inviter_name: "دعوت‌کننده",
-            inviter_email: "owner@example.invalid",
-            role: "مهمان",
-            status: "در انتظار",
-            created_at: "2026-12-12T10:00:00Z",
-            updated_at: "2026-12-12T10:30:00Z",
-        }];
+        let rows = [
+            InvitationRowFixture {
+                invite_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
+                workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
+                workspace_name: "فضای <اصلی>",
+                invitee_email: "<guest>@example.invalid",
+                inviter_name: "دعوت‌کننده",
+                inviter_email: "owner@example.invalid",
+                role: "مهمان",
+                status: "در انتظار",
+                is_pending: true,
+                created_at: "2026-12-12T10:00:00Z",
+                updated_at: "2026-12-12T10:30:00Z",
+            },
+            InvitationRowFixture {
+                invite_id: "4e479e98-4a2d-4c48-9b29-846a0a5d122c",
+                workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
+                workspace_name: "فضای اصلی",
+                invitee_email: "accepted@example.invalid",
+                inviter_name: "دعوت‌کننده",
+                inviter_email: "owner@example.invalid",
+                role: "عضو",
+                status: "پذیرفته‌شده",
+                is_pending: false,
+                created_at: "2026-12-12T10:00:00Z",
+                updated_at: "2026-12-12T10:30:00Z",
+            },
+        ];
         let labels = InvitationLabelsFixture {
             title: "دعوت‌های فضاهای کاری",
-            description: "این فهرست فقط خواندنی است.",
+            description: "دعوت‌های ثبت‌شده؛ دعوت‌های درانتظار قابل لغو هستند.",
             total: "تعداد دعوت‌ها",
             table_caption: "فهرست دعوت‌ها",
             workspace_name: "فضای کاری",
@@ -443,6 +464,10 @@ mod tests {
             pagination: "صفحه‌بندی دعوت‌ها",
             previous: "صفحهٔ قبل",
             next: "صفحهٔ بعد",
+            actions: "عملیات",
+            cancel: "لغو دعوت",
+            cancel_confirmation: "دعوت درانتظار لغو شود؟",
+            cancel_success: "دعوت درانتظار لغو شد.",
         };
         let html = AdminInvitationsFixture {
             rows: &rows,
@@ -464,6 +489,10 @@ mod tests {
         assert!(html.contains("&lt;اصلی&gt;"));
         assert!(html.contains("مهمان"));
         assert!(html.contains("در انتظار"));
+        assert!(html.contains("hx-delete=\"../../web-api/admin/invitations/8f8b50aa-8dcb-4139-bb56-0883a221416e/cancel\""));
+        assert!(html.contains("دعوت درانتظار لغو شود؟"));
+        assert!(!html.contains("hx-delete=\"../../web-api/admin/invitations/4e479e98-4a2d-4c48-9b29-846a0a5d122c/cancel\""));
+        assert!(html.contains("data-cancel-success=\"دعوت درانتظار لغو شد.\""));
         assert!(html.contains("page=1&amp;page_size=50"));
         assert!(!html.contains("<guest>"));
         assert!(!html.contains("<اصلی>"));

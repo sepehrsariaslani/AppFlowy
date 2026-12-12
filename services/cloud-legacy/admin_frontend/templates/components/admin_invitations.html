@@ -1,5 +1,6 @@
 <section class="admin-console-tools admin-invitations" lang="fa" dir="rtl" data-console-section="invitations"
-  aria-labelledby="admin-invitations-heading">
+  data-refresh-url="../../web/components/admin/invitations"
+  data-cancel-success="{{ labels.cancel_success|escape }}" aria-labelledby="admin-invitations-heading">
   <h2 id="admin-invitations-heading">{{ labels.title|escape }}</h2>
   <p>{{ labels.description|escape }}</p>
   <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
@@ -19,6 +20,7 @@
           <th scope="col">{{ labels.status|escape }}</th>
           <th scope="col">{{ labels.created_at|escape }}</th>
           <th scope="col">{{ labels.updated_at|escape }}</th>
+          <th scope="col">{{ labels.actions|escape }}</th>
         </tr>
       </thead>
       <tbody>
@@ -46,6 +48,16 @@
           </td>
           <td>
             <time class="console-date" data-console-time datetime="{{ row.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ row.updated_at|escape }}</bdi></time>
+          </td>
+          <td>
+            {% if row.is_pending %}
+            <div class="admin-user-actions">
+              <button type="button" class="button red" title="{{ labels.cancel|escape }}"
+                aria-label="{{ labels.cancel|escape }}: {{ row.invitee_email|escape }}"
+                hx-delete="../../web-api/admin/invitations/{{ row.invite_id|escape }}/cancel"
+                hx-target="#none" hx-confirm="{{ labels.cancel_confirmation|escape }}">{{ labels.cancel|escape }}</button>
+            </div>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}

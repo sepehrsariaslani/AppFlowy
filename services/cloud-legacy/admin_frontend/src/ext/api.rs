@@ -153,6 +153,27 @@ pub async fn get_admin_invitations(
   from_json_response(resp).await
 }
 
+pub async fn cancel_admin_workspace_invitation(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  invite_id: &str,
+) -> Result<(), Error> {
+  let http_client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(15))
+    .build()?;
+  let resp = http_client
+    .delete(format!(
+      "{}/api/admin/invitations/{}",
+      appflowy_cloud_base_url.trim_end_matches('/'),
+      invite_id
+    ))
+    .header("Authorization", format!("Bearer {}", access_token))
+    .send()
+    .await?;
+
+  check_response(resp).await
+}
+
 pub async fn get_admin_guests(
   access_token: &str,
   appflowy_cloud_base_url: &str,

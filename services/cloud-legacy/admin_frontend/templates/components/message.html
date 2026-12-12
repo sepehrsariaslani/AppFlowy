@@ -84,7 +84,16 @@
     }
     const message = result?.message;
     if (typeof message === "string" && message.trim() && (result.code === undefined || result.code === 0)) {
-      displaySuccess(message);
+      if (message === "Invitation canceled") {
+        const invitationList = document.querySelector('[data-console-section="invitations"]');
+        const refreshUrl = invitationList?.dataset.refreshUrl;
+        const cancelSuccess = invitationList?.dataset.cancelSuccess;
+        if (cancelSuccess) displayMessage(cancelSuccess, getAfColor("--af-dark-cyan"));
+        else displaySuccess(message);
+        if (refreshUrl) htmx.ajax("GET", refreshUrl, { target: "#sidebar-content" });
+      } else {
+        displaySuccess(message);
+      }
       return;
     }
     displayFail("نتیجهٔ درخواست تأیید نشد. پیش از تلاش دوباره، وضعیت را بررسی کنید.");

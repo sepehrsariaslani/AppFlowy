@@ -196,6 +196,7 @@ pub struct AdminInvitationRow {
   pub inviter_email: String,
   pub role: String,
   pub status: String,
+  pub is_pending: bool,
   pub created_at: String,
   pub updated_at: String,
 }

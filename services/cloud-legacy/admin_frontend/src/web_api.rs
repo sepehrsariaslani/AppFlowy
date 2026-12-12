@@ -1,7 +1,8 @@
 use crate::error::WebApiError;
 use crate::ext::api::{
-  accept_workspace_invitation, create_admin_workspace_invitation, delete_current_user,
-  invite_user_to_workspace, leave_workspace, verify_token_cloud,
+  accept_workspace_invitation, cancel_admin_workspace_invitation,
+  create_admin_workspace_invitation, delete_current_user, invite_user_to_workspace,
+  leave_workspace, verify_token_cloud,
 };
 use crate::models::{AppState, WebApiLoginRequest};
 use crate::models::{
@@ -66,6 +67,10 @@ pub fn router() -> Router<AppState> {
     .route(
       "/admin/workspaces/:workspace_id/invite",
       post(admin_workspace_invite_handler),
+    )
+    .route(
+      "/admin/invitations/:invite_id/cancel",
+      delete(admin_invitation_cancel_handler),
     )
 }
 
@@ -236,6 +241,40 @@ async fn admin_workspace_invite_handler(
   .await?;
 
   Ok(WebApiResponse::<()>::from_str("Invitation sent".into()))
+}
+
+async fn admin_invitation_cancel_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(invite_id): Path<uuid::Uuid>,
+  headers: HeaderMap,
+) -> Result<WebApiResponse<()>, WebApiError<'static>> {
+  if !is_same_origin_htmx_request(&headers) {
+    return Err(WebApiError::new(
+      StatusCode::FORBIDDEN,
+      "same-origin request required",
+    ));
+  }
+
+  let user = state
+    .gotrue_client
+    .user_info(&session.token.access_token)
+    .await?;
+  if user.role != "supabase_admin" {
+    return Err(WebApiError::new(
+      StatusCode::FORBIDDEN,
+      "admin role required",
+    ));
+  }
+
+  cancel_admin_workspace_invitation(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &invite_id.to_string(),
+  )
+  .await?;
+
+  Ok(WebApiResponse::<()>::from_str("Invitation canceled".into()))
 }
 
 fn is_same_origin_htmx_request(headers: &HeaderMap) -> bool {

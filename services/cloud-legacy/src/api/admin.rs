@@ -23,6 +23,10 @@ pub fn admin_scope() -> Scope {
         .route(web::post().to(create_workspace_invitation_handler)),
     )
     .service(
+      web::resource("/invitations/{invite_id}")
+        .route(web::delete().to(cancel_workspace_invitation_handler)),
+    )
+    .service(
       web::resource("/workspaces/{workspace_id}/members")
         .route(web::get().to(list_workspace_members_handler)),
     )
@@ -442,6 +446,34 @@ async fn create_workspace_invitation_handler(
     &state.config.appflowy_web_url,
   )
   .await?;
+
+  Ok(AppResponse::Ok().into())
+}
+
+async fn cancel_workspace_invitation_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  invite_id: web::Path<Uuid>,
+) -> actix_web::Result<JsonAppResponse<()>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let deleted =
+    sqlx::query("DELETE FROM public.af_workspace_invitation WHERE id = $1 AND status = 0")
+      .bind(invite_id.into_inner())
+      .execute(&state.pg_pool)
+      .await
+      .map_err(|error| {
+        tracing::error!("Failed to cancel pending admin invitation: {:?}", error);
+        actix_web::error::ErrorInternalServerError("invitation cancellation failed")
+      })?;
+
+  if deleted.rows_affected() != 1 {
+    return Err(actix_web::error::ErrorConflict(
+      "pending invitation not found",
+    ));
+  }
 
   Ok(AppResponse::Ok().into())
 }

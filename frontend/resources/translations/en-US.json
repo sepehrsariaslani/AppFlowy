@@ -4723,7 +4723,7 @@
     "nav": "Invitation list",
     "loadFailed": "The invitation list is currently unavailable.",
     "title": "Workspace invitations",
-    "description": "Registered workspace invitations. This page is read-only.",
+    "description": "Review workspace invitations and cancel those that are still pending.",
     "total": "Total invitations",
     "tableCaption": "Workspace invitation list",
     "workspaceName": "Workspace",
@@ -4750,7 +4750,11 @@
     "of": "of",
     "pagination": "Invitation pagination",
     "previous": "Previous page",
-    "next": "Next page"
+    "next": "Next page",
+    "actions": "Actions",
+    "cancel": "Cancel invitation",
+    "cancelConfirmation": "Cancel this pending invitation? Its link will no longer work.",
+    "cancelSuccess": "The pending invitation was canceled."
   },
   "adminGuests": {
     "nav": "Guest list",

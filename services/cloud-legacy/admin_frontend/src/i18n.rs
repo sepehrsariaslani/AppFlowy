@@ -64,6 +64,10 @@ pub struct AdminInvitationLabels {
   pub pagination: String,
   pub previous: String,
   pub next: String,
+  pub actions: String,
+  pub cancel: String,
+  pub cancel_confirmation: String,
+  pub cancel_success: String,
 }
 
 pub struct AdminGuestLabels {
@@ -209,6 +213,10 @@ pub fn admin_invitation_labels() -> AdminInvitationLabels {
     pagination: text("pagination"),
     previous: text("previous"),
     next: text("next"),
+    actions: text("actions"),
+    cancel: text("cancel"),
+    cancel_confirmation: text("cancelConfirmation"),
+    cancel_success: text("cancelSuccess"),
   }
 }
 
@@ -395,6 +403,10 @@ mod tests {
         "pagination",
         "previous",
         "next",
+        "actions",
+        "cancel",
+        "cancelConfirmation",
+        "cancelSuccess",
       ] {
         assert!(
           section
