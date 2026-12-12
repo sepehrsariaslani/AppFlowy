@@ -259,6 +259,33 @@ describe('SearchAIOverview', () => {
     expect(onAskAI).not.toHaveBeenCalled();
   });
 
+  it('closes the old sources and resets the source filter when the same query gets a new answer', () => {
+    const onAskAI = jest.fn();
+    const onClose = jest.fn();
+    const props = { askingAI: false, canAskFollowUp: false, loading: false, query: 'invoice', onAskAI, onClose };
+    const makeSources = (names: string[]) => names.map((name, index) => ({
+      id: name, name, targetViewId: `view-${index}`, ragId: name,
+    }));
+    const first = makeSources(['Old invoice', 'Old note', 'Old plan', 'Old list']);
+    const second = makeSources(['New invoice', 'New note', 'New plan', 'New list']);
+    const { rerender } = render(<SearchAIOverview {...props} sources={first} summary={{ content: 'Old answer.' }} />);
+    const trigger = () => screen.getByRole('button', { name: 'Open sources (4)' });
+
+    fireEvent.click(trigger());
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search cited source names' }), { target: { value: 'Old invoice' } });
+    expect(screen.getByRole('button', { name: 'Old invoice' })).toBeTruthy();
+
+    rerender(<SearchAIOverview {...props} sources={second} summary={{ content: 'New answer.' }} />);
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(trigger());
+    expect((screen.getByRole('searchbox', { name: 'Search cited source names' }) as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'New invoice' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Old invoice' })).toBeNull();
+    expect(onAskAI).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mockNavigateToView).not.toHaveBeenCalled();
+  });
+
   it('filters only already openable sources by their displayed names without asking AI', () => {
     const onAskAI = jest.fn();
     const onClose = jest.fn();

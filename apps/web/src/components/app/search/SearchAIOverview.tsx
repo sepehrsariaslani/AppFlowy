@@ -1,6 +1,6 @@
 import { EditorProvider } from '@appflowyinc/editor';
 import Popover from '@mui/material/Popover';
-import { useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { View } from '@/application/types';
@@ -57,7 +57,13 @@ export function MarkdownSummary({
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
-  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const [openSources, setOpenSources] = useState<{ anchor: HTMLElement; answer: string } | null>(null);
+  const anchorEl = openSources?.answer === content ? openSources.anchor : null;
+
+  useEffect(() => {
+    setOpenSources((current) => current?.answer === content ? current : null);
+  }, [content]);
+
   const locale = useAppLocale();
   const listId = useId();
   const summaryId = useId();
@@ -100,7 +106,7 @@ export function MarkdownSummary({
           aria-expanded={Boolean(anchorEl)}
           aria-controls={anchorEl ? listId : undefined}
           className='mt-2 flex w-fit items-center gap-1.5 rounded-[8px] border border-border-primary px-2 py-1 text-sm text-text-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
-          onClick={(event) => setAnchorEl(event.currentTarget)}
+          onClick={(event) => setOpenSources({ anchor: event.currentTarget, answer: content })}
         >
           <ToolbarLinkIcon aria-hidden='true' className='h-4 w-4' />
           {t('commandPalette.aiOpenableSources', {
@@ -124,9 +130,10 @@ export function MarkdownSummary({
       )}
       {sources.length > 0 && (
         <ReferenceSources
+          key={content}
           listId={listId}
           anchorEl={anchorEl}
-          onClosePopover={() => setAnchorEl(null)}
+          onClosePopover={() => setOpenSources(null)}
           onCloseSearch={onClose}
           sources={sources}
         />
