@@ -117,6 +117,12 @@ const starters = [
   },
 ] as const;
 
+const starterGroupCatalog = starterGroups.map((group) => ({
+  ...group,
+  entries: starters.filter((starter) => starter.group === group.id),
+}));
+const starterCountFormat = new Intl.NumberFormat('fa-IR');
+
 const invoiceItemFields = ['شماره فاکتور', 'شرح کالا', 'تعداد', 'بهای واحد', 'تخفیف', 'درصد مالیات'] as const;
 
 export default function HambaftStarterKitsPage() {
@@ -152,18 +158,21 @@ export default function HambaftStarterKitsPage() {
         }}
       />
       <nav aria-label='گروه‌های قالب شروع' data-testid='hambaft-starter-group-nav' className='mb-8 flex flex-wrap gap-2'>
-        {starterGroups.map(({ id, title }) => (
+        {starterGroupCatalog.map(({ id, title, entries }) => (
           <a
             key={id}
             href={`#starter-group-${id}`}
             className='min-h-11 inline-flex items-center rounded-lg border border-border px-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
           >
             {title}
+            <span className='ms-2 text-xs tabular-nums text-text-secondary'>
+              ({starterCountFormat.format(entries.length)} قالب)
+            </span>
           </a>
         ))}
       </nav>
       <div className='space-y-8'>
-        {starterGroups.map((group) => (
+        {starterGroupCatalog.map((group) => (
           <section
             key={group.id}
             id={`starter-group-${group.id}`}
@@ -174,9 +183,7 @@ export default function HambaftStarterKitsPage() {
               {group.title}
             </h2>
             <div className='grid min-w-0 gap-4 md:grid-cols-2'>
-              {starters
-                .filter(({ group: id }) => id === group.id)
-                .map(({ id, title, summary, fields, example, filename }) => (
+              {group.entries.map(({ id, title, summary, fields, example, filename }) => (
                   <article
                     id={`starter-${id}`}
                     data-testid={`starter-${id}`}
@@ -210,6 +217,20 @@ export default function HambaftStarterKitsPage() {
                       label={id === 'projects' ? 'پیش‌نمایش فایل پروژه' : `پیش‌نمایش ${title}`}
                       testId={id === 'projects' ? 'hambaft-project-csv-preview' : `hambaft-${id}-csv-preview`}
                     />
+                    {id === 'projects' && (
+                      <div className='mt-3 text-sm leading-7 text-text-secondary'>
+                        <p>
+                          با یک پروژهٔ واقعی شروع کنید: ردیف‌های نمونه را با کارهای همین هفته عوض کنید و برای هر کار یک
+                          مسئول و موعد بنویسید. نام مسئول در فایل به‌تنهایی دسترسی یا اعلان ایجاد نمی‌کند.
+                        </p>
+                        <Link
+                          href='/use-cases/project-management'
+                          className='mt-3 inline-flex min-h-11 items-center rounded font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+                        >
+                          نمونهٔ اجرای پروژه را ببینید
+                        </Link>
+                      </div>
+                    )}
                     {id === 'invoice' && (
                       <>
                         <a

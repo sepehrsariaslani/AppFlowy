@@ -114,3 +114,54 @@ class ListHierarchyBranchButtons extends StatelessWidget {
     );
   }
 }
+
+typedef ListHierarchyScope = ({
+  String viewId,
+  Object controller,
+  String? accountId,
+  String? workspaceId,
+});
+
+/// Local presentation only; a different view, controller or session starts flat.
+class ScopedListHierarchy {
+  ListHierarchyScope? _scope;
+  bool nested = false;
+  final ungrouped = <String>{};
+  final grouped = GroupedListCollapse();
+
+  bool isCurrent(ListHierarchyScope scope) => _scope == scope;
+
+  void updateScope(ListHierarchyScope scope) {
+    if (isCurrent(scope)) return;
+    _scope = scope;
+    nested = false;
+    ungrouped.clear();
+    grouped.clear();
+  }
+}
+
+class ListHierarchyModeChip extends StatelessWidget {
+  const ListHierarchyModeChip({
+    super.key,
+    required this.label,
+    required this.state,
+    required this.canChange,
+    required this.onChanged,
+  });
+
+  final String label;
+  final ScopedListHierarchy state;
+  final bool Function() canChange;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) => FilterChip(
+        label: Text(label),
+        selected: state.nested,
+        onSelected: (value) {
+          if (!canChange()) return;
+          state.nested = value;
+          onChanged();
+        },
+      );
+}

@@ -19,7 +19,6 @@ import 'package:appflowy/plugins/database/grid/application/grid_bloc.dart';
 import 'package:appflowy/plugins/database/widgets/row/row_detail.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
-import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:appflowy_ui/appflowy_ui.dart';
 import 'package:easy_localization/easy_localization.dart';
@@ -988,8 +987,9 @@ class _MapPageState extends State<MapPage> {
     address.dispose();
     latitude.dispose();
     longitude.dispose();
-    if (value == null || !mounted || !await canWriteView(widget.view.id))
+    if (value == null || !mounted || !await canWriteView(widget.view.id)) {
       return;
+    }
 
     final saved = await CellBackendService.updateCell(
       viewId: widget.view.id,

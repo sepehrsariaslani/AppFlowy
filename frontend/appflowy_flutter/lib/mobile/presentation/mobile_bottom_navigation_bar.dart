@@ -143,7 +143,6 @@ class _MobileBottomNavigationBarState extends State<MobileBottomNavigationBar> {
 
     return Scaffold(
       body: widget.navigationShell,
-      extendBody: false,
       bottomNavigationBar: AnimatedSwitcher(
         duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
         switchInCurve: Curves.easeInOut,

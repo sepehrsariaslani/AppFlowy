@@ -1,4 +1,4 @@
-<section lang="fa" dir="rtl" aria-labelledby="admin-sso-detail-heading" data-console-section="sso" class="admin-user-details">
+<section lang="fa" dir="rtl" aria-labelledby="admin-sso-detail-heading" aria-describedby="admin-sso-detail-help" data-console-section="sso" class="admin-user-details">
   <header class="admin-detail-header">
     <h2 id="admin-sso-detail-heading" tabindex="-1" data-console-detail-heading>جزئیات ورود یکپارچه</h2>
     <button type="button" class="admin-detail-back" data-console-return="sso"
@@ -6,11 +6,18 @@
       بازگشت به فهرست ورود یکپارچه
     </button>
   </header>
+  <p id="admin-sso-detail-help">این صفحه فقط برای مشاهدهٔ مشخصات ورود یکپارچه است. «شناسهٔ ثبت» شناسهٔ این ثبت در کنسول است و «شناسهٔ ارائه‌دهنده» شناسه‌ای است که سرویس ورود معرفی می‌کند.</p>
   <dl class="admin-user-facts">
     <dt>شناسهٔ ثبت</dt>
     <dd><bdi dir="ltr">{{ sso_provider.id|escape }}</bdi></dd>
     <dt>شناسهٔ ارائه‌دهنده</dt>
-    <dd><bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi></dd>
+    <dd>
+      {% if sso_provider.saml.entity_id.trim().is_empty() %}
+      <span data-admin-sso-entity-empty>شناسهٔ ارائه‌دهنده ثبت نشده است.</span>
+      {% else %}
+      <bdi dir="ltr">{{ sso_provider.saml.entity_id|escape }}</bdi>
+      {% endif %}
+    </dd>
     <dt>دامنه‌ها</dt>
     <dd>
       <ul>
@@ -22,9 +29,17 @@
       </ul>
     </dd>
     <dt>زمان ایجاد</dt>
-    <dd><time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time></dd>
+    <dd>
+      {% if sso_provider.created_at.trim().is_empty() %}زمان ایجاد ثبت نشده{% else %}
+      <time class="console-date" data-console-time datetime="{{ sso_provider.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.created_at|escape }}</bdi></time>
+      {% endif %}
+    </dd>
     <dt>آخرین به‌روزرسانی</dt>
-    <dd><time class="console-date" data-console-time datetime="{{ sso_provider.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.updated_at|escape }}</bdi></time></dd>
+    <dd>
+      {% if sso_provider.updated_at.trim().is_empty() %}زمان آخرین به‌روزرسانی ثبت نشده{% else %}
+      <time class="console-date" data-console-time datetime="{{ sso_provider.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ sso_provider.updated_at|escape }}</bdi></time>
+      {% endif %}
+    </dd>
   </dl>
   <section aria-labelledby="admin-sso-xml-heading">
     <h3 id="admin-sso-xml-heading">فرادادهٔ <bdi lang="en" dir="ltr">XML</bdi></h3>
@@ -33,7 +48,8 @@
       {% if xml.trim().is_empty() %}
       <p data-admin-sso-metadata-empty>فرادادهٔ XML برای نمایش در دسترس نیست.</p>
       {% else %}
-      <pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading"><code>{{ xml|escape }}</code></pre>
+      <p id="console-sso-xml-scroll-help" class="admin-code-scroll-hint" hidden>برای دیدن ادامه، این بخش را پیمایش کنید یا پس از انتخاب آن کلیدهای بالا و پایین را بزنید.</p>
+    <pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading" data-console-code-hint="console-sso-xml-scroll-help"><code>{{ xml|escape }}</code></pre>
       {% endif %}
     {% when None %}
       <p data-admin-sso-metadata-empty>فرادادهٔ XML برای نمایش در دسترس نیست.</p>
@@ -50,7 +66,8 @@
       <p data-admin-sso-mapping-empty>نگاشت سفارشی ثبت نشده است.</p>
     {% endmatch %}
     {% if !mapping_json.trim().is_empty() %}
-    <pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading"><code>{{ mapping_json|escape }}</code></pre>
+    <p id="console-sso-mapping-scroll-help" class="admin-code-scroll-hint" hidden>برای دیدن ادامه، این بخش را پیمایش کنید یا پس از انتخاب آن کلیدهای بالا و پایین را بزنید.</p>
+    <pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading" data-console-code-hint="console-sso-mapping-scroll-help"><code>{{ mapping_json|escape }}</code></pre>
     {% else %}
     <p>نمایش دادهٔ خام نگاشت در دسترس نیست.</p>
     {% endif %}

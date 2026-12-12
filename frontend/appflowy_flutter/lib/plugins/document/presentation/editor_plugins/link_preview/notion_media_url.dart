@@ -11,7 +11,9 @@ Uri? parseNotionMediaUrl(String input, {bool allowMissingScheme = false}) {
     }
     if (uri == null || !uri.hasAuthority || uri.host.isEmpty ||
         uri.userInfo.isNotEmpty ||
-        (uri.scheme != 'http' && uri.scheme != 'https')) return null;
+        (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return null;
+    }
     return uri;
   } on FormatException {
     return null;

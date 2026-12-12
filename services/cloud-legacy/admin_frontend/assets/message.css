@@ -33,6 +33,11 @@
   text-align: start;
 }
 
+/* Keep each line's natural reading order in Persian notices with raw diagnostics. */
+html:lang(fa) .message {
+  unicode-bidi: plaintext;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .message.slideIn {
     top: 1%;

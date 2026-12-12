@@ -85,7 +85,9 @@ class _FeedEmbedPreviewState extends State<FeedEmbedPreview> {
       }
       final data = jsonDecode(utf8.decode(bytes));
       if (data is! Map || data['title'] is! String ||
-          !await widget.authorize() || !current()) throw StateError('unavailable');
+          !await widget.authorize() || !current()) {
+        throw StateError('unavailable');
+      }
       setState(() {
         _title = String.fromCharCodes((data['title'] as String).runes.take(200));
         final author = data['author_name'];
@@ -109,8 +111,10 @@ class _FeedEmbedPreviewState extends State<FeedEmbedPreview> {
         throw StateError('open failed');
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('databaseFeed.referenceUnavailable'.tr())),);
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('databaseFeed.referenceUnavailable'.tr())),);
+      }
     }
   }
 

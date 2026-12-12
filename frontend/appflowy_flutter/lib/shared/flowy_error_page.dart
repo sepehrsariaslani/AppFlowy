@@ -39,7 +39,7 @@ class AppFlowyErrorPage extends StatelessWidget {
               if (!mobile && error != null) ...[
                 const SizedBox(height: 6),
                 Text(error!.code.toString(),
-                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant)),
+                  style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),),
               ],
               const SizedBox(height: 8),
               Text(

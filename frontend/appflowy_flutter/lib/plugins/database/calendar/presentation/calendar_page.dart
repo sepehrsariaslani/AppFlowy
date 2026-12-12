@@ -923,7 +923,7 @@ class _CalendarPageState extends State<CalendarPage> {
 
 String _persianDigits(String value) {
   const digits = '۰۱۲۳۴۵۶۷۸۹';
-  return value.replaceAllMapped(RegExp(r'[0-9]'), (match) {
+  return value.replaceAllMapped(RegExp('[0-9]'), (match) {
     return digits[int.parse(match.group(0)!)];
   });
 }

@@ -15,6 +15,54 @@ import 'package:easy_localization/easy_localization.dart';
 /// complete as the native workspace index; it is not a Cloud ACL certificate
 /// or a transactional database snapshot.
 class RelatedComputedSchema {
+  /// Reuse the migration conflict analyzer, without writing or migrating
+  /// anything. It verifies exact view coverage and all definitions, including
+  /// unknown Rollup options, across legacy and current metadata.
+  factory RelatedComputedSchema.fromViews({
+    required String databaseId,
+    required String anchorViewId,
+    required List<String> registeredViewIds,
+    required Iterable<ComputedFieldViewSnapshot> views,
+  }) {
+    final ids = checkedViewIds(
+      databaseId: databaseId,
+      anchorViewId: anchorViewId,
+      registrations: registeredViewIds.map(
+        (id) => DatabaseMetaPB(databaseId: databaseId, viewId: id),
+      ),
+    );
+    final snapshots = views.toList(growable: false);
+    final plan = ComputedFieldMigrationPlan.analyze(
+      databaseViewIds: ids,
+      views: snapshots,
+    );
+    if (plan.hasConflicts) {
+      final definitionConflict = plan.conflicts.any(
+        (conflict) => switch (conflict.kind) {
+          ComputedFieldMigrationConflictKind.conflictingFormula ||
+          ComputedFieldMigrationConflictKind.conflictingRollup ||
+          ComputedFieldMigrationConflictKind.conflictingKinds => true,
+          _ => false,
+        },
+      );
+      throw FormatException(
+        (definitionConflict
+            ? 'databaseFormulaGraph.relatedDefinitionsConflict'
+            : 'databaseFormulaGraph.relatedMetadataInvalid').tr(),
+      );
+    }
+    return RelatedComputedSchema._(
+      databaseId: databaseId,
+      anchorViewId: anchorViewId,
+      viewExtras: Map.unmodifiable({
+        for (final view in snapshots) view.viewId: view.extraJson,
+      }),
+      computedFieldIds: Set.unmodifiable(plan.backingFieldIds),
+      formulas: plan.formulas,
+      rollups: plan.rollups,
+    );
+  }
+
   RelatedComputedSchema._({
     required this.databaseId,
     required this.anchorViewId,
@@ -122,54 +170,6 @@ class RelatedComputedSchema {
       anchorViewId: anchorViewId,
       registeredViewIds: ids,
       views: views,
-    );
-  }
-
-  /// Reuse the migration conflict analyzer, without writing or migrating
-  /// anything. It verifies exact view coverage and all definitions, including
-  /// unknown Rollup options, across legacy and current metadata.
-  factory RelatedComputedSchema.fromViews({
-    required String databaseId,
-    required String anchorViewId,
-    required List<String> registeredViewIds,
-    required Iterable<ComputedFieldViewSnapshot> views,
-  }) {
-    final ids = checkedViewIds(
-      databaseId: databaseId,
-      anchorViewId: anchorViewId,
-      registrations: registeredViewIds.map(
-        (id) => DatabaseMetaPB(databaseId: databaseId, viewId: id),
-      ),
-    );
-    final snapshots = views.toList(growable: false);
-    final plan = ComputedFieldMigrationPlan.analyze(
-      databaseViewIds: ids,
-      views: snapshots,
-    );
-    if (plan.hasConflicts) {
-      final definitionConflict = plan.conflicts.any(
-        (conflict) => switch (conflict.kind) {
-          ComputedFieldMigrationConflictKind.conflictingFormula ||
-          ComputedFieldMigrationConflictKind.conflictingRollup ||
-          ComputedFieldMigrationConflictKind.conflictingKinds => true,
-          _ => false,
-        },
-      );
-      throw FormatException(
-        (definitionConflict
-            ? 'databaseFormulaGraph.relatedDefinitionsConflict'
-            : 'databaseFormulaGraph.relatedMetadataInvalid').tr(),
-      );
-    }
-    return RelatedComputedSchema._(
-      databaseId: databaseId,
-      anchorViewId: anchorViewId,
-      viewExtras: Map.unmodifiable({
-        for (final view in snapshots) view.viewId: view.extraJson,
-      }),
-      computedFieldIds: Set.unmodifiable(plan.backingFieldIds),
-      formulas: plan.formulas,
-      rollups: plan.rollups,
     );
   }
 

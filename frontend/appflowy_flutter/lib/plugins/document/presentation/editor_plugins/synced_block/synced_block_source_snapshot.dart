@@ -23,7 +23,9 @@ Node? buildSyncedSourceSnapshot(DocumentDataPB document, String sourceId) {
   try {
     final source = document.blocks[sourceId];
     if (source == null || source.id != sourceId ||
-        sourceId == document.pageId) return null;
+        sourceId == document.pageId) {
+      return null;
+    }
     final ancestors = <String>{sourceId};
     BlockPB child = source;
     while (child.id != document.pageId) {
@@ -86,7 +88,9 @@ String? encodeSyncedSnapshot(Node node) {
 Node? decodeSyncedSnapshot(String encoded) {
   try {
     if (encoded.length > syncedBlockSnapshotMaxBytes ||
-        utf8.encode(encoded).length > syncedBlockSnapshotMaxBytes) return null;
+        utf8.encode(encoded).length > syncedBlockSnapshotMaxBytes) {
+      return null;
+    }
     var count = 0;
     Node read(dynamic value, int depth) {
       if (value is! Map || value['type'] is! String ||
@@ -192,8 +196,10 @@ bool isSupportedSyncedBlockSnapshot(Node root) {
       }
     } else if (node.type == SimpleTableCellBlockKeys.type) {
       if (node.children.isEmpty ||
-          node.children.any((child) =>
-              child.type != ParagraphBlockKeys.type || child.children.isNotEmpty)) {
+          node.children.any(
+            (child) =>
+                child.type != ParagraphBlockKeys.type || child.children.isNotEmpty,
+          )) {
         return false;
       }
     } else if (node.type == SimpleColumnsBlockKeys.type) {
@@ -203,10 +209,12 @@ bool isSupportedSyncedBlockSnapshot(Node root) {
       }
     } else if (node.type == SimpleColumnBlockKeys.type) {
       if (node.children.isEmpty ||
-          node.children.any((child) =>
-              child.type == SimpleColumnBlockKeys.type ||
-              child.type == SimpleTableRowBlockKeys.type ||
-              child.type == SimpleTableCellBlockKeys.type)) {
+          node.children.any(
+            (child) =>
+                child.type == SimpleColumnBlockKeys.type ||
+                child.type == SimpleTableRowBlockKeys.type ||
+                child.type == SimpleTableCellBlockKeys.type,
+          )) {
         return false;
       }
     }

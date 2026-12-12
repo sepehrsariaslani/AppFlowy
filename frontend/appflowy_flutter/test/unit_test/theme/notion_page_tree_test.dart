@@ -96,7 +96,8 @@ void main() {
     final cutoff = store.revision;
     await store.update(storage, {'root': false});
     final applied = await store.revealAncestors(storage,
-      ids: ['root', 'child'], cutoff: cutoff, stillCurrent: () => true);
+      ids: ['root', 'child'], cutoff: cutoff, stillCurrent: () => true,
+    );
     expect(applied, {'child'});
     expect(PageTreeExpansionStore.decode(storage.value), {'other': true, 'child': true});
   });
@@ -106,7 +107,9 @@ void main() {
     final storage = _Storage();
     await store.update(storage, {'other': true});
     expect(await store.revealAncestors(storage,
-      ids: ['root'], cutoff: store.revision, stillCurrent: () => false), isEmpty);
+      ids: ['root'], cutoff: store.revision, stillCurrent: () => false,
+    ), isEmpty,
+    );
     expect(PageTreeExpansionStore.decode(storage.value), {'other': true});
   });
 

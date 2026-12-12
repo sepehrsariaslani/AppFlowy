@@ -13,6 +13,17 @@ class LocalAgentConnection {
     required this.url, required List<String> allowedTools, this.enabled = true,
   }) : allowedTools = List.unmodifiable(allowedTools);
 
+  factory LocalAgentConnection.fromJson(Map<String, dynamic> json) {
+    final connection = LocalAgentConnection(
+      id: json['id'] as String, name: json['name'] as String,
+      label: json['label'] as String, url: json['url'] as String,
+      allowedTools: List<String>.from(json['tools'] as List),
+      enabled: json['enabled'] as bool,
+    );
+    if (!connection.isValid) throw const FormatException('Invalid connection');
+    return connection;
+  }
+
   final String id;
   final String name;
   final String label;
@@ -37,17 +48,6 @@ class LocalAgentConnection {
     'id': id, 'name': name, 'label': label, 'url': url,
     'tools': allowedTools, 'enabled': enabled,
   };
-
-  factory LocalAgentConnection.fromJson(Map<String, dynamic> json) {
-    final connection = LocalAgentConnection(
-      id: json['id'] as String, name: json['name'] as String,
-      label: json['label'] as String, url: json['url'] as String,
-      allowedTools: List<String>.from(json['tools'] as List),
-      enabled: json['enabled'] as bool,
-    );
-    if (!connection.isValid) throw const FormatException('Invalid connection');
-    return connection;
-  }
 }
 
 bool validLocalAgentCatalog(List<LocalAgentConnection> entries) =>
@@ -63,7 +63,7 @@ bool currentLocalAgentConnections(
   List<LocalAgentConnection> approved, List<LocalAgentConnection> current,
 ) => approved.isNotEmpty && approved.every((selected) => selected.enabled &&
     current.any((entry) => entry.enabled &&
-        jsonEncode(entry.toJson()) == jsonEncode(selected.toJson())));
+        jsonEncode(entry.toJson()) == jsonEncode(selected.toJson()),),);
 
 class LocalAgentConnectionScope {
   const LocalAgentConnectionScope(this.accountId, this.workspaceId);

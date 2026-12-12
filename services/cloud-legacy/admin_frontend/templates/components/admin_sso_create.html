@@ -3,9 +3,10 @@
   <form class="admin-user-form" hx-post="../../web-api/admin/sso" hx-target="#none">
     <div class="admin-user-form-field">
       <label for="admin-sso-type">نوع ورود یکپارچه</label>
-      <select id="admin-sso-type" name="type" class="input" dir="ltr">
-        <option value="saml">SAML</option>
+      <select id="admin-sso-type" name="type" class="input" dir="ltr" aria-describedby="admin-sso-type-help">
+        <option value="saml" lang="en">SAML</option>
       </select>
+      <small id="admin-sso-type-help">در این فرم، فقط ارائه‌دهندهٔ <bdi lang="en" dir="ltr">SAML</bdi> پشتیبانی می‌شود.</small>
     </div>
     <div class="admin-user-form-field">
       <label for="admin-sso-metadata-url">نشانی فراداده</label>

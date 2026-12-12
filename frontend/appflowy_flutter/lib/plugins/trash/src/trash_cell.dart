@@ -33,7 +33,6 @@ class TrashCell extends StatelessWidget {
                 ? LocaleKeys.menuAppHeader_defaultNewPageName.tr()
                 : object.name,
             overflow: TextOverflow.ellipsis,
-            maxLines: 1,
           ),
         ),
         SizedBox(

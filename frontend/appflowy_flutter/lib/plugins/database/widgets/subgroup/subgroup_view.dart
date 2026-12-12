@@ -325,7 +325,6 @@ class _SubgroupSectionsState<T> extends State<SubgroupSections<T>>{
           initiallyExpanded:true,
           tilePadding:const EdgeInsetsDirectional.fromSTEB(20,0,8,0),
           title:Text(_name(group.bucket),style:Theme.of(context).textTheme.labelLarge),
-          trailing:null,
           subtitle:Text(subgroupText(context,'${group.rows.length} ردیف بارگیری‌شده','${group.rows.length} loaded rows')),
           children:[if(group.rows.isNotEmpty)
             widget.buildScopedRows?.call(context,group.rows,_membershipReady?group.bucket.id:null)

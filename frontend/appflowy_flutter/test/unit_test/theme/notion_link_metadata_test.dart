@@ -31,17 +31,21 @@ void main() {
 
   test('reads HTML using the injected client', () async {
     final client = MockClient((request) async =>
-        http.Response('<title>Preview</title>', 200, headers: {'content-type': 'text/html'}));
+        http.Response('<title>Preview</title>', 200, headers: {'content-type': 'text/html'}),
+    );
     addTearDown(client.close);
     expect((await DefaultParser(client: client).parse(uri))?.title, 'Preview');
   });
 
   test('rejects binary and oversized responses', () async {
     final binary = MockClient((_) async =>
-        http.Response('binary', 200, headers: {'content-type': 'application/pdf'}));
+        http.Response('binary', 200, headers: {'content-type': 'application/pdf'}),
+    );
     final large = MockClient((_) async =>
         http.Response('x' * (DefaultParser.maxPreviewBytes + 1), 200,
-            headers: {'content-type': 'text/html'}));
+          headers: {'content-type': 'text/html'},
+        ),
+    );
     addTearDown(binary.close);
     addTearDown(large.close);
     expect(await DefaultParser(client: binary).parse(uri), isNull);

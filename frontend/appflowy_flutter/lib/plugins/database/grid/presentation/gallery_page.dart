@@ -79,11 +79,10 @@ class _GalleryPageState extends State<GalleryPage> {
   )..add(const GridEvent.initial());
   bool _didOpenInitialRow = false;
   SubItemTree? _listSubItems;
-  String? _listTreeWorkspace;
-  String? _listTreeAccount;
-  bool _listNested = false;
-  final _listCollapsed = <String>{};
-  final _groupedListCollapse = GroupedListCollapse();
+  final _listHierarchy = ScopedListHierarchy();
+  bool get _listNested => _listHierarchy.nested;
+  Set<String> get _listCollapsed => _listHierarchy.ungrouped;
+  GroupedListCollapse get _groupedListCollapse => _listHierarchy.grouped;
   int _listTreeRevision = 0;
   final _previewRevisions = <String, int>{};
   final List<GroupPB> _groups = [];
@@ -134,7 +133,9 @@ class _GalleryPageState extends State<GalleryPage> {
   @override
   void didUpdateWidget(covariant GalleryPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.view.extra != widget.view.extra) {
+    if (oldWidget.view.extra != widget.view.extra ||
+        oldWidget.view.id != widget.view.id ||
+        oldWidget.databaseController != widget.databaseController) {
       _galleryExtra = widget.view.extra;
       _listSettings = ListViewSettings.fromExtra(widget.view.extra);
       _listSubItems = null;
@@ -160,9 +161,14 @@ class _GalleryPageState extends State<GalleryPage> {
         return;
       }
       setState(() {
+        final loadedScope = (
+          viewId: viewId,
+          controller: controller,
+          accountId: account?.toString(),
+          workspaceId: workspace,
+        );
+        _listHierarchy.updateScope(loadedScope);
         _listSubItems = tree;
-        _listTreeWorkspace = workspace;
-        _listTreeAccount = account?.toString();
       });
     } catch (_) {
       // An unavailable hierarchy leaves the existing flat list in place.
@@ -411,10 +417,14 @@ class _GalleryPageState extends State<GalleryPage> {
       return null;
     }
     final scope = context.watch<UserWorkspaceBloc?>()?.state;
-    return scope?.currentWorkspace?.workspaceId == _listTreeWorkspace &&
-            scope?.userProfile.id.toString() == _listTreeAccount
-        ? tree
-        : null;
+    final currentScope = (
+      viewId: widget.view.id,
+      controller: widget.databaseController,
+      accountId: scope?.userProfile.id.toString(),
+      workspaceId: scope?.currentWorkspace?.workspaceId,
+    );
+
+    return _listHierarchy.isCurrent(currentScope) ? tree : null;
   }
 
   Widget _buildHierarchyControl(
@@ -443,19 +453,11 @@ class _GalleryPageState extends State<GalleryPage> {
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           children: [
-            FilterChip(
-              label: Text('databaseList.nestedSubItems'.tr()),
-              selected: _listNested,
-              onSelected: (value) {
-                if (!canChange()) return;
-                setState(() {
-                  _listNested = value;
-                  if (!value) {
-                    _listCollapsed.clear();
-                    _groupedListCollapse.clear();
-                  }
-                });
-              },
+            ListHierarchyModeChip(
+              label: 'databaseList.nestedSubItems'.tr(),
+              state: _listHierarchy,
+              canChange: canChange,
+              onChanged: () => setState(() {}),
             ),
             if (branches.isNotEmpty && allowBranchActions &&
                 !_rowSelectionController.isSelecting)

@@ -259,6 +259,43 @@ describe('RollupPropertyMenuContent Calculate menu', () => {
     expect(mockSelectTargetField).toHaveBeenCalledWith(expect.objectContaining({ id: 'target-2' }));
   });
 
+  it('finds a Persian rollup field using Arabic keyboard letters and digits without renaming it', () => {
+    const data = mockUseRollupData();
+
+    mockUseRollupData.mockReturnValue({
+      ...data,
+      relatedFields: [
+        data.relatedFields[0],
+        { id: 'target-fa', name: 'هزینهٔ پکیج ۱۲', type: FieldType.Number, field: {} },
+      ],
+    });
+    render(<RollupPropertyMenuContent fieldId={'rollup-field'} />);
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search for a property...' }), {
+      target: { value: 'پكيج ١٢' },
+    });
+
+    expect(screen.getByTestId('rollup-property-option-target-fa').textContent).toContain('هزینهٔ پکیج ۱۲');
+    fireEvent.click(screen.getByTestId('rollup-property-option-target-fa'));
+    expect(mockSelectTargetField).toHaveBeenCalledWith(expect.objectContaining({ id: 'target-fa', name: 'هزینهٔ پکیج ۱۲' }));
+  });
+
+  it('does not carry a property query over when choosing another relation', () => {
+    const data = mockUseRollupData();
+    const expenses = { id: 'expenses-relation', name: 'Expenses' };
+
+    mockUseRollupData.mockReturnValue({ ...data, relationFields: [...data.relationFields, expenses] });
+    render(<RollupPropertyMenuContent fieldId={'rollup-field'} />);
+    const search = screen.getByRole<HTMLInputElement>('textbox', { name: 'Search for a property...' });
+
+    fireEvent.change(search, { target: { value: 'old query' } });
+    expect(screen.getByText('No result')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('rollup-relation-option-expenses-relation'));
+
+    expect(search.value).toBe('');
+    expect(mockSelectRelationField).toHaveBeenCalledWith(expenses);
+    expect(mockSelectTargetField).not.toHaveBeenCalled();
+  });
+
   it('disables target property selection when the configured relation was deleted', () => {
     const data = mockUseRollupData();
 

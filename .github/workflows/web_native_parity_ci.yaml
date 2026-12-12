@@ -2,7 +2,7 @@ name: Web Native Parity CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develope]
     paths:
       - 'apps/web/src/application/database-yjs/relation/**'
       - 'apps/web/src/application/database-yjs/rollup/**'

@@ -2,7 +2,9 @@
 {% extends "layouts/base.html" %}
 
 <!-- prettier-ignore -->
-{% block title %} AppFlowy Cloud Login {% endblock %}
+{% block title %}ورود به AppFlowy Cloud{% endblock %}
+{% block page_language %}fa{% endblock %}
+{% block page_direction %}rtl{% endblock %}
 
 <!-- prettier-ignore -->
 {% block head %}
@@ -19,7 +21,7 @@
       <h2 style="padding: 16px">AppFlowy Cloud</h2>
     </div>
 
-    <h3>Email Login</h3>
+    <h3>ورود با ایمیل</h3>
     <form>
       <table style="width: 100%">
         {% if let Some(redirect_to) = redirect_to %}
@@ -27,20 +29,21 @@
         {% endif %}
 
         <tr>
-          <td>Email</td>
+          <td><label for="email">ایمیل</label></td>
           <td>
             <input
               class="input"
               style="width: 100%"
               type="text"
               id="email"
+              dir="ltr"
               name="email"
               placeholder="user@example.com"
             />
           </td>
         </tr>
         <tr>
-          <td>Password &nbsp</td>
+          <td><label for="password">گذرواژه</label></td>
           <td>
             <input
               class="input"
@@ -48,7 +51,7 @@
               type="password"
               id="password"
               name="password"
-              placeholder="********(optional)"
+              placeholder="اختیاری"
             />
           </td>
         </tr>
@@ -56,7 +59,7 @@
 
       <small style="color: #888"
         ><i>
-          (Magic link will be sent to email if password is not provided)
+          اگر گذرواژه وارد نکنید، پیوند ورود به ایمیلتان فرستاده می‌شود.
         </i></small
       >
       <div style="display: flex; margin: 8px 0px">
@@ -67,7 +70,7 @@
           type="submit"
           style="width: 100%; padding: 8px 8px"
         >
-          Sign In
+          ورود
         </button>
         <button
           hx-post="../web-api/signup"
@@ -76,7 +79,7 @@
           type="submit"
           style="width: 100%; padding: 8px 8px; color: white"
         >
-          Sign Up
+          ثبت‌نام
         </button>
       </div>
     </form>
@@ -89,14 +92,14 @@
         <td style="width: 100%; margin: auto">
           <hr class="divider" />
         </td>
-        <td style="flex: 1; text-align: center">&nbsp;or&nbsp;</td>
+        <td style="flex: 1; text-align: center">یا</td>
         <td style="width: 100%; margin: auto">
           <hr class="divider" />
         </td>
       </tr>
     </table>
 
-    <h3>OAuth Login</h3>
+    <h3>ورود با حساب دیگر</h3>
     <div id="oauth-container">
       <div
         style="
@@ -121,7 +124,7 @@
               height: 64px;
             "
           >
-            <div>&nbsp&nbsp{{ provider }}</div>
+            <bdi lang="en" dir="ltr">{{ provider }}</bdi>
             <div class="oauth-icon">
               <div
                 hx-get="../assets/{{ provider|escape }}/logo.html"
@@ -140,12 +143,12 @@
     <div style="max-width: 256px; display: flex; align-items: center">
       <img
         src="https://cdn.prod.website-files.com/5c14e387dab576fe667689cf/61e1116779fc0a9bd5bdbcc7_Frame%206.png"
-        alt="kofi"
+        alt=""
         width="32"
         height="32"
       />
       <i>
-        &nbsp Support AppFlowy on <a href="https://ko-fi.com/appflowy">Ko-fi</a>
+        حمایت از AppFlowy در <a href="https://ko-fi.com/appflowy"><bdi lang="en" dir="ltr">Ko-fi</bdi></a>
       </i>
     </div>
 
@@ -153,10 +156,10 @@
     <div style="max-width: 256px">
       <small style="color: #888; text-align: center"
         ><i>
-          &nbsp By clicking logging in or signing up, you confirm that you have
-          read, understood, and agreed to AppFlowy's
-          <a href="https://appflowy.io/terms">Terms</a> and
-          <a href="https://appflowy.io/privacy">Privacy Policy</a>.
+          با زدن دکمهٔ ورود یا ثبت‌نام، تأیید می‌کنید که
+          <a href="https://appflowy.io/terms">شرایط استفاده</a> و
+          <a href="https://appflowy.io/privacy">سیاست حریم خصوصی</a>
+          AppFlowy را خوانده‌اید، فهمیده‌اید و پذیرفته‌اید.
         </i></small
       >
     </div>

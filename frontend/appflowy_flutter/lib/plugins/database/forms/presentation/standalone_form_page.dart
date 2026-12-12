@@ -47,11 +47,15 @@ class _StandaloneFormPageState extends State<StandaloneFormPage> {
       final controller = widget.controller;
       final access = RustPageAccessLevelRepositoryImpl();
       if (controller.isDisposed || !await access.canReadPage(widget.view.id) ||
-          !await canWriteView(widget.view.id)) return false;
+          !await canWriteView(widget.view.id)) {
+        return false;
+      }
       final latest = await ViewBackendService.getView(widget.view.id);
       if (latest.isFailure || !isStandaloneFormView(latest.getOrThrow()) ||
           !await canUseFormSource(latest.getOrThrow(), write: true) ||
-          !mounted || controller.isDisposed) return false;
+          !mounted || controller.isDisposed) {
+        return false;
+      }
       // The form needs actual database fields before reading configuration.
       // The GridPage itself opens the controller when table mode is selected.
       if (!_table) {
@@ -59,7 +63,9 @@ class _StandaloneFormPageState extends State<StandaloneFormPage> {
         if (opened.isFailure || !mounted || controller.isDisposed) return false;
       }
       if (!await access.canReadPage(widget.view.id) ||
-          !await canWriteView(widget.view.id) || !mounted || controller.isDisposed) return false;
+          !await canWriteView(widget.view.id) || !mounted || controller.isDisposed) {
+        return false;
+      }
       if (!_table) controller.setIsLoading(false);
       return true;
     } catch (_) {

@@ -108,7 +108,9 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
   Future<void> _customize() async {
     final owner = _owner;
     if (!_ready || _saving || owner == null || !await canWriteView(owner) ||
-        !await canWriteView(widget.controller.viewId) || !mounted) return;
+        !await canWriteView(widget.controller.viewId) || !mounted) {
+      return;
+    }
     final original = _layout;
     final fields = widget.controller.fieldController.fieldInfos.where((f) => !f.isPrimary).toList();
     final draft = await showDatabaseFeatureDialog<RowPageLayout>(context: context,
@@ -116,7 +118,9 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
         fields: {for (final field in fields) field.id: field.name},
         supportsFullWidth: widget.onFullWidthChanged != null,),);
     if (draft == null || !mounted || !await canWriteView(owner) ||
-        !await canWriteView(widget.controller.viewId) || !mounted) return;
+        !await canWriteView(widget.controller.viewId) || !mounted) {
+      return;
+    }
     setState(() => _saving = true);
     try {
       final result = await ViewBackendService.updateViewExtra(viewId: owner, update: (extra) {
@@ -131,8 +135,10 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
       if (result.isFailure) throw StateError('Save failed');
       _setLayout(RowPageLayout.fromExtra(result.getOrThrow().extra));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text('ذخیره چیدمان ناموفق بود؛ دوباره بررسی کنید.')),);
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('ذخیره چیدمان ناموفق بود؛ دوباره بررسی کنید.')),);
+      }
     } finally { if (mounted) setState(() => _saving = false); }
   }
 
@@ -189,11 +195,13 @@ class _RowLayoutPropertiesState extends State<RowLayoutProperties> {
             Text('جزئیات', style: theme.textTheme.titleSmall),
             _properties(ids: _layout.details),
           ],),);
-        if (side && constraints.maxWidth >= 740) return Row(
-          crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 2, child: main), const SizedBox(width: 12),
-            Expanded(child: details),
-          ],);
+        if (side && constraints.maxWidth >= 740) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 2, child: main), const SizedBox(width: 12),
+              Expanded(child: details),
+            ],);
+        }
         return Column(children: [main, if (side) details]);
       },),
       if (_layout.discussions && widget.discussions != null) widget.discussions!,

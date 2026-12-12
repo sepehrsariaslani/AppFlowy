@@ -232,7 +232,9 @@ class _MobileHomePageTabState extends State<MobileHomePageTab>
         ),
       );
       if (!mounted || bloc.isClosed || result == null ||
-          bloc.state.currentSpace?.id != space.id) return;
+          bloc.state.currentSpace?.id != space.id) {
+        return;
+      }
       _createNewPage(result);
     } finally {
       _creating = false;

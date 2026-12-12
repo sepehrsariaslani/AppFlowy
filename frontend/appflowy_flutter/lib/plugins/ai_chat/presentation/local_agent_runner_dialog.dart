@@ -286,7 +286,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   void _retryHistoryEntry(LocalAgentRunHistoryEntry entry) {
     if (_busy || _historyMutationBusy || _runIsUncertain ||
-        _insertIsUncertain || !_isCurrentWorkspace()) return;
+        _insertIsUncertain || !_isCurrentWorkspace()) {
+      return;
+    }
     final agent = _agents
         .where((candidate) => candidate.id == entry.agentId)
         .firstOrNull;
@@ -316,12 +318,14 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     });
     _setStatus(input == null
         ? 'agentRunner.historyRetryNeedsTask'
-        : 'agentRunner.historyRetryPrepared');
+        : 'agentRunner.historyRetryPrepared',);
   }
 
   void _openHistoryOutput(LocalAgentRunHistoryEntry entry) {
     if (_busy || _historyMutationBusy || _runIsUncertain ||
-        _insertIsUncertain || !_isCurrentWorkspace()) return;
+        _insertIsUncertain || !_isCurrentWorkspace()) {
+      return;
+    }
     setState(() {
       _output = entry.output;
       _restrictedOutputScope = null;
@@ -420,7 +424,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   Future<void> _openPublicResearch() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
-        kIsWeb || !_isCurrentWorkspace()) return;
+        kIsWeb || !_isCurrentWorkspace()) {
+      return;
+    }
     final accountId = _dialogAccountId;
     if (accountId == null) return;
     setState(() {
@@ -443,7 +449,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   Future<void> _openPipeline() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
-        !_agentStoreLoaded || _agentStoreFailed || kIsWeb) return;
+        !_agentStoreLoaded || _agentStoreFailed || kIsWeb) {
+      return;
+    }
     final scope = _memoryScopeFor(_selectedAgentId);
     if (scope == null || !_skillScopeMatches(scope)) {
       _setStatus('agentPipeline.changed');
@@ -458,7 +466,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         context: context,
         builder: (_) => LocalAgentPipelineDialog(agents: agents,
           workspaceId: widget.workspaceId, accountId: scope.accountId,
-          stillValid: () => _skillScopeMatches(scope)),
+          stillValid: () => _skillScopeMatches(scope),),
       );
     } catch (_) {
       if (mounted) _setStatus('agentPipeline.changed');
@@ -479,11 +487,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   LocalAgentSkillService _skillService(LocalAgentMemoryScope scope) =>
       LocalAgentSkillService(accountId: scope.accountId, workspaceId: scope.workspaceId,
-        stillValid: () => _skillScopeMatches(scope));
+        stillValid: () => _skillScopeMatches(scope),);
 
   Future<void> _chooseSkill() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
-        _selectedConnections.isNotEmpty || _serverUrl.text.trim().isNotEmpty) return;
+        _selectedConnections.isNotEmpty || _serverUrl.text.trim().isNotEmpty) {
+      return;
+    }
     final scope = _memoryScopeFor(_selectedAgentId);
     if (scope == null || !_skillScopeMatches(scope)) {
       _setStatus('agentSkill.changed');
@@ -559,7 +569,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         return;
       }
       if (!await _connectionStore.replace(scope: scope, expected: original,
-          entries: draft.entries, stillValid: valid) || !valid()) {
+          entries: draft.entries, stillValid: valid,) || !valid()) {
         _finishRunBeforeRequest('agentConnections.changed');
         return;
       }
@@ -596,7 +606,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     if (!_isCurrentWorkspace() || agentId == null || agentId.isEmpty || kIsWeb) return null;
     final state = context.read<UserWorkspaceBloc?>()?.state;
     if (state == null ||
-        state.currentWorkspace?.workspaceId != widget.workspaceId) return null;
+        state.currentWorkspace?.workspaceId != widget.workspaceId) {
+      return null;
+    }
     final accountId = state.userProfile.id.toString();
     if (accountId.isEmpty || accountId == '0') return null;
     return LocalAgentMemoryScope(
@@ -609,7 +621,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
 
   Future<void> _manageMemory() async {
     if (_busy || _historyMutationBusy || _runIsUncertain || _insertIsUncertain ||
-        !_agentStoreLoaded || _agentStoreFailed) return;
+        !_agentStoreLoaded || _agentStoreFailed) {
+      return;
+    }
     final scope = _memoryScopeFor(_selectedAgentId);
     if (scope == null) {
       _setStatus('agentMemory.unavailable');
@@ -674,7 +688,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
   Future<void> _chooseTemplate() async {
     if (_busy || _historyMutationBusy || _runIsUncertain ||
         _insertIsUncertain || !_agentStoreLoaded || _agentStoreFailed ||
-        !_isCurrentWorkspace()) return;
+        !_isCurrentWorkspace()) {
+      return;
+    }
     final template = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -706,7 +722,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       ),
     );
     if (template == null || !_isCurrentWorkspace() || _busy ||
-        _historyMutationBusy || _runIsUncertain || _insertIsUncertain) return;
+        _historyMutationBusy || _runIsUncertain || _insertIsUncertain) {
+      return;
+    }
     // A template is a fresh, unsaved definition. Never copy a credential,
     // tool allowlist, document scope, task or prior execution consent.
     final model = _model.text.trim();
@@ -793,8 +811,10 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text('agentRunner.deleteConfirmTitle'.tr()),
-        content: Text('agentRunner.deleteConfirmBody'.tr() + '\n\n' +
-            'agentMemory.deleteAgentHint'.tr()),
+        content: Text(
+          '${'agentRunner.deleteConfirmBody'.tr()}\n\n'
+          '${'agentMemory.deleteAgentHint'.tr()}',
+        ),
         actions: [
           if (_activeCancellation != null)
             TextButton(
@@ -816,7 +836,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       ),
     );
     if (confirmed != true || !mounted || !_isCurrentWorkspace() ||
-        _selectedAgentId != id || _busy) return;
+        _selectedAgentId != id || _busy) {
+      return;
+    }
     if (!kIsWeb && (memoryScope == null || !_memoryScopeMatches(memoryScope))) {
       _setStatus('agentMemory.unavailable');
       return;
@@ -1030,7 +1052,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       final workspace = (await UserBackendService.getCurrentWorkspace()).toNullable();
       if (!_memoryScopeMatches(runScope) || cancellation.isCancelled ||
           user?.id.toString() != runScope.accountId ||
-          workspace?.id != runScope.workspaceId) return false;
+          workspace?.id != runScope.workspaceId) {
+        return false;
+      }
       if (includeDocument && !await _canReadCurrentPage()) return false;
       return _memoryScopeMatches(runScope) && !cancellation.isCancelled &&
           (!includeDocument || (_hasOpenDocument() && _currentDocumentText() == documentText));
@@ -1038,7 +1062,9 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     Future<bool> connectionsValid() async {
       if (!catalogRun) return true;
       if (connectionScope == null || !_connectionScopeMatches(connectionScope, selectedAgent.id) ||
-          cancellation.isCancelled) return false;
+          cancellation.isCancelled) {
+        return false;
+      }
       if (includeDocument && !await _canReadCurrentPage()) return false;
       final current = await _connectionStore.load(connectionScope);
       return _connectionScopeMatches(connectionScope, selectedAgent.id) &&
@@ -1179,20 +1205,22 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         },
       );
       if (mounted) setState(() => _activeCancellation = null);
-      if (_memoryScopeMatches(runScope)) await _recordRun(
-        agent,
-        result,
-        task: task,
-        includedDocument: includeDocument,
-        knownSecrets: [apiKey.trim(), mcpAuthorization.trim(),
-          ...selectedConnections.map((item) => item.grant.authorization.trim())],
-        saveResponse: saveResponse,
-        sensitivePromptParts: [
-          task,
-          agent.instructions,
-          if (includeDocument) documentText,
-        ],
-      );
+      if (_memoryScopeMatches(runScope)) {
+        await _recordRun(
+          agent,
+          result,
+          task: task,
+          includedDocument: includeDocument,
+          knownSecrets: [apiKey.trim(), mcpAuthorization.trim(),
+            ...selectedConnections.map((item) => item.grant.authorization.trim()),],
+          saveResponse: saveResponse,
+          sensitivePromptParts: [
+            task,
+            agent.instructions,
+            if (includeDocument) documentText,
+          ],
+        );
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -1257,13 +1285,15 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
             ? LocalAgentRunStatus.uncertain
             : LocalAgentRunStatus.rejected,
       );
-      if (_memoryScopeMatches(runScope)) await _recordRun(
-        agent,
-        result,
-        task: task,
-        includedDocument: includeDocument,
-        knownSecrets: [apiKey.trim(), mcpAuthorization.trim()],
-      );
+      if (_memoryScopeMatches(runScope)) {
+        await _recordRun(
+          agent,
+          result,
+          task: task,
+          includedDocument: includeDocument,
+          knownSecrets: [apiKey.trim(), mcpAuthorization.trim()],
+        );
+      }
       if (mounted) {
         setState(() {
           _busy = false;
@@ -1632,7 +1662,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     final colorScheme = Theme.of(context).colorScheme;
     final history = _runHistory
         .where((entry) =>
-            _selectedAgentId == null || entry.agentId == _selectedAgentId)
+            _selectedAgentId == null || entry.agentId == _selectedAgentId,)
         .toList(growable: false);
     final visibleHistory = _showAllHistory ? history : history.take(12).toList();
     final materialLocalizations = MaterialLocalizations.of(context);
@@ -1858,7 +1888,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                             .map((agent) => DropdownMenuItem(
                                   value: agent.id,
                                   child: Text(agent.name),
-                                ))
+                                ),)
                             .toList(),
                         onChanged: _busy ||
                                 _historyMutationBusy ||
@@ -1887,7 +1917,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                               ? null : _openPipeline,
                           icon: const Icon(Icons.account_tree_outlined),
                           label: Text('agentPipeline.title'.tr()),
-                        )),
+                        ),),
                     if (!kIsWeb)
                       Align(
                         alignment: AlignmentDirectional.centerStart,
@@ -1980,7 +2010,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                             Text('${item.connection.label} · ${item.connection.url}\n'
                                 '${item.connection.allowedTools.join(', ')}'),
                         TextButton(onPressed: _busy ? null : () => setState(_clearConnectionSelection),
-                          child: Text('agentConnections.disconnectRun'.tr())),
+                          child: Text('agentConnections.disconnectRun'.tr()),),
                       ],
                     ],
                     _field(_serverLabel, 'agentRunner.serverLabel'),
@@ -2034,13 +2064,13 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                                 _runIsUncertain || _insertIsUncertain ? null : _chooseSkill,
                             icon: const Icon(Icons.auto_awesome_outlined),
                             label: Text('agentSkill.select'.tr()),
-                          )),
+                          ),),
                         if (hasSkill && _skillScope != null && _skillScopeMatches(_skillScope!)) ...[
                           Text('agentSkill.preview'.tr()),
                           Text(_skill!.name),
                           SelectableText(_skill!.instructions),
                           TextButton(onPressed: _busy ? null : () => setState(_clearSkill),
-                            child: Text('agentSkill.clear'.tr())),
+                            child: Text('agentSkill.clear'.tr()),),
                         ],
                       ],
                       Align(
@@ -2162,7 +2192,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                               'agentRunner.historyOutputPage'.tr(args: [
                                 (_historyOutputPage + 1).toString(),
                                 _outputPageCount.toString(),
-                              ]),
+                              ],),
                             ),
                             IconButton(
                               tooltip:

@@ -69,10 +69,13 @@ void main() {
   test('new or edited replies change the confirmed deletion set', () {
     final original = [comment('root', 'root')];
     final before = documentDiscussionDeletionRevisions(original, 'root');
-    final after = documentDiscussionDeletionRevisions([
-      ...original,
-      comment('new', 'root', replyTo: 'root'),
-    ], 'root');
+    final after = documentDiscussionDeletionRevisions(
+      [
+        ...original,
+        comment('new', 'root', replyTo: 'root'),
+      ],
+      'root',
+    );
     expect(after, isNot(equals(before)));
   });
 

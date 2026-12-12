@@ -267,7 +267,7 @@ class _HomePageState extends State<_HomePage> {
               workspaceBloc.state.currentWorkspace?.workspaceType == WorkspaceTypePB.LocalW &&
               !(workspaceBloc.state.actionResult?.actionType == WorkspaceActionType.open &&
                 workspaceBloc.state.actionResult?.isLoading == true),
-          child: content);
+          child: content,);
       },
     );
   }

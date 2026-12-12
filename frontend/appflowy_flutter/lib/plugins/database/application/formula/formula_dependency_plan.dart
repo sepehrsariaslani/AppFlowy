@@ -8,25 +8,6 @@ import 'package:easy_localization/easy_localization.dart';
 /// Builds a bounded same-row formula dependency graph using stable field IDs.
 /// The existing evaluator is shared by every node; nothing is written to cells.
 class FormulaDependencyPlan {
-  FormulaDependencyPlan._({
-    required this.rootId,
-    required this.expressions,
-    required this.rollups,
-    required this.leafIds,
-    required this.relatedReferences,
-    required this.relatedByFormula,
-    required this.timeDependent,
-  });
-
-  final String rootId;
-  final Map<String, String> expressions;
-  final Map<String, RollupDefinition> rollups;
-  final Set<String> leafIds;
-  final Map<String, Set<String>> relatedReferences;
-  final Map<String, Set<String>> relatedByFormula;
-  final bool timeDependent;
-  static const _evaluator = FormulaExpressionEvaluator();
-
   factory FormulaDependencyPlan.forController({
     required DatabaseController controller,
     required String rootId,
@@ -139,6 +120,25 @@ class FormulaDependencyPlan {
       timeDependent: timeDependent,
     );
   }
+
+  FormulaDependencyPlan._({
+    required this.rootId,
+    required this.expressions,
+    required this.rollups,
+    required this.leafIds,
+    required this.relatedReferences,
+    required this.relatedByFormula,
+    required this.timeDependent,
+  });
+
+  final String rootId;
+  final Map<String, String> expressions;
+  final Map<String, RollupDefinition> rollups;
+  final Set<String> leafIds;
+  final Map<String, Set<String>> relatedReferences;
+  final Map<String, Set<String>> relatedByFormula;
+  final bool timeDependent;
+  static const _evaluator = FormulaExpressionEvaluator();
 
   Object? evaluate({
     required String rowId,

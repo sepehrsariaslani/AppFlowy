@@ -39,6 +39,23 @@ const categoryTagStyles: Record<
   Kanban: { '--tag-background': '#E8F6F4', '--tag-hover-background': '#E3F1EF', color: '#286C68' },
 };
 
+const creatorPlatformNames = new Map([
+  ['youtube', 'یوتیوب'],
+  ['twitter', 'توییتر'],
+  ['tiktok', 'تیک‌تاک'],
+  ['facebook', 'فیس‌بوک'],
+  ['instagram', 'اینستاگرام'],
+  ['linkedin', 'لینکدین'],
+]);
+
+function creatorLinkLabel(name: string, type: string) {
+  if (!hambaftSiteOrigin) return `${name} on ${type}`;
+  if (type === 'website') return `وب‌سایت ${name}`;
+  const platform = creatorPlatformNames.get(type);
+
+  return platform ? `${name} در ${platform}` : `پیوند سازنده: ${name}`;
+}
+
 function TemplateDetails({ template, aboutContent }: { template: Template; aboutContent: string }) {
   const templateLabel = getTemplateLabel(template.name);
 
@@ -80,6 +97,7 @@ function TemplateDetails({ template, aboutContent }: { template: Template; about
               <h2>{hambaftSiteOrigin ? 'اشتراک‌گذاری' : 'Share'}</h2>
               <Share
                 compact
+                persian={Boolean(hambaftSiteOrigin)}
                 content={
                   hambaftSiteOrigin
                     ? `قالب ${templateLabel} را در هم‌بافت ببینید.`
@@ -100,7 +118,7 @@ function TemplateDetails({ template, aboutContent }: { template: Template; about
                 <div className='template-sidebar__creator-links'>
                   {template.creator.account_links.map((accountLink) => (
                     <Link
-                      aria-label={`${template.creator.name} on ${accountLink.link_type}`}
+                      aria-label={creatorLinkLabel(template.creator.name, accountLink.link_type)}
                       href={accountLink.url}
                       key={`${accountLink.link_type}-${accountLink.url}`}
                       rel='noopener noreferrer'

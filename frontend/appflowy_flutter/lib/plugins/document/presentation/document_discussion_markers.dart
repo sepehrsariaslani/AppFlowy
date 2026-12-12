@@ -83,7 +83,9 @@ Map<String, List<DiscussionMarkerTarget>> discussionMarkerGroups(
   final groups = <String, List<DiscussionMarkerTarget>>{};
   for (final item in candidates) {
     if (occurrences[item.parentId] != 1 ||
-        occurrences[item.target.blockId] != 1) continue;
+        occurrences[item.target.blockId] != 1) {
+      continue;
+    }
     (groups[item.parentId] ??= []).add(item.target);
   }
   return Map.unmodifiable({
@@ -211,24 +213,32 @@ class DocumentDiscussionMarkers {
 
   Future<void> _open(BuildContext context, Node node, String blockId) async {
     if (_opening || !_matches(node) || !isVisible() ||
-        ModalRoute.of(context)?.isCurrent == false) return;
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
     _opening = true;
     try {
       // The count is not an access token. Fetch again before presenting.
       final page = await _repository.list();
       if (!context.mounted || !_matches(node) || !isVisible() ||
           ModalRoute.of(context)?.isCurrent == false ||
-          !identical(findDiscussionBlock(editor.document, node.id), node)) return;
+          !identical(findDiscussionBlock(editor.document, node.id), node)) {
+        return;
+      }
       final target = findDiscussionBlock(editor.document, blockId);
       final group = discussionMarkerGroups(page, editor.document)[node.id];
       if (target == null || target.path.isEmpty || target.path.first != node.path.first ||
-          group?.any((entry) => entry.blockId == blockId) != true) return;
+          group?.any((entry) => entry.blockId == blockId) != true) {
+        return;
+      }
       if (sidebar?.open(
         editor: editor,
         selectedBlockId: blockId,
         blockFilter: blockId,
         repository: _repository,
-      ) == true) return;
+      ) == true) {
+        return;
+      }
       await showDialog<void>(
         context: context,
         builder: (_) => DocumentCommentsPanel(

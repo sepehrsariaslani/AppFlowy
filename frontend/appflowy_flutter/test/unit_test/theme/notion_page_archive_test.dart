@@ -22,9 +22,14 @@ void main() {
   });
 
   test('restoring parent preserves separately archived descendants', () {
-    expect(PageArchiveIndex.hidden([
-      page('a','root'), page('b','a',extra:'{"notion_archive_v1":true}'), page('c','b'),
-    ]), {'b','c'});
+    expect(
+      PageArchiveIndex.hidden([
+        page('a', 'root'),
+        page('b', 'a', extra: '{"notion_archive_v1":true}'),
+        page('c', 'b'),
+      ]),
+      {'b', 'c'},
+    );
   });
 
   test('archive index handles a long tree without recursion', () {

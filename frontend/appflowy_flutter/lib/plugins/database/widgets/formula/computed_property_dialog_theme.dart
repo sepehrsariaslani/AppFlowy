@@ -65,7 +65,7 @@ ThemeData databaseFeatureTheme(BuildContext context) {
         minimumSize: WidgetStatePropertyAll(Size(0, target)),
         tapTargetSize: touchLayout ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
         shape: WidgetStatePropertyAll(buttonShape),
-        textStyle: WidgetStatePropertyAll(body.copyWith(color: null)),
+        textStyle: WidgetStatePropertyAll(body.copyWith()),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -73,7 +73,7 @@ ThemeData databaseFeatureTheme(BuildContext context) {
         minimumSize: WidgetStatePropertyAll(Size(0, target)),
         tapTargetSize: touchLayout ? MaterialTapTargetSize.padded : MaterialTapTargetSize.shrinkWrap,
         shape: WidgetStatePropertyAll(buttonShape),
-        textStyle: WidgetStatePropertyAll(body.copyWith(color: null)),
+        textStyle: WidgetStatePropertyAll(body.copyWith()),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(

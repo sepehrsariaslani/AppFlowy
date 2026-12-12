@@ -76,7 +76,7 @@ class DatabaseGroupBloc extends Bloc<DatabaseGroupEvent, DatabaseGroupState> {
               result.fold(
                 (_) => emit(state.copyWith(
                   fieldInfos: List.of(state.fieldInfos),
-                )),
+                ),),
                 (error) => Log.error(error),
               );
               return;

@@ -71,7 +71,9 @@ class MobileBlockActionButtons extends StatelessWidget {
 
   void _showBottomSheet(BuildContext context) {
     if (editorState.isDisposed || !editorState.editable ||
-        editorState.getNodeAtPath(node.path)?.id != node.id) return;
+        editorState.getNodeAtPath(node.path)?.id != node.id) {
+      return;
+    }
     // close the keyboard
     editorState.updateSelectionWithReason(null, extraInfo: {});
 

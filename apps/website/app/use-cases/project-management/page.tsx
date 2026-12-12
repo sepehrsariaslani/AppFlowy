@@ -27,6 +27,14 @@ const steps = [
     text: 'قبل از بستن کار، نتیجه را با چک‌لیست داخل صفحه تطبیق دهید. اگر منتظر مشتری هستید، در یادداشت بنویسید چه کسی باید چه چیزی را تأیید کند.',
   },
 ];
+const guideSections = [
+  { id: 'project-list-subtasks', label: 'زیرتسک‌ها' },
+  { id: 'project-board-subgroups', label: 'شمار کارت‌های برد' },
+  { id: 'project-dependencies', label: 'وابستگی و موعد' },
+  { id: 'project-sprint-planning', label: 'مرور اسپرینت' },
+  { id: 'project-subtables', label: 'هزینه‌های پروژه' },
+] as const;
+
 const sample = [
   { task: 'نهایی‌کردن متن صفحهٔ محصول', owner: 'تیم محتوا', stage: 'در حال انجام' },
   { task: 'بازبینی نسخهٔ موبایل', owner: 'تیم طراحی', stage: 'در انتظار بازبینی' },
@@ -71,6 +79,14 @@ export default function ProjectManagementUseCase() {
           ))}
         </ul>
       </figure>
+      <nav aria-label='بخش‌های راهنمای پروژه' className='mt-5 flex flex-wrap gap-2' data-testid='hambaft-project-guide-nav'>
+        {guideSections.map(({ id, label }) => (
+          <a key={id} href={`#${id}`}
+            className='inline-flex min-h-11 items-center rounded-lg border border-border px-3 text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+            {label}
+          </a>
+        ))}
+      </nav>
       <section id='project-list-colors' aria-labelledby='project-list-colors-title' data-testid='project-list-colors-guide'
         className={`mt-5 scroll-mt-28 ${surface}`}>
         <h2 id='project-list-colors-title' className='text-lg font-bold text-text-primary'>کارهای باز را در نمای فهرست مشخص کنید</h2>
@@ -79,6 +95,35 @@ export default function ProjectManagementUseCase() {
         </p>
         <p className='mt-2 text-sm leading-7 text-text-secondary'>
           رنگ فقط ظاهر همین نما را تغییر می‌دهد؛ کاری را پنهان، جابه‌جا یا تمام نمی‌کند. اگر گزینه را نمی‌بینید، نوع نما، دسترسی و نسخهٔ فضای کار را بررسی کنید.
+        </p>
+      </section>
+      <section id='project-list-subtasks' aria-labelledby='project-list-subtasks-title' data-testid='project-list-subtasks-guide'
+        className={`mt-5 scroll-mt-28 ${surface}`}>
+        <h2 id='project-list-subtasks-title' className='text-lg font-bold text-text-primary'>بین فهرست تخت و زیرتسک‌های تودرتو جابه‌جا شوید</h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر در نمای فهرست وب گزینهٔ «نوع ردیف‌ها» را می‌بینید، برای دیدن شاخه‌ها «نمای تودرتوی زیرتسک‌ها» را انتخاب کنید. اگر می‌خواهید ردیف‌های قابل‌مشاهده را پشت سر هم مرور کنید، «والدها و زیرتسک‌ها» را بزنید.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          وقتی در همین نما به حالت تودرتو برگردید، شاخه‌های جمع‌شده همچنان بسته می‌مانند. این جابه‌جایی فیلترهای نما را کنار نمی‌زند و هیچ تسکی را جابه‌جا یا ذخیره نمی‌کند. اگر گزینه را نمی‌بینید، نوع نما، دسترسی و نسخهٔ فضای کار را بررسی کنید.
+        </p>
+      </section>
+      <section id='project-board-subgroups' aria-labelledby='project-board-subgroups-title'
+        className={`mt-5 scroll-mt-28 ${surface}`}>
+        <h2 id='project-board-subgroups-title' className='text-lg font-bold text-text-primary'>
+          شمار کارت‌های نمایان را با تعداد کارهای یکتا اشتباه نگیرید
+        </h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر برد زیرگروه‌های نسخهٔ وب شمار کارت‌های نمایان را نشان می‌دهد، «۵۰ از ۵۱» یعنی در بخش‌های باز ۵۰ کارت می‌بینید.
+          با «نمایش بیشتر» کارت باقی‌مانده را ببینید. زیرگروه‌های بسته در این شمارش نیستند.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر کاری در چند جای برد نمایش داده شود، هر کارت جدا حساب می‌شود. عدد کنار عنوان ستون، کارهای یکتای همان ستون را می‌شمارد.
+          بازکردن زیرگروه یا دیدن کارت بیشتر هیچ کاری را جابه‌جا نمی‌کند.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر کنترل «رفتن به زیرگروه» را می‌بینید، نام گروه را انتخاب کنید و «برو به زیرگروه» را بزنید.
+          به عنوان همان گروه می‌روید، ولی اگر گروه بسته است، بسته می‌ماند. پس از دیدن کارت‌های بیشتر هم می‌توانید
+          با «برگشت به کارت‌های صفحهٔ اول» به ابتدای برد و تعداد اولیه برگردید، بدون اینکه کارت‌ها جابه‌جا شوند.
         </p>
       </section>
       <section id='project-dependencies' aria-labelledby='project-dependencies-title' data-testid='project-dependencies-guide'
@@ -113,6 +158,66 @@ export default function ProjectManagementUseCase() {
           <li>کارهای دورهٔ فعال، دورهٔ بعدی، آخرین دورهٔ بسته و بک‌لاگ را بررسی کنید. اگر لازم است، فیلترهای جدول را چک کنید تا بدانید چه کارهایی از نما بیرون مانده‌اند.</li>
           <li>نام دوره را باز کنید و برای دیدن جزئیات، روی خود کار بزنید. انتخاب این حالت، کارها را به دورهٔ دیگری منتقل نمی‌کند.</li>
         </ol>
+        <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-planning-default'>
+          <h3 className='text-sm font-bold text-text-primary'>ترتیب پیش‌فرض برنامه‌ریزی را بخوانید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر گزینهٔ «ترتیب برنامه‌ریزی: فعال، بعدی، آخرین بسته» را در اپ وب می‌بینید، اسپرینت فعال اول است، اسپرینت بعدی و آخرین اسپرینت بسته‌شده بعد از آن می‌آیند و بک‌لاگ آخر می‌ماند.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر فیلترهای جدول یا جست‌وجو اسپرینت بعدی را پنهان کنند، اسپرینت دیگری جای آن نمی‌آید. خلاصهٔ قابل‌کپی همان بخش‌های روی صفحه را به همان ترتیب نشان می‌دهد.
+          </p>
+        </div>
+        <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-name-order'>
+          <h3 className='text-sm font-bold text-text-primary'>دوره‌ها را بر اساس نام مرتب کنید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر چند اسپرینت در همان بخش دیده می‌شوند و منوی «ترتیب اسپرینت‌ها» در دسترس است، «نام: از ابتدا به انتهای الفبا» را انتخاب کنید. مثلاً «پکیج ۲» قبل از «پکیج ۱۲» می‌آید. برای ترتیب معکوس، گزینهٔ دیگرِ نام را بزنید.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            بک‌لاگ آخر می‌ماند و ترتیب تسک‌های داخل هر دوره تغییر نمی‌کند. «کپی خلاصهٔ همین فهرست» هم همان ترتیب روی صفحه را رعایت می‌کند.
+          </p>
+        </div>
+        <div id='project-sprint-name-search' className='mt-4 scroll-mt-28 border-t border-border pt-3'>
+          <h3 className='text-sm font-bold text-text-primary'>اسپرینت را با نام پیدا کنید و تعداد نتیجه‌ها را بخوانید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر گزینهٔ «جست‌وجوی نام اسپرینت» را در اپ وب می‌بینید، بخشی از اسم دوره را بنویسید.
+            شمارش نتیجه فقط اسپرینت‌های مطابق و تسک‌های قابل‌مشاهدهٔ آن‌ها در همین نما را نشان می‌دهد؛ بک‌لاگ در شمارش جست‌وجو نیست.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر «بازنشانی جست‌وجو و ترتیب اسپرینت‌ها» در دسترس است، آن را بزنید تا نام جست‌وجوشده و ترتیب به حالت اولیه برگردند.
+            حالت انتخابی، مثل «برنامه‌ریزی اسپرینت»، و فیلترهای جدول به‌هم نمی‌خورند.
+          </p>
+        </div>
+        <div id='project-current-sprint-status' className='mt-4 scroll-mt-28 border-t border-border pt-3'
+          data-testid='project-current-sprint-status-guide'>
+          <h3 className='text-sm font-bold text-text-primary'>فقط کارهای ناتمامِ همین دوره را پیدا کنید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر در دورهٔ فعال یا برنامه‌ریزی‌شده «وضعیت فعلی تسک» را می‌بینید، «ناتمام» را بزنید و برای پیدا کردن یک کار مشخص، بخشی از اسمش را در جست‌وجوی عنوان وارد کنید. این فیلتر به چک‌باکس تکمیلِ همان جدول نیاز دارد.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            «نامشخص» یعنی وضعیت به‌درستی در دسترس نیست؛ مثلاً ردیف هنوز بارگیری نشده. این کارها را ناتمام حساب نکنید. برای دورهٔ بسته، به نتیجهٔ ثبت‌شدهٔ زمان بستن نگاه کنید، نه چک‌باکس فعلی.
+          </p>
+        </div>
+        <div id='project-backlog-status' className='mt-4 scroll-mt-28 border-t border-border pt-3'
+          data-testid='project-backlog-status-guide'>
+          <h3 className='text-sm font-bold text-text-primary'>کارهای ناتمامِ بدون اسپرینت را پیدا کنید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            در اپ وب، در بخش «اسپرینت‌ها» روی «فقط بک‌لاگ» بزنید و «بک‌لاگ» را باز کنید. اگر «وضعیت فعلی تسک» را می‌بینید، «ناتمام» را انتخاب کنید. این فیلتر به ستون تیکِ تکمیل که از قبل برای اسپرینت‌ها تنظیم شده نیاز دارد.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            کارهایی که هنوز بارگیری نشده‌اند در «نامشخص» می‌مانند، نه «ناتمام». نتیجه فقط مربوط به کارهای همین نماست و فیلتر چیزی را جابه‌جا نمی‌کند. ممکن است نسخهٔ فعلی فضای کارتان هنوز این فیلتر را نداشته باشد.
+          </p>
+        </div>
+        <div id='project-sprint-review-reset' className='mt-4 scroll-mt-28 border-t border-border pt-3'>
+          <h3 className='text-sm font-bold text-text-primary'>هنگام مرور، فیلترهای همین اسپرینت را از نو تنظیم کنید</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر فیلتر وضعیت و جست‌وجوی عنوان هم‌زمان فعال‌اند و فقط می‌خواهید عبارت جست‌وجو را پاک کنید،
+            «پاک‌کردن جست‌وجوی تسک» را بزنید. فیلتر وضعیت سر جایش می‌ماند.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            برای بازگشت به ترتیب و فیلترهای اولیهٔ همین بخش، اگر «بازنشانی مرور تسک‌ها» را در اپ وب می‌بینید آن را بزنید.
+            این دکمه فیلترهای جدول یا اسپرینت دیگر را عوض نمی‌کند و وضعیت هیچ تسکی تغییر نمی‌کند.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-closed-sprint-counts'>
           <h3 className='text-sm font-bold text-text-primary'>در گزارش دورهٔ بسته، ناتمام با ثبت‌نشده فرق دارد</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>

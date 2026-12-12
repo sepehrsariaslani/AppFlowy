@@ -87,7 +87,7 @@ class _RowDetailPageState extends State<RowDetailPage> {
       width: widget.sidePeek ? (size.width * (_fullWidth ? 0.88 : 0.55)).clamp(360.0, _fullWidth ? 1600.0 : 760.0).toDouble()
           : (size.width - (_fullWidth ? 32 : 80)).clamp(320.0, _fullWidth ? 1600.0 : 820.0).toDouble(),
       height: widget.sidePeek ? size.height * 0.94 : size.height * 0.84,
-      shape: widget.sidePeek ? const RoundedRectangleBorder(borderRadius: BorderRadius.zero) : null,
+      shape: widget.sidePeek ? const RoundedRectangleBorder() : null,
       child: ChangeNotifierProvider.value(
         value: dropManagerState,
         child: MultiBlocProvider(

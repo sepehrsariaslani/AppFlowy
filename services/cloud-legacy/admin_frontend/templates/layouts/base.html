@@ -54,7 +54,11 @@
       const xhr = detail.xhr;
       displayHttpFail(xhr.status, xhr.statusText, xhr.responseText);
     } else if (detail.target.id === "none") {
-      displaySuccess(JSON.parse(detail.xhr.responseText).message);
+      if (isPersianConsole()) {
+        displayConsoleActionResult(detail.xhr.responseText);
+      } else {
+        displaySuccess(JSON.parse(detail.xhr.responseText).message);
+      }
     }
   });
 </script>

@@ -4,8 +4,10 @@
   <div class="admin-user-search" data-console-user-filter hidden>
     <label for="admin-user-filter">جست‌وجوی ایمیل در همین فهرست</label>
     <input id="admin-user-filter" data-console-user-query type="search" dir="ltr"
-      autocomplete="off" spellcheck="false" maxlength="254" aria-controls="admin-users-table" />
+      autocomplete="off" spellcheck="false" maxlength="254" aria-controls="admin-users-table"
+      aria-describedby="admin-user-filter-hint" />
     <button class="admin-filter-clear" type="button" data-console-filter-clear hidden>پاک‌کردن جست‌وجو</button>
+    <small id="admin-user-filter-hint">جست‌وجو فقط ایمیل‌های همین فهرست را می‌سنجد. برای دیدن حساب‌های بدون ایمیل، جست‌وجو را پاک کنید.</small>
     <p data-console-user-filter-status role="status" aria-atomic="true"></p>
   </div>
   {% endif %}
@@ -36,8 +38,15 @@
     <tbody>
       {% for user in users %}
       <tr>
-        <td data-console-user-email><bdi id="console-user-email-{{ loop.index }}" dir="ltr">{{ user.email|escape }}</bdi></td>
-        <td><time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time></td>
+        <td data-console-user-email>
+          {% if user.email.trim().is_empty() %}<span data-console-user-email-missing>ایمیلی ثبت نشده است.</span>
+          {% else %}<bdi id="console-user-email-{{ loop.index }}" dir="ltr">{{ user.email|escape }}</bdi>{% endif %}
+        </td>
+        <td>
+          {% if user.created_at.trim().is_empty() %}زمان ایجاد ثبت نشده{% else %}
+          <time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time>
+          {% endif %}
+        </td>
         <td>
           <div class="admin-user-actions">
             <button
@@ -45,7 +54,7 @@
               class="button cyan"
               data-console-open="users" hx-target="#admin-users"
               hx-get="../../web/components/admin/users/{{ user.id|escape }}"
-              aria-label="جزئیات کاربر"{% if !user.email.is_empty() %}
+              aria-label="جزئیات کاربر"{% if !user.email.trim().is_empty() %}
               aria-describedby="console-user-email-{{ loop.index }}"{% endif %}
             >
               جزئیات
@@ -57,7 +66,7 @@
               hx-confirm="از حذف این کاربر مطمئنید؟{% if !user.email.is_empty() %}&#10;ایمیل: &#x2066;{{ user.email|escape }}&#x2069;{% endif %}"
               hx-target="closest tr"
               hx-swap="delete"
-              aria-label="حذف کاربر"{% if !user.email.is_empty() %}
+              aria-label="حذف کاربر"{% if !user.email.trim().is_empty() %}
               aria-describedby="console-user-email-{{ loop.index }}"{% endif %}
             >
               حذف
@@ -70,5 +79,6 @@
   </table>
   {% if users.is_empty() %}
   <p>کاربری برای نمایش وجود ندارد.</p>
+  <p data-console-users-empty-help>برای افزودن کاربر، در منوی مدیریت به «ساخت کاربر» بروید.</p>
   {% endif %}
 </div>

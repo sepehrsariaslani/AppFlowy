@@ -3,7 +3,6 @@ import 'dart:async';
 
 import 'package:appflowy/plugins/database/domain/database_view_service.dart';
 import 'package:appflowy/plugins/database/tab_bar/tab_bar_view.dart';
-import 'package:provider/provider.dart';
 import 'package:appflowy/plugins/database_document/database_document_plugin.dart';
 import 'package:appflowy/startup/plugin/plugin.dart';
 import 'package:appflowy/startup/startup.dart';
@@ -321,29 +320,33 @@ class _FeedPageState extends State<FeedPage> {
       itemCount: rows.length + (more ? 1 : 0) + (rows.isEmpty ? 1 : 0),
       separatorBuilder: (_, __) => const SizedBox(height: FeedUi.cardGap),
       itemBuilder: (context, index) {
-        if (rows.isEmpty) return Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.dynamic_feed_outlined, size: 32,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,),
-              const SizedBox(height: 12),
-              Text('databaseFeed.empty'.tr(), textAlign: TextAlign.center,
-                style: FeedUi.body(context),),
-              if (access.editable) ...[
+        if (rows.isEmpty) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 16),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.dynamic_feed_outlined, size: 32,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,),
                 const SizedBox(height: 12),
-                FeedAction(label: 'databaseFeed.newPost'.tr(),
-                  icon: Icons.add, onPressed: _createRow, primary: true,),
-              ],
-            ],),
-          ),
-        );
-        if (index == rows.length) return Center(
-          child: TextButton(
-            onPressed: () => grid.add(const GridEvent.loadMoreRows()),
-            child: Text('databaseGallery.loadMore'.tr()),
-          ),
-        );
+                Text('databaseFeed.empty'.tr(), textAlign: TextAlign.center,
+                  style: FeedUi.body(context),),
+                if (access.editable) ...[
+                  const SizedBox(height: 12),
+                  FeedAction(label: 'databaseFeed.newPost'.tr(),
+                    icon: Icons.add, onPressed: _createRow, primary: true,),
+                ],
+              ],),
+            ),
+          );
+        }
+        if (index == rows.length) {
+          return Center(
+            child: TextButton(
+              onPressed: () => grid.add(const GridEvent.loadMoreRows()),
+              child: Text('databaseGallery.loadMore'.tr()),
+            ),
+          );
+        }
         final row = grid.rowCache.getRow(rows[index].rowId)?.rowMeta;
         if (row == null) return const SizedBox.shrink();
         return Align(
@@ -527,9 +530,11 @@ class _FeedPageState extends State<FeedPage> {
       feedOnRead: expanded ? null : () => unawaited(_openRow(context, row.id, readOnly: true)),
       feedDiscussionExpanded: !expanded && _discussionRowId == row.id,
       feedToggleDiscussion: expanded ? null : () {
-        if (mounted) setState(() {
-          _discussionRowId = _discussionRowId == row.id ? null : row.id;
-        });
+        if (mounted) {
+          setState(() {
+            _discussionRowId = _discussionRowId == row.id ? null : row.id;
+          });
+        }
       },
     );
   }
@@ -926,8 +931,10 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
       },
     );
     if (result.isFailure) return false;
-    if (mounted) setState(() => _settings = result.fold(
-      (view) => FeedViewSettings.fromExtra(view.extra), (_) => _settings,),);
+    if (mounted) {
+      setState(() => _settings = result.fold(
+        (view) => FeedViewSettings.fromExtra(view.extra), (_) => _settings,),);
+    }
     return true;
   });
 
@@ -967,9 +974,11 @@ class _FeedSettingsDialogState extends State<_FeedSettingsDialog> {
       },
     );
     if (result.isFailure) return false;
-    if (mounted) setState(() => _settings = FeedViewSettings.fromExtra(
-      result.fold((view) => view.extra, (_) => widget.initialView.extra),
-    ),);
+    if (mounted) {
+      setState(() => _settings = FeedViewSettings.fromExtra(
+        result.fold((view) => view.extra, (_) => widget.initialView.extra),
+      ),);
+    }
     return true;
   });
 

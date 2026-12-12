@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 
 import { FieldVisibility, useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
@@ -68,9 +68,34 @@ export function Feed() {
 
   const visibleRows = useMemo(() => matchingRows?.slice(0, visibleRowLimit), [matchingRows, visibleRowLimit]);
   const remainingRowCount = Math.max((matchingRows?.length ?? 0) - visibleRowLimit, 0);
-  const loadMoreRows = useCallback(() => {
+  const listRef = useRef<HTMLDivElement>(null);
+  const nextCardFocus = useRef<{ scope: string; rowId: string; trigger: HTMLButtonElement }>();
+  const loadMoreRows = (event: MouseEvent<HTMLButtonElement>) => {
+    const trigger = event.currentTarget;
+    const rowId = matchingRows?.[visibleRowLimit]?.id;
+
+    if (rowId !== undefined && trigger.ownerDocument.activeElement === trigger) {
+      nextCardFocus.current = { scope: paginationScope, rowId, trigger };
+    }
     setPagination((current) => ({ ...current, limit: current.limit + FEED_LOAD_MORE_INCREMENT }));
-  }, []);
+  };
+
+  useLayoutEffect(() => {
+    const pending = nextCardFocus.current;
+
+    if (!pending) return;
+    nextCardFocus.current = undefined;
+    if (pending.scope !== paginationScope) return;
+    const doc = pending.trigger.ownerDocument;
+    const active = doc.activeElement;
+
+    if (active !== pending.trigger && (pending.trigger.isConnected || active !== doc.body)) return;
+    const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>('button[data-feed-open-row]');
+
+    Array.from(buttons ?? []).find((button) => (
+      button.dataset.feedOpenRow === pending.rowId && !button.closest('[hidden]')
+    ))?.focus();
+  }, [pagination, paginationScope]);
 
   const containerClassName = cn(
     'database-feed appflowy-custom-scroller min-h-0 w-full',
@@ -106,7 +131,7 @@ export function Feed() {
   return (
     <div className={containerClassName} data-testid='database-feed'>
       <FeedMembersProvider>
-        <div className={cn('flex w-full flex-col gap-4 py-4', cardMaxWidth !== undefined && 'mx-auto')} data-testid='feed-list' style={contentStyle}>
+        <div className={cn('flex w-full flex-col gap-4 py-4', cardMaxWidth !== undefined && 'mx-auto')} data-testid='feed-list' ref={listRef} style={contentStyle}>
           <FeedCards
             fields={fields}
             key={`${activeViewId}:${isDocumentBlock}`}

@@ -12,7 +12,6 @@ import 'package:appflowy_backend/protobuf/flowy-user/protobuf.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:toastification/toastification.dart';
 
 import 'database_view_clipboard_policy.dart';
 
@@ -39,7 +38,9 @@ Future<void> copyDatabaseViewLink(BuildContext context, String viewId) async {
   if (workspace == null ||
       workspace.workspaceType == WorkspaceTypePB.LocalW ||
       tabBar == null ||
-      access == null) return;
+      access == null) {
+    return;
+  }
 
   final workspaceId = workspace.workspaceId;
   final parentId = tabBar.state.parentView.id;

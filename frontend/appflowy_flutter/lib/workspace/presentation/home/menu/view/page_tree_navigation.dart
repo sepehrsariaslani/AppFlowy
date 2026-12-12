@@ -46,7 +46,6 @@ class PageTreeNavigation {
     final context = node.context;
     if (context != null && context.mounted) {
       Scrollable.ensureVisible(context,
-        duration: Duration.zero,
         alignmentPolicy: key == LogicalKeyboardKey.arrowUp ||
                 key == LogicalKeyboardKey.home
             ? ScrollPositionAlignmentPolicy.keepVisibleAtStart

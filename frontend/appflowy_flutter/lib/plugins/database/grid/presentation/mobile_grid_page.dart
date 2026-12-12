@@ -612,8 +612,9 @@ class _AddRowButton extends StatelessWidget {
         radius: radius,
         hoverColor: AFThemeExtension.of(context).lightGreyHover,
         onTap: () {
-          if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true)
+          if (context.read<PageAccessLevelBloc?>()?.state.isEditable != true) {
             return;
+          }
           context.read<GridBloc>().add(const GridEvent.createRow());
         },
         leftIcon: FlowySvg(

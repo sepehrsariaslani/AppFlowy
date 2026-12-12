@@ -93,7 +93,9 @@ class _DraggableOptionButtonState extends State<DraggableOptionButton> {
 
   void _onDragUpdate(DragUpdateDetails details) {
     if (!mounted || !widget.editorState.editable ||
-        !isLiveSiblingRange(widget.editorState, _draggedNodes)) return;
+        !isLiveSiblingRange(widget.editorState, _draggedNodes)) {
+      return;
+    }
     isDraggingAppFlowyEditorBlock.value = true;
 
     final offset = details.globalPosition;

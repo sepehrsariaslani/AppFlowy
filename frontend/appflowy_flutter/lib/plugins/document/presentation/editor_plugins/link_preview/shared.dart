@@ -11,7 +11,9 @@ Node? _currentLinkPreview(EditorState editor, Node node) {
       current.type != LinkPreviewBlockKeys.type ||
       current.attributes[LinkPreviewBlockKeys.url] !=
           node.attributes[LinkPreviewBlockKeys.url] ||
-      current.children.isNotEmpty) return null;
+      current.children.isNotEmpty) {
+    return null;
+  }
   return current;
 }
 
@@ -111,15 +113,21 @@ Future<void> convertUrlToLinkPreview(
 }) async {
   if (editorState.isDisposed || !editorState.editable ||
       !selection.isSingle || selection.isCollapsed ||
-      parseNotionMediaUrl(url, allowMissingScheme: true) == null) return;
+      parseNotionMediaUrl(url, allowMissingScheme: true) == null) {
+    return;
+  }
   final node = editorState.getNodeAtPath(selection.end.path);
   final delta = node?.delta;
   if (node == null || delta == null || node.children.isNotEmpty ||
-      node.type != ParagraphBlockKeys.type) return;
+      node.type != ParagraphBlockKeys.type) {
+    return;
+  }
   final start = selection.startIndex;
   final end = selection.endIndex;
   if (start < 0 || end > delta.length || start >= end ||
-      editorState.getTextInSelection(selection).join() != url) return;
+      editorState.getTextInSelection(selection).join() != url) {
+    return;
+  }
   final before = delta.slice(0, start);
   final after = delta.slice(end, delta.length);
   final transaction = editorState.transaction;
@@ -169,7 +177,9 @@ Future<void> convertUrlToMention(
 ) async {
   if (editorState.isDisposed || !editorState.editable ||
       !selection.isSingle || selection.isCollapsed ||
-      editorState.selection != selection) return;
+      editorState.selection != selection) {
+    return;
+  }
   final node = editorState.getNodeAtPath(selection.end.path);
   final delta = node?.delta;
   if (node == null || delta == null) return;
@@ -191,7 +201,7 @@ Future<void> convertUrlToMention(
   transaction.afterSelection = Selection.collapsed(Position(
     path: node.path,
     offset: selection.startIndex + MentionBlockKeys.mentionChar.length,
-  ));
+  ),);
   await editorState.apply(transaction);
 }
 
@@ -218,7 +228,7 @@ Future<void> convertLinkBlockToOtherLinkBlock(
   if (nodeType == toType) {
     if (current.attributes[LinkPreviewBlockKeys.url] == afterUrl) return;
     await editorState.apply(editorState.transaction
-      ..updateNode(current, {LinkPreviewBlockKeys.url: afterUrl}));
+      ..updateNode(current, {LinkPreviewBlockKeys.url: afterUrl}),);
     return;
   }
   final previewType = node.attributes[LinkEmbedKeys.previewType];

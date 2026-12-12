@@ -8,6 +8,14 @@ enum DiscussionTextAnchorStatus { matchesSnapshot, changed, unavailable }
 /// UTF-16 code units. Never search for a similar quote after an edit.
 class DiscussionTextAnchor {
   const DiscussionTextAnchor._(this.blockType, this.snapshot, this.start, this.end);
+
+  factory DiscussionTextAnchor.fromJson(Map<String, dynamic> json) {
+    final result = capture(blockType: json['block_type'] as String,
+      text: json['snapshot'] as String, start: json['start'] as int, end: json['end'] as int,);
+    if (result == null) throw const FormatException('Invalid text anchor');
+    return result;
+  }
+
   final String blockType;
   final String snapshot;
   final int start;
@@ -36,13 +44,6 @@ class DiscussionTextAnchor {
     return DiscussionTextAnchor._(blockType, text, start, end);
   }
 
-  factory DiscussionTextAnchor.fromJson(Map<String, dynamic> json) {
-    final result = capture(blockType: json['block_type'] as String,
-      text: json['snapshot'] as String, start: json['start'] as int, end: json['end'] as int);
-    if (result == null) throw const FormatException('Invalid text anchor');
-    return result;
-  }
-
   String get quote => snapshot.substring(start, end);
   bool matches(String type, String? text) => blockType == type && text == snapshot;
   Map<String, dynamic> toJson() => {
@@ -67,7 +68,9 @@ String? discussionPlainText(Object? delta) {
   };
   for (final op in delta) {
     if (op is! Map || op['insert'] is! String ||
-        op.keys.any((key) => key != 'insert' && key != 'attributes')) return null;
+        op.keys.any((key) => key != 'insert' && key != 'attributes')) {
+      return null;
+    }
     final attrs = op['attributes'];
     if (attrs != null && (attrs is! Map || attrs.keys.any((key) => !allowed.contains(key)))) return null;
     final part = op['insert'] as String;

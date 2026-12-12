@@ -99,23 +99,27 @@ export function parseSummaryReferences(
   return result.length ? result : [{ text: '' }];
 }
 
-/** Resolve only citations pointing at blocks in this meeting's source sections. */
-export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?: Node) {
+function citedBlockIds(nodes: Iterable<Node>) {
   const ids = new Set<string>();
 
-  for (const [leaf] of Node.texts(summary)) {
-    const blockIds = leaf.reference?.blockIds;
+  for (const node of nodes) {
+    for (const [leaf] of Node.texts(node)) {
+      const blockIds = leaf.reference?.blockIds;
 
-    if (!Array.isArray(blockIds)) continue;
-    for (const id of blockIds) {
-      if (typeof id === 'string' && id.trim()) ids.add(id);
+      if (!Array.isArray(blockIds)) continue;
+      for (const id of blockIds) {
+        if (typeof id === 'string' && id.trim()) ids.add(id);
+      }
     }
   }
 
-  const counts = { notes: 0, transcript: 0, unavailable: 0 };
+  return ids;
+}
 
-  if (!ids.size) return counts;
+/** Resolve only unique citations pointing at blocks in this meeting's source sections. */
+function resolveMeetingSourceTypes(ids: ReadonlySet<string>, notes?: Node, transcript?: Node) {
   const matches = new Map<string, MeetingSummarySource['sourceType'] | null>();
+  if (!ids.size) return matches;
   const sections = [['notes', notes], ['transcript', transcript]] as const;
 
   for (const [type, section] of sections) {
@@ -127,6 +131,14 @@ export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?:
     }
   }
 
+  return matches;
+}
+
+export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?: Node) {
+  const ids = citedBlockIds([summary]);
+  const matches = resolveMeetingSourceTypes(ids, notes, transcript);
+  const counts = { notes: 0, transcript: 0, unavailable: 0 };
+
   for (const id of ids) counts[matches.get(id) ?? 'unavailable'] += 1;
   return counts;
 }
@@ -134,6 +146,7 @@ export function getMeetingReviewCounts(summary: Node, notes?: Node, transcript?:
 const ACTION_SECTION_HEADINGS = new Set([
   'action items', 'follow-up actions', 'next steps',
   'کارهای پیگیری', 'کارهای بعدی', 'اقدام های بعدی', 'اقدامات بعدی', 'گام های بعدی',
+  'اقدام ها', 'اقدام های جلسه', 'اقدامات جلسه', 'موارد پیگیری',
 ]);
 const DECISION_SECTION_HEADINGS = new Set([
   'decisions', 'key decisions', 'decisions made', 'تصمیم ها', 'تصمیمات',
@@ -141,16 +154,19 @@ const DECISION_SECTION_HEADINGS = new Set([
 ]);
 const SECTION_PREVIEW_LIMIT = 20;
 
+function directItemTextNodes(block: Element) {
+  return block.children.filter((child) => Text.isText(child) || (Element.isElement(child) && child.type === YjsEditorKey.text));
+}
+
 function sectionItemText(block: Element) {
-  return block.children
-    .filter((child) => Text.isText(child) || (Element.isElement(child) && child.type === YjsEditorKey.text))
+  return directItemTextNodes(block)
     .flatMap((child) => [...Node.texts(child)].map(([text]) => text.reference ? '' : text.text))
     .join('')
     .trim();
 }
 
 /** This previews explicit list blocks, not inferred tasks or executable input. */
-function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
+function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>, onItem?: (item: Element) => void) {
   const items: string[] = [];
   const sourceItems: string[] = [];
 
@@ -177,6 +193,7 @@ function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
     if (!text) continue;
     if (items.length === SECTION_PREVIEW_LIMIT) return { items, sourceItems, hasMore: true };
     sourceItems.push(text);
+    onItem?.(child);
     items.push(text.length > 400 ? `${text.slice(0, 399).trimEnd()}…` : text);
   }
 
@@ -185,3 +202,26 @@ function getMeetingListPreview(summary: Node, headings: ReadonlySet<string>) {
 
 export const getMeetingActionPreview = (summary: Node) => getMeetingListPreview(summary, ACTION_SECTION_HEADINGS);
 export const getMeetingDecisionPreview = (summary: Node) => getMeetingListPreview(summary, DECISION_SECTION_HEADINGS);
+
+/** A source shortcut exists only for a citation on that displayed item. */
+function getMeetingListPreviewWithSources(summary: Node, headings: ReadonlySet<string>, notes?: Node, transcript?: Node) {
+  const itemRefs: Set<string>[] = [];
+  const preview = getMeetingListPreview(summary, headings, (item) => {
+    itemRefs.push(citedBlockIds(directItemTextNodes(item)));
+  });
+  const matches = resolveMeetingSourceTypes(new Set(itemRefs.flatMap((ids) => [...ids])), notes, transcript);
+  const sources = itemRefs.map((ids) => (['transcript', 'notes'] as const).flatMap((key) => {
+    const blockIds = [...ids].filter((id) => matches.get(id) === key);
+
+    // One shortcut per tab; never guess which of several citations is primary.
+    return blockIds.length > 0 ? [{ key, blockId: blockIds.length === 1 ? blockIds[0] : undefined }] : [];
+  }));
+
+  return { ...preview, sources };
+}
+
+export const getMeetingActionPreviewWithSources = (summary: Node, notes?: Node, transcript?: Node) =>
+  getMeetingListPreviewWithSources(summary, ACTION_SECTION_HEADINGS, notes, transcript);
+
+export const getMeetingDecisionPreviewWithSources = (summary: Node, notes?: Node, transcript?: Node) =>
+  getMeetingListPreviewWithSources(summary, DECISION_SECTION_HEADINGS, notes, transcript);

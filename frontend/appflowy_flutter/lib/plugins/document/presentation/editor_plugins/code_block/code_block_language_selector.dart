@@ -89,7 +89,9 @@ class _CodeBlockLanguageSelectorState extends State<CodeBlockLanguageSelector> {
             hoverColor: Theme.of(context).colorScheme.secondaryContainer,
             onPressed: () async {
               if (!editable || widget.editorState.isDisposed ||
-                  !widget.editorState.editable) return;
+                  !widget.editorState.editable) {
+                return;
+              }
               if (UniversalPlatform.isMobile) {
                 final language = await context.push<String>(
                   MobileCodeLanguagePickerScreen.routeName,
@@ -281,7 +283,9 @@ class _LanguageSelectionPopoverState extends State<_LanguageSelectionPopover> {
   void selectLanguage(int index) {
     final value = CodeLanguageSearch.valueAt(filteredLanguages, index);
     if (value == null || widget.editorState.isDisposed ||
-        !widget.editorState.editable) return;
+        !widget.editorState.editable) {
+      return;
+    }
     widget.onLanguageSelected(value);
   }
 }

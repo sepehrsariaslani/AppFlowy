@@ -20,7 +20,8 @@ void main() {
     await tester.initializeAppFlowy();
     await tester.tapAnonymousSignInButton();
     await tester.createNewPageWithNameUnderParent(
-        name: 'Local link integration');
+      name: 'Local link integration',
+    );
 
     final state = tester.editor.getCurrentEditorState();
     final node = state.getNodeAtPath([0])!;

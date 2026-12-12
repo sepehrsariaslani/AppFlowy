@@ -57,7 +57,8 @@ jest.mock('../GalleryCard', () => ({
   default: ({ fields, rowId, onOpenRow }: {
     fields: Array<{ fieldId: string }>; rowId: string; onOpenRow?: (rowId: string) => void;
   }) => (
-    <div data-field-ids={fields.map((field) => field.fieldId).join(',')} data-testid={`mock-gallery-card-${rowId}`}
+    <button type='button' data-gallery-open-row={rowId} data-field-ids={fields.map((field) => field.fieldId).join(',')}
+      data-testid={`mock-gallery-card-${rowId}`}
       onClick={() => onOpenRow?.(rowId)} />
   ),
 }));
@@ -306,8 +307,12 @@ describe('Gallery pagination lifecycle', () => {
     expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(50);
     expect(screen.getByRole('button', { name: /grid.row.loadMore/ }).textContent).toContain('(30)');
 
-    fireEvent.click(screen.getByRole('button', { name: /grid.row.loadMore/ }));
+    const more = screen.getByRole('button', { name: /grid.row.loadMore/ });
 
+    more.focus();
+    fireEvent.click(more);
+
+    expect(document.activeElement).toBe(screen.getByTestId('mock-gallery-card-row-50'));
     expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(80);
     expect(screen.getByTestId('mock-gallery-card-row-79')).toBeTruthy();
     expect(screen.queryByTestId('mock-gallery-card-row-80')).toBeNull();
@@ -514,7 +519,7 @@ describe('Gallery pagination lifecycle', () => {
     expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
 
     const checked = within(screen.getByTestId('gallery-subgroup-checked'));
-    const checkedToggle = checked.getByRole('button');
+    const checkedToggle = checked.getByRole('button', { expanded: true });
     expect(checkedToggle.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(checkedToggle);
     expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
@@ -557,8 +562,12 @@ describe('Gallery pagination lifecycle', () => {
     expect(screen.getAllByTestId(/^mock-gallery-card-c-/)).toHaveLength(50);
     expect(screen.getAllByTestId('gallery-load-more')).toHaveLength(1);
 
-    fireEvent.click(screen.getByTestId('gallery-load-more'));
+    const more = screen.getByTestId('gallery-load-more');
 
+    more.focus();
+    fireEvent.click(more);
+
+    expect(document.activeElement).toBe(screen.getByTestId('mock-gallery-card-c-50'));
     expect(screen.getAllByTestId(/^mock-gallery-card-c-/)).toHaveLength(60);
     expect(screen.queryByTestId('gallery-load-more')).toBeNull();
     expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(140);

@@ -13,6 +13,7 @@ const mockToastError = jest.fn();
 let mockType = FieldType.Summary;
 let mockHasSummary = true;
 let mockHasTranslate = false;
+let mockLanguage = 0;
 const mockTargetField = {
   get: (key: string) => key === YjsDatabaseKey.type ? mockType : key === YjsDatabaseKey.name ? 'سلول خروجی AI' : undefined,
 };
@@ -24,7 +25,11 @@ const mockFields = new Map<string, { get: (key: string) => string | number | und
 ]);
 const mockCells = new Map<string, Map<string, string>>();
 
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: { value?: string }) => key === 'grid.aiCellMatchingSourcesCount' ? `${key}:${values?.value}` : key,
+  }),
+}));
 jest.mock('@/utils/copy', () => ({ copyTextToClipboard: (text: string) => mockCopyText(text) }));
 jest.mock('sonner', () => ({
   toast: {
@@ -47,8 +52,8 @@ jest.mock('@/application/database-yjs/cell.parse', () => ({
 }));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useUpdateCellDispatch: () => mockUpdate }));
 jest.mock('@/application/database-yjs/fields/ai-translate', () => ({
-  languageTexts: [{ value: 0, label: 'English' }],
-  parseAITranslateTypeOption: () => ({ language: 0 }),
+  languageTexts: [{ value: 0, label: 'English' }, { value: 1, label: 'French' }],
+  parseAITranslateTypeOption: () => ({ language: mockLanguage }),
 }));
 jest.mock('@/components/app/app.hooks', () => ({ useAIEnabled: () => true }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUser: () => ({}) }));
@@ -71,6 +76,7 @@ beforeEach(() => {
   mockType = FieldType.Summary;
   mockHasSummary = true;
   mockHasTranslate = false;
+  mockLanguage = 0;
   mockCells.clear();
   mockCells.set('field-source', new Map<string, string>([[YjsDatabaseKey.data, 'کار واقعی']]));
   mockFields.clear();
@@ -109,8 +115,68 @@ it.each([FieldType.Summary, FieldType.Translate])('sends only explicitly selecte
   }
   render(cell(true));
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
   const submit = screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }) as HTMLButtonElement;
+  const clear = screen.getByRole('button', { name: 'grid.aiCellClearSources' });
+  const selectAll = screen.getByRole('button', { name: 'grid.aiCellSelectAllSources' });
+
+  clear.focus();
+  fireEvent.click(clear);
+  expect(clear.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(clear);
+  expect(submit.disabled).toBe(true);
+  expect(screen.getAllByRole<HTMLInputElement>('checkbox').every((input) => !input.checked)).toBe(true);
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockTranslate).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  fireEvent.click(selectAll);
+  expect(clear.getAttribute('aria-disabled')).toBeNull();
+  expect(screen.getAllByRole<HTMLInputElement>('checkbox').every((input) => input.checked)).toBe(true);
+  expect(screen.getByText('grid.aiCellSelectedSourceCount')).toBeTruthy();
+  const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'grid.aiCellSearchSources' });
+
+  fireEvent.change(search, { target: { value: 'ستون ديگر' } });
+  expect(screen.queryByRole('checkbox', { name: 'عنوان کار' })).toBeNull();
+  const stats = screen.getByRole('status');
+
+  expect(stats.textContent).toContain('grid.aiCellMatchingSourcesCount:1');
+  expect(screen.getByText('grid.aiCellSelectedOutsideSearch')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellSelectOnlyMatchingSources' }));
+  expect(screen.queryByText('grid.aiCellSelectedOutsideSearch')).toBeNull();
+  fireEvent.change(search, { target: { value: 'بدون تطابق' } });
+  const selectMatching = screen.getByRole('button', { name: 'grid.aiCellSelectOnlyMatchingSources' });
+
+  selectMatching.focus();
+  expect(selectMatching.getAttribute('aria-disabled')).toBe('true');
+  expect(stats.textContent).toContain('grid.aiCellNoSourceMatches');
+  fireEvent.click(selectMatching);
+  expect(document.activeElement).toBe(selectMatching);
+  expect(screen.getByText('grid.aiCellSelectedOutsideSearch')).toBeTruthy();
+  fireEvent.change(search, { target: { value: 'ستون ديگر' } });
+  search.focus();
+  fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+  expect(search.value).toBe('ستون ديگر');
+  fireEvent.keyDown(search, { key: 'Escape' });
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(search.value).toBe('');
+  expect(document.activeElement).toBe(search);
+  expect((screen.getByRole<HTMLInputElement>('checkbox', { name: 'عنوان کار' })).checked).toBe(false);
+  fireEvent.change(search, { target: { value: 'عنوان کار' } });
+  const clearSearch = screen.getByRole('button', { name: 'grid.aiCellClearSourceSearch' });
+
+  clearSearch.focus();
+  fireEvent.click(clearSearch);
+  expect(search.value).toBe('');
+  expect(document.activeElement).toBe(search);
+  expect(screen.queryByRole('button', { name: 'grid.aiCellClearSourceSearch' })).toBeNull();
+  expect(stats.textContent).not.toContain('grid.aiCellMatchingSourcesCount');
+  expect(stats.textContent).not.toContain('grid.aiCellNoSourceMatches');
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'ستون دیگر' }).checked).toBe(true);
+  expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'عنوان کار' }).checked).toBe(false);
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockTranslate).not.toHaveBeenCalled();
+
+  fireEvent.click(selectAll);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
 
   fireEvent.click(screen.getByRole('checkbox', { name: 'عنوان کار' }));
   expect(submit.disabled).toBe(true);
@@ -163,7 +229,11 @@ it.each(['source', 'destination'])('does not start a write if %s changed while a
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' })); });
 
   (changed === 'source' ? mockCells.get('field-source') : destination)?.set(YjsDatabaseKey.data, 'مقدار تازه');
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellApplyResult' })); });
+  const apply = screen.getByRole('button', { name: 'grid.aiCellApplyResult' });
+
+  apply.focus();
+  await act(async () => { fireEvent.click(apply); });
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'grid.aiCellReviewSources' }));
   expect(mockUpdate).not.toHaveBeenCalled();
   expect(mockSummary).toHaveBeenCalledTimes(1);
   expect(mockToastError).toHaveBeenCalledWith('grid.aiCellChangedBeforeResult');
@@ -232,6 +302,23 @@ it('discards a late draft after closing the review without writing the cell', as
   expect(mockSummary).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(mockUpdate).not.toHaveBeenCalled();
+});
+
+it('ignores a late failure after closing the review and restores the generate control', async () => {
+  let fail!: (reason: Error) => void;
+
+  mockSummary.mockReturnValueOnce(new Promise<string>((_, reject) => { fail = reject; }));
+  render(cell(true));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }));
+  fireEvent.click(screen.getByRole('button', { name: 'button.cancel' }));
+  await act(async () => fail(new Error('late test failure')));
+
+  expect(mockSummary).toHaveBeenCalledTimes(1);
+  expect(mockToastError).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(generate().disabled).toBe(false);
 });
 
 it('does not submit if a selected column is renamed after review', async () => {
@@ -439,4 +526,57 @@ it('does not send an earlier value masked by an empty duplicate name', async () 
   expect(mockSummary).not.toHaveBeenCalled();
   expect(mockUpdate).not.toHaveBeenCalled();
   expect(mockToastError).toHaveBeenCalledWith('grid.aiCellNoSourceText');
+});
+
+it.each(['direct-pending', 'preview-pending', 'preview-before-apply'])(
+  'discards a translation when the target language changes: %s',
+  async (stage) => {
+    mockType = FieldType.Translate;
+    mockHasTranslate = true;
+    let finish!: (value: string) => void;
+
+    mockTranslate.mockReturnValueOnce(new Promise<string>((resolve) => { finish = resolve; }));
+    render(cell(true));
+    if (stage === 'direct-pending') {
+      fireEvent.click(generate());
+    } else {
+      fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+      fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' }));
+    }
+
+    expect(mockTranslate).toHaveBeenCalledWith(expect.objectContaining({ language: 'English' }));
+    if (stage === 'preview-before-apply') {
+      await act(async () => finish('Old translation'));
+      mockLanguage = 1;
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellApplyResult' }));
+      });
+    } else {
+      mockLanguage = 1;
+      await act(async () => finish('Old translation'));
+    }
+
+    expect(screen.queryByText('Old translation')).toBeNull();
+    expect(mockTranslate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockToastError).toHaveBeenCalledWith('grid.aiCellTranslateLanguageChanged');
+  }
+);
+
+it('shows the reviewed translation language and refuses a different language before sending', async () => {
+  mockType = FieldType.Translate;
+  mockHasTranslate = true;
+  render(cell(true));
+
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  expect(screen.getByText('grid.aiCellTargetLanguages.english')).toBeTruthy();
+  mockLanguage = 1;
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellGenerateFromSelection' })); });
+
+  expect(mockTranslate).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+  expect(mockToastError).toHaveBeenCalledWith('grid.aiCellReviewLanguageChanged');
+  fireEvent.click(screen.getByRole('button', { name: 'button.cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
+  expect(screen.getByText('grid.aiCellTargetLanguages.french')).toBeTruthy();
 });

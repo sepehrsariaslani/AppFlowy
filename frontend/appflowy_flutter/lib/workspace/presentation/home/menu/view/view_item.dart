@@ -648,25 +648,26 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
           widget.view.layout == ViewLayoutPB.Document) {
         children.add(const HSpace(2.0));
         children.add(_buildViewAddButton(context));
-        if (!widget.view.isLocked)
+        if (!widget.view.isLocked) {
           children.add(FlowyTooltip(
-            message: 'databaseForm.createStandalone'.tr(),
-            child: FlowyIconButton(
-              width: 24,
-              icon: const Icon(Icons.dynamic_form_outlined, size: 14),
-              onPressed: () async {
-                final parentId = widget.view.id;
-                final tabs = context.read<TabsBloc>();
-                final created = await showDatabaseFeatureDialog<ViewPB>(
-                  context: context,
-                  builder: (_) => CreateStandaloneFormDialog(parentViewId: parentId),
-                );
-                if (created == null || !context.mounted || tabs.isClosed || widget.view.id != parentId) return;
-                context.read<ViewBloc>().add(const ViewEvent.setIsExpanded(true));
-                tabs.openPlugin(created);
-              },
-            ),
-          ),);
+              message: 'databaseForm.createStandalone'.tr(),
+              child: FlowyIconButton(
+                width: 24,
+                icon: const Icon(Icons.dynamic_form_outlined, size: 14),
+                onPressed: () async {
+                  final parentId = widget.view.id;
+                  final tabs = context.read<TabsBloc>();
+                  final created = await showDatabaseFeatureDialog<ViewPB>(
+                    context: context,
+                    builder: (_) => CreateStandaloneFormDialog(parentViewId: parentId),
+                  );
+                  if (created == null || !context.mounted || tabs.isClosed || widget.view.id != parentId) return;
+                  context.read<ViewBloc>().add(const ViewEvent.setIsExpanded(true));
+                  tabs.openPlugin(created);
+                },
+              ),
+            ),);
+        }
       }
       children.add(const HSpace(4.0));
     }
@@ -1143,7 +1144,6 @@ class ViewItemDefaultLeftIcon extends StatelessWidget {
       button: true,
       child: FlowyIconButton(
         width: 16,
-        iconPadding: EdgeInsets.zero,
         icon: Icon(
           isExpanded ? Icons.keyboard_arrow_down :
               Directionality.of(context) == TextDirection.rtl

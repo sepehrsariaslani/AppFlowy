@@ -50,7 +50,7 @@ class CachedRecentService {
       if (_isCurrent(generation) && result.toNullable() != null) {
         unawaited(_refresh(generation));
       }
-    });
+    },);
     try {
       await _refresh(generation);
       if (!_isCurrent(generation)) return const [];

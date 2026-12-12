@@ -150,16 +150,20 @@ class _DependenciesDialogState extends State<_DependenciesDialog> {
         setState(() => _titles.addEntries(batch));
       }
     } catch (_) {
-      if (_valid && generation == _generation) setState(() {
-        _graph = null;
-        _titles.clear();
-        _error = true;
-      });
+      if (_valid && generation == _generation) {
+        setState(() {
+          _graph = null;
+          _titles.clear();
+          _error = true;
+        });
+      }
     } finally {
-      if (_valid && generation == _generation) setState(() {
-        _busy = false;
-        _loadingTitles = false;
-      });
+      if (_valid && generation == _generation) {
+        setState(() {
+          _busy = false;
+          _loadingTitles = false;
+        });
+      }
     }
   }
 

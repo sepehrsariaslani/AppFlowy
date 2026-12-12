@@ -89,7 +89,9 @@ class FormQuestionReportService {
       if (saved['visible'] == false) continue;
       final field = byId[saved['id']];
       if (field == null || !formReportFieldTypes.contains(field.fieldType) ||
-          computed.definitions!.fieldIds.contains(field.id)) continue;
+          computed.definitions!.fieldIds.contains(field.id)) {
+        continue;
+      }
       final title = (saved['title'] ?? saved['question_title'])?.toString().trim() ?? '';
       questions.add(FormReportQuestion(
         field.id, title.isEmpty ? field.name : title,

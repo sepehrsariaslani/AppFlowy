@@ -13,7 +13,13 @@ const template = {
   name: 'Agency Planning Fixture', description: 'Synthetic agency project template.',
   view_url: 'http://127.0.0.1:3911/fixture/agency-planning',
   categories: [category], primary_category_id: category.id,
-  creator: { id: 'fixture-creator', name: 'Fixture Creator', avatar_url: '' },
+  creator: {
+    id: 'fixture-creator', name: 'Fixture Creator', avatar_url: '/images/templates/fixture-missing-creator.svg',
+    account_links: [
+      { link_type: 'linkedin', url: 'https://profiles.example.invalid/fixture' },
+      { link_type: 'portfolio-fixture', url: 'https://portfolio.example.invalid/fixture' },
+    ],
+  },
   is_new_template: false, featured: false,
   publish_info: {
     namespace: 'fixture', publish_name: 'agency-planning', view_id: templateId,

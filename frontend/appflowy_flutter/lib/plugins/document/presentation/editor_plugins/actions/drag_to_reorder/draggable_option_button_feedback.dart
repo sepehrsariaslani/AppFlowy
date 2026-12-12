@@ -70,7 +70,7 @@ class _DraggleOptionButtonFeedbackState
             border: Border.all(color: Theme.of(context).dividerColor),
             borderRadius: BorderRadius.circular(6),
             boxShadow: [BoxShadow(offset: const Offset(0, 3), blurRadius: 12,
-              color: Theme.of(context).colorScheme.shadow.withValues(alpha: .12))],
+              color: Theme.of(context).colorScheme.shadow.withValues(alpha: .12),),],
           ),
           child: IntrinsicHeight(
             child: Provider.value(

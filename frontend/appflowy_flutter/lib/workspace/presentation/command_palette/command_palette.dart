@@ -79,7 +79,6 @@ class CommandPalette extends InheritedWidget {
   }) {
     final old = notifier.value;
     notifier.value = CommandPaletteNotifierValue(
-      isOpen: false,
       userWorkspaceBloc: workspaceBloc,
       spaceBloc: spaceBloc,
       homeSettings: homeSettings ?? old.homeSettings,

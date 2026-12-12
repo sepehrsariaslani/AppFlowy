@@ -4,12 +4,12 @@
   const filters = [
     {
       input: '[data-console-user-query]', panel: '[data-console-user-filter]', list: '#admin-users',
-      status: '[data-console-user-filter-status]', cell: 'td[data-console-user-email]',
+      status: '[data-console-user-filter-status]', cell: 'td[data-console-user-email]', value: 'bdi',
       none: 'ایمیلی در این فهرست پیدا نشد.', noun: 'کاربر',
     },
     {
       input: '[data-console-sso-query]', panel: '[data-console-sso-filter]', list: '#sso-list',
-      status: '[data-console-sso-filter-status]', cell: 'td[data-console-sso-entity]',
+      status: '[data-console-sso-filter-status]', cell: 'td[data-console-sso-entity]', value: 'bdi',
       none: 'شناسه‌ای در این فهرست پیدا نشد.', noun: 'ارائه‌دهنده',
     },
   ];
@@ -28,7 +28,8 @@
       const row = cell.closest('tr');
       if (!row) continue;
       total++;
-      const matches = !query || cell.textContent.trim().toLowerCase().includes(query);
+      const value = filter.value ? cell.querySelector(filter.value)?.textContent ?? '' : cell.textContent;
+      const matches = !query || value.trim().toLowerCase().includes(query);
       row.hidden = !matches;
       if (matches) shown++;
     }
@@ -41,9 +42,9 @@
 
   const sorters = [
     { button: '[data-console-user-sort]', fallback: '[data-console-user-sort-fallback]', icon: '[data-console-user-sort-icon]',
-      table: '#admin-users-table', cell: '[data-console-user-email]' },
+      table: '#admin-users-table', cell: '[data-console-user-email] bdi' },
     { button: '[data-console-sso-sort]', fallback: '[data-console-sso-sort-fallback]', icon: '[data-console-sso-sort-icon]',
-      table: '#admin-sso-table', cell: '[data-console-sso-entity]' },
+      table: '#admin-sso-table', cell: '[data-console-sso-entity] bdi' },
     { button: '[data-console-user-date-sort]', fallback: '[data-console-user-date-fallback]', icon: '[data-console-user-date-icon]',
       table: '#admin-users-table', cell: 'time[data-console-sort-time]', numeric: true },
     { button: '[data-console-sso-date-sort]', fallback: '[data-console-sso-date-fallback]', icon: '[data-console-sso-date-icon]',
@@ -78,9 +79,19 @@
     if (icon) icon.textContent = ascending ? '↑' : '↓';
   }
 
-  const scrollRegions = '#admin-users[role="region"], #sso-list[role="region"]';
+  const scrollRegions = '#admin-users[role="region"], #sso-list[role="region"], #admin-templates-table-scroll[role="region"]';
+
+  const codeRegions = 'pre[data-console-code-hint][role="region"]';
 
   function syncScrollHints() {
+    document.querySelectorAll(codeRegions).forEach((region) => {
+      const hint = document.getElementById(region.dataset.consoleCodeHint);
+      if (!hint || hint.parentElement !== region.parentElement) return;
+      const overflow = region.scrollHeight > region.clientHeight + 1;
+      hint.hidden = !overflow;
+      if (overflow) region.setAttribute('aria-describedby', hint.id);
+      else region.removeAttribute('aria-describedby');
+    });
     document.querySelectorAll(scrollRegions).forEach((region) => {
       const table = region.querySelector('table');
       const hint = region.querySelector('[data-console-scroll-hint]');
@@ -101,6 +112,7 @@
       if (table) scrollObserver?.observe(table);
       scrollObserver?.observe(region);
     });
+    document.querySelectorAll(codeRegions).forEach((region) => scrollObserver?.observe(region));
     for (const sorter of sorters) {
       const table = document.querySelector(sorter.table);
       const button = table?.querySelector(sorter.button);

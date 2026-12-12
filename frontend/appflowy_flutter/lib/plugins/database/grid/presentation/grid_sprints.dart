@@ -309,7 +309,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
     });
     final initialQueryEpoch = _reviewQueryEpoch;
     final allowed = await canOpen(rowId);
-    if (!_valid) return;
+    if (!mounted || !_valid) return;
     setState(() => _openingRow = false);
     if (!_reviewVisible || initialQueryEpoch != _reviewQueryEpoch) return;
     if (!allowed || !_reviewContains(rowId)) {
@@ -406,7 +406,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       if (_valid) setState((){_busy=false;_statusError=true;});
       return;
     }
-    if (!_valid) return;
+    if (!mounted || !_valid) return;
     setState((){_busy=false;_status=snapshot;});
     if(plan.doneField==null||snapshot.values.any((v)=>v==null)){
       setState(()=>_statusError=true);
@@ -423,7 +423,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       start:Sprint.day(nextStart),end:Sprint.day(DateTime(nextStart.year,nextStart.month,nextStart.day+duration-1)),);
     final next=await showDatabaseFeatureDialog<Sprint>(context:context,
       builder:(_)=>_SprintDraftDialog(existing:proposed,confirmNext:true),);
-    if(!_valid||next==null||!identical(plan,_plan))return;
+    if(!mounted||!_valid||next==null||!identical(plan,_plan))return;
     if(next.start.compareTo(sprint.end)<=0){
       setState(()=>_error=true);
       return;
@@ -446,7 +446,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
       ],),),),
       actions:[TextButton(onPressed:()=>Navigator.pop(c),child:Text(_tr(c,'انصراف','Cancel')))],
     ),);
-    if(!_valid||destination==null||!identical(plan,_plan))return;
+    if(!mounted||!_valid||destination==null||!identical(plan,_plan))return;
     final confirmed=await showDatabaseFeatureDialog<bool>(context:context,builder:(c)=>AlertDialog(
       title:Text(_tr(c,'پایان اسپرینت و شروع بعدی','Complete and start next sprint')),
       content:Text(_tr(c,'اسپرینت فعلی بسته و اسپرینت بعدی فعال می‌شود.','The current sprint closes and the next becomes active.')),
@@ -455,7 +455,7 @@ class _SprintsDialogState extends State<_SprintsDialog> {
         FilledButton(onPressed:()=>Navigator.pop(c,true),child:Text(_tr(c,'پایان اسپرینت','Complete sprint'))),
       ],
     ),);
-    if(!_valid||confirmed!=true||!identical(plan,_plan))return;
+    if(!mounted||!_valid||confirmed!=true||!identical(plan,_plan))return;
     final nextEnd=DateTime.parse(next.end);
     final nextBegin=DateTime.parse(next.start);
     final nextDuration=DateTime.utc(nextEnd.year,nextEnd.month,nextEnd.day)
@@ -617,7 +617,12 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                     for (final order in SprintReviewOrder.values)
                       DropdownMenuItem(
                         value: order,
-                        child: Text('sprintVisibleReview.order.${order.name}'.tr()),
+                        child: Text(
+                          _reviewScope == SprintReviewScope.planning &&
+                                  order == SprintReviewOrder.view
+                              ? 'sprintVisibleReview.planningOrder'.tr()
+                              : 'sprintVisibleReview.order.${order.name}'.tr(),
+                        ),
                       ),
                   ],
                   onChanged: _busy ? null : (order) {
@@ -640,18 +645,30 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                 _reviewQueryEpoch++;
               }),
             ),
-          TextField(
-            key: ValueKey(_reviewBySprintName),
+          SprintReviewSearchField(
+            key: ValueKey(_reviewVisible),
+            query: _query,
+            label: _reviewBySprintName
+                ? 'sprintVisibleReview.searchBySprintName'.tr()
+                : _tr(context, 'جست‌وجوی وظایف', 'Search tasks'),
+            clearLabel: 'sprintVisibleReview.clearSearch'.tr(),
+            resetReviewLabel: 'sprintVisibleReview.resetTaskReview'.tr(),
+            onResetReview: _reviewVisible && !_busy &&
+                    (_query.isNotEmpty || _reviewBySprintName ||
+                     _reviewOrder != SprintReviewOrder.view ||
+                     _reviewOutcome != SprintCloseOutcome.all)
+                ? () => setState(() {
+                    _query = '';
+                    _reviewBySprintName = false;
+                    _reviewOrder = SprintReviewOrder.view;
+                    _reviewOutcome = SprintCloseOutcome.all;
+                    _reviewQueryEpoch++;
+                  })
+                : null,
             onChanged: (value) => setState(() {
               _query = value;
               _reviewQueryEpoch++;
             }),
-            decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              labelText: _reviewBySprintName
-                  ? 'sprintVisibleReview.searchBySprintName'.tr()
-                  : _tr(context,'جست‌وجوی وظایف','Search tasks'),
-            ),
           ),
         ],
         Expanded(child:plan==null
@@ -683,6 +700,13 @@ class _SprintsDialogState extends State<_SprintsDialog> {
               searchBySprintName: _reviewBySprintName,
               persianCalendar: context.locale.languageCode == 'fa',
               noSprintMatchLabel: 'sprintVisibleReview.noSprintMatch'.tr(),
+              formatSearchCounts: (sprints, tasks) =>
+                  'sprintVisibleReview.searchResultCount'.tr(
+                    namedArgs: {
+                      'sprints': countFormat.format(sprints),
+                      'tasks': countFormat.format(tasks),
+                    },
+                  ),
               formatCloseCounts: (counts) =>
                   'sprintVisibleReview.closeCounts'.tr(
                     namedArgs: {
@@ -691,6 +715,25 @@ class _SprintsDialogState extends State<_SprintsDialog> {
                       'unknown': countFormat.format(counts.unknown),
                     },
                   ),
+              copyLabels: (
+                action: 'sprintVisibleReview.copyReview'.tr(),
+                heading: 'sprintVisibleReview.copyReviewHeading'.tr(),
+                success: 'sprintVisibleReview.copyReviewSuccess'.tr(),
+                failure: 'sprintVisibleReview.copyReviewFailed'.tr(),
+              ),
+              planningLabels: (
+                next: 'sprintVisibleReview.planningNext'.tr(),
+                lastClosed: 'sprintVisibleReview.planningLastClosed'.tr(),
+              ),
+              formatCopyGroup: (sprint, count, planningLabel) {
+                final label = sprint?.name.replaceAll(RegExp(r'\s+'), ' ').trim() ??
+                    'sprintVisibleReview.backlog'.tr();
+                final scope = sprint == null ? label :
+                    '$label · ${planningLabel ?? _phase(context, sprint.phase)}';
+                return 'sprintVisibleReview.scopeCount'.tr(
+                  namedArgs: {'scope': scope, 'count': countFormat.format(count)},
+                );
+              },
               closedResultLabels: (
                 done: 'sprintVisibleReview.doneAtClose'.tr(),
                 unfinished: 'sprintVisibleReview.unfinishedAtClose'.tr(),

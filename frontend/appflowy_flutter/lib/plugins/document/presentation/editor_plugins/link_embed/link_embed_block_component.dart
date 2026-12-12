@@ -80,7 +80,9 @@ class LinkEmbedBlockComponentState
       final current = editor.getNodeAtPath(node.path);
       if (current == null || current.id != id ||
           current.attributes[LinkPreviewBlockKeys.url] != original ||
-          current.attributes[LinkEmbedKeys.previewType] != LinkEmbedKeys.embed) return;
+          current.attributes[LinkEmbedKeys.previewType] != LinkEmbedKeys.embed) {
+        return;
+      }
       await editor.apply(editor.transaction..updateNode(current, {LinkPreviewBlockKeys.url: result}));
     } finally {
       _editingUrl = false;

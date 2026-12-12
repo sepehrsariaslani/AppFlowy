@@ -81,7 +81,9 @@ class SearchMetadataFilter {
       if (id == null || id.isEmpty) return false;
       final created = author == SearchAuthorFilter.createdByMe || author == SearchAuthorFilter.createdBy;
       if (created ? !view.hasCreatedBy() || view.createdBy.toString() != id
-          : !view.hasLastEditedBy() || view.lastEditedBy.toString() != id) return false;
+          : !view.hasLastEditedBy() || view.lastEditedBy.toString() != id) {
+        return false;
+      }
     }
     if (edited != SearchEditedFilter.any) {
       final seconds = view.lastEdited.toInt();

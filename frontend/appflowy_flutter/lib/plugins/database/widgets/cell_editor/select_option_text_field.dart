@@ -1,7 +1,6 @@
 import 'dart:collection';
 
 import 'package:appflowy_backend/protobuf/flowy-database2/select_option_entities.pb.dart';
-import 'package:flowy_infra/size.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -87,14 +86,12 @@ class _SelectOptionTextFieldState extends State<SelectOptionTextField> {
       decoration: InputDecoration(
         enabledBorder: OutlineInputBorder(
           borderSide: BorderSide(color: Theme.of(context).colorScheme.outline),
-          borderRadius: Corners.s4Border,
         ),
         isDense: true,
         prefixIcon: _renderTags(context),
         prefixIconConstraints: BoxConstraints(maxWidth: widget.distanceToText),
         focusedBorder: OutlineInputBorder(
           borderSide: BorderSide(color: Theme.of(context).colorScheme.primary),
-          borderRadius: Corners.s4Border,
         ),
       ),
     );

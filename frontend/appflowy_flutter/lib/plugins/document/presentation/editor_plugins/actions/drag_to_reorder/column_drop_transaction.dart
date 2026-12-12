@@ -14,12 +14,16 @@ bool canCreateColumnFromRange(
       state.getNodeAtPath(target.path)?.id != target.id ||
       nodes.any((node) => !canMoveBlock(node) ||
           node.path.equals(target.path) ||
-          node.path.isAncestorOf(target.path),)) return false;
+          node.path.isAncestorOf(target.path),)) {
+    return false;
+  }
   final parent = target.parent;
   if (parent == null || target.isInTable ||
       target.type == SimpleTableBlockKeys.type ||
       target.type == TableBlockKeys.type ||
-      target.type == SimpleColumnsBlockKeys.type) return false;
+      target.type == SimpleColumnsBlockKeys.type) {
+    return false;
+  }
   if (target.type == SimpleColumnBlockKeys.type) {
     return parent.type == SimpleColumnsBlockKeys.type &&
         parent.children.every((node) => node.type == SimpleColumnBlockKeys.type);
@@ -37,7 +41,9 @@ bool insertColumnBefore({required bool physicalLeft, required bool rtl}) =>
 Path _pathAfterDelete(Path path, DeleteOperation operation) {
   final deleted = operation.path;
   if (path.length < deleted.length ||
-      !path.sublist(0, deleted.length - 1).equals(deleted.parent)) return path;
+      !path.sublist(0, deleted.length - 1).equals(deleted.parent)) {
+    return path;
+  }
   final index = deleted.length - 1;
   if (path[index] <= deleted.last) return path;
   return [...path.sublist(0, index),

@@ -1,16 +1,16 @@
 <section class="admin-console-tools" data-console-section="tools" aria-labelledby="admin-console-tools-heading">
   <h2 id="admin-console-tools-heading">ابزارهای مدیریت سرویس</h2>
-  <p>باز شدن هر ابزار به دسترسی شما و وضعیت همان سرویس بستگی دارد.</p>
+  <p id="admin-console-service-access">باز شدن هر ابزار به دسترسی شما و وضعیت همان سرویس بستگی دارد.</p>
   <ul class="admin-service-list">
     <li>
       <h3><span class="admin-service-logo" aria-hidden="true">{% include "../assets/postgres/logo.html" %}</span><bdi lang="en" dir="ltr">pgAdmin</bdi></h3>
-      <p>مدیریت پایگاه‌دادهٔ <bdi lang="en" dir="ltr">PostgreSQL</bdi></p>
-      <a href="/pgadmin" aria-label="باز کردن pgAdmin">باز کردن <bdi lang="en" dir="ltr">pgAdmin</bdi></a>
+      <p id="admin-console-pgadmin-purpose">مدیریت پایگاه‌دادهٔ <bdi lang="en" dir="ltr">PostgreSQL</bdi></p>
+      <a href="/pgadmin" aria-label="باز کردن pgAdmin" aria-describedby="admin-console-pgadmin-purpose admin-console-service-access">باز کردن <bdi lang="en" dir="ltr">pgAdmin</bdi></a>
     </li>
     <li>
       <h3><span class="admin-service-logo" aria-hidden="true">{% include "../assets/minio/logo.html" %}</span><bdi lang="en" dir="ltr">MinIO</bdi></h3>
-      <p>مدیریت فضای ذخیره‌سازی اشیا</p>
-      <a href="/minio" aria-label="باز کردن MinIO">باز کردن <bdi lang="en" dir="ltr">MinIO</bdi></a>
+      <p id="admin-console-minio-purpose">مدیریت فضای ذخیره‌سازی اشیا</p>
+      <a href="/minio" aria-label="باز کردن MinIO" aria-describedby="admin-console-minio-purpose admin-console-service-access">باز کردن <bdi lang="en" dir="ltr">MinIO</bdi></a>
     </li>
   </ul>
 </section>

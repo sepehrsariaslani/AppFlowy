@@ -113,13 +113,17 @@ class DiscussionBlockViewport {
 
     final result = await viewport._reveal(id, active);
     if (result != DiscussionBlockRevealResult.revealed ||
-        !active() || !await confirmAccess() || !active()) return;
+        !active() || !await confirmAccess() || !active()) {
+      return;
+    }
 
     final node = findDiscussionBlock(editor.document, id);
     if (node == null || node.path.isEmpty ||
         discussionBlockIsHidden(editor.document, node) ||
         node.key.currentContext == null ||
-        (textAnchor != null && !textAnchor.matches(node.type, discussionPlainText(node.delta?.toJson())))) return;
+        (textAnchor != null && !textAnchor.matches(node.type, discussionPlainText(node.delta?.toJson())))) {
+      return;
+    }
 
     viewport._highlightExpiry?.cancel();
     viewport.highlight.value = DiscussionBlockHighlightTarget(
@@ -206,7 +210,9 @@ class DiscussionBlockHighlightTarget {
   Selection? get textSelection {
     final anchor = textAnchor;
     if (anchor == null || !isValid ||
-        !anchor.matches(node.type, discussionPlainText(node.delta?.toJson()))) return null;
+        !anchor.matches(node.type, discussionPlainText(node.delta?.toJson()))) {
+      return null;
+    }
     return Selection(
       start: Position(path: path, offset: anchor.start),
       end: Position(path: path, offset: anchor.end),

@@ -303,7 +303,6 @@ class _RowCardState extends State<RowCard> {
                     url: state.rowMeta.cover.data,
                     uploadType: state.rowMeta.cover.uploadType,
                     userProfile: widget.userProfile,
-                    height: 180,
                   )
                 else
                   CardCover(cover: state.rowMeta.cover, userProfile: widget.userProfile),

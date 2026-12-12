@@ -108,10 +108,12 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
   }
 
   void _notice(String fa, String en) {
-    if (mounted) setState(() {
-      _noticeFa = fa;
-      _noticeEn = en;
-    });
+    if (mounted) {
+      setState(() {
+        _noticeFa = fa;
+        _noticeEn = en;
+      });
+    }
   }
 
   Future<void> _reload() async {
@@ -219,10 +221,12 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
         stillValid: () => _valid && _ids.contains(child) &&
             (parent == null || _ids.contains(parent)),
       );
-      if (_valid) setState(() {
-        _tree = updated;
-        if (parent != null) _collapsed.remove(parent);
-      });
+      if (_valid) {
+        setState(() {
+          _tree = updated;
+          if (parent != null) _collapsed.remove(parent);
+        });
+      }
     } catch (_) {
       _notice('تغییر ذخیره نشد. ساختار و دسترسی را دوباره بررسی کنید.',
         'Change was not saved. Refresh the tree and check access.',);
@@ -266,10 +270,12 @@ class _SubItemsDialogState extends State<_SubItemsDialog> {
         expectedParent: null,
         stillValid: () => _valid && _ids.contains(parent),
       );
-      if (_valid) setState(() {
-        _tree = updated;
-        _collapsed.remove(parent);
-      });
+      if (_valid) {
+        setState(() {
+          _tree = updated;
+          _collapsed.remove(parent);
+        });
+      }
     } catch (_) {
       if (created != null) {
         _notice('ردیف ساخته شد، اما اتصال آن ذخیره نشد. ردیف را می‌توانید دوباره متصل کنید.',

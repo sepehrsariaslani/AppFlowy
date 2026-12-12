@@ -7,13 +7,13 @@ class CodeLanguageSearch {
   List<String> filter(String query) {
     final needle = query.trim().toLowerCase();
     return languages.where((language) =>
-        language.toLowerCase().contains(needle)).toList(growable: false);
+        language.toLowerCase().contains(needle),).toList(growable: false);
   }
 
   static int indexOf(List<String> values, String? language) {
     if (language == null) return -1;
     return values.indexWhere((value) =>
-        value.toLowerCase() == language.toLowerCase());
+        value.toLowerCase() == language.toLowerCase(),);
   }
 
   static int nextIndex(int current, int length, {required bool up}) {

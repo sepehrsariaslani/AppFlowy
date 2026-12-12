@@ -52,7 +52,6 @@ import 'package:flowy_infra/file_picker/file_picker_service.dart';
 import 'package:flowy_infra/uuid.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:string_validator/string_validator.dart' show isURL;
@@ -1406,7 +1405,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
             const SizedBox(height: 12),
           ],
           Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (_formIconEmoji.isNotEmpty) ...[
                 Text(
@@ -1629,7 +1627,7 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (context.locale.languageCode == 'fa') {
       const digits = '۰۱۲۳۴۵۶۷۸۹';
       formattedTime = formattedTime.replaceAllMapped(
-        RegExp(r'[0-9]'),
+        RegExp('[0-9]'),
         (match) => digits[int.parse(match.group(0)!)],
       );
     }
@@ -2092,7 +2090,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
-                    value: null,
                     hint: Text(
                       selectedLabels.isEmpty
                           ? 'databaseForm.chooseOptions'.tr()
@@ -2367,7 +2364,6 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
           return FlowyNetworkImage(
             url: _formCoverValue,
             userProfilePB: profile,
-            fit: BoxFit.cover,
           );
         },
       );
@@ -2565,7 +2561,9 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     if (isStandaloneFormView(widget.controller.view)) {
       final current = await ViewBackendService.getView(viewId);
       if (current.isFailure || !isStandaloneFormView(current.getOrThrow()) ||
-          !await canUseFormSource(current.getOrThrow(), write: true)) return false;
+          !await canUseFormSource(current.getOrThrow(), write: true)) {
+        return false;
+      }
       return canWriteView(viewId);
     }
     if (FeatureFlag.sharedSection.isOn) return canWriteView(viewId);
@@ -2930,10 +2928,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     final schemaFailure = await schema.check();
     if (schemaFailure != null) {
       _submissionFileBytes.clear();
-      if (mounted) setState(() {
-        _isSubmitting = false;
-        _error = _submissionSchemaError(schemaFailure);
-      });
+      if (mounted) {
+        setState(() {
+          _isSubmitting = false;
+          _error = _submissionSchemaError(schemaFailure);
+        });
+      }
       return;
     }
     if (!await session.isCurrent() || !mounted) {

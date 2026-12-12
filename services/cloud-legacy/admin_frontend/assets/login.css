@@ -36,3 +36,13 @@
   margin: 12px;
   width: 48px;
 }
+
+/* Persian legacy login; Peyda is used only if available on this device. */
+html[lang="fa"] #login-parent {
+  font-family: "Peyda", Tahoma, "Segoe UI", sans-serif;
+  text-align: start;
+}
+
+html[lang="fa"] #login-parent :is(input, button) {
+  font-family: inherit;
+}

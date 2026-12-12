@@ -135,7 +135,9 @@ class _TextCellState extends GridEditableTextCell<EditableTextCell> {
             final rowDetail = widget.skin is DesktopRowDetailTextCellSkin ||
                 widget.skin is MobileRowDetailTextCellSkin;
             if (!rowDetail || widget.readOnly || kIsWeb ||
-                cellBloc.cellController.fieldInfo.isPrimary) return cell;
+                cellBloc.cellController.fieldInfo.isPrimary) {
+              return cell;
+            }
             return Row(
               children: [
                 Expanded(child: cell),

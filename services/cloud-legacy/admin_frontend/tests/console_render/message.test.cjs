@@ -41,6 +41,8 @@ test('shared English shell keeps status and diagnostics without Persian copy', a
   context.displayHttpStatusAndPayload({ status: 400, statusText: 'Bad request', text: async () => 'Body' });
   await Promise.resolve();
   assert.equal(messages[0].textContent, '400: Bad request\nBody');
+  context.displayHttpFail(504, 'Gateway Timeout', 'Fixture');
+  assert.equal(messages[1].textContent, '504: Gateway Timeout\nFixture');
 });
 
 test('success remains a status notice and keeps the existing lifetime', () => {
@@ -83,9 +85,15 @@ test('Persian HTTP errors show a localized summary and status code only', () => 
     [401, 'برای این درخواست باید وارد شوید.'],
     [403, 'دسترسی لازم برای این درخواست وجود ندارد.'],
     [404, 'مورد درخواستی پیدا نشد.'],
+    [413, 'حجم درخواست بیشتر از حد مجاز است.'],
+    [415, 'قالب دادهٔ فرستاده‌شده پشتیبانی نمی‌شود.'],
+    [422, 'سرور نتوانست دادهٔ درخواست را پردازش کند.'],
     [429, 'تعداد درخواست‌ها زیاد است؛ کمی بعد دوباره امتحان کنید.'],
     [409, 'درخواست با وضعیت فعلی سازگار نیست.'],
+    [500, 'سرور نتوانست درخواست را کامل کند.'],
+    [502, 'پاسخ سرویس پشتیبان معتبر نبود.'],
     [503, 'سرویس موقتاً در دسترس نیست.'],
+    [504, 'پاسخ سرویس پشتیبان به‌موقع نرسید.'],
     [418, 'درخواست انجام نشد.'],
   ]) {
     fa.context.displayHttpFail(status, 'Reason', '<raw>');
@@ -93,4 +101,16 @@ test('Persian HTTP errors show a localized summary and status code only', () => 
     assert.doesNotMatch(fa.messages.at(-1).textContent, /Reason|raw/);
     assert.equal(fa.messages.at(-1).attributes.role, 'alert');
   }
+});
+
+test('unconfirmed Persian responses do not report success or display their raw body', () => {
+  const fa = fixture('fa');
+  for (const raw of ['<html>Unexpected content</html>', '', 'null', '{}', '{"message":" "}', '{"code":1,"message":"success"}']) {
+    fa.context.displayConsoleActionResult(raw);
+    assert.equal(fa.messages.at(-1).textContent, 'نتیجهٔ درخواست تأیید نشد. پیش از تلاش دوباره، وضعیت را بررسی کنید.');
+    assert.equal(fa.messages.at(-1).attributes.role, 'alert');
+  }
+  fa.context.displayConsoleActionResult('{"code":0,"message":"User created"}');
+  assert.equal(fa.messages.at(-1).textContent, 'کاربر ساخته شد.');
+  assert.equal(fa.messages.at(-1).attributes.role, 'status');
 });

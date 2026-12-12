@@ -541,7 +541,6 @@ function ListContent() {
 
                 if (value === 'all' || value === 'nested' ||
                   (!subgroupFieldId && (value === 'parents' || value === 'children'))) {
-                  if (value !== 'nested') setCollapsedRows(undefined);
                   setIncludeChoice({ scope: includeScope, value });
                 }
               }}

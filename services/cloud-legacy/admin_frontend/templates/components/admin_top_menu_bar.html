@@ -1,7 +1,7 @@
-<div id="top-menu-bar">
+<header id="top-menu-bar" aria-labelledby="admin-console-title">
   <div id="top-menu-bar-left">
     {% include "../assets/hambaft-console-mark.svg" %}
-    <h1>کنسول مدیریت هم‌بافت</h1>
+    <h1 id="admin-console-title">کنسول مدیریت هم‌بافت</h1>
 
     <button
       type="button"
@@ -10,9 +10,12 @@
       class="button admin-self-profile-button"
       data-console-nav="self-profile"
       aria-label="مشاهدهٔ حساب من"
+      {% if !user.email.trim().is_empty() %}aria-describedby="console-self-profile-email"{% endif %}
     >
       <span>حساب من</span>
-      <bdi dir="ltr">{{ user.email|escape }}</bdi>
+      {% if !user.email.trim().is_empty() %}
+      <bdi id="console-self-profile-email" dir="ltr">{{ user.email|escape }}</bdi>
+      {% endif %}
     </button>
   </div>
 
@@ -30,4 +33,4 @@
       خروج
     </button>
   </div>
-</div>
+</header>

@@ -175,9 +175,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
 
   void _insertProperty(FieldInfo field) {
     final reference = _evaluator.displayPropertyNames(
-      'prop(' +
-          FormulaExpressionEvaluator.quotePropertyReference(field.id) +
-          ')',
+      'prop(${FormulaExpressionEvaluator.quotePropertyReference(field.id)})',
       _propertyNames,
     );
     _insertExpression(reference);
@@ -303,8 +301,9 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
             return const SizedBox.shrink();
           }
           final offset = selection.extentOffset;
-          if (offset < 0 || offset > value.text.length)
+          if (offset < 0 || offset > value.text.length) {
             return const SizedBox.shrink();
+          }
           final before = value.text.substring(0, offset);
           final match = RegExp(r'[A-Za-z_][A-Za-z0-9_]*$').firstMatch(before);
           if (match == null) return const SizedBox.shrink();
@@ -356,7 +355,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                     }
                     var end = offset;
                     while (end < value.text.length &&
-                        RegExp(r'[A-Za-z0-9_]').hasMatch(value.text[end])) {
+                        RegExp('[A-Za-z0-9_]').hasMatch(value.text[end])) {
                       end++;
                     }
                     final hasParen =
@@ -454,9 +453,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
           item((
             field.name,
             'databaseFormulaEditor.currentProperty'.tr(),
-            'prop(' +
-                FormulaExpressionEvaluator.quotePropertyReference(field.name) +
-                ')'
+            'prop(${FormulaExpressionEvaluator.quotePropertyReference(field.name)})'
           ), () => _insertProperty(field), icon: Icons.view_column_outlined,),
           if (field.fieldType == FieldType.Relation)
             item((
@@ -658,8 +655,6 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                   children: [
                     TextFormField(
                       controller: _nameController,
-                      autofocus: false,
-                      textAlign: TextAlign.start,
                       style: Theme.of(context).textTheme.bodyMedium,
                       decoration: InputDecoration(
                         labelText: 'databaseFormulaEditor.fieldName'.tr(),
@@ -727,7 +722,7 @@ class _FormulaEditorDialogState extends State<_FormulaEditorDialog> {
                                 FieldType.DateTime ||
                                 FieldType.CreatedTime ||
                                 FieldType.LastEditedTime =>
-                                  DateTime(2024, 1, 1),
+                                  DateTime(2024),
                                 FieldType.Relation => [
                                     const FormulaPageReference(
                                       id: 'preview',
@@ -851,16 +846,17 @@ class _FormulaSyntaxController extends TextEditingController {
     final children = <TextSpan>[];
     var offset = 0;
     for (final match in _pattern.allMatches(text)) {
-      if (match.start > offset)
-        children.add(TextSpan(text: text.substring(offset, match.start)));
+      if (match.start > offset) {
+          children.add(TextSpan(text: text.substring(offset, match.start)));
+      }
       final token = match.group(0)!;
       final color = token.startsWith('/*')
           ? theme.colorScheme.onSurfaceVariant
           : token.startsWith('"') || token.startsWith("'")
               ? (dark ? const Color(0xFF8FBD83) : const Color(0xFF448361))
-              : RegExp(r'^[0-9]').hasMatch(token)
+              : RegExp('^[0-9]').hasMatch(token)
                   ? (dark ? const Color(0xFFE0A66E) : const Color(0xFF976D57))
-                  : RegExp(r'^[A-Za-z_]').hasMatch(token)
+                  : RegExp('^[A-Za-z_]').hasMatch(token)
                       ? (dark
                           ? const Color(0xFFC0A1DE)
                           : const Color(0xFF6940A5))
@@ -868,8 +864,9 @@ class _FormulaSyntaxController extends TextEditingController {
       children.add(TextSpan(text: token, style: TextStyle(color: color)));
       offset = match.end;
     }
-    if (offset < text.length)
-      children.add(TextSpan(text: text.substring(offset)));
+    if (offset < text.length) {
+        children.add(TextSpan(text: text.substring(offset)));
+    }
     return TextSpan(style: style, children: children);
   }
 }

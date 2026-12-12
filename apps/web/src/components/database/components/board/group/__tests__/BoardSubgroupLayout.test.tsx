@@ -44,7 +44,13 @@ jest.mock('@/components/database/components/board/column/useRenderColumn', () =>
 jest.mock('@/components/database/grid/GridBulkFields', () => ({
   GridBulkFields: ({ ids }: { ids: () => string[] }) => <output data-testid='subgroup-selected-rows'>{ids().join(',')}</output>,
 }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, values?: { shown?: string; total?: string }) => key === 'board.subgroupPageCount'
+      ? `${key}:${values?.shown}/${values?.total}`
+      : key,
+  }),
+}));
 
 function setFixture() {
   const fieldDoc = new Y.Doc();
@@ -93,13 +99,27 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
     </BoardSubgroupLayout>
   );
   const checked = within(screen.getByTestId('board-subgroup-checked'));
+  const board = screen.getByRole('region', { name: 'board.subgroupBoardRegion' });
 
-  expect(checked.getByRole('button', { name: 'gallery.subgroups.checked 1' })).toBeTruthy();
+  expect(board.tabIndex).toBe(0);
+  board.focus();
+  expect(document.activeElement).toBe(board);
+
+  const checkedToggle = checked.getByRole('button', { name: 'gallery.subgroups.checked 1' });
+  const panelId = checkedToggle.getAttribute('aria-controls');
+  const checkedPanel = panelId && document.getElementById(panelId);
+
+  expect(checkedPanel).toBeTruthy();
+  expect(checkedPanel && checkedPanel.hidden).toBe(false);
+  expect(screen.queryByText('board.subgroupAllCollapsed')).toBeNull();
   expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
   expect(checked.getAllByTestId('board-subgroup-cover-image').map((img) => img.getAttribute('src')))
     .toEqual(['/covers/m_cover_image_2.png', '/covers/m_cover_image_2.png']);
   expect(within(screen.getByTestId('board-subgroup-unknown')).queryByTestId('board-subgroup-cover-image')).toBeNull();
   expect(screen.queryByText('hidden')).toBeNull();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
+  expect(screen.getByTestId('board-subgroup-column-count-done').textContent).toBe('1');
+  expect(screen.queryByTestId('board-subgroup-column-count-hidden')).toBeNull();
   expect(checked.getAllByText('due')).toHaveLength(2);
   expect(checked.getAllByText('due').every((node) => node.dataset.readonly === 'true')).toBe(true);
   expect(screen.queryByText('hidden-property')).toBeNull();
@@ -107,17 +127,65 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   expect(screen.queryByText('status')).toBeNull();
   expect(within(screen.getByTestId('board-subgroup-unknown')).getByTestId('board-subgroup-task-pending')).toBeTruthy();
   expect(screen.queryByTestId('board-subgroup-unchecked')).toBeNull();
+  const collapse = screen.getByRole('button', { name: 'board.collapseVisibleSubgroups' });
+  const expand = screen.getByRole('button', { name: 'board.expandVisibleSubgroups' });
+
+  collapse.focus();
+  fireEvent.click(collapse);
+  expect(document.activeElement).toBe(collapse);
+  expect(collapse.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.queryByTestId('board-subgroup-task-shared')).toBeNull();
+  expect(screen.queryByTestId('board-subgroup-task-pending')).toBeNull();
+  expect(checkedToggle.getAttribute('aria-controls')).toBe(panelId);
+  expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
+  expect(checkedPanel && checkedPanel.hidden).toBe(true);
+  expect(screen.getByRole('status').textContent).toBe('board.subgroupAllCollapsed');
+  const jump = screen.getByRole<HTMLSelectElement>('combobox', { name: 'board.subgroupJumpLabel' });
+  const go = screen.getByRole<HTMLButtonElement>('button', { name: 'board.subgroupJumpGo' });
+
+  expect(go.disabled).toBe(true);
+  jump.focus();
+  fireEvent.change(jump, { target: { value: 'checked' } });
+  expect(document.activeElement).toBe(jump);
+  fireEvent.click(go);
+  expect(document.activeElement).toBe(checkedToggle);
+  expect(checkedToggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByTestId('board-subgroup-task-shared')).toBeNull();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
+  expect(navigateToRow).not.toHaveBeenCalled();
+  fireEvent.click(expand);
+  expect(expand.getAttribute('aria-disabled')).toBe('true');
+  expect(checkedPanel && checkedPanel.hidden).toBe(false);
+  expect(checked.getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  expect(screen.getByTestId('board-subgroup-task-pending')).toBeTruthy();
   fireEvent.click(checked.getAllByTestId('board-subgroup-task-shared')[0]);
   expect(navigateToRow).toHaveBeenCalledWith('shared');
 
   await act(async () => { cell.set(YjsDatabaseKey.data, 'No'); });
   expect(screen.queryByTestId('board-subgroup-checked')).toBeNull();
-  expect(within(screen.getByTestId('board-subgroup-unchecked')).getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  expect(jump.value).toBe('');
+  expect(go.disabled).toBe(true);
+  await act(async () => { cell.set(YjsDatabaseKey.data, 'Yes'); });
+  expect(screen.getByTestId('board-subgroup-checked')).toBeTruthy();
+  expect(jump.value).toBe('');
+  expect(go.disabled).toBe(true);
+  await act(async () => { cell.set(YjsDatabaseKey.data, 'No'); });
+  const uncheckedLane = () => within(screen.getByTestId('board-subgroup-unchecked'));
+  const uncheckedToggle = () => uncheckedLane().getByRole('button', { name: 'gallery.subgroups.unchecked 1' });
+
+  expect(uncheckedLane().getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
+  fireEvent.click(uncheckedToggle());
   fireEvent.click(screen.getByRole('button', { name: 'board.showRegularBoard' }));
   expect(screen.getByTestId('ordinary-board')).toBeTruthy();
   expect(screen.queryByTestId('board-subgroups')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'board.showSubgroupBoard' }));
   expect(screen.getByTestId('board-subgroups')).toBeTruthy();
+  expect(uncheckedToggle().getAttribute('aria-expanded')).toBe('false');
+  expect(uncheckedLane().queryByTestId('board-subgroup-task-shared')).toBeNull();
+  expect(screen.getByTestId('board-subgroup-task-pending')).toBeTruthy();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('2');
+  fireEvent.click(uncheckedToggle());
+  expect(uncheckedLane().getAllByTestId('board-subgroup-task-shared')).toHaveLength(2);
 
   unmount();
   fieldDoc.destroy();
@@ -137,9 +205,29 @@ it('bounds card placements and preserves the historical board without live metad
 
   expect(screen.getAllByTestId(/^board-subgroup-task-/)).toHaveLength(50);
   expect(screen.queryByTestId('board-subgroup-task-task-51')).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'grid.row.loadMore' }));
-  expect(screen.getByTestId('board-subgroup-task-task-51')).toBeTruthy();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
+  const more = screen.getByRole('button', { name: 'grid.row.loadMore' });
+  const pageCount = screen.getByTestId('board-subgroup-page-count');
+
+  expect(pageCount.textContent).toBe('board.subgroupPageCount:50/51');
+  more.focus();
+  fireEvent.click(more);
+  expect(document.activeElement).toBe(screen.getByTestId('board-subgroup-task-task-51'));
+  expect(pageCount.textContent).toBe('board.subgroupPageCount:51/51');
   expect(screen.queryByRole('button', { name: 'grid.row.loadMore' })).toBeNull();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
+  const firstPage = screen.getByRole('button', { name: 'board.subgroupFirstPage' });
+  const scroller = screen.getByRole('region', { name: 'board.subgroupBoardRegion' });
+
+  scroller.scrollTop = 100;
+  firstPage.focus();
+  fireEvent.click(firstPage);
+  expect(document.activeElement).toBe(scroller);
+  expect(scroller.scrollTop).toBe(0);
+  expect(screen.queryByTestId('board-subgroup-task-task-51')).toBeNull();
+  expect(pageCount.textContent).toBe('board.subgroupPageCount:50/51');
+  expect(screen.getByRole('button', { name: 'grid.row.loadMore' })).toBeTruthy();
+  expect(screen.getByTestId('board-subgroup-column-count-todo').textContent).toBe('51');
 
   jest.mocked(useDatabaseContext).mockReturnValue({
     dataSource: { type: 'history', id: 'snapshot' },
@@ -279,8 +367,13 @@ it('limits subgroup edits to displayed cards, deduplicates copies, and invalidat
   expect(screen.getByTestId('subgroup-selected-rows').textContent).toBe('shared');
   expect(screen.queryByRole('checkbox', { name: 'task-49' })).toBeNull();
   expect(screen.getAllByTestId('board-subgroup-task-shared').every((node) => (node as HTMLButtonElement).disabled)).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'grid.row.loadMore' }));
-  expect(screen.getByRole('checkbox', { name: 'task-49' })).toBeTruthy();
+  const more = screen.getByRole('button', { name: 'grid.row.loadMore' });
+
+  more.focus();
+  fireEvent.click(more);
+  expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'task-49' }));
+  expect(screen.getByTestId('subgroup-selected-rows').textContent).toBe('shared');
+  expect(navigateToRow).not.toHaveBeenCalled();
 
   const lane = within(screen.getByTestId('board-subgroup-unknown')).getByRole('button', { name: /50$/ });
 

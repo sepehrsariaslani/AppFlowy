@@ -10,6 +10,7 @@ import 'package:appflowy_board/appflowy_board.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 
 /// Secondary groups are horizontal swimlanes aligned across the existing
 /// primary board columns. Card contents and row IDs remain the native ones.
@@ -113,8 +114,9 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
         _pending=true;
       }
     }catch(_){
-      if(valid())setState((){_values={};_loadedIds={};_error=true;});
-      else if(mounted&&field==widget.field){
+      if(valid()){
+        setState((){_values={};_loadedIds={};_error=true;});
+      }else if(mounted&&field==widget.field){
         _dirty.addAll(requested);
         _pending=true;
       }
@@ -149,10 +151,19 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
   @override
   Widget build(BuildContext context){
     final colors=Theme.of(context).colorScheme;
+    final number = NumberFormat.decimalPattern(
+      Localizations.localeOf(context).toLanguageTag(),
+    );
     return BlocConsumer<BoardBloc,BoardState>(bloc:widget.bloc,
       listener:(_,__)=>_schedule(),
       builder:(context,state){
         final columns=_columns;
+        final counts = {
+          for (final group in columns)
+            group.id: number.format(
+              countSubgroupBoardRows(group.items.whereType<GroupItem>(), (item) => item.id),
+            ),
+        };
         if(columns.isEmpty)return Center(child:Text(subgroupText(context,'گروهی برای نمایش نیست','No groups to show')));
         List<SubgroupBucket> buckets;
         try{buckets=SubgroupModel.buckets(widget.field);}catch(_){buckets=[];}
@@ -192,7 +203,15 @@ class _SubgroupBoardState extends State<SubgroupBoard> {
                         child:Row(children:[
                           Expanded(child:Text(group.headerData.groupName,maxLines:1,overflow:TextOverflow.ellipsis,
                             style:Theme.of(context).textTheme.titleSmall,),),
-                          Text('${group.items.length}'),
+                          Semantics(
+                            label: subgroupText(
+                              context,
+                              'تعداد کارت‌های ستون: ${counts[group.id]}',
+                              'Cards in this column: ${counts[group.id]}',
+                            ),
+                            excludeSemantics: true,
+                            child: Text(counts[group.id]!),
+                          ),
                         ],),),),
                   ],),
                   const SizedBox(height:8),

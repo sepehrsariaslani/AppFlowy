@@ -81,7 +81,7 @@ class LocalAgentSkillService {
     }
     final candidates = views.where((view) => view.layout == ViewLayoutPB.Document &&
         !view.isSpace && !hidden.contains(view.id) && inWorkspace(view) &&
-        LibraryDefinition.kind(view) == LibraryKind.skill).toList();
+        LibraryDefinition.kind(view) == LibraryKind.skill,).toList();
     if (!await _scopeConfirmed()) throw StateError('Skill scope unavailable');
     return candidates;
   }
@@ -89,7 +89,9 @@ class LocalAgentSkillService {
   Future<LocalAgentSkillSnapshot> read(String id) async {
     if (!(await list()).any((view) => view.id == id) ||
         !await RustPageAccessLevelRepositoryImpl().canReadPage(id) ||
-        !await _scopeConfirmed()) throw StateError('Skill read denied');
+        !await _scopeConfirmed()) {
+      throw StateError('Skill read denied');
+    }
     final view = (await ViewBackendService.getView(id)).getOrThrow();
     if (LibraryDefinition.kind(view) != LibraryKind.skill ||
         view.layout != ViewLayoutPB.Document || PageArchiveIndex.archived(view)) {
@@ -114,7 +116,9 @@ class LocalAgentSkillService {
     final text = extractLocalAgentSkillText(document);
     if (!(await list()).any((entry) => entry.id == id && entry.nameOrDefault == view.nameOrDefault) ||
         !await RustPageAccessLevelRepositoryImpl().canReadPage(id) ||
-        !await _scopeConfirmed()) throw StateError('Skill read denied');
+        !await _scopeConfirmed()) {
+      throw StateError('Skill read denied');
+    }
     return LocalAgentSkillSnapshot(id: id, name: view.nameOrDefault, instructions: text);
   }
 }

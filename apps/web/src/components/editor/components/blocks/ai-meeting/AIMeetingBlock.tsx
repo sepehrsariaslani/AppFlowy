@@ -1,6 +1,6 @@
 import CircularProgress from '@mui/material/CircularProgress';
 import TextareaAutosize from '@mui/material/TextareaAutosize';
-import { forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type MouseEventHandler, type ReactNode, forwardRef, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element, Node } from 'slate';
 import { useReadOnly, useSlateStatic } from 'slate-react';
@@ -9,6 +9,7 @@ import { notify } from '@/components/_shared/notify';
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { BlockType } from '@/application/types';
+import { ReactComponent as CopyIcon } from '@/assets/icons/copy.svg';
 import { ReactComponent as TranscriptIcon } from '@/assets/icons/ai_meeting_transcript_tab.svg';
 import { ReactComponent as NotesIcon } from '@/assets/icons/ai_notes.svg';
 import { ReactComponent as SummaryIcon } from '@/assets/icons/ai_summary_tab.svg';
@@ -16,11 +17,12 @@ import { AIMeetingNode, EditorElementProps } from '@/components/editor/editor.ty
 import { useMeetingEnabled } from '@/components/app/hooks/useMeetingEnabled';
 import { useEditorContext } from '@/components/editor/EditorContext';
 import { Button } from '@/components/ui/button';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
 import { addMeetingActionTasks } from './ai-meeting.actions';
 import { initializeMeetingSections } from './ai-meeting.import';
-import { getMeetingActionPreview, getMeetingDecisionPreview, getMeetingReviewCounts } from './ai-meeting.references';
+import { getMeetingActionPreviewWithSources, getMeetingDecisionPreviewWithSources, getMeetingReviewCounts } from './ai-meeting.references';
 import {
   buildCopyText,
   buildTranscriptCopyText,
@@ -53,6 +55,7 @@ import { SUMMARY_LANGUAGE_OPTIONS, useAIMeetingRegenerate } from './useAIMeeting
 import './ai-meeting.scss';
 
 const DEFAULT_TITLE = 'Meeting';
+type ReviewSourceTrail = { kind: 'action' | 'decision'; key: 'notes' | 'transcript'; index: number; snapshot: string };
 
 const TAB_DEFS = [
   {
@@ -90,10 +93,39 @@ const parseTabIndex = (raw: unknown) => {
   return typeof index === 'number' && !Number.isNaN(index) ? index : 0;
 };
 
+function ReviewCopyButton({ busy, disabled, className, children, onClick, label }: {
+  label?: string;
+  busy: boolean;
+  disabled?: boolean;
+  className?: string;
+  children: ReactNode;
+  onClick: MouseEventHandler<HTMLButtonElement>;
+}) {
+  // Button computes its own aria state; the Slot child owns these attributes
+  // so waiting for clipboard permission doesn't drop keyboard focus.
+  return (
+    <Button asChild variant='outline' size='sm' className={cn(className, busy && 'cursor-not-allowed opacity-70')}>
+      <button type='button' disabled={disabled} aria-label={label} aria-disabled={Boolean(disabled || busy)} aria-busy={busy}
+        onClick={(event) => {
+          if (busy) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+
+          onClick(event);
+        }}>
+        {children}
+      </button>
+    </Button>
+  );
+}
+
 export const AIMeetingBlock = memo(
   forwardRef<HTMLDivElement, EditorElementProps<AIMeetingNode>>(
     ({ node, children, className, ...attributes }, ref) => {
       const { t } = useTranslation();
+      const locale = useAppLocale();
       const editor = useSlateStatic() as YjsEditor;
       const slateReadOnly = useReadOnly();
       const meetingEnabled = useMeetingEnabled();
@@ -102,7 +134,7 @@ export const AIMeetingBlock = memo(
       const { workspaceId, viewId } = useEditorContext();
       const containerRef = useRef<HTMLDivElement | null>(null);
       const contentRef = useRef<HTMLDivElement | null>(null);
-      const pendingReviewFocus = useRef<'notes' | 'transcript' | null>(null);
+      const pendingReviewFocus = useRef<{ key: 'notes' | 'transcript'; blockId?: string } | null>(null);
       const setRefs = useCallback(
         (element: HTMLDivElement | null) => {
           containerRef.current = element;
@@ -282,25 +314,41 @@ export const AIMeetingBlock = memo(
 
       const actionPreview = useMemo(() => {
         if (!reviewCounts || !sectionNodes.summaryNode) return null;
-        return getMeetingActionPreview(sectionNodes.summaryNode);
-      }, [reviewCounts, sectionNodes.summaryNode]);
+        return getMeetingActionPreviewWithSources(sectionNodes.summaryNode, sectionNodes.notesNode, sectionNodes.transcriptNode);
+      }, [reviewCounts, sectionNodes]);
+
+      // Slate can re-create the summary node when changing the parent tab.
+      // Compare the saved summary content, not the identity of that projection.
+      const summarySnapshot = useMemo(() => sectionNodes.summaryNode
+        ? JSON.stringify([node.blockId, sectionNodes.summaryNode])
+        : null, [node.blockId, sectionNodes.summaryNode]);
 
       const decisionPreview = useMemo(() => {
         if (!reviewCounts || !sectionNodes.summaryNode) return null;
-        return getMeetingDecisionPreview(sectionNodes.summaryNode);
-      }, [reviewCounts, sectionNodes.summaryNode]);
+        return getMeetingDecisionPreviewWithSources(sectionNodes.summaryNode, sectionNodes.notesNode, sectionNodes.transcriptNode);
+      }, [reviewCounts, sectionNodes]);
 
       const [actionSelection, setActionSelection] = useState<{
-        preview: NonNullable<typeof actionPreview>;
+        snapshot: string;
         indices: ReadonlySet<number>;
       }>();
-      const selectedActions = actionSelection && actionSelection.preview === actionPreview
+      useEffect(() => {
+        setActionSelection((previous) => previous?.snapshot === summarySnapshot ? previous : undefined);
+      }, [summarySnapshot]);
+      const selectedActions = actionSelection && actionSelection.snapshot === summarySnapshot
         ? actionSelection.indices
         : undefined;
       const selectedItems = useMemo(
         () => actionPreview?.sourceItems.filter((_, index) => selectedActions?.has(index)) ?? [],
         [actionPreview, selectedActions]
       );
+      const selectShownActionButton = useRef<HTMLButtonElement>(null);
+      const actionTitle = useRef<HTMLElement>(null);
+      const actionDetails = useRef<HTMLDetailsElement>(null);
+      const decisionTitle = useRef<HTMLElement>(null);
+      const decisionDetails = useRef<HTMLDetailsElement>(null);
+      const [reviewSourceTrail, setReviewSourceTrail] = useState<ReviewSourceTrail | null>(null);
+      const pendingReviewReturn = useRef<ReviewSourceTrail | null>(null);
       const notesBlockId = sectionNodes.notesNode && Element.isElement(sectionNodes.notesNode)
         ? sectionNodes.notesNode.blockId
         : undefined;
@@ -320,18 +368,56 @@ export const AIMeetingBlock = memo(
         }
       }, [editor, notesBlockId, readOnly, selectedItems, t]);
 
-      const openReviewSource = (key: 'notes' | 'transcript') => {
+      useEffect(() => {
+        setReviewSourceTrail((previous) => previous?.snapshot === summarySnapshot ? previous : null);
+      }, [summarySnapshot]);
+
+      const canReturnToReview = Boolean(reviewSourceTrail &&
+        reviewSourceTrail.key === activeTabKey && reviewSourceTrail.snapshot === summarySnapshot &&
+        availableTabs.some((tab) => tab.key === 'summary') && !importer.busy && !regenerate.isRegeneratingSummary);
+
+      useLayoutEffect(() => {
+        const pending = pendingReviewReturn.current;
+        if (!pending || activeTabKey !== 'summary') return;
+        pendingReviewReturn.current = null;
+        const isDecision = pending.kind === 'decision';
+        const details = isDecision ? decisionDetails.current : actionDetails.current;
+
+        if (!details || pending.snapshot !== summarySnapshot) return;
+        details.open = true;
+        const selector = isDecision
+          ? `[data-meeting-decision-index="${pending.index}"] [data-meeting-decision-source="${pending.key}"]`
+          : `[data-meeting-action-index="${pending.index}"] input[type="checkbox"]`;
+        const target = details.querySelector<HTMLElement>(selector);
+
+        (target ?? (isDecision ? decisionTitle.current : actionTitle.current))?.focus();
+      }, [activeTabKey, summarySnapshot]);
+      const setShownActionSelection = (indices: readonly number[]) => {
+        if (summarySnapshot) setActionSelection({ snapshot: summarySnapshot, indices: new Set(indices) });
+      };
+
+      const openReviewSource = (key: 'notes' | 'transcript', blockId?: string) => {
         if (!availableTabs.some((tab) => tab.key === key)) return;
-        pendingReviewFocus.current = key;
+        pendingReviewFocus.current = { key, blockId };
         // Do not persist tab position for a source review.
         handleLocalTabSwitch(key);
       };
 
       useLayoutEffect(() => {
-        if (pendingReviewFocus.current !== activeTabKey) return;
+        const pending = pendingReviewFocus.current;
+
+        if (!pending || pending.key !== activeTabKey) return;
         pendingReviewFocus.current = null;
-        containerRef.current?.querySelector<HTMLButtonElement>(`[data-ai-meeting-tab="${activeTabKey}"]`)
+        const meeting = containerRef.current;
+
+        meeting?.querySelector<HTMLButtonElement>(`[data-ai-meeting-tab="${activeTabKey}"]`)
           ?.focus({ preventScroll: true });
+        if (!meeting || !pending.blockId) return;
+        const matches = Array.from(contentRef.current?.querySelectorAll<HTMLElement>('[data-block-id]') ?? [])
+          .filter((element) => element.dataset.blockId === pending.blockId &&
+            element.closest('[data-ai-meeting-active]') === meeting);
+
+        if (matches.length === 1) matches[0].scrollIntoView?.({ block: 'center', behavior: 'auto' });
       }, [activeTabKey]);
 
       // Listen for tab switch custom events (used by InlineReference in readonly mode)
@@ -360,6 +446,7 @@ export const AIMeetingBlock = memo(
 
       const handleTabChange = useCallback(
         (index: number) => {
+          setReviewSourceTrail(null);
           setActiveIndex(index);
           const tabKey = availableTabs[index]?.key;
           // Flutter has no tab for generating a first summary, so that choice is not stored.
@@ -427,7 +514,7 @@ export const AIMeetingBlock = memo(
       };
 
       // --- Clipboard hook ---
-      const { handleCopy, handleCopyActions } = useAIMeetingClipboard({
+      const { handleCopy, handleCopyActions, copyingReview } = useAIMeetingClipboard({
         contentRef,
         activeCopyItem,
         resolveSpeakerName,
@@ -552,6 +639,7 @@ export const AIMeetingBlock = memo(
                           key={tab.key}
                           type="button"
                           data-ai-meeting-tab={tab.key}
+                          aria-pressed={isActive}
                           onMouseDown={(event) => event.preventDefault()}
                           onClick={() => handleTabChange(index)}
                           className={cn(
@@ -568,6 +656,17 @@ export const AIMeetingBlock = memo(
                     })}
                   </div>
                   <div className="flex items-center gap-2">
+                    {canReturnToReview && (
+                      <Button type='button' size='sm' variant='outline' onClick={() => {
+                        pendingReviewReturn.current = reviewSourceTrail;
+                        setReviewSourceTrail(null);
+                        handleLocalTabSwitch('summary');
+                      }}>
+                        {t(reviewSourceTrail?.kind === 'decision'
+                          ? 'document.aiMeeting.decisionPreview.backFromSource'
+                          : 'document.aiMeeting.actionPreview.backFromSource')}
+                      </Button>
+                    )}
                     {activeTabKey === 'transcript' && !readOnly && (
                       <AIMeetingTranscriptLanguage
                         value={importer.language}
@@ -700,39 +799,109 @@ export const AIMeetingBlock = memo(
             )}
             {decisionPreview && decisionPreview.items.length > 0 && (
               <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
-                data-testid='meeting-decision-preview'>
-                <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
+                data-testid='meeting-decision-preview' ref={decisionDetails}>
+                <summary ref={decisionTitle} className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
                   {t('document.aiMeeting.decisionPreview.title')}
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.decisionPreview.explanation')}</p>
                 <ul className='mt-2 list-disc space-y-1 ps-5 text-sm text-text-primary'>
-                  {decisionPreview.items.map((decision, index) => <li key={index} dir='auto'>{decision}</li>)}
+                  {decisionPreview.items.map((decision, index) => (
+                    <li key={index} data-meeting-decision-index={index}>
+                      <div className='flex min-w-0 items-center gap-2'>
+                        <span dir='auto' className='min-w-0 flex-1 break-words'>{decision}</span>
+                        <ReviewCopyButton busy={copyingReview} label={`${t('document.aiMeeting.decisionPreview.copyOne')}: ${decision}`}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            void handleCopyActions([decision], 'plain-line', 'decisionPreview');
+                          }}>
+                          <CopyIcon aria-hidden='true' className='h-4 w-4' />
+                        </ReviewCopyButton>
+                        {decisionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
+                          const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
+                          const tabLabel = t(`document.aiMeeting.review.${key}`);
+                          const label = blockId ? tabLabel : `${tabLabel} · ${t('document.aiMeeting.review.multipleInTab')}`;
+
+                          return (
+                            <Button key={key} type='button' variant='ghost' size='sm'
+                              title={label} aria-label={`${label}: ${decision}`} data-meeting-decision-source={key}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                if (summarySnapshot) setReviewSourceTrail({ kind: 'decision', key, index, snapshot: summarySnapshot });
+                                openReviewSource(key, blockId);
+                              }}>
+                              <SourceIcon aria-hidden='true' className='h-4 w-4' />
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </li>
+                  ))}
                 </ul>
-                <Button type='button' variant='outline' size='sm' className='mt-2'
+                <ReviewCopyButton busy={copyingReview} className='mt-2'
                   onClick={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
                     void handleCopyActions(decisionPreview.items, 'text', 'decisionPreview');
                   }}>
                   {t('document.aiMeeting.decisionPreview.copy')}
-                </Button>
+                </ReviewCopyButton>
+                <ReviewCopyButton busy={copyingReview} className='mt-2 ms-2'
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    void handleCopyActions(decisionPreview.items, 'markdown-list', 'decisionPreview');
+                  }}>
+                  {t('document.aiMeeting.decisionPreview.copyMarkdown')}
+                </ReviewCopyButton>
                 {decisionPreview.hasMore && (
                   <p className='mt-2 text-sm text-text-secondary'>{t('document.aiMeeting.decisionPreview.more')}</p>
                 )}
               </details>
             )}
-            {actionPreview && actionPreview.items.length > 0 && (
+            {actionPreview && summarySnapshot && actionPreview.items.length > 0 && (
               <details contentEditable={false} className='mx-4 mb-2 rounded-lg border border-border-primary p-3'
                 data-testid='meeting-action-preview'
+                ref={actionDetails}
               >
-                <summary className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
+                <summary ref={actionTitle} className='cursor-pointer rounded text-sm font-medium text-text-primary focus-visible:outline focus-visible:outline-2'>
                   {t('document.aiMeeting.actionPreview.title')}
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.actionPreview.explanation')}</p>
+                <div className='mt-2 flex flex-wrap gap-2'>
+                  {actionPreview.items.length > 1 && (
+                    <Button asChild variant='ghost' size='sm'>
+                      <button ref={selectShownActionButton} type='button'
+                        aria-disabled={selectedItems.length === actionPreview.items.length || undefined}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (selectedItems.length === actionPreview.items.length) return;
+                          setShownActionSelection(actionPreview.items.map((_, index) => index));
+                        }}>
+                        {t('document.aiMeeting.actionPreview.selectShown')}
+                      </button>
+                    </Button>
+                  )}
+                  {selectedItems.length > 0 && (
+                    <Button type='button' variant='ghost' size='sm'
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setShownActionSelection([]);
+                        (selectShownActionButton.current ?? actionTitle.current)?.focus();
+                      }}>
+                      {t('document.aiMeeting.actionPreview.clearSelection')}
+                    </Button>
+                  )}
+                </div>
+                <p role='status' aria-atomic='true' className='mt-2 text-sm tabular-nums text-text-secondary'>
+                  {t('document.aiMeeting.actionPreview.selectionCount', {
+                    selected: selectedItems.length.toLocaleString(locale),
+                    shown: actionPreview.items.length.toLocaleString(locale),
+                  })}
+                </p>
                 <ul className='mt-2 space-y-2 text-sm leading-6 text-text-primary'>
                   {actionPreview.items.map((action, index) => (
-                    <li key={index}>
-                      <label className='flex min-h-8 cursor-pointer items-start gap-2 rounded px-1 focus-within:outline focus-within:outline-2'>
+                    <li key={index} data-meeting-action-index={index} className='flex flex-wrap items-start gap-x-2'>
+                      <label className='flex min-h-8 min-w-0 flex-1 cursor-pointer items-start gap-2 rounded px-1 focus-within:outline focus-within:outline-2'>
                         <input
                           type='checkbox'
                           checked={selectedActions?.has(index) ?? false}
@@ -741,35 +910,55 @@ export const AIMeetingBlock = memo(
                             const checked = event.currentTarget.checked;
 
                             setActionSelection((previous) => {
-                              const indices = new Set(previous && previous.preview === actionPreview ? previous.indices : undefined);
+                              const indices = new Set(previous && previous.snapshot === summarySnapshot ? previous.indices : undefined);
 
                               if (checked) indices.add(index);
                               else indices.delete(index);
-                              return { preview: actionPreview, indices };
+                              return { snapshot: summarySnapshot, indices };
                             });
                           }}
                         />
                         <span dir='auto' className='min-w-0 break-words'>{action}</span>
                       </label>
+                      <ReviewCopyButton busy={copyingReview} label={`${t('document.aiMeeting.actionPreview.copyOne')}: ${action}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void handleCopyActions([action], 'plain-line');
+                        }}>
+                        <CopyIcon aria-hidden='true' className='h-4 w-4' />
+                      </ReviewCopyButton>
+                      {actionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
+                        const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
+                        const tabLabel = t(`document.aiMeeting.review.${key}`);
+                          const label = blockId ? tabLabel : `${tabLabel} · ${t('document.aiMeeting.review.multipleInTab')}`;
+
+                        return (
+                          <Button key={key} type='button' variant='ghost' size='sm'
+                            title={label} aria-label={`${label}: ${action}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setReviewSourceTrail({ kind: 'action', key, index, snapshot: summarySnapshot });
+                              openReviewSource(key, blockId);
+                            }}>
+                            <SourceIcon aria-hidden='true' className='h-4 w-4' />
+                          </Button>
+                        );
+                      })}
                     </li>
                   ))}
                 </ul>
                 <div className='mt-2 flex flex-wrap gap-2'>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
+                  <ReviewCopyButton
+                    busy={copyingReview}
                     onClick={(event) => {
                       event.stopPropagation();
                       void handleCopyActions(actionPreview.sourceItems);
                     }}
                   >
                     {t('document.aiMeeting.actionPreview.copy')}
-                  </Button>
-                  <Button
-                    type='button'
-                    variant='outline'
-                    size='sm'
+                  </ReviewCopyButton>
+                  <ReviewCopyButton
+                    busy={copyingReview}
                     disabled={selectedItems.length === 0}
                     onClick={(event) => {
                       event.stopPropagation();
@@ -777,16 +966,16 @@ export const AIMeetingBlock = memo(
                     }}
                   >
                     {t('document.aiMeeting.actionPreview.copySelected')}
-                  </Button>
+                  </ReviewCopyButton>
                   {selectedItems.length > 0 && (
-                    <Button type='button' variant='outline' size='sm'
+                    <ReviewCopyButton busy={copyingReview}
                       onClick={(event) => {
                         event.stopPropagation();
                         void handleCopyActions(selectedItems, 'checklist');
                       }}
                     >
                       {t('document.aiMeeting.actionPreview.copyChecklist')}
-                    </Button>
+                    </ReviewCopyButton>
                   )}
                   {!readOnly && notesBlockId && selectedItems.length > 0 && (
                     <Button type='button' variant='outline' size='sm' onClick={(event) => {

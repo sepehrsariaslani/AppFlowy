@@ -50,6 +50,12 @@ void main() {
     expect(lanes.first.uniqueCount,2);
     expect(lanes[1].uniqueCount,1);
   });
+  test('board column count ignores temporary and duplicate cards', () {
+    const rows = ['r', 's', 'r', '', 'new_card'];
+    expect(countSubgroupBoardRows(rows, (id) => id), 2);
+    expect(countSubgroupBoardRows(const <String>[], (id) => id), 0);
+  });
+
   test('board empty intersections and unknown values retain alignment',(){
     final lanes=buildSubgroupBoardLanes(
       columns:[const SubgroupBoardColumn('left',['x']),

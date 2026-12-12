@@ -13,6 +13,7 @@ import { DateFilterCondition } from '@/application/database-yjs/fields/date/date
 import { getDateCellStr } from '@/application/database-yjs/fields/date/utils';
 import { filterBy } from '@/application/database-yjs/filter';
 import { evaluateRollupCell, readRollupCellSync } from '@/application/database-yjs/rollup/cache';
+import { filterRollupTargetFields } from '@/application/database-yjs/rollup/target-field-search';
 import { sortBy } from '@/application/database-yjs/sort';
 import { createRollupField } from '@/application/database-yjs/fields/rollup/utils';
 import {
@@ -1467,5 +1468,20 @@ describe('rollup desktop parity (blog_posts + authors)', () => {
     );
 
     expect(sorted.map((row) => row.id)).toEqual([baseRow1, baseRow2]);
+  });
+});
+
+describe('rollup target field search', () => {
+  it('uses the keyboard variants for matching, not for modifying the field returned to the picker', () => {
+    const english = { id: 'phase', name: 'Status' };
+    const expense = { id: 'expense-12', name: 'هزینهٔ پکیج ۱۲' };
+    const other = { id: 'expense-23', name: 'هزینهٔ پکیج ۲۳' };
+    const fields = [english, expense, other];
+
+    expect(filterRollupTargetFields(fields, '  ')).toBe(fields);
+    expect(filterRollupTargetFields(fields, 'پكيج ١٢')).toEqual([expense]);
+    expect(filterRollupTargetFields(fields, 'پکیج 23')[0]).toBe(other);
+    expect(filterRollupTargetFields(fields, 'STATUS')[0]).toBe(english);
+    expect(filterRollupTargetFields(fields, 'پکیج ٩٩')).toEqual([]);
   });
 });

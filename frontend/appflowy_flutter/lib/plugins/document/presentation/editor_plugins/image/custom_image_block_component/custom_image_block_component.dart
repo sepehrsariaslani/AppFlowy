@@ -181,11 +181,13 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
       if (result == null || !mounted) return;
       final target = editableImageNode;
       if (target == null || target.id != current.id ||
-          target.attributes[CustomImageBlockKeys.url] != original || !canCrop) return;
+          target.attributes[CustomImageBlockKeys.url] != original || !canCrop) {
+        return;
+      }
       await editorState.apply(editorState.transaction..updateNode(target, {
         CustomImageBlockKeys.url: result,
         CustomImageBlockKeys.height: null,
-      }));
+      }),);
     } finally {
       _cropping = false;
     }
@@ -248,7 +250,9 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
         onResize: (width) {
           final current = editableImageNode;
           if (current == null || current.attributes[CustomImageBlockKeys.url] != src ||
-              !width.isFinite || width <= 0) return;
+              !width.isFinite || width <= 0) {
+            return;
+          }
           final transaction = editorState.transaction
             ..updateNode(current, {CustomImageBlockKeys.width: width});
           editorState.apply(transaction);

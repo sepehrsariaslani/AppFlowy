@@ -71,7 +71,7 @@ class _MobileCodeLanguagePickerScreenState extends State<MobileCodeLanguagePicke
                   ? Center(child: Text(
                       LocaleKeys.inlineActions_noResults.tr(),
                       style: TextStyle(color: colors.onSurfaceVariant),
-                    ))
+                    ),)
                   : ListView.builder(
                       itemCount: languages.length,
                       itemBuilder: (context, index) {

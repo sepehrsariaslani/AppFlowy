@@ -67,7 +67,7 @@ class _DocumentDiscussionSidebarState extends State<DocumentDiscussionSidebar> {
   }
 
   bool _open(EditorState editor, String? selectedBlockId, String? blockFilter,
-      DocumentCommentRepository? repository, DiscussionTextAnchor? textAnchor) {
+      DocumentCommentRepository? repository, DiscussionTextAnchor? textAnchor,) {
     // An attached but inactive/stale host must not fall through to a dialog
     // targeting another editor. Existing Cloud dialog fallback is retained.
     if (!_current || !identical(editor, widget.editor) ||

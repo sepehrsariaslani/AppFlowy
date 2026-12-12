@@ -268,14 +268,18 @@ class CommandPaletteBloc
     final deleted = trash.map((item) => item.id).toSet();
     bool allowed(String id) => views.containsKey(id) && !deleted.contains(id) && !views[id]!.isSpace;
     for (final item in server) {
-      if (allowed(item.id)) results[item.id] = SearchResultItem(
-        id: item.id, icon: item.icon, displayName: views[item.id]!.nameOrDefault,
-        content: item.content, workspaceId: item.workspaceId,);
+      if (allowed(item.id)) {
+        results[item.id] = SearchResultItem(
+          id: item.id, icon: item.icon, displayName: views[item.id]!.nameOrDefault,
+          content: item.content, workspaceId: item.workspaceId,);
+      }
     }
     for (final item in local) {
-      if (allowed(item.id)) results.putIfAbsent(item.id, () => SearchResultItem(
-        id: item.id, icon: item.icon, displayName: views[item.id]!.nameOrDefault,
-        content: '', workspaceId: item.workspaceId,),);
+      if (allowed(item.id)) {
+        results.putIfAbsent(item.id, () => SearchResultItem(
+          id: item.id, icon: item.icon, displayName: views[item.id]!.nameOrDefault,
+          content: '', workspaceId: item.workspaceId,),);
+      }
     }
     final matching = views.values.where((view) => allowed(view.id) &&
       PersianSearch.matches(view.nameOrDefault, query),).toList()

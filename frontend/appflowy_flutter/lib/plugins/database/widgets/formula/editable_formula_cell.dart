@@ -196,7 +196,9 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       );
       if (!mounted ||
           _relatedRequests[relationFieldId] != request ||
-          !watch.canPublish) return;
+          !watch.canPublish) {
+        return;
+      }
       final pagesById = await RollupFieldService.loadRelatedPages(
         databaseController: widget.databaseController,
         relationFieldId: relationFieldId,
@@ -215,7 +217,9 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
       );
       if (!mounted ||
           _relatedRequests[relationFieldId] != request ||
-          !watch.canPublish) return;
+          !watch.canPublish) {
+        return;
+      }
       final pages = RollupFieldService.resolveRelatedPages(
         rowIds,
         pagesById,
@@ -337,7 +341,9 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
     final viewId = widget.databaseController.viewId;
     if (!await canWriteView(viewId) ||
         !mounted ||
-        widget.databaseController.viewId != viewId) return;
+        widget.databaseController.viewId != viewId) {
+      return;
+    }
     final field = widget.databaseController.fieldController
         .getField(widget.cellContext.fieldId);
     if (field == null) return;
@@ -375,8 +381,9 @@ class _EditableFormulaCellState extends GridCellState<EditableFormulaCell> {
         previewOnly: true,
       ),
     );
-    if (draft == null || !mounted || widget.databaseController.viewId != viewId)
+    if (draft == null || !mounted || widget.databaseController.viewId != viewId) {
       return;
+    }
     if (draft.name == field.name) return;
     if (!await canWriteView(viewId) ||
         !mounted ||
@@ -521,8 +528,9 @@ class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
       _recognizers[index] = TapGestureRecognizer()
         ..onTap = () async {
           try {
-            if (await launchUrl(uri, mode: LaunchMode.externalApplication))
+            if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
               return;
+            }
           } catch (_) {
             // A link may be unsupported on this platform.
           }

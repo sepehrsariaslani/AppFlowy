@@ -79,7 +79,9 @@ class _NotionVideoBlockState extends DefaultSelectableMixinState<NotionVideoBloc
       if (!mounted || editor.isDisposed || !editor.editable || result == null) return;
       final current = editor.getNodeAtPath(node.path);
       if (current == null || current.id != id ||
-          current.attributes[VideoBlockKeys.url] != original) return;
+          current.attributes[VideoBlockKeys.url] != original) {
+        return;
+      }
       await editor.apply(editor.transaction..updateNode(current, {
         VideoBlockKeys.url: result,
         'url_type': 1,
@@ -130,7 +132,9 @@ class _NotionVideoBlockState extends DefaultSelectableMixinState<NotionVideoBloc
                   if (editor.isDisposed) return;
                   final current = editor.getNodeAtPath(node.path);
                   if (current?.id != node.id ||
-                      current?.attributes[VideoBlockKeys.url] != _url) return;
+                      current?.attributes[VideoBlockKeys.url] != _url) {
+                    return;
+                  }
                   FeedPlaybackDialog.show(context, FeedPlaybackRequest(
                     viewId: document.documentId,
                     rowId: '',

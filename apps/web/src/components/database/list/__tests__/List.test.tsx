@@ -265,6 +265,15 @@ describe('List incremental rendering', () => {
     expect(scope('doing').getByTestId('list-row-row-3')).toBeTruthy();
     expect(scope('done').getByTestId('list-row-row-3')).toBeTruthy();
     expect(screen.queryByTestId('list-group-footer-todo')).toBeNull();
+
+    const display = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
+
+    fireEvent.change(display, { target: { value: 'all' } });
+    expect(scope('todo').getByTestId('list-row-row-2')).toBeTruthy();
+    fireEvent.change(display, { target: { value: 'nested' } });
+    expect(scope('todo').queryByTestId('list-row-row-2')).toBeNull();
+    expect(scope('doing').getByTestId('list-row-row-3')).toBeTruthy();
+    expect(screen.queryByTestId('list-row-row-4')).toBeNull();
   });
 
   it('bulk folds only open List groups and preserves an already closed group’s branch state', () => {

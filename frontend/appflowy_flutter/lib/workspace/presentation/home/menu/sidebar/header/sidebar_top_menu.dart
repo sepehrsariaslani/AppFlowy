@@ -103,7 +103,7 @@ class SidebarTopMenu extends StatelessWidget {
           color: theme.iconColorScheme.secondary,
           icon: Icon(Directionality.of(context) == TextDirection.rtl
               ? Icons.keyboard_double_arrow_right
-              : Icons.keyboard_double_arrow_left),
+              : Icons.keyboard_double_arrow_left,),
         ),
       ),
     );

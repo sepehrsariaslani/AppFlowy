@@ -8,24 +8,6 @@ class Sprint {
   const Sprint({required this.id, required this.name, required this.start,
     required this.end, this.phase = SprintPhase.planned,
     this.closedTotal, this.closedDone, this.closedCompletion,});
-  final String id;
-  final String name;
-  final String start;
-  final String end;
-  final SprintPhase phase;
-  final int? closedTotal;
-  final int? closedDone;
-  final Map<String,bool>? closedCompletion;
-
-  static bool validDay(String value) {
-    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
-    final date = DateTime.tryParse(value);
-    return date != null && day(date) == value;
-  }
-
-  static String day(DateTime date) =>
-      '${date.year.toString().padLeft(4,'0')}-${date.month.toString().padLeft(2,'0')}-${date.day.toString().padLeft(2,'0')}';
-
   factory Sprint.read(Map raw) {
     final id = raw['id'], name = raw['name'], start = raw['start'], end = raw['end'];
     final phase = SprintPhase.values.where((p) => p.name == raw['phase']).firstOrNull;
@@ -46,6 +28,24 @@ class Sprint {
       closedTotal:total as int?,closedDone:done as int?,
       closedCompletion:history == null ? null : Map<String,bool>.unmodifiable(Map<String,bool>.from(history as Map)),);
   }
+
+  final String id;
+  final String name;
+  final String start;
+  final String end;
+  final SprintPhase phase;
+  final int? closedTotal;
+  final int? closedDone;
+  final Map<String,bool>? closedCompletion;
+
+  static bool validDay(String value) {
+    if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)) return false;
+    final date = DateTime.tryParse(value);
+    return date != null && day(date) == value;
+  }
+
+  static String day(DateTime date) =>
+      '${date.year.toString().padLeft(4,'0')}-${date.month.toString().padLeft(2,'0')}-${date.day.toString().padLeft(2,'0')}';
 
   Map<String,dynamic> toJson() => {
     'id':id,'name':name,'start':start,'end':end,'phase':phase.name,
@@ -72,11 +72,6 @@ bool? sprintCompletionAtClose(Sprint? sprint, String rowId) {
 class SprintPlan {
   SprintPlan._(List<Sprint> sprints, Map<String,String> assignments, this.doneField)
       : sprints = List.unmodifiable(sprints), assignments = Map.unmodifiable(assignments);
-
-  static const metadataKey = 'databaseSprintsV1';
-  final List<Sprint> sprints;
-  final Map<String,String> assignments;
-  final String? doneField;
 
   factory SprintPlan.empty() => SprintPlan._([],{},null);
 
@@ -110,6 +105,11 @@ class SprintPlan {
     }
     return SprintPlan._(sprints,assignments,raw['doneField'] as String?);
   }
+
+  static const metadataKey = 'databaseSprintsV1';
+  final List<Sprint> sprints;
+  final Map<String,String> assignments;
+  final String? doneField;
 
   Sprint? get active => sprints.where((s)=>s.phase == SprintPhase.active).firstOrNull;
   List<Sprint> get upcoming => sprints.where((s)=>s.phase==SprintPhase.planned).toList()

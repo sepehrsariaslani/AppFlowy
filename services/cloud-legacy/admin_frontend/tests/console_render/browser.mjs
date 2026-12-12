@@ -15,9 +15,14 @@ const host = `http://127.0.0.1:${port}`;
 let session;
 
 async function run(route, method = 'GET', data) {
+  const operation = route.replace(/^\/session\/[^/]+(?=\/|$)/, '/session/:id');
+  // Starting isolated Chrome can take longer on a cold CI runner than a page command.
+  const timeoutMs = method === 'POST' && route === '/session' ? 45_000 : 15_000;
   const response = await fetch(host + route, {
-    method, signal: AbortSignal.timeout(15000),
+    method, signal: AbortSignal.timeout(timeoutMs),
     ...(data ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) } : {}),
+  }).catch((cause) => {
+    throw new Error(`Console browser fixture: WebDriver ${method} ${operation} failed`, { cause });
   });
   const { value } = await response.json();
   if (!response.ok) throw new Error(value?.message ?? `Driver: ${response.status}`);
@@ -43,7 +48,9 @@ try {
 
   for (const mobile of [false, true]) {
     const options = {
-      args: ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-networking', '--window-size=1120,850'],
+      // Keep automation on a dedicated browser through a pipe, rather than a DevTools port.
+      args: ['--headless=new', '--remote-debugging-pipe', '--no-sandbox', '--disable-dev-shm-usage',
+        '--disable-background-networking', '--window-size=1120,850'],
       ...(mobile ? { mobileEmulation: { deviceMetrics: { width: 390, height: 844, pixelRatio: 1, mobile: true, touch: true } } } : {}),
     };
     const started = await run('/session', 'POST', {
@@ -63,12 +70,14 @@ try {
         const main = document.querySelector('#sidebar-content').getBoundingClientRect();
         const skip = document.querySelector('.admin-console-skip');
         const brand = document.querySelector('#top-menu-bar [data-console-brand]');
+        const selfProfile = document.querySelector('[data-console-nav="self-profile"]');
+        const accountEmail = document.getElementById(selfProfile.getAttribute('aria-describedby'));
         return {
           language: root.lang, direction: getComputedStyle(root).direction,
           font: getComputedStyle(document.body).fontFamily,
           buttonFont: getComputedStyle(document.querySelector('#logoutBtn')).fontFamily,
           fontFaces: document.fonts.size,
-          email: getComputedStyle(document.querySelector('#top-menu-bar bdi')).direction,
+          email: accountEmail && selfProfile.contains(accountEmail) ? getComputedStyle(accountEmail).direction : null,
           menuX: menu.left, mainX: main.left, menuBottom: menu.bottom, mainTop: main.top,
           width: root.clientWidth, scrollWidth: root.scrollWidth,
           unfocusedSkipWidth: skip.getBoundingClientRect().width,
@@ -246,6 +255,10 @@ try {
       await press('\uE004'); // Back
       await press('\uE004'); // XML
       assert.equal(await execute("return document.activeElement.getAttribute('aria-labelledby')"), 'admin-sso-xml-heading');
+      assert.deepEqual(await execute(`
+        const region = document.activeElement;
+        return [document.getElementById(region.dataset.consoleCodeHint).hidden, region.hasAttribute('aria-describedby')];
+      `), [true, false]);
       await press('\uE004'); // JSON
       const codeRegion = await execute(`
         const region = document.activeElement;
@@ -257,6 +270,8 @@ try {
           outline: getComputedStyle(region).outlineStyle,
           overflow: region.scrollHeight > region.clientHeight,
           before: region.scrollTop,
+          scrollHelp: document.getElementById(region.getAttribute('aria-describedby'))?.textContent,
+          hintVisible: !document.getElementById(region.dataset.consoleCodeHint)?.hidden,
         };
       `);
       assert.match(codeRegion.name, /نگاشت ویژگی‌ها/u);
@@ -264,6 +279,8 @@ try {
       assert.equal(codeRegion.dir, 'ltr');
       assert.notEqual(codeRegion.outline, 'none');
       assert.equal(codeRegion.overflow, true);
+      assert.equal(codeRegion.hintVisible, true);
+      assert.match(codeRegion.scrollHelp, /کلیدهای بالا و پایین/u);
       await press('\uE015'); // Down: scroll the focused JSON, not the page alone.
       let codeScroll = codeRegion.before;
       for (let attempt = 0; attempt < 10 && codeScroll === codeRegion.before; attempt += 1) {
@@ -291,9 +308,29 @@ try {
       assert.equal(role.raw, 'authenticated');
       assert.equal(role.rawDirection, 'ltr');
       assert.equal(role.overflowing, false);
-      console.log('Persian console auth role checks passed');
+      const email = await execute(`
+        const value = document.querySelector('[data-admin-contact-email] bdi');
+        return [value.textContent, getComputedStyle(value).direction];
+      `);
+      assert.deepEqual(email, ['fixture@example.invalid', 'ltr']);
+      await run(`/session/${session}/url`, 'POST', { url: new URL('admin-missing-email.html', page).href });
+      const missingEmail = await execute(`
+        const value = document.querySelector('[data-admin-contact-email]');
+        return [value.textContent.trim(), getComputedStyle(value).direction, !!value.querySelector('bdi')];
+      `);
+      assert.deepEqual(missingEmail, ['ایمیلی ثبت نشده است.', 'rtl', false]);
+      console.log('Persian console auth role and contact checks passed');
+      await run(`/session/${session}/url`, 'POST', { url: new URL('admin-console-role.html', page).href });
+      const systemRole = await execute(`
+        const value = document.querySelector('[data-admin-auth-role]');
+        return [value.innerText, value.querySelector('bdi').textContent];
+      `);
+      assert.match(systemRole[0], /نقش مدیر سامانه/u);
+      assert.match(systemRole[0], /فضای کاری را نشان نمی‌دهد/u);
+      assert.equal(systemRole[1], 'supabase_admin');
 
-      for (const [file, regionId] of [['user-times.html', 'admin-users'], ['sso-table.html', 'sso-list']]) {
+      for (const [file, regionId] of [['user-times.html', 'admin-users'], ['sso-table.html', 'sso-list'],
+        ['admin-templates.html', 'admin-templates-table-scroll']]) {
         await run('/session/' + session + '/url', 'POST', { url: new URL(file, page).href });
         const regionQuery = 'document.getElementById(' + JSON.stringify(regionId) + ')';
         const scrollable = await execute('const region = ' + regionQuery + ';' + `
@@ -319,9 +356,45 @@ try {
         }
         assert.equal(hint.visible, true);
         assert.equal(hint.linked, true);
-        assert.match(hint.text, /بقیهٔ ستون‌ها.*کلیدهای جهت‌نما/u);
+        assert.match(hint.text, /بقیهٔ ستون‌ها.*جدول را به پهلو بکشید.*کلیدهای جهت‌نما/u);
         await press('\uE004'); // Skip link
         await press('\uE007'); // Main
+        if (file === 'admin-templates.html') {
+          const content = await execute('const region = ' + regionQuery + ';' + `
+            const name = region.querySelector('tbody th bdi');
+            const details = region.querySelector('tbody td bdi');
+            return [name, details].map((element) => ({
+              text: element.textContent.trim(), dir: getComputedStyle(element).direction,
+            }));
+          `);
+          assert.deepEqual(content, [
+            { text: 'QA-12 (قالب نمونهٔ مدیریت پروژه)', dir: 'ltr' },
+            { text: 'توضیحات ساختگی برای QA-12 (desktop)', dir: 'rtl' },
+          ]);
+          const references = await execute('const region = ' + regionQuery + ';' + `
+            return Array.from(region.querySelectorAll('tbody tr')).map((row) => {
+              const name = row.querySelector('th bdi');
+              const links = Array.from(row.querySelectorAll('td a'));
+              return {
+                id: name.id,
+                text: name.textContent.trim(),
+                references: links.map((link) => {
+                  const ids = link.getAttribute('aria-describedby')?.split(/\\s+/) ?? [];
+                  const note = document.getElementById('console-template-external-note');
+                  return ids.length === 2 && document.getElementById(ids[0]) === name &&
+                    document.getElementById(ids[1]) === note &&
+                    note?.textContent.includes('در برگهٔ جدید باز می‌شوند') && link.target === '_blank';
+                }),
+              };
+            });
+          `);
+          assert.deepEqual(references, [
+            { id: 'console-template-name-1', text: 'QA-12 (قالب نمونهٔ مدیریت پروژه)', references: [true, true] },
+            { id: 'console-template-name-2', text: 'نمونهٔ دوم QA-13', references: [true, true] },
+          ]);
+          await press('\uE004'); // Link to open Hambaft before the table
+          assert.match(await execute('return document.activeElement.textContent'), /بازکردن هم‌بافت/u);
+        }
         await press('\uE004'); // Table region, before row action buttons
         assert.equal(await execute('return document.activeElement.id'), regionId);
         assert.notEqual(await execute('return getComputedStyle(document.activeElement).outlineStyle'), 'none');
@@ -354,11 +427,12 @@ try {
         const initial = message.hidden;
         const valid = input.form.checkValidity();
         const error = [!message.hidden, message.textContent, input.getAttribute('aria-invalid'),
-          input.getAttribute('aria-describedby') === message.id];
+          input.getAttribute('aria-describedby') === 'admin-new-password-help ' + message.id];
         input.value = 'Synthetic-fixture-only';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         return { initial, valid, error,
-          reset: message.hidden && !input.hasAttribute('aria-invalid') && !input.hasAttribute('aria-describedby'),
+          reset: message.hidden && !input.hasAttribute('aria-invalid') &&
+            input.getAttribute('aria-describedby') === 'admin-new-password-help',
           direction: input.dir, required: input.required, type: input.type,
         };
       `);
@@ -406,6 +480,23 @@ try {
           deleteRoute: list.querySelector('tbody tr button[hx-delete]').getAttribute('hx-delete'),
         };
       `);
+      await run(`/session/${session}/url`, 'POST', { url: new URL('user-contact.html', page).href });
+      const contact = await execute(`
+        const missing = document.querySelector('[data-console-user-email-missing]');
+        const sort = document.querySelector('[data-console-user-sort]');
+        const rows = () => [...document.querySelectorAll('#admin-users tbody tr')];
+        const missingLast = () => rows().at(-1).contains(missing);
+        sort.click();
+        const ascending = missingLast();
+        sort.click();
+        return [missing.textContent.trim(), ascending, missingLast(), getComputedStyle(missing).direction];
+      `);
+      assert.deepEqual(contact, ['ایمیلی ثبت نشده است.', true, true, 'rtl']);
+      await setSearch('ایمیلی');
+      assert.equal((await readUsers()).visible, 0);
+      await setSearch('valid@example');
+      assert.equal((await readUsers()).visible, 1);
+      await run(`/session/${session}/url`, 'POST', { url: new URL('user-times.html', page).href });
       await setSearch('  OFFSET@EXAMPLE ');
       const match = await readUsers();
       assert.equal(match.direction, 'ltr');
@@ -609,6 +700,28 @@ try {
       assert.deepEqual(ssoDates.descending, { labels: [...orderedDates].reverse(), visible: 1, sort: 'descending', prior: null });
       checkDeleteLabels(await deleteLabels('sso-list', '[data-console-sso-entity]'),
         'از حذف این ارائه‌دهندهٔ ورود مطمئنید؟', 'شناسه');
+      await run(`/session/${session}/url`, 'POST', { url: new URL('sso-no-entity.html', page).href });
+      const blankSso = await execute(`
+        const list = document.getElementById('sso-list');
+        const missing = list.querySelector('[data-console-sso-entity-missing]');
+        const sort = list.querySelector('[data-console-sso-sort]');
+        const input = list.querySelector('input');
+        const rows = () => [...list.querySelectorAll('tbody tr')];
+        const last = () => rows().at(-1).contains(missing);
+        const search = (value) => {
+          input.value = value;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          return rows().filter((row) => !row.hidden).length;
+        };
+        sort.click();
+        const ascending = last();
+        sort.click();
+        return [missing.textContent, getComputedStyle(missing).direction, ascending, last(),
+          search('ثبت نشده'), search('present'), search(''),
+          missing.closest('tr').querySelector('[hx-delete]').getAttribute('hx-delete')];
+      `);
+      assert.deepEqual(blankSso, ['شناسهٔ ارائه‌دهنده ثبت نشده است.', 'rtl', true, true, 0, 1, 2,
+        '../../web-api/admin/sso/fixture-absent']);
       console.log('Persian console local SSO search checks passed');
 
       const currentItems = () => execute(`
@@ -823,7 +936,7 @@ try {
         const profile = document.querySelector('.console-profile');
         const date = profile.querySelector('time');
         return { language: document.documentElement.lang, direction: getComputedStyle(profile).direction,
-          missing: [...profile.querySelectorAll('dd .console-profile-fa')].filter((node) => getComputedStyle(node).display !== 'none').length,
+          missing: [...profile.querySelectorAll('dd:not([data-console-profile-auth-role]) .console-profile-fa')].filter((node) => getComputedStyle(node).display !== 'none').length,
           english: [...profile.querySelectorAll('.console-profile-en')].filter((node) => getComputedStyle(node).display !== 'none').length,
           datetime: date.getAttribute('datetime'),
           localized: date.querySelector('[data-console-local-time]').textContent,
@@ -840,6 +953,31 @@ try {
       assert.ok(selfProfile.scrollWidth <= selfProfile.width + 1);
       console.log('Persian console self-profile date checks passed');
 
+      await run(`/session/${session}/url`, 'POST', { url: new URL('self-profile-no-contact.html', page).href });
+      const missingContact = await execute(`
+        return ['email', 'phone'].map((field) => {
+          const value = document.querySelector('[data-console-profile-' + field + ']');
+          const label = value.querySelector('.console-profile-fa');
+          return [label.innerText, getComputedStyle(label).display !== 'none', value.querySelector('bdi').textContent.trim()];
+        });
+      `);
+      assert.deepEqual(missingContact, [['ایمیلی ثبت نشده است.', true, ''], ['شمارهٔ تلفنی ثبت نشده است.', true, '']]);
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('self-profile-role.html', page).href });
+      const roleLabel = await execute(`
+        const value = document.querySelector('[data-console-profile-auth-role]');
+        const raw = value.querySelector('bdi');
+        const label = value.querySelector('.console-profile-fa');
+        const help = value.querySelector('small');
+        return { label: label.innerText, explanation: help.innerText, raw: raw.textContent,
+          visible: getComputedStyle(label).display !== 'none', rawDirection: getComputedStyle(raw).direction };
+      `);
+      assert.match(roleLabel.label, /کاربر احرازشده/u);
+      assert.match(roleLabel.explanation, /دسترسی شما به فضای کاری را نشان نمی‌دهد/u);
+      assert.equal(roleLabel.raw, 'authenticated');
+      assert.equal(roleLabel.visible, true);
+      assert.equal(roleLabel.rawDirection, 'ltr');
+
       const toast = await execute(`
         const target = document.getElementById('none');
         const detail = { failed: false, target, xhr: { responseText: JSON.stringify({ message: 'User created' }) } };
@@ -848,14 +986,37 @@ try {
         return { text: notice?.textContent, dir: notice ? getComputedStyle(notice).direction : null };
       `);
       assert.deepEqual(toast, { text: 'کاربر ساخته شد.', dir: 'rtl' });
+      const unconfirmed = await execute(`
+        const target = document.getElementById('none');
+        const detail = { failed: false, target, xhr: { responseText: '<html>Unexpected content</html>' } };
+        target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
+        const notice = [...document.querySelectorAll('.message[role=alert]')].at(-1);
+        return notice?.textContent;
+      `);
+      assert.equal(unconfirmed, 'نتیجهٔ درخواست تأیید نشد. پیش از تلاش دوباره، وضعیت را بررسی کنید.');
       const failure = await execute(`
         const target = document.getElementById('none');
         const detail = { failed: true, target, xhr: { status: 403, statusText: 'Forbidden', responseText: '<fixture>' } };
         target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
-        const notice = document.querySelector('.message[role=alert]');
-        return { text: notice?.textContent, dir: notice ? getComputedStyle(notice).direction : null };
+        const notice = [...document.querySelectorAll('.message[role=alert]')].at(-1);
+        const text = notice?.textContent;
+        const leftOf = (token) => {
+          const index = text.indexOf(token);
+          const range = document.createRange();
+          range.setStart(notice.firstChild, index);
+          range.setEnd(notice.firstChild, index + token.length);
+          return range.getBoundingClientRect().left;
+        };
+        return {
+          text, dir: notice ? getComputedStyle(notice).direction : null,
+          bidi: notice ? getComputedStyle(notice).unicodeBidi : null,
+          statusInReadingOrder: notice && leftOf('403') < leftOf('Forbidden'),
+        };
       `);
-      assert.deepEqual(failure, { text: 'دسترسی لازم برای این درخواست وجود ندارد.\n403: Forbidden\n<fixture>', dir: 'rtl' });
+      assert.deepEqual(failure, {
+        text: 'دسترسی لازم برای این درخواست وجود ندارد.\n403: Forbidden\n<fixture>',
+        dir: 'rtl', bidi: 'plaintext', statusInReadingOrder: true,
+      });
       const unavailable = await execute(`
         const target = document.getElementById('none');
         const detail = { failed: true, target, xhr: { status: 503, statusText: 'Service Unavailable', responseText: 'fixture' } };
@@ -864,6 +1025,44 @@ try {
       `);
       assert.equal(unavailable, 'سرویس موقتاً در دسترس نیست.\n503: Service Unavailable\nfixture');
       console.log('Persian console known notification checks passed');
+
+      await run(`/session/${session}/url`, 'POST', { url: new URL('../legacy-login.html', page).href });
+      const login = await execute(`
+        const root = document.documentElement;
+        const form = document.querySelector('#login-signin form');
+        const email = form.elements.namedItem('email');
+        const password = form.elements.namedItem('password');
+        const controls = [email, password, ...form.querySelectorAll('button')];
+        return {
+          language: root.lang, direction: getComputedStyle(form).direction,
+          emailDirection: getComputedStyle(email).direction,
+          labels: [email, password].map((input) => input.labels[0].textContent.trim()),
+          endpoints: [...form.querySelectorAll('button')].map((button) => button.getAttribute('hx-post')),
+          redirectsTo: form.elements.namedItem('redirect_to').value,
+          fonts: controls.map((control) => getComputedStyle(control).fontFamily),
+          width: root.clientWidth, scrollWidth: root.scrollWidth,
+          targetsVisible: controls.every((control) => {
+            const rect = control.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= root.clientWidth + 1;
+          }),
+        };
+      `);
+      assert.equal(login.language, 'fa');
+      assert.equal(login.direction, 'rtl');
+      assert.equal(login.emailDirection, 'ltr');
+      assert.deepEqual(login.labels, ['ایمیل', 'گذرواژه']);
+      assert.deepEqual(login.endpoints, ['../web-api/signin', '../web-api/signup']);
+      assert.equal(login.redirectsTo, '/web/admin/home');
+      assert.ok(login.fonts.every((font) => /^["']?Peyda["']?,\s*Tahoma,/.test(font)));
+      assert.ok(login.scrollWidth <= login.width + 1);
+      assert.ok(login.targetsVisible);
+      if (mobile) assert.equal(login.width, 390);
+      for (const selector of ['#email', '#password', '[hx-post="../web-api/signin"]', '[hx-post="../web-api/signup"]']) {
+        await press('\uE004');
+        assert.equal(await execute(`return document.activeElement.matches(${JSON.stringify(selector)});`), true);
+      }
+      console.log(`Persian legacy console login ${mobile ? '390px mobile' : 'desktop'} fixture checks passed`);
+
     } finally {
       await run(`/session/${session}`, 'DELETE');
       session = null;

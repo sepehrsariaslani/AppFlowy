@@ -44,7 +44,6 @@ class RowCardContainer extends StatelessWidget {
               button: true,
               onTap: activate,
               child: InkWell(
-                canRequestFocus: true,
                 excludeFromSemantics: true,
                 focusColor:
                     Theme.of(context).colorScheme.primary.withValues(alpha: .12),

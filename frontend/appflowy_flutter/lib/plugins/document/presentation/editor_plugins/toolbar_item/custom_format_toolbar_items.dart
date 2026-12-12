@@ -97,7 +97,9 @@ class _FormatToolbarItem extends ToolbarItem {
                 onPressed: () async {
                   if (!isNotionInlineSelectionCurrent(
                     editorState, selection, nodeIds,
-                  )) return;
+                  )) {
+                    return;
+                  }
                   await editorState.toggleAttribute(name, selection: selection);
                 },
               ),
@@ -159,7 +161,9 @@ bool isNotionInlineSelectionCurrent(
   List<String> nodeIds,
 ) {
   if (state.isDisposed || !state.editable || selection.isCollapsed ||
-      state.selection != selection || nodeIds.isEmpty) return false;
+      state.selection != selection || nodeIds.isEmpty) {
+    return false;
+  }
   final nodes = state.getNodesInSelection(selection.normalized);
   if (nodes.length != nodeIds.length) return false;
   for (var i = 0; i < nodes.length; i++) {

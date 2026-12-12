@@ -76,8 +76,11 @@ class _SearchResultCellState extends State<SearchResultCell> {
         onKeyEvent: (node, event) {
           if (event is! KeyDownEvent) return KeyEventResult.ignored;
           if (event.logicalKey == LogicalKeyboardKey.arrowDown || event.logicalKey == LogicalKeyboardKey.arrowUp) {
-            if (event.logicalKey == LogicalKeyboardKey.arrowDown) node.nextFocus();
-            else node.previousFocus();
+            if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
+              node.nextFocus();
+            } else {
+              node.previousFocus();
+            }
             return KeyEventResult.handled;
           }
           if (event.logicalKey == LogicalKeyboardKey.enter || event.logicalKey == LogicalKeyboardKey.space) {
@@ -89,12 +92,14 @@ class _SearchResultCellState extends State<SearchResultCell> {
         onFocusChange: (hasFocus) {
           if (!mounted) return;
           setState(() {
-            if (hasFocus) searchResultBloc.add(
-              SearchResultListEvent.onHoverResult(
-                item: item,
-                userHovered: true,
-              ),
-            );
+            if (hasFocus) {
+              searchResultBloc.add(
+                SearchResultListEvent.onHoverResult(
+                  item: item,
+                  userHovered: true,
+                ),
+              );
+            }
             _hasFocus = hasFocus;
           });
         },
@@ -131,7 +136,6 @@ class _SearchResultCellState extends State<SearchResultCell> {
                       flex: 2,
                       child: RichText(
                         maxLines: 1,
-                        textAlign: TextAlign.start,
                         overflow: TextOverflow.ellipsis,
                         text: buildHighLightSpan(
                           content: title,

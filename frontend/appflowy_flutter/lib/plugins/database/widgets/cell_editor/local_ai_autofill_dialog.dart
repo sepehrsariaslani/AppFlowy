@@ -109,7 +109,7 @@ class _AutofillDialogState extends State<_AutofillDialog> {
   FieldPB _sameField(List<FieldPB> fields, FieldPB expected) =>
       fields.firstWhere((field) => field.id == expected.id &&
           field.name == expected.name && field.isPrimary == expected.isPrimary &&
-          listEquals(field.typeOptionData, expected.typeOptionData));
+          listEquals(field.typeOptionData, expected.typeOptionData),);
 
   Future<String> _read(FieldPB field) async {
     final cell = (await CellBackendService.getCell(
@@ -124,7 +124,7 @@ class _AutofillDialogState extends State<_AutofillDialog> {
     try {
       final fields = await _freshFields();
       final target = fields.firstWhere((f) =>
-          f.id == widget.cell.fieldId && !f.isPrimary);
+          f.id == widget.cell.fieldId && !f.isPrimary,);
       if (fields.length < 2 || (await _read(target)).isNotEmpty) {
         throw StateError('No eligible source or nonempty target');
       }
@@ -234,7 +234,7 @@ class _AutofillDialogState extends State<_AutofillDialog> {
       if (!mounted) return;
       if (result.status != LocalAgentRunStatus.completed) {
         _finish('agentAutofill.requestFailed',
-            uncertain: result.status == LocalAgentRunStatus.uncertain);
+            uncertain: result.status == LocalAgentRunStatus.uncertain,);
         return;
       }
       if (!widget.valid() || !isValidLocalAiAutofillOutput(result.text)) {
@@ -289,7 +289,7 @@ class _AutofillDialogState extends State<_AutofillDialog> {
       });
     } catch (_) {
       _finish(started ? 'agentAutofill.writeUncertain' : 'agentAutofill.changed',
-          uncertain: started);
+          uncertain: started,);
     }
   }
 
@@ -320,7 +320,7 @@ class _AutofillDialogState extends State<_AutofillDialog> {
                     decoration: InputDecoration(labelText: 'agentAutofill.source'.tr()),
                     items: _fields.map((f) => DropdownMenuItem(
                       value: f.id, child: Text(f.name, overflow: TextOverflow.ellipsis),
-                    )).toList(),
+                    ),).toList(),
                     onChanged: locked ? null : (id) => _selectSource(
                       id == null ? null : _fields.firstWhere((f) => f.id == id),
                     ),
@@ -331,12 +331,12 @@ class _AutofillDialogState extends State<_AutofillDialog> {
                   ],
                   TextField(controller: _request, enabled: !locked, maxLength: 2000,
                     maxLines: 3, onChanged: _inputChanged,
-                    decoration: InputDecoration(labelText: 'agentAutofill.request'.tr())),
+                    decoration: InputDecoration(labelText: 'agentAutofill.request'.tr()),),
                   TextField(controller: _model, enabled: !locked, onChanged: _inputChanged,
-                    decoration: InputDecoration(labelText: 'agentRunner.model'.tr())),
+                    decoration: InputDecoration(labelText: 'agentRunner.model'.tr()),),
                   TextField(controller: _key, enabled: !locked, obscureText: true,
                     onChanged: _inputChanged,
-                    decoration: InputDecoration(labelText: 'agentRunner.apiKey'.tr())),
+                    decoration: InputDecoration(labelText: 'agentRunner.apiKey'.tr()),),
                   CheckboxListTile(
                     value: _consent, contentPadding: EdgeInsets.zero,
                     title: Text('agentAutofill.consent'.tr()),
@@ -357,19 +357,19 @@ class _AutofillDialogState extends State<_AutofillDialog> {
         actions: [
           if (_cancellation != null)
             TextButton(onPressed: () => _cancellation?.cancel(),
-              child: Text('agentRunner.cancelRun'.tr())),
+              child: Text('agentRunner.cancelRun'.tr()),),
           TextButton(onPressed: _busy ? null : () => Navigator.pop(context),
-            child: Text('agentRunner.close'.tr())),
+            child: Text('agentRunner.close'.tr()),),
           if (_applied)
             OutlinedButton(onPressed: !_busy && !_uncertain
                 ? () => _write(restore: true) : null,
-              child: Text('agentAutofill.restore'.tr()))
+              child: Text('agentAutofill.restore'.tr()),)
           else if (_preview != null)
             FilledButton(onPressed: locked ? null : () => _write(restore: false),
-              child: Text('agentEdit.apply'.tr()))
+              child: Text('agentEdit.apply'.tr()),)
           else
             FilledButton(onPressed: locked || !_consent || _sourceText == null
-                ? null : _generate, child: Text('agentEdit.generate'.tr())),
+                ? null : _generate, child: Text('agentEdit.generate'.tr()),),
         ],
       ),
     );

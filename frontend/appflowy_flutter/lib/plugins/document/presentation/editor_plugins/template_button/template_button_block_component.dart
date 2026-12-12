@@ -227,7 +227,7 @@ class TemplateButtonBlockComponentWidgetState
         if (!await canWriteView(parentViewId)) {
           _showActionError(completedActions > 0
               ? 'notionTemplateButton.partialFailure'
-              : 'notionTemplateButton.permissionDenied');
+              : 'notionTemplateButton.permissionDenied',);
           return;
         }
 
@@ -1382,7 +1382,7 @@ class _TemplateButtonActionEditorState
             FieldType.SingleSelect,
             FieldType.MultiSelect,
             FieldType.Relation,
-          }.contains(field.fieldType))
+          }.contains(field.fieldType),)
       .where(
         (field) => field.fieldType != FieldType.Relation ||
             _relationDatabaseIdForField(field).isNotEmpty,

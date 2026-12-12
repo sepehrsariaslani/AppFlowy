@@ -23,14 +23,14 @@ void main() {
   test('duplicate or blank approval IDs fail closed', () {
     for (final output in [[approval(), approval()], [approval(id: '')]]) {
       expect(() => parseLocalAgentMcpApprovals({'output': output}),
-          throwsFormatException);
+          throwsFormatException,);
     }
   });
 
   test('malformed or non-object arguments fail closed', () {
     for (final args in ['[1]', 'not JSON', null, 1]) {
       expect(() => parseLocalAgentMcpApprovals({'output': [approval(args: args)]}),
-          throwsFormatException);
+          throwsFormatException,);
     }
   });
 

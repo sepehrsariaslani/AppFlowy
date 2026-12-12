@@ -280,12 +280,26 @@
     "editTooltip": "ویرایش Rollup"
   },
   "sprintVisibleReview": {
+    "planningOrder": "ترتیب برنامه‌ریزی: فعال، بعدی، آخرین بسته، بک‌لاگ",
+    "planningNext": "اسپرینت بعدی",
+    "planningLastClosed": "آخرین اسپرینت بسته‌شده",
+    "searchResultCount": "نتیجهٔ جست‌وجو: {sprints} اسپرینت، {tasks} تسک در این نما",
+    "resetTaskReview": "بازنشانی مرور تسک‌ها",
+    "copyReview": "کپی خلاصهٔ مرور",
+    "copyReviewHeading": "فقط نتایج همین نما",
+    "copyReviewSuccess": "خلاصه کپی شد.",
+    "copyReviewFailed": "کپی خلاصه انجام نشد.",
+    "clearSearch": "پاک‌کردن جست‌وجو",
     "scopeCount": "{scope}، {count} تسک در نمای فعلی",
     "orderLabel": "ترتیب اسپرینت‌ها",
     "order": {
       "view": "ترتیب فعلی نما",
       "startNew": "شروع از جدید به قدیم",
-      "startOld": "شروع از قدیم به جدید"
+      "startOld": "شروع از قدیم به جدید",
+      "nameAscending": "نام: از ابتدا به انتهای الفبا",
+      "nameDescending": "نام: از انتها به ابتدای الفبا",
+      "taskAscending": "عنوان تسک هر اسپرینت: صعودی",
+      "taskDescending": "عنوان تسک هر اسپرینت: نزولی"
     },
     "outcomeLabel": "نتیجه هنگام بستن اسپرینت",
     "outcomeEmpty": "تسکی با این نتیجهٔ ثبت‌شده در نما نیست.",

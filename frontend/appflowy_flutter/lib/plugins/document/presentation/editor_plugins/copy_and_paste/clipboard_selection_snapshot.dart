@@ -67,5 +67,5 @@ bool canReplaceClipboardSelection(EditorState state) {
   return parent.children
       .sublist(start.last, end.last + 1)
       .every((node) => node.delta != null &&
-          node.children.isEmpty && canMoveBlock(node));
+          node.children.isEmpty && canMoveBlock(node),);
 }

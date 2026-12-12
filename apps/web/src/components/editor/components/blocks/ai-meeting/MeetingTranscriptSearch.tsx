@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element, type Node } from 'slate';
 
@@ -46,10 +46,12 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const [speakerFilter, setSpeakerFilter] = useState('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(ENTRY_LIMIT);
+  const resultsRef = useRef<HTMLUListElement>(null);
+  const nextMatchFocus = useRef<{ index: number; trigger: HTMLButtonElement }>();
   const [includeTimes, setIncludeTimes] = useState(false);
   const [openedId, setOpenedId] = useState<string>();
   const [timeDraft, setTimeDraft] = useState(emptyTimeDraft);
-  const [timeError, setTimeError] = useState(false);
+  const [timeError, setTimeError] = useState<'from' | 'to' | 'both' | null>(null);
   const [timeFilter, setTimeFilter] = useState<{ start?: number; end?: number } | null>(null);
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
   const entries = useMemo(() => {
@@ -89,6 +91,17 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
       return { key, name, occurrence: (nameCounts.get(name) ?? 0) > 1 ? occurrence : null };
     });
   }, [entries]);
+  useLayoutEffect(() => {
+    const pending = nextMatchFocus.current;
+
+    if (!pending) return;
+    nextMatchFocus.current = undefined;
+    const doc = pending.trigger.ownerDocument;
+    const active = doc.activeElement;
+
+    if (active !== pending.trigger && (pending.trigger.isConnected || active !== doc.body)) return;
+    resultsRef.current?.children.item(pending.index)?.querySelector('button')?.focus();
+  }, [limit]);
   if (!entries.length && !speakerFilter && !timeFilter) return null;
   const hasRecordedTimes = entries.some(({ startSecond }) => startSecond !== null);
   const hasCriteria = terms.length > 0 || Boolean(speakerFilter || timeFilter);
@@ -105,13 +118,21 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
     const to = timeDraft.to.trim();
     const start = from ? parseMeetingOffset(from) : undefined;
     const end = to ? parseMeetingOffset(to) : undefined;
-    if ((!from && !to) || (from && start === undefined) || (to && end === undefined) ||
+    const invalidFrom = Boolean(from) && start === undefined;
+    const invalidTo = Boolean(to) && end === undefined;
+
+    if ((!from && !to) || (invalidFrom && invalidTo) ||
         (start !== undefined && end !== undefined && start > end)) {
-      setTimeError(true);
+      setTimeError('both');
+      return;
+    }
+
+    if (invalidFrom || invalidTo) {
+      setTimeError(invalidFrom ? 'from' : 'to');
       return;
     }
     setTimeFilter({ start, end });
-    setTimeError(false);
+    setTimeError(null);
     setIncludeTimes(false);
     setOpenedId(undefined);
     setLimit(ENTRY_LIMIT);
@@ -131,7 +152,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               setSpeakerFilter('');
               setTimeFilter(null);
               setTimeDraft(emptyTimeDraft);
-              setTimeError(false);
+              setTimeError(null);
               setLimit(ENTRY_LIMIT);
               setIncludeTimes(false);
               setOpenedId(undefined);
@@ -171,8 +192,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               <label key={edge} className='grid min-w-0 gap-1'>
                 {t('document.aiMeeting.transcriptSearch.' + (edge === 'from' ? 'timeFrom' : 'timeTo'))}
                 <Input ref={edge === 'from' ? timeFromInputRef : undefined} dir='ltr' placeholder='00:00' maxLength={9}
-                  className='h-8 max-w-28' value={timeDraft[edge]} aria-invalid={timeError || undefined}
-                  aria-describedby={timeError ? timeErrorId : undefined}
+                  className='h-8 max-w-28' value={timeDraft[edge]} aria-invalid={timeError === 'both' || timeError === edge || undefined}
+                  aria-describedby={timeError === 'both' || timeError === edge ? timeErrorId : undefined}
                   enterKeyHint='done'
                   onKeyDown={(event) => {
                     if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -181,7 +202,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                   }}
                   onChange={(event) => {
                     setTimeDraft((draft) => ({ ...draft, [edge]: event.target.value }));
-                    setTimeError(false);
+                    setTimeError(null);
                   }} />
               </label>
             ))}
@@ -191,7 +212,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               onClick={() => {
                 setTimeFilter(null);
                 setTimeDraft(emptyTimeDraft);
-                setTimeError(false);
+                setTimeError(null);
                 setIncludeTimes(false);
                 setOpenedId(undefined);
                 setLimit(ENTRY_LIMIT);
@@ -212,10 +233,10 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 total: matches.length.toLocaleString(locale),
               })}
             </p>
-            <ul className='mt-2 max-h-64 space-y-1 overflow-auto'>
-              {visible.map(({ id, name, transcript, timestamp }) => (
+            <ul ref={resultsRef} className='mt-2 max-h-64 space-y-1 overflow-auto'>
+              {visible.map(({ id, name, transcript, timestamp }, index) => (
                 <li key={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>
-                  <button type='button' aria-current={openedId === id ? 'location' : undefined}
+                  <button id={`${inputId}-result-${index}`} type='button' aria-current={openedId === id ? 'location' : undefined}
                     className='block min-w-0 flex-1 basis-44 rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
                     onClick={() => {
                       if (onJump(id)) setOpenedId(id);
@@ -229,7 +250,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                     {timestamp && <bdi className='ms-2 text-text-secondary' dir='ltr'>{timestamp}</bdi>}
                     <span dir='auto' className='line-clamp-3 break-words text-text-secondary'>{transcript}</span>
                   </button>
-                  <button type='button' className='min-h-8 rounded px-2 text-xs text-text-action focus-visible:outline focus-visible:outline-2'
+                  <button type='button' aria-describedby={`${inputId}-result-${index}`}
+                    className='min-h-8 rounded px-2 text-xs text-text-action focus-visible:outline focus-visible:outline-2'
                     onClick={async () => {
                       try {
                         await navigator.clipboard.writeText(formatTranscriptResult(name, transcript, timestamp));
@@ -245,7 +267,12 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
             </ul>
             <div className='mt-2 flex flex-wrap items-center gap-2'>
               {matches.length > limit && <button type='button' className='rounded p-1 text-text-action focus-visible:outline focus-visible:outline-2'
-                onClick={() => setLimit((n) => n + ENTRY_LIMIT)}>{t('document.aiMeeting.transcriptSearch.more')}</button>}
+                onClick={(event) => {
+                  const trigger = event.currentTarget;
+
+                  if (trigger.ownerDocument.activeElement === trigger) nextMatchFocus.current = { index: limit, trigger };
+                  setLimit((n) => n + ENTRY_LIMIT);
+                }}>{t('document.aiMeeting.transcriptSearch.more')}</button>}
               {hasVisibleTimes && (
                 <label className='inline-flex items-center gap-2 text-sm text-text-secondary'>
                   <input type='checkbox' checked={includeTimes} onChange={(event) => setIncludeTimes(event.currentTarget.checked)} />

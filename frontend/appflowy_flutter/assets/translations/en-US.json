@@ -280,12 +280,26 @@
     "editTooltip": "Edit Rollup"
   },
   "sprintVisibleReview": {
+    "planningOrder": "Planning order: active, next, most recently closed, backlog",
+    "planningNext": "Next sprint",
+    "planningLastClosed": "Most recently closed sprint",
+    "searchResultCount": "Search results: {sprints} sprints, {tasks} tasks in this view",
+    "resetTaskReview": "Reset task review",
+    "copyReview": "Copy review summary",
+    "copyReviewHeading": "Current review results only",
+    "copyReviewSuccess": "Review summary copied.",
+    "copyReviewFailed": "Could not copy the review summary.",
+    "clearSearch": "Clear search",
     "scopeCount": "{scope}, {count} tasks in the current view",
     "orderLabel": "Sprint order",
     "order": {
       "view": "Current view order",
       "startNew": "Start: newest first",
-      "startOld": "Start: oldest first"
+      "startOld": "Start: oldest first",
+      "nameAscending": "Name: ascending",
+      "nameDescending": "Name: descending",
+      "taskAscending": "Task title within each sprint: ascending",
+      "taskDescending": "Task title within each sprint: descending"
     },
     "outcomeLabel": "Result at sprint close",
     "outcomeEmpty": "No visible task has this recorded sprint result.",

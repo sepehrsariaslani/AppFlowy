@@ -76,7 +76,6 @@ class LinkSearchTextField {
       autovalidateMode: AutovalidateMode.onUserInteraction,
       autofocus: autofocus,
       focusNode: focusNode,
-      textAlign: TextAlign.start,
       controller: textEditingController,
       style: textStyle ??
           TextStyle(

@@ -17,10 +17,10 @@ void main() {
         theme: ThemeData(platform: TargetPlatform.macOS),
         home: Scaffold(
           body: RowCardContainer(
-            child: const Text('List row'),
             onTap: (_) => activationCount++,
             openAccessory: (_) {},
             accessories: const [],
+            child: const Text('List row'),
           ),
         ),
       ),
@@ -53,10 +53,10 @@ void main() {
               child: Directionality(
                 textDirection: TextDirection.rtl,
                 child: RowCardContainer(
-                  child: const Text('List row'),
                   onTap: (_) {},
                   openAccessory: (_) {},
                   accessories: const [_TestCardAccessory()],
+                  child: const Text('List row'),
                 ),
               ),
             ),

@@ -8,6 +8,7 @@ import {
   usesRollupCondition,
 } from '@/application/database-yjs/fields/rollup/condition';
 import { RollupShowAsType, RollupVisualizationOption } from '@/application/database-yjs/fields/rollup/rollup.type';
+import { filterRollupTargetFields } from '@/application/database-yjs/rollup/target-field-search';
 import { ReactComponent as FormulaIcon } from '@/assets/icons/formula.svg';
 import { ReactComponent as RelationIcon } from '@/assets/icons/relation.svg';
 import { ReactComponent as SearchIcon } from '@/assets/icons/search.svg';
@@ -222,10 +223,8 @@ function RollupPropertyMenuContent({ fieldId, variant = 'field' }: { fieldId: st
   const selectedOptionIds = readRollupCondition(rollupOption.condition_value);
   const calculationGroups = getRollupCalculationGroups(targetField?.effectiveType ?? targetField?.type);
   const displayModes = getAvailableRollupDisplayModes(targetField?.effectiveType ?? targetField?.type);
-  const normalizedSearch = propertySearch.trim().toLocaleLowerCase();
-  const filteredRelatedFields = normalizedSearch
-    ? relatedFields.filter((relatedField) => relatedField.name.toLocaleLowerCase().includes(normalizedSearch))
-    : relatedFields;
+  const searchQuery = propertySearch.trim();
+  const filteredRelatedFields = filterRollupTargetFields(relatedFields, searchQuery);
 
   const selectedRelation = relationFields.find((item) => item.id === rollupOption.relation_field_id);
   const selectedRelationLabel =
@@ -274,7 +273,10 @@ function RollupPropertyMenuContent({ fieldId, variant = 'field' }: { fieldId: st
                   <DropdownMenuItem
                     key={relation.id}
                     data-testid={`rollup-relation-option-${relation.id}`}
-                    onSelect={() => void selectRelationField(relation)}
+                    onSelect={() => {
+                      setPropertySearch('');
+                      void selectRelationField(relation);
+                    }}
                   >
                     <RelationIcon className={'h-5 w-5'} />
                     <span className={'truncate'}>{relation.name}</span>
@@ -309,11 +311,11 @@ function RollupPropertyMenuContent({ fieldId, variant = 'field' }: { fieldId: st
           <DropdownMenuPortal>
             <DropdownMenuSubContent className={'w-[280px] p-1'}>
               <div className={'relative p-1'}>
-                <SearchIcon className={'pointer-events-none absolute left-3 top-3 h-4 w-4 text-icon-tertiary'} />
+                <SearchIcon className={'pointer-events-none absolute start-3 top-3 h-4 w-4 text-icon-tertiary'} />
                 <Input
                   autoFocus
                   aria-label={t('grid.rollup.searchProperty', { defaultValue: 'Search for a property...' })}
-                  className={'w-full pl-8'}
+                  className={'w-full ps-8'}
                   placeholder={t('grid.rollup.searchProperty', { defaultValue: 'Search for a property...' })}
                   value={propertySearch}
                   onKeyDown={(event) => {
@@ -325,7 +327,7 @@ function RollupPropertyMenuContent({ fieldId, variant = 'field' }: { fieldId: st
               <div className={'appflowy-scroller max-h-[312px] overflow-y-auto'}>
                 {filteredRelatedFields.length === 0 ? (
                   <DropdownMenuItem disabled>
-                    {normalizedSearch
+                    {searchQuery
                       ? t('grid.rollup.noResult', { defaultValue: 'No result' })
                       : t('grid.rollup.noRelatedFields', { defaultValue: 'No related fields' })}
                   </DropdownMenuItem>

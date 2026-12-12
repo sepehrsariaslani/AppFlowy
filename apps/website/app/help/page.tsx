@@ -10,9 +10,10 @@ const title = 'راهنمای هم‌بافت | Hambaft';
 const description = 'راهنمای فارسی ورود به هم‌بافت، شروع اولین پروژه، وارد کردن قالب، نصب و تعرفه‌ها.';
 const topics = [
   { id: 'login', label: 'ورود و دسترسی', terms: 'حساب دعوت فضای کاری کاربری لاگین رمز' },
-  { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان' },
+  { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان اسپرینت فیلتر بازنشانی جست‌وجوی نام شمارش نتیجه کارت زیرگروه شمار کارت' },
   { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
-  { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی' },
+  { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی زبان مقصد' },
+  { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چکلیست مارک‌داون مارکداون markdown متن جلسه رونوشت ترنسکریپت transcript زمان تصمیم منبع منابع ارجاع بند یادداشت بازگشت اقدام کپی تصمیم بازگشت تصمیم' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
   { id: 'availability', label: 'نصب و تعرفه‌ها', terms: 'نسخه دانلود قیمت خرید اشتراک ویندوز مک لینوکس اندروید iOS' },
   { id: 'site-display', label: 'مشکل نمایش عکس یا فونت', terms: 'تصویر لود بارگذاری عکس فونت قلم پیدا ظاهر سفید خراب مرورگر' },
@@ -78,7 +79,13 @@ export default function HambaftHelpPage() {
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
             <Link className={actionClass} href='/#hambaft-capabilities'>دیدن نمونهٔ مدیریت پروژه</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-list-colors'>راهنمای مشخص‌کردن کارهای باز</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-list-subtasks'>دیدن زیرتسک‌ها در نمای فهرست</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-dependencies'>راهنمای بررسی وابستگی کارها</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-board-subgroups'>خواندن شمار کارت‌های برد</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-current-sprint-status'>پیدا کردن کارهای ناتمام اسپرینت</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-sprint-name-search'>جست‌وجو و شمارش اسپرینت‌ها</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-sprint-review-reset'>بازنشانی مرور تسک‌های اسپرینت</Link>
+            <Link className={actionClass} href='/use-cases/project-management#project-backlog-status'>پیدا کردن کارهای ناتمام بک‌لاگ</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-missing-costs'>اگر ردیفی در زیرجدول هزینه‌ها دیده نمی‌شود</Link>
           </div>
         </section>
@@ -115,7 +122,20 @@ export default function HambaftHelpPage() {
             <li>«ساخت پیش‌نمایش با ستون‌های انتخاب‌شده» مقدار همان ستون‌های همین ردیف را برای این اجرا می‌فرستد. اطلاعات محرمانه یا ستون غیرضروری را انتخاب نکنید.</li>
             <li>مقدار قبلی و نتیجهٔ پیشنهادی را مقایسه کنید. کپی پیشنهاد سلول را تغییر نمی‌دهد؛ برای جایگزینی مقدار، خودتان «اعمال نتیجه» را بزنید.</li>
           </ol>
+          <p className='mt-3'>اگر بالای پنجرهٔ بازبینی ترجمه «زبان مقصد» را می‌بینید، قبل از ساخت پیش‌نمایش آن را چک کنید. اگر زبان ستون عوض شد، پنجره را ببندید و دوباره باز کنید؛ بازبینیِ قبلی با زبان تازه چیزی نمی‌فرستد.</p>
+          <p className='mt-3'>اگر می‌خواهید قبل از ذخیره نتیجه را ببینید، از همین پنجره شروع کنید؛ دکمهٔ اجرای مستقیم، مرحلهٔ بازبینی و تأیید این مسیر را ندارد.</p>
           <p className='mt-3'>بستن پیش‌نمایش، پیشنهاد را کنار می‌گذارد و درخواستِ از قبل فرستاده‌شده را لغو نمی‌کند. این راهنما به معنی فعال بودن سرویس هوش مصنوعی در همهٔ فضاهای کاری نیست.</p>
+        </section>
+
+        <section id='meeting-follow-up' aria-labelledby='help-meeting-title' className={sectionClass}>
+          <h2 id='help-meeting-title' className={headingClass}>پیگیری جلسه</h2>
+          <p className='mt-3'>اگر متن و خلاصهٔ جلسه در اپ وب موجودند و ابزارهای مربوط را می‌بینید، می‌توانید حرف‌ها را بر اساس زمان پیدا کنید یا از اقدام‌های نمایش‌داده‌شده چک‌لیست بگیرید. کپی چک‌لیست، تسک یا یادآوری ایجاد نمی‌کند.</p>
+          <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
+            <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-transcript-time'>پیدا کردن حرف‌های جلسه بر اساس زمان</Link>
+            <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-action-checklist'>کپی چک‌لیست اقدام‌های جلسه</Link>
+            <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-action-source'>باز کردن منبع اقدام جلسه</Link>
+            <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-decision-markdown'>کپی فهرست تصمیم‌های جلسه</Link>
+          </div>
         </section>
 
         <section id='availability' aria-labelledby='help-availability-title' className={sectionClass}>

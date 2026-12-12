@@ -34,6 +34,23 @@ class LocalAgentDefinition {
     this.mcpAllowedTools = const [],
   });
 
+  factory LocalAgentDefinition.fromJson(Map<Object?, Object?> json) {
+    if (json['version'] != 1) {
+      throw const FormatException('Unsupported local agent definition version');
+    }
+    return LocalAgentDefinition(
+      id: json['id'] as String,
+      name: json['name'] as String,
+      instructions: json['instructions'] as String,
+      model: json['model'] as String,
+      mcpServerLabel: json['mcpServerLabel'] as String? ?? '',
+      mcpServerUrl: json['mcpServerUrl'] as String? ?? '',
+      mcpAllowedTools: (json['mcpAllowedTools'] as List<Object?>? ?? const [])
+          .whereType<String>()
+          .toList(growable: false),
+    );
+  }
+
   final String id;
   final String name;
   final String instructions;
@@ -52,23 +69,6 @@ class LocalAgentDefinition {
         'mcpServerUrl': mcpServerUrl,
         'mcpAllowedTools': mcpAllowedTools,
       };
-
-  factory LocalAgentDefinition.fromJson(Map<Object?, Object?> json) {
-    if (json['version'] != 1) {
-      throw const FormatException('Unsupported local agent definition version');
-    }
-    return LocalAgentDefinition(
-      id: json['id'] as String,
-      name: json['name'] as String,
-      instructions: json['instructions'] as String,
-      model: json['model'] as String,
-      mcpServerLabel: json['mcpServerLabel'] as String? ?? '',
-      mcpServerUrl: json['mcpServerUrl'] as String? ?? '',
-      mcpAllowedTools: (json['mcpAllowedTools'] as List<Object?>? ?? const [])
-          .whereType<String>()
-          .toList(growable: false),
-    );
-  }
 }
 
 class LocalAgentDefinitionStore {
@@ -221,26 +221,6 @@ class LocalAgentRunHistoryEntry {
     this.outputTruncated = false,
   });
 
-  final String operationId;
-  final String agentId;
-  final LocalAgentRunStatus status;
-  final DateTime createdAt;
-  final String output;
-  final bool outputTruncated;
-
-  Map<String, Object?> toJson() => {
-        'version': 1,
-        'operationId': operationId,
-        'agentId': agentId,
-        'status': status.name,
-        'createdAt': createdAt.toIso8601String(),
-        'output': output.runes.length > maxLocalAgentRunOutputCharacters
-            ? _truncateStoredOutput(output)
-            : output,
-        'outputTruncated': outputTruncated ||
-            output.runes.length > maxLocalAgentRunOutputCharacters,
-      };
-
   factory LocalAgentRunHistoryEntry.fromJson(Map<Object?, Object?> json) {
     if (json['version'] != 1) {
       throw const FormatException('Unsupported local agent run history version');
@@ -273,6 +253,26 @@ class LocalAgentRunHistoryEntry {
           storedOutput.runes.length > maxLocalAgentRunOutputCharacters,
     );
   }
+
+  final String operationId;
+  final String agentId;
+  final LocalAgentRunStatus status;
+  final DateTime createdAt;
+  final String output;
+  final bool outputTruncated;
+
+  Map<String, Object?> toJson() => {
+        'version': 1,
+        'operationId': operationId,
+        'agentId': agentId,
+        'status': status.name,
+        'createdAt': createdAt.toIso8601String(),
+        'output': output.runes.length > maxLocalAgentRunOutputCharacters
+            ? _truncateStoredOutput(output)
+            : output,
+        'outputTruncated': outputTruncated ||
+            output.runes.length > maxLocalAgentRunOutputCharacters,
+      };
 }
 
 class LocalAgentRunHistoryStore {
@@ -323,7 +323,7 @@ class LocalAgentRunHistoryStore {
       final previous = await _loadAll(workspaceId);
       final matches = previous
           .where((entry) =>
-              entry.agentId == agentId && entry.operationId == operationId)
+              entry.agentId == agentId && entry.operationId == operationId,)
           .length;
       if (matches > 1) {
         throw StateError('Ambiguous local agent run history entry');
@@ -331,8 +331,8 @@ class LocalAgentRunHistoryStore {
       if (matches == 0) return _bound(previous);
       final next = _bound(previous
           .where((entry) =>
-              entry.agentId != agentId || entry.operationId != operationId)
-          .toList(growable: false));
+              entry.agentId != agentId || entry.operationId != operationId,)
+          .toList(growable: false),);
       return _save(key, next);
     });
   }
@@ -347,7 +347,7 @@ class LocalAgentRunHistoryStore {
           previous.where((entry) => entry.agentId == agentId).length;
       final next = _bound(previous
           .where((entry) => entry.agentId != agentId)
-          .toList(growable: false));
+          .toList(growable: false),);
       if (removedCount == 0) return next;
       return _save(key, next);
     });
@@ -462,7 +462,7 @@ List<LocalAgentMcpApproval> parseLocalAgentMcpApprovals(
       serverLabel: label,
       toolName: name,
       arguments: arguments,
-    ));
+    ),);
     if (approvals.length > _maxApprovalRequests) {
       throw const FormatException('Too many MCP approvals');
     }
@@ -539,12 +539,16 @@ bool localAgentObservedCallsMatch(
     if (approval == null || !seen.add(approval.requestId) ||
         item['server_label'] != approval.serverLabel ||
         item['name'] != approval.toolName ||
-        !grants.any((grant) => grant.permits(approval))) return false;
+        !grants.any((grant) => grant.permits(approval))) {
+      return false;
+    }
     final raw = item['arguments'];
     if (raw is! String || raw.length > 30000) return false;
     try {
       if (_canonicalMcpJson(jsonDecode(raw)) !=
-          _canonicalMcpJson(approval.arguments)) return false;
+          _canonicalMcpJson(approval.arguments)) {
+        return false;
+      }
     } catch (_) {
       return false;
     }
@@ -624,7 +628,7 @@ class LocalAgentRuntime {
       catalogRun ? approvedConnections : [
         if (mcpUrl.isNotEmpty)
           LocalAgentMcpGrant(label: agent.mcpServerLabel.trim(), url: mcpUrl,
-            allowedTools: agent.mcpAllowedTools, authorization: mcpAuthorization),
+            allowedTools: agent.mcpAllowedTools, authorization: mcpAuthorization,),
       ],
     );
     final hasMcp = grants.isNotEmpty;
@@ -644,7 +648,7 @@ class LocalAgentRuntime {
             (hasMcp || approvedMemory.trim().isEmpty ||
               !isValidLocalAgentMemory(approvedMemory)))) {
       return LocalAgentRunResult(operationId: operationId,
-        status: LocalAgentRunStatus.rejected);
+        status: LocalAgentRunStatus.rejected,);
     }
     Future<bool> currentGrant() async {
       if (cancellation.isCancelled || grants.any((grant) => !grant.authorizationCurrent)) return false;
@@ -663,7 +667,7 @@ class LocalAgentRuntime {
     final searchDomains = List<String>.unmodifiable(approvedSearchDomains);
     if (!await currentGrant()) {
       return LocalAgentRunResult(operationId: operationId,
-        status: LocalAgentRunStatus.permissionRejected);
+        status: LocalAgentRunStatus.permissionRejected,);
     }
 
     final userContent = <String>[
@@ -721,12 +725,12 @@ class LocalAgentRuntime {
           items.whereType<Map>().any((item) => item['type'] == 'web_search_call')) {
         // Unexpected external search is not an authorized result.
         return LocalAgentRunResult(operationId: operationId,
-          status: LocalAgentRunStatus.uncertain, inspectBeforeNextRun: true);
+          status: LocalAgentRunStatus.uncertain, inspectBeforeNextRun: true,);
       }
       if (!localAgentObservedCallsMatch(response.json!, approvedToolCalls, grants)) {
         return LocalAgentRunResult(operationId: operationId,
           status: LocalAgentRunStatus.uncertain,
-          inspectBeforeNextRun: true);
+          inspectBeforeNextRun: true,);
       }
       final List<LocalAgentMcpApproval> pending;
       try {
@@ -770,7 +774,7 @@ class LocalAgentRuntime {
         if (!await currentGrant()) {
           return LocalAgentRunResult(operationId: operationId,
             status: LocalAgentRunStatus.permissionRejected,
-            inspectBeforeNextRun: anApprovedToolMayHaveRun);
+            inspectBeforeNextRun: anApprovedToolMayHaveRun,);
         }
         final approved = await approveMcpCall(approval);
         if (cancellation.isCancelled) {
@@ -796,7 +800,7 @@ class LocalAgentRuntime {
       if (!await currentGrant()) {
         return LocalAgentRunResult(operationId: operationId,
           status: LocalAgentRunStatus.permissionRejected,
-          inspectBeforeNextRun: anApprovedToolMayHaveRun);
+          inspectBeforeNextRun: anApprovedToolMayHaveRun,);
       }
       final thisRequestApprovesTool =
           approvals.any((approval) => approval['approve'] == true);
@@ -847,10 +851,10 @@ class LocalAgentRuntime {
         final answer = parseLocalAgentWebAnswer(json, allowedDomains: searchDomains);
         return LocalAgentRunResult(operationId: operationId,
           status: LocalAgentRunStatus.completed, text: answer.text,
-          webAnswer: answer);
+          webAnswer: answer,);
       } on FormatException {
         return LocalAgentRunResult(operationId: operationId,
-          status: LocalAgentRunStatus.rejected);
+          status: LocalAgentRunStatus.rejected,);
       }
     }
     final outputText = _assistantOutputText(json);
@@ -999,7 +1003,7 @@ bool isAllowedRemoteMcpUrl(String rawUrl) {
       labels.every((label) =>
           label.isNotEmpty &&
           label.length <= 63 &&
-          RegExp(r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$').hasMatch(label));
+          RegExp(r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$').hasMatch(label),);
 }
 
 bool isValidMcpServerLabel(String value) =>

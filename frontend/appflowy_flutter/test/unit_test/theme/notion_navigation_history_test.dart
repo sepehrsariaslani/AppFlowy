@@ -55,7 +55,9 @@ void main() {
 
   test('history is bounded', () {
     final history = NavigationHistory();
-    for (var i = 0; i < 110; i++) history.record('$i');
+    for (var i = 0; i < 110; i++) {
+      history.record('$i');
+    }
     var count = 0;
     while (history.canBack) {
       history.accept(history.target(-1)!.index, history.revision);

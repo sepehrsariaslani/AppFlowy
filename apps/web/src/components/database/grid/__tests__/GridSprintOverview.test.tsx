@@ -1,14 +1,24 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
+import * as Y from 'yjs';
+
 import type { GridGrouping } from '@/application/database-yjs';
+import { FieldType } from '@/application/database-yjs/database.type';
+import { YjsDatabaseKey, YjsEditorKey, type YDoc } from '@/application/types';
 
 import { GridSprintOverview } from '../GridSprintOverview';
 
 let mockLocale = 'en';
+let mockRowMap: Record<string, YDoc> | undefined;
+let mockDoneField: string | undefined;
+let mockDoneType: number = FieldType.Checkbox;
+let mockDoneValues: Record<string, unknown> = {};
+let mockUnloaded = new Set<string>();
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { value: string }) => options ? `${key}:${options.value}` : key,
+    t: (key: string, options?: { value: string } | { sprints: string; tasks: string }) =>
+      !options ? key : 'value' in options ? `${key}:${options.value}` : `${key}:${options.sprints}:${options.tasks}`,
     i18n: { resolvedLanguage: mockLocale },
   }),
 }));
@@ -24,10 +34,11 @@ jest.mock('sonner', () => ({
   },
 }));
 jest.mock('@/application/database-yjs', () => ({
-  useDatabaseContext: () => ({ navigateToRow: mockNavigate }),
+  useDatabaseContext: () => ({ navigateToRow: mockNavigate, rowMap: mockRowMap }),
   usePrimaryFieldId: () => 'title',
-  useIsRowLoaded: () => true,
-  useCellSelector: ({ rowId }: { rowId: string }) => ({ data: `Task ${rowId}` }),
+  useIsRowLoaded: (id: string) => !mockUnloaded.has(id),
+  useFieldSelector: (id: string) => ({ field: id === mockDoneField ? { get: () => mockDoneType } : undefined }),
+  useCellSelector: ({ rowId, fieldId }: { rowId: string; fieldId: string }) => ({ data: fieldId === mockDoneField ? mockDoneValues[rowId] : `Task ${rowId}` }),
 }));
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
   useNativeViewExtra: (enabled: boolean) => ({
@@ -35,7 +46,8 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
     extra: enabled ? {
       databaseSprintsV1: {
         version: 1,
-        assignments: { matched: 's1', incomplete: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', localization: 's4', 'filtered-persian': 's5' },
+        doneField: mockDoneField,
+        assignments: { matched: 's1', incomplete: 's1', hidden: 's1', unsnapshotted: 's1', outside: 's2', active: 's3', 'active-pending': 's3', 'active-unknown': 's3', 'active-hidden': 's3', localization: 's4', 'filtered-persian': 's5', 'second-persian': 's6' },
         sprints: [
           {
             id: 's1', name: 'Visible release', phase: 'closed', start: '2026-12-01', end: '2026-12-08',
@@ -45,6 +57,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
           { id: 's3', name: 'Active release', phase: 'active', start: '2026-12-01', end: '2026-12-08' },
           { id: 's4', name: 'پکیج ۱۲', phase: 'planned', start: '2026-12-09', end: '2026-12-16' },
           { id: 's5', name: 'پکیج ۱۲ پنهان', phase: 'planned', start: '2026-12-01', end: '2026-12-08' },
+          { id: 's6', name: 'پکیج ۲', phase: 'planned', start: '2027-01-15', end: '2027-01-22' },
         ],
       },
     } : null,
@@ -54,6 +67,12 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
 describe('GridSprintOverview', () => {
   beforeEach(() => {
     mockLocale = 'en';
+    mockRowMap = undefined;
+    mockDoneField = undefined;
+    mockDoneType = FieldType.Checkbox;
+    mockDoneValues = {};
+    mockUnloaded = new Set();
+    mockCopyText.mockReset();
   });
   it('moves focus into each newly shown backlog page, including when the trigger disappears', () => {
     const grouping: GridGrouping = {
@@ -80,7 +99,7 @@ describe('GridSprintOverview', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith('pending-41');
   });
 
-  it('reviews active, next, last closed and backlog without replacing a hidden next sprint', () => {
+  it('labels and copies the real next and last closed sprints without replacing a hidden next sprint', async () => {
     const grouping: GridGrouping = {
       isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
       rowOrders: ['active', 'matched', 'backlog', 'localization'].map((id) => ({ id, height: 0 })),
@@ -93,6 +112,8 @@ describe('GridSprintOverview', () => {
     expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
     expect(screen.queryByText('پکیج ۱۲')).toBeNull();
     expect(screen.queryByText('پکیج ۱۲ پنهان')).toBeNull();
+    expect(screen.queryByText('nativeSprint.planningNext')).toBeNull();
+    expect(screen.getByText('nativeSprint.planningLastClosed')).toBeTruthy();
 
     rerender(<GridSprintOverview grouping={{
       ...grouping,
@@ -102,6 +123,36 @@ describe('GridSprintOverview', () => {
     expect(screen.queryByText('پکیج ۱۲')).toBeNull();
     expect(screen.getByRole('button', { name: 'nativeSprint.reviewModes.planning' })
       .getAttribute('aria-pressed')).toBe('true');
+    const next = screen.getByText('پکیج ۱۲ پنهان').closest('li')!;
+
+    expect(within(next).getByText('nativeSprint.planningNext')).toBeTruthy();
+    const listings = () => screen.getAllByRole('listitem').map((item) => item.textContent);
+    const order = screen.getByRole('combobox', { name: 'nativeSprint.reviewOrder' });
+
+    expect(listings()).toEqual([
+      expect.stringContaining('Active release'),
+      expect.stringContaining('پکیج ۱۲ پنهان'),
+      expect.stringContaining('Visible release'),
+      expect.stringContaining('nativeSprint.backlog'),
+    ]);
+    expect(screen.getByRole('option', { name: 'nativeSprint.planningOrder' })).toBeTruthy();
+    fireEvent.change(order, { target: { value: 'startOld' } });
+    expect(listings()[0]).toContain('Visible release');
+    fireEvent.change(order, { target: { value: 'view' } });
+    expect(listings()[1]).toContain('پکیج ۱۲ پنهان');
+    mockCopyText.mockResolvedValueOnce(undefined);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.copyReview' })); });
+    const copied = mockCopyText.mock.calls[0]?.[0];
+
+    expect(copied).toContain('پکیج ۱۲ پنهان · nativeSprint.planningNext');
+    expect(copied).toContain('Visible release · nativeSprint.planningLastClosed');
+    expect(copied.indexOf('Active release')).toBeLessThan(copied.indexOf('پکیج ۱۲ پنهان'));
+    expect(copied.indexOf('پکیج ۱۲ پنهان')).toBeLessThan(copied.indexOf('Visible release'));
+    expect(copied).not.toContain('Outside release');
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.all' }));
+    expect(screen.queryByText('nativeSprint.planningNext')).toBeNull();
+    expect(screen.queryByText('nativeSprint.planningLastClosed')).toBeNull();
   });
 
   it('counts matched rows once even across groups, without including hidden or out-of-filter rows', () => {
@@ -184,6 +235,7 @@ describe('GridSprintOverview', () => {
     const options = within(screen.getByRole('group', { name: 'nativeSprint.closeOutcomeScope' }));
     fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.unfinished' }));
     expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+    expect(screen.getByText('nativeSprint.matchedTaskCount:1')).toBeTruthy();
     expect(screen.queryByText('Task matched')).toBeNull();
     expect(screen.queryByText('Task unsnapshotted')).toBeNull();
     expect(screen.queryByText('Task hidden')).toBeNull();
@@ -235,6 +287,9 @@ describe('GridSprintOverview', () => {
     const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchName' });
 
     fireEvent.change(search, { target: { value: 'پكيج ١٢' } });
+    const one = new Intl.NumberFormat(mockLocale).format(1);
+
+    expect(screen.getByRole('status').textContent).toBe(`nativeSprint.sprintSearchResultCount:${one}:${one}`);
     expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
     expect(screen.queryByText('Visible release')).toBeNull();
     expect(screen.queryByText('پکیج ۱۲ پنهان')).toBeNull();
@@ -242,6 +297,23 @@ describe('GridSprintOverview', () => {
     fireEvent.click(screen.getByText('پکیج ۱۲'));
     fireEvent.click(screen.getByText('Task localization'));
     expect(mockNavigate).toHaveBeenCalledWith('localization');
+
+    const planned = screen.getByRole('button', { name: 'nativeSprint.reviewModes.planned' });
+    fireEvent.click(planned);
+    search.focus();
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect((search as HTMLInputElement).value).toBe('پكيج ١٢');
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(screen.queryByText(/nativeSprint.sprintSearchResultCount/)).toBeNull();
+    fireEvent.change(search, { target: { value: 'پنهان' } });
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearSearch' }));
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(planned.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
+    expect(screen.queryByText('Visible release')).toBeNull();
 
     fireEvent.change(search, { target: { value: 'پنهان' } });
     expect(screen.getByRole('status').textContent).toBe('nativeSprint.noSprintSearchMatches');
@@ -332,6 +404,400 @@ describe('GridSprintOverview', () => {
     fireEvent.click(screen.getByText('nativeSprint.reviewModes.closed'));
     expect(sequence()).toEqual(['Visible release']);
   });
+  it('shows current checkbox completion in open active rows without overwriting closed history', () => {
+    mockDoneField = 'done';
+    mockDoneValues = { active: 'Yes', matched: 'No' };
+    const grouping = {
+      isGrouped: false, hydrating: false, visibleGroups: [],
+      rowOrders: ['active', 'matched'].map((id) => ({ id, height: 0 })),
+    } as GridGrouping;
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Active release'));
+    fireEvent.click(screen.getByText('Visible release'));
+    expect(screen.getByText('nativeSprint.completed')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+    expect(screen.queryByText('nativeSprint.unfinished')).toBeNull();
+
+    mockUnloaded.add('active');
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.getByText('nativeSprint.currentCompletionUnknown')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+
+    mockUnloaded.clear();
+    mockDoneType = FieldType.SingleSelect;
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.queryByText('nativeSprint.completed')).toBeNull();
+    expect(screen.queryByText('nativeSprint.currentCompletionUnknown')).toBeNull();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+  });
+
+  it('filters current sprint checkboxes without treating unloaded tasks as unfinished', async () => {
+    mockLocale = 'fa';
+
+    function row(title: string, value: string) {
+      const doc = new Y.Doc() as YDoc;
+      const meta = new Y.Map();
+      const cells = new Y.Map();
+      const done = new Y.Map();
+      const name = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, meta);
+      meta.set(YjsDatabaseKey.cells, cells);
+      cells.set('done', done);
+      cells.set('title', name);
+      done.set(YjsDatabaseKey.data, value);
+      name.set(YjsDatabaseKey.data, title);
+      return { doc, done };
+    }
+
+    mockDoneField = 'done';
+    const finished = row('نسخه ۱۲', 'Yes');
+    const pending = row('نسخه ۱۳', 'No');
+    const hidden = row('نسخه ۱۲', 'No');
+    mockRowMap = { active: finished.doc, 'active-pending': pending.doc, 'active-hidden': hidden.doc };
+    mockUnloaded.add('active-unknown');
+    const grouping = {
+      isGrouped: false, hydrating: false, visibleGroups: [],
+      rowOrders: ['active', 'active-pending', 'active-unknown', 'matched'].map((id) => ({ id, height: 0 })),
+    } as GridGrouping;
+
+    const { unmount, rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Active release'));
+    fireEvent.click(screen.getByText('Visible release'));
+
+    const choose = (choice: string) => fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.' + choice }));
+    const task = (id: string) => screen.queryByRole('button', { name: 'Task ' + id });
+    expect(screen.queryByText(/nativeSprint.matchedTaskCount/)).toBeNull();
+    choose('unfinished');
+    expect(screen.getByText('nativeSprint.matchedTaskCount:۱')).toBeTruthy();
+    expect(task('active-pending')).toBeTruthy();
+    expect(task('active')).toBeNull();
+    expect(task('active-unknown')).toBeNull();
+    expect(task('active-hidden')).toBeNull();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+
+    const activeRelease = screen.getByText('Active release').closest('li');
+
+    expect(activeRelease).not.toBeNull();
+    const search = within(activeRelease!).getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' });
+
+    fireEvent.change(search, { target: { value: 'نسخه ١٢' } });
+    expect(task('active-pending')).toBeNull();
+    await act(async () => { finished.done.set(YjsDatabaseKey.data, 'No'); });
+    expect(task('active')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.matchedTaskCount:۱')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearTaskSearch' }));
+    expect(screen.getByText('nativeSprint.matchedTaskCount:۲')).toBeTruthy();
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.unfinished' })
+      .getAttribute('aria-pressed')).toBe('true');
+    expect(task('active-unknown')).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'نسخه ١٢' } });
+    fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect((search as HTMLInputElement).value).toBe('نسخه ١٢');
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(task('active-pending')).toBeTruthy();
+
+    choose('unknown');
+    expect(task('active-unknown')).toBeTruthy();
+    expect(task('active')).toBeNull();
+    expect(task('active-pending')).toBeNull();
+
+    const activeScope = within(activeRelease!);
+    const order = activeScope.getByRole<HTMLSelectElement>('combobox', { name: 'nativeSprint.taskOrder' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
+    fireEvent.change(search, { target: { value: 'نسخه' } });
+    fireEvent.change(order, { target: { value: 'nameDescending' } });
+    fireEvent.click(activeScope.getByRole('button', { name: 'nativeSprint.resetTaskReview' }));
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(order.value).toBe('view');
+    expect(document.activeElement).toBe(search);
+    expect(activeScope.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.all' })
+      .getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' })
+      .getAttribute('aria-pressed')).toBe('true');
+    expect(task('active')).toBeTruthy();
+    expect(task('active-pending')).toBeTruthy();
+    expect(task('active-unknown')).toBeTruthy();
+    expect(task('active-hidden')).toBeNull();
+    expect(finished.done.get(YjsDatabaseKey.data)).toBe('No');
+
+    choose('unknown');
+    mockDoneType = FieldType.SingleSelect;
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.queryByRole('group', { name: 'nativeSprint.currentCompletionScope' })).toBeNull();
+    expect(task('active')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.completedAtClose')).toBeTruthy();
+
+    unmount();
+    Object.values(mockRowMap).forEach((doc) => doc.destroy());
+  });
+
+  it('filters visible unassigned tasks by the configured checkbox without reading other sprint rows', () => {
+    mockDoneField = 'done';
+    function doneDoc(value: string) {
+      const doc = new Y.Doc() as YDoc;
+      const row = new Y.Map();
+      const cells = new Y.Map();
+      const done = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+      row.set(YjsDatabaseKey.cells, cells);
+      cells.set('done', done);
+      done.set(YjsDatabaseKey.data, value);
+      return doc;
+    }
+
+    mockRowMap = { todo: doneDoc('No'), done: doneDoc('Yes'), outside: doneDoc('No'), active: doneDoc('No') };
+    mockDoneValues = { todo: 'No', done: 'Yes' };
+    mockUnloaded.add('pending');
+    const grouping = {
+      isGrouped: false, hydrating: false, visibleGroups: [],
+      rowOrders: ['todo', 'done', 'pending', 'active'].map((id) => ({ id, height: 0 })),
+    } as GridGrouping;
+
+    const { unmount, rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.reviewModes.backlog' }));
+    fireEvent.click(screen.getByText('nativeSprint.backlog'));
+    const choose = (choice: string) =>
+      fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.' + choice }));
+    const task = (id: string) => screen.queryByRole('button', { name: 'Task ' + id });
+
+    choose('unfinished');
+    expect(task('todo')).not.toBeNull();
+    for (const id of ['done', 'pending', 'outside', 'active']) expect(task(id)).toBeNull();
+    choose('unknown');
+    expect(task('pending')).not.toBeNull();
+    expect(task('todo')).toBeNull();
+
+    mockDoneType = FieldType.SingleSelect;
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.queryByRole('group', { name: 'nativeSprint.currentCompletionScope' })).toBeNull();
+    expect(task('done')).not.toBeNull();
+
+    mockDoneType = FieldType.Checkbox;
+    rerender(<GridSprintOverview grouping={grouping} />);
+    expect(screen.getByRole('button', { name: 'nativeSprint.currentCompletionChoices.all' })
+      .getAttribute('aria-pressed')).toBe('true');
+    expect(task('done')).not.toBeNull();
+    expect(task('todo')).not.toBeNull();
+
+    unmount();
+    Object.values(mockRowMap).forEach((doc) => doc.destroy());
+  });
+
+  it('searches only loaded titles in the open sprint and selected outcome', () => {
+    function row(title: string) {
+      const doc = new Y.Doc() as YDoc;
+      const meta = new Y.Map();
+      const cells = new Y.Map();
+      const cell = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, meta);
+      meta.set(YjsDatabaseKey.cells, cells);
+      cells.set('title', cell);
+      cell.set(YjsDatabaseKey.data, title);
+      return doc;
+    }
+    mockRowMap = { matched: row('پکیج ۱۲'), incomplete: row('پکیج ۱۲ ناتمام'), hidden: row('پکیج ۱۲ پنهان') };
+    const grouping = {
+      isGrouped: false, hydrating: false, visibleGroups: [],
+      rowOrders: ['matched', 'incomplete', 'unsnapshotted'].map((id) => ({ id, height: 0 })),
+    } as GridGrouping;
+
+    const { unmount } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' });
+    fireEvent.change(search, { target: { value: 'پكيج ١٢' } });
+    expect(screen.getByRole('button', { name: 'Task matched' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Task hidden' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Task unsnapshotted' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
+    expect(screen.getByRole('button', { name: 'Task matched' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Task incomplete' })).toBeNull();
+
+    unmount();
+    Object.values(mockRowMap).forEach((doc) => doc.destroy());
+  });
+
+  it('sorts already loaded task titles within the open sprint, with unready titles last in both directions', () => {
+    function row(title: string) {
+      const doc = new Y.Doc() as YDoc;
+      const meta = new Y.Map();
+      const cells = new Y.Map();
+      const cell = new Y.Map();
+
+      doc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, meta);
+      meta.set(YjsDatabaseKey.cells, cells);
+      cells.set('title', cell);
+      cell.set(YjsDatabaseKey.data, title);
+      return doc;
+    }
+
+    mockLocale = 'fa';
+    mockRowMap = { matched: row('پکیج ۱۲'), incomplete: row('پکیج ۲'), hidden: row('پکیج ۱') };
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['unsnapshotted', 'matched', 'incomplete'].map((id) => ({ id, height: 0 })),
+    };
+
+    const { unmount } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const order = screen.getByRole('combobox', { name: 'nativeSprint.taskOrder' });
+    const rowLabels = () => screen.getAllByRole('button', { name: /^Task / }).map((node) => node.textContent);
+
+    expect(rowLabels()).toEqual(['Task unsnapshotted', 'Task matched', 'Task incomplete']);
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+    expect(rowLabels()).toEqual(['Task incomplete', 'Task matched', 'Task unsnapshotted']);
+    fireEvent.change(order, { target: { value: 'nameDescending' } });
+    expect(rowLabels()).toEqual(['Task matched', 'Task incomplete', 'Task unsnapshotted']);
+    expect(screen.queryByRole('button', { name: 'Task hidden' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
+    expect(rowLabels()).toEqual(['Task matched']);
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.resetTaskReview' }));
+    expect(rowLabels()).toEqual(['Task unsnapshotted', 'Task matched', 'Task incomplete']);
+    expect(screen.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.all' }).getAttribute('aria-pressed')).toBe('true');
+    unmount();
+    Object.values(mockRowMap).forEach((doc) => doc.destroy());
+  });
+
+  it('keeps focus when turning off task-name sorting after the sprint shrinks to one task', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'incomplete'].map((id) => ({ id, height: 0 })),
+    };
+
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const order = screen.getByRole<HTMLSelectElement>('combobox', { name: 'nativeSprint.taskOrder' });
+
+    order.focus();
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+    rerender(<GridSprintOverview grouping={{
+      ...grouping, rowOrders: [{ id: 'incomplete', height: 0 }],
+    }} />);
+    expect(document.activeElement).toBe(order);
+    expect(order.value).toBe('nameAscending');
+    fireEvent.change(order, { target: { value: 'view' } });
+    expect(screen.queryByRole('combobox', { name: 'nativeSprint.taskOrder' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' }));
+    expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+  });
+
+  it('keeps task search visible and clearable when the view shrinks to one task', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['matched', 'incomplete'].map((id) => ({ id, height: 0 })),
+    };
+
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    fireEvent.click(screen.getByText('Visible release'));
+    const search = screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' }) as HTMLInputElement;
+
+    search.focus();
+    fireEvent.change(search, { target: { value: 'بدون تطابق' } });
+    rerender(<GridSprintOverview grouping={{
+      ...grouping, rowOrders: [{ id: 'incomplete', height: 0 }],
+    }} />);
+    expect(screen.getByRole('searchbox', { name: 'nativeSprint.searchTaskTitles' })).toBe(search);
+    expect(document.activeElement).toBe(search);
+    expect(search.value).toBe('بدون تطابق');
+    expect(screen.queryByRole('button', { name: 'Task incomplete' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.clearTaskSearch' }));
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Task matched' })).toBeNull();
+  });
+
+  it('orders only visible sprint names numerically in Persian, and keeps backlog after them', async () => {
+    mockLocale = 'fa';
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['localization', 'second-persian', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+
+    render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const order = screen.getByRole('combobox', { name: 'nativeSprint.reviewOrder' });
+    const sprintNames = () => screen.getAllByText(/^پکیج [۰-۹]/u).map((node) => node.textContent);
+
+    expect(sprintNames()).toEqual(['پکیج ۱۲', 'پکیج ۲']);
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+    expect(sprintNames()).toEqual(['پکیج ۲', 'پکیج ۱۲']);
+    expect(screen.queryByText('پکیج ۱۲ پنهان')).toBeNull();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+    mockCopyText.mockClear().mockResolvedValueOnce(undefined);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.copyReview' })); });
+    const lines = mockCopyText.mock.calls[0][0].split('\n');
+
+    expect(lines[1]).toContain('پکیج ۲');
+    expect(lines[2]).toContain('پکیج ۱۲');
+    expect(lines[3]).toContain('nativeSprint.backlog');
+
+    fireEvent.change(order, { target: { value: 'nameDescending' } });
+    expect(sprintNames()).toEqual(['پکیج ۱۲', 'پکیج ۲']);
+
+    const planned = screen.getByRole('button', { name: 'nativeSprint.reviewModes.planned' });
+    const search = screen.getByRole<HTMLInputElement>('searchbox', { name: 'nativeSprint.searchName' });
+
+    fireEvent.click(planned);
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+    fireEvent.change(search, { target: { value: 'پکیج ۲' } });
+    expect(sprintNames()).toEqual(['پکیج ۲', 'پکیج ۱۲']);
+    fireEvent.change(search, { target: { value: 'پکیج ۱۲' } });
+    expect(sprintNames()).toEqual(['پکیج ۱۲']);
+    fireEvent.click(screen.getByRole('button', { name: 'nativeSprint.resetSprintList' }));
+    expect(search.value).toBe('');
+    expect(document.activeElement).toBe(search);
+    expect((order as HTMLSelectElement).value).toBe('view');
+    expect(planned.getAttribute('aria-pressed')).toBe('true');
+    expect(sprintNames()).toEqual(['پکیج ۱۲', 'پکیج ۲']);
+    expect(screen.queryByText('nativeSprint.backlog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'nativeSprint.resetSprintList' })).toBeNull();
+  });
+
+  it('keeps the active sort accessible when the view shrinks to one sprint', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: ['localization', 'second-persian', 'backlog'].map((id) => ({ id, height: 0 })),
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const order = screen.getByRole<HTMLSelectElement>('combobox', { name: 'nativeSprint.reviewOrder' });
+    order.focus();
+    fireEvent.change(order, { target: { value: 'nameAscending' } });
+
+    rerender(<GridSprintOverview grouping={{
+      ...grouping, rowOrders: ['localization', 'backlog'].map((id) => ({ id, height: 0 })),
+    }} />);
+    expect(screen.getByRole('combobox', { name: 'nativeSprint.reviewOrder' })).toBe(order);
+    expect(document.activeElement).toBe(order);
+    expect(order.value).toBe('nameAscending');
+    expect(screen.queryByText('پکیج ۲')).toBeNull();
+
+    fireEvent.change(order, { target: { value: 'view' } });
+    expect(screen.queryByRole('combobox', { name: 'nativeSprint.reviewOrder' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'nativeSprint.searchName' }));
+    expect(screen.getByText('پکیج ۱۲')).toBeTruthy();
+    expect(screen.getByText('nativeSprint.backlog')).toBeTruthy();
+  });
+
   it('counts filtered view tasks per phase without changing totals during sprint-name search', () => {
     mockLocale = 'fa';
     const grouping: GridGrouping = {

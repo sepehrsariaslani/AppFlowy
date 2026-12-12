@@ -1,17 +1,22 @@
-import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
-import { useCellSelector, useDatabaseContext, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
+import { useCellSelector, useDatabaseContext, useFieldSelector, useIsRowLoaded, usePrimaryFieldId, type GridGrouping } from '@/application/database-yjs';
+import { FieldType } from '@/application/database-yjs/database.type';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
-import { listVisibleSprintRows, readNativeSprintPlan, sprintDay, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
+import { listVisibleSprintRows, readNativeSprintPlan, readSprintCheckbox, sprintDay, type NativeSprint } from '@/application/database-yjs/native-sprint-plan';
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
+import { createTimelineRowValuesStore } from '@/application/database-yjs/timeline-row-values-store';
+import { YjsDatabaseKey, YjsEditorKey, type YDoc, type YSharedRoot } from '@/application/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toIntlLocale } from '@/i18n/intl-locale';
 import { copyTextToClipboard } from '@/utils/copy';
 
 const TASK_PAGE_SIZE = 20;
+const NO_SEARCH_ROWS: string[] = [];
+const NO_SEARCH_DOCS: Record<string, YDoc> = {};
 
 // The stored model has no explicit next/last label. Pick by civil dates
 // before applying the view filter so a hidden sprint isn't replaced by another.
@@ -50,22 +55,135 @@ function SprintTaskLink({ rowId, onOpen }: { rowId: string; onOpen: (id: string)
   );
 }
 
-function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
+function useLoadedSprintTitles(rowIds: string[]) {
+  const fieldId = usePrimaryFieldId();
+  const { rowMap } = useDatabaseContext();
+  const store = useMemo(() => createTimelineRowValuesStore<string>((_, doc) => {
+    if (!fieldId) return undefined;
+    const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+    const value = root.get(YjsEditorKey.database_row)?.get(YjsDatabaseKey.cells)?.get(fieldId)?.get(YjsDatabaseKey.data);
+
+    return typeof value === 'string' ? normalizeDatabaseSearchText(value) : undefined;
+  }), [fieldId]);
+
+  useLayoutEffect(() => () => store.dispose(), [store]);
+  useLayoutEffect(() => {
+    // Only the active view's already loaded documents; never start a row loader.
+    store.syncRows(rowIds, rowMap ?? NO_SEARCH_DOCS);
+  }, [store, rowIds, rowMap]);
+
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot).values;
+}
+
+function useLoadedSprintCompletion(fieldId: string | undefined, rowIds: string[]) {
+  const { rowMap } = useDatabaseContext();
+  const store = useMemo(() => createTimelineRowValuesStore<boolean>((_, doc) => {
+    if (!fieldId) return undefined;
+    const root = doc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+    const cells = root.get(YjsEditorKey.database_row)?.get(YjsDatabaseKey.cells);
+
+    return cells ? readSprintCheckbox(cells.get(fieldId)?.get(YjsDatabaseKey.data)) : undefined;
+  }), [fieldId]);
+
+  useLayoutEffect(() => () => store.dispose(), [store]);
+  useLayoutEffect(() => {
+    store.syncRows(rowIds, rowMap ?? NO_SEARCH_DOCS);
+  }, [store, rowIds, rowMap]);
+
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot).values;
+}
+
+function SprintLiveTaskCompletion({ rowId, fieldId }: { rowId: string; fieldId: string }) {
+  const { t } = useTranslation();
+  const { field } = useFieldSelector(fieldId);
+  const loaded = useIsRowLoaded(rowId);
+  const cell = useCellSelector({ rowId, fieldId });
+
+  if (Number(field?.get(YjsDatabaseKey.type)) !== FieldType.Checkbox) return null;
+  const done = loaded ? readSprintCheckbox(cell?.data) : undefined;
+
+  return <span className='px-2 text-xs text-text-secondary'>
+    {t(done === true ? 'nativeSprint.completed' : done === false ? 'nativeSprint.unfinished' : 'nativeSprint.currentCompletionUnknown')}
+  </span>;
+}
+
+function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDoneField, number, nameCollator }: {
   heading: ReactNode;
   rows: string[];
+  number: Intl.NumberFormat;
+  nameCollator: Intl.Collator;
   visibleCompletion?: ReadonlyMap<string, boolean>;
+  liveDoneField?: string;
   onOpen?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const [opened, setOpened] = useState(false);
   const [limit, setLimit] = useState(TASK_PAGE_SIZE);
   const taskList = useRef<HTMLUListElement>(null);
+  const headingButton = useRef<HTMLButtonElement>(null);
   const nextTaskFocus = useRef<{ index: number; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
-  const shownRows = !visibleCompletion || outcome === 'all' ? rows : rows.filter((id) => {
+  const [taskQuery, setTaskQuery] = useState('');
+  const [taskOrder, setTaskOrder] = useState<TaskOrder>('view');
+  const taskOrderId = useId();
+  const { field: doneField } = useFieldSelector(liveDoneField ?? '');
+  const checkboxId = liveDoneField && Number(doneField?.get(YjsDatabaseKey.type)) === FieldType.Checkbox
+    ? liveDoneField : undefined;
+  const [currentFilter, setCurrentFilter] = useState<{ fieldId: string; choice: SprintOutcome }>();
+  // Don't resurrect a hidden filter when an earlier completion field reappears.
+  useLayoutEffect(() => {
+    if (currentFilter && currentFilter.fieldId !== checkboxId) setCurrentFilter(undefined);
+  }, [checkboxId, currentFilter]);
+
+  const currentOutcome = checkboxId && currentFilter?.fieldId === checkboxId ? currentFilter.choice : 'all';
+  const filteringCurrent = Boolean(checkboxId && opened && currentOutcome !== 'all');
+  const currentValues = useLoadedSprintCompletion(checkboxId, filteringCurrent ? rows : NO_SEARCH_ROWS);
+  const taskSearchId = useId();
+  const taskSearchInput = useRef<HTMLInputElement>(null);
+  const clearTaskQuery = () => {
+    setTaskQuery('');
+    setLimit(TASK_PAGE_SIZE);
+    taskSearchInput.current?.focus();
+  };
+  const taskTerms = normalizeDatabaseSearchText(taskQuery).split(/\s+/).filter(Boolean);
+  const outcomeRows = useMemo(() => !visibleCompletion || outcome === 'all' ? rows : rows.filter((id) => {
     const saved = visibleCompletion.get(id);
+
     return outcome === 'finished' ? saved === true : outcome === 'unfinished' ? saved === false : saved === undefined;
-  });
+  }), [rows, visibleCompletion, outcome]);
+  const filteredRows = filteringCurrent ? outcomeRows.filter((id) => {
+    const value = currentValues.get(id);
+
+    return currentOutcome === 'finished' ? value === true : currentOutcome === 'unfinished' ? value === false : value === undefined;
+  }) : outcomeRows;
+  const sortTasks = taskOrder !== 'view';
+  const titles = useLoadedSprintTitles(opened && (taskTerms.length || sortTasks) ? filteredRows : NO_SEARCH_ROWS);
+  const matchedRows = taskTerms.length ? filteredRows.filter((id) => {
+    const title = titles.get(id);
+
+    return title !== undefined && taskTerms.every((term) => title.includes(term));
+  }) : filteredRows;
+  const shownRows = sortTasks ? [...matchedRows].sort((a, b) => {
+    const first = titles.get(a);
+    const second = titles.get(b);
+
+    // Empty and unavailable titles remain visible and in input order at the end.
+    if (!first || !second) return first ? -1 : second ? 1 : 0;
+    const comparison = nameCollator.compare(first, second);
+
+    return taskOrder === 'nameAscending' ? comparison : -comparison;
+  }) : matchedRows;
+  const transformed = taskTerms.length > 0 || filteringCurrent || Boolean(visibleCompletion && outcome !== 'all');
+  const canResetReview = transformed || Boolean(taskQuery) || sortTasks;
+  const resetTaskReview = () => {
+    setOutcome('all');
+    setCurrentFilter(undefined);
+    setTaskOrder('view');
+    setTaskQuery('');
+    setLimit(TASK_PAGE_SIZE);
+    nextTaskFocus.current = undefined;
+    (taskSearchInput.current ?? headingButton.current)?.focus();
+  };
 
   useLayoutEffect(() => {
     const pending = nextTaskFocus.current;
@@ -86,9 +204,15 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
         <button
           type='button'
           aria-expanded={opened}
+          ref={headingButton}
           className='flex max-w-full flex-wrap gap-x-2 rounded text-start hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
           onClick={() => {
-            if (opened) setLimit(TASK_PAGE_SIZE);
+            if (opened) {
+              setLimit(TASK_PAGE_SIZE);
+              setTaskQuery('');
+              setTaskOrder('view');
+              setCurrentFilter(undefined);
+            }
             setOpened(!opened);
           }}
         >
@@ -110,19 +234,88 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion }: {
               ))}
             </div>
           )}
-          {shownRows.length === 0 && <p role='status' className='ms-2 text-text-secondary'>{t('nativeSprint.noVisibleCloseOutcome')}</p>}
+          {checkboxId && (
+            <div role='group' aria-label={t('nativeSprint.currentCompletionScope')} className='my-1 flex flex-wrap gap-1'>
+              {sprintOutcomes.map((choice) => (
+                <Button key={choice} type='button' size='sm' variant={currentOutcome === choice ? 'secondary' : 'ghost'}
+                  aria-pressed={currentOutcome === choice} onClick={() => {
+                    setCurrentFilter({ fieldId: checkboxId, choice });
+                    setLimit(TASK_PAGE_SIZE);
+                  }}>
+                  {t(`nativeSprint.currentCompletionChoices.${choice}`)}
+                </Button>
+              ))}
+            </div>
+          )}
+          {rows.length > 0 && (
+            <div className='my-2 ms-2 max-w-sm'>
+              <label htmlFor={taskSearchId} className='block text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitles')}</label>
+              <div className='flex min-w-0 flex-wrap items-center gap-2'>
+                <Input ref={taskSearchInput} id={taskSearchId} type='search' dir='auto' maxLength={120} value={taskQuery}
+                  aria-describedby={taskSearchId + '-hint'} className='h-8 min-w-0 flex-1'
+                  onChange={(event) => {
+                    setTaskQuery(event.currentTarget.value);
+                    setLimit(TASK_PAGE_SIZE);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !taskQuery) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    clearTaskQuery();
+                  }}
+                />
+                {taskQuery && (
+                  <Button type='button' variant='ghost' size='sm' className='shrink-0' onClick={clearTaskQuery}>
+                    {t('nativeSprint.clearTaskSearch')}
+                  </Button>
+                )}
+              </div>
+              <p id={taskSearchId + '-hint'} className='mt-1 text-xs text-text-secondary'>{t('nativeSprint.searchTaskTitlesHint')}</p>
+              {(rows.length > 1 || sortTasks) && (
+                <div className='mt-2 flex flex-wrap items-center gap-2'>
+                  <label htmlFor={taskOrderId} className='text-xs text-text-secondary'>{t('nativeSprint.taskOrder')}</label>
+                  <select id={taskOrderId} value={taskOrder}
+                    className='max-w-full rounded-200 border border-border-primary bg-fill-content px-2 py-1 text-text-primary'
+                    onChange={(event) => {
+                      const next = taskOrderModes.find((choice) => choice === event.currentTarget.value);
+
+                      if (next) {
+                        if (next === 'view' && rows.length === 1) taskSearchInput.current?.focus();
+                        setTaskOrder(next);
+                        setLimit(TASK_PAGE_SIZE);
+                      }
+                    }}>
+                    {taskOrderModes.map((choice) => (
+                      <option key={choice} value={choice}>{t(`nativeSprint.reviewOrders.${choice}`)}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+          <div role='status' className='ms-2 text-text-secondary'>
+            {shownRows.length === 0
+              ? t(taskTerms.length ? 'nativeSprint.noLoadedTaskTitleMatch' :
+                filteringCurrent ? 'nativeSprint.noVisibleCurrentCompletion' : 'nativeSprint.noVisibleCloseOutcome')
+              : transformed ? t('nativeSprint.matchedTaskCount', { value: number.format(shownRows.length) }) : null}
+          </div>
+          {canResetReview && (
+            <Button type='button' variant='ghost' size='sm' className='ms-2' onClick={resetTaskReview}>
+              {t('nativeSprint.resetTaskReview')}
+            </Button>
+          )}
           <ul ref={taskList} className='ms-2 border-s border-border-primary'>
             {shownRows.slice(0, limit).map((id) => {
               const done = visibleCompletion?.get(id);
               return (
                 <li key={id} className='flex min-w-0 flex-wrap items-baseline gap-x-1'>
                   <SprintTaskLink rowId={id} onOpen={onOpen} />
-                  {visibleCompletion && (
+                  {visibleCompletion ? (
                     <span className='px-2 text-xs text-text-secondary'>
                       {t(done === true ? 'nativeSprint.completedAtClose' : done === false
                         ? 'nativeSprint.incompleteAtClose' : 'nativeSprint.unknownAtClose')}
                     </span>
-                  )}
+                  ) : liveDoneField && <SprintLiveTaskCompletion rowId={id} fieldId={liveDoneField} />}
                 </li>
               );
             })}
@@ -171,6 +364,7 @@ export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
       key={scope}
       summary={summary}
       planningIds={planningIds}
+      liveDoneField={plan?.doneField}
       navigateToRow={navigateToRow}
       locale={i18n?.resolvedLanguage ?? i18n?.language ?? 'en'}
     />
@@ -187,17 +381,24 @@ const emptyReviewLabels = {
   backlog: 'nativeSprint.noBacklogInView',
 } as const;
 type SprintReviewMode = (typeof reviewModes)[number];
-const orderModes = ['view', 'startNew', 'startOld'] as const;
+const planningPhaseOrder = { active: 0, planned: 1, closed: 2 } satisfies Record<NativeSprint['phase'], number>;
+const orderModes = ['view', 'startNew', 'startOld', 'nameAscending', 'nameDescending'] as const;
 type SprintOrder = (typeof orderModes)[number];
+const taskOrderModes = ['view', 'nameAscending', 'nameDescending'] as const;
+type TaskOrder = (typeof taskOrderModes)[number];
 
-function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
+function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToRow, locale }: {
   summary: ReturnType<typeof listVisibleSprintRows>;
   planningIds: ReadonlySet<string>;
+  liveDoneField?: string;
   navigateToRow?: (id: string) => void;
   locale: string;
 }) {
   const { t } = useTranslation();
   const number = useMemo(() => new Intl.NumberFormat(toIntlLocale(locale)), [locale]);
+  const nameCollator = useMemo(() => new Intl.Collator(toIntlLocale(locale), {
+    numeric: true, sensitivity: 'base',
+  }), [locale]);
   const date = useMemo(() => new Intl.DateTimeFormat(toIntlLocale(locale), {
     dateStyle: 'medium', timeZone: 'UTC',
   }), [locale]);
@@ -217,6 +418,8 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
   const [mode, setMode] = useState<SprintReviewMode>('all');
   const [query, setQuery] = useState('');
   const searchId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
+  const overviewHeading = useRef<HTMLElement>(null);
   const orderId = useId();
   const scopeCountId = useId();
   const scopeCounts = useMemo(() => {
@@ -245,7 +448,15 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
 
     return searchTerms.every((term) => name.includes(term));
   }) : eligible;
-  const sprints = order === 'view' ? matched : [...matched].sort((a, b) => {
+  const sprints = order === 'view' && mode !== 'planning' ? matched : [...matched].sort((a, b) => {
+    if (order === 'view') return planningPhaseOrder[a.sprint.phase] - planningPhaseOrder[b.sprint.phase];
+
+    if (order === 'nameAscending' || order === 'nameDescending') {
+      const byName = nameCollator.compare(normalizeDatabaseSearchText(a.sprint.name), normalizeDatabaseSearchText(b.sprint.name));
+
+      return order === 'nameAscending' ? byName : -byName;
+    }
+
     // ISO civil start dates are already validated when reading the plan.
     if (a.sprint.start === b.sprint.start) return 0;
     const startComparison = a.sprint.start < b.sprint.start ? -1 : 1;
@@ -256,13 +467,22 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
   const [copying, setCopying] = useState(false);
   const copyInFlight = useRef(false);
 
+  const planningPhaseLabel = (phase: NativeSprint['phase']) => {
+    if (mode === 'planning') {
+      if (phase === 'planned') return t('nativeSprint.planningNext');
+      if (phase === 'closed') return t('nativeSprint.planningLastClosed');
+    }
+
+    return t(`nativeSprint.phase.${phase}`);
+  };
+
   const copyVisibleReview = async () => {
     if (copyInFlight.current || (!sprints.length && !backlog.length)) return;
     const lines = sprints.map(({ sprint, rows, atClose }) => {
       const first = sprintDay(sprint.start);
       const last = sprintDay(sprint.end);
       const name = sprint.name.replace(/\s+/gu, ' ').trim();
-      const parts = [name, t(`nativeSprint.phase.${sprint.phase}`)];
+      const parts = [name, planningPhaseLabel(sprint.phase)];
 
       if (first && last) parts.push(sprint.start === sprint.end ? date.format(first) : `${date.format(first)} – ${date.format(last)}`);
       parts.push(t('nativeSprint.taskCount', { value: number.format(rows.length) }));
@@ -293,7 +513,7 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
 
   return (
     <details className='mx-2 mb-1 shrink-0 rounded border border-border-primary px-2 py-1 text-sm'>
-      <summary className='cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2'>
+      <summary ref={overviewHeading} className='cursor-pointer rounded font-medium focus-visible:outline focus-visible:outline-2'>
         {t('nativeSprint.overview')}
       </summary>
       <p className='mt-1 text-text-secondary'>{t('nativeSprint.visibleOnly')}</p>
@@ -318,12 +538,29 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
           <label htmlFor={searchId} className='mb-1 block text-text-secondary'>
             {t('nativeSprint.searchName')}
           </label>
-          <Input id={searchId} type='search' dir='auto' maxLength={120} value={query}
-            className='h-8' onChange={(event) => setQuery(event.currentTarget.value)}
-          />
+          <div className='flex min-w-0 items-center gap-2'>
+            <Input ref={searchInput} id={searchId} type='search' dir='auto' maxLength={120} value={query}
+              className='h-8 min-w-0 flex-1' onChange={(event) => setQuery(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !query) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery('');
+              }}
+            />
+            {query && (
+              <Button type='button' variant='ghost' size='sm' className='shrink-0'
+                onClick={() => {
+                  setQuery('');
+                  searchInput.current?.focus();
+                }}>
+                {t('nativeSprint.clearSearch')}
+              </Button>
+            )}
+          </div>
         </div>
       )}
-      {eligible.length > 1 && (
+      {(eligible.length > 1 || (eligible.length === 1 && order !== 'view')) && (
         <div className='my-2 flex min-w-0 flex-wrap items-center gap-2'>
           <label htmlFor={orderId} className='text-text-secondary'>{t('nativeSprint.reviewOrder')}</label>
           <select id={orderId} value={order}
@@ -331,13 +568,35 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
             onChange={(event) => {
               const next = orderModes.find((choice) => choice === event.currentTarget.value);
 
-              if (next) setOrder(next);
+              if (next) {
+                if (next === 'view' && eligible.length === 1) searchInput.current?.focus();
+                setOrder(next);
+              }
             }}>
             {orderModes.map((choice) => (
-              <option key={choice} value={choice}>{t(`nativeSprint.reviewOrders.${choice}`)}</option>
+              <option key={choice} value={choice}>
+                {t(mode === 'planning' && choice === 'view' ? 'nativeSprint.planningOrder' : `nativeSprint.reviewOrders.${choice}`)}
+              </option>
             ))}
           </select>
         </div>
+      )}
+      {mode !== 'backlog' && (query || order !== 'view') && (
+        <Button type='button' variant='ghost' size='sm' className='my-1' onClick={() => {
+          setQuery('');
+          setOrder('view');
+          (searchInput.current ?? overviewHeading.current)?.focus();
+        }}>
+          {t('nativeSprint.resetSprintList')}
+        </Button>
+      )}
+      {searching && sprints.length > 0 && (
+        <p role='status' className='my-2 text-text-secondary'>
+          {t('nativeSprint.sprintSearchResultCount', {
+            sprints: number.format(sprints.length),
+            tasks: number.format(sprints.reduce((count, item) => count + item.rows.length, 0)),
+          })}
+        </p>
       )}
       {(sprints.length > 0 || backlog.length > 0) && (
         <Button type='button' variant='outline' size='sm' className='my-1' loading={copying}
@@ -353,10 +612,11 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
         <ul key={mode} className='mt-1 max-h-44 space-y-1 overflow-y-auto'>
           {sprints.map(({ sprint, rows, atClose, visibleCompletion }) => (
             <SprintOverviewEntry key={`sprint:${sprint.id}`} rows={rows} onOpen={navigateToRow} visibleCompletion={visibleCompletion}
+              liveDoneField={sprint.phase === 'closed' ? undefined : liveDoneField} number={number} nameCollator={nameCollator}
               heading={(
                 <>
                   <span className='max-w-full truncate'>{sprint.name}</span>
-                  <span className='text-text-secondary'>{t(`nativeSprint.phase.${sprint.phase}`)}</span>
+                  <span className='text-text-secondary'>{planningPhaseLabel(sprint.phase)}</span>
                   {sprintPeriod(sprint.start, sprint.end)}
                   <span className='text-text-secondary'>{t('nativeSprint.taskCount', { value: number.format(rows.length) })}</span>
                   {atClose && (
@@ -375,7 +635,8 @@ function ScopedSprintOverview({ summary, planningIds, navigateToRow, locale }: {
             />
           ))}
           {backlog.length > 0 && (
-            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow}
+            <SprintOverviewEntry key='backlog' rows={backlog} onOpen={navigateToRow} liveDoneField={liveDoneField}
+              number={number} nameCollator={nameCollator}
               heading={(
                 <>
                   <span>{t('nativeSprint.backlog')}</span>

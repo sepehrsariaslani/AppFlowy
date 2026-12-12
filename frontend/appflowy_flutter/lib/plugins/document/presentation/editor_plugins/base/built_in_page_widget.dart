@@ -77,7 +77,7 @@ class _BuiltInPageWidgetState extends State<BuiltInPageWidget> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('notionUi.inlineDatabaseLoadFailed'.tr(),
-                  style: TextStyle(color: colors.onSurfaceVariant)),
+                  style: TextStyle(color: colors.onSurfaceVariant),),
                 TextButton.icon(
                   onPressed: () => setState(_reload),
                   icon: const Icon(Icons.refresh, size: 18),

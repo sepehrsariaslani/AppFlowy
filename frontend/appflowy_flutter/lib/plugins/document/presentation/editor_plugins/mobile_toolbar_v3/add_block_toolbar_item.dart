@@ -107,7 +107,7 @@ class _AddBlockMenuState extends State<AddBlockMenu> {
     ).buildTypeOptionMenuItemValues(context).where((item) =>
       matchesSlashSearch(_query.text, [item.text, item.value,
         if (item.value.startsWith('database.')) ...['دیتابیس', 'پایگاه داده', 'database'],
-      ])).toList();
+      ]),).toList();
     final databases = values.where((item) => item.value.startsWith('database.')).toList();
     final blocks = values.where((item) => !item.value.startsWith('database.')).toList();
     final colors = Theme.of(context).colorScheme;
@@ -141,7 +141,7 @@ class _AddBlockMenuState extends State<AddBlockMenu> {
             padding: const EdgeInsets.symmetric(vertical: 24),
             child: Text(LocaleKeys.inlineActions_noResults.tr(),
               textAlign: TextAlign.center,
-              style: TextStyle(color: colors.onSurfaceVariant)),
+              style: TextStyle(color: colors.onSurfaceVariant),),
           ),
       ],
     );
@@ -156,7 +156,7 @@ class _AddBlockMenuState extends State<AddBlockMenu> {
           padding: const EdgeInsetsDirectional.fromSTEB(8, 6, 8, 4),
           child: Text(label, style: TextStyle(
             fontSize: 12, fontWeight: FontWeight.w600, color: colors.onSurfaceVariant,
-          )),
+          ),),
         ),
         for (final item in items)
           ListTile(

@@ -37,7 +37,9 @@ class FavoriteOrder {
     final allIds = all.map(id).toList();
     final visibleIds = visible.map(id).toList();
     if (allIds.toSet().length != allIds.length ||
-        visibleIds.toSet().length != visibleIds.length) return null;
+        visibleIds.toSet().length != visibleIds.length) {
+      return null;
+    }
     final visibleSet = visibleIds.toSet();
     final projected = allIds.where(visibleSet.contains).toList();
     if (projected.length != visibleIds.length) return null;
@@ -57,7 +59,9 @@ class FavoriteOrder {
 
   static List<T>? reorder<T>(List<T> values, int oldIndex, int newIndex) {
     if (oldIndex < 0 || oldIndex >= values.length ||
-        newIndex < 0 || newIndex > values.length) return null;
+        newIndex < 0 || newIndex > values.length) {
+      return null;
+    }
     final adjusted = newIndex > oldIndex ? newIndex - 1 : newIndex;
     if (adjusted == oldIndex) return null;
     final copy = List<T>.of(values);

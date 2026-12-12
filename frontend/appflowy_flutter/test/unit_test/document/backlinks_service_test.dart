@@ -27,7 +27,8 @@ void main() {
     );
     expect(BacklinksService.countReferencingBlocks(
       data, 'target', workspaceId: 'local',
-    ), 1);
+    ), 1,
+    );
   });
 
   test('returns a readable source with an independent document root ID', () async {
@@ -87,7 +88,10 @@ void main() {
       canReadPage: (_) async => true,
     );
     await expectLater(service.findForPage(targetViewId: 'target',
-        expectedScope: scope), throwsStateError);
+        expectedScope: scope,
+      ),
+      throwsStateError,
+    );
     expect(enumerated, isFalse);
   });
 
@@ -125,10 +129,12 @@ void main() {
       readDocument: (_) async => document('root'),
     );
     expect((await service.findForPage(targetViewId: 'target', cache: cache))
-        .references.length, 1);
+        .references.length, 1,
+    );
     allowed = false;
     expect((await service.findForPage(targetViewId: 'target', cache: cache))
-        .references, isEmpty);
+        .references, isEmpty,
+    );
   });
 
   test('navigation rechecks membership and the actual referencing document', () async {
@@ -166,7 +172,8 @@ void main() {
     );
     expect(await service.canOpenReference(
       scope: scope, targetViewId: 'target', referenceViewId: 'source',
-    ), isFalse);
+    ), isFalse,
+    );
   });
 
   test('rejects nonlocal context before reading pages', () async {

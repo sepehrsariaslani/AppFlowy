@@ -2,7 +2,7 @@ name: Website Persian Smoke
 
 on:
   push:
-    branches: [main]
+    branches: [main, develope]
     paths: ['apps/website/**', '.github/workflows/website_locale_ci.yaml']
   pull_request:
     paths: ['apps/website/**', '.github/workflows/website_locale_ci.yaml']

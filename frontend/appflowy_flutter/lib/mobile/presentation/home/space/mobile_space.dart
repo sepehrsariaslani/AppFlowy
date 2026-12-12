@@ -142,10 +142,12 @@ class _Pages extends StatelessWidget {
           }
           final archive = PageArchiveScope.of(context);
           final visible = childViews.where((view) => archive?.hides(view) != true).toList();
-          if (visible.isEmpty) return Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text('notionUi.emptyPageTree'.tr(), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
-          );
+          if (visible.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text('notionUi.emptyPageTree'.tr(), style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+            );
+          }
           return Column(
             children: visible
                 .map(

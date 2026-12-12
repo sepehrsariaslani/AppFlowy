@@ -29,7 +29,8 @@ class _Storage implements KeyValueStorage {
 void main() {
   test('history round trip preserves cursor and skips inaccessible pages', () {
     final saved = TabSession(tabs: [], activeId: 'b', history: ['a','deleted','b','c'],
-      historyCursor: 2, closed: ['closed','deleted']);
+      historyCursor: 2, closed: ['closed','deleted'],
+    );
     final decoded = TabSession.decode(saved.encode())!;
     final history = NavigationHistory();
     final closed = ClosedTabHistory();
@@ -59,7 +60,8 @@ void main() {
     final snapshot = TabSession(tabs: [
       (id: 'a', pinned: false), (id: 'b', pinned: true),
       (id: 'c', pinned: false), (id: 'b', pinned: false),
-    ], activeId: 'c');
+    ], activeId: 'c',
+    );
     final decoded = TabSession.decode(snapshot.encode())!;
     expect(decoded.tabs.map((tab) => tab.id), ['b', 'a', 'c']);
     expect(decoded.tabs.first.pinned, isTrue);

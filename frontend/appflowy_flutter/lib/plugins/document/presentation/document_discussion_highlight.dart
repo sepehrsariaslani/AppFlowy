@@ -1,6 +1,5 @@
 import 'package:appflowy/plugins/document/presentation/document_discussion_navigation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:appflowy_editor/appflowy_editor.dart';
 
 /// Return only geometry belonging to this viewport. Detached, off-screen or
@@ -171,7 +170,7 @@ class _DiscussionOutlinePainter extends CustomPainter {
           canvas.drawRect(box, Paint()..color = color.withValues(alpha: 0.20));
           canvas.drawLine(box.bottomLeft, box.bottomRight, Paint()
             ..color = color
-            ..strokeWidth = 2);
+            ..strokeWidth = 2,);
         }
         canvas.restore();
       } catch (_) {
@@ -189,7 +188,7 @@ class _DiscussionOutlinePainter extends CustomPainter {
     canvas.drawRRect(outline, Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2);
+      ..strokeWidth = 2,);
     canvas.restore();
   }
 

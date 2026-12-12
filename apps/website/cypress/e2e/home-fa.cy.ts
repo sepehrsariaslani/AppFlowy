@@ -149,6 +149,15 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('checks for forms and advertised offers independently of the pricing guidance links', () => {
+    cy.viewport(390, 844);
+    cy.visit('/plans');
+    cy.get('[data-testid="hambaft-plans"]').within(() => {
+      cy.get('#hambaft-purchase-status').should('be.visible');
+      cy.get('form').should('not.exist');
+    });
+  });
+
   it('does not advertise upstream SEO identity on branded routes', () => {
     const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') || '';
 
@@ -756,6 +765,11 @@ describe('Persian Hambaft home introduction', () => {
     }).within(() => {
       cy.get('tbody th[scope="row"]').should('have.length', 3);
       cy.contains('این جدول برای ثبت دستی است').should('be.visible');
+      cy.get('#meeting-action-checklist').within(() => {
+        cy.contains('h2', 'از پیش‌نمایش جلسه چک‌لیست بگیرید').should('be.visible');
+        cy.contains('p', 'اگر در نسخهٔ وب').should('contain.text', 'انتخاب همهٔ اقدام‌های نمایش‌داده‌شده');
+        cy.contains('p', 'این گزینه در جدول تسک نمی‌سازد').should('be.visible');
+      });
       cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
       cy.contains('a', 'دیدن قالب و راهنمای ورود فایل').click();
     });
@@ -861,11 +875,15 @@ describe('Persian Hambaft missing pages', () => {
       .within(() => {
         cy.get('h1').should('have.text', 'این صفحه پیدا نشد');
         cy.contains('a', 'خانهٔ هم‌بافت').should('have.attr', 'href', '/');
-        cy.contains('a', 'راهنمای هم‌بافت').should('have.attr', 'href', '/help');
+        cy.contains('a', 'جست‌وجو در راهنمای هم‌بافت').should('have.attr', 'href', '/help#search-help');
       });
-    cy.get('[data-testid="hambaft-not-found"]').contains('a', 'راهنمای هم‌بافت').click();
+    cy.get('[data-testid="hambaft-not-found"]').contains('a', 'جست‌وجو در راهنمای هم‌بافت').click();
     cy.location('pathname').should('eq', '/help');
-    cy.get('[data-testid="hambaft-help"]').should('be.visible');
+    cy.location('hash').should('eq', '#search-help');
+    cy.location('search').should('eq', '');
+    cy.get('#search-help').find('input[type="search"]').should('be.enabled').and('have.value', '').type('ورود');
+    cy.get('#search-help').contains('a', 'ورود و دسترسی').should('have.attr', 'href', '#login').click();
+    cy.location('hash').should('eq', '#login');
   });
 
   it('leaves the direct home recovery link usable on desktop', () => {
@@ -1156,6 +1174,23 @@ it('finds a starter template by Persian keyboard variants and jumps to the actua
   cy.get('#starter-projects').should('exist');
 });
 
+it('opens a real project example from the starter found by a task-board search on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/starter-kits');
+  cy.get('[data-testid="hambaft-starter-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('کانبان');
+    cy.contains('a', 'مدیریت کارهای پروژه').should('have.attr', 'href', '#starter-projects').click();
+  });
+  cy.location('hash').should('eq', '#starter-projects');
+  cy.get('#starter-projects').within(() => {
+    cy.get('a[download]').should('have.attr', 'download', 'hambaft-project-work.csv');
+    cy.contains('p', 'دسترسی یا اعلان ایجاد نمی‌کند').should('be.visible');
+    cy.contains('a', 'نمونهٔ اجرای پروژه را ببینید').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.get('[data-testid="hambaft-project-use-case"]').should('be.visible');
+});
+
 describe('Public project CSV preview', () => {
   const sample = '/starter-files/hambaft-project-work.csv';
 
@@ -1184,8 +1219,10 @@ describe('Public project CSV preview', () => {
     cy.get('[data-testid="hambaft-project-csv-preview"]').find('[role="status"]')
       .should('contain.text', 'پیش‌نمایش بارگذاری نشد');
     cy.get('#starter-projects a[download]').should('have.attr', 'href', sample);
-    cy.get('[data-testid="hambaft-project-csv-preview"]').contains('button', 'تلاش دوباره').click();
+    cy.get('[data-testid="hambaft-project-csv-preview"]').contains('button', 'تلاش دوباره').focus().click();
     cy.get('[data-testid="hambaft-project-csv-preview"]').find('tbody tr').should('have.length', 3);
+    cy.focused().should('match', '[data-testid="hambaft-project-csv-preview"] summary');
+    cy.get('[data-testid="hambaft-project-csv-preview"]').should('have.attr', 'open');
   });
 });
 
@@ -1213,6 +1250,8 @@ it('reaches the Persian income and expense example and downloads the real offlin
 it('separates upstream Flutter packages from Hambaft templates in Persian', () => {
   cy.viewport(390, 844);
   cy.visit('/appflowy-blocks');
+  cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
+  cy.get('section[aria-labelledby="upstream-blocks-title"]').should('be.visible');
   cy.get('head meta[name="robots"]').should('have.attr', 'content').and('contain', 'noindex');
   cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/appflowy-blocks');
   cy.get('[data-testid="appflowy-legacy-blocks"]').should(($page) => {
@@ -1293,11 +1332,51 @@ it('links the sprint planning update to its Persian project guide on mobile', ()
     cy.contains('h2', 'کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید').should('be.visible');
     cy.contains('کارها را به دورهٔ دیگری منتقل نمی‌کند').should('be.visible');
     cy.contains('ممکن است نسخهٔ فعلی فضای کارتان هنوز آن را نداشته باشد').should('be.visible');
+    cy.get('[data-testid="project-sprint-planning-default"]').within(() => {
+      cy.contains('ترتیب برنامه‌ریزی: فعال، بعدی، آخرین بسته').should('be.visible');
+      cy.contains('بک‌لاگ آخر می‌ماند').should('be.visible');
+      cy.contains('اسپرینت دیگری جای آن نمی‌آید').should('be.visible');
+      cy.contains('همان بخش‌های روی صفحه را به همان ترتیب').should('be.visible');
+    });
+    cy.get('[data-testid="project-sprint-name-order"]').within(() => {
+      cy.contains('h3', 'دوره‌ها را بر اساس نام مرتب کنید').should('be.visible');
+      cy.contains('پکیج ۲» قبل از «پکیج ۱۲').should('be.visible');
+      cy.contains('بک‌لاگ آخر می‌ماند').should('be.visible');
+    });
     cy.get('[data-testid="project-closed-sprint-counts"]').within(() => {
       cy.contains('ناتمام با ثبت‌نشده فرق دارد').should('be.visible');
       cy.contains('فقط یک کار قطعاً ناتمام بوده').should('be.visible');
       cy.contains('جمع به کارهای همین نما محدود است').should('be.visible');
     });
+  });
+});
+
+it('opens the current sprint status guide from Persian project help on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help#first-project');
+  cy.get('#first-project').contains('a', 'پیدا کردن کارهای ناتمام اسپرینت').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-current-sprint-status');
+  cy.get('[data-testid="project-current-sprint-status-guide"]').within(() => {
+    cy.contains('h3', 'فقط کارهای ناتمامِ همین دوره را پیدا کنید').should('be.visible');
+    cy.contains('به چک‌باکس تکمیلِ همان جدول نیاز دارد').should('be.visible');
+    cy.contains('این کارها را ناتمام حساب نکنید').should('be.visible');
+    cy.contains('نتیجهٔ ثبت‌شدهٔ زمان بستن').should('be.visible');
+  });
+});
+
+it('opens the conditional web backlog status guide from Persian project help', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help#first-project');
+  cy.get('#first-project').contains('a', 'پیدا کردن کارهای ناتمام بک‌لاگ').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-backlog-status');
+  cy.get('[data-testid="project-backlog-status-guide"]').within(() => {
+    cy.contains('h3', 'کارهای ناتمامِ بدون اسپرینت را پیدا کنید').should('be.visible');
+    cy.contains('فقط بک‌لاگ').should('be.visible');
+    cy.contains('ستون تیکِ تکمیل').should('be.visible');
+    cy.contains('در «نامشخص» می‌مانند، نه «ناتمام»').should('be.visible');
+    cy.contains('ممکن است نسخهٔ فعلی فضای کارتان هنوز این فیلتر را نداشته باشد').should('be.visible');
   });
 });
 
@@ -1353,13 +1432,17 @@ it('links the AI comparison to the Persian row review guide without claiming aut
 it('browses Persian starter groups with stable template anchors on mobile', () => {
   cy.viewport(390, 844);
   cy.visit('/starter-kits');
-  cy.get('[data-testid="hambaft-starter-group-nav"]').contains('a', 'هزینه و دخل‌وخرج').click();
+  cy.get('[data-testid="hambaft-starter-group-nav"]').within(() => {
+    cy.contains('a', 'پروژه و کار تیمی').should('contain.text', '۲ قالب');
+    cy.contains('a', 'هزینه و دخل‌وخرج').should('contain.text', '۳ قالب').click();
+  });
   cy.location('hash').should('eq', '#starter-group-money');
   cy.get('#starter-group-money').within(() => {
     cy.contains('h2', 'هزینه و دخل‌وخرج').should('be.visible');
     cy.contains('h3', 'ثبت هزینه‌های پروژه').should('be.visible');
     cy.contains('h3', 'ثبت دخل‌وخرج ساده').should('be.visible');
     cy.contains('h3', 'فاکتور فروش با جدول اقلام').should('be.visible');
+    cy.get('article').should('have.length', 3);
     cy.get('a[download]').should('have.length', 4).then(($downloads) => {
       expect($downloads.toArray().map((link) => link.getAttribute('download')).sort()).to.deep.equal([
         'hambaft-income-expense.csv',
@@ -1578,6 +1661,19 @@ it('links the Persian first-project help to the conditional List color guide', (
   });
 });
 
+it('links first-project help to the Web List hierarchy guide', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help#first-project');
+  cy.get('#first-project').contains('a', 'دیدن زیرتسک‌ها در نمای فهرست').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-list-subtasks');
+  cy.get('[data-testid="project-list-subtasks-guide"]').within(() => {
+    cy.contains('نوع ردیف‌ها').should('be.visible');
+    cy.contains('شاخه‌های جمع‌شده همچنان بسته می‌مانند').should('be.visible');
+    cy.contains('فیلترهای نما را کنار نمی‌زند').should('be.visible');
+  });
+});
+
 it('links the meeting update to the Persian guide for one-sided transcript time filters', () => {
   cy.viewport(390, 844);
   cy.visit('/updates');
@@ -1587,6 +1683,260 @@ it('links the meeting update to the Persian guide for one-sided transcript time 
   cy.get('[data-testid="hambaft-meeting-time-guide"]').within(() => {
     cy.contains('فقط «از زمان»').should('be.visible');
     cy.contains('فقط «تا زمان»').should('be.visible');
+    cy.contains('p', 'آخرین بازهٔ اعمال‌شده باقی می‌ماند').should('contain.text', 'دوباره «اعمال فیلتر زمان» را بزنید');
     cy.contains('فیلتر مدل را دوباره اجرا نمی‌کند').should('be.visible');
+  });
+});
+
+it('marks the active Persian top-level link on desktop and in the mobile menu', () => {
+  cy.viewport(1280, 900);
+  cy.visit('/plans');
+  cy.get('nav[aria-label="منوی اصلی هم‌بافت"]').within(() => {
+    cy.get('.navigation a[href="/plans"]').should('have.attr', 'aria-current', 'page');
+    cy.get('.navigation a[href="/"]').should('not.have.attr', 'aria-current');
+  });
+
+  cy.viewport(390, 844);
+  cy.get('button[aria-label="باز کردن منو"]').should('not.be.disabled').click();
+  cy.get('#hambaft-mobile-menu').within(() => {
+    cy.get('a.drawer-nav-row[href="/plans"]').should('have.attr', 'aria-current', 'page');
+    cy.get('a.drawer-nav-row[href="/"]').should('not.have.attr', 'aria-current');
+  });
+});
+
+it('keeps invoice CSV downloads available while explaining the real-use limits in Persian', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/sales-invoice');
+  cy.get('[data-testid="hambaft-sales-invoice-guide"]').should('have.attr', 'dir', 'rtl').within(() => {
+    cy.contains('a', 'دریافت فایل فاکتورها').should('have.attr', 'download', 'hambaft-invoices.csv');
+    cy.contains('a', 'دریافت فایل اقلام فاکتور').should('have.attr', 'download', 'hambaft-invoice-items.csv');
+    cy.get('aside[aria-labelledby="sales-invoice-readiness"]').within(() => {
+      cy.contains('h2', 'پیش از ثبت فاکتور واقعی').should('be.visible');
+      cy.contains('p', 'برای هر فاکتور یک ردیف جدا').should('contain.text', 'همان کالای کاتالوگ');
+      cy.contains('p', 'دو فاکتور آزمایشی').should('contain.text', 'بعد از بارگذاری دوباره');
+      cy.contains('p', 'فرمول یا رول‌آپ').should('contain.text', 'جدا از جمع زیرجدول');
+    });
+  });
+});
+
+it('finds meeting follow-up in Persian help and opens the checklist guide on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    const search = 'input[type="search"]';
+    cy.get(search).type('چكليست جلسه');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up');
+    cy.get(search).clear().type('Markdown جلسه');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
+  });
+  cy.location('hash').should('eq', '#meeting-follow-up');
+  cy.get('#meeting-follow-up').within(() => {
+    cy.contains('کپی چک‌لیست، تسک یا یادآوری ایجاد نمی‌کند').should('be.visible');
+    cy.contains('a', 'پیدا کردن حرف‌های جلسه بر اساس زمان')
+      .should('have.attr', 'href', '/use-cases/meeting-follow-up#meeting-transcript-time');
+    cy.contains('a', 'کپی چک‌لیست اقدام‌های جلسه').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-action-checklist');
+  cy.get('#meeting-action-checklist').contains('از پیش‌نمایش جلسه چک‌لیست بگیرید').should('be.visible');
+  cy.get('#meeting-action-checklist').contains('p', 'تیک‌های دیگر عوض نمی‌شوند').should('be.visible');
+});
+
+it('finds the meeting action source guide without changing the app or the download', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('منبع اقدام');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up');
+    cy.get('input[type="search"]').clear().type('بازگشت اقدام');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
+  });
+  cy.get('#meeting-follow-up').contains('a', 'باز کردن منبع اقدام جلسه').click();
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-action-source');
+  cy.get('#meeting-action-source').within(() => {
+    cy.contains('h2', 'منبع یک اقدام را پیش از ثبت بررسی کنید').should('be.visible');
+    cy.contains('p', '«چند ارجاع»').should('contain.text', 'تب باز می‌شود بی‌آنکه به یک بند خاص بپرد');
+    cy.contains('p', 'بازگشت به اقدام‌های جلسه').should('contain.text', 'تیک‌های قبلی سر جایشان می‌مانند');
+    cy.contains('p', 'خلاصهٔ تازه را دوباره بررسی کنید').should('be.visible');
+    cy.contains('p', 'چیزی در جدول تسک ثبت نمی‌کند').should('exist');
+  });
+  cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
+});
+
+it('jumps to the selected project topic from the mobile guide navigation', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/project-management');
+  cy.get('[data-testid="hambaft-project-guide-nav"]').within(() => {
+    cy.get('a').should(($links) => {
+      expect($links.toArray().map((link) => link.getAttribute('href'))).to.deep.equal([
+        '#project-list-subtasks',
+        '#project-board-subgroups',
+        '#project-dependencies',
+        '#project-sprint-planning',
+        '#project-subtables',
+      ]);
+    });
+    cy.contains('a', 'هزینه‌های پروژه').should('have.attr', 'href', '#project-subtables').click();
+  });
+  cy.location('hash').should('eq', '#project-subtables');
+  cy.get('#project-subtables').contains('h2', 'هزینه‌های هر پروژه را همان‌جا ببینید').should('be.visible');
+  cy.get('[data-testid="hambaft-project-guide-nav"]').contains('a', 'مرور اسپرینت').click();
+  cy.location('hash').should('eq', '#project-sprint-planning');
+  cy.get('#project-sprint-planning').contains('h2', 'کارهای دورهٔ بعد را کنار بک‌لاگ بررسی کنید').should('be.visible');
+  cy.get('[data-testid="hambaft-project-guide-nav"]').contains('a', 'شمار کارت‌های برد').click();
+  cy.location('hash').should('eq', '#project-board-subgroups');
+  cy.get('#project-board-subgroups').contains('h2', 'شمار کارت‌های نمایان را با تعداد کارهای یکتا اشتباه نگیرید').should('be.visible');
+});
+
+it('finds the sprint review reset guide without implying changes to tasks', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('بازنشانی اسپرینت');
+    cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+  });
+  cy.get('#first-project').contains('a', 'بازنشانی مرور تسک‌های اسپرینت').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-sprint-review-reset');
+  cy.get('#project-sprint-review-reset').within(() => {
+    cy.contains('p', 'فیلتر وضعیت سر جایش می‌ماند').should('be.visible');
+    cy.contains('p', 'وضعیت هیچ تسکی تغییر نمی‌کند').should('be.visible');
+  });
+});
+
+it('finds the sprint-name guide and explains counts within the current view', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('نام اسپرینت');
+    cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+  });
+  cy.get('#first-project').contains('a', 'جست‌وجو و شمارش اسپرینت‌ها').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-sprint-name-search');
+  cy.get('#project-sprint-name-search').within(() => {
+    cy.contains('p', 'بک‌لاگ در شمارش جست‌وجو نیست').should('be.visible');
+    cy.contains('p', 'فیلترهای جدول به‌هم نمی‌خورند').should('be.visible');
+  });
+});
+
+it('finds the mobile project guide that explains visible and unique board counts', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('کارت زیرگروه');
+    cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+  });
+  cy.get('#first-project').contains('a', 'خواندن شمار کارت‌های برد').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-board-subgroups');
+  cy.get('#project-board-subgroups').within(() => {
+    cy.contains('p', 'زیرگروه‌های بسته در این شمارش نیستند').should('be.visible');
+    cy.contains('p', 'کارهای یکتای همان ستون را می‌شمارد').should('be.visible');
+    cy.contains('p', 'اگر گروه بسته است، بسته می‌ماند').should('be.visible');
+    cy.contains('p', 'برگشت به کارت‌های صفحهٔ اول').should('be.visible');
+  });
+});
+
+it('finds the guide for copying decisions rather than action checklists', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('بازگشت تصمیم');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
+  });
+  cy.get('#meeting-follow-up').contains('a', 'کپی فهرست تصمیم‌های جلسه').click();
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-decision-markdown');
+  cy.get('#meeting-decision-markdown').within(() => {
+    cy.contains('p', 'نه چک‌لیست اقدام').should('be.visible');
+    cy.contains('p', 'متن جلسه و ارجاع‌ها کپی نمی‌شوند').should('be.visible');
+    cy.contains('p', 'بدون ارجاع معتبر به همین جلسه').should('be.visible');
+    cy.contains('p', 'اگر «چند ارجاع» می‌بینید').should('be.visible');
+    cy.contains('p', 'بازگشت به تصمیم جلسه').should('be.visible');
+    cy.contains('p', 'خلاصهٔ تازه را دوباره بررسی کنید').should('be.visible');
+    cy.contains('p', 'فقط متن همان تصمیم کپی شود').should('be.visible');
+  });
+  cy.get('[data-testid="hambaft-meeting-follow-up-csv"]').should('have.attr', 'download', 'hambaft-meeting-follow-up.csv');
+});
+
+it('checks marketing guide redirects without visiting an external host', () => {
+  for (const [url, destination] of [
+    ['/guide', 'https://docs.hambaft.ir'],
+    ['/guide/getting-started-with-appflowy', 'https://docs.hambaft.ir/getting-started-with-appflowy'],
+  ]) {
+    cy.request({ url, followRedirect: false }).then((response) => {
+      expect(response.status).to.equal(308);
+      expect(String(response.headers.location).replace(/\/$/, '')).to.equal(destination);
+    });
+  }
+});
+
+it('keeps one main landmark and skip target in both Persian guide templates', () => {
+  cy.viewport(390, 844);
+  for (const [view, marker, heading] of [
+    ['index', 'hambaft-guide-index', 'hambaft-guide-index-title'],
+    ['article', 'hambaft-guide-article', 'hambaft-guide-article-title'],
+  ]) {
+    cy.visit(`/hambaft-ci-chunk-recovery?guide=${view}`);
+    cy.get(`[data-testid="${marker}"]`).should('be.visible')
+      .and('have.attr', 'aria-labelledby', heading);
+    cy.get(`section[aria-labelledby="${heading}"]`)
+      .should('have.attr', 'dir', 'rtl').and('have.attr', 'lang', 'fa');
+    cy.get(`h1#${heading}`).should('be.visible');
+    cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
+    cy.get('.hambaft-skip-link').focus().click();
+    cy.focused().should('have.attr', 'id', 'hambaft-main-content');
+  }
+});
+
+it('finds Persian guide phrases typed with Arabic letters and clears search without losing focus', () => {
+  cy.viewport(390, 844);
+  cy.visit('/hambaft-ci-chunk-recovery?guide=index');
+  cy.get('[data-testid="hambaft-guide-index"]').within(() => {
+    const input = () => cy.get('#guide-search');
+
+    input().type('پيمايش با نوار كناری');
+    cy.contains('a', 'پیمایش با نوار کناری').should('be.visible');
+    cy.contains('a', 'ساخت اولین صفحه').should('not.exist');
+    input().type('{esc}').should('have.value', '');
+    cy.focused().should('have.attr', 'id', 'guide-search');
+    cy.contains('a', 'ساخت اولین صفحه').should('be.visible');
+    input().type('عبارت بی‌نتیجه');
+    cy.contains('[role="status"]', 'مقاله‌ای با این عبارت پیدا نشد.').should('be.visible');
+    cy.contains('button', 'پاک‌کردن').click();
+    cy.focused().should('have.attr', 'id', 'guide-search');
+    input().should('have.value', '');
+  });
+});
+
+it('jumps to real sections in a Persian guide article without adding a menu to a single-section guide', () => {
+  cy.viewport(390, 844);
+  cy.visit('/hambaft-ci-chunk-recovery?guide=article');
+  cy.get('nav[aria-labelledby="hambaft-guide-toc"]').should('not.exist');
+  cy.visit('/hambaft-ci-chunk-recovery?guide=sections');
+  cy.get('nav[aria-labelledby="hambaft-guide-toc"]').within(() => {
+    cy.get('a').should('have.length', 3);
+    cy.contains('a', 'محتوا را اضافه کنید').should('have.attr', 'href', '#section-2').focus().click();
+  });
+  cy.location('hash').should('eq', '#section-2');
+  cy.focused().should('have.attr', 'id', 'section-2');
+  cy.get('#section-2').should('have.attr', 'aria-labelledby', 'section-heading-2')
+    .contains('h2', 'محتوا را اضافه کنید').should('be.visible');
+});
+
+it('finds the target language guide and distinguishes review from direct translation', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('زبان مقصد ترجمه');
+    cy.contains('a', 'خلاصه و ترجمهٔ ردیف').should('have.attr', 'href', '#ai-row-review').click();
+  });
+  cy.location('hash').should('eq', '#ai-row-review');
+  cy.get('[data-testid="hambaft-ai-row-guide"]').within(() => {
+    cy.contains('p', 'قبل از ساخت پیش‌نمایش آن را چک کنید').should('be.visible');
+    cy.contains('p', 'بازبینیِ قبلی با زبان تازه چیزی نمی‌فرستد').should('be.visible');
+    cy.contains('p', 'دکمهٔ اجرای مستقیم، مرحلهٔ بازبینی و تأیید این مسیر را ندارد').should('be.visible');
   });
 });

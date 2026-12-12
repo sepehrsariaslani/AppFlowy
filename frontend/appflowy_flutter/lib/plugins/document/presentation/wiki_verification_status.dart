@@ -311,7 +311,9 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
       final scope = await BacklinksService.currentLocalScope();
       if (!context.mounted || scope == null ||
           !_canEditInCurrentContext(context, viewId) ||
-          context.read<DocumentBloc>().state.userProfilePB?.id.toString() != scope.userId) return;
+          context.read<DocumentBloc>().state.userProfilePB?.id.toString() != scope.userId) {
+        return;
+      }
       String? expiration;
       if (action == 'set_expiry') {
         final now = DateTime.now();
@@ -343,7 +345,9 @@ class _WikiVerificationStatusState extends State<WikiVerificationStatus>
       // review metadata after the local page became read-only or locked.
       if (!await RustPageAccessLevelRepositoryImpl().canReadPage(viewId) ||
           await BacklinksService.currentLocalScope() != scope ||
-          !context.mounted || !_canEditInCurrentContext(context, viewId)) return;
+          !context.mounted || !_canEditInCurrentContext(context, viewId)) {
+        return;
+      }
 
       final now = DateTime.now().toUtc().toIso8601String();
       final result = await ViewBackendService.updateViewExtra(

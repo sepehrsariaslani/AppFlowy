@@ -20,7 +20,9 @@ List<double> resizeColumnPair(
 ) {
   if (index < 0 || index + 1 >= ratios.length ||
       !availableWidth.isFinite || availableWidth <= 0 ||
-      !deltaPixels.isFinite) return List.of(ratios);
+      !deltaPixels.isFinite) {
+    return List.of(ratios);
+  }
   final next = List<double>.of(ratios);
   final pair = ratios[index] + ratios[index + 1];
   if (!pair.isFinite || pair <= 0) return next;

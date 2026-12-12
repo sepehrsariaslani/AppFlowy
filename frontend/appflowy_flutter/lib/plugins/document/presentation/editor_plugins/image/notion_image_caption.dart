@@ -35,12 +35,16 @@ class _NotionImageCaptionState extends State<NotionImageCaption> {
         builder: (_) => NotionCaptionDialog(initial: original),
       );
       if (!mounted || editor != widget.editorState || !_editable ||
-          value == null || value == original) return;
+          value == null || value == original) {
+        return;
+      }
       final current = editor.getNodeAtPath(widget.node.path);
       if (current == null || current.id != id ||
-          notionImageCaption(current) != original) return;
+          notionImageCaption(current) != original) {
+        return;
+      }
       await editor.apply(editor.transaction
-        ..updateNode(current, {notionImageCaptionKey: value}));
+        ..updateNode(current, {notionImageCaptionKey: value}),);
     } finally {
       _editing = false;
     }
@@ -116,9 +120,9 @@ class NotionCaptionDialogState extends State<NotionCaptionDialog> {
     ),
     actions: [
       TextButton(onPressed: () => Navigator.pop(context),
-        child: Text(LocaleKeys.button_cancel.tr())),
+        child: Text(LocaleKeys.button_cancel.tr()),),
       FilledButton(onPressed: () => Navigator.pop(context, _controller.text.trim()),
-        child: Text(LocaleKeys.button_done.tr())),
+        child: Text(LocaleKeys.button_done.tr()),),
     ],
   );
 }

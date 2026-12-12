@@ -7,7 +7,10 @@
     </button>
   </header>
   <dl class="admin-user-facts">
-    <dt>ایمیل</dt><dd><bdi dir="ltr">{{ user.email|escape }}</bdi></dd>
+    <dt>ایمیل</dt>
+    <dd data-admin-contact-email>
+      {% if user.email.trim().is_empty() %}ایمیلی ثبت نشده است.{% else %}<bdi dir="ltr">{{ user.email|escape }}</bdi>{% endif %}
+    </dd>
     <dt>نقش احراز هویت</dt>
     <dd data-admin-auth-role>
       {% let role = user.role.trim() %}
@@ -17,6 +20,8 @@
       کاربر احرازشده (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
       {% else if role == "anon" %}
       نقش ناشناس (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
+      {% else if role == "supabase_admin" %}
+      نقش مدیر سامانه (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
       {% else if role == "service_role" %}
       نقش سرویس (<bdi dir="ltr">{{ user.role|escape }}</bdi>)
       {% else %}
@@ -30,7 +35,9 @@
     <dd>
       {% match user.email_confirmed_at %}
       {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}زمان تأیید ایمیل ثبت نشده{% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
       {% when None %}زمان تأیید ایمیل ثبت نشده
       {% endmatch %}
     </dd>
@@ -38,7 +45,9 @@
     <dd>
       {% match user.phone_confirmed_at %}
       {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}زمان تأیید تلفن ثبت نشده{% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
       {% when None %}زمان تأیید تلفن ثبت نشده
       {% endmatch %}
     </dd>
@@ -46,12 +55,24 @@
     <dd>
       {% match user.last_sign_in_at %}
       {% when Some with (stamp) %}
+      {% if stamp.trim().is_empty() %}زمان آخرین ورود ثبت نشده{% else %}
       <time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% endif %}
       {% when None %}زمان آخرین ورود ثبت نشده
       {% endmatch %}
     </dd>
-    <dt>زمان ایجاد</dt><dd><time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time></dd>
-    <dt>آخرین به‌روزرسانی</dt><dd><time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time></dd>
+    <dt>زمان ایجاد</dt>
+    <dd>
+      {% if user.created_at.trim().is_empty() %}زمان ایجاد ثبت نشده{% else %}
+      <time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time>
+      {% endif %}
+    </dd>
+    <dt>آخرین به‌روزرسانی</dt>
+    <dd>
+      {% if user.updated_at.trim().is_empty() %}زمان آخرین به‌روزرسانی ثبت نشده{% else %}
+      <time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time>
+      {% endif %}
+    </dd>
   </dl>
 
   <form class="admin-user-form" hx-put="../../web-api/admin/user/{{ user.id|escape }}" hx-target="#none"
@@ -59,8 +80,9 @@
     <div class="admin-user-form-field">
       <label for="admin-new-password">رمز عبور جدید</label>
       <input id="admin-new-password" class="input" type="password" name="password"
-        dir="ltr" autocomplete="new-password" placeholder="***"
+        dir="ltr" autocomplete="new-password" placeholder="***" aria-describedby="admin-new-password-help"
         data-console-required-error="admin-new-password-required" required />
+      <small id="admin-new-password-help">این رمز برای کاربری است که جزئیاتش در همین صفحه باز است. پیش از ثبت، حساب مقصد را بررسی کنید. نویسه‌های رمز در کادر پنهان‌اند.</small>
       <small id="admin-new-password-required" class="admin-field-error" role="alert" hidden>رمز عبور جدید را وارد کنید.</small>
     </div>
     <div class="admin-user-form-actions">
@@ -71,7 +93,8 @@
   <div class="admin-user-form">
     <div class="admin-user-form-field">
       <label for="inviteLink">پیوند دعوت</label>
-      <textarea id="inviteLink" dir="ltr" readonly></textarea>
+      <textarea id="inviteLink" dir="ltr" readonly aria-describedby="admin-invite-link-help"></textarea>
+      <small id="admin-invite-link-help">پس از «ساخت پیوند دعوت»، پیوند را در این کادر می‌بینید. «کپی پیوند» آن را برای کسی نمی‌فرستد.</small>
     </div>
     <div class="admin-user-actions">
       <button type="button" class="button cyan"

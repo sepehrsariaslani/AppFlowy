@@ -95,7 +95,6 @@ extension DatabaseSettingActionExtension on DatabaseSettingAction {
     };
 
     return AppFlowyPopover(
-      triggerActions: PopoverTriggerFlags.click,
       direction: Directionality.of(context) == TextDirection.rtl
         ? PopoverDirection.rightWithTopAligned : PopoverDirection.leftWithTopAligned,
       mutex: popoverMutex,

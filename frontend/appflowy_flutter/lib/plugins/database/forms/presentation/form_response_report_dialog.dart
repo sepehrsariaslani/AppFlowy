@@ -12,7 +12,6 @@ import 'package:appflowy/shared/date/localized_date_picker.dart';
 import 'package:appflowy/workspace/application/view/view_service.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 
 class FormResponseReportDialog extends StatefulWidget {
   const FormResponseReportDialog({super.key, required this.viewId});

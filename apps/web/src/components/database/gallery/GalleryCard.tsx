@@ -593,6 +593,7 @@ export const GalleryCard = memo(function GalleryCard({
             aria-keyshortcuts={reorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
             aria-labelledby={`${openLabelId} ${titleLabelId}`}
             className='absolute inset-0 z-10 cursor-pointer rounded-400 bg-transparent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-border-theme-thick'
+            data-gallery-open-row={rowId}
             data-testid={`gallery-card-open-${rowId}`}
             onClick={(event) => {
               event.stopPropagation();

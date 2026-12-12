@@ -29,10 +29,14 @@ Future<void> dragToMoveNode(
 
   final editorState = context.read<EditorState>();
   if (editorState.isDisposed || !editorState.editable ||
-      editorState.getNodeAtPath(node.path)?.id != node.id) return;
+      editorState.getNodeAtPath(node.path)?.id != node.id) {
+    return;
+  }
   final nodes = draggedNodes ?? selectedSiblingBlocks(editorState, node);
   if (!isLiveSiblingRange(editorState, nodes) ||
-      nodes.any((node) => !canMoveBlock(node))) return;
+      nodes.any((node) => !canMoveBlock(node))) {
+    return;
+  }
   final targetNode = editorState.getNodeAtPath(acceptedPath);
   if (targetNode == null) {
     Log.info('targetNode is null');

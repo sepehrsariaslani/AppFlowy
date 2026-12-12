@@ -64,7 +64,9 @@ class DatabasePropertyBloc
               toIndex--;
             }
             if (fromIndex < 0 || toIndex < 0 || fromIndex >= state.fieldContexts.length ||
-                toIndex >= state.fieldContexts.length || fromIndex == toIndex) return;
+                toIndex >= state.fieldContexts.length || fromIndex == toIndex) {
+              return;
+            }
             final previous = List<FieldInfo>.from(state.fieldContexts);
             final fromId = state.fieldContexts[fromIndex].field.id;
             final toId = state.fieldContexts[toIndex].field.id;
@@ -83,8 +85,10 @@ class DatabasePropertyBloc
               Log.error(r);
               // Reconcile optimistic order with the current authoritative fields.
               final actual = _fieldController.fieldInfos;
-              if (!isClosed) emit(state.copyWith(fieldContexts:
-                actual.isEmpty ? previous : List<FieldInfo>.from(actual)));
+              if (!isClosed) {
+                emit(state.copyWith(fieldContexts:
+                  actual.isEmpty ? previous : List<FieldInfo>.from(actual),),);
+              }
             });
           },
         );

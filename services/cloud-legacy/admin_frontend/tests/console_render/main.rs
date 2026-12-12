@@ -21,6 +21,42 @@ mod tests {
         path_prefix: &'a str,
     }
 
+    #[derive(Template)]
+    #[template(path = "pages/login.html")]
+    struct LegacyLoginFixture<'a> {
+        path_prefix: &'a str,
+        oauth_providers: &'a [&'a str],
+        redirect_to: Option<&'a str>,
+        oauth_redirect_to: &'a str,
+    }
+
+    #[test]
+    fn legacy_console_login_is_persian_without_changing_form_contracts() {
+        let html = LegacyLoginFixture {
+            path_prefix: "/console-test",
+            oauth_providers: &["Google"],
+            redirect_to: Some("/console-test/admin/home"),
+            oauth_redirect_to: "/console-test/login-callback",
+        }.render().unwrap();
+
+        for expected in [
+            r#"<html lang="fa" dir="rtl">"#,
+            r#"<label for="email">ایمیل</label>"#,
+            r#"<label for="password">گذرواژه</label>"#,
+            "اگر گذرواژه وارد نکنید",
+            "ثبت‌نام",
+            r#"name="redirect_to" value="/console-test/admin/home""#,
+            r#"hx-post="../web-api/signin""#,
+            r#"hx-post="../web-api/signup""#,
+            r#"/gotrue/authorize?provider=Google"#,
+            r#"<bdi lang="en" dir="ltr">Google</bdi>"#,
+            r#"<a href="https://appflowy.io/terms">شرایط استفاده</a>"#,
+            r#"<a href="https://appflowy.io/privacy">سیاست حریم خصوصی</a>"#,
+        ] {
+            assert!(html.contains(expected), "missing {expected}");
+        }
+    }
+
     #[test]
     fn preserves_admin_controls_and_renders_the_rtl_shell_from_real_templates() {
         let html = AdminFixture {
@@ -42,14 +78,28 @@ mod tests {
         assert!(html.contains(r#"data-console-section="tools""#));
         assert_eq!(html.matches(r#"aria-current="true""#).count(), 1);
         assert!(html.contains(r##"hx-target="#sidebar-content""##));
+        assert!(html.contains("افزودن ارائه‌دهندهٔ ورود یکپارچه"));
         assert!(html.contains(r#"hx-get="../../web/components/admin/users""#));
         assert!(html.contains(r#"hx-post="../../web-api/logout""#));
-        assert!(html.contains(r#"<bdi dir="ltr">&lt;b&gt;synthetic@example.invalid&lt;/b&gt;</bdi>"#));
+        assert!(html.contains(r#"aria-describedby="console-self-profile-email""#));
+        assert!(html.contains(r#"<bdi id="console-self-profile-email" dir="ltr">&lt;b&gt;synthetic@example.invalid&lt;/b&gt;</bdi>"#));
         assert!(!html.contains("<b>synthetic@example.invalid</b>"));
         assert!(html.contains("مدیریت پایگاه‌دادهٔ"));
         assert!(html.contains("مدیریت فضای ذخیره‌سازی اشیا"));
-        assert!(html.contains(r#"href="/pgadmin" aria-label="باز کردن pgAdmin""#));
+        assert!(html.contains(r#"href="/pgadmin" aria-label="باز کردن pgAdmin" aria-describedby="admin-console-pgadmin-purpose admin-console-service-access""#));
+        assert!(html.contains(r#"href="/minio" aria-label="باز کردن MinIO" aria-describedby="admin-console-minio-purpose admin-console-service-access""#));
         assert!(html.contains(r#"href="/minio""#));
+    }
+
+    #[test]
+    fn keeps_self_profile_action_available_without_an_email_description() {
+        let html = AdminFixture {
+            user: &UserFixture { email: "  \t" },
+            path_prefix: "/console-test",
+        }.render().unwrap();
+        assert!(html.contains(r#"aria-label="مشاهدهٔ حساب من""#));
+        assert!(html.contains(r#"hx-get="../../web/components/user/user""#));
+        assert!(!html.contains("console-self-profile-email"));
     }
 
     #[test]
@@ -65,6 +115,21 @@ mod tests {
             html.replace_range(start..end, "");
         }
         std::fs::write(&output, &html).unwrap();
+        // Legacy login has its own layout and serves assets relative to /web.
+        let login = LegacyLoginFixture {
+            path_prefix: "..",
+            oauth_providers: &["Google"],
+            redirect_to: Some("/web/admin/home"),
+            oauth_redirect_to: "/web/login-callback",
+        }.render().unwrap();
+        // Keep the fixture offline without changing the real template or its links.
+        let login = login.replacen(
+            "<head>",
+            r#"<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src file: 'unsafe-inline'; img-src file: data:; form-action 'none'">"#,
+            1,
+        );
+        std::fs::write(output.parent().unwrap().join("../legacy-login.html"), login).unwrap();
+
         let start = html.find(r#"<main id="sidebar-content""#).unwrap();
         let content = start + html[start..].find('>').unwrap() + 1;
         let end = content + html[content..].find("</main>").unwrap();
@@ -75,7 +140,25 @@ mod tests {
             ("sso-detail-empty.html", render_sso_without_entries(Some("  "), r#"{"keys": null}"#)),
             ("sso-detail-scroll.html", render_sso_without_entries(Some("<synthetic/>"), &scroll_mapping)),
             ("admin-role.html", render_admin_user_role("authenticated")),
-            ("self-profile.html", render_self_profile()),
+            ("admin-missing-email.html", render_admin_user_contact("authenticated", "  ")),
+            ("admin-console-role.html", render_admin_user_role("supabase_admin")),
+            ("admin-templates.html", AdminTemplatesFixture {
+                rows: &[AdminTemplateRowFixture {
+                    name: "QA-12 (قالب نمونهٔ مدیریت پروژه)",
+                    description: "توضیحات ساختگی برای QA-12 (desktop)",
+                    view_url: "https://app.example.invalid/preview",
+                    edit_url: "https://app.example.invalid/edit",
+                }, AdminTemplateRowFixture {
+                    name: "نمونهٔ دوم QA-13",
+                    description: "توضیح دوم",
+                    view_url: "https://app.example.invalid/second",
+                    edit_url: "https://app.example.invalid/edit-second",
+                }],
+                app_url: "https://app.example.invalid",
+            }.render().unwrap()),
+            ("self-profile.html", render_self_profile("<example>")),
+            ("self-profile-role.html", render_self_profile("authenticated")),
+            ("self-profile-no-contact.html", render_self_profile_with_contact("authenticated", "", "  ")),
             ("sso-table.html", AdminSsoListFixture { sso_providers: &[
                 SsoRow {
                     id: "fixture-sso",
@@ -87,6 +170,22 @@ mod tests {
                     saml: SsoSaml { entity_id: "urn:fixture:SECOND" },
                     created_at: "2026-12-05T09:00:00Z",
                 },
+            ] }.render().unwrap()),
+            ("sso-no-entity.html", AdminSsoListFixture { sso_providers: &[
+                SsoRow {
+                    id: "fixture-absent",
+                    saml: SsoSaml { entity_id: "  " },
+                    created_at: "2026-12-06T09:00:00Z",
+                },
+                SsoRow {
+                    id: "fixture-present",
+                    saml: SsoSaml { entity_id: "urn:fixture:present" },
+                    created_at: "2026-12-05T09:00:00Z",
+                },
+            ] }.render().unwrap()),
+            ("user-contact.html", AdminUsersFixture { users: &[
+                AdminRow { id: "missing", email: "  ", created_at: "2026-12-06T09:00:00Z" },
+                AdminRow { id: "known", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
             ] }.render().unwrap()),
             ("user-times.html", AdminUsersFixture { users: &[
                 AdminRow { id: "valid", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
@@ -122,6 +221,8 @@ mod tests {
         assert!(empty.contains(r#"<p role="status">هنوز قالبی ثبت نشده است.</p>"#));
         assert!(empty.contains(r#"href="https://app.example.invalid""#));
         assert!(!empty.contains("<table"));
+        assert!(!empty.contains("admin-templates-table-scroll"));
+        assert!(!empty.contains("admin-templates-caption"));
 
         let populated = AdminTemplatesFixture {
             rows: &[AdminTemplateRowFixture {
@@ -129,15 +230,30 @@ mod tests {
                 description: "پروژهٔ ساختگی",
                 view_url: "https://app.example.invalid/preview",
                 edit_url: "https://app.example.invalid/edit",
+            }, AdminTemplateRowFixture {
+                name: "   ",
+                description: "\t ",
+                view_url: "https://app.example.invalid/unnamed",
+                edit_url: "https://app.example.invalid/edit-unnamed",
             }],
             app_url,
         }.render().unwrap();
         assert!(populated.contains(r#"<th scope="col">نام قالب</th>"#));
-        assert!(populated.contains(r#"<th scope="row">&lt;b&gt;قالب نمونه&lt;/b&gt;</th>"#));
+        assert!(populated.contains(r#"role="region" aria-labelledby="admin-templates-caption" tabindex="0""#));
+        assert!(populated.contains(r#"<caption id="admin-templates-caption">فهرست قالب‌ها</caption>"#));
+        assert_eq!(populated.matches(r#"id="admin-templates-caption""#).count(), 1);
+        assert!(populated.contains(r#"<th scope="row"><bdi id="console-template-name-1" dir="auto">&lt;b&gt;قالب نمونه&lt;/b&gt;</bdi></th>"#));
         assert!(!populated.contains("<b>قالب نمونه</b>"));
-        assert!(populated.contains("پروژهٔ ساختگی"));
+        assert!(populated.contains(r#"<td><bdi dir="auto">پروژهٔ ساختگی</bdi></td>"#));
         assert!(populated.contains(r#"href="https://app.example.invalid/preview" target="_blank" rel="noopener noreferrer""#));
         assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
+        assert_eq!(populated.matches(r#"aria-describedby="console-template-name-1 console-template-external-note""#).count(), 2);
+        assert_eq!(populated.matches(r#"aria-describedby="console-template-external-note""#).count(), 1);
+        assert_eq!(populated.matches(r#"aria-describedby="console-template-name-2 console-template-external-note""#).count(), 2);
+        assert!(populated.contains(r#"<p id="console-template-external-note">پیوندهای افزودن، پیش‌نمایش و ویرایش قالب در برگهٔ جدید باز می‌شوند.</p>"#));
+        assert_eq!(populated.matches(r#"id="console-template-name-2""#).count(), 1);
+        assert!(populated.contains(r#"<th scope="row"><span id="console-template-name-2">عنوانی ثبت نشده است.</span></th>"#));
+        assert!(populated.contains(r#"<td><span>توضیحی ثبت نشده است.</span></td>"#));
         assert!(!populated.contains("هنوز قالبی ثبت نشده است."));
     }
 
@@ -147,8 +263,12 @@ mod tests {
         let admin = AdminFixture { user: &user, path_prefix: "/console-test" }.render().unwrap();
         let ordinary = UserFixturePage { user: &user, is_admin: false, path_prefix: "/console-test" }.render().unwrap();
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
-        let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1">"#;
+        let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">"#;
         assert!(admin.find(skip).unwrap() < admin.find(r#"id="top-menu-bar""#).unwrap());
+        assert!(admin.contains(r#"<header id="top-menu-bar" aria-labelledby="admin-console-title">"#));
+        assert!(admin.contains(r#"<h1 id="admin-console-title">کنسول مدیریت هم‌بافت</h1>"#));
+        assert_eq!(admin.matches(r#"id="admin-console-title""#).count(), 1);
+        assert!(!ordinary.contains("admin-console-title"));
         assert!(admin.contains(target));
         assert_eq!(admin.matches(r#"id="sidebar-content""#).count(), 1);
         assert!(!ordinary.contains("admin-console-skip"));
@@ -180,6 +300,9 @@ mod tests {
         assert!(html.contains(r#"<div id="admin-users" class="admin-users-scroll" lang="fa" dir="rtl""#));
         assert!(html.contains(r#"role="region" aria-labelledby="admin-users-caption" tabindex="0""#));
         assert!(html.contains(r#"<caption id="admin-users-caption">فهرست کاربران</caption>"#));
+        assert!(html.contains(r#"aria-describedby="admin-user-filter-hint""#));
+        assert_eq!(html.matches(r#"id="admin-user-filter-hint""#).count(), 1);
+        assert!(html.contains("برای دیدن حساب‌های بدون ایمیل، جست‌وجو را پاک کنید."));
         assert!(html.contains("<span data-console-user-sort-fallback>ایمیل</span>"));
         assert!(html.contains("مرتب‌کردن کاربران همین فهرست بر اساس ایمیل"));
         assert!(html.contains(r#"data-console-user-filter hidden"#));
@@ -196,12 +319,31 @@ mod tests {
         assert!(html.contains(r#"hx-swap="delete""#));
         assert!(!html.contains("<x>fixture@example.invalid"));
         assert!(!html.contains("کاربری برای نمایش وجود ندارد."));
+        assert!(!html.contains("data-console-users-empty-help"));
+    }
+
+    #[test]
+    fn explains_missing_user_created_at_in_list_without_changing_actions() {
+        let html = AdminUsersFixture {
+            users: &[
+                AdminRow { id: "fixture-absent", email: "missing@example.invalid", created_at: " " },
+                AdminRow { id: "fixture-present", email: "valid@example.invalid", created_at: "2026-12-06T09:00:00Z" },
+            ],
+        }.render().unwrap();
+
+        assert!(html.contains("زمان ایجاد ثبت نشده"));
+        assert_eq!(html.matches("data-console-time").count(), 1);
+        assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+        assert!(html.contains(r#"hx-get="../../web/components/admin/users/fixture-absent""#));
+        assert!(html.contains(r#"hx-delete="../../web-api/admin/user/fixture-absent""#));
     }
 
     #[test]
     fn renders_a_persian_empty_user_list_without_any_row_action() {
         let html = AdminUsersFixture { users: &[] }.render().unwrap();
         assert!(html.contains("کاربری برای نمایش وجود ندارد."));
+        assert!(html.contains("در منوی مدیریت به «ساخت کاربر» بروید."));
+        assert!(!html.contains("admin-user-filter-hint"));
         assert!(!html.contains("data-console-user-query"));
         assert!(!html.contains(r#"tabindex="0""#));
         assert!(!html.contains("hx-delete"));
@@ -261,6 +403,49 @@ mod tests {
     }
 
     #[test]
+    fn explains_blank_record_user_dates_and_preserves_a_valid_sign_in_stamp() {
+        let html = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture@example.invalid",
+                role: "authenticated",
+                phone: "",
+                email_confirmed_at: None,
+                phone_confirmed_at: None,
+                last_sign_in_at: Some("2026-12-06T09:00:00Z"),
+                created_at: "",
+                updated_at: "   ",
+            },
+        }.render().unwrap();
+        assert!(html.contains("زمان ایجاد ثبت نشده"));
+        assert!(html.contains("زمان آخرین به‌روزرسانی ثبت نشده"));
+        assert_eq!(html.matches("data-console-time").count(), 1);
+        assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+    }
+
+    #[test]
+    fn explains_blank_optional_user_dates_without_hiding_a_present_stamp() {
+        let html = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture@example.invalid",
+                role: "authenticated",
+                phone: "",
+                email_confirmed_at: Some(""),
+                phone_confirmed_at: Some("  "),
+                last_sign_in_at: Some("2026-12-06T09:00:00Z"),
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T10:00:00Z",
+            },
+        }.render().unwrap();
+        assert!(html.contains("زمان تأیید ایمیل ثبت نشده"));
+        assert!(html.contains("زمان تأیید تلفن ثبت نشده"));
+        assert!(!html.contains("زمان آخرین ورود ثبت نشده"));
+        assert_eq!(html.matches("data-console-time").count(), 3);
+        assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+    }
+
+    #[test]
     fn renders_persian_admin_user_detail_with_unchanged_password_and_invite_controls() {
         let html = AdminUserDetailsFixture {
             user: &DetailedUser {
@@ -291,18 +476,28 @@ mod tests {
         assert!(html.contains(r#"dir="ltr" autocomplete="new-password" placeholder="***""#));
         assert!(html.contains(r#"data-console-required-form="password""#));
         assert!(html.contains(r#"data-console-required-error="admin-new-password-required" required"#));
+        assert!(html.contains(r#"aria-describedby="admin-new-password-help""#));
+        assert_eq!(html.matches(r#"id="admin-new-password-help""#).count(), 1);
+        assert!(html.contains("کاربری است که جزئیاتش در همین صفحه باز است"));
+        assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly aria-describedby="admin-invite-link-help">"#));
+        assert_eq!(html.matches(r#"id="admin-invite-link-help""#).count(), 1);
+        assert!(html.contains("«کپی پیوند» آن را برای کسی نمی‌فرستد."));
         assert!(html.contains("رمز عبور جدید را وارد کنید."));
         assert!(html.contains(r#"hx-post="../../web-api/admin/user/fixture@example.invalid/generate-link""#));
         assert!(html.contains(r##"hx-target="#inviteLink" hx-trigger="click""##));
-        assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly></textarea>"#));
+        assert!(html.contains(r#"<textarea id="inviteLink" dir="ltr" readonly aria-describedby="admin-invite-link-help"></textarea>"#));
         assert!(html.contains(r#"id="admin-invite-copy-status" role="status""#));
     }
 
     fn render_admin_user_role(role: &'static str) -> String {
+        render_admin_user_contact(role, "fixture@example.invalid")
+    }
+
+    fn render_admin_user_contact(role: &'static str, email: &'static str) -> String {
         AdminUserDetailsFixture {
             user: &DetailedUser {
                 id: "fixture",
-                email: "fixture@example.invalid",
+                email,
                 role,
                 phone: "",
                 email_confirmed_at: None,
@@ -320,6 +515,7 @@ mod tests {
             ("authenticated", "کاربر احرازشده"),
             ("anon", "نقش ناشناس"),
             ("service_role", "نقش سرویس"),
+            ("supabase_admin", "نقش مدیر سامانه"),
         ] {
             let html = render_admin_user_role(role);
             assert!(html.contains(label));
@@ -348,6 +544,9 @@ mod tests {
             },
         }.render().unwrap();
 
+        let missing_email = render_admin_user_contact("authenticated", " ");
+        assert!(missing_email.contains("ایمیلی ثبت نشده است."));
+        assert!(html.contains(r#"<bdi dir="ltr">fixture@example.invalid</bdi>"#));
         assert!(html.contains("شماره‌ای ثبت نشده"));
         assert!(html.contains("زمان آخرین ورود ثبت نشده"));
         assert!(html.contains("زمان تأیید تلفن ثبت نشده"));
@@ -368,7 +567,10 @@ mod tests {
         assert!(html.contains("نوع ورود یکپارچه"));
         assert!(html.contains(r##"hx-post="../../web-api/admin/sso" hx-target="#none""##));
         assert!(html.contains(r#"name="type" class="input" dir="ltr""#));
-        assert!(html.contains(r#"<option value="saml">SAML</option>"#));
+        assert!(html.contains(r#"<select id="admin-sso-type" name="type" class="input" dir="ltr" aria-describedby="admin-sso-type-help">"#));
+        assert!(html.contains(r#"<option value="saml" lang="en">SAML</option>"#));
+        assert_eq!(html.matches(r#"id="admin-sso-type-help""#).count(), 1);
+        assert!(html.contains(r#"فقط ارائه‌دهندهٔ <bdi lang="en" dir="ltr">SAML</bdi> پشتیبانی می‌شود."#));
         assert!(html.contains(r#"name="metadata_url""#));
         assert!(html.contains(r#"inputmode="url""#));
         assert!(!html.contains(r#"type="url""#));
@@ -406,16 +608,34 @@ mod tests {
         assert!(html.contains(r#"<bdi id="console-sso-entity-1" dir="ltr">&lt;x&gt;fixture</bdi>"#));
         assert_eq!(html.matches(r#"aria-describedby="console-sso-entity-1""#).count(), 2);
         assert!(html.contains("data-console-sso-filter hidden"));
-        assert!(html.contains(r#"aria-controls="admin-sso-table""#));
+        assert!(html.contains(r#"aria-controls="admin-sso-table" aria-describedby="admin-sso-filter-hint""#));
+        assert!(html.contains(r#"<small id="admin-sso-filter-hint">جست‌وجو فقط شناسهٔ ارائه‌دهنده را می‌سنجد"#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-delete="../../web-api/admin/sso/synthetic-sso""#));
         assert!(html.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟&#10;شناسه: &#x2066;&lt;x&gt;fixture&#x2069;""#));
         assert!(html.contains(r#"hx-target="closest tr" hx-swap="delete""#));
+        for entity in ["", "  "] {
+            let no_entity = AdminSsoListFixture {
+                sso_providers: &[SsoRow {
+                    id: "fixture-absent",
+                    saml: SsoSaml { entity_id: entity },
+                    created_at: "2026-12-06T09:00:00Z",
+                }],
+            }.render().unwrap();
+            assert!(no_entity.contains(r#"<span id="console-sso-entity-1" data-console-sso-entity-missing>"#));
+            assert_eq!(no_entity.matches(r#"aria-describedby="console-sso-entity-1""#).count(), 2);
+            assert!(no_entity.contains(r#"hx-delete="../../web-api/admin/sso/fixture-absent""#));
+            assert!(no_entity.contains(r#"hx-confirm="از حذف این ارائه‌دهندهٔ ورود مطمئنید؟&#10;شناسهٔ ثبت: &#x2066;fixture-absent&#x2069;""#));
+            assert!(!no_entity.contains("شناسه: &#x2066;"));
+            assert!(!no_entity.contains("data-console-sso-empty-help"));
+        }
         let empty = AdminSsoListFixture { sso_providers: &[] }.render().unwrap();
         assert!(empty.contains("ارائه‌دهنده‌ای برای نمایش وجود ندارد."));
+        assert!(empty.contains("در منوی مدیریت به «افزودن ارائه‌دهندهٔ ورود یکپارچه» بروید."));
         assert!(!empty.contains(r#"tabindex="0""#));
         assert!(!empty.contains("hx-delete"));
         assert!(!empty.contains("data-console-sso-query"));
+        assert!(!empty.contains("admin-sso-filter-hint"));
     }
 
     #[derive(Template)]
@@ -463,9 +683,13 @@ mod tests {
         assert!(html.contains("جزئیات ورود یکپارچه"));
         assert!(html.contains(r##"hx-get="../../web/components/admin/sso" hx-target="#sidebar-content" hx-swap="innerHTML""##));
         assert!(html.contains("بازگشت به فهرست ورود یکپارچه"));
+        assert!(html.contains(r#"aria-describedby="admin-sso-detail-help""#));
+        assert!(html.contains(r#"<p id="admin-sso-detail-help">این صفحه فقط برای مشاهدهٔ مشخصات ورود یکپارچه است. «شناسهٔ ثبت» شناسهٔ این ثبت در کنسول است و «شناسهٔ ارائه‌دهنده» شناسه‌ای است که سرویس ورود معرفی می‌کند.</p>"#));
+        assert!(html.contains(r#"<bdi dir="ltr">synthetic-entity</bdi>"#));
+        assert!(!html.contains("data-admin-sso-entity-empty"));
         assert!(html.contains(r#"<bdi dir="ltr">domain.example.invalid</bdi>"#));
-        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading">"#));
-        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading">"#));
+        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-xml-heading" data-console-code-hint="console-sso-xml-scroll-help">"#));
+        assert!(html.contains(r#"<pre class="admin-sso-code" dir="ltr" tabindex="0" role="region" aria-labelledby="admin-sso-attributes-heading" data-console-code-hint="console-sso-mapping-scroll-help">"#));
         assert!(html.contains("<code>&lt;synthetic/&gt;\nline two</code>"));
         assert!(html.contains("&lt;example&gt;"));
         assert!(!html.contains("data-admin-sso-metadata-empty"));
@@ -477,12 +701,51 @@ mod tests {
         assert!(!html.contains("hx-delete"));
     }
 
+    #[test]
+    fn explains_missing_sso_dates_in_details_and_list() {
+        let list = AdminSsoListFixture {
+            sso_providers: &[SsoRow {
+                id: "fixture-sso",
+                saml: SsoSaml { entity_id: "fixture-issuer" },
+                created_at: "  ",
+            }],
+        }.render().unwrap();
+        let detail = AdminSsoDetailFixture {
+            sso_provider: &DetailedSso {
+                id: "fixture-sso",
+                saml: DetailedSaml {
+                    entity_id: "fixture-issuer",
+                    metadata_xml: None,
+                    attribute_mapping: FixtureAttributeMapping { keys: None },
+                },
+                domains: vec![],
+                created_at: "",
+                updated_at: "2026-12-06T09:00:00Z",
+            },
+            mapping_json: "{}",
+        }.render().unwrap();
+
+        assert!(list.contains("زمان ایجاد ثبت نشده"));
+        assert!(!list.contains("data-console-time"));
+        assert!(detail.contains("زمان ایجاد ثبت نشده"));
+        assert_eq!(detail.matches("data-console-time").count(), 1);
+        assert!(detail.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+    }
+
     fn render_sso_without_entries(xml: Option<&'static str>, mapping_json: &str) -> String {
+        render_sso_without_entries_for_entity(xml, mapping_json, "synthetic-entity")
+    }
+
+    fn render_sso_without_entries_for_entity(
+        xml: Option<&'static str>,
+        mapping_json: &str,
+        entity_id: &'static str,
+    ) -> String {
         AdminSsoDetailFixture {
             sso_provider: &DetailedSso {
                 id: "synthetic-id",
                 saml: DetailedSaml {
-                    entity_id: "synthetic-entity",
+                    entity_id,
                     metadata_xml: xml,
                     attribute_mapping: FixtureAttributeMapping { keys: None },
                 },
@@ -492,6 +755,19 @@ mod tests {
             },
             mapping_json,
         }.render().unwrap()
+    }
+
+    #[test]
+    fn explains_blank_sso_entity_without_replacing_present_identifiers() {
+        for entity in ["", "  "] {
+            let html = render_sso_without_entries_for_entity(None, "", entity);
+            assert!(html.contains("شناسهٔ ارائه‌دهنده ثبت نشده است."));
+            assert!(html.contains(r#"<bdi dir="ltr">synthetic-id</bdi>"#));
+            assert!(!html.contains("hx-delete"));
+        }
+        let html = render_sso_without_entries_for_entity(None, "", "<fixture>");
+        assert!(html.contains(r#"<bdi dir="ltr">&lt;fixture&gt;</bdi>"#));
+        assert!(!html.contains("data-admin-sso-entity-empty"));
     }
 
     #[test]
@@ -515,13 +791,17 @@ mod tests {
         user: &'a DetailedUser,
     }
 
-    fn render_self_profile() -> String {
+    fn render_self_profile(role: &'static str) -> String {
+        render_self_profile_with_contact(role, "fixture-profile@example.invalid", "+0000")
+    }
+
+    fn render_self_profile_with_contact(role: &'static str, email: &'static str, phone: &'static str) -> String {
         ConsoleSelfProfileFixture {
             user: &DetailedUser {
                 id: "fixture",
-                email: "fixture-profile@example.invalid",
-                role: "<example>",
-                phone: "+0000",
+                email,
+                role,
+                phone,
                 email_confirmed_at: None,
                 phone_confirmed_at: None,
                 last_sign_in_at: None,
@@ -533,7 +813,7 @@ mod tests {
 
     #[test]
     fn keeps_the_self_profile_read_only_with_one_value_and_both_locale_labels() {
-        let html = render_self_profile();
+        let html = render_self_profile("<example>");
         assert_eq!(html.matches("data-console-time").count(), 2);
         assert!(html.contains(r#"datetime="2026-12-06T12:15:00Z""#));
         assert_eq!(html.matches("زمانی ثبت نشده است.").count(), 3);
@@ -549,6 +829,58 @@ mod tests {
         let css = include_str!("../assets/base.css");
         assert!(css.contains(".console-profile-fa,\nhtml:lang(fa) .console-profile-en {\n  display: none;"));
         assert!(css.contains("html:lang(fa) .console-profile-fa {\n  display: inline;"));
+    }
+
+    #[test]
+    fn explains_blank_self_profile_dates_in_both_shell_languages() {
+        let html = ConsoleSelfProfileFixture {
+            user: &DetailedUser {
+                id: "fixture",
+                email: "fixture@example.invalid",
+                role: "authenticated",
+                phone: "",
+                email_confirmed_at: Some(""),
+                phone_confirmed_at: Some("  "),
+                last_sign_in_at: Some("2026-12-06T09:00:00Z"),
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T10:00:00Z",
+            },
+        }.render().unwrap();
+        assert_eq!(html.matches("زمانی ثبت نشده است.").count(), 2);
+        assert_eq!(html.matches(r#"<bdi dir="ltr">-</bdi>"#).count(), 2);
+        assert_eq!(html.matches("data-console-time").count(), 3);
+        assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
+    }
+
+    #[test]
+    fn explains_missing_contact_values_without_replacing_nonempty_values() {
+        let missing = render_self_profile_with_contact("authenticated", "", "  ");
+        assert!(missing.contains("ایمیلی ثبت نشده است."));
+        assert!(missing.contains("شمارهٔ تلفنی ثبت نشده است."));
+        let present = render_self_profile("authenticated");
+        assert!(!present.contains("ایمیلی ثبت نشده است."));
+        assert!(!present.contains("شمارهٔ تلفنی ثبت نشده است."));
+        assert!(present.contains(r#"<bdi dir="ltr">+0000</bdi>"#));
+    }
+
+    #[test]
+    fn explains_known_self_profile_roles_without_replacing_the_raw_value() {
+        let known = render_self_profile("authenticated");
+        assert!(known.contains("نقش احراز هویت"));
+        assert!(known.contains("کاربر احرازشده"));
+        assert_eq!(known.matches(r#"<bdi dir="auto">authenticated</bdi>"#).count(), 1);
+        assert!(known.contains("دسترسی شما به فضای کاری را نشان نمی‌دهد"));
+
+        let admin = render_self_profile("supabase_admin");
+        assert!(admin.contains(r#"<span class="console-profile-fa" lang="fa">نقش مدیر سامانه؛ </span>"#));
+        assert!(admin.contains(r#"<bdi dir="auto">supabase_admin</bdi>"#));
+
+        let unknown = render_self_profile("custom");
+        assert!(!unknown.contains("کاربر احرازشده"));
+        assert!(unknown.contains(r#"<bdi dir="auto">custom</bdi>"#));
+        let blank = render_self_profile("");
+        assert!(blank.contains("نقشی ثبت نشده است"));
+        assert!(!blank.contains("دسترسی شما به فضای کاری را نشان نمی‌دهد"));
     }
 
     #[test]

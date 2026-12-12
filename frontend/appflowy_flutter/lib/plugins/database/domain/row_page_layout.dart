@@ -14,16 +14,6 @@ class RowPagePropertyGroup {
 
 /// Stored on the database's default view, not on individual rows or linked views.
 class RowPageLayout {
-  const RowPageLayout({this.structure = RowPageStructure.simple,
-    this.pinned = const [], this.details = const [], this.groups = const [],
-    this.discussions = true, this.fullWidth = false,});
-  final RowPageStructure structure;
-  final List<String> pinned;
-  final List<String> details;
-  final List<RowPagePropertyGroup> groups;
-  final bool discussions;
-  final bool fullWidth;
-
   factory RowPageLayout.fromExtra(String raw) {
     final extra = raw.isEmpty ? <String, dynamic>{} : jsonDecode(raw);
     if (extra is! Map) throw const FormatException('Invalid view metadata');
@@ -44,7 +34,9 @@ class RowPageLayout {
     if (raw['groups'] is List) {
       for (final item in raw['groups'] as List) {
         if (item is! Map || item['id'] is! String || item['name'] is! String ||
-            !seen.add(item['id'] as String)) continue;
+            !seen.add(item['id'] as String)) {
+          continue;
+        }
         groups.add(RowPagePropertyGroup(id: item['id'] as String,
           name: item['name'] as String, fields: ids(item['fields']),),);
       }
@@ -54,6 +46,16 @@ class RowPageLayout {
       pinned: pinned, details: details, groups: groups, discussions: raw['discussions'] != false, fullWidth: raw['full_width'] == true,
     );
   }
+
+  const RowPageLayout({this.structure = RowPageStructure.simple,
+    this.pinned = const [], this.details = const [], this.groups = const [],
+    this.discussions = true, this.fullWidth = false,});
+  final RowPageStructure structure;
+  final List<String> pinned;
+  final List<String> details;
+  final List<RowPagePropertyGroup> groups;
+  final bool discussions;
+  final bool fullWidth;
 
   Set<String> get assigned => {...pinned, ...details, for (final group in groups) ...group.fields};
   bool get isDefault => structure == RowPageStructure.simple && assigned.isEmpty && groups.isEmpty && discussions && !fullWidth;

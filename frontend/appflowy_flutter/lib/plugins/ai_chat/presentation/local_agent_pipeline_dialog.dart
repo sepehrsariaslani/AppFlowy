@@ -54,7 +54,9 @@ class _PipelineState extends State<LocalAgentPipelineDialog> {
   Future<void> _run() async {
     if (!_valid || _busy || _stopped || _complete || !_consent ||
         !validLocalAgentPipeline(_stages) || _task.text.trim().isEmpty ||
-        _key.text.trim().isEmpty || (_handoff && !_canHandoff)) return;
+        _key.text.trim().isEmpty || (_handoff && !_canHandoff)) {
+      return;
+    }
     final stages = List<LocalAgentDefinition>.unmodifiable(_stages);
     final index = _outputs.length;
     final task = _task.text;
@@ -105,11 +107,13 @@ class _PipelineState extends State<LocalAgentPipelineDialog> {
     } catch (_) {
       if (_valid) setState(() { _stopped = true; _status = 'agentPipeline.uncertain'; });
     } finally {
-      if (mounted) setState(() {
-        _active = null;
-        _busy = false;
-        if (_stopped || _complete || !_valid) _key.clear();
-      });
+      if (mounted) {
+        setState(() {
+          _active = null;
+          _busy = false;
+          if (_stopped || _complete || !_valid) _key.clear();
+        });
+      }
     }
   }
 
@@ -151,22 +155,22 @@ class _PipelineState extends State<LocalAgentPipelineDialog> {
                     final item = _stages.removeAt(i);
                     _stages.insert(i - 1, item);
                     _consent = false;
-                  })),
+                  }),),
                 IconButton(tooltip: 'agentPipeline.down'.tr(), icon: const Icon(Icons.arrow_downward),
                   onPressed: i + 1 == _stages.length ? null : () => setState(() {
                     final item = _stages.removeAt(i);
                     _stages.insert(i + 1, item);
                     _consent = false;
-                  })),
-              ]),
+                  }),),
+              ],),
           ],
           TextField(controller: _task, enabled: !_busy && !_stopped && !_complete && !_started,
             maxLength: 8000, minLines: 2, maxLines: 4, onChanged: (_) => _changed(),
-            decoration: InputDecoration(labelText: 'agentRunner.task'.tr())),
+            decoration: InputDecoration(labelText: 'agentRunner.task'.tr()),),
           if (!_complete && !_stopped)
             TextField(controller: _key, enabled: !_busy, obscureText: true,
               autocorrect: false, enableSuggestions: false, onChanged: (_) => _changed(),
-              decoration: InputDecoration(labelText: 'agentRunner.apiKey'.tr())),
+              decoration: InputDecoration(labelText: 'agentRunner.apiKey'.tr()),),
           for (var i = 0; i < _outputs.length; i++) ...[
             const Divider(),
             Text('${i + 1}. ${_stages[i].name}', style: Theme.of(context).textTheme.titleSmall),
@@ -174,7 +178,7 @@ class _PipelineState extends State<LocalAgentPipelineDialog> {
             Align(alignment: AlignmentDirectional.centerStart,
               child: TextButton(onPressed: () async {
                 if (_valid) await Clipboard.setData(ClipboardData(text: _outputs[i]));
-              }, child: Text('agentPipeline.copy'.tr()))),
+              }, child: Text('agentPipeline.copy'.tr()),),),
           ],
           if (index < _stages.length && !_stopped && !_complete) ...[
             const Divider(),
@@ -188,14 +192,14 @@ class _PipelineState extends State<LocalAgentPipelineDialog> {
             ),
             CheckboxListTile(value: _consent,
               onChanged: _busy ? null : (value) => setState(() => _consent = value ?? false),
-              title: Text('agentPipeline.consent'.tr())),
+              title: Text('agentPipeline.consent'.tr()),),
           ],
           if (_busy) const LinearProgressIndicator(),
           if (_status != null) Text(_status!.tr()),
-        ]))),
+        ],),),),
       actions: [
         TextButton(onPressed: _busy ? () => _active?.cancel() : () => Navigator.pop(context),
-          child: Text((_busy ? 'agentRunner.cancelRun' : 'agentRunner.close').tr())),
+          child: Text((_busy ? 'agentRunner.cancelRun' : 'agentRunner.close').tr()),),
         if (!_complete && !_stopped)
           FilledButton(onPressed: canRun ? _run : null, child: Text('agentPipeline.runStep'.tr())),
       ],

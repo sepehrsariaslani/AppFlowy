@@ -130,7 +130,7 @@ class ComputedQueryService {
         if (cell == null) continue; // complete snapshot: absent cell is empty
         relatedIds.addAll(RollupFieldService.relationIds(
           RollupFieldService.checkedCellValue(cell, relationField!.field, row.id),
-        ));
+        ),);
       }
       relatedPagesByField[entry.key] = await RollupFieldService.loadRelatedPages(
         databaseController: controller,
@@ -411,19 +411,19 @@ class ComputedQueryService {
 
   static Object? _canonicalValue(Object? value) => switch (value) {
         null => const ['null'],
-        String text => ['text', text],
-        bool boolean => ['boolean', boolean],
-        num number => ['number', _canonicalNumber(number)],
-        DateTime date => ['date', date.toUtc().toIso8601String()],
-        FormulaDateRangeValue range => [
+        final String text => ['text', text],
+        final bool boolean => ['boolean', boolean],
+        final num number => ['number', _canonicalNumber(number)],
+        final DateTime date => ['date', date.toUtc().toIso8601String()],
+        final FormulaDateRangeValue range => [
             'dateRange',
             range.start.toUtc().toIso8601String(),
             range.end?.toUtc().toIso8601String(),
             range.includeTime,
           ],
-        FormulaRichText text => ['richText', text.text],
-        FormulaPageReference page => ['page', page.id],
-        Set values => [
+        final FormulaRichText text => ['richText', text.text],
+        final FormulaPageReference page => ['page', page.id],
+        final Set values => [
             'set',
             values.map(_canonicalValue).toList()
               ..sort(
@@ -431,8 +431,8 @@ class ComputedQueryService {
                     jsonEncode(left).compareTo(jsonEncode(right)),
               ),
           ],
-        Iterable values => ['list', values.map(_canonicalValue).toList()],
-        Map values => [
+        final Iterable values => ['list', values.map(_canonicalValue).toList()],
+        final Map values => [
             'map',
             for (final entry in values.entries.toList()
               ..sort(
@@ -701,13 +701,13 @@ class ComputedQueryService {
     if (rankComparison != 0) return rankComparison;
     if (left is num && right is num) return left.compareTo(right);
     final leftDate = switch (left) {
-      DateTime value => value,
-      FormulaDateRangeValue value => value.start,
+      final DateTime value => value,
+      final FormulaDateRangeValue value => value.start,
       _ => null,
     };
     final rightDate = switch (right) {
-      DateTime value => value,
-      FormulaDateRangeValue value => value.start,
+      final DateTime value => value,
+      final FormulaDateRangeValue value => value.start,
       _ => null,
     };
     if (leftDate != null && rightDate != null) {

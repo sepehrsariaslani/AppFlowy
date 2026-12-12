@@ -6,16 +6,16 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 Map<String, dynamic> response({String url = 'https://example.com/article',
-  int end = 2, bool searched = true}) => {
+  int end = 2, bool searched = true,}) => {
   'status': 'completed',
   'output': [
     if (searched) {'type': 'web_search_call', 'status': 'completed'},
     {'type': 'message', 'role': 'assistant', 'content': [
       {'type': 'output_text', 'text': '😀س فارسی', 'annotations': [
         {'type': 'url_citation', 'url': url, 'title': 'Source',
-          'start_index': 0, 'end_index': end},
-      ]},
-    ]},
+          'start_index': 0, 'end_index': end,},
+      ],},
+    ],},
   ],
 };
 
@@ -39,9 +39,9 @@ void main() {
   });
 
   Future<LocalAgentRunResult> run(http.Client client, {bool document = false,
-    bool allowed = true, List<String> domains = const []}) => LocalAgentRuntime(clientFactory: () => client).run(
+    bool allowed = true, List<String> domains = const [],}) => LocalAgentRuntime(clientFactory: () => client).run(
       agent: const LocalAgentDefinition(id: 'research', name: 'Research',
-        instructions: 'Research public information', model: 'test-model'),
+        instructions: 'Research public information', model: 'test-model',),
       cancellation: LocalAgentRunCancellation(), apiKey: 'test-only',
       task: 'Public question', includeDocument: document,
       documentText: document ? 'Private document' : '',
@@ -57,7 +57,7 @@ void main() {
       expect(body['store'], isFalse);
       expect(request.body, isNot(contains('Private document')));
       return http.Response.bytes(utf8.encode(jsonEncode(response())), 200);
-    }));
+    }),);
     expect(result.status, LocalAgentRunStatus.completed);
     expect(result.webAnswer?.citations.length, 1);
   });
@@ -74,7 +74,7 @@ void main() {
       final body = jsonDecode(req.body) as Map;
       expect(body.containsKey('tools'), isFalse);
       return http.Response.bytes(utf8.encode(jsonEncode(response())), 200);
-    })).run(
+    }),).run(
       agent: const LocalAgentDefinition(id: 'a', name: 'a', instructions: 'test', model: 'test'),
       cancellation: LocalAgentRunCancellation(), apiKey: 'test-only',
       task: 'test', includeDocument: false, documentText: '',
@@ -87,26 +87,26 @@ void main() {
 
   test('domain filters reject malformed values and suffix spoofing', () {
     expect(parseLocalAgentSearchDomains(' Example.com, NEWS.example.org '),
-      ['example.com', 'news.example.org']);
+      ['example.com', 'news.example.org'],);
     for (final value in ['https://example.com', '*.example.com', '127.0.0.1',
-      'example.com:443', 'example.com,example.com', 'service.local']) {
+      'example.com:443', 'example.com,example.com', 'service.local',]) {
       expect(() => parseLocalAgentSearchDomains(value), throwsFormatException);
     }
     expect(() => parseLocalAgentWebAnswer(
-      response(url: 'https://notexample.com/a'), allowedDomains: ['example.com']),
-      throwsFormatException);
+      response(url: 'https://notexample.com/a'), allowedDomains: ['example.com'],),
+      throwsFormatException,);
     expect(parseLocalAgentWebAnswer(
-      response(url: 'https://news.example.com/a'), allowedDomains: ['example.com'])
-      .citations.single.url.host, 'news.example.com');
+      response(url: 'https://news.example.com/a'), allowedDomains: ['example.com'],)
+      .citations.single.url.host, 'news.example.com',);
   });
 
   test('approved domains are passed to the actual tool configuration', () async {
     final result = await run(MockClient((request) async {
       final body = jsonDecode(request.body) as Map;
       expect(body['tools'], [{'type': 'web_search',
-        'filters': {'allowed_domains': ['example.com']}}]);
+        'filters': {'allowed_domains': ['example.com']},}]);
       return http.Response.bytes(utf8.encode(jsonEncode(response())), 200);
-    }), domains: ['example.com']);
+    }), domains: ['example.com'],);
     expect(result.status, LocalAgentRunStatus.completed);
   });
 
@@ -114,7 +114,7 @@ void main() {
     for (final (document, allowed) in [(true, true), (false, false)]) {
       final result = await run(MockClient((_) async {
         fail('Unexpected HTTP request');
-      }), document: document, allowed: allowed);
+      }), document: document, allowed: allowed,);
       expect(result.status, isNot(LocalAgentRunStatus.completed));
     }
   });

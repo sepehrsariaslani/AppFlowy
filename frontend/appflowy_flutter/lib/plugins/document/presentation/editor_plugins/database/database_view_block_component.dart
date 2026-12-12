@@ -96,7 +96,9 @@ class _DatabaseBlockComponentWidgetState
       final theEditorState = editorState;
       if (theEditorState == null || theEditorState.isDisposed ||
           !theEditorState.editable ||
-          theEditorState.getNodeAtPath(node.path)?.id != node.id) return;
+          theEditorState.getNodeAtPath(node.path)?.id != node.id) {
+        return;
+      }
       final transaction = theEditorState.transaction;
       transaction.updateNode(node, newAttributes);
       theEditorState.apply(transaction);

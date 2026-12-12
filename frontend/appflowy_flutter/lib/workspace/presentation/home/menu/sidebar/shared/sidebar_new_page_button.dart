@@ -45,10 +45,8 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
         onTap: () async => _createNewPage(),
         leftIcon: Icon(Icons.add, size: 16,
           color: Theme.of(context).colorScheme.onSurfaceVariant,),
-        leftIconSize: const Size.square(16),
         margin: const EdgeInsetsDirectional.only(start: 6, end: 4),
         radius: BorderRadius.circular(4),
-        iconPadding: 6,
         text: FlowyText.regular(
           LocaleKeys.newPageText.tr(),
           lineHeight: 1.15,
@@ -76,7 +74,9 @@ class _SidebarNewPageButtonState extends State<SidebarNewPageButton> {
       builder: (_) => CreateStandaloneFormDialog(parentViewId: space.id),
     );
     if (view == null || !mounted || tabs.isClosed ||
-        context.read<SpaceBloc>().state.currentSpace?.id != space.id) return;
+        context.read<SpaceBloc>().state.currentSpace?.id != space.id) {
+      return;
+    }
     tabs.openPlugin(view);
   }
 

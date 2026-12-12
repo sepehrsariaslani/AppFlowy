@@ -147,7 +147,7 @@ class LocalAgentOAuthClient {
     final (status, data) = await _post(config.deviceUrl, {
       'client_id': config.clientId,
       if (config.scope.isNotEmpty) 'scope': config.scope,
-    }, valid);
+    }, valid,);
     if (status != 200) throw const LocalAgentOAuthError('denied');
     final url = _requiredString(data, 'verification_uri', 2048);
     // Display and open only the explicitly trusted origin. Never auto-open
@@ -173,7 +173,7 @@ class LocalAgentOAuthClient {
     final refresh = data.containsKey('refresh_token')
         ? _requiredString(data, 'refresh_token', 8192) : oldRefresh;
     return LocalAgentOAuthToken(accessToken: access, refreshToken: refresh,
-      expiresAt: DateTime.now().add(Duration(seconds: _seconds(data['expires_in'], max: 86400))));
+      expiresAt: DateTime.now().add(Duration(seconds: _seconds(data['expires_in'], max: 86400))),);
   }
 
   Future<LocalAgentOAuthToken> poll(
@@ -189,7 +189,7 @@ class LocalAgentOAuthClient {
         'client_id': config.clientId,
         'grant_type': 'urn:ietf:params:oauth:grant-type:device_code',
         'device_code': challenge.deviceCode,
-      }, valid);
+      }, valid,);
       if (status == 200) {
         if (!DateTime.now().isBefore(challenge.expiresAt)) {
           throw const LocalAgentOAuthError('expired');
@@ -211,7 +211,7 @@ class LocalAgentOAuthClient {
     if (refresh == null) throw const LocalAgentOAuthError('invalid');
     final (status, data) = await _post(config.tokenUrl, {
       'client_id': config.clientId, 'grant_type': 'refresh_token', 'refresh_token': refresh,
-    }, valid);
+    }, valid,);
     if (status != 200) throw const LocalAgentOAuthError('denied');
     return _token(data, oldRefresh: refresh);
   }
@@ -226,7 +226,7 @@ class LocalAgentOAuthClient {
       if (value == null) continue;
       final (status, _) = await _post(config.revokeUrl, {
         'client_id': config.clientId, 'token': value, 'token_type_hint': hint,
-      }, valid, emptySuccess: true);
+      }, valid, emptySuccess: true,);
       if (status != 200) throw const LocalAgentOAuthError('denied');
     }
   }

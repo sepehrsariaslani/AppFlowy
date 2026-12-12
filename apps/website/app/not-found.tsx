@@ -38,8 +38,8 @@ export default function HambaftNotFound() {
           <a href='/' className={`${linkClass} bg-black text-white`}>
             خانهٔ هم‌بافت
           </a>
-          <a href='/help' className={`${linkClass} border border-border text-text-primary`}>
-            راهنمای هم‌بافت
+          <a href='/help#search-help' className={`${linkClass} border border-border text-text-primary`}>
+            جست‌وجو در راهنمای هم‌بافت
           </a>
         </nav>
       </div>

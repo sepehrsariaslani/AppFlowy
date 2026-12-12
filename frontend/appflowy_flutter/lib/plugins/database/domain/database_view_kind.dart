@@ -545,11 +545,14 @@ class DashboardCardSettings {
     if (raw is! Map ||
         raw['id'] is! String ||
         raw['title'] is! String ||
-        raw['chart'] is! Map) return null;
+        raw['chart'] is! Map) {
+      return null;
+    }
     final id = raw['id'] as String;
     final source = raw['source_view_id'];
-    if (id.isEmpty || (source != null && (source is! String || source.isEmpty)))
+    if (id.isEmpty || (source != null && (source is! String || source.isEmpty))) {
       return null;
+    }
     return DashboardCardSettings(
       sourceViewId: source as String?,
       id: id,
@@ -592,10 +595,6 @@ class DashboardCardSettings {
 }
 
 class DashboardViewSettings {
-  const DashboardViewSettings({this.cards = const []});
-  static const maxCards = 12;
-  final List<DashboardCardSettings> cards;
-
   factory DashboardViewSettings.fromExtra(String raw) {
     if (raw.isEmpty) return const DashboardViewSettings();
     final extra = jsonDecode(raw);
@@ -621,6 +620,10 @@ class DashboardViewSettings {
     // Never truncate saved data. The limit applies only to new cards.
     return DashboardViewSettings(cards: List.unmodifiable(cards));
   }
+
+  const DashboardViewSettings({this.cards = const []});
+  static const maxCards = 12;
+  final List<DashboardCardSettings> cards;
 
   Map<String, Object?> toJson() => {
         'cards': cards.map((card) => card.toJson()).toList(),

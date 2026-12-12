@@ -1,7 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { Item } from '@/lib/config/navigation';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import ExpandMore from '@/components/icons/expand-nav-icon';
 
 function NavbarItem({
@@ -21,10 +21,11 @@ function NavbarItem({
 }) {
   const { href, children } = item;
   const router = useRouter();
+  const pathname = usePathname();
   const className = `navigation-item navigation-item-${item.key} ${isPopoverOpen ? 'popover-open' : ''}`;
 
   if (href && !children) {
-    return <Link href={href} className={className}>{item.name}</Link>;
+    return <Link href={href} className={className} aria-current={href === pathname ? 'page' : undefined}>{item.name}</Link>;
   }
 
   return (

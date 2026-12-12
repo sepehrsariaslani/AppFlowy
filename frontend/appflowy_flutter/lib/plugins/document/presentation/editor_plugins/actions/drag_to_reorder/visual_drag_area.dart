@@ -31,7 +31,7 @@ class VisualDragArea extends StatelessWidget {
           editorState: editorState,
           dragNode: node,
           targetPath: targetNode.path,
-        ));
+        ),);
     if (ignore) {
       return const SizedBox.shrink();
     }

@@ -9,8 +9,6 @@ import 'package:appflowy_backend/dispatch/dispatch.dart';
 
 import 'package:appflowy/core/notification/grid_notification.dart';
 import 'package:appflowy/shared/date/localized_date_picker.dart';
-import 'package:appflowy_backend/protobuf/flowy-database2/notification.pb.dart';
-import 'package:appflowy_backend/protobuf/flowy-database2/url_entities.pb.dart';
 
 import 'package:appflowy/plugins/database/application/cell/cell_controller.dart';
 import 'package:appflowy/plugins/database/application/formula/computed_field_metadata.dart';
@@ -77,7 +75,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
     final workspace = workspaceResult.fold((value) => value, (_) => null);
     if (user == null || workspace == null ||
         (widget.expectedUserId != null &&
-            user.id.toString() != widget.expectedUserId)) return null;
+            user.id.toString() != widget.expectedUserId)) {
+      return null;
+    }
     return (user.id.toString(), workspace.id);
   }
 
@@ -222,9 +222,13 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
       }
       if (field.fieldType == FieldType.Checkbox) {
         if (group.groupId.toLowerCase() == 'yes' ||
-            group.groupId.toLowerCase() == 'true') return 'databaseChart.checked'.tr();
+            group.groupId.toLowerCase() == 'true') {
+          return 'databaseChart.checked'.tr();
+        }
         if (group.groupId.toLowerCase() == 'no' ||
-            group.groupId.toLowerCase() == 'false') return 'databaseChart.unchecked'.tr();
+            group.groupId.toLowerCase() == 'false') {
+          return 'databaseChart.unchecked'.tr();
+        }
       }
       if (field.fieldType == FieldType.DateTime) {
         final parts = group.groupId.split('/');
@@ -482,7 +486,9 @@ class _FeedReferencePreviewState extends State<FeedReferencePreview> {
           final latestAll = latestGroups.getOrThrow().items;
           final visibleGroupIds = visibleGroups.map((g) => g.groupId).toSet();
           if (signature(latestAll.where((g) => visibleGroupIds.contains(g.groupId))) !=
-              signature(visibleGroups)) throw StateError('groups changed');
+              signature(visibleGroups)) {
+            throw StateError('groups changed');
+          }
         } else if (calendarFieldId != null) {
           final latest = await backend.getLayoutSetting(DatabaseLayoutPB.Calendar);
           if (!current()) return;

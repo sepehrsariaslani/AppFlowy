@@ -4,11 +4,17 @@ import 'package:appflowy_editor/appflowy_editor.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-EditorState makeState() => EditorState(document: Document(root: pageNode(children: [
-  paragraphNode(text: 'یک'),
-  paragraphNode(text: 'دو', children: [paragraphNode(text: 'فرزند')]),
-  paragraphNode(text: 'سه'),
-])));
+EditorState makeState() => EditorState(
+  document: Document(
+    root: pageNode(
+      children: [
+        paragraphNode(text: 'یک'),
+        paragraphNode(text: 'دو', children: [paragraphNode(text: 'فرزند')]),
+        paragraphNode(text: 'سه'),
+      ],
+    ),
+  ),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

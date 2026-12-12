@@ -12,15 +12,6 @@ typedef TaskScheduleConflict = ({String prerequisiteId, String taskId});
 /// Finish-to-start dependency graph: each task maps to its prerequisites.
 /// Stored row IDs refer to existing database rows, not copies of tasks.
 class TaskDependencyGraph {
-  TaskDependencyGraph._(Map<String, Set<String>> values, {required this.enabled})
-      : prerequisites = Map.unmodifiable(values.map(
-          (id, ids) => MapEntry(id, Set<String>.unmodifiable(ids)),
-        ),);
-
-  static const metadataKey = 'databaseTaskDependenciesV1';
-  final Map<String, Set<String>> prerequisites;
-  final bool enabled;
-
   factory TaskDependencyGraph.empty() => TaskDependencyGraph._({}, enabled: false);
 
   factory TaskDependencyGraph.read(Map<dynamic, dynamic> extra) {
@@ -50,6 +41,15 @@ class TaskDependencyGraph {
     return graph;
   }
 
+  TaskDependencyGraph._(Map<String, Set<String>> values, {required this.enabled})
+      : prerequisites = Map.unmodifiable(values.map(
+          (id, ids) => MapEntry(id, Set<String>.unmodifiable(ids)),
+        ),);
+
+  static const metadataKey = 'databaseTaskDependenciesV1';
+  final Map<String, Set<String>> prerequisites;
+  final bool enabled;
+
   Set<String> before(String task) => prerequisites[task] ?? const <String>{};
   Set<String> after(String task) => {
     for (final entry in prerequisites.entries)
@@ -61,7 +61,9 @@ class TaskDependencyGraph {
   /// Iterative traversal avoids recursion limits for deep dependency chains.
   bool canAdd(String task, String prerequisite) {
     if (task.isEmpty || prerequisite.isEmpty || task == prerequisite ||
-        has(task, prerequisite)) return false;
+        has(task, prerequisite)) {
+      return false;
+    }
     final pending = <String>[prerequisite];
     final seen = <String>{};
     while (pending.isNotEmpty) {

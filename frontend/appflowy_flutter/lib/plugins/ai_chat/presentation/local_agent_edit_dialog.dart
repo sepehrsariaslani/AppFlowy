@@ -158,7 +158,9 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
         .currentWorkspace
         ?.workspaceId;
     if (activeWorkspace != widget.workspaceId || _accountId == null ||
-        _accountId == '0') return false;
+        _accountId == '0') {
+      return false;
+    }
 
     try {
       final user = (await UserBackendService.getCurrentUserProfile()).toNullable();

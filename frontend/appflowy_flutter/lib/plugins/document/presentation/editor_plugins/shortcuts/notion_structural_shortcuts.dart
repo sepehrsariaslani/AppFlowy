@@ -41,7 +41,9 @@ List<Node> _range(EditorState state, {bool allowCaret = false}) {
   final selection = state.selection;
   if (state.isDisposed || !state.editable || selection == null ||
       (state.selectionType != SelectionType.block &&
-          !(allowCaret && selection.isCollapsed))) return [];
+          !(allowCaret && selection.isCollapsed))) {
+    return [];
+  }
   final anchor = state.getNodeAtPath(selection.normalized.start.path);
   if (anchor == null) return [];
   final nodes = selectedSiblingBlocks(state, anchor);
@@ -60,13 +62,17 @@ bool selectNotionBlocks(EditorState state) {
   if (state.isDisposed || !state.editable || selection == null ||
       state.selectionType == SelectionType.block ||
       selection.start.path.isEmpty || selection.end.path.isEmpty ||
-      !selection.start.path.parent.equals(selection.end.path.parent)) return false;
+      !selection.start.path.parent.equals(selection.end.path.parent)) {
+    return false;
+  }
   final first = state.getNodeAtPath(selection.start.path);
   final last = state.getNodeAtPath(selection.end.path);
   final parent = first?.parent;
   if (first == null || last == null || parent == null ||
       !parent.children.sublist(first.path.last, last.path.last + 1)
-          .every(canMoveBlock)) return false;
+          .every(canMoveBlock)) {
+    return false;
+  }
   state.updateSelectionWithReason(
     _selectionForPaths(first, last),
     customSelectionType: SelectionType.block,
@@ -114,7 +120,9 @@ KeyEventResult moveNotionBlocks(EditorState state, {required bool down}) {
 
 Transaction? buildNotionDuplicate(EditorState state, List<Node> nodes) {
   if (!state.editable || !isLiveSiblingRange(state, nodes) ||
-      nodes.any((node) => !canMoveBlock(node))) return null;
+      nodes.any((node) => !canMoveBlock(node))) {
+    return null;
+  }
   final copies = nodes.map((node) => node.deepCopy()).toList();
   final destination = nodes.last.path.next;
   return state.transaction
@@ -178,7 +186,9 @@ KeyEventResult selectAllNotionSiblingBlocks(EditorState state) {
   if (nodes.isEmpty) return KeyEventResult.handled;
   final parent = nodes.first.parent;
   if (parent == null || parent.children.isEmpty ||
-      !parent.children.every(canMoveBlock)) return KeyEventResult.handled;
+      !parent.children.every(canMoveBlock)) {
+    return KeyEventResult.handled;
+  }
   state.updateSelectionWithReason(
     _selectionForPaths(parent.children.first, parent.children.last),
     customSelectionType: SelectionType.block,

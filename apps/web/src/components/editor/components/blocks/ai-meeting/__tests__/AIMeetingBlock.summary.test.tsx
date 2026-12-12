@@ -22,6 +22,7 @@ import { buildMeetingTranscriptVtt } from '../meeting-transcript-vtt';
 let mockEditor: YjsEditor;
 let mockReadOnly = false;
 const mockFetch = jest.fn();
+const mockMeetingSourceScroll = jest.fn();
 const docs: Y.Doc[] = [];
 const mockT = (key: string, options?: Record<string, unknown>) => {
   const value = key.split('.').reduce<unknown>((current, part) => (current as Record<string, unknown>)?.[part], translations);
@@ -51,7 +52,7 @@ jest.mock('../ai-meeting.summary-regenerate', () => ({
   fetchSummaryRegenerateTemplateConfig: jest.fn(async () => null),
 }));
 
-function renderMeeting(missingSummary = false) {
+function renderMeeting(missingSummary = false, mountReferenceTargets = false, multipleSources = false) {
   const doc = new Y.Doc();
 
   docs.push(doc);
@@ -67,7 +68,10 @@ function renderMeeting(missingSummary = false) {
   const [summaryId, notesId, transcriptId] = getChildrenArray(meeting.get(YjsEditorKey.block_children), sharedRoot).toArray();
 
   applyAudioTranscript(mockEditor, blockId, transcriptId, {
-    id: 'job', text: 'Fix the search shortcut.', segments: [{ speaker: 'A', start: 403, end: 410, text: 'Fix the search shortcut.' }],
+    id: 'job', text: 'Fix the search shortcut.', segments: [
+      { speaker: 'A', start: 403, end: 410, text: 'Fix the search shortcut.' },
+      ...(multipleSources ? [{ speaker: 'B', start: 412, end: 418, text: 'Review the shortcut.' }] : []),
+    ],
   });
   if (missingSummary) deleteBlock(sharedRoot, summaryId);
   const subscribe = (onChange: () => void) => {
@@ -87,7 +91,13 @@ function renderMeeting(missingSummary = false) {
             <div className='block-element' data-block-type={section.type} key={section.blockId}>
               {section.type === BlockType.AIMeetingTranscriptionBlock
                 ? section.children.filter(Element.isElement).map((child) => (
-                    <div key={child.blockId} data-meeting-speaker-block={child.blockId}>{Node.string(child)}</div>
+                    <div key={child.blockId} data-meeting-speaker-block={child.blockId}>
+                      {mountReferenceTargets ? child.children.filter(Element.isElement).map((part) => (
+                        <span key={part.blockId} data-block-id={part.blockId} ref={(element) => {
+                          if (element) element.scrollIntoView = () => mockMeetingSourceScroll(part.blockId);
+                        }}>{Node.string(part)}</span>
+                      )) : Node.string(child)}
+                    </div>
                   ))
                 : Node.string(section)}
             </div>
@@ -281,6 +291,174 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
   });
 
+  it.each(['۵. اقدام‌های بعدی:', 'اقدام‌ها', '۶. اقدام‌هاي جلسه:', 'اقدامات جلسه', 'موارد پيگيري：'])(
+    'shows only explicit action-section list blocks for %s without requesting AI or adding tasks', async (heading) => {
+      const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+      const transcript = traverseBlock(transcriptId, sharedRoot)!;
+      const sourceId = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+      act(() => {
+        replaceBlockChildrenWithMarkdown({
+          editor: mockEditor,
+          blockId: summaryId,
+          markdown: [
+            '## گفت‌وگو', '- این مورد فقط گفت‌وگوست', '', `## ${heading}`,
+            `- بازبینی طرح {ref:${sourceId}}`, '- [ ] تماس با مسئول پروژه',
+            '', '## نتیجه', '- این جمله اقدام نیست',
+          ].join('\n'),
+          referenceBlockIds: new Set([sourceId]),
+        });
+      });
+      const before = traverseBlock(blockId, sharedRoot);
+      const preview = await screen.findByTestId('meeting-action-preview');
+
+      fireEvent.click(within(preview).getByText('Review action items'));
+      expect(within(preview).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+        'بازبینی طرح', 'تماس با مسئول پروژه',
+      ]);
+      expect(mockFetch).not.toHaveBeenCalled();
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    }
+  );
+
+  it('opens the source tab and scrolls to the one cited paragraph without writing the meeting', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting(false, true);
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const source = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId,
+      markdown: `## اقدام‌ها\n\n- بازبینی طرح {ref:${source}}\n- پیگیری داخلی`,
+      referenceBlockIds: new Set([source]),
+    }));
+    const preview = within(await screen.findByTestId('meeting-action-preview'));
+
+    fireEvent.click(preview.getByText('Review action items'));
+    expect(preview.getAllByRole('button', { name: /Open transcript:/ })).toHaveLength(1);
+    expect(preview.queryByRole('button', { name: /Open transcript: پیگیری داخلی/ })).toBeNull();
+    fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
+    const before = traverseBlock(blockId, sharedRoot);
+
+    fireEvent.click(preview.getByRole('button', { name: 'Open transcript: بازبینی طرح' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(mockMeetingSourceScroll).toHaveBeenCalledTimes(1);
+    expect(mockMeetingSourceScroll).toHaveBeenCalledWith(source);
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back to meeting action items' }));
+    const restored = (await screen.findByTestId('meeting-action-preview')) as HTMLDetailsElement;
+    const check = within(restored).getByRole('checkbox', { name: 'بازبینی طرح' }) as HTMLInputElement;
+
+    expect(restored.open).toBe(true);
+    expect(document.activeElement).toBe(check);
+    expect(check.checked).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Back to meeting action items' })).toBeNull();
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    act(() => { deleteBlock(sharedRoot, source); });
+    const updated = within(await screen.findByTestId('meeting-action-preview'));
+
+    expect(updated.queryByRole('button', { name: /Open transcript:/ })).toBeNull();
+  });
+
+  it('drops the action return shortcut when the saved summary changes in the source tab', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const source = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId,
+      markdown: `## اقدام‌ها\n\n- بازبینی طرح {ref:${source}}`,
+      referenceBlockIds: new Set([source]),
+    }));
+    const preview = within(await screen.findByTestId('meeting-action-preview'));
+
+    fireEvent.click(preview.getByText('Review action items'));
+    fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
+    fireEvent.click(preview.getByRole('button', { name: 'Open transcript: بازبینی طرح' }));
+    expect(screen.getByRole('button', { name: 'Back to meeting action items' })).toBeTruthy();
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId, markdown: '## اقدام‌ها\n\n- بررسی نسخه تازه',
+    }));
+
+    expect(screen.queryByRole('button', { name: 'Back to meeting action items' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(mockFetch).not.toHaveBeenCalled();
+    const updated = traverseBlock(blockId, sharedRoot);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+    const refreshed = within(await screen.findByTestId('meeting-action-preview'));
+
+    fireEvent.click(refreshed.getByText('Review action items'));
+    expect((refreshed.getByRole('checkbox', { name: 'بررسی نسخه تازه' }) as HTMLInputElement).checked).toBe(false);
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(updated);
+  });
+
+  it('follows a cited decision only to its visible source in the same meeting', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting(false, true);
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const source = ((transcript.children[0] as Element).children[0] as Element).blockId!;
+
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId,
+      markdown: `## تصمیم‌های جلسه\n\n- انتشار مرحله‌ای {ref:${source}}\n- تصمیم بدون منبع`,
+      referenceBlockIds: new Set([source]),
+    }));
+    const preview = within(await screen.findByTestId('meeting-decision-preview'));
+
+    fireEvent.click(preview.getByText('Review recorded decisions'));
+    expect(preview.getAllByRole('button', { name: /Open transcript:/ })).toHaveLength(1);
+    expect(preview.queryByRole('button', { name: 'Open transcript: تصمیم بدون منبع' })).toBeNull();
+    const before = traverseBlock(blockId, sharedRoot);
+
+    fireEvent.click(preview.getByRole('button', { name: 'Open transcript: انتشار مرحله‌ای' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript' }));
+    expect(mockMeetingSourceScroll).toHaveBeenCalledWith(source);
+    expect(screen.queryByRole('button', { name: 'Back to meeting action items' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to meeting decision' }));
+    const restored = await screen.findByTestId('meeting-decision-preview') as HTMLDetailsElement;
+    const sourceButton = within(restored).getByRole('button', { name: 'Open transcript: انتشار مرحله‌ای' });
+
+    expect(restored.open).toBe(true);
+    expect(document.activeElement).toBe(sourceButton);
+    expect(screen.queryByRole('button', { name: 'Back to meeting decision' })).toBeNull();
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    fireEvent.click(sourceButton);
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId, markdown: '## تصمیم‌های جلسه\n\n- تصمیم تازه',
+    }));
+    expect(screen.queryByRole('button', { name: 'Back to meeting decision' })).toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('labels decisions with several cited paragraphs and opens only the source tab', async () => {
+    const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting(false, true, true);
+    const transcript = traverseBlock(transcriptId, sharedRoot)!;
+    const ids = transcript.children.flatMap((speaker) => Element.isElement(speaker)
+      ? speaker.children.flatMap((part) => Element.isElement(part) && part.blockId ? [part.blockId] : [])
+      : []);
+
+    expect(ids).toHaveLength(2);
+    act(() => replaceBlockChildrenWithMarkdown({
+      editor: mockEditor, blockId: summaryId,
+      markdown: `## تصمیم‌های جلسه\n\n- بررسی میان‌بر {ref:${ids.join(',')}}`,
+      referenceBlockIds: new Set(ids),
+    }));
+    const preview = within(await screen.findByTestId('meeting-decision-preview'));
+
+    fireEvent.click(preview.getByText('Review recorded decisions'));
+    const before = traverseBlock(blockId, sharedRoot);
+    expect(screen.getByRole('button', { name: 'Summary', pressed: true })).toBeTruthy();
+    fireEvent.click(preview.getByRole('button', { name: 'Open transcript · Multiple references: بررسی میان‌بر' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Transcript', pressed: true }));
+    expect(screen.getByRole('button', { name: 'Summary', pressed: false })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to meeting decision' }));
+    expect(screen.getByRole('button', { name: 'Summary', pressed: true })).toBeTruthy();
+    expect(mockMeetingSourceScroll).not.toHaveBeenCalled();
+    expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('shows only explicit action-section list blocks without requesting AI or adding tasks', async () => {
     const { sharedRoot, blockId, summaryId, transcriptId } = renderMeeting();
     const transcript = traverseBlock(transcriptId, sharedRoot)!;
@@ -328,6 +506,19 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       const before = traverseBlock(blockId, sharedRoot);
       fireEvent.click(preview.getByRole('button', { name: 'Copy shown decisions' }));
       await waitFor(() => expect(writeText).toHaveBeenCalledWith('• انتشار در دو مرحله\n• استفاده از طرح دوم'));
+      await waitFor(() => expect(preview.getByRole('button', { name: 'Copy shown decisions as Markdown' }).getAttribute('aria-busy')).toBe('false'));
+      fireEvent.click(preview.getByRole('button', { name: 'Copy shown decisions as Markdown' }));
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('- انتشار در دو مرحله\n- استفاده از طرح دوم'));
+      expect(writeText).toHaveBeenCalledTimes(2);
+      const copyOne = preview.getByRole('button', { name: 'Copy decision: استفاده از طرح دوم' });
+
+      await waitFor(() => expect(copyOne.getAttribute('aria-busy')).toBe('false'));
+      copyOne.focus();
+      fireEvent.click(copyOne);
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('استفاده از طرح دوم'));
+      await waitFor(() => expect(copyOne.getAttribute('aria-busy')).toBe('false'));
+      expect(document.activeElement).toBe(copyOne);
+      expect(writeText).toHaveBeenCalledTimes(3);
       expect(mockFetch).not.toHaveBeenCalled();
       expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
     } finally {
@@ -380,12 +571,52 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       fireEvent.click(preview.getByText('Review action items'));
       const before = traverseBlock(blockId, sharedRoot);
       expect(preview.queryByRole('button', { name: 'Copy selected as Markdown checklist' })).toBeNull();
+      const selectionCount = preview.getByRole('status');
+      expect(selectionCount.textContent).toBe('0 of 3 shown actions selected.');
 
-      fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
+      const selectAll = preview.getByRole('button', { name: 'Select all shown actions' });
+
+      selectAll.focus();
+      expect(selectAll.getAttribute('aria-disabled')).toBeNull();
+      fireEvent.click(selectAll);
+      expect(preview.getAllByRole<HTMLInputElement>('checkbox').every((checkbox) => checkbox.checked)).toBe(true);
+      expect(selectionCount.textContent).toBe('3 of 3 shown actions selected.');
+      expect(selectAll.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(selectAll);
+      fireEvent.click(selectAll);
+      expect(selectionCount.textContent).toBe('3 of 3 shown actions selected.');
+      fireEvent.click(preview.getByRole('button', { name: 'Clear action selection' }));
+      expect(selectAll.getAttribute('aria-disabled')).toBeNull();
+      expect(document.activeElement).toBe(selectAll);
+      expect(preview.getAllByRole<HTMLInputElement>('checkbox').some((checkbox) => checkbox.checked)).toBe(false);
+      expect(selectionCount.textContent).toBe('0 of 3 shown actions selected.');
+      expect(writeText).not.toHaveBeenCalled();
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+
+      fireEvent.click(preview.getByRole('button', { name: 'Select all shown actions' }));
+      fireEvent.click(preview.getByRole('checkbox', { name: 'پیگیری داخلی' }));
+      expect(selectionCount.textContent).toBe('2 of 3 shown actions selected.');
+
+      fireEvent.click(preview.getByRole('button', { name: 'Clear action selection' }));
+      expect(selectionCount.textContent).toBe('0 of 3 shown actions selected.');
+      const selectShown = preview.getByRole('button', { name: 'Select all shown actions' });
+
+      expect(document.activeElement).toBe(selectShown);
+      expect(writeText).not.toHaveBeenCalled();
       fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
+      fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
       fireEvent.click(preview.getByRole('button', { name: 'Copy selected as Markdown checklist' }));
       await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
       expect(writeText).toHaveBeenCalledWith('- [ ] بازبینی طرح\n- [ ] تحویل فایل');
+      const one = preview.getByRole('button', { name: 'Copy action: پیگیری داخلی' });
+
+      await waitFor(() => expect(one.getAttribute('aria-busy')).toBe('false'));
+      one.focus();
+      fireEvent.click(one);
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('پیگیری داخلی'));
+      await waitFor(() => expect(one.getAttribute('aria-busy')).toBe('false'));
+      expect(document.activeElement).toBe(one);
+      expect(selectionCount.textContent).toBe('2 of 3 shown actions selected.');
       expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
       expect(mockFetch).not.toHaveBeenCalled();
     } finally {
@@ -423,13 +654,54 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(traverseBlock(blockId, sharedRoot)).not.toEqual(before);
   });
 
-  it('copies chosen follow-ups only and clears selection after a summary edit', async () => {
+  it('does not queue a second review clipboard format while the first write is pending', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    let completeCopy!: () => void;
+    const writeText = jest.fn()
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { completeCopy = resolve; }))
+      .mockResolvedValue(undefined);
+
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      act(() => replaceBlockChildrenWithMarkdown({
+        editor: mockEditor, blockId: summaryId, markdown: '## اقدام‌های بعدی\n\n- تحویل فایل',
+      }));
+      const preview = within(await screen.findByTestId('meeting-action-preview'));
+      fireEvent.click(preview.getByText('Review action items'));
+      fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
+      const markdown = preview.getByRole('button', { name: 'Copy selected as Markdown checklist' });
+      const plain = preview.getByRole('button', { name: 'Copy selected actions' });
+      const before = traverseBlock(blockId, sharedRoot);
+
+      markdown.focus();
+      fireEvent.click(markdown);
+      expect(plain.getAttribute('aria-disabled')).toBe('true');
+      fireEvent.click(plain);
+      expect(writeText).toHaveBeenCalledTimes(1);
+      expect(writeText).toHaveBeenCalledWith('- [ ] تحویل فایل');
+      expect(document.activeElement).toBe(markdown);
+
+      await act(async () => completeCopy());
+      expect(plain.getAttribute('aria-disabled')).toBe('false');
+      fireEvent.click(plain);
+      await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(2));
+      expect(writeText).toHaveBeenLastCalledWith('• تحویل فایل');
+      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+      expect(mockFetch).not.toHaveBeenCalled();
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+    }
+  });
+
+  it('keeps chosen follow-ups across source tabs but clears them if the saved summary changed', async () => {
     const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValue(undefined);
 
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
     try {
-      const { sharedRoot, blockId, summaryId } = renderMeeting();
+      const { sharedRoot, summaryId } = renderMeeting();
       const replaceSummary = (actions: string) => act(() => {
         replaceBlockChildrenWithMarkdown({
           editor: mockEditor, blockId: summaryId, markdown: `## اقدام‌های بعدی\n\n${actions}`,
@@ -440,20 +712,36 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
       const preview = within(await screen.findByTestId('meeting-action-preview'));
       fireEvent.click(preview.getByText('Review action items'));
       const copySelected = preview.getByRole('button', { name: 'Copy selected actions' }) as HTMLButtonElement;
-      const before = traverseBlock(blockId, sharedRoot);
+      const before = traverseBlock(summaryId, sharedRoot);
 
       expect(copySelected.disabled).toBe(true);
       fireEvent.click(preview.getByRole('checkbox', { name: 'تحویل فایل' }));
       fireEvent.click(preview.getByRole('checkbox', { name: 'بازبینی طرح' }));
       expect(copySelected.disabled).toBe(false);
-      fireEvent.click(copySelected);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+      expect(screen.queryByTestId('meeting-action-preview')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+      const restored = within(await screen.findByTestId('meeting-action-preview'));
+
+      fireEvent.click(restored.getByText('Review action items'));
+      expect(restored.getByRole<HTMLInputElement>('checkbox', { name: 'تحویل فایل' }).checked).toBe(true);
+      expect(restored.getByRole<HTMLInputElement>('checkbox', { name: 'بازبینی طرح' }).checked).toBe(true);
+      expect(writeText).not.toHaveBeenCalled();
+      fireEvent.click(restored.getByRole('button', { name: 'Copy selected actions' }));
       await waitFor(() => expect(notify.success).toHaveBeenCalledTimes(1));
       expect(writeText).toHaveBeenCalledWith('• بازبینی طرح\n• تحویل فایل');
-      expect(traverseBlock(blockId, sharedRoot)).toEqual(before);
+      expect(traverseBlock(summaryId, sharedRoot)).toEqual(before);
 
+      fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
       replaceSummary('- مورد تازه\n- تماس با مسئول');
-      expect(copySelected.disabled).toBe(true);
-      expect((preview.getByRole('checkbox', { name: 'مورد تازه' }) as HTMLInputElement).checked).toBe(false);
+      expect(screen.queryByTestId('meeting-action-preview')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Summary' }));
+      const refreshed = within(await screen.findByTestId('meeting-action-preview'));
+
+      fireEvent.click(refreshed.getByText('Review action items'));
+      expect(refreshed.getByRole<HTMLButtonElement>('button', { name: 'Copy selected actions' }).disabled).toBe(true);
+      expect(refreshed.getByRole<HTMLInputElement>('checkbox', { name: 'مورد تازه' }).checked).toBe(false);
       expect(writeText).toHaveBeenCalledTimes(1);
       expect(mockFetch).not.toHaveBeenCalled();
     } finally {
@@ -707,6 +995,12 @@ it('filters the transcript by recorded start time with both endpoints included',
   fireEvent.change(to, { target: { value: '00:60' } });
   fireEvent.click(apply);
   const timeError = within(search).getByRole('alert');
+  expect(from.hasAttribute('aria-describedby')).toBe(false);
+  expect(to.getAttribute('aria-describedby')).toBe(timeError.id);
+  expect(to.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.change(from, { target: { value: '00:09' } });
+  fireEvent.change(to, { target: { value: '00:08' } });
+  fireEvent.click(apply);
   expect(from.getAttribute('aria-describedby')).toBe(timeError.id);
   expect(to.getAttribute('aria-describedby')).toBe(timeError.id);
   expect(within(search).getByRole('button', { name: /Later phrase/ })).toBeTruthy();
@@ -818,7 +1112,8 @@ it('copies a single transcript result and keeps the editor unchanged when copyin
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search transcript' }), { target: { value: 'project' } });
     const first = screen.getByRole('button', { name: /First project phrase/ }).closest('li');
     if (!first) throw new Error('Missing transcript result');
-    const copy = within(first).getByRole('button', { name: 'Copy this excerpt' });
+    const copy = within(first).getByRole('button', { name: 'Copy this excerpt', description: /00:05.*First project phrase/ });
+    expect(screen.getByRole('button', { name: 'Copy this excerpt', description: /00:09.*Second project phrase/ })).toBeTruthy();
     fireEvent.click(copy);
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Excerpt copied.'));
     expect(writeText).toHaveBeenCalledTimes(1);
@@ -886,7 +1181,12 @@ it('downloads only visible transcript search results and never notes or unmatche
     expect(timedPage).toContain('[00:38] Annie: Project item 20');
     expect(timedPage).not.toContain('[00:40]');
     expect(timedPage).not.toContain('Unmatched speech');
-    fireEvent.click(screen.getByRole('button', { name: 'Show more matches' }));
+    const more = screen.getByRole('button', { name: 'Show more matches' });
+
+    more.focus();
+    fireEvent.click(more);
+    expect(screen.queryByRole('button', { name: 'Show more matches' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Project item 21/ }));
     expect(screen.getByText('Showing 21 of 21 matching sections')).not.toBeNull();
     fireEvent.click(download);
     const allVisible = await read(create.mock.calls[2][0]);

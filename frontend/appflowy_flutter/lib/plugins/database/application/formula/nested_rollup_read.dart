@@ -23,7 +23,9 @@ class RollupDatabaseSchema {
 
   bool sameSnapshot(RollupDatabaseSchema other) {
     if (!metadata.sameSnapshot(other.metadata) ||
-        fields.length != other.fields.length) return false;
+        fields.length != other.fields.length) {
+      return false;
+    }
     for (final entry in fields.entries) {
       final next = other.fields[entry.key];
       final field = entry.value;
@@ -32,7 +34,9 @@ class RollupDatabaseSchema {
           field.isPrimary != next.isPrimary ||
           !const ListEquality<int>().equals(
             field.typeOptionData, next.typeOptionData,
-          )) return false;
+          )) {
+        return false;
+      }
     }
     return true;
   }
@@ -256,7 +260,9 @@ class NestedRollupRead {
   ) async {
     _ensureOpen();
     if (rowIds.length > maxCells ||
-        _ids(rowIds).length != rowIds.length) _fail('invalidRelationData');
+        _ids(rowIds).length != rowIds.length) {
+      _fail('invalidRelationData');
+    }
     if (!identical(_databases[plan.database.databaseId], plan.database)) {
       _fail('relatedSchemaChanged');
     }

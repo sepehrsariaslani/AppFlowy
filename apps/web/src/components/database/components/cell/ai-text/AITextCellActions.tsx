@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -15,6 +15,7 @@ import { getCellDataText } from '@/application/database-yjs/cell.parse';
 import { AICell } from '@/application/database-yjs/cell.type';
 import { useUpdateCellDispatch } from '@/application/database-yjs/dispatch';
 import { languageTexts, parseAITranslateTypeOption } from '@/application/database-yjs/fields/ai-translate';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { YDatabaseCell, YDatabaseField, YjsDatabaseKey } from '@/application/types';
 import { ReactComponent as AIIcon } from '@/assets/icons/ai_improve_writing.svg';
 import { ReactComponent as CopyIcon } from '@/assets/icons/copy.svg';
@@ -23,14 +24,34 @@ import { useAIEnabled } from '@/components/app/app.hooks';
 import { useCurrentUser } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useAppLocale } from '@/i18n/useAppLocale';
 import { copyTextToClipboard } from '@/utils/copy';
 
 type Source = { id: string; name: string; text: string };
 type ReviewedSource = Pick<Source, 'id' | 'name'>;
-type Review = { type: FieldType; fields: ReviewedSource[] };
+type Review = { type: FieldType; fields: ReviewedSource[]; language?: string };
 type Draft = { original: string; text: string; save: () => Promise<boolean> };
+
+const targetLanguageKeys: Record<string, string> = {
+  English: 'english',
+  'Traditional Chinese': 'traditionalChinese',
+  Spanish: 'spanish',
+  French: 'french',
+  German: 'german',
+  Hindi: 'hindi',
+  Portuguese: 'portuguese',
+  'Standard Arabic': 'arabic',
+  'Simplified Chinese': 'simplifiedChinese',
+};
+
+function readTranslateLanguage(field: YDatabaseField) {
+  const language = parseAITranslateTypeOption(field).language;
+
+  return languageTexts.find((option) => option.value === language)?.label ?? languageTexts[0].label;
+}
 
 function AITextCellActions({
   cell,
@@ -52,15 +73,9 @@ function AITextCellActions({
   focusCell: () => void;
 }) {
   const { t } = useTranslation();
+  const locale = useAppLocale();
   const aiEnabled = useAIEnabled();
-  const { field, clock } = useFieldSelector(fieldId);
-
-  const language = useMemo(() => {
-    const lang = parseAITranslateTypeOption(field).language;
-
-    return languageTexts.find((option) => option.value === lang)?.label || languageTexts[0].label;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [field, clock]);
+  const { field } = useFieldSelector(fieldId);
 
   const copyInFlight = useRef(false);
   const [copying, setCopying] = useState(false);
@@ -93,6 +108,17 @@ function AITextCellActions({
   const [draft, setDraft] = useState<Draft | null>(null);
   const reviewToken = useRef(0);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [sourceSearch, setSourceSearch] = useState('');
+  const sourceSearchInput = useRef<HTMLInputElement>(null);
+  const sourceTerms = normalizeDatabaseSearchText(sourceSearch).split(/\s+/).filter(Boolean);
+  const matchingSources = review?.fields.filter(({ name }) => {
+    const normalized = normalizeDatabaseSearchText(name);
+
+    return sourceTerms.every((term) => normalized.includes(term));
+  }) ?? [];
+  const selectedOutsideSearch = selected.size - matchingSources.filter(({ id }) => selected.has(id)).length;
+  const matchesAlreadySelected = selected.size === matchingSources.length && selectedOutsideSearch === 0;
+  const canSelectMatches = matchingSources.length > 0 && !matchesAlreadySelected;
   const returnFocus = useRef<HTMLButtonElement | null>(null);
   const stageFocus = useRef<{ trigger: HTMLButtonElement; preview: boolean } | null>(null);
   const reviewTitle = useRef<HTMLHeadingElement>(null);
@@ -170,7 +196,7 @@ function AITextCellActions({
 
   const loadingRef = useRef(false);
 
-  const handleGenerate = useCallback(async (reviewed?: ReviewedSource[]) => {
+  const handleGenerate = useCallback(async (reviewed?: ReviewedSource[], reviewedLanguage?: string) => {
     if (!canGenerate || loading || loadingRef.current) return;
     const token = reviewToken.current;
 
@@ -200,6 +226,14 @@ function AITextCellActions({
         return;
       }
 
+      const language = type === FieldType.Translate ? readTranslateLanguage(targetField) : '';
+
+      if (reviewed && type === FieldType.Translate && language !== reviewedLanguage) {
+        toast.error(t('grid.aiCellReviewLanguageChanged'));
+        return;
+      }
+
+      const languageChanged = () => type === FieldType.Translate && readTranslateLanguage(targetField) !== language;
       const result = type === FieldType.Summary
         ? await generateAISummaryForRow?.({ Content: Object.fromEntries(sourceEntries.map(({ name, text }) => [name, text] as const)) })
         : await generateAITranslateForRow?.({
@@ -208,6 +242,11 @@ function AITextCellActions({
           include_header: false,
         });
       if (reviewed && token !== reviewToken.current) return;
+      if (languageChanged()) {
+        toast.error(t('grid.aiCellTranslateLanguageChanged'));
+        return;
+      }
+
       if (typeof result !== 'string' || !result.trim()) {
         toast.error(t('grid.aiCellNoGeneratedText'));
         return;
@@ -217,6 +256,7 @@ function AITextCellActions({
           row.get(YjsDatabaseKey.cells) !== cells ||
           database.get(YjsDatabaseKey.fields)?.get(fieldId) !== targetField ||
           Number(targetField.get(YjsDatabaseKey.type)) !== type ||
+          languageChanged() ||
           current !== before ||
           current?.get(YjsDatabaseKey.data) !== initialText ||
           current?.get(YjsDatabaseKey.last_modified) !== initialModified) return false;
@@ -233,12 +273,14 @@ function AITextCellActions({
         // A visible draft may have been open for a while. Avoid even starting
         // the dispatch for a stale snapshot; its transaction guard still runs.
         if (reviewed && !matchesOriginal(cells.get(fieldId))) {
-          toast.error(t('grid.aiCellChangedBeforeResult'));
+          toast.error(t(languageChanged() ? 'grid.aiCellTranslateLanguageChanged' : 'grid.aiCellChangedBeforeResult'));
           return false;
         }
         const status = await updateCell(result, undefined, { policy: 'skip', shouldWrite: matchesOriginal });
 
-        if (status === 'cancelled') toast.error(t('grid.aiCellChangedBeforeResult'));
+        if (status === 'cancelled') {
+          toast.error(t(languageChanged() ? 'grid.aiCellTranslateLanguageChanged' : 'grid.aiCellChangedBeforeResult'));
+        }
         if (status === undefined) toast.error(t('grid.aiCellResultNotSaved'));
         return status === 'written' || status === 'noop';
       };
@@ -249,12 +291,14 @@ function AITextCellActions({
         await save();
       }
     } catch {
-      toast.error(t('grid.aiCellGenerationFailed'));
+      if (!reviewed || token === reviewToken.current) {
+        toast.error(t('grid.aiCellGenerationFailed'));
+      }
     } finally {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [canGenerate, database, fieldId, generateAISummaryForRow, generateAITranslateForRow, language, loading, readSourceEntries, row, setLoading, t, type, updateCell]);
+  }, [canGenerate, database, fieldId, generateAISummaryForRow, generateAITranslateForRow, loading, readSourceEntries, row, setLoading, t, type, updateCell]);
 
   if (!canGenerate && !cell?.data) return null;
 
@@ -275,8 +319,9 @@ function AITextCellActions({
 
             returnFocus.current = event.currentTarget;
             setDraft(null);
-            setReview({ type, fields });
+            setReview({ type, fields, language: type === FieldType.Translate && field ? readTranslateLanguage(field) : undefined });
             setSelected(new Set(fields.map(({ id }) => id)));
+            setSourceSearch('');
             onReviewOpenChange(true);
           }}>
           <InfoIcon aria-hidden='true' className='h-5 w-5' />
@@ -327,6 +372,22 @@ function AITextCellActions({
     <Dialog open={reviewOpen} onOpenChange={(open) => { if (!open) closeReview(); }}>
       {reviewOpen && review && (
         <DialogContent className='whitespace-normal' onClick={(event) => event.stopPropagation()}
+          onEscapeKeyDown={(event) => {
+            const input = sourceSearchInput.current;
+
+            // Radix handles Escape in a document capture listener before the
+            // input's keydown handler can consume it.
+            if (!input || input !== input.ownerDocument.activeElement) return;
+            if (event.isComposing) {
+              event.preventDefault();
+              return;
+            }
+
+            if (sourceSearch) {
+              event.preventDefault();
+              setSourceSearch('');
+            }
+          }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             const trigger = returnFocus.current;
@@ -343,6 +404,14 @@ function AITextCellActions({
             </DialogTitle>
             <DialogDescription>{t(draft ? 'grid.aiCellPreviewResultDescription' : 'grid.aiCellReviewSourcesDescription')}</DialogDescription>
           </DialogHeader>
+          {review.language && (
+            <p className='text-sm text-text-secondary'>
+              {t('grid.aiCellTargetLanguage')}{' '}
+              <bdi dir='auto'>{targetLanguageKeys[review.language]
+                ? t(`grid.aiCellTargetLanguages.${targetLanguageKeys[review.language]}`)
+                : review.language}</bdi>
+            </p>
+          )}
           {draft ? (
             <div className='grid max-h-[45dvh] min-w-0 gap-3 overflow-y-auto sm:grid-cols-2'>
               <div className='min-w-0 rounded border border-border-primary p-3'>
@@ -357,24 +426,76 @@ function AITextCellActions({
               </div>
             </div>
           ) : review.fields.length ? (
-            <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
-              {review.fields.map(({ id, name }) => (
-                <li key={id}>
-                  <label className='flex items-start gap-2'>
-                    <input type='checkbox' checked={selected.has(id)} disabled={loading} onChange={(event) => {
-                      const checked = event.currentTarget.checked;
-                      setSelected((previous) => {
-                        const next = new Set(previous);
-                        if (checked) next.add(id);
-                        else next.delete(id);
-                        return next;
-                      });
-                    }} />
-                    <bdi dir='auto' className='break-words'>{name}</bdi>
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <div className='min-w-0'>
+              <div className='mb-2 flex min-w-0 items-center gap-2'>
+                <Input ref={sourceSearchInput} type='search' dir='auto' value={sourceSearch} maxLength={100} disabled={loading}
+                  aria-label={t('grid.aiCellSearchSources')} placeholder={t('grid.aiCellSearchSources')}
+                  className='min-w-0 flex-1'
+                  onChange={(event) => setSourceSearch(event.currentTarget.value)} />
+                {sourceSearch && (
+                  <Button type='button' variant='ghost' size='sm' disabled={loading}
+                    onClick={() => {
+                      if (loadingRef.current) return;
+                      setSourceSearch('');
+                      sourceSearchInput.current?.focus();
+                    }}>
+                    {t('grid.aiCellClearSourceSearch')}
+                  </Button>
+                )}
+              </div>
+              <div className='mb-2 flex flex-wrap gap-2'>
+                <Button asChild variant='ghost' size='sm'>
+                  <button type='button' disabled={loading} aria-disabled={!canSelectMatches || loading || undefined}
+                    onClick={() => {
+                      if (loadingRef.current || !canSelectMatches) return;
+                      setSelected(new Set(matchingSources.map(({ id }) => id)));
+                    }}>
+                    {t(sourceTerms.length ? 'grid.aiCellSelectOnlyMatchingSources' : 'grid.aiCellSelectAllSources')}
+                  </button>
+                </Button>
+                <Button asChild variant='ghost' size='sm'>
+                  <button type='button' disabled={loading} aria-disabled={!selected.size || loading || undefined}
+                    onClick={() => {
+                      if (loadingRef.current || !selected.size) return;
+                      setSelected(new Set());
+                    }}>
+                    {t('grid.aiCellClearSources')}
+                  </button>
+                </Button>
+                <p role='status' aria-atomic='true' className='px-1 text-sm text-text-secondary'>
+                  {t('grid.aiCellSelectedSourceCount', {
+                    selected: selected.size.toLocaleString(locale),
+                    total: review.fields.length.toLocaleString(locale),
+                  })}
+                  {sourceTerms.length > 0 && <span className='ms-2'>
+                    {matchingSources.length
+                      ? t('grid.aiCellMatchingSourcesCount', { value: matchingSources.length.toLocaleString(locale) })
+                      : t('grid.aiCellNoSourceMatches')}
+                  </span>}
+                  {selectedOutsideSearch > 0 && <span className='ms-2'>
+                    {t('grid.aiCellSelectedOutsideSearch', { value: selectedOutsideSearch.toLocaleString(locale) })}
+                  </span>}
+                </p>
+              </div>
+              <ul className='max-h-[45dvh] space-y-2 overflow-y-auto text-sm'>
+                {matchingSources.map(({ id, name }) => (
+                  <li key={id}>
+                    <label className='flex items-start gap-2'>
+                      <input type='checkbox' checked={selected.has(id)} disabled={loading} onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setSelected((previous) => {
+                          const next = new Set(previous);
+                          if (checked) next.add(id);
+                          else next.delete(id);
+                          return next;
+                        });
+                      }} />
+                      <bdi dir='auto' className='break-words'>{name}</bdi>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ) : <p className='text-sm text-text-secondary'>{t('grid.aiCellNoSourceText')}</p>}
           <DialogFooter>
             <Button type='button' variant='outline' onClick={closeReview}>{t('button.cancel')}</Button>
@@ -397,9 +518,15 @@ function AITextCellActions({
               </Button>
             )}
             {draft ? (
-              <Button type='button' loading={loading} onClick={async () => {
+              <Button type='button' loading={loading} onClick={async (event) => {
                 if (!canGenerate || loading || loadingRef.current) return;
                 const token = reviewToken.current;
+                const trigger = event.currentTarget;
+                const wasFocused = trigger.ownerDocument.activeElement === trigger;
+                const discardDraft = () => {
+                  stageFocus.current = wasFocused ? { trigger, preview: false } : null;
+                  setDraft(null);
+                };
 
                 loadingRef.current = true;
                 setLoading(true);
@@ -409,10 +536,10 @@ function AITextCellActions({
                   if (token !== reviewToken.current) return;
                   // A failed guard invalidates the displayed draft; never retry implicitly.
                   if (written) closeReview();
-                  else setDraft(null);
+                  else discardDraft();
                 } catch {
                   toast.error(t('grid.aiCellResultNotSaved'));
-                  if (token === reviewToken.current) setDraft(null);
+                  if (token === reviewToken.current) discardDraft();
                 } finally {
                   loadingRef.current = false;
                   setLoading(false);
@@ -427,7 +554,7 @@ function AITextCellActions({
                 if (!reviewed.length || loadingRef.current) return;
                 const trigger = event.currentTarget;
                 stageFocus.current = trigger.ownerDocument.activeElement === trigger ? { trigger, preview: true } : null;
-                void handleGenerate(reviewed);
+                void handleGenerate(reviewed, review.language);
               }}>
                 {t('grid.aiCellGenerateFromSelection')}
               </Button>

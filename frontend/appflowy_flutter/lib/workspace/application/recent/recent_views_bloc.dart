@@ -45,7 +45,7 @@ class RecentViewsBloc extends Bloc<RecentViewsEvent, RecentViewsState> {
               views: views,
               hoveredView: hovered != null && views.any((v) => v.item.id == hovered.id)
                   ? hovered : null,
-            ));
+            ),);
           },
           resetRecentViews: (e) async {
             ++_fetchRevision;
