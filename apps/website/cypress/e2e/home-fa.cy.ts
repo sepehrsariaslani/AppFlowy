@@ -404,8 +404,8 @@ describe('Persian Hambaft home introduction', () => {
       cy.contains('a', 'دریافت جدول نمونه').should('have.attr', 'href', '/starter-kits');
       cy.get('[data-testid="comparison-workspace"]').should('have.attr', 'href', workspaceHref);
     });
-    cy.get('.appflowy-footer').contains('a', 'مقایسهٔ AppFlowy و Notion')
-      .should('have.attr', 'href', '/compare/notion-vs-appflowy');
+    cy.get('.appflowy-footer').contains('a', 'مقایسهٔ هم‌بافت و Notion')
+      .should('have.attr', 'href', '/compare/hambaft-vs-notion');
     cy.visit('/compare/notion-vs-appflowy');
     cy.get('[data-testid="upstream-comparison-notice"]').contains('a', 'مقایسهٔ هم‌بافت و Notion')
       .should('have.attr', 'href', '/compare/hambaft-vs-notion');
@@ -845,7 +845,7 @@ describe('Persian Hambaft home introduction', () => {
         cy.get('[data-testid="hambaft-guide-workspace-unavailable"]').should('not.exist');
       });
     });
-    cy.get('.appflowy-footer').contains('Copyright © 2026, AppFlowy').should('exist');
+    cy.get('.appflowy-footer .bottom').contains('© ۲۰۲۶ هم‌بافت · Hambaft').should('exist');
   });
 
   it('explains verified product workflows in Persian and keeps the mobile examples usable', () => {
@@ -1041,7 +1041,7 @@ describe('Persian Hambaft product attribution', () => {
   it('opens a branded About page and distinguishes inherited AppFlowy material', () => {
     cy.viewport(390, 844);
     cy.visit('/');
-    cy.get('.appflowy-footer').contains('a', 'تازه‌های AppFlowy').should('have.attr', 'href', '/what-is-new');
+    cy.get('.appflowy-footer').contains('a', 'تازه‌های هم‌بافت').should('have.attr', 'href', '/updates');
     cy.get('.appflowy-footer').contains('a', 'دربارهٔ هم‌بافت').scrollIntoView().click();
     cy.location('pathname').should('eq', '/about');
     cy.title().should('contain', 'هم‌بافت');
