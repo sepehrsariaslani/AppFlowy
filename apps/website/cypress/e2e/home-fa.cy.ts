@@ -474,9 +474,9 @@ describe('Persian Hambaft home introduction', () => {
     cy.viewport(390, 844);
     cy.visit('/plans');
     cy.contains('فایل‌های نمونهٔ CSV رایگان‌اند').should('be.visible');
-    cy.get('[data-testid="hambaft-plans-starters"]')
-      .should('be.visible').and('have.attr', 'href', '/starter-kits');
-    cy.get('[data-testid="hambaft-plans-starters"]').click();
+    const starterLink = '[data-testid="hambaft-purchase-status"] [data-testid="hambaft-plans-starters"]';
+    cy.get(starterLink).should('have.length', 1).and('be.visible').and('have.attr', 'href', '/starter-kits');
+    cy.get(starterLink).click();
     cy.location('pathname').should('eq', '/starter-kits');
     cy.get('[data-testid="hambaft-starters"] a[download]').should('have.length.at.least', 1);
   });
@@ -710,7 +710,7 @@ describe('Persian Hambaft home introduction', () => {
       }).click();
       cy.location('hash').should('eq', '#hambaft-main-content');
       cy.focused().should('have.attr', 'id', 'hambaft-main-content');
-      cy.get('main').should('have.length', 1);
+      cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
       cy.get('footer.appflowy-footer').should('have.length', 1);
     }
   });
