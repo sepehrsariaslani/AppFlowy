@@ -12,6 +12,7 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/ai_chat/presentation/local_agent_insert_status.dart'
       - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_edit_document_service.dart'
       - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_append_guard_test.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/database_timeline_localization_test.dart'
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/widgets/header/*.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/field/field_cell_bloc.dart'
@@ -67,6 +68,7 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/ai_chat/presentation/local_agent_insert_status.dart'
       - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_edit_document_service.dart'
       - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_append_guard_test.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/database_timeline_localization_test.dart'
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/widgets/header/*.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/field/field_cell_bloc.dart'
@@ -136,7 +138,6 @@ jobs:
         run: >-
           flutter test
           test/unit_test/row_card_keyboard_activation_test.dart
-          test/unit_test/ai_chat/chat_append_guard_test.dart
           test/widget_test/settings_radio_select_test.dart
           test/unit_test/grid_sub_item_include_menu_test.dart
           test/unit_test/grid_column_resize_handle_test.dart
@@ -152,6 +153,12 @@ jobs:
           test/unit_test/sprint_visible_review_test.dart
           test/unit_test/rollup_numeric_aggregation_test.dart
           test/unit_test/mobile_view_appearance_test.dart
+      - name: Verify safe agent insert and timeline localization
+        if: always() && steps.pub.outcome == 'success'
+        run: >-
+          flutter test --reporter expanded
+          test/unit_test/ai_chat/chat_append_guard_test.dart
+          test/widget_test/database_timeline_localization_test.dart
       - name: Verify the tile provider contract
         id: map
         if: always() && steps.pub.outcome == 'success'
