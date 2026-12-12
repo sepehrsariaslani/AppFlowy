@@ -4,8 +4,8 @@ use shared_entity::dto::{auth_dto::SignInTokenResponse, workspace_dto::Workspace
 use super::{
   check_response,
   entities::{
-    UserProfile, UserUsageLimit, WorkspaceBlobUsage, WorkspaceDocUsage, WorkspaceMember,
-    WorkspaceUsageLimits,
+    AdminWorkspacePage, UserProfile, UserUsageLimit, WorkspaceBlobUsage, WorkspaceDocUsage,
+    WorkspaceMember, WorkspaceUsageLimits,
   },
   error::Error,
   from_json_response,
@@ -45,6 +45,29 @@ pub async fn get_user_workspace_limit(
   let http_client = reqwest::Client::new();
   let resp = http_client
     .get(format!("{}/api/user/limit", appflowy_cloud_base_url))
+    .header("Authorization", format!("Bearer {}", access_token))
+    .send()
+    .await?;
+
+  from_json_response(resp).await
+}
+
+pub async fn get_admin_workspaces(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  page: u32,
+  page_size: u32,
+) -> Result<AdminWorkspacePage, Error> {
+  let http_client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(10))
+    .build()?;
+  let resp = http_client
+    .get(format!(
+      "{}/api/admin/workspaces?page={}&page_size={}",
+      appflowy_cloud_base_url.trim_end_matches('/'),
+      page,
+      page_size
+    ))
     .header("Authorization", format!("Bearer {}", access_token))
     .send()
     .await?;

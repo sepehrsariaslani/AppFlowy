@@ -2,6 +2,7 @@ mod askama_entities;
 mod config;
 mod error;
 mod ext;
+mod i18n;
 mod models;
 mod response;
 mod session;

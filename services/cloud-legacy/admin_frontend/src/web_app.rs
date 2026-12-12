@@ -1,7 +1,7 @@
 use crate::askama_entities::WorkspaceWithMembers;
 use crate::error::WebAppError;
 use crate::ext::api::{
-  accept_workspace_invitation, get_accepted_workspace_invitations,
+  accept_workspace_invitation, get_accepted_workspace_invitations, get_admin_workspaces,
   get_pending_workspace_invitations, get_user_owned_workspaces, get_user_profile,
   get_user_workspace_limit, get_user_workspace_usages, get_user_workspaces, get_workspace_members,
   verify_token_cloud,
@@ -22,6 +22,7 @@ use crate::{templates, AppState};
 static DEFAULT_OAUTH_REDIRECT_TO_WITHOUT_PREFIX: &str = "/web/login-callback";
 const ADMIN_USER_PAGE_SIZE: u32 = 1_000;
 const MAX_ADMIN_USER_PAGES: u32 = 1_000;
+const ADMIN_WORKSPACE_PAGE_SIZE: u32 = 50;
 
 pub fn router(state: AppState) -> Router<AppState> {
   Router::new()
@@ -62,6 +63,7 @@ fn component_router() -> Router<AppState> {
     .route("/admin/users/:user_id", get(admin_user_details_handler))
     .route("/admin/users/create", get(admin_users_create_handler))
     .route("/admin/health", get(admin_health_handler))
+    .route("/admin/workspaces", get(admin_workspaces_handler))
     .route("/admin/templates", get(admin_templates_handler))
     // SSO
     .route("/admin/sso", get(admin_sso_handler))
@@ -284,6 +286,75 @@ async fn admin_health_handler(
   let checks = vec![cloud, auth, search, redis];
 
   render_template(templates::AdminHealth { checks: &checks })
+}
+
+#[derive(serde::Deserialize)]
+struct AdminWorkspacePageQuery {
+  page: Option<u32>,
+}
+
+async fn admin_workspaces_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Query(query): Query<AdminWorkspacePageQuery>,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let labels = crate::i18n::admin_workspace_labels();
+  let page_number = query.page.unwrap_or(1).max(1);
+  let page = get_admin_workspaces(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    page_number,
+    ADMIN_WORKSPACE_PAGE_SIZE,
+  )
+  .await
+  .map_err(|error| {
+    tracing::error!("Error getting global workspace list: {:?}", error);
+    WebAppError::BadGateway(labels.load_failed.clone())
+  })?;
+
+  let rows = page
+    .workspaces
+    .into_iter()
+    .map(|workspace| templates::AdminWorkspaceRow {
+      workspace_id: workspace.workspace_id.to_string(),
+      workspace_name: workspace
+        .workspace_name
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| labels.unnamed.clone()),
+      owner_name: workspace
+        .owner_name
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| labels.unknown_owner.clone()),
+      owner_email: workspace
+        .owner_email
+        .filter(|email| !email.trim().is_empty())
+        .unwrap_or_else(|| labels.not_recorded.clone()),
+      member_count: workspace.member_count,
+      created_at: workspace.created_at.unwrap_or_default(),
+      is_deleted: workspace.deleted_at.is_some(),
+    })
+    .collect::<Vec<_>>();
+  let page_count = page
+    .total_count
+    .max(0)
+    .saturating_add(i64::from(page.page_size).saturating_sub(1))
+    .checked_div(i64::from(page.page_size.max(1)))
+    .unwrap_or(1)
+    .max(1)
+    .min(i64::from(u32::MAX)) as u32;
+
+  render_template(templates::AdminWorkspaces {
+    rows: &rows,
+    total_count: page.total_count,
+    current_page: page.page,
+    page_count,
+    previous_page: page.page.saturating_sub(1),
+    next_page: page.page.saturating_add(1),
+    show_previous: page.page > 1,
+    show_next: page.page < page_count,
+    labels: &labels,
+  })
 }
 
 async fn check_http_health(
@@ -564,9 +635,11 @@ async fn admin_home_handler(
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
   let user = require_admin(&state, &session).await?;
+  let workspace_labels = crate::i18n::admin_workspace_labels();
   render_template(templates::AdminHome {
     user: &user,
     path_prefix: &state.config.path_prefix,
+    workspaces_nav_label: &workspace_labels.nav,
   })
 }
 

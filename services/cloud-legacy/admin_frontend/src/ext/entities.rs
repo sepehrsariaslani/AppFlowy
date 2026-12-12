@@ -39,6 +39,25 @@ pub struct WorkspaceDocUsage {
   pub total_document_size: i64,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct AdminWorkspacePage {
+  pub workspaces: Vec<AdminWorkspace>,
+  pub page: u32,
+  pub page_size: u32,
+  pub total_count: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AdminWorkspace {
+  pub workspace_id: Uuid,
+  pub workspace_name: Option<String>,
+  pub owner_name: Option<String>,
+  pub owner_email: Option<String>,
+  pub created_at: Option<String>,
+  pub deleted_at: Option<String>,
+  pub member_count: i64,
+}
+
 #[derive(Deserialize)]
 #[allow(dead_code)]
 pub struct UserProfile {

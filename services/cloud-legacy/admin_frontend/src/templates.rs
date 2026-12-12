@@ -2,7 +2,10 @@ use askama::Template;
 use database_entity::dto::{AFWorkspace, AFWorkspaceInvitation};
 use gotrue_entity::{dto::User, sso::SSOProvider};
 
-use crate::{askama_entities::WorkspaceWithMembers, ext::entities::WorkspaceUsageLimits};
+use crate::{
+  askama_entities::WorkspaceWithMembers, ext::entities::WorkspaceUsageLimits,
+  i18n::AdminWorkspaceLabels,
+};
 
 #[derive(Template)]
 #[template(path = "pages/redirect.html")]
@@ -114,6 +117,31 @@ pub struct Navigate;
 pub struct AdminHome<'a> {
   pub path_prefix: &'a str,
   pub user: &'a User,
+  pub workspaces_nav_label: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "components/admin_workspaces.html")]
+pub struct AdminWorkspaces<'a> {
+  pub rows: &'a [AdminWorkspaceRow],
+  pub total_count: i64,
+  pub current_page: u32,
+  pub page_count: u32,
+  pub previous_page: u32,
+  pub next_page: u32,
+  pub show_previous: bool,
+  pub show_next: bool,
+  pub labels: &'a AdminWorkspaceLabels,
+}
+
+pub struct AdminWorkspaceRow {
+  pub workspace_id: String,
+  pub workspace_name: String,
+  pub owner_name: String,
+  pub owner_email: String,
+  pub member_count: i64,
+  pub created_at: String,
+  pub is_deleted: bool,
 }
 
 pub struct AdminHealthCheck {

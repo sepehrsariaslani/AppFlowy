@@ -920,3 +920,30 @@ textarea {
   color: var(--console-muted);
   margin-top: 8px;
 }
+
+.admin-workspaces-scroll {
+  margin-top: 16px;
+}
+
+.admin-workspace-id {
+  color: var(--console-muted);
+  display: block;
+  margin-top: 4px;
+}
+
+.admin-workspace-status.is-active {
+  color: var(--console-featured);
+}
+
+.admin-workspace-status.is-deleted {
+  color: var(--console-danger);
+}
+
+.admin-workspace-pagination {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+  margin-top: 16px;
+}

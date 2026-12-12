@@ -7,6 +7,7 @@ mod tests {
     struct AdminFixture<'a> {
         user: &'a UserFixture,
         path_prefix: &'a str,
+        workspaces_nav_label: &'a str,
     }
 
     struct UserFixture {
@@ -52,6 +53,53 @@ mod tests {
         checks: &'a [HealthCheckFixture],
     }
 
+    struct WorkspaceLabelsFixture {
+        title: &'static str,
+        description: &'static str,
+        total: &'static str,
+        table_caption: &'static str,
+        workspace_name: &'static str,
+        workspace_id: &'static str,
+        owner: &'static str,
+        members: &'static str,
+        created_at: &'static str,
+        status: &'static str,
+        active: &'static str,
+        deleted: &'static str,
+        unknown_owner: &'static str,
+        not_recorded: &'static str,
+        empty: &'static str,
+        page: &'static str,
+        of: &'static str,
+        pagination: &'static str,
+        previous: &'static str,
+        next: &'static str,
+    }
+
+    struct WorkspaceRowFixture {
+        workspace_id: &'static str,
+        workspace_name: &'static str,
+        owner_name: &'static str,
+        owner_email: &'static str,
+        member_count: i64,
+        created_at: &'static str,
+        is_deleted: bool,
+    }
+
+    #[derive(Template)]
+    #[template(path = "components/admin_workspaces.html")]
+    struct AdminWorkspacesFixture<'a> {
+        rows: &'a [WorkspaceRowFixture],
+        total_count: i64,
+        current_page: u32,
+        page_count: u32,
+        previous_page: u32,
+        next_page: u32,
+        show_previous: bool,
+        show_next: bool,
+        labels: &'a WorkspaceLabelsFixture,
+    }
+
     #[test]
     fn admin_health_lists_live_services_in_persian() {
         let checks = [
@@ -76,6 +124,64 @@ mod tests {
         assert!(html.contains(r#"data-health-state="unavailable""#));
         assert!(html.contains("ورود کاربران"));
         assert!(html.contains("جست‌وجو"));
+    }
+
+    #[test]
+    fn admin_workspace_list_renders_owner_status_and_pagination_safely() {
+        let rows = [WorkspaceRowFixture {
+            workspace_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
+            workspace_name: "فضای <اصلی>",
+            owner_name: "مالک",
+            owner_email: "owner@example.invalid",
+            member_count: 3,
+            created_at: "2026-12-12T10:00:00Z",
+            is_deleted: true,
+        }];
+        let labels = WorkspaceLabelsFixture {
+            title: "فضاهای کاری",
+            description: "فهرست سراسری فضاهای کاری ثبت‌شده در سرویس هم‌بافت.",
+            total: "تعداد فضاهای کاری",
+            table_caption: "فهرست فضاهای کاری",
+            workspace_name: "نام فضا",
+            workspace_id: "شناسهٔ فضا",
+            owner: "مالک",
+            members: "اعضای عادی",
+            created_at: "زمان ایجاد",
+            status: "وضعیت",
+            active: "فعال",
+            deleted: "حذف‌شده",
+            unknown_owner: "مالک ثبت نشده",
+            not_recorded: "ثبت نشده",
+            empty: "فضای کاری برای نمایش وجود ندارد.",
+            page: "صفحه",
+            of: "از",
+            pagination: "صفحه‌بندی",
+            previous: "صفحهٔ قبل",
+            next: "صفحهٔ بعد",
+        };
+        let html = AdminWorkspacesFixture {
+            rows: &rows,
+            total_count: 51,
+            current_page: 2,
+            page_count: 2,
+            previous_page: 1,
+            next_page: 3,
+            show_previous: true,
+            show_next: false,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+
+        assert!(html.contains(r#"data-console-section="workspaces""#));
+        assert!(html.contains("فضاهای کاری"));
+        assert!(html.contains("&lt;اصلی&gt;"));
+        assert!(html.contains("owner@example.invalid"));
+        assert!(html.contains("حذف‌شده"));
+        assert!(html.contains("تعداد فضاهای کاری"));
+        assert!(html.contains("page=1&amp;page_size=50"));
+        assert!(!html.contains("page=3&amp;page_size=50"));
+        assert!(!html.contains("<اصلی>"));
     }
 
     #[test]
@@ -141,6 +247,7 @@ mod tests {
         let html = AdminFixture {
             user: &UserFixture { email: "<b>synthetic@example.invalid</b>" },
             path_prefix: "/console-test",
+            workspaces_nav_label: "فهرست فضاهای کاری",
         }.render().unwrap();
 
         assert!(html.contains(r#"<html lang="fa" dir="rtl">"#));
@@ -150,6 +257,7 @@ mod tests {
         assert!(html.contains(r#"data-console-brand="hambaft" aria-hidden="true" focusable="false""#));
         assert!(html.contains("فهرست کاربران"));
         assert!(html.contains(r#"data-console-nav="health""#));
+        assert!(html.contains(r#"data-console-nav="workspaces""#));
         assert!(html.contains(r#"id="admin-navigation-status" class="admin-navigation-status" role="status" aria-atomic="true""#));
         assert!(html.contains("بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."));
         assert!(html.contains(r#"data-console-nav="self-profile""#));
@@ -176,6 +284,7 @@ mod tests {
         let html = AdminFixture {
             user: &UserFixture { email: "  \t" },
             path_prefix: "/console-test",
+            workspaces_nav_label: "فهرست فضاهای کاری",
         }.render().unwrap();
         assert!(html.contains(r#"aria-label="مشاهدهٔ حساب من""#));
         assert!(html.contains(r#"hx-get="../../web/components/user/user""#));
@@ -187,7 +296,11 @@ mod tests {
         let Some(output) = std::env::var_os("CONSOLE_BROWSER_FIXTURE") else { return; };
         let output = std::path::PathBuf::from(output);
         let user = UserFixture { email: "long-console-fixture-preferred-name-and-role@example.invalid" };
-        let mut html = AdminFixture { user: &user, path_prefix: "../.." }.render().unwrap();
+        let mut html = AdminFixture {
+            user: &user,
+            path_prefix: "../..",
+            workspaces_nav_label: "فهرست فضاهای کاری",
+        }.render().unwrap();
         let remote_source = r#"src="https://unpkg.com/htmx.org@1.9.6""#;
         if let Some(src) = html.find(remote_source) {
             let start = html[..src].rfind("<script").unwrap();
@@ -340,7 +453,11 @@ mod tests {
     #[test]
     fn offers_a_native_keyboard_skip_link_only_in_the_administrator_shell() {
         let user = UserFixture { email: "fixture@example.invalid" };
-        let admin = AdminFixture { user: &user, path_prefix: "/console-test" }.render().unwrap();
+        let admin = AdminFixture {
+            user: &user,
+            path_prefix: "/console-test",
+            workspaces_nav_label: "فهرست فضاهای کاری",
+        }.render().unwrap();
         let ordinary = UserFixturePage { user: &user, is_admin: false, path_prefix: "/console-test" }.render().unwrap();
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
         let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">"#;
