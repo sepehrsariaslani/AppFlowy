@@ -338,7 +338,7 @@ class _DocumentArchiveActionState extends State<_DocumentArchiveAction> {
       onTap: !enabled ? null : () async {
         setState(() => _busy = true);
         final success = await widget.onChange(!archived);
-        if (!mounted) return;
+        if (!context.mounted) return;
         setState(() => _busy = false);
         if (success) Navigator.of(context).pop();
         showToastNotification(message: (success

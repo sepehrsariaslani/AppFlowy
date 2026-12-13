@@ -126,7 +126,7 @@ class _MobileViewItemBottomSheetState extends State<MobileViewItemBottomSheet> {
               }
               setState(() => _archiving = true);
               final success = await archive.setArchived(widget.view.id, true);
-              if (!mounted) return;
+              if (!context.mounted) return;
               setState(() => _archiving = false);
               if (success) Navigator.of(context).pop();
               showToastNotification(message: (success ? 'notionUi.archiveSuccess' : 'notionUi.archiveFailure').tr(),
