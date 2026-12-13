@@ -853,7 +853,14 @@ class TemplateButtonBlockComponentWidgetState
                   });
                   return;
                 }
-                if (!await canWriteView(parentViewId) || !mounted) {
+                final dialogRoute = ModalRoute.of(dialogContext);
+                final canWriteParent = await canWriteView(parentViewId);
+                if (!dialogContext.mounted ||
+                    !mounted ||
+                    dialogRoute?.isCurrent != true) {
+                  return;
+                }
+                if (!canWriteParent) {
                   Navigator.of(dialogContext).pop();
                   _showActionError('notionTemplateButton.permissionDenied');
                   return;
@@ -861,13 +868,23 @@ class TemplateButtonBlockComponentWidgetState
                 if (actionDrafts.any(
                   (step) => step.type == TemplateButtonAction.setProperty,
                 )) {
-                  if (databaseViewId == null ||
-                      !await canWriteView(databaseViewId) ||
-                      !mounted) {
+                  final canWriteDatabase = databaseViewId != null &&
+                      await canWriteView(databaseViewId);
+                  if (!dialogContext.mounted ||
+                      !mounted ||
+                      dialogRoute?.isCurrent != true) {
+                    return;
+                  }
+                  if (!canWriteDatabase) {
                     Navigator.of(dialogContext).pop();
                     _showActionError('notionTemplateButton.permissionDenied');
                     return;
                   }
+                }
+                if (!dialogContext.mounted ||
+                    !mounted ||
+                    dialogRoute?.isCurrent != true) {
+                  return;
                 }
                 Navigator.of(dialogContext).pop(
                   _TemplateButtonDraft(
