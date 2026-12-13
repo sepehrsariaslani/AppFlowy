@@ -46,6 +46,7 @@ export function Regenerations({ id, sideOffset }: { id: number; sideOffset: numb
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
+            aria-label={t('chat.button.tryAgain')}
             onMouseDown={(e) => {
               e.preventDefault();
             }}
@@ -67,6 +68,7 @@ export function Regenerations({ id, sideOffset }: { id: number; sideOffset: numb
           <TooltipTrigger asChild>
             <PopoverTrigger asChild>
               <Button
+                aria-label={t('chat.button.changeFormat')}
                 onMouseDown={(e) => {
                   e.preventDefault();
                 }}
@@ -101,6 +103,7 @@ export function Regenerations({ id, sideOffset }: { id: number; sideOffset: numb
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
+                aria-label={t('chat.button.regenerateWithNewFormat')}
                 variant={'link'}
                 size={'icon'}
                 disabled={outputContent === undefined || outputLayout === undefined}

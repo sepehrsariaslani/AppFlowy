@@ -7,6 +7,8 @@ import { MessageActions } from '../message-actions';
 
 const mockGetMessage = jest.fn();
 const mockGetEditor = jest.fn();
+const mockRegenerate = jest.fn();
+const mockSetResponseFormat = jest.fn();
 const mockSelectionMode = jest.fn(() => false);
 const mockChatId = jest.fn(() => 'chat-a');
 jest.mock('react-i18next', () => ({
@@ -18,6 +20,15 @@ jest.mock('@/components/chat/chat/context', () => ({
 }));
 jest.mock('@/components/chat/provider/messages-provider', () => ({
   useChatMessagesContext: () => ({ getMessage: mockGetMessage, messageIds: [1, 2] }),
+}));
+jest.mock('@/components/chat/provider/messages-handler-provider', () => ({
+  useMessagesHandlerContext: () => ({ regenerateAnswer: mockRegenerate }),
+}));
+jest.mock('@/components/chat/provider/response-format-provider', () => ({
+  useResponseFormatContext: () => ({
+    getMessageResponseFormat: () => undefined,
+    setResponseFormat: mockSetResponseFormat,
+  }),
 }));
 jest.mock('@/components/chat/provider/editor-provider', () => ({
   useEditorContext: () => ({ getEditor: mockGetEditor }),
@@ -147,4 +158,17 @@ it.each([true, false])('does not report a copy from a previous chat: %s', async 
 
   expect(toast.success).not.toHaveBeenCalled();
   expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('names the real retry and format buttons without requiring a tooltip', () => {
+  const { Regenerations } = jest.requireActual<typeof import('../regenerations')>('../regenerations');
+
+  render(<Regenerations id={2} sideOffset={4} />);
+  expect(screen.getByRole('button', { name: 'chat.button.tryAgain' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'chat.button.changeFormat' }));
+  const apply = screen.getByRole<HTMLButtonElement>('button', { name: 'chat.button.regenerateWithNewFormat' });
+
+  expect(apply.disabled).toBe(true);
+  expect(mockRegenerate).not.toHaveBeenCalled();
+  expect(mockSetResponseFormat).not.toHaveBeenCalled();
 });
