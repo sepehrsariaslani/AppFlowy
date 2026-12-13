@@ -7,6 +7,7 @@ const mockUpdateSprintCell = jest.fn();
 let mockReadOnly = false;
 const mockRows = [{ id: 'current' }, { id: 'prep' }, { id: 'after' }];
 let mockSprint: false | 'active' | 'closed' = false;
+let mockClosedSnapshot: Record<string, boolean>;
 let mockCheckboxValue: unknown;
 let mockRowLoaded = true;
 let mockFieldType = 4;
@@ -43,7 +44,7 @@ jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
       doneField: 'done',
       sprints: [{
         id: 's1', name: 'December release', phase: mockSprint, start: '2026-12-01', end: '2026-12-04',
-        ...(mockSprint === 'closed' ? { closedTotal: 2, closedDone: 1, closedCompletion: { current: false, private: true } } : {}),
+        ...(mockSprint === 'closed' ? { closedTotal: 2, closedDone: 1, closedCompletion: mockClosedSnapshot } : {}),
       }],
       assignments: { current: 's1' },
     } } : {}) } : null,
@@ -54,6 +55,7 @@ describe('DatabaseRowDependencies', () => {
   beforeEach(() => {
     mockSource = undefined;
     mockSprint = false;
+    mockClosedSnapshot = { current: false, private: true };
     mockCheckboxValue = undefined;
     mockRowLoaded = true;
     mockFieldType = 4;
@@ -132,6 +134,24 @@ describe('DatabaseRowDependencies', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
     rerender(<DatabaseRowDependencies rowId='private' />);
     expect(screen.queryByText('December release')).toBeNull();
+  });
+
+  it('distinguishes an unrecorded close result from the live checkbox and hides it outside the view', () => {
+    mockSprint = 'closed';
+    mockClosedSnapshot = { private: true };
+    mockCheckboxValue = 'Yes';
+    const { rerender } = render(<DatabaseRowDependencies rowId='current' />);
+
+    expect(screen.getByText('nativeSprint.unknownAtClose')).toBeTruthy();
+    expect(screen.queryByText('nativeSprint.incompleteAtClose')).toBeNull();
+    expect(screen.queryByText('nativeSprint.completedAtClose')).toBeNull();
+    expect(screen.queryByText('nativeSprint.completed')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(mockUpdateSprintCell).not.toHaveBeenCalled();
+
+    mockVisibleRows = mockRows.filter(({ id }) => id !== 'current');
+    rerender(<DatabaseRowDependencies rowId='current' />);
+    expect(screen.queryByText('nativeSprint.unknownAtClose')).toBeNull();
   });
 
   it('opens only visible direct parents and children without exposing hidden subtasks', () => {

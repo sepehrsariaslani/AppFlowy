@@ -132,9 +132,11 @@ function RowSprint({ sprint, rowId, doneField }: { sprint: VisibleRowSprint; row
       {sprint.phase !== 'closed' && doneField && (
         <LiveSprintStatus key={JSON.stringify([sprint.id, rowId, doneField])} rowId={rowId} fieldId={doneField} />
       )}
-      {sprint.completedAtClose !== undefined && (
+      {sprint.phase === 'closed' && (
         <span className='text-text-secondary'>
-          {t(sprint.completedAtClose ? 'nativeSprint.completedAtClose' : 'nativeSprint.incompleteAtClose')}
+          {t(sprint.completedAtClose === undefined
+            ? 'nativeSprint.unknownAtClose'
+            : sprint.completedAtClose ? 'nativeSprint.completedAtClose' : 'nativeSprint.incompleteAtClose')}
         </span>
       )}
       {start && end && (
