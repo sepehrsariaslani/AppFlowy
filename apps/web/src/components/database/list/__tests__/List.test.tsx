@@ -222,7 +222,7 @@ describe('List incremental rendering', () => {
 
     expect(branchGroup()).toBeNull();
     fireEvent.change(screen.getByRole('combobox', { name: 'grid.subItemInclude.label' }), { target: { value: 'nested' } });
-    expect(action('expand').disabled).toBe(true);
+    expect(action('expand').getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(action('collapse'));
     for (const id of ['row-2', 'row-3', 'row-5']) expect(screen.queryByTestId('list-row-' + id)).toBeNull();
 
@@ -234,9 +234,14 @@ describe('List incremental rendering', () => {
     rerender(<List />);
     expect(screen.queryByTestId('list-row-row-3')).toBeNull();
 
-    fireEvent.click(action('expand'));
+    const expandButton = action('expand');
+
+    expandButton.focus();
+    fireEvent.click(expandButton);
+    expect(document.activeElement).toBe(expandButton);
+    expect(expandButton.tabIndex).toBe(-1);
     for (const id of ['row-2', 'row-3', 'row-5']) expect(screen.getByTestId('list-row-' + id)).toBeTruthy();
-    expect(action('expand').disabled).toBe(true);
+    expect(action('expand').getAttribute('aria-disabled')).toBe('true');
     expect(screen.queryByTestId('list-row-outside')).toBeNull();
   });
 

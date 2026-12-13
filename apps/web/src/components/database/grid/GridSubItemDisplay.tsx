@@ -15,12 +15,14 @@ export function SubItemBranchButtons({ actions }: { actions: SubItemBranchAction
 
   return (
     <div role='group' aria-label={t('grid.subItemBranches.label')} className='flex flex-wrap gap-2'>
-      <button type='button' disabled={!actions.canExpand} onClick={actions.expand}
-        className='rounded-lg px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2 disabled:text-text-tertiary'>
+      <button type='button' aria-disabled={!actions.canExpand} tabIndex={actions.canExpand ? 0 : -1}
+        onClick={() => { if (actions.canExpand) actions.expand(); }}
+        className='rounded-lg px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2 aria-disabled:text-text-tertiary'>
         {t('grid.subItemBranches.expand')}
       </button>
-      <button type='button' disabled={!actions.canCollapse} onClick={actions.collapse}
-        className='rounded-lg px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2 disabled:text-text-tertiary'>
+      <button type='button' aria-disabled={!actions.canCollapse} tabIndex={actions.canCollapse ? 0 : -1}
+        onClick={() => { if (actions.canCollapse) actions.collapse(); }}
+        className='rounded-lg px-2 py-1 text-sm text-text-action focus-visible:outline focus-visible:outline-2 aria-disabled:text-text-tertiary'>
         {t('grid.subItemBranches.collapse')}
       </button>
     </div>
