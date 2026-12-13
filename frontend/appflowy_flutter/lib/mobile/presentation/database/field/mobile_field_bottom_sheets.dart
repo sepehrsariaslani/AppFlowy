@@ -123,10 +123,12 @@ void mobileCreateFieldWorkflow(
   OrderObjectPositionPB? position,
   bool includeComputed = false,
 }) async {
-  final selection = includeComputed
-      ? await _showNewPropertyTypes(context)
-      : await showFieldTypeGridBottomSheet(context,
-          title: LocaleKeys.grid_field_newProperty.tr(),);
+  final selection = await (includeComputed
+      ? _showNewPropertyTypes(context)
+      : showFieldTypeGridBottomSheet(
+          context,
+          title: LocaleKeys.grid_field_newProperty.tr(),
+        ));
   if (selection == null || !context.mounted) return;
   if (!await canWriteView(viewId) || !context.mounted) return;
   if (selection == _MobileComputedType.formula) {

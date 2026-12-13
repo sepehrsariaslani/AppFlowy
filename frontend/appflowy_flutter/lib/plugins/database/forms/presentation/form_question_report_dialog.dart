@@ -148,7 +148,7 @@ class _FormQuestionReportDialogState extends State<FormQuestionReportDialog> {
       } else {
         await csv_file.writeCsv(path!, bytes);
       }
-      if (_active(generation)) {
+      if (mounted && generation == _generation) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
           content: Text('databaseForm.exportReportSuccess'.tr()),
         ),);
