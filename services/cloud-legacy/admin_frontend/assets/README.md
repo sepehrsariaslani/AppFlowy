@@ -2,4 +2,6 @@
 
 ## Persian administrator console font
 
-The administrator-only stylesheet prefers the locally installed family `Peyda` when the browser can see it. Tahoma, Segoe UI and the system sans-serif remain available as fallbacks. No Peyda file or `@font-face` download is included. This does not install a font, nor guarantee that any device has it. Do not add a webfont without verifying the site's usable license.
+The console stylesheet declares four existing Peyda TTF faces at relative paths under `fonts/peyda`: Regular, Medium, SemiBold, and Bold. If those faces do not load, the declared fallbacks are Inter, the system UI font, and sans-serif.
+
+This describes repository contents only. It does not confirm which font is served by a deployed console or establish a license for web distribution. Verify the applicable license before publishing, converting, or adding any font asset. This documentation change does not add or modify font files or CSS.
