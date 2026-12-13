@@ -1017,6 +1017,34 @@ it('searches the current transcript locally by Persian text or speaker and jumps
   expect(mockFetch).not.toHaveBeenCalled();
 });
 
+it('localizes a saved generic speaker label in transcript results without changing a real name', () => {
+  const f = renderMeeting();
+  act(() => {
+    applyAudioTranscript(mockEditor, f.blockId, f.transcriptId, {
+      segments: [
+        { speaker: 'A', start: 5, end: 9, text: 'First project phrase' },
+        { speaker: 'B', start: 12, end: 15, text: 'Second project phrase' },
+      ],
+    });
+    updateMeetingData(mockEditor, f.blockId, {
+      speaker_info_map: { A: { name: 'بلندگو A' }, B: { name: 'سارا' } },
+    });
+  });
+  const before = traverseBlock(f.blockId, f.sharedRoot);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+  const filter = screen.getByRole('combobox', { name: 'Speaker label' });
+  const first = within(filter).getByRole('option', { name: 'Speaker A' }) as HTMLOptionElement;
+  expect(within(filter).getByRole('option', { name: 'سارا' })).toBeTruthy();
+  expect(within(filter).queryByRole('option', { name: 'بلندگو A' })).toBeNull();
+
+  fireEvent.change(filter, { target: { value: first.value } });
+  expect(screen.getByRole('button', { name: /First project phrase/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Second project phrase/ })).toBeNull();
+  expect(traverseBlock(f.blockId, f.sharedRoot)).toEqual(before);
+  expect(mockFetch).not.toHaveBeenCalled();
+});
+
 it('filters by exact recorded speaker label and cannot silently broaden a removed selection', async () => {
   mockReadOnly = true;
   const f = renderMeeting();

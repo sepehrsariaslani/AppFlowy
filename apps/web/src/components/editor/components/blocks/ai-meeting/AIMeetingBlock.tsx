@@ -30,7 +30,6 @@ import {
   COPY_META,
   type CopyMeta,
   type TabKey,
-  getBaseSpeakerId,
   getFlutterTabKeys,
   hasChildBlocks,
   parseSpeakerInfoMap,
@@ -44,6 +43,7 @@ import {
 } from './AIMeetingImport';
 import { AIMeetingLanguageBanner } from './AIMeetingLanguageBanner';
 import { AIMeetingMoreMenu } from './AIMeetingMoreMenu';
+import { resolveSpeakerInfo } from './ai-meeting.speaker-display';
 import { AIMeetingRecording } from './AIMeetingRecording';
 import { AIMeetingSummaryErrorBanner } from './AIMeetingSummaryErrorBanner';
 import { MeetingTranscriptSearch } from './MeetingTranscriptSearch';
@@ -210,17 +210,7 @@ export const AIMeetingBlock = memo(
         [t]
       );
       const resolveSpeakerName = useCallback(
-        (speakerId?: string) => {
-          if (!speakerId) return unknownSpeakerLabel;
-
-          const baseId = getBaseSpeakerId(speakerId);
-          const info = speakerInfoMap?.[speakerId] ?? speakerInfoMap?.[baseId];
-          const name = typeof info?.name === 'string' ? info?.name.trim() : '';
-
-          if (name) return name;
-
-          return getFallbackSpeakerLabel(baseId);
-        },
+        (speakerId?: string) => resolveSpeakerInfo(speakerId, speakerInfoMap, unknownSpeakerLabel, getFallbackSpeakerLabel).name,
         [getFallbackSpeakerLabel, speakerInfoMap, unknownSpeakerLabel]
       );
 
