@@ -1,5 +1,7 @@
 import axios from 'axios';
 
+import { isLocalOnlyMode } from '@/utils/runtime-config';
+
 import {
   buildFallbackLinkPreviewData,
   clearLinkPreviewDataCache,
@@ -11,6 +13,8 @@ import {
 
 jest.mock('axios');
 
+jest.mock('@/utils/runtime-config', () => ({ isLocalOnlyMode: jest.fn(() => false) }));
+
 const mockedAxios = axios as jest.Mocked<typeof axios>;
 
 describe('link preview providers', () => {
@@ -21,6 +25,7 @@ describe('link preview providers', () => {
     clearLinkPreviewDataCache();
     jest.restoreAllMocks();
     jest.clearAllMocks();
+    jest.mocked(isLocalOnlyMode).mockReturnValue(false);
     mockedAxios.isCancel.mockReturnValue(false);
   });
 
@@ -29,6 +34,23 @@ describe('link preview providers', () => {
       title: 'example.com/docs/getting-started',
       description: '',
     });
+  });
+
+  it('uses only the local URL fallback in local-only mode, including custom provider registrations', async () => {
+    jest.mocked(isLocalOnlyMode).mockReturnValue(true);
+    const cleanup = registerLinkPreviewProvider({
+      id: 'external-test-provider',
+      canHandle: () => true,
+      fetch: jest.fn().mockResolvedValue({ title: 'Remote metadata', description: '' }),
+    });
+    cleanupCallbacks.push(cleanup);
+
+    expect(getLinkPreviewProviders().map(({ id }) => id)).toEqual(['url-fallback']);
+    await expect(fetchLinkPreviewData('https://example.com/articles/123')).resolves.toEqual({
+      title: 'example.com/articles/123',
+      description: '',
+    });
+    expect(mockedAxios.get).not.toHaveBeenCalled();
   });
 
   it('uses generic metadata when the universal provider succeeds', async () => {

@@ -1,7 +1,13 @@
+import { isLocalOnlyMode } from '@/utils/runtime-config';
+
 const hasLoadedFonts: Set<string> = new Set();
 
 export function getFontFamily(attribute: string) {
   const fontFamily = attribute.split('_')[0];
+
+  // Custom web fonts are fetched from Google. Keep the current local app font
+  // in deployments that explicitly disable all third-party requests.
+  if (isLocalOnlyMode()) return 'inherit';
 
   if (hasLoadedFonts.has(fontFamily)) {
     return fontFamily;

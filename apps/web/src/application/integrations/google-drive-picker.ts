@@ -1,5 +1,5 @@
 import { getConnectionAccessToken } from '@/application/services/domains/integration';
-import { getConfigValue } from '@/utils/runtime-config';
+import { getConfigValue, isLocalOnlyMode } from '@/utils/runtime-config';
 
 import { DriveFile } from './google-drive';
 
@@ -73,6 +73,8 @@ let sdk: Promise<PickerAPI> | undefined;
 
 /** Lazy shared SDK loading; a blocked/failed script can be retried. No credentials here. */
 export function loadGoogleDrivePicker(): Promise<PickerAPI> {
+  if (isLocalOnlyMode()) return Promise.reject(new Error('Google Drive is disabled in local-only mode'));
+
   const host = window as GoogleWindow;
 
   if (host.google?.picker) return Promise.resolve(host.google.picker);
@@ -141,6 +143,8 @@ export async function openGoogleDrivePicker({
   onSelect: (file: DriveFile) => void;
   onCancel: () => void;
 }): Promise<void> {
+  if (isLocalOnlyMode()) throw new Error('Google Drive is disabled in local-only mode');
+
   const [api, token] = await Promise.all([
     loadGoogleDrivePicker(),
     getConnectionAccessToken(workspaceId, connectionId, signal),

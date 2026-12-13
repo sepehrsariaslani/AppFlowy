@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { DriveFile, getDriveFile } from '@/application/integrations/google-drive';
 import { openGoogleDrivePicker } from '@/application/integrations/google-drive-picker';
 import { Button } from '@/components/ui/button';
+import { isLocalOnlyMode } from '@/utils/runtime-config';
 
 import './google-drive-picker.scss';
 
@@ -19,7 +20,7 @@ export function GoogleDrivePicker({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error' | 'unavailable'>('loading');
   const [retry, setRetry] = useState(0);
   const handlers = useRef({ onSelect, onClose });
 
@@ -27,6 +28,11 @@ export function GoogleDrivePicker({
     handlers.current = { onSelect, onClose };
   }, [onSelect, onClose]);
   useEffect(() => {
+    if (isLocalOnlyMode()) {
+      setStatus('unavailable');
+      return;
+    }
+
     const controller = new AbortController();
     const { signal } = controller;
 
@@ -62,7 +68,13 @@ export function GoogleDrivePicker({
       {status !== 'ready' && (
         <div className='flex flex-col gap-2 border-t border-border-primary p-3'>
           <p role={status === 'error' ? 'alert' : 'status'} className='text-text-secondary'>
-            {t(status === 'error' ? 'document.plugins.googleDrive.loadFailed' : 'settings.connections.loading')}
+            {t(
+              status === 'unavailable'
+                ? 'document.plugins.googleDrive.localOnlyUnavailable'
+                : status === 'error'
+                  ? 'document.plugins.googleDrive.loadFailed'
+                  : 'settings.connections.loading'
+            )}
           </p>
           <div className='flex gap-2'>
             {status === 'error' && (

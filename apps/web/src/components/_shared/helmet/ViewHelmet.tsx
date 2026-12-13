@@ -7,6 +7,7 @@ import { getIconBase64 } from '@/utils/emoji';
 
 function ViewHelmet({ name, icon }: { name?: string; icon?: ViewIcon }) {
   const { t } = useTranslation();
+
   useEffect(() => {
     const setFavicon = async () => {
       try {
@@ -15,14 +16,20 @@ function ViewHelmet({ name, icon }: { name?: string; icon?: ViewIcon }) {
 
         if (icon && icon.value) {
           if (icon.ty === ViewIconType.Emoji) {
-            const emojiCode = icon?.value?.codePointAt(0)?.toString(16); // Convert emoji to hex code
-            const baseUrl = 'https://raw.githubusercontent.com/googlefonts/noto-emoji/main/svg/emoji_u';
+            const escapedEmoji = icon.value.replace(/[&<>"']/g, (character) => {
+              const entities: Record<string, string> = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&apos;',
+              };
 
-            const response = await fetch(`${baseUrl}${emojiCode}.svg`);
-            const svgText = await response.text();
-            const blob = new Blob([svgText], { type: 'image/svg+xml' });
+              return entities[character];
+            });
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><text x="64" y="64" text-anchor="middle" dominant-baseline="central" font-size="104">${escapedEmoji}</text></svg>`;
 
-            url = URL.createObjectURL(blob);
+            url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 
             link.type = 'image/svg+xml';
           } else if (icon.ty === ViewIconType.Icon) {

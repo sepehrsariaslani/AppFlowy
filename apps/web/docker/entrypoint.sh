@@ -60,7 +60,8 @@ fi
 # Create inline config script (always use new names internally). The id lets
 # static Nginx deployments safely re-run this entrypoint on container restart.
 # APPFLOWY_MCP_BASE_URL is an optional override: empty uses the mcp_url Cloud advertises in server-info.
-CONFIG_SCRIPT="<script id=\"appflowy-runtime-config\">window.__APP_CONFIG__={APPFLOWY_BASE_URL:'${APPFLOWY_BASE_URL}',APPFLOWY_GOTRUE_BASE_URL:'${APPFLOWY_GOTRUE_BASE_URL}',APPFLOWY_WS_BASE_URL:'${APPFLOWY_WS_BASE_URL}',APPFLOWY_MCP_BASE_URL:'${APPFLOWY_MCP_BASE_URL}'};</script>"
+APPFLOWY_LOCAL_ONLY_MODE="${APPFLOWY_LOCAL_ONLY_MODE:-false}"
+CONFIG_SCRIPT="<script id=\"appflowy-runtime-config\">window.__APP_CONFIG__={APPFLOWY_BASE_URL:'${APPFLOWY_BASE_URL}',APPFLOWY_GOTRUE_BASE_URL:'${APPFLOWY_GOTRUE_BASE_URL}',APPFLOWY_WS_BASE_URL:'${APPFLOWY_WS_BASE_URL}',APPFLOWY_MCP_BASE_URL:'${APPFLOWY_MCP_BASE_URL}',APPFLOWY_LOCAL_ONLY_MODE:'${APPFLOWY_LOCAL_ONLY_MODE}'};</script>"
 # Escape sed replacement metacharacters in URLs (notably '&') so query strings
 # are preserved both on first injection and when updating an existing script.
 CONFIG_SCRIPT_ESCAPED=$(printf '%s' "${CONFIG_SCRIPT}" | sed 's/[\\&]/\\&/g')
@@ -74,6 +75,29 @@ fi
 if ! grep -q '</head>' "${INDEX_FILE}"; then
   echo "ERROR: Web index has no </head> insertion point"
   exit 1
+fi
+
+# In local-only mode, make the browser reject every remote resource/API request
+# at the document boundary. Only allow the configured WebSocket when it uses
+# the same host as this deployment's own API origin.
+LOCAL_ONLY_CSP_ID='appflowy-local-only-csp'
+if [ "${APPFLOWY_LOCAL_ONLY_MODE}" = 'true' ]; then
+  APP_ORIGIN=$(printf '%s' "${APPFLOWY_BASE_URL}" | sed -n 's|^\(https\?://[^/?#]*\).*|\1|p')
+  EXPECTED_WS_ORIGIN=$(printf '%s' "${APP_ORIGIN}" | sed 's|^https:|wss:|; s|^http:|ws:|')
+  CONFIGURED_WS_ORIGIN=$(printf '%s' "${APPFLOWY_WS_BASE_URL}" | sed -n 's|^\(wss\?://[^/?#]*\).*|\1|p')
+  LOCAL_ONLY_WS_SOURCE=''
+  if [ -n "${EXPECTED_WS_ORIGIN}" ] && [ "${CONFIGURED_WS_ORIGIN}" = "${EXPECTED_WS_ORIGIN}" ]; then
+    LOCAL_ONLY_WS_SOURCE=" ${CONFIGURED_WS_ORIGIN}"
+  fi
+
+  LOCAL_ONLY_CSP_META="<meta id=\"${LOCAL_ONLY_CSP_ID}\" http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self'${LOCAL_ONLY_WS_SOURCE}; media-src 'self' data: blob:; frame-src 'self' data: blob:; worker-src 'self' blob:; manifest-src 'self'; form-action 'self'\">"
+  if grep -q "id=\"${LOCAL_ONLY_CSP_ID}\"" "${INDEX_FILE}"; then
+    sed -i "s|<meta id=\"${LOCAL_ONLY_CSP_ID}\"[^>]*>|${LOCAL_ONLY_CSP_META}|g" "${INDEX_FILE}"
+  else
+    sed -i "s|<head[^>]*>|&${LOCAL_ONLY_CSP_META}|g" "${INDEX_FILE}"
+  fi
+elif grep -q "id=\"${LOCAL_ONLY_CSP_ID}\"" "${INDEX_FILE}"; then
+  sed -i "s|<meta id=\"${LOCAL_ONLY_CSP_ID}\"[^>]*>||g" "${INDEX_FILE}"
 fi
 
 # Replace an existing runtime config or inject it once before </head>.

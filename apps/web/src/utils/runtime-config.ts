@@ -19,6 +19,11 @@ export function getConfigValue(key: keyof RuntimeConfig, defaultValue: string): 
   );
 }
 
+/** True when the deployment must not load or contact third-party services. */
+export function isLocalOnlyMode(): boolean {
+  return getConfigValue('APPFLOWY_LOCAL_ONLY_MODE', 'false') === 'true';
+}
+
 /**
  * Keep Vite's `import.meta.env` access behind this module so CommonJS Jest
  * suites can replace it through the existing runtime-config module mapping.

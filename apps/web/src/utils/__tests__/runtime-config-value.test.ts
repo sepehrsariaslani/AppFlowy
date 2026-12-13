@@ -21,6 +21,13 @@ describe('resolveConfigValue', () => {
     expect(resolveConfigValue('APPFLOWY_MCP_BASE_URL', '', { APPFLOWY_MCP_BASE_URL: '' }, BUILD)).toBe('');
   });
 
+  it('uses the injected local-only setting for deployment-wide network restrictions', () => {
+    expect(resolveConfigValue('APPFLOWY_LOCAL_ONLY_MODE', 'false', { APPFLOWY_LOCAL_ONLY_MODE: 'true' }, BUILD)).toBe(
+      'true'
+    );
+    expect(resolveConfigValue('APPFLOWY_LOCAL_ONLY_MODE', 'false', undefined, BUILD)).toBe('false');
+  });
+
   it('uses the build value for an MCP override the runtime config leaves out', () => {
     // Playwright and Vercel inject no key when it is unset, and `pnpm dev` injects nothing.
     expect(resolveConfigValue('APPFLOWY_MCP_BASE_URL', '', { APPFLOWY_BASE_URL: 'https://a' }, BUILD)).toBe(

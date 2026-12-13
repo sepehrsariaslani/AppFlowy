@@ -1,5 +1,6 @@
 import axios from 'axios';
 
+import { isLocalOnlyMode } from '@/utils/runtime-config';
 import { processUrl } from '@/utils/url';
 
 const LINK_PREVIEW_REQUEST_TIMEOUT = 10_000;
@@ -195,6 +196,8 @@ export function registerLinkPreviewProvider(provider: LinkPreviewProvider): () =
 }
 
 export function getLinkPreviewProviders(): LinkPreviewProvider[] {
+  if (isLocalOnlyMode()) return [fallbackProvider];
+
   return [
     ...customLinkPreviewProviders.map((provider, index) => ({
       provider,
@@ -247,6 +250,11 @@ export function buildFallbackLinkPreviewData(url: string): LinkPreviewData {
 
 export async function fetchLinkPreviewData(url: string, signal?: AbortSignal): Promise<LinkPreviewData> {
   const normalizedUrl = processUrl(url) || url;
+
+  // Do not wait for third-party preview services (or a failed request timeout)
+  // in local-only deployments. The URL itself is enough for a useful preview.
+  if (isLocalOnlyMode()) return buildFallbackLinkPreviewData(normalizedUrl);
+
   const cacheKey = getLinkPreviewCacheKey(normalizedUrl);
   const cachedData = getCachedLinkPreviewData(cacheKey);
 

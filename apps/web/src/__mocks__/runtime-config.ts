@@ -21,3 +21,7 @@ export function isDevelopmentOrTestEnvironment(): boolean {
 export function isLocalDevelopment(): boolean {
   return false;
 }
+
+export function isLocalOnlyMode(): boolean {
+  return false;
+}

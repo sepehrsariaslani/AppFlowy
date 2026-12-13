@@ -1,8 +1,10 @@
 import { getConnectionAccessToken } from '@/application/services/domains/integration';
+import { isLocalOnlyMode } from '@/utils/runtime-config';
 
 import { loadGoogleDrivePicker, openGoogleDrivePicker } from '../google-drive-picker';
 
 jest.mock('@/application/services/domains/integration', () => ({ getConnectionAccessToken: jest.fn() }));
+jest.mock('@/utils/runtime-config', () => ({ getConfigValue: (_key: string, value: string) => value, isLocalOnlyMode: jest.fn(() => false) }));
 
 const host = window as unknown as { google?: { picker: unknown }; gapi?: unknown };
 const callbacks: Array<(value: unknown) => void> = [];
@@ -61,6 +63,16 @@ afterEach(() => {
   controller.abort();
   delete host.google;
   delete host.gapi;
+  jest.mocked(isLocalOnlyMode).mockReturnValue(false);
+});
+
+it('does not request a Google token or load the Google SDK in local-only mode', async () => {
+  jest.mocked(isLocalOnlyMode).mockReturnValue(true);
+
+  await expect(openGoogleDrivePicker(options)).rejects.toThrow('disabled in local-only mode');
+
+  expect(getConnectionAccessToken).not.toHaveBeenCalled();
+  expect(document.querySelector('script[src="https://apis.google.com/js/api.js"]')).toBeNull();
 });
 
 it('opens the selected account using Flutter configuration, with folders navigable but not selectable', async () => {
