@@ -23,6 +23,7 @@ import type { Row } from '@/application/database-yjs';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { SubItemBranchButtons } from '@/components/database/grid/GridSubItemDisplay';
+import { VisibleSprintOverview } from '@/components/database/grid/GridSprintOverview';
 import { DatabaseSearchEmptyState } from '@/components/database/components/conditions/DatabaseSearchEmptyState';
 import { GallerySubgroupCards as NativeSubgroupSections, readGallerySubgroupField as readSubgroupField } from '@/components/database/gallery/GallerySubgroupCards';
 import { cn } from '@/lib/utils';
@@ -208,6 +209,8 @@ function ListContent() {
   }, [grouping.ready, onRendered, rowOrders]);
 
   const visibleRows = useMemo(() => getVisibleListRows(displayRows, visibleRowLimit), [displayRows, visibleRowLimit]);
+  const showSprintReview = canReadSubItems && grouping.ready && !useGroupedView && !subset;
+  const sprintRowIds = useMemo(() => showSprintReview ? (visibleRows ?? []).map(({ id }) => id) : [], [showSprintReview, visibleRows]);
   const remainingRowCount = getListRemainingRowCount(displayRows, visibleRowLimit);
   const loadMoreRows = useCallback(() => {
     setVisibleRowLimit((current) => current + LIST_LOAD_MORE_INCREMENT);
@@ -566,6 +569,7 @@ function ListContent() {
             }} />
           </div>
         )}
+        {showSprintReview && <VisibleSprintOverview scope={subgroupScope} extra={extra} rowIds={sprintRowIds} />}
         {readOnly ? rowsContent : <ListSortSubscription>{rowsContent}</ListSortSubscription>}
       </ListRowLayoutScope>
     </div>

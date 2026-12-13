@@ -356,25 +356,34 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
 }
 
 export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
-  const { t, i18n } = useTranslation();
-  const { dataSource, isDashboardWidget, isDocumentBlock, navigateToRow, templateEditingRowId } = useDatabaseContext();
+  const { dataSource, isDashboardWidget, isDocumentBlock, templateEditingRowId } = useDatabaseContext();
   const { rowOrders, visibleGroups, isGrouped, hydrating } = grouping;
   const enabled = !hydrating && Boolean(rowOrders?.length) && dataSource?.type !== 'history' &&
     !isDashboardWidget && !isDocumentBlock && !templateEditingRowId;
   const { scope, extra } = useNativeViewExtra(enabled);
+  const rowIds = useMemo(() => {
+    if (!enabled || !rowOrders) return NO_SEARCH_ROWS;
+
+    // Visible groups further constrain the view without multiplying rows.
+    const groupedIds = isGrouped ? new Set(visibleGroups.flatMap((group) => group.rows.map(({ id }) => id))) : undefined;
+
+    return rowOrders.filter(({ id }) => !groupedIds || groupedIds.has(id)).map(({ id }) => id);
+  }, [enabled, isGrouped, rowOrders, visibleGroups]);
+
+  return <VisibleSprintOverview scope={scope} extra={extra} rowIds={rowIds} />;
+}
+
+/** Review only the rows passed in by the active layout, using its scoped metadata. */
+export function VisibleSprintOverview({ scope, extra, rowIds }: {
+  scope: string;
+  extra: unknown;
+  rowIds: string[];
+}) {
+  const { i18n } = useTranslation();
+  const { navigateToRow } = useDatabaseContext();
   const plan = useMemo(() => readNativeSprintPlan(extra), [extra]);
   const planningIds = useMemo(() => getPlanningSprintIds(plan?.sprints.values() ?? []), [plan]);
-  const summary = useMemo(() => {
-    if (!plan || !enabled || !rowOrders) return null;
-
-    // Search/filter membership comes from rowOrders. Visible groups further
-    // constrain the view, but membership in several groups does not multiply it.
-    const groupedIds = isGrouped ? new Set(visibleGroups.flatMap((group) => group.rows.map(({ id }) => id))) : undefined;
-    return listVisibleSprintRows(
-      plan,
-      rowOrders.filter(({ id }) => !groupedIds || groupedIds.has(id)).map(({ id }) => id)
-    );
-  }, [enabled, isGrouped, plan, rowOrders, visibleGroups]);
+  const summary = useMemo(() => plan && rowIds.length > 0 ? listVisibleSprintRows(plan, rowIds) : null, [plan, rowIds]);
   if (!summary || (!summary.sprints.length && (!summary.backlog.length || !plan?.sprints.size))) return null;
 
   return (

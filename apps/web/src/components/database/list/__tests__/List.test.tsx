@@ -28,6 +28,9 @@ jest.mock('@/application/database-yjs', () => ({
   isAIFieldType: () => false,
   useDatabaseContext: jest.fn(),
   useDatabaseSearchQuery: () => mockSearchQuery,
+  usePrimaryFieldId: () => 'name',
+  useIsRowLoaded: () => true,
+  useCellSelector: () => undefined,
   useFieldSelector: jest.fn(),
   useFieldsSelector: jest.fn(),
   useReadOnly: jest.fn(),
@@ -158,6 +161,34 @@ describe('List incremental rendering', () => {
       scope: 'list-view', extra: { databaseSubItemsV1: { version: 1, parents } },
     });
   }
+
+  it('reviews sprints only for shown rows of the current standard List', () => {
+    setUpFlatFilter({ 'row-2': 'row-1' });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view',
+      extra: {
+        databaseSubItemsV1: { version: 1, parents: { 'row-2': 'row-1' } },
+        databaseSprintsV1: {
+          version: 1,
+          sprints: [
+            { id: 'shown', name: 'اسپرینت نمایان', start: '2026-12-01', end: '2026-12-02', phase: 'active' },
+            { id: 'later', name: 'اسپرینت ردیف پنهان', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+          ],
+          assignments: { 'row-1': 'shown', 'row-100': 'later' },
+        },
+      },
+    });
+
+    render(<List />);
+    const overview = screen.getByText('nativeSprint.overview');
+    const review = within(overview.closest('details')!);
+
+    expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.queryByText('اسپرینت ردیف پنهان')).toBeNull();
+    expect(screen.queryByTestId('list-row-row-100')).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'grid.subItemInclude.label' }), { target: { value: 'children' } });
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
 
   it('chooses parents or sub-items before the page slice and never adds back filtered rows', () => {
     setUpFlatFilter({ 'row-60': 'row-1', 'row-61': 'missing-parent', 'missing-child': 'row-1' });
