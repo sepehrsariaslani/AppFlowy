@@ -861,13 +861,13 @@ mod tests {
                 email_confirmed_at: Some(""),
                 phone_confirmed_at: Some("  "),
                 last_sign_in_at: Some("2026-12-06T09:00:00Z"),
-                created_at: "2026-12-06T08:00:00Z",
-                updated_at: "2026-12-06T10:00:00Z",
+                created_at: "",
+                updated_at: "   ",
             },
         }.render().unwrap();
-        assert_eq!(html.matches("زمانی ثبت نشده است.").count(), 2);
-        assert_eq!(html.matches(r#"<bdi dir="ltr">-</bdi>"#).count(), 2);
-        assert_eq!(html.matches("data-console-time").count(), 3);
+        assert_eq!(html.matches("زمانی ثبت نشده است.").count(), 4);
+        assert_eq!(html.matches(r#"<bdi dir="ltr">-</bdi>"#).count(), 4);
+        assert_eq!(html.matches("data-console-time").count(), 1);
         assert!(html.contains(r#"datetime="2026-12-06T09:00:00Z""#));
     }
 

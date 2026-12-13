@@ -95,10 +95,24 @@
     <span class="console-profile-en" lang="en">Created at</span>
     <span class="console-profile-fa" lang="fa">زمان ایجاد</span>
   </dt>
-  <dd><time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time></dd>
+  <dd>
+    {% if user.created_at.trim().is_empty() %}
+    <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
+    <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
+    {% else %}
+    <time class="console-date" data-console-time datetime="{{ user.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.created_at|escape }}</bdi></time>
+    {% endif %}
+  </dd>
   <dt>
     <span class="console-profile-en" lang="en">Updated at</span>
     <span class="console-profile-fa" lang="fa">آخرین به‌روزرسانی</span>
   </dt>
-  <dd><time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time></dd>
+  <dd>
+    {% if user.updated_at.trim().is_empty() %}
+    <span class="console-profile-en" lang="en"><bdi dir="ltr">-</bdi></span>
+    <span class="console-profile-fa" lang="fa">زمانی ثبت نشده است.</span>
+    {% else %}
+    <time class="console-date" data-console-time datetime="{{ user.updated_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ user.updated_at|escape }}</bdi></time>
+    {% endif %}
+  </dd>
 </dl>
