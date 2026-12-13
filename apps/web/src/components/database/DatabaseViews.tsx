@@ -391,6 +391,8 @@ export interface DatabaseViewsProps {
   viewName?: string;
   visibleViewIds?: string[];
   fixedHeight?: number;
+  /** Render only the selected view without the database tabs and condition controls. */
+  compactSubtable?: boolean;
   /**
    * Callback when view IDs change (views added or removed).
    * Used to update the block data in embedded database blocks.
@@ -422,6 +424,7 @@ function PageDatabaseViews({
   viewName,
   visibleViewIds,
   fixedHeight,
+  compactSubtable = false,
   onViewIdsChanged,
   onReorderViews,
   onSearchActiveChange,
@@ -665,7 +668,7 @@ function PageDatabaseViews({
 
   const content = (
     <>
-      <DatabaseTabs
+      {!compactSubtable && <DatabaseTabs
         viewName={viewName}
         databasePageId={databasePageId}
         selectedViewId={activeViewId}
@@ -676,10 +679,12 @@ function PageDatabaseViews({
         onAfterViewAddedToDatabase={handleAfterViewAddedToDatabase}
         onViewIdsChanged={onViewIdsChanged}
         onReorderTabs={handleReorderTabs}
-      />
+      />}
 
       {/* Dashboards own global filters; Forms author questions without row conditions. */}
-      {isDashboardLayout || effectiveLayout === DatabaseViewLayout.Form ? null : <DatabaseConditionsPanel />}
+      {compactSubtable || isDashboardLayout || effectiveLayout === DatabaseViewLayout.Form
+        ? null
+        : <DatabaseConditionsPanel />}
 
       <DatabaseViewport geometry={geometry}>{view}</DatabaseViewport>
     </>

@@ -14,7 +14,7 @@ import { addFieldToAllViews, getRelationRowIdsFromCell, setRelationCellRowIds } 
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { runDatabaseAction } from '@/application/database-yjs/history';
-import { markRelatedSubtable, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { markRelatedSubtable, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
 import { initialDatabaseRow } from '@/application/database-yjs/row';
 import { generateRowMeta, getRowKey } from '@/application/database-yjs/row_meta';
@@ -28,6 +28,26 @@ import { Input } from '@/components/ui/input';
 
 type Choices = { state: 'loading' } | { state: 'error' } | { state: 'loaded'; items: RelationDatabaseCandidate[] };
 type Destination = { id: string; name: string; viewId?: string };
+
+function hideLineItemRelationFromViews(database: YDatabase, fieldId: string) {
+  database.get(K.views)?.forEach((view) => {
+    let settings = view.get(K.field_settings);
+
+    if (!(settings instanceof Y.Map)) {
+      settings = new Y.Map() as YDatabaseFieldSettings;
+      view.set(K.field_settings, settings);
+    }
+
+    let setting = settings.get(fieldId) as Y.Map<unknown> | undefined;
+
+    if (!setting) {
+      setting = new Y.Map();
+      settings.set(fieldId, setting);
+    }
+
+    setting.set(K.visibility, FieldVisibility.AlwaysHidden);
+  });
+}
 
 export default function RelatedSubtableSetup({
   onClose,
@@ -341,6 +361,13 @@ export default function RelatedSubtableSetup({
           fields.set(fieldId, fieldToAdd);
           markRelatedSubtable(fieldToAdd, destination.id);
           addFieldToAllViews(database, fieldId);
+        });
+      }
+
+      if (mode === 'line-items' && subtableField) {
+        runDatabaseAction(context.databaseDoc, { type: 'relation.subtable-line-items.enable', fieldId, policy: 'skip' }, () => {
+          markRelatedSubtableLineItems(subtableField);
+          hideLineItemRelationFromViews(database, fieldId);
         });
       }
 

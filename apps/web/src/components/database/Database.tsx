@@ -1,6 +1,4 @@
 import EventEmitter from 'events';
-import type { CreateDatabaseViewPayload, CreateDatabaseViewResponse } from '@/application/types';
-
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -46,6 +44,8 @@ import { getCachedRowDoc, openRowDoc } from '@/application/services/js-services/
 import {
   AppendBreadcrumb,
   BindViewSync,
+  CreateDatabaseViewPayload,
+  CreateDatabaseViewResponse,
   DuplicatePageOperationOptions,
   CreatePagePayload,
   CreatePageResponse,
@@ -414,6 +414,8 @@ export interface Database2Props {
   onRowCreated?: (rowId: RowId) => void | Promise<void>;
   /** Columns whose schema and values belong to the owning Relation, not this database. */
   localSubtable?: DatabaseLocalSubtableContext;
+  /** Show a single compact Grid for an independent line-item subtable. */
+  compactSubtable?: boolean;
   readOnly?: boolean;
   /** Authenticated read-only embeds still need row data for filters and sorts. */
   loadReadOnlyRows?: boolean;
@@ -2544,6 +2546,7 @@ function Database(props: Database2Props) {
                     onViewAdded={onViewAdded}
                     activeViewId={activeViewId}
                     fixedHeight={embeddedHeight}
+                    compactSubtable={props.compactSubtable}
                     onViewIdsChanged={onViewIdsChanged}
                     onReorderViews={onReorderViews}
                     onSearchActiveChange={setSearchActive}

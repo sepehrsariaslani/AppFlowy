@@ -5,6 +5,8 @@ import type { YDatabaseField } from '@/application/types';
 
 import {
   filterRelatedSubtableIds,
+  isRelatedSubtableLineItems,
+  markRelatedSubtableLineItems,
   RELATED_SUBTABLE_FIELDS_KEY,
   readRelatedSubtableFields,
   readRelatedSubtableValue,
@@ -27,6 +29,17 @@ describe('filterRelatedSubtableIds', () => {
   it('renders no relation subtables when the Properties tab owns every linked database tab', () => {
     expect(filterRelatedSubtableIds(['relation-a', 'relation-b'], [])).toEqual([]);
   });
+});
+
+it('persists and reads the independent line-item presentation marker', () => {
+  const doc = new Y.Doc();
+  const field = new Y.Map<unknown>() as YDatabaseField;
+
+  doc.getMap('root').set('field', field);
+
+  expect(isRelatedSubtableLineItems(field)).toBe(false);
+  markRelatedSubtableLineItems(field);
+  expect(isRelatedSubtableLineItems(field)).toBe(true);
 });
 
 describe('related subtable local columns', () => {

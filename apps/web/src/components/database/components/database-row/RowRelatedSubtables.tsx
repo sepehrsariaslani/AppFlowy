@@ -5,20 +5,21 @@ import * as Y from 'yjs';
 
 import { FieldType, useCellSelector, useDatabaseContext, useDatabaseSelector, useFieldSelector } from '@/application/database-yjs';
 import type { RelationCell } from '@/application/database-yjs/cell.type';
+import { generateUUID } from '@/application/database-yjs/const';
+import type { DatabaseLocalSubtableContext } from '@/application/database-yjs/context';
 import { useUpdateRelationCell } from '@/application/database-yjs/dispatch/relation';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { runDatabaseAction, runDatabaseRowAction } from '@/application/database-yjs/history';
 import {
   filterRelatedSubtableIds,
   getRelatedSubtableSnapshot,
+  isRelatedSubtableLineItems,
   readRelatedSubtable,
   readRelatedSubtableFields,
   readRelatedSubtableValue,
   relatedSubtableValueKey,
   writeRelatedSubtableField,
 } from '@/application/database-yjs/related-subtables';
-import type { DatabaseLocalSubtableContext } from '@/application/database-yjs/context';
-import { generateUUID } from '@/application/database-yjs/const';
 import { getRelationRowIdsFromCell, normalizeRelationRowIds } from '@/application/database-yjs/relation/cell';
 import { AccessLevel, type YDatabase, type YDatabaseCell, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 import { Database } from '@/components/database';
@@ -43,6 +44,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
   const { canWrite: ownerCanWrite, readOnly, getViewIdFromDatabaseId, loadView, loadViewMeta, workspaceId, bindViewSync, scheduleDeferredCleanup, rowMap, ensureRow, navigateToView } = context;
   const { field } = useFieldSelector(fieldId);
   const targetDatabaseId = readRelatedSubtable(field);
+  const lineItems = isRelatedSubtableLineItems(field);
   const cell = useCellSelector({ rowId, fieldId }) as RelationCell | undefined;
   const relationData = cell?.data;
   const [rowIds, setRowIds] = useState(() => relationRowIds(cell));
@@ -306,7 +308,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
       </h3>
       {targetIsCurrent && selectedViewId ? (
         <>
-          {canWrite && (
+          {canWrite && !lineItems && (
             <div className='relative mb-3 w-fit'>
               <Button type='button' size='sm' variant='outline' onClick={() => setAdding(true)}>
                 {t('relatedSubtables.addRow')}
@@ -324,6 +326,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
             rowIdScope={scope}
             onRowCreated={canWrite ? onRowCreated : undefined}
             localSubtable={localSubtable}
+            compactSubtable={lineItems}
             readOnly={!canWrite}
             canWrite={canWrite}
             canShare={false}

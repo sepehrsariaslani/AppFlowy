@@ -6,6 +6,7 @@ import type { YDatabase, YDatabaseField } from '@/application/types';
 import { YjsDatabaseKey as K } from '@/application/types';
 
 export const RELATED_SUBTABLE_KEY = 'hambaftRelatedSubtableV1';
+export const RELATED_SUBTABLE_LINE_ITEMS_KEY = 'hambaftRelatedSubtableLineItemsV1';
 export const RELATED_SUBTABLE_SOURCE_FIELD_KEY = 'hambaftRelatedSubtableSourceFieldV1';
 export const RELATED_SUBTABLE_PENDING_MIGRATION_KEY = 'hambaftRelatedSubtablePendingMigrationV1';
 export const RELATED_SUBTABLE_FIELDS_KEY = 'hambaftRelatedSubtableFieldsV1';
@@ -95,6 +96,15 @@ export function readRelatedSubtable(field?: YDatabaseField): string | undefined 
 
 export function markRelatedSubtable(field: YDatabaseField, target: string) {
   (field as Y.Map<unknown>).set(RELATED_SUBTABLE_KEY, target);
+}
+
+/** Mark a relation as an independent line-item table; rows are created in that table, not re-linked. */
+export function markRelatedSubtableLineItems(field: YDatabaseField) {
+  (field as Y.Map<unknown>).set(RELATED_SUBTABLE_LINE_ITEMS_KEY, 'v1');
+}
+
+export function isRelatedSubtableLineItems(field?: YDatabaseField): boolean {
+  return (field as Y.Map<unknown> | undefined)?.get(RELATED_SUBTABLE_LINE_ITEMS_KEY) === 'v1';
 }
 
 /** Turning the presentation off deliberately leaves field settings and data alone. */

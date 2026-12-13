@@ -3,7 +3,7 @@ import * as Y from 'yjs';
 
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
-import { getRelatedSubtableSnapshot, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
+import { getRelatedSubtableSnapshot, isRelatedSubtableLineItems, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { AccessLevel, ViewLayout, type YDatabase, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 
@@ -202,6 +202,9 @@ it('creates line items by selecting the products table without a parent product 
   const [fieldId] = JSON.parse(getRelatedSubtableSnapshot(f.source.data)) as string[];
 
   expect(readRelatedSubtable(f.source.fields.get(fieldId))).toBe('created');
+  expect(isRelatedSubtableLineItems(f.source.fields.get(fieldId))).toBe(true);
+  expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get(fieldId)?.get(K.visibility))
+    .toBe(FieldVisibility.AlwaysHidden);
 });
 
 it('migrates existing product links into independent rows and hides the old field only after linking', async () => {
@@ -273,6 +276,8 @@ it('migrates existing product links into independent rows and hides the old fiel
   expect(getRelationRowIdsFromCell(cells.get('product-link'))).toEqual(['product-1']);
   expect(child.data.get(K.views)?.get('created-view')?.get(K.row_orders)?.toArray()).toEqual([{ id: childRowId, height: 0 }]);
   expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get('product-link')?.get(K.visibility))
+    .toBe(FieldVisibility.AlwaysHidden);
+  expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get(newRelationId)?.get(K.visibility))
     .toBe(FieldVisibility.AlwaysHidden);
   expect(f.source.fields.get('product-link')?.get('hambaftRelatedSubtablePendingMigrationV1')).toBeUndefined();
 });

@@ -190,6 +190,7 @@ function renderDatabaseViews({
   onReorderViews,
   dataSource,
   readOnly = false,
+  compactSubtable = false,
 }: {
   databaseId?: string;
   visibleViewIds: string[];
@@ -197,6 +198,7 @@ function renderDatabaseViews({
   onReorderViews?: (movedViewId: string, prevViewId: string | null) => void | Promise<void>;
   dataSource?: DatabaseContextState['dataSource'];
   readOnly?: boolean;
+  compactSubtable?: boolean;
 }) {
   const doc = createDatabaseDoc(databaseId, [
     { viewId: visibleViewIds[0], name: 'Launch Review Log', createdAt: '300' },
@@ -220,6 +222,7 @@ function renderDatabaseViews({
         activeViewId={activeViewId}
         databasePageId={visibleViewIds[0]}
         visibleViewIds={visibleViewIds}
+        compactSubtable={compactSubtable}
         onReorderViews={onReorderViews}
       />
     </DatabaseContext.Provider>
@@ -230,6 +233,13 @@ describe('DatabaseViews order', () => {
   beforeEach(() => {
     window.localStorage.clear();
     global.__databaseViewsOrderTestState = undefined;
+  });
+
+  it('renders only the selected layout for a compact related subtable', async () => {
+    renderDatabaseViews({ visibleViewIds: ['line-items'], compactSubtable: true });
+
+    expect(await screen.findByTestId('grid-layout')).toBeTruthy();
+    expect(screen.queryByTestId('database-tabs-mock')).toBeNull();
   });
 
   it('keeps historical tab order in memory and rejects direct reorder callbacks', async () => {
