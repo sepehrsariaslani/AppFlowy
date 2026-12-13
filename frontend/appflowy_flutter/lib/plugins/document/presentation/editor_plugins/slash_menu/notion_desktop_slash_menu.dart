@@ -74,7 +74,9 @@ class NotionDesktopSlashMenu extends SelectionMenuService {
     await WidgetsBinding.instance.endOfFrame;
     if (_closed || !menuContext.mounted || _commandNode() == null) return;
     final overlay = Overlay.of(menuContext, rootOverlay: true);
-    final overlayBox = overlay.context.findRenderObject();
+    final overlayContext = overlay.context;
+    if (!overlayContext.mounted) return;
+    final overlayBox = overlayContext.findRenderObject();
     final box = editorState.renderBox;
     final rects = editorState.selectionRects();
     if (box == null || !box.attached || !box.hasSize ||
@@ -95,7 +97,10 @@ class NotionDesktopSlashMenu extends SelectionMenuService {
     );
     if (rect == null) return;
     _rect = rect;
-    final captured = InheritedTheme.capture(from: menuContext, to: overlay.context);
+    final captured = InheritedTheme.capture(
+      from: menuContext,
+      to: overlayContext,
+    );
     _entry = OverlayEntry(
       builder: (context) => captured.wrap(
         Directionality(
