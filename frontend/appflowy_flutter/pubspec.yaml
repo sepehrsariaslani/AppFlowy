@@ -157,6 +157,8 @@ dependencies:
   analyzer: 6.11.0
 
   html: any
+  uuid: ^4.4.0
+
 dev_dependencies:
   # Introduce talker to log the bloc events, and only log the events in the development mode
 
