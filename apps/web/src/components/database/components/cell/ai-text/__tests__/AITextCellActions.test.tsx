@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { FieldType } from '@/application/database-yjs/database.type';
 import { YjsDatabaseKey } from '@/application/types';
+import RowPropertyCell from '@/components/database/components/database-row/RowPropertyCell';
+
 import { AITextCell } from '../AITextCell';
 
 const mockSummary = jest.fn();
@@ -14,6 +16,7 @@ let mockType = FieldType.Summary;
 let mockHasSummary = true;
 let mockHasTranslate = false;
 let mockLanguage = 0;
+let mockReadOnly = false;
 const mockTargetField = {
   get: (key: string) => key === YjsDatabaseKey.type ? mockType : key === YjsDatabaseKey.name ? 'سلول خروجی AI' : undefined,
 };
@@ -41,12 +44,24 @@ jest.mock('@/application/database-yjs', () => ({
   ...jest.requireActual('@/application/database-yjs/database.type'),
   useFieldSelector: () => ({ field: mockTargetField, clock: 0 }),
   useDatabase: () => ({ get: () => mockFields }),
+  useCellSelector: () => undefined,
+  useReadOnly: () => mockReadOnly,
   useRowData: () => ({ get: () => mockCells }),
   useDatabaseContext: () => ({
     generateAISummaryForRow: mockHasSummary ? mockSummary : undefined,
     generateAITranslateForRow: mockHasTranslate ? mockTranslate : undefined,
   }),
 }));
+jest.mock('src/components/database/components/cell/Cell', () => ({
+  __esModule: true,
+  default: (props: React.ComponentProps<typeof AITextCell>) => {
+    const { AITextCell: ActualAITextCell } = jest.requireActual<typeof import('../AITextCell')>('../AITextCell');
+
+    return <ActualAITextCell {...props} />;
+  },
+}));
+jest.mock('@/components/database/components/database-row/checklist/ChecklistCell', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/database/components/database-row/file-media/FileMediaCell', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/application/database-yjs/cell.parse', () => ({
   getCellDataText: (cell: Map<string, string>) => cell.get(YjsDatabaseKey.data) ?? '',
 }));
@@ -77,11 +92,35 @@ beforeEach(() => {
   mockHasSummary = true;
   mockHasTranslate = false;
   mockLanguage = 0;
+  mockReadOnly = false;
   mockCells.clear();
   mockCells.set('field-source', new Map<string, string>([[YjsDatabaseKey.data, 'کار واقعی']]));
   mockFields.clear();
   mockFields.set('field-1', mockTargetField);
   mockFields.set('field-source', mockSourceField);
+});
+
+it('opens row-page input review from keyboard focus without hovering or generating', () => {
+  const page = <RowPropertyCell rowId='row-1' fieldId='field-1' />;
+  const { rerender } = render(page);
+  const property = screen.getByRole('group', { name: 'سلول خروجی AI' });
+
+  expect(property.tabIndex).toBe(0);
+  expect(screen.queryByRole('button', { name: 'grid.aiCellReviewSources' })).toBeNull();
+  act(() => property.focus());
+  const review = screen.getByRole('button', { name: 'grid.aiCellReviewSources' });
+
+  act(() => review.focus());
+  expect(document.activeElement).toBe(review);
+  fireEvent.click(review);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+
+  mockReadOnly = true;
+  rerender(<RowPropertyCell rowId='row-1' fieldId='field-1' />);
+  expect(screen.queryByRole('group', { name: 'سلول خروجی AI' })).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('reviews only effective input names without sending or saving, even after hover ends', async () => {
