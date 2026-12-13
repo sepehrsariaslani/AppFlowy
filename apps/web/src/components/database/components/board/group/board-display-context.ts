@@ -33,3 +33,6 @@ export function useBoardColumnCalculations() {
 
 /** Optional narrowing of the already visible properties on installed Board cards. */
 export const BoardCardPropertySelectionContext = createContext<ReadonlySet<string> | null>(null);
+
+/** Metadata already read for this regular board's active view. */
+export const BoardSprintViewContext = createContext<{ scope: string; extra: unknown } | null>(null);

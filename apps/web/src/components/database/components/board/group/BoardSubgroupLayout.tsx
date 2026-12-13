@@ -24,7 +24,7 @@ import {
 import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
 import { useAppLocale } from '@/i18n/useAppLocale';
 
-import { BoardCardPropertySelectionContext } from './board-display-context';
+import { BoardCardPropertySelectionContext, BoardSprintViewContext } from './board-display-context';
 
 const PAGE_SIZE = 50;
 const COLUMN_LAYOUT = 'grid auto-cols-[16rem] grid-flow-col gap-2';
@@ -66,7 +66,11 @@ export function BoardSubgroupLayout({ children, ...props }: BoardSubgroupProps) 
           >
             {children}
           </BoardSubgroupMode>
-        ) : children}
+        ) : (
+          <BoardSprintViewContext.Provider value={!fieldId && enabled ? { scope, extra } : null}>
+            {children}
+          </BoardSprintViewContext.Provider>
+        )}
       </BoardCardPropertySelectionContext.Provider>
     </DatabaseContext.Provider>
   );
