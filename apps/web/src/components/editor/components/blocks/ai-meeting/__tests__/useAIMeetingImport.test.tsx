@@ -203,6 +203,28 @@ describe('Flutter import state and editor integration', () => {
     expect(result.current.stage).toBe('idle');
   });
 
+  it('does not replace a collaborator’s job when the original submission returns late', async () => {
+    let complete!: (response: api.MeetingTranscript) => void;
+
+    mocked.submitMeetingTranscript.mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }));
+    mocked.getMeetingTranscript.mockImplementation((_, id) => id === 'job'
+      ? Promise.resolve({ id: 'job', status: 'completed', text: 'Stale transcript' })
+      : new Promise(() => undefined));
+    const { blockId, result, readData, onFinished } = fixture();
+    let pending!: Promise<void>;
+
+    act(() => { pending = result.current.importSource(file()); });
+    await waitFor(() => expect(mocked.submitMeetingTranscript).toHaveBeenCalledTimes(1));
+    act(() => { updateMeetingData(mockEditor, blockId, { transcript_id: 'collaborator-job' }); });
+    await act(async () => {
+      complete({ id: 'job', status: 'queued' });
+      await pending;
+    });
+
+    expect(readData().transcript_id).toBe('collaborator-job');
+    expect(onFinished).not.toHaveBeenCalled();
+  });
+
   it('preserves custom titles', async () => {
     const { result, readData } = fixture({ title: 'Custom meeting title' });
 
