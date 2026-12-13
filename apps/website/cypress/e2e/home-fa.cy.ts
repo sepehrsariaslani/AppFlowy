@@ -1383,7 +1383,10 @@ it('links the sprint planning update to its Persian project guide on mobile', ()
     cy.contains('کارها را به دورهٔ دیگری منتقل نمی‌کند').should('be.visible');
     cy.contains('ممکن است نسخهٔ فعلی فضای کارتان هنوز آن را نداشته باشد').should('be.visible');
     cy.get('[data-testid="project-sprint-list-review"]').within(() => {
-      cy.contains('h3', 'مرور اسپرینت در فهرست ساده').should('be.visible');
+      cy.contains('h3', 'مرور اسپرینت در نمای فهرست').should('be.visible');
+      cy.contains('با گروه‌بندی اصلی').should('be.visible');
+      cy.contains('گروه‌بندی ثانویه هنوز پشتیبانی نمی‌شود').should('be.visible');
+      cy.contains('گروه‌های بسته یا پنهان').should('be.visible');
       cy.contains('همین نما از قبل برنامهٔ اسپرینت دارد').should('be.visible');
       cy.contains('فقط ردیف‌هایی را در نظر می‌گیرد که فعلاً نشان داده می‌شوند').should('be.visible');
       cy.contains('از نمای دیگر کپی نمی‌کند').should('be.visible');
