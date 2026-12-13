@@ -1,0 +1,35 @@
+<section class="admin-console-tools admin-sync-guide" lang="fa" dir="rtl"
+  data-console-section="sync-guide" aria-labelledby="admin-sync-guide-heading">
+  <h2 id="admin-sync-guide-heading">{{ labels.title|escape }}</h2>
+  <p class="admin-sync-guide-description">{{ labels.description|escape }}</p>
+
+  <aside class="admin-sync-guide-warning" aria-labelledby="admin-sync-guide-warning-heading">
+    <h3 id="admin-sync-guide-warning-heading">{{ labels.local_data_warning_title|escape }}</h3>
+    <p>{{ labels.local_data_warning|escape }}</p>
+  </aside>
+
+  <h3 class="admin-sync-guide-steps-heading">{{ labels.steps_title|escape }}</h3>
+  <ol class="admin-sync-guide-steps">
+    <li>
+      <h4>{{ labels.account_title|escape }}</h4>
+      <p>{{ labels.account_body|escape }}</p>
+    </li>
+    <li>
+      <h4>{{ labels.connection_title|escape }}</h4>
+      <p>{{ labels.connection_body|escape }}</p>
+    </li>
+    <li>
+      <h4>{{ labels.client_title|escape }}</h4>
+      <p>{{ labels.client_body|escape }}</p>
+    </li>
+    <li>
+      <h4>{{ labels.diagnostics_title|escape }}</h4>
+      <p>{{ labels.diagnostics_body|escape }}</p>
+    </li>
+  </ol>
+
+  <button type="button" class="button cyan" data-console-return="health"
+    hx-get="../../web/components/admin/health" hx-target="#sidebar-content">
+    {{ labels.health_link|escape }}
+  </button>
+</section>

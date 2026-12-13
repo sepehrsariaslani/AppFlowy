@@ -66,6 +66,7 @@ fn component_router() -> Router<AppState> {
     .route("/admin/users/:user_id", get(admin_user_details_handler))
     .route("/admin/users/create", get(admin_users_create_handler))
     .route("/admin/health", get(admin_health_handler))
+    .route("/admin/sync-guide", get(admin_sync_guide_handler))
     .route("/admin/workspaces", get(admin_workspaces_handler))
     .route(
       "/admin/workspaces/:workspace_id/members",
@@ -297,6 +298,15 @@ async fn admin_health_handler(
   let checks = vec![cloud, auth, search, redis];
 
   render_template(templates::AdminHealth { checks: &checks })
+}
+
+async fn admin_sync_guide_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let labels = crate::i18n::admin_sync_guide_labels();
+  render_template(templates::AdminSyncGuide { labels: &labels })
 }
 
 #[derive(serde::Deserialize)]
@@ -848,6 +858,7 @@ async fn admin_home_handler(
   let workspace_labels = crate::i18n::admin_workspace_labels();
   let invitation_labels = crate::i18n::admin_invitation_labels();
   let guest_labels = crate::i18n::admin_guest_labels();
+  let sync_guide_labels = crate::i18n::admin_sync_guide_labels();
 
   let (users, workspaces, invitations, guests) = tokio::join!(
     load_all_admin_users(&state, &session),
@@ -908,6 +919,7 @@ async fn admin_home_handler(
     workspaces_nav_label: &workspace_labels.nav,
     invitations_nav_label: &invitation_labels.nav,
     guests_nav_label: &guest_labels.nav,
+    sync_guide_nav_label: &sync_guide_labels.nav,
   })
 }
 

@@ -13,6 +13,15 @@
     type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
+    data-console-nav="sync-guide"
+    hx-get="../../web/components/admin/sync-guide"
+  >
+    {{ sync_guide_nav_label|escape }}
+  </button>
+  <button
+    type="button"
+    class="sidebar-item"
+    hx-target="#sidebar-content"
     data-console-nav="health"
     hx-get="../../web/components/admin/health"
   >

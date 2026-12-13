@@ -13,6 +13,7 @@ mod tests {
         workspaces_nav_label: &'a str,
         invitations_nav_label: &'a str,
         guests_nav_label: &'a str,
+        sync_guide_nav_label: &'a str,
     }
 
     struct DashboardMetricFixture {
@@ -37,7 +38,31 @@ mod tests {
             workspaces_nav_label: "فهرست فضاهای کاری",
             invitations_nav_label: "فهرست دعوت‌ها",
             guests_nav_label: "فهرست مهمان‌ها",
+            sync_guide_nav_label: "راهنمای همگام‌سازی",
         }
+    }
+
+    struct SyncGuideLabelsFixture {
+        title: &'static str,
+        description: &'static str,
+        local_data_warning_title: &'static str,
+        local_data_warning: &'static str,
+        steps_title: &'static str,
+        account_title: &'static str,
+        account_body: &'static str,
+        connection_title: &'static str,
+        connection_body: &'static str,
+        client_title: &'static str,
+        client_body: &'static str,
+        diagnostics_title: &'static str,
+        diagnostics_body: &'static str,
+        health_link: &'static str,
+    }
+
+    #[derive(Template)]
+    #[template(path = "components/admin_sync_guide.html")]
+    struct AdminSyncGuideFixture<'a> {
+        labels: &'a SyncGuideLabelsFixture,
     }
 
     struct UserFixture {
@@ -320,6 +345,34 @@ mod tests {
         assert!(html.contains(r#"data-health-state="unavailable""#));
         assert!(html.contains("ورود کاربران"));
         assert!(html.contains("جست‌وجو"));
+    }
+
+    #[test]
+    fn admin_sync_guide_explains_local_data_risk_and_service_health_scope() {
+        let labels = SyncGuideLabelsFixture {
+            title: "عیب‌یابی همگام‌سازی",
+            description: "کنسول وضعیت صف تغییرات دستگاه را نمی‌خواند.",
+            local_data_warning_title: "پیش از پاک‌کردن دادهٔ برنامه",
+            local_data_warning: "تغییرات در انتظار را بررسی کنید.",
+            steps_title: "مراحل بررسی",
+            account_title: "حساب و فضای کاری",
+            account_body: "حساب درست را بررسی کنید.",
+            connection_title: "شبکه و نشانی سرور",
+            connection_body: "اتصال WebSocket باید برقرار باشد.",
+            client_title: "وضعیت برنامه",
+            client_body: "نشانگر همگام‌سازی برنامه را بررسی کنید.",
+            diagnostics_title: "گزارش عیب‌یابی",
+            diagnostics_body: "گزارش ممکن است متن ویرایش‌ها را ثبت کند.",
+            health_link: "بررسی سلامت سرویس‌ها",
+        };
+        let html = AdminSyncGuideFixture { labels: &labels }.render().unwrap();
+
+        assert!(html.contains(r#"data-console-section="sync-guide""#));
+        assert!(html.contains("پیش از پاک‌کردن دادهٔ برنامه"));
+        assert!(html.contains("کنسول وضعیت صف تغییرات دستگاه را نمی‌خواند."));
+        assert!(html.contains("گزارش ممکن است متن ویرایش‌ها را ثبت کند."));
+        assert!(html.contains(r#"hx-get="../../web/components/admin/health""#));
+        assert!(html.contains(r##"hx-target="#sidebar-content""##));
     }
 
     #[test]
@@ -712,6 +765,9 @@ mod tests {
         assert!(html.contains(r#"href="/console-test/assets/hambaft-console-mark.svg" data-console-icon"#));
         assert!(html.contains(r#"data-console-brand="hambaft" aria-hidden="true" focusable="false""#));
         assert!(html.contains("فهرست کاربران"));
+        assert!(html.contains("راهنمای همگام‌سازی"));
+        assert!(html.contains(r#"data-console-nav="sync-guide""#));
+        assert!(html.contains(r#"hx-get="../../web/components/admin/sync-guide""#));
         assert!(html.contains(r#"data-console-nav="health""#));
         assert!(html.contains(r#"data-console-nav="workspaces""#));
         assert!(html.contains(r#"data-console-nav="invitations""#));

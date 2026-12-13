@@ -6,7 +6,8 @@ use crate::{
   askama_entities::WorkspaceWithMembers,
   ext::entities::WorkspaceUsageLimits,
   i18n::{
-    AdminGuestLabels, AdminInvitationLabels, AdminWorkspaceLabels, AdminWorkspaceMemberLabels,
+    AdminGuestLabels, AdminInvitationLabels, AdminSyncGuideLabels, AdminWorkspaceLabels,
+    AdminWorkspaceMemberLabels,
   },
 };
 
@@ -126,6 +127,13 @@ pub struct AdminHome<'a> {
   pub workspaces_nav_label: &'a str,
   pub invitations_nav_label: &'a str,
   pub guests_nav_label: &'a str,
+  pub sync_guide_nav_label: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "components/admin_sync_guide.html")]
+pub struct AdminSyncGuide<'a> {
+  pub labels: &'a AdminSyncGuideLabels,
 }
 
 pub struct AdminDashboardMetric {

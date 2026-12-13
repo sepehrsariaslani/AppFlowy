@@ -42,6 +42,24 @@ pub struct AdminDashboardLabels {
   pub unavailable: String,
 }
 
+pub struct AdminSyncGuideLabels {
+  pub nav: String,
+  pub title: String,
+  pub description: String,
+  pub local_data_warning_title: String,
+  pub local_data_warning: String,
+  pub steps_title: String,
+  pub account_title: String,
+  pub account_body: String,
+  pub connection_title: String,
+  pub connection_body: String,
+  pub client_title: String,
+  pub client_body: String,
+  pub diagnostics_title: String,
+  pub diagnostics_body: String,
+  pub health_link: String,
+}
+
 pub struct AdminInvitationLabels {
   pub nav: String,
   pub load_failed: String,
@@ -210,6 +228,39 @@ pub fn admin_dashboard_labels() -> AdminDashboardLabels {
     invitations: text("invitations"),
     guests: text("guests"),
     unavailable: text("unavailable"),
+  }
+}
+
+pub fn admin_sync_guide_labels() -> AdminSyncGuideLabels {
+  let translations = translations("fa");
+  let section = translations
+    .get("adminSyncGuide")
+    .and_then(Value::as_object)
+    .expect("adminSyncGuide translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminSyncGuide translation: {key}"))
+      .to_owned()
+  };
+
+  AdminSyncGuideLabels {
+    nav: text("nav"),
+    title: text("title"),
+    description: text("description"),
+    local_data_warning_title: text("localDataWarningTitle"),
+    local_data_warning: text("localDataWarning"),
+    steps_title: text("stepsTitle"),
+    account_title: text("accountTitle"),
+    account_body: text("accountBody"),
+    connection_title: text("connectionTitle"),
+    connection_body: text("connectionBody"),
+    client_title: text("clientTitle"),
+    client_body: text("clientBody"),
+    diagnostics_title: text("diagnosticsTitle"),
+    diagnostics_body: text("diagnosticsBody"),
+    health_link: text("healthLink"),
   }
 }
 
@@ -393,6 +444,38 @@ mod tests {
         "invitations",
         "guests",
         "unavailable",
+      ] {
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
+      }
+    }
+  }
+
+  #[test]
+  fn admin_sync_guide_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminSyncGuide")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin sync guide locale section");
+      for key in [
+        "nav",
+        "title",
+        "description",
+        "localDataWarningTitle",
+        "localDataWarning",
+        "stepsTitle",
+        "accountTitle",
+        "accountBody",
+        "connectionTitle",
+        "connectionBody",
+        "clientTitle",
+        "clientBody",
+        "diagnosticsTitle",
+        "diagnosticsBody",
+        "healthLink",
       ] {
         assert!(section
           .get(key)

@@ -4672,6 +4672,23 @@
     "guests": "Active guests",
     "unavailable": "Unavailable"
   },
+  "adminSyncGuide": {
+    "nav": "Sync guide",
+    "title": "Troubleshoot synchronization",
+    "description": "Use this guide to check connectivity and service health. The console cannot read a device's pending change queue or confirm that a particular document has synchronized.",
+    "localDataWarningTitle": "Before clearing app data",
+    "localDataWarning": "If the app still shows pending changes, do not sign out, clear local data, or reinstall it. Keep the app connected first so the change status can become clear.",
+    "stepsTitle": "Checks to make",
+    "accountTitle": "Account and workspace",
+    "accountBody": "Confirm that you are signed in with the expected account and have opened the right workspace. If your access changed, ask the workspace owner to check your current membership.",
+    "connectionTitle": "Network and server address",
+    "connectionBody": "Check the internet connection and the server address configured in the app. A network gateway or proxy must also allow WebSocket connections; loading the web page alone does not prove that this connection works.",
+    "clientTitle": "App status",
+    "clientBody": "Check the app's own sync indicator. If it shows pending changes, keep the app open and connected. Service health in the console does not confirm that changes from this device have synchronized.",
+    "diagnosticsTitle": "Diagnostic log",
+    "diagnosticsBody": "If the issue continues, the user can enable sync logging in the app settings with their consent. This log may record document edits to a local file; collect and store it only through a secure channel.",
+    "healthLink": "Check service health"
+  },
   "adminWorkspaces": {
     "nav": "Workspace list",
     "loadFailed": "The workspace list is currently unavailable.",

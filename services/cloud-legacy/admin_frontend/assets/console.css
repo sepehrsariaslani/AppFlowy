@@ -413,6 +413,45 @@ textarea {
   color: var(--console-muted);
 }
 
+.admin-sync-guide-warning {
+  margin-block: 1.25rem;
+  padding: 1rem;
+  border-inline-start: 0.25rem solid var(--console-warning);
+  border-radius: var(--console-radius-md);
+  background: var(--console-container);
+}
+
+.admin-sync-guide-warning h3,
+.admin-sync-guide-steps-heading {
+  margin-block: 0 0.5rem;
+  color: var(--console-text);
+  font-size: 1rem;
+}
+
+.admin-sync-guide-warning p,
+.admin-sync-guide-steps p {
+  margin-block: 0.25rem 0;
+  color: var(--console-muted);
+  line-height: 1.75;
+}
+
+.admin-sync-guide-steps {
+  display: grid;
+  gap: 1rem;
+  margin-block: 0.5rem 1.25rem;
+  padding-inline-start: 1.5rem;
+}
+
+.admin-sync-guide-steps li {
+  padding-inline-start: 0.25rem;
+}
+
+.admin-sync-guide-steps h4 {
+  margin-block: 0;
+  color: var(--console-text);
+  font-size: 0.95rem;
+}
+
 .admin-service-logo {
   display: inline-flex;
   inline-size: 1.75rem;
