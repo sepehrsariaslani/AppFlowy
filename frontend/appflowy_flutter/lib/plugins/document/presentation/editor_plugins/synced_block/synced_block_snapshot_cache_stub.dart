@@ -1,9 +1,9 @@
-typedef _Scope = ({String userFolder, String userId, String workspaceId, String pageId, String blockId});
+import 'synced_block_snapshot_cache_scope.dart';
 
-Future<String?> readSnapshot(_Scope scope) async => null;
+Future<String?> readSnapshot(SyncedSnapshotCacheScope scope) async => null;
 
 Future<void> writeSnapshot(
-  _Scope scope,
+  SyncedSnapshotCacheScope scope,
   String encoded,
   Future<bool> Function() canCommit,
 ) async {}

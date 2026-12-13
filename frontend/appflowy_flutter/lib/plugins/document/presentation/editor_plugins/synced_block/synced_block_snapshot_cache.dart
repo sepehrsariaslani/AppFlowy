@@ -1,16 +1,11 @@
 import 'package:appflowy_editor/appflowy_editor.dart';
 
-import 'synced_block_source_snapshot.dart';
+import 'synced_block_snapshot_cache_scope.dart';
 import 'synced_block_snapshot_cache_stub.dart'
     if (dart.library.io) 'synced_block_snapshot_cache_io.dart' as storage;
+import 'synced_block_source_snapshot.dart';
 
-typedef SyncedSnapshotCacheScope = ({
-  String userFolder,
-  String userId,
-  String workspaceId,
-  String pageId,
-  String blockId,
-});
+export 'synced_block_snapshot_cache_scope.dart';
 
 Future<Node?> readSyncedSnapshotCache(SyncedSnapshotCacheScope scope) async {
   try {
