@@ -343,7 +343,7 @@ export const AIMeetingBlock = memo(
         ? sectionNodes.notesNode.blockId
         : undefined;
 
-      const handleAddSelectedTasks = useCallback(() => {
+      const handleAddSelectedTasks = useCallback((trigger: HTMLButtonElement) => {
         if (readOnly || !notesBlockId || !selectedItems.length) return;
 
         try {
@@ -351,6 +351,7 @@ export const AIMeetingBlock = memo(
 
           if (!createdCount) return;
 
+          if (document.activeElement === trigger) (selectShownActionButton.current ?? actionTitle.current)?.focus();
           setActionSelection(undefined);
           notify.success(t('document.aiMeeting.actionPreview.tasksCreated', { count: createdCount }));
         } catch {
@@ -981,7 +982,7 @@ export const AIMeetingBlock = memo(
                   {!readOnly && notesBlockId && selectedItems.length > 0 && (
                     <Button type='button' variant='outline' size='sm' onClick={(event) => {
                       event.stopPropagation();
-                      handleAddSelectedTasks();
+                      handleAddSelectedTasks(event.currentTarget);
                     }}>
                       {t('document.aiMeeting.actionPreview.addToNotes')}
                     </Button>

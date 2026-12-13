@@ -723,8 +723,14 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     fireEvent.click(preview.getAllByRole('checkbox')[0]);
     const before = traverseBlock(blockId, sharedRoot);
 
-    fireEvent.click(preview.getByRole('button', { name: 'Add selected to Notes as tasks' }));
+    (screen.getByTestId('meeting-action-preview') as HTMLDetailsElement).open = true;
+    const addTasks = preview.getByRole('button', { name: 'Add selected to Notes as tasks' });
+
+    addTasks.focus();
+    expect(document.activeElement).toBe(addTasks);
+    fireEvent.click(addTasks);
     await waitFor(() => expect(notify.success).toHaveBeenCalledWith('Added 1 tasks to meeting notes.'));
+    expect(document.activeElement).toBe(preview.getByRole('button', { name: 'Select all shown actions' }));
 
     const notes = traverseBlock(notesId, sharedRoot)!;
     const noteBlocks = notes.children.filter(Element.isElement);
