@@ -2119,3 +2119,22 @@ it('opens a Persian search result on the guide preview host', () => {
   cy.location('pathname').should('eq', '/guide/create-your-first-page');
   cy.get('[data-testid="hambaft-guide-article"]').contains('h1', 'ساخت اولین صفحه').should('be.visible');
 });
+
+it('keeps Persian article navigation inside the guide on preview and canonical paths', () => {
+  cy.viewport(390, 844);
+  cy.visit('/guide/create-your-first-page');
+  cy.get('nav[aria-label="پیمایش مقاله‌ها"]').contains('a', 'ساخت زیرصفحه')
+    .should(($next) => {
+      const href = $next.attr('href');
+
+      expect(href).to.eq('./create-a-subpage');
+      expect(new URL(href ?? '', 'https://docs.hambaft.ir/create-your-first-page').pathname)
+        .to.eq('/create-a-subpage');
+    }).scrollIntoView().click();
+  cy.location('pathname').should('eq', '/guide/create-a-subpage');
+  cy.get('nav[aria-label="پیمایش مقاله‌ها"]').contains('a', 'ساخت اولین صفحه').scrollIntoView().click();
+  cy.location('pathname').should('eq', '/guide/create-your-first-page');
+  cy.get('aside[aria-label="فهرست راهنما"]').contains('a', 'ساخت زیرصفحه').scrollIntoView().click();
+  cy.location('pathname').should('eq', '/guide/create-a-subpage');
+  cy.get('[data-testid="hambaft-guide-article"]').contains('h1', 'ساخت زیرصفحه').should('be.visible');
+});
