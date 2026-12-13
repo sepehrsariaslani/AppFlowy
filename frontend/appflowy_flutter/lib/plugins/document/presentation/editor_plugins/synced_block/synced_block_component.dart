@@ -903,6 +903,7 @@ class _SyncedBlockComponentState
         (workspace) => workspace.id,
         (_) => null,
       );
+      if (!mounted) return false;
       final currentProfile = context.read<DocumentBloc>().state.userProfilePB;
       final actualProfile =
           (await UserBackendService.getCurrentUserProfile()).toNullable();
@@ -1317,7 +1318,7 @@ class _SyncedBlockComponentState
       if (!_isCurrentSource(generation, accessEpoch)) return;
       final read = await _readAllowedSourceSnapshot(generation);
       final canRead = await _verifySourceAccess();
-      if (!_isCurrentSource(generation, accessEpoch)) return;
+      if (!mounted || !_isCurrentSource(generation, accessEpoch)) return;
       if (!canRead) {
         setState(() {
           _sourceAccessFuture = Future<bool>.value(false);
