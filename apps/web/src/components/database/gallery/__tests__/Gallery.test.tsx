@@ -622,7 +622,7 @@ describe('Gallery pagination lifecycle', () => {
     };
     jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery-owner', extra });
     const { rerender } = render(<Gallery />);
-    const visible = screen.getByText('Visible sprint').closest('button')!;
+    const visible = screen.getByText('Visible sprint').closest('li')!;
 
     expect(visible.textContent).toContain('nativeSprint.taskCount:1');
     expect(screen.queryByText('Later sprint')).toBeNull();
