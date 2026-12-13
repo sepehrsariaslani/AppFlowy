@@ -259,7 +259,7 @@ class FeedPlaybackStage {
       _active();
       final file = File(p.join(directory.path, 'media.bin'));
       writer = await file.open(mode: FileMode.writeOnly);
-      final header = BytesBuilder(copy: true);
+      final header = BytesBuilder();
       var received = 0;
       final elapsed = Stopwatch()..start();
       var lastUpdate = -500;
