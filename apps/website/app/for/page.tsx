@@ -13,7 +13,7 @@ export const metadata = hambaftPageMetadata(path, title, description);
 
 export default function HambaftForTeamsPage() {
   return (
-    <main
+    <div
       lang='fa'
       dir='rtl'
       data-testid='hambaft-for-teams'
@@ -61,6 +61,6 @@ export default function HambaftForTeamsPage() {
       <p className='mx-auto mt-8 max-w-[780px] text-center text-sm leading-7 text-text-secondary'>
         پیش‌نمایش‌ها برای توضیح مسیرها ساخته شده‌اند و داده یا داستان مشتری واقعی نیستند.
       </p>
-    </main>
+    </div>
   );
 }

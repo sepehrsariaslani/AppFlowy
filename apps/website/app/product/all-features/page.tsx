@@ -14,7 +14,7 @@ export const metadata: Metadata = hambaftPageMetadata(path, title, description);
 
 export default function HambaftAllFeaturesPage() {
   return (
-    <main lang='fa' dir='rtl' className='mx-auto w-full max-w-[1240px] px-4 pb-20 pt-24 sm:px-7 sm:pt-32'>
+    <div lang='fa' dir='rtl' className='mx-auto w-full max-w-[1240px] px-4 pb-20 pt-24 sm:px-7 sm:pt-32'>
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
       <header className='mx-auto max-w-[850px] text-center'>
         <p className='text-sm font-semibold text-text-secondary'>راهنمای انتخاب هم‌بافت</p>
@@ -70,6 +70,6 @@ export default function HambaftAllFeaturesPage() {
         features={featureCoverage.features as FeatureCoverage[]}
         statusCounts={featureCoverage.statusCounts}
       />
-    </main>
+    </div>
   );
 }

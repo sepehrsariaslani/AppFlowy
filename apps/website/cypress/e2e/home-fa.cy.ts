@@ -1070,6 +1070,19 @@ describe('Hambaft resources menu images', () => {
   });
 });
 
+it('keeps a single main landmark on the Persian audience and feature directories', () => {
+  cy.viewport(390, 844);
+  for (const [path, title] of [
+    ['/for', 'یک فضای کاری، برای شیوه‌های مختلف کار تیم'],
+    ['/product/all-features', 'فهرست ۳۲۶ قابلیت بررسی‌شده و وضعیت هم‌بافت'],
+  ]) {
+    cy.visit(path);
+    cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
+    cy.get('a.hambaft-skip-link').should('have.attr', 'href', '#hambaft-main-content');
+    cy.get('#hambaft-main-content [lang="fa"][dir="rtl"]').contains('h1', title).should('be.visible');
+  }
+});
+
 describe('Persian Hambaft product attribution', () => {
   it('opens a branded About page and distinguishes inherited AppFlowy material', () => {
     cy.viewport(390, 844);
