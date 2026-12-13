@@ -2107,3 +2107,15 @@ it('takes guide visitors to the actual Persian getting-started article', () => {
   cy.get('[data-testid="hambaft-guide-article"]').contains('h1', 'شروع کار با هم‌بافت')
     .should('be.visible');
 });
+
+it('opens a Persian search result on the guide preview host', () => {
+  cy.viewport(390, 844);
+  cy.visit('/guide');
+  cy.get('[data-testid="hambaft-guide-index"]').within(() => {
+    cy.get('input[type="search"]').type('ساخت اولین صفحه');
+    cy.contains('a', 'ساخت اولین صفحه')
+      .should('have.attr', 'href', '/guide/create-your-first-page').click();
+  });
+  cy.location('pathname').should('eq', '/guide/create-your-first-page');
+  cy.get('[data-testid="hambaft-guide-article"]').contains('h1', 'ساخت اولین صفحه').should('be.visible');
+});
