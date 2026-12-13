@@ -12,6 +12,13 @@ const description =
   'تغییرهای تازهٔ نسخهٔ وب، نسخهٔ نصبی و سایت هم‌بافت را یک‌جا ببینید و از وضعیت انتشارشان باخبر شوید.';
 const entries: UpdateEntry[] = [
   {
+    surface: 'web',
+    title: 'نخستین خلاصهٔ جلسه را پیش از ذخیره ببینید',
+    detail:
+      'وقتی جلسه متن یا یادداشت دارد، می‌توانید در نسخه‌ای که این گزینه را دارد پیش‌نویس خلاصه را مرور کنید. تا ذخیره را تأیید نکنید سند تغییر نمی‌کند. این مورد در کد آزمایش شده؛ فعال‌بودن آن در نسخهٔ آنلاین تأیید نشده است.',
+    link: { href: '/use-cases/meeting-follow-up#meeting-first-summary', label: 'راهنمای پیش‌نمایش نخستین خلاصه' },
+  },
+  {
     surface: 'website',
     title: 'امکانات هم‌بافت را در یک صفحه مرور کنید',
     detail:
@@ -101,7 +108,7 @@ export default function HambaftUpdatesPage() {
       </header>
       <section aria-labelledby='hambaft-updates-date' className='mt-8'>
         <h2 id='hambaft-updates-date' className='text-style-h4 font-bold text-text-primary'>
-          <time dateTime='2026-12-06'>۱۵ آذر</time> تا <time dateTime='2026-12-08'>۱۷ آذر ۱۴۰۵</time>
+          <time dateTime='2026-12-06'>۱۵ آذر</time> تا <time dateTime='2026-12-13'>۲۲ آذر ۱۴۰۵</time>
         </h2>
         <UpdateList entries={entries} />
       </section>

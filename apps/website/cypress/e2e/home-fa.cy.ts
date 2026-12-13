@@ -1345,7 +1345,7 @@ it('filters verified update notes by product area without implying a deployment'
   cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 2);
   cy.contains('پیش‌نمایش فقط‌خواندنی است، نه فایل نصب منتشرشده').should('be.visible');
   cy.contains('button', 'برنامهٔ وب').click().should('have.attr', 'aria-pressed', 'true');
-  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 5);
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 6);
   cy.contains('a', 'راهنمای زیرجدول پروژه').click();
   cy.location('pathname').should('eq', '/use-cases/project-management');
   cy.location('hash').should('eq', '#project-subtables');
@@ -1421,8 +1421,16 @@ it('searches published update notes in the selected product area with Persian an
   search().type('{esc}');
   search().should('be.focused').and('have.value', '');
   cy.contains('button', 'برنامهٔ وب').should('have.attr', 'aria-pressed', 'true');
-  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 5);
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 6);
   cy.location('pathname').should('eq', '/updates');
+  cy.contains('a', 'راهنمای پیش‌نمایش نخستین خلاصه').click();
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-first-summary');
+  cy.get('[data-testid="hambaft-meeting-first-summary-guide"]').within(() => {
+    cy.contains('«ذخیره به‌عنوان اولین خلاصه»').should('be.visible');
+    cy.contains('پیش‌نویس قبلی ذخیره نمی‌شود').should('be.visible');
+    cy.contains('این مسیر جلسه را ضبط نمی‌کند').should('be.visible');
+  });
 });
 
 it('describes direct expense editing as conditional and keeps the installed preview read-only', () => {
