@@ -1030,9 +1030,9 @@ it('localizes a saved generic speaker label in transcript results without changi
       speaker_info_map: { A: { name: 'بلندگو A' }, B: { name: 'سارا' } },
     });
   });
-  const before = traverseBlock(f.blockId, f.sharedRoot);
-
   fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
+  // Tab selection persists separately; the speaker filter itself must not write.
+  const before = traverseBlock(f.blockId, f.sharedRoot);
   const filter = screen.getByRole('combobox', { name: 'Speaker label' });
   const first = within(filter).getByRole('option', { name: 'Speaker A' }) as HTMLOptionElement;
   expect(within(filter).getByRole('option', { name: 'سارا' })).toBeTruthy();
