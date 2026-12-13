@@ -326,9 +326,9 @@ export const navigation: Item[] = [
     key: 'pricing',
   },
   {
-    name: 'راهنمای نصب',
-    href: 'https://docs.hambaft.ir/',
-    key: 'self-host',
+    name: 'راهنمای انتخاب نسخهٔ هم‌بافت',
+    href: '/download#which-version',
+    key: 'version-guide',
   },
 ];
 

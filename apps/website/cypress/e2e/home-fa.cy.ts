@@ -2007,3 +2007,23 @@ it('finds the target language guide and distinguishes review from direct transla
     cy.contains('p', 'دکمهٔ اجرای مستقیم، مرحلهٔ بازبینی و تأیید این مسیر را ندارد').should('be.visible');
   });
 });
+
+
+it('takes desktop and mobile visitors from the main menu to the Hambaft version guide', () => {
+  const label = 'راهنمای انتخاب نسخهٔ هم‌بافت';
+  cy.viewport(1280, 900);
+  cy.visit('/');
+  cy.get('nav[aria-label="منوی اصلی هم‌بافت"]').contains('a', label)
+    .should('have.attr', 'href', '/download#which-version').click();
+  cy.location('hash').should('eq', '#which-version');
+  cy.get('[data-testid="hambaft-download-version-guide"]').should('be.visible');
+
+  cy.viewport(390, 844);
+  cy.visit('/');
+  cy.get('button[aria-label="باز کردن منو"]').should('not.be.disabled').click();
+  cy.get('#hambaft-mobile-menu').contains('a', label).scrollIntoView()
+    .should('have.attr', 'href', '/download#which-version').click();
+  cy.location('pathname').should('eq', '/download');
+  cy.location('hash').should('eq', '#which-version');
+  cy.get('[data-testid="hambaft-download-version-guide"]').should('be.visible');
+});
