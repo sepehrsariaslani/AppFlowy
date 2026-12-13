@@ -2097,3 +2097,13 @@ it('takes desktop and mobile visitors from the main menu to the Hambaft version 
   cy.location('hash').should('eq', '#which-version');
   cy.get('[data-testid="hambaft-download-version-guide"]').should('be.visible');
 });
+
+it('takes guide visitors to the actual Persian getting-started article', () => {
+  cy.viewport(390, 844);
+  cy.visit('/guide');
+  cy.get('[data-testid="hambaft-guide-index"]').contains('a', 'رفتن به راهنمای شروع')
+    .should('have.attr', 'href', '/guide/getting-started-hambaft').click();
+  cy.location('pathname').should('eq', '/guide/getting-started-hambaft');
+  cy.get('[data-testid="hambaft-guide-article"]').contains('h1', 'شروع کار با هم‌بافت')
+    .should('be.visible');
+});
