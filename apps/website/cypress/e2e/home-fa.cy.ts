@@ -2149,3 +2149,12 @@ it('takes the guide breadcrumb back to the Persian guide rather than the sales h
   cy.location('pathname').should('eq', '/guide');
   cy.get('[data-testid="hambaft-guide-index"]').contains('h1', 'راهنمای شروع کار با هم‌بافت').should('be.visible');
 });
+
+it('takes the Persian homepage release link to Hambaft updates, not the upstream archive', () => {
+  cy.viewport(390, 844);
+  cy.visit('/');
+  cy.get('[data-testid="hambaft-home-intro"]').contains('a', 'تازه‌های نسخه')
+    .should('have.attr', 'href', '/updates').scrollIntoView().click();
+  cy.location('pathname').should('eq', '/updates');
+  cy.get('[data-testid="hambaft-updates"]').contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
+});

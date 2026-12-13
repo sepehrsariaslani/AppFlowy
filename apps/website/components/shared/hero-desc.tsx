@@ -39,7 +39,7 @@ function HeroDesc({ inView, persian = false }: { inView?: boolean; persian?: boo
           persian ? 'text-text-secondary hover:text-text-primary' : 'hover:text-[#6931E2]'
         }`}
         onClick={() => onClick(EventName.homePageWhatIsNewLink)}
-        href={'/what-is-new'}
+        href={persian ? '/updates' : '/what-is-new'}
       >
         {persian ? 'تازه‌های نسخه' : gitData?.lastVersion ? `What's new in ${gitData.lastVersion}` : "What's new"}
       </Link>
