@@ -1713,6 +1713,14 @@ it('localizes the expired invitation without showing unverified names or fetchin
   cy.location('hash').should('eq', '#login');
 });
 
+it('opens the project example directly from first-project help on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help#first-project');
+  cy.get('#first-project').contains('a', 'دیدن نمونهٔ مدیریت پروژه').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.get('[data-testid="hambaft-project-guide-nav"]').should('be.visible');
+});
+
 it('links the Persian first-project help to the conditional List color guide', () => {
   cy.viewport(390, 844);
   cy.visit('/help#first-project');

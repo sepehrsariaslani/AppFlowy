@@ -77,7 +77,7 @@ export default function HambaftHelpPage() {
             <li>بعد از جلسهٔ تیمی، وضعیت همان ردیف‌ها را به‌روز کنید تا جدول و برد از هم جدا نشوند.</li>
           </ol>
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
-            <Link className={actionClass} href='/#hambaft-capabilities'>دیدن نمونهٔ مدیریت پروژه</Link>
+            <Link className={actionClass} href='/use-cases/project-management'>دیدن نمونهٔ مدیریت پروژه</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-list-colors'>راهنمای مشخص‌کردن کارهای باز</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-list-subtasks'>دیدن زیرتسک‌ها در نمای فهرست</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-dependencies'>راهنمای بررسی وابستگی کارها</Link>
