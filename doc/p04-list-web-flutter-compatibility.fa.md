@@ -228,3 +228,6 @@ revision با sequence سراسری و بدون backfill محتوای legacy ا�
 - فایل‌های `collab-stream/src/model.rs` و `collab_update_sink.rs`، trait `collab_storage.rs`، cache/store/manager و `group_init.rs` تغییر کردند. آزمون واقعی Redis با کلید تست یکتا برای missing/mismatch/trim و append معتبر اضافه شد، اجرا نشد. بررسی ایستا و شمار CSV انجام شد؛ checkout، rustfmt، build و آزمون‌ها اجرا نشدند. دستور بعدی: `cargo test -p collab-stream anchored_append` در Cloud legacy با Redis محلی.
 - قدم بعد: تمرین bootstrap/restore و قرارداد writerهای قدیمی، recovery برای snapshot و cache/import، retention و GC و ACL سطح صفحه و endpoint List. مرحله ناقص است.
 
+### ۱۳ دسامبر ۲۰۲۶ | مرور اسپرینت در لیست با گروه‌بندی اصلی وب
+
+مرور اسپرینت از همان نمای فعال و همان ردیف‌های نمایش‌داده‌شده پس از فیلتر، بستن گروه و صفحه‌بندی استفاده می‌کند. ردیف تکراری یک‌بار شمرده می‌شود؛ گروه پنهان، گروه بسته و صفحهٔ بعدی پیش از بارگذاری وارد مرور نمی‌شوند. این تغییر گروه‌بندی ثانویه، جابه‌جایی تسک، نوشتن برنامهٔ اسپرینت یا همگام‌سازی با Flutter را فعال نمی‌کند. آزمون رندر List برای مشاهده و بارگذاری ردیف‌های ساختگی اضافه شد؛ CI و کار با حساب واقعی هنوز تأیید نشده‌اند. [راهنمای اسپرینت Notion](https://www.notion.com/help/sprints).

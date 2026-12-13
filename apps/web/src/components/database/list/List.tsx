@@ -209,9 +209,9 @@ function ListContent() {
   }, [grouping.ready, onRendered, rowOrders]);
 
   const visibleRows = useMemo(() => getVisibleListRows(displayRows, visibleRowLimit), [displayRows, visibleRowLimit]);
-  // Share the same filtered, folded and paginated projection as the flat List render.
-  const showSprintReview = canReadSubItems && grouping.ready && !useGroupedView;
-  const sprintRowIds = useMemo(() => showSprintReview ? (visibleRows ?? []).map(({ id }) => id) : [], [showSprintReview, visibleRows]);
+  // Secondary subgroup sections can still fold or omit rows after List pagination.
+  const showSprintReview = canReadSubItems && grouping.ready && !subgroupFieldId;
+  const groupedSprintRowIds = new Set<string>();
   const remainingRowCount = getListRemainingRowCount(displayRows, visibleRowLimit);
   const loadMoreRows = useCallback(() => {
     setVisibleRowLimit((current) => current + LIST_LOAD_MORE_INCREMENT);
@@ -372,6 +372,7 @@ function ListContent() {
       const groupRemainingRowCount = group.collapsed ? 0 : Math.max(displayGroupRows.length - groupRows.length, 0);
 
       remainingGroupedRowBudget -= groupRows.length;
+      if (showSprintReview) groupRows.forEach(({ id }) => groupedSprintRowIds.add(id));
 
       const renderRows = (
         rows: Row[],
@@ -570,7 +571,13 @@ function ListContent() {
             }} />
           </div>
         )}
-        {showSprintReview && <VisibleSprintOverview scope={subgroupScope} extra={extra} rowIds={sprintRowIds} />}
+        {showSprintReview && (
+          <VisibleSprintOverview
+            scope={subgroupScope}
+            extra={extra}
+            rowIds={useGroupedView ? [...groupedSprintRowIds] : (visibleRows ?? []).map(({ id }) => id)}
+          />
+        )}
         {readOnly ? rowsContent : <ListSortSubscription>{rowsContent}</ListSortSubscription>}
       </ListRowLayoutScope>
     </div>

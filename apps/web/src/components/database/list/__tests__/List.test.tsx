@@ -693,6 +693,48 @@ describe('List incremental rendering', () => {
     expect(screen.queryByTestId('list-load-more')).toBeNull();
   });
 
+  it('reviews sprints for visible primary groups without exposing closed, hidden or unpaged rows', () => {
+    setUpFlatFilter({});
+    const rows = grouping.rowOrders!;
+    const makeGroup = (id: string, groupRows: typeof rows, collapsed = false) => ({
+      id, label: id, rows: groupRows, collapsed, hidden: false, isDefault: false, visible: true,
+    });
+
+    grouping.isGrouped = true;
+    grouping.visibleGroups = [
+      makeGroup('first', rows.slice(0, 60)),
+      makeGroup('closed', rows.slice(60, 61), true),
+    ];
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view',
+      extra: {
+        databaseSprintsV1: {
+          version: 1,
+          sprints: [
+            { id: 'shown', name: 'اسپرینت نمایان', start: '2026-12-01', end: '2026-12-02', phase: 'active' },
+            { id: 'later', name: 'اسپرینت صفحهٔ بعد', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+            { id: 'closed', name: 'اسپرینت گروه بسته', start: '2026-12-05', end: '2026-12-06', phase: 'planned' },
+            { id: 'hidden', name: 'اسپرینت گروه پنهان', start: '2026-12-07', end: '2026-12-08', phase: 'planned' },
+          ],
+          assignments: { 'row-1': 'shown', 'row-51': 'later', 'row-61': 'closed', 'row-62': 'hidden' },
+        },
+      },
+    });
+
+    render(<List />);
+    const review = within(screen.getByText('nativeSprint.overview').closest('details')!);
+
+    expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.queryByText('اسپرینت صفحهٔ بعد')).toBeNull();
+    expect(review.queryByText('اسپرینت گروه بسته')).toBeNull();
+    expect(review.queryByText('اسپرینت گروه پنهان')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('list-load-more'));
+    expect(review.getByText('اسپرینت صفحهٔ بعد')).toBeTruthy();
+    expect(review.queryByText('اسپرینت گروه بسته')).toBeNull();
+    expect(review.queryByText('اسپرینت گروه پنهان')).toBeNull();
+  });
+
   it('folds a repeated parent only in its known secondary subgroup', () => {
     setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1', 'row-4': 'row-1', 'row-5': 'row-1' });
     const fieldDoc = new Y.Doc();
