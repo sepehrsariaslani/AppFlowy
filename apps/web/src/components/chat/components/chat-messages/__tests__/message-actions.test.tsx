@@ -169,6 +169,21 @@ it('names the real retry and format buttons without requiring a tooltip', () => 
   const apply = screen.getByRole<HTMLButtonElement>('button', { name: 'chat.button.regenerateWithNewFormat' });
 
   expect(apply.disabled).toBe(true);
+  const textOption = screen.getByRole('button', { name: 'chat.input.button.text' });
+  const imageOption = screen.getByRole('button', { name: 'chat.input.button.imageOnly' });
+
+  expect(textOption.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(textOption);
+  expect(textOption.getAttribute('aria-pressed')).toBe('true');
+  expect(imageOption.getAttribute('aria-pressed')).toBe('false');
+
+  const paragraph = screen.getByRole('button', { name: 'chat.input.button.paragraph' });
+  const bullet = screen.getByRole('button', { name: 'chat.input.button.bulletList' });
+
+  expect(paragraph.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(bullet);
+  expect(paragraph.getAttribute('aria-pressed')).toBe('false');
+  expect(bullet.getAttribute('aria-pressed')).toBe('true');
   expect(mockRegenerate).not.toHaveBeenCalled();
   expect(mockSetResponseFormat).not.toHaveBeenCalled();
 });
