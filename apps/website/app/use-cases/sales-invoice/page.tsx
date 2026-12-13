@@ -14,7 +14,7 @@ export const metadata = hambaftPageMetadata(path, `${title} | هم‌بافت`, 
 
 export default function SalesInvoiceGuidePage() {
   return (
-    <main
+    <div
       lang='fa'
       dir='rtl'
       data-testid='hambaft-sales-invoice-guide'
@@ -112,6 +112,6 @@ export default function SalesInvoiceGuidePage() {
           جمع آن را جدا از جمع زیرجدول بررسی کنید.
         </p>
       </aside>
-    </main>
+    </div>
   );
 }
