@@ -165,6 +165,15 @@ export default function ProjectManagementUseCase() {
           <li>کارهای دورهٔ فعال، دورهٔ بعدی، آخرین دورهٔ بسته و بک‌لاگ را بررسی کنید. اگر لازم است، فیلترهای جدول را چک کنید تا بدانید چه کارهایی از نما بیرون مانده‌اند.</li>
           <li>نام دوره را باز کنید و برای دیدن جزئیات، روی خود کار بزنید. انتخاب این حالت، کارها را به دورهٔ دیگری منتقل نمی‌کند.</li>
         </ol>
+        <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-list-review'>
+          <h3 className='text-sm font-bold text-text-primary'>مرور اسپرینت در فهرست ساده</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر همین نما از قبل برنامهٔ اسپرینت دارد، چیدمان آن را به «فهرست» تغییر دهید. اگر «اسپرینت‌ها» در فهرست بدون گروه‌بندی ظاهر شد، می‌توانید همان دوره‌ها و بک‌لاگ را مرور کنید. این کار برنامه‌ای را از نمای دیگر کپی نمی‌کند.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            شمارش فهرست فقط ردیف‌هایی را در نظر می‌گیرد که فعلاً نشان داده می‌شوند. اگر تعداد با جدول فرق داشت، فیلترها را چک کنید و، اگر فهرست ادامه دارد، ردیف‌های بیشتری را نمایش دهید. چیزی از اسپرینت حذف نشده است.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-planning-default'>
           <h3 className='text-sm font-bold text-text-primary'>ترتیب پیش‌فرض برنامه‌ریزی را بخوانید</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
