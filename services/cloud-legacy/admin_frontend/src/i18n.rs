@@ -5,6 +5,46 @@ const FA_TRANSLATIONS: &str = include_str!("../../../../frontend/resources/trans
 const EN_TRANSLATIONS: &str =
   include_str!("../../../../frontend/resources/translations/en-US.json");
 
+pub struct WebConsoleLabels {
+  pub nav_navigate: String,
+  pub nav_change_password: String,
+  pub nav_invite: String,
+  pub nav_user_usage: String,
+  pub nav_workspace_usage: String,
+  pub account_delete_confirmation: String,
+  pub delete_account: String,
+  pub admin: String,
+  pub user_panel: String,
+  pub logout: String,
+  pub open_app: String,
+  pub download_app: String,
+  pub password_heading: String,
+  pub new_password: String,
+  pub confirm_password: String,
+  pub confirm_change: String,
+  pub invite_app_heading: String,
+  pub email: String,
+  pub invite: String,
+  pub shared_workspaces: String,
+  pub workspace_invite_heading: String,
+  pub workspace_name: String,
+  pub owner_name: String,
+  pub members: String,
+  pub invitation_from_others: String,
+  pub inviter: String,
+  pub action: String,
+  pub accept: String,
+  pub leave: String,
+  pub leave_confirmation: String,
+  pub usage_type: String,
+  pub usage_current: String,
+  pub usage_limit: String,
+  pub usage_workspaces: String,
+  pub usage_unavailable: String,
+  pub document_storage: String,
+  pub object_storage: String,
+}
+
 pub struct AdminWorkspaceLabels {
   pub nav: String,
   pub load_failed: String,
@@ -546,6 +586,60 @@ pub fn admin_import_labels() -> AdminImportLabels {
   }
 }
 
+pub fn web_console_labels() -> WebConsoleLabels {
+  let section = translations("fa")
+    .get("webConsole")
+    .and_then(Value::as_object)
+    .expect("webConsole translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian webConsole translation: {key}"))
+      .to_owned()
+  };
+
+  WebConsoleLabels {
+    nav_navigate: text("navNavigate"),
+    nav_change_password: text("navChangePassword"),
+    nav_invite: text("navInvite"),
+    nav_user_usage: text("navUserUsage"),
+    nav_workspace_usage: text("navWorkspaceUsage"),
+    account_delete_confirmation: text("accountDeleteConfirmation"),
+    delete_account: text("deleteAccount"),
+    admin: text("admin"),
+    user_panel: text("userPanel"),
+    logout: text("logout"),
+    open_app: text("openApp"),
+    download_app: text("downloadApp"),
+    password_heading: text("passwordHeading"),
+    new_password: text("newPassword"),
+    confirm_password: text("confirmPassword"),
+    confirm_change: text("confirmChange"),
+    invite_app_heading: text("inviteAppHeading"),
+    email: text("email"),
+    invite: text("invite"),
+    shared_workspaces: text("sharedWorkspaces"),
+    workspace_invite_heading: text("workspaceInviteHeading"),
+    workspace_name: text("workspaceName"),
+    owner_name: text("ownerName"),
+    members: text("members"),
+    invitation_from_others: text("invitationFromOthers"),
+    inviter: text("inviter"),
+    action: text("action"),
+    accept: text("accept"),
+    leave: text("leave"),
+    leave_confirmation: text("leaveConfirmation"),
+    usage_type: text("usageType"),
+    usage_current: text("usageCurrent"),
+    usage_limit: text("usageLimit"),
+    usage_workspaces: text("usageWorkspaces"),
+    usage_unavailable: text("usageUnavailable"),
+    document_storage: text("documentStorage"),
+    object_storage: text("objectStorage"),
+  }
+}
+
 pub fn admin_workspace_member_labels() -> AdminWorkspaceMemberLabels {
   let translations = translations("fa");
   let section = translations
@@ -614,6 +708,60 @@ fn translations(locale: &str) -> &'static Value {
 #[cfg(test)]
 mod tests {
   use super::translations;
+
+  #[test]
+  fn web_console_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("webConsole")
+        .and_then(serde_json::Value::as_object)
+        .expect("web console locale section");
+      for key in [
+        "navNavigate",
+        "navChangePassword",
+        "navInvite",
+        "navUserUsage",
+        "navWorkspaceUsage",
+        "accountDeleteConfirmation",
+        "deleteAccount",
+        "admin",
+        "userPanel",
+        "logout",
+        "openApp",
+        "downloadApp",
+        "passwordHeading",
+        "newPassword",
+        "confirmPassword",
+        "confirmChange",
+        "inviteAppHeading",
+        "email",
+        "invite",
+        "sharedWorkspaces",
+        "workspaceInviteHeading",
+        "workspaceName",
+        "ownerName",
+        "members",
+        "invitationFromOthers",
+        "inviter",
+        "action",
+        "accept",
+        "leave",
+        "leaveConfirmation",
+        "usageType",
+        "usageCurrent",
+        "usageLimit",
+        "usageWorkspaces",
+        "usageUnavailable",
+        "documentStorage",
+        "objectStorage",
+      ] {
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
+      }
+    }
+  }
 
   #[test]
   fn admin_dashboard_labels_exist_in_persian_and_english() {

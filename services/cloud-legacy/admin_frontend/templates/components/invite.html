@@ -1,11 +1,13 @@
-<div id="invite-user">
-  <h4>Invite another user to AppFlowy</h4>
+<section id="invite-user" class="admin-console-default-section" lang="fa" dir="rtl"
+  data-console-section="invite" aria-labelledby="user-console-invite-heading">
+  <h2 id="user-console-invite-heading">{{ web_console.invite_app_heading|escape }}</h2>
   <form hx-post="../web-api/invite" hx-target="#none">
     <table>
       <tr>
-        <td>Email:</td>
+        <td><label for="user-console-invite-email">{{ web_console.email|escape }}</label></td>
         <td>
           <input
+            id="user-console-invite-email"
             class="input"
             name="email"
             placeholder="myfriend@example.com"
@@ -15,15 +17,15 @@
       </tr>
       <tr>
         <td></td>
-        <td style="text-align: right">
-          <button class="button cyan" type="submit">Invite</button>
+        <td style="text-align: end">
+          <button class="button cyan" type="submit">{{ web_console.invite|escape }}</button>
         </td>
       </tr>
     </table>
   </form>
 
   <br />
-  <h4>Workspaces shared with you</h4>
+  <h3>{{ web_console.shared_workspaces|escape }}</h3>
   <div
     hx-get="../web/components/user/shared-workspaces"
     hx-trigger="workspaceInvitationAccepted from:body"
@@ -33,13 +35,13 @@
   </div>
 
   <br />
-  <h4>Invite another user to your workspace</h4>
+  <h3>{{ web_console.workspace_invite_heading|escape }}</h3>
   <table class="red-table table">
     <thead>
       <tr>
-        <th>Workspace Name</th>
-        <th>Members</th>
-        <th>Invite</th>
+        <th>{{ web_console.workspace_name|escape }}</th>
+        <th>{{ web_console.members|escape }}</th>
+        <th>{{ web_console.invite|escape }}</th>
       </tr>
     </thead>
     {% for owned_workspace in owned_workspaces %}
@@ -59,9 +61,10 @@
             class="input"
             name="email"
             placeholder="user1_email@example.com"
+            aria-label="{{ web_console.email|escape }}"
             required
           />
-          <button class="button cyan" type="submit">Invite</button>
+          <button class="button cyan" type="submit">{{ web_console.invite|escape }}</button>
         </form>
       </td>
     </tr>
@@ -69,13 +72,13 @@
   </table>
 
   <br />
-  <h4>Invitation(s) from other user(s)</h4>
+  <h3>{{ web_console.invitation_from_others|escape }}</h3>
   <table class="purple-table table">
     <thead>
       <tr>
-        <th>Workspace Name</th>
-        <th>Inviter</th>
-        <th>Action</th>
+        <th>{{ web_console.workspace_name|escape }}</th>
+        <th>{{ web_console.inviter|escape }}</th>
+        <th>{{ web_console.action|escape }}</th>
       </tr>
     </thead>
     {% for pending_workspace_invitation in pending_workspace_invitations %}
@@ -92,10 +95,10 @@
           hx-target="closest tr"
           hx-swap="delete"
         >
-          <button class="button cyan" type="submit">Accept</button>
+          <button class="button cyan" type="submit">{{ web_console.accept|escape }}</button>
         </form>
       </td>
     </tr>
     {% endfor %}
   </table>
-</div>
+</section>

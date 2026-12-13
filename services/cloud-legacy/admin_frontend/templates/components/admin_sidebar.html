@@ -13,6 +13,51 @@
     type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
+    data-console-nav="navigate"
+    hx-get="../../web/components/user/navigate"
+  >
+    {{ web_console.nav_navigate|escape }}
+  </button>
+  <button
+    type="button"
+    class="sidebar-item"
+    hx-target="#sidebar-content"
+    data-console-nav="change-password"
+    hx-get="../../web/components/user/change-password"
+  >
+    {{ web_console.nav_change_password|escape }}
+  </button>
+  <button
+    type="button"
+    class="sidebar-item"
+    hx-target="#sidebar-content"
+    data-console-nav="invite"
+    hx-get="../../web/components/user/invite"
+  >
+    {{ web_console.nav_invite|escape }}
+  </button>
+  <button
+    type="button"
+    class="sidebar-item"
+    hx-target="#sidebar-content"
+    data-console-nav="user-usage"
+    hx-get="../../web/components/user/user-usage"
+  >
+    {{ web_console.nav_user_usage|escape }}
+  </button>
+  <button
+    type="button"
+    class="sidebar-item"
+    hx-target="#sidebar-content"
+    data-console-nav="workspace-usage"
+    hx-get="../../web/components/user/workspace-usage"
+  >
+    {{ web_console.nav_workspace_usage|escape }}
+  </button>
+  <button
+    type="button"
+    class="sidebar-item"
+    hx-target="#sidebar-content"
     data-console-nav="sync-guide"
     hx-get="../../web/components/admin/sync-guide"
   >

@@ -269,7 +269,10 @@ async fn admin_sso_handler(
 }
 
 async fn user_navigate_handler() -> Result<Html<String>, WebAppError> {
-  render_template(templates::Navigate)
+  let web_console = crate::i18n::web_console_labels();
+  render_template(templates::Navigate {
+    web_console: &web_console,
+  })
 }
 
 async fn admin_navigate_handler(
@@ -721,7 +724,11 @@ async fn shared_workspaces_handler(
     .filter(|workspace| workspace.owner_uid != profile.uid)
     .collect::<Vec<_>>();
 
-  render_template(templates::SharedWorkspaces { shared_workspaces })
+  let web_console = crate::i18n::web_console_labels();
+  render_template(templates::SharedWorkspaces {
+    shared_workspaces,
+    web_console: &web_console,
+  })
 }
 
 async fn user_invite_handler(
@@ -760,10 +767,12 @@ async fn user_invite_handler(
   )
   .await?;
 
+  let web_console = crate::i18n::web_console_labels();
   render_template(templates::Invite {
     shared_workspaces,
     owned_workspaces,
     pending_workspace_invitations,
+    web_console: &web_console,
   })
 }
 
@@ -771,6 +780,7 @@ async fn user_usage_handler(
   State(state): State<AppState>,
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
+  let web_console = crate::i18n::web_console_labels();
   let workspace_count =
     get_user_owned_workspaces(&session.token.access_token, &state.appflowy_cloud_url)
       .await
@@ -786,12 +796,13 @@ async fn user_usage_handler(
       .map(|limit| limit.workspace_count.to_string())
       .unwrap_or_else(|err| {
         tracing::warn!("unable to get user workspace limit: {:?}", err);
-        "N/A".to_owned()
+        web_console.usage_unavailable.clone()
       });
 
   render_template(templates::UserUsage {
     workspace_count,
     workspace_limit,
+    web_console: &web_console,
   })
 }
 
@@ -801,7 +812,11 @@ async fn workspace_usage_handler(
 ) -> Result<Html<String>, WebAppError> {
   let workspace_usages =
     get_user_workspace_usages(&session.token.access_token, &app_state.appflowy_cloud_url).await?;
-  render_template(templates::WorkspaceUsageList { workspace_usages })
+  let web_console = crate::i18n::web_console_labels();
+  render_template(templates::WorkspaceUsageList {
+    workspace_usages,
+    web_console: &web_console,
+  })
 }
 
 async fn admin_users_create_handler(
@@ -901,7 +916,10 @@ async fn login_v2_handler(
 }
 
 async fn user_change_password_handler() -> Result<Html<String>, WebAppError> {
-  render_template(templates::ChangePassword)
+  let web_console = crate::i18n::web_console_labels();
+  render_template(templates::ChangePassword {
+    web_console: &web_console,
+  })
 }
 
 pub async fn home_handler(
@@ -920,10 +938,12 @@ pub async fn home_handler(
     .user_info(&session.token.access_token)
     .await
     .map_err(|_| WebAppError::LoginRedirectRequired(state.config.path_prefix.clone()))?;
+  let web_console = crate::i18n::web_console_labels();
   let home_html_str = render_template(templates::Home {
     user: &user,
     is_admin: is_admin(&user),
     path_prefix: &state.config.path_prefix,
+    web_console: &web_console,
   })?;
   Ok((jar, home_html_str).into_response())
 }
@@ -940,6 +960,7 @@ async fn admin_home_handler(
   let guest_labels = crate::i18n::admin_guest_labels();
   let sync_guide_labels = crate::i18n::admin_sync_guide_labels();
   let import_labels = crate::i18n::admin_import_labels();
+  let web_console = crate::i18n::web_console_labels();
 
   let (users, workspaces, invitations, guests) = tokio::join!(
     load_all_admin_users(&state, &session),
@@ -994,6 +1015,7 @@ async fn admin_home_handler(
   render_template(templates::AdminHome {
     user: &user,
     path_prefix: &state.config.path_prefix,
+    web_console: &web_console,
     dashboard_title: &dashboard_labels.title,
     dashboard_description: &dashboard_labels.description,
     dashboard_metrics: &dashboard_metrics,

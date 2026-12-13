@@ -16,7 +16,38 @@ mod tests {
         guests_nav_label: &'a str,
         sync_guide_nav_label: &'a str,
         imports_nav_label: &'a str,
+        web_console: &'a WebConsoleFixture,
     }
+
+    struct WebConsoleFixture {
+        nav_navigate: &'static str,
+        nav_change_password: &'static str,
+        nav_invite: &'static str,
+        nav_user_usage: &'static str,
+        nav_workspace_usage: &'static str,
+        account_delete_confirmation: &'static str,
+        delete_account: &'static str,
+        admin: &'static str,
+        user_panel: &'static str,
+        logout: &'static str,
+        open_app: &'static str,
+        download_app: &'static str,
+    }
+
+    static WEB_CONSOLE_LABELS: WebConsoleFixture = WebConsoleFixture {
+        nav_navigate: "ابزارها",
+        nav_change_password: "تغییر رمز عبور",
+        nav_invite: "دعوت‌ها و فضاهای کاری",
+        nav_user_usage: "سهمیهٔ کاربر",
+        nav_workspace_usage: "مصرف فضاهای کاری",
+        account_delete_confirmation: "با این کار همهٔ داده‌های مرتبط با این حساب پاک می‌شوند.",
+        delete_account: "حذف حساب",
+        admin: "پنل مدیریت",
+        user_panel: "پنل کاربری",
+        logout: "خروج",
+        open_app: "باز کردن هم‌بافت",
+        download_app: "بارگیری هم‌بافت",
+    };
 
     struct DashboardMetricFixture {
         label: &'static str,
@@ -43,6 +74,7 @@ mod tests {
             guests_nav_label: "فهرست مهمان‌ها",
             sync_guide_nav_label: "راهنمای همگام‌سازی",
             imports_nav_label: "وضعیت واردسازی‌ها",
+            web_console: &WEB_CONSOLE_LABELS,
         }
     }
 
@@ -79,6 +111,7 @@ mod tests {
         user: &'a UserFixture,
         is_admin: bool,
         path_prefix: &'a str,
+        web_console: &'a WebConsoleFixture,
     }
 
     #[derive(Template)]
@@ -899,6 +932,17 @@ mod tests {
         assert!(html.contains(r#"href="/console-test/assets/hambaft-console-mark.svg" data-console-icon"#));
         assert!(html.contains(r#"data-console-brand="hambaft" aria-hidden="true" focusable="false""#));
         assert!(html.contains("فهرست کاربران"));
+        for (name, endpoint, label) in [
+            ("navigate", "../../web/components/user/navigate", "ابزارها"),
+            ("change-password", "../../web/components/user/change-password", "تغییر رمز عبور"),
+            ("invite", "../../web/components/user/invite", "دعوت‌ها و فضاهای کاری"),
+            ("user-usage", "../../web/components/user/user-usage", "سهمیهٔ کاربر"),
+            ("workspace-usage", "../../web/components/user/workspace-usage", "مصرف فضاهای کاری"),
+        ] {
+            assert!(html.contains(&format!("data-console-nav=\"{name}\"")));
+            assert!(html.contains(&format!("hx-get=\"{endpoint}\"")));
+            assert!(html.contains(label));
+        }
         assert!(html.contains(r#"data-console-nav="health""#));
         assert!(html.contains("وضعیت سرویس‌ها"));
         assert!(html.contains("راهنمای همگام‌سازی"));
@@ -1101,7 +1145,14 @@ mod tests {
     fn offers_a_native_keyboard_skip_link_only_in_the_administrator_shell() {
         let user = UserFixture { email: "fixture@example.invalid" };
         let admin = admin_fixture(&user, "/console-test").render().unwrap();
-        let ordinary = UserFixturePage { user: &user, is_admin: false, path_prefix: "/console-test" }.render().unwrap();
+        let ordinary = UserFixturePage {
+            user: &user,
+            is_admin: false,
+            path_prefix: "/console-test",
+            web_console: &WEB_CONSOLE_LABELS,
+        }
+        .render()
+        .unwrap();
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
         let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">"#;
         assert!(admin.find(skip).unwrap() < admin.find(r#"id="top-menu-bar""#).unwrap());
@@ -1892,8 +1943,19 @@ mod tests {
             user: &UserFixture { email: "synthetic@example.invalid" },
             is_admin: false,
             path_prefix: "/console-test",
+            web_console: &WEB_CONSOLE_LABELS,
         }.render().unwrap();
-        assert!(html.contains(r#"<html lang="en" dir="ltr">"#));
+        assert!(html.contains(r#"<html lang="fa" dir="rtl">"#));
+        assert!(html.contains("ابزارها"));
+        assert!(html.contains("تغییر رمز عبور"));
+        assert!(html.contains("دعوت‌ها و فضاهای کاری"));
+        assert!(html.contains("سهمیهٔ کاربر"));
+        assert!(html.contains("مصرف فضاهای کاری"));
+        assert!(html.contains("بارگیری هم‌بافت"));
+        assert!(html.contains("https://hambaft.ir/download"));
+        assert!(html.contains(r#"data-console-brand="hambaft""#));
+        assert!(html.contains("حذف حساب"));
+        assert!(!html.contains("appflowy.io/download"));
         assert!(!html.contains("console.css"));
     }
 }

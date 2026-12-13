@@ -7,22 +7,23 @@
       hx-target="#sidebar-content"
       hx-get="../web/components/user/user"
       class="button cyan"
+      data-console-nav="self-profile"
     >
       {{ user.email|escape }}
     </div>
     <div
       hx-delete="../web-api/delete-account"
-      hx-confirm="This will erase all data associated with this account. Are you sure?"
+      hx-confirm="{{ web_console.account_delete_confirmation|escape }}"
       class="button red"
     >
-      Delete Account
+      {{ web_console.delete_account|escape }}
     </div>
   </div>
 
   <div id="top-menu-bar-right">
     <!-- prettier-ignore -->
     {% if is_admin %}
-    <div id="adminBtn" class="button red">Admin</div>
+    <div id="adminBtn" class="button red">{{ web_console.admin|escape }}</div>
     <script>
       document
         .getElementById("adminBtn")
@@ -33,7 +34,7 @@
     {% endif %}
 
     <div class="button yellow" id="logoutBtn" hx-post="../web-api/logout">
-      Logout
+      {{ web_console.logout|escape }}
     </div>
   </div>
 </div>

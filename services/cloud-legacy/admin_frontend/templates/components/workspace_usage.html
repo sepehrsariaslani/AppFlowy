@@ -1,11 +1,12 @@
-<div>
+<section class="admin-console-default-section" lang="fa" dir="rtl" data-console-section="workspace-usage"
+  aria-label="{{ web_console.nav_workspace_usage|escape }}">
   <table class="red-table table">
     <thead>
       <tr>
-        <th>Workspace Name</th>
-        <th>Members</th>
-        <th>Document Storage</th>
-        <th>Object Storage</th>
+        <th>{{ web_console.workspace_name|escape }}</th>
+        <th>{{ web_console.members|escape }}</th>
+        <th>{{ web_console.document_storage|escape }}</th>
+        <th>{{ web_console.object_storage|escape }}</th>
       </tr>
     </thead>
 
@@ -17,4 +18,4 @@
         <td> {{ workspace_usage.total_blob_size|escape }} </td>
       </tr>
     {% endfor %}
-</div>
+</section>

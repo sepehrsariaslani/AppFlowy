@@ -1,9 +1,10 @@
+<div class="admin-console-table-scroll" lang="fa" dir="rtl" role="region" aria-label="{{ web_console.shared_workspaces|escape }}">
 <table class="cyan-table table">
   <thead>
     <tr>
-      <th>Workspace Name</th>
-      <th>Owner Name</th>
-      <th>Action</th>
+      <th>{{ web_console.workspace_name|escape }}</th>
+      <th>{{ web_console.owner_name|escape }}</th>
+      <th>{{ web_console.action|escape }}</th>
     </tr>
   </thead>
   {% for shared_workspace in shared_workspaces %}
@@ -14,13 +15,14 @@
       <button
         class="button red"
         hx-post="../web-api/workspace/{{ shared_workspace.workspace_id|escape }}/leave"
-        hx-confirm="Are you sure?"
+        hx-confirm="{{ web_console.leave_confirmation|escape }}"
         hx-target="closest tr"
         hx-swap="delete"
       >
-        Leave
+        {{ web_console.leave|escape }}
       </button>
     </td>
   </tr>
   {% endfor %}
 </table>
+</div>

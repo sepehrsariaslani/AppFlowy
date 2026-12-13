@@ -8,6 +8,7 @@ use crate::{
   i18n::{
     AdminGuestLabels, AdminHealthLabels, AdminImportLabels, AdminInvitationLabels,
     AdminSyncGuideLabels, AdminUserAccessLabels, AdminWorkspaceLabels, AdminWorkspaceMemberLabels,
+    WebConsoleLabels,
   },
 };
 
@@ -31,16 +32,18 @@ pub struct PaymentSuccessRedirect {}
 
 #[derive(Template)]
 #[template(path = "components/user_usage.html")]
-pub struct UserUsage {
+pub struct UserUsage<'a> {
   pub workspace_count: usize,
   pub workspace_limit: String,
+  pub web_console: &'a WebConsoleLabels,
 }
 
 // ./../templates/components/workspace_usage.html
 #[derive(Template)]
 #[template(path = "components/workspace_usage.html")]
-pub struct WorkspaceUsageList {
+pub struct WorkspaceUsageList<'a> {
   pub workspace_usages: Vec<WorkspaceUsageLimits>,
+  pub web_console: &'a WebConsoleLabels,
 }
 
 #[derive(Template)]
@@ -62,7 +65,9 @@ pub struct SsoList {
 
 #[derive(Template)]
 #[template(path = "components/change_password.html")]
-pub struct ChangePassword;
+pub struct ChangePassword<'a> {
+  pub web_console: &'a WebConsoleLabels,
+}
 
 #[derive(Template)]
 #[template(path = "pages/login.html")]
@@ -88,6 +93,7 @@ pub struct Home<'a> {
   pub user: &'a User,
   pub is_admin: bool,
   pub path_prefix: &'a str,
+  pub web_console: &'a WebConsoleLabels,
 }
 
 #[derive(Template)]
@@ -96,16 +102,18 @@ pub struct CreateUser;
 
 #[derive(Template)]
 #[template(path = "components/invite.html")]
-pub struct Invite {
+pub struct Invite<'a> {
   pub shared_workspaces: Vec<AFWorkspace>,
   pub owned_workspaces: Vec<WorkspaceWithMembers>,
   pub pending_workspace_invitations: Vec<AFWorkspaceInvitation>,
+  pub web_console: &'a WebConsoleLabels,
 }
 
 #[derive(Template)]
 #[template(path = "components/shared_workspaces.html")]
-pub struct SharedWorkspaces {
+pub struct SharedWorkspaces<'a> {
   pub shared_workspaces: Vec<AFWorkspace>,
+  pub web_console: &'a WebConsoleLabels,
 }
 
 #[derive(Template)]
@@ -114,13 +122,16 @@ pub struct AdminNavigate;
 
 #[derive(Template)]
 #[template(path = "components/navigate.html")]
-pub struct Navigate;
+pub struct Navigate<'a> {
+  pub web_console: &'a WebConsoleLabels,
+}
 
 #[derive(Template)]
 #[template(path = "pages/admin_home.html")]
 pub struct AdminHome<'a> {
   pub path_prefix: &'a str,
   pub user: &'a User,
+  pub web_console: &'a WebConsoleLabels,
   pub dashboard_title: &'a str,
   pub dashboard_description: &'a str,
   pub dashboard_metrics: &'a [AdminDashboardMetric],

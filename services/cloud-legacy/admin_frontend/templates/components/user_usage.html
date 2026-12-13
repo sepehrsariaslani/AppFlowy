@@ -1,15 +1,16 @@
-<div>
+<section class="admin-console-default-section" lang="fa" dir="rtl" data-console-section="user-usage"
+  aria-label="{{ web_console.nav_user_usage|escape }}">
   <table class="yellow-table table">
     <thead>
       <tr>
-        <th>Type</th>
-        <th>Current</th>
-        <th>Limit</th>
+        <th>{{ web_console.usage_type|escape }}</th>
+        <th>{{ web_console.usage_current|escape }}</th>
+        <th>{{ web_console.usage_limit|escape }}</th>
       </tr>
     </thead>
     <tr>
       <td>
-        Workspaces
+        {{ web_console.usage_workspaces|escape }}
       </td>
       <td>
         {{ workspace_count|escape }}
@@ -19,4 +20,4 @@
       </td>
     </tr>
   </table>
-</div>
+</section>

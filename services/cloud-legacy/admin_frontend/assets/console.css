@@ -356,7 +356,7 @@ textarea {
   outline-offset: -2px;
 }
 
-:is(.admin-console-tools, #admin-users, #sso-list, #create-user, .admin-user-details, [data-console-section="templates"]) {
+:is(.admin-console-tools, .admin-console-default-section, #admin-users, #sso-list, #create-user, .admin-user-details, [data-console-section="templates"]) {
   min-inline-size: 0;
   padding: clamp(1rem, 2.5vw, 1.75rem);
   border: 1px solid var(--console-border);
@@ -366,7 +366,7 @@ textarea {
   text-align: start;
 }
 
-:is(.admin-console-tools, #create-user, .admin-user-details, [data-console-section="templates"]) > h2,
+:is(.admin-console-tools, .admin-console-default-section, #create-user, .admin-user-details, [data-console-section="templates"]) > :is(h2, h3),
 .admin-detail-header h2 {
   margin-block: 0 0.5rem;
   color: var(--console-text);
@@ -374,9 +374,35 @@ textarea {
   font-weight: 700;
 }
 
-:is(.admin-console-tools, #create-user, [data-console-section="templates"]) > p {
+:is(.admin-console-tools, .admin-console-default-section, #create-user, [data-console-section="templates"]) > p {
   margin-block: 0.5rem 1rem;
   color: var(--console-muted);
+}
+
+.admin-console-default-section {
+  overflow-x: auto;
+}
+
+.admin-console-default-section table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  color: var(--console-text);
+}
+
+.admin-console-default-section :is(th, td) {
+  padding: 0.65rem 0.75rem;
+  border-block-end: 1px solid var(--console-border);
+  text-align: start;
+  vertical-align: top;
+}
+
+.admin-console-default-section input {
+  max-inline-size: 100%;
+}
+
+.admin-console-table-scroll {
+  min-inline-size: 0;
+  overflow-x: auto;
 }
 
 .admin-service-list {
@@ -861,7 +887,7 @@ textarea {
     padding: 0.875rem;
   }
 
-  :is(.admin-console-tools, #admin-users, #sso-list, #create-user, .admin-user-details, [data-console-section="templates"]) {
+  :is(.admin-console-tools, .admin-console-default-section, #admin-users, #sso-list, #create-user, .admin-user-details, [data-console-section="templates"]) {
     padding: 1rem;
   }
 }

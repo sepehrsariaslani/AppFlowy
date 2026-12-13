@@ -4,40 +4,46 @@
     hx-target="#sidebar-content"
     hx-get="../web/components/user/navigate"
     data-section="navigate"
+    data-console-nav="navigate"
+    aria-current="true"
   >
-    Navigate
+    {{ web_console.nav_navigate|escape }}
   </div>
   <div
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../web/components/user/change-password"
     data-section="change-password"
+    data-console-nav="change-password"
   >
-    Change Password
+    {{ web_console.nav_change_password|escape }}
   </div>
   <div
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../web/components/user/invite"
     data-section="invite"
+    data-console-nav="invite"
   >
-    Invite
+    {{ web_console.nav_invite|escape }}
   </div>
   <div
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../web/components/user/user-usage"
     data-section="user-usage"
+    data-console-nav="user-usage"
   >
-    User Usage
+    {{ web_console.nav_user_usage|escape }}
   </div>
   <div
     class="sidebar-item"
     hx-target="#sidebar-content"
     hx-get="../web/components/user/workspace-usage"
     data-section="workspace-usage"
+    data-console-nav="workspace-usage"
   >
-    Workspace Usage
+    {{ web_console.nav_workspace_usage|escape }}
   </div>
 </div>
 

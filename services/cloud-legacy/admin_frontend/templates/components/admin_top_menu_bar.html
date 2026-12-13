@@ -20,7 +20,7 @@
   </div>
 
   <div id="top-menu-bar-right">
-    <button type="button" id="adminBtn" class="button cyan">پنل کاربری</button>
+    <button type="button" id="adminBtn" class="button cyan">{{ web_console.user_panel|escape }}</button>
     <script>
       document
         .getElementById("adminBtn")
@@ -30,7 +30,7 @@
     </script>
 
     <button type="button" class="button" id="logoutBtn" hx-post="../../web-api/logout">
-      خروج
+      {{ web_console.logout|escape }}
     </button>
   </div>
 </header>
