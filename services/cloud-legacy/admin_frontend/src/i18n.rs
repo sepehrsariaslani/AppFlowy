@@ -32,6 +32,16 @@ pub struct AdminWorkspaceLabels {
   pub view_members: String,
 }
 
+pub struct AdminDashboardLabels {
+  pub title: String,
+  pub description: String,
+  pub registered_users: String,
+  pub workspaces: String,
+  pub invitations: String,
+  pub guests: String,
+  pub unavailable: String,
+}
+
 pub struct AdminInvitationLabels {
   pub nav: String,
   pub load_failed: String,
@@ -175,6 +185,31 @@ pub fn admin_workspace_labels() -> AdminWorkspaceLabels {
     previous: text("previous"),
     next: text("next"),
     view_members: text("viewMembers"),
+  }
+}
+
+pub fn admin_dashboard_labels() -> AdminDashboardLabels {
+  let translations = translations("fa");
+  let section = translations
+    .get("adminDashboard")
+    .and_then(Value::as_object)
+    .expect("adminDashboard translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminDashboard translation: {key}"))
+      .to_owned()
+  };
+
+  AdminDashboardLabels {
+    title: text("title"),
+    description: text("description"),
+    registered_users: text("registeredUsers"),
+    workspaces: text("workspaces"),
+    invitations: text("invitations"),
+    guests: text("guests"),
+    unavailable: text("unavailable"),
   }
 }
 
@@ -342,6 +377,30 @@ fn translations(locale: &str) -> &'static Value {
 #[cfg(test)]
 mod tests {
   use super::translations;
+
+  #[test]
+  fn admin_dashboard_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminDashboard")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin dashboard locale section");
+      for key in [
+        "title",
+        "description",
+        "registeredUsers",
+        "workspaces",
+        "invitations",
+        "guests",
+        "unavailable",
+      ] {
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
+      }
+    }
+  }
 
   #[test]
   fn admin_workspace_labels_exist_in_persian_and_english() {

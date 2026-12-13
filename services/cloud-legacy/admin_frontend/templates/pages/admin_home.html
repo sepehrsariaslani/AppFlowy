@@ -35,6 +35,18 @@
       data-loading="در حال باز کردن بخش…" data-failed="بخش باز نشد. دوباره دکمهٔ همان بخش را بزنید."></p>
   </div>
   <main id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">
+    <section class="admin-dashboard" aria-labelledby="admin-dashboard-heading" data-console-section="dashboard">
+      <h2 id="admin-dashboard-heading">{{ dashboard_title|escape }}</h2>
+      <p class="admin-dashboard-description">{{ dashboard_description|escape }}</p>
+      <dl class="admin-dashboard-metrics">
+        {% for metric in dashboard_metrics %}
+        <div class="admin-dashboard-metric">
+          <dt>{{ metric.label|escape }}</dt>
+          <dd>{{ metric.value|escape }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+    </section>
     {% include "components/admin_navigate.html" %}
   </main>
 </div>

@@ -7,9 +7,37 @@ mod tests {
     struct AdminFixture<'a> {
         user: &'a UserFixture,
         path_prefix: &'a str,
+        dashboard_title: &'a str,
+        dashboard_description: &'a str,
+        dashboard_metrics: &'a [DashboardMetricFixture],
         workspaces_nav_label: &'a str,
         invitations_nav_label: &'a str,
         guests_nav_label: &'a str,
+    }
+
+    struct DashboardMetricFixture {
+        label: &'static str,
+        value: &'static str,
+    }
+
+    static DASHBOARD_METRICS: [DashboardMetricFixture; 4] = [
+        DashboardMetricFixture { label: "کاربران ثبت‌شده", value: "2" },
+        DashboardMetricFixture { label: "فضاهای کاری", value: "3" },
+        DashboardMetricFixture { label: "دعوت‌ها", value: "1" },
+        DashboardMetricFixture { label: "مهمان‌های فعال", value: "در دسترس نیست" },
+    ];
+
+    fn admin_fixture<'a>(user: &'a UserFixture, path_prefix: &'a str) -> AdminFixture<'a> {
+        AdminFixture {
+            user,
+            path_prefix,
+            dashboard_title: "نمای کلی سامانه",
+            dashboard_description: "خلاصهٔ زندهٔ کاربران و داده‌های فضای کاری.",
+            dashboard_metrics: &DASHBOARD_METRICS,
+            workspaces_nav_label: "فهرست فضاهای کاری",
+            invitations_nav_label: "فهرست دعوت‌ها",
+            guests_nav_label: "فهرست مهمان‌ها",
+        }
     }
 
     struct UserFixture {
@@ -666,17 +694,21 @@ mod tests {
 
     #[test]
     fn preserves_admin_controls_and_renders_the_rtl_shell_from_real_templates() {
-        let html = AdminFixture {
-            user: &UserFixture { email: "<b>synthetic@example.invalid</b>" },
-            path_prefix: "/console-test",
-            workspaces_nav_label: "فهرست فضاهای کاری",
-            invitations_nav_label: "فهرست دعوت‌ها",
-            guests_nav_label: "فهرست مهمان‌ها",
-        }.render().unwrap();
+        let html = admin_fixture(
+            &UserFixture { email: "<b>synthetic@example.invalid</b>" },
+            "/console-test",
+        )
+        .render()
+        .unwrap();
 
         assert!(html.contains(r#"<html lang="fa" dir="rtl">"#));
         assert!(html.contains(r#"href="/console-test/assets/console.css""#));
         assert!(html.contains("کنسول مدیریت هم‌بافت"));
+        assert!(html.contains(r#"data-console-section="dashboard""#));
+        assert!(html.contains("نمای کلی سامانه"));
+        assert!(html.contains("کاربران ثبت‌شده"));
+        assert!(html.contains("فضاهای کاری"));
+        assert!(html.contains("در دسترس نیست"));
         assert!(html.contains(r#"href="/console-test/assets/hambaft-console-mark.svg" data-console-icon"#));
         assert!(html.contains(r#"data-console-brand="hambaft" aria-hidden="true" focusable="false""#));
         assert!(html.contains("فهرست کاربران"));
@@ -707,13 +739,9 @@ mod tests {
 
     #[test]
     fn keeps_self_profile_action_available_without_an_email_description() {
-        let html = AdminFixture {
-            user: &UserFixture { email: "  \t" },
-            path_prefix: "/console-test",
-            workspaces_nav_label: "فهرست فضاهای کاری",
-            invitations_nav_label: "فهرست دعوت‌ها",
-            guests_nav_label: "فهرست مهمان‌ها",
-        }.render().unwrap();
+        let html = admin_fixture(&UserFixture { email: "  \t" }, "/console-test")
+            .render()
+            .unwrap();
         assert!(html.contains(r#"aria-label="مشاهدهٔ حساب من""#));
         assert!(html.contains(r#"hx-get="../../web/components/user/user""#));
         assert!(!html.contains("console-self-profile-email"));
@@ -724,13 +752,7 @@ mod tests {
         let Some(output) = std::env::var_os("CONSOLE_BROWSER_FIXTURE") else { return; };
         let output = std::path::PathBuf::from(output);
         let user = UserFixture { email: "long-console-fixture-preferred-name-and-role@example.invalid" };
-        let mut html = AdminFixture {
-            user: &user,
-            path_prefix: "../..",
-            workspaces_nav_label: "فهرست فضاهای کاری",
-            invitations_nav_label: "فهرست دعوت‌ها",
-            guests_nav_label: "فهرست مهمان‌ها",
-        }.render().unwrap();
+        let mut html = admin_fixture(&user, "../..").render().unwrap();
         let remote_source = r#"src="https://unpkg.com/htmx.org@1.9.6""#;
         if let Some(src) = html.find(remote_source) {
             let start = html[..src].rfind("<script").unwrap();
@@ -883,13 +905,7 @@ mod tests {
     #[test]
     fn offers_a_native_keyboard_skip_link_only_in_the_administrator_shell() {
         let user = UserFixture { email: "fixture@example.invalid" };
-        let admin = AdminFixture {
-            user: &user,
-            path_prefix: "/console-test",
-            workspaces_nav_label: "فهرست فضاهای کاری",
-            invitations_nav_label: "فهرست دعوت‌ها",
-            guests_nav_label: "فهرست مهمان‌ها",
-        }.render().unwrap();
+        let admin = admin_fixture(&user, "/console-test").render().unwrap();
         let ordinary = UserFixturePage { user: &user, is_admin: false, path_prefix: "/console-test" }.render().unwrap();
         let skip = r##"<a class="admin-console-skip" href="#sidebar-content">پرش به محتوای اصلی</a>"##;
         let target = r#"<main id="sidebar-content" class="admin-console-content" tabindex="-1" aria-label="محتوای کنسول مدیریت">"#;

@@ -120,9 +120,17 @@ pub struct Navigate;
 pub struct AdminHome<'a> {
   pub path_prefix: &'a str,
   pub user: &'a User,
+  pub dashboard_title: &'a str,
+  pub dashboard_description: &'a str,
+  pub dashboard_metrics: &'a [AdminDashboardMetric],
   pub workspaces_nav_label: &'a str,
   pub invitations_nav_label: &'a str,
   pub guests_nav_label: &'a str,
+}
+
+pub struct AdminDashboardMetric {
+  pub label: String,
+  pub value: String,
 }
 
 #[derive(Template)]

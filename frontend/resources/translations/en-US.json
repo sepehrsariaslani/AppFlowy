@@ -4663,6 +4663,15 @@
     "restoreRefreshFailed": "The version was restored, but the editor could not refresh. Close and reopen the page to load it.",
     "cancel": "Cancel"
   },
+  "adminDashboard": {
+    "title": "System overview",
+    "description": "Live summary of users and workspace data. A count is shown as unavailable when its service does not respond.",
+    "registeredUsers": "Registered users",
+    "workspaces": "Workspaces",
+    "invitations": "Invitations",
+    "guests": "Active guests",
+    "unavailable": "Unavailable"
+  },
   "adminWorkspaces": {
     "nav": "Workspace list",
     "loadFailed": "The workspace list is currently unavailable.",

@@ -844,12 +844,67 @@ async fn admin_home_handler(
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
   let user = require_admin(&state, &session).await?;
+  let dashboard_labels = crate::i18n::admin_dashboard_labels();
   let workspace_labels = crate::i18n::admin_workspace_labels();
   let invitation_labels = crate::i18n::admin_invitation_labels();
   let guest_labels = crate::i18n::admin_guest_labels();
+
+  let (users, workspaces, invitations, guests) = tokio::join!(
+    load_all_admin_users(&state, &session),
+    get_admin_workspaces(&session.token.access_token, &state.appflowy_cloud_url, 1, 1,),
+    get_admin_invitations(&session.token.access_token, &state.appflowy_cloud_url, 1, 1,),
+    get_admin_guests(&session.token.access_token, &state.appflowy_cloud_url, 1, 1,),
+  );
+
+  let registered_users = users
+    .map(|users| users.len().to_string())
+    .unwrap_or_else(|_| {
+      tracing::error!("Error loading dashboard user count");
+      dashboard_labels.unavailable.clone()
+    });
+  let workspace_count = workspaces
+    .map(|page| page.total_count.to_string())
+    .unwrap_or_else(|error| {
+      tracing::error!("Error loading dashboard workspace count: {:?}", error);
+      dashboard_labels.unavailable.clone()
+    });
+  let invitation_count = invitations
+    .map(|page| page.total_count.to_string())
+    .unwrap_or_else(|error| {
+      tracing::error!("Error loading dashboard invitation count: {:?}", error);
+      dashboard_labels.unavailable.clone()
+    });
+  let guest_count = guests
+    .map(|page| page.total_count.to_string())
+    .unwrap_or_else(|error| {
+      tracing::error!("Error loading dashboard guest count: {:?}", error);
+      dashboard_labels.unavailable.clone()
+    });
+  let dashboard_metrics = vec![
+    templates::AdminDashboardMetric {
+      label: dashboard_labels.registered_users.clone(),
+      value: registered_users,
+    },
+    templates::AdminDashboardMetric {
+      label: dashboard_labels.workspaces.clone(),
+      value: workspace_count,
+    },
+    templates::AdminDashboardMetric {
+      label: dashboard_labels.invitations.clone(),
+      value: invitation_count,
+    },
+    templates::AdminDashboardMetric {
+      label: dashboard_labels.guests.clone(),
+      value: guest_count,
+    },
+  ];
+
   render_template(templates::AdminHome {
     user: &user,
     path_prefix: &state.config.path_prefix,
+    dashboard_title: &dashboard_labels.title,
+    dashboard_description: &dashboard_labels.description,
+    dashboard_metrics: &dashboard_metrics,
     workspaces_nav_label: &workspace_labels.nav,
     invitations_nav_label: &invitation_labels.nav,
     guests_nav_label: &guest_labels.nav,
