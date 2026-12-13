@@ -285,6 +285,7 @@ async fn admin_health_handler(
   session: UserSession,
 ) -> Result<Html<String>, WebAppError> {
   require_admin(&state, &session).await?;
+  let labels = crate::i18n::admin_health_labels();
 
   let client = reqwest::Client::new();
   let cloud_health_url = format!(
@@ -293,14 +294,22 @@ async fn admin_health_handler(
   );
   let gotrue_health_url = format!("{}/health", state.config.gotrue_url.trim_end_matches('/'));
   let (cloud, auth, search, redis) = tokio::join!(
-    check_http_health(&client, "سرویس فضای کاری", &cloud_health_url),
-    check_http_health(&client, "ورود کاربران", &gotrue_health_url),
-    check_http_health(&client, "جست‌وجو", &state.config.search_health_url),
-    check_redis_health(&state.session_store),
+    check_http_health(&client, labels.cloud.clone(), &cloud_health_url, &labels),
+    check_http_health(&client, labels.auth.clone(), &gotrue_health_url, &labels),
+    check_http_health(
+      &client,
+      labels.search.clone(),
+      &state.config.search_health_url,
+      &labels
+    ),
+    check_redis_health(&state.session_store, &labels),
   );
   let checks = vec![cloud, auth, search, redis];
 
-  render_template(templates::AdminHealth { checks: &checks })
+  render_template(templates::AdminHealth {
+    checks: &checks,
+    labels: &labels,
+  })
 }
 
 async fn admin_sync_guide_handler(
@@ -646,8 +655,9 @@ fn admin_page_count(total_count: i64, page_size: u32) -> u32 {
 
 async fn check_http_health(
   client: &reqwest::Client,
-  name: &'static str,
+  name: String,
   url: &str,
+  labels: &crate::i18n::AdminHealthLabels,
 ) -> templates::AdminHealthCheck {
   let is_healthy = client
     .get(url)
@@ -659,14 +669,14 @@ async fn check_http_health(
   templates::AdminHealthCheck {
     name,
     status: if is_healthy {
-      "در دسترس"
+      labels.available.clone()
     } else {
-      "پاسخ‌گو نیست"
+      labels.not_responding.clone()
     },
     detail: if is_healthy {
-      "بررسی سلامت موفق بود."
+      labels.health_check_success.clone()
     } else {
-      "اتصال یا بررسی سلامت سرویس ناموفق بود."
+      labels.health_check_failure.clone()
     },
     is_healthy,
   }
@@ -674,19 +684,20 @@ async fn check_http_health(
 
 async fn check_redis_health(
   session_store: &session::SessionStorage,
+  labels: &crate::i18n::AdminHealthLabels,
 ) -> templates::AdminHealthCheck {
   let is_healthy = session_store.health_check().await.is_ok();
   templates::AdminHealthCheck {
-    name: "نشست‌های کنسول",
+    name: labels.sessions.clone(),
     status: if is_healthy {
-      "در دسترس"
+      labels.available.clone()
     } else {
-      "پاسخ‌گو نیست"
+      labels.not_responding.clone()
     },
     detail: if is_healthy {
-      "اتصال ذخیرهٔ نشست‌ها برقرار است."
+      labels.session_check_success.clone()
     } else {
-      "اتصال ذخیرهٔ نشست‌ها ناموفق بود."
+      labels.session_check_failure.clone()
     },
     is_healthy,
   }
@@ -923,6 +934,7 @@ async fn admin_home_handler(
 ) -> Result<Html<String>, WebAppError> {
   let user = require_admin(&state, &session).await?;
   let dashboard_labels = crate::i18n::admin_dashboard_labels();
+  let health_labels = crate::i18n::admin_health_labels();
   let workspace_labels = crate::i18n::admin_workspace_labels();
   let invitation_labels = crate::i18n::admin_invitation_labels();
   let guest_labels = crate::i18n::admin_guest_labels();
@@ -985,6 +997,7 @@ async fn admin_home_handler(
     dashboard_title: &dashboard_labels.title,
     dashboard_description: &dashboard_labels.description,
     dashboard_metrics: &dashboard_metrics,
+    health_nav_label: &health_labels.nav,
     workspaces_nav_label: &workspace_labels.nav,
     invitations_nav_label: &invitation_labels.nav,
     guests_nav_label: &guest_labels.nav,

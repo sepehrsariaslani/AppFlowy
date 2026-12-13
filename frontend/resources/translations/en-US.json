@@ -4663,6 +4663,21 @@
     "restoreRefreshFailed": "The version was restored, but the editor could not refresh. Close and reopen the page to load it.",
     "cancel": "Cancel"
   },
+  "adminHealth": {
+    "nav": "Service health",
+    "title": "Hambaft service health",
+    "description": "Live status of services needed for sign-in and the console.",
+    "cloud": "Workspace service",
+    "auth": "User sign-in",
+    "search": "Search",
+    "sessions": "Console sessions",
+    "available": "Available",
+    "notResponding": "Not responding",
+    "healthCheckSuccess": "Health check succeeded.",
+    "healthCheckFailure": "The service connection or health check failed.",
+    "sessionCheckSuccess": "The session store is connected.",
+    "sessionCheckFailure": "The session store connection failed."
+  },
   "adminDashboard": {
     "title": "System overview",
     "description": "Live summary of users and workspace data. A count is shown as unavailable when its service does not respond.",

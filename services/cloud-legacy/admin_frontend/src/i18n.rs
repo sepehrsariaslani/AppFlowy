@@ -42,6 +42,22 @@ pub struct AdminDashboardLabels {
   pub unavailable: String,
 }
 
+pub struct AdminHealthLabels {
+  pub nav: String,
+  pub title: String,
+  pub description: String,
+  pub cloud: String,
+  pub auth: String,
+  pub search: String,
+  pub sessions: String,
+  pub available: String,
+  pub not_responding: String,
+  pub health_check_success: String,
+  pub health_check_failure: String,
+  pub session_check_success: String,
+  pub session_check_failure: String,
+}
+
 pub struct AdminUserAccessLabels {
   pub title: String,
   pub active: String,
@@ -283,6 +299,37 @@ pub fn admin_dashboard_labels() -> AdminDashboardLabels {
     invitations: text("invitations"),
     guests: text("guests"),
     unavailable: text("unavailable"),
+  }
+}
+
+pub fn admin_health_labels() -> AdminHealthLabels {
+  let translations = translations("fa");
+  let section = translations
+    .get("adminHealth")
+    .and_then(Value::as_object)
+    .expect("adminHealth translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminHealth translation: {key}"))
+      .to_owned()
+  };
+
+  AdminHealthLabels {
+    nav: text("nav"),
+    title: text("title"),
+    description: text("description"),
+    cloud: text("cloud"),
+    auth: text("auth"),
+    search: text("search"),
+    sessions: text("sessions"),
+    available: text("available"),
+    not_responding: text("notResponding"),
+    health_check_success: text("healthCheckSuccess"),
+    health_check_failure: text("healthCheckFailure"),
+    session_check_success: text("sessionCheckSuccess"),
+    session_check_failure: text("sessionCheckFailure"),
   }
 }
 
@@ -583,6 +630,36 @@ mod tests {
         "invitations",
         "guests",
         "unavailable",
+      ] {
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
+      }
+    }
+  }
+
+  #[test]
+  fn admin_health_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminHealth")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin health locale section");
+      for key in [
+        "nav",
+        "title",
+        "description",
+        "cloud",
+        "auth",
+        "search",
+        "sessions",
+        "available",
+        "notResponding",
+        "healthCheckSuccess",
+        "healthCheckFailure",
+        "sessionCheckSuccess",
+        "sessionCheckFailure",
       ] {
         assert!(section
           .get(key)

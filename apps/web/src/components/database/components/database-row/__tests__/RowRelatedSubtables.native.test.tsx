@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import { AccessLevel, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
@@ -8,6 +8,7 @@ import RowRelatedSubtables from '../RowRelatedSubtables';
 const mockContext: Record<string, unknown> = {};
 const mockField = { get: () => 'کالا' };
 const mockTranslate = (key: string) => key;
+const mockUpdateRelationCell = jest.fn();
 let mockLineItems = false;
 let mockCell: { data: Y.Array<string> };
 const mockDatabase = jest.fn((props: { rowIdScope: { rowIds: string[] }; readOnly: boolean }) => (
@@ -30,11 +31,25 @@ jest.mock('@/application/database-yjs/related-subtables', () => ({
   writeRelatedSubtableField: jest.fn(),
   filterRelatedSubtableIds: (ids: string[], selected?: string[]) => ids.filter((id) => !selected || selected.includes(id)),
 }));
-jest.mock('@/application/database-yjs/dispatch/relation', () => ({ useUpdateRelationCell: () => jest.fn() }));
+jest.mock('@/application/database-yjs/dispatch/relation', () => ({
+  useUpdateRelationCell: () => mockUpdateRelationCell,
+  getRelationRowIdsFromCell: (cell?: { get: (key: string) => unknown }) => {
+    const data = cell?.get('data') as { toArray?: () => string[] } | undefined;
+
+    return data?.toArray?.() ?? [];
+  },
+}));
 jest.mock('@/application/database-yjs/fields/relation/parse', () => ({ parseRelationTypeOption: () => ({ is_two_way: false }) }));
 jest.mock('@/components/database', () => ({ Database: (props: unknown) => mockDatabase(props as never) }));
 jest.mock('@/components/database/components/cell/relation/RelationCellMenu', () => () => null);
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockTranslate }) }));
+
+beforeEach(() => {
+  mockDatabase.mockClear();
+  mockUpdateRelationCell.mockReset();
+  mockLineItems = false;
+  Object.keys(mockContext).forEach((key) => delete mockContext[key]);
+});
 
 it('renders the shared database scoped to the related rows without an accordion', async () => {
   mockLineItems = false;
@@ -94,6 +109,56 @@ it('uses a compact child grid and avoids re-linking existing rows for line items
     readOnly: false,
     onRowCreated: expect.any(Function),
   }));
+  unmount();
+  source.destroy();
+  target.destroy();
+  mockLineItems = false;
+});
+
+it('links each newly created child row to its owning parent relation', async () => {
+  mockLineItems = true;
+  const target = new Y.Doc();
+  const database = new Y.Map();
+
+  database.set(K.id, 'target-database');
+  target.getMap(E.data_section).set(E.database, database);
+  const source = new Y.Doc();
+  const relation = new Y.Array<string>();
+  const ownerCell = new Y.Map<unknown>();
+  const cells = new Y.Map<unknown>();
+  const sourceRow = new Y.Map<unknown>();
+
+  relation.insert(0, ['existing-row']);
+  ownerCell.set(K.data, relation);
+  cells.set('relation', ownerCell);
+  sourceRow.set(K.cells, cells);
+  source.getMap(E.data_section).set(E.database_row, sourceRow);
+  mockCell = { data: relation };
+  mockUpdateRelationCell.mockImplementation(async ({ insertedRowIds }: { insertedRowIds: string[] }) => {
+    relation.push(insertedRowIds);
+  });
+  Object.assign(mockContext, {
+    workspaceId: 'workspace', canWrite: true, readOnly: false, rowMap: { parent: source },
+    getViewIdFromDatabaseId: jest.fn().mockResolvedValue('target-view'),
+    loadView: jest.fn().mockResolvedValue(target),
+    loadViewMeta: jest.fn().mockResolvedValue({ view_id: 'target-view', workspace_id: 'workspace', access_level: AccessLevel.ReadAndWrite }),
+  });
+
+  const { unmount } = render(<RowRelatedSubtables rowId='parent' />);
+
+  await screen.findByTestId('native-database');
+  await waitFor(() => expect(mockDatabase).toHaveBeenCalledWith(expect.objectContaining({
+    compactSubtable: true,
+    onRowCreated: expect.any(Function),
+  })));
+  const props = mockDatabase.mock.calls.at(-1)?.[0] as { onRowCreated?: (rowId: string) => Promise<void> };
+
+  await act(async () => {
+    await props.onRowCreated?.('new-child-row');
+  });
+
+  expect(mockUpdateRelationCell).toHaveBeenCalledWith({ insertedRowIds: ['new-child-row'] });
+  expect(relation.toArray()).toEqual(['existing-row', 'new-child-row']);
   unmount();
   source.destroy();
   target.destroy();

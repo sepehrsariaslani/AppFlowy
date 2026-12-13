@@ -10,6 +10,7 @@ mod tests {
         dashboard_title: &'a str,
         dashboard_description: &'a str,
         dashboard_metrics: &'a [DashboardMetricFixture],
+        health_nav_label: &'a str,
         workspaces_nav_label: &'a str,
         invitations_nav_label: &'a str,
         guests_nav_label: &'a str,
@@ -36,6 +37,7 @@ mod tests {
             dashboard_title: "نمای کلی سامانه",
             dashboard_description: "خلاصهٔ زندهٔ کاربران و داده‌های فضای کاری.",
             dashboard_metrics: &DASHBOARD_METRICS,
+            health_nav_label: "وضعیت سرویس‌ها",
             workspaces_nav_label: "فهرست فضاهای کاری",
             invitations_nav_label: "فهرست دعوت‌ها",
             guests_nav_label: "فهرست مهمان‌ها",
@@ -104,10 +106,16 @@ mod tests {
         is_healthy: bool,
     }
 
+    struct HealthLabelsFixture {
+        title: &'static str,
+        description: &'static str,
+    }
+
     #[derive(Template)]
     #[template(path = "components/admin_health.html")]
     struct AdminHealthFixture<'a> {
         checks: &'a [HealthCheckFixture],
+        labels: &'a HealthLabelsFixture,
     }
 
     struct WorkspaceLabelsFixture {
@@ -388,10 +396,15 @@ mod tests {
                 is_healthy: false,
             },
         ];
-        let html = AdminHealthFixture { checks: &checks }.render().unwrap();
+        let labels = HealthLabelsFixture {
+            title: "سلامت سرویس‌های هم‌بافت",
+            description: "وضعیت لحظه‌ای سرویس‌هایی که برای ورود و کار کنسول لازم‌اند.",
+        };
+        let html = AdminHealthFixture { checks: &checks, labels: &labels }.render().unwrap();
 
         assert!(html.contains(r#"data-console-section="health""#));
         assert!(html.contains("سلامت سرویس‌های هم‌بافت"));
+        assert!(html.contains("وضعیت لحظه‌ای سرویس‌هایی که برای ورود و کار کنسول لازم‌اند."));
         assert!(html.contains(r#"data-health-state="healthy""#));
         assert!(html.contains(r#"data-health-state="unavailable""#));
         assert!(html.contains("ورود کاربران"));
@@ -886,6 +899,8 @@ mod tests {
         assert!(html.contains(r#"href="/console-test/assets/hambaft-console-mark.svg" data-console-icon"#));
         assert!(html.contains(r#"data-console-brand="hambaft" aria-hidden="true" focusable="false""#));
         assert!(html.contains("فهرست کاربران"));
+        assert!(html.contains(r#"data-console-nav="health""#));
+        assert!(html.contains("وضعیت سرویس‌ها"));
         assert!(html.contains("راهنمای همگام‌سازی"));
         assert!(html.contains(r#"data-console-nav="sync-guide""#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/sync-guide""#));

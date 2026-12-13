@@ -6,8 +6,8 @@ use crate::{
   askama_entities::WorkspaceWithMembers,
   ext::entities::WorkspaceUsageLimits,
   i18n::{
-    AdminGuestLabels, AdminImportLabels, AdminInvitationLabels, AdminSyncGuideLabels,
-    AdminUserAccessLabels, AdminWorkspaceLabels, AdminWorkspaceMemberLabels,
+    AdminGuestLabels, AdminHealthLabels, AdminImportLabels, AdminInvitationLabels,
+    AdminSyncGuideLabels, AdminUserAccessLabels, AdminWorkspaceLabels, AdminWorkspaceMemberLabels,
   },
 };
 
@@ -124,6 +124,7 @@ pub struct AdminHome<'a> {
   pub dashboard_title: &'a str,
   pub dashboard_description: &'a str,
   pub dashboard_metrics: &'a [AdminDashboardMetric],
+  pub health_nav_label: &'a str,
   pub workspaces_nav_label: &'a str,
   pub invitations_nav_label: &'a str,
   pub guests_nav_label: &'a str,
@@ -270,9 +271,9 @@ pub struct AdminGuestRow {
 }
 
 pub struct AdminHealthCheck {
-  pub name: &'static str,
-  pub status: &'static str,
-  pub detail: &'static str,
+  pub name: String,
+  pub status: String,
+  pub detail: String,
   pub is_healthy: bool,
 }
 
@@ -280,6 +281,7 @@ pub struct AdminHealthCheck {
 #[template(path = "components/admin_health.html")]
 pub struct AdminHealth<'a> {
   pub checks: &'a [AdminHealthCheck],
+  pub labels: &'a AdminHealthLabels,
 }
 
 #[derive(Template)]
