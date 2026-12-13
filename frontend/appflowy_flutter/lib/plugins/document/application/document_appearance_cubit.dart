@@ -113,7 +113,6 @@ class DocumentAppearanceCubit extends Cubit<DocumentAppearance> {
         defaultTextDirection: defaultTextDirection,
         cursorColorIsNull: cursorColor == null,
         selectionColorIsNull: selectionColor == null,
-        textDirectionIsNull: false,
         width: width,
       ),
     );
@@ -150,7 +149,6 @@ class DocumentAppearanceCubit extends Cubit<DocumentAppearance> {
       emit(
         state.copyWith(
           defaultTextDirection: direction,
-          textDirectionIsNull: false,
         ),
       );
     }
