@@ -133,7 +133,7 @@ class TemplateButtonBlockComponentWidgetState
   String get pageTitle =>
       node.attributes[TemplateButtonBlockKeys.pageTitle] as String? ?? '';
 
-  List<_TemplateButtonActionDraft>? get actions =>
+  List<_TemplateButtonActionDraft>? get _actions =>
       _parseConfiguredActions(node.attributes);
 
   @override
@@ -206,7 +206,7 @@ class TemplateButtonBlockComponentWidgetState
   Future<void> _runAction() async {
     if (_isRunningAction || !editorState.editable) return;
     final buttonId = node.id;
-    final selectedActions = actions;
+    final selectedActions = _actions;
     setState(() => _isRunningAction = true);
     try {
       final parentViewId = context.read<DocumentBloc>().documentId;
@@ -692,7 +692,7 @@ class TemplateButtonBlockComponentWidgetState
     );
     final fields = fieldController?.fieldInfos ?? const [];
     final actionDrafts = List<_TemplateButtonActionDraft>.from(
-      actions ?? const [],
+      _actions ?? const [],
     );
     String? saveErrorKey;
     final draft = await showDialog<_TemplateButtonDraft>(
