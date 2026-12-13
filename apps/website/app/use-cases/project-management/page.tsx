@@ -174,6 +174,15 @@ export default function ProjectManagementUseCase() {
             شمارش فهرست فقط ردیف‌هایی را در نظر می‌گیرد که فعلاً نشان داده می‌شوند. اگر تعداد با جدول فرق داشت، فیلترها و گروه‌های بسته یا پنهان را بررسی کنید و، اگر فهرست ادامه دارد، ردیف‌های بیشتری را نمایش دهید. چیزی از اسپرینت حذف نشده است.
           </p>
         </div>
+        <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-board-review'>
+          <h3 className='text-sm font-bold text-text-primary'>مرور اسپرینت در برد معمولی</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر همان نما برنامهٔ اسپرینت دارد و بخش «اسپرینت‌ها» در برد معمولی نمایش داده می‌شود، مرور فقط کارت‌های ستون‌های نمایان را در نظر می‌گیرد. کارِ مشترک بین دو ستون یک‌بار شمرده می‌شود.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            مرور در برد با گروه‌بندی ثانویه یا هنگام انتخاب گروهی فعال نیست. نگاه‌کردن به مرور، کارها را بین دوره‌ها جابه‌جا نمی‌کند.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-planning-default'>
           <h3 className='text-sm font-bold text-text-primary'>ترتیب پیش‌فرض برنامه‌ریزی را بخوانید</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>

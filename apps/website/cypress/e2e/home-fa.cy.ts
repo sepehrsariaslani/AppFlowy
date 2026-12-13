@@ -1391,6 +1391,11 @@ it('links the sprint planning update to its Persian project guide on mobile', ()
       cy.contains('فقط ردیف‌هایی را در نظر می‌گیرد که فعلاً نشان داده می‌شوند').should('be.visible');
       cy.contains('از نمای دیگر کپی نمی‌کند').should('be.visible');
     });
+    cy.get('[data-testid="project-sprint-board-review"]').within(() => {
+      cy.contains('h3', 'مرور اسپرینت در برد معمولی').should('be.visible');
+      cy.contains('کارِ مشترک بین دو ستون یک‌بار شمرده می‌شود').should('be.visible');
+      cy.contains('گروه‌بندی ثانویه یا هنگام انتخاب گروهی فعال نیست').should('be.visible');
+    });
     cy.get('[data-testid="project-sprint-planning-default"]').within(() => {
       cy.contains('ترتیب برنامه‌ریزی: فعال، بعدی، آخرین بسته').should('be.visible');
       cy.contains('بک‌لاگ آخر می‌ماند').should('be.visible');
