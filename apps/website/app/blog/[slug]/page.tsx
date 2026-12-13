@@ -192,7 +192,7 @@ export default async function BlogPost({ params }: { params: { slug: string } })
 
   return (
     <>
-      <main className='bg-white pt-[104px] text-[#140F28]'>
+      <div className='bg-white pt-[104px] text-[#140F28]'>
         <header className='px-4 sm:px-6'>
           <div className='mx-auto w-full max-w-[1040px] pt-20 lg:pb-20'>
             <Breadcrumbs
@@ -292,7 +292,7 @@ export default async function BlogPost({ params }: { params: { slug: string } })
         <section className='px-4 sm:px-6' aria-label='Related resources'>
           <ArticleKeepExploring post={post} relatedPosts={relatedPosts} />
         </section>
-      </main>
+      </div>
 
       <SeoData id='ld-json' data={generateListSchema(params.slug, post, site_url)} />
     </>

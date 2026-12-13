@@ -1621,6 +1621,15 @@ it('previews the exact local delivery, cash, and invoice-item files only when ex
   });
 });
 
+it('uses the single shared main landmark for a direct legacy article', () => {
+  cy.viewport(390, 844);
+  cy.visit('/blog/tech-design-flutter-rust');
+  cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
+  cy.get('a.hambaft-skip-link').should('have.attr', 'href', '#hambaft-main-content');
+  cy.get('#hambaft-main-content').contains('h1', 'How we built Appflowy with Flutter and Rust')
+    .should('be.visible');
+});
+
 it('keeps an upstream article link readable when its blog cover cannot load', () => {
   cy.viewport(390, 844);
   cy.intercept('GET', '**/images/blog/appflowy-vs-confluence/project-tracking.webp', { statusCode: 404 }).as('blogCover404');
