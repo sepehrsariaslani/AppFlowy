@@ -4717,7 +4717,11 @@
     "of": "of",
     "pagination": "Member pagination",
     "previous": "Previous page",
-    "next": "Next page"
+    "next": "Next page",
+    "actions": "Actions",
+    "removeMember": "Remove from workspace",
+    "removeMemberConfirmation": "Remove this member's access to this workspace? The workspace owner cannot be removed.",
+    "removeMemberSuccess": "The member's access to this workspace was removed."
   },
   "adminInvitations": {
     "nav": "Invitation list",

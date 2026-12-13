@@ -1,5 +1,5 @@
 use actix_web::web::{Data, Query};
-use actix_web::{Scope, web};
+use actix_web::{web, Scope};
 use chrono::{DateTime, Utc};
 use database_entity::dto::AFRole;
 use serde::{Deserialize, Serialize};
@@ -37,6 +37,10 @@ pub fn admin_scope() -> Scope {
     .service(
       web::resource("/workspaces/{workspace_id}/members")
         .route(web::get().to(list_workspace_members_handler)),
+    )
+    .service(
+      web::resource("/workspaces/{workspace_id}/members/{member_id}")
+        .route(web::delete().to(remove_workspace_member_handler)),
     )
     .service(web::resource("/invitations").route(web::get().to(list_invitations_handler)))
     .service(web::resource("/guests").route(web::get().to(list_guests_handler)))
@@ -399,6 +403,32 @@ async fn list_workspace_members_handler(
   )
 }
 
+async fn remove_workspace_member_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  path: web::Path<(Uuid, Uuid)>,
+) -> actix_web::Result<JsonAppResponse<()>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let (workspace_id, member_id) = path.into_inner();
+  let removed = crate::biz::workspace::ops::remove_active_workspace_member(
+    &state.pg_pool,
+    &workspace_id,
+    &member_id,
+    state.workspace_access_control.clone(),
+  )
+  .await?;
+  if !removed {
+    return Err(actix_web::error::ErrorConflict(
+      "active non-owner workspace member not found",
+    ));
+  }
+
+  Ok(AppResponse::Ok().into())
+}
+
 async fn create_workspace_invitation_handler(
   auth: Authorization,
   state: Data<AppState>,
@@ -563,8 +593,8 @@ fn normalized_pagination(query: &AdminListQuery) -> (u32, u32, i64) {
 #[cfg(test)]
 mod tests {
   use super::{
-    AdminListQuery, is_admin_role, is_invitable_workspace_role, is_valid_invitation_email,
-    normalized_pagination,
+    is_admin_role, is_invitable_workspace_role, is_valid_invitation_email, normalized_pagination,
+    AdminListQuery,
   };
   use database_entity::dto::AFRole;
 

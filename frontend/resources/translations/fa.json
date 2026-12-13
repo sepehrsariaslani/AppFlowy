@@ -2400,7 +2400,11 @@
     "of": "از",
     "pagination": "صفحه‌بندی اعضا",
     "previous": "صفحهٔ قبل",
-    "next": "صفحهٔ بعد"
+    "next": "صفحهٔ بعد",
+    "actions": "عملیات",
+    "removeMember": "حذف از فضا",
+    "removeMemberConfirmation": "دسترسی این عضو از این فضای کاری حذف شود؟ مالک فضا قابل حذف نیست.",
+    "removeMemberSuccess": "دسترسی عضو از این فضای کاری حذف شد."
   },
   "adminInvitations": {
     "nav": "فهرست دعوت‌ها",

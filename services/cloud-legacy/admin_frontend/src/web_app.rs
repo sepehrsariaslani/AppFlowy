@@ -8,17 +8,17 @@ use crate::ext::api::{
   verify_token_cloud,
 };
 use crate::models::{LoginParams, OAuthLoginAction, WebAppOAuthLoginRequest};
-use crate::session::{self, UserSession, new_session_cookie};
+use crate::session::{self, new_session_cookie, UserSession};
 use askama::Template;
 use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Redirect, Result};
-use axum::{Router, response::Html, routing::get};
+use axum::{response::Html, routing::get, Router};
 use axum_extra::extract::CookieJar;
 use gotrue_entity::dto::User;
 use std::collections::HashSet;
 use std::time::Duration;
 
-use crate::{AppState, templates};
+use crate::{templates, AppState};
 
 static DEFAULT_OAUTH_REDIRECT_TO_WITHOUT_PREFIX: &str = "/web/login-callback";
 const ADMIN_USER_PAGE_SIZE: u32 = 1_000;
@@ -399,10 +399,20 @@ async fn admin_workspace_members_handler(
         _ => labels.unknown_role.clone(),
       },
       joined_at: member.joined_at.unwrap_or_default(),
+      can_remove: matches!(member.role_id, 2 | 3),
     })
     .collect::<Vec<_>>();
   let page_count = admin_page_count(page.total_count, page.page_size);
   let workspace_id = page.workspace_id.to_string();
+  let refresh_page = if rows.len() == 1 && page.page > 1 {
+    page.page - 1
+  } else {
+    page.page
+  };
+  let refresh_url = format!(
+    "../../web/components/admin/workspaces/{}/members?page={}&page_size={}",
+    workspace_id, refresh_page, ADMIN_WORKSPACE_PAGE_SIZE
+  );
   let workspace_name = page
     .workspace_name
     .filter(|name| !name.trim().is_empty())
@@ -412,6 +422,7 @@ async fn admin_workspace_members_handler(
     rows: &rows,
     workspace_id: &workspace_id,
     workspace_name: &workspace_name,
+    refresh_url: &refresh_url,
     total_count: page.total_count,
     current_page: page.page,
     page_count,

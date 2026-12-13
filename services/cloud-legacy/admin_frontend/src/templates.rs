@@ -155,6 +155,7 @@ pub struct AdminWorkspaceMembers<'a> {
   pub rows: &'a [AdminWorkspaceMemberRow],
   pub workspace_id: &'a str,
   pub workspace_name: &'a str,
+  pub refresh_url: &'a str,
   pub total_count: i64,
   pub current_page: u32,
   pub page_count: u32,
@@ -171,6 +172,7 @@ pub struct AdminWorkspaceMemberRow {
   pub email: String,
   pub role: String,
   pub joined_at: String,
+  pub can_remove: bool,
 }
 
 #[derive(Template)]

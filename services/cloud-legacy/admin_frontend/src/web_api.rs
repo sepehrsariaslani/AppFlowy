@@ -2,7 +2,8 @@ use crate::error::WebApiError;
 use crate::ext::api::{
   accept_workspace_invitation, cancel_admin_workspace_invitation,
   create_admin_workspace_invitation, delete_current_user, invite_user_to_workspace,
-  leave_workspace, promote_admin_workspace_guest, remove_admin_workspace_guest, verify_token_cloud,
+  leave_workspace, promote_admin_workspace_guest, remove_admin_workspace_guest,
+  remove_admin_workspace_member, verify_token_cloud,
 };
 use crate::models::{AppState, WebApiLoginRequest};
 use crate::models::{
@@ -11,15 +12,15 @@ use crate::models::{
   WebApiInviteUserRequest, WebApiPutUserRequest,
 };
 use crate::response::WebApiResponse;
-use crate::session::{self, CodeSession, UserSession, new_session_cookie};
-use axum::Form;
+use crate::session::{self, new_session_cookie, CodeSession, UserSession};
 use axum::extract::{Path, Query};
-use axum::http::{HeaderMap, StatusCode, status};
+use axum::http::{status, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect, Result};
 use axum::routing::{delete, get};
-use axum::{Router, extract::State, routing::post};
-use axum_extra::extract::CookieJar;
+use axum::Form;
+use axum::{extract::State, routing::post, Router};
 use axum_extra::extract::cookie::Cookie;
+use axum_extra::extract::CookieJar;
 use base64::engine::Engine;
 use base64::prelude::BASE64_STANDARD_NO_PAD;
 use database_entity::dto::AFRole;
@@ -28,8 +29,8 @@ use gotrue::params::{
   MagicLinkParams,
 };
 use gotrue_entity::dto::{GotrueTokenResponse, SignUpResponse, UpdateGotrueUserParams, User};
-use rand::Rng;
 use rand::distributions::Alphanumeric;
+use rand::Rng;
 use sha2::Digest;
 use tracing::info;
 
@@ -79,6 +80,10 @@ pub fn router() -> Router<AppState> {
     .route(
       "/admin/workspaces/:workspace_id/guests/:guest_id/remove",
       delete(admin_guest_remove_handler),
+    )
+    .route(
+      "/admin/workspaces/:workspace_id/members/:member_id",
+      delete(admin_workspace_member_remove_handler),
     )
 }
 
@@ -289,6 +294,27 @@ async fn admin_guest_remove_handler(
   .await?;
 
   Ok(WebApiResponse::<()>::from_str("Guest removed".into()))
+}
+
+async fn admin_workspace_member_remove_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path((workspace_id, member_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+  headers: HeaderMap,
+) -> Result<WebApiResponse<()>, WebApiError<'static>> {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+
+  remove_admin_workspace_member(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &workspace_id.to_string(),
+    &member_id.to_string(),
+  )
+  .await?;
+
+  Ok(WebApiResponse::<()>::from_str(
+    "Workspace member removed".into(),
+  ))
 }
 
 async fn require_admin_htmx_request(

@@ -107,6 +107,7 @@ mod tests {
         member_id: &'static str,
         email: &'static str,
         role: &'static str,
+        owner_role: &'static str,
         joined_at: &'static str,
         not_recorded: &'static str,
         empty: &'static str,
@@ -115,6 +116,10 @@ mod tests {
         pagination: &'static str,
         previous: &'static str,
         next: &'static str,
+        actions: &'static str,
+        remove_member: &'static str,
+        remove_member_confirmation: &'static str,
+        remove_member_success: &'static str,
     }
 
     struct WorkspaceMemberRowFixture {
@@ -123,6 +128,7 @@ mod tests {
         email: &'static str,
         role: &'static str,
         joined_at: &'static str,
+        can_remove: bool,
     }
 
     struct InvitationLabelsFixture {
@@ -251,6 +257,7 @@ mod tests {
         rows: &'a [WorkspaceMemberRowFixture],
         workspace_id: &'a str,
         workspace_name: &'a str,
+        refresh_url: &'a str,
         total_count: i64,
         current_page: u32,
         page_count: u32,
@@ -350,13 +357,24 @@ mod tests {
 
     #[test]
     fn admin_workspace_members_renders_roles_and_escapes_data() {
-        let rows = [WorkspaceMemberRowFixture {
-            user_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
-            name: "<مالک اصلی>",
-            email: "owner@example.invalid",
-            role: "مالک",
-            joined_at: "2026-12-12T10:00:00Z",
-        }];
+        let rows = [
+            WorkspaceMemberRowFixture {
+                user_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
+                name: "<مالک اصلی>",
+                email: "owner@example.invalid",
+                role: "مالک",
+                joined_at: "2026-12-12T10:00:00Z",
+                can_remove: false,
+            },
+            WorkspaceMemberRowFixture {
+                user_id: "337b88de-ab36-49ce-aab6-bec4e2a53a98",
+                name: "عضو نمونه",
+                email: "member@example.invalid",
+                role: "عضو عادی",
+                joined_at: "2026-12-12T11:00:00Z",
+                can_remove: true,
+            },
+        ];
         let labels = WorkspaceMemberLabelsFixture {
             title: "اعضای فضای کاری",
             description: "اعضای فعال و نقش‌ها را ببینید و دعوت بفرستید.",
@@ -375,6 +393,7 @@ mod tests {
             member_id: "شناسهٔ کاربر",
             email: "ایمیل",
             role: "نقش",
+            owner_role: "مالک",
             joined_at: "زمان عضویت",
             not_recorded: "ثبت نشده",
             empty: "عضوی برای نمایش وجود ندارد.",
@@ -383,11 +402,16 @@ mod tests {
             pagination: "صفحه‌بندی اعضا",
             previous: "صفحهٔ قبل",
             next: "صفحهٔ بعد",
+            actions: "عملیات",
+            remove_member: "حذف از فضا",
+            remove_member_confirmation: "دسترسی عضو حذف شود؟",
+            remove_member_success: "دسترسی عضو حذف شد.",
         };
         let html = AdminWorkspaceMembersFixture {
             rows: &rows,
             workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
             workspace_name: "فضای کاری نمونه",
+            refresh_url: "../../web/components/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/members?page=2&page_size=50",
             total_count: 51,
             current_page: 2,
             page_count: 2,
@@ -415,6 +439,15 @@ mod tests {
         assert!(html.contains("&lt;مالک اصلی&gt;"));
         assert!(html.contains("owner@example.invalid"));
         assert!(html.contains("مالک"));
+        assert!(html.contains("member@example.invalid"));
+        assert!(html.contains("data-remove-success=\"دسترسی عضو حذف شد.\""));
+        assert!(html.contains(
+            "data-refresh-url=\"../../web/components/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/members?page=2&amp;page_size=50\""
+        ));
+        assert!(html.contains(
+            "hx-delete=\"../../web-api/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/members/337b88de-ab36-49ce-aab6-bec4e2a53a98\""
+        ));
+        assert_eq!(html.matches("hx-delete=").count(), 1, "owner action must be hidden");
         assert!(html.contains("page=1&amp;page_size=50"));
         assert!(!html.contains("<مالک اصلی>"));
         assert!(!html.contains("page=3&amp;page_size=50"));

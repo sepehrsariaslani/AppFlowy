@@ -3,10 +3,10 @@ use database_entity::dto::{
 };
 use std::collections::HashMap;
 
-use anyhow::{Context, anyhow};
+use anyhow::{anyhow, Context};
 use redis::AsyncCommands;
 use serde_json::json;
-use sqlx::{PgPool, types::uuid};
+use sqlx::{types::uuid, PgPool};
 use std::ops::DerefMut;
 use std::sync::Arc;
 use std::time::Instant;
@@ -652,6 +652,57 @@ pub async fn remove_active_workspace_guest(
   Ok(true)
 }
 
+pub async fn remove_active_workspace_member(
+  pg_pool: &PgPool,
+  workspace_id: &Uuid,
+  member_uuid: &Uuid,
+  workspace_access_control: Arc<dyn WorkspaceAccessControl>,
+) -> Result<bool, AppError> {
+  let [member_role_id, guest_role_id] = active_workspace_member_removal_role_ids();
+  let mut txn = pg_pool
+    .begin()
+    .await
+    .context("Begin transaction to remove workspace member")?;
+  let member_uid = sqlx::query_scalar::<_, i64>(
+    r#"
+      DELETE FROM public.af_workspace_member AS member
+      USING public.af_user AS user_account, public.af_workspace AS workspace
+      WHERE member.workspace_id = $1
+        AND member.uid = user_account.uid
+        AND member.workspace_id = workspace.workspace_id
+        AND user_account.uuid = $2
+        AND user_account.deleted_at IS NULL
+        AND workspace.deleted_at IS NULL
+        AND workspace.owner_uid <> member.uid
+        AND member.role_id IN ($3, $4)
+      RETURNING member.uid
+    "#,
+  )
+  .bind(workspace_id)
+  .bind(member_uuid)
+  .bind(member_role_id)
+  .bind(guest_role_id)
+  .fetch_optional(&mut *txn)
+  .await?;
+
+  let Some(member_uid) = member_uid else {
+    return Ok(false);
+  };
+
+  workspace_access_control
+    .remove_user_from_workspace(&member_uid, workspace_id)
+    .await?;
+  txn
+    .commit()
+    .await
+    .context("Commit transaction to remove workspace member")?;
+  Ok(true)
+}
+
+fn active_workspace_member_removal_role_ids() -> [i32; 2] {
+  [AFRole::Member as i32, AFRole::Guest as i32]
+}
+
 pub async fn get_workspace_members_exclude_guest(
   pg_pool: &PgPool,
   workspace_id: &Uuid,
@@ -886,4 +937,18 @@ pub async fn update_workspace_member_profile(
 ) -> Result<(), AppError> {
   upsert_workspace_member_profile(pg_pool, workspace_id, uid, updated_profile).await?;
   Ok(())
+}
+
+#[cfg(test)]
+mod admin_workspace_member_removal_tests {
+  use super::active_workspace_member_removal_role_ids;
+  use database_entity::dto::AFRole;
+
+  #[test]
+  fn admin_member_removal_excludes_workspace_owners() {
+    let removable_roles = active_workspace_member_removal_role_ids();
+    assert!(removable_roles.contains(&(AFRole::Member as i32)));
+    assert!(removable_roles.contains(&(AFRole::Guest as i32)));
+    assert!(!removable_roles.contains(&(AFRole::Owner as i32)));
+  }
 }

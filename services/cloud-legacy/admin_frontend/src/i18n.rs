@@ -130,6 +130,10 @@ pub struct AdminWorkspaceMemberLabels {
   pub pagination: String,
   pub previous: String,
   pub next: String,
+  pub actions: String,
+  pub remove_member: String,
+  pub remove_member_confirmation: String,
+  pub remove_member_success: String,
 }
 
 pub fn admin_workspace_labels() -> AdminWorkspaceLabels {
@@ -316,6 +320,10 @@ pub fn admin_workspace_member_labels() -> AdminWorkspaceMemberLabels {
     pagination: text("pagination"),
     previous: text("previous"),
     next: text("next"),
+    actions: text("actions"),
+    remove_member: text("removeMember"),
+    remove_member_confirmation: text("removeMemberConfirmation"),
+    remove_member_success: text("removeMemberSuccess"),
   }
 }
 
@@ -368,12 +376,10 @@ mod tests {
         "next",
         "viewMembers",
       ] {
-        assert!(
-          section
-            .get(key)
-            .and_then(serde_json::Value::as_str)
-            .is_some()
-        );
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
       }
     }
   }
@@ -422,12 +428,10 @@ mod tests {
         "cancelConfirmation",
         "cancelSuccess",
       ] {
-        assert!(
-          section
-            .get(key)
-            .and_then(serde_json::Value::as_str)
-            .is_some()
-        );
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
       }
     }
   }
@@ -469,12 +473,10 @@ mod tests {
         "removeConfirmation",
         "removeSuccess",
       ] {
-        assert!(
-          section
-            .get(key)
-            .and_then(serde_json::Value::as_str)
-            .is_some()
-        );
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
       }
     }
   }
@@ -515,13 +517,15 @@ mod tests {
         "pagination",
         "previous",
         "next",
+        "actions",
+        "removeMember",
+        "removeMemberConfirmation",
+        "removeMemberSuccess",
       ] {
-        assert!(
-          section
-            .get(key)
-            .and_then(serde_json::Value::as_str)
-            .is_some()
-        );
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
       }
     }
   }
