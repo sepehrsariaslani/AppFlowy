@@ -35,6 +35,9 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/list-view-color-settings.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
       - 'apps/web/src/components/editor/components/blocks/ai-meeting/**'
+      - 'apps/web/src/application/integrations/meeting-start.ts'
+      - 'apps/web/src/application/integrations/__tests__/meeting-start.test.ts'
+      - 'apps/web/src/components/app/integrations/GoogleCalendarIntegration.tsx'
       - 'apps/web/src/components/chat/provider/ai-assistant-provider.tsx'
       - 'apps/web/src/components/chat/components/chat-input/related-views/**'
       - 'apps/web/src/components/chat/components/chat-input/index.tsx'
@@ -288,6 +291,9 @@ on:
       - 'apps/web/src/application/database-yjs/__tests__/list-view-color-settings.test.ts'
       - 'apps/web/src/application/database-yjs/fields/formula/functions/date.ts'
       - 'apps/web/src/components/editor/components/blocks/ai-meeting/**'
+      - 'apps/web/src/application/integrations/meeting-start.ts'
+      - 'apps/web/src/application/integrations/__tests__/meeting-start.test.ts'
+      - 'apps/web/src/components/app/integrations/GoogleCalendarIntegration.tsx'
       - 'apps/web/src/components/chat/provider/ai-assistant-provider.tsx'
       - 'apps/web/src/components/chat/components/chat-input/related-views/**'
       - 'apps/web/src/components/chat/components/chat-input/index.tsx'
@@ -574,6 +580,7 @@ jobs:
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.import.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/useAIMeetingImport.test.tsx
+          src/application/integrations/__tests__/meeting-start.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingSpeakerBlock.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.summary-regenerate.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/RegenerateMenu.test.tsx
