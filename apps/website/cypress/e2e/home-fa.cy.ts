@@ -1785,6 +1785,19 @@ it('finds meeting follow-up in Persian help and opens the checklist guide on mob
   cy.get('#meeting-action-checklist').contains('p', 'تیک‌های دیگر عوض نمی‌شوند').should('be.visible');
 });
 
+it('finds the first meeting summary guide from Persian help search on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('اولین خلاصه');
+    cy.contains('a', 'پیگیری جلسه').should('have.attr', 'href', '#meeting-follow-up').click();
+  });
+  cy.get('#meeting-follow-up').contains('a', 'پیش‌نمایش نخستین خلاصهٔ جلسه').click();
+  cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
+  cy.location('hash').should('eq', '#meeting-first-summary');
+  cy.get('[data-testid="hambaft-meeting-first-summary-guide"]').should('be.visible');
+});
+
 it('finds the meeting action source guide without changing the app or the download', () => {
   cy.viewport(390, 844);
   cy.visit('/help');

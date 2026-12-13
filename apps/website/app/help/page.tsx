@@ -13,7 +13,7 @@ const topics = [
   { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان اسپرینت فیلتر بازنشانی جست‌وجوی نام شمارش نتیجه کارت زیرگروه شمار کارت' },
   { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
   { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی زبان مقصد' },
-  { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چکلیست مارک‌داون مارکداون markdown متن جلسه رونوشت ترنسکریپت transcript زمان تصمیم منبع منابع ارجاع بند یادداشت بازگشت اقدام کپی تصمیم بازگشت تصمیم' },
+  { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چکلیست مارک‌داون مارکداون markdown متن جلسه رونوشت ترنسکریپت transcript زمان تصمیم منبع منابع ارجاع بند یادداشت بازگشت اقدام کپی تصمیم بازگشت تصمیم نخستین خلاصه اولین خلاصه پیش‌نمایش پیش‌نویس خلاصه جلسه' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
   { id: 'availability', label: 'نصب و تعرفه‌ها', terms: 'نسخه دانلود قیمت خرید اشتراک ویندوز مک لینوکس اندروید iOS' },
   { id: 'site-display', label: 'مشکل نمایش عکس یا فونت', terms: 'تصویر لود بارگذاری عکس فونت قلم پیدا ظاهر سفید خراب مرورگر' },
@@ -131,6 +131,7 @@ export default function HambaftHelpPage() {
           <h2 id='help-meeting-title' className={headingClass}>پیگیری جلسه</h2>
           <p className='mt-3'>اگر متن و خلاصهٔ جلسه در اپ وب موجودند و ابزارهای مربوط را می‌بینید، می‌توانید حرف‌ها را بر اساس زمان پیدا کنید یا از اقدام‌های نمایش‌داده‌شده چک‌لیست بگیرید. کپی چک‌لیست، تسک یا یادآوری ایجاد نمی‌کند.</p>
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
+            <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-first-summary'>پیش‌نمایش نخستین خلاصهٔ جلسه</Link>
             <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-transcript-time'>پیدا کردن حرف‌های جلسه بر اساس زمان</Link>
             <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-action-checklist'>کپی چک‌لیست اقدام‌های جلسه</Link>
             <Link className={actionClass} href='/use-cases/meeting-follow-up#meeting-action-source'>باز کردن منبع اقدام جلسه</Link>

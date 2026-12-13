@@ -170,3 +170,6 @@ Public paths such as `/hambaft-mark.svg` and images in `public/images` stay on
 the marketing site origin. When running Next standalone outside the included
 Dockerfile, ship both `.next/static` and `public` alongside the standalone app.
 The Hambaft home project example is HTML, not a missing AppFlowy screenshot.
+
+
+۱۳ دسامبر: جست‌وجوی فارسی راهنما با «اولین خلاصه» یا «نخستین خلاصه» کاربر را به بخش پیگیری جلسه و پیوند پیش‌نمایش خلاصه می‌رساند. آزمون مسیر ۳۹۰ پیکسل افزوده شد؛ این تغییر قابلیت اپ یا انتشار زنده نیست.
