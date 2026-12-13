@@ -1,3 +1,4 @@
+import type { MouseEventHandler } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useNewRowDispatch } from '@/application/database-yjs/dispatch';
@@ -25,7 +26,7 @@ export function ListLoadMore({
   remainingCount,
 }: {
   groupId?: string;
-  onLoadMore: () => void;
+  onLoadMore: MouseEventHandler<HTMLButtonElement>;
   remainingCount: number;
 }) {
   const { t } = useTranslation();

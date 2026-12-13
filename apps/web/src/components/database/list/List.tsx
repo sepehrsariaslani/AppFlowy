@@ -1,6 +1,6 @@
 import { reorder } from '@atlaskit/pragmatic-drag-and-drop/reorder';
 import { getReorderDestinationIndex } from '@atlaskit/pragmatic-drag-and-drop-hitbox/util/get-reorder-destination-index';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -197,6 +197,15 @@ function ListContent() {
   const [visibleRowLimit, setVisibleRowLimit] = useState(LIST_INITIAL_ROW_LIMIT);
   const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const pendingLoadFocus = useRef<{
+    button: HTMLButtonElement;
+    rows: typeof displayRows;
+    viewId: typeof activeViewId;
+    scope: typeof paginationScope;
+    search: string;
+    index: number;
+    rowId: string;
+  }>();
   const reorderRow = useReorderRowDispatch();
 
   useEffect(() => {
@@ -220,6 +229,27 @@ function ListContent() {
   const loadMoreRows = useCallback(() => {
     setVisibleRowLimit((current) => current + LIST_LOAD_MORE_INCREMENT);
   }, []);
+
+  useLayoutEffect(() => {
+    const pending = pendingLoadFocus.current;
+
+    if (!pending) return;
+    pendingLoadFocus.current = undefined;
+    if (!isDocumentBlock || useGroupedView || pending.viewId !== activeViewId ||
+      pending.scope !== paginationScope || pending.rows !== displayRows || pending.search !== searchQuery ||
+      visibleRows?.[pending.index]?.id !== pending.rowId) return;
+
+    const doc = pending.button.ownerDocument;
+
+    if (doc.activeElement !== pending.button &&
+      (pending.button.isConnected || doc.activeElement !== doc.body)) return;
+
+    const root = scrollContainerRef.current;
+    const target = Array.from(root?.querySelectorAll<HTMLButtonElement>('button[data-testid]') ?? [])
+      .find((button) => button.dataset.testid === `list-row-open-${pending.rowId}` && button.closest('.database-list') === root);
+
+    target?.focus();
+  }, [activeViewId, displayRows, isDocumentBlock, paginationScope, searchQuery, useGroupedView, visibleRows]);
 
   useEffect(() => {
     const listElement = scrollContainerRef.current;
@@ -521,7 +551,22 @@ function ListContent() {
       })}
 
       {remainingRowCount > 0 && isDocumentBlock ? (
-        <ListLoadMore onLoadMore={loadMoreRows} remainingCount={remainingRowCount} />
+        <ListLoadMore
+          onLoadMore={(event) => {
+            const rowId = displayRows?.[visibleRowLimit]?.id;
+            const button = event.currentTarget;
+
+            if (event.detail === 0 && rowId && button.ownerDocument.activeElement === button) {
+              pendingLoadFocus.current = {
+                button, rows: displayRows, viewId: activeViewId, scope: paginationScope,
+                search: searchQuery, index: visibleRowLimit, rowId,
+              };
+            }
+
+            loadMoreRows();
+          }}
+          remainingCount={remainingRowCount}
+        />
       ) : null}
       {subset && displayRows?.length === 0 ? (
         <p className='py-2 ps-10 text-sm text-text-secondary' role='status'>{t('list.noMatchingSubItemRows')}</p>

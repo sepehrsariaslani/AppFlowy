@@ -75,6 +75,8 @@ jest.mock('../ListGroupingContext', () => ({
   useListGrouping: () => grouping,
 }));
 
+const mockRenderOpenRowButton = jest.fn(() => false);
+
 jest.mock('../ListRow', () => {
   const { useListRowLayout } = jest.requireActual<typeof import('../ListRowLayout')>('../ListRowLayout');
 
@@ -99,7 +101,9 @@ jest.mock('../ListRow', () => {
         data-hide-actions={String(Boolean(hideRowActions))}
         data-sub-item-count={subItemCount}
         data-testid={`list-row-${rowId}`}
-      />
+      >
+        {mockRenderOpenRowButton() && <button data-testid={`list-row-open-${rowId}`} type='button' />}
+      </div>
     ),
   };
 });
@@ -132,6 +136,7 @@ describe('List incremental rendering', () => {
     jest.clearAllMocks();
     mockSearchQuery = '';
     mockAccountId = undefined;
+    mockRenderOpenRowButton.mockReturnValue(false);
     jest.mocked(useNativeViewExtra).mockReturnValue({ extra: null, scope: 'list-view' });
     jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
     grouping.isGrouped = false;
@@ -440,6 +445,21 @@ describe('List incremental rendering', () => {
     expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(100);
     expect(screen.queryByTestId('list-load-more')).toBeNull();
     expect(onRendered).toHaveBeenCalled();
+  });
+
+  it.each([0, 1])('moves inline List focus only for keyboard loading (click detail %s)', (detail) => {
+    mockRenderOpenRowButton.mockReturnValue(true);
+    render(<List />);
+    const more = screen.getByTestId('list-load-more');
+
+    more.focus();
+    fireEvent.click(more, { detail });
+
+    expect(screen.queryByTestId('list-load-more')).toBeNull();
+    const firstNewRow = screen.getByTestId('list-row-open-row-51');
+
+    if (detail === 0) expect(document.activeElement).toBe(firstNewRow);
+    else expect(document.activeElement).not.toBe(firstNewRow);
   });
 
   it('keeps embedded Flutter initial loading outside row insets with 30px top padding', () => {
