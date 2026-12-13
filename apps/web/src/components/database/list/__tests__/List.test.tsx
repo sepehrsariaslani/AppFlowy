@@ -721,7 +721,7 @@ describe('List incremental rendering', () => {
       },
     });
 
-    render(<List />);
+    const { rerender, unmount } = render(<List />);
     const review = within(screen.getByText('nativeSprint.overview').closest('details')!);
 
     expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
@@ -733,6 +733,33 @@ describe('List incremental rendering', () => {
     expect(review.getByText('اسپرینت صفحهٔ بعد')).toBeTruthy();
     expect(review.queryByText('اسپرینت گروه بسته')).toBeNull();
     expect(review.queryByText('اسپرینت گروه پنهان')).toBeNull();
+
+    const { extra } = jest.mocked(useNativeViewExtra).getMockImplementation()?.(true) ?? {};
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view',
+      extra: { ...extra, databaseSubgroupV1: { version: 1, fieldId: 'stale-secondary', hideEmpty: false } },
+    });
+    rerender(<List />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+
+    const fieldDoc = new Y.Doc();
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+
+    field.set(YjsDatabaseKey.type, FieldType.RichText);
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 1 });
+    rerender(<List />);
+    const primaryReview = within(screen.getByText('nativeSprint.overview').closest('details')!);
+    expect(primaryReview.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(primaryReview.queryByText('اسپرینت گروه بسته')).toBeNull();
+    expect(primaryReview.queryByText('اسپرینت گروه پنهان')).toBeNull();
+
+    field.set(YjsDatabaseKey.type, FieldType.Checkbox);
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 2 });
+    rerender(<List />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+
+    unmount();
+    fieldDoc.destroy();
   });
 
   it('folds a repeated parent only in its known secondary subgroup', () => {

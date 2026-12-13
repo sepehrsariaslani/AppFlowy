@@ -14,7 +14,7 @@ import {
 } from '@/application/database-yjs';
 import { projectFlatSubItems, projectNativeSubItems, readNativeSubItems } from '@/application/database-yjs/native-sub-items';
 import type { FlatSubItemInclude, NativeSubItemTree, ProjectedSubItem } from '@/application/database-yjs/native-sub-items';
-import { UIVariant } from '@/application/types';
+import { UIVariant, YjsDatabaseKey } from '@/application/types';
 import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
@@ -209,8 +209,12 @@ function ListContent() {
   }, [grouping.ready, onRendered, rowOrders]);
 
   const visibleRows = useMemo(() => getVisibleListRows(displayRows, visibleRowLimit), [displayRows, visibleRowLimit]);
-  // Secondary subgroup sections can still fold or omit rows after List pagination.
-  const showSprintReview = canReadSubItems && grouping.ready && !subgroupFieldId;
+  // A loaded, unsupported field leaves the primary-group projection on screen.
+  // An unresolved field may still hydrate into secondary sections, so keep review closed.
+  const subgroupType = subgroupField?.get(YjsDatabaseKey.type);
+  const usesPrimaryProjection = !subgroupFieldId ||
+    (typeof subgroupType === 'number' && Number.isInteger(subgroupType) && !subgroupModel);
+  const showSprintReview = canReadSubItems && grouping.ready && usesPrimaryProjection;
   const groupedSprintRowIds = new Set<string>();
   const remainingRowCount = getListRemainingRowCount(displayRows, visibleRowLimit);
   const loadMoreRows = useCallback(() => {
