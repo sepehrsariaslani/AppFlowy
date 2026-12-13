@@ -13,7 +13,6 @@ void main() {
       final nullable = CalendarEventData<CalendarDayEvent>(
         date: DateTime(2026, 3, 7),
         title: 'nullable',
-        event: null,
       );
 
       expect(upsertCalendarEvent([valid], nullable), [valid]);
