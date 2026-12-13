@@ -661,7 +661,10 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
                     context: context,
                     builder: (_) => CreateStandaloneFormDialog(parentViewId: parentId),
                   );
-                  if (created == null || !context.mounted || tabs.isClosed || widget.view.id != parentId) return;
+                  if (created == null || !mounted || tabs.isClosed ||
+                      widget.view.id != parentId) {
+                    return;
+                  }
                   context.read<ViewBloc>().add(const ViewEvent.setIsExpanded(true));
                   tabs.openPlugin(created);
                 },
