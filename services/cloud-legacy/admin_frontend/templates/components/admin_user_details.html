@@ -75,6 +75,50 @@
     </dd>
   </dl>
 
+  <section id="admin-user-access" class="admin-user-form" aria-labelledby="admin-user-access-heading"
+    hx-get="../../web/components/admin/users/{{ user.id|escape }}"
+    hx-trigger="adminUserAccessUpdated from:body" hx-target="this" hx-swap="outerHTML">
+    <h3 id="admin-user-access-heading">{{ labels.title }}</h3>
+    {% if is_access_banned %}
+    <p role="status">{{ labels.suspended_until }}
+      {% match user.banned_until %}
+      {% when Some with (stamp) %}<time class="console-date" data-console-time datetime="{{ stamp|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ stamp|escape }}</bdi></time>
+      {% when None %}{{ labels.unknown_status }}
+      {% endmatch %}
+    </p>
+    {% else if access_status_unknown %}
+    <p role="status">{{ labels.unknown_status }}</p>
+    {% else %}
+    <p role="status">{{ labels.active }}</p>
+    {% endif %}
+
+    {% if can_manage_access %}
+    {% if is_access_banned || access_status_unknown %}
+    <form hx-post="../../web-api/admin/user/{{ user.id|escape }}/unban" hx-swap="none"
+      hx-confirm="{{ labels.restore_confirmation|escape }}">
+      <button type="submit" class="button cyan">{{ labels.restore }}</button>
+    </form>
+    {% else %}
+    <form hx-post="../../web-api/admin/user/{{ user.id|escape }}/ban" hx-swap="none"
+      hx-confirm="{{ labels.suspend_confirmation|escape }}">
+      <div class="admin-user-form-field">
+        <label for="admin-user-ban-duration">{{ labels.duration }}</label>
+        <select id="admin-user-ban-duration" name="duration" required>
+          <option value="" selected disabled>{{ labels.choose_duration }}</option>
+          <option value="1h">{{ labels.one_hour }}</option>
+          <option value="24h">{{ labels.one_day }}</option>
+          <option value="168h">{{ labels.one_week }}</option>
+          <option value="720h">{{ labels.thirty_days }}</option>
+        </select>
+      </div>
+      <button type="submit" class="button red">{{ labels.suspend }}</button>
+    </form>
+    {% endif %}
+    {% else %}
+    <p><small>{{ labels.unsupported }}</small></p>
+    {% endif %}
+  </section>
+
   <form class="admin-user-form" hx-put="../../web-api/admin/user/{{ user.id|escape }}" hx-target="#none"
     data-console-required-form="password">
     <div class="admin-user-form-field">

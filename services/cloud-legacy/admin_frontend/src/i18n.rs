@@ -42,6 +42,28 @@ pub struct AdminDashboardLabels {
   pub unavailable: String,
 }
 
+pub struct AdminUserAccessLabels {
+  pub title: String,
+  pub active: String,
+  pub suspended_until: String,
+  pub unknown_status: String,
+  pub duration: String,
+  pub choose_duration: String,
+  pub one_hour: String,
+  pub one_day: String,
+  pub one_week: String,
+  pub thirty_days: String,
+  pub suspend: String,
+  pub restore: String,
+  pub suspend_confirmation: String,
+  pub restore_confirmation: String,
+  pub unsupported: String,
+  pub suspend_success: String,
+  pub restore_success: String,
+  pub invalid_duration: String,
+  pub protected_target: String,
+}
+
 pub struct AdminSyncGuideLabels {
   pub nav: String,
   pub title: String,
@@ -261,6 +283,42 @@ pub fn admin_dashboard_labels() -> AdminDashboardLabels {
     invitations: text("invitations"),
     guests: text("guests"),
     unavailable: text("unavailable"),
+  }
+}
+
+pub fn admin_user_access_labels() -> AdminUserAccessLabels {
+  let section = translations("fa")
+    .get("adminUserAccess")
+    .and_then(Value::as_object)
+    .expect("adminUserAccess translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminUserAccess translation: {key}"))
+      .to_owned()
+  };
+
+  AdminUserAccessLabels {
+    title: text("title"),
+    active: text("active"),
+    suspended_until: text("suspendedUntil"),
+    unknown_status: text("unknownStatus"),
+    duration: text("duration"),
+    choose_duration: text("chooseDuration"),
+    one_hour: text("oneHour"),
+    one_day: text("oneDay"),
+    one_week: text("oneWeek"),
+    thirty_days: text("thirtyDays"),
+    suspend: text("suspend"),
+    restore: text("restore"),
+    suspend_confirmation: text("suspendConfirmation"),
+    restore_confirmation: text("restoreConfirmation"),
+    unsupported: text("unsupported"),
+    suspend_success: text("suspendSuccess"),
+    restore_success: text("restoreSuccess"),
+    invalid_duration: text("invalidDuration"),
+    protected_target: text("protectedTarget"),
   }
 }
 
@@ -530,6 +588,45 @@ mod tests {
           .get(key)
           .and_then(serde_json::Value::as_str)
           .is_some());
+      }
+    }
+  }
+
+  #[test]
+  fn admin_user_access_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminUserAccess")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin user access locale section");
+      for key in [
+        "title",
+        "active",
+        "suspendedUntil",
+        "unknownStatus",
+        "duration",
+        "chooseDuration",
+        "oneHour",
+        "oneDay",
+        "oneWeek",
+        "thirtyDays",
+        "suspend",
+        "restore",
+        "suspendConfirmation",
+        "restoreConfirmation",
+        "unsupported",
+        "suspendSuccess",
+        "restoreSuccess",
+        "invalidDuration",
+        "protectedTarget",
+      ] {
+        assert!(
+          section
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .is_some(),
+          "missing {key} for {locale}"
+        );
       }
     }
   }

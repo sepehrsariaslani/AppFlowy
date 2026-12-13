@@ -1217,7 +1217,47 @@ mod tests {
     #[template(path = "components/admin_user_details.html")]
     struct AdminUserDetailsFixture<'a> {
         user: &'a DetailedUser,
+        labels: &'a UserAccessLabelsFixture,
+        can_manage_access: bool,
+        is_access_banned: bool,
+        access_status_unknown: bool,
     }
+
+    struct UserAccessLabelsFixture {
+        title: &'static str,
+        active: &'static str,
+        suspended_until: &'static str,
+        unknown_status: &'static str,
+        duration: &'static str,
+        choose_duration: &'static str,
+        one_hour: &'static str,
+        one_day: &'static str,
+        one_week: &'static str,
+        thirty_days: &'static str,
+        suspend: &'static str,
+        restore: &'static str,
+        suspend_confirmation: &'static str,
+        restore_confirmation: &'static str,
+        unsupported: &'static str,
+    }
+
+    const USER_ACCESS_LABELS: UserAccessLabelsFixture = UserAccessLabelsFixture {
+        title: "دسترسی به حساب",
+        active: "ورود به حساب فعال است.",
+        suspended_until: "ورود به حساب تا این زمان محدود شده است:",
+        unknown_status: "زمان محدودیت ذخیره شده است، اما قابل‌خواندن نیست.",
+        duration: "مدت محدودیت",
+        choose_duration: "مدت را انتخاب کنید",
+        one_hour: "۱ ساعت",
+        one_day: "۱ روز",
+        one_week: "۷ روز",
+        thirty_days: "۳۰ روز",
+        suspend: "محدودکردن ورود",
+        restore: "بازگرداندن دسترسی",
+        suspend_confirmation: "ورود این حساب برای مدت انتخاب‌شده محدود شود؟",
+        restore_confirmation: "محدودیت ورود این حساب برداشته شود؟",
+        unsupported: "تغییر دسترسی این حساب از این صفحه پشتیبانی نمی‌شود.",
+    };
 
     struct DetailedUser {
         id: &'static str,
@@ -1229,6 +1269,7 @@ mod tests {
         last_sign_in_at: Option<&'static str>,
         created_at: &'static str,
         updated_at: &'static str,
+        banned_until: Option<&'static str>,
     }
 
     #[test]
@@ -1244,7 +1285,12 @@ mod tests {
                 last_sign_in_at: Some("2026-12-06T09:00:00Z"),
                 created_at: "",
                 updated_at: "   ",
+                banned_until: None,
             },
+            labels: &USER_ACCESS_LABELS,
+            can_manage_access: false,
+            is_access_banned: false,
+            access_status_unknown: false,
         }.render().unwrap();
         assert!(html.contains("زمان ایجاد ثبت نشده"));
         assert!(html.contains("زمان آخرین به‌روزرسانی ثبت نشده"));
@@ -1265,7 +1311,12 @@ mod tests {
                 last_sign_in_at: Some("2026-12-06T09:00:00Z"),
                 created_at: "2026-12-06T08:00:00Z",
                 updated_at: "2026-12-06T10:00:00Z",
+                banned_until: None,
             },
+            labels: &USER_ACCESS_LABELS,
+            can_manage_access: false,
+            is_access_banned: false,
+            access_status_unknown: false,
         }.render().unwrap();
         assert!(html.contains("زمان تأیید ایمیل ثبت نشده"));
         assert!(html.contains("زمان تأیید تلفن ثبت نشده"));
@@ -1287,7 +1338,12 @@ mod tests {
                 last_sign_in_at: Some("2026-12-06T09:00:00Z"),
                 created_at: "2026-12-06T08:00:00Z",
                 updated_at: "2026-12-06T08:30:00Z",
+                banned_until: None,
             },
+            labels: &USER_ACCESS_LABELS,
+            can_manage_access: false,
+            is_access_banned: false,
+            access_status_unknown: false,
         }.render().unwrap();
         assert!(html.contains(r#"<section lang="fa" dir="rtl""#));
         assert!(html.contains("جزئیات کاربر"));
@@ -1318,6 +1374,83 @@ mod tests {
         assert!(html.contains(r#"id="admin-invite-copy-status" role="status""#));
     }
 
+    #[test]
+    fn renders_timed_account_suspension_and_manual_restore_controls() {
+        let active = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "regular-user",
+                email: "member@example.invalid",
+                role: "authenticated",
+                phone: "",
+                email_confirmed_at: None,
+                phone_confirmed_at: None,
+                last_sign_in_at: None,
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T08:30:00Z",
+                banned_until: None,
+            },
+            labels: &USER_ACCESS_LABELS,
+            can_manage_access: true,
+            is_access_banned: false,
+            access_status_unknown: false,
+        }
+        .render()
+        .unwrap();
+        assert!(active.contains(r#"hx-post="../../web-api/admin/user/regular-user/ban""#));
+        assert!(active.contains(r#"<option value="1h">۱ ساعت</option>"#));
+        assert!(active.contains(r#"<option value="24h">۱ روز</option>"#));
+        assert!(active.contains(r#"<option value="168h">۷ روز</option>"#));
+        assert!(active.contains(r#"<option value="720h">۳۰ روز</option>"#));
+
+        let banned = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "regular-user",
+                email: "member@example.invalid",
+                role: "authenticated",
+                phone: "",
+                email_confirmed_at: None,
+                phone_confirmed_at: None,
+                last_sign_in_at: None,
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T08:30:00Z",
+                banned_until: Some("2026-12-14T08:30:00Z"),
+            },
+            labels: &USER_ACCESS_LABELS,
+            can_manage_access: true,
+            is_access_banned: true,
+            access_status_unknown: false,
+        }
+        .render()
+        .unwrap();
+        assert!(banned.contains(r#"hx-post="../../web-api/admin/user/regular-user/unban""#));
+        assert!(banned.contains(r#"datetime="2026-12-14T08:30:00Z""#));
+        assert!(!banned.contains(r#"/regular-user/ban""#));
+
+        let protected_admin = AdminUserDetailsFixture {
+            user: &DetailedUser {
+                id: "another-admin",
+                email: "admin@example.invalid",
+                role: "supabase_admin",
+                phone: "",
+                email_confirmed_at: None,
+                phone_confirmed_at: None,
+                last_sign_in_at: None,
+                created_at: "2026-12-06T08:00:00Z",
+                updated_at: "2026-12-06T08:30:00Z",
+                banned_until: None,
+            },
+            labels: &USER_ACCESS_LABELS,
+            can_manage_access: false,
+            is_access_banned: false,
+            access_status_unknown: false,
+        }
+        .render()
+        .unwrap();
+        assert!(!protected_admin.contains("/another-admin/ban"));
+        assert!(!protected_admin.contains("/another-admin/unban"));
+        assert!(protected_admin.contains("تغییر دسترسی این حساب از این صفحه پشتیبانی نمی‌شود."));
+    }
+
     fn render_admin_user_role(role: &'static str) -> String {
         render_admin_user_contact(role, "fixture@example.invalid")
     }
@@ -1334,7 +1467,12 @@ mod tests {
                 last_sign_in_at: None,
                 created_at: "2026-12-06T08:00:00Z",
                 updated_at: "2026-12-06T08:30:00Z",
+                banned_until: None,
             },
+            labels: &USER_ACCESS_LABELS,
+            can_manage_access: role == "authenticated",
+            is_access_banned: false,
+            access_status_unknown: false,
         }.render().unwrap()
     }
 
@@ -1370,7 +1508,12 @@ mod tests {
                 last_sign_in_at: None,
                 created_at: "2026-12-06T08:00:00Z",
                 updated_at: "2026-12-06T08:30:00Z",
+                banned_until: None,
             },
+            labels: &USER_ACCESS_LABELS,
+            can_manage_access: false,
+            is_access_banned: false,
+            access_status_unknown: false,
         }.render().unwrap();
 
         let missing_email = render_admin_user_contact("authenticated", " ");
@@ -1636,6 +1779,7 @@ mod tests {
                 last_sign_in_at: None,
                 created_at: "2026-12-06T12:00:00Z",
                 updated_at: "2026-12-06T12:15:00Z",
+                banned_until: None,
             },
         }.render().unwrap()
     }
@@ -1673,6 +1817,7 @@ mod tests {
                 last_sign_in_at: Some("2026-12-06T09:00:00Z"),
                 created_at: "2026-12-06T08:00:00Z",
                 updated_at: "2026-12-06T10:00:00Z",
+                banned_until: None,
             },
         }.render().unwrap();
         assert_eq!(html.matches("زمانی ثبت نشده است.").count(), 2);

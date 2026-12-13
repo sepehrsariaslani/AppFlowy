@@ -228,11 +228,11 @@ impl Client {
     check_gotrue_result(resp).await
   }
 
-  pub async fn admin_update_user(
+  pub async fn admin_update_user<T: serde::Serialize>(
     &self,
     access_token: &str,
     user_uuid: &str,
-    admin_user_params: &AdminUserParams,
+    admin_user_params: &T,
   ) -> Result<User, GoTrueError> {
     let url = format!("{}/admin/users/{}", self.base_url, user_uuid);
     let resp = self

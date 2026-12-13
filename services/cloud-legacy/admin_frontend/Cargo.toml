@@ -13,6 +13,7 @@ database-entity = { path = "../libs/database-entity" }
 shared-entity = { path = "../libs/shared-entity" }
 
 anyhow.workspace = true
+chrono.workspace = true
 axum = { version = "0.7", features = ["json"] }
 tokio = { version = "1.36", features = ["rt-multi-thread", "macros"] }
 askama = "0.12"

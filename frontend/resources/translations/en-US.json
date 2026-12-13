@@ -4672,6 +4672,27 @@
     "guests": "Active guests",
     "unavailable": "Unavailable"
   },
+  "adminUserAccess": {
+    "title": "Account access",
+    "active": "Sign-in is enabled for this account.",
+    "suspendedUntil": "Sign-in is restricted until:",
+    "unknownStatus": "A restriction is recorded, but its time could not be read. Use the button below to restore access.",
+    "duration": "Restriction duration",
+    "chooseDuration": "Choose a duration",
+    "oneHour": "1 hour",
+    "oneDay": "1 day",
+    "oneWeek": "7 days",
+    "thirtyDays": "30 days",
+    "suspend": "Restrict sign-in",
+    "restore": "Restore access",
+    "suspendConfirmation": "Restrict sign-in for this account for the selected duration?",
+    "restoreConfirmation": "Remove the sign-in restriction from this account?",
+    "unsupported": "Access changes for this account are not supported from this page.",
+    "suspendSuccess": "Sign-in restriction was saved.",
+    "restoreSuccess": "Sign-in restriction was removed.",
+    "invalidDuration": "Choose one of the supported durations.",
+    "protectedTarget": "The current admin account, another admin, or a non-user role cannot be restricted here."
+  },
   "adminSyncGuide": {
     "nav": "Sync guide",
     "title": "Troubleshoot synchronization",

@@ -7,9 +7,9 @@ use crate::ext::api::{
 };
 use crate::models::{AppState, WebApiLoginRequest};
 use crate::models::{
-  LoginParams, OAuthRedirect, OAuthRedirectToken, WebApiAdminCreateUserRequest,
-  WebApiAdminWorkspaceInviteRequest, WebApiChangePasswordRequest, WebApiCreateSSOProviderRequest,
-  WebApiInviteUserRequest, WebApiPutUserRequest,
+  LoginParams, OAuthRedirect, OAuthRedirectToken, WebApiAdminBanUserRequest,
+  WebApiAdminCreateUserRequest, WebApiAdminWorkspaceInviteRequest, WebApiChangePasswordRequest,
+  WebApiCreateSSOProviderRequest, WebApiInviteUserRequest, WebApiPutUserRequest,
 };
 use crate::response::WebApiResponse;
 use crate::session::{self, new_session_cookie, CodeSession, UserSession};
@@ -25,8 +25,8 @@ use base64::engine::Engine;
 use base64::prelude::BASE64_STANDARD_NO_PAD;
 use database_entity::dto::AFRole;
 use gotrue::params::{
-  AdminDeleteUserParams, AdminUserParams, CreateSSOProviderParams, GenerateLinkParams,
-  MagicLinkParams,
+  AdminDeleteUserParams, AdminUserBanParams, AdminUserParams, CreateSSOProviderParams,
+  GenerateLinkParams, MagicLinkParams,
 };
 use gotrue_entity::dto::{GotrueTokenResponse, SignUpResponse, UpdateGotrueUserParams, User};
 use rand::distributions::Alphanumeric;
@@ -59,6 +59,8 @@ pub fn router() -> Router<AppState> {
       "/admin/user/:user_uuid",
       delete(admin_delete_user_handler).put(admin_update_user_handler),
     )
+    .route("/admin/user/:user_uuid/ban", post(admin_ban_user_handler))
+    .route("/admin/user/:user_uuid/unban", post(admin_unban_user_handler))
     .route(
       "/admin/user/:email/generate-link",
       post(post_user_generate_link_handler),
@@ -354,7 +356,7 @@ async fn require_admin_htmx_request(
   state: &AppState,
   session: &UserSession,
   headers: &HeaderMap,
-) -> Result<(), WebApiError<'static>> {
+) -> Result<User, WebApiError<'static>> {
   if !is_same_origin_htmx_request(headers) {
     return Err(WebApiError::new(
       StatusCode::FORBIDDEN,
@@ -366,14 +368,24 @@ async fn require_admin_htmx_request(
     .gotrue_client
     .user_info(&session.token.access_token)
     .await?;
-  if user.role != "supabase_admin" {
+  if !crate::web_app::is_admin_role(&user.role) {
     return Err(WebApiError::new(
       StatusCode::FORBIDDEN,
       "admin role required",
     ));
   }
 
-  Ok(())
+  Ok(user)
+}
+
+fn admin_user_ban_duration(duration: &str) -> Option<&'static str> {
+  match duration {
+    "1h" => Some("1h"),
+    "24h" => Some("24h"),
+    "168h" => Some("168h"),
+    "720h" => Some("720h"),
+    _ => None,
+  }
 }
 
 fn is_same_origin_htmx_request(headers: &HeaderMap) -> bool {
@@ -401,7 +413,7 @@ fn is_same_origin_htmx_request(headers: &HeaderMap) -> bool {
 
 #[cfg(test)]
 mod admin_workspace_invitation_tests {
-  use super::is_same_origin_htmx_request;
+  use super::{admin_user_ban_duration, is_same_origin_htmx_request};
   use axum::http::{HeaderMap, HeaderValue};
 
   #[test]
@@ -438,6 +450,17 @@ mod admin_workspace_invitation_tests {
     assert!(!is_same_origin_htmx_request(
       &same_origin_without_fetch_metadata
     ));
+  }
+
+  #[test]
+  fn admin_account_suspension_accepts_only_supported_durations() {
+    assert_eq!(admin_user_ban_duration("1h"), Some("1h"));
+    assert_eq!(admin_user_ban_duration("24h"), Some("24h"));
+    assert_eq!(admin_user_ban_duration("168h"), Some("168h"));
+    assert_eq!(admin_user_ban_duration("720h"), Some("720h"));
+    assert_eq!(admin_user_ban_duration("none"), None);
+    assert_eq!(admin_user_ban_duration("876000h"), None);
+    assert_eq!(admin_user_ban_duration("1d"), None);
   }
 }
 
@@ -528,6 +551,75 @@ async fn admin_update_user_handler(
     )
     .await?;
   Ok(res.into())
+}
+
+async fn admin_ban_user_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(user_uuid): Path<String>,
+  headers: HeaderMap,
+  Form(param): Form<WebApiAdminBanUserRequest>,
+) -> Result<axum::response::Response, WebApiError<'static>> {
+  let admin = require_admin_htmx_request(&state, &session, &headers).await?;
+  let Some(duration) = admin_user_ban_duration(&param.duration) else {
+    let labels = crate::i18n::admin_user_access_labels();
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      labels.invalid_duration,
+    ));
+  };
+
+  update_admin_user_access(&state, &session, &admin, &user_uuid, duration, true).await
+}
+
+async fn admin_unban_user_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(user_uuid): Path<String>,
+  headers: HeaderMap,
+) -> Result<axum::response::Response, WebApiError<'static>> {
+  let admin = require_admin_htmx_request(&state, &session, &headers).await?;
+  update_admin_user_access(&state, &session, &admin, &user_uuid, "none", false).await
+}
+
+async fn update_admin_user_access(
+  state: &AppState,
+  session: &UserSession,
+  admin: &User,
+  user_uuid: &str,
+  duration: &str,
+  suspended: bool,
+) -> Result<axum::response::Response, WebApiError<'static>> {
+  let target = state
+    .gotrue_client
+    .admin_user_details(&session.token.access_token, user_uuid)
+    .await?;
+  if !crate::web_app::can_manage_user_access(admin, &target) {
+    let labels = crate::i18n::admin_user_access_labels();
+    return Err(WebApiError::new(
+      StatusCode::FORBIDDEN,
+      labels.protected_target,
+    ));
+  }
+
+  state
+    .gotrue_client
+    .admin_update_user(
+      &session.token.access_token,
+      user_uuid,
+      &AdminUserBanParams {
+        ban_duration: duration.to_owned(),
+      },
+    )
+    .await?;
+
+  let labels = crate::i18n::admin_user_access_labels();
+  let message = if suspended {
+    labels.suspend_success
+  } else {
+    labels.restore_success
+  };
+  Ok((htmx_trigger("adminUserAccessUpdated"), message).into_response())
 }
 
 async fn post_user_generate_link_handler(

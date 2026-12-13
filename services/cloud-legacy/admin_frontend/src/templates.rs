@@ -7,7 +7,7 @@ use crate::{
   ext::entities::WorkspaceUsageLimits,
   i18n::{
     AdminGuestLabels, AdminImportLabels, AdminInvitationLabels, AdminSyncGuideLabels,
-    AdminWorkspaceLabels, AdminWorkspaceMemberLabels,
+    AdminUserAccessLabels, AdminWorkspaceLabels, AdminWorkspaceMemberLabels,
   },
 };
 
@@ -299,6 +299,10 @@ pub struct UserDetails<'a> {
 #[template(path = "components/admin_user_details.html")]
 pub struct AdminUserDetails<'a> {
   pub user: &'a gotrue_entity::dto::User,
+  pub labels: &'a AdminUserAccessLabels,
+  pub can_manage_access: bool,
+  pub is_access_banned: bool,
+  pub access_status_unknown: bool,
 }
 
 #[derive(Template)]

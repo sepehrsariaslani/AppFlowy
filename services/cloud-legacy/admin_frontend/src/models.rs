@@ -29,6 +29,11 @@ pub struct WebApiPutUserRequest {
 }
 
 #[derive(Deserialize)]
+pub struct WebApiAdminBanUserRequest {
+  pub duration: String,
+}
+
+#[derive(Deserialize)]
 pub struct WebApiChangePasswordRequest {
   pub new_password: String,
   pub confirm_password: String,

@@ -14,6 +14,7 @@ use axum::extract::{Path, Query, State};
 use axum::response::{IntoResponse, Redirect, Result};
 use axum::{response::Html, routing::get, Router};
 use axum_extra::extract::CookieJar;
+use chrono::{DateTime, Utc};
 use gotrue_entity::dto::User;
 use std::collections::HashSet;
 use std::time::Duration;
@@ -1124,14 +1125,22 @@ async fn admin_user_details_handler(
   session: UserSession,
   Path(user_id): Path<String>,
 ) -> Result<Html<String>, WebAppError> {
-  require_admin(&state, &session).await?;
+  let admin = require_admin(&state, &session).await?;
   let user = state
     .gotrue_client
     .admin_user_details(&session.token.access_token, &user_id)
     .await
     .map_err(|_| WebAppError::LoginRedirectRequired(state.config.path_prefix.clone()))?;
 
-  render_template(templates::AdminUserDetails { user: &user })
+  let access_status = user_access_ban_status(user.banned_until.as_deref(), Utc::now());
+  let labels = crate::i18n::admin_user_access_labels();
+  render_template(templates::AdminUserDetails {
+    can_manage_access: can_manage_user_access(&admin, &user),
+    is_access_banned: access_status == Some(true),
+    access_status_unknown: access_status.is_none(),
+    user: &user,
+    labels: &labels,
+  })
 }
 
 fn render_template<T>(x: T) -> Result<Html<String>, WebAppError>
@@ -1146,8 +1155,20 @@ fn is_admin(user: &User) -> bool {
   is_admin_role(&user.role)
 }
 
-fn is_admin_role(role: &str) -> bool {
+pub(crate) fn is_admin_role(role: &str) -> bool {
   role == "supabase_admin"
+}
+
+pub(crate) fn can_manage_user_access(admin: &User, target: &User) -> bool {
+  is_admin(&admin) && admin.id != target.id && target.role == "authenticated"
+}
+
+fn user_access_ban_status(until: Option<&str>, now: DateTime<Utc>) -> Option<bool> {
+  let Some(until) = until else {
+    return Some(false);
+  };
+  let timestamp = DateTime::parse_from_rfc3339(until).ok()?;
+  Some(timestamp.with_timezone(&Utc) > now)
 }
 
 async fn require_admin(state: &AppState, session: &UserSession) -> Result<User, WebAppError> {
@@ -1168,11 +1189,85 @@ fn is_template_manager(user: &User) -> bool {
 
 #[cfg(test)]
 mod tests {
-  use super::is_admin_role;
+  use super::{can_manage_user_access, is_admin_role, user_access_ban_status};
+  use chrono::{DateTime, Utc};
+  use gotrue_entity::dto::User;
+
+  fn user(id: &str, role: &str) -> User {
+    User {
+      id: id.to_owned(),
+      aud: String::new(),
+      role: role.to_owned(),
+      email: String::new(),
+      email_confirmed_at: None,
+      invited_at: None,
+      phone: String::new(),
+      phone_confirmed_at: None,
+      confirmation_sent_at: None,
+      confirmed_at: None,
+      recovery_sent_at: None,
+      new_email: None,
+      new_phone: None,
+      phone_change_sent_at: None,
+      email_change_sent_at: None,
+      reauthentication_sent_at: None,
+      last_sign_in_at: None,
+      app_metadata: serde_json::Value::Null,
+      user_metadata: serde_json::Value::Null,
+      factors: None,
+      identities: None,
+      created_at: String::new(),
+      updated_at: String::new(),
+      banned_until: None,
+      deleted_at: None,
+    }
+  }
 
   #[test]
   fn admin_authorization_uses_the_local_role_only() {
     assert!(is_admin_role("supabase_admin"));
     assert!(!is_admin_role("authenticated"));
+  }
+
+  #[test]
+  fn account_access_changes_only_apply_to_other_authenticated_users() {
+    let admin = user("admin-id", "supabase_admin");
+    assert!(can_manage_user_access(
+      &admin,
+      &user("member-id", "authenticated")
+    ));
+    assert!(!can_manage_user_access(
+      &admin,
+      &user("admin-id", "authenticated")
+    ));
+    assert!(!can_manage_user_access(
+      &admin,
+      &user("other-admin", "supabase_admin")
+    ));
+    assert!(!can_manage_user_access(
+      &admin,
+      &user("service", "service_role")
+    ));
+    assert!(!can_manage_user_access(
+      &user("member", "authenticated"),
+      &user("target", "authenticated")
+    ));
+  }
+
+  #[test]
+  fn account_access_status_distinguishes_active_expired_and_unreadable_bans() {
+    let now = DateTime::parse_from_rfc3339("2026-12-13T12:00:00Z")
+      .unwrap()
+      .with_timezone(&Utc);
+    assert_eq!(user_access_ban_status(None, now), Some(false));
+    assert_eq!(
+      user_access_ban_status(Some("2026-12-13T13:00:00Z"), now),
+      Some(true)
+    );
+    assert_eq!(
+      user_access_ban_status(Some("2026-12-13T11:00:00Z"), now),
+      Some(false)
+    );
+    assert_eq!(user_access_ban_status(Some("invalid"), now), None);
   }
 }

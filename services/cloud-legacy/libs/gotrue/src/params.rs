@@ -28,6 +28,25 @@ pub struct AdminUserParams {
   pub ban_duration: String,
 }
 
+#[derive(Debug, Serialize)]
+pub struct AdminUserBanParams {
+  pub ban_duration: String,
+}
+
+#[cfg(test)]
+mod tests {
+  use super::AdminUserBanParams;
+
+  #[test]
+  fn account_ban_update_serializes_only_the_ban_duration() {
+    let value = serde_json::to_value(AdminUserBanParams {
+      ban_duration: "none".to_owned(),
+    })
+    .unwrap();
+    assert_eq!(value, serde_json::json!({ "ban_duration": "none" }));
+  }
+}
+
 #[derive(Deserialize, Serialize)]
 pub struct GenerateLinkParams {
   #[serde(rename = "type")]
