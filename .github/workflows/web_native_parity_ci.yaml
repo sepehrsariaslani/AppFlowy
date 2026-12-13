@@ -573,6 +573,7 @@ jobs:
           src/components/editor/__tests__/ai-selection-guard.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.import.test.ts
+          src/components/editor/components/blocks/ai-meeting/__tests__/useAIMeetingImport.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingSpeakerBlock.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.summary-regenerate.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/RegenerateMenu.test.tsx
