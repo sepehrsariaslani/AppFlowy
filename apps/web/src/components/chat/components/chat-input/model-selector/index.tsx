@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toast } from 'sonner';
 
 import { ReactComponent as AISparksIcon } from '@/assets/icons/ai.svg';
 import { useModelSelectorContext } from '@/components/chat/contexts/model-selector-context';
@@ -52,6 +53,11 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
 
   // Track whether user has explicitly selected a model (prevents async init from overwriting)
   const userHasSelected = useRef(false);
+  const saveAttempt = useRef(0);
+
+  useLayoutEffect(() => () => {
+    saveAttempt.current += 1;
+  }, [chatId, requestInstance]);
 
   // Initialize: Load cached model or sync with context
   useEffect(() => {
@@ -164,6 +170,7 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
     async (modelName: string) => {
       // Mark as user-initiated to prevent async init from overwriting
       userHasSelected.current = true;
+      const attempt = ++saveAttempt.current;
 
       // Update UI immediately
       setSelectedModel(modelName);
@@ -184,13 +191,14 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
 
         try {
           await requestInstance.setCurrentModel(modelName);
-        } catch (error) {
-          console.error('Failed to save current model:', error);
-          // Cache is already updated, so user experience is not affected
+        } catch {
+          if (attempt === saveAttempt.current) {
+            toast.error(t('chat.modelPicker.saveError'));
+          }
         }
       }
     },
-    [setSelectedModelName, chatId, requestInstance]
+    [setSelectedModelName, chatId, requestInstance, t]
   );
 
   const filteredModels = models.filter((model) => {

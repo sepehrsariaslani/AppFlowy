@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { toast } from 'sonner';
 
 import { ModelSelector } from '@/components/chat/components/chat-input/model-selector';
 import { ModelSelectorContext, ModelSelectorContextType } from '@/components/chat/contexts/model-selector-context';
@@ -9,6 +10,7 @@ jest.mock('react-i18next', () => ({
   ...jest.requireActual('react-i18next'),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
+jest.mock('sonner', () => ({ toast: { error: jest.fn() } }));
 jest.mock('framer-motion', () => ({
   motion: { div: ({ children }: { children: ReactNode }) => <div>{children}</div> },
 }));
@@ -77,4 +79,44 @@ it('distinguishes empty server results from no search match', async () => {
   fireEvent.change(screen.getByRole('textbox', { name: 'chat.modelPicker.search' }), { target: { value: 'other' } });
   expect(screen.getByText('chat.modelPicker.noMatch')).toBeTruthy();
   expect(screen.queryByText('chat.modelPicker.empty')).toBeNull();
+});
+
+it('reports a rejected preference save without changing the selected session model', async () => {
+  jest.mocked(toast.error).mockClear();
+  const setCurrentModel = jest.fn().mockRejectedValue(new Error('storage unavailable'));
+  const setSelectedModelName = jest.fn();
+  render(picker({
+    selectedModelName: 'Saved',
+    setSelectedModelName,
+    requestInstance: {
+      getModelList: jest.fn().mockResolvedValue({ models: [{ name: 'Session choice' }] }),
+      setCurrentModel,
+    },
+  }));
+  fireEvent.click(await screen.findByTestId('model-option-Session choice'));
+  await act(async () => {});
+  expect(setCurrentModel).toHaveBeenCalledWith('Session choice');
+  expect(setSelectedModelName.mock.calls.filter(([, explicit]) => explicit)).toEqual([['Session choice', true]]);
+  expect(toast.error).toHaveBeenCalledWith('chat.modelPicker.saveError');
+});
+
+it.each(['new choice', 'new requester'])('ignores a rejected save after a %s', async (change) => {
+  jest.mocked(toast.error).mockClear();
+  let fail!: (reason: Error) => void;
+  const setCurrentModel = jest.fn()
+    .mockImplementationOnce(() => new Promise<void>((_, reject) => { fail = reject; }))
+    .mockResolvedValue(undefined);
+  const getModelList = jest.fn().mockResolvedValue({ models: [{ name: 'First' }, { name: 'Second' }] });
+  const first = { selectedModelName: 'Saved', requestInstance: { getModelList, setCurrentModel } };
+  const { rerender } = render(picker(first));
+  fireEvent.click(await screen.findByTestId('model-option-First'));
+
+  if (change === 'new requester') {
+    rerender(picker({ ...first, requestInstance: { getModelList, setCurrentModel } }));
+  } else {
+    fireEvent.click(screen.getByTestId('model-option-Second'));
+  }
+
+  await act(async () => fail(new Error('stale failure')));
+  expect(toast.error).not.toHaveBeenCalled();
 });

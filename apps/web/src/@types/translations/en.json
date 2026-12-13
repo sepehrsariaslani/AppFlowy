@@ -405,6 +405,7 @@
       "search": "Search models...",
       "loading": "Loading models...",
       "loadError": "Couldn't load the model list. Your current selection hasn't changed.",
+      "saveError": "The model preference wasn't saved. You may need to select it again when you reopen this view.",
       "retry": "Retry",
       "empty": "The service didn't return any available models.",
       "noMatch": "No models match your search."
