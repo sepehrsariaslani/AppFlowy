@@ -18,7 +18,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       url: new URL(`/templates/${categorySlug(category.name)}`, hambaftSiteOrigin).href,
     }));
 
-    return [...pages, ...categoryUrls, ...templates];
+    // Different catalog names can normalize to the same category URL.
+    const unique = new Map<string, MetadataRoute.Sitemap[number]>();
+    for (const entry of [...pages, ...categoryUrls, ...templates]) {
+      if (!unique.has(entry.url)) unique.set(entry.url, entry);
+    }
+
+    return [...unique.values()];
   } catch {
     return pages;
   }

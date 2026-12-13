@@ -29,8 +29,11 @@ const template = {
   related_templates: [],
 };
 
+// Distinct names and IDs can share the same canonical category pathname.
+const categoryVariant = { ...category, id: 'catalog-test-category-variant', name: 'project-management-fixture', rank: 1 };
+
 const catalog = new Map([
-  ['/api/template-center/category', { categories: [category] }],
+  ['/api/template-center/category', { categories: [category, categoryVariant] }],
   ['/api/template-center/template', { templates: [template] }],
   ['/api/template-center/template/' + templateId, template],
   ['/api/template-center/homepage', { featured_templates: [], new_templates: [], template_groups: [] }],
