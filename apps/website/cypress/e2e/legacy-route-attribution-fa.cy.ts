@@ -20,17 +20,6 @@ describe('Persian legacy route attribution', () => {
     }
   });
 
-  it('uses the single site main landmark for the attributed careers page', () => {
-    cy.viewport(390, 844);
-    cy.visit('/join');
-    cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
-    cy.get('#hambaft-main-content [data-testid="appflowy-legacy-careers"]')
-      .should('have.attr', 'dir', 'rtl');
-    cy.get('a.hambaft-skip-link').should('have.attr', 'href', '#hambaft-main-content');
-    cy.get('[data-testid="appflowy-legacy-careers"] a[href="https://appflowy.com/join"]')
-      .should('be.visible');
-  });
-
   it('keeps AppFlowy download and Hambaft availability clearly separate', () => {
     cy.request('/download').then(({ status, body }) => {
       expect(status).to.equal(200);
