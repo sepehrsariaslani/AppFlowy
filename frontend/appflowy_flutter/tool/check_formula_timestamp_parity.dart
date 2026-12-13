@@ -621,7 +621,7 @@ Future<void> main() async {
       'parseDate(prop("ImportedDeadline"))',
       propertyValue: (_) => original,
     );
-    expect(local, DateTime(2024, 3, 1));
+    expect(local, DateTime(2024, 3));
     expect(
       evaluate('timestamp(parseDate("٢٠٢٤-٠٧-١٠T١٧:٣٥:١٠.١٢٣+٠٣:٣٠"))'),
       DateTime.utc(2024, 7, 10, 14, 5, 10, 123).millisecondsSinceEpoch,
