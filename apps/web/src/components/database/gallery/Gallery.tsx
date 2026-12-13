@@ -191,7 +191,7 @@ export function Gallery() {
   const nativeExtra = useNativeGallerySettings ? extra : null;
   const authenticated = useIsAuthenticatedOptional();
   const accountId = useAuthenticatedUserIdOptional();
-  const showSprintReview = useNativeGallerySettings && !grouping.isGrouped && grouping.ready &&
+  const showSprintReview = useNativeGallerySettings && grouping.ready &&
     authenticated && Boolean(accountId && databaseContext.workspaceId) && !readOnly && databaseContext.canWrite !== false;
   const cardSize = resolveGalleryCardSize(settings, nativeExtra);
   const { navigateToRow: openGalleryRow } = useNativeRowOpeningContext(databaseContext, nativeExtra, 'gallery');
@@ -207,6 +207,7 @@ export function Gallery() {
   }, [fields, nativeExtra]);
   const subgroup = loadNativeSubgroups ? readNativeSubgroupSettings(extra) : null;
   const subgroupFieldId = subgroup?.fieldId !== grouping.fieldId ? subgroup?.fieldId : undefined;
+  const canReviewVisibleCards = showSprintReview && !subgroupFieldId;
   const { field: subgroupField, clock: subgroupFieldVersion } = useFieldSelector(subgroupFieldId ?? '');
   const subgroupModel = useMemo(() => {
     void subgroupFieldVersion;
@@ -440,11 +441,14 @@ export function Gallery() {
   const canDeleteGroups =
     !readOnly && grouping.fieldType !== FieldType.CreatedBy && grouping.fieldType !== FieldType.LastEditedBy;
 
+  const groupedSprintRowIds = new Set<string>();
   // Each group pages on its own, so "Load more" always grows the group it was clicked in.
   const groupedGrid = grouping.isGrouped
     ? visibleGroups.map((group) => {
         const limit = groupLimits[group.id] ?? GALLERY_INITIAL_ROW_LIMIT;
         const rows = group.collapsed ? [] : group.rows.slice(0, limit);
+
+        if (canReviewVisibleCards) rows.forEach(({ id }) => groupedSprintRowIds.add(id));
         const remaining = group.rows.length - rows.length;
         // Figma puts "New page" in the last row's free slot and falls back to the footer when the row is full.
         const showNewPageTile = !subgroupModel && !readOnly && remaining === 0 && rows.length % columnCount !== 0;
@@ -548,11 +552,11 @@ export function Gallery() {
         className='w-full py-2'
         style={{ paddingInlineEnd: effectivePaddingEnd, paddingInlineStart: effectivePaddingStart }}
       >
-        {showSprintReview && (
+        {canReviewVisibleCards && (
           <VisibleSprintOverview
             scope={subgroupScope}
             extra={nativeExtra}
-            rowIds={(visibleRows ?? []).map(({ id }) => id)}
+            rowIds={grouping.isGrouped ? [...groupedSprintRowIds] : (visibleRows ?? []).map(({ id }) => id)}
           />
         )}
         <div ref={gridRef} data-testid='gallery-content'>

@@ -55,7 +55,9 @@ jest.mock('@/components/database/feed/useFeedSearch', () => ({
   useFeedSearch: jest.fn(({ rows }: { rows: unknown }) => rows),
 }));
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { value?: string }) => key === 'nativeSprint.taskCount' ? `${key}:${values?.value}` : key,
+  }),
 }));
 
 jest.mock('../GalleryCard', () => ({
@@ -420,11 +422,11 @@ describe('Gallery pagination lifecycle', () => {
     Array.from({ length: count }, (_, index) => ({ height: 36, id: `${prefix}-${index}` }));
 
   function mockGroupedView(
-    groups: Array<{ id: string; rows: ReturnType<typeof groupRows>; isDefault?: boolean }>,
+    groups: Array<{ id: string; rows: ReturnType<typeof groupRows>; isDefault?: boolean; collapsed?: boolean }>,
     fieldName = 'Status',
     fieldType = 3
   ) {
-    const gridGroups = groups.map((group) => ({ ...group, collapsed: false, isDefault: !!group.isDefault, label: group.id }));
+    const gridGroups = groups.map((group) => ({ ...group, collapsed: !!group.collapsed, isDefault: !!group.isDefault, label: group.id }));
 
     mockUseGalleryView.mockReturnValue({
       compactMode: false,
@@ -593,6 +595,48 @@ describe('Gallery pagination lifecycle', () => {
     unmount();
     rowDoc.destroy();
     fieldDoc.destroy();
+  });
+
+  it('reviews only distinct cards rendered in open primary Gallery groups', () => {
+    const first = groupRows('open', 60);
+
+    mockGroupedView([
+      { id: 'open', rows: first },
+      { id: 'duplicate', rows: first.slice(0, 1) },
+      { id: 'collapsed', rows: groupRows('closed', 1), collapsed: true },
+    ]);
+    mockAccountId.mockReturnValue('owner');
+    mockUseDatabaseContext.mockReturnValue({
+      ...mockUseDatabaseContext(), workspaceId: 'workspace', canWrite: true,
+    });
+    const extra = {
+      databaseSprintsV1: {
+        version: 1,
+        assignments: { 'open-0': 'visible', 'open-59': 'later', 'closed-0': 'collapsed' },
+        sprints: [
+          { id: 'visible', name: 'Visible sprint', phase: 'active', start: '2026-12-01', end: '2026-12-07' },
+          { id: 'later', name: 'Later sprint', phase: 'planned', start: '2026-12-08', end: '2026-12-14' },
+          { id: 'collapsed', name: 'Collapsed sprint', phase: 'planned', start: '2026-12-15', end: '2026-12-22' },
+        ],
+      },
+    };
+    jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery-owner', extra });
+    const { rerender } = render(<Gallery />);
+    const visible = screen.getByText('Visible sprint').closest('button')!;
+
+    expect(visible.textContent).toContain('nativeSprint.taskCount:1');
+    expect(screen.queryByText('Later sprint')).toBeNull();
+    expect(screen.queryByText('Collapsed sprint')).toBeNull();
+    fireEvent.click(screen.getByTestId('gallery-load-more'));
+    expect(screen.getByText('Later sprint')).toBeTruthy();
+    expect(screen.queryByText('Collapsed sprint')).toBeNull();
+
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-owner',
+      extra: { ...extra, databaseSubgroupV1: { version: 1, fieldId: 'secondary' } },
+    });
+    rerender(<Gallery />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
   });
 
   it('pages each group on its own so Load more grows the group it was clicked in', () => {
