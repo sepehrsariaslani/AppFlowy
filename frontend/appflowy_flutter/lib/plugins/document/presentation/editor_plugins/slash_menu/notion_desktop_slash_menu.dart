@@ -63,7 +63,8 @@ class NotionDesktopSlashMenu extends SelectionMenuService {
 
   @override
   Future<void> show() async {
-    if (_closed || !context.mounted || editorState.isDisposed) return;
+    final menuContext = context;
+    if (_closed || !menuContext.mounted || editorState.isDisposed) return;
     final selection = editorState.selection;
     if (selection == null || !selection.isCollapsed) return;
     _nodeId = editorState.getNodeAtPath(selection.start.path)?.id;
@@ -71,8 +72,8 @@ class NotionDesktopSlashMenu extends SelectionMenuService {
     if (_commandNode() == null) return;
     // The caret rect belongs to the new layout after slash insertion.
     await WidgetsBinding.instance.endOfFrame;
-    if (_closed || !context.mounted || _commandNode() == null) return;
-    final overlay = Overlay.of(context, rootOverlay: true);
+    if (_closed || !menuContext.mounted || _commandNode() == null) return;
+    final overlay = Overlay.of(menuContext, rootOverlay: true);
     final overlayBox = overlay.context.findRenderObject();
     final box = editorState.renderBox;
     final rects = editorState.selectionRects();
@@ -86,7 +87,7 @@ class NotionDesktopSlashMenu extends SelectionMenuService {
     final editorRect = (box.localToGlobal(Offset.zero) - origin) & box.size;
     final visible = editorRect.intersect(Offset.zero & overlayBox.size);
     if (visible.width <= 8 || visible.height <= 8) return;
-    final direction = Directionality.of(context);
+    final direction = Directionality.of(menuContext);
     final rect = slashPopupRect(
       visible.deflate(4),
       rects.first.shift(-origin),
@@ -94,7 +95,7 @@ class NotionDesktopSlashMenu extends SelectionMenuService {
     );
     if (rect == null) return;
     _rect = rect;
-    final captured = InheritedTheme.capture(from: context, to: overlay.context);
+    final captured = InheritedTheme.capture(from: menuContext, to: overlay.context);
     _entry = OverlayEntry(
       builder: (context) => captured.wrap(
         Directionality(
