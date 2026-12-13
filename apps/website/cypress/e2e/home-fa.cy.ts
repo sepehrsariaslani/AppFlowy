@@ -864,13 +864,16 @@ describe('Persian Hambaft home introduction', () => {
       });
       cy.get('#hambaft-guide').within(() => {
         cy.contains('summary', 'برای اولین پروژه چه چیزهایی ثبت کنم؟').click();
-        cy.contains('a', 'دیدن نمونهٔ مدیریت پروژه').should('be.visible').and('have.attr', 'href', '#hambaft-capabilities');
+        cy.contains('a', 'دیدن نمونهٔ مدیریت پروژه').should('be.visible').and('have.attr', 'href', '/use-cases/project-management');
         cy.contains('summary', 'از کجا وارد نسخهٔ وب شوم؟').click();
         cy.get('[data-testid="hambaft-guide-workspace"]').should('be.visible').and('have.attr', 'href', workspaceHref);
         cy.get('[data-testid="hambaft-guide-workspace-unavailable"]').should('not.exist');
       });
     });
     cy.get('.appflowy-footer .bottom').contains('© ۲۰۲۶ هم‌بافت · Hambaft').should('exist');
+    cy.get('#hambaft-guide').contains('a', 'دیدن نمونهٔ مدیریت پروژه').scrollIntoView().click();
+    cy.location('pathname').should('eq', '/use-cases/project-management');
+    cy.get('[data-testid="hambaft-project-use-case"]').contains('h1', 'مدیریت پروژه از درخواست تا تحویل').should('be.visible');
   });
 
   it('explains verified product workflows in Persian and keeps the mobile examples usable', () => {

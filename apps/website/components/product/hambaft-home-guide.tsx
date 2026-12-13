@@ -81,7 +81,8 @@ export default function HambaftHomeGuide() {
           <p className='mt-3 text-sm leading-7 text-text-secondary'>
             سه کار واقعی را در جدول پروژه ثبت کنید و به هرکدام وضعیت، مسئول و موعد بدهید. برای مرور کارها بر اساس وضعیت، همان جدول را در نمای برد باز کنید.
           </p>
-          <Link className='mt-3 inline-block text-sm font-medium underline underline-offset-4' href='#hambaft-capabilities'>
+          <Link className='mt-3 inline-flex min-h-11 items-center rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+            href='/use-cases/project-management'>
             دیدن نمونهٔ مدیریت پروژه
           </Link>
         </details>
