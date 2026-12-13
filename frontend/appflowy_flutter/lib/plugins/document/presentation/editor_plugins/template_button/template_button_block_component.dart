@@ -746,7 +746,6 @@ class TemplateButtonBlockComponentWidgetState
                         ),
                         leading: Text('${index + 1}'),
                         trailing: Wrap(
-                          spacing: 0,
                           children: [
                             IconButton(
                               tooltip: 'notionTemplateButton.moveUp'.tr(),

@@ -169,7 +169,6 @@ class _TextHeadingActionListState extends State<TextHeadingActionList> {
                 selected: selectingCommand == command,
                 button: true,
                 child: FlowyButton(
-                  leftIconSize: const Size.square(16),
                   leftIcon: FlowySvg(command.svg),
                   iconPadding: 8,
                   text: FlowyText(
