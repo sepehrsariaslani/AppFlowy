@@ -13,6 +13,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { AbstractType, Map as YMap, type Transaction, type YEvent } from 'yjs';
 
 import { subscribeRowDocRelease } from '@/application/database-blob/row-doc-retention';
@@ -2318,6 +2319,8 @@ function orderDatabaseGroupsForPrimarySort(
  * observing only the database view is not sufficient when a cell is edited.
  */
 export function useDatabaseGroupingSelector(layout: DatabaseViewLayout): DatabaseGrouping {
+  const { t } = useTranslation();
+  const unknownPerson = t('chart.groups.unknownPerson');
   const {
     dataSource,
     createRow,
@@ -2683,7 +2686,7 @@ export function useDatabaseGroupingSelector(layout: DatabaseViewLayout): Databas
 
       return {
         id,
-        label: getGroupLabel(id, field, content, now, identifierLabels),
+        label: getGroupLabel(id, field, content, now, identifierLabels, undefined, { unknownPerson }),
         rows: groupRows,
         isDefault: id === currentFieldId,
         visible: !hidden && !automaticallyHidden,
@@ -2728,6 +2731,7 @@ export function useDatabaseGroupingSelector(layout: DatabaseViewLayout): Databas
     rowOrders,
     rowsHydrated,
     ungroupedGrouping,
+    unknownPerson,
     view,
   ]);
 

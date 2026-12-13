@@ -131,6 +131,8 @@ on:
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
       - 'apps/web/src/application/database-yjs/native-gallery-settings.ts'
       - 'apps/web/src/application/database-yjs/selector.ts'
+      - 'apps/web/src/application/database-yjs/group.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/group.test.ts'
       - 'apps/web/src/application/types.ts'
       - 'apps/web/src/components/database/components/settings/GalleryLayoutSettings.tsx'
       - 'apps/web/src/components/database/components/settings/__tests__/GalleryLayoutSettings.test.tsx'
@@ -380,6 +382,8 @@ on:
       - 'apps/web/src/components/database/gallery/Gallery.tsx'
       - 'apps/web/src/application/database-yjs/native-gallery-settings.ts'
       - 'apps/web/src/application/database-yjs/selector.ts'
+      - 'apps/web/src/application/database-yjs/group.ts'
+      - 'apps/web/src/application/database-yjs/__tests__/group.test.ts'
       - 'apps/web/src/application/types.ts'
       - 'apps/web/src/components/database/components/settings/GalleryLayoutSettings.tsx'
       - 'apps/web/src/components/database/components/settings/__tests__/GalleryLayoutSettings.test.tsx'
@@ -590,6 +594,7 @@ jobs:
           src/application/database-yjs/__tests__/native-task-dependencies.test.ts
           src/application/database-yjs/__tests__/native-sprint-plan.test.ts
           src/application/database-yjs/__tests__/native-subgroups.test.ts
+          src/application/database-yjs/__tests__/group.test.ts
           src/components/database/grid/__tests__/GridSprintOverview.test.tsx
           src/components/database/timeline/__tests__/nativeDependencyOverlay.test.tsx
           src/components/database/timeline/__tests__/groupOccurrences.test.tsx
