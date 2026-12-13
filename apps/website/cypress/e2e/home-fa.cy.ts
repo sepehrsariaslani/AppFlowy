@@ -274,12 +274,30 @@ describe('Persian Hambaft home introduction', () => {
       cy.contains('h2', 'نسخهٔ موبایل AppFlowy').should('be.visible');
       cy.get('button[aria-label="دریافت AppFlowy از App Store"]').should('be.visible');
       cy.get('button[aria-label="دریافت AppFlowy از Google Play"]').should('be.visible');
-      cy.get('img[alt="نمونهٔ تابلوی پیگیری پروژه در نسخهٔ موبایل AppFlowy"]').should('be.visible');
+      cy.get('img[alt="نمونهٔ تابلوی پیگیری پروژه در نسخهٔ موبایل AppFlowy"]').scrollIntoView().should(($image) => {
+        expect(($image[0] as HTMLImageElement).naturalWidth).to.be.greaterThan(0);
+      });
     });
     cy.get('[data-testid="upstream-download-start"]').should('not.exist');
     cy.get('head link[rel="canonical"]').should('have.attr', 'href', 'https://appflowy.com/download');
     cy.get('[data-testid="hambaft-legacy-download-notice"]').contains('a', 'دیدن وضعیت نسخه‌های هم‌بافت').click();
     cy.location('pathname').should('eq', '/download');
+  });
+
+  it('keeps the original AppFlowy store actions available when the phone illustration fails', () => {
+    cy.viewport(390, 844);
+    cy.intercept({ method: 'GET', pathname: /\/project-tracker-mobile-ui(?:\.[^/]+)?\.webp$/ },
+      { statusCode: 404 }).as('upstreamMobileTracker404');
+    cy.visit('/downloaded');
+    cy.get('[data-testid="upstream-mobile-app-banner"]').scrollIntoView().within(() => {
+      cy.get('[data-testid="upstream-mobile-tracker-slot"]').scrollIntoView();
+      cy.wait('@upstreamMobileTracker404').its('response.statusCode').should('eq', 404);
+      cy.get('[data-testid="upstream-mobile-tracker-image-fallback"]').should('be.visible')
+        .and('contain.text', 'تصویر نمونه بارگذاری نشد');
+      cy.get('button[aria-label="دریافت AppFlowy از App Store"]').should('be.visible').and('be.enabled');
+      cy.get('button[aria-label="دریافت AppFlowy از Google Play"]').should('be.visible').and('be.enabled');
+    });
+    cy.get('[data-testid="upstream-download-start"]').should('not.exist');
   });
 
   it('keeps Persian install instructions available when one upstream guide image fails', () => {
