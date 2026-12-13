@@ -162,7 +162,7 @@ describe('List incremental rendering', () => {
     });
   }
 
-  it('reviews sprints only for shown rows of the current standard List', () => {
+  it('reviews sprints only for shown rows, including ungrouped sub-item modes', () => {
     setUpFlatFilter({ 'row-2': 'row-1' });
     jest.mocked(useNativeViewExtra).mockReturnValue({
       scope: 'list-view',
@@ -172,9 +172,10 @@ describe('List incremental rendering', () => {
           version: 1,
           sprints: [
             { id: 'shown', name: 'اسپرینت نمایان', start: '2026-12-01', end: '2026-12-02', phase: 'active' },
-            { id: 'later', name: 'اسپرینت ردیف پنهان', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+            { id: 'child', name: 'اسپرینت زیرتسک', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+            { id: 'later', name: 'اسپرینت ردیف پنهان', start: '2026-12-05', end: '2026-12-06', phase: 'planned' },
           ],
-          assignments: { 'row-1': 'shown', 'row-100': 'later' },
+          assignments: { 'row-1': 'shown', 'row-2': 'child', 'row-100': 'later' },
         },
       },
     });
@@ -183,11 +184,27 @@ describe('List incremental rendering', () => {
     const overview = screen.getByText('nativeSprint.overview');
     const review = within(overview.closest('details')!);
 
+    const mode = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
+
     expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.getByText('اسپرینت زیرتسک')).toBeTruthy();
     expect(review.queryByText('اسپرینت ردیف پنهان')).toBeNull();
     expect(screen.queryByTestId('list-row-row-100')).toBeNull();
-    fireEvent.change(screen.getByRole('combobox', { name: 'grid.subItemInclude.label' }), { target: { value: 'children' } });
-    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+
+    fireEvent.change(mode, { target: { value: 'children' } });
+    expect(review.queryByText('اسپرینت نمایان')).toBeNull();
+    expect(review.getByText('اسپرینت زیرتسک')).toBeTruthy();
+
+    fireEvent.change(mode, { target: { value: 'parents' } });
+    expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.queryByText('اسپرینت زیرتسک')).toBeNull();
+
+    fireEvent.change(mode, { target: { value: 'nested' } });
+    expect(review.getByText('اسپرینت زیرتسک')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'grid.subItemBranches.collapse' }));
+    expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.queryByText('اسپرینت زیرتسک')).toBeNull();
+    expect(review.queryByText('اسپرینت ردیف پنهان')).toBeNull();
   });
 
   it('chooses parents or sub-items before the page slice and never adds back filtered rows', () => {

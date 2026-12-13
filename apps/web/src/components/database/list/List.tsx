@@ -209,7 +209,8 @@ function ListContent() {
   }, [grouping.ready, onRendered, rowOrders]);
 
   const visibleRows = useMemo(() => getVisibleListRows(displayRows, visibleRowLimit), [displayRows, visibleRowLimit]);
-  const showSprintReview = canReadSubItems && grouping.ready && !useGroupedView && !subset;
+  // Share the same filtered, folded and paginated projection as the flat List render.
+  const showSprintReview = canReadSubItems && grouping.ready && !useGroupedView;
   const sprintRowIds = useMemo(() => showSprintReview ? (visibleRows ?? []).map(({ id }) => id) : [], [showSprintReview, visibleRows]);
   const remainingRowCount = getListRemainingRowCount(displayRows, visibleRowLimit);
   const loadMoreRows = useCallback(() => {
