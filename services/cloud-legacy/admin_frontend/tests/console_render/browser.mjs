@@ -1062,6 +1062,8 @@ try {
         return {
           language: root.lang, direction: getComputedStyle(form).direction,
           emailDirection: getComputedStyle(email).direction,
+          passwordHelp: [...(password.getAttribute('aria-describedby') ?? '').split(/\\s+/)]
+            .map((id) => document.getElementById(id)?.textContent.trim()).filter(Boolean),
           labels: [email, password].map((input) => input.labels[0].textContent.trim()),
           endpoints: [...form.querySelectorAll('button')].map((button) => button.getAttribute('hx-post')),
           redirectsTo: form.elements.namedItem('redirect_to').value,
@@ -1076,6 +1078,7 @@ try {
       assert.equal(login.language, 'fa');
       assert.equal(login.direction, 'rtl');
       assert.equal(login.emailDirection, 'ltr');
+      assert.deepEqual(login.passwordHelp, ['اگر گذرواژه وارد نکنید، پیوند ورود به ایمیلتان فرستاده می‌شود.']);
       assert.deepEqual(login.labels, ['ایمیل', 'گذرواژه']);
       assert.deepEqual(login.endpoints, ['../web-api/signin', '../web-api/signup']);
       assert.equal(login.redirectsTo, '/web/admin/home');

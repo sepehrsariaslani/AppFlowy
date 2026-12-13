@@ -43,6 +43,8 @@ mod tests {
             r#"<html lang="fa" dir="rtl">"#,
             r#"<label for="email">ایمیل</label>"#,
             r#"<label for="password">گذرواژه</label>"#,
+            r#"aria-describedby="legacy-login-password-help""#,
+            r#"id="legacy-login-password-help""#,
             "اگر گذرواژه وارد نکنید",
             "ثبت‌نام",
             r#"name="redirect_to" value="/console-test/admin/home""#,
