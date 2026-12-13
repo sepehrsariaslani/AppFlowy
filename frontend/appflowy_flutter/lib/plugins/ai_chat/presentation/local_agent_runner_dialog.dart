@@ -1489,7 +1489,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       obscureText: obscure,
       minLines: minLines,
       maxLines: maxLines,
-      textAlign: TextAlign.start,
       onChanged: (value) {
         setState(() => _confirmDataDisclosure = false);
         onChanged?.call(value);
