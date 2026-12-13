@@ -225,6 +225,32 @@ describe('Flutter import state and editor integration', () => {
     expect(onFinished).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])('keeps the correct result after a second language-aware job (success: %s)', async (success) => {
+    mocked.submitMeetingTranscript
+      .mockResolvedValueOnce({ id: 'initial-job', status: 'queued' })
+      .mockResolvedValueOnce({ id: 'language-job', status: 'queued' });
+    mocked.getMeetingTranscript.mockResolvedValueOnce({
+      id: 'initial-job', status: 'completed', text: 'Initial transcript', language_code: 'en',
+    });
+    if (success) {
+      mocked.getMeetingTranscript.mockResolvedValueOnce({
+        id: 'language-job', status: 'completed', text: 'Language-aware transcript', language_code: 'en',
+      });
+    } else {
+      mocked.getMeetingTranscript.mockRejectedValueOnce(new Error('Offline during second job'));
+    }
+    const { result, readData, transcriptBlockId, onFinished } = fixture();
+
+    await act(async () => { await result.current.importSource(file()); });
+
+    expect(mocked.submitMeetingTranscript).toHaveBeenCalledTimes(2);
+    expect(readData().transcript_id).toBe(success ? 'language-job' : 'initial-job');
+    expect(JSON.stringify(traverseBlock(transcriptBlockId, mockEditor.sharedRoot))).toContain(
+      success ? 'Language-aware transcript' : 'Initial transcript'
+    );
+    expect(onFinished).toHaveBeenCalledTimes(1);
+  });
+
   it('preserves custom titles', async () => {
     const { result, readData } = fixture({ title: 'Custom meeting title' });
 
