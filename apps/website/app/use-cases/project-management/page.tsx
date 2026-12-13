@@ -175,12 +175,12 @@ export default function ProjectManagementUseCase() {
           </p>
         </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-board-review'>
-          <h3 className='text-sm font-bold text-text-primary'>مرور اسپرینت در برد معمولی</h3>
+          <h3 className='text-sm font-bold text-text-primary'>مرور اسپرینت در برد و زیرگروه‌های آن</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
             اگر همان نما برنامهٔ اسپرینت دارد و بخش «اسپرینت‌ها» در برد معمولی نمایش داده می‌شود، مرور فقط کارت‌های ستون‌های نمایان را در نظر می‌گیرد. کارِ مشترک بین دو ستون یک‌بار شمرده می‌شود.
           </p>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
-            مرور در برد با گروه‌بندی ثانویه یا هنگام انتخاب گروهی فعال نیست. نگاه‌کردن به مرور، کارها را بین دوره‌ها جابه‌جا نمی‌کند.
+            در حالت زیرگروه‌های برد، فقط کارت‌های بخش‌های باز و بارگذاری‌شده شمرده می‌شوند. هنگام انتخاب گروهی، مرور غیرفعال است. نگاه‌کردن به مرور، کارها را بین دوره‌ها جابه‌جا نمی‌کند.
           </p>
         </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-planning-default'>
