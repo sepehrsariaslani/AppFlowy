@@ -22,6 +22,7 @@ import { buildMeetingTranscriptVtt } from '../meeting-transcript-vtt';
 let mockEditor: YjsEditor;
 let mockReadOnly = false;
 const mockFetch = jest.fn();
+const mockSessionCurrent = jest.fn(() => true);
 const mockMeetingSourceScroll = jest.fn();
 const docs: Y.Doc[] = [];
 const mockT = (key: string, options?: Record<string, unknown>) => {
@@ -39,6 +40,10 @@ jest.mock('@/components/app/hooks/useServerInfo', () => ({ useIsOfficialHosted: 
 jest.mock('@/application/services/domains/billing', () => ({ getSubscriptionLink: jest.fn() }));
 jest.mock('@/components/editor/EditorContext', () => ({ useEditorContext: () => ({ workspaceId: 'workspace', viewId: 'view' }) }));
 jest.mock('@/components/chat/request/writer-request', () => ({ WriterRequest: jest.fn().mockImplementation(() => ({ fetchAIAssistant: mockFetch })) }));
+jest.mock('@/application/session/token', () => ({
+  ...jest.requireActual('@/application/session/token'),
+  isTokenSessionCurrent: () => mockSessionCurrent(),
+}));
 jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn(), success: jest.fn() } }));
 jest.mock('../AIMeetingRecording', () => ({ AIMeetingRecording: () => null }));
 jest.mock('@/components/_shared/popover', () => ({
@@ -129,6 +134,7 @@ afterAll(() => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockReadOnly = false;
+  mockSessionCurrent.mockReturnValue(true);
   mockFetch.mockReset();
   jest.spyOn(CustomEditor, 'setBlockData').mockImplementation((editor, blockId, updates) => {
     updateMeetingData(editor, blockId, updates as Partial<AIMeetingBlockData>);
@@ -267,6 +273,27 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
     expect(Node.string(traverseBlock(summaryId, sharedRoot)!)).toBe('Candidate first summary.');
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('only shows a deferred preview failure in the current session (%s)', async (current) => {
+    jest.spyOn(console, 'error').mockImplementation(jest.fn());
+    const { sharedRoot, summaryId } = renderMeeting();
+    const before = traverseBlock(summaryId, sharedRoot);
+    let fail!: (error: Error) => void;
+
+    mockFetch.mockImplementation(() => new Promise((_resolve, reject) => {
+      fail = reject;
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preview a new summary' }));
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+
+    mockSessionCurrent.mockReturnValue(current);
+    await act(async () => { fail(new Error('Deferred preview failure')); });
+
+    if (current) expect(notify.error).toHaveBeenCalledWith(expect.stringContaining('Deferred preview failure'));
+    else expect(notify.error).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
+    expect(traverseBlock(summaryId, sharedRoot)).toEqual(before);
   });
 
   it('does not save a first draft after its source is removed', async () => {

@@ -260,7 +260,8 @@ export function useAIMeetingRegenerate({
       currentData = (meeting?.data ?? {}) as AIMeetingBlockData;
       speakerInfoMap = readSpeakerInfoMap(currentData.speaker_info_map);
       if (overrides?.skipSummaryIfPresent && hasSummary()) return;
-      if (previewOnly && (!isTokenSessionCurrent(session) || reviewInputs(sections) !== sourceSnapshot)) {
+      if (previewOnly && !isTokenSessionCurrent(session)) return;
+      if (previewOnly && reviewInputs(sections) !== sourceSnapshot) {
         notify.error(t('document.aiMeeting.draft.changed'));
         return;
       }
@@ -333,7 +334,7 @@ export function useAIMeetingRegenerate({
         })
       );
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || (previewOnly && !isTokenSessionCurrent(session))) return;
       const baseMessage = t('document.aiMeeting.regenerate.failed', {
         defaultValue: 'Failed to regenerate summary',
       });
