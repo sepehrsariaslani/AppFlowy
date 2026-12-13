@@ -17,6 +17,7 @@ const MAX_PAGE_SIZE: u32 = 100;
 
 pub fn admin_scope() -> Scope {
   web::scope("/api/admin")
+    .service(web::resource("/imports").route(web::get().to(list_import_tasks_handler)))
     .service(web::resource("/workspaces").route(web::get().to(list_workspaces_handler)))
     .service(
       web::resource("/workspaces/{workspace_id}/invitations")
@@ -134,10 +135,88 @@ struct AdminWorkspaceMemberPage {
   total_count: i64,
 }
 
+#[derive(Debug, Serialize, FromRow)]
+struct AdminImportTask {
+  task_id: Uuid,
+  file_size: i64,
+  workspace_id: String,
+  workspace_name: Option<String>,
+  user_name: Option<String>,
+  user_email: Option<String>,
+  status: i16,
+  created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Serialize)]
+struct AdminImportTaskPage {
+  imports: Vec<AdminImportTask>,
+  page: u32,
+  page_size: u32,
+  total_count: i64,
+}
+
 #[derive(Debug, Deserialize)]
 struct AdminWorkspaceInvitationRequest {
   email: String,
   role: AFRole,
+}
+
+async fn list_import_tasks_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  query: Query<AdminListQuery>,
+) -> actix_web::Result<JsonAppResponse<AdminImportTaskPage>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let (page, page_size, offset) = normalized_pagination(&query);
+  let total_count = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM public.af_import_task")
+    .fetch_one(&state.pg_pool)
+    .await
+    .map_err(|error| {
+      tracing::error!("Failed to count admin import tasks: {:?}", error);
+      actix_web::error::ErrorInternalServerError("import task listing failed")
+    })?;
+
+  let imports = sqlx::query_as::<_, AdminImportTask>(
+    r#"
+      SELECT
+        task.task_id,
+        task.file_size,
+        task.workspace_id,
+        workspace.workspace_name,
+        user_account.name AS user_name,
+        user_account.email AS user_email,
+        task.status,
+        task.created_at
+      FROM public.af_import_task AS task
+      LEFT JOIN public.af_user AS user_account ON user_account.uid = task.created_by
+      LEFT JOIN public.af_workspace AS workspace
+        ON workspace.workspace_id::text = task.workspace_id
+      ORDER BY task.created_at DESC, task.task_id DESC
+      LIMIT $1 OFFSET $2
+    "#,
+  )
+  .bind(i64::from(page_size))
+  .bind(offset)
+  .fetch_all(&state.pg_pool)
+  .await
+  .map_err(|error| {
+    tracing::error!("Failed to read admin import task page: {:?}", error);
+    actix_web::error::ErrorInternalServerError("import task listing failed")
+  })?;
+
+  Ok(
+    AppResponse::Ok()
+      .with_data(AdminImportTaskPage {
+        imports,
+        page,
+        page_size,
+        total_count,
+      })
+      .into(),
+  )
 }
 
 async fn list_workspaces_handler(

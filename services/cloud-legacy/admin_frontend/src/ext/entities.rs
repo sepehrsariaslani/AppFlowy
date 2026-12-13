@@ -117,6 +117,26 @@ pub struct AdminGuest {
   pub joined_at: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct AdminImportTaskPage {
+  pub imports: Vec<AdminImportTask>,
+  pub page: u32,
+  pub page_size: u32,
+  pub total_count: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AdminImportTask {
+  pub task_id: Uuid,
+  pub file_size: i64,
+  pub workspace_id: String,
+  pub workspace_name: Option<String>,
+  pub user_name: Option<String>,
+  pub user_email: Option<String>,
+  pub status: i16,
+  pub created_at: String,
+}
+
 #[derive(Deserialize)]
 #[allow(dead_code)]
 pub struct UserProfile {

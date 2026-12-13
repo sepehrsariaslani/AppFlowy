@@ -31,6 +31,15 @@
     type="button"
     class="sidebar-item"
     hx-target="#sidebar-content"
+    data-console-nav="imports"
+    hx-get="../../web/components/admin/imports"
+  >
+    {{ imports_nav_label|escape }}
+  </button>
+  <button
+    type="button"
+    class="sidebar-item"
+    hx-target="#sidebar-content"
     data-console-nav="workspaces"
     hx-get="../../web/components/admin/workspaces"
   >

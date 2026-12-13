@@ -129,6 +129,36 @@ pub struct AdminGuestLabels {
   pub remove_success: String,
 }
 
+pub struct AdminImportLabels {
+  pub nav: String,
+  pub load_failed: String,
+  pub title: String,
+  pub description: String,
+  pub total: String,
+  pub table_caption: String,
+  pub task_id: String,
+  pub user: String,
+  pub workspace: String,
+  pub file_size: String,
+  pub status: String,
+  pub created_at: String,
+  pub not_recorded: String,
+  pub unknown_user: String,
+  pub unnamed_workspace: String,
+  pub pending: String,
+  pub completed: String,
+  pub failed: String,
+  pub expired: String,
+  pub cancelled: String,
+  pub unknown_status: String,
+  pub empty: String,
+  pub page: String,
+  pub of: String,
+  pub pagination: String,
+  pub previous: String,
+  pub next: String,
+}
+
 pub struct AdminWorkspaceMemberLabels {
   pub load_failed: String,
   pub title: String,
@@ -363,6 +393,51 @@ pub fn admin_guest_labels() -> AdminGuestLabels {
     remove: text("remove"),
     remove_confirmation: text("removeConfirmation"),
     remove_success: text("removeSuccess"),
+  }
+}
+
+pub fn admin_import_labels() -> AdminImportLabels {
+  let translations = translations("fa");
+  let section = translations
+    .get("adminImports")
+    .and_then(Value::as_object)
+    .expect("adminImports translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminImports translation: {key}"))
+      .to_owned()
+  };
+
+  AdminImportLabels {
+    nav: text("nav"),
+    load_failed: text("loadFailed"),
+    title: text("title"),
+    description: text("description"),
+    total: text("total"),
+    table_caption: text("tableCaption"),
+    task_id: text("taskId"),
+    user: text("user"),
+    workspace: text("workspace"),
+    file_size: text("fileSize"),
+    status: text("status"),
+    created_at: text("createdAt"),
+    not_recorded: text("notRecorded"),
+    unknown_user: text("unknownUser"),
+    unnamed_workspace: text("unnamedWorkspace"),
+    pending: text("pending"),
+    completed: text("completed"),
+    failed: text("failed"),
+    expired: text("expired"),
+    cancelled: text("cancelled"),
+    unknown_status: text("unknownStatus"),
+    empty: text("empty"),
+    page: text("page"),
+    of: text("of"),
+    pagination: text("pagination"),
+    previous: text("previous"),
+    next: text("next"),
   }
 }
 
@@ -620,6 +695,50 @@ mod tests {
         "remove",
         "removeConfirmation",
         "removeSuccess",
+      ] {
+        assert!(section
+          .get(key)
+          .and_then(serde_json::Value::as_str)
+          .is_some());
+      }
+    }
+  }
+
+  #[test]
+  fn admin_import_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminImports")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin import locale section");
+      for key in [
+        "nav",
+        "loadFailed",
+        "title",
+        "description",
+        "total",
+        "tableCaption",
+        "taskId",
+        "user",
+        "workspace",
+        "fileSize",
+        "status",
+        "createdAt",
+        "notRecorded",
+        "unknownUser",
+        "unnamedWorkspace",
+        "pending",
+        "completed",
+        "failed",
+        "expired",
+        "cancelled",
+        "unknownStatus",
+        "empty",
+        "page",
+        "of",
+        "pagination",
+        "previous",
+        "next",
       ] {
         assert!(section
           .get(key)

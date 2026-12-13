@@ -4,8 +4,9 @@ use shared_entity::dto::{auth_dto::SignInTokenResponse, workspace_dto::Workspace
 use super::{
   check_response,
   entities::{
-    AdminGuestPage, AdminInvitationPage, AdminWorkspaceMemberPage, AdminWorkspacePage, UserProfile,
-    UserUsageLimit, WorkspaceBlobUsage, WorkspaceDocUsage, WorkspaceMember, WorkspaceUsageLimits,
+    AdminGuestPage, AdminImportTaskPage, AdminInvitationPage, AdminWorkspaceMemberPage,
+    AdminWorkspacePage, UserProfile, UserUsageLimit, WorkspaceBlobUsage, WorkspaceDocUsage,
+    WorkspaceMember, WorkspaceUsageLimits,
   },
   error::Error,
   from_json_response,
@@ -186,6 +187,29 @@ pub async fn get_admin_guests(
   let resp = http_client
     .get(format!(
       "{}/api/admin/guests?page={}&page_size={}",
+      appflowy_cloud_base_url.trim_end_matches('/'),
+      page,
+      page_size
+    ))
+    .header("Authorization", format!("Bearer {}", access_token))
+    .send()
+    .await?;
+
+  from_json_response(resp).await
+}
+
+pub async fn get_admin_import_tasks(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  page: u32,
+  page_size: u32,
+) -> Result<AdminImportTaskPage, Error> {
+  let http_client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(10))
+    .build()?;
+  let resp = http_client
+    .get(format!(
+      "{}/api/admin/imports?page={}&page_size={}",
       appflowy_cloud_base_url.trim_end_matches('/'),
       page,
       page_size

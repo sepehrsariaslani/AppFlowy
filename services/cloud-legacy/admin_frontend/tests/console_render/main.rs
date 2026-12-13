@@ -14,6 +14,7 @@ mod tests {
         invitations_nav_label: &'a str,
         guests_nav_label: &'a str,
         sync_guide_nav_label: &'a str,
+        imports_nav_label: &'a str,
     }
 
     struct DashboardMetricFixture {
@@ -39,6 +40,7 @@ mod tests {
             invitations_nav_label: "فهرست دعوت‌ها",
             guests_nav_label: "فهرست مهمان‌ها",
             sync_guide_nav_label: "راهنمای همگام‌سازی",
+            imports_nav_label: "وضعیت واردسازی‌ها",
         }
     }
 
@@ -264,6 +266,51 @@ mod tests {
         workspace_id: &'static str,
         workspace_name: &'static str,
         joined_at: &'static str,
+    }
+
+    struct ImportLabelsFixture {
+        title: &'static str,
+        description: &'static str,
+        total: &'static str,
+        table_caption: &'static str,
+        task_id: &'static str,
+        user: &'static str,
+        workspace: &'static str,
+        file_size: &'static str,
+        status: &'static str,
+        created_at: &'static str,
+        not_recorded: &'static str,
+        empty: &'static str,
+        page: &'static str,
+        of: &'static str,
+        pagination: &'static str,
+        previous: &'static str,
+        next: &'static str,
+    }
+
+    struct ImportRowFixture {
+        task_id: &'static str,
+        user_name: &'static str,
+        user_email: &'static str,
+        workspace_name: &'static str,
+        workspace_id: &'static str,
+        file_size: &'static str,
+        status: &'static str,
+        created_at: &'static str,
+    }
+
+    #[derive(Template)]
+    #[template(path = "components/admin_imports.html")]
+    struct AdminImportsFixture<'a> {
+        rows: &'a [ImportRowFixture],
+        total_count: i64,
+        current_page: u32,
+        page_count: u32,
+        previous_page: u32,
+        next_page: u32,
+        show_previous: bool,
+        show_next: bool,
+        labels: &'a ImportLabelsFixture,
     }
 
     #[derive(Template)]
@@ -705,6 +752,63 @@ mod tests {
     }
 
     #[test]
+    fn admin_import_list_renders_real_status_fields_without_private_file_data() {
+        let rows = [ImportRowFixture {
+            task_id: "8f8b50aa-8dcb-4139-bb56-0883a221416e",
+            user_name: "کاربر <آزمایشی>",
+            user_email: "user@example.invalid",
+            workspace_name: "فضای <اصلی>",
+            workspace_id: "a7e214a2-65a1-499c-ae69-68f29bedf4e1",
+            file_size: "1.2 kB",
+            status: "در انتظار یا در حال اجرا",
+            created_at: "2026-12-12T10:30:00Z",
+        }];
+        let labels = ImportLabelsFixture {
+            title: "کارهای واردسازی",
+            description: "وضعیت واقعی؛ نشانی فایل نمایش داده نمی‌شود.",
+            total: "تعداد کارها",
+            table_caption: "فهرست کارهای واردسازی",
+            task_id: "شناسهٔ کار",
+            user: "کاربر",
+            workspace: "فضای کاری",
+            file_size: "حجم فایل",
+            status: "وضعیت",
+            created_at: "زمان ثبت",
+            not_recorded: "ثبت نشده",
+            empty: "کاری برای نمایش نیست.",
+            page: "صفحه",
+            of: "از",
+            pagination: "صفحه‌بندی کارها",
+            previous: "صفحهٔ قبل",
+            next: "صفحهٔ بعد",
+        };
+        let html = AdminImportsFixture {
+            rows: &rows,
+            total_count: 51,
+            current_page: 2,
+            page_count: 2,
+            previous_page: 1,
+            next_page: 3,
+            show_previous: true,
+            show_next: false,
+            labels: &labels,
+        }
+        .render()
+        .unwrap();
+
+        assert!(html.contains(r#"data-console-section="imports""#));
+        assert!(html.contains("hx-get=\"../../web/components/admin/imports?page=1&amp;page_size=50\""));
+        assert!(html.contains("&lt;آزمایشی&gt;"));
+        assert!(html.contains("&lt;اصلی&gt;"));
+        assert!(html.contains("در انتظار یا در حال اجرا"));
+        assert!(html.contains("1.2 kB"));
+        assert!(!html.contains("<آزمایشی>"));
+        assert!(!html.contains("presigned"));
+        assert!(!html.contains("file_url"));
+        assert!(!html.contains("page=3&amp;page_size=50"));
+    }
+
+    #[test]
     fn hambaft_login_uses_persian_labels_and_only_configured_oauth_providers() {
         let html = LoginV2Fixture {
             path_prefix: "/hambaft-console",
@@ -785,6 +889,9 @@ mod tests {
         assert!(html.contains("راهنمای همگام‌سازی"));
         assert!(html.contains(r#"data-console-nav="sync-guide""#));
         assert!(html.contains(r#"hx-get="../../web/components/admin/sync-guide""#));
+        assert!(html.contains("وضعیت واردسازی‌ها"));
+        assert!(html.contains(r#"data-console-nav="imports""#));
+        assert!(html.contains(r#"hx-get="../../web/components/admin/imports""#));
         assert!(html.contains(r#"data-console-nav="health""#));
         assert!(html.contains(r#"data-console-nav="workspaces""#));
         assert!(html.contains(r#"data-console-nav="invitations""#));

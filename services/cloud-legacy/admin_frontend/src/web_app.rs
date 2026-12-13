@@ -2,7 +2,7 @@ use crate::askama_entities::WorkspaceWithMembers;
 use crate::error::WebAppError;
 use crate::ext::api::{
   accept_workspace_invitation, get_accepted_workspace_invitations, get_admin_guests,
-  get_admin_invitations, get_admin_workspace_members, get_admin_workspaces,
+  get_admin_import_tasks, get_admin_invitations, get_admin_workspace_members, get_admin_workspaces,
   get_pending_workspace_invitations, get_user_owned_workspaces, get_user_profile,
   get_user_workspace_limit, get_user_workspace_usages, get_user_workspaces, get_workspace_members,
   verify_token_cloud,
@@ -26,6 +26,7 @@ const MAX_ADMIN_USER_PAGES: u32 = 1_000;
 const ADMIN_WORKSPACE_PAGE_SIZE: u32 = 50;
 const ADMIN_INVITATION_PAGE_SIZE: u32 = 50;
 const ADMIN_GUEST_PAGE_SIZE: u32 = 50;
+const ADMIN_IMPORT_PAGE_SIZE: u32 = 50;
 
 pub fn router(state: AppState) -> Router<AppState> {
   Router::new()
@@ -74,6 +75,7 @@ fn component_router() -> Router<AppState> {
     )
     .route("/admin/invitations", get(admin_invitations_handler))
     .route("/admin/guests", get(admin_guests_handler))
+    .route("/admin/imports", get(admin_imports_handler))
     .route("/admin/templates", get(admin_templates_handler))
     // SSO
     .route("/admin/sso", get(admin_sso_handler))
@@ -567,6 +569,70 @@ async fn admin_guests_handler(
   })
 }
 
+async fn admin_imports_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Query(query): Query<AdminWorkspacePageQuery>,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let labels = crate::i18n::admin_import_labels();
+  let page = get_admin_import_tasks(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    query.page.unwrap_or(1).max(1),
+    ADMIN_IMPORT_PAGE_SIZE,
+  )
+  .await
+  .map_err(|error| {
+    tracing::error!("Error getting global import task list: {:?}", error);
+    WebAppError::BadGateway(labels.load_failed.clone())
+  })?;
+
+  let rows = page
+    .imports
+    .into_iter()
+    .map(|task| templates::AdminImportRow {
+      task_id: task.task_id.to_string(),
+      user_name: task
+        .user_name
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| labels.unknown_user.clone()),
+      user_email: task
+        .user_email
+        .filter(|email| !email.trim().is_empty())
+        .unwrap_or_else(|| labels.not_recorded.clone()),
+      workspace_name: task
+        .workspace_name
+        .filter(|name| !name.trim().is_empty())
+        .unwrap_or_else(|| labels.unnamed_workspace.clone()),
+      workspace_id: task.workspace_id,
+      file_size: human_bytes::human_bytes(task.file_size.max(0) as f64),
+      status: match task.status {
+        0 => labels.pending.clone(),
+        1 => labels.completed.clone(),
+        2 => labels.failed.clone(),
+        3 => labels.expired.clone(),
+        4 => labels.cancelled.clone(),
+        _ => labels.unknown_status.clone(),
+      },
+      created_at: task.created_at,
+    })
+    .collect::<Vec<_>>();
+  let page_count = admin_page_count(page.total_count, page.page_size);
+
+  render_template(templates::AdminImports {
+    rows: &rows,
+    total_count: page.total_count,
+    current_page: page.page,
+    page_count,
+    previous_page: page.page.saturating_sub(1),
+    next_page: page.page.saturating_add(1),
+    show_previous: page.page > 1,
+    show_next: page.page < page_count,
+    labels: &labels,
+  })
+}
+
 fn admin_page_count(total_count: i64, page_size: u32) -> u32 {
   total_count
     .max(0)
@@ -860,6 +926,7 @@ async fn admin_home_handler(
   let invitation_labels = crate::i18n::admin_invitation_labels();
   let guest_labels = crate::i18n::admin_guest_labels();
   let sync_guide_labels = crate::i18n::admin_sync_guide_labels();
+  let import_labels = crate::i18n::admin_import_labels();
 
   let (users, workspaces, invitations, guests) = tokio::join!(
     load_all_admin_users(&state, &session),
@@ -921,6 +988,7 @@ async fn admin_home_handler(
     invitations_nav_label: &invitation_labels.nav,
     guests_nav_label: &guest_labels.nav,
     sync_guide_nav_label: &sync_guide_labels.nav,
+    imports_nav_label: &import_labels.nav,
   })
 }
 

@@ -1,0 +1,62 @@
+<section class="admin-console-tools admin-imports" lang="fa" dir="rtl" data-console-section="imports"
+  aria-labelledby="admin-imports-heading">
+  <h2 id="admin-imports-heading">{{ labels.title|escape }}</h2>
+  <p>{{ labels.description|escape }}</p>
+  <p class="admin-users-count" role="status">{{ labels.total|escape }}: <strong>{{ total_count }}</strong></p>
+
+  {% if rows.is_empty() %}
+  <p>{{ labels.empty|escape }}</p>
+  {% else %}
+  <div class="admin-users-scroll admin-imports-scroll" role="region" aria-labelledby="admin-imports-caption" tabindex="0">
+    <table class="admin-users-table">
+      <caption id="admin-imports-caption">{{ labels.table_caption|escape }}</caption>
+      <thead>
+        <tr>
+          <th scope="col">{{ labels.task_id|escape }}</th>
+          <th scope="col">{{ labels.user|escape }}</th>
+          <th scope="col">{{ labels.workspace|escape }}</th>
+          <th scope="col">{{ labels.file_size|escape }}</th>
+          <th scope="col">{{ labels.status|escape }}</th>
+          <th scope="col">{{ labels.created_at|escape }}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><bdi dir="ltr">{{ row.task_id|escape }}</bdi></td>
+          <td>
+            <strong>{{ row.user_name|escape }}</strong>
+            <small><bdi dir="ltr">{{ row.user_email|escape }}</bdi></small>
+          </td>
+          <td>
+            <strong>{{ row.workspace_name|escape }}</strong>
+            <small class="admin-workspace-id">{{ labels.workspace|escape }}: <bdi dir="ltr">{{ row.workspace_id|escape }}</bdi></small>
+          </td>
+          <td><bdi dir="ltr">{{ row.file_size|escape }}</bdi></td>
+          <td>{{ row.status|escape }}</td>
+          <td>
+            {% if !row.created_at.is_empty() %}
+            <time class="console-date" data-console-time datetime="{{ row.created_at|escape }}"><span data-console-local-time hidden></span><bdi dir="ltr">{{ row.created_at|escape }}</bdi></time>
+            {% else %}{{ labels.not_recorded|escape }}{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if page_count > 1 %}
+  <nav class="admin-workspace-pagination" aria-label="{{ labels.pagination|escape }}">
+    {% if show_previous %}
+    <button type="button" class="button" hx-target="#sidebar-content"
+      hx-get="../../web/components/admin/imports?page={{ previous_page }}&amp;page_size=50">{{ labels.previous|escape }}</button>
+    {% endif %}
+    <span>{{ labels.page|escape }} {{ current_page }} {{ labels.of|escape }} {{ page_count }}</span>
+    {% if show_next %}
+    <button type="button" class="button" hx-target="#sidebar-content"
+      hx-get="../../web/components/admin/imports?page={{ next_page }}&amp;page_size=50">{{ labels.next|escape }}</button>
+    {% endif %}
+  </nav>
+  {% endif %}
+</section>
