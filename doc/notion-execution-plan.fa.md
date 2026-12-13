@@ -1,5 +1,16 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## وب — قطع مسیرهای ناخواسته به AppFlowy Cloud (جزئی، منتشرشده، ۲۰۲۶-۱۲-۱۳)
+
+- ریشهٔ خطای CORS این بود که وبِ استقرار Nginx بدون runtime config به‌کار افتاده بود و fallbackهای وب به `test.appflowy.cloud` و endpoint مستقیم Chat به `beta.appflowy.cloud` می‌رفتند. ورودی Docker اکنون runtime config را امن و idempotent تزریق می‌کند؛ fallback API، GoTrue و WebSocket نیز مبدأ همان سایت است و درخواست‌های Chat از `APPFLOWY_BASE_URL` استفاده می‌کنند.
+- پیوند دانلود موبایل از `appflowy.com` به مقصد هم‌بافت تغییر کرد. مسیرهای اصلی فایل، احراز هویت، sync و API در دامنهٔ خودمیزبان‌اند؛ Cloud سرویس `self_hosted: true` گزارش می‌کند و PostgreSQL، GoTrue، Redis، MinIO، Search، Worker و Cloud در Compose همین سرور اجرا می‌شوند. پشتیبانی مشتری از ادغام‌های مستقل مثل Google Drive یا GitHub تغییری نکرده است.
+- فایل‌های این گام: `apps/web/docker/entrypoint.sh`, `entrypoint.test.cjs`, `package.json`, `src/utils/runtime-config-value.ts`, `src/utils/server-info.ts`, `src/application/services/js-services/http/cloud-config.ts`, consumerهای fallback در `atomic-creation`, `errors` و hookهای دیتابیس/اشتراک، `src/components/chat/lib/requets.ts`, `src/components/ws/useAppflowyWebSocket.ts`, `src/utils/open_schema.ts` و آزمون‌های مبدأ/Chat.
+- release وب `/srv/hambaft/web-release-selfhosted-api-20261213-r1` فعال است؛ فقط کانتینر `appflowy_web` بازسازی شد و backup تنظیم Compose در `hambaft.stage.yml.before-selfhosted-api-20261213` باقی است. push به GitHub انجام نشد.
+- Vite build با ۱۰٬۳۱۵ ماژول در ۷:۱۶ موفق شد؛ هشدارهای موجودِ Browserslist قدیمی، کلاس‌های مبهم Tailwind، importهای ترکیبی و chunk بزرگ باقی‌اند. پنج suite Jest برابر ۹۰/۹۰، آزمون Node ورودی Docker برابر ۲/۲، ESLint هدفمند، `sh -n` و `git diff --check` موفق‌اند.
+- smoke زنده: صفحه و ۴ فایل JS/CSS پیوندشده پاسخ موفق دارند؛ runtime config فقط مبدأ `app.hambaft.ir`، مسیر `/gotrue` و `wss://app.hambaft.ir/ws/v2` را دارد؛ اسکن assetهای منتشرشده دامنهٔ HTTP از AppFlowy پیدا نکرد. `/api/server-info` برابر ۲۰۰ و `self_hosted: true`؛ `/api/error-messages` برابر ۲۰۴؛ GoTrue settings برابر ۲۰۰؛ profile/workspace بدون نشست برابر ۴۰۱ هستند که پاسخ مورد انتظار برای درخواست بی‌توکن است.
+- QA مرورگر با نشست واقعی ممکن نشد (مرورگر خودکار و نشست آزمایشی معتبر در میزبان در دسترس نیستند)، بنابراین بسته‌شدن قطعی modal پس از ورود تأیید نشده است. کاربر صفحه را hard refresh و در صورت لزوم یک بار خارج/وارد کند؛ AI طبق server-info هنوز `ai_enabled: false` است. ادغام‌های غیر AppFlowy مانند Google Drive/GitHub خارج از تغییرند.
+- اقدام بعد: profile/workspace و modal را پس از ورود مجاز تأیید کنید؛ سپس handoff فعال زیرجدول را ادامه دهید: ساخت ردیف مستقل، انتخاب کالا از Relation، ذخیره و بازخوانی Cloud. تا آن QA انجام نشود، مرحلهٔ زیرجدول کامل محسوب نمی‌شود.
+
 ## تکمیل وب و کنسول فارسی (جزئی، ۲۰۲۶-۱۲-۱۳)
 
 - وب: مسیر ساخت ردیف مستقل زیرجدول از Grid فرزند و پیوند همان شناسه به Relation والد حفظ شد؛ آزمون UI اکنون callback ساخت را تا نوشتن شناسه در Relation والد دنبال می‌کند. Relation «نام کالا» همچنان از انتخاب‌گر استاندارد AppFlowy استفاده می‌کند و Grid فشرده زبانه‌ها و فیلترهای سراسری را پنهان می‌کند.

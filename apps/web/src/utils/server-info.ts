@@ -1,6 +1,8 @@
 import type { ServerInfo } from '@/application/services/js-services/http/auth-api';
 import { getConfigValue } from '@/utils/runtime-config';
 
+import { getSameOriginBaseURL } from './runtime-config-value';
+
 export type ServerInfoState =
   | { status: 'loading' | 'unavailable' | 'unsupported'; info?: undefined }
   | { status: 'available'; info: ServerInfo };
@@ -12,7 +14,7 @@ const listeners = new Set<() => void>();
 let snapshot: { serverUrl: string; state: ServerInfoState } | undefined;
 
 function configuredServerUrl(): string {
-  return getConfigValue('APPFLOWY_BASE_URL', 'https://test.appflowy.cloud');
+  return getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL());
 }
 
 /** The auth layer's refresh loop owns this snapshot; UI and error formatters share it. */

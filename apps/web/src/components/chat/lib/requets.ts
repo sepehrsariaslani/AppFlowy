@@ -1,11 +1,14 @@
 import axios, { InternalAxiosRequestConfig } from 'axios';
 
+import { getConfigValue } from '@/utils/runtime-config';
+import { getSameOriginBaseURL } from '@/utils/runtime-config-value';
+
 /* Create an axios instance with the default configuration
  * **Note**: This function is used to create the initial instance of axios, it's used in development mode
  */
 export function createInitialInstance() {
   return axios.create({
-    baseURL: 'https://beta.appflowy.cloud',
+    baseURL: getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL()),
     headers: {
       'Content-Type': 'application/json',
     },

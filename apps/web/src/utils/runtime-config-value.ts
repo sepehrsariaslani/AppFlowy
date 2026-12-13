@@ -13,6 +13,31 @@ export interface RuntimeConfig {
   APPFLOWY_MCP_BASE_URL?: string;
 }
 
+/** Use this app's own origin when a self-hosted deployment omits runtime API configuration. */
+export function getSameOriginBaseURL(locationValue?: Pick<Location, 'origin'>): string {
+  const currentLocation = locationValue ?? (typeof window === 'undefined' ? undefined : window.location);
+
+  return currentLocation?.origin ?? '';
+}
+
+export function getSameOriginGoTrueURL(locationValue?: Pick<Location, 'origin'>): string {
+  const baseURL = getSameOriginBaseURL(locationValue);
+
+  return baseURL ? `${baseURL}/gotrue` : '/gotrue';
+}
+
+export function getSameOriginWebSocketURL(
+  locationValue?: Pick<Location, 'host' | 'protocol'>
+): string {
+  const currentLocation = locationValue ?? (typeof window === 'undefined' ? undefined : window.location);
+
+  if (!currentLocation) return '';
+
+  const protocol = currentLocation.protocol === 'https:' ? 'wss:' : 'ws:';
+
+  return `${protocol}//${currentLocation.host}/ws/v2`;
+}
+
 /**
  * Keys a deployment may leave empty on purpose. The Docker entrypoints inject
  * the four URL keys, an unset one as '', and for these '' means "not set

@@ -57,12 +57,31 @@ if [ -n "${AF_BASE_URL}" ] || [ -n "${AF_GOTRUE_URL}" ] || [ -n "${AF_WS_V2_URL}
   echo ""
 fi
 
-# Create inline config script (always use new names internally)
+# Create inline config script (always use new names internally). The id lets
+# static Nginx deployments safely re-run this entrypoint on container restart.
 # APPFLOWY_MCP_BASE_URL is an optional override: empty uses the mcp_url Cloud advertises in server-info.
-CONFIG_SCRIPT="<script>window.__APP_CONFIG__={APPFLOWY_BASE_URL:'${APPFLOWY_BASE_URL}',APPFLOWY_GOTRUE_BASE_URL:'${APPFLOWY_GOTRUE_BASE_URL}',APPFLOWY_WS_BASE_URL:'${APPFLOWY_WS_BASE_URL}',APPFLOWY_MCP_BASE_URL:'${APPFLOWY_MCP_BASE_URL}'};</script>"
+CONFIG_SCRIPT="<script id=\"appflowy-runtime-config\">window.__APP_CONFIG__={APPFLOWY_BASE_URL:'${APPFLOWY_BASE_URL}',APPFLOWY_GOTRUE_BASE_URL:'${APPFLOWY_GOTRUE_BASE_URL}',APPFLOWY_WS_BASE_URL:'${APPFLOWY_WS_BASE_URL}',APPFLOWY_MCP_BASE_URL:'${APPFLOWY_MCP_BASE_URL}'};</script>"
+# Escape sed replacement metacharacters in URLs (notably '&') so query strings
+# are preserved both on first injection and when updating an existing script.
+CONFIG_SCRIPT_ESCAPED=$(printf '%s' "${CONFIG_SCRIPT}" | sed 's/[\\&]/\\&/g')
+INDEX_FILE="${APPFLOWY_WEB_ROOT:-/usr/share/nginx/html}/index.html"
 
-# Inject the config script into index.html right before </head>
-sed -i "s|</head>|${CONFIG_SCRIPT}</head>|g" /usr/share/nginx/html/index.html
+if [ ! -f "${INDEX_FILE}" ]; then
+  echo "ERROR: Web index not found at ${INDEX_FILE}"
+  exit 1
+fi
+
+if ! grep -q '</head>' "${INDEX_FILE}"; then
+  echo "ERROR: Web index has no </head> insertion point"
+  exit 1
+fi
+
+# Replace an existing runtime config or inject it once before </head>.
+if grep -q 'id="appflowy-runtime-config"' "${INDEX_FILE}"; then
+  sed -i "s|<script id=\"appflowy-runtime-config\">.*</script>|${CONFIG_SCRIPT_ESCAPED}|g" "${INDEX_FILE}"
+else
+  sed -i "s|</head>|${CONFIG_SCRIPT_ESCAPED}</head>|g" "${INDEX_FILE}"
+fi
 
 echo "Runtime configuration injected:"
 echo "  APPFLOWY_BASE_URL: ${APPFLOWY_BASE_URL}"

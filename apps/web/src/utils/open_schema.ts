@@ -1,4 +1,4 @@
-import { androidDownloadLink, desktopDownloadLink, openAppFlowySchema } from '@/utils/url';
+import { androidDownloadLink, desktopDownloadLink, iosDownloadLink, openAppFlowySchema } from '@/utils/url';
 
 type OS = 'ios' | 'android' | 'other';
 
@@ -110,9 +110,10 @@ export function openOrDownload(schema?: string) {
   const os = getOS();
 
   if (os === 'ios' || os === 'android') {
-    const universalLink = 'https://appflowy.com/download';
+    const universalLink = iosDownloadLink;
+    const androidTarget = new URL(androidDownloadLink);
     const intentUrl =
-      `intent://appflowy.com/download#Intent;` +
+      `intent://${androidTarget.host}${androidTarget.pathname}#Intent;` +
       'scheme=https;' +
       'package=io.appflowy.app;' +
       `S.browser_fallback_url=${encodeURIComponent(androidDownloadLink)};` +

@@ -9,8 +9,9 @@ import { captureTokenSession, getTokenParsed, invalidToken, isTokenSessionCurren
 import { messages } from '@/proto/messages';
 import { Log } from '@/utils/log';
 import { getConfigValue } from '@/utils/runtime-config';
+import { getSameOriginWebSocketURL } from '@/utils/runtime-config-value';
 
-const wsURL = getConfigValue('APPFLOWY_WS_BASE_URL', 'ws://localhost:8000/ws/v2');
+const wsURL = getConfigValue('APPFLOWY_WS_BASE_URL', getSameOriginWebSocketURL());
 
 // WebSocket close code enum
 enum CloseCode {

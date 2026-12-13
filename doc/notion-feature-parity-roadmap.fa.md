@@ -1,5 +1,12 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## وب — مبدأ خودمیزبان برای API و Chat (جزئی، منتشرشده، ۲۰۲۶-۱۲-۱۳)
+
+- رفع مسیرهای بیرونی AppFlowy: endpoint ثابت Chat و fallbackهای `test.appflowy.cloud` با آدرس runtime یا مبدأ همان سایت جایگزین شدند؛ API، GoTrue و WebSocket به دامنهٔ خودمیزبان می‌روند. لینک دانلود موبایل نیز به هم‌بافت اشاره می‌کند.
+- release `/srv/hambaft/web-release-selfhosted-api-20261213-r1` فعال شد؛ build Vite با ۱۰٬۳۱۵ ماژول، پنج suite Jest (۹۰/۹۰)، آزمون Node ورودی (۲/۲)، ESLint هدفمند و smoke زنده موفق‌اند. bundleهای منتشرشده دامنهٔ HTTP متعلق به AppFlowy ندارند. server-info مقدار `self_hosted: true` می‌دهد.
+- API error messages پاسخ ۲۰۴ و GoTrue settings پاسخ ۲۰۰ دادند؛ profile/workspace بدون نشست ۴۰۱ دادند و آزمون مرورگرِ نشست معتبر انجام نشده است. AI میزبان همچنان غیرفعال است؛ ادغام‌های غیر AppFlowy بیرون این تغییرند. push به GitHub انجام نشد.
+- گام بعد: ورود دوباره و QA مجاز profile/workspace و modal، سپس ادامهٔ child table طبق execution handoff.
+
 ## تکمیل وب و کنسول فارسی (جزئی، ۲۰۲۶-۱۲-۱۳)
 
 - رگرسیون ساخت ردیف زیرجدول اکنون پیوند شناسهٔ ردیف تازه به Relation والد را می‌سنجد؛ انتخاب‌گر نام کالا همان Relation استاندارد است. سه suite مرتبط ۱۷/۱۷ و آزمون Grid فشرده ۱/۱ موفق‌اند.

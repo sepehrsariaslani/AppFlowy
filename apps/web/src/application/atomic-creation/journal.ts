@@ -3,6 +3,7 @@ import { ClientValidationError } from '@/application/errors/client-validation-er
 import { postAtomicCreation } from '@/application/services/js-services/http/atomic-creation-api';
 import { captureTokenSession, isTokenSessionCurrent } from '@/application/session/token';
 import { getConfigValue } from '@/utils/runtime-config';
+import { getSameOriginBaseURL } from '@/utils/runtime-config-value';
 
 import { assertAtomicCreationAvailable, type AtomicCreationOwner } from './owner';
 import { validateAtomicCreationReceipt } from './receipt';
@@ -102,7 +103,7 @@ export async function listPendingAtomicCreations(owner: AtomicCreationOwner): Pr
 export async function discardPageCreationsFromEarlierLoads(workspaceId: string): Promise<void> {
   const session = captureTokenSession();
   const userId = session.userId;
-  const serverUrl = getConfigValue('APPFLOWY_BASE_URL', 'https://test.appflowy.cloud');
+  const serverUrl = getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL());
 
   if (!userId) return;
   await db.transaction('rw', db.atomic_creation, async () => {

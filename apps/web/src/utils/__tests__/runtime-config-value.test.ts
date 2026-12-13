@@ -1,4 +1,9 @@
-import { resolveConfigValue } from '../runtime-config-value';
+import {
+  getSameOriginBaseURL,
+  getSameOriginGoTrueURL,
+  getSameOriginWebSocketURL,
+  resolveConfigValue,
+} from '../runtime-config-value';
 
 const BUILD = { APPFLOWY_BASE_URL: 'https://build.example.com', APPFLOWY_MCP_BASE_URL: 'http://localhost:8002' };
 
@@ -31,5 +36,22 @@ describe('resolveConfigValue', () => {
     expect(resolveConfigValue('APPFLOWY_BASE_URL', 'fallback', { APPFLOWY_BASE_URL: '' }, BUILD)).toBe(
       'https://build.example.com'
     );
+  });
+});
+
+describe('self-hosted URL defaults', () => {
+  it('keeps API, authentication and websocket defaults on the current deployment origin', () => {
+    const location = { origin: 'https://app.example.test', host: 'app.example.test', protocol: 'https:' };
+
+    expect(getSameOriginBaseURL(location)).toBe('https://app.example.test');
+    expect(getSameOriginGoTrueURL(location)).toBe('https://app.example.test/gotrue');
+    expect(getSameOriginWebSocketURL(location)).toBe('wss://app.example.test/ws/v2');
+  });
+
+  it('uses ws for a local HTTP deployment and an empty API origin outside the browser', () => {
+    expect(getSameOriginWebSocketURL({ origin: 'http://localhost:3000', host: 'localhost:3000', protocol: 'http:' })).toBe(
+      'ws://localhost:3000/ws/v2'
+    );
+    expect(getSameOriginBaseURL(undefined)).toBe(typeof window === 'undefined' ? '' : window.location.origin);
   });
 });

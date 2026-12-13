@@ -1,6 +1,7 @@
 import { WEB_CLIENT_VERSION } from '@/application/compatibility/client-version';
 import { resolveLocalApiBaseURL } from '@/application/services/js-services/http/local-dev-origins';
 import { getConfigValue } from '@/utils/runtime-config';
+import { getSameOriginBaseURL } from '@/utils/runtime-config-value';
 
 export const ERROR_CATALOG_MAX_BYTES = 256 * 1024;
 export const ERROR_CATALOG_REFRESH_MS = 5 * 60_000;
@@ -97,7 +98,7 @@ export function getErrorCatalogRevision(): number {
 
 export function getServerErrorCatalog(
   locale: string,
-  serverUrl = getConfigValue('APPFLOWY_BASE_URL', 'https://test.appflowy.cloud')
+  serverUrl = getConfigValue('APPFLOWY_BASE_URL', getSameOriginBaseURL())
 ): ServerErrorCatalog | undefined {
   const requestedLocale = normalizeLocale(locale);
   const catalog = session?.cache?.catalog;
