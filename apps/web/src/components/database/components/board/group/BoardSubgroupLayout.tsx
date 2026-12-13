@@ -105,7 +105,11 @@ function BoardSubgroupMode({
           {t(regular ? 'board.showSubgroupBoard' : 'board.showRegularBoard')}
         </button>
       </div>
-      {regular ? children : (
+      {regular ? (
+        <BoardSprintViewContext.Provider value={sprintView}>
+          {children}
+        </BoardSprintViewContext.Provider>
+      ) : (
         <BoardLanes
           columns={visible}
           closed={closed}

@@ -12,6 +12,7 @@ import type { YDatabaseField, YDoc } from '@/application/types';
 
 import { SubgroupBoardCover } from '../../card/SubgroupBoardCover';
 import { BoardSubgroupLayout } from '../BoardSubgroupLayout';
+import { BoardSprintViewContext } from '../board-display-context';
 
 jest.mock('@/application/database-yjs', () => ({
   FieldVisibility: { AlwaysHidden: 2 },
@@ -360,9 +361,16 @@ it('limits subgroup edits to displayed cards, deduplicates copies, and invalidat
   const groupResult = new Map([['todo', [shared]], ['doing', rows]]);
   const columns = [{ id: 'todo' }, { id: 'doing' }];
   const groupingRows = {};
+  const viewExtra = { scope: 'board-a', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } } };
+  jest.mocked(useNativeViewExtra).mockReturnValue(viewExtra);
+  const regularContexts = jest.fn();
+  function OrdinaryBoard() {
+    regularContexts(useContext(BoardSprintViewContext));
+    return <div data-testid='ordinary-board' />;
+  }
   const ui = () => (
     <BoardSubgroupLayout columns={columns} fieldId='status' groupResult={groupResult} groupingRows={groupingRows}>
-      <div data-testid='ordinary-board' />
+      <OrdinaryBoard />
     </BoardSubgroupLayout>
   );
 
@@ -401,8 +409,12 @@ it('limits subgroup edits to displayed cards, deduplicates copies, and invalidat
   expect(screen.getAllByRole<HTMLInputElement>('checkbox', { name: 'shared' }).every((node) => !node.checked)).toBe(true);
 
   fireEvent.click(screen.getByRole('checkbox', { name: 'task-49' }));
+  expect(regularContexts).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'board.showRegularBoard' }));
+  expect(regularContexts).toHaveBeenLastCalledWith(viewExtra);
+  expect(screen.queryByTestId('board-subgroup-sprint-rows')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'board.showSubgroupBoard' }));
+  expect(screen.queryByTestId('ordinary-board')).toBeNull();
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(screen.getByTestId('board-subgroup-sprint-rows').textContent).not.toContain('task-49');
   fireEvent.click(within(screen.getByTestId('board-subgroup-unknown')).getByRole('button', { name: /50$/ }));
