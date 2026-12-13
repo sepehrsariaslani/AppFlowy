@@ -290,7 +290,7 @@ describe('AI transcript summary UI with the real generation hook and Yjs documen
     mockSessionCurrent.mockReturnValue(current);
     await act(async () => { fail(new Error('Deferred preview failure')); });
 
-    if (current) expect(notify.error).toHaveBeenCalledWith(expect.stringContaining('Deferred preview failure'));
+    if (current) expect(notify.error).toHaveBeenCalledWith(expect.stringContaining(translations.document.aiMeeting.regenerate.failed));
     else expect(notify.error).not.toHaveBeenCalled();
     expect(screen.queryByTestId('meeting-summary-draft')).toBeNull();
     expect(traverseBlock(summaryId, sharedRoot)).toEqual(before);

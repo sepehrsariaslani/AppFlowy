@@ -215,6 +215,7 @@ describe('Gallery pagination lifecycle', () => {
   });
 
   it('reviews only displayed ungrouped Gallery cards in the authenticated editable view', () => {
+    scrollHeight = 2_000; // Keep auto-pagination idle until the fixture changes the search.
     mockAccountId.mockReturnValue('owner');
     mockUseDatabaseContext.mockReturnValue({
       ...mockUseDatabaseContext(),
