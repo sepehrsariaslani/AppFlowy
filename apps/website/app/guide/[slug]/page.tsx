@@ -63,7 +63,7 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
       className='mx-auto grid w-full max-w-[1240px] gap-8 px-4 pb-16 pt-28 sm:px-8 sm:pt-36 lg:grid-cols-[minmax(0,1fr)_280px]'
     >
       <article className='min-w-0'>
-        <HambaftBreadcrumbs current={article.title} parents={[{ href: '/', label: 'راهنما' }]} />
+        <HambaftBreadcrumbs current={article.title} parents={[{ href: '/guide', label: 'راهنما' }]} />
         <header className='border-b border-border pb-6'>
           <p className='text-sm font-semibold text-text-secondary'>{article.category}</p>
           <h1 id='hambaft-guide-article-title' className='text-style-h1 mt-2 font-bold text-text-primary'>{article.title}</h1>

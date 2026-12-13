@@ -2138,3 +2138,14 @@ it('keeps Persian article navigation inside the guide on preview and canonical p
   cy.location('pathname').should('eq', '/guide/create-a-subpage');
   cy.get('[data-testid="hambaft-guide-article"]').contains('h1', 'ساخت زیرصفحه').should('be.visible');
 });
+
+it('takes the guide breadcrumb back to the Persian guide rather than the sales homepage', () => {
+  cy.viewport(390, 844);
+  cy.visit('/guide/create-your-first-page');
+  cy.get('[data-testid="hambaft-guide-article"]').find('nav[aria-label="مسیر صفحه"]').within(() => {
+    cy.contains('a', /^خانه$/).should('have.attr', 'href', '/');
+    cy.contains('a', /^راهنما$/).should('have.attr', 'href', '/guide').click();
+  });
+  cy.location('pathname').should('eq', '/guide');
+  cy.get('[data-testid="hambaft-guide-index"]').contains('h1', 'راهنمای شروع کار با هم‌بافت').should('be.visible');
+});
