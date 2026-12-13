@@ -36,6 +36,7 @@ jest.mock('@/application/database-yjs', () => ({
   useFieldsSelector: jest.fn(),
   useFieldSelector: jest.fn(),
   useGalleryLayoutSettings: jest.fn(),
+  usePrimaryFieldId: () => undefined,
   useReadOnly: jest.fn(),
   useRowOrdersSelector: jest.fn(),
 }));
