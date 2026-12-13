@@ -17,6 +17,8 @@ import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { useLatest } from '@/components/_shared/hooks/useLatest';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
 import { useFeedSearch } from '@/components/database/feed/useFeedSearch';
+import { VisibleSprintOverview } from '@/components/database/grid/GridSprintOverview';
+import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { ListGroupHeader } from '@/components/database/list/ListGroup';
 import { cn } from '@/lib/utils';
 
@@ -187,6 +189,10 @@ export function Gallery() {
   const useNativeGallerySettings = canReadNativeGallerySettings(databaseContext);
   const { extra, scope: subgroupScope } = useNativeViewExtra(loadNativeSubgroups || useNativeGallerySettings);
   const nativeExtra = useNativeGallerySettings ? extra : null;
+  const authenticated = useIsAuthenticatedOptional();
+  const accountId = useAuthenticatedUserIdOptional();
+  const showSprintReview = useNativeGallerySettings && !grouping.isGrouped && grouping.ready &&
+    authenticated && Boolean(accountId && databaseContext.workspaceId) && !readOnly && databaseContext.canWrite !== false;
   const cardSize = resolveGalleryCardSize(settings, nativeExtra);
   const { navigateToRow: openGalleryRow } = useNativeRowOpeningContext(databaseContext, nativeExtra, 'gallery');
   const cardFields = useMemo(() => {
@@ -542,6 +548,13 @@ export function Gallery() {
         className='w-full py-2'
         style={{ paddingInlineEnd: effectivePaddingEnd, paddingInlineStart: effectivePaddingStart }}
       >
+        {showSprintReview && (
+          <VisibleSprintOverview
+            scope={subgroupScope}
+            extra={nativeExtra}
+            rowIds={(visibleRows ?? []).map(({ id }) => id)}
+          />
+        )}
         <div ref={gridRef} data-testid='gallery-content'>
           {readOnly ? content : <GallerySortSubscription>{content}</GallerySortSubscription>}
         </div>

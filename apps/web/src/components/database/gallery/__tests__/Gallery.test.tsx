@@ -40,6 +40,11 @@ jest.mock('@/application/database-yjs', () => ({
   useRowOrdersSelector: jest.fn(),
 }));
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
+const mockAccountId = jest.fn<string | undefined, []>();
+jest.mock('@/components/main/app.hooks', () => ({
+  useIsAuthenticatedOptional: () => Boolean(mockAccountId()),
+  useAuthenticatedUserIdOptional: () => mockAccountId(),
+}));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useReorderRowDispatch: () => jest.fn() }));
 jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowOrders: jest.fn() }));
 jest.mock('@/components/database/components/conditions/DatabaseSearchContext', () => ({
@@ -132,6 +137,7 @@ describe('Gallery pagination lifecycle', () => {
 
   beforeEach(() => {
     resizeObserverRecords = [];
+    mockAccountId.mockReturnValue(undefined);
     scrollHeight = 500;
     jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery', extra: null });
     jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
@@ -205,6 +211,45 @@ describe('Gallery pagination lifecycle', () => {
     } else {
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight');
     }
+  });
+
+  it('reviews only displayed ungrouped Gallery cards in the authenticated editable view', () => {
+    mockAccountId.mockReturnValue('owner');
+    mockUseDatabaseContext.mockReturnValue({
+      ...mockUseDatabaseContext(),
+      workspaceId: 'workspace',
+      canWrite: true,
+    });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-owner',
+      extra: {
+        databaseSprintsV1: {
+          version: 1,
+          assignments: { 'row-0': 'visible', 'row-1': 'filtered', 'row-99': 'later' },
+          sprints: [
+            { id: 'visible', name: 'Visible sprint', phase: 'active', start: '2026-12-01', end: '2026-12-07' },
+            { id: 'filtered', name: 'Filtered sprint', phase: 'planned', start: '2026-12-08', end: '2026-12-14' },
+            { id: 'later', name: 'Later sprint', phase: 'planned', start: '2026-12-15', end: '2026-12-22' },
+          ],
+        },
+      },
+    });
+    const { rerender } = render(<Gallery />);
+
+    expect(screen.getByText('Visible sprint')).toBeTruthy();
+    expect(screen.getByText('Filtered sprint')).toBeTruthy();
+    expect(screen.queryByText('Later sprint')).toBeNull();
+
+    mockUseDatabaseSearch.mockReturnValue({ query: 'example', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue([rows[0], rows[99]]);
+    rerender(<Gallery />);
+    expect(screen.getByText('Visible sprint')).toBeTruthy();
+    expect(screen.getByText('Later sprint')).toBeTruthy();
+    expect(screen.queryByText('Filtered sprint')).toBeNull();
+
+    mockUseReadOnly.mockReturnValue(true);
+    rerender(<Gallery />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
   });
 
   it('distinguishes a confirmed empty read-only gallery from loading', () => {
