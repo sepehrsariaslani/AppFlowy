@@ -54,7 +54,6 @@ class _BlockOptionButtonState extends State<BlockOptionButton> {
           actions: _buildPopoverActions(context),
           animationDuration: Durations.short3,
           slideDistance: 5,
-          beginScaleFactor: 1.0,
           beginOpacity: 0.8,
           direction: direction,
           onPopupBuilder: _onPopoverBuilder,
