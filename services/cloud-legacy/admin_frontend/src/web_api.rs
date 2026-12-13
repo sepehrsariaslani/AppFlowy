@@ -1,9 +1,9 @@
 use crate::error::WebApiError;
 use crate::ext::api::{
   accept_workspace_invitation, cancel_admin_workspace_invitation,
-  create_admin_workspace_invitation, delete_current_user, invite_user_to_workspace,
-  leave_workspace, promote_admin_workspace_guest, remove_admin_workspace_guest,
-  remove_admin_workspace_member, verify_token_cloud,
+  create_admin_workspace_invitation, delete_current_user, demote_admin_workspace_member_to_guest,
+  invite_user_to_workspace, leave_workspace, promote_admin_workspace_guest,
+  remove_admin_workspace_guest, remove_admin_workspace_member, verify_token_cloud,
 };
 use crate::models::{AppState, WebApiLoginRequest};
 use crate::models::{
@@ -84,6 +84,10 @@ pub fn router() -> Router<AppState> {
     .route(
       "/admin/workspaces/:workspace_id/members/:member_id",
       delete(admin_workspace_member_remove_handler),
+    )
+    .route(
+      "/admin/workspaces/:workspace_id/members/:member_id/demote",
+      post(admin_workspace_member_demote_handler),
     )
 }
 
@@ -301,7 +305,7 @@ async fn admin_workspace_member_remove_handler(
   session: UserSession,
   Path((workspace_id, member_id)): Path<(uuid::Uuid, uuid::Uuid)>,
   headers: HeaderMap,
-) -> Result<WebApiResponse<()>, WebApiError<'static>> {
+) -> Result<axum::response::Response, WebApiError<'static>> {
   require_admin_htmx_request(&state, &session, &headers).await?;
 
   remove_admin_workspace_member(
@@ -312,9 +316,38 @@ async fn admin_workspace_member_remove_handler(
   )
   .await?;
 
-  Ok(WebApiResponse::<()>::from_str(
-    "Workspace member removed".into(),
-  ))
+  Ok(
+    (
+      htmx_trigger("adminWorkspaceMembersUpdated"),
+      WebApiResponse::<()>::from_str("Workspace member removed".into()),
+    )
+      .into_response(),
+  )
+}
+
+async fn admin_workspace_member_demote_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path((workspace_id, member_id)): Path<(uuid::Uuid, uuid::Uuid)>,
+  headers: HeaderMap,
+) -> Result<axum::response::Response, WebApiError<'static>> {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+
+  demote_admin_workspace_member_to_guest(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &workspace_id.to_string(),
+    &member_id.to_string(),
+  )
+  .await?;
+
+  Ok(
+    (
+      htmx_trigger("adminWorkspaceMembersUpdated"),
+      WebApiResponse::<()>::from_str("Workspace member role updated".into()),
+    )
+      .into_response(),
+  )
 }
 
 async fn require_admin_htmx_request(

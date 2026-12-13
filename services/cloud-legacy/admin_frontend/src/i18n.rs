@@ -162,6 +162,9 @@ pub struct AdminWorkspaceMemberLabels {
   pub remove_member: String,
   pub remove_member_confirmation: String,
   pub remove_member_success: String,
+  pub demote_to_guest: String,
+  pub demote_confirmation: String,
+  pub demote_success: String,
 }
 
 pub fn admin_workspace_labels() -> AdminWorkspaceLabels {
@@ -410,6 +413,9 @@ pub fn admin_workspace_member_labels() -> AdminWorkspaceMemberLabels {
     remove_member: text("removeMember"),
     remove_member_confirmation: text("removeMemberConfirmation"),
     remove_member_success: text("removeMemberSuccess"),
+    demote_to_guest: text("demoteToGuest"),
+    demote_confirmation: text("demoteConfirmation"),
+    demote_success: text("demoteSuccess"),
   }
 }
 
@@ -663,6 +669,9 @@ mod tests {
         "removeMember",
         "removeMemberConfirmation",
         "removeMemberSuccess",
+        "demoteToGuest",
+        "demoteConfirmation",
+        "demoteSuccess",
       ] {
         assert!(section
           .get(key)

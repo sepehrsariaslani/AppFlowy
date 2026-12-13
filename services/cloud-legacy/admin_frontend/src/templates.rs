@@ -189,6 +189,7 @@ pub struct AdminWorkspaceMemberRow {
   pub role: String,
   pub joined_at: String,
   pub can_remove: bool,
+  pub can_demote_to_guest: bool,
 }
 
 #[derive(Template)]

@@ -266,6 +266,29 @@ pub async fn remove_admin_workspace_member(
   check_response(resp).await
 }
 
+pub async fn demote_admin_workspace_member_to_guest(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  workspace_id: &str,
+  member_id: &str,
+) -> Result<(), Error> {
+  let http_client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(15))
+    .build()?;
+  let resp = http_client
+    .post(format!(
+      "{}/api/admin/workspaces/{}/members/{}/demote",
+      appflowy_cloud_base_url.trim_end_matches('/'),
+      workspace_id,
+      member_id
+    ))
+    .header("Authorization", format!("Bearer {}", access_token))
+    .send()
+    .await?;
+
+  check_response(resp).await
+}
+
 pub async fn get_user_workspace_usages(
   access_token: &str,
   appflowy_cloud_base_url: &str,

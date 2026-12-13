@@ -607,6 +607,49 @@ pub async fn promote_active_workspace_guest(
   Ok(true)
 }
 
+pub async fn demote_active_workspace_member_to_guest(
+  pg_pool: &PgPool,
+  workspace_id: &Uuid,
+  member_uuid: &Uuid,
+  workspace_access_control: Arc<dyn WorkspaceAccessControl>,
+) -> Result<bool, AppError> {
+  let member_uid = sqlx::query_scalar::<_, i64>(
+    r#"
+      UPDATE public.af_workspace_member AS member
+      SET role_id = $1, updated_at = CURRENT_TIMESTAMP
+      FROM public.af_user AS user_account, public.af_workspace AS workspace
+      WHERE member.workspace_id = $2
+        AND member.uid = user_account.uid
+        AND member.workspace_id = workspace.workspace_id
+        AND user_account.uuid = $3
+        AND user_account.deleted_at IS NULL
+        AND workspace.deleted_at IS NULL
+        AND workspace.owner_uid <> member.uid
+        AND member.role_id = $4
+      RETURNING member.uid
+    "#,
+  )
+  .bind(AFRole::Guest as i32)
+  .bind(workspace_id)
+  .bind(member_uuid)
+  .bind(active_workspace_member_demotion_role_id())
+  .fetch_optional(pg_pool)
+  .await?;
+
+  let Some(member_uid) = member_uid else {
+    return Ok(false);
+  };
+
+  workspace_access_control
+    .insert_role(&member_uid, workspace_id, AFRole::Guest)
+    .await?;
+  Ok(true)
+}
+
+fn active_workspace_member_demotion_role_id() -> i32 {
+  AFRole::Member as i32
+}
+
 pub async fn remove_active_workspace_guest(
   pg_pool: &PgPool,
   workspace_id: &Uuid,
@@ -941,7 +984,7 @@ pub async fn update_workspace_member_profile(
 
 #[cfg(test)]
 mod admin_workspace_member_removal_tests {
-  use super::active_workspace_member_removal_role_ids;
+  use super::{active_workspace_member_demotion_role_id, active_workspace_member_removal_role_ids};
   use database_entity::dto::AFRole;
 
   #[test]
@@ -950,5 +993,13 @@ mod admin_workspace_member_removal_tests {
     assert!(removable_roles.contains(&(AFRole::Member as i32)));
     assert!(removable_roles.contains(&(AFRole::Guest as i32)));
     assert!(!removable_roles.contains(&(AFRole::Owner as i32)));
+  }
+
+  #[test]
+  fn admin_member_demotion_only_targets_regular_members() {
+    let demotable_role = active_workspace_member_demotion_role_id();
+    assert_eq!(demotable_role, AFRole::Member as i32);
+    assert_ne!(demotable_role, AFRole::Guest as i32);
+    assert_ne!(demotable_role, AFRole::Owner as i32);
   }
 }

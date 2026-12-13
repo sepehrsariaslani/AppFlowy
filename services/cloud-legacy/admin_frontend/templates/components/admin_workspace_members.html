@@ -1,6 +1,10 @@
 <section class="admin-console-tools admin-workspace-members" lang="fa" dir="rtl" data-console-section="workspace-members"
+  tabindex="-1"
   data-refresh-url="{{ refresh_url|escape }}"
+  hx-get="{{ refresh_url|escape }}" hx-trigger="adminWorkspaceMembersUpdated from:body"
+  hx-target="this" hx-swap="outerHTML"
   data-remove-success="{{ labels.remove_member_success|escape }}"
+  data-demote-success="{{ labels.demote_success|escape }}"
   aria-labelledby="admin-workspace-members-heading">
   <h2 id="admin-workspace-members-heading">{{ labels.title|escape }}</h2>
   <p>{{ labels.description|escape }}</p>
@@ -57,8 +61,17 @@
             {% else %}{{ labels.not_recorded|escape }}{% endif %}
           </td>
           <td>
+            {% if row.can_demote_to_guest %}
+            <button type="button" class="button" title="{{ labels.demote_to_guest|escape }}"
+              data-console-member-action="{{ row.user_id|escape }}"
+              aria-label="{{ labels.demote_to_guest|escape }}: {{ row.email|escape }}"
+              hx-post="../../web-api/admin/workspaces/{{ workspace_id|escape }}/members/{{ row.user_id|escape }}/demote"
+              hx-target="#none" hx-swap="none"
+              hx-confirm="{{ labels.demote_confirmation|escape }}">{{ labels.demote_to_guest|escape }}</button>
+            {% endif %}
             {% if row.can_remove %}
             <button type="button" class="button red" title="{{ labels.remove_member|escape }}"
+              data-console-member-action="{{ row.user_id|escape }}"
               aria-label="{{ labels.remove_member|escape }}: {{ row.email|escape }}"
               hx-delete="../../web-api/admin/workspaces/{{ workspace_id|escape }}/members/{{ row.user_id|escape }}"
               hx-target="#none" hx-confirm="{{ labels.remove_member_confirmation|escape }}">{{ labels.remove_member|escape }}</button>

@@ -410,6 +410,7 @@ async fn admin_workspace_members_handler(
       },
       joined_at: member.joined_at.unwrap_or_default(),
       can_remove: matches!(member.role_id, 2 | 3),
+      can_demote_to_guest: member.role_id == 2,
     })
     .collect::<Vec<_>>();
   let page_count = admin_page_count(page.total_count, page.page_size);

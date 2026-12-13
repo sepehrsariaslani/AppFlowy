@@ -42,6 +42,10 @@ pub fn admin_scope() -> Scope {
       web::resource("/workspaces/{workspace_id}/members/{member_id}")
         .route(web::delete().to(remove_workspace_member_handler)),
     )
+    .service(
+      web::resource("/workspaces/{workspace_id}/members/{member_id}/demote")
+        .route(web::post().to(demote_workspace_member_handler)),
+    )
     .service(web::resource("/invitations").route(web::get().to(list_invitations_handler)))
     .service(web::resource("/guests").route(web::get().to(list_guests_handler)))
 }
@@ -423,6 +427,32 @@ async fn remove_workspace_member_handler(
   if !removed {
     return Err(actix_web::error::ErrorConflict(
       "active non-owner workspace member not found",
+    ));
+  }
+
+  Ok(AppResponse::Ok().into())
+}
+
+async fn demote_workspace_member_handler(
+  auth: Authorization,
+  state: Data<AppState>,
+  path: web::Path<(Uuid, Uuid)>,
+) -> actix_web::Result<JsonAppResponse<()>> {
+  if !is_admin_role(&auth.claims.role) {
+    return Err(actix_web::error::ErrorForbidden("admin role required"));
+  }
+
+  let (workspace_id, member_id) = path.into_inner();
+  let demoted = crate::biz::workspace::ops::demote_active_workspace_member_to_guest(
+    &state.pg_pool,
+    &workspace_id,
+    &member_id,
+    state.workspace_access_control.clone(),
+  )
+  .await?;
+  if !demoted {
+    return Err(actix_web::error::ErrorConflict(
+      "active non-owner regular workspace member not found",
     ));
   }
 

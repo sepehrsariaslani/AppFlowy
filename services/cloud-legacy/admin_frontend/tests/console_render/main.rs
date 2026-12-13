@@ -173,6 +173,9 @@ mod tests {
         remove_member: &'static str,
         remove_member_confirmation: &'static str,
         remove_member_success: &'static str,
+        demote_to_guest: &'static str,
+        demote_confirmation: &'static str,
+        demote_success: &'static str,
     }
 
     struct WorkspaceMemberRowFixture {
@@ -182,6 +185,7 @@ mod tests {
         role: &'static str,
         joined_at: &'static str,
         can_remove: bool,
+        can_demote_to_guest: bool,
     }
 
     struct InvitationLabelsFixture {
@@ -446,6 +450,7 @@ mod tests {
                 role: "مالک",
                 joined_at: "2026-12-12T10:00:00Z",
                 can_remove: false,
+                can_demote_to_guest: false,
             },
             WorkspaceMemberRowFixture {
                 user_id: "337b88de-ab36-49ce-aab6-bec4e2a53a98",
@@ -454,6 +459,7 @@ mod tests {
                 role: "عضو عادی",
                 joined_at: "2026-12-12T11:00:00Z",
                 can_remove: true,
+                can_demote_to_guest: true,
             },
         ];
         let labels = WorkspaceMemberLabelsFixture {
@@ -487,6 +493,9 @@ mod tests {
             remove_member: "حذف از فضا",
             remove_member_confirmation: "دسترسی عضو حذف شود؟",
             remove_member_success: "دسترسی عضو حذف شد.",
+            demote_to_guest: "تبدیل به مهمان",
+            demote_confirmation: "نقش این عضو به مهمان تغییر کند؟",
+            demote_success: "نقش عضو به مهمان تغییر کرد.",
         };
         let html = AdminWorkspaceMembersFixture {
             rows: &rows,
@@ -522,6 +531,13 @@ mod tests {
         assert!(html.contains("مالک"));
         assert!(html.contains("member@example.invalid"));
         assert!(html.contains("data-remove-success=\"دسترسی عضو حذف شد.\""));
+        assert!(html.contains(r#"hx-trigger="adminWorkspaceMembersUpdated from:body""#));
+        assert!(html.contains("تبدیل به مهمان"));
+        assert!(html.contains("نقش این عضو به مهمان تغییر کند؟"));
+        assert!(html.contains("data-demote-success=\"نقش عضو به مهمان تغییر کرد.\""));
+        assert!(html.contains(
+            "hx-post=\"../../web-api/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/members/337b88de-ab36-49ce-aab6-bec4e2a53a98/demote\""
+        ));
         assert!(html.contains(
             "data-refresh-url=\"../../web/components/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/members?page=2&amp;page_size=50\""
         ));
@@ -529,6 +545,7 @@ mod tests {
             "hx-delete=\"../../web-api/admin/workspaces/a7e214a2-65a1-499c-ae69-68f29bedf4e1/members/337b88de-ab36-49ce-aab6-bec4e2a53a98\""
         ));
         assert_eq!(html.matches("hx-delete=").count(), 1, "owner action must be hidden");
+        assert_eq!(html.matches("/demote\"").count(), 1, "owner role change must be hidden");
         assert!(html.contains("page=1&amp;page_size=50"));
         assert!(!html.contains("<مالک اصلی>"));
         assert!(!html.contains("page=3&amp;page_size=50"));

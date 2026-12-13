@@ -4747,7 +4747,10 @@
     "actions": "Actions",
     "removeMember": "Remove from workspace",
     "removeMemberConfirmation": "Remove this member's access to this workspace? The workspace owner cannot be removed.",
-    "removeMemberSuccess": "The member's access to this workspace was removed."
+    "removeMemberSuccess": "The member's access to this workspace was removed.",
+    "demoteToGuest": "Change to guest",
+    "demoteConfirmation": "Change this member's role to guest? Their access will be more limited after the role changes.",
+    "demoteSuccess": "The member's role was changed to guest."
   },
   "adminInvitations": {
     "nav": "Invitation list",

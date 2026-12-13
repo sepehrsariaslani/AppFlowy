@@ -6,6 +6,7 @@
   const focusedAtStart = new WeakMap();
   let currentRequest;
   let focusCandidate;
+  let memberActionFocusId;
   if (!panel || buttons.length === 0) return;
 
   function renderedSection() {
@@ -27,6 +28,9 @@
   if (status) {
     // Capture focus before the base template disables a pressed button.
     document.body.addEventListener('htmx:beforeRequest', ({ detail }) => {
+      if (detail?.elt instanceof HTMLButtonElement && detail.elt.dataset.consoleMemberAction) {
+        memberActionFocusId = detail.elt.dataset.consoleMemberAction;
+      }
       if (detail?.xhr && detail.elt instanceof HTMLButtonElement && document.activeElement === detail.elt) {
         focusedAtStart.set(detail.xhr, detail.elt);
       }
@@ -66,6 +70,16 @@
 
   panel.addEventListener('htmx:afterSettle', ({ detail }) => {
     syncCurrentSection();
+    if (memberActionFocusId && detail?.elt instanceof HTMLElement
+      && detail.elt.matches('[data-console-section="workspace-members"]')) {
+      const members = panel.querySelector(':scope > [data-console-section="workspace-members"]');
+      if (members) {
+        const action = [...members.querySelectorAll('[data-console-member-action]')]
+          .find((button) => button.dataset.consoleMemberAction === memberActionFocusId);
+        (action || members).focus();
+        memberActionFocusId = undefined;
+      }
+    }
     if (!focusCandidate || detail?.target !== focusCandidate.target || detail.xhr !== focusCandidate.xhr) return;
     const { button, section, target, opening, hadFocus } = focusCandidate;
     focusCandidate = undefined;

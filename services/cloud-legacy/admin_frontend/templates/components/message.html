@@ -73,7 +73,8 @@
     ["Invitation canceled", { section: "invitations", successKey: "cancelSuccess" }],
     ["Guest promoted", { section: "guests", successKey: "promoteSuccess" }],
     ["Guest removed", { section: "guests", successKey: "removeSuccess" }],
-    ["Workspace member removed", { section: "workspace-members", successKey: "removeSuccess" }],
+    ["Workspace member removed", { section: "workspace-members", successKey: "removeSuccess", refresh: false }],
+    ["Workspace member role updated", { section: "workspace-members", successKey: "demoteSuccess", refresh: false }],
   ]);
 
   function displaySuccess(message) {
@@ -97,7 +98,9 @@
         const successMessage = list?.dataset[refreshedAction.successKey];
         if (successMessage) displayMessage(successMessage, getAfColor("--af-dark-cyan"));
         else displaySuccess(message);
-        if (refreshUrl) htmx.ajax("GET", refreshUrl, { target: "#sidebar-content" });
+        if (refreshUrl && refreshedAction.refresh !== false) {
+          htmx.ajax("GET", refreshUrl, { target: "#sidebar-content" });
+        }
       } else {
         displaySuccess(message);
       }
