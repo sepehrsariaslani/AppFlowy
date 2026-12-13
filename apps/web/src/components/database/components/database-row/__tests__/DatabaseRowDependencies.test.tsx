@@ -154,6 +154,30 @@ describe('DatabaseRowDependencies', () => {
     expect(screen.queryByText('nativeSprint.unknownAtClose')).toBeNull();
   });
 
+  it('moves focus from show more to the first newly shown authorized subtask', () => {
+    const children = Array.from({ length: 22 }, (_, index) => ({ id: `sub-${index}` }));
+    mockVisibleRows = [...mockRows, ...children.slice(0, 21)];
+    mockSubItems = {
+      version: 1,
+      enabled: true,
+      parents: Object.fromEntries(children.map(({ id }) => [id, 'current'])),
+    };
+    render(<DatabaseRowDependencies rowId='current' />);
+
+    const more = screen.getByRole('button', { name: 'nativeTaskDependencies.more' });
+    expect(screen.getAllByRole('button', { name: 'nativeTaskDependencies.untitled' })).toHaveLength(20);
+    more.focus();
+    fireEvent.click(more);
+
+    const visible = screen.getAllByRole('button', { name: 'nativeTaskDependencies.untitled' });
+    expect(visible).toHaveLength(21);
+    expect(document.activeElement).toBe(visible[20]);
+    expect(screen.queryByRole('button', { name: 'nativeTaskDependencies.more' })).toBeNull();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    fireEvent.click(visible[20]);
+    expect(mockNavigate).toHaveBeenCalledWith('sub-20');
+  });
+
   it('opens only visible direct parents and children without exposing hidden subtasks', () => {
     mockSubItems = { version: 1, enabled: true, parents: {
       current: 'parent', child: 'current', private: 'current', grandchild: 'child',

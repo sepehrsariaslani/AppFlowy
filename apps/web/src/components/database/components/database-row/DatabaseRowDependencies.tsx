@@ -33,17 +33,32 @@ function DependencyLink({ rowId, onOpen }: { rowId: string; onOpen: (id: string)
 function Links({ label, rowIds, onOpen }: { label: string; rowIds: string[]; onOpen: (id: string) => void }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const list = useRef<HTMLUListElement>(null);
+  const nextFocus = useRef<{ id: string; index: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const target = nextFocus.current;
+
+    nextFocus.current = null;
+    if (!target || rowIds[target.index] !== target.id) return;
+    list.current?.children[target.index]?.querySelector('button')?.focus();
+  }, [limit, rowIds]);
 
   if (!rowIds.length) return null;
   return (
     <div className='flex flex-col gap-1'>
       <h4 className='text-sm font-medium text-text-secondary'>{label}</h4>
-      <ul className='flex flex-wrap gap-1'>
+      <ul ref={list} className='flex flex-wrap gap-1'>
         {rowIds.slice(0, limit).map((id) => <li key={id} className='max-w-full'><DependencyLink rowId={id} onOpen={onOpen} /></li>)}
       </ul>
       {rowIds.length > limit && (
         <button type='button' className='self-start rounded px-2 py-1 text-sm text-text-action'
-          onClick={() => setLimit((previous) => previous + PAGE_SIZE)}>
+          onClick={(event) => {
+            if (event.currentTarget === event.currentTarget.ownerDocument.activeElement) {
+              nextFocus.current = { id: rowIds[limit], index: limit };
+            }
+            setLimit((previous) => previous + PAGE_SIZE);
+          }}>
           {t('nativeTaskDependencies.more')}
         </button>
       )}
