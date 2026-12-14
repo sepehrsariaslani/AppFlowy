@@ -138,6 +138,28 @@ describe('GalleryCard rendering lifecycle', () => {
     expect(screen.getByText('Property action').getAttribute('data-property-color')).toBe('var(--text-primary)');
   });
 
+  it('reports the existing card readiness and removes it when the same card unloads', () => {
+    const reportRowLoad = jest.fn();
+    const card = (count?: number) => (
+      <GalleryCard cardPreview={GalleryCardPreview.PageCover} cardSize={GalleryCardSize.Medium}
+        fields={fields} fitImage={false} reorderable={false} rowId='row-1'
+        reportRowLoad={reportRowLoad} visibleSubItemCount={count} />
+    );
+    mockUseIsRowLoaded.mockReturnValue(false);
+    const { rerender } = render(card());
+
+    expect(reportRowLoad).not.toHaveBeenCalled();
+    mockUseIsRowLoaded.mockReturnValue(true);
+    rerender(card(2));
+    expect(reportRowLoad).toHaveBeenLastCalledWith('row-1', true);
+    expect(screen.getByTestId('gallery-visible-sub-items-row-1').textContent).toBe('gallery.visibleSubItemCount');
+
+    mockUseIsRowLoaded.mockReturnValue(false);
+    rerender(card());
+    expect(reportRowLoad).toHaveBeenLastCalledWith('row-1', false);
+    expect(screen.queryByTestId('gallery-visible-sub-items-row-1')).toBeNull();
+  });
+
   it('provides a separate keyboard-focusable opener without swallowing nested controls', () => {
     renderCard();
 

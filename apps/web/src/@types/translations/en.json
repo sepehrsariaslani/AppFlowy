@@ -4704,6 +4704,8 @@
     "uploadingDescription": "The file is being uploaded"
   },
   "gallery": {
+    "visibleSubItems": "Count sub-items on this page",
+    "visibleSubItemCount": "Loaded sub-items on this page: {{value}}",
     "noSearchResultsYet": "No matching cards in the gallery yet.",
     "menuName": "Gallery",
     "empty": "No pages in this gallery.",

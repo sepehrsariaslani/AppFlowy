@@ -210,6 +210,7 @@ on:
       - 'apps/web/src/components/database/feed/__tests__/FeedCard.test.tsx'
       - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
       - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
+      - 'apps/web/src/components/database/gallery/__tests__/GalleryCard.test.tsx'
       - 'apps/web/src/components/database/list/List.tsx'
       - 'apps/web/src/components/database/list/ListRow.tsx'
       - 'apps/web/src/application/database-yjs/list-property-order.ts'
@@ -485,6 +486,7 @@ on:
       - 'apps/web/src/components/database/feed/__tests__/FeedCard.test.tsx'
       - 'apps/web/src/application/database-yjs/native-feed-presentation.ts'
       - 'apps/web/src/components/database/gallery/__tests__/Gallery.test.tsx'
+      - 'apps/web/src/components/database/gallery/__tests__/GalleryCard.test.tsx'
       - 'apps/web/src/components/database/list/List.tsx'
       - 'apps/web/src/components/database/list/ListRow.tsx'
       - 'apps/web/src/application/database-yjs/list-property-order.ts'
@@ -669,6 +671,7 @@ jobs:
           src/components/database/timeline/__tests__/TimelineDateJump.test.tsx
           src/components/database/timeline/__tests__/useTimelineRange.test.tsx
           src/components/database/gallery/__tests__/Gallery.test.tsx
+          src/components/database/gallery/__tests__/GalleryCard.test.tsx
           src/components/database/components/settings/__tests__/GalleryLayoutSettings.test.tsx
           src/application/database-yjs/__tests__/gallery-selector.test.tsx
           src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx

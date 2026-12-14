@@ -9,6 +9,7 @@ import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeVi
 import { canReadNativeGallerySettings, resolveGalleryCardSize } from '@/application/database-yjs/native-gallery-settings';
 import { readNativeCardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
+import { projectNativeSubItems, readNativeSubItems } from '@/application/database-yjs/native-sub-items';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import type { GalleryCardSize, YDoc } from '@/application/types';
@@ -261,6 +262,34 @@ export function Gallery() {
   const searchActive = query.trim().length > 0;
   const visibleRows = useMemo(() => matchingRows?.slice(0, visibleRowLimit), [matchingRows, visibleRowLimit]);
   const remainingRowCount = Math.max((matchingRows?.length ?? 0) - visibleRowLimit, 0);
+  const allowChildCounts = useNativeGallerySettings && grouping.ready && !grouping.isGrouped &&
+    authenticated && Boolean(accountId && activeViewId && databaseContext.workspaceId) &&
+    !readOnly && databaseContext.canWrite === true && !databaseContext.rowIdScope;
+  const childTree = useMemo(() => allowChildCounts ? readNativeSubItems(nativeExtra) : null, [allowChildCounts, nativeExtra]);
+  const childCountScope = JSON.stringify([subgroupScope, accountId, activeViewId]);
+  const [childCountOptIn, setChildCountOptIn] = useState<string>();
+  const showChildCounts = childTree?.enabled === true && childCountOptIn === childCountScope;
+  const [loadedCards, setLoadedCards] = useState<{ scope: string; ids: ReadonlySet<string> }>();
+  const reportCardLoad = useCallback((id: string, loaded: boolean) => {
+    setLoadedCards((previous) => {
+      const current = previous?.scope === childCountScope ? previous : undefined;
+
+      if ((current?.ids.has(id) ?? false) === loaded) return previous;
+      const ids = new Set(current?.ids);
+
+      if (loaded) ids.add(id);
+      else ids.delete(id);
+      return { scope: childCountScope, ids };
+    });
+  }, [childCountScope]);
+  const currentChildCounts = useMemo(() => {
+    if (!showChildCounts || !childTree || loadedCards?.scope !== childCountScope || !visibleRows) return undefined;
+    // Membership is presentation-only: never hydrate or display a row just for its relationship.
+    const loadedVisibleIds = visibleRows.filter(({ id }) => loadedCards.ids.has(id)).map(({ id }) => id);
+
+    return new Map(projectNativeSubItems(loadedVisibleIds, childTree, new Set())
+      .filter(({ childCount }) => childCount > 0).map(({ id, childCount }) => [id, childCount]));
+  }, [childCountScope, childTree, loadedCards, showChildCounts, visibleRows]);
   const loadMoreRows = useCallback(() => {
     setPagination((current) => ({ ...current, limit: current.limit + GALLERY_LOAD_MORE_INCREMENT }));
   }, []);
@@ -440,6 +469,8 @@ export function Gallery() {
           onDropRow={handleDropRow}
           onKeyboardMoveRow={handleKeyboardMoveRow}
           onOpenRow={openGalleryRow}
+          reportRowLoad={showChildCounts ? reportCardLoad : undefined}
+          visibleSubItemCount={currentChildCounts?.get(row.id)}
           reorderable={!readOnly && (visibleRows?.length ?? 0) > 1}
           rowId={row.id}
         />
@@ -596,6 +627,13 @@ export function Gallery() {
             extra={nativeExtra}
             rowIds={grouping.isGrouped ? [...groupedSprintRowIds] : (visibleRows ?? []).map(({ id }) => id)}
           />
+        )}
+        {childTree?.enabled && (
+          <button type='button' aria-pressed={showChildCounts}
+            className='mb-2 rounded-lg border border-border-primary px-2 py-1 text-start text-sm text-text-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 aria-pressed:bg-fill-content'
+            onClick={() => setChildCountOptIn((current) => current === childCountScope ? undefined : childCountScope)}>
+            {t('gallery.visibleSubItems')}
+          </button>
         )}
         {showEmptySearch && <DatabaseSearchEmptyState message={t('gallery.noSearchResultsYet')} />}
         <div ref={gridRef} data-testid='gallery-content'>

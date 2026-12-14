@@ -239,6 +239,7 @@ function GalleryTitle({
   meta,
   rowId,
   setEditing,
+  reportRowLoad,
 }: {
   editing: boolean;
   field: Column;
@@ -246,11 +247,18 @@ function GalleryTitle({
   meta: RowMeta | null | undefined;
   rowId: string;
   setEditing: (editing: boolean) => void;
+  reportRowLoad?: (rowId: string, loaded: boolean) => void;
 }) {
   const { t } = useTranslation();
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
   const commentCount = useRowCommentCount(rowId);
   const isRowLoaded = useIsRowLoaded(rowId);
+
+  useEffect(() => {
+    if (!isRowLoaded || !reportRowLoad) return;
+    reportRowLoad(rowId, true);
+    return () => reportRowLoad(rowId, false);
+  }, [isRowLoaded, reportRowLoad, rowId]);
   const indicator = meta?.icon ? 'icon' : meta?.isEmptyDocument === false ? 'document' : 'none';
   const hasTitle = typeof cell?.data === 'string' ? cell.data.trim().length > 0 : Boolean(cell?.data);
   const cellStyle = useMemo(
@@ -475,7 +483,9 @@ export interface GalleryCardProps {
   onKeyboardMoveRow?: (rowId: string, direction: -1 | 1) => void;
   onOpenRow?: (rowId: string) => void;
   reorderable: boolean;
+  reportRowLoad?: (rowId: string, loaded: boolean) => void;
   rowId: string;
+  visibleSubItemCount?: number;
 }
 
 export const GalleryCard = memo(function GalleryCard({
@@ -490,9 +500,11 @@ export const GalleryCard = memo(function GalleryCard({
   onKeyboardMoveRow,
   onOpenRow,
   reorderable,
+  reportRowLoad,
   rowId,
+  visibleSubItemCount,
 }: GalleryCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dragRef = useRef<HTMLButtonElement | null>(null);
   const tileRef = useRef<HTMLDivElement | null>(null);
   const [editing, setEditing] = useState(false);
@@ -641,9 +653,18 @@ export const GalleryCard = memo(function GalleryCard({
                 field={primaryField}
                 id={titleLabelId}
                 meta={meta}
+                reportRowLoad={reportRowLoad}
                 rowId={rowId}
                 setEditing={setEditing}
               />
+            ) : null}
+
+            {visibleSubItemCount ? (
+              <p className='mt-2 text-xs text-text-secondary' data-testid={`gallery-visible-sub-items-${rowId}`}>
+                {t('gallery.visibleSubItemCount', {
+                  value: new Intl.NumberFormat(i18n?.resolvedLanguage || 'en').format(visibleSubItemCount),
+                })}
+              </p>
             ) : null}
 
             {propertyFields.length > 0 ? (

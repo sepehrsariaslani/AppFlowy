@@ -5336,6 +5336,8 @@
     "uploadingDescription": "فایل در حال بارگذاری است"
   },
   "gallery": {
+    "visibleSubItems": "شمارش زیرتسک‌های روی این صفحه",
+    "visibleSubItemCount": "زیرتسک‌های بارگیری‌شده در این صفحه: {{value}}",
     "noSearchResultsYet": "فعلاً کارتی مطابق جست‌وجو در گالری پیدا نشد.",
     "empty": "صفحه‌ای در این گالری نیست.",
     "subgroups": { "checked": "تیک‌خورده", "unchecked": "بدون تیک", "empty": "خالی", "unknown": "مقدار نامشخص" },

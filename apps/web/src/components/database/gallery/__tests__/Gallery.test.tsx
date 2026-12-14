@@ -60,15 +60,26 @@ jest.mock('react-i18next', () => ({
   }),
 }));
 
+const mockLoadedCards = new Set<string>();
+
 jest.mock('../GalleryCard', () => ({
   __esModule: true,
-  default: ({ fields, rowId, onOpenRow }: {
+  default: ({ fields, rowId, onOpenRow, reportRowLoad, visibleSubItemCount }: {
     fields: Array<{ fieldId: string }>; rowId: string; onOpenRow?: (rowId: string) => void;
-  }) => (
-    <button type='button' data-gallery-open-row={rowId} data-field-ids={fields.map((field) => field.fieldId).join(',')}
+    reportRowLoad?: (id: string, loaded: boolean) => void; visibleSubItemCount?: number;
+  }) => {
+    const loaded = mockLoadedCards.has(rowId);
+
+    jest.requireActual('react').useEffect(() => {
+      if (!loaded || !reportRowLoad) return;
+      reportRowLoad(rowId, true);
+      return () => reportRowLoad(rowId, false);
+    }, [loaded, reportRowLoad, rowId]);
+    return <button type='button' data-gallery-open-row={rowId} data-field-ids={fields.map((field) => field.fieldId).join(',')}
+      data-child-count={visibleSubItemCount}
       data-testid={`mock-gallery-card-${rowId}`}
-      onClick={() => onOpenRow?.(rowId)} />
-  ),
+      onClick={() => onOpenRow?.(rowId)} />;
+  },
 }));
 const mockUseGalleryView = jest.fn();
 
@@ -140,6 +151,7 @@ describe('Gallery pagination lifecycle', () => {
 
   beforeEach(() => {
     resizeObserverRecords = [];
+    mockLoadedCards.clear();
     mockAccountId.mockReturnValue(undefined);
     scrollHeight = 500;
     jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery', extra: null });
@@ -272,6 +284,40 @@ describe('Gallery pagination lifecycle', () => {
     rerender(<Gallery />);
     expect(screen.queryByTestId('database-search-empty-state')).toBeNull();
     expect(screen.getByTestId('mock-gallery-card-row-0')).toBeTruthy();
+  });
+
+  it('counts only opt-in loaded sub-items on the current flat Gallery page', () => {
+    scrollHeight = 2_000;
+    mockAccountId.mockReturnValue('account');
+    mockUseDatabaseContext.mockReturnValue({
+      activeViewId: 'gallery-view', workspaceId: 'workspace', canWrite: true,
+    } as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'account:workspace:gallery',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: {
+        'row-1': 'row-0', 'row-2': 'row-0', 'row-99': 'row-0', missing: 'row-0',
+      } } },
+    });
+    ['row-0', 'row-1', 'row-99'].forEach((id) => mockLoadedCards.add(id));
+
+    const { rerender } = render(<Gallery />);
+    const parent = () => screen.getByTestId('mock-gallery-card-row-0');
+
+    expect(parent().getAttribute('data-child-count')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'gallery.visibleSubItems' }));
+    expect(parent().getAttribute('data-child-count')).toBe('1');
+    expect(screen.queryByTestId('mock-gallery-card-row-99')).toBeNull();
+
+    mockUseDatabaseSearch.mockReturnValue({ query: 'parent only', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue([rows[0]]);
+    rerender(<Gallery />);
+    expect(parent().getAttribute('data-child-count')).toBeNull();
+
+    mockUseReadOnly.mockReturnValue(true);
+    mockUseFeedSearch.mockReturnValue([rows[0], rows[1]]);
+    rerender(<Gallery />);
+    expect(screen.queryByRole('button', { name: 'gallery.visibleSubItems' })).toBeNull();
+    expect(parent().getAttribute('data-child-count')).toBeNull();
   });
 
   it('distinguishes a confirmed empty read-only gallery from loading', () => {
