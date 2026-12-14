@@ -457,6 +457,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _resetMemorySelection(); _mcpAuthorization.clear(); });
     try {
       final agents = await const LocalAgentDefinitionStore().load(widget.workspaceId);
+      if (!mounted) return;
       if (!_skillScopeMatches(scope)) return;
       await showDialog<void>(
         context: context,
@@ -548,6 +549,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     });
     try {
       final original = await _connectionStore.load(scope);
+      if (!mounted) return;
       if (!valid()) {
         _finishRunBeforeRequest('agentConnections.changed');
         return;
@@ -632,6 +634,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     });
     try {
       final original = await _memoryStore.load(scope);
+      if (!mounted) return;
       if (!_memoryScopeMatches(scope)) {
         _finishRunBeforeRequest('agentMemory.unavailable');
         return;
