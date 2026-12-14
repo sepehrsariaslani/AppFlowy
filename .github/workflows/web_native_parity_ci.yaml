@@ -47,6 +47,8 @@ on:
       - 'apps/web/src/components/mcp/consent/**'
       - 'apps/web/src/components/chat/components/chat-input/model-selector/**'
       - 'apps/web/src/components/chat/components/chat-messages/message-sources.tsx'
+      - 'apps/web/src/components/editor/components/blocks/ai-meeting/ai-meeting.actions.ts'
+      - 'apps/web/src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.actions.test.ts'
       - 'apps/web/src/components/chat/components/ai-writer/error.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writer-error.test.tsx'
       - 'apps/web/src/components/chat/hooks/use-user-loader.ts'
@@ -310,6 +312,8 @@ on:
       - 'apps/web/src/components/mcp/consent/**'
       - 'apps/web/src/components/chat/components/chat-input/model-selector/**'
       - 'apps/web/src/components/chat/components/chat-messages/message-sources.tsx'
+      - 'apps/web/src/components/editor/components/blocks/ai-meeting/ai-meeting.actions.ts'
+      - 'apps/web/src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.actions.test.ts'
       - 'apps/web/src/components/chat/components/ai-writer/error.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writer-error.test.tsx'
       - 'apps/web/src/components/chat/hooks/use-user-loader.ts'
@@ -595,6 +599,7 @@ jobs:
           src/components/editor/__tests__/ai-selection-guard.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.import.test.ts
+          src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.actions.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/useAIMeetingImport.test.tsx
           src/application/integrations/__tests__/meeting-start.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingSpeakerBlock.test.ts

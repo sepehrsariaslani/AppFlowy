@@ -348,7 +348,7 @@ export const AIMeetingBlock = memo(
         if (readOnly || !notesBlockId || !selectedItems.length) return;
 
         try {
-          const createdCount = addMeetingActionTasks(editor, notesBlockId, selectedItems);
+          const createdCount = addMeetingActionTasks(editor, node.blockId, notesBlockId, selectedItems);
 
           if (!createdCount) return;
 
@@ -358,7 +358,7 @@ export const AIMeetingBlock = memo(
         } catch {
           notify.error(t('document.aiMeeting.actionPreview.tasksFailed'));
         }
-      }, [editor, notesBlockId, readOnly, selectedItems, t]);
+      }, [editor, node.blockId, notesBlockId, readOnly, selectedItems, t]);
 
       useEffect(() => {
         setReviewSourceTrail((previous) => previous?.snapshot === summarySnapshot ? previous : null);
