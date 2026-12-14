@@ -25,11 +25,13 @@ void verifyDownload(
       final anchor = target as web.HTMLAnchorElement;
       if (!anchor.href.startsWith('blob:')) return;
       event.preventDefault(); // Verify the real download link without saving a file on the runner.
-      clicked.complete((
-        url: anchor.href,
-        name: anchor.download,
-        response: web.window.fetch(anchor.href.toJS).toDart,
-      ));
+      clicked.complete(
+        (
+          url: anchor.href,
+          name: anchor.download,
+          response: web.window.fetch(anchor.href.toJS).toDart,
+        ),
+      );
     }
 
     final listener = capture.toJS;

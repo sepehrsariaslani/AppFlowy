@@ -9,7 +9,7 @@ on:
       - 'frontend/appflowy_flutter/pubspec.lock'
       - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/form_csv_file_web.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/templates/presentation/template_file_io_web.dart'
-      - 'frontend/appflowy_flutter/browser_tests/database_downloads_test.dart'
+      - 'frontend/appflowy_flutter/test/browser/database_downloads.browser.dart'
   pull_request:
     paths:
       - '.github/workflows/installed_browser_downloads.yaml'
@@ -17,7 +17,7 @@ on:
       - 'frontend/appflowy_flutter/pubspec.lock'
       - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/form_csv_file_web.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/templates/presentation/template_file_io_web.dart'
-      - 'frontend/appflowy_flutter/browser_tests/database_downloads_test.dart'
+      - 'frontend/appflowy_flutter/test/browser/database_downloads.browser.dart'
 
 permissions:
   contents: read
@@ -38,4 +38,4 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Verify Blob downloads in headless Chrome
-        run: flutter test --platform chrome --reporter expanded browser_tests/database_downloads_test.dart
+        run: flutter test --platform chrome --no-test-assets --reporter expanded test/browser/database_downloads.browser.dart
