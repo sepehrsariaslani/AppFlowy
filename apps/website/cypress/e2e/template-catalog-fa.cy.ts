@@ -7,7 +7,7 @@ describe('Hambaft links next to the upstream template catalog', () => {
   it('keeps the newest Persian catalog search after an older request fails', () => {
     cy.viewport(390, 844);
     let failOld: (() => void) | undefined;
-    cy.intercept('GET', { pathname: '/api/template-center/template', query: { name_contains: 'old-fixture' } }, (req) => {
+    cy.intercept({ method: 'GET', pathname: '/api/template-center/template', query: { name_contains: 'old-fixture' } }, (req) => {
       return new Cypress.Promise<void>((resolve) => {
         failOld = () => {
           req.reply({ statusCode: 500, body: { code: 500 } });
@@ -15,18 +15,18 @@ describe('Hambaft links next to the upstream template catalog', () => {
         };
       });
     }).as('oldSearch');
-    cy.intercept('GET', { pathname: '/api/template-center/template', query: { name_contains: 'new-fixture' } }, {
+    cy.intercept({ method: 'GET', pathname: '/api/template-center/template', query: { name_contains: 'new-fixture' } }, {
       statusCode: 200, body: { code: 0, data: { templates: [] } },
     }).as('newSearch');
     cy.visit('/templates');
     const input = () => cy.get('input[aria-label="جست‌وجوی قالب‌ها"]');
     input().type('old-fixture');
-    cy.wrap(null).should(() => expect(failOld).to.be.a('function'));
+    cy.wrap(null, { timeout: 15000 }).should(() => expect(failOld, 'older request reached the stub').to.be.a('function'));
     input().clear().type('new-fixture');
-    cy.wait('@newSearch');
+    cy.wait('@newSearch').its('response.statusCode').should('eq', 200);
     cy.contains('قالبی پیدا نشد.').should('be.visible');
     cy.then(() => failOld?.());
-    cy.wait('@oldSearch');
+    cy.wait('@oldSearch').its('response.statusCode').should('eq', 500);
     cy.get('.template-home__list [aria-live="polite"]')
       .should('have.attr', 'aria-busy', 'false')
       .and('contain.text', 'قالبی پیدا نشد.');
