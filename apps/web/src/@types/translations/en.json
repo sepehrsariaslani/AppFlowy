@@ -216,6 +216,13 @@
     "leaveWorkspace": "Leave: {{workspaceName}}",
     "leaveWorkspacePrompt": "Are you sure you want to leave {{workspaceName}}?"
   },
+  "presentationSurface": {
+    "backToPage": "Back to page",
+    "closeHint": "Close (Esc)",
+    "loadingMap": "Loading mind map…",
+    "loadingPresentation": "Loading presentation…",
+    "openError": "Couldn’t open the presentation"
+  },
   "aiSlidesShare": {
     "heading": "A great presentation starts here.",
     "description": "Turn this page into a presentation. Choose a style, preview your deck, and download editable slides.",

@@ -154,6 +154,13 @@
     "leaveWorkspace": "خروج: {{workspaceName}}",
     "leaveWorkspacePrompt": "آیا مطمئنید که می‌خواهید {{workspaceName}} را ترک کنید؟"
   },
+  "presentationSurface": {
+    "backToPage": "بازگشت به صفحه",
+    "closeHint": "بستن (Esc)",
+    "loadingMap": "در حال بارگیری نقشهٔ ذهنی…",
+    "loadingPresentation": "در حال بارگیری ارائه…",
+    "openError": "ارائه باز نشد"
+  },
   "aiSlidesShare": {
     "heading": "ارائه‌ات را از همین‌جا شروع کن.",
     "description": "این صفحه را به ارائه تبدیل کن. سبک را انتخاب کن، پیش‌نمایش بگیر و اسلایدهای قابل‌ویرایش را دانلود کن.",
