@@ -830,15 +830,33 @@ describe('List incremental rendering', () => {
     mockUseDatabaseContext.mockReturnValue({ ...context, rowMap });
     jest.mocked(useNativeViewExtra).mockReturnValue({
       scope: 'list-view',
-      extra: { ...extra, databaseSubgroupV1: { version: 1, fieldId: 'team', hideEmpty: true } },
+      extra: {
+        ...extra,
+        databaseSubgroupV1: { version: 1, fieldId: 'team', hideEmpty: true },
+        databaseSprintsV1: {
+          version: 1,
+          sprints: [{ id: 'shared', name: 'اسپرینت مشترک', start: '2026-12-01', end: '2026-12-02', phase: 'active' }],
+          assignments: { 'row-1': 'shared' },
+        },
+      },
     });
     jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
 
     const { unmount } = render(<List />);
     const control = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
 
+    const teamA = within(screen.getByTestId('list-subgroup-option:a')).getByRole('button', { name: 'Team A' });
+    const teamB = within(screen.getByTestId('list-subgroup-option:b')).getByRole('button', { name: 'Team B' });
+    expect(screen.getByText('اسپرینت مشترک')).toBeTruthy();
+    fireEvent.click(teamA);
+    expect(screen.getByText('اسپرینت مشترک')).toBeTruthy();
+    fireEvent.click(teamB);
+    expect(screen.queryByText('اسپرینت مشترک')).toBeNull();
+    fireEvent.click(teamA);
+    fireEvent.click(teamB);
     expect(within(control).queryByRole('option', { name: 'grid.subItemInclude.parents' })).toBeNull();
     fireEvent.change(control, { target: { value: 'nested' } });
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
 
     const a = within(screen.getByTestId('list-subgroup-option:a'));
     const b = within(screen.getByTestId('list-subgroup-option:b'));
@@ -868,6 +886,7 @@ describe('List incremental rendering', () => {
   });
 
   it('places only the rendered page into native subgroups and keeps unloaded data separate', async () => {
+    setUpFlatFilter({});
     const doc = new Y.Doc() as YDoc;
     const fieldDoc = new Y.Doc();
     const field = fieldDoc.getMap('field') as YDatabaseField;
