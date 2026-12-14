@@ -50,6 +50,7 @@ on:
       - 'apps/web/src/components/presentation/__tests__/saved-deck-cache.test.tsx'
       - 'apps/web/src/components/presentation/SlidesWorkflow.tsx'
       - 'apps/web/src/components/presentation/__tests__/download-workflow.test.tsx'
+      - 'apps/web/src/components/presentation/__tests__/story-card-memo.test.tsx'
       - 'apps/web/src/components/presentation/PresentationLoading.tsx'
       - 'apps/web/src/components/presentation/PresentationDialog.tsx'
       - 'apps/web/src/components/presentation/__tests__/presentation-loading-locale.test.tsx'
@@ -328,6 +329,7 @@ on:
       - 'apps/web/src/components/presentation/__tests__/saved-deck-cache.test.tsx'
       - 'apps/web/src/components/presentation/SlidesWorkflow.tsx'
       - 'apps/web/src/components/presentation/__tests__/download-workflow.test.tsx'
+      - 'apps/web/src/components/presentation/__tests__/story-card-memo.test.tsx'
       - 'apps/web/src/components/presentation/PresentationLoading.tsx'
       - 'apps/web/src/components/presentation/PresentationDialog.tsx'
       - 'apps/web/src/components/presentation/__tests__/presentation-loading-locale.test.tsx'
@@ -617,6 +619,7 @@ jobs:
           src/components/chat/components/chat-input/model-selector/__tests__/model-selector.test.tsx
           src/components/presentation/__tests__/saved-deck-cache.test.tsx
           src/components/presentation/__tests__/download-workflow.test.tsx
+          src/components/presentation/__tests__/story-card-memo.test.tsx
           src/components/presentation/__tests__/presentation-loading-locale.test.tsx
           src/components/chat/components/chat-messages/__tests__/message-sources.test.tsx
           src/components/chat/components/chat-messages/__tests__/human-question.test.tsx

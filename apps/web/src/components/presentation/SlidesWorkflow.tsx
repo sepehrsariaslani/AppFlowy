@@ -376,11 +376,12 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
   const moveSlide = useCallback(
     (id: string, offset: number) =>
       onPlan((current) => {
-        const slides = [...current.slides];
-        const from = slides.findIndex((s) => s.id === id);
+        const from = current.slides.findIndex((s) => s.id === id);
         const to = from + offset;
 
-        if (to < 0 || to >= slides.length) return current;
+        if (from < 0 || to < 0 || to >= current.slides.length) return current;
+        const slides = [...current.slides];
+
         [slides[from], slides[to]] = [slides[to], slides[from]];
         return { ...current, slides };
       }),
