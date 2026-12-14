@@ -34,7 +34,7 @@ function runEntrypoint(indexHtml, urls) {
       APPFLOWY_BASE_URL: urls.base,
       APPFLOWY_GOTRUE_BASE_URL: urls.auth,
       APPFLOWY_WS_BASE_URL: urls.websocket,
-      APPFLOWY_MCP_BASE_URL: '',
+      APPFLOWY_MCP_BASE_URL: urls.mcp || '',
       APPFLOWY_LOCAL_ONLY_MODE: urls.localOnly ? 'true' : 'false',
       AF_BASE_URL: '',
       AF_GOTRUE_URL: '',
@@ -84,40 +84,39 @@ test('fails without an HTML head insertion point and leaves the index untouched'
   assert.equal(result.html, '<html><body></body></html>');
 });
 
-test('enforces a same-host local-only CSP idempotently and removes it when disabled', () => {
+test('keeps self-hosted runtime configuration without blocking approved integrations', () => {
   const urls = {
     base: 'https://app.example.test',
     auth: 'https://app.example.test/gotrue',
     websocket: 'wss://app.example.test/ws/v2',
+    mcp: 'https://app.example.test',
     localOnly: true,
   };
   const first = runEntrypoint('<html><head></head><body></body></html>', urls);
 
   assert.equal(first.status, 0, first.stderr);
-  assert.match(first.html, /id="appflowy-local-only-csp"/);
-  assert.match(first.html, /connect-src 'self' wss:\/\/app\.example\.test/);
+  assert.doesNotMatch(first.html, /Content-Security-Policy/);
   assert.match(first.html, /APPFLOWY_LOCAL_ONLY_MODE:'true'/);
-  assert.ok(first.html.indexOf('appflowy-local-only-csp') < first.html.indexOf('appflowy-runtime-config'));
+  assert.match(first.html, /APPFLOWY_MCP_BASE_URL:'https:\/\/app\.example\.test'/);
 
   const restarted = runEntrypoint(first.html, urls);
   assert.equal(restarted.status, 0, restarted.stderr);
-  assert.equal((restarted.html.match(/id="appflowy-local-only-csp"/g) || []).length, 1);
+  assert.equal((restarted.html.match(/id="appflowy-runtime-config"/g) || []).length, 1);
+  assert.doesNotMatch(restarted.html, /Content-Security-Policy/);
 
-  const disabled = runEntrypoint(restarted.html, { ...urls, localOnly: false });
-  assert.equal(disabled.status, 0, disabled.stderr);
-  assert.doesNotMatch(disabled.html, /appflowy-local-only-csp/);
-  assert.match(disabled.html, /APPFLOWY_LOCAL_ONLY_MODE:'false'/);
+  const legacyRelease = runEntrypoint(
+    '<html><head><meta id="appflowy-local-only-csp" http-equiv="Content-Security-Policy" content="default-src none"></head></html>',
+    urls
+  );
+
+  assert.equal(legacyRelease.status, 0, legacyRelease.stderr);
+  assert.doesNotMatch(legacyRelease.html, /appflowy-local-only-csp|Content-Security-Policy/);
 });
 
-test('does not allow a WebSocket on a host outside the local API origin', () => {
-  const result = runEntrypoint('<html><head></head><body></body></html>', {
-    base: 'https://app.example.test',
-    auth: 'https://app.example.test/gotrue',
-    websocket: 'wss://external.example.test/ws/v2',
-    localOnly: true,
-  });
+test('allows gzip compression for hashed static assets', () => {
+  const nginxConfig = fs.readFileSync(path.join(__dirname, 'nginx.conf'), 'utf8');
 
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.html, /connect-src 'self';/);
-  assert.doesNotMatch(result.html, /connect-src[^>]*external\.example\.test/);
+  assert.match(nginxConfig, /gzip on;/);
+  assert.match(nginxConfig, /gzip_vary on;/);
+  assert.doesNotMatch(nginxConfig, /add_header Cache-Control "public, no-transform";/);
 });

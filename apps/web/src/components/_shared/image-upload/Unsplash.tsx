@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { createApi } from 'unsplash-js';
 
 import { Input } from '@/components/ui/input';
-import { isLocalOnlyMode } from '@/utils/runtime-config';
 
 const unsplash = createApi({
   accessKey: '1WxD1JpMOUX86lZKKob4Ca0LMZPyO2rUmAgjpWm9Ids',
@@ -17,7 +16,6 @@ type Photo = { id: string; thumb: string; full: string; alt: string | null; down
 
 export function Unsplash({ onDone, onEscape }: { onDone?: (value: string) => void; onEscape?: () => void }) {
   const { t } = useTranslation();
-  const localOnly = isLocalOnlyMode();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [photos, setPhotos] = useState<Photo[]>([]);
@@ -27,11 +25,6 @@ export function Unsplash({ onDone, onEscape }: { onDone?: (value: string) => voi
   const id = useId();
 
   useEffect(() => {
-    if (localOnly) {
-      setLoading(false);
-      return;
-    }
-
     const controller = new AbortController();
     const timer = window.setTimeout(
       async () => {
@@ -68,7 +61,7 @@ export function Unsplash({ onDone, onEscape }: { onDone?: (value: string) => voi
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [localOnly, searchValue]);
+  }, [searchValue]);
 
   const select = (photo: Photo) => {
     // Tracking is best effort and must not delay insertion or depend on the
@@ -101,14 +94,7 @@ export function Unsplash({ onDone, onEscape }: { onDone?: (value: string) => voi
         placeholder={t('document.imageBlock.searchForAnImage')}
         aria-label={t('document.imageBlock.searchForAnImage')}
       />
-      {localOnly ? (
-        <Typography
-          role='status'
-          className='flex h-[120px] w-full items-center justify-center gap-2 text-xs text-text-secondary'
-        >
-          {t('web.imageBlock.localOnlyUnavailable')}
-        </Typography>
-      ) : loading ? (
+      {loading ? (
         <div role='status' className='flex h-[120px] w-full items-center justify-center gap-2 text-xs'>
           <CircularProgress size={24} />
           <span>{t('editor.loading')}</span>

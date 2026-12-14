@@ -1,7 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createApi } from 'unsplash-js';
-
-import { isLocalOnlyMode } from '@/utils/runtime-config';
 
 import { Unsplash } from '../Unsplash';
 
@@ -12,15 +10,24 @@ jest.mock('unsplash-js', () => ({
     photos: { list: jest.fn(), trackDownload: jest.fn() },
   })),
 }));
-jest.mock('@/utils/runtime-config', () => ({ isLocalOnlyMode: jest.fn(() => true) }));
-
-it('explains that remote image search is unavailable and makes no Unsplash requests', () => {
-  jest.mocked(isLocalOnlyMode).mockReturnValue(true);
+it('keeps Unsplash available in a self-hosted deployment', async () => {
   const { search, photos } = jest.mocked(createApi).mock.results[0].value;
+  const photo = {
+    id: 'image-1',
+    urls: { thumb: 'https://images.unsplash.com/thumb', full: 'https://images.unsplash.com/full' },
+    alt_description: 'A green field',
+    links: { download_location: 'https://api.unsplash.com/photos/image-1/download' },
+  };
 
-  render(<Unsplash />);
+  jest.mocked(photos.list).mockResolvedValue({ response: { results: [photo] } } as never);
+  jest.mocked(photos.trackDownload).mockResolvedValue({} as never);
+  const onDone = jest.fn();
 
-  expect(screen.getByRole('status').textContent).toBe('web.imageBlock.localOnlyUnavailable');
+  render(<Unsplash onDone={onDone} />);
+
+  await waitFor(() => expect(photos.list).toHaveBeenCalledWith({ perPage: 18, page: 1 }, expect.any(Object)));
   expect(search.getPhotos).not.toHaveBeenCalled();
-  expect(photos.list).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole('option', { name: 'A green field' }));
+  expect(onDone).toHaveBeenCalledWith(photo.urls.full);
+  expect(photos.trackDownload).toHaveBeenCalledWith({ downloadLocation: photo.links.download_location });
 });

@@ -319,7 +319,10 @@ export default defineConfig(async ({ command, mode }) => {
     },
     build: {
       target: `esnext`,
-      reportCompressedSize: true,
+      // Avoid retaining gzip measurements for thousands of async chunks in
+      // constrained self-hosted build environments. ANALYZE_MODE still enables
+      // the detailed bundle-size report when it is explicitly requested.
+      reportCompressedSize: Boolean(process.env.ANALYZE_MODE),
       chunkSizeWarningLimit: 1600,
       rollupOptions: isProd
         ? {
