@@ -99,6 +99,33 @@ describe('GridSprintOverview', () => {
     expect(mockNavigate).toHaveBeenLastCalledWith('pending-41');
   });
 
+  it('returns focus to the backlog header if the expected task changes during pagination', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: Array.from({ length: 21 }, (_, index) => ({ id: `pending-${index + 1}`, height: 0 })),
+    };
+    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const heading = screen.getByText('nativeSprint.backlog').closest('button');
+    expect(heading).not.toBeNull();
+    fireEvent.click(heading!);
+    const more = screen.getByRole('button', { name: 'nativeSprint.moreTasks' });
+
+    more.focus();
+    act(() => {
+      fireEvent.click(more);
+      rerender(<GridSprintOverview grouping={{
+        ...grouping,
+        rowOrders: [...grouping.rowOrders!.slice(0, 20), { id: 'replacement', height: 0 }],
+      }} />);
+    });
+
+    expect(screen.getByRole('button', { name: 'Task replacement' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Task pending-21' })).toBeNull();
+    expect(document.activeElement).toBe(heading);
+  });
+
   it('labels and copies the real next and last closed sprints without replacing a hidden next sprint', async () => {
     const grouping: GridGrouping = {
       isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],

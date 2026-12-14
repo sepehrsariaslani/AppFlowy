@@ -121,7 +121,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const [limit, setLimit] = useState(TASK_PAGE_SIZE);
   const taskList = useRef<HTMLUListElement>(null);
   const headingButton = useRef<HTMLButtonElement>(null);
-  const nextTaskFocus = useRef<{ index: number; trigger: HTMLButtonElement } | undefined>(undefined);
+  const nextTaskFocus = useRef<{ index: number; rowId: string; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
   const [taskQuery, setTaskQuery] = useState('');
   const [taskOrder, setTaskOrder] = useState<TaskOrder>('view');
@@ -208,8 +208,12 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
     // The trigger may disappear on the final page. Don't move focus if
     // someone has already placed it on another control.
     if (active !== pending.trigger && (pending.trigger.isConnected || active !== pending.trigger.ownerDocument.body)) return;
+    if (shownRows[pending.index] !== pending.rowId) {
+      if (!pending.trigger.isConnected) headingButton.current?.focus();
+      return;
+    }
     taskList.current?.children.item(pending.index)?.querySelector('button')?.focus();
-  }, [limit]);
+  }, [limit, shownRows]);
 
   return (
     <li>
@@ -343,7 +347,11 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
               onClick={(event) => {
                 const trigger = event.currentTarget;
 
-                if (trigger.ownerDocument.activeElement === trigger) nextTaskFocus.current = { index: limit, trigger };
+                const rowId = shownRows[limit];
+
+                if (rowId !== undefined && trigger.ownerDocument.activeElement === trigger) {
+                  nextTaskFocus.current = { index: limit, rowId, trigger };
+                }
                 setLimit((previous) => previous + TASK_PAGE_SIZE);
               }}>
               {t('nativeSprint.moreTasks')}
