@@ -1,0 +1,41 @@
+name: Installed Browser Download Checks
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - '.github/workflows/installed_browser_downloads.yaml'
+      - 'frontend/appflowy_flutter/pubspec.yaml'
+      - 'frontend/appflowy_flutter/pubspec.lock'
+      - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/form_csv_file_web.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/templates/presentation/template_file_io_web.dart'
+      - 'frontend/appflowy_flutter/browser_tests/database_downloads_test.dart'
+  pull_request:
+    paths:
+      - '.github/workflows/installed_browser_downloads.yaml'
+      - 'frontend/appflowy_flutter/pubspec.yaml'
+      - 'frontend/appflowy_flutter/pubspec.lock'
+      - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/form_csv_file_web.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/templates/presentation/template_file_io_web.dart'
+      - 'frontend/appflowy_flutter/browser_tests/database_downloads_test.dart'
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend/appflowy_flutter
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.27.4'
+          cache: true
+      - run: flutter pub get
+      - name: Verify Blob downloads in headless Chrome
+        run: flutter test --platform chrome --reporter expanded browser_tests/database_downloads_test.dart
