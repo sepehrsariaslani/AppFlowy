@@ -180,6 +180,8 @@ on:
       - 'apps/web/src/application/database-yjs/dispatch/__tests__/bulk-multi-select-write.test.ts'
       - 'apps/web/src/components/database/components/board/card/SubgroupBoardCover.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx'
+      - 'apps/web/src/components/database/components/board/group/AddGroupColumn.tsx'
+      - 'apps/web/src/components/database/components/board/group/__tests__/AddGroupColumn.test.tsx'
       - 'apps/web/src/components/database/components/field/CardField.tsx'
       - 'apps/web/src/components/database/components/field/__tests__/CardField.memo.test.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/Group.loading.test.tsx'
@@ -441,6 +443,8 @@ on:
       - 'apps/web/src/application/database-yjs/dispatch/__tests__/bulk-multi-select-write.test.ts'
       - 'apps/web/src/components/database/components/board/card/SubgroupBoardCover.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx'
+      - 'apps/web/src/components/database/components/board/group/AddGroupColumn.tsx'
+      - 'apps/web/src/components/database/components/board/group/__tests__/AddGroupColumn.test.tsx'
       - 'apps/web/src/components/database/components/field/CardField.tsx'
       - 'apps/web/src/components/database/components/field/__tests__/CardField.memo.test.tsx'
       - 'apps/web/src/components/database/components/board/group/__tests__/Group.loading.test.tsx'
@@ -640,6 +644,7 @@ jobs:
           src/components/database/components/settings/__tests__/GalleryLayoutSettings.test.tsx
           src/application/database-yjs/__tests__/gallery-selector.test.tsx
           src/components/database/components/board/group/__tests__/BoardSubgroupLayout.test.tsx
+          src/components/database/components/board/group/__tests__/AddGroupColumn.test.tsx
           src/components/database/components/board/card/__tests__/CardPrimitive.test.tsx
           src/components/database/components/board/column/__tests__/HiddenColumnItem.test.tsx
           src/components/database/components/board/column/__tests__/HiddenItemMenu.test.tsx
