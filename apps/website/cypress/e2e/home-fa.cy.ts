@@ -1028,10 +1028,13 @@ describe('Persian Hambaft project management guide', () => {
       } else {
         cy.contains('a', 'باز کردن نسخهٔ وب هم‌بافت').should('not.exist');
       }
-      cy.contains('a', 'دریافت قالب شروع پروژه').click();
+      cy.contains('a', 'دریافت قالب شروع پروژه').should('have.attr', 'href', '/starter-kits#starter-projects').click();
     });
     cy.location('pathname').should('eq', '/starter-kits');
-    cy.get('[data-testid="starter-projects"]').should('be.visible');
+    cy.location('hash').should('eq', '#starter-projects');
+    cy.get('[data-testid="starter-projects"]').should('be.visible').within(() => {
+      cy.get('a[download]').should('have.attr', 'href', '/starter-files/hambaft-project-work.csv');
+    });
   });
 });
 

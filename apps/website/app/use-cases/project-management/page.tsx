@@ -324,7 +324,7 @@ export default function ProjectManagementUseCase() {
         </a>
       </section>
       <div className='mt-6 flex flex-wrap gap-3'>
-        <a href='/starter-kits' className={`${actions} bg-black text-white`}>دریافت قالب شروع پروژه</a>
+        <a href='/starter-kits#starter-projects' className={`${actions} bg-black text-white`}>دریافت قالب شروع پروژه</a>
         <a href='/help#first-project' className={`${actions} border border-border text-text-primary`}>راهنمای اولین پروژه</a>
         {hambaftWorkspaceUrl && (
           <a href={hambaftWorkspaceAction.href} className={`${actions} border border-border text-text-primary`}>
