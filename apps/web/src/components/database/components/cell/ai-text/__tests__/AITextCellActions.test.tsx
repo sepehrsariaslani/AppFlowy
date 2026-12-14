@@ -632,3 +632,25 @@ it('shows the reviewed translation language and refuses a different language bef
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
   expect(screen.getByText('grid.aiCellTargetLanguages.french')).toBeTruthy();
 });
+
+it.each(['hover', 'row', 'readonly', 'unmount'] as const)('scopes delayed cell copy to its original cell: %s', async (change) => {
+  let finish!: () => void;
+
+  mockCopyText.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+  const withText = (rowId: string, isHovering: boolean, readOnly = false) => (
+    <AITextCell rowId={rowId} fieldId='field-1' wrap={false} isHovering={isHovering} readOnly={readOnly}
+      cell={{ fieldType: FieldType.Summary, data: 'متن آزمون', createdAt: 0, lastModified: 0 }} />
+  );
+  const view = render(withText('row-1', true));
+
+  fireEvent.click(screen.getByRole('button', { name: 'settings.menu.clickToCopy' }));
+  expect(mockCopyText).toHaveBeenCalledWith('متن آزمون');
+  if (change === 'unmount') view.unmount();
+  else view.rerender(withText(change === 'row' ? 'row-2' : 'row-1', change !== 'hover', change === 'readonly'));
+  await act(async () => finish());
+
+  expect(mockToastSuccess).toHaveBeenCalledTimes(change === 'hover' ? 1 : 0);
+  expect(mockToastError).not.toHaveBeenCalled();
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+});

@@ -28,7 +28,6 @@ import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAppLocale } from '@/i18n/useAppLocale';
-import { copyTextToClipboard } from '@/utils/copy';
 
 type Source = { id: string; name: string; text: string };
 type ReviewedSource = Pick<Source, 'id' | 'name'>;
@@ -62,6 +61,9 @@ function AITextCellActions({
   isHovering,
   onReviewOpenChange,
   focusCell,
+  copying,
+  isCopyInFlight,
+  handleCopy,
 }: {
   cell?: AICell;
   fieldId: string;
@@ -71,28 +73,14 @@ function AITextCellActions({
   isHovering?: boolean;
   onReviewOpenChange: (open: boolean) => void;
   focusCell: () => void;
+  copying: boolean;
+  isCopyInFlight: () => boolean;
+  handleCopy: (text: string | undefined, successKey: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const locale = useAppLocale();
   const aiEnabled = useAIEnabled();
   const { field } = useFieldSelector(fieldId);
-
-  const copyInFlight = useRef(false);
-  const [copying, setCopying] = useState(false);
-  const handleCopy = async (text: string | undefined, successKey: string) => {
-    if (!text || copyInFlight.current) return;
-    copyInFlight.current = true;
-    setCopying(true);
-    try {
-      await copyTextToClipboard(text);
-      toast.success(t(successKey));
-    } catch {
-      toast.error(t('grid.aiCellCopyFailed'));
-    } finally {
-      copyInFlight.current = false;
-      setCopying(false);
-    }
-  };
 
   const database = useDatabase();
   const type = Number(field?.get(YjsDatabaseKey.type)) as FieldType;
@@ -515,7 +503,7 @@ function AITextCellActions({
             {draft && (
               <Button type='button' variant='outline' disabled={loading || copying}
                 onClick={(event) => {
-                  if (loadingRef.current || copyInFlight.current) return;
+                  if (loadingRef.current || isCopyInFlight()) return;
                   const trigger = event.currentTarget;
 
                   stageFocus.current = trigger.ownerDocument.activeElement === trigger ? { trigger, preview: false } : null;
