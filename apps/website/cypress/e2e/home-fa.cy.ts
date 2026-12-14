@@ -833,6 +833,7 @@ describe('Persian Hambaft home introduction', () => {
       '/use-cases/content-planning', '/use-cases/customer-follow-up', '/use-cases/meeting-follow-up',
       '/use-cases/income-expense', '/use-cases/client-approval', '/use-cases/sales-invoice',
       '/updates', '/about', '/templates/project-management-fixture', '/templates/agency-planning-fixture',
+      '/templates/unavailable-preview-fixture',
     ];
     cy.request('/sitemap.xml').then(({ status, body }) => {
       expect(status).to.equal(200);
