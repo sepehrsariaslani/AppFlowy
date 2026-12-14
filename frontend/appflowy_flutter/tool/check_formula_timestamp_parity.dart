@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:appflowy/plugins/database/application/formula/formula_expression.dart';
 import 'package:appflowy/plugins/database/calendar/application/calendar_month_memory.dart';
@@ -684,10 +685,10 @@ void expect(Object? actual, Object? expected) {
 
 void check(String description, void Function() verify) {
   verify();
-  print('PASS: $description');
+  stdout.writeln('PASS: $description');
 }
 
 Future<void> checkAsync(String description, Future<void> Function() verify) async {
   await verify();
-  print('PASS: $description');
+  stdout.writeln('PASS: $description');
 }
