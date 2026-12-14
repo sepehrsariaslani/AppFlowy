@@ -212,6 +212,21 @@ function moveSpanTo(span: TimelineDragSpan, start: Date): TimelineDragSpan {
   return { ...span, start, endExclusive };
 }
 
+/** Keep duration while looking for a weekday start and finish. */
+function moveSpanOffWeekend(span: TimelineDragSpan, start: Date): TimelineDragSpan {
+  const first = moveSpanTo(span, skipWeekend(start));
+
+  for (let day = 0; day < 7; day += 1) {
+    const candidate = day === 0 ? first : moveSpanTo(span, addCalendarDays(first.start, day));
+    // The exclusive end of an all-day span is the day after its visible finish.
+    const finish = candidate.allDay ? addCalendarDays(candidate.endExclusive, -1) : candidate.endExclusive;
+
+    if (!isWeekend(candidate.start) && !isWeekend(finish)) return candidate;
+  }
+
+  return first;
+}
+
 /**
  * Notion's "Shift only when dates overlap": every follower moves just far
  * enough to start once the bars it depends on end, cascading through the
@@ -249,8 +264,7 @@ function resolveOverlaps(
         start.setDate(start.getDate() + 1);
       }
 
-      if (avoidWeekends) start = skipWeekend(start);
-      current.set(follower.rowId, moveSpanTo(span, start));
+      current.set(follower.rowId, avoidWeekends ? moveSpanOffWeekend(span, start) : moveSpanTo(span, start));
       changed = true;
     });
     if (!changed) break;
