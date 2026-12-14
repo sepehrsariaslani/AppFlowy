@@ -279,6 +279,7 @@ on:
       - 'apps/web/src/components/database/grid/__tests__/GridSprintOverview.test.tsx'
       - 'apps/web/src/application/database-yjs/template/**'
       - 'apps/web/src/components/database/components/template/**'
+      - 'apps/web/src/components/database/form/**'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
       - '.github/workflows/web_native_parity_ci.yaml'
@@ -559,6 +560,7 @@ on:
       - 'apps/web/src/components/database/grid/__tests__/GridSprintOverview.test.tsx'
       - 'apps/web/src/application/database-yjs/template/**'
       - 'apps/web/src/components/database/components/template/**'
+      - 'apps/web/src/components/database/form/**'
       - 'apps/web/package.json'
       - 'apps/web/pnpm-lock.yaml'
       - '.github/workflows/web_native_parity_ci.yaml'
@@ -718,3 +720,5 @@ jobs:
           src/application/database-yjs/template/__tests__/portable-package.test.ts
           src/application/database-yjs/template/__tests__/portable-markdown.test.ts
           src/components/database/components/template/__tests__/DatabaseTemplateButton.test.tsx
+          src/components/database/form/__tests__/FormPreviewButton.error.test.tsx
+          src/components/database/form/__tests__/FormPreviewButton.snapshot.test.tsx

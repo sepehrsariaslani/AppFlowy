@@ -4774,6 +4774,15 @@
     "loadMore": "Load more"
   },
   "form": {
+    "preview": {
+      "open": "Preview",
+      "title": "Form preview",
+      "closeDialog": "Close preview dialog",
+      "loading": "Loading preview…",
+      "loadError": "Preview couldn’t load. Close it and refresh the page to try again.",
+      "close": "Close preview",
+      "valid": "Submission valid — looks good!"
+    },
     "menuName": "Form",
     "builderName": "Form builder"
   },
