@@ -695,6 +695,7 @@ describe('Persian Hambaft home introduction', () => {
       cy.get('ul a').should('have.length', 1).and('have.attr', 'href', '#calendar-no-date').click();
     });
     cy.location('hash').should('eq', '#calendar-no-date');
+    cy.focused().should('have.attr', 'id', 'calendar-no-date');
     cy.get('section#calendar-no-date').should('be.visible').within(() => {
       cy.contains('باز کردن رکورد، هیچ تاریخی به آن اضافه نمی‌کند.').should('be.visible');
       cy.contains('a', 'آشنایی با تقویم دیتابیس').should('have.attr', 'href', '/product/calendar');

@@ -21,7 +21,7 @@ const topics = [
   { id: 'support', label: 'راهنمای رفع مشکل', terms: 'پشتیبانی تماس خطا باگ گزارش مرورگر' },
 ] as const;
 const actionClass = 'inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2';
-const sectionClass = 'scroll-mt-28 rounded-2xl border border-border bg-white p-5 text-sm leading-7 text-text-secondary sm:p-7';
+const sectionClass = 'scroll-mt-28 rounded-2xl border border-border bg-white p-5 text-sm leading-7 text-text-secondary focus-visible:outline focus-visible:outline-2 sm:p-7';
 const headingClass = 'text-style-h4 font-bold text-text-primary';
 
 export const metadata = hambaftPageMetadata('/help', title, description);
@@ -51,7 +51,7 @@ export default function HambaftHelpPage() {
         </ul>
       </nav>
       <div className='grid min-w-0 gap-4'>
-        <section id='login' aria-labelledby='help-login-title' className={sectionClass}>
+        <section id='login' aria-labelledby='help-login-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-login-title' className={headingClass}>ورود و دسترسی</h2>
           {hambaftWorkspaceUrl ? (
             <p className='mt-3'>
@@ -70,7 +70,7 @@ export default function HambaftHelpPage() {
           <p className='mt-3'>اگر فضای کار باز می‌شود ولی صفحه‌ای را نمی‌بینید، از صاحب همان صفحه بخواهید دسترسی حساب شما را بررسی کند.</p>
         </section>
 
-        <section id='first-project' aria-labelledby='help-project-title' className={sectionClass}>
+        <section id='first-project' aria-labelledby='help-project-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-project-title' className={headingClass}>اولین پروژه</h2>
           <ol className='mt-3 list-decimal space-y-2 ps-5'>
             <li>برای هر کار یک ردیف بسازید و نتیجهٔ مورد انتظار را در عنوان بنویسید.</li>
@@ -93,14 +93,14 @@ export default function HambaftHelpPage() {
           </div>
         </section>
 
-        <section id='calendar-no-date' aria-labelledby='help-calendar-no-date-title' className={sectionClass}>
+        <section id='calendar-no-date' aria-labelledby='help-calendar-no-date-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-calendar-no-date-title' className={headingClass}>رکورد بدون تاریخ در تقویم</h2>
           <p className='mt-3'>در تقویمِ یک دیتابیس، اگر گزینهٔ «بدون تاریخ» را می‌بینید، آن را باز کنید تا رکوردهایی را ببینید که در ستونِ انتخاب‌شده برای تقویم تاریخ ندارند.</p>
           <p className='mt-3'>در نسخهٔ وبی که دکمهٔ باز کردن رکورد دارد، با Tab به دکمهٔ کنار نام رکورد بروید و Enter یا فاصله را بزنید. باز کردن رکورد، هیچ تاریخی به آن اضافه نمی‌کند.</p>
           <Link className={`mt-3 ${actionClass}`} href='/product/calendar'>آشنایی با تقویم دیتابیس</Link>
         </section>
 
-        <section id='project-costs' aria-labelledby='help-project-costs-title' className={sectionClass}>
+        <section id='project-costs' aria-labelledby='help-project-costs-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-project-costs-title' className={headingClass}>زیرجدول هزینه‌های پروژه</h2>
           <p className='mt-3'>در نسخهٔ وبی که زیرجدول دارد، یک بار جدول هزینه‌ها را به دیتابیس پروژه‌ها وصل کنید. هزینه‌ای که از زیرجدول همان پروژه می‌سازید به همان پروژه وصل می‌شود.</p>
           <p className='mt-3'>واردکردن فایل نمونه، رابطه نمی‌سازد. اگر جمع از انتظار کمتر بود، فیلترها و ردیف‌های هنوز بارگیری‌نشده را بررسی کنید؛ جمع فقط برای ردیف‌های نمایش‌داده‌شده است.</p>
@@ -110,7 +110,7 @@ export default function HambaftHelpPage() {
           </div>
         </section>
 
-        <section id='starter-csv' aria-labelledby='help-csv-title' className={sectionClass}>
+        <section id='starter-csv' aria-labelledby='help-csv-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-csv-title' className={headingClass}>وارد کردن قالب</h2>
           <p className='mt-3'>
             قالب‌های شروع فایل داده‌اند، نه بستهٔ نصب. اگر نسخهٔ وب شما وارد کردن <bdi lang='en'>CSV</bdi> را دارد، با دسترسی ویرایش فایل را وارد کنید تا یک جدول تازه ساخته شود.
@@ -124,7 +124,7 @@ export default function HambaftHelpPage() {
           </div>
         </section>
 
-        <section id='ai-row-review' aria-labelledby='help-ai-row-title' className={sectionClass} data-testid='hambaft-ai-row-guide'>
+        <section id='ai-row-review' aria-labelledby='help-ai-row-title' tabIndex={-1} className={sectionClass} data-testid='hambaft-ai-row-guide'>
           <h2 id='help-ai-row-title' className={headingClass}>خلاصه و ترجمهٔ ردیف</h2>
           <p className='mt-3'>اگر در اپ وب، کنار سلول خلاصه یا ترجمه گزینهٔ «دیدن ستون‌های ورودی» را می‌بینید، می‌توانید با چند ستون مشخص شروع کنید.</p>
           <ol className='mt-2 list-decimal space-y-2 ps-5'>
@@ -137,7 +137,7 @@ export default function HambaftHelpPage() {
           <p className='mt-3'>بستن پیش‌نمایش، پیشنهاد را کنار می‌گذارد و درخواستِ از قبل فرستاده‌شده را لغو نمی‌کند. این راهنما به معنی فعال بودن سرویس هوش مصنوعی در همهٔ فضاهای کاری نیست.</p>
         </section>
 
-        <section id='meeting-follow-up' aria-labelledby='help-meeting-title' className={sectionClass}>
+        <section id='meeting-follow-up' aria-labelledby='help-meeting-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-meeting-title' className={headingClass}>پیگیری جلسه</h2>
           <p className='mt-3'>اگر متن و خلاصهٔ جلسه در اپ وب موجودند و ابزارهای مربوط را می‌بینید، می‌توانید حرف‌ها را بر اساس زمان پیدا کنید یا از اقدام‌های نمایش‌داده‌شده چک‌لیست بگیرید. کپی چک‌لیست، تسک یا یادآوری ایجاد نمی‌کند.</p>
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
@@ -149,7 +149,7 @@ export default function HambaftHelpPage() {
           </div>
         </section>
 
-        <section id='availability' aria-labelledby='help-availability-title' className={sectionClass}>
+        <section id='availability' aria-labelledby='help-availability-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-availability-title' className={headingClass}>نصب و تعرفه‌ها</h2>
           <p className='mt-3'>برای هر سیستم‌عامل، وضعیت انتشار را در صفحهٔ دانلود ببینید. قیمت‌ها و خرید احتمالی هم‌بافت فقط در صفحهٔ تعرفه‌های خود هم‌بافت اعلام می‌شود.</p>
           <div className='mt-3 flex flex-wrap gap-x-5 gap-y-2'>
@@ -158,7 +158,7 @@ export default function HambaftHelpPage() {
           </div>
         </section>
 
-        <section id='site-display' aria-labelledby='help-display-title' className={sectionClass}>
+        <section id='site-display' aria-labelledby='help-display-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-display-title' className={headingClass}>مشکل نمایش عکس یا فونت</h2>
           <p className='mt-3'>این راهنما برای ظاهر سایت فروش هم‌بافت است. اگر عکس داخل یک پروژه دیده نمی‌شود، ابتدا دسترسی همان فایل را از صاحب پروژه بپرسید.</p>
           <div className='mt-3 grid gap-2' data-testid='hambaft-display-checks'>
@@ -188,7 +188,7 @@ export default function HambaftHelpPage() {
           <Link className={`mt-3 ${actionClass}`} href='/help/contact'>چه اطلاعاتی برای گزارش خطا لازم است؟</Link>
         </section>
 
-        <section id='support' aria-labelledby='help-support-title' className={sectionClass} data-testid='hambaft-help-support'>
+        <section id='support' aria-labelledby='help-support-title' tabIndex={-1} className={sectionClass} data-testid='hambaft-help-support'>
           <h2 id='help-support-title' className={headingClass}>اگر مشکل حل نشد</h2>
           <p className='mt-3'>هنوز راه تماس مستقیم با پشتیبانی هم‌بافت در این سایت فعال نیست. برای پیگیری، اطلاعات خطا را طبق راهنمای پشتیبانی آماده کنید.</p>
           <p className='mt-3'>برای پیگیری، متن خطا، نام مرورگر یا نسخهٔ برنامه، و آخرین کاری که قبل از خطا انجام دادید را یادداشت کنید. رمز، کد ورود و اطلاعات خصوصی را در گزارش نگذارید.</p>
