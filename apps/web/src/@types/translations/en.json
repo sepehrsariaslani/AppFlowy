@@ -648,6 +648,7 @@
         "accept": "Accept",
         "try-again": "Try Again",
         "close": "Close",
+        "stop": "Stop generating",
         "retry": "Retry."
       },
       "errors": {

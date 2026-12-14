@@ -15,24 +15,26 @@ export function Loading() {
 
   return (
     <div className={'writer-anchor flex bg-background w-full justify-between p-2 rounded-lg max-w-full border border-input shadow-toast items-center gap-2'}>
-      <div className={'flex text-foreground/70 text-xs items-center gap-2 px-2'}>
+      <div role='status' className={'flex text-foreground/70 text-xs items-center gap-2 px-2'}>
         {
           isFetching ? t('chat.writer.analyzing') : isApplying ? t('chat.writer.editing') : null
         }
-        <LoadingDots size={20} />
+        <LoadingDots aria-hidden='true' size={20} />
       </div>
 
       <Button
         onMouseDown={e => {
           e.preventDefault();
         }}
+        type='button'
+        aria-label={t('chat.writer.button.stop', { defaultValue: 'Stop generating' })}
         tabIndex={-1}
         onClick={stop}
         size={'icon'}
         variant={'link'}
         className={'text-fill-theme-thick p-0'}
       >
-        <StopIcon className='h-7 w-7'/>
+        <StopIcon aria-hidden='true' className='h-7 w-7' />
       </Button>
     </div>
   );
