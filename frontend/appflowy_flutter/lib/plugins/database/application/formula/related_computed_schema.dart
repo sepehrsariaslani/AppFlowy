@@ -238,7 +238,8 @@ class ComputedDefinitionWriteQueue {
     } finally {
       gate.complete();
       if (identical(_pending[databaseId], pending)) {
-        _pending.remove(databaseId);
+        // The completed gate is removed synchronously; its returned Future is not a new task.
+        unawaited(_pending.remove(databaseId));
       }
     }
   }
