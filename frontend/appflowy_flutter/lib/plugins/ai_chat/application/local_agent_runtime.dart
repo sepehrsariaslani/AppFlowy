@@ -136,7 +136,9 @@ class LocalAgentDefinitionStore {
       return snapshot(_read(preferences, key)) == after;
     } finally {
       done.complete();
-      if (identical(_writeQueues[key], done.future)) _writeQueues.remove(key);
+      if (identical(_writeQueues[key], done.future)) {
+        unawaited(_writeQueues.remove(key));
+      }
     }
   }
 }
@@ -387,7 +389,7 @@ class LocalAgentRunHistoryStore {
     } finally {
       completed.complete();
       if (identical(_writeQueues[key], completed.future)) {
-        _writeQueues.remove(key);
+        unawaited(_writeQueues.remove(key));
       }
     }
   }

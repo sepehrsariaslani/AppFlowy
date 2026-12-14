@@ -88,7 +88,9 @@ class LocalAgentMemoryStore {
       return _read(preferences, key) == next;
     } finally {
       done.complete();
-      if (identical(_writeQueues[key], done.future)) _writeQueues.remove(key);
+      if (identical(_writeQueues[key], done.future)) {
+        unawaited(_writeQueues.remove(key));
+      }
     }
   }
 }
