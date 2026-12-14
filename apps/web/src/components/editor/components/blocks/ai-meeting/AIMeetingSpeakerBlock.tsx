@@ -101,7 +101,7 @@ export const AIMeetingSpeakerBlock = memo(
         data-meeting-speaker-block={node.blockId}
         className={cn('ai-meeting-speaker', className)}
       >
-        <div className="ai-meeting-speaker__header" contentEditable={false}>
+        <div className="ai-meeting-speaker__header" contentEditable={false} data-meeting-transcript-focus tabIndex={-1}>
           <Avatar
             size="sm"
             shape="circle"

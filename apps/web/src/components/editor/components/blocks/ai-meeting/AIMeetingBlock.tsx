@@ -134,6 +134,7 @@ export const AIMeetingBlock = memo(
       const { workspaceId, viewId } = useEditorContext();
       const containerRef = useRef<HTMLDivElement | null>(null);
       const contentRef = useRef<HTMLDivElement | null>(null);
+      const transcriptJumpReturn = useRef<{ target: HTMLElement; source: HTMLButtonElement } | null>(null);
       const pendingReviewFocus = useRef<{ key: 'notes' | 'transcript'; blockId?: string } | null>(null);
       const setRefs = useCallback(
         (element: HTMLDivElement | null) => {
@@ -752,11 +753,20 @@ export const AIMeetingBlock = memo(
             {activeTabKey === 'transcript' && hasTranscript && !importer.busy && sectionNodes.transcriptNode && (
               <MeetingTranscriptSearch key={node.blockId} node={sectionNodes.transcriptNode} resolveSpeakerName={resolveSpeakerName}
                 onDownloadVisible={(text) => downloadMeetingFile(text, 'meeting-search-results.txt', 'text/plain;charset=utf-8')}
-                onJump={(id) => {
-                  const candidates = contentRef.current?.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]');
-                  const segment = Array.from(candidates ?? []).find((element) => element.dataset.meetingSpeakerBlock === id);
+                onJump={(id, source) => {
+                  const content = contentRef.current;
+                  const candidates = content?.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]');
+                  const matches = Array.from(candidates ?? []).filter((element) =>
+                    element.dataset.meetingSpeakerBlock === id && element.closest('.ai-meeting-content') === content
+                  );
+                  const segment = matches.length === 1 ? matches[0] : undefined;
                   if (!segment?.scrollIntoView) return false;
                   segment.scrollIntoView({ block: 'center', behavior: 'auto' });
+                  const header = segment.querySelector<HTMLElement>(':scope > [data-meeting-transcript-focus]');
+                  if (source && header) {
+                    transcriptJumpReturn.current = { source, target: header };
+                    header.focus({ preventScroll: true });
+                  }
                   return true;
                 }} />
             )}
@@ -995,6 +1005,18 @@ export const AIMeetingBlock = memo(
             )}
             <div
               ref={contentRef}
+              onBlur={(event) => {
+                if (event.target === transcriptJumpReturn.current?.target) transcriptJumpReturn.current = null;
+              }}
+              onKeyDown={(event) => {
+                const jump = transcriptJumpReturn.current;
+                if (event.key !== 'Escape' || event.defaultPrevented || !jump ||
+                    event.target !== jump.target || !containerRef.current?.contains(jump.source)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                transcriptJumpReturn.current = null;
+                jump.source.focus();
+              }}
               className={cn('ai-meeting-content px-4 pb-4 pt-2', (showWelcome || importer.busy) && 'hidden')}
             >
               {children}

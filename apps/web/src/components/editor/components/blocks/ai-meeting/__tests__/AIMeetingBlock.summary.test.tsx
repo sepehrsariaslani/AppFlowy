@@ -97,6 +97,7 @@ function renderMeeting(missingSummary = false, mountReferenceTargets = false, mu
               {section.type === BlockType.AIMeetingTranscriptionBlock
                 ? section.children.filter(Element.isElement).map((child) => (
                     <div key={child.blockId} data-meeting-speaker-block={child.blockId}>
+                      <div contentEditable={false} data-meeting-transcript-focus tabIndex={-1} />
                       {mountReferenceTargets ? child.children.filter(Element.isElement).map((part) => (
                         <span key={part.blockId} data-block-id={part.blockId} ref={(element) => {
                           if (element) element.scrollIntoView = () => mockMeetingSourceScroll(part.blockId);
@@ -1030,13 +1031,28 @@ it('searches the current transcript locally by Persian text or speaker and jumps
     .find((segment) => segment.textContent?.includes('پيگيری پروژه ۱۲'))!;
   const scrollIntoView = jest.fn();
   Object.defineProperty(transcript, 'scrollIntoView', { configurable: true, value: scrollIntoView });
-  fireEvent.click(result);
+  result.focus();
+  fireEvent.click(result, { detail: 1 });
+  expect(document.activeElement).toBe(result);
+  fireEvent.click(result, { detail: 0 });
   expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' });
+  const speakerHeader = transcript.querySelector<HTMLElement>('[data-meeting-transcript-focus]')!;
+  expect(document.activeElement).toBe(speakerHeader);
+  expect(speakerHeader.tabIndex).toBe(-1);
+  fireEvent.keyDown(speakerHeader, { key: 'Escape' });
+  expect(document.activeElement).toBe(result);
   expect(result.getAttribute('aria-current')).toBe('location');
   expect(within(result).getByText('Last opened section')).toBeTruthy();
+  const duplicate = transcript.cloneNode(true);
+  transcript.parentElement!.appendChild(duplicate);
+  fireEvent.click(result, { detail: 0 });
+  expect(result.hasAttribute('aria-current')).toBe(false);
+  expect(document.activeElement).toBe(result);
+  transcript.parentElement!.removeChild(duplicate);
   Object.defineProperty(transcript, 'scrollIntoView', { configurable: true, value: undefined });
   fireEvent.click(result);
   expect(result.hasAttribute('aria-current')).toBe(false);
+  expect(document.activeElement).toBe(result);
   expect(notify.error).toHaveBeenCalledWith('This part of the transcript is not available here.');
   Object.defineProperty(transcript, 'scrollIntoView', { configurable: true, value: scrollIntoView });
   fireEvent.click(result);

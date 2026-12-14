@@ -33,7 +33,7 @@ function formatTranscriptResult(name: string, transcript: string, timestamp?: st
 export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDownloadVisible }: {
   node: Node;
   resolveSpeakerName: (id?: string) => string;
-  onJump: (id: string) => boolean;
+  onJump: (id: string, keyboardSource?: HTMLButtonElement) => boolean;
   onDownloadVisible: (text: string) => void;
 }) {
   const { t } = useTranslation();
@@ -238,8 +238,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 <li key={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>
                   <button id={`${inputId}-result-${index}`} type='button' aria-current={openedId === id ? 'location' : undefined}
                     className='block min-w-0 flex-1 basis-44 rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
-                    onClick={() => {
-                      if (onJump(id)) setOpenedId(id);
+                    onClick={(event) => {
+                      if (onJump(id, event.detail === 0 ? event.currentTarget : undefined)) setOpenedId(id);
                       else {
                         setOpenedId(undefined);
                         notify.error(t('document.aiMeeting.transcriptSearch.jumpUnavailable'));
