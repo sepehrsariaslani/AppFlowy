@@ -1,5 +1,5 @@
 import { ChevronDown, ExternalLink } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
@@ -121,6 +121,12 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
   const [desktopExpanded, setDesktopExpanded] = useState(true);
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [query, setQuery] = useState('');
+  const [searchUsed, setSearchUsed] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const clearQuery = () => {
+    setQuery('');
+    searchInput.current?.focus();
+  };
   const [kind, setKind] = useState<SourceKind | ''>('');
   const isExpanded = mobileExpanded || desktopExpanded;
   const availableKinds = new Set(sources.map(({ metadata }) => getSourceKind(metadata)));
@@ -180,13 +186,25 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
             </select>
           </label>
         )}
-        {isExpanded && (sources.length >= 4 || query) && (
-          <div className='basis-full'>
+        {isExpanded && (sources.length >= 4 || searchUsed) && (
+          <div className='flex basis-full flex-wrap items-center gap-2'>
             <label htmlFor={`${id}-source-search`} className='sr-only'>{t('chat.sources.searchName')}</label>
-            <Input id={`${id}-source-search`} type='search' dir='auto' maxLength={120} value={query}
-              placeholder={t('chat.sources.searchName')} className='h-8 max-w-sm'
-              onChange={(event) => setQuery(event.currentTarget.value)}
+            <Input ref={searchInput} id={`${id}-source-search`} type='search' dir='auto' maxLength={120} value={query}
+              placeholder={t('chat.sources.searchName')} className='h-8 min-w-0 max-w-sm flex-1'
+              onChange={(event) => {
+                setSearchUsed(true);
+                setQuery(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !query) return;
+                event.preventDefault();
+                event.stopPropagation();
+                clearQuery();
+              }}
             />
+            {query && <Button type='button' variant='ghost' size='sm' onClick={clearQuery}>
+              {t('search.clear')}
+            </Button>}
           </div>
         )}
         {isExpanded && (terms.length > 0 || kind) && visibleSources.length === 0 && (
