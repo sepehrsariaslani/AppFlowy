@@ -272,6 +272,31 @@ describe('WriterOriginalReview', () => {
     expect(container.querySelector('mark')).toBeNull();
   });
 
+  it('does not split supplementary characters at either truncated preview boundary', () => {
+    const prefix = 'ب'.repeat(1799);
+    const { container, rerender } = render(<WriterOriginalReview
+      original={{ text: prefix + '📝 پسوند', truncated: false }}
+      proposal={prefix + '🙂 پیشنهاد'}
+    />);
+
+    fireEvent.click(screen.getByText('chat.writer.compareProposal'));
+    const panes = () => Array.from(container.querySelectorAll('p')).map((pane) => pane.textContent);
+
+    expect(panes()).toEqual([prefix, prefix]);
+    expect(screen.getByText('chat.writer.reviewOriginalTruncated')).toBeTruthy();
+    expect(screen.getByText('chat.writer.proposalPreviewTruncated')).toBeTruthy();
+    expect(container.querySelector('mark')).toBeNull();
+
+    rerender(<WriterOriginalReview original={{ text: (prefix + '📝').slice(0, 1800), truncated: true }} />);
+    expect(panes()).toEqual([prefix]);
+
+    rerender(<WriterOriginalReview
+      original={{ text: 'ب'.repeat(1798) + '📝', truncated: false }}
+      proposal={'ب'.repeat(1798) + '🙂'}
+    />);
+    expect(panes()).toEqual(['ب'.repeat(1798) + '📝', 'ب'.repeat(1798) + '🙂']);
+  });
+
   it('keeps the original-only view when no proposal is ready or visible', () => {
     const { rerender, container } = render(<WriterOriginalReview original={{ text: 'متن', truncated: false }} proposal=' ' />);
     expect(screen.getByText('chat.writer.reviewOriginal')).toBeTruthy();

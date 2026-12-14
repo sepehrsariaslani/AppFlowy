@@ -8,6 +8,16 @@ import { copyTextToClipboard } from '@/utils/copy';
 
 const previewLimit = 1800;
 
+function truncatePreview(text: string, truncated: boolean) {
+  const clipped = text.slice(0, previewLimit);
+
+  // The earlier selection capture can already have cut a surrogate pair.
+  if (!truncated) return clipped;
+  const last = clipped.charCodeAt(clipped.length - 1);
+
+  return last >= 0xd800 && last <= 0xdbff ? clipped.slice(0, -1) : clipped;
+}
+
 type ReviewChunk = { text: string; changed: boolean };
 type AlignedChunk = { before: string; after: string; changed: boolean };
 const maxCompareCells = 25_000;
@@ -303,8 +313,8 @@ export function WriterOriginalReview({ original, proposal }: {
   const hasProposal = Boolean(proposal?.trim());
   const originalTruncated = Boolean(original?.truncated || (original?.text.length ?? 0) > previewLimit);
   const proposalTruncated = Boolean(proposal && proposal.length > previewLimit);
-  const before = original?.text.slice(0, previewLimit) ?? '';
-  const after = proposal?.slice(0, previewLimit) ?? '';
+  const before = truncatePreview(original?.text ?? '', originalTruncated);
+  const after = truncatePreview(proposal ?? '', proposalTruncated);
   const canCompare = Boolean(original && hasProposal && !originalTruncated && !proposalTruncated);
   const comparison = useMemo(() => canCompare ? compareText(before, after) : undefined, [canCompare, before, after]);
   const parts = comparison?.panes;
