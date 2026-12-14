@@ -238,11 +238,13 @@ describe('Persian Hambaft home introduction', () => {
   });
 
   it('copies only the configured Hambaft web address, with a manual fallback', () => {
+    let finishCopy!: () => void;
+
     cy.viewport(390, 844);
     cy.visit('/download', {
       onBeforeLoad(window) {
         const writeText = cy.stub().as('downloadCopy');
-        writeText.onFirstCall().resolves(undefined);
+        writeText.onFirstCall().callsFake(() => new Promise<void>((resolve) => { finishCopy = resolve; }));
         writeText.onSecondCall().rejects(new Error('clipboard denied'));
         cy.stub(window.navigator, 'clipboard').value({ writeText });
       },
@@ -250,12 +252,17 @@ describe('Persian Hambaft home introduction', () => {
     cy.get('[data-testid="hambaft-download-copy-link"]').within(() => {
       cy.get('input[readonly]').should('have.value', workspaceHref);
       cy.contains('button', 'کپی پیوند نسخهٔ وب').should('be.enabled').click();
+      cy.get('[role="status"]').should('contain.text', 'در حال کپی پیوند');
+      cy.contains('button', 'کپی پیوند نسخهٔ وب').should('have.attr', 'aria-disabled', 'true')
+        .then(($button) => { $button[0].click(); });
+      cy.get('@downloadCopy').should('have.been.calledOnce');
+      cy.then(() => { finishCopy(); });
       cy.get('[role="status"]').should('contain.text', 'پیوند کپی شد.');
       cy.contains('button', 'کپی پیوند نسخهٔ وب').click();
       cy.get('[role="status"]').should('contain.text', 'نشانی را دستی کپی کنید.');
       cy.get('input[readonly]').should('be.focused');
     });
-    cy.get('@downloadCopy').should('have.been.calledWithExactly', workspaceHref);
+    cy.get('@downloadCopy').should('have.been.calledTwice').and('have.been.calledWithExactly', workspaceHref);
   });
 
   it('separates the old installer page without starting a download on entry', () => {
