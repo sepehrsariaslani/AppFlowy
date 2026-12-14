@@ -6,9 +6,9 @@ use crate::{
   askama_entities::WorkspaceWithMembers,
   ext::entities::WorkspaceUsageLimits,
   i18n::{
-    AdminGuestLabels, AdminHealthLabels, AdminImportLabels, AdminInvitationLabels,
-    AdminSyncGuideLabels, AdminUserAccessLabels, AdminWorkspaceLabels, AdminWorkspaceMemberLabels,
-    WebConsoleLabels,
+    AdminCommerceLabels, AdminGuestLabels, AdminHealthLabels, AdminImportLabels,
+    AdminInvitationLabels, AdminSyncGuideLabels, AdminUserAccessLabels, AdminWorkspaceLabels,
+    AdminWorkspaceMemberLabels, WebConsoleLabels,
   },
 };
 
@@ -141,6 +141,7 @@ pub struct AdminHome<'a> {
   pub guests_nav_label: &'a str,
   pub sync_guide_nav_label: &'a str,
   pub imports_nav_label: &'a str,
+  pub commerce_nav_label: &'a str,
 }
 
 #[derive(Template)]
@@ -286,6 +287,7 @@ pub struct AdminHealthCheck {
   pub status: String,
   pub detail: String,
   pub is_healthy: bool,
+  pub response_time_ms: u128,
 }
 
 #[derive(Template)]
@@ -293,6 +295,74 @@ pub struct AdminHealthCheck {
 pub struct AdminHealth<'a> {
   pub checks: &'a [AdminHealthCheck],
   pub labels: &'a AdminHealthLabels,
+}
+
+#[derive(Template)]
+#[template(path = "components/admin_commerce.html")]
+pub struct AdminCommerce<'a> {
+  pub labels: &'a AdminCommerceLabels,
+  pub checkout_enabled: bool,
+  pub summary: &'a [AdminDashboardMetric],
+  pub orders: &'a [AdminCommerceOrderRow],
+  pub subscriptions: &'a [AdminCommerceSubscriptionRow],
+  pub expenses: &'a [AdminCommerceExpenseRow],
+}
+
+#[derive(Template)]
+#[template(path = "pages/commerce_result.html")]
+pub struct CommerceResult<'a> {
+  pub labels: &'a AdminCommerceLabels,
+  pub path_prefix: &'a str,
+  pub status: &'a str,
+  pub order_id: &'a str,
+  pub reference_id: &'a str,
+}
+
+#[derive(Template)]
+#[template(path = "components/admin_commerce_payment_link.html")]
+pub struct CommercePaymentLink<'a> {
+  pub labels: &'a AdminCommerceLabels,
+  pub payment_url: &'a str,
+  pub order_id: &'a str,
+  pub amount_rial: i64,
+  pub seat_count: i32,
+}
+
+pub struct AdminCommerceOrderRow {
+  pub order_id: String,
+  pub workspace_id: String,
+  pub workspace_name: String,
+  pub owner_email: String,
+  pub plan: String,
+  pub billing_period: String,
+  pub seat_count: i32,
+  pub amount: String,
+  pub status: String,
+  pub reference_id: String,
+  pub created_at: String,
+  pub paid_at: String,
+}
+
+pub struct AdminCommerceSubscriptionRow {
+  pub workspace_id: String,
+  pub workspace_name: String,
+  pub owner_email: String,
+  pub plan: String,
+  pub billing_period: String,
+  pub seat_count: i32,
+  pub status: String,
+  pub starts_at: String,
+  pub ends_at: String,
+}
+
+pub struct AdminCommerceExpenseRow {
+  pub expense_id: String,
+  pub category: String,
+  pub description: String,
+  pub amount: String,
+  pub occurred_at: String,
+  pub is_voided: bool,
+  pub void_reason: String,
 }
 
 #[derive(Template)]
@@ -344,5 +414,133 @@ mod filters {
         .map(|i| i.to_string())
         .unwrap_or_else(|| default_val.to_string()),
     )
+  }
+}
+
+#[cfg(test)]
+mod commerce_template_tests {
+  use super::{
+    AdminCommerce, AdminCommerceExpenseRow, AdminCommerceOrderRow, AdminCommerceSubscriptionRow,
+    AdminDashboardMetric, CommercePaymentLink, CommerceResult,
+  };
+  use askama::Template;
+
+  #[test]
+  fn commerce_panel_renders_financial_summary_and_safe_forms() {
+    let labels = crate::i18n::admin_commerce_labels();
+    let summary = [AdminDashboardMetric {
+      label: labels.estimated_profit.clone(),
+      value: "1,234".to_owned(),
+    }];
+    let html = AdminCommerce {
+      labels: &labels,
+      checkout_enabled: false,
+      summary: &summary,
+      orders: &[],
+      subscriptions: &[],
+      expenses: &[],
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains("فروش، اشتراک و امور مالی"));
+    assert!(html.contains("پرداخت فعال نیست"));
+    assert!(html.contains("1,234"));
+    assert!(html.contains("admin/commerce/expenses"));
+    assert!(html.contains("admin/commerce/orders"));
+  }
+
+  #[test]
+  fn commerce_panel_renders_payment_subscription_and_audited_expense_rows() {
+    let labels = crate::i18n::admin_commerce_labels();
+    let orders = [AdminCommerceOrderRow {
+      order_id: "order-1".to_owned(),
+      workspace_id: "workspace-1".to_owned(),
+      workspace_name: "<workspace>".to_owned(),
+      owner_email: "owner@example.invalid".to_owned(),
+      plan: labels.plus.clone(),
+      billing_period: labels.monthly.clone(),
+      seat_count: 2,
+      amount: "7,200,000".to_owned(),
+      status: labels.paid.clone(),
+      reference_id: "12345".to_owned(),
+      created_at: "2026-12-14T10:00:00Z".to_owned(),
+      paid_at: "2026-12-14T10:01:00Z".to_owned(),
+    }];
+    let subscriptions = [AdminCommerceSubscriptionRow {
+      workspace_id: "workspace-1".to_owned(),
+      workspace_name: "Workspace".to_owned(),
+      owner_email: "owner@example.invalid".to_owned(),
+      plan: labels.plus.clone(),
+      billing_period: labels.monthly.clone(),
+      seat_count: 2,
+      status: labels.active.clone(),
+      starts_at: "2026-12-14T10:01:00Z".to_owned(),
+      ends_at: "2027-01-14T10:01:00Z".to_owned(),
+    }];
+    let expenses = [AdminCommerceExpenseRow {
+      expense_id: "expense-1".to_owned(),
+      category: "hosting".to_owned(),
+      description: "Monthly hosting".to_owned(),
+      amount: "500,000".to_owned(),
+      occurred_at: "2026-12-14T10:00:00Z".to_owned(),
+      is_voided: true,
+      void_reason: "duplicate entry".to_owned(),
+    }];
+    let html = AdminCommerce {
+      labels: &labels,
+      checkout_enabled: true,
+      summary: &[],
+      orders: &orders,
+      subscriptions: &subscriptions,
+      expenses: &expenses,
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains("order-1"));
+    assert!(html.contains("&lt;workspace&gt;"));
+    assert!(html.contains("owner@example.invalid"));
+    assert!(html.contains("12345"));
+    assert!(html.contains("Monthly hosting"));
+    assert!(html.contains("duplicate entry"));
+    assert!(!html.contains("<workspace>"));
+  }
+
+  #[test]
+  fn commerce_result_escapes_untrusted_identifiers() {
+    let labels = crate::i18n::admin_commerce_labels();
+    let html = CommerceResult {
+      labels: &labels,
+      path_prefix: "/web",
+      status: "&lt;success&gt;",
+      order_id: "<invalid>",
+      reference_id: "<invalid>",
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains("&lt;invalid&gt;"));
+    assert!(!html.contains("<invalid>"));
+  }
+
+  #[test]
+  fn commerce_payment_link_is_rendered_for_copying_and_opening() {
+    let labels = crate::i18n::admin_commerce_labels();
+    let html = CommercePaymentLink {
+      labels: &labels,
+      payment_url: "https://payment.zarinpal.com/pg/StartPay/A00000000000000000000000000000000000",
+      order_id: "00000000-0000-0000-0000-000000000000",
+      amount_rial: 7_200_000,
+      seat_count: 2,
+    }
+    .render()
+    .unwrap();
+
+    assert!(html.contains("پیوند پرداخت آماده است"));
+    assert!(html.contains("readonly value=\"https://payment.zarinpal.com/pg/StartPay/"));
+    assert!(html.contains("7200000"));
+    assert!(html.contains("تعداد اعضای محاسبه‌شده: 2"));
+    assert!(html.contains("rel=\"noopener noreferrer\""));
   }
 }

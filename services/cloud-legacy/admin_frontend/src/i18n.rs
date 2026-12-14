@@ -92,10 +92,78 @@ pub struct AdminHealthLabels {
   pub sessions: String,
   pub available: String,
   pub not_responding: String,
+  pub response_time: String,
+  pub milliseconds: String,
   pub health_check_success: String,
   pub health_check_failure: String,
   pub session_check_success: String,
   pub session_check_failure: String,
+}
+
+pub struct AdminCommerceLabels {
+  pub nav: String,
+  pub title: String,
+  pub description: String,
+  pub checkout_unavailable: String,
+  pub total_revenue: String,
+  pub monthly_revenue: String,
+  pub total_fees: String,
+  pub monthly_fees: String,
+  pub total_expenses: String,
+  pub monthly_expenses: String,
+  pub estimated_profit: String,
+  pub monthly_estimated_profit: String,
+  pub active_subscriptions: String,
+  pub pending_orders: String,
+  pub paid_orders_missing_fee: String,
+  pub create_order: String,
+  pub workspace_id: String,
+  pub workspace_picker_help: String,
+  pub select_plan: String,
+  pub plus: String,
+  pub business: String,
+  pub monthly: String,
+  pub yearly: String,
+  pub create_payment_link: String,
+  pub payment_link_ready: String,
+  pub payment_url: String,
+  pub open_payment_page: String,
+  pub create_expense: String,
+  pub expense_category: String,
+  pub expense_description: String,
+  pub amount: String,
+  pub record_expense: String,
+  pub orders: String,
+  pub subscriptions: String,
+  pub expenses: String,
+  pub no_orders: String,
+  pub no_subscriptions: String,
+  pub no_expenses: String,
+  pub email: String,
+  pub workspace: String,
+  pub plan: String,
+  pub billing_period: String,
+  pub seats: String,
+  pub status: String,
+  pub created_at: String,
+  pub paid_at: String,
+  pub reference_id: String,
+  pub starts_at: String,
+  pub ends_at: String,
+  pub void: String,
+  pub void_reason: String,
+  pub pending: String,
+  pub paid: String,
+  pub cancelled: String,
+  pub failed: String,
+  pub needs_review: String,
+  pub active: String,
+  pub renewed: String,
+  pub expired: String,
+  pub voided: String,
+  pub result_title: String,
+  pub order_id: String,
+  pub result_verification_note: String,
 }
 
 pub struct AdminUserAccessLabels {
@@ -366,10 +434,92 @@ pub fn admin_health_labels() -> AdminHealthLabels {
     sessions: text("sessions"),
     available: text("available"),
     not_responding: text("notResponding"),
+    response_time: text("responseTime"),
+    milliseconds: text("milliseconds"),
     health_check_success: text("healthCheckSuccess"),
     health_check_failure: text("healthCheckFailure"),
     session_check_success: text("sessionCheckSuccess"),
     session_check_failure: text("sessionCheckFailure"),
+  }
+}
+
+pub fn admin_commerce_labels() -> AdminCommerceLabels {
+  let section = translations("fa")
+    .get("adminCommerce")
+    .and_then(Value::as_object)
+    .expect("adminCommerce translations must be an object");
+  let text = |key: &str| {
+    section
+      .get(key)
+      .and_then(Value::as_str)
+      .unwrap_or_else(|| panic!("missing Persian adminCommerce translation: {key}"))
+      .to_owned()
+  };
+
+  AdminCommerceLabels {
+    nav: text("nav"),
+    title: text("title"),
+    description: text("description"),
+    checkout_unavailable: text("checkoutUnavailable"),
+    total_revenue: text("totalRevenue"),
+    monthly_revenue: text("monthlyRevenue"),
+    total_fees: text("totalFees"),
+    monthly_fees: text("monthlyFees"),
+    total_expenses: text("totalExpenses"),
+    monthly_expenses: text("monthlyExpenses"),
+    estimated_profit: text("estimatedProfit"),
+    monthly_estimated_profit: text("monthlyEstimatedProfit"),
+    active_subscriptions: text("activeSubscriptions"),
+    pending_orders: text("pendingOrders"),
+    paid_orders_missing_fee: text("paidOrdersMissingFee"),
+    create_order: text("createOrder"),
+    workspace_id: text("workspaceId"),
+    workspace_picker_help: text("workspacePickerHelp"),
+    select_plan: text("selectPlan"),
+    plus: text("plus"),
+    business: text("business"),
+    monthly: text("monthly"),
+    yearly: text("yearly"),
+    create_payment_link: text("createPaymentLink"),
+    payment_link_ready: text("paymentLinkReady"),
+    payment_url: text("paymentUrl"),
+    open_payment_page: text("openPaymentPage"),
+    create_expense: text("createExpense"),
+    expense_category: text("expenseCategory"),
+    expense_description: text("expenseDescription"),
+    amount: text("amount"),
+    record_expense: text("recordExpense"),
+    orders: text("orders"),
+    subscriptions: text("subscriptions"),
+    expenses: text("expenses"),
+    no_orders: text("noOrders"),
+    no_subscriptions: text("noSubscriptions"),
+    no_expenses: text("noExpenses"),
+    email: text("email"),
+    workspace: text("workspace"),
+    plan: text("plan"),
+    billing_period: text("billingPeriod"),
+    seats: text("seats"),
+    status: text("status"),
+    created_at: text("createdAt"),
+    paid_at: text("paidAt"),
+    reference_id: text("referenceId"),
+    starts_at: text("startsAt"),
+    ends_at: text("endsAt"),
+    void: text("void"),
+    void_reason: text("voidReason"),
+    pending: text("pending"),
+    paid: text("paid"),
+    cancelled: text("cancelled"),
+    failed: text("failed"),
+    needs_review: text("needsReview"),
+    active: text("active"),
+    renewed: text("renewed"),
+    expired: text("expired"),
+    voided: text("voided"),
+    result_title: text("resultTitle"),
+    order_id: text("orderId"),
+    result_verification_note: text("resultVerificationNote"),
   }
 }
 
@@ -804,6 +954,8 @@ mod tests {
         "sessions",
         "available",
         "notResponding",
+        "responseTime",
+        "milliseconds",
         "healthCheckSuccess",
         "healthCheckFailure",
         "sessionCheckSuccess",
@@ -813,6 +965,89 @@ mod tests {
           .get(key)
           .and_then(serde_json::Value::as_str)
           .is_some());
+      }
+    }
+  }
+
+  #[test]
+  fn admin_commerce_labels_exist_in_persian_and_english() {
+    for locale in ["fa", "en-US"] {
+      let section = translations(locale)
+        .get("adminCommerce")
+        .and_then(serde_json::Value::as_object)
+        .expect("admin commerce locale section");
+      for key in [
+        "nav",
+        "title",
+        "description",
+        "checkoutUnavailable",
+        "totalRevenue",
+        "monthlyRevenue",
+        "totalFees",
+        "monthlyFees",
+        "totalExpenses",
+        "monthlyExpenses",
+        "estimatedProfit",
+        "monthlyEstimatedProfit",
+        "activeSubscriptions",
+        "pendingOrders",
+        "paidOrdersMissingFee",
+        "createOrder",
+        "workspaceId",
+        "workspacePickerHelp",
+        "selectPlan",
+        "plus",
+        "business",
+        "monthly",
+        "yearly",
+        "createPaymentLink",
+        "paymentLinkReady",
+        "paymentUrl",
+        "openPaymentPage",
+        "createExpense",
+        "expenseCategory",
+        "expenseDescription",
+        "amount",
+        "recordExpense",
+        "orders",
+        "subscriptions",
+        "expenses",
+        "noOrders",
+        "noSubscriptions",
+        "noExpenses",
+        "email",
+        "workspace",
+        "plan",
+        "billingPeriod",
+        "seats",
+        "status",
+        "createdAt",
+        "paidAt",
+        "referenceId",
+        "startsAt",
+        "endsAt",
+        "void",
+        "voidReason",
+        "pending",
+        "paid",
+        "cancelled",
+        "failed",
+        "needsReview",
+        "active",
+        "renewed",
+        "expired",
+        "voided",
+        "resultTitle",
+        "orderId",
+        "resultVerificationNote",
+      ] {
+        assert!(
+          section
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .is_some(),
+          "missing {key} for {locale}"
+        );
       }
     }
   }

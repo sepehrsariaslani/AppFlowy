@@ -1,0 +1,10 @@
+<div class="admin-commerce-payment-link">
+  <p>{{ labels.payment_link_ready|escape }}</p>
+  <label>{{ labels.payment_url|escape }}
+    <input type="url" readonly value="{{ payment_url|escape }}" dir="ltr" />
+  </label>
+  <p>{{ labels.order_id|escape }}: <bdi dir="ltr">{{ order_id|escape }}</bdi></p>
+  <p>{{ labels.amount|escape }}: <bdi dir="ltr">{{ amount_rial }}</bdi> IRR</p>
+  <p>{{ labels.seats|escape }}: {{ seat_count }}</p>
+  <a class="button" href="{{ payment_url|escape }}" target="_blank" rel="noopener noreferrer">{{ labels.open_payment_page|escape }}</a>
+</div>

@@ -16,6 +16,7 @@ mod tests {
         guests_nav_label: &'a str,
         sync_guide_nav_label: &'a str,
         imports_nav_label: &'a str,
+        commerce_nav_label: &'a str,
         web_console: &'a WebConsoleFixture,
     }
 
@@ -74,6 +75,7 @@ mod tests {
             guests_nav_label: "فهرست مهمان‌ها",
             sync_guide_nav_label: "راهنمای همگام‌سازی",
             imports_nav_label: "وضعیت واردسازی‌ها",
+            commerce_nav_label: "فروش و مالی",
             web_console: &WEB_CONSOLE_LABELS,
         }
     }
@@ -137,11 +139,14 @@ mod tests {
         status: &'static str,
         detail: &'static str,
         is_healthy: bool,
+        response_time_ms: u128,
     }
 
     struct HealthLabelsFixture {
         title: &'static str,
         description: &'static str,
+        response_time: &'static str,
+        milliseconds: &'static str,
     }
 
     #[derive(Template)]
@@ -421,17 +426,21 @@ mod tests {
                 status: "در دسترس",
                 detail: "بررسی سلامت موفق بود.",
                 is_healthy: true,
+                response_time_ms: 18,
             },
             HealthCheckFixture {
                 name: "جست‌وجو",
                 status: "پاسخ‌گو نیست",
                 detail: "اتصال یا بررسی سلامت سرویس ناموفق بود.",
                 is_healthy: false,
+                response_time_ms: 3000,
             },
         ];
         let labels = HealthLabelsFixture {
             title: "سلامت سرویس‌های هم‌بافت",
             description: "وضعیت لحظه‌ای سرویس‌هایی که برای ورود و کار کنسول لازم‌اند.",
+            response_time: "زمان پاسخ",
+            milliseconds: "میلی‌ثانیه",
         };
         let html = AdminHealthFixture { checks: &checks, labels: &labels }.render().unwrap();
 
@@ -442,6 +451,8 @@ mod tests {
         assert!(html.contains(r#"data-health-state="unavailable""#));
         assert!(html.contains("ورود کاربران"));
         assert!(html.contains("جست‌وجو"));
+        assert!(html.contains("زمان پاسخ: <strong>18 میلی‌ثانیه</strong>"));
+        assert!(html.contains("زمان پاسخ: <strong>3000 میلی‌ثانیه</strong>"));
     }
 
     #[test]
@@ -932,6 +943,7 @@ mod tests {
         assert!(html.contains(r#"href="/console-test/assets/hambaft-console-mark.svg" data-console-icon"#));
         assert!(html.contains(r#"data-console-brand="hambaft" aria-hidden="true" focusable="false""#));
         assert!(html.contains("فهرست کاربران"));
+        assert!(html.contains("فروش و مالی"));
         for (name, endpoint, label) in [
             ("navigate", "../../web/components/user/navigate", "ابزارها"),
             ("change-password", "../../web/components/user/change-password", "تغییر رمز عبور"),
@@ -1938,6 +1950,8 @@ mod tests {
         assert!(css.contains("--console-background: #ffffff"));
         assert!(css.contains("--console-background: #21232a"));
         assert!(css.contains("prefers-color-scheme: dark"));
+        assert!(css.contains(".admin-commerce-forms"));
+        assert!(css.contains("grid-template-columns: repeat(auto-fit"));
 
         let html = UserFixturePage {
             user: &UserFixture { email: "synthetic@example.invalid" },

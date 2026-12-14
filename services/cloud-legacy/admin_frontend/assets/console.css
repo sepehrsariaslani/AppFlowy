@@ -1020,6 +1020,76 @@ textarea {
   margin: 8px 0 0;
 }
 
+.admin-commerce > h3 {
+  margin-block: 1.75rem 0.75rem;
+  color: var(--console-text);
+}
+
+.admin-commerce-notice {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--console-warning);
+  border-radius: var(--console-radius-md);
+  color: var(--console-text) !important;
+}
+
+.admin-commerce-forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  margin-block: 1.5rem 2rem;
+}
+
+.admin-commerce-forms .admin-user-form {
+  max-inline-size: none;
+  padding: 1rem;
+  border: 1px solid var(--console-border);
+  border-radius: var(--console-radius-md);
+}
+
+.admin-commerce-forms .admin-user-form h3 {
+  margin: 0;
+  color: var(--console-text);
+}
+
+.admin-commerce label,
+.admin-commerce form label {
+  display: grid;
+  gap: 0.375rem;
+  color: var(--console-text);
+  font-weight: 600;
+}
+
+.admin-commerce :is(input, select, textarea) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+  padding: 0.5rem 0.625rem;
+  border: 1px solid var(--console-border);
+  border-radius: var(--console-radius-sm);
+  background: var(--console-background);
+  color: var(--console-text);
+  font: inherit;
+}
+
+.admin-commerce :is(input, select, textarea):focus-visible {
+  outline: 2px solid var(--console-action);
+  outline-offset: 2px;
+}
+
+.admin-commerce-forms small {
+  color: var(--console-muted);
+  line-height: 1.6;
+}
+
+.admin-commerce form .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.admin-commerce .admin-users-scroll {
+  margin-block-start: 0.75rem;
+}
+
 .admin-health-list p {
   color: var(--console-muted);
   margin-top: 8px;

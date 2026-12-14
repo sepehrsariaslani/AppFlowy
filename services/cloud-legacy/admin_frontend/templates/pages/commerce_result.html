@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{ labels.result_title|escape }}</title>
+    <link href="{{ path_prefix }}/assets/console.css" rel="stylesheet" />
+  </head>
+  <body>
+    <main class="admin-console-tools" lang="fa" dir="rtl">
+      <h1>{{ labels.result_title|escape }}</h1>
+      <p role="status">{{ status|escape }}</p>
+      <p>{{ labels.order_id|escape }}: <bdi dir="ltr">{{ order_id|escape }}</bdi></p>
+      {% if !reference_id.is_empty() %}
+      <p>{{ labels.reference_id|escape }}: <bdi dir="ltr">{{ reference_id|escape }}</bdi></p>
+      {% endif %}
+      <p>{{ labels.result_verification_note|escape }}</p>
+      <a href="{{ path_prefix }}/web/admin/home">{{ labels.nav|escape }}</a>
+    </main>
+  </body>
+</html>

@@ -5,12 +5,93 @@ use super::{
   check_response,
   entities::{
     AdminGuestPage, AdminImportTaskPage, AdminInvitationPage, AdminWorkspaceMemberPage,
-    AdminWorkspacePage, UserProfile, UserUsageLimit, WorkspaceBlobUsage, WorkspaceDocUsage,
-    WorkspaceMember, WorkspaceUsageLimits,
+    AdminWorkspacePage, CommerceOverview, CreateCommerceExpense, CreateCommerceOrder,
+    CreatedCommerceOrder, UserProfile, UserUsageLimit, VoidCommerceExpense, WorkspaceBlobUsage,
+    WorkspaceDocUsage, WorkspaceMember, WorkspaceUsageLimits,
   },
   error::Error,
   from_json_response,
 };
+
+pub async fn get_admin_commerce_overview(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+) -> Result<CommerceOverview, Error> {
+  let client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(12))
+    .build()?;
+  let response = client
+    .get(format!(
+      "{}/api/admin/hambaft-commerce/overview",
+      appflowy_cloud_base_url.trim_end_matches('/')
+    ))
+    .header("Authorization", format!("Bearer {access_token}"))
+    .send()
+    .await?;
+  from_json_response(response).await
+}
+
+pub async fn create_admin_commerce_order(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  request: &CreateCommerceOrder,
+) -> Result<CreatedCommerceOrder, Error> {
+  let client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(20))
+    .build()?;
+  let response = client
+    .post(format!(
+      "{}/api/admin/hambaft-commerce/orders",
+      appflowy_cloud_base_url.trim_end_matches('/')
+    ))
+    .header("Authorization", format!("Bearer {access_token}"))
+    .json(request)
+    .send()
+    .await?;
+  from_json_response(response).await
+}
+
+pub async fn create_admin_commerce_expense(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  request: &CreateCommerceExpense,
+) -> Result<(), Error> {
+  let client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(15))
+    .build()?;
+  let response = client
+    .post(format!(
+      "{}/api/admin/hambaft-commerce/expenses",
+      appflowy_cloud_base_url.trim_end_matches('/')
+    ))
+    .header("Authorization", format!("Bearer {access_token}"))
+    .json(request)
+    .send()
+    .await?;
+  check_response(response).await
+}
+
+pub async fn void_admin_commerce_expense(
+  access_token: &str,
+  appflowy_cloud_base_url: &str,
+  expense_id: &str,
+  request: &VoidCommerceExpense,
+) -> Result<(), Error> {
+  let client = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(15))
+    .build()?;
+  let response = client
+    .post(format!(
+      "{}/api/admin/hambaft-commerce/expenses/{}/void",
+      appflowy_cloud_base_url.trim_end_matches('/'),
+      expense_id
+    ))
+    .header("Authorization", format!("Bearer {access_token}"))
+    .json(request)
+    .send()
+    .await?;
+  check_response(response).await
+}
 
 pub async fn get_user_owned_workspaces(
   access_token: &str,

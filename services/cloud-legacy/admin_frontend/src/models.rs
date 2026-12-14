@@ -58,6 +58,25 @@ pub struct WebApiAdminWorkspaceInviteRequest {
 }
 
 #[derive(Deserialize)]
+pub struct WebApiCommerceOrderRequest {
+  pub workspace_id: String,
+  pub plan: String,
+  pub billing_period: String,
+}
+
+#[derive(Deserialize)]
+pub struct WebApiCommerceExpenseRequest {
+  pub category: String,
+  pub description: String,
+  pub amount_rial: String,
+}
+
+#[derive(Deserialize)]
+pub struct WebApiCommerceVoidExpenseRequest {
+  pub reason: String,
+}
+
+#[derive(Deserialize)]
 pub struct WebApiCreateSSOProviderRequest {
   #[serde(rename = "type")]
   pub type_: String,

@@ -1,0 +1,128 @@
+<section class="admin-console-tools admin-commerce" lang="fa" dir="rtl"
+  data-console-section="commerce" aria-labelledby="admin-commerce-heading"
+  hx-get="../../web/components/admin/commerce" hx-trigger="adminCommerceUpdated from:body" hx-target="this">
+  <h2 id="admin-commerce-heading">{{ labels.title|escape }}</h2>
+  <p>{{ labels.description|escape }}</p>
+
+  {% if !checkout_enabled %}
+  <p class="admin-commerce-notice" role="status">{{ labels.checkout_unavailable|escape }}</p>
+  {% endif %}
+
+  <dl class="admin-dashboard-metrics admin-commerce-metrics">
+    {% for metric in summary %}
+    <div class="admin-dashboard-metric">
+      <dt>{{ metric.label|escape }}</dt>
+      <dd><bdi dir="ltr">{{ metric.value|escape }}</bdi></dd>
+    </div>
+    {% endfor %}
+  </dl>
+
+  <div class="admin-commerce-forms">
+    <form class="admin-user-form" hx-post="../../web-api/admin/commerce/orders" hx-target="#commerce-payment-link" hx-swap="innerHTML">
+      <h3>{{ labels.create_order|escape }}</h3>
+      <label>{{ labels.workspace_id|escape }}
+        <input name="workspace_id" required maxlength="36" inputmode="text" autocomplete="off" />
+      </label>
+      <small>{{ labels.workspace_picker_help|escape }}</small>
+      <label>{{ labels.select_plan|escape }}
+        <select name="plan" required>
+          <option value="plus">{{ labels.plus|escape }}</option>
+          <option value="business">{{ labels.business|escape }}</option>
+        </select>
+      </label>
+      <label>{{ labels.billing_period|escape }}
+        <select name="billing_period" required>
+          <option value="monthly">{{ labels.monthly|escape }}</option>
+          <option value="yearly">{{ labels.yearly|escape }}</option>
+        </select>
+      </label>
+      <button class="button" type="submit" {% if !checkout_enabled %}disabled{% endif %}>{{ labels.create_payment_link|escape }}</button>
+      <div id="commerce-payment-link" role="status" aria-live="polite"></div>
+    </form>
+
+    <form class="admin-user-form" hx-post="../../web-api/admin/commerce/expenses" hx-target="#none" hx-swap="none">
+      <h3>{{ labels.create_expense|escape }}</h3>
+      <label>{{ labels.expense_category|escape }}
+        <input name="category" required maxlength="80" />
+      </label>
+      <label>{{ labels.expense_description|escape }}
+        <textarea name="description" required maxlength="1000" rows="3"></textarea>
+      </label>
+      <label>{{ labels.amount|escape }} (IRR)
+        <input name="amount_rial" type="number" min="1" step="1" required inputmode="numeric" />
+      </label>
+      <button class="button" type="submit">{{ labels.record_expense|escape }}</button>
+    </form>
+  </div>
+
+  <h3>{{ labels.orders|escape }}</h3>
+  {% if orders.is_empty() %}<p>{{ labels.no_orders|escape }}</p>{% else %}
+  <div class="admin-users-scroll" role="region" aria-label="{{ labels.orders|escape }}" tabindex="0">
+    <table class="admin-users-table">
+      <thead><tr>
+        <th>{{ labels.order_id|escape }}</th><th>{{ labels.workspace|escape }}</th><th>{{ labels.email|escape }}</th>
+        <th>{{ labels.plan|escape }}</th><th>{{ labels.billing_period|escape }}</th>
+        <th>{{ labels.seats|escape }}</th><th>{{ labels.amount|escape }} (IRR)</th>
+        <th>{{ labels.status|escape }}</th><th>{{ labels.reference_id|escape }}</th>
+        <th>{{ labels.created_at|escape }}</th><th>{{ labels.paid_at|escape }}</th>
+      </tr></thead>
+      <tbody>{% for row in orders %}<tr>
+        <td><bdi dir="ltr">{{ row.order_id|escape }}</bdi></td>
+        <td><strong>{{ row.workspace_name|escape }}</strong><small><bdi dir="ltr">{{ row.workspace_id|escape }}</bdi></small></td>
+        <td><bdi dir="ltr">{{ row.owner_email|escape }}</bdi></td>
+        <td>{{ row.plan|escape }}</td><td>{{ row.billing_period|escape }}</td>
+        <td>{{ row.seat_count }}</td><td><bdi dir="ltr">{{ row.amount|escape }}</bdi></td>
+        <td>{{ row.status|escape }}</td><td><bdi dir="ltr">{{ row.reference_id|escape }}</bdi></td>
+        <td><time class="console-date" data-console-time datetime="{{ row.created_at|escape }}"><bdi dir="ltr">{{ row.created_at|escape }}</bdi></time></td>
+        <td>{% if !row.paid_at.is_empty() %}<time class="console-date" data-console-time datetime="{{ row.paid_at|escape }}"><bdi dir="ltr">{{ row.paid_at|escape }}</bdi></time>{% else %}—{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>{% endif %}
+
+  <h3>{{ labels.subscriptions|escape }}</h3>
+  {% if subscriptions.is_empty() %}<p>{{ labels.no_subscriptions|escape }}</p>{% else %}
+  <div class="admin-users-scroll" role="region" aria-label="{{ labels.subscriptions|escape }}" tabindex="0">
+    <table class="admin-users-table">
+      <thead><tr>
+        <th>{{ labels.workspace|escape }}</th><th>{{ labels.email|escape }}</th>
+        <th>{{ labels.plan|escape }}</th><th>{{ labels.billing_period|escape }}</th>
+        <th>{{ labels.seats|escape }}</th><th>{{ labels.status|escape }}</th>
+        <th>{{ labels.starts_at|escape }}</th><th>{{ labels.ends_at|escape }}</th>
+      </tr></thead>
+      <tbody>{% for row in subscriptions %}<tr>
+        <td><strong>{{ row.workspace_name|escape }}</strong><small><bdi dir="ltr">{{ row.workspace_id|escape }}</bdi></small></td>
+        <td><bdi dir="ltr">{{ row.owner_email|escape }}</bdi></td>
+        <td>{{ row.plan|escape }}</td><td>{{ row.billing_period|escape }}</td><td>{{ row.seat_count }}</td>
+        <td>{{ row.status|escape }}</td>
+        <td><time class="console-date" data-console-time datetime="{{ row.starts_at|escape }}"><bdi dir="ltr">{{ row.starts_at|escape }}</bdi></time></td>
+        <td><time class="console-date" data-console-time datetime="{{ row.ends_at|escape }}"><bdi dir="ltr">{{ row.ends_at|escape }}</bdi></time></td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>{% endif %}
+
+  <h3>{{ labels.expenses|escape }}</h3>
+  {% if expenses.is_empty() %}<p>{{ labels.no_expenses|escape }}</p>{% else %}
+  <div class="admin-users-scroll" role="region" aria-label="{{ labels.expenses|escape }}" tabindex="0">
+    <table class="admin-users-table">
+      <thead><tr><th>{{ labels.expense_category|escape }}</th><th>{{ labels.expense_description|escape }}</th>
+        <th>{{ labels.amount|escape }} (IRR)</th><th>{{ labels.created_at|escape }}</th>
+        <th>{{ labels.status|escape }}</th><th>{{ labels.void_reason|escape }}</th></tr></thead>
+      <tbody>{% for row in expenses %}<tr>
+        <td>{{ row.category|escape }}</td><td>{{ row.description|escape }}</td>
+        <td><bdi dir="ltr">{{ row.amount|escape }}</bdi></td>
+        <td><time class="console-date" data-console-time datetime="{{ row.occurred_at|escape }}"><bdi dir="ltr">{{ row.occurred_at|escape }}</bdi></time></td>
+        <td>{% if row.is_voided %}{{ labels.voided|escape }}{% else %}—{% endif %}</td>
+        <td>
+          {% if row.is_voided %}{{ row.void_reason|escape }}{% else %}
+          <form hx-post="../../web-api/admin/commerce/expenses/{{ row.expense_id|escape }}/void" hx-target="#none" hx-swap="none">
+            <label>{{ labels.void_reason|escape }}
+              <input name="reason" required maxlength="500" />
+            </label>
+            <button type="submit" class="button">{{ labels.void|escape }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>{% endfor %}</tbody>
+    </table>
+  </div>{% endif %}
+</section>

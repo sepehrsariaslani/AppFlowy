@@ -28,6 +28,7 @@ pub struct Config {
   pub mailer: MailerSetting,
   pub apple_oauth: AppleOAuthSetting,
   pub appflowy_web_url: String,
+  pub hambaft_commerce: HambaftCommerceSetting,
   pub notification: NotificationSetting,
   pub open_ai_config: Option<OpenAIConfig>,
   pub azure_ai_config: Option<AzureConfig>,
@@ -70,6 +71,12 @@ pub struct GoTrueSetting {
   pub base_url: String,
   pub jwt_secret: Secret<String>,
   pub service_role: String,
+}
+
+#[derive(Clone, Debug)]
+pub struct HambaftCommerceSetting {
+  pub zarinpal_merchant_id: Option<Secret<String>>,
+  pub return_url: Option<String>,
 }
 
 #[derive(serde::Deserialize, Clone, Debug)]
@@ -273,6 +280,10 @@ pub fn get_configuration() -> Result<Config, anyhow::Error> {
     },
     appflowy_web_url: get_env_var_opt("APPFLOWY_WEB_URL")
       .ok_or(anyhow!("APPFLOWY_WEB_URL has not been set"))?,
+    hambaft_commerce: HambaftCommerceSetting {
+      zarinpal_merchant_id: get_env_var_opt("HAMBAFT_ZARINPAL_MERCHANT_ID").map(Secret::new),
+      return_url: get_env_var_opt("HAMBAFT_COMMERCE_RETURN_URL"),
+    },
     notification: NotificationSetting {
       enable_email_notification: get_env_var("APPFLOWY_NOTIFICATION_ENABLE_EMAIL", "false")
         .parse()?,

@@ -78,6 +78,95 @@ pub struct AdminWorkspace {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct CommerceOverview {
+  pub summary: CommerceSummary,
+  pub orders: Vec<CommerceOrder>,
+  pub subscriptions: Vec<CommerceSubscription>,
+  pub expenses: Vec<CommerceExpense>,
+  pub checkout_enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CommerceSummary {
+  pub revenue_all_rial: i64,
+  pub fees_all_rial: i64,
+  pub expenses_all_rial: i64,
+  pub revenue_month_rial: i64,
+  pub fees_month_rial: i64,
+  pub expenses_month_rial: i64,
+  pub active_subscriptions: i64,
+  pub pending_orders: i64,
+  pub paid_orders_missing_fee: i64,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CommerceOrder {
+  pub order_id: Uuid,
+  pub workspace_id: Uuid,
+  pub workspace_name: Option<String>,
+  pub owner_email: String,
+  pub plan: String,
+  pub billing_period: String,
+  pub seat_count: i32,
+  pub amount_rial: i64,
+  pub status: String,
+  pub reference_id: Option<i64>,
+  pub created_at: chrono::DateTime<chrono::Utc>,
+  pub paid_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CommerceSubscription {
+  pub workspace_id: Uuid,
+  pub workspace_name: Option<String>,
+  pub owner_email: String,
+  pub plan: String,
+  pub billing_period: String,
+  pub seat_count: i32,
+  pub status: String,
+  pub starts_at: chrono::DateTime<chrono::Utc>,
+  pub ends_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CommerceExpense {
+  pub expense_id: Uuid,
+  pub category: String,
+  pub description: String,
+  pub amount_rial: i64,
+  pub occurred_at: chrono::DateTime<chrono::Utc>,
+  pub voided_at: Option<chrono::DateTime<chrono::Utc>>,
+  pub void_reason: Option<String>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct CreateCommerceOrder {
+  pub workspace_id: Uuid,
+  pub plan: String,
+  pub billing_period: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CreatedCommerceOrder {
+  pub order_id: Uuid,
+  pub amount_rial: i64,
+  pub seat_count: i32,
+  pub payment_url: String,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct CreateCommerceExpense {
+  pub category: String,
+  pub description: String,
+  pub amount_rial: i64,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct VoidCommerceExpense {
+  pub reason: String,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct AdminInvitationPage {
   pub invitations: Vec<AdminInvitation>,
   pub page: u32,

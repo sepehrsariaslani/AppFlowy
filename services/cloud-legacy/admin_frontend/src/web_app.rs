@@ -1,11 +1,11 @@
 use crate::askama_entities::WorkspaceWithMembers;
 use crate::error::WebAppError;
 use crate::ext::api::{
-  accept_workspace_invitation, get_accepted_workspace_invitations, get_admin_guests,
-  get_admin_import_tasks, get_admin_invitations, get_admin_workspace_members, get_admin_workspaces,
-  get_pending_workspace_invitations, get_user_owned_workspaces, get_user_profile,
-  get_user_workspace_limit, get_user_workspace_usages, get_user_workspaces, get_workspace_members,
-  verify_token_cloud,
+  accept_workspace_invitation, get_accepted_workspace_invitations, get_admin_commerce_overview,
+  get_admin_guests, get_admin_import_tasks, get_admin_invitations, get_admin_workspace_members,
+  get_admin_workspaces, get_pending_workspace_invitations, get_user_owned_workspaces,
+  get_user_profile, get_user_workspace_limit, get_user_workspace_usages, get_user_workspaces,
+  get_workspace_members, verify_token_cloud,
 };
 use crate::models::{LoginParams, OAuthLoginAction, WebAppOAuthLoginRequest};
 use crate::session::{self, new_session_cookie, UserSession};
@@ -42,6 +42,7 @@ fn page_router() -> Router<AppState> {
     .route("/login-v2", get(login_v2_handler))
     .route("/login-callback", get(login_callback_handler))
     .route("/payment-success", get(payment_success_handler))
+    .route("/payment-result", get(commerce_result_handler))
     .route("/login-callback-query", get(login_callback_query_handler))
     .route(
       "/open-appflowy-or-download",
@@ -68,6 +69,7 @@ fn component_router() -> Router<AppState> {
     .route("/admin/users/:user_id", get(admin_user_details_handler))
     .route("/admin/users/create", get(admin_users_create_handler))
     .route("/admin/health", get(admin_health_handler))
+    .route("/admin/commerce", get(admin_commerce_handler))
     .route("/admin/sync-guide", get(admin_sync_guide_handler))
     .route("/admin/workspaces", get(admin_workspaces_handler))
     .route(
@@ -94,6 +96,44 @@ async fn login_callback_handler() -> Result<Html<String>, WebAppError> {
 
 async fn payment_success_handler() -> Result<Html<String>, WebAppError> {
   render_template(templates::PaymentSuccessRedirect {})
+}
+
+#[derive(serde::Deserialize)]
+struct CommerceResultQuery {
+  payment_status: Option<String>,
+  order_id: Option<String>,
+  reference_id: Option<String>,
+}
+
+async fn commerce_result_handler(
+  State(state): State<AppState>,
+  Query(query): Query<CommerceResultQuery>,
+) -> Result<Html<String>, WebAppError> {
+  let labels = crate::i18n::admin_commerce_labels();
+  let status = match query.payment_status.as_deref() {
+    Some("success") => labels.paid.clone(),
+    Some("cancelled") => labels.cancelled.clone(),
+    Some("failed") => labels.failed.clone(),
+    Some("review" | "unavailable") => labels.needs_review.clone(),
+    _ => labels.needs_review.clone(),
+  };
+  let order_id = query
+    .order_id
+    .and_then(|value| uuid::Uuid::parse_str(&value).ok())
+    .map(|value| value.to_string())
+    .unwrap_or_else(|| "—".to_owned());
+  let reference_id = query
+    .reference_id
+    .and_then(|value| value.parse::<i64>().ok())
+    .map(|value| value.to_string())
+    .unwrap_or_default();
+  render_template(templates::CommerceResult {
+    labels: &labels,
+    path_prefix: &state.config.path_prefix,
+    status: &status,
+    order_id: &order_id,
+    reference_id: &reference_id,
+  })
 }
 
 async fn login_callback_query_handler(
@@ -312,6 +352,143 @@ async fn admin_health_handler(
   render_template(templates::AdminHealth {
     checks: &checks,
     labels: &labels,
+  })
+}
+
+async fn admin_commerce_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+) -> Result<Html<String>, WebAppError> {
+  require_admin(&state, &session).await?;
+  let labels = crate::i18n::admin_commerce_labels();
+  let overview =
+    get_admin_commerce_overview(&session.token.access_token, &state.appflowy_cloud_url)
+      .await
+      .map_err(|error| {
+        tracing::error!("Error getting Hambaft commerce overview: {:?}", error);
+        WebAppError::BadGateway("گزارش فروش و مالی در دسترس نیست.".to_owned())
+      })?;
+
+  let summary_data = &overview.summary;
+  let profit_all = summary_data
+    .revenue_all_rial
+    .saturating_sub(summary_data.fees_all_rial)
+    .saturating_sub(summary_data.expenses_all_rial);
+  let profit_month = summary_data
+    .revenue_month_rial
+    .saturating_sub(summary_data.fees_month_rial)
+    .saturating_sub(summary_data.expenses_month_rial);
+  let summary = vec![
+    templates::AdminDashboardMetric {
+      label: labels.total_revenue.clone(),
+      value: format_rial(summary_data.revenue_all_rial),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.monthly_revenue.clone(),
+      value: format_rial(summary_data.revenue_month_rial),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.total_fees.clone(),
+      value: format_rial(summary_data.fees_all_rial),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.monthly_fees.clone(),
+      value: format_rial(summary_data.fees_month_rial),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.total_expenses.clone(),
+      value: format_rial(summary_data.expenses_all_rial),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.monthly_expenses.clone(),
+      value: format_rial(summary_data.expenses_month_rial),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.estimated_profit.clone(),
+      value: format_rial(profit_all),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.monthly_estimated_profit.clone(),
+      value: format_rial(profit_month),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.active_subscriptions.clone(),
+      value: summary_data.active_subscriptions.to_string(),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.pending_orders.clone(),
+      value: summary_data.pending_orders.to_string(),
+    },
+    templates::AdminDashboardMetric {
+      label: labels.paid_orders_missing_fee.clone(),
+      value: summary_data.paid_orders_missing_fee.to_string(),
+    },
+  ];
+
+  let orders = overview
+    .orders
+    .into_iter()
+    .map(|order| templates::AdminCommerceOrderRow {
+      order_id: order.order_id.to_string(),
+      workspace_id: order.workspace_id.to_string(),
+      workspace_name: order
+        .workspace_name
+        .unwrap_or_else(|| labels.workspace.clone()),
+      owner_email: order.owner_email,
+      plan: commerce_plan_label(&labels, &order.plan),
+      billing_period: commerce_period_label(&labels, &order.billing_period),
+      seat_count: order.seat_count,
+      amount: format_rial(order.amount_rial),
+      status: commerce_status_label(&labels, &order.status),
+      reference_id: order
+        .reference_id
+        .map(|reference| reference.to_string())
+        .unwrap_or_else(|| "—".to_owned()),
+      created_at: order.created_at.to_rfc3339(),
+      paid_at: order
+        .paid_at
+        .map(|time| time.to_rfc3339())
+        .unwrap_or_default(),
+    })
+    .collect::<Vec<_>>();
+  let subscriptions = overview
+    .subscriptions
+    .into_iter()
+    .map(|subscription| templates::AdminCommerceSubscriptionRow {
+      workspace_id: subscription.workspace_id.to_string(),
+      workspace_name: subscription
+        .workspace_name
+        .unwrap_or_else(|| labels.workspace.clone()),
+      owner_email: subscription.owner_email,
+      plan: commerce_plan_label(&labels, &subscription.plan),
+      billing_period: commerce_period_label(&labels, &subscription.billing_period),
+      seat_count: subscription.seat_count,
+      status: commerce_status_label(&labels, &subscription.status),
+      starts_at: subscription.starts_at.to_rfc3339(),
+      ends_at: subscription.ends_at.to_rfc3339(),
+    })
+    .collect::<Vec<_>>();
+  let expenses = overview
+    .expenses
+    .into_iter()
+    .map(|expense| templates::AdminCommerceExpenseRow {
+      expense_id: expense.expense_id.to_string(),
+      category: expense.category,
+      description: expense.description,
+      amount: format_rial(expense.amount_rial),
+      occurred_at: expense.occurred_at.to_rfc3339(),
+      is_voided: expense.voided_at.is_some(),
+      void_reason: expense.void_reason.unwrap_or_default(),
+    })
+    .collect::<Vec<_>>();
+
+  render_template(templates::AdminCommerce {
+    labels: &labels,
+    checkout_enabled: overview.checkout_enabled,
+    summary: &summary,
+    orders: &orders,
+    subscriptions: &subscriptions,
+    expenses: &expenses,
   })
 }
 
@@ -656,18 +833,62 @@ fn admin_page_count(total_count: i64, page_size: u32) -> u32 {
     .min(i64::from(u32::MAX)) as u32
 }
 
+fn format_rial(value: i64) -> String {
+  let digits = value.unsigned_abs().to_string();
+  let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
+  for (index, digit) in digits.chars().enumerate() {
+    if index > 0 && (digits.len() - index) % 3 == 0 {
+      grouped.push(',');
+    }
+    grouped.push(digit);
+  }
+  if value < 0 {
+    format!("-{grouped}")
+  } else {
+    grouped
+  }
+}
+
+fn commerce_plan_label(labels: &crate::i18n::AdminCommerceLabels, plan: &str) -> String {
+  match plan {
+    "plus" => labels.plus.clone(),
+    "business" => labels.business.clone(),
+    _ => labels.needs_review.clone(),
+  }
+}
+
+fn commerce_period_label(labels: &crate::i18n::AdminCommerceLabels, period: &str) -> String {
+  match period {
+    "monthly" => labels.monthly.clone(),
+    "yearly" => labels.yearly.clone(),
+    _ => labels.needs_review.clone(),
+  }
+}
+
+fn commerce_status_label(labels: &crate::i18n::AdminCommerceLabels, status: &str) -> String {
+  match status {
+    "pending" => labels.pending.clone(),
+    "paid" => labels.paid.clone(),
+    "cancelled" => labels.cancelled.clone(),
+    "failed" => labels.failed.clone(),
+    "needs_review" => labels.needs_review.clone(),
+    "active" => labels.active.clone(),
+    "renewed" => labels.renewed.clone(),
+    "expired" => labels.expired.clone(),
+    _ => labels.needs_review.clone(),
+  }
+}
+
 async fn check_http_health(
   client: &reqwest::Client,
   name: String,
   url: &str,
   labels: &crate::i18n::AdminHealthLabels,
 ) -> templates::AdminHealthCheck {
-  let is_healthy = client
-    .get(url)
-    .timeout(Duration::from_secs(3))
-    .send()
-    .await
-    .is_ok_and(|response| response.status().is_success());
+  let start = std::time::Instant::now();
+  let response = client.get(url).timeout(Duration::from_secs(3)).send().await;
+  let response_time_ms = start.elapsed().as_millis();
+  let is_healthy = response.is_ok_and(|response| response.status().is_success());
 
   templates::AdminHealthCheck {
     name,
@@ -682,6 +903,7 @@ async fn check_http_health(
       labels.health_check_failure.clone()
     },
     is_healthy,
+    response_time_ms,
   }
 }
 
@@ -689,7 +911,9 @@ async fn check_redis_health(
   session_store: &session::SessionStorage,
   labels: &crate::i18n::AdminHealthLabels,
 ) -> templates::AdminHealthCheck {
+  let start = std::time::Instant::now();
   let is_healthy = session_store.health_check().await.is_ok();
+  let response_time_ms = start.elapsed().as_millis();
   templates::AdminHealthCheck {
     name: labels.sessions.clone(),
     status: if is_healthy {
@@ -703,6 +927,7 @@ async fn check_redis_health(
       labels.session_check_failure.clone()
     },
     is_healthy,
+    response_time_ms,
   }
 }
 
@@ -960,6 +1185,7 @@ async fn admin_home_handler(
   let guest_labels = crate::i18n::admin_guest_labels();
   let sync_guide_labels = crate::i18n::admin_sync_guide_labels();
   let import_labels = crate::i18n::admin_import_labels();
+  let commerce_labels = crate::i18n::admin_commerce_labels();
   let web_console = crate::i18n::web_console_labels();
 
   let (users, workspaces, invitations, guests) = tokio::join!(
@@ -1025,6 +1251,7 @@ async fn admin_home_handler(
     guests_nav_label: &guest_labels.nav,
     sync_guide_nav_label: &sync_guide_labels.nav,
     imports_nav_label: &import_labels.nav,
+    commerce_nav_label: &commerce_labels.nav,
   })
 }
 

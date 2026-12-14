@@ -9,6 +9,7 @@
         <strong class="admin-health-status">{{ check.status }}</strong>
       </div>
       <p>{{ check.detail }}</p>
+      <p class="admin-health-latency">{{ labels.response_time|escape }}: <strong>{{ check.response_time_ms }} {{ labels.milliseconds|escape }}</strong></p>
     </li>
     {% endfor %}
   </ul>

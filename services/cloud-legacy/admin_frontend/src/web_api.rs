@@ -1,21 +1,25 @@
 use crate::error::WebApiError;
 use crate::ext::api::{
-  accept_workspace_invitation, cancel_admin_workspace_invitation,
-  create_admin_workspace_invitation, delete_current_user, demote_admin_workspace_member_to_guest,
-  invite_user_to_workspace, leave_workspace, promote_admin_workspace_guest,
-  remove_admin_workspace_guest, remove_admin_workspace_member, verify_token_cloud,
+  accept_workspace_invitation, cancel_admin_workspace_invitation, create_admin_commerce_expense,
+  create_admin_commerce_order, create_admin_workspace_invitation, delete_current_user,
+  demote_admin_workspace_member_to_guest, invite_user_to_workspace, leave_workspace,
+  promote_admin_workspace_guest, remove_admin_workspace_guest, remove_admin_workspace_member,
+  verify_token_cloud, void_admin_commerce_expense,
 };
+use crate::ext::entities::{CreateCommerceExpense, CreateCommerceOrder, VoidCommerceExpense};
 use crate::models::{AppState, WebApiLoginRequest};
 use crate::models::{
   LoginParams, OAuthRedirect, OAuthRedirectToken, WebApiAdminBanUserRequest,
   WebApiAdminCreateUserRequest, WebApiAdminWorkspaceInviteRequest, WebApiChangePasswordRequest,
+  WebApiCommerceExpenseRequest, WebApiCommerceOrderRequest, WebApiCommerceVoidExpenseRequest,
   WebApiCreateSSOProviderRequest, WebApiInviteUserRequest, WebApiPutUserRequest,
 };
 use crate::response::WebApiResponse;
 use crate::session::{self, new_session_cookie, CodeSession, UserSession};
+use askama::Template;
 use axum::extract::{Path, Query};
 use axum::http::{status, HeaderMap, StatusCode};
-use axum::response::{IntoResponse, Redirect, Result};
+use axum::response::{Html, IntoResponse, Redirect, Result};
 use axum::routing::{delete, get};
 use axum::Form;
 use axum::{extract::State, routing::post, Router};
@@ -90,6 +94,12 @@ pub fn router() -> Router<AppState> {
     .route(
       "/admin/workspaces/:workspace_id/members/:member_id/demote",
       post(admin_workspace_member_demote_handler),
+    )
+    .route("/admin/commerce/orders", post(admin_commerce_order_handler))
+    .route("/admin/commerce/expenses", post(admin_commerce_expense_handler))
+    .route(
+      "/admin/commerce/expenses/:expense_id/void",
+      post(admin_commerce_expense_void_handler),
     )
 }
 
@@ -244,6 +254,177 @@ async fn admin_workspace_invite_handler(
   .await?;
 
   Ok(WebApiResponse::<()>::from_str("Invitation sent".into()))
+}
+
+async fn admin_commerce_order_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  headers: HeaderMap,
+  Form(form): Form<WebApiCommerceOrderRequest>,
+) -> Result<axum::response::Response, WebApiError<'static>> {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+  let workspace_id = uuid::Uuid::parse_str(form.workspace_id.trim())
+    .map_err(|_| WebApiError::new(StatusCode::BAD_REQUEST, "شناسهٔ فضای کاری معتبر نیست."))?;
+  if !matches!(form.plan.as_str(), "plus" | "business")
+    || !matches!(form.billing_period.as_str(), "monthly" | "yearly")
+  {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      "طرح یا دورهٔ پرداخت معتبر نیست.",
+    ));
+  }
+
+  let created = create_admin_commerce_order(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &CreateCommerceOrder {
+      workspace_id,
+      plan: form.plan,
+      billing_period: form.billing_period,
+    },
+  )
+  .await
+  .map_err(|error| commerce_api_error(error, "ساخت پیوند پرداخت انجام نشد."))?;
+  if !is_zarinpal_payment_url(&created.payment_url) {
+    tracing::error!("Zarinpal returned a payment URL outside the expected host");
+    return Err(WebApiError::new(
+      StatusCode::BAD_GATEWAY,
+      "نشانی پرداخت از درگاه تأیید نشد.",
+    ));
+  }
+
+  let labels = crate::i18n::admin_commerce_labels();
+  let order_id = created.order_id.to_string();
+  let payment_link = crate::templates::CommercePaymentLink {
+    labels: &labels,
+    payment_url: &created.payment_url,
+    order_id: &order_id,
+    amount_rial: created.amount_rial,
+    seat_count: created.seat_count,
+  }
+  .render()
+  .map_err(|error| {
+    tracing::error!("Failed to render Hambaft payment link: {:?}", error);
+    WebApiError::new(
+      StatusCode::INTERNAL_SERVER_ERROR,
+      "پیوند پرداخت نمایش داده نشد.",
+    )
+  })?;
+  Ok(Html(payment_link).into_response())
+}
+
+async fn admin_commerce_expense_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  headers: HeaderMap,
+  Form(form): Form<WebApiCommerceExpenseRequest>,
+) -> Result<axum::response::Response, WebApiError<'static>> {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+  let category = form.category.trim();
+  let description = form.description.trim();
+  let amount_rial = form.amount_rial.trim().parse::<i64>().ok();
+  if !(1..=80).contains(&category.chars().count())
+    || !(1..=1000).contains(&description.chars().count())
+    || amount_rial.is_none_or(|amount| amount <= 0)
+  {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      "دسته، شرح یا مبلغ هزینه معتبر نیست.",
+    ));
+  }
+
+  create_admin_commerce_expense(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &CreateCommerceExpense {
+      category: category.to_owned(),
+      description: description.to_owned(),
+      amount_rial: amount_rial.unwrap_or_default(),
+    },
+  )
+  .await
+  .map_err(|error| commerce_api_error(error, "ثبت هزینه انجام نشد."))?;
+
+  Ok(
+    (
+      htmx_trigger("adminCommerceUpdated"),
+      WebApiResponse::<()>::from_str("هزینه ثبت شد.".into()),
+    )
+      .into_response(),
+  )
+}
+
+async fn admin_commerce_expense_void_handler(
+  State(state): State<AppState>,
+  session: UserSession,
+  Path(expense_id): Path<String>,
+  headers: HeaderMap,
+  Form(form): Form<WebApiCommerceVoidExpenseRequest>,
+) -> Result<axum::response::Response, WebApiError<'static>> {
+  require_admin_htmx_request(&state, &session, &headers).await?;
+  let expense_id = uuid::Uuid::parse_str(&expense_id)
+    .map_err(|_| WebApiError::new(StatusCode::BAD_REQUEST, "شناسهٔ هزینه معتبر نیست."))?;
+  let reason = form.reason.trim();
+  if !(1..=500).contains(&reason.chars().count()) {
+    return Err(WebApiError::new(
+      StatusCode::BAD_REQUEST,
+      "دلیل اصلاح هزینه را وارد کنید.",
+    ));
+  }
+
+  void_admin_commerce_expense(
+    &session.token.access_token,
+    &state.appflowy_cloud_url,
+    &expense_id.to_string(),
+    &VoidCommerceExpense {
+      reason: reason.to_owned(),
+    },
+  )
+  .await
+  .map_err(|error| commerce_api_error(error, "اصلاح هزینه انجام نشد."))?;
+
+  Ok(
+    (
+      htmx_trigger("adminCommerceUpdated"),
+      WebApiResponse::<()>::from_str("هزینه اصلاح شد.".into()),
+    )
+      .into_response(),
+  )
+}
+
+fn commerce_api_error(
+  error: crate::ext::error::Error,
+  message: &'static str,
+) -> WebApiError<'static> {
+  let (status_code, localized_message) = match &error {
+    crate::ext::error::Error::NotOk(code, _)
+      if *code == StatusCode::SERVICE_UNAVAILABLE.as_u16() =>
+    {
+      (
+        StatusCode::SERVICE_UNAVAILABLE,
+        "پرداخت زرین‌پال هنوز در تنظیمات سرور فعال نشده است.",
+      )
+    },
+    crate::ext::error::Error::NotOk(code, _) if *code == StatusCode::NOT_FOUND.as_u16() => (
+      StatusCode::NOT_FOUND,
+      "فضای کاری فعال پیدا نشد؛ شناسه را بررسی کنید.",
+    ),
+    crate::ext::error::Error::NotOk(code, _) if *code == StatusCode::CONFLICT.as_u16() => (
+      StatusCode::CONFLICT,
+      "این هزینه قبلاً اصلاح شده یا تغییر طرح اشتراک نیازمند بررسی است.",
+    ),
+    crate::ext::error::Error::NotOk(code, _) if (400..=499).contains(code) => (
+      StatusCode::from_u16(*code).unwrap_or(StatusCode::BAD_GATEWAY),
+      "اطلاعات ثبت‌شده معتبر نیست.",
+    ),
+    _ => (StatusCode::BAD_GATEWAY, message),
+  };
+  tracing::error!("Hambaft commerce request failed: {:?}", error);
+  WebApiError::new(status_code, localized_message)
+}
+
+fn is_zarinpal_payment_url(url: &str) -> bool {
+  url.starts_with("https://payment.zarinpal.com/pg/StartPay/")
 }
 
 async fn admin_invitation_cancel_handler(
@@ -1030,4 +1211,22 @@ fn gen_rand_alpha_num(n: usize) -> String {
     .map(char::from)
     .collect();
   random_string
+}
+
+#[cfg(test)]
+mod commerce_tests {
+  use super::is_zarinpal_payment_url;
+
+  #[test]
+  fn payment_link_accepts_only_the_zarinpal_checkout_origin() {
+    assert!(is_zarinpal_payment_url(
+      "https://payment.zarinpal.com/pg/StartPay/A00000000000000000000000000000000000"
+    ));
+    assert!(!is_zarinpal_payment_url(
+      "https://payment.zarinpal.com.evil.example/pg/StartPay/authority"
+    ));
+    assert!(!is_zarinpal_payment_url(
+      "http://payment.zarinpal.com/pg/StartPay/authority"
+    ));
+  }
 }
