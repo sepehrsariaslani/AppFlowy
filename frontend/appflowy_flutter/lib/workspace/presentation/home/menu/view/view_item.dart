@@ -1012,7 +1012,7 @@ class _SingleInnerViewItemState extends State<SingleInnerViewItem> {
               }
               final space = value.$1;
               final target = value.$2;
-              moveViewCrossSpace(
+              await moveViewCrossSpace(
                 context,
                 space,
                 widget.view,
