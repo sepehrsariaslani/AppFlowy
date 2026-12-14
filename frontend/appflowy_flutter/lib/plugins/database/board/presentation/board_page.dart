@@ -506,7 +506,12 @@ class _BoardContentState extends State<_BoardContent> {
                               .groupingFieldType
                               ?.canCreateNewGroup ??
                           false
-                      ? BoardTrailing(scrollController: scrollController)
+                      ? BoardTrailing(
+                          scrollController: scrollController,
+                          onCreateGroup: (name) => context
+                              .read<BoardBloc>()
+                              .add(BoardEvent.createGroup(name)),
+                        )
                       : const HSpace(40),
                   headerBuilder: (_, groupData) => BlocProvider.value(
                     value: context.read<BoardBloc>(),
@@ -927,9 +932,14 @@ class _BoardCardState extends State<_BoardCard> {
 }
 
 class BoardTrailing extends StatefulWidget {
-  const BoardTrailing({super.key, required this.scrollController});
+  const BoardTrailing({
+    super.key,
+    required this.scrollController,
+    required this.onCreateGroup,
+  });
 
   final ScrollController scrollController;
+  final ValueChanged<String> onCreateGroup;
 
   @override
   State<BoardTrailing> createState() => _BoardTrailingState();
@@ -973,7 +983,7 @@ class _BoardTrailingState extends State<BoardTrailing> {
   Widget build(BuildContext context) {
     // call after every setState
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (isEditing) {
+      if (mounted && isEditing && widget.scrollController.hasClients) {
         _focusNode.requestFocus();
         widget.scrollController.jumpTo(
           widget.scrollController.position.maxScrollExtent,
@@ -1010,9 +1020,17 @@ class _BoardTrailingState extends State<BoardTrailing> {
                       isDense: true,
                     ),
                     style: Theme.of(context).textTheme.bodySmall,
-                    onSubmitted: (groupName) => context
-                        .read<BoardBloc>()
-                        .add(BoardEvent.createGroup(groupName)),
+                    // Keep the editor open for blank or composing input.
+                    onEditingComplete: () {},
+                    onSubmitted: (groupName) {
+                      final composing = _textController.value.composing;
+                      if (groupName.trim().isEmpty ||
+                          (composing.isValid && !composing.isCollapsed)) {
+                        return;
+                      }
+                      widget.onCreateGroup(groupName);
+                      _focusNode.unfocus();
+                    },
                   ),
                 ),
               )
