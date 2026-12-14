@@ -312,6 +312,27 @@ describe.each([
 describe('person list', () => {
   const condition = PersonFilterCondition.PersonContains;
 
+  it.each([
+    ['database view', FieldType.Person, 'person-92'],
+    ['dashboard', FieldType.CreatedBy, '992'],
+  ] as const)('finds a Persian name typed with Arabic keys in the %s person picker', (surface, fieldType, storedId) => {
+    const onChange = jest.fn();
+
+    mockUsers = [person('person-92', 992, 'کیوان نیک‌خو ۲'), person('other', 993, 'سارا')];
+    mockField = createField(fieldType);
+    render(surface === 'database view'
+      ? <PersonFilterMenu filter={viewFilter<PersonFilter>(condition, '[]', { userIds: [] })} />
+      : <GlobalFilterContent filter={globalFilter(fieldType, condition, '[]')} onChange={onChange} onSelectionChange={noSelection} />);
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search' }), { target: { value: 'كيوان نيك خو ٢' } });
+    expect(screen.queryByRole('button', { name: 'سارا' })).toBeNull();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'کیوان نیک‌خو ۲', pressed: false }));
+    expect(surface === 'database view' ? viewContent() : lastContent(onChange)).toBe(JSON.stringify([storedId]));
+  });
+
   it('lists an unknown selected id as "Unknown user" and searches it like the view filter does', () => {
     const onChange = jest.fn();
 
