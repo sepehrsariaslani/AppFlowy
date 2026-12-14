@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
-import { addMeetingActionTasks } from './ai-meeting.actions';
+import { addMeetingActionTasks, getCurrentMeetingActionSelection } from './ai-meeting.actions';
 import { initializeMeetingSections } from './ai-meeting.import';
 import { getMeetingActionPreviewWithSources, getMeetingDecisionPreviewWithSources, getMeetingReviewCounts } from './ai-meeting.references';
 import {
@@ -344,11 +344,21 @@ export const AIMeetingBlock = memo(
         ? sectionNodes.notesNode.blockId
         : undefined;
 
+      const summaryBlockId = sectionNodes.summaryNode && Element.isElement(sectionNodes.summaryNode)
+        ? sectionNodes.summaryNode.blockId
+        : undefined;
+
       const handleAddSelectedTasks = useCallback((trigger: HTMLButtonElement) => {
-        if (readOnly || !notesBlockId || !selectedItems.length) return;
+        if (readOnly || !notesBlockId || !summaryBlockId || !actionPreview || !selectedActions?.size) return;
 
         try {
-          const createdCount = addMeetingActionTasks(editor, node.blockId, notesBlockId, selectedItems);
+          const currentItems = getCurrentMeetingActionSelection(editor, node.blockId, summaryBlockId,
+            actionPreview.sourceItems, selectedActions);
+          if (!currentItems) {
+            notify.error(t('document.aiMeeting.actionPreview.tasksFailed'));
+            return;
+          }
+          const createdCount = addMeetingActionTasks(editor, node.blockId, notesBlockId, currentItems);
 
           if (!createdCount) return;
 
@@ -358,7 +368,7 @@ export const AIMeetingBlock = memo(
         } catch {
           notify.error(t('document.aiMeeting.actionPreview.tasksFailed'));
         }
-      }, [editor, node.blockId, notesBlockId, readOnly, selectedItems, t]);
+      }, [actionPreview, editor, node.blockId, notesBlockId, readOnly, selectedActions, summaryBlockId, t]);
 
       useEffect(() => {
         setReviewSourceTrail((previous) => previous?.snapshot === summarySnapshot ? previous : null);

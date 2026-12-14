@@ -5,7 +5,7 @@ import { traverseBlock } from '@/application/slate-yjs/utils/convert';
 import { createBlock, getBlock, getText, initializeDocumentStructure, updateBlockParent } from '@/application/slate-yjs/utils/yjs';
 import { BlockType, YjsEditorKey } from '@/application/types';
 
-import { addMeetingActionTasks } from '../ai-meeting.actions';
+import { addMeetingActionTasks, getCurrentMeetingActionSelection } from '../ai-meeting.actions';
 
 function fixture() {
   const doc = new Y.Doc();
@@ -59,6 +59,30 @@ describe('meeting action tasks', () => {
 
     expect(count).toBe(20);
     expect(notes.children.filter((child) => Element.isElement(child) && child.type === BlockType.TodoListBlock)).toHaveLength(20);
+    doc.destroy();
+  });
+
+  it('rejects selected action text if the current Yjs summary changed after review', () => {
+    const { doc, editor, meetingId, sharedRoot } = fixture();
+    const meeting = getBlock(meetingId, sharedRoot);
+    const summary = createBlock(sharedRoot, { ty: BlockType.AIMeetingSummaryBlock, data: {} });
+    updateBlockParent(sharedRoot, summary, meeting, 1);
+    const summaryId = summary.get(YjsEditorKey.block_id);
+    const heading = createBlock(sharedRoot, { ty: BlockType.HeadingBlock, data: { level: 2 } });
+    getText(heading.get(YjsEditorKey.block_external_id), sharedRoot).insert(0, 'Action items');
+    updateBlockParent(sharedRoot, heading, summary, 0);
+    const action = createBlock(sharedRoot, { ty: BlockType.BulletedListBlock, data: {} });
+    const text = getText(action.get(YjsEditorKey.block_external_id), sharedRoot);
+    text.insert(0, 'First action');
+    updateBlockParent(sharedRoot, action, summary, 1);
+    const selected = new Set([0]);
+
+    expect(getCurrentMeetingActionSelection(editor, meetingId, summaryId, ['First action'], selected)).toEqual(['First action']);
+    text.insert(text.length, ' updated');
+    const updates = jest.fn();
+    doc.on('update', updates);
+    expect(getCurrentMeetingActionSelection(editor, meetingId, summaryId, ['First action'], selected)).toBeNull();
+    expect(updates).not.toHaveBeenCalled();
     doc.destroy();
   });
 
