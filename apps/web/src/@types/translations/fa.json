@@ -3298,6 +3298,7 @@
       "label": "ستون",
       "renameGroupTooltip": "برای تغییر نام گروه فشار دهید",
       "createNewColumn": "افزودن گروه جدید",
+      "duplicateColumnName": "این نام قبلاً استفاده شده است. نام دیگری وارد کنید.",
       "addToColumnTopTooltip": "یک کارت جدید در بالا اضافه کنید",
       "addToColumnBottomTooltip": "یک کارت جدید در پایین اضافه کنید",
       "renameColumn": "تغییر نام",

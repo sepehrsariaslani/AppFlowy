@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useSelectFieldOptions } from '@/application/database-yjs';
@@ -24,9 +24,11 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
 
   const [focused, setFocused] = useState(false);
   const name = value.trim();
+  const duplicateId = useId();
+  const isDuplicate = Boolean(name && options.some((option) => option.name === name || option.id === name));
 
   const submitGroup = () => {
-    if (!name) return;
+    if (!name || isDuplicate) return;
     addOption({ id: name, name, color: getColorByOption(options) });
     setIsCreating(false);
     setValue('');
@@ -84,6 +86,7 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
               <Input
                 data-testid={'board-add-group-input'}
                 aria-label={t('board.column.createNewColumn')}
+                aria-describedby={isDuplicate ? duplicateId : undefined}
                 value={value}
                 onChange={(e) => {
                   setValue(e.target.value);
@@ -100,7 +103,7 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
               <Button
                 data-testid={'board-add-group-submit'}
                 type='button'
-                disabled={!name}
+                disabled={!name || isDuplicate}
                 onClick={submitGroup}
                 size={'sm'}
                 className={'h-[22px] rounded-200 px-2 text-xs'}
@@ -108,6 +111,11 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
                 {t('button.done')}
               </Button>
             </div>
+            {isDuplicate && (
+              <p id={duplicateId} role='status' className='mt-2 text-xs text-text-secondary'>
+                {t('board.column.duplicateColumnName')}
+              </p>
+            )}
           </PopoverContent>
         </Popover>
       </div>
