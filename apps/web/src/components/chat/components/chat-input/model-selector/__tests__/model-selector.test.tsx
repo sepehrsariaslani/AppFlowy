@@ -81,6 +81,34 @@ it('distinguishes empty server results from no search match', async () => {
   expect(screen.queryByText('chat.modelPicker.empty')).toBeNull();
 });
 
+it('keeps recognizable server model names searchable even when optional display metadata is malformed', async () => {
+  const requestInstance = { getModelList: jest.fn().mockResolvedValue({
+    models: [null, { name: 18 }, { name: '   ' }, { name: 'Valid model', provider: 101, metadata: { desc: { title: 'bad' } } }],
+  }) };
+  render(picker({ requestInstance }));
+
+  expect(await screen.findByTestId('model-option-Valid model')).toBeTruthy();
+  expect(screen.queryAllByTestId(/^model-option-/)).toHaveLength(1);
+  fireEvent.change(screen.getByRole('textbox', { name: 'chat.modelPicker.search' }), { target: { value: 'absent' } });
+  expect(screen.getByText('chat.modelPicker.noMatch')).toBeTruthy();
+  fireEvent.change(screen.getByRole('textbox', { name: 'chat.modelPicker.search' }), { target: { value: 'valid' } });
+  expect(screen.getByTestId('model-option-Valid model')).toBeTruthy();
+});
+
+it('treats a nonempty invalid catalog as a retryable load error instead of offering a guessed model', async () => {
+  const getModelList = jest.fn().mockResolvedValueOnce({ models: [null, { name: 0 }, { name: '' }] })
+    .mockResolvedValueOnce({ models: [{ name: 'Service model' }] });
+  const setCurrentModel = jest.fn();
+  render(picker({ requestInstance: { getModelList, setCurrentModel } }));
+
+  expect(await screen.findByText('chat.modelPicker.loadError')).toBeTruthy();
+  expect(screen.queryByText('chat.modelPicker.empty')).toBeNull();
+  expect(screen.queryAllByTestId(/^model-option-/)).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'chat.modelPicker.retry' }));
+  expect(await screen.findByTestId('model-option-Service model')).toBeTruthy();
+  expect(setCurrentModel).not.toHaveBeenCalled();
+});
+
 it('reports a rejected preference save without changing the selected session model', async () => {
   jest.mocked(toast.error).mockClear();
   const setCurrentModel = jest.fn().mockRejectedValue(new Error('storage unavailable'));

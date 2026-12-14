@@ -21,6 +21,30 @@ type ModelCatalogState = {
   models: AvailableModel[];
 };
 
+function readCatalogModels(value: unknown): AvailableModel[] {
+  if (!Array.isArray(value)) throw new Error('Invalid model list');
+  const models: AvailableModel[] = [];
+
+  for (const entry of value as unknown[]) {
+    if (!entry || typeof entry !== 'object') continue;
+    const { name, provider, metadata } = entry as Record<string, unknown>;
+
+    if (typeof name !== 'string' || !name.trim()) continue;
+    const model: AvailableModel = { name };
+
+    if (typeof provider === 'string') model.provider = provider;
+    if (metadata && typeof metadata === 'object') {
+      const { desc, is_default } = metadata as Record<string, unknown>;
+
+      if (typeof desc === 'string') model.metadata = { desc, is_default: is_default === true };
+    }
+    models.push(model);
+  }
+
+  if (value.length && !models.length) throw new Error('Invalid model list');
+  return models;
+}
+
 interface ModelSelectorProps {
   className?: string;
   disabled?: boolean;
@@ -145,8 +169,9 @@ export function ModelSelector({ className, disabled, triggerContent }: ModelSele
       try {
         const result = await requestInstance.getModelList();
 
-        if (!Array.isArray(result?.models)) throw new Error('Invalid model list');
-        if (!cancelled) setCatalog({ request: requestInstance, chatId, status: 'ready', models: result.models });
+        const models = readCatalogModels(result?.models);
+
+        if (!cancelled) setCatalog({ request: requestInstance, chatId, status: 'ready', models });
       } catch {
         if (!cancelled) setCatalog({ request: requestInstance, chatId, status: 'error', models: [] });
       }
