@@ -301,12 +301,15 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
 
   useEffect(() => () => downloadController.current?.abort(), []);
   useEffect(() => {
-    downloadController.current?.abort();
+    const previous = downloadController.current;
+
+    downloadController.current = undefined;
     retryId.current = undefined;
+    previous?.abort();
     setDownloading(false);
     setDownloadError('');
     setDownloadUpgrade(false);
-  }, [props.activeDeck?.id, props.activeDeck?.version]);
+  }, [props.activeDeck?.id, props.activeDeck?.version, props.scope?.workspaceId, props.scope?.pageId]);
   const selectedIndex = Math.min(index, Math.max(0, (plan?.slides.length ?? 1) - 1));
   const slide = plan?.slides[selectedIndex];
   const slideCount = plan?.slides.length ?? 0;
@@ -412,7 +415,11 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
     setDownloadUpgrade(false);
     try {
       const result = await onDownload(requestId, controller.signal, (job) => {
-        if (job.state === 'failed' || job.state === 'canceled') retryId.current = undefined;
+        // A previous export's cancellation receipt may arrive after a new deck starts exporting.
+        if (downloadController.current === controller && retryId.current === requestId &&
+            (job.state === 'failed' || job.state === 'canceled')) {
+          retryId.current = undefined;
+        }
       });
 
       if (controller.signal.aborted) return;

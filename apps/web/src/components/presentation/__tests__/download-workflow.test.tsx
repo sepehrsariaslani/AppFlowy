@@ -1,4 +1,4 @@
-import { createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as React from 'react';
 
 import SlidesWorkflow from '../SlidesWorkflow';
@@ -134,6 +134,38 @@ test('uncertain export retries retain identity but switching artifact starts a n
   fireEvent.click(screen.getByText('Download PowerPoint (.pptx)'));
   await waitFor(() => expect(download).toHaveBeenCalledTimes(3));
   expect(download.mock.calls[2][0]).not.toBe(download.mock.calls[0][0]);
+});
+
+test.each(['artifact', 'workspace'] as const)('a late cancellation after switching %s does not erase the new export receipt', async (change) => {
+  let rejectOld!: (reason: Error) => void;
+  let rejectNew!: (reason: Error) => void;
+  const download = jest.fn()
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectOld = reject; }))
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => { rejectNew = reject; }))
+    .mockRejectedValue(new Error('Connection lost'));
+  const view = render(<SlidesWorkflow {...props(download)} initialAction='download' />);
+
+  fireEvent.click(screen.getByText('Download PowerPoint (.pptx)'));
+  const [oldId, oldSignal, oldStatus] = download.mock.calls[0];
+  const next = props(download, change === 'artifact' ? 'deck-two' : 'deck-one');
+
+  if (change === 'workspace') next.scope = { workspaceId: 'other-workspace', pageId: 'page' };
+  view.rerender(<SlidesWorkflow {...next} initialAction='download' />);
+  expect(oldSignal.aborted).toBe(true);
+  fireEvent.click(screen.getByText('Download PowerPoint (.pptx)'));
+  const newId = download.mock.calls[1][0];
+
+  expect(newId).not.toBe(oldId);
+  await act(async () => {
+    oldStatus({ state: 'canceled' });
+    rejectOld(new Error('Canceled'));
+    rejectNew(new Error('Connection lost'));
+  });
+
+  fireEvent.click(await screen.findByText('Retry download'));
+  await screen.findByText('Retry download');
+  expect(download).toHaveBeenCalledTimes(3);
+  expect(download.mock.calls[2][0]).toBe(newId);
 });
 
 test('confirmed canceled export releases its request identity for the next attempt', async () => {
