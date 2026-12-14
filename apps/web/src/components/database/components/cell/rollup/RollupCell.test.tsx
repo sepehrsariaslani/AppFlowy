@@ -7,6 +7,20 @@ import { CalculationType, FieldType, RollupDisplayMode } from '@/application/dat
 import { RollupShowAsType } from '@/application/database-yjs/fields/rollup/rollup.type';
 import { RollupCell } from '@/components/database/components/cell/rollup/RollupCell';
 
+let mockLanguage = 'en';
+jest.mock('react-i18next', () => {
+  const i18n = jest.requireActual('i18next').createInstance();
+
+  i18n.init({
+    lng: 'en', initImmediate: false,
+    resources: {
+      en: { translation: jest.requireActual('@/@types/translations/en.json') },
+      fa: { translation: jest.requireActual('@/@types/translations/fa.json') },
+    },
+  });
+  return { useTranslation: () => ({ t: i18n.getFixedT(mockLanguage), i18n: { language: mockLanguage } }) };
+});
+
 const mockNavigateToRow = jest.fn();
 const mockDatabaseContext = {
   databasePageId: 'current-view',
@@ -31,6 +45,7 @@ function createCell(overrides: Partial<RollupCellType> = {}): RollupCellType {
 describe('RollupCell list navigation', () => {
   beforeEach(() => {
     mockNavigateToRow.mockClear();
+    mockLanguage = 'en';
   });
 
   it('opens each structured rollup item in its related database', () => {
@@ -156,7 +171,30 @@ describe('RollupCell list navigation', () => {
     );
 
     expect(screen.getByTestId('rollup-ring-visualization').textContent).toBe('25');
-    expect(screen.getByLabelText('25%')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Value: 25; 25% of scale' })).toBeTruthy();
+  });
+
+  it('announces the exact rollup value separately from the normalized ring ratio in Persian', () => {
+    mockLanguage = 'fa';
+    render(
+      <RollupCell
+        cell={createCell({
+          data: '۴۰',
+          rawNumeric: 40,
+          calculationType: CalculationType.Sum,
+          showAs: RollupDisplayMode.Calculated,
+          visualization: { type: RollupShowAsType.Ring, color: 'fill-default', divisor: 80, showNumber: false },
+        })}
+        rowId='row'
+        fieldId='rollup'
+        wrap={false}
+      />
+    );
+
+    const ring = screen.getByRole('img', { name: 'مقدار: ۴۰؛ ۵۰٪ از مقیاس' });
+
+    expect(ring).toBeTruthy();
+    expect(screen.getByTestId('rollup-ring-visualization').textContent).toBe('');
   });
 
   it.each([FieldType.DateTime, FieldType.Person, FieldType.RichText])(

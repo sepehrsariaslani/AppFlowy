@@ -1,4 +1,8 @@
+import { useTranslation } from 'react-i18next';
+
 import { RollupShowAsType } from '@/application/database-yjs/fields/rollup/rollup.type';
+
+import { toIntlLocale } from '@/i18n/intl-locale';
 
 const RING_RADIUS = 6.5;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
@@ -22,6 +26,8 @@ export function ShowAsVisualization({
   showValue: boolean;
   testIdPrefix?: string;
 }) {
+  const { t, i18n } = useTranslation();
+
   if (type === RollupShowAsType.Number) return null;
 
   if (type === RollupShowAsType.Bar) {
@@ -44,6 +50,10 @@ export function ShowAsVisualization({
     );
   }
 
+  const locale = toIntlLocale(i18n?.resolvedLanguage ?? i18n?.language ?? 'en');
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(ratio);
+  const label = value ? t('computedRingValue', { value, percent }) : percent;
+
   return (
     <div className={'flex items-center gap-2'} data-testid={`${testIdPrefix}-ring-visualization`}>
       {showValue ? <span>{value}</span> : null}
@@ -51,7 +61,7 @@ export function ShowAsVisualization({
         className={'h-4 w-4 -rotate-90'}
         viewBox={'0 0 16 16'}
         role={'img'}
-        aria-label={`${Math.round(ratio * 100)}%`}
+        aria-label={label}
       >
         <circle cx={'8'} cy={'8'} r={RING_RADIUS} fill={'none'} stroke={'var(--fill-secondary)'} strokeWidth={'3'} />
         <circle
