@@ -14,21 +14,24 @@ function HumanQuestion({
   userId: string;
   fetchMember: (uuid: string) => Promise<User>;
 }) {
-  const [member, setMember] = useState<User | null>(null);
+  const [loaded, setLoaded] = useState<{ userId: string; fetchMember: typeof fetchMember; member: User } | null>(null);
 
   useEffect(() => {
+    let current = true;
     void (async () => {
       try {
         const member = await fetchMember(userId);
-
-        setMember(member);
-      } catch (e) {
-        console.error(e);
+        if (current) setLoaded({ userId, fetchMember, member });
+      } catch {
+        // Keep the existing anonymous avatar if a member is unavailable here.
       }
     })();
+    return () => { current = false; };
   }, [fetchMember, userId]);
 
-  const name = member?.name || 'Anonymous';
+  const name = loaded?.userId === userId && loaded.fetchMember === fetchMember
+    ? loaded.member.name || 'Anonymous'
+    : 'Anonymous';
 
   return (
     <div className={`flex w-full gap-2`}>

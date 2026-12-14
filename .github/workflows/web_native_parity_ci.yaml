@@ -47,6 +47,9 @@ on:
       - 'apps/web/src/components/mcp/consent/**'
       - 'apps/web/src/components/chat/components/chat-input/model-selector/**'
       - 'apps/web/src/components/chat/components/chat-messages/message-sources.tsx'
+      - 'apps/web/src/components/chat/hooks/use-user-loader.ts'
+      - 'apps/web/src/components/chat/components/chat-messages/human-question.tsx'
+      - 'apps/web/src/components/chat/components/chat-messages/__tests__/human-question.test.tsx'
       - 'apps/web/src/components/chat/components/chat-messages/message-actions.tsx'
       - 'apps/web/src/components/chat/components/chat-messages/answer-clipboard.ts'
       - 'apps/web/src/components/chat/components/chat-messages/__tests__/message-actions.test.tsx'
@@ -303,6 +306,9 @@ on:
       - 'apps/web/src/components/mcp/consent/**'
       - 'apps/web/src/components/chat/components/chat-input/model-selector/**'
       - 'apps/web/src/components/chat/components/chat-messages/message-sources.tsx'
+      - 'apps/web/src/components/chat/hooks/use-user-loader.ts'
+      - 'apps/web/src/components/chat/components/chat-messages/human-question.tsx'
+      - 'apps/web/src/components/chat/components/chat-messages/__tests__/human-question.test.tsx'
       - 'apps/web/src/components/chat/components/chat-messages/message-actions.tsx'
       - 'apps/web/src/components/chat/components/chat-messages/answer-clipboard.ts'
       - 'apps/web/src/components/chat/components/chat-messages/__tests__/message-actions.test.tsx'
@@ -572,6 +578,7 @@ jobs:
           src/components/mcp/consent/__tests__/McpConsentView.test.tsx
           src/components/chat/components/chat-input/model-selector/__tests__/model-selector.test.tsx
           src/components/chat/components/chat-messages/__tests__/message-sources.test.tsx
+          src/components/chat/components/chat-messages/__tests__/human-question.test.tsx
           src/components/chat/components/chat-messages/__tests__/message-actions.test.tsx
           src/components/chat/components/add-messages-to-page-wrapper/__tests__/preview-save.test.tsx
           src/components/chat/components/add-messages-to-page-wrapper/__tests__/view-item.accessible.test.tsx
