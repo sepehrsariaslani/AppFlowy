@@ -4,6 +4,35 @@ describe('Hambaft links next to the upstream template catalog', () => {
   const origin = Cypress.env('HAMBAFT_SITE_EXPECTED') ?? '';
   const hambaftOrigin = origin || 'https://hambaft.ir';
 
+  it('keeps the newest Persian catalog search after an older request fails', () => {
+    cy.viewport(390, 844);
+    let failOld: (() => void) | undefined;
+    cy.intercept('GET', { pathname: '/api/template-center/template', query: { name_contains: 'old-fixture' } }, (req) => {
+      return new Cypress.Promise<void>((resolve) => {
+        failOld = () => {
+          req.reply({ statusCode: 500, body: { code: 500 } });
+          resolve();
+        };
+      });
+    }).as('oldSearch');
+    cy.intercept('GET', { pathname: '/api/template-center/template', query: { name_contains: 'new-fixture' } }, {
+      statusCode: 200, body: { code: 0, data: { templates: [] } },
+    }).as('newSearch');
+    cy.visit('/templates');
+    const input = () => cy.get('input[aria-label="جست‌وجوی قالب‌ها"]');
+    input().type('old-fixture');
+    cy.wrap(null).should(() => expect(failOld).to.be.a('function'));
+    input().clear().type('new-fixture');
+    cy.wait('@newSearch');
+    cy.contains('قالبی پیدا نشد.').should('be.visible');
+    cy.then(() => failOld?.());
+    cy.wait('@oldSearch');
+    cy.get('.template-home__list [aria-live="polite"]')
+      .should('have.attr', 'aria-busy', 'false')
+      .and('contain.text', 'قالبی پیدا نشد.');
+    cy.get('.template-home__list [role="alert"]').should('not.exist');
+  });
+
   it('keeps template cards usable if the creator portrait cannot load', () => {
     cy.viewport(390, 844);
     cy.intercept('GET', '/images/templates/fixture-missing-creator.svg', { statusCode: 404 }).as('missingCreator');
