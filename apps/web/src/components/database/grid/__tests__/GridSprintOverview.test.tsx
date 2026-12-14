@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 
 import * as Y from 'yjs';
 
@@ -104,8 +105,17 @@ describe('GridSprintOverview', () => {
       isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
       rowOrders: Array.from({ length: 21 }, (_, index) => ({ id: `pending-${index + 1}`, height: 0 })),
     };
-    const { rerender } = render(<GridSprintOverview grouping={grouping} />);
+    function ConcurrentRows() {
+      const [current, setCurrent] = useState(grouping);
 
+      return <div onClick={(event) => {
+        if (event.target instanceof HTMLButtonElement && event.target.textContent === 'nativeSprint.moreTasks') {
+          setCurrent({ ...grouping, rowOrders: [...grouping.rowOrders!.slice(0, 20), { id: 'replacement', height: 0 }] });
+        }
+      }}><GridSprintOverview grouping={current} /></div>;
+    }
+
+    render(<ConcurrentRows />);
     fireEvent.click(screen.getByText('nativeSprint.overview'));
     const heading = screen.getByText('nativeSprint.backlog').closest('button');
     expect(heading).not.toBeNull();
@@ -113,13 +123,8 @@ describe('GridSprintOverview', () => {
     const more = screen.getByRole('button', { name: 'nativeSprint.moreTasks' });
 
     more.focus();
-    act(() => {
-      fireEvent.click(more);
-      rerender(<GridSprintOverview grouping={{
-        ...grouping,
-        rowOrders: [...grouping.rowOrders!.slice(0, 20), { id: 'replacement', height: 0 }],
-      }} />);
-    });
+    // Both updates occur in the same event, before React commits the new list.
+    fireEvent.click(more);
 
     expect(screen.getByRole('button', { name: 'Task replacement' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Task pending-21' })).toBeNull();
