@@ -26,14 +26,13 @@ export function Error() {
         {error?.code === undefined ? (
           <span>
             {t('chat.writer.errors.connection')}
-            <span
-              className={'mx-1 cursor-pointer text-primary hover:underline'}
-              onClick={() => {
-                rewrite();
-              }}
+            <button
+              type='button'
+              className='mx-1 rounded text-primary hover:underline focus-visible:outline focus-visible:outline-2'
+              onClick={() => rewrite()}
             >
               {t('chat.writer.button.retry')}
-            </span>
+            </button>
           </span>
         ) : error?.code === ERROR_CODE_NO_LIMIT && isOfficialHosted ? (
           t('chat.writer.errors.responseLimit')
