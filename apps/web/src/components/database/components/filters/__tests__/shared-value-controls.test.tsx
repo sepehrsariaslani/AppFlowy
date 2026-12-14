@@ -367,6 +367,10 @@ describe('person list', () => {
     expect(rows()).toHaveLength(PERSON_FILTER_LIST_LIMIT + 1);
     expect(rows()[PERSON_FILTER_LIST_LIMIT].getAttribute('data-person-id')).toBe(selected);
     expect(rows()[PERSON_FILTER_LIST_LIMIT].getAttribute('data-checked')).toBe('true');
+    const selectedName = `Member ${String(PERSON_FILTER_LIST_LIMIT + 5).padStart(3, '0')}`;
+
+    expect(screen.getByRole('button', { name: selectedName, pressed: true })).toBe(rows()[PERSON_FILTER_LIST_LIMIT]);
+    expect(screen.getByRole('button', { name: 'Member 000', pressed: false })).toBe(rows()[0]);
     expect(screen.getByTestId('person-filter-more').textContent).toBe('Search to find 9 more people');
 
     // A search reaches the members beyond the cap.

@@ -262,6 +262,8 @@ on:
       - 'apps/web/src/application/database-yjs/advanced-filter-move.ts'
       - 'apps/web/src/application/database-yjs/__tests__/advanced-filter-move.test.ts'
       - 'apps/web/src/components/database/components/filters/advanced/**'
+      - 'apps/web/src/components/database/components/filters/value-controls/PersonFilterList.tsx'
+      - 'apps/web/src/components/database/components/filters/__tests__/shared-value-controls.test.tsx'
       - 'apps/web/src/application/database-yjs/native-task-dependencies.ts'
       - 'apps/web/src/application/database-yjs/hooks/useNativeViewExtra.ts'
       - 'apps/web/src/application/database-yjs/__tests__/native-task-dependencies.test.ts'
@@ -538,6 +540,8 @@ on:
       - 'apps/web/src/application/database-yjs/advanced-filter-move.ts'
       - 'apps/web/src/application/database-yjs/__tests__/advanced-filter-move.test.ts'
       - 'apps/web/src/components/database/components/filters/advanced/**'
+      - 'apps/web/src/components/database/components/filters/value-controls/PersonFilterList.tsx'
+      - 'apps/web/src/components/database/components/filters/__tests__/shared-value-controls.test.tsx'
       - 'apps/web/src/application/database-yjs/native-task-dependencies.ts'
       - 'apps/web/src/application/database-yjs/hooks/useNativeViewExtra.ts'
       - 'apps/web/src/application/database-yjs/__tests__/native-task-dependencies.test.ts'
@@ -650,6 +654,7 @@ jobs:
           src/components/database/components/grid/grid-cell/__tests__/GridSubItemLeading.test.tsx
           src/application/database-yjs/__tests__/advanced-filter-move.test.ts
           src/components/database/components/filters/advanced/__tests__/AdvancedFilterStructure.test.tsx
+          src/components/database/components/filters/__tests__/shared-value-controls.test.tsx
           src/application/database-yjs/__tests__/native-task-dependencies.test.ts
           src/application/database-yjs/__tests__/native-sprint-plan.test.ts
           src/application/database-yjs/__tests__/native-subgroups.test.ts
