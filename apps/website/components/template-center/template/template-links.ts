@@ -3,7 +3,15 @@ import { TemplateSummary } from '@/lib/interface';
 type TemplateLinkSource = Pick<TemplateSummary, 'publish_info' | 'view_url'>;
 
 export function getTemplateViewUrl(template: TemplateLinkSource) {
-  const publishedUrl = new URL(template.view_url);
+  let publishedUrl: URL;
+  try {
+    publishedUrl = new URL(template.view_url);
+  } catch {
+    return null;
+  }
+  if ((publishedUrl.protocol !== 'https:' && publishedUrl.protocol !== 'http:') ||
+      publishedUrl.username || publishedUrl.password) return null;
+
   const publishInfo = template.publish_info;
 
   if (!publishInfo) {
@@ -17,7 +25,9 @@ export function getTemplateViewUrl(template: TemplateLinkSource) {
 }
 
 export function getUseTemplateUrl(template: TemplateLinkSource) {
-  const url = new URL(getTemplateViewUrl(template));
+  const viewUrl = getTemplateViewUrl(template);
+  if (!viewUrl) return null;
+  const url = new URL(viewUrl);
 
   url.searchParams.set('action', 'duplicate');
 
@@ -25,7 +35,9 @@ export function getUseTemplateUrl(template: TemplateLinkSource) {
 }
 
 export function getTemplateIframeUrl(template: TemplateLinkSource) {
-  const url = new URL(getTemplateViewUrl(template));
+  const viewUrl = getTemplateViewUrl(template);
+  if (!viewUrl) return null;
+  const url = new URL(viewUrl);
 
   url.searchParams.delete('v');
   url.searchParams.set('theme', 'light');

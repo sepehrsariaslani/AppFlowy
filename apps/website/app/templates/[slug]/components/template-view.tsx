@@ -18,7 +18,7 @@ export function templateMetadata(template: Template, slug: string): Metadata {
   const templateLabel = hambaftSiteOrigin ? template.name : getTemplateLabel(template.name);
   const title = hambaftSiteOrigin ? `${templateLabel} | قالب هم‌بافت` : `قالب AppFlowy: ${templateLabel}`;
   const description = hambaftSiteOrigin
-    ? `جزئیات قالب ${templateLabel} در گالری هم‌بافت. پیش‌نمایش بگیرید و آن را به فضای کاری خود اضافه کنید.`
+    ? `جزئیات قالب ${templateLabel} در گالری هم‌بافت.`
     : 'این قالب در کاتالوگ اصلی AppFlowy منتشر شده و جزو فایل‌های شروع هم‌بافت نیست.';
   const canonicalUrl = `${hambaftSiteOrigin ?? upstreamCatalog}${canonicalTemplatePath(slug)}`;
   const socialImage = hambaftSiteOrigin ? `${hambaftSiteOrigin}/hambaft-share` : '/hambaft-share';
@@ -91,6 +91,7 @@ function generateTemplateSchema(template: Template, slug: string) {
   // The URL is flat, but the breadcrumb still places the template under a category —
   // a BreadcrumbList describes the site's hierarchy, not the URL's nesting.
   const breadcrumbCategory = canonicalTemplateCategory(template.categories, template.primary_category_id);
+  const useTemplateUrl = template.publish_info?.duplicate_enabled === false ? null : getUseTemplateUrl(template);
 
   return {
     '@context': 'https://schema.org',
@@ -112,11 +113,13 @@ function generateTemplateSchema(template: Template, slug: string) {
           name: template.creator.name,
         },
         keywords: template.categories.map((category) => category.name).join(', '),
-        potentialAction: {
-          '@type': 'UseAction',
-          name: hambaftSiteOrigin ? 'استفاده در هم‌بافت' : 'Use in AppFlowy',
-          target: getUseTemplateUrl(template),
-        },
+        ...(useTemplateUrl ? {
+          potentialAction: {
+            '@type': 'UseAction',
+            name: hambaftSiteOrigin ? 'استفاده در هم‌بافت' : 'Use in AppFlowy',
+            target: useTemplateUrl,
+          },
+        } : {}),
       },
       generateBreadcrumbSchema(
         [

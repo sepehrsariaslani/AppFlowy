@@ -51,10 +51,12 @@ function TemplateSection({ template }: { template: Template }) {
             </div>
 
             <div className='template-hero__actions' aria-label={hambaftSiteOrigin ? 'عملیات قالب' : 'Template actions'}>
-              <Link className='template-hero__secondary-action' href={viewUrl} rel='noopener noreferrer' target='_blank'>
-                {hambaftSiteOrigin ? 'پیش‌نمایش' : 'Preview'}
-              </Link>
-              {template.publish_info?.duplicate_enabled !== false ? (
+              {viewUrl && (
+                <Link className='template-hero__secondary-action' href={viewUrl} rel='noopener noreferrer' target='_blank'>
+                  {hambaftSiteOrigin ? 'پیش‌نمایش' : 'Preview'}
+                </Link>
+              )}
+              {useTemplateUrl && template.publish_info?.duplicate_enabled !== false ? (
                 <TemplateUseLink
                   className='template-hero__primary-action'
                   href={useTemplateUrl}
@@ -74,21 +76,29 @@ function TemplateSection({ template }: { template: Template }) {
         </div>
 
         <div className='template-hero__preview'>
-          <iframe
-            loading='lazy'
-            src={iframeUrl}
-            title={hambaftSiteOrigin ? `پیش‌نمایش قالب ${template.name}` : `${template.name} template preview`}
-          />
-          <Link
-            className='template-hero__open-preview'
-            href={viewUrl}
-            target='_blank'
-            rel='noopener noreferrer'
-            aria-label={hambaftSiteOrigin ? 'بازکردن پیش‌نمایش در زبانهٔ جدید' : 'Open preview in a new tab'}
-          >
-            <img src='/images/templates/icons/open-preview.svg' alt='' width={24} height={24} />
-            {hambaftSiteOrigin ? 'بازکردن پیش‌نمایش' : 'Open preview'}
-          </Link>
+          {iframeUrl && viewUrl ? (
+            <>
+              <iframe
+                loading='lazy'
+                src={iframeUrl}
+                title={hambaftSiteOrigin ? `پیش‌نمایش قالب ${template.name}` : `${template.name} template preview`}
+              />
+              <Link
+                className='template-hero__open-preview'
+                href={viewUrl}
+                target='_blank'
+                rel='noopener noreferrer'
+                aria-label={hambaftSiteOrigin ? 'بازکردن پیش‌نمایش در زبانهٔ جدید' : 'Open preview in a new tab'}
+              >
+                <img src='/images/templates/icons/open-preview.svg' alt='' width={24} height={24} />
+                {hambaftSiteOrigin ? 'بازکردن پیش‌نمایش' : 'Open preview'}
+              </Link>
+            </>
+          ) : (
+            <p className='flex aspect-video w-full items-center justify-center bg-background px-4 text-center text-text-secondary'>
+              {hambaftSiteOrigin ? 'پیش‌نمایش در دسترس نیست' : 'Preview unavailable'}
+            </p>
+          )}
         </div>
       </div>
     </section>

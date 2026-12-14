@@ -62,6 +62,21 @@ describe('Hambaft links next to the upstream template catalog', () => {
     cy.location('pathname').should('eq', '/templates/agency-planning-fixture');
   });
 
+  it('keeps template details readable when neither preview nor use links are available', () => {
+    cy.viewport(390, 844);
+    cy.visit('/templates/unavailable-preview-fixture');
+    cy.contains('h1', 'Unavailable Preview Fixture').should('be.visible');
+    cy.get('.template-hero__preview').contains('پیش‌نمایش در دسترس نیست').should('be.visible');
+    cy.get('.template-hero iframe, .template-hero__secondary-action, .template-hero__open-preview').should('not.exist');
+    cy.get('.template-hero__primary-action').should('have.attr', 'aria-disabled', 'true');
+    cy.get('script#template-ld-json').should(($script) => {
+      const graph = JSON.parse($script.text())['@graph'];
+      const entry = graph.find((value: { '@type': string }) => value['@type'] === 'CreativeWork');
+      expect(entry).not.to.have.property('potentialAction');
+    });
+    cy.contains('a', 'همهٔ قالب‌ها').should('have.attr', 'href', '/templates');
+  });
+
   it('keeps template cards usable if the creator portrait cannot load', () => {
     cy.viewport(390, 844);
     cy.intercept('GET', '/images/templates/fixture-missing-creator.svg', { statusCode: 404 }).as('missingCreator');
