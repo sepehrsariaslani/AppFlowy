@@ -104,7 +104,7 @@ class _ToggleState extends State<Toggle> {
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
-                child: Container(
+                child: DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(style.height / 2),
                     border: _focusHighlight
