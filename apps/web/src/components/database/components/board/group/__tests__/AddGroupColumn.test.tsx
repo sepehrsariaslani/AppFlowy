@@ -29,14 +29,14 @@ it('rejects whitespace and composing Enter, and uses the same validated action f
   open();
   fireEvent.change(input(), { target: { value: '   ' } });
   expect((submit() as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter' });
+  fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter', which: 13, keyCode: 13 });
   expect(mockAddOption).not.toHaveBeenCalled();
   expect(input()).toBeTruthy();
 
   fireEvent.change(input(), { target: { value: '  در انتظار بازبینی  ' } });
-  fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter', isComposing: true });
+  fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter', which: 13, keyCode: 13, isComposing: true });
   expect(mockAddOption).not.toHaveBeenCalled();
-  fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter' });
+  fireEvent.keyDown(input(), { key: 'Enter', code: 'Enter', which: 13, keyCode: 13 });
   expect(mockAddOption).toHaveBeenNthCalledWith(1, {
     id: 'در انتظار بازبینی', name: 'در انتظار بازبینی', color: 'green',
   });
