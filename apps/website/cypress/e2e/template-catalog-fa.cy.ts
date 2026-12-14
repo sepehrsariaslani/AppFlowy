@@ -20,7 +20,8 @@ describe('Hambaft links next to the upstream template catalog', () => {
     }).as('newSearch');
     cy.visit('/templates');
     const input = () => cy.get('input[aria-label="جست‌وجوی قالب‌ها"]');
-    input().type('old-fixture');
+    input().should('be.enabled').type('old-fixture');
+    cy.get('.template-home__search--filled').should('be.visible');
     cy.wrap(null, { timeout: 15000 }).should(() => expect(failOld, 'older request reached the stub').to.be.a('function'));
     input().clear().type('new-fixture');
     cy.wait('@newSearch').its('response.statusCode').should('eq', 200);
