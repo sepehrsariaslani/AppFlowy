@@ -1,33 +1,27 @@
-import 'package:appflowy/plugins/database/board/presentation/board_page.dart';
-import 'package:flowy_infra_ui/flowy_infra_ui.dart';
+import 'package:appflowy/plugins/database/board/presentation/widgets/board_new_column_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'test_material_app.dart';
 
 void main() {
   testWidgets('board column input submits only a committed nonblank name', (
     tester,
   ) async {
     final names = <String>[];
-    final scroll = ScrollController();
-    addTearDown(scroll.dispose);
+    final controller = TextEditingController();
+    final focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
     await tester.pumpWidget(
-      WidgetTestApp(
-        child: SingleChildScrollView(
-          controller: scroll,
-          scrollDirection: Axis.horizontal,
-          child: BoardTrailing(
-            scrollController: scroll,
+      MaterialApp(
+        home: Scaffold(
+          body: BoardNewColumnField(
+            controller: controller,
+            focusNode: focus,
             onCreateGroup: names.add,
           ),
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byType(FlowyIconButton));
-    await tester.pumpAndSettle();
-
     final input = find.byType(TextField);
     await tester.enterText(input, '   ');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -51,7 +45,7 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
     expect(names, ['کار جدید']);
-    expect(input, findsNothing);
+    expect(focus.hasFocus, isFalse);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

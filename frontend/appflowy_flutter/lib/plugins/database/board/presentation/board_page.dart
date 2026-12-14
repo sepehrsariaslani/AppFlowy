@@ -54,6 +54,7 @@ import 'toolbar/board_setting_bar.dart';
 import 'board_view_settings.dart';
 import 'widgets/board_focus_scope.dart';
 import 'widgets/board_hidden_groups.dart';
+import 'widgets/board_new_column_field.dart';
 import 'widgets/board_shortcut_container.dart';
 
 class BoardPageTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
@@ -1001,9 +1002,10 @@ class _BoardTrailingState extends State<BoardTrailing> {
                 width: 256,
                 child: Padding(
                   padding: const EdgeInsets.all(8.0),
-                  child: TextField(
+                  child: BoardNewColumnField(
                     controller: _textController,
                     focusNode: _focusNode,
+                    onCreateGroup: widget.onCreateGroup,
                     decoration: InputDecoration(
                       suffixIcon: Padding(
                         padding: const EdgeInsets.only(left: 4, bottom: 8.0),
@@ -1019,18 +1021,6 @@ class _BoardTrailingState extends State<BoardTrailing> {
                       contentPadding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                       isDense: true,
                     ),
-                    style: Theme.of(context).textTheme.bodySmall,
-                    // Keep the editor open for blank or composing input.
-                    onEditingComplete: () {},
-                    onSubmitted: (groupName) {
-                      final composing = _textController.value.composing;
-                      if (groupName.trim().isEmpty ||
-                          (composing.isValid && !composing.isCollapsed)) {
-                        return;
-                      }
-                      widget.onCreateGroup(groupName);
-                      _focusNode.unfocus();
-                    },
                   ),
                 ),
               )

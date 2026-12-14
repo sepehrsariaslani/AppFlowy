@@ -61,6 +61,7 @@ on:
       - 'frontend/appflowy_flutter/test/unit_test/map_tile_provider_contract_test.dart'
       - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/board/presentation/board_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/board/presentation/widgets/board_new_column_field.dart'
       - 'frontend/appflowy_flutter/test/widget_test/board_new_column_test.dart'
   pull_request:
     paths:
@@ -121,6 +122,7 @@ on:
       - 'frontend/appflowy_flutter/test/unit_test/map_tile_provider_contract_test.dart'
       - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/board/presentation/board_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/board/presentation/widgets/board_new_column_field.dart'
       - 'frontend/appflowy_flutter/test/widget_test/board_new_column_test.dart'
 
 permissions:
