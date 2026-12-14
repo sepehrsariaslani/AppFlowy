@@ -2171,6 +2171,7 @@ it('finds the Persian gallery sprint guide and explains the card count on mobile
   cy.location('hash').should('eq', '#project-sprint-gallery');
   cy.get('#project-sprint-gallery').within(() => {
     cy.contains('p', 'فقط کارت‌های روی صفحه').should('be.visible');
-    cy.contains('p', 'گروه‌بندی ثانویه در دسترس نیست').should('be.visible');
+    cy.contains('p', 'فقط کارت‌های زیرگروه‌های باز شمرده می‌شوند').should('be.visible');
+    cy.contains('p', 'فقط یک بار شمرده می‌شود').should('be.visible');
   });
 });
