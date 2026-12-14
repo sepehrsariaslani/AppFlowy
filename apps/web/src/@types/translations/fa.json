@@ -2184,6 +2184,8 @@
       "unknownUser": "کاربر ناشناس"
     },
     "rowTemplate": {
+      "openTemplates": "باز کردن الگوهای دیتابیس",
+      "templateActions": "عملیات الگوی {{templateName}}",
       "templatesFor": "الگوهای {{databaseName}}",
       "emptyRow": "ردیف خالی",
       "contentUnavailable": "محتوای قالب ردیف انتخاب شده در دسترس نیست. سطر خالی را برای ایجاد بدون الگو انتخاب کنید.",

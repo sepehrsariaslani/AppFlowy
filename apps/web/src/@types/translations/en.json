@@ -2417,6 +2417,8 @@
       "richTextReadOnlyBadge": "Read-only"
     },
     "rowTemplate": {
+      "openTemplates": "Open database templates",
+      "templateActions": "Actions for {{templateName}}",
       "templatesFor": "Templates for {{databaseName}}",
       "emptyRow": "Empty row",
       "contentUnavailable": "The selected row template content is unavailable. Choose Empty row to create without a template.",

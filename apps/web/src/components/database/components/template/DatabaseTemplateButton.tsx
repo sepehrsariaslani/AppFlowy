@@ -932,7 +932,7 @@ export function DatabaseTemplateButton({
         <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
           <DropdownMenuTrigger asChild>
             <Button
-              aria-label='Open database templates'
+              aria-label={t('grid.rowTemplate.openTemplates', { defaultValue: 'Open database templates' })}
               className={
                 iconVariant
                   ? 'h-6 w-5 shrink-0 rounded-none bg-transparent p-0 text-text-on-fill hover:bg-fill-theme-thick-hover data-[state=open]:bg-fill-theme-thick-hover [&_svg]:h-4 [&_svg]:w-4'
@@ -1027,7 +1027,10 @@ export function DatabaseTemplateButton({
                         </DropdownMenuItem>
                         <DropdownMenuSub>
                           <DropdownMenuSubTrigger
-                            aria-label={`Actions for ${template.name}`}
+                            aria-label={t('grid.rowTemplate.templateActions', {
+                              defaultValue: 'Actions for {{templateName}}',
+                              templateName: template.name,
+                            })}
                             className='ml-1.5 min-h-7 w-6 flex-none gap-0 rounded-l-none bg-transparent p-0 hover:bg-transparent focus:bg-transparent [&>svg]:hidden [&_svg]:h-4 [&_svg]:w-4'
                             data-testid={`database-template-actions-${template.templateId}`}
                           >
