@@ -16,6 +16,24 @@ describe('Hambaft site navigation and filtering regressions', () => {
     cy.location('hash').should('eq', '#project-subtables');
   });
 
+  it('finds the Persian sprint List guide and explains collapsed subtasks', () => {
+    cy.viewport(390, 844);
+    cy.visit('/help');
+    cy.get('[data-testid="hambaft-help-search"]').within(() => {
+      cy.get('input[type="search"]').should('be.enabled').type('اسپرینت فهرست');
+      cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+    });
+    cy.get('#first-project').contains('a', 'مرور اسپرینت در فهرست')
+      .should('have.attr', 'href', '/use-cases/project-management#project-sprint-list-review').click();
+    cy.location('pathname').should('eq', '/use-cases/project-management');
+    cy.location('hash').should('eq', '#project-sprint-list-review');
+    cy.get('#project-sprint-list-review').within(() => {
+      cy.contains('زیرتسک‌های شاخه‌های بسته شمرده نمی‌شوند').should('be.visible');
+      cy.contains('فقط یک بار به شمار می‌آید').should('be.visible');
+      cy.contains('عضویت کارها در اسپرینت را تغییر نمی‌دهد').should('be.visible');
+    });
+  });
+
   it('finds a starter template by Persian keyboard variants and jumps to the actual download', () => {
     cy.viewport(390, 844);
     cy.visit('/starter-kits');
