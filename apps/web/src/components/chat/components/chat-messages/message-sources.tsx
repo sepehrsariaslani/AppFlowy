@@ -125,7 +125,7 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
   const isExpanded = mobileExpanded || desktopExpanded;
   const availableKinds = new Set(sources.map(({ metadata }) => getSourceKind(metadata)));
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
-  const visibleSources = sources.filter(({ label, metadata }) => {
+  const visibleSources = sources.map((source, position) => ({ ...source, position })).filter(({ label, metadata }) => {
     if (kind && getSourceKind(metadata) !== kind) return false;
     if (terms.length === 0) return true;
     if (!label || label === metadata.id) return false;
@@ -194,13 +194,14 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
             {t(kind ? 'chat.sources.noFilteredMatches' : 'chat.sources.noNameMatches')}
           </p>
         )}
-        {isExpanded && visibleSources.map(({ metadata: source, label }, index) => {
+        {isExpanded && visibleSources.map(({ metadata: source, label, position }) => {
             const webUrl = getSafeWebSourceUrl(source);
             const appflowyTarget = isAppFlowySource(source) ? getAppFlowySourceTarget(source) : undefined;
             const displayLabel = label || t('chat.view.placeholder');
-            const key = `${source.source}:${source.id}:${source.database_row_id || ''}`;
+            // The same target may have several citations in one answer.
+            const key = JSON.stringify([source.source, source.id, source.database_view_id, source.database_row_id, source.citation_id, position]);
             const host = webUrl ? new URL(webUrl).host : undefined;
-            const hostId = `${id}-source-host-${index}`;
+            const hostId = `${id}-source-host-${position}`;
             if (!webUrl && (!appflowyTarget || !onOpenView)) {
               const reason = source.source === 'local_file' ? 'chat.sources.localUnavailable'
                 : source.source === 'web' ? 'chat.sources.webUnavailable' : 'chat.sources.workspaceUnavailable';
