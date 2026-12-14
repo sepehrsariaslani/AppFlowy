@@ -19,10 +19,24 @@ jest.mock('../presentation-client', () => ({
     }
   },
 }));
+let mockExportLanguage = 'en';
+
+jest.mock('react-i18next', () => ({
+  ...jest.requireActual('react-i18next'),
+  useTranslation: () => ({
+    t: (key: string, fallback: string) => {
+      if (mockExportLanguage !== 'fa') return fallback;
+      const locale = jest.requireActual('@/@types/translations/fa.json');
+
+      return locale.slidesExport[key.split('.')[1]] as string;
+    },
+  }),
+}));
 jest.mock('@mui/material/Dialog', () => ({
   __esModule: true,
-  default: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
-    open ? <div role='dialog'>{children}</div> : null,
+  default: ({ open, children, 'aria-labelledby': label, 'aria-describedby': description }: {
+    open: boolean; children: React.ReactNode; 'aria-labelledby'?: string; 'aria-describedby'?: string;
+  }) => open ? <div role='dialog' aria-labelledby={label} aria-describedby={description}>{children}</div> : null,
 }));
 jest.mock('@/components/ui/tooltip', () => ({
   Tooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -109,6 +123,7 @@ function props(download: jest.Mock, id = 'deck-one'): SlidesWorkflowProps {
 
 beforeEach(() => {
   let id = 0;
+  mockExportLanguage = 'en';
 
   Object.defineProperty(global.crypto, 'randomUUID', { configurable: true, value: () => `request-${++id}` });
 });
@@ -118,6 +133,22 @@ test('keeps speaker notes and export controls without the technical source-versi
   expect(screen.getByText('Sources & speaker notes')).toBeTruthy();
   expect(screen.getByText('Export PPTX')).toBeTruthy();
   expect(screen.queryByText(/Source version |Preview and editable PowerPoint use the same slide layouts/)).toBeNull();
+});
+
+test('names the Persian download dialog and keeps retry tied to the same request', async () => {
+  mockExportLanguage = 'fa';
+  const download = jest.fn().mockRejectedValue(new Error('Connection lost'));
+
+  render(<SlidesWorkflow {...props(download)} />);
+  fireEvent.click(screen.getByRole('button', { name: 'خروجی پاورپوینت' }));
+  const dialog = screen.getByRole('dialog', { name: 'پاورپوینت ارائه را دریافت کنید' });
+
+  expect(dialog.getAttribute('aria-describedby')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'دانلود پاورپوینت (.pptx)' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'تلاش دوباره برای دانلود' }));
+  await screen.findByRole('button', { name: 'تلاش دوباره برای دانلود' });
+  expect(download).toHaveBeenCalledTimes(2);
+  expect(download.mock.calls[0][0]).toBe(download.mock.calls[1][0]);
 });
 
 test('uncertain export retries retain identity but switching artifact starts a new request', async () => {

@@ -216,6 +216,21 @@
     "leaveWorkspace": "Leave: {{workspaceName}}",
     "leaveWorkspacePrompt": "Are you sure you want to leave {{workspaceName}}?"
   },
+  "slidesExport": {
+    "trigger": "Export PPTX",
+    "availableHeading": "Your presentation, ready to go.",
+    "unavailableHeading": "PowerPoint download unavailable",
+    "availableDetail": "Download an editable PowerPoint with your selected presentation style.",
+    "unavailableDetail": "You can view this saved presentation. Download requires editor access and a current server artifact.",
+    "reload": "Reload the saved presentation and check your workspace access before downloading.",
+    "retryHelp": "Retry resumes the same download request.",
+    "cancel": "Cancel download",
+    "back": "Back to preview",
+    "preparing": "Preparing PowerPoint…",
+    "retry": "Retry download",
+    "download": "Download PowerPoint (.pptx)",
+    "complete": "PowerPoint downloaded. You can continue viewing and presenting this deck."
+  },
   "presentationSurface": {
     "backToPage": "Back to page",
     "closeHint": "Close (Esc)",
