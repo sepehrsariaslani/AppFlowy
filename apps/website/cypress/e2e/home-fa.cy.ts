@@ -1414,7 +1414,7 @@ it('filters verified update notes by product area without implying a deployment'
   cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 2);
   cy.contains('پیش‌نمایش فقط‌خواندنی است، نه فایل نصب منتشرشده').should('be.visible');
   cy.contains('button', 'برنامهٔ وب').click().should('have.attr', 'aria-pressed', 'true');
-  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 6);
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 7);
   cy.contains('a', 'راهنمای زیرجدول پروژه').click();
   cy.location('pathname').should('eq', '/use-cases/project-management');
   cy.location('hash').should('eq', '#project-subtables');
@@ -1506,7 +1506,7 @@ it('searches published update notes in the selected product area with Persian an
   search().type('{esc}');
   search().should('be.focused').and('have.value', '');
   cy.contains('button', 'برنامهٔ وب').should('have.attr', 'aria-pressed', 'true');
-  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 6);
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 7);
   cy.location('pathname').should('eq', '/updates');
   cy.contains('a', 'راهنمای پیش‌نمایش نخستین خلاصه').click();
   cy.location('pathname').should('eq', '/use-cases/meeting-follow-up');
@@ -2228,4 +2228,20 @@ it('finds the Persian sprint List guide and explains collapsed subtasks', () => 
     cy.contains('فقط یک بار به شمار می‌آید').should('be.visible');
     cy.contains('عضویت کارها در اسپرینت را تغییر نمی‌دهد').should('be.visible');
   });
+});
+
+
+it('takes readers from the undated calendar update to its matching Help topic on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/updates');
+  cy.contains('button', 'برنامهٔ وب').should('be.enabled').click();
+  cy.get('[data-testid="hambaft-updates"] input[type="search"]').type('ركورد بدون تاريخ');
+  cy.get('[data-testid="hambaft-update-list"] li').should('have.length', 1).within(() => {
+    cy.contains('فعال‌بودن آن در نسخهٔ آنلاین تأیید نشده است.').should('be.visible');
+    cy.contains('a', 'راهنمای رکورد بدون تاریخ')
+      .should('have.attr', 'href', '/help#calendar-no-date').click();
+  });
+  cy.location('pathname').should('eq', '/help');
+  cy.location('hash').should('eq', '#calendar-no-date');
+  cy.get('#calendar-no-date').contains('باز کردن رکورد، هیچ تاریخی به آن اضافه نمی‌کند.').should('be.visible');
 });
