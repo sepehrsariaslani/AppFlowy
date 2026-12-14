@@ -51,3 +51,17 @@ it('shares a pending lookup only inside its chat and ignores older profile resul
   expect(denied.getMember).toHaveBeenCalledTimes(1);
   expect(screen.getAllByTestId('author-initial').map((item) => item.textContent)).toEqual(['A', 'A']);
 });
+
+
+it('keeps multiline Persian questions as plain text with automatic direction', async () => {
+  const fetchMember = jest.fn().mockResolvedValue(member('Member'));
+  const question = 'جمع‌بندی پروژه\n- وضعیت API\n- برنامهٔ تحویل';
+
+  render(<HumanQuestion content={question} userId='shared-author' fetchMember={fetchMember} />);
+
+  const bubble = screen.getByText(/^جمع‌بندی پروژه/);
+  expect(bubble.textContent).toBe(question);
+  expect(bubble.getAttribute('dir')).toBe('auto');
+  expect(bubble.classList.contains('whitespace-pre-wrap')).toBe(true);
+  await screen.findByText('M');
+});
