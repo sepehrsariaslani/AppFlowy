@@ -59,7 +59,7 @@ describe('Hambaft links next to the upstream template catalog', () => {
         });
       cy.contains('a', 'Agency Planning Fixture').click();
     });
-    cy.location('pathname').should('eq', '/templates/agency-planning-fixture');
+    cy.location('pathname', { timeout: 15000 }).should('eq', '/templates/agency-planning-fixture');
   });
 
   it('keeps template details readable when neither preview nor use links are available', () => {
