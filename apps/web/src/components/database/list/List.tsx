@@ -223,7 +223,26 @@ function ListContent() {
   const subgroupType = subgroupField?.get(YjsDatabaseKey.type);
   const usesPrimaryProjection = !subgroupFieldId ||
     (typeof subgroupType === 'number' && Number.isInteger(subgroupType) && !subgroupModel);
-  const showSprintReview = canReadSubItems && grouping.ready && usesPrimaryProjection;
+  // Secondary hierarchy folds inside each section. Only the flat rendering
+  // can reuse the section's own rendered row projection without modification.
+  const usesSecondaryProjection = useGroupedView && Boolean(subgroupModel && subgroupFieldId) && !nested;
+  const showSprintReview = canReadSubItems && grouping.ready && (usesPrimaryProjection || usesSecondaryProjection);
+  const [reviewedGroups, setReviewedGroups] = useState<ReadonlyMap<string, {
+    scope: typeof paginationScope; key: string; projection: string;
+  }>>(() => new Map());
+  const reportSubgroupRows = useCallback((groupId: string, key: string, projection: string | null) => {
+    setReviewedGroups((current) => {
+      const group = current.get(groupId);
+      const sameScope = group?.scope === paginationScope && group.key === key;
+
+      if (projection === null ? !sameScope : sameScope && group?.projection === projection) return current;
+      const next = new Map(current);
+
+      if (projection === null) next.delete(groupId);
+      else next.set(groupId, { scope: paginationScope, key, projection });
+      return next;
+    });
+  }, [paginationScope]);
   const groupedSprintRowIds = new Set<string>();
   const remainingRowCount = getListRemainingRowCount(displayRows, visibleRowLimit);
   const loadMoreRows = useCallback(() => {
@@ -379,6 +398,7 @@ function ListContent() {
   };
 
   let remainingGroupedRowBudget = visibleRowLimit;
+  let subgroupReviewReady = true;
   const rowsContent = useGroupedView ? (
     grouping.visibleGroups.map((group) => {
       const groupLimit = groupLimits[group.id] ?? LIST_INITIAL_ROW_LIMIT;
@@ -406,7 +426,24 @@ function ListContent() {
       const groupRemainingRowCount = group.collapsed ? 0 : Math.max(displayGroupRows.length - groupRows.length, 0);
 
       remainingGroupedRowBudget -= groupRows.length;
-      if (showSprintReview) groupRows.forEach(({ id }) => groupedSprintRowIds.add(id));
+      const review = showSprintReview && usesSecondaryProjection && !group.collapsed ? {
+        groupId: group.id,
+        key: JSON.stringify([activeViewId, grouping.fieldId, subgroupFieldId, subgroupFieldVersion, searchQuery,
+          include, groupRemainingRowCount, groupRows.map(({ id }) => id)]),
+        report: reportSubgroupRows,
+      } : undefined;
+
+      if (review) {
+        const result = reviewedGroups.get(group.id);
+
+        if (result?.scope === paginationScope && result.key === review.key) {
+          (JSON.parse(result.projection) as string[]).forEach((id) => groupedSprintRowIds.add(id));
+        } else {
+          subgroupReviewReady = false;
+        }
+      } else if (showSprintReview && usesPrimaryProjection) {
+        groupRows.forEach(({ id }) => groupedSprintRowIds.add(id));
+      }
 
       const renderRows = (
         rows: Row[],
@@ -497,6 +534,7 @@ function ListContent() {
                     fieldId={subgroupFieldId}
                     hideEmpty={Boolean(subgroup?.hideEmpty && groupRemainingRowCount === 0)}
                     renderCards={renderSubgroupRows}
+                    review={review}
                     rows={groupRows}
                     testIdPrefix='list'
                   />
@@ -620,7 +658,7 @@ function ListContent() {
             }} />
           </div>
         )}
-        {showSprintReview && (
+        {showSprintReview && subgroupReviewReady && (
           <VisibleSprintOverview
             scope={subgroupScope}
             extra={extra}
