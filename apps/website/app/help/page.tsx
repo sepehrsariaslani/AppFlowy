@@ -158,7 +158,11 @@ export default function HambaftHelpPage() {
               <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
                 فقط بعضی عکس‌ها نمی‌آیند
               </summary>
-              <p className='mt-2'>ببینید مشکل در یک صفحه است یا در همهٔ صفحات. اگر فقط یک تصویر باز نمی‌شود، عنوان همان بخش را یادداشت کنید. بازشدن تصویر مشابه در صفحهٔ دیگر، سالم بودن تصویر اول را ثابت نمی‌کند.</p>
+              <p className='mt-2'>ببینید مشکل در یک صفحه است یا در همهٔ صفحات. اگر فقط یک تصویر باز نمی‌شود، عنوان همان بخش را یادداشت کنید.</p>
+              <p className='mt-2'>برای مقایسه، یک تصویر عمومی از همین سایت را مستقیم باز کنید. بازشدن این نمونه سالم‌بودن عکس اصلی را ثابت نمی‌کند.</p>
+              <a className={`mt-2 ${actionClass}`} href='/images/hambaft-resource-project.svg' target='_blank' rel='noopener noreferrer'>
+                بازکردن تصویر نمونه در زبانهٔ جدید
+              </a>
             </details>
             <details className='rounded-lg border border-border p-3'>
               <summary className='cursor-pointer rounded font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>

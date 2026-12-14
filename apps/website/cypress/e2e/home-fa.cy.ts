@@ -1168,10 +1168,19 @@ describe('Hambaft public site display troubleshooting', () => {
     cy.location('hash').should('eq', '#site-display');
     cy.get('[data-testid="hambaft-display-checks"]').within(() => {
       cy.get('details').should('have.length', 3);
+      cy.contains('summary', 'فقط بعضی عکس‌ها نمی‌آیند').click();
+      cy.contains('a', 'بازکردن تصویر نمونه در زبانهٔ جدید')
+        .should('be.visible').and('have.attr', 'href', '/images/hambaft-resource-project.svg');
+      cy.contains('سالم‌بودن عکس اصلی را ثابت نمی‌کند').should('be.visible');
       cy.contains('summary', 'نوشته خواناست ولی ظاهر فونت فرق دارد').click();
       cy.contains('قلم جایگزین').should('be.visible');
       cy.contains('summary', 'صفحه کامل بارگذاری نمی‌شود').click();
       cy.contains('تنظیمات امنیتی را خاموش نکنید').should('be.visible');
+    });
+    cy.request('/images/hambaft-resource-project.svg').then(({ status, headers, body }) => {
+      expect(status).to.eq(200);
+      expect(headers['content-type']).to.include('image/svg+xml');
+      expect(String(body)).to.contain('<svg');
     });
     cy.get('#site-display').contains('a', 'چه اطلاعاتی برای گزارش خطا لازم است؟').click();
     cy.location('pathname').should('eq', '/help/contact');
