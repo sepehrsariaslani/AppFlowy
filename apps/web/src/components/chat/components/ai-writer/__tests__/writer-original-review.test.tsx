@@ -280,7 +280,7 @@ describe('WriterOriginalReview', () => {
     />);
 
     fireEvent.click(screen.getByText('chat.writer.compareProposal'));
-    const panes = () => Array.from(container.querySelectorAll('p')).map((pane) => pane.textContent);
+    const panes = () => Array.from(container.querySelectorAll('section > p')).map((pane) => pane.textContent);
 
     expect(panes()).toEqual([prefix, prefix]);
     expect(screen.getByText('chat.writer.reviewOriginalTruncated')).toBeTruthy();
