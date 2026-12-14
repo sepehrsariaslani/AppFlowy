@@ -25,7 +25,7 @@ void main() {
     for (final surface in [Colors.white, Colors.black, const Color(0xff9d743f)]) {
       final material = ThemeData(colorScheme: ColorScheme.fromSeed(
         seedColor: Colors.deepPurple,
-      ).copyWith(surface: surface));
+      ).copyWith(surface: surface),);
       final adapted = adaptMaterialTheme(AppFlowyDefaultTheme().light(), material);
       for (final text in [
         adapted.textColorScheme.info,
@@ -43,15 +43,15 @@ void main() {
     final surface = Colors.white;
     final adapted = adaptMaterialTheme(AppFlowyDefaultTheme().light(),
       ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.yellow)
-        .copyWith(surface: surface, primary: Colors.yellow, onPrimary: Colors.white)));
+        .copyWith(surface: surface, primary: Colors.yellow, onPrimary: Colors.white),),);
     await tester.pumpWidget(MaterialApp(
       home: AppFlowyTheme(data: adapted,
         child: Scaffold(body: Column(children: [
           AFFilledTextButton.primary(text: 'Save', onTap: () {}),
           AFFilledTextButton.destructive(text: 'Delete', onTap: () {}),
-        ])),
+        ],),),
       ),
-    ));
+    ),);
     final save = tester.widget<Text>(find.text('Save')).style!.color!;
     final delete = tester.widget<Text>(find.text('Delete')).style!.color!;
     expect(semanticContrastRatio(adapted.fillColorScheme.themeThick, surface, save), greaterThanOrEqualTo(4.5));
@@ -63,9 +63,9 @@ void main() {
       data: AppFlowyDefaultTheme().light(),
       child: Scaffold(body: Center(child: SizedBox(width: 180,
         child: AFFilledIconTextButton.disabled(text: 'غیرفعال',
-          iconBuilder: (_, __, ___) => const Icon(Icons.save)),
-      ))),
-    )));
+          iconBuilder: (_, __, ___) => const Icon(Icons.save),),
+      ),),),
+    ),),);
     final button = tester.widget<AFBaseButton>(find.byType(AFBaseButton));
     expect(button.disabled, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -82,10 +82,10 @@ void main() {
           width: 240, maxHeight: 160, keyboardNavigation: true,
           children: List.generate(12, (i) => AFTextMenuItem(
             title: 'Action $i', onTap: i == 1 ? null : () => selected = i,
-          )),
-        ))),
+          ),),
+        ),),),
       ),
-    ));
+    ),);
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pumpAndSettle();
@@ -118,11 +118,11 @@ void main() {
                 leading: [TextButton(onPressed: () => closed++, child: const Text('بستن'))],
                 trailing: [TextButton(onPressed: () => saved++, child: const Text('ذخیره'))],
               ),
-            ))),
+            ),),),
           ),
         ),
       ),
-    ));
+    ),);
     final title = tester.getRect(find.text('تنظیمات پیشرفته و عنوان طولانی'));
     final close = tester.getRect(find.text('بستن'));
     final save = tester.getRect(find.text('ذخیره'));
@@ -146,7 +146,7 @@ void main() {
       final accent = dark ? const Color(0xffe6ceff) : const Color(0xff542080);
       final material = ThemeData(colorScheme: ColorScheme.fromSeed(
         seedColor: accent, brightness: dark ? Brightness.dark : Brightness.light,
-      ).copyWith(surface: surface, primary: accent, onSurface: surface, onPrimary: accent));
+      ).copyWith(surface: surface, primary: accent, onSurface: surface, onPrimary: accent),);
       final adapted = adaptMaterialTheme(base, material);
       expect(adapted.backgroundColorScheme.primary, surface);
       expect(adapted.fillColorScheme.themeThick, accent);
@@ -166,7 +166,7 @@ void main() {
         data: AppFlowyDefaultTheme().light(fontFamily: 'Peyda'),
         child: Scaffold(body: AFTextField(
           controller: controller, initialText: 'other', enabled: enabled, readOnly: readOnly,
-        )),
+        ),),
       ),
     );
     await tester.pumpWidget(field(enabled: false));
@@ -187,9 +187,9 @@ void main() {
         child: Scaffold(body: AFTextField(controller: controller, validator: (_) {
           validations++;
           return (false, '');
-        })),
+        },),),
       ),
-    ));
+    ),);
     controller.value = const TextEditingValue(text: 'آ', selection: TextSelection.collapsed(offset: 1), composing: TextRange(start: 0, end: 1));
     await tester.pump();
     expect(validations, 0);
@@ -207,9 +207,9 @@ void main() {
   test('tag contrast preserves readable tokens and corrects low contrast',
       () {
     expect(readableTagForeground(Colors.black, Colors.white, Colors.white),
-        Colors.white);
+        Colors.white,);
     expect(readableTagForeground(Colors.white, Colors.black, Colors.white),
-        Colors.black);
+        Colors.black,);
     for (final surface in [Colors.white, Colors.black]) {
       for (final fill in [Colors.yellow, Colors.deepPurple, const Color(0x4055aaff)]) {
         final background = Color.alphaBlend(fill, surface);
@@ -217,7 +217,7 @@ void main() {
         final a = Color.alphaBlend(foreground, background).computeLuminance();
         final b = background.computeLuminance();
         expect((a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05)),
-            greaterThanOrEqualTo(4.5));
+            greaterThanOrEqualTo(4.5),);
       }
     }
   });
@@ -234,7 +234,7 @@ void main() {
       final a = Color.alphaBlend(foreground, background).computeLuminance();
       final b = background.computeLuminance();
       expect((a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05)),
-          greaterThanOrEqualTo(4.5));
+          greaterThanOrEqualTo(4.5),);
     }
   });
 
@@ -326,7 +326,7 @@ void main() {
       dark: true,
       rtl: true,
       scale: 2,
-    ));
+    ),);
     await tester.pumpAndSettle();
     Color? background() => tester
         .widgetList<DecoratedBox>(
@@ -410,7 +410,7 @@ void main() {
       ),
       dark: true,
       rtl: true,
-    ));
+    ),);
     final size = tester.getSize(find.byType(AFBaseButton));
     expect(size.width, greaterThanOrEqualTo(44));
     expect(size.height, greaterThanOrEqualTo(44));
@@ -424,7 +424,7 @@ void main() {
       borderRadius: 4,
       backgroundColor: (_, __, ___) => Colors.white,
       builder: (_, __, ___) => const Text('Press'),
-    )));
+    ),),);
     final gesture = await tester.startGesture(tester.getCenter(find.text('Press')));
     await tester.pump(const Duration(milliseconds: 150));
     await gesture.cancel();
@@ -451,7 +451,7 @@ void main() {
       ),
       dark: true,
       rtl: true,
-    ));
+    ),);
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -488,7 +488,7 @@ void main() {
         ),
       ),
       rtl: true,
-    ));
+    ),);
     final trigger = tester.getRect(find.byType(AFBaseButton));
     expect(trigger.width, 240);
     await tester.tap(find.text('Pick'));
@@ -517,7 +517,7 @@ void main() {
         isDisabled: true,
         onSelected: (_) => fail('disabled dropdown selected an item'),
       ),
-    )));
+    ),),);
     await tester.pumpAndSettle();
     expect(controller.isOpen, isFalse);
     expect(find.text('First'), findsNothing);
@@ -544,7 +544,7 @@ void main() {
       dark: true,
       rtl: true,
       scale: 2,
-    ));
+    ),);
     await tester.tap(find.text('انتخاب'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
@@ -595,7 +595,7 @@ void main() {
       ),
       rtl: true,
       scale: 2,
-    ));
+    ),);
     await tester.tap(find.text('گزینه 80'));
     await tester.pumpAndSettle();
     final option = find.text('گزینه 80').hitTestable();
@@ -649,7 +649,7 @@ void main() {
         controller: controller,
         onSelected: (_) => fail('empty menu must not select'),
       ),
-    )));
+    ),),);
     await tester.tap(find.text('Empty'));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.end);
@@ -675,13 +675,13 @@ void main() {
             children: List.generate(20, (index) => AFTextMenuItem(
               title: 'گزینه $index',
               onTap: () => count++,
-            )),
+            ),),
           ),
         ],
       ),
       rtl: true,
       scale: 2,
-    ));
+    ),);
     expect(tester.getSize(find.byType(AFMenu)).height, lessThanOrEqualTo(180));
     await tester.ensureVisible(find.text('گزینه 19'));
     await tester.pumpAndSettle();
@@ -696,8 +696,8 @@ void main() {
       width: 240,
       child: AFMenu(children: const [
         AFTextMenuItem(title: 'Disabled', onTap: null),
-      ]),
-    )));
+      ],),
+    ),),);
     final button = tester.widget<AFBaseButton>(find.byType(AFBaseButton));
     expect(button.disabled, isTrue);
     expect(button.onTap, isNull);
@@ -736,10 +736,10 @@ void main() {
       dark: true,
       rtl: true,
       scale: 2,
-    ));
+    ),);
     expect(find.text('ذخیره'), findsOneWidget);
     expect(tester.getRect(find.text('ذخیره')).top,
-        greaterThan(tester.getRect(find.text('حذف')).top));
+        greaterThan(tester.getRect(find.text('حذف')).top),);
     expect(tester.takeException(), isNull);
   });
 
