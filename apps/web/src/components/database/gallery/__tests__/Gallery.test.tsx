@@ -256,6 +256,24 @@ describe('Gallery pagination lifecycle', () => {
     expect(screen.queryByText('nativeSprint.overview')).toBeNull();
   });
 
+  it('offers to clear an unmatched flat Gallery search without removing creation', () => {
+    const clearSearch = jest.fn();
+
+    mockUseDatabaseSearch.mockReturnValue({ query: 'پیدا نشد', setQuery: jest.fn(), clearSearch });
+    mockUseFeedSearch.mockReturnValue([]);
+    const { rerender } = render(<Gallery />);
+
+    expect(screen.getByTestId('database-search-empty-state').textContent).toContain('gallery.noSearchResultsYet');
+    expect(screen.getByRole('button', { name: 'New row' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'databaseSearch.clearSearch' }));
+    expect(clearSearch).toHaveBeenCalledWith({ focusSearch: true });
+
+    mockUseFeedSearch.mockReturnValue([rows[0]]);
+    rerender(<Gallery />);
+    expect(screen.queryByTestId('database-search-empty-state')).toBeNull();
+    expect(screen.getByTestId('mock-gallery-card-row-0')).toBeTruthy();
+  });
+
   it('distinguishes a confirmed empty read-only gallery from loading', () => {
     mockUseReadOnly.mockReturnValue(true);
     mockUseRowOrdersSelector.mockReturnValue(undefined);

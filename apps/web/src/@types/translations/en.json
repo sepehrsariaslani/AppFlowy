@@ -4697,6 +4697,7 @@
     "uploadingDescription": "The file is being uploaded"
   },
   "gallery": {
+    "noSearchResultsYet": "No matching cards in the gallery yet.",
     "menuName": "Gallery",
     "empty": "No pages in this gallery.",
     "subgroups": { "checked": "Checked", "unchecked": "Unchecked", "empty": "Empty", "unknown": "Value unavailable" },

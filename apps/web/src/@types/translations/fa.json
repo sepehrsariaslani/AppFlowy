@@ -5329,6 +5329,7 @@
     "uploadingDescription": "فایل در حال بارگذاری است"
   },
   "gallery": {
+    "noSearchResultsYet": "فعلاً کارتی مطابق جست‌وجو در گالری پیدا نشد.",
     "empty": "صفحه‌ای در این گالری نیست.",
     "subgroups": { "checked": "تیک‌خورده", "unchecked": "بدون تیک", "empty": "خالی", "unknown": "مقدار نامشخص" },
     "menuName": "گالری",

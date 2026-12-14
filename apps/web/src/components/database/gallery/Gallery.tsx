@@ -15,7 +15,9 @@ import type { GalleryCardSize, YDoc } from '@/application/types';
 import { ReactComponent as GalleryIcon } from '@/assets/icons/gallery.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { useLatest } from '@/components/_shared/hooks/useLatest';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
+import { DatabaseSearchEmptyState } from '@/components/database/components/conditions/DatabaseSearchEmptyState';
 import { useFeedSearch } from '@/components/database/feed/useFeedSearch';
 import { VisibleSprintOverview } from '@/components/database/grid/GridSprintOverview';
 import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
@@ -409,6 +411,8 @@ export function Gallery() {
   }
 
   const showEmptyGallery = !grouping.isGrouped && !searchActive && readOnly && rowOrders.length === 0;
+  const showEmptySearch = !grouping.isGrouped && rowOrders.length > 0 &&
+    Boolean(normalizeDatabaseSearchText(query.trim())) && matchingRows?.length === 0;
   const galleryGrid = showEmptyGallery ? (
     <p className='px-3 py-10 text-center text-sm text-text-secondary' data-testid='gallery-empty' role='status'>
       {t('gallery.empty')}
@@ -593,6 +597,7 @@ export function Gallery() {
             rowIds={grouping.isGrouped ? [...groupedSprintRowIds] : (visibleRows ?? []).map(({ id }) => id)}
           />
         )}
+        {showEmptySearch && <DatabaseSearchEmptyState message={t('gallery.noSearchResultsYet')} />}
         <div ref={gridRef} data-testid='gallery-content'>
           {readOnly ? content : <GallerySortSubscription>{content}</GallerySortSubscription>}
         </div>
