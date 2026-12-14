@@ -687,6 +687,20 @@ describe('Persian Hambaft home introduction', () => {
     });
   });
 
+  it('finds the undated database calendar guide by Persian search on mobile', () => {
+    cy.viewport(390, 844);
+    cy.visit('/help');
+    cy.get('[data-testid="hambaft-help-search"]').within(() => {
+      cy.get('input[type="search"]').should('be.enabled').type('تقويم بدون تاريخ');
+      cy.get('ul a').should('have.length', 1).and('have.attr', 'href', '#calendar-no-date').click();
+    });
+    cy.location('hash').should('eq', '#calendar-no-date');
+    cy.get('section#calendar-no-date').should('be.visible').within(() => {
+      cy.contains('باز کردن رکورد، هیچ تاریخی به آن اضافه نمی‌کند.').should('be.visible');
+      cy.contains('a', 'آشنایی با تقویم دیتابیس').should('have.attr', 'href', '/product/calendar');
+    });
+  });
+
   it('routes an old AppFlowy release link back to Hambaft updates on mobile', () => {
     cy.viewport(390, 844);
     cy.visit('/what-is-new');

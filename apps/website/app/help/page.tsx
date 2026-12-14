@@ -12,6 +12,7 @@ const topics = [
   { id: 'login', label: 'ورود و دسترسی', terms: 'حساب دعوت فضای کاری کاربری لاگین رمز' },
   { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان اسپرینت فیلتر بازنشانی جست‌وجوی نام شمارش نتیجه کارت زیرگروه شمار کارت گالری فهرست تودرتو زیرتسک' },
   { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
+  { id: 'calendar-no-date', label: 'رکورد بدون تاریخ در تقویم', terms: 'تقويم تسک تاریخ‌ندار برنامه‌ریزی نشده موعد صفحه‌کلید tab enter' },
   { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی زبان مقصد' },
   { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چکلیست مارک‌داون مارکداون markdown متن جلسه رونوشت ترنسکریپت transcript زمان تصمیم منبع منابع ارجاع بند یادداشت بازگشت اقدام کپی تصمیم بازگشت تصمیم نخستین خلاصه اولین خلاصه پیش‌نمایش پیش‌نویس خلاصه جلسه' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
@@ -90,6 +91,13 @@ export default function HambaftHelpPage() {
             <Link className={actionClass} href='/use-cases/project-management#project-backlog-status'>پیدا کردن کارهای ناتمام بک‌لاگ</Link>
             <Link className={actionClass} href='/use-cases/project-management#project-missing-costs'>اگر ردیفی در زیرجدول هزینه‌ها دیده نمی‌شود</Link>
           </div>
+        </section>
+
+        <section id='calendar-no-date' aria-labelledby='help-calendar-no-date-title' className={sectionClass}>
+          <h2 id='help-calendar-no-date-title' className={headingClass}>رکورد بدون تاریخ در تقویم</h2>
+          <p className='mt-3'>در تقویمِ یک دیتابیس، اگر گزینهٔ «بدون تاریخ» را می‌بینید، آن را باز کنید تا رکوردهایی را ببینید که در ستونِ انتخاب‌شده برای تقویم تاریخ ندارند.</p>
+          <p className='mt-3'>در نسخهٔ وبی که دکمهٔ باز کردن رکورد دارد، با Tab به دکمهٔ کنار نام رکورد بروید و Enter یا فاصله را بزنید. باز کردن رکورد، هیچ تاریخی به آن اضافه نمی‌کند.</p>
+          <Link className={`mt-3 ${actionClass}`} href='/product/calendar'>آشنایی با تقویم دیتابیس</Link>
         </section>
 
         <section id='project-costs' aria-labelledby='help-project-costs-title' className={sectionClass}>
