@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 import SeoData from '@/components/layout/seo-data';
 import HambaftFeatureDirectory, { type FeatureCoverage } from '@/components/product/hambaft-feature-directory';
@@ -75,6 +76,15 @@ export default function HambaftAllFeaturesPage() {
           </a>
         </p>
       </section>
+
+      <nav aria-label='نمونه‌های عملی هم‌بافت' className='mx-auto mt-4 flex max-w-[1000px] flex-wrap gap-x-5 gap-y-1 px-2 text-sm text-text-primary'>
+        <Link href='/use-cases' className='inline-flex min-h-11 items-center rounded font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+          دیدن نمونه‌های کاربردی
+        </Link>
+        <Link href='/starter-kits' className='inline-flex min-h-11 items-center rounded font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+          دیدن قالب‌ها و فایل‌های نمونه
+        </Link>
+      </nav>
 
       <HambaftFeatureDirectory
         features={featureCoverage.features as FeatureCoverage[]}

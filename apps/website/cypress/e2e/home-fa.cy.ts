@@ -2256,3 +2256,15 @@ it('shows the dated feature audit and links its exact source revision on mobile'
   });
   cy.contains('فعال‌بودن در نسخهٔ زنده').should('be.visible');
 });
+
+it('takes readers from the feature audit to the practical project example on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/product/all-features');
+  cy.get('nav[aria-label="نمونه‌های عملی هم‌بافت"]').within(() => {
+    cy.contains('a', 'دیدن قالب‌ها و فایل‌های نمونه').should('have.attr', 'href', '/starter-kits');
+    cy.contains('a', 'دیدن نمونه‌های کاربردی').should('have.attr', 'href', '/use-cases').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases');
+  cy.contains('a', 'نمونهٔ مدیریت پروژه').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+});
