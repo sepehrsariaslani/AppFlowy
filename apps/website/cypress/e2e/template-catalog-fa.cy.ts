@@ -34,6 +34,34 @@ describe('Hambaft links next to the upstream template catalog', () => {
     cy.get('.template-home__list [role="alert"]').should('not.exist');
   });
 
+  it('keeps the catalog card and detail link usable when a preview address is missing', () => {
+    cy.viewport(390, 844);
+    cy.intercept({ method: 'GET', pathname: '/api/template-center/template', query: { name_contains: 'preview-fixture' } }, {
+      statusCode: 200,
+      body: { code: 0, data: { templates: [{
+        view_id: 'c0ffee00-1000-4000-8000-000000000001',
+        name: 'Agency Planning Fixture',
+        description: 'Synthetic search hit with no preview address.',
+        view_url: '',
+        categories: [{ id: 'catalog-test-category', bg_color: '#FFFFFF' }],
+        creator: { name: 'Fixture Creator', avatar_url: '' },
+      }] } },
+    }).as('missingPreviewSearch');
+    cy.visit('/templates');
+    cy.get('input[aria-label="جست‌وجوی قالب‌ها"]').should('be.enabled').type('preview-fixture');
+    cy.wait('@missingPreviewSearch').its('response.statusCode').should('eq', 200);
+    cy.contains('a', 'Agency Planning Fixture').closest('.template-item').within(() => {
+      cy.contains('پیش‌نمایش در دسترس نیست').should('be.visible');
+      cy.get('iframe').should('not.exist');
+      cy.get('a.template-preview').should('have.attr', 'href', '/templates/agency-planning-fixture')
+        .and('have.attr', 'aria-describedby').then((id) => {
+          cy.contains('span', 'پیش‌نمایش در دسترس نیست').should('have.attr', 'id', String(id));
+        });
+      cy.contains('a', 'Agency Planning Fixture').click();
+    });
+    cy.location('pathname').should('eq', '/templates/agency-planning-fixture');
+  });
+
   it('keeps template cards usable if the creator portrait cannot load', () => {
     cy.viewport(390, 844);
     cy.intercept('GET', '/images/templates/fixture-missing-creator.svg', { statusCode: 404 }).as('missingCreator');
