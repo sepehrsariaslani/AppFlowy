@@ -835,8 +835,12 @@ describe('List incremental rendering', () => {
         databaseSubgroupV1: { version: 1, fieldId: 'team', hideEmpty: true },
         databaseSprintsV1: {
           version: 1,
-          sprints: [{ id: 'shared', name: 'اسپرینت مشترک', start: '2026-12-01', end: '2026-12-02', phase: 'active' }],
-          assignments: { 'row-1': 'shared' },
+          sprints: [
+            { id: 'shared', name: 'اسپرینت مشترک', start: '2026-12-01', end: '2026-12-02', phase: 'active' },
+            { id: 'child-a', name: 'اسپرینت فرزند الف', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+            { id: 'child-b', name: 'اسپرینت فرزند ب', start: '2026-12-05', end: '2026-12-06', phase: 'planned' },
+          ],
+          assignments: { 'row-1': 'shared', 'row-2': 'child-a', 'row-3': 'child-b' },
         },
       },
     });
@@ -856,7 +860,8 @@ describe('List incremental rendering', () => {
     fireEvent.click(teamB);
     expect(within(control).queryByRole('option', { name: 'grid.subItemInclude.parents' })).toBeNull();
     fireEvent.change(control, { target: { value: 'nested' } });
-    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+    expect(screen.getByText('اسپرینت فرزند الف')).toBeTruthy();
+    expect(screen.getByText('اسپرینت فرزند ب')).toBeTruthy();
 
     const a = within(screen.getByTestId('list-subgroup-option:a'));
     const b = within(screen.getByTestId('list-subgroup-option:b'));
@@ -870,10 +875,14 @@ describe('List incremental rendering', () => {
     fireEvent.click(a.getByRole('button', { name: 'grid.subItemBranches.collapse' }));
     expect(a.queryByTestId('list-row-row-2')).toBeNull();
     expect(b.getByTestId('list-row-row-3')).toBeTruthy();
+    expect(screen.queryByText('اسپرینت فرزند الف')).toBeNull();
+    expect(screen.getByText('اسپرینت فرزند ب')).toBeTruthy();
     fireEvent.click(b.getByRole('button', { name: 'list.collapseSubItems' }));
     fireEvent.click(a.getByRole('button', { name: 'grid.subItemBranches.expand' }));
     expect(a.getByTestId('list-row-row-2')).toBeTruthy();
     expect(b.queryByTestId('list-row-row-3')).toBeNull();
+    expect(screen.getByText('اسپرینت فرزند الف')).toBeTruthy();
+    expect(screen.queryByText('اسپرینت فرزند ب')).toBeNull();
     fireEvent.click(b.getByRole('button', { name: 'Team B' }));
     expect(b.queryByRole('group', { name: 'grid.subItemBranches.label' })).toBeNull();
     fireEvent.click(b.getByRole('button', { name: 'Team B' }));

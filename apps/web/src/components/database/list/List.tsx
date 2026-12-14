@@ -223,26 +223,28 @@ function ListContent() {
   const subgroupType = subgroupField?.get(YjsDatabaseKey.type);
   const usesPrimaryProjection = !subgroupFieldId ||
     (typeof subgroupType === 'number' && Number.isInteger(subgroupType) && !subgroupModel);
-  // Secondary hierarchy folds inside each section. Only the flat rendering
-  // can reuse the section's own rendered row projection without modification.
-  const usesSecondaryProjection = useGroupedView && Boolean(subgroupModel && subgroupFieldId) && !nested;
+  const usesSecondaryProjection = useGroupedView && Boolean(subgroupModel && subgroupFieldId);
+  const reviewTree = nested ? tree : null;
+  const reviewFolds = nested && !searchQuery ? savedGroups : undefined;
+  const reviewScope = useMemo(() => ({ paginationScope, reviewTree, reviewFolds }),
+    [paginationScope, reviewTree, reviewFolds]);
   const showSprintReview = canReadSubItems && grouping.ready && (usesPrimaryProjection || usesSecondaryProjection);
   const [reviewedGroups, setReviewedGroups] = useState<ReadonlyMap<string, {
-    scope: typeof paginationScope; key: string; projection: string;
+    scope: typeof reviewScope; key: string; projection: string;
   }>>(() => new Map());
   const reportSubgroupRows = useCallback((groupId: string, key: string, projection: string | null) => {
     setReviewedGroups((current) => {
       const group = current.get(groupId);
-      const sameScope = group?.scope === paginationScope && group.key === key;
+      const sameScope = group?.scope === reviewScope && group.key === key;
 
       if (projection === null ? !sameScope : sameScope && group?.projection === projection) return current;
       const next = new Map(current);
 
       if (projection === null) next.delete(groupId);
-      else next.set(groupId, { scope: paginationScope, key, projection });
+      else next.set(groupId, { scope: reviewScope, key, projection });
       return next;
     });
-  }, [paginationScope]);
+  }, [reviewScope]);
   const groupedSprintRowIds = new Set<string>();
   const remainingRowCount = getListRemainingRowCount(displayRows, visibleRowLimit);
   const loadMoreRows = useCallback(() => {
@@ -426,25 +428,6 @@ function ListContent() {
       const groupRemainingRowCount = group.collapsed ? 0 : Math.max(displayGroupRows.length - groupRows.length, 0);
 
       remainingGroupedRowBudget -= groupRows.length;
-      const review = showSprintReview && usesSecondaryProjection && !group.collapsed ? {
-        groupId: group.id,
-        key: JSON.stringify([activeViewId, grouping.fieldId, subgroupFieldId, subgroupFieldVersion, searchQuery,
-          include, groupRemainingRowCount, groupRows.map(({ id }) => id)]),
-        report: reportSubgroupRows,
-      } : undefined;
-
-      if (review) {
-        const result = reviewedGroups.get(group.id);
-
-        if (result?.scope === paginationScope && result.key === review.key) {
-          (JSON.parse(result.projection) as string[]).forEach((id) => groupedSprintRowIds.add(id));
-        } else {
-          subgroupReviewReady = false;
-        }
-      } else if (showSprintReview && usesPrimaryProjection) {
-        groupRows.forEach(({ id }) => groupedSprintRowIds.add(id));
-      }
-
       const renderRows = (
         rows: Row[],
         hierarchies: ReadonlyMap<string, ProjectedSubItem> = groupHierarchy,
@@ -473,9 +456,9 @@ function ListContent() {
 
         return hierarchy ? renderNestedRow(hierarchy, rowView, collapseScope, collapsed) : rowView;
       });
-      const renderSubgroupRows = (rows: Row[], sectionId: string) => {
+      const projectNestedSection = (rows: Row[], sectionId: string) => {
         // Unknown cell data does not establish membership in a real subgroup.
-        if (!nested || !tree || sectionId === 'unknown') return renderRows(rows);
+        if (!nested || !tree || sectionId === 'unknown') return;
 
         const scope = JSON.stringify([group.id, sectionId]);
         const collapsed = searchQuery ? NO_COLLAPSED : savedGroups?.get(scope) ?? NO_COLLAPSED;
@@ -488,6 +471,13 @@ function ListContent() {
           return row ? [row] : [];
         });
 
+        return { byId, collapsed, hierarchy, projectedRows, scope };
+      };
+      const renderSubgroupRows = (rows: Row[], sectionId: string) => {
+        const projection = projectNestedSection(rows, sectionId);
+        if (!projection || !tree) return renderRows(rows);
+
+        const { byId, collapsed, hierarchy, projectedRows, scope } = projection;
         const cards = renderRows(projectedRows, hierarchy, scope, collapsed);
 
         if (searchQuery) return cards;
@@ -513,6 +503,28 @@ function ListContent() {
           </>
         );
       };
+
+      const review = showSprintReview && usesSecondaryProjection && !group.collapsed ? {
+        groupId: group.id,
+        key: JSON.stringify([activeViewId, grouping.fieldId, subgroupFieldId, subgroupFieldVersion, searchQuery,
+          include, groupRemainingRowCount, groupRows.map(({ id }) => id)]),
+        report: reportSubgroupRows,
+        projectRowIds: nested ? (rows: Row[], sectionId: string) =>
+          (projectNestedSection(rows, sectionId)?.projectedRows ?? rows).map(({ id }) => id)
+          : undefined,
+      } : undefined;
+
+      if (review) {
+        const result = reviewedGroups.get(group.id);
+
+        if (result?.scope === reviewScope && result.key === review.key) {
+          (JSON.parse(result.projection) as string[]).forEach((id) => groupedSprintRowIds.add(id));
+        } else {
+          subgroupReviewReady = false;
+        }
+      } else if (showSprintReview && usesPrimaryProjection) {
+        groupRows.forEach(({ id }) => groupedSprintRowIds.add(id));
+      }
 
       return (
         <section data-group-id={group.id} key={group.id}>

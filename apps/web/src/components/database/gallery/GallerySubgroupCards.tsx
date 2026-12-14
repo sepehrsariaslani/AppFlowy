@@ -41,7 +41,12 @@ export function GallerySubgroupCards({
   rows: Row[];
   testIdPrefix?: 'gallery' | 'list';
   renderCards: (rows: Row[], sectionId: string) => ReactNode;
-  review?: { groupId: string; key: string; report: (groupId: string, key: string, projection: string | null) => void };
+  review?: {
+    groupId: string;
+    key: string;
+    report: (groupId: string, key: string, projection: string | null) => void;
+    projectRowIds?: (rows: Row[], sectionId: string) => string[];
+  };
 }) {
   const { t } = useTranslation();
   const { rowMap } = useDatabaseContext();
@@ -51,7 +56,10 @@ export function GallerySubgroupCards({
 
   const sections = partitionNativeSubgroups(rows, field, values, hideEmpty);
   const projection = review
-    ? JSON.stringify([...new Set(sections.flatMap((section) => collapsed.has(section.id) ? [] : section.rows.map(({ id }) => id)))])
+    ? JSON.stringify([...new Set(sections.flatMap((section) => {
+        if (collapsed.has(section.id)) return [];
+        return review.projectRowIds?.(section.rows, section.id) ?? section.rows.map(({ id }) => id);
+      }))])
     : null;
   const { groupId, key: reviewKey, report } = review ?? {};
 
