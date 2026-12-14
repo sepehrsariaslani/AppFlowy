@@ -9,6 +9,9 @@ const title = 'فهرست ۳۲۶ قابلیت بررسی‌شده | هم‌با�
 const description =
   'وضعیت ۳۲۶ قابلیت بررسی‌شده در شاخهٔ اصلی هم‌بافت را جست‌وجو کنید؛ موجود، جزئی، خارج از دامنه یا هنوز پیاده‌نشده.';
 const path = '/product/all-features';
+const auditDate = new Intl.DateTimeFormat('fa-IR-u-ca-persian', { dateStyle: 'long', timeZone: 'UTC' })
+  .format(new Date(featureCoverage.generatedAt + 'T00:00:00Z'));
+const auditSource = `https://github.com/sepehrsariaslani/AppFlowy/blob/${featureCoverage.sourceRevision}/${featureCoverage.sourceFile}`;
 
 export const metadata: Metadata = hambaftPageMetadata(path, title, description);
 
@@ -64,6 +67,13 @@ export default function HambaftAllFeaturesPage() {
         این وضعیت‌ها نتیجهٔ ممیزی کد شاخهٔ اصلی هستند؛ فعال‌بودن در نسخهٔ زنده، سرویس ابری، حساب یا همهٔ پلتفرم‌ها را
         تضمین نمی‌کنند. «موجود یا معادل» به معنای برابری کامل با Notion نیست. موارد جزئی، غایب یا بیرون از دامنهٔ اپ
         قابلیت آمادهٔ فروش هم‌بافت محسوب نمی‌شوند.
+        <p className='mt-2' data-testid='hambaft-feature-audit-source'>
+          تاریخ این ممیزی: <time dateTime={featureCoverage.generatedAt}>{auditDate}</time>
+          {' · '}
+          <a href={auditSource} className='inline-block rounded font-semibold underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+            دیدن منبع همین ممیزی در گیت‌هاب
+          </a>
+        </p>
       </section>
 
       <HambaftFeatureDirectory

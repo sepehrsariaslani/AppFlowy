@@ -2245,3 +2245,14 @@ it('takes readers from the undated calendar update to its matching Help topic on
   cy.location('hash').should('eq', '#calendar-no-date');
   cy.get('#calendar-no-date').contains('باز کردن رکورد، هیچ تاریخی به آن اضافه نمی‌کند.').should('be.visible');
 });
+
+it('shows the dated feature audit and links its exact source revision on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/product/all-features');
+  cy.get('[data-testid="hambaft-feature-audit-source"]').within(() => {
+    cy.get('time').should('have.attr', 'datetime', '2026-12-08').and('be.visible');
+    cy.contains('a', 'دیدن منبع همین ممیزی در گیت‌هاب')
+      .should('have.attr', 'href', 'https://github.com/sepehrsariaslani/AppFlowy/blob/ecf4c97c694ee56fe3535ad3c22125dda1e5cb80/doc/notion-feature-inventory-326.fa.csv');
+  });
+  cy.contains('فعال‌بودن در نسخهٔ زنده').should('be.visible');
+});
