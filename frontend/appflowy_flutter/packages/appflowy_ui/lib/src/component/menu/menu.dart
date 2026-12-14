@@ -106,11 +106,13 @@ class _MenuKeyboardScopeState extends State<_MenuKeyboardScope> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final context = target.context;
       if (mounted && target.hasPrimaryFocus && context != null && context.mounted) {
-        Scrollable.ensureVisible(context, duration: Duration.zero,
-            alignmentPolicy: key == LogicalKeyboardKey.arrowUp ||
-                    key == LogicalKeyboardKey.home
-                ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
-                : ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: key == LogicalKeyboardKey.arrowUp ||
+                  key == LogicalKeyboardKey.home
+              ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+              : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
       }
     });
     return KeyEventResult.handled;

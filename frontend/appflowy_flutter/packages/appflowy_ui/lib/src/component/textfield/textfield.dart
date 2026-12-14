@@ -275,7 +275,9 @@ class _AFTextFieldState extends AFTextFieldState {
 
   void _validate() {
     if (!effectiveController.value.composing.isCollapsed ||
-        _lastValidatedText == effectiveController.text) return;
+        _lastValidatedText == effectiveController.text) {
+      return;
+    }
     _lastValidatedText = effectiveController.text;
     final validator = widget.validator;
     if (validator != null) {
