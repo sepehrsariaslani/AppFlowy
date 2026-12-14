@@ -9,6 +9,21 @@ import type { SavedDeck, SavedDeckSummary } from '../types';
 
 let mockUserId = 'user';
 let mockCanRead = true;
+let mockLanguage: 'en' | 'fa' = 'en';
+
+jest.mock('react-i18next', () => ({
+  ...jest.requireActual('react-i18next'),
+  useTranslation: () => ({
+    t: (key: string, values?: { count?: number }) => {
+      const locale = mockLanguage === 'fa'
+        ? jest.requireActual('@/@types/translations/fa.json')
+        : jest.requireActual('@/@types/translations/en.json');
+      const value = locale.aiSlidesShare[key.split('.')[1]] as string;
+
+      return values?.count === undefined ? value : value.replace('{{count}}', String(values.count));
+    },
+  }),
+}));
 
 jest.mock('../presentation-client', () => ({ listSavedDecks: jest.fn(), loadSavedDeck: jest.fn() }));
 jest.mock('../presentation-preload', () => ({ preloadPresentation: jest.fn() }));
@@ -45,6 +60,7 @@ beforeEach(() => {
   onOpen.mockClear();
   mockUserId = 'user';
   mockCanRead = true;
+  mockLanguage = 'en';
 });
 afterEach(() => {
   jest.restoreAllMocks();
@@ -170,4 +186,19 @@ test('partial catalog failures leave healthy entries visible and are retried on 
   await screen.findByText('Quarterly review');
   expect(listSavedDecks).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('shows Persian catalog actions and fallback error, and retries without opening a deck', async () => {
+  mockLanguage = 'fa';
+  jest.mocked(listSavedDecks).mockRejectedValueOnce(null);
+  render(panel());
+
+  expect((await screen.findByRole('alert')).textContent).toBe('بارگیری ارائه‌ها ممکن نشد.');
+  expect(screen.getByRole('region', { name: 'ارائه‌های فضای کاری' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'تلاش دوباره' }));
+
+  expect(await screen.findByRole('button', { name: 'پیش‌نمایش' })).toBeTruthy();
+  expect(screen.getByText('Quarterly review')).toBeTruthy();
+  expect(loadSavedDeck).not.toHaveBeenCalled();
+  expect(onOpen).not.toHaveBeenCalled();
 });

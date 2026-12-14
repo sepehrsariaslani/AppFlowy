@@ -216,6 +216,24 @@
     "leaveWorkspace": "Leave: {{workspaceName}}",
     "leaveWorkspacePrompt": "Are you sure you want to leave {{workspaceName}}?"
   },
+  "aiSlidesShare": {
+    "heading": "A great presentation starts here.",
+    "description": "Turn this page into a presentation. Choose a style, preview your deck, and download editable slides.",
+    "create": "Create AI Slides",
+    "workspace": "Workspace presentations",
+    "loading": "Loading saved presentations…",
+    "opening": "Opening presentation…",
+    "untitled": "Saved presentation",
+    "slideCount": "{{count}} slides",
+    "preview": "Preview",
+    "present": "Present",
+    "download": "Download",
+    "empty": "No saved presentations yet.",
+    "retry": "Retry",
+    "loadFallback": "Unable to load presentations.",
+    "openFallback": "Unable to open this presentation.",
+    "note": "Shows up to 30 authorized workspace presentations. Creating slides does not publish your page."
+  },
   "shareAction": {
     "buttonText": "Share",
     "findAndReplace": "Find and replace",
