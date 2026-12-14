@@ -3718,6 +3718,8 @@
       "clickToAdd": "Click to add to the calendar",
       "name": "Calendar settings",
       "clickToOpen": "Click to open the record",
+      "openUndatedRecord": "Open record: {{title}}",
+      "dragToCalendar": "Drag to the calendar to assign a date",
       "noDatePopoverTitle": "Drag or click to assign a date"
     },
     "referencedCalendarPrefix": "View of",

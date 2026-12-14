@@ -3410,6 +3410,8 @@
       "changeLayoutDateField": "تغییر فیلد طرح بندی",
       "unscheduledEventsTitle": "رویدادهای برنامه ریزی نشده",
       "clickToOpen": "برای باز کردن رکورد کلیک کنید",
+      "openUndatedRecord": "باز کردن رکورد: {{title}}",
+      "dragToCalendar": "برای اختصاص تاریخ، رکورد را روی تقویم بکشید",
       "noDatePopoverTitle": "برای اختصاص تاریخ بکشید یا کلیک کنید"
     },
     "referencedCalendarPrefix": "نمای",

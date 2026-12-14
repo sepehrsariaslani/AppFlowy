@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CalendarEvent, usePrimaryFieldId } from '@/application/database-yjs';
@@ -20,6 +20,7 @@ interface NoDateButtonProps {
 export const NoDateButton = memo(
   ({ onDragEnd, emptyEvents, isWeekView, onDragStart, draggingRowId }: NoDateButtonProps) => {
     const [open, setOpen] = useState(false);
+    const keyboardOpen = useRef(false);
     const { t } = useTranslation();
     const primaryFieldId = usePrimaryFieldId();
 
@@ -31,7 +32,8 @@ export const NoDateButton = memo(
       <Popover open={open}>
         <PopoverTrigger asChild>
           <Button
-            onClick={() => {
+            onClick={(event) => {
+              keyboardOpen.current = !open && event.detail === 0;
               setOpen((prev) => !prev);
             }}
             onKeyDown={(e) => {
@@ -49,8 +51,10 @@ export const NoDateButton = memo(
         </PopoverTrigger>
         <PopoverContent
           onOpenAutoFocus={(e) => {
-            e.preventDefault();
+            if (!keyboardOpen.current) e.preventDefault();
+            keyboardOpen.current = false;
           }}
+          onEscapeKeyDown={() => setOpen(false)}
           onMouseUp={() => {
             onDragEnd?.();
           }}
