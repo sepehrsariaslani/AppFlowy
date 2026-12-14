@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { FieldVisibility, useDatabaseContext, useFieldsSelector, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeFeedPresentation } from '@/application/database-yjs/native-feed-presentation';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
+import { DatabaseSearchEmptyState } from '@/components/database/components/conditions/DatabaseSearchEmptyState';
 import { cn } from '@/lib/utils';
 
 import { FEED_DESKTOP_INLINE_PADDING, FEED_INITIAL_ROW_LIMIT, FEED_LOAD_MORE_INCREMENT } from './feed.constants';
@@ -26,6 +29,7 @@ const NATIVE_SELECTION_VISIBILITIES = [
  * newest first, with incremental rendering and a trailing "new page" action.
  */
 export function Feed() {
+  const { t } = useTranslation();
   const primaryFieldId = usePrimaryFieldId();
   const { activeViewId, dataSource, isDocumentBlock, onRendered, paddingEnd, paddingStart } = useDatabaseContext();
   const { extra } = useNativeViewExtra(dataSource?.type !== 'history');
@@ -145,6 +149,9 @@ export function Feed() {
             visibleRows={visibleRows ?? []}
           />
 
+          {normalizeDatabaseSearchText(query.trim()) && matchingRows?.length === 0 && (
+            <DatabaseSearchEmptyState message={t('feed.noSearchResultsYet')} />
+          )}
           {remainingRowCount > 0 ? <FeedLoadMore onLoadMore={loadMoreRows} remainingCount={remainingRowCount} /> : null}
           {!readOnly ? <FeedNewRow /> : null}
         </div>

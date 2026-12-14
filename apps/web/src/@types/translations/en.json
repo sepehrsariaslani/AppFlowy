@@ -4715,6 +4715,7 @@
     "menuName": "Feed",
     "untitled": "Untitled",
     "noItemsInFeed": "No items in feed",
+    "noSearchResultsYet": "No matching items in the feed yet.",
     "referencedFeedPrefix": "View of",
     "openRow": "Open row",
     "addReaction": "Add reaction",
