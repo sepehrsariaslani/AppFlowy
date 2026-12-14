@@ -207,12 +207,25 @@ export function Gallery() {
   }, [fields, nativeExtra]);
   const subgroup = loadNativeSubgroups ? readNativeSubgroupSettings(extra) : null;
   const subgroupFieldId = subgroup?.fieldId !== grouping.fieldId ? subgroup?.fieldId : undefined;
-  const canReviewVisibleCards = showSprintReview && !subgroupFieldId;
   const { field: subgroupField, clock: subgroupFieldVersion } = useFieldSelector(subgroupFieldId ?? '');
   const subgroupModel = useMemo(() => {
     void subgroupFieldVersion;
     return readGallerySubgroupField(subgroupFieldId ? subgroupField : undefined);
   }, [subgroupFieldId, subgroupField, subgroupFieldVersion]);
+  const canReviewVisibleCards = showSprintReview && (!subgroupFieldId || Boolean(subgroupModel && grouping.isGrouped));
+  const [reviewedGroups, setReviewedGroups] = useState<ReadonlyMap<string, { key: string; projection: string }>>(() => new Map());
+  const reportSubgroupRows = useCallback((groupId: string, key: string, projection: string | null) => {
+    setReviewedGroups((current) => {
+      const currentGroup = current.get(groupId);
+
+      if (projection === null ? currentGroup?.key !== key : currentGroup?.key === key && currentGroup.projection === projection) return current;
+      const next = new Map(current);
+
+      if (projection === null) next.delete(groupId);
+      else next.set(groupId, { key, projection });
+      return next;
+    });
+  }, []);
   const reorderRow = useReorderRowDispatch();
   const paginationScope = JSON.stringify([activeViewId, grouping.groupId, isDocumentBlock, query]);
   const [pagination, setPagination] = useState({
@@ -442,14 +455,34 @@ export function Gallery() {
     !readOnly && grouping.fieldType !== FieldType.CreatedBy && grouping.fieldType !== FieldType.LastEditedBy;
 
   const groupedSprintRowIds = new Set<string>();
+  let subgroupReviewReady = true;
   // Each group pages on its own, so "Load more" always grows the group it was clicked in.
   const groupedGrid = grouping.isGrouped
     ? visibleGroups.map((group) => {
         const limit = groupLimits[group.id] ?? GALLERY_INITIAL_ROW_LIMIT;
         const rows = group.collapsed ? [] : group.rows.slice(0, limit);
 
-        if (canReviewVisibleCards) rows.forEach(({ id }) => groupedSprintRowIds.add(id));
         const remaining = group.rows.length - rows.length;
+        const review = canReviewVisibleCards && subgroupModel && subgroupFieldId && !group.collapsed
+          ? {
+              groupId: group.id,
+              key: JSON.stringify([subgroupScope, accountId, databaseContext.workspaceId, paginationScope,
+                grouping.fieldId, subgroupFieldId, subgroupFieldVersion, remaining, rows.map(({ id }) => id)]),
+              report: reportSubgroupRows,
+            }
+          : undefined;
+
+        if (review) {
+          const result = reviewedGroups.get(group.id);
+
+          if (result?.key === review.key) {
+            (JSON.parse(result.projection) as string[]).forEach((id) => groupedSprintRowIds.add(id));
+          } else {
+            subgroupReviewReady = false;
+          }
+        } else if (canReviewVisibleCards && !subgroupFieldId) {
+          rows.forEach(({ id }) => groupedSprintRowIds.add(id));
+        }
         // Figma puts "New page" in the last row's free slot and falls back to the footer when the row is full.
         const showNewPageTile = !subgroupModel && !readOnly && remaining === 0 && rows.length % columnCount !== 0;
         const gridStyle = { gap: GALLERY_GRID_GAP, gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` };
@@ -499,6 +532,7 @@ export function Gallery() {
                           <div className='grid items-stretch' style={gridStyle}>{renderCards(sectionRows, sectionId)}</div>
                         )}
                         rows={rows}
+                        review={review}
                       />
                     </div>
                   ) : renderCards(rows)}
@@ -552,7 +586,7 @@ export function Gallery() {
         className='w-full py-2'
         style={{ paddingInlineEnd: effectivePaddingEnd, paddingInlineStart: effectivePaddingStart }}
       >
-        {canReviewVisibleCards && (
+        {canReviewVisibleCards && subgroupReviewReady && (
           <VisibleSprintOverview
             scope={subgroupScope}
             extra={nativeExtra}

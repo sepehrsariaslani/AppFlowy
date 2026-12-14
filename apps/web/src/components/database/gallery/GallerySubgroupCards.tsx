@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import { ReactNode, useEffect, useId, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useDatabaseContext } from '@/application/database-yjs';
@@ -33,7 +33,7 @@ export function readGallerySubgroupField(field?: YDatabaseField): NativeSubgroup
 }
 
 export function GallerySubgroupCards({
-  field, fieldId, hideEmpty, rows, renderCards, testIdPrefix = 'gallery',
+  field, fieldId, hideEmpty, rows, renderCards, testIdPrefix = 'gallery', review,
 }: {
   field: NativeSubgroupField;
   fieldId: string;
@@ -41,6 +41,7 @@ export function GallerySubgroupCards({
   rows: Row[];
   testIdPrefix?: 'gallery' | 'list';
   renderCards: (rows: Row[], sectionId: string) => ReactNode;
+  review?: { groupId: string; key: string; report: (groupId: string, key: string, projection: string | null) => void };
 }) {
   const { t } = useTranslation();
   const { rowMap } = useDatabaseContext();
@@ -48,9 +49,21 @@ export function GallerySubgroupCards({
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const values = useNativeSubgroupValues(field.kind, fieldId, rows, rowMap);
 
+  const sections = partitionNativeSubgroups(rows, field, values, hideEmpty);
+  const projection = review
+    ? JSON.stringify([...new Set(sections.flatMap((section) => collapsed.has(section.id) ? [] : section.rows.map(({ id }) => id)))])
+    : null;
+  const { groupId, key: reviewKey, report } = review ?? {};
+
+  useLayoutEffect(() => {
+    if (groupId === undefined || reviewKey === undefined || !report || projection === null) return;
+    report(groupId, reviewKey, projection);
+    return () => report(groupId, reviewKey, null);
+  }, [groupId, reviewKey, projection, report]);
+
   return (
     <>
-      {partitionNativeSubgroups(rows, field, values, hideEmpty).map((section, index) => {
+      {sections.map((section, index) => {
         const expanded = !collapsed.has(section.id);
         const panelId = `${panelPrefix}-subgroup-${index}`;
 

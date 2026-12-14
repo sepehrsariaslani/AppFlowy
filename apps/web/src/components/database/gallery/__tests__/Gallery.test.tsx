@@ -639,6 +639,76 @@ describe('Gallery pagination lifecycle', () => {
     expect(screen.queryByText('nativeSprint.overview')).toBeNull();
   });
 
+  it('reviews only distinct cards in open secondary Gallery sections and the current page', () => {
+    const fieldDoc = new Y.Doc();
+    const rowDoc = new Y.Doc() as YDoc;
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+    const typeOptions = new Y.Map();
+    const multiSelect = new Y.Map();
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const value = new Y.Map();
+
+    field.set(YjsDatabaseKey.type, FieldType.MultiSelect);
+    field.set(YjsDatabaseKey.type_option, typeOptions);
+    typeOptions.set(String(FieldType.MultiSelect), multiSelect);
+    multiSelect.set(YjsDatabaseKey.content, JSON.stringify({ options: [{ id: 'a', name: 'Group A' }, { id: 'b', name: 'Group B' }] }));
+    rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+    row.set(YjsDatabaseKey.cells, cells);
+    cells.set('secondary', value);
+    value.set(YjsDatabaseKey.field_type, FieldType.MultiSelect);
+    value.set(YjsDatabaseKey.data, 'a,b');
+    mockGroupedView([{ id: 'open', rows: groupRows('task', 60) }]);
+    mockAccountId.mockReturnValue('owner');
+    mockUseDatabaseContext.mockReturnValue({
+      ...mockUseDatabaseContext(), workspaceId: 'workspace', canWrite: true, rowMap: { 'task-0': rowDoc },
+    });
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-owner',
+      extra: {
+        databaseSubgroupV1: { version: 1, fieldId: 'secondary' },
+        databaseSprintsV1: {
+          version: 1,
+          assignments: { 'task-0': 'visible', 'task-59': 'later' },
+          sprints: [
+            { id: 'visible', name: 'Visible sprint', phase: 'active', start: '2026-12-01', end: '2026-12-07' },
+            { id: 'later', name: 'Later sprint', phase: 'planned', start: '2026-12-08', end: '2026-12-14' },
+          ],
+        },
+      },
+    });
+
+    const { rerender, unmount } = render(<Gallery />);
+
+    expect(screen.getAllByTestId('mock-gallery-card-task-0')).toHaveLength(2);
+    expect(screen.getByText('Visible sprint').closest('li')?.textContent).toContain('nativeSprint.taskCount:1');
+    expect(screen.queryByText('Later sprint')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Group A' }));
+    expect(screen.getAllByTestId('mock-gallery-card-task-0')).toHaveLength(1);
+    expect(screen.getByText('Visible sprint')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Group B' }));
+    expect(screen.queryByText('Visible sprint')).toBeNull();
+    fireEvent.click(screen.getByTestId('gallery-load-more'));
+    expect(screen.getByText('Later sprint')).toBeTruthy();
+    expect(screen.queryByText('Visible sprint')).toBeNull();
+
+    mockUseDatabaseSearch.mockReturnValue({ query: 'اولین کارت', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue(groupRows('task', 1));
+    rerender(<Gallery />);
+    expect(screen.queryByText('Later sprint')).toBeNull();
+    expect(screen.queryByText('Visible sprint')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Group A' }));
+    expect(screen.getByText('Visible sprint')).toBeTruthy();
+
+    mockAccountId.mockReturnValue(undefined);
+    rerender(<Gallery />);
+    expect(screen.queryByText('Visible sprint')).toBeNull();
+    unmount();
+    rowDoc.destroy();
+    fieldDoc.destroy();
+  });
+
   it('pages each group on its own so Load more grows the group it was clicked in', () => {
     mockGroupedView([
       { id: 'a', rows: groupRows('a', 40) },
