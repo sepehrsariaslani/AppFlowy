@@ -1398,7 +1398,8 @@ it('links the sprint planning update to its Persian project guide on mobile', ()
     cy.get('[data-testid="project-sprint-list-review"]').within(() => {
       cy.contains('h3', 'مرور اسپرینت در نمای فهرست').should('be.visible');
       cy.contains('با گروه‌بندی اصلی').should('be.visible');
-      cy.contains('گروه‌بندی ثانویه هنوز پشتیبانی نمی‌شود').should('be.visible');
+      cy.contains('اگر در نسخهٔ وب شما مرورِ گروه‌بندی ثانویه فعال است').should('be.visible');
+      cy.contains('زیرتسک‌های شاخه‌های بسته شمرده نمی‌شوند').should('be.visible');
       cy.contains('گروه‌های بسته یا پنهان').should('be.visible');
       cy.contains('همین نما از قبل برنامهٔ اسپرینت دارد').should('be.visible');
       cy.contains('فقط ردیف‌هایی را در نظر می‌گیرد که فعلاً نشان داده می‌شوند').should('be.visible');
@@ -2173,5 +2174,23 @@ it('finds the Persian gallery sprint guide and explains the card count on mobile
     cy.contains('p', 'فقط کارت‌های روی صفحه').should('be.visible');
     cy.contains('p', 'فقط کارت‌های زیرگروه‌های باز شمرده می‌شوند').should('be.visible');
     cy.contains('p', 'فقط یک بار شمرده می‌شود').should('be.visible');
+  });
+});
+
+it('finds the Persian sprint List guide and explains collapsed subtasks', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('اسپرینت فهرست');
+    cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+  });
+  cy.get('#first-project').contains('a', 'مرور اسپرینت در فهرست')
+    .should('have.attr', 'href', '/use-cases/project-management#project-sprint-list-review').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-sprint-list-review');
+  cy.get('#project-sprint-list-review').within(() => {
+    cy.contains('زیرتسک‌های شاخه‌های بسته شمرده نمی‌شوند').should('be.visible');
+    cy.contains('فقط یک بار به شمار می‌آید').should('be.visible');
+    cy.contains('عضویت کارها در اسپرینت را تغییر نمی‌دهد').should('be.visible');
   });
 });
