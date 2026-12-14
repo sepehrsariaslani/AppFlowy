@@ -90,6 +90,26 @@ describe('SearchAIOverview', () => {
     expect(screen.getByTestId('ai-overview-markdown')).toBeTruthy();
   });
 
+  it('gives simultaneous answer controls distinct keys on initial render and answer change', () => {
+    const errors = jest.spyOn(console, 'error');
+    const props = { askingAI: false, canAskFollowUp: false, loading: false, query: 'report',
+      sources: [{ id: 'one', name: 'Report', targetViewId: 'v1', ragId: 'r1' }],
+      onAskAI: jest.fn(), onClose: jest.fn() };
+
+    try {
+      const { rerender } = render(<SearchAIOverview {...props} summary={{ content: 'First answer' }} />);
+
+      expect(screen.getByTestId('ai-overview-markdown').textContent).toBe('First answer');
+      expect(screen.getByRole('button', { name: 'Open sources (1)' })).toBeTruthy();
+      rerender(<SearchAIOverview {...props} summary={{ content: 'Second answer' }} />);
+      expect(screen.getByTestId('ai-overview-markdown').textContent).toBe('Second answer');
+      expect(screen.getByRole('button', { name: 'Copy overview text' })).toBeTruthy();
+      expect(errors.mock.calls.some(([message]) => String(message).includes('Encountered two children with the same key'))).toBe(false);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('copies just the rendered overview text on click and reports clipboard denial', async () => {
     const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'));

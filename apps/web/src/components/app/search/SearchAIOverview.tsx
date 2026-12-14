@@ -56,6 +56,13 @@ export function MarkdownSummary({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const [answerVersion, setAnswerVersion] = useState({ content, revision: 0 });
+  const answerChanged = answerVersion.content !== content;
+  const revision = answerVersion.revision + (answerChanged ? 1 : 0);
+
+  // Remount answer-specific controls without using answer text as sibling keys.
+  if (answerChanged) setAnswerVersion({ content, revision });
+
   const [expanded, setExpanded] = useState(false);
   const [openSources, setOpenSources] = useState<{ anchor: HTMLElement; answer: string } | null>(null);
   const anchorEl = openSources?.answer === content ? openSources.anchor : null;
@@ -82,7 +89,7 @@ export function MarkdownSummary({
           !expanded && isLong && 'max-h-[110px] overflow-hidden'
         )}
       >
-        <EditorProvider key={content}>
+        <EditorProvider key={`markdown-${revision}`}>
           <AnswerMd mdContent={content} />
         </EditorProvider>
       </div>
@@ -99,7 +106,7 @@ export function MarkdownSummary({
             : t('search.seeMore', { defaultValue: 'See more' })}
         </button>
       )}
-      <OverviewCopyButton key={content} renderedAnswer={renderedAnswer} />
+      <OverviewCopyButton key={`copy-${revision}`} renderedAnswer={renderedAnswer} />
       {sources.length > 0 && (
         <button
           type='button'
@@ -130,7 +137,7 @@ export function MarkdownSummary({
       )}
       {sources.length > 0 && (
         <ReferenceSources
-          key={content}
+          key={`sources-${revision}`}
           listId={listId}
           anchorEl={anchorEl}
           onClosePopover={() => setOpenSources(null)}
