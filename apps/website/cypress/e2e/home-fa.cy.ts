@@ -2158,3 +2158,19 @@ it('takes the Persian homepage release link to Hambaft updates, not the upstream
   cy.location('pathname').should('eq', '/updates');
   cy.get('[data-testid="hambaft-updates"]').contains('h1', 'تازه‌های هم‌بافت').should('be.visible');
 });
+
+it('finds the Persian gallery sprint guide and explains the card count on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('اسپرینت گالری');
+    cy.contains('a', 'اولین پروژه').should('have.attr', 'href', '#first-project').click();
+  });
+  cy.get('#first-project').contains('a', 'مرور اسپرینت در گالری').click();
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-sprint-gallery');
+  cy.get('#project-sprint-gallery').within(() => {
+    cy.contains('p', 'فقط کارت‌های روی صفحه').should('be.visible');
+    cy.contains('p', 'گروه‌بندی ثانویه در دسترس نیست').should('be.visible');
+  });
+});

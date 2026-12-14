@@ -183,6 +183,15 @@ export default function ProjectManagementUseCase() {
             در حالت زیرگروه‌های برد، فقط کارت‌های بخش‌های باز و بارگذاری‌شده شمرده می‌شوند. هنگام انتخاب گروهی، مرور غیرفعال است. نگاه‌کردن به مرور، کارها را بین دوره‌ها جابه‌جا نمی‌کند.
           </p>
         </div>
+        <div id='project-sprint-gallery' className='mt-4 scroll-mt-28 border-t border-border pt-3'>
+          <h3 className='text-sm font-bold text-text-primary'>مرور اسپرینت در گالری وب</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر گالری از قبل برنامهٔ اسپرینت دارد و گزینهٔ «اسپرینت‌ها» در همان نما دیده می‌شود، از آنجا دوره‌ها را مرور کنید. در گالری بدون گروه یا با گروه‌بندی اصلی، شمارش فقط کارت‌های روی صفحه را در نظر می‌گیرد و هر کارت را یک بار می‌شمارد.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر تعداد کمتر از انتظار است، جست‌وجو، گروه‌های بسته و گزینهٔ نمایش کارت‌های بیشتر را بررسی کنید. مرور در گالری با گروه‌بندی ثانویه در دسترس نیست. این شمارش زمان یا عضویت کارها را تغییر نمی‌دهد.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-planning-default'>
           <h3 className='text-sm font-bold text-text-primary'>ترتیب پیش‌فرض برنامه‌ریزی را بخوانید</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
