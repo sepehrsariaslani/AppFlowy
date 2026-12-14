@@ -147,7 +147,6 @@ jobs:
           flutter test
           test/unit_test/row_card_keyboard_activation_test.dart
           test/widget_test/settings_radio_select_test.dart
-          test/widget_test/board_new_column_test.dart
           test/unit_test/grid_sub_item_include_menu_test.dart
           test/unit_test/grid_column_resize_handle_test.dart
           test/unit_test/timeline_display_window_test.dart
@@ -162,6 +161,16 @@ jobs:
           test/unit_test/sprint_visible_review_test.dart
           test/unit_test/rollup_numeric_aggregation_test.dart
           test/unit_test/mobile_view_appearance_test.dart
+      - name: Check native Board column submission
+        shell: bash
+        run: |
+          log=$(mktemp)
+          if flutter test --reporter expanded test/widget_test/board_new_column_test.dart > "$log" 2>&1; then
+            tail -n 40 "$log"
+          else
+            tail -n 100 "$log"
+            exit 1
+          fi
       - name: Verify the agent insert guard
         if: always() && steps.pub.outcome == 'success'
         shell: bash
