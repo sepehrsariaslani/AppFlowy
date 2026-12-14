@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -2549,7 +2550,8 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
         final directory = await getIt<ApplicationDataStorage>().getPath();
         final file = File(p.join(directory, 'files', value));
         if (await file.exists()) await file.delete();
-        _localCoverBytesFutures.remove(value);
+        // Removing the cached read is synchronous; its result is no longer needed.
+        unawaited(_localCoverBytesFutures.remove(value));
       }
     } catch (_) {
       // Newly uploaded covers are cleaned up best effort if save fails.
