@@ -454,7 +454,7 @@ export function nativeViewCopyFingerprint(state, viewId) {
 export function copyNativeViewConfiguration(state, sourceId, targetId, expectedFingerprint) {
   if (sourceId === targetId) throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ و مقصد باید متفاوت باشند.');
   const source = nativeView(state, sourceId), target = nativeView(state, targetId);
-  if (![0, 1, 2].includes(Number(source.get('layout'))) || Number(source.get('layout')) !== Number(target.get('layout')) ||
+  if (![0, 1, 2, 4, 5, 8].includes(Number(source.get('layout'))) || Number(source.get('layout')) !== Number(target.get('layout')) ||
       nativeViewCopyFingerprint(state, sourceId) !== expectedFingerprint) {
     throw new ToolError('VERSION_CONFLICT', 'نما پس از درخواست کپی تغییر کرده یا چیدمان آن سازگار نیست.');
   }
@@ -504,7 +504,7 @@ export function snapshotNativeLinkedView(state, viewId) {
   const hasInline = typeof inlineId === 'string' && views.has(inlineId) ||
     [...views.values()].some((item) => item instanceof Y.Map && item.get('is_inline') === true);
   if (!hasInline || view.get('database_id') !== state.database.get('id') || inlineId === viewId || view.get('is_inline') === true || view.get('embedded') === true ||
-      views.size < 2 || ![0, 1, 2].includes(Number(view.get('layout')))) {
+      views.size < 2 || ![0, 1, 2, 4, 5, 8].includes(Number(view.get('layout')))) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'حذف این نما پشتیبانی نمی‌شود. نمای اصلی و نمای درون سند حفظ می‌شوند.');
   }
   const doc = new Y.Doc();
@@ -534,46 +534,57 @@ export function restoreNativeLinkedView(state, viewId, snapshot) {
   } finally { doc.destroy(); }
 }
 
-// Match the editor's layout initialization for table, board and calendar.
-export function setNativeViewLayout(state, viewId, layout, fieldId) {
+const nativeViewLayouts = { grid: 0, board: 1, calendar: 2, list: 4, gallery: 5, timeline: 8 };
+
+export function validateNativeViewLayout(state, viewId, layout, fieldId) {
   const view = nativeView(state, viewId), current = Number(view.get('layout'));
-  const next = { grid: 0, board: 1, calendar: 2 }[layout];
+  const next = nativeViewLayouts[layout];
   const fields = state.database.get('fields'), orders = view.get('field_orders');
   const layouts = view.get('layout_settings'), groups = view.get('groups');
-  if (![0, 1, 2].includes(current) || next === undefined || !(fields instanceof Y.Map) ||
+  if (![0, 1, 2, 4, 5, 8].includes(current) || next === undefined || !(fields instanceof Y.Map) ||
       !(orders instanceof Y.Array) || layouts !== undefined && !(layouts instanceof Y.Map) ||
       groups !== undefined && !(groups instanceof Y.Array)) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'تغییر این چیدمان پشتیبانی نمی‌شود.');
   }
-  if (next === 0 && fieldId !== undefined || next !== 0 && !fieldId) {
-    throw new ToolError('VALIDATION_ERROR', 'برای برد و تقویم فیلد لازم است و برای جدول نباید فیلدی تعیین شود.');
+  const needsField = [1, 2, 8].includes(next);
+  if (!needsField && fieldId !== undefined || needsField && !fieldId) {
+    throw new ToolError('VALIDATION_ERROR', 'برای برد، تقویم و خط زمان فیلد لازم است. چیدمان‌های دیگر فیلد نمی‌پذیرند.');
   }
-  if (next !== 0) {
+  if (needsField) {
     const field = fields.get(fieldId), type = field instanceof Y.Map && Number(field.get('ty'));
     if (!orders.toArray().some((entry) => entry?.id === fieldId) ||
         !(next === 1 ? [3, 4, 5] : [2, 8, 9]).includes(type)) {
       throw new ToolError('INVALID_FIELD_TYPE', 'فیلد انتخاب‌شده برای چیدمان مناسب نیست.');
     }
-    const setting = layouts?.get(String(next));
-    if (setting !== undefined && !(setting instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات چیدمان معتبر نیست.');
   }
+  const setting = layouts?.get(String(next));
+  if (setting !== undefined && !(setting instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات چیدمان معتبر نیست.');
+  return { view, current, next, layouts, groups };
+}
+
+// Initialize the same settings used by the web editor. Preserve existing layout preferences.
+export function setNativeViewLayout(state, viewId, layout, fieldId) {
+  const { view, current, next, layouts, groups } = validateNativeViewLayout(state, viewId, layout, fieldId);
   state.doc.transact(() => {
+    if ((next === 4 || current === 1 && next === 0 || current === 4 && next !== 4 && next !== 1) && groups?.length) {
+      groups.delete(0, groups.length);
+    }
     view.set('layout', next);
-    if (next === 0 && current === 1 && groups?.length) groups.delete(0, groups.length);
     if (next === 0) return;
     let settings = layouts;
     if (!settings) { settings = new Y.Map(); view.set('layout_settings', settings); }
     let setting = settings.get(String(next));
-    if (!setting) {
-      setting = new Y.Map(); settings.set(String(next), setting);
-      if (next === 1) {
-        setting.set('hide_ungrouped_column', false); setting.set('hide_empty_groups', false); setting.set('collapse_hidden_groups', true);
-      } else {
-        setting.set('layout_ty', 0); setting.set('show_week_numbers', true); setting.set('show_weekends', true);
-      }
-    }
+    if (!setting) { setting = new Y.Map(); settings.set(String(next), setting); }
+    const defaults = {
+      1: { hide_ungrouped_column: false, hide_empty_groups: false, collapse_hidden_groups: true },
+      2: { layout_ty: 0, show_week_numbers: true, show_weekends: true },
+      4: { display_mode: 1, visible_field_ids: [], show_cover: true, show_icon: true, card_width: 0, show_field_names: true },
+      5: { show_cover: true, fit_image: false, card_size: 1, card_width: 0, card_preview: 0 },
+      8: { layout_ty: 4, show_table: true },
+    }[next];
+    for (const [key, value] of Object.entries(defaults)) if (!setting.has(key)) setting.set(key, value);
     if (next === 1) setNativeViewGroup(state, viewId, fieldId);
-    else setting.set('field_id', fieldId);
+    else if (next === 2 || next === 8) setting.set('field_id', fieldId);
   }, 'hambaft-mcp');
 }
 

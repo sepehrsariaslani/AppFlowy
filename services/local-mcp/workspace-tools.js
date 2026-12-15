@@ -7,11 +7,12 @@ import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup, resolveRollupTarget, rollupCalculations, validateRollupCalculation } from './native-rollup.js';
-import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout } from './native-database.js';
+import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
 const uuid = { type: 'string', format: 'uuid' };
 const fieldId = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' };
+const viewLayout = { type: 'string', enum: ['grid', 'board', 'calendar', 'list', 'gallery', 'timeline'] };
 const revisionSchema = { type: 'string', pattern: '^[a-f0-9]{64}$' };
 const integer = (minimum, maximum) => ({ type: 'integer', minimum, maximum });
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -387,15 +388,15 @@ define('restore_database_rows', 'حداکثر ۲۰ ردیف سطل زباله ر
   database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'row_ids', 'expected_revision']), 'write');
-define('create_database_view', 'نمای پیوندی جدول، برد یا تقویم را از یک نمای موجود می‌سازد.', write({
-  view_id: uuid, name: string(200), layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
+define('create_database_view', 'نمای پیوندی را از یک نمای موجود می‌سازد. خط زمان به فیلد تاریخ نیاز دارد.', write({
+  view_id: uuid, name: string(200), layout: viewLayout, field_id: fieldId,
 }, ['view_id', 'name', 'layout']), 'write');
-define('duplicate_database_view', 'نمای جدول، برد یا تقویم را همراه تنظیمات آن کپی می‌کند.', write({
+define('duplicate_database_view', 'نمای پشتیبانی‌شده را همراه تنظیمات آن کپی می‌کند.', write({
   database_id: uuid, view_id: uuid, name: string(200), expected_revision: revisionSchema,
 }, ['database_id', 'view_id', 'name', 'expected_revision']), 'write');
 define('create_linked_database_view', 'نمای پیوندی پایگاه را زیر صفحه مقصد می‌سازد.', write({
   database_id: uuid, view_id: uuid, parent_id: uuid, name: string(200),
-  layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
+  layout: viewLayout, field_id: fieldId,
 }, ['database_id', 'view_id', 'parent_id', 'name', 'layout']), 'write');
 const dashboardSource = object({ database_id: uuid, view_id: uuid }, ['database_id', 'view_id']);
 const widgetId = string(128);
@@ -498,8 +499,8 @@ define('create_formula_field', 'فرمول را با قواعد ویرایشگر
 define('update_database_view', 'نام و مرتب‌سازی نمای موجود را با کنترل نسخه تغییر می‌دهد.', write({
   database_id: uuid, view_id: uuid, name: string(200), sorts: sortSchema, expected_revision: revisionSchema,
 }, ['database_id', 'view_id', 'expected_revision']), 'write');
-define('set_view_layout', 'چیدمان جدول، برد یا تقویم را با فیلد لازم و کنترل نسخه تغییر می‌دهد.', write({
-  database_id: uuid, view_id: uuid, layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
+define('set_view_layout', 'چیدمان نما را با فیلد لازم و کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, layout: viewLayout, field_id: fieldId,
   field_id: fieldId, expected_revision: revisionSchema,
 }, ['database_id', 'view_id', 'layout', 'expected_revision']), 'write');
 define('update_database_field', 'نام، فرمول یا تنظیمات Rollup فیلد را با کنترل نسخه تغییر می‌دهد.', write({
@@ -3440,10 +3441,16 @@ export async function executeExtended(name, args, context) {
     const parentId = source?.parent_view_id;
     if (!isUuid(parentId)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'والد نمای پایگاه داده مشخص نیست.');
     await assertPageWritable(cloud, token, base, parentId);
+    const needsNativeLayout = ['list', 'gallery', 'timeline'].includes(args.layout) || args.field_id !== undefined;
+    if (needsNativeLayout) {
+      const initial = await readNativeDatabase({ cloud, token, workspaceId, databaseId: db.id });
+      try { validateNativeViewLayout(initial, args.view_id, args.layout, args.field_id); }
+      finally { initial.doc.destroy(); }
+    }
     const previousIds = new Set((db.views ?? []).map((view) => view.view_id));
     const response = await request(safePagePath(base, args.view_id) + '/database-view', 'POST', {
       parent_view_id: parentId, database_id: db.id, embedded: source.extra?.embedded === true,
-      layout: { grid: 1, board: 2, calendar: 3 }[args.layout], name: args.name,
+      layout: { grid: 1, board: 2, calendar: 3, list: 1, gallery: 1, timeline: 1 }[args.layout], name: args.name,
     });
     let created = response;
     // Older Cloud versions acknowledge creation without returning the new ID.
@@ -3466,6 +3473,19 @@ export async function executeExtended(name, args, context) {
     if (!isUuid(created?.view_id) || created.database_id !== db.id) {
       throw new ToolError('PARTIAL_FAILURE', 'ساخت نما تأیید نشد؛ وضعیت پایگاه داده را بررسی کنید.', false, { database_id: db.id });
     }
+    if (needsNativeLayout) {
+      try {
+        await assertPageWritable(cloud, token, base, created.view_id);
+        const native = { cloud, token, workspaceId, databaseId: db.id };
+        const current = await readNativeDatabase(native);
+        let revision;
+        try { revision = current.revision; } finally { current.doc.destroy(); }
+        await mutateNativeDatabase(native, revision, (state) => setNativeViewLayout(state, created.view_id, args.layout, args.field_id));
+      } catch (error) {
+        throw new ToolError('PARTIAL_FAILURE', 'نما ساخته شد اما تغییر چیدمان تأیید نشد.', false,
+          { database_id: db.id, view_id: created.view_id, cause: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' });
+      }
+    }
     return { database_id: db.id, view_id: created.view_id };
   }
   if (name === 'duplicate_database_view') {
@@ -3475,16 +3495,17 @@ export async function executeExtended(name, args, context) {
     if (sourcePage?.extra?.dashboard_owner) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نمای متعلق به داشبورد را از خود داشبورد کپی کنید.');
     const native = { cloud, token, workspaceId, databaseId: args.database_id };
     const initial = await readNativeDatabase(native);
-    let fingerprint, layout;
+    let fingerprint, layout, fieldId;
     try {
       const source = describeNativeView(initial, args.view_id);
       if (initial.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نما پس از خواندن تغییر کرده است.');
-      layout = ['grid', 'board', 'calendar'][Number(source.layout)];
+      layout = { 0: 'grid', 1: 'board', 2: 'calendar', 4: 'list', 5: 'gallery', 8: 'timeline' }[Number(source.layout)];
+      if (layout === 'timeline') fieldId = source.layout_settings?.['8']?.field_id;
       if (!layout) throw new ToolError('UNSUPPORTED_CAPABILITY', 'کپی این چیدمان پشتیبانی نمی‌شود.');
       fingerprint = nativeViewCopyFingerprint(initial, args.view_id);
     } finally { initial.doc.destroy(); }
     const created = await executeExtended('create_database_view', { view_id: args.view_id, name: args.name,
-      layout, idempotency_key: args.idempotency_key }, context);
+      layout, ...(fieldId ? { field_id: fieldId } : {}), idempotency_key: args.idempotency_key }, context);
     try {
       if (created.database_id !== args.database_id || created.view_id === args.view_id) throw new Error('invalid copy');
       await assertPageWritable(cloud, token, base, created.view_id);
@@ -3505,7 +3526,7 @@ export async function executeExtended(name, args, context) {
     const db = (await listDatabases(cloud, token, base)).find((item) => item.id === args.database_id);
     if (!db?.views?.some((view) => view.view_id === args.view_id)) throw new ToolError('RESOURCE_NOT_FOUND', 'نمای مبدأ متعلق به پایگاه نیست.');
     const created = await executeExtended('create_database_view', {
-      view_id: args.view_id, name: args.name, layout: args.layout, idempotency_key: args.idempotency_key,
+      view_id: args.view_id, name: args.name, layout: args.layout, ...(args.field_id ? { field_id: args.field_id } : {}), idempotency_key: args.idempotency_key,
     }, context);
     const page = await pageInfo(cloud, token, base, created.view_id);
     if (page.parent_view_id !== args.parent_id) {

@@ -151,3 +151,60 @@ test('previews, deletes and restores a linked view while protecting the inline v
     assert.equal(f.trashed.has(target), false);
   } finally { f.doc.destroy(); }
 });
+
+test('creates and copies native list, gallery and timeline settings without overwriting preferences', async () => {
+  const f = fixture();
+  const revision = async () => {
+    const state = await readNativeDatabase({ ...f.context, databaseId: db });
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  const set = async (layout, field_id) => executeExtended('set_view_layout', {
+    database_id: db, view_id: source, layout, ...(field_id ? { field_id } : {}),
+    expected_revision: await revision(), idempotency_key: 'layout-extended-1',
+  }, f.context);
+  try {
+    await assert.rejects(set('timeline'), (e) => e.code === 'VALIDATION_ERROR');
+    await assert.rejects(set('gallery', 'date'), (e) => e.code === 'VALIDATION_ERROR');
+    await assert.rejects(set('timeline', 'status'), (e) => e.code === 'INVALID_FIELD_TYPE');
+    assert.equal(f.writes(), 0);
+    await set('board', 'status');
+    await set('list');
+    const view = f.views.get(source);
+    assert.equal(view.get('groups').length, 0);
+    const list = view.get('layout_settings').get('4');
+    assert.equal(list.get('show_field_names'), true);
+    list.set('show_cover', false);
+    await set('gallery');
+    assert.equal(view.get('layout_settings').get('5').get('card_size'), 1);
+    await set('list');
+    assert.equal(list.get('show_cover'), false);
+    await set('timeline', 'date');
+    const timeline = view.get('layout_settings').get('8');
+    assert.equal(timeline.get('field_id'), 'date');
+    assert.equal(timeline.get('layout_ty'), 4);
+    const copy = await executeExtended('duplicate_database_view', {
+      database_id: db, view_id: source, name: 'نسخه خط زمان', expected_revision: await revision(),
+      idempotency_key: 'copy-timeline-1',
+    }, f.context);
+    assert.equal(copy.view_id, target);
+    assert.equal(f.views.get(target).get('layout'), 8);
+    assert.equal(f.views.get(target).get('layout_settings').get('8').get('field_id'), 'date');
+    assert.equal(f.views.get(target).get('layout_settings').get('4').get('show_cover'), false);
+  } finally { f.doc.destroy(); }
+});
+
+test('creates a gallery using a native grid conversion and validates timeline before creating', async () => {
+  const f = fixture();
+  try {
+    await assert.rejects(executeExtended('create_database_view', {
+      view_id: source, name: 'خط زمان', layout: 'timeline', field_id: 'status', idempotency_key: 'create-time-1',
+    }, f.context), (e) => e.code === 'INVALID_FIELD_TYPE');
+    assert.equal(f.writes(), 0);
+    const created = await executeExtended('create_database_view', {
+      view_id: source, name: 'گالری', layout: 'gallery', idempotency_key: 'create-gallery-1',
+    }, f.context);
+    assert.equal(created.view_id, target);
+    assert.equal(f.views.get(target).get('layout'), 5);
+    assert.equal(f.views.get(target).get('layout_settings').get('5').get('show_cover'), true);
+  } finally { f.doc.destroy(); }
+});
