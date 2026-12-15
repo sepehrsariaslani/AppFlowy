@@ -3,11 +3,15 @@ import * as Y from 'yjs';
 
 import { FieldType } from '@/application/database-yjs';
 import { createRowDoc } from '@/application/database-yjs/__tests__/test-helpers';
-import { createCloudRow, CloudRowCreationIntent } from '@/application/database-yjs/creation/create-row';
+import { CommittedRowActivationError, createCloudRow, CloudRowCreationIntent } from '@/application/database-yjs/creation/create-row';
 import { View, YDatabase, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import RelationCellMenuContent from '@/components/database/components/cell/relation/RelationCellMenuContent';
+import { Log } from '@/utils/log';
 
-jest.mock('@/application/database-yjs/creation/create-row', () => ({ createCloudRow: jest.fn() }));
+jest.mock('@/application/database-yjs/creation/create-row', () => ({
+  ...jest.requireActual('@/application/database-yjs/creation/create-row'),
+  createCloudRow: jest.fn(),
+}));
 jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn(), success: jest.fn() } }));
 
 jest.mock('@/utils/runtime-config', () => ({
@@ -564,7 +568,16 @@ describe('RelationCellMenuContent loading states', () => {
     await waitFor(() => expect(intent).toBeDefined());
     view.rerender(picker('project-b', second));
 
-    await act(async () => { completion.resolve(intent!.rowId); });
+    const logError = jest.spyOn(Log, 'error');
+    try {
+      await act(async () => { completion.resolve(intent!.rowId); });
+      const failure = logError.mock.calls.find((args) => args[0] === '[Row creation] action failed')?.[1];
+
+      expect(failure).toBeInstanceOf(CommittedRowActivationError);
+      expect(failure).toMatchObject({ rowId: intent!.rowId });
+    } finally {
+      logError.mockRestore();
+    }
     expect(first).not.toHaveBeenCalled();
     expect(second).not.toHaveBeenCalled();
     expect(search.value).toBe('Shared expense');
