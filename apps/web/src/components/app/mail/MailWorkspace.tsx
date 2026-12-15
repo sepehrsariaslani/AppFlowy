@@ -15,7 +15,7 @@ type Message = Summary & { body: string; html: string; editable: boolean; replyT
 type Entry = Summary & { account: string };
 type Page = { messages: Summary[]; nextPage: string };
 type Label = { id: string; name: string; type: string };
-type Compose = { account: string; to: string; subject: string; body: string; cc?: string; bcc?: string; files?: {name:string;data:string}[]; replyId?: string; draftId?: string };
+type Compose = { account: string; to: string; subject: string; body: string; cc?: string; bcc?: string; files?: {name:string;data:string}[]; replyId?: string; draftId?: string; forwardId?: string };
 const field = 'w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary';
 const filters = ['inbox','unread','sent','drafts','trash','spam','all'] as const;
 const queries = { inbox:'in:inbox', unread:'is:unread', sent:'in:sent', drafts:'in:drafts', trash:'in:trash', spam:'in:spam', all:'in:anywhere' };
@@ -277,7 +277,7 @@ function ScopedMail({ workspace }: { workspace: string }) {
             {m.attachments.map((a,i)=><Button key={i} size='sm' variant='ghost' onClick={()=>void attach(m,a)}>{a.name}</Button>)}
             <div className='mt-3 flex flex-wrap gap-2'>
               <Button size='sm' variant='outline' onClick={()=>setCompose({account:selected.account,to:address(m.replyTo) || address(m.labels.includes('SENT') ? m.to : m.from),subject:m.subject,body:'',replyId:m.id})}>{t('mail.reply')}</Button>
-              <Button size='sm' variant='outline' onClick={()=>setCompose({account:selected.account,to:'',subject:'Fwd: '+m.subject,body:'\n\n'+m.body})}>{t('mail.forward')}</Button>
+              <Button size='sm' variant='outline' onClick={()=>setCompose({account:selected.account,to:'',subject:'Fwd: '+m.subject,body:'\n\n'+(m.body || htmlText(m.html || '')),forwardId:m.id})}>{t('mail.forward')}</Button>
               <Button size='sm' variant='ghost' disabled={busy} onClick={()=>void modify('read',m.id)}>{t('mail.markRead')}</Button>
               <Button size='sm' variant='ghost' disabled={busy} onClick={()=>void modify('restore',m.id)}>{t('mail.restore')}</Button>
               <select aria-label={t('mail.addLabel')} className={field+' w-auto'} value='' onChange={e=>void modify('label',m.id,e.target.value)}>
@@ -294,10 +294,11 @@ function ScopedMail({ workspace }: { workspace: string }) {
     <Dialog open={!!compose} onOpenChange={v=>{if(!v && !busy) setCompose(undefined);}}><DialogContent>
       <DialogHeader><DialogTitle>{t(compose?.replyId ? 'mail.reply' : 'mail.compose')}</DialogTitle></DialogHeader>
       {compose && <div className='flex flex-col gap-3'>
-        <label className='text-sm'>{t('mail.from')}<select className={field} disabled={!!compose.replyId || !!compose.draftId} value={compose.account} onChange={e=>setCompose({...compose,account:e.target.value})}>
+        <label className='text-sm'>{t('mail.from')}<select className={field} disabled={!!compose.replyId || !!compose.draftId || !!compose.forwardId} value={compose.account} onChange={e=>setCompose({...compose,account:e.target.value})}>
           {accounts.map(a=><option key={a.id} value={a.id}>{a.data.name}</option>)}</select></label>
         <label className='text-sm'>{t('mail.to')}<Input size='md' value={compose.to} onChange={e=>setCompose({...compose,to:e.target.value})}/></label>
         {!compose.replyId && <label className='text-sm'>{t('mail.subject')}<Input size='md' value={compose.subject} onChange={e=>setCompose({...compose,subject:e.target.value})}/></label>}
+        {compose.forwardId && <p className='text-xs text-text-secondary'>{t('mail.forwardAttachments')}</p>}
         <>
           <label className='text-sm'>{t('mail.cc')}<Input size='md' value={compose.cc ?? ''} onChange={e=>setCompose({...compose,cc:e.target.value})}/></label>
           <label className='text-sm'>{t('mail.bcc')}<Input size='md' value={compose.bcc ?? ''} onChange={e=>setCompose({...compose,bcc:e.target.value})}/></label>

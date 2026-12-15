@@ -140,7 +140,21 @@ export function makeMailbox({oauth,fetchImpl=fetch}) {
       return await request('/messages/'+input.id+'/modify','POST',{addLabelIds,removeLabelIds});
     }
     if (action==='send' || action==='draft') {
-      const raw=composeMessage(input.to,input.subject,input.body,action==='draft',input);
+      let options=input;
+      if (input.forwardId !== undefined) {
+        if (!validId(input.forwardId)) bad();
+        const source=await request('/messages/'+input.forwardId+'?format=full');
+        const attachments=readMessage(source).attachments;
+        if (attachments.length+(input.files?.length ?? 0)>10 || attachments.reduce((n,a)=>n+a.size,0)>10*1024*1024) bad();
+        const files=[...(input.files ?? [])];
+        for (const attachment of attachments) {
+          const data=attachment.data ?? (attachment.id ? (await request('/messages/'+input.forwardId+'/attachments/'+attachment.id)).data : '');
+          if (!data) throw new Problem(502,'integration_failed');
+          files.push({name:attachment.name,data:Buffer.from(data,'base64url').toString('base64')});
+        }
+        options={...input,files};
+      }
+      const raw=composeMessage(input.to,input.subject,input.body,action==='draft',options);
       if (input.draftId !== undefined) {
         if (!validId(input.draftId)) bad();
         // Updating a draft replaces its MIME content. Preserve attachments by

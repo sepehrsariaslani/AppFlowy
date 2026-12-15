@@ -100,3 +100,22 @@ test('multipart composition preserves recipients and attachments',()=>{
   assert.match(raw,/multipart\/mixed/); assert.match(raw,/Y29udGVudA==/);
   assert.throws(()=>composeMessage('a@example.com','s','b',false,{files:[{name:'x\r\ny',data:'YQ=='}]}));
 });
+
+test('forward copies source attachments and reply keeps thread headers with attachments',async()=>{
+  const calls=[];
+  const source={...message,payload:{...message.payload,headers:[...message.payload.headers,{name:'Message-ID',value:'<m1@example.com>'}]}};
+  const mailbox=makeMailbox({oauth:{credentials:async()=>({provider:'google-mail',token:'token'})},fetchImpl:async(url,init)=>{
+    calls.push({url,init});
+    if(url.includes('/attachments/')) return Response.json({data:encoded('file content')});
+    if(url.includes('/messages/m1?')) return Response.json(source);
+    return Response.json({id:'sent'});
+  }});
+  await mailbox.handle(principal,'mail','send',{forwardId:'m1',to:'a@example.com',subject:'Fwd',body:'text'});
+  const forwarded=JSON.parse(calls.at(-1).init.body);
+  assert.match(Buffer.from(forwarded.raw,'base64url').toString(),/multipart\/mixed/);
+  assert.ok(calls.some(c=>c.url.includes('/attachments/a1')));
+  await mailbox.handle(principal,'mail','reply',{id:'m1',to:'a@example.com',body:'reply',cc:'c@example.com',files:[{name:'a.txt',data:'YQ=='}]});
+  const reply=JSON.parse(calls.at(-1).init.body), raw=Buffer.from(reply.raw,'base64url').toString();
+  assert.equal(reply.threadId,'t1'); assert.match(raw,/In-Reply-To: <m1@example.com>/);
+  assert.match(raw,/Cc: c@example.com/); assert.match(raw,/multipart\/mixed/);
+});
