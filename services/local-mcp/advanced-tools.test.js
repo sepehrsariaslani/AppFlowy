@@ -363,6 +363,37 @@ test('stores grid filter trees and queries matching rows with stable pagination'
   assert.deepEqual((await run('get_database_view', baseArgs)).filters, []);
 });
 
+test('adds and renames select options without deleting IDs and updates group columns', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const data = f.docs.get(db).data, field = new Y.Map(), types = new Y.Map(), option = new Y.Map();
+  data.get('fields').set('status', field);
+  field.set('id', 'status'); field.set('name', 'وضعیت'); field.set('ty', 3); field.set('type_option', types);
+  types.set('3', option);
+  option.set('content', JSON.stringify({ disable_color: false, extra: 'keep',
+    options: [{ id: 'open', name: 'باز', color: 'Purple', extra: 1 }] }));
+  const groups = new Y.Array(), group = new Y.Map(), columns = new Y.Array(), column = new Y.Map();
+  data.get('views').get(view).set('groups', groups);
+  groups.push([group]); group.set('field_id', 'status'); group.set('groups', columns);
+  column.set('id', 'open'); column.set('visible', true); columns.push([column]);
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const revision = async () => { const s = await readNativeDatabase(native); try { return s.revision; } finally { s.doc.destroy(); } };
+  const args = { database_id: db, field_id: 'status', expected_revision: await revision(),
+    options: [{ id: 'open', name: 'در انتظار' }, { name: 'بسته', color: 'Green' }], idempotency_key: 'select-options-001' };
+  const result = await executeExtended('set_database_select_options', args, f.context);
+  assert.equal(result.options[0].id, 'open'); assert.equal(result.options[0].extra, 1);
+  assert.equal(result.options[1].color, 'Green');
+  const state = await readNativeDatabase(native);
+  try {
+    const stored = JSON.parse(describeNativeFields(state).find((f) => f.id === 'status').options.content);
+    assert.equal(stored.extra, 'keep');
+    const ids = state.database.get('views').get(view).get('groups').get(0).get('groups').toArray().map((c) => c.get('id'));
+    assert.deepEqual(ids, ['open', result.options[1].id]);
+  } finally { state.doc.destroy(); }
+  await assert.rejects(executeExtended('set_database_select_options', { ...args, expected_revision: await revision(),
+    options: [{ id: 'open', name: 'در انتظار' }] }, f.context), (e) => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(executeExtended('set_database_select_options', args, f.context), (e) => e.code === 'VERSION_CONFLICT');
+});
+
 test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {
   const f = fixture(); t.after(f.close);
   for (const [databaseId, prefix] of [[db, 'a'], [target, 'b']]) {

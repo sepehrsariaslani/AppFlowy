@@ -3,7 +3,7 @@ import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -184,6 +184,13 @@ define('get_database_field', 'مشخصات یک فیلد را می‌خواند.
 define('create_database_field', 'فیلد از نوع پشتیبانی‌شده را به پایگاه داده می‌افزاید.', write({
   database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid,
 }, ['database_id', 'name', 'type']), 'write');
+define('set_database_select_options', 'گزینه‌های انتخاب را اضافه، ویرایش یا مرتب می‌کند. همه شناسه‌های موجود باید حفظ شوند.', write({
+  database_id: uuid, field_id: fieldId,
+  options: { type: 'array', maxItems: 100, items: object({
+    id: fieldId, name: string(200), color: { type: 'string', enum: selectOptionColors },
+  }, ['name']) },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'field_id', 'options', 'expected_revision']), 'write');
 const revisionSchema = { type: 'string', pattern: '^[a-f0-9]{64}$' };
 const calculationSchema = { type: 'string', enum: ['count', 'count_empty', 'count_nonempty', 'count_unique', 'sum', 'average', 'min', 'max', 'median'] };
 define('create_relation_field', 'فیلد ارتباط با پایگاه مقصد می‌سازد. ارتباط دوطرفه به مجوز ویرایش هر دو پایگاه نیاز دارد.', write({
@@ -413,7 +420,11 @@ async function validateCells(cloud, token, base, fields, cells, allowTwoWay = fa
       if (typeof value !== 'string') invalid();
       result[id] = value;
     } else if (type === 'singleselect' || type === 'multiselect') {
-      const options = field.type_option?.content?.options;
+      let optionData = field.type_option?.content ?? field.type_option;
+      if (typeof optionData === 'string') {
+        try { optionData = JSON.parse(optionData); } catch { optionData = null; }
+      }
+      const options = optionData?.options;
       const values = Array.isArray(value) ? value : [value];
       if (!Array.isArray(options) || values.length > 100 || type === 'singleselect' && values.length !== 1) invalid();
       const selected = values.map((v) => options.find((o) => typeof v === 'string' ? o.name === v : v && (v.id ? o.id === v.id : o.name === v.name)));
@@ -949,6 +960,13 @@ export async function executeExtended(name, args, context) {
     // The folder tree uses document views as parents of other pages.
     return request(base + '/page-view', 'POST', { parent_view_id: args.parent_id, name: args.name, layout: 0 });
   }
+  if (name === 'set_database_select_options') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    let options;
+    const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id },
+      args.expected_revision, (state) => { options = setNativeSelectOptions(state, args.field_id, args.options); });
+    return { field_id: args.field_id, options, revision };
+  }
   if (['create_relation_field', 'create_rollup_field', 'create_formula_field'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id, true);
     const native = { cloud, token, workspaceId, databaseId: args.database_id };
@@ -1417,8 +1435,8 @@ export async function executeExtended(name, args, context) {
       let nativeField;
       try { nativeField = describeNativeFields(native).find((f) => f.id === args.field_id); }
       finally { native.doc.destroy(); }
-      const field = [10, 19].includes(nativeField?.type)
-        ? { id: nativeField.id, name: nativeField.name, field_type: nativeField.type === 10 ? 'Relation' : 'Formula',
+      const field = [3, 4, 10, 19].includes(nativeField?.type)
+        ? { id: nativeField.id, name: nativeField.name, field_type: ({ 3: 'SingleSelect', 4: 'MultiSelect', 10: 'Relation', 19: 'Formula' })[nativeField.type],
           type_option: nativeField.options, is_primary: nativeField.is_primary }
         : (await cloud(path + '/fields', token)).find((f) => f.id === args.field_id);
       if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
@@ -1457,9 +1475,10 @@ export async function executeExtended(name, args, context) {
     if (name === 'get_database_schema' || name === 'get_database') {
       const native = await readNativeDatabase(nativeDatabase);
       try {
-        const specialFields = describeNativeFields(native).filter((f) => [10, 19].includes(f.type));
+        const specialFields = describeNativeFields(native).filter((f) => [3, 4, 10, 19].includes(f.type));
         for (const field of specialFields) {
-          const value = { id: field.id, name: field.name, field_type: field.type === 10 ? 'Relation' : 'Formula',
+          const value = { id: field.id, name: field.name,
+            field_type: ({ 3: 'SingleSelect', 4: 'MultiSelect', 10: 'Relation', 19: 'Formula' })[field.type],
             type_option: field.options, is_primary: field.is_primary };
           const index = result.fields.findIndex((f) => f.id === field.id);
           if (index < 0) result.fields.push(value);
@@ -1606,6 +1625,7 @@ export async function runAudited(name, args, context, execute) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز فعلی برای بازخوانی عملیات کافی نیست.');
     }
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
+    if (name === 'create_relation_field' && args.two_way) await databaseAccess(cloud, token, base, args.target_database_id, true);
     const page = args.parent_id ?? args.page_id ?? args.view_id;
     if (page) await assertPageWritable(cloud, token, base, page);
     const inverse = previous.result?.inverse;

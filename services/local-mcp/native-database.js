@@ -114,6 +114,66 @@ export function updateNativeFieldOptions(state, fieldId, type, options) {
   }, 'hambaft-mcp');
 }
 
+const selectColors = ['Purple', 'Pink', 'LightPink', 'Orange', 'Yellow', 'Lime', 'Green', 'Aqua', 'Blue', 'Cream',
+  'Mint', 'Sky', 'Lilac', 'Pearl', 'Sunset', 'Coral', 'Sapphire', 'Moss', 'Sand', 'Charcoal'];
+export const selectOptionColors = selectColors;
+
+export function setNativeSelectOptions(state, fieldId, requested) {
+  const field = state.database.get('fields')?.get(fieldId);
+  const type = field instanceof Y.Map && Number(field.get('ty'));
+  if (![3, 4].includes(type)) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد باید انتخاب تکی یا چندگانه باشد.');
+  const option = field.get('type_option')?.get?.(String(type));
+  if (!(option instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات فیلد انتخاب معتبر نیست.');
+  let content;
+  try { content = JSON.parse(option.get('content') ?? '{"disable_color":false,"options":[]}'); } catch { /* rejected below */ }
+  if (!Array.isArray(content?.options) || content.options.some((o) => !o || typeof o.id !== 'string' || typeof o.name !== 'string')) {
+    throw new ToolError('VERSION_CONFLICT', 'گزینه‌های انتخاب معتبر نیستند.');
+  }
+  const old = new Map(content.options.map((o) => [o.id, o]));
+  if (old.size !== content.options.length) throw new ToolError('VERSION_CONFLICT', 'شناسه گزینه‌ها تکراری است.');
+  const seen = new Set(), names = new Set(), added = [], newOptions = [];
+  const next = requested.map((item) => {
+    if (item.id && (!old.has(item.id) || seen.has(item.id))) throw new ToolError('VALIDATION_ERROR', 'شناسه گزینه معتبر نیست.');
+    const name = item.name.trim(), normalized = name.toLocaleLowerCase();
+    if (!name || names.has(normalized) || item.color && !selectColors.includes(item.color)) {
+      throw new ToolError('VALIDATION_ERROR', 'نام یا رنگ گزینه معتبر نیست.');
+    }
+    names.add(normalized);
+    if (item.id) { seen.add(item.id); return { ...old.get(item.id), name, ...(item.color ? { color: item.color } : {}) }; }
+    let id;
+    do { id = randomBytes(6).toString('base64url'); } while (old.has(id) || added.includes(id));
+    added.push(id);
+    const palette = selectColors.slice(0, 10);
+    const frequency = (color) => [...content.options, ...newOptions].filter((o) => o.color === color).length;
+    const color = item.color ?? palette.reduce((best, c) => frequency(c) < frequency(best) ? c : best);
+    const result = { id, name, color };
+    newOptions.push(result);
+    return result;
+  });
+  if (seen.size !== old.size) throw new ToolError('VALIDATION_ERROR', 'حذف گزینه با این ابزار مجاز نیست. همه شناسه‌های موجود را بفرستید.');
+  const groupColumns = [];
+  for (const view of state.database.get('views').values()) {
+    const groups = view instanceof Y.Map && view.get('groups');
+    if (!groups) continue;
+    if (!(groups instanceof Y.Array)) throw new ToolError('VERSION_CONFLICT', 'گروه‌های نما معتبر نیستند.');
+    for (const group of groups.toArray()) {
+      if (!(group instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'ساختار گروه نما معتبر نیست.');
+      if (group.get('field_id') !== fieldId) continue;
+      const columns = group.get('groups');
+      if (!(columns instanceof Y.Array)) throw new ToolError('VERSION_CONFLICT', 'ستون‌های گروه معتبر نیستند.');
+      groupColumns.push(columns);
+    }
+  }
+  updateNativeFieldOptions(state, fieldId, type, { content: JSON.stringify({ ...content, options: next }) });
+  state.doc.transact(() => {
+    for (const columns of groupColumns) for (const id of added) {
+      const column = new Y.Map();
+      column.set('id', id); column.set('visible', true); columns.push([column]);
+    }
+  }, 'hambaft-mcp');
+  return next;
+}
+
 export function reorderNativeFields(state, ids) {
   const fields = state.database.get('fields');
   if (!(fields instanceof Y.Map) || new Set(ids).size !== ids.length || fields.size !== ids.length ||
