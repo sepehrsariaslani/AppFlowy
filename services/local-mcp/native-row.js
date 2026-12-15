@@ -50,6 +50,42 @@ export function readNativeRelationIds(state, fieldId) {
   return ids;
 }
 
+// Decode only the scalar cell encodings understood by the formula preview.
+export function readNativeScalarValues(state, fields) {
+  const cells = state.row.get('cells'), result = {};
+  for (const field of fields) {
+    if (![0, 1, 2, 5, 6].includes(field.type)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع فیلد در محاسبه ردیف پشتیبانی نمی‌شود.');
+    }
+    const cell = cells.get(field.id);
+    if (cell === undefined) continue;
+    if (!(cell instanceof Y.Map) || Number(cell.get('field_type')) !== field.type || cell.has('rich_text') ||
+        cell.has('source_field_type') && Number(cell.get('source_field_type')) !== field.type) {
+      throw new ToolError('VERSION_CONFLICT', 'قالب سلول برای محاسبه معتبر نیست.');
+    }
+    const raw = cell.get('data');
+    if (raw === undefined || raw === null || raw === '') continue;
+    if (field.type === 0 || field.type === 6) {
+      if (typeof raw !== 'string' && typeof raw !== 'number') throw new ToolError('VERSION_CONFLICT', 'متن سلول معتبر نیست.');
+      result[field.id] = String(raw);
+    } else if (field.type === 5) {
+      result[field.id] = raw === true || raw === 1 || ['yes', '1', 'true'].includes(String(raw).toLowerCase());
+    } else {
+      const number = Number(raw);
+      if (!Number.isFinite(number)) throw new ToolError('VERSION_CONFLICT', 'مقدار عددی سلول معتبر نیست.');
+      if (field.type === 1) result[field.id] = number;
+      else {
+        const milliseconds = (value) => Math.abs(value) > 1e12 ? value : value * 1000;
+        const end = cell.get('is_range') && cell.get('end_timestamp') != null ? Number(cell.get('end_timestamp')) : undefined;
+        if (end !== undefined && !Number.isFinite(end)) throw new ToolError('VERSION_CONFLICT', 'پایان تاریخ معتبر نیست.');
+        result[field.id] = { start: milliseconds(number), includeTime: Boolean(cell.get('include_time')),
+          ...(end === undefined ? {} : { end: milliseconds(end) }) };
+      }
+    }
+  }
+  return result;
+}
+
 export function cloneNativeFieldCell(state, fieldId, newId, actorUid) {
   const cells = state.row.get('cells'), cell = cells.get(fieldId);
   if (cells.has(newId) || cell !== undefined && !(cell instanceof Y.Map)) {

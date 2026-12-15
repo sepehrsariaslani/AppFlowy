@@ -84,6 +84,21 @@ export async function readNativeDocument({ cloud, token, workspaceId, pageId, wr
   }
 }
 
+export function containsDocumentBlock(state, id) {
+  const seen = new Set();
+  while (id !== state.rootId && !seen.has(id) && seen.size < 50) {
+    seen.add(id);
+    const block = state.blocks.get(id);
+    if (!(block instanceof Y.Map)) return false;
+    const parentId = block.get('parent');
+    const parent = state.blocks.get(parentId);
+    const children = parent instanceof Y.Map && state.children.get(parent.get('children'));
+    if (!(children instanceof Y.Array) || !children.toArray().includes(id)) return false;
+    id = parentId;
+  }
+  return id === state.rootId && seen.size > 0;
+}
+
 export function appendNativeBlocks(state, blocks) {
   // Match the web editor's block, child-list and text-map representation.
   for (const block of blocks) {

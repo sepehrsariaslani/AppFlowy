@@ -1,6 +1,6 @@
 services:
   appflowy_mcp:
-    image: hambaft/local-mcp:2026-12-15-r29
+    image: hambaft/local-mcp:2026-12-15-r31
     restart: unless-stopped
     read_only: true
     security_opt:

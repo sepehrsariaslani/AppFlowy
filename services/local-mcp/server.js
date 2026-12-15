@@ -193,9 +193,12 @@ function createCloudApi(config, fetchImpl) {
             ...(path.includes('/inline-comment') ? { 'device-id': 'hambaft-mcp' } : {}),
             ...(typeof options.idempotencyKey === 'string' && /^[a-f0-9]{64}$/.test(options.idempotencyKey)
               ? { 'Idempotency-Key': options.idempotencyKey } : {}),
-            ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+            ...(options.rawBody === undefined
+              ? options.body === undefined ? {} : { 'content-type': 'application/json' }
+              : { 'content-type': options.contentType ?? 'application/octet-stream' }),
           },
-          ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+          ...(options.rawBody !== undefined ? { body: options.rawBody }
+            : options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
         });
         if (readOnly && [429, 500, 502, 503, 504].includes(response.status) && attempt + 1 < attempts) {
           await response.body?.cancel().catch(() => {});
@@ -918,7 +921,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.12.0' },
+                title: management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.14.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -936,7 +939,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: management ? 'management' : 'full', count: tools.length, version: '1.12.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: management ? 'management' : 'full', count: tools.length, version: '1.14.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }

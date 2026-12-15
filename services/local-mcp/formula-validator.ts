@@ -3,6 +3,12 @@ import { parseFormula } from '../../apps/web/src/application/database-yjs/fields
 import { inferFormulaType } from '../../apps/web/src/application/database-yjs/fields/formula/checker';
 import { FormulaError } from '../../apps/web/src/application/database-yjs/fields/formula/errors';
 import type { FormulaType } from '../../apps/web/src/application/database-yjs/fields/formula/values';
+import { collectPropRefs } from '../../apps/web/src/application/database-yjs/fields/formula/ast';
+import { evaluateFormula } from '../../apps/web/src/application/database-yjs/fields/formula/evaluator';
+import { FORMULA_FUNCTIONS } from '../../apps/web/src/application/database-yjs/fields/formula/functions';
+import { EMPTY, bool, date, num, text } from '../../apps/web/src/application/database-yjs/fields/formula/values';
+import type { FormulaValue } from '../../apps/web/src/application/database-yjs/fields/formula/values';
+import { FormulaEvaluationBudget } from '../../apps/web/src/application/database-yjs/fields/formula/budget';
 
 interface Field {
   id: string;
@@ -17,6 +23,7 @@ export function validateFormula(expression: string, fields: Field[]): FormulaTyp
   const byName = new Map<string, Field>();
   for (const field of fields) if (!byName.has(field.name)) byName.set(field.name, field);
   const visiting = new Set<string>();
+  const resolved = new Map<string, FormulaType>();
   const check = (source: string): FormulaType => inferFormulaType(parseFormula(source), {
     getPropType(ref, position) {
       const field = byId.get(ref) ?? byName.get(ref);
@@ -38,14 +45,75 @@ export function validateFormula(expression: string, fields: Field[]): FormulaTyp
         }
         case 19: {
           if (visiting.has(field.id) || visiting.size >= 15) throw new FormulaError('Circular formula reference: ' + ref, position);
+          const cached = resolved.get(field.id);
+          if (cached !== undefined) return cached;
           const nested = field.options?.expression;
           if (typeof nested !== 'string' || !nested.trim()) throw new FormulaError('Empty formula: ' + ref, position);
           visiting.add(field.id);
-          try { return check(nested); } finally { visiting.delete(field.id); }
+          try {
+            const type = check(nested);
+            resolved.set(field.id, type);
+            return type;
+          } finally { visiting.delete(field.id); }
         }
         default: throw new FormulaError('Unsupported property: ' + ref, position);
       }
     },
   });
   return check(expression);
+}
+
+function resolveField(ref: string, fields: Field[]): Field {
+  const byId = fields.find((field) => field.id === ref);
+  if (byId) return byId;
+  const matches = fields.filter((field) => field.name === ref);
+  if (matches.length !== 1) throw new Error('ارجاع فیلد نامشخص یا تکراری است.');
+  return matches[0];
+}
+
+export function formulaDependencies(expression: string, fields: Field[]): string[] {
+  validateFormula(expression, fields);
+  return [...new Set(collectPropRefs(parseFormula(expression)).map((ref) => resolveField(ref, fields).id))];
+}
+
+export function formulaFunctions() {
+  return FORMULA_FUNCTIONS.map(({ name, category, signature }) => ({ name, category, signature }));
+}
+
+export function previewFormula(expression: string, fields: Field[], values: Record<string, unknown>, now?: number, rowId?: string) {
+  const resultType = validateFormula(expression, fields);
+  const dependencies = formulaDependencies(expression, fields);
+  const visiting = new Set<string>();
+  const budget = new FormulaEvaluationBudget();
+  const timestamp = now ?? Date.now();
+  const evaluate = (source: string): FormulaValue => evaluateFormula(parseFormula(source), {
+    now: () => timestamp, rowId, budget,
+    getProp(ref) {
+      const field = resolveField(ref, fields);
+      if (field.type === 19) {
+        const nested = field.options?.expression;
+        if (typeof nested !== 'string' || visiting.has(field.id) || visiting.size >= 15) throw new Error('ارجاع فرمول چرخه‌ای یا نامعتبر است.');
+        visiting.add(field.id);
+        try { return evaluate(nested); } finally { visiting.delete(field.id); }
+      }
+      if (![0, 1, 2, 5, 6].includes(field.type)) throw new Error('نوع فیلد در پیش‌نمایش محاسبه پشتیبانی نمی‌شود.');
+      const value = values[field.id];
+      if (value === undefined || value === null) return field.type === 0 || field.type === 6 ? text('') : field.type === 5 ? bool(false) : EMPTY;
+      if ((field.type === 0 || field.type === 6) && typeof value === 'string') return text(value);
+      if (field.type === 1 && typeof value === 'number' && Number.isFinite(value)) return num(value);
+      if (field.type === 5 && typeof value === 'boolean') return bool(value);
+      if (field.type === 2 && typeof value === 'string' && Number.isFinite(Date.parse(value))) {
+        return date({ start: Date.parse(value), includeTime: value.includes('T') });
+      }
+      if (field.type === 2 && typeof value === 'object' && value !== null) {
+        const d = value as { start?: unknown; end?: unknown; includeTime?: unknown };
+        if (typeof d.start === 'number' && Number.isFinite(d.start) && typeof d.includeTime === 'boolean' &&
+            (d.end === undefined || typeof d.end === 'number' && Number.isFinite(d.end))) {
+          return date({ start: d.start, end: d.end as number | undefined, includeTime: d.includeTime });
+        }
+      }
+      throw new Error('مقدار فیلد با نوع آن سازگار نیست.');
+    },
+  });
+  return { result_type: resultType, dependencies, value: evaluate(expression) };
 }
