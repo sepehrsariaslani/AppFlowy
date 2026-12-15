@@ -114,6 +114,34 @@ describe('MessagesHandlerProvider RAG scope readiness', () => {
     jest.useRealTimers();
   });
 
+  it('does not reinsert a retry bubble when leaving the chat during the retry delay', async () => {
+    const { unmount } = render(
+      <MessagesHandlerProvider>
+        <ContextProbe />
+      </MessagesHandlerProvider>
+    );
+
+    await act(async () => { await messagesContext.regenerateAnswer(10); });
+    expect(removeMessages).toHaveBeenCalledWith([11]);
+    unmount();
+
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(insertMessage).not.toHaveBeenCalled();
+  });
+
+  it('reinserts the retry bubble when the same chat stays mounted', async () => {
+    render(
+      <MessagesHandlerProvider>
+        <ContextProbe />
+      </MessagesHandlerProvider>
+    );
+
+    await act(async () => { await messagesContext.regenerateAnswer(10); });
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(insertMessage).toHaveBeenCalledTimes(1);
+    expect(insertMessage.mock.calls[0][0].message_id).toBe(11);
+  });
+
   it('does not submit a question until scope validation succeeds', async () => {
     const readiness = deferred<boolean>();
 

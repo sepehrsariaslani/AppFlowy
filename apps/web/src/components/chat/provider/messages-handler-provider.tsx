@@ -209,18 +209,20 @@ function useMessagesHandler() {
 
   const regenerateAnswer = useCallback(
     async (questionId: number) => {
+      if (streamScope.disposed) return;
       const question = getMessage(questionId);
       const answerId = question?.reply_message_id || questionId + 1;
 
       const newMessages = removeMessages([answerId]);
 
       setTimeout(() => {
+        if (streamScope.disposed) return;
         const index = newMessages.map((message) => message.message_id).indexOf(questionId);
 
         createAssistantMessage(answerId, index);
       }, 200);
     },
-    [createAssistantMessage, getMessage, removeMessages]
+    [createAssistantMessage, getMessage, removeMessages, streamScope]
   );
 
   const submitQuestion = useCallback(
