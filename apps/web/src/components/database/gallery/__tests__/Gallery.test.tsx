@@ -54,9 +54,12 @@ jest.mock('@/components/database/components/conditions/DatabaseSearchContext', (
 jest.mock('@/components/database/feed/useFeedSearch', () => ({
   useFeedSearch: jest.fn(({ rows }: { rows: unknown }) => rows),
 }));
+let mockGalleryLanguage = 'en';
+
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, values?: { value?: string }) => key === 'nativeSprint.taskCount' ? `${key}:${values?.value}` : key,
+    i18n: { resolvedLanguage: mockGalleryLanguage },
   }),
 }));
 
@@ -399,6 +402,15 @@ describe('Gallery pagination lifecycle', () => {
 
     expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(50);
     expect(screen.getByTestId('gallery-load-more').textContent).toContain('1950');
+    try {
+      mockGalleryLanguage = 'fa';
+      rerender(<Gallery />);
+      expect(screen.getByTestId('gallery-load-more').textContent).toContain('(۱۹۵۰)');
+      expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(50);
+    } finally {
+      mockGalleryLanguage = 'en';
+    }
+    rerender(<Gallery />);
     expect(mockUsePublishRowOrders).toHaveBeenLastCalledWith(candidates, true, { layout: 'gallery', query: 'row' });
     fireEvent.click(screen.getByTestId('gallery-load-more'));
     expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(80);

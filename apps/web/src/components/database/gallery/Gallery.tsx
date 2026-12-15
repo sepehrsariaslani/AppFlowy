@@ -3,6 +3,8 @@ import { getReorderDestinationIndex } from '@atlaskit/pragmatic-drag-and-drop-hi
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { toIntlLocale } from '@/i18n/intl-locale';
+
 import { FieldType, Row, useDatabaseContext, useFieldSelector, useGalleryLayoutSettings, useReadOnly } from '@/application/database-yjs';
 import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
@@ -90,7 +92,9 @@ function GalleryLoadMore({ onLoadMore, remainingCount }: {
   onLoadMore: (event: MouseEvent<HTMLButtonElement>) => void;
   remainingCount: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toIntlLocale(i18n?.resolvedLanguage ?? i18n?.language);
+  const remaining = remainingCount.toLocaleString(locale, { useGrouping: false });
 
   return (
     <button
@@ -101,7 +105,7 @@ function GalleryLoadMore({ onLoadMore, remainingCount }: {
       type='button'
     >
       <PlusIcon aria-hidden='true' className='h-4 w-4 shrink-0' />
-      {t('grid.row.loadMore')} ({remainingCount})
+      {t('grid.row.loadMore')} ({remaining})
     </button>
   );
 }

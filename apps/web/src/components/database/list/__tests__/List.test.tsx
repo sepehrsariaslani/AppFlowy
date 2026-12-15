@@ -53,8 +53,10 @@ jest.mock('@/components/main/app.hooks', () => ({
   useAuthenticatedUserIdOptional: () => mockAccountId,
 }));
 
+let mockListLanguage = 'en';
+
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => 'rtl' } }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => 'rtl', resolvedLanguage: mockListLanguage } }),
 }));
 
 // These settings are fetched independently; this suite models a settled List.
@@ -134,6 +136,7 @@ describe('List incremental rendering', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockListLanguage = 'en';
     mockSearchQuery = '';
     mockAccountId = undefined;
     mockRenderOpenRowButton.mockReturnValue(false);
@@ -445,6 +448,17 @@ describe('List incremental rendering', () => {
     expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(100);
     expect(screen.queryByTestId('list-load-more')).toBeNull();
     expect(onRendered).toHaveBeenCalled();
+  });
+
+  it('displays the remaining inline List rows using the interface digits', () => {
+    mockListLanguage = 'fa';
+    const { rerender } = render(<List />);
+
+    expect(screen.getByTestId('list-load-more').textContent).toContain('(۵۰)');
+    mockListLanguage = 'en';
+    rerender(<List />);
+    expect(screen.getByTestId('list-load-more').textContent).toContain('(50)');
+    expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(50);
   });
 
   it.each([0, 1])('moves inline List focus only for keyboard loading (click detail %s)', (detail) => {
