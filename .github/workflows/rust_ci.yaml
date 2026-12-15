@@ -76,6 +76,7 @@ jobs:
           sed -i 's|API_EXTERNAL_URL=.*|API_EXTERNAL_URL=http://localhost|' .env
 
       - name: Ensure AppFlowy-Cloud is Running with Correct Version
+        id: cloud
         working-directory: AppFlowy-Cloud
         env:
           APPFLOWY_CLOUD_VERSION: ${{ env.CLOUD_VERSION }}
@@ -121,6 +122,15 @@ jobs:
       - name: clippy rust-lib
         run: cargo clippy --all-targets -- -D warnings
         working-directory: frontend/rust-lib
+
+      - name: Check local Board duplicate names when Cloud cannot start
+        if: ${{ !cancelled() && steps.cloud.outcome == 'failure' }}
+        working-directory: frontend/rust-lib
+        env:
+          RUST_LOG: info
+          RUST_BACKTRACE: 1
+        run: |
+          DISABLE_CI_TEST_LOG="true" cargo test -p flowy-database2 --no-default-features --features dart --test main duplicate_name_preserves_membership
 
       - name: "Debug: show Appflowy-Cloud container logs"
         if: failure()
