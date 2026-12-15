@@ -3,7 +3,7 @@
 export const MANAGEMENT_TOOLS = [
   'get_capabilities', 'get_workspace', 'list_pages', 'get_page', 'create_page', 'update_page',
   'get_document', 'append_blocks', 'list_databases', 'list_database_fields', 'get_database',
-  'get_database_schema', 'create_database', 'update_database', 'create_database_field',
+  'get_database_schema', 'create_database', 'update_database', 'duplicate_database', 'duplicate_page', 'create_database_field',
   'update_database_field', 'create_relation_field', 'get_relation_schema', 'set_row_relations',
   'create_formula_field', 'create_rollup_field', 'list_database_views', 'get_database_view',
   'create_database_view', 'create_linked_database_view', 'update_database_view',
@@ -11,7 +11,8 @@ export const MANAGEMENT_TOOLS = [
   'query_database_view', 'get_database_row', 'create_database_row', 'update_database_row',
   'create_dashboard', 'get_dashboard', 'update_dashboard', 'add_dashboard_widget',
   'set_dashboard_layout', 'set_dashboard_filters', 'list_templates', 'list_template_categories',
-  'list_template_creators', 'create_template', 'preview_changes', 'apply_changes',
+  'list_template_creators', 'get_template', 'apply_template', 'create_template', 'update_template', 'delete_template',
+  'preview_changes', 'apply_changes',
   'delete_database_row', 'delete_database',
 ];
 

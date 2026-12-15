@@ -41,6 +41,21 @@ define('get_page_permissions', 'دسترسی‌های قابل مشاهده صف
 }, ['page_id']));
 const emailAddress = { type: 'string', minLength: 3, maxLength: 254, pattern: '^[A-Za-z0-9.!#$%&\x27*+/=?^_\x60{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\\.[A-Za-z]{2,63}$' };
 const emailList = { type: 'array', minItems: 1, maxItems: 20, items: emailAddress };
+define('get_workspace_member', 'عضو یا دعوت در انتظار را با ایمیل در فضای کاری مجاز پیدا می‌کند.', object({
+  email: emailAddress,
+}, ['email']));
+define('invite_member', 'با تأیید صریح، دعوت عضویت را برای یک ایمیل ارسال می‌کند.', write({
+  email: emailAddress, confirm_send: { type: 'boolean' },
+}, ['email', 'confirm_send']), 'admin');
+define('promote_guest_to_member', 'با تأیید صریح، مهمان موجود را به عضو فضای کاری تبدیل می‌کند.', write({
+  email: emailAddress, confirm: { type: 'boolean' },
+}, ['email', 'confirm']), 'admin');
+define('preview_remove_workspace_member', 'عضویت مشخص را برای بررسی پیش از لغو دسترسی می‌خواند.', object({
+  email: emailAddress,
+}, ['email']));
+define('remove_workspace_member', 'با تأیید و نسخه پیش‌نمایش، عضویت غیرمالک را لغو می‌کند.', write({
+  email: emailAddress, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['email', 'expected_revision', 'confirm']), 'admin', true);
 define('share_page', 'با تأیید صریح، دسترسی صفحه سند را به ایمیل‌های مشخص می‌دهد. نسخه را از get_page_permissions بگیرید.', write({
   page_id: uuid, emails: emailList, access_level: { type: 'integer', enum: [10, 20, 30, 50] },
   expected_revision: revisionSchema, confirm: { type: 'boolean' },
@@ -88,6 +103,9 @@ define('search_workspace', 'محتوای نمایه‌شده فضای کاری �
 const titleSearch = { query: string(500), limit: integer(1, 100), cursor: string(2048) };
 define('search_pages', 'عنوان صفحات قابل مشاهده در درخت فضای کاری را جست‌وجو می‌کند.', object(titleSearch, ['query']));
 define('search_databases', 'عنوان نماهای قابل مشاهده پایگاه‌های داده را جست‌وجو می‌کند.', object(titleSearch, ['query']));
+define('search_documents', 'متن سندهای قابل دسترسی را در نمایه محلی جست‌وجو می‌کند.', object({
+  query: string(500), limit: integer(1, 10), offset: integer(0, 10000),
+}, ['query']));
 define('search_rows', 'ردیف‌های یک پایگاه مجاز را با جست‌وجوی متن و صفحه‌بندی می‌خواند.', object({
   database_id: uuid, query: string(500), limit: integer(1, 100), cursor: string(2048),
 }, ['database_id', 'query']));
@@ -120,6 +138,12 @@ define('create_page', 'یک صفحه سند در فضای کاری می‌ساز
   parent_id: uuid, name: string(200), page_data: { type: 'object' },
 }, ['parent_id', 'name']), 'write');
 define('list_templates', 'قالب‌های منتشرشده مرکز قالب همین سرور را می‌خواند.', object({ query: string(200), category_id: uuid }));
+define('get_template', 'مشخصات یک قالب منتشرشده مرکز قالب را می‌خواند.', object({
+  template_id: uuid, include_revision: { type: 'boolean' },
+}, ['template_id']));
+define('apply_template', 'یک قالب منتشرشده با امکان کپی را در فضای مقصد می‌سازد.', write({
+  template_id: uuid, parent_id: uuid,
+}, ['template_id', 'parent_id']), 'write');
 define('list_template_categories', 'دسته‌های مرکز قالب همین سرور را می‌خواند.', object({}));
 define('list_template_creators', 'سازندگان ثبت‌شده مرکز قالب را می‌خواند.', object({}));
 define('create_template', 'صفحه از قبل منتشرشده را در مرکز قالب ثبت می‌کند. Cloud به دسترسی مدیر مرکز قالب نیاز دارد.', write({
@@ -129,14 +153,28 @@ define('create_template', 'صفحه از قبل منتشرشده را در مر�
   related_view_ids: { type: 'array', maxItems: 20, items: uuid },
   is_new_template: { type: 'boolean' }, is_featured: { type: 'boolean' }, confirm_publish: { type: 'boolean' },
 }, ['page_id', 'name', 'description', 'about', 'creator_id', 'category_ids', 'confirm_publish']), 'admin');
+define('update_template', 'فراداده قالب منتشرشده را با نسخه معتبر و تأیید صریح ویرایش می‌کند.', write({
+  template_id: uuid, name: string(200), description: { type: 'string', maxLength: 2000 },
+  about: { type: 'string', maxLength: 10000 }, creator_id: uuid,
+  category_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
+  related_view_ids: { type: 'array', maxItems: 20, items: uuid },
+  is_new_template: { type: 'boolean' }, is_featured: { type: 'boolean' },
+  expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['template_id', 'name', 'description', 'about', 'creator_id', 'category_ids', 'expected_revision', 'confirm']), 'admin');
+define('delete_template', 'ثبت قالب را از مرکز قالب حذف می‌کند. نسخه را از get_template بگیرید و تأیید کنید.', write({
+  template_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['template_id', 'expected_revision', 'confirm']), 'admin', true);
 define('create_folder', 'یک پوشه در زیر صفحه والد می‌سازد.', write({ parent_id: uuid, name: string(200) }, ['parent_id', 'name']), 'write');
 define('update_page', 'نام صفحه را تغییر می‌دهد.', write({ page_id: uuid, name: string(200) }, ['page_id', 'name']), 'write');
 define('move_page', 'صفحه را به والد دیگری منتقل می‌کند.', write({
   page_id: uuid, parent_id: uuid, previous_id: uuid,
 }, ['page_id', 'parent_id']), 'write');
 define('duplicate_page', 'از صفحه و زیرصفحه‌های آن کپی می‌سازد.', write({
-  page_id: uuid, suffix: string(80),
+  page_id: uuid, suffix: string(80), parent_id: uuid, include_children: { type: 'boolean' },
 }, ['page_id']), 'write');
+define('duplicate_database', 'از پایگاه و نمای اصلی آن در مقصد قابل ویرایش کپی می‌سازد.', write({
+  database_id: uuid, parent_id: uuid, suffix: string(80),
+}, ['database_id', 'parent_id']), 'write');
 define('set_page_icon', 'آیکون صفحه را تغییر می‌دهد.', write({
   page_id: uuid, icon: object({ type: { type: 'string', enum: ['emoji', 'url', 'icon'] }, value: string(1024) }, ['type', 'value']),
 }, ['page_id', 'icon']), 'write');
@@ -1105,7 +1143,7 @@ export async function executeExtended(name, args, context) {
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query',
-      'attachment_list_delete_rename_or_row_link', 'member_mutation', 'automation', 'version_restore'],
+      'attachment_list_delete_rename_or_row_link', 'member_role_change_except_guest_promotion_or_removal', 'automation', 'version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
   if (name === 'get_workspace') return workspace;
@@ -1118,6 +1156,46 @@ export async function executeExtended(name, args, context) {
     return request(base + '/settings', 'POST', settings);
   }
   if (name === 'list_workspace_members') return cloud(base + '/member', token);
+  if (['get_workspace_member', 'invite_member', 'promote_guest_to_member', 'preview_remove_workspace_member', 'remove_workspace_member'].includes(name)) {
+    const removing = name === 'remove_workspace_member';
+    const previewing = name === 'preview_remove_workspace_member';
+    if (name !== 'get_workspace_member' && !['Owner', 'owner', 1].includes(workspace.role)) {
+      throw new ToolError('PERMISSION_DENIED', 'تغییر اعضا فقط برای مالک فضای کاری مجاز است.');
+    }
+    if (removing && (!String(context.scope ?? '').split(/\s+/).includes('delete') || args.confirm !== true)) {
+      throw new ToolError('PERMISSION_DENIED', 'مجوز حذف و تأیید صریح لغو عضویت لازم است.');
+    }
+    if (name === 'invite_member' && args.confirm_send !== true || name === 'promote_guest_to_member' && args.confirm !== true) {
+      throw new ToolError('VALIDATION_ERROR', 'تأیید صریح تغییر عضویت لازم است.');
+    }
+    const members = await cloud(base + '/member?include_pending=true', token);
+    if (!Array.isArray(members)) throw new ToolError('UPSTREAM_ERROR', 'فهرست اعضا معتبر نیست.', true);
+    const member = members.find((item) => typeof item.email === 'string' && item.email.toLowerCase() === args.email.toLowerCase());
+    if (name === 'get_workspace_member') {
+      if (!member) throw new ToolError('RESOURCE_NOT_FOUND', 'عضو پیدا نشد.');
+      return member;
+    }
+    if (previewing || removing) {
+      if (!member || !['Member', 'member', 2, 'Guest', 'guest', 3].includes(member.role)) {
+        throw new ToolError('PERMISSION_DENIED', 'عضو غیرمالک قابل لغو پیدا نشد.');
+      }
+      const revision = digest([workspaceId, member.email, member.uid ?? null, member.role, member.is_pending_invitation ?? false]);
+      if (previewing) return { member, revision };
+      if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'عضویت تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
+      await request(base + '/member', 'DELETE', [args.email]);
+      return { removed: true };
+    }
+    if (name === 'invite_member') {
+      if (member) throw new ToolError('VERSION_CONFLICT', 'این ایمیل از قبل عضو یا در انتظار دعوت است.');
+      await request(base + '/invite', 'POST', [{ email: args.email, role: 'Member' }]);
+      return { invited: true };
+    }
+    if (!member || !['Guest', 'guest', 3].includes(member.role) || member.is_pending_invitation) {
+      throw new ToolError('VALIDATION_ERROR', 'این ایمیل مهمان فعال فضای کاری نیست.');
+    }
+    await request(base + '/member', 'PUT', { email: args.email, role: 'Member' });
+    return { promoted: true };
+  }
   if (name === 'list_formula_functions') return formulaFunctions();
   if (['validate_formula', 'evaluate_formula', 'get_formula_dependencies', 'get_computed_field_value'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id);
@@ -1264,6 +1342,81 @@ export async function executeExtended(name, args, context) {
     if (!Array.isArray(result?.templates)) throw new ToolError('UPSTREAM_ERROR', 'فهرست قالب‌ها معتبر نیست.', true);
     return result.templates;
   }
+  if (['get_template', 'apply_template', 'update_template', 'delete_template'].includes(name)) {
+    const templateId = args.template_id;
+    const template = await cloud('/api/template-center/template/' + templateId, token);
+    if (template?.view_id !== templateId) throw new ToolError('RESOURCE_NOT_FOUND', 'قالب در مرکز قالب پیدا نشد.');
+    const revision = digest(template);
+    if (name === 'get_template') return args.include_revision ? { template, revision } : template;
+    if (name === 'update_template' || name === 'delete_template') {
+      if (name === 'delete_template' && !String(context.scope ?? '').split(/\s+/).includes('delete')) {
+        throw new ToolError('PERMISSION_DENIED', 'مجوز حذف ثبت قالب لازم است.');
+      }
+      if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح تغییر ثبت قالب لازم است.');
+      await assertPageWritable(cloud, token, base, templateId);
+      if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'مشخصات قالب تغییر کرده است.');
+      const path = '/api/template-center/template/' + templateId;
+      if (name === 'delete_template') {
+        await request(path, 'DELETE');
+        return { template_id: templateId, deleted: true };
+      }
+      if (!context.origin || !/^https:\/\//.test(context.origin)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نشانی عمومی سرور تنظیم نشده است.');
+      const info = await cloud('/api/workspace/v1/published-info/' + templateId, token);
+      if (info?.view_id !== templateId || info.unpublished_timestamp || info.duplicate_enabled !== true ||
+          typeof info.namespace !== 'string' || typeof info.publish_name !== 'string' ||
+          !/^[A-Za-z0-9_-]+$/.test(info.namespace) || !/^[A-Za-z0-9_-]+$/.test(info.publish_name)) {
+        throw new ToolError('VALIDATION_ERROR', 'صفحه باید منتشر شده و امکان کپی آن فعال باشد.');
+      }
+      if (template.related_templates != null && !Array.isArray(template.related_templates)) {
+        throw new ToolError('UPSTREAM_ERROR', 'قالب‌های مرتبط معتبر نیستند.', true);
+      }
+      const related = args.related_view_ids ?? (template.related_templates ?? []).map((item) => item.view_id);
+      if (related.some((id) => !isUuid(id))) throw new ToolError('UPSTREAM_ERROR', 'شناسه قالب مرتبط معتبر نیست.', true);
+      if (new Set(args.category_ids).size !== args.category_ids.length || new Set(related).size !== related.length) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه تکراری مجاز نیست.');
+      }
+      if (related.length) {
+        const catalog = await executeExtended('list_templates', {}, context);
+        if (related.some((id) => !catalog.some((item) => item.view_id === id))) {
+          throw new ToolError('VALIDATION_ERROR', 'قالب مرتبط پیدا نشد.');
+        }
+      }
+      await request(path, 'PUT', {
+        view_id: templateId, name: args.name, description: args.description, about: args.about,
+        view_url: context.origin + '/' + info.namespace + '/' + info.publish_name,
+        creator_id: args.creator_id, category_ids: args.category_ids, related_view_ids: related,
+        is_new_template: args.is_new_template ?? template.is_new_template ?? false,
+        is_featured: args.is_featured ?? template.is_featured ?? false,
+      });
+      return { template_id: templateId, updated: true };
+    }
+    const destination = await assertPageWritable(cloud, token, base, args.parent_id);
+    let extra = destination.extra ?? {};
+    if (typeof extra === 'string') {
+      try { extra = JSON.parse(extra); } catch { extra = {}; }
+    }
+    if (destination.is_space !== true && extra?.is_space !== true) {
+      throw new ToolError('VALIDATION_ERROR', 'مقصد باید فضای کاری قابل ویرایش باشد.');
+    }
+    const info = await cloud('/api/workspace/v1/published-info/' + args.template_id, token);
+    if (info?.view_id !== args.template_id || info.unpublished_timestamp || info.duplicate_enabled !== true ||
+        typeof info.namespace !== 'string' || typeof info.publish_name !== 'string' ||
+        !/^[A-Za-z0-9_-]+$/.test(info.namespace) || !/^[A-Za-z0-9_-]+$/.test(info.publish_name)) {
+      throw new ToolError('PERMISSION_DENIED', 'کپی این قالب منتشرشده مجاز نیست.');
+    }
+    const meta = await cloud('/api/workspace/v1/published/' + info.namespace + '/' + info.publish_name, token);
+    if (meta?.view?.view_id !== args.template_id) throw new ToolError('UPSTREAM_ERROR', 'مشخصات قالب منتشرشده معتبر نیست.', true);
+    const layout = meta.view.layout;
+    const collabType = layout === 0 ? 0 : [1, 2, 3, 5, 6, 7, 8, 9, 10, 11].includes(layout) ? 1 : null;
+    if (collabType === null) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع قالب برای کپی پشتیبانی نمی‌شود.');
+    const copy = await request(base + '/published-duplicate', 'POST', {
+      published_collab_type: collabType, published_view_id: args.template_id, dest_view_id: args.parent_id,
+    });
+    if (!isUuid(copy?.view_id) || copy.view_id === args.template_id || copy.view_id === args.parent_id) {
+      throw new ToolError('UPSTREAM_ERROR', 'شناسه نسخه کپی‌شده معتبر نیست؛ پیش از تلاش دوباره وضعیت مقصد را بررسی کنید.', true);
+    }
+    return { page_id: copy.view_id, database_mappings: copy.database_mappings ?? {} };
+  }
   if (name === 'list_template_categories' || name === 'list_template_creators') {
     const category = name === 'list_template_categories';
     const result = await cloud('/api/template-center/' + (category ? 'category' : 'creator'), token);
@@ -1306,6 +1459,34 @@ export async function executeExtended(name, args, context) {
   if (name === 'search_workspace') {
     const params = new URLSearchParams({ query: args.query, limit: String(args.limit ?? 20) });
     return cloud('/api/search/' + workspaceId + '?' + params, token);
+  }
+  if (name === 'search_documents') {
+    if (!args.query.trim()) throw new ToolError('VALIDATION_ERROR', 'عبارت جست‌وجو لازم است.');
+    const offset = args.offset ?? 0;
+    const params = new URLSearchParams({ query: args.query, limit: String(args.limit ?? 10), offset: String(offset),
+      preview_size: '200', mode: 'keyword', score: '0.2' });
+    const result = await cloud('/api/search/' + workspaceId + '/page?' + params, token);
+    if (!Array.isArray(result?.items) || typeof result.has_more !== 'boolean' ||
+        result.has_more && (!Number.isSafeInteger(result.next_offset) || result.next_offset <= offset)) {
+      throw new ToolError('UPSTREAM_ERROR', 'صفحه جست‌وجو معتبر نیست.', true);
+    }
+    const items = [];
+    for (const item of result.items) {
+      if (item.workspace_id !== workspaceId || !isUuid(item.object_id) || item.database_row_id || item.database_id) continue;
+      try {
+        const page = await pageInfo(cloud, token, base, item.object_id);
+        if (page?.view_id !== item.object_id || page.layout !== 0 && page.layout !== 'Document') continue;
+        const permission = await cloud(`${base}/collab/${item.object_id}/permission?collab_type=0`, token);
+        if (permission?.object_id !== item.object_id || permission.collab_type !== 0 || permission.can_read !== true) continue;
+        items.push({ page_id: item.object_id, title: typeof item.title === 'string' ? item.title.slice(0, 200) : null,
+          preview: typeof item.preview === 'string' ? item.preview.slice(0, 1000) : null,
+          score: Number.isFinite(item.score) ? item.score : null });
+      } catch (error) {
+        if (error.status === 403 || error.status === 404 || ['PERMISSION_DENIED', 'RESOURCE_NOT_FOUND'].includes(error.code)) continue;
+        throw error;
+      }
+    }
+    return { items, has_more: result.has_more, next_offset: result.has_more ? result.next_offset : null };
   }
   if (name === 'search_pages' || name === 'search_databases') {
     const query = normalizeTitle(args.query);
@@ -1955,9 +2136,50 @@ export async function executeExtended(name, args, context) {
     await request(safePagePath(base, args.page_id) + '/move', 'POST', { new_parent_view_id: args.parent_id, prev_view_id: args.previous_id ?? null });
     return { page_id: args.page_id };
   }
+  if (name === 'duplicate_database') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const permission = await cloud(`${base}/collab/${args.database_id}/permission?collab_type=1`, token);
+    if (!isUuid(permission.governing_view_id)) throw new ToolError('PERMISSION_DENIED', 'نمای اصلی پایگاه مشخص نیست.');
+    const db = (await listDatabases(cloud, token, base)).find((item) => item.id === args.database_id);
+    if (!db?.views?.some((view) => view.view_id === permission.governing_view_id)) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'نمای اصلی پایگاه پیدا نشد.');
+    }
+    const copy = await executeExtended('duplicate_page', { page_id: permission.governing_view_id,
+      parent_id: args.parent_id, suffix: args.suffix ?? ' (کپی)', include_children: false,
+      idempotency_key: args.idempotency_key }, context);
+    const copied = (await listDatabases(cloud, token, base)).find((item) => item.views?.some((view) => view.view_id === copy.page_id));
+    if (!copied || copied.id === args.database_id) {
+      throw new ToolError('PARTIAL_FAILURE', 'نمای کپی ساخته شد اما پایگاه مستقل تأیید نشد.', false, copy);
+    }
+    return { database_id: copied.id, view_id: copy.page_id };
+  }
   if (name === 'duplicate_page') {
-    await request(safePagePath(base, args.page_id) + '/duplicate', 'POST', { suffix: args.suffix ?? ' (کپی)' });
-    return { source_page_id: args.page_id };
+    await assertPageWritable(cloud, token, base, args.page_id);
+    const source = await pageInfo(cloud, token, base, args.page_id);
+    const parentId = args.parent_id ?? source?.parent_view_id;
+    if (source?.view_id !== args.page_id || !isUuid(parentId)) throw new ToolError('VALIDATION_ERROR', 'صفحه یا والد کپی معتبر نیست.');
+    await assertPageWritable(cloud, token, base, parentId);
+    const path = safePagePath(base, args.page_id) + '/duplicate';
+    const response = await cloud(path, token, { method: 'POST', duplicateTask: true, body: {
+      parent_view_id: parentId, suffix: args.suffix ?? ' (کپی)', include_children: args.include_children ?? true,
+    } });
+    let copyId = response?.data?.duplicated_view_id;
+    if (!isUuid(copyId) && response?.taskId) {
+      for (let attempt = 0; attempt < 12 && !isUuid(copyId); attempt++) {
+        const task = await cloud(path + '/' + response.taskId, token);
+        copyId = task?.result?.duplicated_view_id;
+        if (!isUuid(copyId) && attempt < 11) await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+    }
+    if (!isUuid(copyId) || copyId === args.page_id) {
+      throw new ToolError('PARTIAL_FAILURE', 'درخواست کپی ارسال شد اما شناسه نسخه تأیید نشد. پیش از تلاش دوباره مقصد را بررسی کنید.', false,
+        { source_page_id: args.page_id, parent_id: parentId, task_id: response?.taskId ?? null });
+    }
+    const copy = await pageInfo(cloud, token, base, copyId);
+    if (copy?.view_id !== copyId || copy.parent_view_id !== parentId) {
+      throw new ToolError('PARTIAL_FAILURE', 'نسخه ساخته شد اما مقصد آن تأیید نشد.', false, { page_id: copyId, parent_id: parentId });
+    }
+    return { page_id: copyId, parent_id: parentId };
   }
   if (name === 'set_page_icon') {
     if (args.icon.type === 'url' && !/^https:\/\//i.test(args.icon.value)) throw new ToolError('VALIDATION_ERROR', 'نشانی آیکون باید HTTPS باشد.');
@@ -2499,9 +2721,15 @@ export async function runAudited(name, args, context, execute) {
     const base = '/api/workspace/' + workspaceId;
     const { cloud, token } = context;
     const workspace = await workspaceInfo(cloud, token, workspaceId);
-    if (name === 'update_workspace_settings' && !['Owner', 'owner', 1].includes(workspace.role)) {
+    if (['update_workspace_settings', 'invite_member', 'promote_guest_to_member', 'remove_workspace_member'].includes(name) &&
+        !['Owner', 'owner', 1].includes(workspace.role)) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز فعلی برای بازخوانی عملیات کافی نیست.');
     }
+    if (['remove_workspace_member', 'delete_template'].includes(name) && !String(context.scope ?? '').split(/\s+/).includes('delete')) {
+      throw new ToolError('PERMISSION_DENIED', 'مجوز حذف برای بازخوانی عملیات کافی نیست.');
+    }
+    if (['update_template', 'delete_template'].includes(name)) await assertPageWritable(cloud, token, base, args.template_id);
+    if (name === 'duplicate_page') await assertPageWritable(cloud, token, base, args.page_id);
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
     if (name === 'create_task') await databaseAccess(cloud, token, base, args.project_database_id);
     if (name === 'create_relation_field' && args.two_way) await databaseAccess(cloud, token, base, args.target_database_id, true);

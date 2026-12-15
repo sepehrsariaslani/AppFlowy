@@ -169,3 +169,34 @@ test('comments require a reachable block and deletion previews the current comme
     assert.equal(writes.at(-1).method, 'DELETE');
   } finally { doc.destroy(); }
 });
+
+test('membership changes require owner consent and do not duplicate invitations', async () => {
+  let role = 'Owner';
+  const writes = [], members = [{ email: 'guest@example.com', role: 'Guest' }];
+  const cloud = async (path, token, options = {}) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: ws, role }];
+    if (path.endsWith('/member?include_pending=true')) return members;
+    if (path.endsWith('/invite') || path.endsWith('/member')) { writes.push(options); return null; }
+    throw Error('Unexpected cloud path: ' + path);
+  };
+  const ctx = { cloud, token: 'test', workspaceId: ws, scope: 'read write delete admin' };
+  const invite = { email: 'new@example.com', confirm_send: true, idempotency_key: 'invite-key-1' };
+  await assert.rejects(executeExtended('invite_member', { ...invite, confirm_send: false }, ctx), code('VALIDATION_ERROR'));
+  await assert.rejects(executeExtended('invite_member', { ...invite, email: 'GUEST@example.com' }, ctx), code('VERSION_CONFLICT'));
+  role = 'Member';
+  await assert.rejects(executeExtended('invite_member', invite, ctx), code('PERMISSION_DENIED'));
+  role = 'Owner';
+  assert.equal((await executeExtended('get_workspace_member', { email: 'guest@example.com' }, ctx)).role, 'Guest');
+  await executeExtended('invite_member', invite, ctx);
+  assert.deepEqual(writes[0].body, [{ email: 'new@example.com', role: 'Member' }]);
+  await executeExtended('promote_guest_to_member', { email: 'guest@example.com', confirm: true, idempotency_key: 'promote-key-1' }, ctx);
+  assert.deepEqual(writes[1].body, { email: 'guest@example.com', role: 'Member' });
+  const preview = await executeExtended('preview_remove_workspace_member', { email: 'guest@example.com' }, ctx);
+  const removal = { email: 'guest@example.com', expected_revision: preview.revision, confirm: true, idempotency_key: 'remove-key-1' };
+  await assert.rejects(executeExtended('remove_workspace_member', removal, { ...ctx, scope: 'read admin' }), code('PERMISSION_DENIED'));
+  members[0].role = 'Owner';
+  await assert.rejects(executeExtended('remove_workspace_member', removal, ctx), code('PERMISSION_DENIED'));
+  members[0].role = 'Guest';
+  await executeExtended('remove_workspace_member', removal, ctx);
+  assert.deepEqual(writes[2].body, ['guest@example.com']);
+});

@@ -87,6 +87,9 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal(managementMetadata.resource, origin + '/mcp/manage');
   const managementList = await (await json('/mcp/manage', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
   const managementTools = managementList.result.tools;
+  assert.deepEqual(publicList.result.tools.find((tool) => tool.name === 'remove_workspace_member').securitySchemes,
+    [{ type: 'oauth2', scopes: ['read', 'admin', 'delete'] }]);
+  assert.ok(managementTools.some((tool) => tool.name === 'apply_template'));
   for (const name of ['create_database', 'create_page', 'create_dashboard', 'create_database_field', 'create_relation_field',
     'create_formula_field', 'create_rollup_field', 'create_database_view', 'create_template']) {
     assert.ok(managementTools.some((tool) => tool.name === name));
