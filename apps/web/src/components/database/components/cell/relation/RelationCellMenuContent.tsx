@@ -6,6 +6,7 @@ import { resolveUserAttributionUid } from '@/application/database-yjs/attributio
 import { decodeCellToText } from '@/application/database-yjs/decode';
 import { createRowInRelatedDatabase } from '@/application/database-yjs/dispatch/relation';
 import { getRowKey } from '@/application/database-yjs/row_meta';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
 import { View, YDatabase, YDatabaseField, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import { ReactComponent as AddIcon } from '@/assets/icons/add_new_page.svg';
@@ -389,15 +390,14 @@ function RelationCellMenuContentForTarget({
   // row never changed this memo's inputs either.
   const sortedRowIds = useMemo(() => sortByRecentRows(rowIds, selectedViewId), [rowIds, selectedViewId]);
 
+  const searchKey = normalizeDatabaseSearchText(searchInput);
   const filteredRowIds = useMemo(() => {
-    if (!searchInput) {
+    if (!searchKey) {
       return sortedRowIds;
     }
 
-    const query = searchInput.toLowerCase();
-
-    return sortedRowIds.filter((id) => (rowContents.get(id) || '').toLowerCase().includes(query));
-  }, [rowContents, searchInput, sortedRowIds]);
+    return sortedRowIds.filter((id) => normalizeDatabaseSearchText(rowContents.get(id) || '').includes(searchKey));
+  }, [rowContents, searchKey, sortedRowIds]);
 
   const unRelatedRowIds = useMemo(() => {
     return filteredRowIds.filter((id) => !relatedRowIdSet.has(id));
@@ -406,14 +406,12 @@ function RelationCellMenuContentForTarget({
   const filteredRelatedRowIds = useMemo(() => {
     if (!relationRowIds) return [];
 
-    const query = searchInput.toLowerCase();
-
     return relationRowIds.filter((id) => {
       const content = rowContents.get(id) || (liveRowIdSet.has(id) ? '' : t('document.mention.deletedPage'));
 
-      return content.toLowerCase().includes(query);
+      return normalizeDatabaseSearchText(content).includes(searchKey);
     });
-  }, [liveRowIdSet, relationRowIds, rowContents, searchInput, t]);
+  }, [liveRowIdSet, relationRowIds, rowContents, searchKey, t]);
 
   // filteredRowIds covers live target rows (for adding); filteredRelatedRowIds
   // covers the cell's already-related ids (including stale/deleted ones).

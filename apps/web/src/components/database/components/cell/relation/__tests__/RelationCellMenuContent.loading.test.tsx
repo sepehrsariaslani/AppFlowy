@@ -189,6 +189,42 @@ describe('RelationCellMenuContent loading states', () => {
     expect(Y.encodeStateAsUpdate(target)).toEqual(originalTarget);
   });
 
+  it('matches Persian and Arabic spelling in linked and available rows without rewriting titles', async () => {
+    const target = createTargetDoc(['row-1', 'row-2', 'row-3']);
+    const titles: Record<string, string> = { 'row-1': 'پيگيری کار ۱۲', 'row-2': 'پیگیری كار ١٢', 'row-3': 'جلسه ۳' };
+    const add = jest.fn();
+    const remove = jest.fn();
+
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation(async (key: string) => {
+      const id = rowIdFromKey(key);
+
+      return createTitledRowDoc(id, titles[id]);
+    });
+    render(
+      <RelationCellMenuContent
+        existingRowsOnly
+        relationRowIds={['row-1']}
+        selectedView={{ view_id: VIEW_ID, name: 'Tasks' } as View}
+        relatedDatabaseId={DATABASE_ID}
+        onAddRelationRowId={add}
+        onRemoveRelationRowId={remove}
+      />
+    );
+
+    await screen.findByText(titles['row-3']);
+    await screen.findByText(titles['row-1']);
+    await screen.findByText(titles['row-2']);
+    fireEvent.change(screen.getByPlaceholderText('searchLabel'), { target: { value: 'پیگیری کار 12' } });
+
+    expect(screen.getByText(titles['row-1'])).toBeTruthy();
+    expect(screen.getByText(titles['row-2'])).toBeTruthy();
+    expect(screen.queryByText(titles['row-3'])).toBeNull();
+    expect(add).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(createCloudRow).not.toHaveBeenCalled();
+  });
+
   it('holds a placeholder per row until its title arrives, rather than reading "Untitled"', async () => {
     mockDatabaseContext.loadView.mockResolvedValue(createTargetDoc(['row-1', 'row-2']));
 
