@@ -2,20 +2,21 @@ import IconButton from '@mui/material/IconButton';
 import Popover from '@mui/material/Popover';
 import Tooltip from '@mui/material/Tooltip';
 import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as LayoutIcon } from '@/assets/icons/layout.svg';
 
 import type { MapBranchLine, MapStructure } from './mindmap-layout';
 
-const structures: { value: MapStructure; label: string }[] = [
-  { value: 'right', label: 'Right-facing tree' },
-  { value: 'left', label: 'Left-facing tree' },
-  { value: 'balanced', label: 'Two-sided mind map' },
-  { value: 'down', label: 'Top-down tree' },
+const structures: { value: MapStructure; label: string; fallback: string }[] = [
+  { value: 'right', label: 'presentationSurface.mapRightTree', fallback: 'Right-facing tree' },
+  { value: 'left', label: 'presentationSurface.mapLeftTree', fallback: 'Left-facing tree' },
+  { value: 'balanced', label: 'presentationSurface.mapBalancedTree', fallback: 'Two-sided mind map' },
+  { value: 'down', label: 'presentationSurface.mapDownTree', fallback: 'Top-down tree' },
 ];
-const lines: { value: MapBranchLine; label: string }[] = [
-  { value: 'rounded', label: 'Rounded branches' },
-  { value: 'curved', label: 'Curved branches' },
+const lines: { value: MapBranchLine; label: string; fallback: string }[] = [
+  { value: 'rounded', label: 'presentationSurface.mapRoundedBranches', fallback: 'Rounded branches' },
+  { value: 'curved', label: 'presentationSurface.mapCurvedBranches', fallback: 'Curved branches' },
 ];
 
 function StructurePreview({ structure }: { structure: MapStructure }) {
@@ -66,14 +67,16 @@ export default function MindMapStylePicker({
 }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const id = useId();
+  const { t } = useTranslation();
+  const stylesLabel = t('presentationSurface.mapStyles', { defaultValue: 'Mind map styles' });
 
   return (
     <>
-      <Tooltip title='Mind map styles' placement='top' disableInteractive PopperProps={{ container }}>
+      <Tooltip title={stylesLabel} placement='top' disableInteractive PopperProps={{ container }}>
         <IconButton
           size='small'
           className='ps-map-tool'
-          aria-label='Mind map styles'
+          aria-label={stylesLabel}
           aria-haspopup='dialog'
           aria-expanded={!!anchor}
           aria-controls={anchor ? id : undefined}
@@ -92,15 +95,15 @@ export default function MindMapStylePicker({
         slotProps={{ backdrop: { style: { backgroundColor: 'transparent' } } }}
         data-presentation-escape-layer
         onKeyDown={(event) => event.stopPropagation()}
-        PaperProps={{ id, role: 'dialog', 'aria-label': 'Mind map styles', className: 'ps-map-style-picker' }}
+        PaperProps={{ id, role: 'dialog', 'aria-label': stylesLabel, className: 'ps-map-style-picker' }}
       >
         <fieldset>
-          <legend>Structure</legend>
+          <legend>{t('presentationSurface.mapStructure', { defaultValue: 'Structure' })}</legend>
           <div className='ps-map-style-options'>
             {structures.map((option) => (
               <Tooltip
                 key={option.value}
-                title={option.label}
+                title={t(option.label, { defaultValue: option.fallback })}
                 disableInteractive
                 disableFocusListener
                 PopperProps={{ container }}
@@ -110,7 +113,7 @@ export default function MindMapStylePicker({
                     className='sr-only'
                     type='radio'
                     name={`${id}-structure`}
-                    aria-label={option.label}
+                    aria-label={t(option.label, { defaultValue: option.fallback })}
                     value={option.value}
                     checked={structure === option.value}
                     autoFocus={structure === option.value}
@@ -125,12 +128,12 @@ export default function MindMapStylePicker({
           </div>
         </fieldset>
         <fieldset>
-          <legend>Branch line</legend>
+          <legend>{t('presentationSurface.mapBranchLine', { defaultValue: 'Branch line' })}</legend>
           <div className='ps-map-style-options ps-map-line-options'>
             {lines.map((option) => (
               <Tooltip
                 key={option.value}
-                title={option.label}
+                title={t(option.label, { defaultValue: option.fallback })}
                 disableInteractive
                 disableFocusListener
                 PopperProps={{ container }}
@@ -140,7 +143,7 @@ export default function MindMapStylePicker({
                     className='sr-only'
                     type='radio'
                     name={`${id}-line`}
-                    aria-label={option.label}
+                    aria-label={t(option.label, { defaultValue: option.fallback })}
                     value={option.value}
                     checked={branchLine === option.value}
                     onChange={() => onBranchLine(option.value)}

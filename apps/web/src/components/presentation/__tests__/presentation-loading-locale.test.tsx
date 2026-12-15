@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 
 import PresentationLoading, { MindMapLoading } from '../PresentationLoading';
+import MindMapStylePicker from '../MindMapStylePicker';
 import MindMapToolbar from '../MindMapToolbar';
 import SlideCountDropdown from '../SlideCountDropdown';
 
@@ -74,4 +75,26 @@ test('localizes mind map tools and zoom without changing their callbacks or shor
   fireEvent.click(screen.getByRole('button', { name: 'خروج از تمام‌صفحه' }));
   expect(zoomIn).toHaveBeenCalledTimes(1);
   expect(toggle).toHaveBeenCalledTimes(1);
+});
+
+test('localizes mind map styles while preserving checked options and callback values', () => {
+  const changeStructure = jest.fn();
+  const changeLine = jest.fn();
+
+  render(<MindMapStylePicker container={null} structure='right' branchLine='curved'
+    onStructure={changeStructure} onBranchLine={changeLine} />);
+  const trigger = screen.getByRole('button', { name: 'سبک نقشهٔ ذهنی' });
+
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole('dialog', { name: 'سبک نقشهٔ ذهنی' });
+  const structure = within(dialog).getByRole('group', { name: 'چیدمان' });
+  const lines = within(dialog).getByRole('group', { name: 'خط شاخه' });
+
+  expect(trigger.getAttribute('aria-controls')).toBe(dialog.id);
+  expect(within(structure).getByRole('radio', { name: 'درخت رو به راست', checked: true })).toBeTruthy();
+  expect(within(lines).getByRole('radio', { name: 'شاخه‌های منحنی', checked: true })).toBeTruthy();
+  fireEvent.click(within(structure).getByRole('radio', { name: 'نقشهٔ ذهنی دوسویه' }));
+  fireEvent.click(within(lines).getByRole('radio', { name: 'شاخه‌های گوشه‌گرد' }));
+  expect(changeStructure).toHaveBeenCalledWith('balanced');
+  expect(changeLine).toHaveBeenCalledWith('rounded');
 });
