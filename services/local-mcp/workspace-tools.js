@@ -32,6 +32,12 @@ define('update_workspace_settings', 'تنظیمات پشتیبانی‌شده ف
   disable_search_indexing: { type: 'boolean' }, ai_model: string(100),
 }, []), 'admin');
 define('search_workspace', 'محتوای نمایه‌شده فضای کاری را جست‌وجو می‌کند.', object({ query: string(500), limit: integer(1, 100) }, ['query']));
+const titleSearch = { query: string(500), limit: integer(1, 100), cursor: string(2048) };
+define('search_pages', 'عنوان صفحات قابل مشاهده در درخت فضای کاری را جست‌وجو می‌کند.', object(titleSearch, ['query']));
+define('search_databases', 'عنوان نماهای قابل مشاهده پایگاه‌های داده را جست‌وجو می‌کند.', object(titleSearch, ['query']));
+define('search_rows', 'ردیف‌های یک پایگاه مجاز را با جست‌وجوی متن و صفحه‌بندی می‌خواند.', object({
+  database_id: uuid, query: string(500), limit: integer(1, 100), cursor: string(2048),
+}, ['database_id', 'query']));
 define('list_pages', 'صفحات قابل مشاهده را از درخت فضای کاری فهرست می‌کند.', object({ depth: integer(1, 10) }));
 define('get_page', 'مشخصات یک صفحه قابل دسترسی را می‌خواند.', object({ page_id: uuid, include_revision: { type: 'boolean' } }, ['page_id']));
 define('create_page', 'یک صفحه سند در فضای کاری می‌سازد.', write({
@@ -322,6 +328,24 @@ export function validateSchema(schema, value, path = 'arguments', depth = 0) {
 function flatten(tree) {
   if (!tree || typeof tree !== 'object') return [];
   return [tree, ...(Array.isArray(tree.children) ? tree.children.flatMap(flatten) : [])];
+}
+
+const normalizeTitle = (value) => String(value ?? '').normalize('NFKC').replace(/ي/g, 'ی').replace(/ك/g, 'ک').toLocaleLowerCase('fa').trim();
+
+function paginateTitles(items, args) {
+  const signature = digest([normalizeTitle(args.query), items]);
+  let offset = 0;
+  if (args.cursor) {
+    let cursor;
+    try { cursor = JSON.parse(Buffer.from(args.cursor, 'base64url').toString('utf8')); } catch { /* rejected below */ }
+    if (cursor?.signature !== signature || !Number.isSafeInteger(cursor.offset) || cursor.offset < 0 || cursor.offset > items.length) {
+      throw new ToolError('VERSION_CONFLICT', 'نتیجه جست‌وجو تغییر کرده است؛ از ابتدا تلاش کنید.');
+    }
+    offset = cursor.offset;
+  }
+  const end = Math.min(offset + (args.limit ?? 50), items.length);
+  return { results: items.slice(offset, end), total: items.length, has_more: end < items.length,
+    next_cursor: end < items.length ? Buffer.from(JSON.stringify({ offset: end, signature })).toString('base64url') : null };
 }
 
 function safePagePath(base, id) { return base + '/page-view/' + id; }
@@ -865,6 +889,39 @@ export async function executeExtended(name, args, context) {
   if (name === 'search_workspace') {
     const params = new URLSearchParams({ query: args.query, limit: String(args.limit ?? 20) });
     return cloud('/api/search/' + workspaceId + '?' + params, token);
+  }
+  if (name === 'search_pages' || name === 'search_databases') {
+    const query = normalizeTitle(args.query);
+    if (!query) throw new ToolError('VALIDATION_ERROR', 'عبارت جست‌وجو لازم است.');
+    const tree = await cloud(base + '/folder?' + new URLSearchParams({ depth: '10' }), token);
+    if (!tree || !isUuid(tree.view_id) || !Array.isArray(tree.children)) {
+      throw new ToolError('UPSTREAM_ERROR', 'ساختار درخت فضای کاری معتبر نیست.', true);
+    }
+    const pages = flatten(tree).slice(1).filter((page) => isUuid(page.view_id) && typeof page.name === 'string');
+    if (name === 'search_pages') {
+      const matches = pages.filter((page) => normalizeTitle(page.name).includes(query))
+        .map(({ view_id, parent_view_id, name, layout }) => ({ page_id: view_id, parent_page_id: parent_view_id, name, layout }))
+        .sort((a, b) => a.page_id.localeCompare(b.page_id));
+      return { ...paginateTitles(matches, args), tree_depth: 10 };
+    }
+    const visible = new Map(pages.filter((page) => normalizeTitle(page.name).includes(query)).map((page) => [page.view_id, page]));
+    const matches = [];
+    for (const db of await listDatabases(cloud, token, base)) {
+      const views = (db.views ?? []).filter((v) => visible.has(v.view_id))
+        .map((v) => ({ view_id: v.view_id, name: visible.get(v.view_id).name }));
+      if (!views.length || !isUuid(db.id)) continue;
+      try { await databaseAccess(cloud, token, base, db.id); }
+      catch (error) { if (error.code === 'PERMISSION_DENIED') continue; throw error; }
+      matches.push({ database_id: db.id, views: views.sort((a, b) => a.view_id.localeCompare(b.view_id)) });
+    }
+    matches.sort((a, b) => a.database_id.localeCompare(b.database_id));
+    return { ...paginateTitles(matches, args), tree_depth: 10 };
+  }
+  if (name === 'search_rows') {
+    if (!normalizeTitle(args.query)) throw new ToolError('VALIDATION_ERROR', 'عبارت جست‌وجو لازم است.');
+    await databaseAccess(cloud, token, base, args.database_id);
+    return queryRows({ cloud, base, token, args: { database_id: args.database_id, search: args.query,
+      limit: args.limit, cursor: args.cursor } });
   }
   if (name === 'get_page') {
     const page = await pageInfo(cloud, token, base, args.page_id);

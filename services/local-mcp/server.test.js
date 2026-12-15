@@ -95,7 +95,7 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const tools = (await (await rpc('tools/list')).json()).result.tools;
   assert.ok(tools.length >= 30);
   assert.equal(new Set(tools.map((tool) => tool.name)).size, tools.length);
-  for (const name of ['get_capabilities', 'create_page', 'create_database', 'create_database_field', 'update_database_field',
+  for (const name of ['get_capabilities', 'search_pages', 'search_databases', 'search_rows', 'create_page', 'create_database', 'create_database_field', 'update_database_field',
     'create_relation_field', 'create_database_view', 'update_database_view', 'update_database_row',
     'create_rollup_field', 'create_formula_field', 'create_dashboard', 'get_dashboard', 'update_dashboard',
     'add_dashboard_widget', 'update_dashboard_widget', 'remove_dashboard_widget', 'set_dashboard_layout', 'set_dashboard_filters',

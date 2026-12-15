@@ -99,6 +99,34 @@ test('paginates more than 100 rows and detects changed filtered snapshots', asyn
   await assert.rejects(queryRows({ ...options, args: { ...args, cursor: filtered.next_cursor } }), (e) => e.code === 'VERSION_CONFLICT');
 });
 
+test('searches visible titles and authorized database views with bound cursors', async (t) => {
+  const f = fixture(), ctx = await makeContext(t, f);
+  const cloud = async (path, token, options) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname === base + '/folder') return { view_id: ws, children: [
+      { view_id: page, parent_view_id: ws, name: 'كالا', layout: 1, children: [] },
+      { view_id: db, parent_view_id: ws, name: 'کالاها', layout: 0, children: [] },
+      { view_id: target, parent_view_id: ws, name: 'کالای محرمانه', layout: 0, children: [] },
+    ] };
+    if (url.pathname === base + '/database') return [
+      { id: db, views: [{ view_id: page }, { view_id: db }] }, { id: target, views: [{ view_id: target }] },
+    ];
+    if (url.pathname.includes('/collab/' + target + '/permission')) return { object_id: target, collab_type: 1, can_read: false };
+    return f.cloud(path, token, options);
+  };
+  const context = { ...ctx, cloud };
+  const first = await executeExtended('search_pages', { query: 'کالا', limit: 1 }, context);
+  assert.equal(first.total, 3); assert.ok(first.next_cursor);
+  const second = await executeExtended('search_pages', { query: 'كالا', limit: 1, cursor: first.next_cursor }, context);
+  assert.notEqual(first.results[0].page_id, second.results[0].page_id);
+  await assert.rejects(executeExtended('search_pages', { query: 'دیگر', cursor: first.next_cursor }, context),
+    (e) => e.code === 'VERSION_CONFLICT');
+  const databases = await executeExtended('search_databases', { query: 'کالا' }, context);
+  assert.deepEqual(databases.results.map((r) => r.database_id), [db]);
+  const rows = await executeExtended('search_rows', { database_id: db, query: 'کالا', limit: 2 }, context);
+  assert.equal(rows.rows.length, 2); assert.equal(rows.has_more, true);
+});
+
 test('traverses only authorized relation targets and pages relation searches', async (t) => {
   const f = fixture();
   const ctx = await makeContext(t, f);
