@@ -43,7 +43,20 @@ it('labels the Persian preview action as a test and never submits it to the serv
       </I18nextProvider>
     );
     fireEvent.click(screen.getByRole('button', { name: 'پیش‌نمایش' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'بررسی پاسخ آزمایشی' }));
+    const answer = await screen.findByRole('textbox') as HTMLInputElement;
+
+    fireEvent.change(answer, { target: { value: 'پاسخ موقت' } });
+    expect(answer.value).toBe('پاسخ موقت');
+    fieldsMap.get('feedback')?.set(YjsDatabaseKey.name, 'تغییر بیرون از پیش‌نمایش');
+    const reset = screen.getByRole('button', { name: 'پاک کردن پاسخ‌های آزمایشی' });
+
+    reset.focus();
+    fireEvent.click(reset);
+    expect(document.activeElement).toBe(reset);
+    expect((await screen.findByRole('textbox') as HTMLInputElement).value).toBe('');
+    expect(screen.getByText('نظر شما')).toBeTruthy();
+    expect(screen.queryByText('تغییر بیرون از پیش‌نمایش')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'بررسی پاسخ آزمایشی' }));
     expect(notify).toHaveBeenCalledWith('پاسخ آزمایشی معتبر است و ذخیره نشد.');
     expect(submit).not.toHaveBeenCalled();
     expect(screen.queryByTestId('public-form-confirmation')).toBeNull();

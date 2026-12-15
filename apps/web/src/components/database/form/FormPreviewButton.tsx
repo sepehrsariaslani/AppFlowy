@@ -53,6 +53,7 @@ export function FormPreviewButton({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [schema, setSchema] = useState<PublicFormSchema | null>(null);
+  const [answerVersion, setAnswerVersion] = useState(0);
 
   // Desktop captures the projection on open. Collaborator changes must not
   // replace a question underneath an answer being tried in this preview.
@@ -107,7 +108,15 @@ export function FormPreviewButton({
                   </div>
                 }
               >
+                {schema.questions.length > 0 && (
+                  <div className='flex justify-end px-6 pb-2'>
+                    <Button type='button' variant='ghost' size='sm' onClick={() => setAnswerVersion((version) => version + 1)}>
+                      {t('form.preview.resetAnswers', { defaultValue: 'Clear test answers' })}
+                    </Button>
+                  </div>
+                )}
                 <FormBody
+                  key={answerVersion}
                   token='preview'
                   schema={schema}
                   previewMode
