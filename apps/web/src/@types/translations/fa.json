@@ -174,7 +174,10 @@
     "closeHint": "بستن (Esc)",
     "loadingMap": "در حال بارگیری نقشهٔ ذهنی…",
     "loadingPresentation": "در حال بارگیری ارائه…",
-    "openError": "ارائه باز نشد"
+    "openError": "ارائه باز نشد",
+    "customCount": "تعداد دلخواه",
+    "customCountChoices": "تعداد دلخواه اسلایدها",
+    "customCountUnavailable": "برای انتخاب تعداد دلخواه، محدودیت‌های فضای کاری باید بارگیری شوند"
   },
   "aiSlidesShare": {
     "heading": "ارائه‌ات را از همین‌جا شروع کن.",

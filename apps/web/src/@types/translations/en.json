@@ -236,7 +236,10 @@
     "closeHint": "Close (Esc)",
     "loadingMap": "Loading mind map…",
     "loadingPresentation": "Loading presentation…",
-    "openError": "Couldn’t open the presentation"
+    "openError": "Couldn’t open the presentation",
+    "customCount": "Custom",
+    "customCountChoices": "Custom slide count",
+    "customCountUnavailable": "Load workspace limits to choose a custom count"
   },
   "aiSlidesShare": {
     "heading": "A great presentation starts here.",
