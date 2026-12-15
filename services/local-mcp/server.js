@@ -936,7 +936,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.50.0' },
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.51.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -956,7 +956,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.50.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.51.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }

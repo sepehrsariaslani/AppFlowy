@@ -1227,6 +1227,31 @@ test('deletes and restores one-way relations while protecting reciprocal and for
   assert.ok(data.get('fields').has(formula.field_id));
 });
 
+test('deletes and restores both self-relation fields in one database update', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const data = f.docs.get(db).data, viewData = data.get('views').get(view);
+  viewData.get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  const storage = {}, context = { ...f.context, store: { update: async (fn) => fn(storage) } };
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const state = await readNativeDatabase(native);
+  const revision = state.revision; state.doc.destroy();
+  const relation = await executeExtended('create_relation_field', { database_id: db, name: 'والد', reciprocal_name: 'فرزند',
+    target_database_id: db, two_way: true, expected_revision: revision, idempotency_key: 'self-pair-create-1' }, context);
+  const before = viewData.get('field_orders').toArray().map((entry) => entry.id);
+  const plan = await executeExtended('preview_changes', { operation: 'delete_database_field', database_id: db, field_id: relation.field_id }, context);
+  assert.equal(plan.reciprocal_field_id, relation.reciprocal_field_id);
+  const args = { preview_id: plan.preview_id, confirm: true, idempotency_key: 'self-pair-delete-1' };
+  const writes = f.writes();
+  const deleted = await runAudited('delete_database_field', args, context, () => executeExtended('delete_database_field', args, context));
+  assert.equal(f.writes(), writes + 1);
+  assert.equal(data.get('fields').has(relation.field_id), false);
+  assert.equal(data.get('fields').has(relation.reciprocal_field_id), false);
+  await executeExtended('rollback_changes', { operation_id: deleted.operationId, confirm: true, idempotency_key: 'self-pair-restore-1' }, context);
+  assert.deepEqual(viewData.get('field_orders').toArray().map((entry) => entry.id), before);
+  assert.equal(data.get('fields').get(relation.field_id).get('ty'), 10);
+  assert.equal(data.get('fields').get(relation.reciprocal_field_id).get('ty'), 10);
+});
+
 test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {
   const f = fixture(); t.after(f.close);
   for (const [databaseId, prefix] of [[db, 'a'], [target, 'b']]) {

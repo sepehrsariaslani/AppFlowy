@@ -330,18 +330,23 @@ export function duplicateNativeField(state, fieldId, newId, name) {
   }, 'hambaft-mcp');
 }
 
-export function deleteNativeSimpleField(state, fieldId) {
+export function deleteNativeSimpleField(state, fieldId, reciprocalId) {
   const fields = state.database.get('fields'), views = state.database.get('views');
   const field = fields instanceof Y.Map && fields.get(fieldId);
   if (!(field instanceof Y.Map) || !(views instanceof Y.Map)) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
   const type = Number(field.get('ty'));
   const relationOptions = type === 10 && field.get('type_option')?.get?.('10');
+  const selfPair = type === 10 && reciprocalId && relationOptions instanceof Y.Map &&
+    relationOptions.get('is_two_way') === true && relationOptions.get('database_id') === state.database.get('id') &&
+    relationOptions.get('reciprocal_field_id') === reciprocalId;
   if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6, 10].includes(type) ||
-      type === 10 && (!(relationOptions instanceof Y.Map) || relationOptions.get('is_two_way') === true || relationOptions.get('reciprocal_field_id'))) {
+      type === 10 && (!(relationOptions instanceof Y.Map) || !selfPair &&
+        (relationOptions.get('is_two_way') === true || relationOptions.get('reciprocal_field_id')))) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'حذف فیلد اصلی یا نوع پیچیده پشتیبانی نمی‌شود.');
   }
   const descriptors = describeNativeFields(state);
   for (const [id, other] of fields.entries()) {
+    if (selfPair && id === reciprocalId) continue;
     if (id !== fieldId && JSON.stringify(jsonValue(other)).includes(fieldId)) {
       throw new ToolError('VALIDATION_ERROR', 'فیلد در تنظیمات فیلد دیگری استفاده شده است.');
     }
@@ -388,6 +393,22 @@ export function deleteNativeSimpleField(state, fieldId) {
     for (const { orders, settings, index } of projections) { orders.delete(index, 1); settings.delete(fieldId); }
   }, 'hambaft-mcp');
   return encoded;
+}
+
+// A self-relation's two fields share one collab, so both can be changed in one update.
+export function deleteNativeSelfRelation(state, fieldId, reciprocalId) {
+  const fields = describeNativeFields(state);
+  const forward = fields.find((field) => field.id === fieldId), reverse = fields.find((field) => field.id === reciprocalId);
+  const databaseId = state.database.get('id');
+  if (!reciprocalId || reciprocalId === fieldId || forward?.type !== 10 || reverse?.type !== 10 ||
+      forward.options.is_two_way !== true || reverse.options.is_two_way !== true ||
+      forward.options.database_id !== databaseId || reverse.options.database_id !== databaseId ||
+      forward.options.reciprocal_field_id !== reciprocalId || reverse.options.reciprocal_field_id !== fieldId) {
+    throw new ToolError('VERSION_CONFLICT', 'ساختار ارتباط دوطرفه هم‌پایگاه سازگار نیست.');
+  }
+  const first = deleteNativeSimpleField(state, fieldId, reciprocalId);
+  const second = deleteNativeSimpleField(state, reciprocalId, fieldId);
+  return [{ field_id: fieldId, snapshot: first }, { field_id: reciprocalId, snapshot: second }];
 }
 
 export function restoreNativeSimpleField(state, fieldId, encoded) {

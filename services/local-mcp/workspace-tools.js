@@ -7,7 +7,7 @@ import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationC
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSelectOptions, validateRollupDisplay } from './native-rollup.js';
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
@@ -4635,11 +4635,14 @@ export async function executeExtended(name, args, context) {
       }
       await databaseAccess(cloud, token, base, args.database_id, true);
       const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
-      let revision, field;
+      let revision, field, reciprocalId;
       try {
         revision = state.revision;
         field = describeNativeFields(state).find((f) => f.id === args.field_id);
-        deleteNativeSimpleField(state, args.field_id);
+        if (field?.type === 10 && field.options.is_two_way === true && field.options.database_id === args.database_id) {
+          reciprocalId = field.options.reciprocal_field_id;
+          deleteNativeSelfRelation(state, args.field_id, reciprocalId);
+        } else deleteNativeSimpleField(state, args.field_id);
       } finally { state.doc.destroy(); }
       const targetId = field.type === 10 ? field.options.database_id : null;
       if (field.type === 10) {
@@ -4651,9 +4654,10 @@ export async function executeExtended(name, args, context) {
         storeState.previews ??= {};
         for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
         storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
-          fieldId: args.field_id, targetId, revision, expires: Date.now() + 300000 };
+          fieldId: args.field_id, targetId, reciprocalId, revision, expires: Date.now() + 300000 };
       });
       return { preview_id: previewId, operation: args.operation, field: { id: field.id, name: field.name },
+        ...(reciprocalId ? { reciprocal_field_id: reciprocalId } : {}),
         expires_in: 300, requires_confirmation: true };
     }
     if (args.operation === 'delete_select_option') {
@@ -4792,9 +4796,11 @@ export async function executeExtended(name, args, context) {
       if (preview.targetId) await databaseAccess(cloud, token, base, preview.targetId);
       let snapshot;
       const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: preview.databaseId },
-        preview.revision, (state) => { snapshot = deleteNativeSimpleField(state, preview.fieldId); });
+        preview.revision, (state) => { snapshot = preview.reciprocalId
+          ? deleteNativeSelfRelation(state, preview.fieldId, preview.reciprocalId)
+          : deleteNativeSimpleField(state, preview.fieldId); });
       return { deleted: true, database_id: preview.databaseId, field_id: preview.fieldId,
-        inverse: { operation: 'restore_field', database_id: preview.databaseId, field_id: preview.fieldId,
+        inverse: { operation: preview.reciprocalId ? 'restore_fields' : 'restore_field', database_id: preview.databaseId, field_id: preview.fieldId,
           ...(preview.targetId ? { target_database_id: preview.targetId } : {}), snapshot, revision } };
     }
     if (name === 'delete_database_field') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف فیلد لازم است.');
@@ -4966,7 +4972,7 @@ export async function executeExtended(name, args, context) {
       await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
       return { restored: true, row_ids: inverse.row_ids };
     }
-    if (op.result.inverse.operation === 'restore_field') {
+    if (['restore_field', 'restore_fields'].includes(op.result.inverse.operation)) {
       const inverse = op.result.inverse;
       try {
         await databaseAccess(cloud, token, base, inverse.database_id, true);
@@ -4976,7 +4982,11 @@ export async function executeExtended(name, args, context) {
         throw error;
       }
       const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: inverse.database_id },
-        inverse.revision, (state) => restoreNativeSimpleField(state, inverse.field_id, inverse.snapshot));
+        inverse.revision, (state) => {
+          if (inverse.operation === 'restore_fields') {
+            for (const entry of [...inverse.snapshot].reverse()) restoreNativeSimpleField(state, entry.field_id, entry.snapshot);
+          } else restoreNativeSimpleField(state, inverse.field_id, inverse.snapshot);
+        });
       await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
       return { restored: true, database_id: inverse.database_id, field_id: inverse.field_id, revision };
     }
