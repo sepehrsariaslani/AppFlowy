@@ -41,6 +41,44 @@ function fixture() {
   return { doc, blocks, children, texts, cloud, writes: () => writes, deny: () => { writable = false; } };
 }
 
+test('creates, copies and removes native simple tables while protecting cells', async () => {
+  const f = fixture();
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const context = { cloud, token: 'test', workspaceId, pageId };
+  const revision = async () => {
+    const state = await readNativeDocument(context);
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  const args = { page_id: pageId, expected_revision: await revision(), idempotency_key: 'table-create-1',
+    rows: [['کالا', 'تعداد'], ['صندلی', '۲']], header_row: true };
+  try {
+    await assert.rejects(executeExtended('create_simple_table', { ...args, rows: [['الف'], ['ب', 'پ']] }, context), e => e.code === 'VALIDATION_ERROR');
+    const result = await executeExtended('create_simple_table', args, context);
+    assert.equal(f.blocks.get(result.block_id).get('ty'), 'simple_table');
+    assert.equal(JSON.parse(f.blocks.get(result.block_id).get('data')).enable_header_row, true);
+    assert.deepEqual(f.children.get(result.block_id).toArray(), result.row_ids);
+    assert.deepEqual(f.children.get(result.row_ids[1]).toArray(), result.cell_ids[1]);
+    const state = await readNativeDocument(context);
+    try {
+      const cell = result.cell_ids[1][0], paragraph = describeNativeBlock(state, cell).children[0];
+      assert.equal(describeNativeBlock(state, paragraph).text, 'صندلی');
+      assert.throws(() => deleteNativeRootBlock(state, paragraph), e => e.code === 'UNSUPPORTED_CAPABILITY');
+      assert.throws(() => moveNativeRootBlock(state, cell, null, state.rootId), e => e.code === 'UNSUPPORTED_CAPABILITY');
+      const copy = duplicateNativeRootBlock(state, result.block_id, true).block_id;
+      const copyRow = describeNativeBlock(state, copy).children[1], copyCell = describeNativeBlock(state, copyRow).children[0];
+      assert.equal(describeNativeBlock(state, describeNativeBlock(state, copyCell).children[0]).text, 'صندلی');
+      deleteNativeRootBlock(state, copy, true);
+      deleteNativeRootBlock(state, result.block_id, true);
+      assert.equal(state.rootChildren.length, 0);
+    } finally { state.doc.destroy(); }
+    assert.equal(f.writes(), 1);
+  } finally { f.doc.destroy(); }
+});
+
 test('creates editor-compatible columns with bounded blocks and revision checks', async () => {
   const f = fixture();
   const cloud = async (path, token, options) => {

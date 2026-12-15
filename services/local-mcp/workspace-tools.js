@@ -371,6 +371,11 @@ define('create_column_layout', 'چیدمان ۲ تا ۴ ستون با بلاک�
     blocks: { ...documentBlocksSchema, maxItems: 20 },
   }, ['blocks']) }, after_block_id: fieldId, expected_revision: revisionSchema,
 }, ['page_id', 'columns', 'expected_revision']), 'write');
+define('create_simple_table', 'جدول ساده با ردیف‌ها و سلول‌های متنی در سند می‌سازد.', write({
+  page_id: uuid, rows: { type: 'array', minItems: 1, maxItems: 10, items: {
+    type: 'array', minItems: 1, maxItems: 10, items: { type: 'string', maxLength: 10000 },
+  } }, header_row: { type: 'boolean' }, header_column: { type: 'boolean' }, after_block_id: fieldId, expected_revision: revisionSchema,
+}, ['page_id', 'rows', 'expected_revision']), 'write');
 define('append_markdown', 'Markdown ساده شامل عنوان، فهرست، نقل‌قول و کد را با کنترل نسخه به سند می‌افزاید.', write({
   page_id: uuid, markdown: string(50000), expected_revision: revisionSchema,
 }, ['page_id', 'markdown', 'expected_revision']), 'write');
@@ -4374,7 +4379,7 @@ export async function executeExtended(name, args, context) {
     }
     return created;
   }
-  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'create_column_layout', 'append_markdown', 'update_document_block', 'set_block_rich_text',
+  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'create_column_layout', 'create_simple_table', 'append_markdown', 'update_document_block', 'set_block_rich_text',
     'insert_blocks', 'move_block', 'duplicate_block', 'set_block_equation'].includes(name)) {
     await assertPageWritable(cloud, token, base, args.page_id);
   }
@@ -4475,6 +4480,10 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'append_blocks') {
     return appendDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id }, args.blocks, args.expected_revision);
+  }
+  if (name === 'create_simple_table') {
+    return mutateDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id }, args.expected_revision,
+      'table', args.rows, args.after_block_id, args.header_row ?? false, args.header_column ?? false);
   }
   if (name === 'create_column_layout') {
     return mutateDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id }, args.expected_revision,
