@@ -1,10 +1,10 @@
 // The management endpoint has its own OAuth audience and a stable, focused
 // tool inventory. Keep the full endpoint available for existing clients.
 export const MANAGEMENT_TOOLS = [
-  'get_capabilities', 'get_workspace', 'list_pages', 'get_page', 'create_page', 'update_page',
+  'get_capabilities', 'get_workspace', 'list_pages', 'get_page', 'get_page_children', 'create_page', 'update_page', 'move_page', 'reorder_pages',
   'get_document', 'get_document_blocks', 'get_block', 'append_blocks', 'insert_blocks', 'move_block', 'duplicate_block', 'delete_block',
   'list_databases', 'list_database_fields', 'get_database',
-  'get_database_schema', 'create_database', 'update_database', 'duplicate_database', 'duplicate_page', 'create_database_field',
+  'get_database_schema', 'create_database', 'update_database', 'duplicate_database', 'move_database', 'duplicate_page', 'create_database_field',
   'update_database_field', 'create_relation_field', 'get_relation_schema', 'set_row_relations',
   'create_formula_field', 'create_rollup_field', 'list_database_views', 'get_database_view',
   'create_database_view', 'duplicate_database_view', 'create_linked_database_view', 'update_database_view',

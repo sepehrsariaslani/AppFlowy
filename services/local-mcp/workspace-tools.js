@@ -134,6 +134,10 @@ const projectSummary = object({
 define('get_project_summary', 'تعداد و درصد تکمیل تسک‌های مرتبط با پروژه را از فیلد تیک محاسبه می‌کند.', projectSummary);
 define('get_project_progress', 'پیشرفت پروژه را از شمار تسک‌های مرتبط و تکمیل‌شده محاسبه می‌کند.', projectSummary);
 define('list_pages', 'صفحات قابل مشاهده را از درخت فضای کاری فهرست می‌کند.', object({ depth: integer(1, 10) }));
+define('get_page_children', 'فرزندان مستقیم صفحه و نسخه ترتیب آن‌ها را می‌خواند.', object({ parent_id: uuid }, ['parent_id']));
+define('reorder_pages', 'ترتیب کامل حداکثر ۵۰ فرزند مستقیم صفحه را با کنترل نسخه تغییر می‌دهد.', write({
+  parent_id: uuid, page_ids: { type: 'array', minItems: 1, maxItems: 50, items: uuid }, expected_revision: revisionSchema,
+}, ['parent_id', 'page_ids', 'expected_revision']), 'write');
 define('get_page', 'مشخصات یک صفحه قابل دسترسی را می‌خواند.', object({ page_id: uuid, include_revision: { type: 'boolean' } }, ['page_id']));
 define('create_page', 'یک صفحه سند در فضای کاری می‌سازد.', write({
   parent_id: uuid, name: string(200), page_data: { type: 'object' },
@@ -175,6 +179,9 @@ define('duplicate_page', 'از صفحه و زیرصفحه‌های آن کپی �
 }, ['page_id']), 'write');
 define('duplicate_database', 'از پایگاه و نمای اصلی آن در مقصد قابل ویرایش کپی می‌سازد.', write({
   database_id: uuid, parent_id: uuid, suffix: string(80),
+}, ['database_id', 'parent_id']), 'write');
+define('move_database', 'نمای اصلی پایگاه را به والد مقصد منتقل می‌کند. نماهای پیوندی دیگر حفظ می‌شوند.', write({
+  database_id: uuid, parent_id: uuid, previous_id: uuid,
 }, ['database_id', 'parent_id']), 'write');
 define('set_page_icon', 'آیکون صفحه را تغییر می‌دهد.', write({
   page_id: uuid, icon: object({ type: { type: 'string', enum: ['emoji', 'url', 'icon'] }, value: string(1024) }, ['type', 'value']),
@@ -820,6 +827,38 @@ async function databaseTrashPage(cloud, token, base, databaseId) {
 async function pageInfo(cloud, token, base, id) {
   const page = await cloud(safePagePath(base, id), token);
   return page?.view ?? page;
+}
+
+async function pageChildren(cloud, token, base, parentId) {
+  const tree = await cloud(base + '/folder?' + new URLSearchParams({ root_view_id: parentId, depth: '1' }), token);
+  if (tree?.view_id !== parentId || !Array.isArray(tree.children) || tree.children.some((v) =>
+    !isUuid(v.view_id) || v.parent_view_id !== parentId) || new Set(tree.children.map((v) => v.view_id)).size !== tree.children.length) {
+    throw new ToolError('UPSTREAM_ERROR', 'ترتیب فرزندان صفحه معتبر نیست.', true);
+  }
+  const children = tree.children.map(({ view_id, name, layout }) => ({ page_id: view_id, name, layout }));
+  return { children, revision: digest([parentId, children.map((v) => v.page_id)]) };
+}
+
+async function checkPageDestination(cloud, token, base, workspaceId, pageId, parentId, previousId) {
+  if (pageId === parentId || pageId === previousId) throw new ToolError('VALIDATION_ERROR', 'مقصد انتقال صفحه معتبر نیست.');
+  const seen = new Set();
+  let current = parentId;
+  while (current !== workspaceId) {
+    if (!isUuid(current) || seen.has(current) || current === pageId || seen.size >= 100) {
+      throw new ToolError('VALIDATION_ERROR', 'انتقال به زیرصفحه خود صفحه مجاز نیست.');
+    }
+    seen.add(current);
+    const view = await pageInfo(cloud, token, base, current);
+    if (view?.view_id !== current) throw new ToolError('PERMISSION_DENIED', 'مسیر والد صفحه تأیید نشد.');
+    if (!view.parent_view_id && view.is_space === true) break;
+    current = view.parent_view_id;
+  }
+  if (previousId) {
+    const previous = await pageInfo(cloud, token, base, previousId);
+    if (previous?.view_id !== previousId || previous.parent_view_id !== parentId) {
+      throw new ToolError('VALIDATION_ERROR', 'صفحه پیشین در والد مقصد نیست.');
+    }
+  }
 }
 
 async function pageAccessDetails({ cloud, token, workspaceId }, pageId, sharing = false) {
@@ -1477,6 +1516,39 @@ export async function executeExtended(name, args, context) {
     if (args.root_view_id) params.set('root_view_id', args.root_view_id);
     const tree = await cloud(base + '/folder?' + params, token);
     return name === 'list_pages' ? flatten(tree).slice(1) : tree;
+  }
+  if (name === 'get_page_children') return pageChildren(cloud, token, base, args.parent_id);
+  if (name === 'reorder_pages') {
+    await assertPageWritable(cloud, token, base, args.parent_id);
+    let current = await pageChildren(cloud, token, base, args.parent_id);
+    const ids = current.children.map((v) => v.page_id);
+    if (current.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ترتیب صفحات تغییر کرده است.');
+    if (new Set(args.page_ids).size !== args.page_ids.length || ids.length !== args.page_ids.length || args.page_ids.some((id) => !ids.includes(id))) {
+      throw new ToolError('VALIDATION_ERROR', 'ترتیب باید همه فرزندان مستقیم را دقیقاً یک بار داشته باشد.');
+    }
+    for (const id of ids) await assertPageWritable(cloud, token, base, id);
+    const confirmed = [];
+    for (let i = 0; i < args.page_ids.length; i++) {
+      const id = args.page_ids[i], previous = i ? args.page_ids[i - 1] : null;
+      if (ids[i] === id) continue;
+      const from = ids.indexOf(id);
+      ids.splice(from, 1); ids.splice(i, 0, id);
+      let attempted = false;
+      try {
+        const latest = await pageChildren(cloud, token, base, args.parent_id);
+        if (latest.revision !== current.revision) throw new ToolError('VERSION_CONFLICT', 'ترتیب صفحات هم‌زمان تغییر کرده است.');
+        await assertPageWritable(cloud, token, base, id);
+        attempted = true;
+        await request(safePagePath(base, id) + '/move', 'POST', { new_parent_view_id: args.parent_id, prev_view_id: previous });
+        const observed = await pageChildren(cloud, token, base, args.parent_id);
+        if (digest(observed.children.map((v) => v.page_id)) !== digest(ids)) throw new ToolError('VERSION_CONFLICT', 'ترتیب نهایی تأیید نشد.');
+        current = observed; confirmed.push(id);
+      } catch (error) {
+        if (!confirmed.length && !attempted) throw error;
+        throw new ToolError('PARTIAL_FAILURE', 'همه جابه‌جایی‌ها تأیید نشدند. ترتیب فعلی را دوباره بخوانید.', false, { confirmed_moved: confirmed });
+      }
+    }
+    return { page_ids: args.page_ids, revision: current.revision };
   }
   if (name === 'search_workspace') {
     const params = new URLSearchParams({ query: args.query, limit: String(args.limit ?? 20) });
@@ -2192,10 +2264,18 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'update_page') { await request(safePagePath(base, args.page_id) + '/update-name', 'POST', { name: args.name }); return { page_id: args.page_id }; }
   if (name === 'move_page') {
-    if (args.page_id === args.parent_id) throw new ToolError('VALIDATION_ERROR', 'صفحه نمی‌تواند والد خودش باشد.');
     await assertPageWritable(cloud, token, base, args.parent_id);
+    await checkPageDestination(cloud, token, base, workspaceId, args.page_id, args.parent_id, args.previous_id);
     await request(safePagePath(base, args.page_id) + '/move', 'POST', { new_parent_view_id: args.parent_id, prev_view_id: args.previous_id ?? null });
     return { page_id: args.page_id };
+  }
+  if (name === 'move_database') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const permission = await cloud(`${base}/collab/${args.database_id}/permission?collab_type=1`, token);
+    if (!isUuid(permission.governing_view_id)) throw new ToolError('PERMISSION_DENIED', 'نمای اصلی پایگاه مشخص نیست.');
+    const result = await executeExtended('move_page', { page_id: permission.governing_view_id, parent_id: args.parent_id,
+      ...(args.previous_id ? { previous_id: args.previous_id } : {}), idempotency_key: args.idempotency_key }, context);
+    return { database_id: args.database_id, view_id: result.page_id };
   }
   if (name === 'duplicate_database') {
     await databaseAccess(cloud, token, base, args.database_id, true);
@@ -2823,6 +2903,7 @@ export async function runAudited(name, args, context, execute) {
     }
     if (['update_template', 'delete_template'].includes(name)) await assertPageWritable(cloud, token, base, args.template_id);
     if (name === 'duplicate_page') await assertPageWritable(cloud, token, base, args.page_id);
+    if (name === 'reorder_pages') for (const id of args.page_ids) await assertPageWritable(cloud, token, base, id);
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
     if (name === 'create_task') await databaseAccess(cloud, token, base, args.project_database_id);
     if (name === 'create_relation_field' && args.two_way) await databaseAccess(cloud, token, base, args.target_database_id, true);
