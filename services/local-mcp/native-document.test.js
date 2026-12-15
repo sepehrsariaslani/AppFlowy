@@ -84,6 +84,80 @@ test('creates nested blocks and moves, copies and deletes simple leaves with rev
   } finally { f.doc.destroy(); }
 });
 
+test('previews and replaces only supported document content with current permissions and revision', async () => {
+  const f = fixture(), stored = {};
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const context = { cloud, token: 'test', workspaceId, pageId, userId: 'owner', scope: 'read write delete',
+    store: { update: async (fn) => fn(stored) } };
+  const revision = async () => {
+    const state = await readNativeDocument(context);
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  const preview = () => executeExtended('preview_changes', { operation: 'replace_document_content', page_id: pageId,
+    blocks: [{ type: 'heading', level: 2, text: 'عنوان تازه' }] }, context);
+  const apply = (id, ctx = context) => executeExtended('replace_document_content', {
+    preview_id: id, confirm: true, idempotency_key: 'replace-document-1',
+  }, ctx);
+  try {
+    await executeExtended('append_blocks', { page_id: pageId, blocks: [{ type: 'toggle_list', text: 'قدیمی' }],
+      expected_revision: await revision(), idempotency_key: 'append-document-1' }, context);
+    const stale = await preview();
+    await executeExtended('append_blocks', { page_id: pageId, blocks: [{ type: 'paragraph', text: 'تغییر' }],
+      expected_revision: await revision(), idempotency_key: 'append-document-2' }, context);
+    await assert.rejects(apply(stale.preview_id), (e) => e.code === 'VERSION_CONFLICT');
+    const denied = await preview();
+    await assert.rejects(apply(denied.preview_id, { ...context, scope: 'read delete' }), (e) => e.code === 'PERMISSION_DENIED');
+    const ready = await preview();
+    assert.equal(ready.removed_block_count, 2);
+    const result = await apply(ready.preview_id);
+    assert.equal(result.new_block_count, 1);
+    assert.deepEqual(f.children.get('root').toArray(), result.block_ids);
+    assert.equal(f.blocks.get(result.block_ids[0]).get('ty'), 'heading');
+    await assert.rejects(apply(ready.preview_id), (e) => e.code === 'VERSION_CONFLICT');
+    f.blocks.get(result.block_ids[0]).set('ty', 'file');
+    await assert.rejects(preview(), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+  } finally { f.doc.destroy(); }
+});
+
+test('creates and edits native equation blocks without a text placeholder', async () => {
+  const f = fixture();
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const context = { cloud, token: 'test', workspaceId, pageId };
+  const revision = async () => {
+    const state = await readNativeDocument(context);
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  try {
+    const created = await executeExtended('append_blocks', { page_id: pageId,
+      blocks: [{ type: 'math_equation', formula: 'a^2+b^2=c^2' }], expected_revision: await revision(),
+      idempotency_key: 'equation-create-1' }, context);
+    const id = created.block_ids[0], block = f.blocks.get(id);
+    assert.equal(block.get('ty'), 'math_equation');
+    assert.equal(block.has('external_id'), false);
+    await executeExtended('set_block_equation', { page_id: pageId, block_id: id, formula: 'E=mc^2',
+      expected_revision: await revision(), idempotency_key: 'equation-edit-1' }, context);
+    assert.deepEqual(JSON.parse(block.get('data')), { formula: 'E=mc^2' });
+    const copy = await executeExtended('duplicate_block', { page_id: pageId, block_id: id,
+      expected_revision: await revision(), idempotency_key: 'equation-copy-1' }, context);
+    assert.deepEqual(JSON.parse(f.blocks.get(copy.block_id).get('data')), { formula: 'E=mc^2' });
+    await assert.rejects(executeExtended('append_blocks', { page_id: pageId,
+      blocks: [{ type: 'math_equation', formula: ' ' }], expected_revision: await revision(),
+      idempotency_key: 'equation-invalid-1' }, context), (e) => e.code === 'VALIDATION_ERROR');
+    const stale = await revision();
+    await assert.rejects(executeExtended('set_block_equation', { page_id: pageId, block_id: id, formula: 'x',
+      expected_revision: '0'.repeat(64), idempotency_key: 'equation-stale-1' }, context), (e) => e.code === 'VERSION_CONFLICT');
+    assert.equal(await revision(), stale);
+  } finally { f.doc.destroy(); }
+});
+
 test('copies and deletes explicitly selected plain subtrees and rejects cycles or rich content', async () => {
   const f = fixture(), stored = {};
   const cloud = async (path, token, options) => {

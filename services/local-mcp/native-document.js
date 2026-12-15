@@ -256,18 +256,33 @@ function childrenOf(state, parentId) {
   return list;
 }
 
-export function appendNativeBlocks(state, blocks, parentId = state.rootId) {
-  const children = childrenOf(state, parentId);
-  // Match the web editor's block, child-list and text-map representation.
+export function validateNativeBlocks(blocks) {
+  if (!Array.isArray(blocks) || !blocks.length || blocks.length > 100) {
+    throw new ToolError('VALIDATION_ERROR', 'بین ۱ تا ۱۰۰ بلاک لازم است.');
+  }
   for (const block of blocks) {
-    if (!textTypes.has(block.type) && block.type !== 'divider') throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع بلاک پشتیبانی نمی‌شود.');
-    if (block.type !== 'divider' && typeof block.text !== 'string' || block.type === 'divider' && block.text) {
+    if (!textTypes.has(block.type) && !['divider', 'math_equation'].includes(block.type)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع بلاک پشتیبانی نمی‌شود.');
+    if (textTypes.has(block.type) && typeof block.text !== 'string' || !textTypes.has(block.type) && block.text !== undefined) {
       throw new ToolError('VALIDATION_ERROR', 'متن بلاک معتبر نیست.');
     }
-    if (block.level !== undefined && block.type !== 'heading' || block.checked !== undefined && block.type !== 'todo_list') {
+    if (block.level !== undefined && block.type !== 'heading' || block.checked !== undefined && block.type !== 'todo_list' ||
+        block.formula !== undefined && block.type !== 'math_equation') {
       throw new ToolError('VALIDATION_ERROR', 'تنظیمات بلاک با نوع آن سازگار نیست.');
     }
+    if (block.type === 'math_equation') validateEquation(block.formula);
   }
+}
+
+function validateEquation(formula) {
+  if (typeof formula !== 'string' || !formula.trim() || formula.length > 10000) {
+    throw new ToolError('VALIDATION_ERROR', 'فرمول ریاضی باید بین ۱ تا ۱۰۰۰۰ نویسه باشد.');
+  }
+}
+
+export function appendNativeBlocks(state, blocks, parentId = state.rootId) {
+  const children = childrenOf(state, parentId);
+  validateNativeBlocks(blocks);
+  // Match the web editor's block, child-list and text-map representation.
   const ids = [];
   state.doc.transact(() => {
     for (const block of blocks) {
@@ -281,7 +296,8 @@ export function appendNativeBlocks(state, blocks, parentId = state.rootId) {
       const data = block.type === 'heading' ? { level: block.level ?? 1 }
         : block.type === 'todo_list' ? { checked: block.checked ?? false }
           : block.type === 'toggle_list' ? { collapsed: false }
-            : block.type === 'callout' ? defaultCalloutData() : {};
+            : block.type === 'callout' ? defaultCalloutData()
+              : block.type === 'math_equation' ? { formula: block.formula } : {};
       entry.set('data', JSON.stringify(data));
       state.blocks.set(id, entry);
       state.children.set(id, new Y.Array());
@@ -444,17 +460,18 @@ export function simpleNativeBlock(state, id, allowChildren = false) {
   const info = describeNativeBlock(state, id);
   const block = state.blocks.get(id);
   const text = state.texts.get(block.get('external_id'));
-  const allowedData = info.type === 'heading' ? ['level'] : info.type === 'todo_list' ? ['checked']
+  const allowedData = info.type === 'math_equation' ? ['formula'] : info.type === 'heading' ? ['level'] : info.type === 'todo_list' ? ['checked']
     : info.type === 'toggle_list' ? ['collapsed', 'level'] : info.type === 'callout' ? ['icon', 'icon_type', 'version', 'textColor'] : [];
-  if ((!textTypes.has(info.type) && info.type !== 'divider') || !allowChildren && info.children.length ||
+  if ((!textTypes.has(info.type) && !['divider', 'math_equation'].includes(info.type)) || !allowChildren && info.children.length ||
       !childrenOf(state, info.parent_id).toArray().includes(id) || Object.keys(info.data).some((key) => !allowedData.includes(key)) ||
       block.get('children') !== id || !(state.children.get(id) instanceof Y.Array) ||
-      info.type !== 'divider' && block.get('external_id') !== id ||
+      textTypes.has(info.type) && block.get('external_id') !== id ||
+      info.type === 'math_equation' && (typeof info.data.formula !== 'string' || !info.data.formula.trim() || info.data.formula.length > 10000 || info.children.length) ||
       info.type === 'heading' && info.data.level !== undefined && ![1, 2, 3].includes(info.data.level) ||
       info.type === 'todo_list' && info.data.checked !== undefined && typeof info.data.checked !== 'boolean' ||
-      info.type !== 'divider' && (!(text instanceof Y.Text) || block.get('external_type') !== 'text' ||
+      textTypes.has(info.type) && (!(text instanceof Y.Text) || block.get('external_type') !== 'text' ||
         text.length > 100000 || text.toDelta().some((part) => typeof part.insert !== 'string' || Object.keys(part.attributes ?? {}).length)) ||
-      info.type === 'divider' && block.has('external_id')) {
+      !textTypes.has(info.type) && block.has('external_id')) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'فقط بلاک ساده و بدون فرزند در سطح اصلی پشتیبانی می‌شود.');
   }
   return info;
@@ -479,10 +496,43 @@ function simpleNativeTree(state, id) {
   return result;
 }
 
+export function inspectDocumentReplacement(state, blocks) {
+  validateNativeBlocks(blocks);
+  const roots = state.rootChildren.toArray(), seen = new Set();
+  for (const id of roots) {
+    const tree = simpleNativeTree(state, id);
+    if (tree[0].parent_id !== state.rootId) throw new ToolError('VERSION_CONFLICT', 'ساختار ریشه سند معتبر نیست.');
+    for (const item of tree) {
+      if (seen.has(item.id) || seen.size >= 100) throw new ToolError('LIMIT_EXCEEDED', 'جایگزینی تا ۱۰۰ بلاک ساده پشتیبانی می‌شود.');
+      seen.add(item.id);
+    }
+  }
+  return { removed_block_count: seen.size, new_block_count: blocks.length };
+}
+
+export function replaceNativeDocument(state, blocks) {
+  const counts = inspectDocumentReplacement(state, blocks);
+  let ids;
+  state.doc.transact(() => {
+    for (const id of state.rootChildren.toArray()) deleteNativeRootBlock(state, id, true);
+    ids = appendNativeBlocks(state, blocks);
+  }, 'hambaft-mcp');
+  return { ...counts, block_ids: ids };
+}
+
 function blockInput(info) {
   return { type: info.type, ...(info.text === null ? {} : { text: info.text }),
     ...(info.type === 'heading' ? { level: info.data.level } : {}),
-    ...(info.type === 'todo_list' ? { checked: info.data.checked } : {}) };
+    ...(info.type === 'todo_list' ? { checked: info.data.checked } : {}),
+    ...(info.type === 'math_equation' ? { formula: info.data.formula } : {}) };
+}
+
+export function setNativeEquation(state, id, formula) {
+  validateEquation(formula);
+  const info = simpleNativeBlock(state, id);
+  if (info.type !== 'math_equation') throw new ToolError('INVALID_FIELD_TYPE', 'بلاک از نوع فرمول ریاضی نیست.');
+  state.doc.transact(() => state.blocks.get(id).set('data', JSON.stringify({ ...info.data, formula })), 'hambaft-mcp');
+  return { block_id: id };
 }
 
 export function duplicateNativeRootBlock(state, id, includeChildren = false) {
@@ -562,7 +612,7 @@ export function renameNativeFileBlock(state, id, name) {
 export async function mutateDocumentBlocks(context, expectedRevision, action, ...args) {
   const actions = { insert: insertNativeRootBlocks, move: moveNativeRootBlock,
     duplicate: duplicateNativeRootBlock, delete: deleteNativeRootBlock, attach_file: attachNativeFileBlock,
-    rename_file: renameNativeFileBlock };
+    rename_file: renameNativeFileBlock, replace: replaceNativeDocument, equation: setNativeEquation };
   if (!actions[action]) throw new ToolError('UNSUPPORTED_CAPABILITY', 'عملیات بلاک پشتیبانی نمی‌شود.');
   return mutateDocument(context, expectedRevision, (state) => {
     const result = actions[action](state, ...args);
