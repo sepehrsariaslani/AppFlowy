@@ -247,6 +247,28 @@ test('queries saved select filters using the web option names and IDs', async ()
   assert.deepEqual((await queryGridView({ ...context, view: excludes })).rows.map(r => r.id), [row(2)]);
 });
 
+test('queries relation filters only after target authorization without exposing extra relations', async () => {
+  const f = fixture();
+  const cloud = async (path, token, options) => {
+    if (path.includes('/json?collab_type=4')) {
+      const id = path.split('/').at(-2);
+      return { collab: { data: { database_id: db, cells: { rel: { field_type: 10, data: id === row(1) ? [row(9)] : [] } } } } };
+    }
+    return f.cloud(path, token, options);
+  };
+  const view = { id: page, layout: 0, groups: [], sorts: [], row_orders: [1, 2].map(n => ({ id: row(n) })),
+    filters: [{ filter_type: 2, field_id: 'rel', ty: 10, condition: 2, content: JSON.stringify([row(9)]) }] };
+  const context = { cloud, base, token: 'test', databaseId: db, view, args: {} };
+  await assert.rejects(queryGridView(context), e => e.code === 'UNSUPPORTED_CAPABILITY');
+  let authorized = 0;
+  const result = await queryGridView({ ...context, authorizeDatabase: async (_cloud, _token, _base, id) => {
+    assert.equal(id, target); authorized++;
+  } });
+  assert.equal(authorized, 1);
+  assert.deepEqual(result.rows.map(r => r.id), [row(1)]);
+  assert.equal(result.rows[0].relations, undefined);
+});
+
 test('paginates more than 100 rows without missing or repeating IDs', async () => {
   const refs = Array.from({ length: 205 }, (_, i) => ({ id: 'row-' + i }));
   const cloud = async (path) => {

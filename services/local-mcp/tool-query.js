@@ -16,11 +16,22 @@ export const simpleFilterConditions = {
   3: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
   4: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
   5: { checked: 0, unchecked: 1 },
+  10: { is_empty: 0, is_not_empty: 1, contains: 2, not_contains: 3 },
 };
 
 function simpleFieldType(field) {
   if (typeof field?.type === 'number') return field.type;
-  return ({ richtext: 0, text: 0, number: 1, singleselect: 3, multiselect: 4, checkbox: 5 })[String(field?.field_type).toLowerCase()];
+  return ({ richtext: 0, text: 0, number: 1, singleselect: 3, multiselect: 4, checkbox: 5, relation: 10 })[String(field?.field_type).toLowerCase()];
+}
+
+const rowUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function relationFilterIds(value) {
+  let ids;
+  try { ids = JSON.parse(value); } catch { ids = null; }
+  if (!Array.isArray(ids) || !ids.length || ids.length > 20 || ids.some((id) => typeof id !== 'string' || !rowUuid.test(id)) || new Set(ids).size !== ids.length) {
+    throw new ToolError('VALIDATION_ERROR', 'شناسه‌های ردیف ارتباطی فیلتر معتبر نیستند.');
+  }
+  return ids;
 }
 
 function selectOptions(field) {
@@ -73,6 +84,10 @@ export function compileSimpleViewFilters(fields, rules) {
       }
       return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: ids.join(',') }) };
     }
+    if (type === 10) {
+      const ids = noValue ? [] : relationFilterIds(rule.value);
+      return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: JSON.stringify(ids) }) };
+    }
     return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: rule.value }) };
   });
 }
@@ -97,6 +112,18 @@ function compileStoredViewFilters(nodes, fields, keys) {
     }
     const content = typeof node.content === 'string' ? node.content : '';
     const key = keys.get(field.id);
+    if (type === 10) {
+      const wanted = condition >= 2 && content ? relationFilterIds(content) : [];
+      return (row) => {
+        const ids = row.relations?.[field.id];
+        if (!Array.isArray(ids)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'شناسه ارتباط فیلتر خوانده نشده است.');
+        if (condition === 0) return ids.length === 0;
+        if (condition === 1) return ids.length > 0;
+        if (!wanted.length) return true;
+        const any = wanted.some((id) => ids.includes(id));
+        return condition === 2 ? any : !any;
+      };
+    }
     if ([3, 4].includes(type)) {
       const options = selectOptions(field), lookup = new Map();
       for (const option of options) { lookup.set(option.id, option.id); lookup.set(option.name, option.id); }
@@ -364,7 +391,7 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
 
 // Read the saved grid order and supported filter tree. Unsupported filters
 // are rejected rather than returning rows that differ from the web editor.
-export async function queryGridView({ cloud, base, token, databaseId, view, args, authorizeDatabase }) {
+export async function queryGridView({ cloud, base, token, databaseId, view, args, authorizeDatabase, nativeFields = [] }) {
   if (Number(view.layout) !== 0 || !Array.isArray(view.row_orders) || !Array.isArray(view.filters) || view.groups?.length) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'پرس‌وجوی این نما با چیدمان یا فیلتر ذخیره‌شده هنوز پشتیبانی نمی‌شود.');
   }
@@ -373,10 +400,25 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
     throw new ToolError('VERSION_CONFLICT', 'ترتیب ردیف‌های نما معتبر نیست.');
   }
   const path = `${base}/database/${databaseId}`;
-  const fields = await cloud(path + '/fields', token);
-  if (!Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
+  const rawFields = await cloud(path + '/fields', token);
+  if (!Array.isArray(rawFields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
+  const fields = rawFields.map((field) => {
+    const native = nativeFields.find((item) => item.id === field.id && item.type === 10);
+    return native ? { ...field, field_type: 'Relation', type_option: native.options } : field;
+  });
   const keys = cellKeys(fields);
   const filter = compileStoredViewFilters(view.filters, fields, keys);
+  const relationIds = new Set();
+  function collectRelations(nodes) {
+    for (const node of nodes) {
+      if (Number(node.filter_type) === 2 && Number(node.ty) === 10) relationIds.add(node.field_id);
+      else if (Array.isArray(node.children)) collectRelations(node.children);
+    }
+  }
+  collectRelations(view.filters);
+  if (relationIds.size && view.row_orders.length > 200) {
+    throw new ToolError('LIMIT_EXCEEDED', 'فیلتر ارتباط تا ۲۰۰ ردیف نما پشتیبانی می‌شود.');
+  }
   const sorts = (view.sorts ?? []).map((s) => ({ field_id: s.field_id, direction: Number(s.condition) === 0 ? 'asc' : Number(s.condition) === 1 ? 'desc' : null }));
   if (sorts.some((s) => !s.direction || !keys.has(s.field_id) || /relation|formula|rollup/i.test(fields.find((f) => f.id === s.field_id)?.field_type))) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'مرتب‌سازی ذخیره‌شده این نما پشتیبانی نمی‌شود.');
@@ -403,8 +445,10 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   const byId = new Map(rows.map((r) => [r.id, r]));
   if (selected.some((id) => !byId.has(id))) throw new ToolError('VERSION_CONFLICT', 'ردیف‌های نما هنگام خواندن تغییر کردند.', true);
   let ordered = selected.map((id) => byId.get(id));
+  if (relationIds.size) ordered = await readRelationCells({ cloud, base, token, databaseId,
+    fields: fields.filter((field) => relationIds.has(field.id)), rows: ordered, authorizeDatabase });
   const signature = digest({ view: view.id, ids, sorts, filters: view.filters, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
-    cells: view.filters.length ? ordered.map((r) => r.cells) :
+    cells: view.filters.length ? ordered.map((r) => [r.cells, r.relations]) :
       sorts.length ? ordered.map((r) => sorts.map((s) => r.cells?.[keys.get(s.field_id)])) : undefined });
   if (cursor && cursor.signature !== signature) throw new ToolError('VERSION_CONFLICT', 'نما تغییر کرده است؛ از ابتدا بخوانید.');
   if (view.filters.length) ordered = ordered.filter(filter);
@@ -423,6 +467,7 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   if (offset > total) throw new ToolError('VERSION_CONFLICT', 'جایگاه صفحه‌بندی نما معتبر نیست.');
   if (advanced) ordered = ordered.slice(offset, offset + limit);
   if (args.include_relations) ordered = await readRelationCells({ cloud, base, token, databaseId, fields, rows: ordered, authorizeDatabase });
+  else if (relationIds.size) ordered = ordered.map(({ relations, ...row }) => row);
   const next = offset + ordered.length;
   return { rows: ordered, total, has_more: next < total,
     next_cursor: next < total ? Buffer.from(JSON.stringify({ offset: next, signature })).toString('base64url') : null };

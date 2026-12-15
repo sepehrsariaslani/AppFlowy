@@ -20,6 +20,9 @@ function fixture() {
   select.set('id', 'phase'); select.set('ty', 3); select.set('type_option', options); options.set('3', selectOptions);
   selectOptions.set('content', JSON.stringify({ options: [{ id: 'todo', name: 'جدید' }, { id: 'done', name: 'تمام' }] }));
   fields.set('phase', select);
+  const relation = new Y.Map(), relationOptions = new Y.Map(), relationType = new Y.Map();
+  relation.set('id', 'product'); relation.set('ty', 10); relation.set('type_option', relationOptions);
+  relationOptions.set('10', relationType); relationType.set('database_id', target); fields.set('product', relation);
   function addView(id) {
     const view = new Y.Map(); view.set('id', id); view.set('database_id', db); view.set('layout', 0);
     const orders = new Y.Array(); orders.push([{ id: 'status' }, { id: 'date' }]); view.set('field_orders', orders);
@@ -107,6 +110,34 @@ test('stores selection filters with validated option IDs', async () => {
     assert.equal(leaf.get('content'), 'todo,done');
     assert.equal(f.writes(), 1);
   } finally { f.doc.destroy(); }
+});
+
+test('validates access and membership before storing relation filters', async () => {
+  const f = fixture(), rowId = '12345678-1234-4234-8234-123456789eee';
+  const row = new Y.Doc(), data = new Y.Map(), cells = new Y.Map();
+  row.getMap('data').set('data', data); data.set('id', rowId); data.set('database_id', target); data.set('cells', cells);
+  let allowed = false;
+  const cloud = async (path, token, options) => {
+    if (path.includes('/collab/' + target + '/permission')) return { object_id: target, collab_type: 1, can_read: allowed };
+    if (path.includes('/collab/' + rowId + '/permission')) return { object_id: rowId, collab_type: 4, can_read: true };
+    if (path.includes('/collab/' + rowId + '?')) return { object_id: rowId, version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(row)) };
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud };
+  const state = await readNativeDatabase({ ...context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const args = { database_id: db, view_id: source, expected_revision: revision, idempotency_key: 'relation-filter-1',
+    operator: 'and', rules: [{ field_id: 'product', condition: 'contains', value: JSON.stringify([rowId]) }] };
+  try {
+    await assert.rejects(executeExtended('set_view_filters', args, context), e => e.code === 'PERMISSION_DENIED');
+    assert.equal(f.writes(), 0);
+    allowed = true;
+    await executeExtended('set_view_filters', args, context);
+    const leaf = f.views.get(source).get('filters').get(0);
+    assert.equal(leaf.get('ty'), 10); assert.equal(leaf.get('condition'), 2);
+    assert.equal(leaf.get('content'), JSON.stringify([rowId]));
+    assert.equal(f.writes(), 1);
+  } finally { row.destroy(); f.doc.destroy(); }
 });
 
 test('switches layouts with the editor settings and validates the selected field', async () => {

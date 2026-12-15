@@ -4,7 +4,7 @@ import { mutateRowComment, readRowComments } from './native-row-comments.js';
 import { documentSearchText, rankLocalSemantic } from './local-semantic.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
-import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
+import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, relationFilterIds, sortSchema, ToolError } from './tool-query.js';
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
@@ -443,7 +443,7 @@ function viewFilterGroup(depth = 0) {
     ...(depth < 3 ? { groups: { type: 'array', maxItems: 20, items: viewFilterGroup(depth + 1) } } : {}) },
   ['operator', 'rules']);
 }
-define('set_view_filters', 'فیلترهای نمای جدولی را با قواعد متن، عدد، تیک و انتخاب و کنترل نسخه جایگزین می‌کند.', write({
+define('set_view_filters', 'فیلترهای نمای جدولی را با قواعد متن، عدد، تیک، انتخاب و ارتباط و کنترل نسخه جایگزین می‌کند.', write({
   database_id: uuid, view_id: uuid, operator: filterOperator, rules: viewFilterRules,
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'view_id', 'operator', 'rules', 'expected_revision']), 'write');
@@ -1939,6 +1939,33 @@ async function prepareBulkLinks(context, args) {
     two_way: twoWay, target_database_id: targetDb, reciprocal_field_id: reciprocalId };
 }
 
+async function validateViewRelationFilters(context, state, groups) {
+  const { cloud, token, workspaceId, databaseId } = context;
+  const base = '/api/workspace/' + workspaceId;
+  const fields = describeNativeFields(state), targets = new Map();
+  function visit(group) {
+    for (const rule of group.rules ?? []) {
+      const field = fields.find((item) => item.id === rule.field_id);
+      if (field?.type !== 10) continue;
+      const target = field.options.database_id;
+      if (!isUuid(target)) throw new ToolError('VERSION_CONFLICT', 'پایگاه مقصد ارتباط معتبر نیست.');
+      if (!targets.has(target)) targets.set(target, new Set());
+      if (['contains', 'not_contains'].includes(rule.condition)) {
+        for (const id of relationFilterIds(rule.value)) targets.get(target).add(id);
+      }
+    }
+    for (const child of group.groups ?? []) visit(child);
+  }
+  for (const group of groups) visit(group);
+  for (const [target, rows] of targets) {
+    await databaseAccess(cloud, token, base, target);
+    for (const rowId of rows) {
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: target, rowId });
+      row.doc.destroy();
+    }
+  }
+}
+
 // Read the editor's saved grouping without changing the view or its rows.
 async function queryNativeGroups(context, databaseId, viewId) {
   const { cloud, token, workspaceId } = context;
@@ -1989,7 +2016,8 @@ async function queryNativeGroups(context, databaseId, viewId) {
   const ungrouped = { ...view, layout: 0, groups: [] };
   let cursor, rows = [];
   do {
-    const page = await queryGridView({ cloud, base, token, databaseId, view: ungrouped, args: { limit: 100, cursor } });
+    const page = await queryGridView({ cloud, base, token, databaseId, view: ungrouped, nativeFields: fields,
+      args: { limit: 100, cursor }, authorizeDatabase: databaseAccess });
     rows.push(...page.rows);
     cursor = page.next_cursor;
   } while (cursor && rows.length < 200);
@@ -4467,19 +4495,22 @@ export async function executeExtended(name, args, context) {
     else await pageInfo(cloud, token, base, args.view_id);
     const native = { cloud, token, workspaceId, databaseId: args.database_id };
     if (writeView) {
-      const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
+      const revision = await mutateNativeDatabase(native, args.expected_revision, async (state) => {
         if (name === 'set_view_filters') setNativeViewFilters(state, args.view_id, args.operator, args.rules);
         else if (name === 'set_view_filter_tree') setNativeViewFilterTree(state, args.view_id, args.tree);
         else if (name === 'set_view_sorts') setNativeViewSorts(state, args.view_id, args.sorts);
         else if (name === 'set_view_groups') setNativeViewGroup(state, args.view_id, args.field_id ?? null);
         else setNativeViewVisibility(state, args.view_id, args.field_id, args.visibility);
+        if (name === 'set_view_filters' || name === 'set_view_filter_tree') {
+          await validateViewRelationFilters(native, state, [name === 'set_view_filters' ? { rules: args.rules } : args.tree]);
+        }
       });
       return { view_id: args.view_id, revision };
     }
     const state = await readNativeDatabase(native);
     try {
       if (name === 'query_database_view') return await queryGridView({ cloud, base, token, databaseId: args.database_id,
-        view: readNativeGridQuery(state, args.view_id), args, authorizeDatabase: databaseAccess });
+        view: readNativeGridQuery(state, args.view_id), nativeFields: describeNativeFields(state), args, authorizeDatabase: databaseAccess });
       return describeNativeView(state, args.view_id);
     } finally { state.doc.destroy(); }
   }

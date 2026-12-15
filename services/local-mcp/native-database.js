@@ -79,7 +79,7 @@ export async function mutateNativeDatabase(context, expectedRevision, mutate) {
   try {
     if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'پایگاه داده پس از پیش‌نمایش تغییر کرده است.');
     const before = Y.encodeStateVector(state.doc);
-    mutate(state);
+    await mutate(state);
     const afterRevision = revisionOf(state.doc);
     const update = Y.encodeStateAsUpdate(state.doc, before);
     const current = await readNativeDatabase(context);
