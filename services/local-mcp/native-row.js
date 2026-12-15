@@ -50,6 +50,30 @@ export function readNativeRelationIds(state, fieldId) {
   return ids;
 }
 
+// Resolve the same checkbox and select group IDs used by the board editor.
+export function readNativeGroupIds(state, field, options = []) {
+  const cell = state.row.get('cells').get(field.id);
+  if (cell === undefined) return field.type === 5 ? ['No'] : [field.id];
+  if (!(cell instanceof Y.Map) || Number(cell.get('field_type')) !== field.type ||
+      cell.has('source_field_type') && Number(cell.get('source_field_type')) !== field.type) {
+    throw new ToolError('VERSION_CONFLICT', 'نوع سلول گروه‌بندی تغییر کرده است.');
+  }
+  const raw = cell.get('data');
+  if (raw != null && typeof raw !== 'string' && typeof raw !== 'boolean' && typeof raw !== 'number') {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب سلول گروه‌بندی پشتیبانی نمی‌شود.');
+  }
+  if (field.type === 5) {
+    const checked = raw === true || raw === 1 || ['yes', 'true', '1', 'checked', 'x', '[x]', 'on'].includes(String(raw ?? '').trim().toLowerCase());
+    return [checked ? 'Yes' : 'No'];
+  }
+  if (![3, 4].includes(field.type)) throw new ToolError('INVALID_FIELD_TYPE', 'نوع فیلد گروه‌بندی معتبر نیست.');
+  const ids = String(raw ?? '').split(',').map((part) => {
+    const value = part.trim();
+    return options.find((option) => option.id === value || option.name === value)?.id;
+  }).filter(Boolean);
+  return ids.length ? [...new Set(ids)] : [field.id];
+}
+
 // Decode only the scalar cell encodings understood by the formula preview.
 export function readNativeScalarValues(state, fields) {
   const cells = state.row.get('cells'), result = {};

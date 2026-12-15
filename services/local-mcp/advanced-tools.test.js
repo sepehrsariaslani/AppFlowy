@@ -3,7 +3,7 @@ import test from 'node:test';
 import * as Y from 'yjs';
 import { validateFormula } from './formula-validator.js';
 import { describeNativeFields, describeNativeView, readNativeDatabase } from './native-database.js';
-import { readNativeRow, readNativeRelationIds } from './native-row.js';
+import { readNativeRow, readNativeGroupIds, readNativeRelationIds } from './native-row.js';
 import { appendNativeBlocks } from './native-document.js';
 import { executeExtended, runAudited } from './workspace-tools.js';
 
@@ -440,6 +440,58 @@ test('stores grid filter trees and queries matching rows with stable pagination'
   assert.equal((await run('query_database_view', baseArgs)).total, 3);
   await run('set_view_filters', { ...args, expected_revision: await revision(), rules: [], idempotency_key: 'grid-filters-clear' });
   assert.deepEqual((await run('get_database_view', baseArgs)).filters, []);
+});
+
+test('reads native board groups, including multi-select and unassigned rows', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const ids = ['12345678-1234-4234-8234-123456789111', '12345678-1234-4234-8234-123456789222',
+    '12345678-1234-4234-8234-123456789333'];
+  ids.forEach((id, i) => f.addRow(id, 'ردیف ' + i, i));
+  const database = f.docs.get(db).data;
+  const field = new Y.Map(), options = new Y.Map(), content = new Y.Map();
+  field.set('id', 'status'); field.set('name', 'وضعیت'); field.set('ty', 4);
+  content.set('content', JSON.stringify({ options: [{ id: 'todo', name: 'جدید' }, { id: 'done', name: 'تمام' }] }));
+  options.set('4', content); field.set('type_option', options); database.get('fields').set('status', field);
+  database.get('views').get(view).set('layout', 1);
+  const values = ['todo,done', 'done', ''];
+  ids.forEach((id, i) => {
+    const cell = new Y.Map(); cell.set('field_type', 4); cell.set('data', values[i]);
+    f.rowDocs.get(id).getMap('data').get('data').get('cells').set('status', cell);
+  });
+  const cloud = async (path, token, options) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => ({ id, cells: {} }));
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud };
+  const revision = async () => {
+    const state = await readNativeDatabase({ cloud, token: 'test', workspaceId: ws, databaseId: db });
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  await executeExtended('set_view_groups', { database_id: db, view_id: view, field_id: 'status',
+    expected_revision: await revision(), idempotency_key: 'board-group-test' }, context);
+  const args = { database_id: db, view_id: view };
+  const result = await executeExtended('query_database_groups', args, context);
+  assert.equal(result.matched_rows, 3);
+  assert.deepEqual(result.groups.map((g) => [g.id, g.row_ids]), [
+    ['status', [ids[2]]], ['todo', [ids[0]]], ['done', [ids[0], ids[1]]],
+  ]);
+  const denied = async (path, token, options) => path.includes('/' + ids[1] + '/permission')
+    ? { object_id: ids[1], collab_type: 4, can_read: false } : cloud(path, token, options);
+  await assert.rejects(executeExtended('query_database_groups', args, { ...context, cloud: denied }),
+    (e) => e.code === 'PERMISSION_DENIED');
+});
+
+test('decodes checkbox groups and rejects incompatible cell types', () => {
+  const cells = new Y.Map(), doc = new Y.Doc(), row = doc.getMap('row');
+  row.set('cells', cells);
+  const state = { row }, field = { id: 'checked', type: 5 };
+  assert.deepEqual(readNativeGroupIds(state, field), ['No']);
+  const cell = new Y.Map(); cells.set('checked', cell); cell.set('field_type', 5); cell.set('data', 'true');
+  assert.deepEqual(readNativeGroupIds(state, field), ['Yes']);
+  cell.set('field_type', 3);
+  assert.throws(() => readNativeGroupIds(state, field), (e) => e.code === 'VERSION_CONFLICT');
+  doc.destroy();
 });
 
 test('adds and renames select options without deleting IDs and updates group columns', async (t) => {

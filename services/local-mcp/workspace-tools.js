@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
-import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
+import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
@@ -266,6 +266,9 @@ define('get_database_view', 'تنظیمات ذخیره‌شده یک نمای پ
 }, ['database_id', 'view_id']));
 define('query_database_view', 'ردیف‌های نمای جدولی را با فیلترهای ساده و مرتب‌سازی ذخیره‌شده می‌خواند.', object({
   database_id: uuid, view_id: uuid, limit: integer(1, 100), cursor: string(2048), include_relations: { type: 'boolean' },
+}, ['database_id', 'view_id']));
+define('query_database_groups', 'شناسه ردیف‌های نمای گروه‌بندی‌شده جدول یا برد را با گروه‌های بومی می‌خواند. سقف نما ۲۰۰ ردیف است.', object({
+  database_id: uuid, view_id: uuid,
 }, ['database_id', 'view_id']));
 define('set_view_field_visibility', 'نمایش فیلد را در یک نما با کنترل نسخه تغییر می‌دهد.', write({
   database_id: uuid, view_id: uuid, field_id: fieldId,
@@ -1195,6 +1198,76 @@ export function aggregateChartRows(rows, aggregation) {
   throw new ToolError('UNSUPPORTED_CAPABILITY', 'محاسبه نمودار پشتیبانی نمی‌شود.');
 }
 
+// Read the editor's saved grouping without changing the view or its rows.
+async function queryNativeGroups(context, databaseId, viewId) {
+  const { cloud, token, workspaceId } = context;
+  const base = '/api/workspace/' + workspaceId;
+  const native = { cloud, token, workspaceId, databaseId };
+  const state = await readNativeDatabase(native);
+  let view, fields, revision;
+  try {
+    view = readNativeGridQuery(state, viewId);
+    fields = describeNativeFields(state);
+    revision = state.revision;
+  } finally { state.doc.destroy(); }
+  if (![0, 1].includes(Number(view.layout)) || !Array.isArray(view.groups) || view.groups.length !== 1) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'فقط نمای جدول یا برد با یک گروه‌بندی پشتیبانی می‌شود.');
+  }
+  const group = view.groups[0], field = fields.find((f) => f.id === group.field_id);
+  if (view.filters === undefined) view.filters = [];
+  if (!field || ![3, 4, 5].includes(field.type) || Number(group.ty) !== field.type ||
+      !Array.isArray(group.groups) || !Array.isArray(view.filters)) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'ساختار گروه‌بندی نما پشتیبانی نمی‌شود.');
+  }
+  const orders = view.row_orders.filter((r) => !r.is_deleted);
+  if (orders.length > 200) throw new ToolError('LIMIT_EXCEEDED', 'خواندن گروه‌ها تا ۲۰۰ ردیف پشتیبانی می‌شود.');
+  if (orders.some((r) => !isUuid(r.id))) throw new ToolError('VERSION_CONFLICT', 'شناسه ردیف نما معتبر نیست.');
+  let options = [];
+  if (field.type !== 5) {
+    let content;
+    try { content = JSON.parse(field.options.content ?? '{"options":[]}'); } catch { /* rejected below */ }
+    if (!Array.isArray(content?.options) || content.options.some((o) => typeof o?.id !== 'string' || typeof o.name !== 'string')) {
+      throw new ToolError('VERSION_CONFLICT', 'گزینه‌های گروه‌بندی معتبر نیستند.');
+    }
+    options = content.options;
+  }
+  if (options.length > 200) throw new ToolError('LIMIT_EXCEEDED', 'گروه‌بندی تا ۲۰۰ گزینه پشتیبانی می‌شود.');
+  const labels = new Map(field.type === 5 ? [['Yes', 'بله'], ['No', 'خیر']] :
+    [[field.id, 'بدون انتخاب'], ...options.map((o) => [o.id, o.name])]);
+  const configured = group.groups;
+  if (new Set(configured.map((g) => g.id)).size !== configured.length ||
+      configured.some((g) => typeof g.id !== 'string' || typeof g.visible !== 'boolean')) {
+    throw new ToolError('VERSION_CONFLICT', 'ستون‌های گروه‌بندی معتبر نیستند.');
+  }
+  const collapsed = new Set(Array.isArray(group.collapsed_group_ids) ? group.collapsed_group_ids : []);
+  const groupIds = [...configured.map((g) => g.id).filter((id) => labels.has(id)),
+    ...[...labels.keys()].filter((id) => !configured.some((g) => g.id === id))];
+  const result = new Map(groupIds.map((id) => [id, { id, label: labels.get(id),
+    visible: configured.find((g) => g.id === id)?.visible ?? true, collapsed: collapsed.has(id), row_ids: [] }]));
+  // Reuse the saved grid filter and sort evaluator for the view's row order.
+  const ungrouped = { ...view, layout: 0, groups: [] };
+  let cursor, rows = [];
+  do {
+    const page = await queryGridView({ cloud, base, token, databaseId, view: ungrouped, args: { limit: 100, cursor } });
+    rows.push(...page.rows);
+    cursor = page.next_cursor;
+  } while (cursor && rows.length < 200);
+  if (cursor) throw new ToolError('LIMIT_EXCEEDED', 'خواندن گروه‌ها تا ۲۰۰ ردیف پشتیبانی می‌شود.');
+  for (let i = 0; i < rows.length; i += 8) {
+    const batch = await Promise.all(rows.slice(i, i + 8).map(async ({ id }) => {
+      const row = await readNativeRow({ ...native, rowId: id });
+      try { return { id, groups: readNativeGroupIds(row, field, options) }; }
+      finally { row.doc.destroy(); }
+    }));
+    for (const row of batch) for (const id of row.groups) result.get(id)?.row_ids.push(row.id);
+  }
+  const current = await readNativeDatabase(native);
+  try {
+    if (current.revision !== revision) throw new ToolError('VERSION_CONFLICT', 'نما هنگام خواندن گروه‌ها تغییر کرد.', true);
+  } finally { current.doc.destroy(); }
+  return { view_id: viewId, field_id: field.id, revision, matched_rows: rows.length, groups: [...result.values()] };
+}
+
 async function queryNativeChart(context, databaseId, viewId) {
   const { cloud, token, workspaceId, base } = context;
   await databaseAccess(cloud, token, base, databaseId);
@@ -1364,10 +1437,10 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
-    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
+    limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
-      'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'grouped_view_query', 'advanced_chart_query',
+      'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
       'attachment_row_link', 'nested_or_list_rollup_evaluation', 'member_role_change_except_guest_promotion_or_removal',
       'automatic_event_triggers_or_scheduling', 'native_web_automation_buttons', 'page_version_restore'],
   };
@@ -2742,6 +2815,11 @@ export async function executeExtended(name, args, context) {
     const values = action === 'insert' ? [args.blocks, args.after_block_id ?? null]
       : action === 'move' ? [args.block_id, args.after_block_id ?? null] : [args.block_id];
     return mutateDocumentBlocks(context, args.expected_revision, action, ...values);
+  }
+  if (name === 'query_database_groups') {
+    await databaseAccess(cloud, token, base, args.database_id);
+    await pageInfo(cloud, token, base, args.view_id);
+    return queryNativeGroups(context, args.database_id, args.view_id);
   }
   if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts', 'set_view_filters', 'set_view_filter_tree', 'set_view_groups'].includes(name)) {
     const writeView = !['get_database_view', 'query_database_view'].includes(name);

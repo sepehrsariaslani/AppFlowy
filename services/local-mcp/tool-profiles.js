@@ -9,7 +9,7 @@ export const MANAGEMENT_TOOLS = [
   'create_formula_field', 'create_rollup_field', 'list_database_views', 'get_database_view',
   'create_database_view', 'duplicate_database_view', 'create_linked_database_view', 'update_database_view', 'set_view_layout',
   'set_view_filters', 'set_view_filter_tree', 'set_view_sorts', 'set_view_groups', 'set_view_field_visibility', 'query_database',
-  'query_database_view', 'get_database_row', 'create_database_row', 'update_database_row',
+  'query_database_view', 'query_database_groups', 'get_database_row', 'create_database_row', 'update_database_row',
   'bulk_update_database_rows', 'rollback_changes', 'get_computed_field_value', 'list_related_rows',
   'export_database', 'preview_import_database', 'import_database',
   'list_automations', 'get_automation', 'create_automation', 'update_automation', 'enable_automation',
