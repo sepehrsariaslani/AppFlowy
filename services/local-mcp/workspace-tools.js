@@ -555,9 +555,9 @@ define('remove_row_relation', 'یک ردیف مقصد را از ارتباط م�
 const bulkLinks = { database_id: uuid, field_id: fieldId, rows: { type: 'array', minItems: 1, maxItems: 20,
   items: object({ row_id: uuid, target_row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
     expected_revision: revisionSchema }, ['row_id', 'target_row_ids', 'expected_revision']) } };
-define('preview_bulk_link_rows', 'افزودن گروهی ارتباط یک‌طرفه را با بررسی نسخه و دسترسی پیش‌نمایش می‌کند.',
+define('preview_bulk_link_rows', 'افزودن گروهی ارتباط را با بررسی نسخه و دسترسی پیش‌نمایش می‌کند.',
   object(bulkLinks, ['database_id', 'field_id', 'rows']));
-define('bulk_link_rows', 'ارتباط‌های پیش‌نمایش‌شده یک‌طرفه را با تأیید صریح اضافه می‌کند.', write({
+define('bulk_link_rows', 'ارتباط‌های پیش‌نمایش‌شده را با تأیید صریح اضافه می‌کند.', write({
   preview_id: uuid, confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'write');
 define('move_database_row', 'ردیف را در جدول بدون فیلتر و مرتب‌سازی پس از ردیف مشخص جابه‌جا می‌کند. نبود مقصد آن را به ابتدا می‌برد.', write({
@@ -1346,14 +1346,26 @@ async function prepareBulkLinks(context, args) {
   const state = await readNativeDatabase(native);
   let field;
   try { field = describeNativeFields(state).find((f) => f.id === args.field_id); } finally { state.doc.destroy(); }
-  if (field?.type !== 10 || !isUuid(field.options.database_id) || field.options.is_two_way) {
-    throw new ToolError('INVALID_FIELD_TYPE', 'پیوند گروهی به فیلد ارتباط یک‌طرفه نیاز دارد.');
+  if (field?.type !== 10 || !isUuid(field.options.database_id)) {
+    throw new ToolError('INVALID_FIELD_TYPE', 'پیوند گروهی به فیلد ارتباط نیاز دارد.');
   }
   const targetDb = field.options.database_id;
-  await databaseAccess(cloud, token, base, targetDb);
-  for (const id of new Set(args.rows.flatMap((r) => r.target_row_ids))) {
-    const target = await readNativeRow({ ...native, databaseId: targetDb, rowId: id });
-    target.doc.destroy();
+  const twoWay = field.options.is_two_way === true, reciprocalId = field.options.reciprocal_field_id;
+  await databaseAccess(cloud, token, base, targetDb, twoWay);
+  if (twoWay) {
+    if (typeof reciprocalId !== 'string' ||
+        Number(field.options.source_limit ?? 0) || Number(field.options.target_limit ?? 0)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'پیوند گروهی دوطرفه محدود پشتیبانی نمی‌شود.');
+    }
+    const target = await readNativeDatabase({ ...native, databaseId: targetDb });
+    try {
+      const reverse = describeNativeFields(target).find((f) => f.id === reciprocalId);
+      if (reverse?.type !== 10 || reverse.options.is_two_way !== true || reverse.options.database_id !== db ||
+          reverse.options.reciprocal_field_id !== field.id || Number(reverse.options.source_limit ?? 0) ||
+          Number(reverse.options.target_limit ?? 0)) {
+        throw new ToolError('VERSION_CONFLICT', 'ساختار ارتباط معکوس سازگار نیست.');
+      }
+    } finally { target.doc.destroy(); }
   }
   const prepared = [];
   for (const item of args.rows) {
@@ -1362,11 +1374,32 @@ async function prepareBulkLinks(context, args) {
       if (row.revision !== item.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نسخه یکی از ردیف‌ها تغییر کرده است.');
       const current = readNativeRelationIds(row, args.field_id);
       const ids = [...new Set([...current, ...item.target_row_ids])];
-      if (ids.length > 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف ارتباط ردیف پر شده است.');
-      prepared.push({ row_id: item.row_id, revision: row.revision, ids, added: ids.length - current.length });
+      if (ids.length > (twoWay ? 20 : 100)) throw new ToolError('LIMIT_EXCEEDED', 'سقف ارتباط ردیف پر شده است.');
+      prepared.push({ row_id: item.row_id, revision: row.revision, previous_ids: current, ids, added: ids.length - current.length });
     } finally { row.doc.destroy(); }
   }
-  return { rows: prepared, field_revision: digest(field) };
+  const targetRevisions = [];
+  const targetIds = new Set(twoWay ? prepared.flatMap((r) => r.ids) : args.rows.flatMap((r) => r.target_row_ids));
+  if (twoWay && targetDb === db && prepared.some((row) => targetIds.has(row.row_id))) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'در پیوند دوطرفه گروهی، ردیف مبدأ نمی‌تواند مقصد ردیف دیگری در همان گروه باشد.');
+  }
+  if (twoWay && prepared.reduce((n, r) => n + r.ids.length, 0) > 50) {
+    throw new ToolError('LIMIT_EXCEEDED', 'پیوند دوطرفه گروهی تا ۵۰ ارتباط پشتیبانی می‌شود.');
+  }
+  for (const id of targetIds) {
+    const target = await readNativeRow({ ...native, databaseId: targetDb, rowId: id, write: twoWay });
+    try {
+      if (twoWay) {
+        const reverse = readNativeRelationIds(target, reciprocalId);
+        if (prepared.some((r) => r.previous_ids.includes(id) !== reverse.includes(r.row_id))) {
+          throw new ToolError('VERSION_CONFLICT', 'ارتباط معکوس با ردیف مبدأ سازگار نیست.');
+        }
+        targetRevisions.push([id, target.revision]);
+      }
+    } finally { target.doc.destroy(); }
+  }
+  return { rows: prepared, field_revision: digest(field), target_revision: digest(targetRevisions),
+    two_way: twoWay, target_database_id: targetDb, reciprocal_field_id: reciprocalId };
 }
 
 // Read the editor's saved grouping without changing the view or its rows.
@@ -1608,8 +1641,8 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
-    limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
-    unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
+    limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, bulk_reciprocal_links: 50, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
+    unsupported: ['two_way_relation_on_row_creation_or_bulk_row_creation', 'bulk_overlapping_self_reciprocal_relation', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
       'attachment_row_link', 'nested_or_list_rollup_evaluation', 'workspace_owner_transfer',
@@ -2365,9 +2398,10 @@ export async function executeExtended(name, args, context) {
     await store.update((state) => {
       state.bulkLinkPreviews ??= {};
       for (const [id, p] of Object.entries(state.bulkLinkPreviews)) if (p.expires < Date.now()) delete state.bulkLinkPreviews[id];
-      state.bulkLinkPreviews[previewId] = { userId, workspaceId, args, fieldRevision: prepared.field_revision, expires: Date.now() + 300000 };
+      state.bulkLinkPreviews[previewId] = { userId, workspaceId, args, fieldRevision: prepared.field_revision,
+        targetRevision: prepared.target_revision, expires: Date.now() + 300000 };
     });
-    return { preview_id: previewId, rows: prepared.rows.map(({ row_id, added }) => ({ row_id, added })),
+    return { preview_id: previewId, two_way: prepared.two_way, rows: prepared.rows.map(({ row_id, added }) => ({ row_id, added })),
       requires_confirmation: true, expires_in: 300 };
   }
   if (name === 'bulk_link_rows') {
@@ -2377,13 +2411,24 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش پیوند گروهی معتبر نیست.');
     }
     const prepared = await prepareBulkLinks(context, preview.args);
-    if (prepared.field_revision !== preview.fieldRevision) throw new ToolError('VERSION_CONFLICT', 'ساختار فیلد ارتباط تغییر کرده است.');
-    await store.update((state) => {
+    if (prepared.field_revision !== preview.fieldRevision || prepared.target_revision !== preview.targetRevision) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار یا ردیف مقصد ارتباط پس از پیش‌نمایش تغییر کرده است.');
+    }
+    const operationId = digest([userId, workspaceId, args.idempotency_key]);
+    const expires = Date.now() + 24 * 60 * 60 * 1000;
+    const canRollback = await store.update((state) => {
       const current = state.bulkLinkPreviews?.[args.preview_id];
       if (!current || current.used || current.expires < Date.now()) throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش قبلاً استفاده شده است.');
       current.used = true;
+      const operation = state.operations?.[operationId];
+      if (!operation || operation.status !== 'pending') return false;
+      operation.bulkLinkSnapshots = prepared.rows.filter((row) => row.added).map((row) => ({
+        row_id: row.row_id, previous_ids: row.previous_ids,
+      }));
+      operation.bulkLinkExpiresAt = expires;
+      return true;
     });
-    const confirmed = [];
+    const confirmed = [], revisions = [];
     for (const row of prepared.rows) {
       if (!row.added) continue;
       try {
@@ -2391,12 +2436,30 @@ export async function executeExtended(name, args, context) {
           field_id: preview.args.field_id, row_ids: row.ids, expected_revision: row.revision,
           idempotency_key: 'bulk-' + digest([args.preview_id, row.row_id]) }, context);
         confirmed.push(row.row_id);
+        const latest = await readNativeRow({ cloud, token, workspaceId, databaseId: preview.args.database_id, rowId: row.row_id });
+        try {
+          const ids = readNativeRelationIds(latest, preview.args.field_id);
+          if (digest(ids) !== digest(row.ids)) throw new ToolError('VERSION_CONFLICT', 'نتیجه پیوند ردیف تغییر کرده است.');
+          revisions.push({ row_id: row.row_id, revision: latest.revision });
+        } finally { latest.doc.destroy(); }
       } catch (error) {
+        const restored = [];
+        for (const entry of [...revisions].reverse()) {
+          const previous = prepared.rows.find((item) => item.row_id === entry.row_id);
+          try {
+            await executeExtended('set_row_relations', { database_id: preview.args.database_id, row_id: entry.row_id,
+              field_id: preview.args.field_id, row_ids: previous.previous_ids, expected_revision: entry.revision,
+              idempotency_key: 'compensate-link-' + digest([args.preview_id, entry.row_id]) }, context);
+            restored.push(entry.row_id);
+          } catch { /* Report the unconfirmed restoration for reconciliation. */ }
+        }
         throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه پیوندها تأیید نشد. ردیف‌های گزارش‌شده را بررسی کنید.', false,
-          { confirmed_row_ids: confirmed, uncertain_row_id: row.row_id, cause: error.code ?? 'UPSTREAM_ERROR' });
+          { confirmed_row_ids: confirmed, confirmed_restored: restored, uncertain_row_id: row.row_id, cause: error.code ?? 'UPSTREAM_ERROR' });
       }
     }
-    return { database_id: preview.args.database_id, row_ids: confirmed };
+    return { database_id: preview.args.database_id, row_ids: confirmed,
+      ...(canRollback && confirmed.length ? { inverse: { operation: 'restore_bulk_links', database_id: preview.args.database_id,
+        field_id: preview.args.field_id, field_revision: prepared.field_revision, rows: revisions, expires_at: expires } } : {}) };
   }
   if (name === 'move_database_row') {
     const { database_id: db, view_id: viewId, row_id: rowId, after_row_id: afterId } = args;
@@ -4081,6 +4144,46 @@ export async function executeExtended(name, args, context) {
           { confirmed_restored: restored });
       }
     }
+    if (op.result.inverse.operation === 'restore_bulk_links') {
+      const inverse = op.result.inverse, restored = [];
+      let attempted = false;
+      try {
+        if (!Number.isFinite(op.bulkLinkExpiresAt) || op.bulkLinkExpiresAt <= Date.now() ||
+            !Array.isArray(op.bulkLinkSnapshots) || inverse.rows.length !== op.bulkLinkSnapshots.length) {
+          throw new ToolError('VERSION_CONFLICT', 'نسخه پشتیبان پیوندهای گروهی موجود نیست یا منقضی شده است.');
+        }
+        const prepared = await prepareBulkLinks(context, { database_id: inverse.database_id, field_id: inverse.field_id,
+          rows: inverse.rows.map((row) => ({ row_id: row.row_id, expected_revision: row.revision, target_row_ids: [] })) });
+        if (prepared.field_revision !== inverse.field_revision) {
+          throw new ToolError('VERSION_CONFLICT', 'ساختار فیلد ارتباط تغییر کرده است.');
+        }
+        const entries = inverse.rows.map((row) => {
+          const saved = op.bulkLinkSnapshots.find((item) => item.row_id === row.row_id);
+          if (!saved) throw new ToolError('VERSION_CONFLICT', 'نسخه پشتیبان پیوند ردیف پیدا نشد.');
+          return { row, saved };
+        });
+        for (const { row, saved } of entries) {
+          attempted = true;
+          await executeExtended('set_row_relations', { database_id: inverse.database_id, row_id: row.row_id,
+            field_id: inverse.field_id, row_ids: saved.previous_ids, expected_revision: row.revision,
+            idempotency_key: 'restore-link-' + digest([args.operation_id, row.row_id]) }, context);
+          restored.push(row.row_id);
+        }
+        await store.update((state) => {
+          const item = state.operations[args.operation_id];
+          item.rolledBack = true;
+          delete item.bulkLinkSnapshots;
+        });
+        return { restored: true, row_ids: restored };
+      } catch (error) {
+        if (!attempted) {
+          await store.update((state) => { state.operations[args.operation_id].rolledBack = false; });
+          throw error;
+        }
+        throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه بازیابی پیوندها تأیید نشد. ردیف‌ها را بررسی کنید.', false,
+          { confirmed_restored: restored });
+      }
+    }
     if (op.result.inverse.operation === 'restore_rows') {
       const inverse = op.result.inverse;
       await databaseAccess(cloud, token, base, inverse.database_id, true);
@@ -4130,6 +4233,7 @@ export async function runAudited(name, args, context, execute) {
     state.operations ??= {};
     for (const operation of Object.values(state.operations)) {
       if (operation.bulkSnapshotExpiresAt <= Date.now()) delete operation.bulkSnapshots;
+      if (operation.bulkLinkExpiresAt <= Date.now()) delete operation.bulkLinkSnapshots;
     }
     const existing = state.operations[operationId];
     if (existing) {

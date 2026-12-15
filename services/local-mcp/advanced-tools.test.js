@@ -373,6 +373,71 @@ test('creates reciprocal relations and mirrors single-row changes with permissio
   assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), [sourceRow]);
 });
 
+test('previews and rolls back reciprocal bulk links including shared targets', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const a = '12345678-1234-4234-8234-123456789111', b = '12345678-1234-4234-8234-123456789112';
+  const item = '12345678-1234-4234-8234-123456789222';
+  f.addRow(a, 'فاکتور اول', 1); f.addRow(b, 'فاکتور دوم', 2); f.addRow(item, 'کالا', 3, target);
+  const cloud = async (path, token, options) => {
+    const match = new URL(path, 'http://cloud').pathname.match(/\/database\/([^/]+)\/fields$/);
+    if (match) {
+      const state = await readNativeDatabase({ cloud: f.cloud, token, workspaceId: ws, databaseId: match[1] });
+      try {
+        return describeNativeFields(state).map((field) => ({ id: field.id, name: field.name,
+          field_type: ({ 0: 'RichText', 1: 'Number', 10: 'Relation' })[field.type],
+          type_option: field.type === 10 ? { database_id: field.options.database_id } : field.options }));
+      } finally { state.doc.destroy(); }
+    }
+    return f.cloud(path, token, options);
+  };
+  const storage = {}, store = { update: async (fn) => fn(storage), read: async (fn) => fn(structuredClone(storage)) };
+  const context = { ...f.context, cloud, store };
+  const revision = async (databaseId, rowId) => {
+    const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId, rowId });
+    try { return row.revision; } finally { row.doc.destroy(); }
+  };
+  const links = async (databaseId, rowId, fieldId) => {
+    const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId, rowId });
+    try { return readNativeRelationIds(row, fieldId); } finally { row.doc.destroy(); }
+  };
+  const state = await readNativeDatabase({ cloud, token: 'test', workspaceId: ws, databaseId: db });
+  const dbRevision = state.revision; state.doc.destroy();
+  const field = await executeExtended('create_relation_field', { database_id: db, name: 'کالا',
+    target_database_id: target, two_way: true, reciprocal_name: 'فاکتورها',
+    expected_revision: dbRevision, idempotency_key: 'bulk-relation-field' }, context);
+  const input = { database_id: db, field_id: field.field_id, rows: [
+    { row_id: a, target_row_ids: [item], expected_revision: await revision(db, a) },
+    { row_id: b, target_row_ids: [item], expected_revision: await revision(db, b) },
+  ] };
+  const preview = await executeExtended('preview_bulk_link_rows', input, context);
+  assert.equal(preview.two_way, true);
+  const run = (name, args) => runAudited(name, args, context, () => executeExtended(name, args, context));
+  f.rowDocs.get(item).getMap('data').get('data').get('cells').get('price').set('data', '4');
+  await assert.rejects(executeExtended('bulk_link_rows', { preview_id: preview.preview_id, confirm: true,
+    idempotency_key: 'bulk-two-way-stale' }, context), (e) => e.code === 'VERSION_CONFLICT');
+  const fresh = await executeExtended('preview_bulk_link_rows', input, context);
+  const result = await run('bulk_link_rows', { preview_id: fresh.preview_id, confirm: true, idempotency_key: 'bulk-two-way-01' });
+  assert.deepEqual(await links(target, item, field.reciprocal_field_id), [a, b]);
+  const restored = await run('rollback_changes', { operation_id: result.operationId, confirm: true, idempotency_key: 'bulk-two-way-undo' });
+  assert.deepEqual(restored.data.row_ids, [a, b]);
+  assert.deepEqual(await links(db, a, field.field_id), []);
+  assert.deepEqual(await links(db, b, field.field_id), []);
+  assert.deepEqual(await links(target, item, field.reciprocal_field_id), []);
+  const retryPreview = await executeExtended('preview_bulk_link_rows', { ...input, rows: [
+    { row_id: a, target_row_ids: [item], expected_revision: await revision(db, a) },
+    { row_id: b, target_row_ids: [item], expected_revision: await revision(db, b) },
+  ] }, context);
+  const failingCloud = async (path, token, options) => {
+    if (path.endsWith('/' + b + '/web-update')) throw Error('connection lost');
+    return cloud(path, token, options);
+  };
+  await assert.rejects(executeExtended('bulk_link_rows', { preview_id: retryPreview.preview_id, confirm: true,
+    idempotency_key: 'bulk-two-way-failure' }, { ...context, cloud: failingCloud }),
+  (error) => error.code === 'PARTIAL_FAILURE' && error.details.confirmed_restored.includes(a));
+  assert.deepEqual(await links(db, a, field.field_id), []);
+  assert.deepEqual(await links(target, item, field.reciprocal_field_id), []);
+});
+
 test('creates both self-relation fields in one database update', async (t) => {
   const f = fixture(); t.after(f.close);
   const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
