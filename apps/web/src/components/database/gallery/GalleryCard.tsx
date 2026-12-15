@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Column,
   FieldType,
+  FieldVisibility,
   RowMetaKey,
   RowMeta,
   useCellSelector,
@@ -336,6 +337,12 @@ function countPersons(data: unknown): number {
 
 function GalleryProperty({ field, rowId }: { field: Column; rowId: string }) {
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
+  // Only an explicit empty text value is known here; an unresolved cell is not empty.
+  if (field.visibility === FieldVisibility.HideWhenEmpty && field.fieldType === FieldType.RichText &&
+      cell?.fieldType === FieldType.RichText && cell.data === '' && !('richText' in cell) && !('richTextReadOnly' in cell)) {
+    return null;
+  }
+
   // Figma (node 7451:52975): a single person shows avatar and name; several people show avatars only.
   const showPersonNames = field.fieldType !== FieldType.Person || countPersons(cell?.data) <= 1;
 
@@ -670,7 +677,7 @@ export const GalleryCard = memo(function GalleryCard({
             {propertyFields.length > 0 ? (
               <div
                 className={cn(
-                  'mt-2 flex min-w-0 gap-y-2 text-xs',
+                  'mt-2 flex min-w-0 gap-y-2 text-xs empty:mt-0',
                   compactMode ? 'flex-wrap items-center gap-x-3' : 'flex-col items-start'
                 )}
                 data-compact={compactMode}
