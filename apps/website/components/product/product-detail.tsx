@@ -17,7 +17,7 @@ export default function ProductDetail({ feature }: { feature: HambaftProductFeat
     : hambaftProductFeatures.filter((item) => item.slug !== feature.slug).slice(0, 2);
 
   return (
-    <main
+    <div
       lang='fa'
       dir='rtl'
       data-testid={`hambaft-product-detail-${feature.slug}`}
@@ -152,6 +152,6 @@ export default function ProductDetail({ feature }: { feature: HambaftProductFeat
           ))}
         </div>
       </section>
-    </main>
+    </div>
   );
 }

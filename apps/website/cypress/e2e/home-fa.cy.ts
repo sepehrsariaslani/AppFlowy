@@ -2293,7 +2293,9 @@ it('links the project delivery step to the client approval sample on mobile', ()
 it('explains that Web form preview does not save test responses', () => {
   cy.viewport(390, 844);
   cy.visit('/product/forms');
-  cy.get('main').within(() => {
+  cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
+  cy.get('a.hambaft-skip-link').should('have.attr', 'href', '#hambaft-main-content');
+  cy.get('#hambaft-main-content [data-testid="hambaft-product-detail-forms"]').within(() => {
     cy.contains('پاسخ آزمایشی فقط اعتبارسنجی می‌شود و در دیتابیس ثبت نمی‌شود.').should('be.visible');
     cy.contains('فرم عمومی مستقل روی سایت').should('be.visible');
   });
