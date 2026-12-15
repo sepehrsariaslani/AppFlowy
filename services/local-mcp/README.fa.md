@@ -4,7 +4,7 @@
 
 ابزارها فهرست پایگاه‌های داده، فیلدها، خواندن ردیف‌ها و ساخت ردیف را پوشش می‌دهند. خواندن و نوشتن با مجوز کاربر در Cloud محلی انجام می‌شود. توکن ورود مرورگر ذخیره نمی‌شود. سرویس فقط هش توکن‌های مستقل MCP و اطلاعات اتصال را در فایل داده نگه می‌دارد.
 
-برای اجرای آزمون از `npm test --prefix services/local-mcp` استفاده کنید. تصویر را با `docker build -t hambaft/local-mcp:2026-12-15-r4 services/local-mcp` بسازید. در میزبان هم‌بافت، تصویر پایهٔ آینه‌شده را می‌توان با `--build-arg NODE_IMAGE=mirror2.chabokan.net/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4` انتخاب کرد.
+برای اجرای آزمون از `npm test --prefix services/local-mcp` استفاده کنید. تصویر را با `docker build -t hambaft/local-mcp:2026-12-15-r5 services/local-mcp` بسازید. در میزبان هم‌بافت، تصویر پایهٔ آینه‌شده را می‌توان با `--build-arg NODE_IMAGE=mirror2.chabokan.net/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4` انتخاب کرد.
 
 بخش سرویس در `compose-service.yml` با تنظیم ورودی Nginx که مسیرهای MCP را به `appflowy_mcp:8002` می‌فرستد استفاده می‌شود. پوشهٔ `/srv/hambaft/mcp-data` باید برای شناسهٔ کاربری ۱۰۰۰۱ قابل نوشتن باشد. ذخیره‌سازی فایل برای یک نمونهٔ سرویس طراحی شده است. پشتیبان‌گیری و بازیابی آن همراه تنظیمات استقرار انجام می‌شود.
 

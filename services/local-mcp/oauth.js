@@ -48,17 +48,22 @@ export function verifyGoTrueToken(token, secret, now = Date.now()) {
   if (!Number.isInteger(claims.exp) || claims.exp <= nowSeconds || (claims.nbf && claims.nbf > nowSeconds + 30)) {
     throw new Error('invalid_session');
   }
-  if (claims.role !== 'authenticated' || typeof claims.sub !== 'string' || !isUuid(claims.sub)) {
+  // Self-hosted GoTrue can issue user sessions with an empty role or the
+  // application's supabase_admin role. Require a real session identifier
+  // for every accepted role. Workspace authorization is checked by Cloud.
+  if (!['authenticated', '', 'supabase_admin'].includes(claims.role) ||
+      !['authenticated', ''].includes(claims.aud) ||
+      claims.is_anonymous === true || !isUuid(claims.session_id) || !isUuid(claims.sub)) {
     throw new Error('invalid_session');
   }
-  if (typeof claims.email !== 'string') throw new Error('invalid_session');
+  if (typeof claims.email !== 'string' || !claims.email) throw new Error('invalid_session');
   return claims;
 }
 
-export function signGoTrueToken({ userId, email, secret, sessionId, now = Date.now(), ttlSeconds = 300 }) {
+export function signGoTrueToken({ userId, email, secret, sessionId, role = 'authenticated', audience = 'authenticated', now = Date.now(), ttlSeconds = 300 }) {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const claims = {
-    aud: 'authenticated',
+    aud: audience,
     exp: Math.floor(now / 1000) + ttlSeconds,
     iat: Math.floor(now / 1000),
     sub: userId,
@@ -66,7 +71,7 @@ export function signGoTrueToken({ userId, email, secret, sessionId, now = Date.n
     phone: '',
     app_metadata: {},
     user_metadata: {},
-    role: 'authenticated',
+    role,
     ...(isUuid(sessionId) ? { session_id: sessionId } : {}),
   };
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
@@ -140,5 +145,8 @@ export function verifyPkce(verifier, challenge, method) {
 
 /** Resource-server audience token; user refresh tokens are never stored or copied. */
 export function mintCloudUserToken(session, secret, now = Date.now()) {
-  return signGoTrueToken({ userId: session.user_id, email: session.email, sessionId: session.gotrue_session_id, secret, now, ttlSeconds: 300 });
+  return signGoTrueToken({
+    userId: session.user_id, email: session.email, sessionId: session.gotrue_session_id,
+    role: session.gotrue_role, audience: session.gotrue_audience, secret, now, ttlSeconds: 300,
+  });
 }

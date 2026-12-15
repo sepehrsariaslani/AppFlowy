@@ -17,6 +17,17 @@ const database = '12345678-1234-4234-8234-123456789aaa';
 const origin = 'https://app.example.test';
 const redirect = 'https://chatgpt.com/oauth/callback';
 
+test('accepts self-hosted GoTrue user sessions and rejects service credentials', () => {
+  for (const role of ['', 'authenticated', 'supabase_admin']) {
+    const token = signGoTrueToken({ userId: user, email: 'user@example.test', secret, sessionId: loginSession, role, audience: '' });
+    assert.equal(verifyGoTrueToken(token, secret).role, role);
+  }
+  for (const options of [{ role: 'service_role', sessionId: loginSession }, { role: '', sessionId: undefined }, { role: 'anon', sessionId: loginSession }]) {
+    const token = signGoTrueToken({ userId: user, email: 'user@example.test', secret, ...options });
+    assert.throws(() => verifyGoTrueToken(token, secret), /invalid_session/);
+  }
+});
+
 test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'hambaft-mcp-'));
   const store = await new JsonStore(join(dir, 'store.json')).open();
@@ -58,7 +69,7 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const registration = await json('/api/mcp/oauth/register', { client_name: 'ChatGPT', redirect_uris: [redirect], token_endpoint_auth_method: 'none' });
   assert.equal(registration.status, 201);
   const { client_id: clientId } = await registration.json();
-  const login = signGoTrueToken({ userId: user, email: 'admin@example.test', secret, sessionId: loginSession });
+  const login = signGoTrueToken({ userId: user, email: 'admin@example.test', secret, sessionId: loginSession, role: '', audience: '' });
   const verifier = 'a'.repeat(43);
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   const grant = { client_id: clientId, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', workspace_id: workspace, state: 'state', scope: 'read' };
@@ -88,6 +99,7 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal(write.result.isError, true);
   assert.equal(verifyGoTrueToken(calls.at(-1).token, secret).sub, user);
   assert.equal(verifyGoTrueToken(calls.at(-1).token, secret).session_id, loginSession);
+  assert.equal(verifyGoTrueToken(calls.at(-1).token, secret).role, '');
   const consentWrite = await (await json('/api/mcp/authorize/code', { ...grant, scope: 'read write' }, login)).json();
   const writeCode = new URL(consentWrite.redirect_url).searchParams.get('code');
   const writeTokens = await (await form({ ...exchange, code: writeCode })).json();
