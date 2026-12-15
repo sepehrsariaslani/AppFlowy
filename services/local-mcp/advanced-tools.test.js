@@ -14,6 +14,7 @@ const parent = '12345678-1234-4234-8234-123456789eee';
 const base = '/api/workspace/' + ws;
 function fixture() {
   const docs = new Map();
+  const rowDocs = new Map();
   function database(id, viewId) {
     const doc = new Y.Doc();
     const data = new Y.Map();
@@ -44,7 +45,7 @@ function fixture() {
     const url = new URL(path, 'http://cloud');
     const p = url.pathname;
     if (p === '/api/workspace') return [{ workspace_id: ws, role: 'Owner' }];
-    if (p.endsWith('/permission')) return { object_id: p.split('/').at(-2), collab_type: 1,
+    if (p.endsWith('/permission')) return { object_id: p.split('/').at(-2), collab_type: Number(url.searchParams.get('collab_type')),
       governing_view_id: view, can_read: true, can_write: true };
     if (p.endsWith('/folder')) return { view_id: url.searchParams.get('root_view_id'), access_level: 50, is_locked: locked };
     if (p === base + '/database') return [{ id: db, views: [{ view_id: view }, { view_id: dashboard }] }];
@@ -56,6 +57,11 @@ function fixture() {
     if (p.includes('/page-view/')) return { view: { view_id: p.split('/').at(-1), parent_view_id: parent, name: 'جدول' } };
     const match = p.match(/\/collab\/([^/]+)(\/web-update)?$/);
     if (match) {
+      if (url.searchParams.get('collab_type') === '4') {
+        const doc = rowDocs.get(match[1]);
+        if (!doc) throw Error('unknown row');
+        return { object_id: match[1], version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(doc)) };
+      }
       const entry = docs.get(match[1]);
       if (!entry) throw Error('unknown database');
       if (match[2]) { Y.applyUpdate(entry.doc, Uint8Array.from(options.body.doc_state)); writes++; return null; }
@@ -64,9 +70,19 @@ function fixture() {
     if (p.endsWith('/fields')) return [{ id: 'price', name: 'قیمت', field_type: 'Number' }, { id: 'title', name: 'نام', field_type: 'RichText' }];
     throw Error('unexpected path: ' + p);
   };
-  return { docs, cloud, writes: () => writes, lock: () => { locked = true; },
+  function addRow(id, title, price) {
+    const doc = new Y.Doc(), row = new Y.Map(), cells = new Y.Map();
+    doc.getMap('data').set('data', row);
+    row.set('id', id); row.set('database_id', db); row.set('cells', cells);
+    for (const [fieldId, type, value] of [['title', 0, title], ['price', 1, price]]) {
+      const cell = new Y.Map(); cell.set('field_type', type); cell.set('data', value); cells.set(fieldId, cell);
+    }
+    rowDocs.set(id, doc);
+    for (const v of docs.get(db).data.get('views').values()) v.get('row_orders').push([{ id }]);
+  }
+  return { docs, cloud, addRow, writes: () => writes, lock: () => { locked = true; },
     context: { cloud, token: 'test', workspaceId: ws, userId: 'test', scope: 'read write delete admin' },
-    close: () => { for (const { doc } of docs.values()) doc.destroy(); } };
+    close: () => { for (const { doc } of docs.values()) doc.destroy(); for (const doc of rowDocs.values()) doc.destroy(); } };
 }
 
 test('uses web formula syntax and type checking', () => {
@@ -143,4 +159,99 @@ test('creates a dashboard with native widgets and renames a view', async (t) => 
   const updated = await readNativeDatabase(native);
   try { assert.equal(describeNativeView(updated, dashboard).name, 'نمای تازه'); }
   finally { updated.doc.destroy(); }
+});
+
+test('manages multi-source dashboard widgets and layout without editing source databases', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const context = f.context;
+  const run = (name, args) => executeExtended(name, args, context);
+  const created = await run('create_dashboard', { database_id: db, view_id: view, name: 'نمای پروژه‌ها',
+    widgets: [{ database_id: db, view_id: view }, { database_id: target, view_id: parent }],
+    idempotency_key: 'multi-dashboard-001' });
+  const baseArgs = { database_id: db, view_id: created.view_id };
+  const snapshot = () => run('get_dashboard', baseArgs);
+  let state = await snapshot();
+  assert.equal(state.rows.length, 2);
+  assert.equal(state.rows[1].widgets[0].database_id, target);
+  const [first, second] = state.rows.map((r) => r.widgets[0].id);
+  const layout = { ...baseArgs, expected_revision: state.revision, idempotency_key: 'layout-001',
+    rows: [{ id: state.rows[0].id, height: 400, widgets: [{ id: first, width: 7 }, { id: second, width: 5 }] }] };
+  await run('set_dashboard_layout', layout);
+  state = await snapshot();
+  assert.equal(state.rows.length, 1);
+  assert.deepEqual(state.rows[0].widgets.map((w) => w.width), [7, 5]);
+  await assert.rejects(run('set_dashboard_layout', { ...layout, expected_revision: state.revision,
+    rows: [{ height: 400, widgets: [{ id: first, width: 12 }] }] }), (e) => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(run('remove_dashboard_widget', { ...baseArgs, widget_id: second,
+    expected_revision: layout.expected_revision, idempotency_key: 'remove-stale-001' }), (e) => e.code === 'VERSION_CONFLICT');
+  await run('remove_dashboard_widget', { ...baseArgs, widget_id: second,
+    expected_revision: state.revision, idempotency_key: 'remove-001' });
+  state = await snapshot();
+  assert.equal(state.rows[0].widgets[0].width, 12);
+  const added = await run('add_dashboard_widget', { ...baseArgs, source: { database_id: target, view_id: parent },
+    expected_revision: state.revision, idempotency_key: 'add-widget-001' });
+  state = await snapshot();
+  assert.equal(state.rows[1].widgets[0].id, added.widget_id);
+  await assert.rejects(run('update_dashboard_widget', { ...baseArgs, widget_id: added.widget_id,
+    source: { database_id: db, view_id: view }, expected_revision: state.revision,
+    idempotency_key: 'duplicate-001' }), (e) => e.code === 'VALIDATION_ERROR');
+  await run('update_dashboard', { ...baseArgs, name: 'داشبورد تازه', expected_revision: state.revision,
+    idempotency_key: 'rename-dashboard-001' });
+  assert.equal(f.docs.get(target).data.get('views').size, 1);
+});
+
+test('rejects inaccessible and mismatched dashboard sources before creating anything', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const cloud = async (path, token, options) => {
+    if (path.includes('/collab/' + target + '/permission')) {
+      return { object_id: target, collab_type: 1, can_read: false };
+    }
+    return f.cloud(path, token, options);
+  };
+  await assert.rejects(executeExtended('create_dashboard', { database_id: db, view_id: view, name: 'داشبورد',
+    widgets: [{ database_id: target, view_id: parent }], idempotency_key: 'deny-dashboard-001' },
+  { ...f.context, cloud }), (e) => e.code === 'PERMISSION_DENIED');
+  assert.equal(f.writes(), 0);
+  await assert.rejects(executeExtended('create_dashboard', { database_id: db, view_id: view, name: 'داشبورد',
+    widgets: [{ database_id: db, view_id: parent }], idempotency_key: 'mismatch-dashboard-001' },
+  f.context), (e) => e.code === 'RESOURCE_NOT_FOUND');
+  assert.equal(f.writes(), 0);
+});
+
+test('creates chart settings compatible with web and queries typed rows', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const run = (name, args) => executeExtended(name, args, f.context);
+  const config = { chart_type: 'bar', aggregation: 'sum', x_field_id: 'title', y_field_id: 'price' };
+  await assert.rejects(run('create_chart', { database_id: db, view_id: view, name: 'نمودار',
+    chart: { ...config, y_field_id: 'title' }, idempotency_key: 'invalid-chart-001' }), (e) => e.code === 'VALIDATION_ERROR');
+  assert.equal(f.writes(), 0);
+  const created = await run('create_chart', { database_id: db, view_id: view, name: 'نمودار',
+    chart: config, idempotency_key: 'create-chart-001' });
+  const native = await readNativeDatabase({ cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db });
+  try {
+    const raw = native.database.get('views').get(created.view_id).get('layout_settings').get('3');
+    assert.equal(raw.get('chart_type'), 0n);
+    assert.equal(raw.get('aggregation_type_pb'), 1n);
+    assert.equal(raw.get('chartType'), 0);
+  } finally { native.doc.destroy(); }
+  f.addRow('12345678-1234-4234-8234-123456789001', 'الف', '10');
+  f.addRow('12345678-1234-4234-8234-123456789002', 'الف', '20');
+  f.addRow('12345678-1234-4234-8234-123456789003', 'ب', null);
+  const args = { database_id: db, view_id: created.view_id };
+  let result = await run('query_chart_data', args);
+  assert.deepEqual(result.groups.map((g) => [g.label, g.value]), [['الف', 30], ['ب', 0]]);
+  await run('update_chart', { ...args, chart: { ...config, aggregation: 'average' },
+    expected_revision: result.revision, idempotency_key: 'update-chart-001' });
+  result = await run('query_chart_data', args);
+  assert.deepEqual(result.groups.map((g) => [g.label, g.value]), [['الف', 15], ['ب', null]]);
+  await assert.rejects(run('update_chart', { ...args, chart: config, expected_revision: created.revision,
+    idempotency_key: 'stale-chart-001' }), (e) => e.code === 'VERSION_CONFLICT');
+  await run('update_chart', { ...args, chart: { chart_type: 'number', aggregation: 'count' },
+    expected_revision: result.revision, idempotency_key: 'number-chart-001' });
+  result = await run('query_chart_data', args);
+  assert.equal(result.groups[0].value, 3);
+  const filters = new Y.Array();
+  f.docs.get(db).data.get('views').get(created.view_id).set('filters', filters);
+  filters.push([{ id: 'filter' }]);
+  await assert.rejects(run('query_chart_data', args), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
 });

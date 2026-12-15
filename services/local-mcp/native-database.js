@@ -265,21 +265,25 @@ export function renameNativeView(state, viewId, name) {
   state.doc.transact(() => view.set('name', name), 'hambaft-mcp');
 }
 
-export function configureNativeDashboard(state, viewId, widgetViewIds) {
+export function configureNativeDashboard(state, viewId, widgets) {
   const view = nativeView(state, viewId);
-  if (Number(view.get('layout')) !== 0 || !widgetViewIds.length || widgetViewIds.length > 12 ||
-      new Set(widgetViewIds).size !== widgetViewIds.length || widgetViewIds.includes(viewId)) {
+  const databaseId = state.database.get('id');
+  if (Number(view.get('layout')) !== 0 || !widgets.length || widgets.length > 12 ||
+      new Set(widgets.map((w) => w.view_id)).size !== widgets.length || widgets.some((w) => w.view_id === viewId)) {
     throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ یا ویجت‌های داشبورد معتبر نیستند.');
   }
-  for (const id of widgetViewIds) {
-    if (Number(nativeView(state, id).get('layout')) === 9) throw new ToolError('VALIDATION_ERROR', 'داشبورد نمی‌تواند ویجت خودش باشد.');
+  // Other databases have already been checked for read access and view identity by the caller.
+  for (const widget of widgets) {
+    if (widget.database_id === databaseId && Number(nativeView(state, widget.view_id).get('layout')) === 9) {
+      throw new ToolError('VALIDATION_ERROR', 'داشبورد نمی‌تواند ویجت داشبورد دیگری باشد.');
+    }
   }
   let layouts = view.get('layout_settings');
   if (layouts !== undefined && !(layouts instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'چیدمان نما معتبر نیست.');
   if (layouts?.has('9')) throw new ToolError('VERSION_CONFLICT', 'تنظیمات داشبورد از قبل وجود دارد.');
-  const rows = widgetViewIds.map((id) => ({
+  const rows = widgets.map((widget) => ({
     id: 'r:' + randomBytes(6).toString('base64url'), height: 360,
-    widgets: [{ id: 'w:' + randomBytes(6).toString('base64url'), view_id: id, database_id: state.database.get('id'), width: 12 }],
+    widgets: [{ id: 'w:' + randomBytes(6).toString('base64url'), view_id: widget.view_id, database_id: widget.database_id, width: 12 }],
   }));
   state.doc.transact(() => {
     if (!layouts) { layouts = new Y.Map(); view.set('layout_settings', layouts); }
@@ -289,4 +293,98 @@ export function configureNativeDashboard(state, viewId, widgetViewIds) {
     layouts.set('9', setting);
     view.set('layout', 9);
   }, 'hambaft-mcp');
+}
+
+export function readNativeDashboard(state, viewId) {
+  const view = nativeView(state, viewId);
+  if (Number(view.get('layout')) !== 9) throw new ToolError('VALIDATION_ERROR', 'این نما داشبورد نیست.');
+  const setting = view.get('layout_settings')?.get?.('9');
+  const rows = setting?.get?.('rows');
+  if (!(setting instanceof Y.Map) || !Array.isArray(rows) || rows.some((row) =>
+    !row || !Array.isArray(row.widgets) || row.widgets.some((w) =>
+      !w || typeof w.id !== 'string' || typeof w.view_id !== 'string' || typeof w.database_id !== 'string'))) {
+    throw new ToolError('VERSION_CONFLICT', 'ساختار داشبورد معتبر نیست.');
+  }
+  const ids = rows.flatMap((r) => r.widgets.map((w) => w.id));
+  if (new Set(ids).size !== ids.length) throw new ToolError('VERSION_CONFLICT', 'شناسه ویجت‌ها تکراری است.');
+  return { view, setting, rows: structuredClone(rows), revision: state.revision };
+}
+
+export function writeNativeDashboardRows(state, viewId, rows) {
+  const { setting } = readNativeDashboard(state, viewId);
+  state.doc.transact(() => setting.set('rows', rows), 'hambaft-mcp');
+}
+
+export function newDashboardRow(widget) {
+  return { id: 'r:' + randomBytes(6).toString('base64url'), height: 360,
+    widgets: [{ id: 'w:' + randomBytes(6).toString('base64url'), ...widget, width: 12 }] };
+}
+
+// The web editor writes chart enum values as yrs BigInt, with legacy numeric mirrors.
+function setNativeBigInt(map, key, value) {
+  const doc = map.doc;
+  const left = map._map.get(key) ?? null;
+  new Y.Item(Y.createID(doc.clientID, Y.getState(doc.store, doc.clientID)), left, left && left.lastId,
+    null, null, map, key, new Y.ContentAny([BigInt(value)])).integrate(doc._transaction, 0);
+}
+
+export function validateNativeChartConfig(state, config) {
+  const fields = describeNativeFields(state);
+  const x = fields.find((field) => field.id === config.x_field_id);
+  const y = fields.find((field) => field.id === config.y_field_id);
+  const types = { bar: 0, line: 1, horizontal_bar: 2, donut: 3, number: 4 };
+  const aggregations = { count: 0, sum: 1, average: 2, min: 3, max: 4 };
+  if (!Object.hasOwn(types, config.chart_type) || !Object.hasOwn(aggregations, config.aggregation) ||
+      config.chart_type !== 'number' && (!x || ![0, 3, 5].includes(x.type)) ||
+      config.chart_type === 'number' && config.x_field_id ||
+      config.aggregation !== 'count' && (!y || y.type !== 1) ||
+      config.aggregation === 'count' && config.y_field_id) {
+    throw new ToolError('VALIDATION_ERROR', 'فیلدهای نمودار یا نوع محاسبه معتبر نیستند.');
+  }
+  return { types, aggregations };
+}
+
+export function configureNativeChart(state, viewId, config, creating = false) {
+  const view = nativeView(state, viewId);
+  if (Number(view.get('layout')) !== (creating ? 0 : 3)) {
+    throw new ToolError('VALIDATION_ERROR', 'نوع نمای نمودار معتبر نیست.');
+  }
+  const { types, aggregations } = validateNativeChartConfig(state, config);
+  state.doc.transact(() => {
+    let layouts = view.get('layout_settings');
+    if (!layouts) { layouts = new Y.Map(); view.set('layout_settings', layouts); }
+    if (!(layouts instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات نمای نمودار معتبر نیست.');
+    let setting = layouts.get('3');
+    if (!setting) { setting = new Y.Map(); layouts.set('3', setting); }
+    if (!(setting instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات نمودار معتبر نیست.');
+    const type = types[config.chart_type], aggregation = aggregations[config.aggregation];
+    for (const [key, value] of Object.entries({ chart_type: type, aggregation_type: aggregation,
+      aggregation_type_pb: aggregation, date_condition: 3 })) setNativeBigInt(setting, key, value);
+    for (const [key, value] of Object.entries({ x_field_id: config.x_field_id ?? '', y_field_id: config.y_field_id ?? '',
+      show_empty_values: false, chartType: type, aggregationType: aggregation, dateCondition: 3,
+      xFieldId: config.x_field_id ?? '', yFieldId: config.y_field_id ?? '', showEmptyValues: true })) setting.set(key, value);
+    view.set('layout', 3);
+  }, 'hambaft-mcp');
+}
+
+export function readNativeChart(state, viewId) {
+  const view = nativeView(state, viewId);
+  if (Number(view.get('layout')) !== 3) throw new ToolError('VALIDATION_ERROR', 'این نما نمودار نیست.');
+  const setting = view.get('layout_settings')?.get?.('3');
+  if (!(setting instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات نمودار موجود نیست.');
+  const raw = jsonValue(setting);
+  const chartType = Number(raw.chart_type ?? raw.chartType ?? 0);
+  const aggregation = Number(raw.aggregation_type_pb ?? raw.aggregation_type ?? raw.aggregationType ?? 0);
+  const chart_type = ['bar', 'line', 'horizontal_bar', 'donut', 'number'][chartType];
+  const aggregationName = ['count', 'sum', 'average', 'min', 'max'][aggregation];
+  if (!chart_type || !aggregationName || raw.show_empty_values ||
+      raw.show_empty_values === undefined && raw.showEmptyValues === false || raw.group_by_field_id || raw.hidden_groups?.length ||
+      raw.cumulative || raw.x_sort && raw.x_sort !== 'auto' ||
+      raw.x_text_grouping && raw.x_text_grouping !== 'exact' ||
+      raw.x_number_bucket_size || raw.x_number_bucket_min || raw.x_number_bucket_max ||
+      (view.get('filters')?.length ?? 0) > 0 || (view.get('filters')?.size ?? 0) > 0) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'تنظیمات پیشرفته این نمودار برای خواندن پشتیبانی نمی‌شود.');
+  }
+  return { chart_type, aggregation: aggregationName, x_field_id: raw.x_field_id ?? raw.xFieldId ?? '',
+    y_field_id: raw.y_field_id ?? raw.yFieldId ?? '', revision: state.revision };
 }

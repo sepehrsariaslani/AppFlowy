@@ -3,7 +3,7 @@ import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { addNativeField, changeRowOrders, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -107,10 +107,53 @@ define('restore_database_rows', 'حداکثر ۲۰ ردیف سطل زباله ر
 define('create_database_view', 'نمای پیوندی جدول، برد یا تقویم را از یک نمای موجود می‌سازد.', write({
   view_id: uuid, name: string(200), layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
 }, ['view_id', 'name', 'layout']), 'write');
-define('create_dashboard', 'داشبورد پیوندی با ویجت‌های نماهای همین پایگاه داده می‌سازد.', write({
+const dashboardSource = object({ database_id: uuid, view_id: uuid }, ['database_id', 'view_id']);
+const widgetId = string(128);
+define('create_dashboard', 'داشبورد پیوندی با نماهای یک یا چند پایگاه داده مجاز می‌سازد.', write({
   database_id: uuid, view_id: uuid, name: string(200),
   widget_view_ids: { type: 'array', minItems: 1, maxItems: 12, items: uuid },
+  widgets: { type: 'array', minItems: 1, maxItems: 12, items: dashboardSource },
 }, ['database_id', 'view_id', 'name']), 'write');
+define('get_dashboard', 'چیدمان و شناسه ویجت‌های داشبورد را می‌خواند.', object({
+  database_id: uuid, view_id: uuid,
+}, ['database_id', 'view_id']));
+define('update_dashboard', 'نام داشبورد را با کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, name: string(200), expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'view_id', 'name', 'expected_revision']), 'write');
+define('add_dashboard_widget', 'نمای مجاز را به‌عنوان ویجت به داشبورد پیوند می‌دهد.', write({
+  database_id: uuid, view_id: uuid, source: dashboardSource, expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'view_id', 'source', 'expected_revision']), 'write');
+define('update_dashboard_widget', 'منبع یک ویجت را بدون تغییر نمای مقصد عوض می‌کند.', write({
+  database_id: uuid, view_id: uuid, widget_id: widgetId, source: dashboardSource,
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'view_id', 'widget_id', 'source', 'expected_revision']), 'write');
+define('remove_dashboard_widget', 'پیوند ویجت را از داشبورد برمی‌دارد و نمای مقصد را حفظ می‌کند.', write({
+  database_id: uuid, view_id: uuid, widget_id: widgetId,
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'view_id', 'widget_id', 'expected_revision']), 'write');
+define('set_dashboard_layout', 'ترتیب، اندازه و ردیف‌بندی همه ویجت‌های داشبورد را تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+  rows: { type: 'array', maxItems: 12, items: object({
+    id: widgetId, height: integer(240, 1200),
+    widgets: { type: 'array', minItems: 1, maxItems: 12, items: object({
+      id: widgetId, width: integer(1, 12),
+    }, ['id', 'width']) },
+  }, ['height', 'widgets']) },
+}, ['database_id', 'view_id', 'expected_revision', 'rows']), 'write');
+const chartConfig = object({
+  chart_type: { type: 'string', enum: ['bar', 'line', 'horizontal_bar', 'donut', 'number'] },
+  aggregation: { type: 'string', enum: ['count', 'sum', 'average', 'min', 'max'] },
+  x_field_id: fieldId, y_field_id: fieldId,
+}, ['chart_type', 'aggregation']);
+define('create_chart', 'نمای نمودار پیوندی با گروه‌بندی متن، انتخاب یا تیک می‌سازد.', write({
+  database_id: uuid, view_id: uuid, name: string(200), chart: chartConfig,
+}, ['database_id', 'view_id', 'name', 'chart']), 'write');
+define('update_chart', 'نوع، فیلدها و محاسبه نمودار را با کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, chart: chartConfig, expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'view_id', 'chart', 'expected_revision']), 'write');
+define('query_chart_data', 'داده نمودارهای ساده را تا ۲۰۰ ردیف محاسبه می‌کند.', object({
+  database_id: uuid, view_id: uuid,
+}, ['database_id', 'view_id']));
 define('create_database', 'پایگاه داده جدولی و فیلدهای اولیه را می‌سازد.', write({
   parent_id: uuid, name: string(200), fields: { type: 'array', maxItems: 20, items: fieldDefinition },
 }, ['parent_id', 'name']), 'write');
@@ -376,6 +419,129 @@ async function prepareRollup(context, fields, args) {
     calculation_type: calculations[args.calculation], show_as: 0, condition_value: '' };
 }
 
+async function validateDashboardSources(context, sources, forbiddenViewId) {
+  const { cloud, token, workspaceId, base } = context;
+  if (new Set(sources.map((source) => source.view_id)).size !== sources.length) {
+    throw new ToolError('VALIDATION_ERROR', 'نمای ویجت باید یکتا باشد.');
+  }
+  for (const source of sources) {
+    if (source.view_id === forbiddenViewId) throw new ToolError('VALIDATION_ERROR', 'داشبورد نمی‌تواند ویجت خودش باشد.');
+    await databaseAccess(cloud, token, base, source.database_id);
+    await pageInfo(cloud, token, base, source.view_id);
+    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: source.database_id });
+    try {
+      if (Number(describeNativeView(state, source.view_id).layout) === 9) {
+        throw new ToolError('VALIDATION_ERROR', 'داشبورد نمی‌تواند ویجت داشبورد دیگری باشد.');
+      }
+    } finally { state.doc.destroy(); }
+  }
+}
+
+function chartCell(row, field) {
+  const cell = row.row.get('cells').get(field.id);
+  if (!cell) return null;
+  const type = Number(cell.get?.('field_type'));
+  const source = cell.get?.('source_field_type');
+  if (type !== field.type || source != null && Number(source) !== field.type || cell.has?.('rich_text')) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب سلول نمودار برای محاسبه پشتیبانی نمی‌شود.');
+  }
+  const value = cell.get('data');
+  if (value == null || value === '') return null;
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'مقدار سلول نمودار معتبر نیست.');
+  }
+  return value;
+}
+
+export function aggregateChartRows(rows, aggregation) {
+  const numbers = rows.map((r) => r.number).filter((n) => n !== null);
+  if (numbers.some((n) => typeof n !== 'number' || !Number.isFinite(n))) {
+    throw new ToolError('VALIDATION_ERROR', 'مقدار عددی نمودار معتبر نیست.');
+  }
+  if (aggregation === 'count') return rows.length;
+  if (aggregation === 'sum') return numbers.reduce((a, b) => a + b, 0);
+  if (!numbers.length) return null;
+  if (aggregation === 'average') return numbers.reduce((a, b) => a + b, 0) / numbers.length;
+  if (aggregation === 'min') return Math.min(...numbers);
+  if (aggregation === 'max') return Math.max(...numbers);
+  throw new ToolError('UNSUPPORTED_CAPABILITY', 'محاسبه نمودار پشتیبانی نمی‌شود.');
+}
+
+async function queryNativeChart(context, databaseId, viewId) {
+  const { cloud, token, workspaceId, base } = context;
+  await databaseAccess(cloud, token, base, databaseId);
+  await pageInfo(cloud, token, base, viewId);
+  const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+  let chart, fields, orders, revision;
+  try {
+    chart = readNativeChart(native, viewId);
+    validateNativeChartConfig(native, chart);
+    fields = describeNativeFields(native);
+    const view = readNativeGridQuery(native, viewId);
+    orders = view.row_orders.filter((row) => !row.is_deleted);
+    revision = native.revision;
+  } finally { native.doc.destroy(); }
+  if (orders.length > 200 || orders.some((r) => !isUuid(r.id)) || new Set(orders.map((r) => r.id)).size !== orders.length) {
+    throw new ToolError('LIMIT_EXCEEDED', 'خواندن نمودار تا ۲۰۰ ردیف معتبر پشتیبانی می‌شود.');
+  }
+  const x = fields.find((f) => f.id === chart.x_field_id);
+  const y = fields.find((f) => f.id === chart.y_field_id);
+  let options = [];
+  if (x?.type === 3) {
+    try { options = JSON.parse(x.options.content ?? '{}').options ?? []; }
+    catch { throw new ToolError('VERSION_CONFLICT', 'گزینه‌های فیلد نمودار معتبر نیستند.'); }
+  }
+  const data = [];
+  for (let i = 0; i < orders.length; i += 8) {
+    const batch = await Promise.all(orders.slice(i, i + 8).map(async ({ id }) => {
+      const state = await readNativeRow({ cloud, token, workspaceId, databaseId, rowId: id });
+      try {
+        const raw = x ? chartCell(state, x) : null;
+        const group = !x ? null : x.type === 5 ? (raw === true || /^(1|true|yes)$/i.test(String(raw))) : raw;
+        const label = x?.type === 3 ? options.find((option) => option.id === group)?.name ?? null : group;
+        const rawNumber = y ? chartCell(state, y) : null;
+        const number = rawNumber === null ? null : Number(rawNumber);
+        if (number !== null && !Number.isFinite(number)) throw new ToolError('VALIDATION_ERROR', 'عدد نمودار معتبر نیست.');
+        return { id, group, label, number };
+      } finally { state.doc.destroy(); }
+    }));
+    data.push(...batch);
+  }
+  const groups = new Map();
+  if (chart.chart_type === 'number') groups.set('all', { key: 'all', label: null, rows: [] });
+  for (const row of data) {
+    const key = chart.chart_type === 'number' ? 'all' : JSON.stringify(row.group);
+    if (!groups.has(key)) groups.set(key, { key, label: row.label, rows: [] });
+    groups.get(key).rows.push(row);
+  }
+  return { chart, revision, row_count: data.length, groups: [...groups.values()].map(({ key, label, rows }) => ({
+    key, label, value: aggregateChartRows(rows, chart.aggregation), row_ids: rows.map((row) => row.id),
+  })) };
+}
+
+function arrangeDashboardRows(current, requested) {
+  const widgets = new Map(current.flatMap((row) => row.widgets.map((widget) => [widget.id, widget])));
+  const oldRows = new Map(current.map((row) => [row.id, row]));
+  const seenWidgets = new Set(), seenRows = new Set();
+  const rows = requested.map((row) => {
+    if (row.id && (!oldRows.has(row.id) || seenRows.has(row.id))) {
+      throw new ToolError('VALIDATION_ERROR', 'شناسه ردیف چیدمان معتبر نیست.');
+    }
+    const id = row.id ?? 'r:' + randomBytes(6).toString('base64url');
+    seenRows.add(id);
+    if (row.widgets.reduce((sum, widget) => sum + widget.width, 0) !== 12) {
+      throw new ToolError('VALIDATION_ERROR', 'مجموع عرض ویجت‌های هر ردیف باید ۱۲ باشد.');
+    }
+    return { ...(oldRows.get(id) ?? {}), id, height: row.height, widgets: row.widgets.map((item) => {
+      if (!widgets.has(item.id) || seenWidgets.has(item.id)) throw new ToolError('VALIDATION_ERROR', 'شناسه ویجت معتبر نیست.');
+      seenWidgets.add(item.id);
+      return { ...widgets.get(item.id), width: item.width };
+    }) };
+  });
+  if (seenWidgets.size !== widgets.size) throw new ToolError('VALIDATION_ERROR', 'چیدمان باید همه ویجت‌ها را یک بار شامل شود.');
+  return rows;
+}
+
 export async function executeExtended(name, args, context) {
   const spec = byName.get(name);
   if (!spec) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
@@ -390,9 +556,9 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ],
-    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300 },
+    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, chart_rows: 200 },
     unsupported: ['two_way_relation_write', 'formula_cloud_evaluation', 'field_delete_or_type_change', 'permanent_row_delete',
-      'view_delete_or_layout_change', 'saved_view_filters', 'grouped_view_query', 'dashboard_cross_database_widgets', 'automation',
+      'view_delete_or_layout_change', 'saved_view_filters', 'grouped_view_query', 'advanced_chart_query', 'automation',
       'attachment_mutation', 'member_mutation', 'version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
@@ -555,22 +721,20 @@ export async function executeExtended(name, args, context) {
     return { field_id: fieldId, ...(resultType ? { result_type: resultType } : {}), revision };
   }
   if (name === 'create_dashboard') {
+    if (args.widgets && args.widget_view_ids) throw new ToolError('VALIDATION_ERROR', 'فقط یک فهرست ویجت ارائه کنید.');
     await databaseAccess(cloud, token, base, args.database_id, true);
     await assertPageWritable(cloud, token, base, args.view_id);
     const native = { cloud, token, workspaceId, databaseId: args.database_id };
     const before = await readNativeDatabase(native);
-    const widgets = args.widget_view_ids ?? [args.view_id];
+    const widgets = args.widgets ?? (args.widget_view_ids ?? [args.view_id])
+      .map((view_id) => ({ database_id: args.database_id, view_id }));
     try {
       const source = describeNativeView(before, args.view_id);
-      if (Number(source.layout) !== 0 || new Set(widgets).size !== widgets.length) {
+      if (Number(source.layout) !== 0) {
         throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ باید جدولی و ویجت‌ها یکتا باشند.');
       }
-      for (const id of widgets) {
-        const view = describeNativeView(before, id);
-        if (Number(view.layout) === 9) throw new ToolError('VALIDATION_ERROR', 'داشبورد نمی‌تواند ویجت داشبورد باشد.');
-        await pageInfo(cloud, token, base, id);
-      }
     } finally { before.doc.destroy(); }
+    await validateDashboardSources({ cloud, token, workspaceId, base }, widgets);
     const created = await executeExtended('create_database_view', {
       view_id: args.view_id, name: args.name, layout: 'grid', idempotency_key: args.idempotency_key,
     }, context);
@@ -584,6 +748,95 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('PARTIAL_FAILURE', 'نمای پیوندی ساخته شد اما تنظیم داشبورد تأیید نشد.', false,
         { view_id: created.view_id, cause: error.code ?? 'UPSTREAM_ERROR' });
     }
+  }
+  if (name === 'query_chart_data') return queryNativeChart({ cloud, token, workspaceId, base }, args.database_id, args.view_id);
+  if (name === 'create_chart' || name === 'update_chart') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    await assertPageWritable(cloud, token, base, args.view_id);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    if (name === 'update_chart') {
+      const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
+        readNativeChart(state, args.view_id);
+        configureNativeChart(state, args.view_id, args.chart);
+      });
+      return { view_id: args.view_id, revision };
+    }
+    const before = await readNativeDatabase(native);
+    try {
+      if (Number(describeNativeView(before, args.view_id).layout) !== 0) {
+        throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ باید جدولی باشد.');
+      }
+      validateNativeChartConfig(before, args.chart);
+    } finally { before.doc.destroy(); }
+    const created = await executeExtended('create_database_view', {
+      view_id: args.view_id, name: args.name, layout: 'grid', idempotency_key: args.idempotency_key,
+    }, context);
+    try {
+      const after = await readNativeDatabase(native);
+      const revision = after.revision;
+      after.doc.destroy();
+      const updated = await mutateNativeDatabase(native, revision, (state) => configureNativeChart(state, created.view_id, args.chart, true));
+      return { database_id: args.database_id, view_id: created.view_id, revision: updated };
+    } catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'نمای پیوندی ساخته شد اما تنظیم نمودار تأیید نشد.', false,
+        { view_id: created.view_id, cause: error.code ?? 'UPSTREAM_ERROR' });
+    }
+  }
+  if (['get_dashboard', 'update_dashboard', 'add_dashboard_widget', 'update_dashboard_widget',
+    'remove_dashboard_widget', 'set_dashboard_layout'].includes(name)) {
+    const writing = name !== 'get_dashboard';
+    await databaseAccess(cloud, token, base, args.database_id, writing);
+    if (writing) await assertPageWritable(cloud, token, base, args.view_id);
+    else await pageInfo(cloud, token, base, args.view_id);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    if (!writing) {
+      const state = await readNativeDatabase(native);
+      try {
+        const { rows, revision } = readNativeDashboard(state, args.view_id);
+        return { view_id: args.view_id, database_id: args.database_id, rows, revision };
+      } finally { state.doc.destroy(); }
+    }
+    if (args.source) await validateDashboardSources({ cloud, token, workspaceId, base }, [args.source], args.view_id);
+    if (name === 'update_dashboard') {
+      const state = await readNativeDatabase(native);
+      try { readNativeDashboard(state, args.view_id); } finally { state.doc.destroy(); }
+      return executeExtended('update_database_view', args, context);
+    }
+    let widgetId = args.widget_id;
+    const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
+      const { rows } = readNativeDashboard(state, args.view_id);
+      const all = rows.flatMap((row) => row.widgets);
+      const found = all.find((widget) => widget.id === args.widget_id);
+      if (['update_dashboard_widget', 'remove_dashboard_widget'].includes(name) && !found) {
+        throw new ToolError('RESOURCE_NOT_FOUND', 'ویجت پیدا نشد.');
+      }
+      let next = rows;
+      if (name === 'add_dashboard_widget' || name === 'update_dashboard_widget') {
+        if (all.some((w) => w.view_id === args.source.view_id && w.id !== args.widget_id)) {
+          throw new ToolError('VALIDATION_ERROR', 'این نما از قبل در داشبورد وجود دارد.');
+        }
+      }
+      if (name === 'add_dashboard_widget') {
+        if (all.length >= 12) throw new ToolError('VALIDATION_ERROR', 'تعداد ویجت‌ها از حد مجاز بیشتر است.');
+        const row = newDashboardRow(args.source);
+        widgetId = row.widgets[0].id;
+        next = [...rows, row];
+      } else if (name === 'update_dashboard_widget') {
+        next = rows.map((row) => ({ ...row, widgets: row.widgets.map((w) => w.id === args.widget_id ? { ...w, ...args.source } : w) }));
+      } else if (name === 'remove_dashboard_widget') {
+        next = rows.map((row) => ({ ...row, widgets: row.widgets.filter((w) => w.id !== args.widget_id) }))
+          .filter((row) => row.widgets.length);
+        // Keep remaining widgets within the dashboard's twelve-column grid.
+        next = next.map((row) => {
+          const sum = row.widgets.reduce((n, w) => n + Number(w.width || 0), 0);
+          if (sum === 12) return row;
+          const width = Math.floor(12 / row.widgets.length);
+          return { ...row, widgets: row.widgets.map((w, index) => ({ ...w, width: width + (index < 12 % row.widgets.length ? 1 : 0) })) };
+        });
+      } else if (name === 'set_dashboard_layout') next = arrangeDashboardRows(rows, args.rows);
+      writeNativeDashboardRows(state, args.view_id, next);
+    });
+    return { view_id: args.view_id, ...(widgetId ? { widget_id: widgetId } : {}), revision };
   }
   if (name === 'update_database_view') {
     if (args.name === undefined && args.sorts === undefined) throw new ToolError('VALIDATION_ERROR', 'نام یا مرتب‌سازی لازم است.');
