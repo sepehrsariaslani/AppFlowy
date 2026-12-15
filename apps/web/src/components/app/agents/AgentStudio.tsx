@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ArrowUp, ExternalLink, Link2, MessageSquare } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useAppOutline } from '@/components/app/app.hooks';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
 import { agentApi, type Agent, type AgentData, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { useAgentTranslation as useTranslation } from './i18n';
+import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
 
 type Model = { id: string; name: string };
@@ -75,17 +78,17 @@ function ScopedAgentStudio() {
   const [revision, setRevision] = useState(0);
   const refresh = useCallback(() => setRevision(x => x + 1), []);
 
-  return <section className='mx-auto w-full max-w-4xl px-4 py-8 md:px-10'>
-    <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
+  return <section className={area === 'chats' ? 'mx-auto w-full max-w-4xl px-4 md:px-10' : 'mx-auto w-full max-w-4xl px-4 py-8 md:px-10'}>
+    {area !== 'chats' && <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
       <h1 className='text-2xl font-semibold text-text-primary'>{t('agentStudio.' + (area || 'agents'))}</h1>
       <div className='flex flex-wrap gap-1'>
         {(['chats','agents','skills','connections','triggers','usage'] as const).map(x =>
           <Button key={x} size='sm' variant={area === x ? 'outline' : 'ghost'} onClick={() => go(x)}>{t('agentStudio.' + x)}</Button>)}
       </div>
-    </div>
+    </div>}
     <div key={workspace + ':' + area + ':' + (item || '')}>
       {area === 'agents' && (item ? <AgentEditor workspace={workspace} id={item} /> : <ItemList workspace={workspace} kind='agent' area='agents' revision={revision} />)}
-      {area === 'chats' && (item ? <ChatPanel workspace={workspace} id={item} /> : <ItemList workspace={workspace} kind='chat' area='chats' revision={revision} />)}
+      {area === 'chats' && <ChatPanel workspace={workspace} id={item && item !== 'new' ? item : undefined} />}
       {area === 'skills' && <NamedEditor workspace={workspace} kind='skill' revision={revision} refresh={refresh} />}
       {area === 'triggers' && <TriggerEditor workspace={workspace} revision={revision} refresh={refresh} />}
       {area === 'connections' && <Connections workspace={workspace} revision={revision} refresh={refresh} />}
@@ -199,30 +202,105 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   </div>;
 }
 
-function ChatPanel({ workspace, id }: { workspace: string; id: string }) {
+function ChatGptControls({ workspace, connected, onChanged }: { workspace: string; connected: boolean; onChanged: () => void }) {
+  const { t } = useTranslation();
+  const [revision,setRevision] = useState(0);
+  const refresh = () => { setRevision(x => x+1); onChanged(); };
+
+  return <div className='flex flex-wrap items-center gap-2'>
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant='outline' size='sm'><Link2 size={16} aria-hidden='true' />
+          {t(connected ? 'agentStudio.chatgptAccount' : 'agentStudio.connectChatgpt')}</Button>
+      </DialogTrigger>
+      <DialogContent size='md' className='max-h-[85dvh] overflow-y-auto'>
+        <DialogHeader>
+          <DialogTitle>{t('agentStudio.connectChatgpt')}</DialogTitle>
+          <DialogDescription className='text-text-secondary'>{t('agentStudio.chatgptDialogHelp')}</DialogDescription>
+        </DialogHeader>
+        <div className='mb-3'>
+          <Button asChild variant='outline' size='sm'>
+            <a href='https://chatgpt.com/' target='_blank' rel='noopener noreferrer'>
+              {t('agentStudio.openChatgpt')} <ExternalLink size={15} aria-hidden='true' />
+            </a>
+          </Button>
+        </div>
+        <Connections workspace={workspace} revision={revision} refresh={refresh} chatgptOnly />
+      </DialogContent>
+    </Dialog>
+    <Button asChild variant='ghost' size='sm'>
+      <a href='https://chatgpt.com/' target='_blank' rel='noopener noreferrer'>
+        {t('agentStudio.openChatgpt')} <ExternalLink size={15} aria-hidden='true' />
+      </a>
+    </Button>
+  </div>;
+}
+
+function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const { t } = useTranslation();
   const { go } = useAgentNav();
-  const chat = useLoad<Named>(workspace,'objects/chat/' + id);
+  const chat = useLoad<Named>(workspace,id ? 'objects/chat/' + id : '');
   const [revision,setRevision] = useState(0);
-  const runs = useLoad<Run[]>(workspace,'runs?chatId=' + encodeURIComponent(id),revision);
+  const runs = useLoad<Run[]>(workspace,id ? 'runs?chatId=' + encodeURIComponent(id) : '',revision);
   const status = useLoad<Status>(workspace,'status',revision);
-  const models = useLoad<Model[]>(workspace,status.value?.connections.some(c => c.data.provider === 'chatgpt') ? 'models' : '',revision);
+  const connected = Boolean(status.value?.activeChatgptId);
+  const models = useLoad<Model[]>(workspace,connected ? 'models' : '',revision);
   const [model,setModel] = useState('');
   const [prompt,setPrompt] = useState('');
   const [error,setError] = useState(false);
   const [busy,setBusy] = useState(false);
+  const [createdId,setCreatedId] = useState<string>();
+  const end = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  const frame = useRef<number>();
+  const scrollToEnd = useCallback(() => {
+    if (!follow.current || frame.current !== undefined) return;
+    frame.current = window.requestAnimationFrame(() => {
+      frame.current = undefined;
+      end.current?.scrollIntoView?.({ block:'end' });
+    });
+  }, []);
+
+  useEffect(() => {
+    const scroller = end.current?.closest('.appflowy-scroll-container');
+    const onScroll = () => {
+      if (scroller) follow.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 120;
+    };
+
+    scroller?.addEventListener('scroll',onScroll,{passive:true});
+    return () => {
+      scroller?.removeEventListener('scroll',onScroll);
+      if (frame.current !== undefined) window.cancelAnimationFrame(frame.current);
+    };
+  }, []);
+  useEffect(() => { if (runs.value?.length) scrollToEnd(); }, [runs.value,scrollToEnd]);
   const active = runs.value?.some(r => ['queued','running','approval'].includes(r.status));
+  const agentChat = Boolean(chat.value?.data.agentId);
+  const chosenModel = models.value?.some(m => m.id === model) ? model : '';
+  const effectiveModel = chosenModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
+  const canSend = Boolean(connected && (agentChat || effectiveModel) && (!id || chat.value) && !active && !busy);
   const send = async () => {
-    if (!prompt.trim()) return;
+    if (!prompt.trim() || !canSend) return;
     setBusy(true); setError(false);
     try {
-      await agentApi(workspace,'chats/' + id + '/run','POST',{prompt,model});
-      setPrompt(''); setRevision(x => x+1);
+      let chatId = id || createdId;
+
+      if (!chatId) {
+        const created = await saveItem(workspace,'chat',{name:Array.from(prompt.trim()).slice(0,60).join('')});
+
+        chatId = created.id; setCreatedId(chatId);
+      }
+
+      await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel});
+      follow.current = true;
+      setPrompt('');
+      if (!id) go('chats',chatId);
+      else { setRevision(x => x+1); scrollToEnd(); }
     } catch { setError(true); } finally { setBusy(false); }
   };
 
   const rename = async () => {
-    if (!chat.value) return;
+    if (!chat.value || !id) return;
     const name = window.prompt(t('agentStudio.name'),chat.value.data.name);
 
     if (!name?.trim()) return;
@@ -231,27 +309,61 @@ function ChatPanel({ workspace, id }: { workspace: string; id: string }) {
   };
 
   const remove = async () => {
-    if (!window.confirm(t('agentStudio.confirmDelete'))) return;
+    if (!id || !window.confirm(t('agentStudio.confirmDelete'))) return;
     try { await agentApi(workspace,'objects/chat/' + id,'DELETE'); notifyAgentsChanged(workspace); go('chats'); }
     catch { setError(true); }
   };
 
-  return <div className='flex flex-col gap-4'>
-    <div className='flex flex-wrap items-center gap-2'><h2 className='me-auto text-lg font-semibold'>{chat.value?.data.name}</h2>
+  return <div className='flex min-h-[calc(100dvh-5rem)] flex-col'>
+    <header className='flex flex-wrap items-center justify-between gap-3 border-b border-border-primary py-4'>
+      <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
+      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setRevision(x => x+1); }} />
+    </header>
+    {id && <div className='flex flex-wrap justify-end gap-1 pt-2'>
       <Button variant='ghost' size='sm' onClick={() => void rename()}>{t('agentStudio.rename')}</Button>
       <Button variant='ghost' size='sm' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>
-      {chat.value?.data.agentId && <Button variant='outline' size='sm' onClick={() => go('agents',chat.value?.data.agentId)}>{t('agentStudio.editAgent')}</Button>}
+      {chat.value?.data.agentId && <Button variant='ghost' size='sm' onClick={() => go('agents',chat.value?.data.agentId)}>{t('agentStudio.editAgent')}</Button>}
+    </div>}
+    <div className='flex flex-1 flex-col justify-end gap-6 py-6'>
+      {!runs.value?.length && <div className='flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center'>
+        <span className='rounded-xl bg-fill-content p-3 text-icon-primary'><MessageSquare size={24} aria-hidden='true' /></span>
+        <h2 className='text-xl font-semibold text-text-primary'>{t('agentStudio.chatWelcome')}</h2>
+        <p className='max-w-md text-sm leading-6 text-text-secondary'>{t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
+      </div>}
+      {runs.value?.slice().reverse().map(run => <RunView key={run.id} workspace={workspace} run={run}
+        onChange={() => setRevision(x => x+1)} onProgress={scrollToEnd} />)}
     </div>
-    {runs.value?.slice().reverse().map(run => <RunView key={run.id} workspace={workspace} run={run} onChange={() => setRevision(x => x+1)} />)}
-    {!chat.value?.data.agentId && <Field label={t('agentStudio.model')}><select className={fieldClass} value={model} onChange={e => setModel(e.target.value)}>
-      <option value=''>{t('agentStudio.selectModel')}</option>{models.value?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>}
-    <Field label={t('agentStudio.message')}><textarea className={fieldClass} rows={3} dir='auto' value={prompt} onChange={e => setPrompt(e.target.value)} /></Field>
-    {(error || runs.error || chat.error) && <ErrorMessage />}
-    <Button disabled={busy || active || !prompt.trim()} onClick={() => void send()}>{t('agentStudio.send')}</Button>
+    <div className='sticky bottom-0 z-10 bg-background-primary pb-4 pt-2'>
+      {(error || runs.error || chat.error || status.error || models.error) && <div className='mb-2 flex items-center justify-between gap-2'>
+        <ErrorMessage /><Button variant='ghost' size='sm' onClick={() => setRevision(x => x+1)}>{t('agentStudio.retry')}</Button>
+      </div>}
+      {connected && models.value?.length === 0 && <p role='status' className='mb-2 text-sm text-text-secondary'>{t('agentStudio.noChatModels')}</p>}
+      <div className='rounded-xl border border-border-primary bg-background-primary p-3 shadow-sm focus-within:border-border-theme-thick'>
+        <textarea aria-label={t('agentStudio.message')} placeholder={t('agentStudio.chatPlaceholder')} rows={3} dir='auto'
+          className='w-full resize-y bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary'
+          value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && canSend && prompt.trim()) {
+              e.preventDefault(); void send();
+            }
+          }} />
+        <div className='flex items-center justify-between gap-2'>
+          {connected && models.value?.length ? <select aria-label={t('agentStudio.model')}
+            className='min-w-0 max-w-[75%] rounded-md bg-fill-content px-2 py-1 text-sm text-text-secondary'
+            value={effectiveModel} onChange={e => setModel(e.target.value)}>
+            {agentChat && <option value=''>{t('agentStudio.agentDefaultModel')}</option>}
+            {models.value.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+          </select> : <span className='text-xs text-text-secondary'>{t(connected ? 'agentStudio.model' : 'agentStudio.connectChatgpt')}</span>}
+          <Button size='icon-xl' aria-label={t('agentStudio.send')} disabled={!canSend || !prompt.trim()} onClick={() => void send()}>
+            <ArrowUp size={19} aria-hidden='true' />
+          </Button>
+        </div>
+      </div>
+      <div ref={end} />
+    </div>
   </div>;
 }
 
-function RunView({ workspace, run, onChange }: { workspace: string; run: Run; onChange: () => void }) {
+function RunView({ workspace, run, onChange, onProgress }: { workspace: string; run: Run; onChange: () => void; onProgress: () => void }) {
   const { t } = useTranslation();
   const [events,setEvents] = useState<RunEvent[]>([]);
   const [error,setError] = useState(false);
@@ -265,14 +377,14 @@ function RunView({ workspace, run, onChange }: { workspace: string; run: Run; on
 
     streamRun(workspace,run.id,controller.signal,e => {
       last = e.type;
-      if (!controller.signal.aborted) setEvents(old => [...old,e]);
+      if (!controller.signal.aborted) { setEvents(old => [...old,e]); onProgress(); }
     }).then(() => {
       if (!controller.signal.aborted && ((['queued','running'].includes(run.status) && last === 'approval') || (['queued','running','approval'].includes(run.status) && ['completed','error','cancelled'].includes(last)))) onChange();
     }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
     // The parent callback only refreshes the run list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspace,run.id,revision]);
+  }, [workspace,run.id,revision,onProgress]);
   const approval = events.filter(e => e.type === 'approval').at(-1);
   const decided = events.some((e,i) => e.type === 'decision' && i > events.lastIndexOf(approval!));
   const decide = async (approved: boolean) => {
@@ -285,9 +397,14 @@ function RunView({ workspace, run, onChange }: { workspace: string; run: Run; on
     catch { setError(true); }
   };
 
-  return <article className='flex flex-col gap-2 rounded-lg border border-border-primary p-4'>
-    {events.filter(e => e.type === 'user').map((e,i) => <p key={i} dir='auto' className='rounded-md bg-fill-content px-3 py-2 whitespace-pre-wrap'>{e.text}</p>)}
-    <div dir='auto' className='whitespace-pre-wrap text-text-primary'>{events.filter(e => e.type === 'delta').map(e => e.text).join('')}</div>
+  const answer = events.filter(e => e.type === 'delta').map(e => e.text).join('');
+
+  return <article className='flex flex-col gap-4'>
+    {events.filter(e => e.type === 'user').map((e,i) => <p key={i} dir='auto' className='max-w-[90%] self-end rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{e.text}</p>)}
+    {answer && <div className='flex items-start gap-3'>
+      <span className='mt-1 shrink-0 rounded-lg bg-fill-content p-2 text-icon-primary'><MessageSquare size={17} aria-hidden='true' /></span>
+      <div className='min-w-0 flex-1'><MessageMarkdown text={answer} /></div>
+    </div>}
     {events.filter(e => e.type === 'tool').map((e,i) => <p key={i} className='text-xs text-text-secondary'>{t('agentStudio.toolCall') + ' ' + (e.name?.startsWith('ext_') ? e.name : t('agentStudio.tool.' + e.name))}</p>)}
     {approval && !decided && run.status === 'approval' && <div className='rounded-md border border-border-primary p-3'>
       <p className='font-medium'>{t('agentStudio.approval')}</p>
@@ -341,7 +458,7 @@ function NamedEditor({ workspace, kind, revision, refresh }: { workspace: string
   </div>;
 }
 
-function Connections({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
+function Connections({ workspace, revision, refresh, chatgptOnly = false }: { workspace: string; revision: number; refresh: () => void; chatgptOnly?: boolean }) {
   const { t } = useTranslation();
   const { value: status, error } = useLoad<Status>(workspace,'status',revision);
   const [failed,setFailed] = useState(false);
@@ -416,14 +533,16 @@ function Connections({ workspace, revision, refresh }: { workspace: string; revi
 
   return <div className='flex flex-col gap-4'>
     {new URLSearchParams(window.location.search).get('connectionError') === '1' && <ErrorMessage />}
-    <p className='text-sm text-text-secondary'>{t('agentStudio.connectionInfo')}</p>
-    {(['chatgpt','google','github'] as const).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>
+    {!chatgptOnly && <p className='text-sm text-text-secondary'>{t('agentStudio.connectionInfo')}</p>}
+    {(['chatgpt','google','github'] as const).filter(provider => !chatgptOnly || (provider === 'chatgpt' && status?.chatgptAvailable)).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>
       <div><h2 className='font-medium'>{provider === 'chatgpt' ? 'ChatGPT' : provider === 'google' ? 'Google' : 'GitHub'}</h2>
         {!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable'] && !(provider==='chatgpt' && status?.chatgptImportAvailable) &&
           <p className='text-xs text-text-secondary'>{t(provider==='chatgpt' ? 'agentStudio.chatgptHostedRequired' : 'agentStudio.setupRequired')}</p>}</div>
       <Button variant='outline' disabled={!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable']}
         onClick={() => void connect(provider)}>{t('agentStudio.connect')}</Button>
     </div>)}
+    {chatgptOnly && status && !status.chatgptAvailable && !status.chatgptEnrollmentAvailable && !status.chatgptImportAvailable &&
+      <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptHostedRequired')}</p>}
     {status?.chatgptEnrollmentAvailable && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
       <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptEnrollmentHelp')}</p>
       <Field label={t('agentStudio.chatgptEnrollmentCode')}><Input type='password' size='md' autoComplete='off' value={enrollmentCode}
@@ -444,7 +563,7 @@ function Connections({ workspace, revision, refresh }: { workspace: string; revi
         onClick={() => void importAccount()}>{t('agentStudio.importAccount')}</Button>
       {importFailed && <p role='alert' className='text-sm text-text-error'>{t('agentStudio.chatgptImportFailed')}</p>}
     </div>}
-    {status?.connections.map(c => <div key={c.id} className='flex flex-wrap items-center justify-between gap-2 rounded-md bg-fill-content p-3'>
+    {status?.connections.filter(c => !chatgptOnly || c.data.provider === 'chatgpt').map(c => <div key={c.id} className='flex flex-wrap items-center justify-between gap-2 rounded-md bg-fill-content p-3'>
       <span dir='auto'>{c.data.name} · {c.data.provider}</span>
       <div className='flex items-center gap-2'>
         {c.data.provider==='chatgpt' && (status.activeChatgptId===c.id
@@ -453,7 +572,7 @@ function Connections({ workspace, revision, refresh }: { workspace: string; revi
         <Button variant='ghost' onClick={() => void disconnect(c)}>{t('agentStudio.disconnect')}</Button>
       </div>
     </div>)}
-    {Boolean(status?.mcpServers.length) && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
+    {!chatgptOnly && Boolean(status?.mcpServers.length) && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
       <Field label={t('agentStudio.mcpServer')}><select className={fieldClass} value={server} onChange={e => { setServer(e.target.value); setRemoteTools([]); }}>
         <option value=''>{t('agentStudio.select')}</option>{status?.mcpServers.map(s => <option key={s}>{s}</option>)}</select></Field>
       <Field label={t('agentStudio.token')}><Input type='password' size='md' value={token} onChange={e => setToken(e.target.value)} /></Field>

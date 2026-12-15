@@ -332,3 +332,10 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 
 - Normalize Persian and Arabic-Indic numeric input before the database number parser, but localize only the rendered digits; keep exact stored decimal strings and English behavior. Check both row and grid editors.
 - History timeline markers use logical start offsets. The inline comment panel sits on the left in RTL; account for it in side peek and page-modal geometry. Color previews show the selected icon itself, and stale icon loads must not replace a newer color.
+
+## Agent chat workspace and ChatGPT connection (2026-12-15)
+
+- Keep Chats and Agents in separate sidebar groups. The chat composer must expose account setup in place and a clearly labeled link to open ChatGPT in a new tab.
+- The external ChatGPT tab has its own conversation history. Personal self-hosted account connection still requires the existing consent and encrypted import flow.
+- Create a chat when the first message is submitted. Preserve drafts after errors, respect IME composition and Shift+Enter, and follow streaming output only while the reader is near the bottom.
+- Render model Markdown as safe React elements without raw HTML or remote image loads. Cover unsafe links and account setup with focused tests.

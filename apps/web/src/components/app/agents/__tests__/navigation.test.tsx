@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+
 import { AgentSidebar } from '../navigation';
 
 const mockNavigate = jest.fn();
@@ -6,6 +7,7 @@ const mockApi = jest.fn();
 const mockSave = jest.fn();
 let mockParams = new URLSearchParams('agents=agents');
 let mockLocation = { pathname: '/app/workspace', search: '' };
+
 jest.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
   useLocation: () => mockLocation,
@@ -43,10 +45,21 @@ it('opens a new agent editor and preserves the workspace', async () => {
   expect(mockNavigate).toHaveBeenCalledWith('/app/workspace?agents=agents&item=new');
   await waitFor(() => expect(mockApi).toHaveBeenCalled());
 });
-it('creates a chat before navigating to it', async () => {
+it('opens the new chat composer without creating an empty chat', async () => {
   mockParams = new URLSearchParams('agents=chats');
   render(<AgentSidebar />);
   fireEvent.click(screen.getByText('agentStudio.newChat'));
-  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/app/workspace?agents=chats&item=chat-id'));
-  expect(mockSave).toHaveBeenCalledWith('workspace','chat',{name:'agentStudio.newChat'});
+  expect(mockNavigate).toHaveBeenCalledWith('/app/workspace?agents=chats&item=new');
+  expect(mockSave).not.toHaveBeenCalled();
+});
+it('shows chats and agents in separate groups and opens the agent editor from chats', async () => {
+  mockParams = new URLSearchParams('agents=chats');
+  mockApi.mockImplementation((_workspace: string, path: string) => Promise.resolve(
+    path === 'objects/chat' ? [{ id:'chat-1',data:{name:'First chat'} }] : [{ id:'agent-1',data:{name:'Writer'} }]
+  ));
+  render(<AgentSidebar />);
+  await waitFor(() => expect(screen.getByText('Writer')).toBeTruthy());
+  expect(screen.getByText('First chat')).toBeTruthy();
+  fireEvent.click(screen.getByText('Writer'));
+  expect(mockNavigate).toHaveBeenCalledWith('/app/workspace?agents=agents&item=agent-1');
 });
