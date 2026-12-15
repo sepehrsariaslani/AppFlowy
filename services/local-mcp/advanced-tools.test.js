@@ -1223,8 +1223,99 @@ test('deletes and restores one-way relations while protecting reciprocal and for
   assert.equal(data.get('fields').get(relation.field_id).get('ty'), 10);
   const twoWay = await executeExtended('create_relation_field', { database_id: db, name: 'دوطرفه', target_database_id: target,
     two_way: true, expected_revision: await revision(), idempotency_key: 'two-way-protect-1' }, context);
-  await assert.rejects(preview(twoWay.field_id), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+  await assert.rejects(executeExtended('preview_changes', { operation: 'delete_database_field', database_id: db,
+    field_id: twoWay.field_id }, restricted), (e) => e.code === 'PERMISSION_DENIED');
   assert.ok(data.get('fields').has(formula.field_id));
+});
+
+test('deletes and restores cross-database reciprocal fields with permission checks', async (t) => {
+  const f = fixture(); t.after(f.close);
+  for (const [id, vid] of [[db, view], [target, parent]]) {
+    f.docs.get(id).data.get('views').get(vid).get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  }
+  const storage = {}, context = { ...f.context, store: { update: async (fn) => fn(storage) } };
+  const run = (name, args, ctx = context) => executeExtended(name, args, ctx);
+  const state = await readNativeDatabase({ ...context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const pair = await run('create_relation_field', { database_id: db, name: 'کالا', target_database_id: target,
+    reciprocal_name: 'فاکتورها', two_way: true, expected_revision: revision, idempotency_key: 'cross-create-1' });
+  const source = f.docs.get(db).data, destination = f.docs.get(target).data;
+  const orders = (data, id) => data.get('views').get(id).get('field_orders').toArray().map((entry) => entry.id);
+  const before = [orders(source, view), orders(destination, parent)];
+  const preview = await run('preview_changes', { operation: 'delete_database_field', database_id: db, field_id: pair.field_id });
+  assert.equal(preview.reciprocal_field_id, pair.reciprocal_field_id);
+  const args = { preview_id: preview.preview_id, confirm: true, idempotency_key: 'cross-delete-1' };
+  const deleted = await runAudited('delete_database_field', args, context, () => run('delete_database_field', args));
+  assert.equal(source.get('fields').has(pair.field_id), false);
+  assert.equal(destination.get('fields').has(pair.reciprocal_field_id), false);
+  const restricted = { ...context, cloud: async (path, token, options) => {
+    if (path.includes('/collab/' + target + '/permission')) return { object_id: target, collab_type: 1, can_read: true, can_write: false };
+    return f.cloud(path, token, options);
+  } };
+  const rollback = { operation_id: deleted.operationId, confirm: true, idempotency_key: 'cross-restore-1' };
+  await assert.rejects(run('rollback_changes', rollback, restricted), (e) => e.code === 'PERMISSION_DENIED');
+  await assert.rejects(runAudited('delete_database_field', args, restricted, () => assert.fail('must not execute')),
+    (e) => e.code === 'PERMISSION_DENIED');
+  await run('rollback_changes', rollback);
+  assert.deepEqual([orders(source, view), orders(destination, parent)], before);
+  assert.equal(source.get('fields').has(pair.field_id), true);
+  assert.equal(destination.get('fields').has(pair.reciprocal_field_id), true);
+});
+
+test('compensates a cross-relation deletion on a target revision conflict', async (t) => {
+  const f = fixture(); t.after(f.close);
+  for (const [id, vid] of [[db, view], [target, parent]]) {
+    f.docs.get(id).data.get('views').get(vid).get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  }
+  const storage = {}, context = { ...f.context, store: { update: async (fn) => fn(storage) } };
+  const state = await readNativeDatabase({ ...context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const pair = await executeExtended('create_relation_field', { database_id: db, name: 'کالا', target_database_id: target,
+    reciprocal_name: 'فاکتورها', two_way: true, expected_revision: revision, idempotency_key: 'cross-create-2' }, context);
+  const preview = await executeExtended('preview_changes', { operation: 'delete_database_field', database_id: db, field_id: pair.field_id }, context);
+  let changed = false;
+  const concurrent = { ...context, cloud: async (path, token, options) => {
+    const result = await f.cloud(path, token, options);
+    if (!changed && path.endsWith('/' + db + '/web-update')) {
+      changed = true; f.docs.get(target).data.set('concurrent_change', true);
+    }
+    return result;
+  } };
+  const args = { preview_id: preview.preview_id, confirm: true, idempotency_key: 'cross-delete-conflict' };
+  await assert.rejects(runAudited('delete_database_field', args, concurrent,
+    () => executeExtended('delete_database_field', args, concurrent)), (e) => e.code === 'VERSION_CONFLICT');
+  assert.equal(f.docs.get(db).data.get('fields').has(pair.field_id), true);
+  assert.equal(f.docs.get(target).data.get('fields').has(pair.reciprocal_field_id), true);
+  assert.equal(Object.values(storage.operations)[0].pairedFieldRecovery.stage, 'source_restored');
+});
+
+test('keeps recovery information when a cross-relation write has an unknown outcome', async (t) => {
+  const f = fixture(); t.after(f.close);
+  for (const [id, vid] of [[db, view], [target, parent]]) {
+    f.docs.get(id).data.get('views').get(vid).get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  }
+  const storage = {}, context = { ...f.context, store: { update: async (fn) => fn(storage) } };
+  const state = await readNativeDatabase({ ...context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const pair = await executeExtended('create_relation_field', { database_id: db, name: 'کالا', target_database_id: target,
+    reciprocal_name: 'فاکتورها', two_way: true, expected_revision: revision, idempotency_key: 'cross-create-3' }, context);
+  const preview = await executeExtended('preview_changes', { operation: 'delete_database_field', database_id: db, field_id: pair.field_id }, context);
+  const interrupted = { ...context, cloud: async (path, token, options) => {
+    const result = await f.cloud(path, token, options);
+    if (path.endsWith('/' + target + '/web-update')) throw Error('connection lost after write');
+    return result;
+  } };
+  const args = { preview_id: preview.preview_id, confirm: true, idempotency_key: 'cross-delete-unknown' };
+  await assert.rejects(runAudited('delete_database_field', args, interrupted,
+    () => executeExtended('delete_database_field', args, interrupted)), (e) => e.code === 'PARTIAL_FAILURE');
+  const operation = Object.values(storage.operations)[0];
+  assert.equal(operation.status, 'unknown');
+  assert.equal(operation.pairedFieldRecovery.stage, 'source_deleted');
+  assert.ok(operation.pairedFieldRecovery.firstSnapshot && operation.pairedFieldRecovery.secondSnapshot);
+  assert.equal(f.docs.get(db).data.get('fields').has(pair.field_id), false);
+  assert.equal(f.docs.get(target).data.get('fields').has(pair.reciprocal_field_id), false);
+  await assert.rejects(runAudited('delete_database_field', args, interrupted, () => assert.fail('must not retry')),
+    (e) => e.code === 'VERSION_CONFLICT');
 });
 
 test('deletes and restores both self-relation fields in one database update', async (t) => {

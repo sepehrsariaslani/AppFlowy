@@ -330,23 +330,23 @@ export function duplicateNativeField(state, fieldId, newId, name) {
   }, 'hambaft-mcp');
 }
 
-export function deleteNativeSimpleField(state, fieldId, reciprocalId) {
+export function deleteNativeSimpleField(state, fieldId, reciprocalId, pairedDatabaseId = state.database.get('id')) {
   const fields = state.database.get('fields'), views = state.database.get('views');
   const field = fields instanceof Y.Map && fields.get(fieldId);
   if (!(field instanceof Y.Map) || !(views instanceof Y.Map)) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
   const type = Number(field.get('ty'));
   const relationOptions = type === 10 && field.get('type_option')?.get?.('10');
-  const selfPair = type === 10 && reciprocalId && relationOptions instanceof Y.Map &&
-    relationOptions.get('is_two_way') === true && relationOptions.get('database_id') === state.database.get('id') &&
+  const paired = type === 10 && reciprocalId && relationOptions instanceof Y.Map &&
+    relationOptions.get('is_two_way') === true && relationOptions.get('database_id') === pairedDatabaseId &&
     relationOptions.get('reciprocal_field_id') === reciprocalId;
   if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6, 10].includes(type) ||
-      type === 10 && (!(relationOptions instanceof Y.Map) || !selfPair &&
+      type === 10 && (!(relationOptions instanceof Y.Map) || !paired &&
         (relationOptions.get('is_two_way') === true || relationOptions.get('reciprocal_field_id')))) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'حذف فیلد اصلی یا نوع پیچیده پشتیبانی نمی‌شود.');
   }
   const descriptors = describeNativeFields(state);
   for (const [id, other] of fields.entries()) {
-    if (selfPair && id === reciprocalId) continue;
+    if (paired && pairedDatabaseId === state.database.get('id') && id === reciprocalId) continue;
     if (id !== fieldId && JSON.stringify(jsonValue(other)).includes(fieldId)) {
       throw new ToolError('VALIDATION_ERROR', 'فیلد در تنظیمات فیلد دیگری استفاده شده است.');
     }

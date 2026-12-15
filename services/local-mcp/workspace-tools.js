@@ -741,7 +741,7 @@ define('delete_database_view', 'نمای پیوندی پیش‌نمایش‌شد
 define('delete_select_option', 'گزینه انتخاب پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
-define('delete_database_field', 'فیلد ساده یا ارتباط یک‌طرفه پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
+define('delete_database_field', 'فیلد یا جفت ارتباط پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('rollback_changes', 'عملیات دارای نسخه بازگشت را با بررسی مجوز و نسخه بازیابی می‌کند.', write({
@@ -1240,6 +1240,94 @@ async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, f
     throw new ToolError('PARTIAL_FAILURE', 'ساخت هر دو فیلد ارتباطی تأیید نشد. ساختار هر دو پایگاه را بررسی کنید.', false,
       { source_database_id: sourceId, field_id: fieldId, target_database_id: targetId,
         reciprocal_field_id: reciprocalId, target_confirmed: targetConfirmed, cause: error.code ?? 'UPSTREAM_ERROR' });
+  }
+}
+
+async function prepareCrossRelationDelete(context, databaseId, fieldId, expected) {
+  const { cloud, token, workspaceId } = context;
+  const base = '/api/workspace/' + workspaceId;
+  await databaseAccess(cloud, token, base, databaseId, true);
+  const source = { cloud, token, workspaceId, databaseId };
+  const first = await readNativeDatabase(source);
+  let forward, sourceRevision, firstSnapshot;
+  try {
+    sourceRevision = first.revision;
+    if (expected?.sourceRevision && sourceRevision !== expected.sourceRevision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه مبدأ تغییر کرده است.');
+    forward = describeNativeFields(first).find((field) => field.id === fieldId);
+    if (forward?.type !== 10 || forward.options.is_two_way !== true ||
+        !isUuid(forward.options.database_id) || forward.options.database_id === databaseId ||
+        typeof forward.options.reciprocal_field_id !== 'string') {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'ارتباط دوطرفه بین دو پایگاه معتبر نیست.');
+    }
+    if (expected && (forward.options.database_id !== expected.targetId || forward.options.reciprocal_field_id !== expected.reciprocalId)) {
+      throw new ToolError('VERSION_CONFLICT', 'مقصد ارتباط تغییر کرده است.');
+    }
+    firstSnapshot = deleteNativeSimpleField(first, fieldId, forward.options.reciprocal_field_id, forward.options.database_id);
+  } finally { first.doc.destroy(); }
+  const targetId = forward.options.database_id, reciprocalId = forward.options.reciprocal_field_id;
+  await databaseAccess(cloud, token, base, targetId, true);
+  const target = { cloud, token, workspaceId, databaseId: targetId };
+  const second = await readNativeDatabase(target);
+  let targetRevision, secondSnapshot;
+  try {
+    targetRevision = second.revision;
+    if (expected?.targetRevision && targetRevision !== expected.targetRevision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه مقصد تغییر کرده است.');
+    const reverse = describeNativeFields(second).find((field) => field.id === reciprocalId);
+    if (reverse?.type !== 10 || reverse.options.is_two_way !== true || reverse.options.database_id !== databaseId ||
+        reverse.options.reciprocal_field_id !== fieldId) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار ارتباط معکوس سازگار نیست.');
+    }
+    secondSnapshot = deleteNativeSimpleField(second, reciprocalId, fieldId, databaseId);
+  } finally { second.doc.destroy(); }
+  return { targetId, reciprocalId, sourceRevision, targetRevision, firstSnapshot, secondSnapshot };
+}
+
+async function deleteCrossRelation(context, preview, operationKey) {
+  const { cloud, token, workspaceId, store, userId } = context;
+  const plan = await prepareCrossRelationDelete(context, preview.databaseId, preview.fieldId, preview.pair);
+  const source = { cloud, token, workspaceId, databaseId: preview.databaseId };
+  const target = { cloud, token, workspaceId, databaseId: plan.targetId };
+  const operationId = digest([userId, workspaceId, operationKey]);
+  await store.update((state) => {
+    const op = state.operations?.[operationId];
+    if (!op || op.status !== 'pending') throw new ToolError('VERSION_CONFLICT', 'ثبت پشتیبان ارتباط تأیید نشد.');
+    op.pairedFieldRecovery = { database_id: preview.databaseId, field_id: preview.fieldId, ...plan, stage: 'prepared' };
+  });
+  let sourceRevision;
+  try {
+    sourceRevision = await mutateNativeDatabase(source, plan.sourceRevision,
+      (state) => deleteNativeSimpleField(state, preview.fieldId, plan.reciprocalId, plan.targetId));
+    await store.update((state) => Object.assign(state.operations[operationId].pairedFieldRecovery,
+      { stage: 'source_deleted', source_after_revision: sourceRevision }));
+    const targetRevision = await mutateNativeDatabase(target, plan.targetRevision,
+      (state) => deleteNativeSimpleField(state, plan.reciprocalId, preview.fieldId, preview.databaseId));
+    return { deleted: true, database_id: preview.databaseId, field_id: preview.fieldId, reciprocal_field_id: plan.reciprocalId,
+      inverse: { operation: 'restore_cross_fields', database_id: preview.databaseId, target_database_id: plan.targetId,
+        entries: [
+          { database_id: preview.databaseId, field_id: preview.fieldId, snapshot: plan.firstSnapshot, revision: sourceRevision },
+          { database_id: plan.targetId, field_id: plan.reciprocalId, snapshot: plan.secondSnapshot, revision: targetRevision },
+        ] } };
+  } catch (error) {
+    if (!sourceRevision && error.code === 'VERSION_CONFLICT') {
+      await store.update((state) => { state.operations[operationId].pairedFieldRecovery.stage = 'not_written'; });
+      throw error;
+    }
+    // A revision conflict occurs before the target update is sent. Restore the
+    // confirmed source change only in that case, using its new revision.
+    if (sourceRevision && error.code === 'VERSION_CONFLICT') {
+      try {
+        await mutateNativeDatabase(source, sourceRevision, (state) => restoreNativeSimpleField(state, preview.fieldId, plan.firstSnapshot));
+        await store.update((state) => { state.operations[operationId].pairedFieldRecovery.stage = 'source_restored'; });
+      } catch {
+        throw new ToolError('PARTIAL_FAILURE', 'بازگردانی فیلد مبدأ تأیید نشد. تاریخچه عملیات را بررسی کنید.', false,
+          { operation_id: operationId, source_database_id: preview.databaseId, target_database_id: plan.targetId });
+      }
+      throw new ToolError('VERSION_CONFLICT', 'پایگاه مقصد تغییر کرد و فیلد مبدأ بازگردانی شد.');
+    }
+    throw new ToolError('PARTIAL_FAILURE', 'حذف هر دو فیلد تأیید نشد. ساختار هر دو پایگاه و تاریخچه عملیات را بررسی کنید.', false,
+      { operation_id: operationId, source_database_id: preview.databaseId, field_id: preview.fieldId,
+        target_database_id: plan.targetId, reciprocal_field_id: plan.reciprocalId, source_confirmed: Boolean(sourceRevision),
+        cause: error.code ?? 'UPSTREAM_ERROR' });
   }
 }
 
@@ -4635,29 +4723,36 @@ export async function executeExtended(name, args, context) {
       }
       await databaseAccess(cloud, token, base, args.database_id, true);
       const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
-      let revision, field, reciprocalId;
+      let revision, field, reciprocalId, pair;
       try {
         revision = state.revision;
         field = describeNativeFields(state).find((f) => f.id === args.field_id);
         if (field?.type === 10 && field.options.is_two_way === true && field.options.database_id === args.database_id) {
           reciprocalId = field.options.reciprocal_field_id;
           deleteNativeSelfRelation(state, args.field_id, reciprocalId);
-        } else deleteNativeSimpleField(state, args.field_id);
+        } else if (field?.type !== 10 || field.options.is_two_way !== true) deleteNativeSimpleField(state, args.field_id);
       } finally { state.doc.destroy(); }
+      if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
       const targetId = field.type === 10 ? field.options.database_id : null;
       if (field.type === 10) {
         if (!isUuid(targetId)) throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد ارتباط معتبر نیست.');
-        await databaseAccess(cloud, token, base, targetId);
+        if (field.options.is_two_way === true && targetId !== args.database_id) {
+          const prepared = await prepareCrossRelationDelete(context, args.database_id, args.field_id);
+          if (prepared.sourceRevision !== revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه تغییر کرده است.');
+          const { sourceRevision, targetRevision } = prepared;
+          pair = { targetId: prepared.targetId, reciprocalId: prepared.reciprocalId, sourceRevision, targetRevision };
+        } else await databaseAccess(cloud, token, base, targetId);
       }
       const previewId = randomUUID();
       await store.update((storeState) => {
         storeState.previews ??= {};
         for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
         storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
-          fieldId: args.field_id, targetId, reciprocalId, revision, expires: Date.now() + 300000 };
+          fieldId: args.field_id, targetId, reciprocalId, pair, revision, expires: Date.now() + 300000 };
       });
       return { preview_id: previewId, operation: args.operation, field: { id: field.id, name: field.name },
-        ...(reciprocalId ? { reciprocal_field_id: reciprocalId } : {}),
+        ...(reciprocalId || pair ? { reciprocal_field_id: reciprocalId ?? pair.reciprocalId } : {}),
+        ...(pair ? { target_database_id: pair.targetId, warning: 'هر دو فیلد در دو پایگاه حذف می‌شوند.' } : {}),
         expires_in: 300, requires_confirmation: true };
     }
     if (args.operation === 'delete_select_option') {
@@ -4792,6 +4887,7 @@ export async function executeExtended(name, args, context) {
     }
     if (name === 'restore_database_version') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش بازیابی پایگاه لازم است.');
     if (preview.operation === 'delete_database_field' && ['apply_changes', 'delete_database_field'].includes(name)) {
+      if (preview.pair) return deleteCrossRelation(context, preview, args.idempotency_key);
       await databaseAccess(cloud, token, base, preview.databaseId, true);
       if (preview.targetId) await databaseAccess(cloud, token, base, preview.targetId);
       let snapshot;
@@ -4972,6 +5068,42 @@ export async function executeExtended(name, args, context) {
       await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
       return { restored: true, row_ids: inverse.row_ids };
     }
+    if (op.result.inverse.operation === 'restore_cross_fields') {
+      const inverse = op.result.inverse, restored = [];
+      let attempted = false;
+      try {
+        const entries = inverse.entries;
+        if (!Array.isArray(entries) || entries.length !== 2 || !isUuid(inverse.database_id) ||
+            !isUuid(inverse.target_database_id) || inverse.database_id === inverse.target_database_id ||
+            entries[0]?.database_id !== inverse.database_id || entries[1]?.database_id !== inverse.target_database_id ||
+            entries.some((entry) => typeof entry.field_id !== 'string' || typeof entry.snapshot !== 'string' || typeof entry.revision !== 'string')) {
+          throw new ToolError('VERSION_CONFLICT', 'نسخه پشتیبان ارتباط معتبر نیست.');
+        }
+        for (const entry of entries) {
+          await databaseAccess(cloud, token, base, entry.database_id, true);
+          const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: entry.database_id });
+          try {
+            if (state.revision !== entry.revision) throw new ToolError('VERSION_CONFLICT', 'ساختار یکی از پایگاه‌ها تغییر کرده است.');
+            restoreNativeSimpleField(state, entry.field_id, entry.snapshot);
+          } finally { state.doc.destroy(); }
+        }
+        for (const entry of entries) {
+          attempted = true;
+          await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: entry.database_id }, entry.revision,
+            (state) => restoreNativeSimpleField(state, entry.field_id, entry.snapshot));
+          restored.push(entry.database_id);
+        }
+        await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
+        return { restored: true, database_ids: restored };
+      } catch (error) {
+        if (!attempted) {
+          await store.update((state) => { state.operations[args.operation_id].rolledBack = false; });
+          throw error;
+        }
+        throw new ToolError('PARTIAL_FAILURE', 'بازیابی هر دو پایگاه تأیید نشد. ساختار پایگاه‌ها را بررسی کنید.', false,
+          { operation_id: args.operation_id, confirmed_restored: restored, database_ids: [inverse.database_id, inverse.target_database_id] });
+      }
+    }
     if (['restore_field', 'restore_fields'].includes(op.result.inverse.operation)) {
       const inverse = op.result.inverse;
       try {
@@ -5104,6 +5236,7 @@ export async function runAudited(name, args, context, execute) {
       await databaseAccess(cloud, token, base, previous.result.database_id, true);
     }
     if (inverse?.database_id) await databaseAccess(cloud, token, base, inverse.database_id, true);
+    if (inverse?.operation === 'restore_cross_fields') await databaseAccess(cloud, token, base, inverse.target_database_id, true);
     if (previous.result?.page_id && ['apply_changes', 'delete_block', 'replace_document_content', 'delete_attachment'].includes(name)) {
       await assertPageWritable(cloud, token, base, previous.result.page_id);
     }
@@ -5116,7 +5249,11 @@ export async function runAudited(name, args, context, execute) {
   }
   try {
     const result = await execute();
-    await store.update((state) => Object.assign(state.operations[operationId], { status: 'complete', result, finished: Date.now() }));
+    await store.update((state) => {
+      const operation = state.operations[operationId];
+      Object.assign(operation, { status: 'complete', result, finished: Date.now() });
+      delete operation.pairedFieldRecovery;
+    });
     return { data: result, operationId };
   } catch (error) {
     await store.update((state) => Object.assign(state.operations[operationId], {
