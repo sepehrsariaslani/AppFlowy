@@ -1,3 +1,4 @@
+import { documentSearchText, rankLocalSemantic } from './local-semantic.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
@@ -140,6 +141,9 @@ define('search_databases', 'عنوان نماهای قابل مشاهده پای
 define('get_backlinks', 'ارجاع‌های صریح صفحه در سندهای قابل خواندن را در دسته‌های محدود جست‌وجو می‌کند.', object({
   page_id: uuid, scan_limit: integer(1, 20), cursor: string(2048),
 }, ['page_id']));
+define('semantic_search', 'سندهای مجاز را با تحلیل مفهومی محلی و محدود جست‌وجو می‌کند.', object({
+  query: string(500), page_ids: { type: 'array', minItems: 1, maxItems: 50, items: uuid }, limit: integer(1, 20),
+}, ['query']));
 define('search_documents', 'متن سندهای قابل دسترسی را در نمایه محلی جست‌وجو می‌کند.', object({
   query: string(500), limit: integer(1, 10), offset: integer(0, 10000),
 }, ['query']));
@@ -2460,6 +2464,39 @@ export async function executeExtended(name, args, context) {
   if (name === 'search_workspace') {
     const params = new URLSearchParams({ query: args.query, limit: String(args.limit ?? 20) });
     return cloud('/api/search/' + workspaceId + '?' + params, token);
+  }
+  if (name === 'semantic_search') {
+    if (!args.query.trim()) throw new ToolError('VALIDATION_ERROR', 'عبارت جست‌وجو لازم است.');
+    if (args.page_ids && new Set(args.page_ids).size !== args.page_ids.length) {
+      throw new ToolError('VALIDATION_ERROR', 'شناسه‌های سند باید یکتا باشند.');
+    }
+    const tree = await cloud(base + '/folder?' + new URLSearchParams({ depth: '10' }), token);
+    if (!tree || !isUuid(tree.view_id) || !Array.isArray(tree.children)) {
+      throw new ToolError('UPSTREAM_ERROR', 'ساختار درخت فضای کاری معتبر نیست.', true);
+    }
+    const pages = [...new Map(flatten(tree).slice(1).filter((page) =>
+      isUuid(page.view_id) && (page.layout === 0 || page.layout === 'Document'))
+      .map((page) => [page.view_id, page])).values()].sort((a, b) => a.view_id.localeCompare(b.view_id));
+    if (args.page_ids && args.page_ids.some((id) => !pages.some((page) => page.view_id === id))) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'برخی سندها در درخت قابل مشاهده فضای کاری نیستند.');
+    }
+    const selected = args.page_ids ? pages.filter((page) => args.page_ids.includes(page.view_id)) : pages.slice(0, 50);
+    const documents = [];
+    let skipped = 0;
+    for (const page of selected) {
+      try {
+        const state = await readNativeDocument({ cloud, token, workspaceId, pageId: page.view_id });
+        try { documents.push({ page_id: page.view_id, title: typeof page.name === 'string' ? page.name.slice(0, 200) : '',
+          ...documentSearchText(state) }); }
+        finally { state.doc.destroy(); }
+      } catch (error) {
+        if (error.code === 'PERMISSION_DENIED' || error.status === 403 || error.status === 404) { skipped++; continue; }
+        throw error;
+      }
+    }
+    return { method: 'local_lsa', results: rankLocalSemantic(args.query, documents).slice(0, args.limit ?? 10),
+      scanned: documents.length, skipped, corpus_truncated: !args.page_ids && pages.length > selected.length,
+      tree_depth: 10, max_characters_per_document: 25000 };
   }
   if (name === 'get_backlinks') {
     await pageInfo(cloud, token, base, args.page_id);
