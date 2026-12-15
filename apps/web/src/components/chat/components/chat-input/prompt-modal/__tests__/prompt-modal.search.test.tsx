@@ -48,3 +48,23 @@ it('matches Persian keyboard variants in names and content without changing the 
   expect(onUsePrompt).toHaveBeenCalledTimes(1);
   expect(onUsePrompt).toHaveBeenCalledWith(mockFeatured);
 });
+
+
+it('returns focus to search after clearing without applying a prompt or closing the dialog', () => {
+  const onUsePrompt = jest.fn();
+  const returnFocus = jest.fn();
+
+  render(<PromptModal onUsePrompt={onUsePrompt} returnFocus={returnFocus} />);
+  const search = screen.getByPlaceholderText('chat.search.label') as HTMLInputElement;
+
+  fireEvent.change(search, { target: { value: 'ناموجود' } });
+  const clear = screen.getByRole('button', { name: 'button.clear' });
+  clear.focus();
+  expect(document.activeElement).toBe(clear);
+  fireEvent.click(clear, { detail: 0 });
+  expect(search.value).toBe('');
+  expect(document.activeElement).toBe(search);
+  expect(screen.getByRole('button', { name: /کیفیت ۲/ })).toBeTruthy();
+  expect(onUsePrompt).not.toHaveBeenCalled();
+  expect(returnFocus).not.toHaveBeenCalled();
+});

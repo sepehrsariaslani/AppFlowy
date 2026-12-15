@@ -53,6 +53,7 @@ export const PromptModal = forwardRef<
     string | null
   >(null);
   const [filter, setFilter] = useState('');
+  const filterInput = useRef<HTMLInputElement>(null);
   const [isPromptDatabaseModalOpen, setIsPromptDatabaseModalOpen] =
     useState(false);
   const [viewName, setViewName] = useState<string | null>(null);
@@ -228,15 +229,22 @@ export const PromptModal = forwardRef<
                   )}
                   <SearchInput
                     value={filter}
+                    inputRef={filterInput}
                     onChange={(value) => setFilter(value)}
                     className='h-10 py-[10px] px-2 rounded-[10px]'
                   >
                     {filter && (
-                      <CloseCircle
-                        className={'w-5 h-5 cursor-pointer text-icon-tertiary'}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setFilter('')}
-                      />
+                      <button
+                        type='button'
+                        aria-label={t('button.clear')}
+                        className='shrink-0 rounded text-icon-tertiary focus-visible:outline focus-visible:outline-2'
+                        onClick={() => {
+                          setFilter('');
+                          filterInput.current?.focus();
+                        }}
+                      >
+                        <CloseCircle className='h-5 w-5' aria-hidden='true' />
+                      </button>
                     )}
                   </SearchInput>
                 </div>
