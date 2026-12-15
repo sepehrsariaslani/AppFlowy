@@ -170,6 +170,7 @@ export async function updateNativeRow(context, fields, values, expectedRevision,
     if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از خواندن تغییر کرده است.');
     const before = Y.encodeStateVector(state.doc);
     applyNativeCells(state, fields, values, actorUid);
+    const revision = createHash('sha256').update(Y.encodeStateAsUpdate(state.doc)).digest('hex');
     const update = Y.encodeStateAsUpdate(state.doc, before);
     const current = await readNativeRow({ ...context, write: true });
     try {
@@ -177,6 +178,53 @@ export async function updateNativeRow(context, fields, values, expectedRevision,
     } finally { current.doc.destroy(); }
     const path = '/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update';
     await context.cloud(path, context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
-    return { row_id: context.rowId, accepted: true };
+    return { row_id: context.rowId, accepted: true, revision };
   } finally { state.doc.destroy(); }
+}
+
+// Keep exact cell encodings for a bounded, server-side undo snapshot.
+export function snapshotNativeCells(state, ids) {
+  const doc = new Y.Doc(), dest = doc.getMap('cells'), cells = state.row.get('cells');
+  try {
+    for (const id of ids) {
+      const cell = cells.get(id);
+      if (cell === undefined) continue;
+      if (!(cell instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'ساختار سلول معتبر نیست.');
+      dest.set(id, cell.clone());
+    }
+    const encoded = Y.encodeStateAsUpdate(doc);
+    if (encoded.length > 128 * 1024) throw new ToolError('LIMIT_EXCEEDED', 'نسخه پشتیبان ردیف از سقف مجاز بزرگ‌تر است.');
+    return Buffer.from(encoded).toString('base64');
+  } finally { doc.destroy(); }
+}
+
+export async function restoreNativeCells(context, ids, snapshot, expectedRevision, actorUid) {
+  const saved = new Y.Doc();
+  try {
+    Y.applyUpdate(saved, Buffer.from(snapshot, 'base64'));
+    if (saved.store.pendingStructs || saved.store.pendingDs) throw new ToolError('VERSION_CONFLICT', 'نسخه پشتیبان سلول معتبر نیست.');
+    const originals = saved.getMap('cells');
+    const state = await readNativeRow({ ...context, write: true });
+    try {
+      if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از ویرایش تغییر کرده است.');
+      const before = Y.encodeStateVector(state.doc), cells = state.row.get('cells');
+      state.doc.transact(() => {
+        for (const id of ids) {
+          const original = originals.get(id);
+          if (original !== undefined && !(original instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'نسخه پشتیبان سلول معتبر نیست.');
+          if (original) cells.set(id, original.clone()); else cells.delete(id);
+        }
+        state.row.set('last_modified', String(Math.floor(Date.now() / 1000)));
+        if (typeof actorUid === 'string' && /^\d+$/.test(actorUid)) state.row.set('last_edited_by', actorUid);
+      }, 'hambaft-mcp');
+      const update = Y.encodeStateAsUpdate(state.doc, before);
+      const current = await readNativeRow({ ...context, write: true });
+      try {
+        if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام بازیابی تغییر کرده است.');
+      } finally { current.doc.destroy(); }
+      await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update',
+        context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
+      return { row_id: context.rowId, accepted: true };
+    } finally { state.doc.destroy(); }
+  } finally { saved.destroy(); }
 }

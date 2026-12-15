@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import * as Y from 'yjs';
+import { readNativeRow } from './native-row.js';
+import { executeExtended, runAudited } from './workspace-tools.js';
+
+const ws = '12345678-1234-4234-8234-123456789abc';
+const db = '12345678-1234-4234-8234-123456789aaa';
+const view = '12345678-1234-4234-8234-123456789aac';
+const user = '12345678-1234-4234-8234-123456789aad';
+const ids = ['12345678-1234-4234-8234-123456789bbb', '12345678-1234-4234-8234-123456789bbc'];
+
+function fixture() {
+  const docs = new Map(), state = { operations: {} };
+  const database = new Y.Doc(), map = new Y.Map(), fields = new Y.Map(), field = new Y.Map();
+  database.getMap('data').set('database', map); map.set('id', db); map.set('fields', fields); map.set('views', new Y.Map());
+  fields.set('amount', field); field.set('id', 'amount'); field.set('name', 'مبلغ'); field.set('ty', 1);
+  docs.set(db, database);
+  for (const [index, id] of ids.entries()) {
+    const doc = new Y.Doc(), row = new Y.Map(), cells = new Y.Map(), cell = new Y.Map();
+    doc.getMap('data').set('data', row); row.set('id', id); row.set('database_id', db); row.set('cells', cells);
+    cells.set('amount', cell); cell.set('field_type', 1); cell.set('data', String(index + 1));
+    docs.set(id, doc);
+  }
+  const store = {
+    async update(fn) { return fn(state); },
+    async read(fn) { return fn(structuredClone(state)); },
+  };
+  let failRow;
+  const cloud = async (path, token, options = {}) => {
+    const url = new URL(path, 'http://cloud'), p = url.pathname;
+    if (p === '/api/workspace') return [{ workspace_id: ws, role: 'Owner' }];
+    if (p === '/api/user/profile') return { uuid: user, uid_string: '42' };
+    if (p.endsWith('/folder')) return { view_id: view, access_level: 50, is_locked: false };
+    if (p.endsWith('/permission')) {
+      const id = p.split('/').at(-2);
+      return { object_id: id, collab_type: id === db ? 1 : 4, governing_view_id: view, can_read: true, can_write: true };
+    }
+    if (p.endsWith('/fields')) return [{ id: 'amount', field_type: 'Number' }];
+    if (p.endsWith('/row')) return ids.map((id) => ({ id }));
+    const id = p.split('/').at(p.endsWith('/web-update') ? -2 : -1), doc = docs.get(id);
+    if (p.endsWith('/web-update') && doc) {
+      if (id === failRow) throw new Error('network failure');
+      Y.applyUpdate(doc, Uint8Array.from(options.body.doc_state)); return null;
+    }
+    if (p.includes('/collab/') && doc) return { object_id: id, version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(doc)) };
+    throw new Error('Unexpected cloud path: ' + path);
+  };
+  const context = { cloud, token: 'test', workspaceId: ws, userId: user, scope: 'read write', store };
+  const value = (id) => docs.get(id).getMap('data').get('data').get('cells').get('amount').get('data');
+  const revision = async (id) => {
+    const row = await readNativeRow({ ...context, databaseId: db, rowId: id });
+    try { return row.revision; } finally { row.doc.destroy(); }
+  };
+  const run = (name, args) => runAudited(name, args, context, () => executeExtended(name, args, context));
+  return { context, value, revision, run, docs, fail: (id) => { failRow = id; }, close: () => { for (const doc of docs.values()) doc.destroy(); } };
+}
+
+test('restores a recorded bulk update and refuses stale rows before any restoration', async () => {
+  const f = fixture();
+  try {
+    const rows = await Promise.all(ids.map(async (id) => ({ row_id: id, cells: { amount: 10 }, expected_revision: await f.revision(id) })));
+    const result = await f.run('bulk_update_database_rows', { database_id: db, rows, idempotency_key: 'bulk-rollback-1' });
+    assert.equal(f.value(ids[0]), '10');
+    assert.equal(result.data.inverse.operation, 'restore_bulk_rows');
+    const rollback = await f.run('rollback_changes', { operation_id: result.operationId, confirm: true, idempotency_key: 'rollback-bulk-1' });
+    assert.equal(rollback.data.restored, true);
+    assert.deepEqual(ids.map(f.value), ['1', '2']);
+  } finally { f.close(); }
+  const g = fixture();
+  try {
+    const rows = await Promise.all(ids.map(async (id) => ({ row_id: id, cells: { amount: 10 }, expected_revision: await g.revision(id) })));
+    const result = await g.run('bulk_update_database_rows', { database_id: db, rows, idempotency_key: 'bulk-rollback-2' });
+    g.docs.get(ids[1]).getMap('data').get('data').get('cells').get('amount').set('data', '99');
+    await assert.rejects(g.run('rollback_changes', { operation_id: result.operationId, confirm: true, idempotency_key: 'rollback-bulk-2' }),
+      (error) => error.code === 'VERSION_CONFLICT');
+    assert.deepEqual(ids.map(g.value), ['10', '99']);
+  } finally { g.close(); }
+});
+
+test('compensates confirmed bulk writes after an uncertain later write', async () => {
+  const f = fixture();
+  try {
+    const rows = await Promise.all(ids.map(async (id) => ({ row_id: id, cells: { amount: 10 }, expected_revision: await f.revision(id) })));
+    f.fail(ids[1]);
+    await assert.rejects(f.run('bulk_update_database_rows', { database_id: db, rows, idempotency_key: 'bulk-failure-1' }),
+      (error) => error.code === 'PARTIAL_FAILURE' && error.details.confirmed_restored.includes(ids[0]));
+    assert.deepEqual(ids.map(f.value), ['1', '2']);
+  } finally { f.close(); }
+});

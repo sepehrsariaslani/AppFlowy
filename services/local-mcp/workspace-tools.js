@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
-import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, readNativeScalarValues, updateNativeRow } from './native-row.js';
+import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
@@ -495,7 +495,7 @@ define('delete_select_option', 'گزینه انتخاب پیش‌نمایش‌ش
 define('delete_database_field', 'فیلد ساده پیش‌نمایش‌شده را با مجوز حذف و تأیید صریح حذف می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
-define('rollback_changes', 'انتقال ثبت‌شده صفحه به سطل زباله را با بازیابی جبران می‌کند.', write({
+define('rollback_changes', 'عملیات دارای نسخه بازگشت را با بررسی مجوز و نسخه بازیابی می‌کند.', write({
   operation_id: string(128), confirm: { type: 'boolean' },
 }, ['operation_id', 'confirm']), 'write');
 define('list_activity_logs', 'فراداده تغییرات ثبت‌شده همین کاربر در فضای کاری را می‌خواند.', object({ limit: integer(1, 100) }));
@@ -2579,26 +2579,72 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
     }
     const prepared = [];
+    const canRollback = Boolean(store) && args.rows.every((row) => Object.keys(row.cells).every((id) => {
+      const field = fields.find((item) => item.id === id);
+      return field && ['richtext', 'text', 'number', 'datetime', 'date', 'checkbox', 'url', 'singleselect', 'multiselect']
+        .includes(String(field.field_type).toLowerCase());
+    }));
+    let schemaRevision;
+    if (canRollback) {
+      const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+      try { schemaRevision = digest(describeNativeFields(native)); } finally { native.doc.destroy(); }
+    }
     for (const row of args.rows) {
       if (!refs.some((r) => r.id === row.row_id) || !Object.keys(row.cells).length) throw new ToolError('VALIDATION_ERROR', 'ردیف یا سلول‌ها معتبر نیستند.');
       const cells = await validateCells(cloud, token, base, fields, row.cells);
       const native = { cloud, token, workspaceId, databaseId: args.database_id, rowId: row.row_id };
       const state = await readNativeRow({ ...native, write: true });
+      let snapshot;
       try {
         if (state.revision !== row.expected_revision) throw new ToolError('VERSION_CONFLICT', 'یکی از ردیف‌ها تغییر کرده است.');
+        if (canRollback) snapshot = snapshotNativeCells(state, Object.keys(cells));
       } finally { state.doc.destroy(); }
-      prepared.push({ native, cells, revision: row.expected_revision });
+      prepared.push({ native, cells, revision: row.expected_revision, snapshot });
+    }
+    if (canRollback && prepared.reduce((size, item) => size + item.snapshot.length, 0) > 1024 * 1024) {
+      throw new ToolError('LIMIT_EXCEEDED', 'نسخه پشتیبان گروه از سقف مجاز بزرگ‌تر است.');
+    }
+    const operationId = digest([userId, workspaceId, args.idempotency_key]);
+    const snapshotExpiresAt = Date.now() + 24 * 60 * 60 * 1000;
+    if (canRollback) {
+      await store.update((state) => {
+        const op = state.operations?.[operationId];
+        if (!op || op.status !== 'pending') throw new ToolError('VERSION_CONFLICT', 'ثبت عملیات گروهی تأیید نشد.');
+        op.bulkSnapshots = prepared.map((item) => ({ row_id: item.native.rowId, field_ids: Object.keys(item.cells), snapshot: item.snapshot }));
+        op.bulkSnapshotExpiresAt = snapshotExpiresAt;
+      });
     }
     const updated = [];
+    let attemptedRow;
     try {
       for (const item of prepared) {
-        await updateNativeRow(item.native, fields, item.cells, item.revision, profile.uid_string);
-        updated.push(item.native.rowId);
+        attemptedRow = item.native.rowId;
+        const result = await updateNativeRow(item.native, fields, item.cells, item.revision, profile.uid_string);
+        updated.push({ row_id: item.native.rowId, revision: result.revision, item });
       }
     } catch {
-      throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه ویرایش‌ها تأیید نشد. ردیف‌ها را بررسی کنید.', false, { confirmed_updated: updated });
+      const restored = [];
+      if (canRollback && updated.length) {
+        const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id }).catch(() => null);
+        let unchanged = false;
+        if (native) {
+          try { unchanged = digest(describeNativeFields(native)) === schemaRevision; } finally { native.doc.destroy(); }
+        }
+        if (unchanged) {
+          for (const entry of [...updated].reverse()) {
+            try {
+              await restoreNativeCells(entry.item.native, Object.keys(entry.item.cells), entry.item.snapshot, entry.revision, profile.uid_string);
+              restored.push(entry.row_id);
+            } catch { /* Leave conflicting or uncertain rows for review. */ }
+          }
+        }
+      }
+      throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه ویرایش‌ها تأیید نشد. وضعیت ردیف‌های باقی‌مانده را بررسی کنید.', false,
+        { confirmed_updated: updated.map((entry) => entry.row_id), confirmed_restored: restored, uncertain_row_id: attemptedRow });
     }
-    return { row_ids: updated };
+    const inverse = canRollback ? { operation: 'restore_bulk_rows', database_id: args.database_id, schema_revision: schemaRevision,
+      expires_at: snapshotExpiresAt, rows: updated.map(({ row_id, revision }) => ({ row_id, revision })) } : undefined;
+    return { row_ids: updated.map((entry) => entry.row_id), ...(inverse ? { inverse } : { rollback_available: false }) };
   }
   if (['get_database', 'get_database_schema', 'list_database_views', 'get_database_field', 'create_database_field', 'update_database_field', 'reorder_database_fields', 'create_database_row', 'bulk_create_database_rows', 'get_database_row', 'update_database_row', 'query_database'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id, ['create_database_field', 'update_database_field', 'reorder_database_fields', 'create_database_row', 'bulk_create_database_rows', 'update_database_row'].includes(name));
@@ -2939,6 +2985,61 @@ export async function executeExtended(name, args, context) {
       item.rolledBack = 'pending';
       return item;
     });
+    if (op.result.inverse.operation === 'restore_bulk_rows') {
+      const inverse = op.result.inverse, restored = [];
+      let attempted = false;
+      try {
+        if (!Number.isFinite(op.bulkSnapshotExpiresAt) || op.bulkSnapshotExpiresAt <= Date.now()) {
+          throw new ToolError('VERSION_CONFLICT', 'مهلت نسخه پشتیبان گروه پایان یافته است.');
+        }
+        await databaseAccess(cloud, token, base, inverse.database_id, true);
+        const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: inverse.database_id });
+        try {
+          if (digest(describeNativeFields(native)) !== inverse.schema_revision) {
+            throw new ToolError('VERSION_CONFLICT', 'ساختار فیلدهای پایگاه تغییر کرده است.');
+          }
+        } finally { native.doc.destroy(); }
+        const refs = await cloud(base + '/database/' + inverse.database_id + '/row', token);
+        const profile = await cloud('/api/user/profile', token);
+        if (!Array.isArray(refs) || profile?.uuid !== userId || !/^\d+$/.test(profile.uid_string ?? '')) {
+          throw new ToolError('PERMISSION_DENIED', 'مجوز بازیابی ردیف‌ها تأیید نشد.');
+        }
+        if (!Array.isArray(op.bulkSnapshots) || inverse.rows.length !== op.bulkSnapshots.length) {
+          throw new ToolError('VERSION_CONFLICT', 'نسخه پشتیبان گروه موجود نیست.');
+        }
+        const prepared = [];
+        for (const entry of inverse.rows) {
+          const saved = op.bulkSnapshots.find((item) => item.row_id === entry.row_id);
+          if (!saved || !refs.some((ref) => ref.id === entry.row_id)) {
+            throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف یا نسخه پشتیبان آن پیدا نشد.');
+          }
+          const context = { cloud, token, workspaceId, databaseId: inverse.database_id, rowId: entry.row_id };
+          const row = await readNativeRow({ ...context, write: true });
+          try {
+            if (row.revision !== entry.revision) throw new ToolError('VERSION_CONFLICT', 'یکی از ردیف‌ها پس از ویرایش تغییر کرده است.');
+          } finally { row.doc.destroy(); }
+          prepared.push({ context, entry, saved });
+        }
+        for (const { context, entry, saved } of prepared) {
+          attempted = true;
+          await restoreNativeCells(context, saved.field_ids, saved.snapshot, entry.revision, profile.uid_string);
+          restored.push(entry.row_id);
+        }
+        await store.update((state) => {
+          const item = state.operations[args.operation_id];
+          item.rolledBack = true;
+          delete item.bulkSnapshots;
+        });
+        return { restored: true, row_ids: restored };
+      } catch (error) {
+        if (!attempted) {
+          await store.update((state) => { state.operations[args.operation_id].rolledBack = false; });
+          throw error;
+        }
+        throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه بازیابی‌ها تأیید نشد. ردیف‌ها را بررسی کنید.', false,
+          { confirmed_restored: restored });
+      }
+    }
     if (op.result.inverse.operation === 'restore_rows') {
       const inverse = op.result.inverse;
       await databaseAccess(cloud, token, base, inverse.database_id, true);
@@ -2986,6 +3087,9 @@ export async function runAudited(name, args, context, execute) {
   const fingerprint = digest([name, args]);
   const previous = await store.update((state) => {
     state.operations ??= {};
+    for (const operation of Object.values(state.operations)) {
+      if (operation.bulkSnapshotExpiresAt <= Date.now()) delete operation.bulkSnapshots;
+    }
     const existing = state.operations[operationId];
     if (existing) {
       if (existing.fingerprint !== fingerprint) throw new ToolError('VERSION_CONFLICT', 'کلید تکراری با درخواست دیگری استفاده شده است.');
