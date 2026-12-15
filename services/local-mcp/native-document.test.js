@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { appendDocumentBlocks, appendNativeBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, appendNativeBlocks, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { executeExtended } from './workspace-tools.js';
 
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
 const pageId = '12345678-1234-4234-8234-123456789aaa';
@@ -91,4 +92,53 @@ test('appends editor-compatible blocks with revision and permission checks', asy
   await assert.rejects(appendDocumentBlocks(ctx, [{ type: 'paragraph', text: 'ممنوع' }], newRevision), (e) => e.code === 'PERMISSION_DENIED');
   assert.equal(f.writes(), 2);
   f.doc.destroy();
+});
+
+test('inserts, reorders, copies and removes simple root blocks without changing other blocks', async () => {
+  const f = fixture(), ctx = { cloud: f.cloud, token: 'test', workspaceId, pageId };
+  const revision = async () => { const s = await readNativeDocument(ctx); try { return s.revision; } finally { s.doc.destroy(); } };
+  try {
+    const { block_ids: [a, b] } = await mutateDocumentBlocks(ctx, await revision(), 'insert', [
+      { type: 'heading', text: 'عنوان', level: 2 }, { type: 'paragraph', text: 'متن' },
+    ]);
+    const { block_ids: [c] } = await mutateDocumentBlocks(ctx, await revision(), 'insert', [{ type: 'todo_list', text: 'کار', checked: true }], a);
+    assert.deepEqual(f.children.get('root').toArray(), [a, c, b]);
+    await mutateDocumentBlocks(ctx, await revision(), 'move', b, null);
+    assert.deepEqual(f.children.get('root').toArray(), [b, a, c]);
+    const { block_id: copy } = await mutateDocumentBlocks(ctx, await revision(), 'duplicate', c);
+    assert.deepEqual(f.children.get('root').toArray(), [b, a, c, copy]);
+    assert.equal(f.texts.get(copy).toString(), 'کار');
+    assert.equal(f.blocks.get(copy).get('data'), '{"checked":true}');
+    await mutateDocumentBlocks(ctx, await revision(), 'delete', c);
+    assert.deepEqual(f.children.get('root').toArray(), [b, a, copy]);
+    assert.equal(f.blocks.has(c), false);
+    assert.equal(f.texts.has(c), false);
+    const state = await readNativeDocument(ctx);
+    try { assert.equal(describeNativeBlock(state, copy).text, 'کار'); } finally { state.doc.destroy(); }
+    const rev = await revision(), writes = f.writes();
+    await assert.rejects(mutateDocumentBlocks(ctx, rev, 'move', a, a), (e) => e.code === 'VALIDATION_ERROR');
+    f.texts.get(copy).format(0, 1, { bold: true });
+    await assert.rejects(mutateDocumentBlocks(ctx, await revision(), 'delete', copy), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+    assert.equal(f.writes(), writes);
+  } finally { f.doc.destroy(); }
+});
+
+test('block deletion preview is user-bound, revision checked and single-use', async () => {
+  const f = fixture(), state = { previews: {} };
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const context = { cloud, token: 'test', workspaceId, userId: 'user-a', store: { update: async (fn) => fn(state) } };
+  try {
+    const [id] = appendNativeBlocks({ ...f, rootId: 'root', rootChildren: f.children.get('root') }, [{ type: 'paragraph', text: 'متن' }]);
+    const preview = await executeExtended('preview_changes', { operation: 'delete_block', page_id: pageId, block_id: id }, context);
+    const args = { preview_id: preview.preview_id, confirm: true, idempotency_key: 'delete-block-1' };
+    await assert.rejects(executeExtended('delete_block', args, { ...context, userId: 'user-b' }), (e) => e.code === 'VERSION_CONFLICT');
+    await assert.rejects(executeExtended('delete_block', { ...args, confirm: false }, context), (e) => e.code === 'VALIDATION_ERROR');
+    assert.equal((await executeExtended('delete_block', args, context)).deleted, true);
+    await assert.rejects(executeExtended('delete_block', args, context), (e) => e.code === 'VERSION_CONFLICT');
+    assert.equal(f.writes(), 1);
+  } finally { f.doc.destroy(); }
 });

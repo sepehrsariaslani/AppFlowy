@@ -2,7 +2,8 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, readNativeScalarValues, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, containsDocumentBlock, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, containsDocumentBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, simpleNativeBlock, updateDocumentBlock } from './native-document.js';
+import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 
@@ -211,12 +212,27 @@ define('reply_inline_comment', 'به یک نظر موجود در سند پاسخ
 define('resolve_inline_comment', 'وضعیت حل‌شدن یک نظر سند را تغییر می‌دهد.', write({
   page_id: uuid, comment_id: uuid, resolved: { type: 'boolean' },
 }, ['page_id', 'comment_id', 'resolved']), 'write');
-define('append_blocks', 'بلاک‌های سازگار با ویرایشگر هم‌بافت را به انتهای سند می‌افزاید.', write({
-  page_id: uuid, blocks: { type: 'array', minItems: 1, maxItems: 100, items: object({
+const documentBlocksSchema = { type: 'array', minItems: 1, maxItems: 100, items: object({
     type: { type: 'string', enum: ['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code', 'divider'] },
     text: { type: 'string', maxLength: 100000 }, level: integer(1, 3), checked: { type: 'boolean' },
-  }, ['type']) }, expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+  }, ['type']) };
+define('get_document_blocks', 'بلاک‌های سند و نسخه آن را با محدودیت اندازه می‌خواند.', object({ page_id: uuid }, ['page_id']));
+define('get_block', 'مشخصات یک بلاک در سند و نسخه سند را می‌خواند.', object({ page_id: uuid, block_id: fieldId }, ['page_id', 'block_id']));
+define('append_blocks', 'بلاک‌های سازگار با ویرایشگر هم‌بافت را به انتهای سند می‌افزاید.', write({
+  page_id: uuid, blocks: documentBlocksSchema, expected_revision: revisionSchema,
 }, ['page_id', 'blocks', 'expected_revision']), 'write');
+define('insert_blocks', 'بلاک‌های ساده را پس از بلاک انتخابی در سطح اصلی سند درج می‌کند.', write({
+  page_id: uuid, blocks: documentBlocksSchema, after_block_id: fieldId, expected_revision: revisionSchema,
+}, ['page_id', 'blocks', 'expected_revision']), 'write');
+define('move_block', 'ترتیب بلاک سطح اصلی سند را تغییر می‌دهد.', write({
+  page_id: uuid, block_id: fieldId, after_block_id: fieldId, expected_revision: revisionSchema,
+}, ['page_id', 'block_id', 'expected_revision']), 'write');
+define('duplicate_block', 'از بلاک ساده و بدون فرزند در سطح اصلی کپی می‌سازد.', write({
+  page_id: uuid, block_id: fieldId, expected_revision: revisionSchema,
+}, ['page_id', 'block_id', 'expected_revision']), 'write');
+define('delete_block', 'بلاک ساده پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
 define('update_document_block', 'متن ساده یک بلاک را با کنترل نسخه ویرایش می‌کند.', write({
   page_id: uuid, block_id: fieldId, text: { type: 'string', maxLength: 100000 },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
@@ -426,7 +442,7 @@ define('get_database_restore_job', 'وضعیت درخواست بازیابی پ�
   database_id: uuid, job_id: uuid,
 }, ['database_id', 'job_id']));
 define('preview_changes', 'عملیات حذف یا بازیابی پایگاه را پیش از تأیید پیش‌نمایش می‌کند.', object({
-  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid,
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_block', 'delete_database', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid, block_id: fieldId,
   page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   field_id: fieldId, option_id: fieldId, version_id: uuid,
@@ -1663,6 +1679,13 @@ export async function executeExtended(name, args, context) {
     }
     return result;
   }
+  if (name === 'get_document_blocks' || name === 'get_block') {
+    const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id });
+    try {
+      if (name === 'get_block') return { page_id: args.page_id, block: describeNativeBlock(state, args.block_id), revision: state.revision };
+      return { page_id: args.page_id, ...readDocumentVersion(Y.encodeStateAsUpdate(state.doc)), revision: state.revision };
+    } finally { state.doc.destroy(); }
+  }
   if (['list_inline_comments', 'reply_inline_comment', 'resolve_inline_comment'].includes(name)) {
     const page = await pageInfo(cloud, token, base, args.page_id);
     if (page?.layout !== 0 && page?.layout !== 'Document') throw new ToolError('VALIDATION_ERROR', 'صفحه از نوع سند نیست.');
@@ -2126,7 +2149,8 @@ export async function executeExtended(name, args, context) {
     }
     return created;
   }
-  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'update_document_block'].includes(name)) {
+  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'update_document_block',
+    'insert_blocks', 'move_block', 'duplicate_block'].includes(name)) {
     await assertPageWritable(cloud, token, base, args.page_id);
   }
   if (name === 'update_page') { await request(safePagePath(base, args.page_id) + '/update-name', 'POST', { name: args.name }); return { page_id: args.page_id }; }
@@ -2211,7 +2235,15 @@ export async function executeExtended(name, args, context) {
     return appendDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id }, args.blocks, args.expected_revision);
   }
   if (name === 'update_document_block') {
+    await assertPageWritable(cloud, token, base, args.page_id);
     return updateDocumentBlock({ cloud, token, workspaceId, pageId: args.page_id }, args.block_id, args.text, args.expected_revision);
+  }
+  if (['insert_blocks', 'move_block', 'duplicate_block'].includes(name)) {
+    const context = { cloud, token, workspaceId, pageId: args.page_id };
+    const action = name === 'insert_blocks' ? 'insert' : name === 'move_block' ? 'move' : 'duplicate';
+    const values = action === 'insert' ? [args.blocks, args.after_block_id ?? null]
+      : action === 'move' ? [args.block_id, args.after_block_id ?? null] : [args.block_id];
+    return mutateDocumentBlocks(context, args.expected_revision, action, ...values);
   }
   if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts', 'set_view_filters'].includes(name)) {
     const writeView = !['get_database_view', 'query_database_view'].includes(name);
@@ -2459,6 +2491,24 @@ export async function executeExtended(name, args, context) {
     return result;
   }
   if (name === 'preview_changes') {
+    if (args.block_id && args.operation !== 'delete_block') throw new ToolError('VALIDATION_ERROR', 'شناسه بلاک فقط برای حذف بلاک معتبر است.');
+    if (args.operation === 'delete_block') {
+      if (!args.page_id || !args.block_id || args.page_ids || args.database_id || args.row_ids || args.field_id || args.option_id || args.version_id) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش بلاک معتبر نیستند.');
+      }
+      await assertPageWritable(cloud, token, base, args.page_id);
+      const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id, write: true });
+      let block, revision;
+      try { block = simpleNativeBlock(state, args.block_id); revision = state.revision; } finally { state.doc.destroy(); }
+      const previewId = randomUUID();
+      await store.update((storeState) => {
+        storeState.previews ??= {};
+        for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
+        storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, pageId: args.page_id,
+          blockId: args.block_id, revision, expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, block, expires_in: 300, requires_confirmation: true, irreversible: true };
+    }
     if (args.operation === 'delete_database') {
       if (!args.database_id || args.page_id || args.page_ids || args.row_ids || args.field_id || args.option_id || args.version_id) {
         throw new ToolError('VALIDATION_ERROR', 'برای پیش‌نمایش حذف پایگاه فقط شناسه پایگاه لازم است.');
@@ -2576,7 +2626,7 @@ export async function executeExtended(name, args, context) {
     });
     return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
   }
-  if (['apply_changes', 'delete_page', 'delete_database_rows', 'delete_database_row', 'delete_database',
+  if (['apply_changes', 'delete_page', 'delete_block', 'delete_database_rows', 'delete_database_row', 'delete_database',
     'delete_select_option', 'delete_database_field', 'restore_database_version'].includes(name)) {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
     const preview = await store.update((state) => {
@@ -2587,6 +2637,11 @@ export async function executeExtended(name, args, context) {
       item.used = true;
       return item;
     });
+    if (preview.operation === 'delete_block' && ['apply_changes', 'delete_block'].includes(name)) {
+      await assertPageWritable(cloud, token, base, preview.pageId);
+      return mutateDocumentBlocks({ cloud, token, workspaceId, pageId: preview.pageId }, preview.revision, 'delete', preview.blockId);
+    }
+    if (name === 'delete_block') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف بلاک لازم است.');
     if (preview.operation === 'restore_database_version' && ['apply_changes', 'restore_database_version'].includes(name)) {
       await databaseAccess(cloud, token, base, preview.databaseId, true);
       const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: preview.databaseId });
@@ -2744,6 +2799,9 @@ export async function runAudited(name, args, context, execute) {
       await databaseAccess(cloud, token, base, previous.result.database_id, true);
     }
     if (inverse?.database_id) await databaseAccess(cloud, token, base, inverse.database_id, true);
+    if (previous.result?.page_id && ['apply_changes', 'delete_block'].includes(name)) {
+      await assertPageWritable(cloud, token, base, previous.result.page_id);
+    }
     // Deleted pages cannot be checked with the normal page permission endpoint.
     // Keep their stored metadata private until they are restored.
     if (inverse?.page_ids || name === 'rollback_changes') {
