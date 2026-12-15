@@ -684,6 +684,30 @@ function blockInput(info) {
     ...(info.type === 'math_equation' ? { formula: info.data.formula } : {}) };
 }
 
+// Edit supported block properties without replacing unrelated editor metadata.
+export function updateNativeBlockProperties(state, id, changes) {
+  const info = describeNativeBlock(state, id);
+  const keys = Object.keys(changes);
+  if (!keys.length || keys.some((key) => !['text', 'level', 'checked'].includes(key))) {
+    throw new ToolError('VALIDATION_ERROR', 'حداقل یک تغییر معتبر برای بلاک لازم است.');
+  }
+  if (changes.level !== undefined && (info.type !== 'heading' || ![1, 2, 3].includes(changes.level)) ||
+      changes.checked !== undefined && (info.type !== 'todo_list' || typeof changes.checked !== 'boolean') ||
+      changes.text !== undefined && (typeof changes.text !== 'string' || changes.text.length > 100000)) {
+    throw new ToolError('INVALID_FIELD_TYPE', 'تغییر با نوع بلاک سازگار نیست.');
+  }
+  state.doc.transact(() => {
+    if (changes.text !== undefined) updateNativeBlock(state, id, changes.text);
+    if (changes.level !== undefined || changes.checked !== undefined) {
+      const data = { ...info.data };
+      if (changes.level !== undefined) data.level = changes.level;
+      if (changes.checked !== undefined) data.checked = changes.checked;
+      state.blocks.get(id).set('data', JSON.stringify(data));
+    }
+  }, 'hambaft-mcp');
+  return { block_id: id };
+}
+
 export function setNativeEquation(state, id, formula) {
   validateEquation(formula);
   const info = simpleNativeBlock(state, id);
@@ -800,7 +824,7 @@ export function renameNativeFileBlock(state, id, name) {
 export async function mutateDocumentBlocks(context, expectedRevision, action, ...args) {
   const actions = { insert: insertNativeRootBlocks, move: moveNativeRootBlock,
     duplicate: duplicateNativeRootBlock, delete: deleteNativeRootBlock, attach_file: attachNativeFileBlock,
-    rename_file: renameNativeFileBlock, replace: replaceNativeDocument, equation: setNativeEquation, columns: createNativeColumnLayout, table: createNativeSimpleTable };
+    rename_file: renameNativeFileBlock, update: updateNativeBlockProperties, replace: replaceNativeDocument, equation: setNativeEquation, columns: createNativeColumnLayout, table: createNativeSimpleTable };
   if (!actions[action]) throw new ToolError('UNSUPPORTED_CAPABILITY', 'عملیات بلاک پشتیبانی نمی‌شود.');
   return mutateDocument(context, expectedRevision, (state) => {
     const result = actions[action](state, ...args);

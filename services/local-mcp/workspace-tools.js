@@ -101,6 +101,11 @@ define('download_attachment', 'محتوای فایل پیوست قابل دست�
 define('get_attachment_preview', 'پیش‌نمایش متنی فایل UTF-8 محلی را تا ۴۰۰۰ نویسه می‌خواند.', object({
   page_id: uuid, file_id: storedFileId,
 }, ['page_id', 'file_id']));
+define('search_attachments', 'نام پیوست‌ها را در سندهای قابل مشاهده یا سلول‌های فایل مشخص‌شده جست‌وجو می‌کند.', object({
+  query: string(500), page_ids: { type: 'array', minItems: 1, maxItems: 100, items: uuid },
+  rows: { type: 'array', minItems: 1, maxItems: 100, items: object({ database_id: uuid, row_id: uuid, field_id: fieldId },
+    ['database_id', 'row_id', 'field_id']) }, scan_limit: integer(1, 20), cursor: string(2048),
+}, ['query']));
 define('list_attachments', 'بلاک‌های فایل محلی متصل به سند را فهرست می‌کند.', object({ page_id: uuid }, ['page_id']));
 define('attach_file_to_page', 'فایل بارگذاری‌شده در همین صفحه را به سند پیوست می‌کند.', write({
   page_id: uuid, file_id: storedFileId, name: string(200), expected_revision: revisionSchema,
@@ -357,6 +362,10 @@ const richAttributes = object({
   bold: { type: 'boolean' }, italic: { type: 'boolean' }, underline: { type: 'boolean' },
   strikethrough: { type: 'boolean' }, code: { type: 'boolean' }, href: string(2048),
 });
+define('update_block', 'متن ساده، سطح تیتر یا وضعیت چک‌لیست بلاک را با کنترل نسخه ویرایش می‌کند.', write({
+  page_id: uuid, block_id: fieldId, expected_revision: revisionSchema,
+  text: { type: 'string', maxLength: 100000 }, level: integer(1, 3), checked: { type: 'boolean' },
+}, ['page_id', 'block_id', 'expected_revision']), 'write');
 define('set_block_rich_text', 'متن و قالب‌بندی بلاک را با کنترل نسخه جایگزین می‌کند. اشاره و نظر قابل جایگزینی نیستند.', write({
   page_id: uuid, block_id: fieldId, expected_revision: revisionSchema,
   runs: { type: 'array', maxItems: 1000, items: object({
@@ -2791,6 +2800,48 @@ export async function executeExtended(name, args, context) {
         { view_id: args.view_id, file_id: upload.file_id, row_id: args.row_id, cause: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' });
     }
   }
+  if (name === 'search_attachments') {
+    const query = normalizeTitle(args.query);
+    if (!query) throw new ToolError('VALIDATION_ERROR', 'عبارت جست‌وجوی پیوست لازم است.');
+    let pageIds = args.page_ids ?? [], rows = args.rows ?? [];
+    if (!args.page_ids && !args.rows) {
+      const tree = await cloud(base + '/folder?' + new URLSearchParams({ depth: '10' }), token);
+      if (!tree || !isUuid(tree.view_id) || !Array.isArray(tree.children)) throw new ToolError('UPSTREAM_ERROR', 'درخت فضای کاری معتبر نیست.', true);
+      pageIds = [...new Set(flatten(tree).slice(1).filter((page) => isUuid(page.view_id) && (page.layout === 0 || page.layout === 'Document')).map((page) => page.view_id))];
+    }
+    const sources = [...pageIds.map((page_id) => ({ page_id })), ...rows.map(({ database_id, row_id, field_id }) => ({ database_id, row_id, field_id }))];
+    const key = (source) => JSON.stringify(source);
+    if (new Set(sources.map(key)).size !== sources.length) throw new ToolError('VALIDATION_ERROR', 'منبع‌های جست‌وجو باید یکتا باشند.');
+    if (sources.length > 2000) throw new ToolError('LIMIT_EXCEEDED', 'برای جست‌وجو شناسه صفحه‌های مشخص را بفرستید.');
+    sources.sort((a, b) => key(a).localeCompare(key(b)));
+    const signature = digest([workspaceId, context.userId, query, sources]);
+    let offset = 0;
+    if (args.cursor) {
+      let cursor; try { cursor = JSON.parse(Buffer.from(args.cursor, 'base64url').toString('utf8')); } catch { /* rejected below */ }
+      if (cursor?.signature !== signature || !Number.isSafeInteger(cursor.offset) || cursor.offset < 0 || cursor.offset > sources.length) {
+        throw new ToolError('VERSION_CONFLICT', 'نشانگر جست‌وجوی پیوست معتبر نیست.');
+      }
+      offset = cursor.offset;
+    }
+    const selected = sources.slice(offset, offset + (args.scan_limit ?? 10)), matches = [], truncated = [];
+    for (const source of selected) {
+      try {
+        const result = await executeExtended(source.page_id ? 'list_attachments' : 'list_row_attachments', source, context);
+        const found = result.attachments.filter((item) => normalizeTitle(item.name ?? item.file_id ?? '').includes(query));
+        if (result.truncated || found.length > 50) truncated.push(source);
+        for (const item of found.slice(0, 50)) {
+          matches.push({ ...source, ...(item.block_id ? { block_id: item.block_id, file_id: item.file_id } : { attachment_id: item.id }), name: item.name ?? null });
+        }
+      } catch (error) {
+        if (error.code === 'PERMISSION_DENIED' || error.code === 'RESOURCE_NOT_FOUND' || error.status === 403 || error.status === 404) continue;
+        throw error;
+      }
+    }
+    const next = offset + selected.length;
+    return { matches, scanned: selected.length, truncated_sources: truncated, has_more: next < sources.length,
+      next_cursor: next < sources.length ? Buffer.from(JSON.stringify({ offset: next, signature })).toString('base64url') : null,
+      ...(!args.page_ids && !args.rows ? { tree_depth: 10 } : {}) };
+  }
   if (name === 'list_attachments' || name === 'attach_file_to_page' || name === 'rename_attachment') {
     const native = { cloud, token, workspaceId, pageId: args.page_id };
     let origin;
@@ -2803,7 +2854,7 @@ export async function executeExtended(name, args, context) {
         const { blocks, truncated } = readDocumentVersion(Y.encodeStateAsUpdate(state.doc));
         const attachments = [];
         for (const block of blocks) {
-          if (block.type !== 'file' || typeof block.data?.url !== 'string') continue;
+          if (!['file', 'image', 'video', 'audio', 'pdf'].includes(block.type) || typeof block.data?.url !== 'string') continue;
           const fileId = block.data.url.startsWith(prefix) ? block.data.url.slice(prefix.length) : block.data.url;
           if (!new RegExp(storedFileId.pattern).test(fileId) || fileId.length > storedFileId.maxLength) continue;
           attachments.push({ block_id: block.id, file_id: fileId, name: typeof block.data.name === 'string' ? block.data.name : null });
@@ -4380,7 +4431,7 @@ export async function executeExtended(name, args, context) {
     return created;
   }
   if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'create_column_layout', 'create_simple_table', 'append_markdown', 'update_document_block', 'set_block_rich_text',
-    'insert_blocks', 'move_block', 'duplicate_block', 'set_block_equation'].includes(name)) {
+    'insert_blocks', 'move_block', 'duplicate_block', 'set_block_equation', 'update_block'].includes(name)) {
     await assertPageWritable(cloud, token, base, args.page_id);
   }
   if (name === 'update_page') { await request(safePagePath(base, args.page_id) + '/update-name', 'POST', { name: args.name }); return { page_id: args.page_id }; }
@@ -4492,6 +4543,11 @@ export async function executeExtended(name, args, context) {
   if (name === 'update_document_block') {
     await assertPageWritable(cloud, token, base, args.page_id);
     return updateDocumentBlock({ cloud, token, workspaceId, pageId: args.page_id }, args.block_id, args.text, args.expected_revision);
+  }
+  if (name === 'update_block') {
+    const { block_id, text, level, checked } = args;
+    const changes = Object.fromEntries(Object.entries({ text, level, checked }).filter(([, value]) => value !== undefined));
+    return mutateDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id }, args.expected_revision, 'update', block_id, changes);
   }
   if (name === 'set_block_rich_text') {
     return setDocumentRichText({ cloud, token, workspaceId, pageId: args.page_id }, args.block_id, args.runs, args.expected_revision);

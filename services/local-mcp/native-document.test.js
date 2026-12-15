@@ -563,3 +563,62 @@ test('finds explicit nested page mentions and subpages without matching person m
     });
   } finally { state.doc.destroy(); f.doc.destroy(); }
 });
+
+test('searches local document attachments with scoped pagination and read permissions', async () => {
+  const f = fixture();
+  const denied = '12345678-1234-4234-8234-123456789bbb';
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: '12345678-1234-4234-8234-123456789000', children: [
+      { view_id: pageId, layout: 0 }, { view_id: denied, layout: 0 }, { view_id: pageId, layout: 0 },
+    ] };
+    if (path.includes('/collab/' + denied + '/permission')) return { object_id: denied, collab_type: 0, can_read: false };
+    return f.cloud(path, token, options);
+  };
+  const ctx = { cloud, token: 'test', workspaceId, userId: 'user', origin: 'https://app.hambaft.ir' };
+  try {
+    const state = await readNativeDocument({ ...ctx, pageId });
+    const revision = state.revision; state.doc.destroy();
+    const url = 'https://app.hambaft.ir/api/file_storage/' + workspaceId + '/v1/blob/' + pageId + '/file123';
+    await mutateDocumentBlocks({ ...ctx, pageId }, revision, 'attach_file', url, 'كالا.pdf');
+    const first = await executeExtended('search_attachments', { query: 'کالا', scan_limit: 1 }, ctx);
+    assert.equal(first.matches.length, 1);
+    assert.equal(first.matches[0].file_id, 'file123');
+    assert.equal(first.has_more, true);
+    await assert.rejects(executeExtended('search_attachments', { query: 'دیگر', cursor: first.next_cursor }, ctx), e => e.code === 'VERSION_CONFLICT');
+    const second = await executeExtended('search_attachments', { query: 'کالا', cursor: first.next_cursor }, ctx);
+    assert.equal(second.matches.length, 0);
+    assert.equal(second.has_more, false);
+    await assert.rejects(executeExtended('search_attachments', { query: 'کالا', page_ids: [pageId, pageId] }, ctx), e => e.code === 'VALIDATION_ERROR');
+  } finally { f.doc.destroy(); }
+});
+
+test('updates native checklist and heading properties without replacing other metadata', async () => {
+  const f = fixture();
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const ctx = { cloud, token: 'test', workspaceId, pageId };
+  const revision = async () => {
+    const state = await readNativeDocument(ctx);
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  try {
+    const created = await appendDocumentBlocks(ctx, [{ type: 'todo_list', text: 'کار' }, { type: 'heading', level: 1, text: 'عنوان' }], await revision());
+    const [todo, heading] = created.block_ids;
+    const args = { page_id: pageId, block_id: todo, checked: true, expected_revision: await revision(), idempotency_key: 'update-block-001' };
+    await assert.rejects(executeExtended('update_block', { ...args, level: 2 }, ctx), e => e.code === 'INVALID_FIELD_TYPE');
+    await assert.rejects(executeExtended('update_block', { ...args, expected_revision: '0'.repeat(64) }, ctx), e => e.code === 'VERSION_CONFLICT');
+    await executeExtended('update_block', { ...args, text: 'انجام شد' }, ctx);
+    await executeExtended('update_block', { page_id: pageId, block_id: heading, level: 2, expected_revision: await revision(), idempotency_key: 'update-block-002' }, ctx);
+    const state = await readNativeDocument(ctx);
+    try {
+      assert.equal(describeNativeBlock(state, todo).data.checked, true);
+      assert.equal(describeNativeBlock(state, todo).text, 'انجام شد');
+      assert.equal(describeNativeBlock(state, heading).data.level, 2);
+    } finally { state.doc.destroy(); }
+    assert.equal(f.writes(), 3);
+  } finally { f.doc.destroy(); }
+});

@@ -45,5 +45,10 @@ test('uploads row media only after validating membership, field, revision and pe
     assert.equal(result.attachment.file_type, 3); assert.equal(uploads, 1); assert.equal(writes, 1);
     const list = await executeExtended('list_row_attachments', { database_id: db, row_id: rowId, field_id: 'files' }, ctx);
     assert.deepEqual(list.attachments, [result.attachment]);
+    const searchArgs = { query: 'فاکتور', rows: [{ database_id: db, row_id: rowId, field_id: 'files' }] };
+    const search = await executeExtended('search_attachments', searchArgs, ctx);
+    assert.deepEqual(search.matches, [{ ...searchArgs.rows[0], attachment_id: result.attachment.id, name: 'فاکتور.pdf' }]);
+    assert.equal(search.has_more, false);
+    assert.equal((await executeExtended('search_attachments', { ...searchArgs, query: 'دیگر' }, ctx)).matches.length, 0);
   } finally { database.destroy(); row.destroy(); }
 });
