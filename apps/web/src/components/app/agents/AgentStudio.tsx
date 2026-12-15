@@ -7,23 +7,28 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
-import { agentApi, type Agent, type AgentData, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
+import { AgentError, agentApi, type Agent, type AgentData, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { useAgentTranslation as useTranslation } from './i18n';
 import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
 
-type Model = { id: string; name: string; hidden?: boolean };
+type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
 const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: false, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
 function useLoad<T>(workspace: string, path: string, revision = 0) {
   const [value, setValue] = useState<T>();
   const [error, setError] = useState(false);
+  const previous = useRef('');
 
   useEffect(() => {
     let live = true;
 
-    setValue(undefined); setError(false);
+    const key = workspace + ':' + path;
+
+    if (previous.current !== key || !path) setValue(undefined);
+    previous.current = key;
+    setError(false);
     if (path) agentApi<T>(workspace, path).then(v => { if (live) setValue(v); }).catch(() => { if (live) setError(true); });
     return () => { live = false; };
   }, [workspace, path, revision]);
@@ -119,10 +124,10 @@ function ItemList({ workspace, kind, area, revision }: { workspace: string; kind
   </div>;
 }
 
-function ErrorMessage() {
+function ErrorMessage({ code }: { code?: string }) {
   const { t } = useTranslation();
 
-  return <p role='alert' className='text-sm text-text-error'>{t('agentStudio.unavailable')}</p>;
+  return <p role='alert' className='text-sm text-text-error'>{code ? t('agentStudio.error.' + code,{defaultValue:t('agentStudio.unavailable')}) : t('agentStudio.unavailable')}</p>;
 }
 
 function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
@@ -239,15 +244,19 @@ function ChatGptControls({ workspace, connected, onChanged }: { workspace: strin
 function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const { t } = useTranslation();
   const { go } = useAgentNav();
-  const chat = useLoad<Named>(workspace,id ? 'objects/chat/' + id : '');
   const [revision,setRevision] = useState(0);
+  const [connectionRevision,setConnectionRevision] = useState(0);
+  const chat = useLoad<Named>(workspace,id ? 'objects/chat/' + id : '',revision);
+  const agentId = chat.value?.data.agentId;
+  const agent = useLoad<Agent>(workspace,agentId ? 'objects/agent/' + agentId : '',revision);
   const runs = useLoad<Run[]>(workspace,id ? 'runs?chatId=' + encodeURIComponent(id) : '',revision);
-  const status = useLoad<Status>(workspace,'status',revision);
+  const status = useLoad<Status>(workspace,'status',connectionRevision);
   const connected = Boolean(status.value?.activeChatgptId);
-  const models = useLoad<Model[]>(workspace,connected ? 'models' : '',revision);
+  const models = useLoad<Model[]>(workspace,connected ? 'models' : '',connectionRevision);
   const [model,setModel] = useState('');
+  const [effort,setEffort] = useState('');
   const [prompt,setPrompt] = useState('');
-  const [error,setError] = useState(false);
+  const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [createdId,setCreatedId] = useState<string>();
   const end = useRef<HTMLDivElement>(null);
@@ -278,10 +287,12 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const agentChat = Boolean(chat.value?.data.agentId);
   const chosenModel = models.value?.some(m => m.id === model) ? model : '';
   const effectiveModel = chosenModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
-  const canSend = Boolean(connected && (agentChat || effectiveModel) && (!id || chat.value) && !active && !busy);
+  const selectedModel = models.value?.find(m => m.id === (effectiveModel || agent.value?.data.model));
+  const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
+  const canSend = Boolean(connected && selectedModel && (!id || chat.value) && !active && !busy);
   const send = async () => {
     if (!prompt.trim() || !canSend) return;
-    setBusy(true); setError(false);
+    setBusy(true); setError('');
     try {
       let chatId = id || createdId;
 
@@ -291,12 +302,12 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
         chatId = created.id; setCreatedId(chatId);
       }
 
-      await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel});
+      await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort});
       follow.current = true;
       setPrompt('');
       if (!id) go('chats',chatId);
       else { setRevision(x => x+1); scrollToEnd(); }
-    } catch { setError(true); } finally { setBusy(false); }
+    } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); } finally { setBusy(false); }
   };
 
   const rename = async () => {
@@ -305,19 +316,19 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
 
     if (!name?.trim()) return;
     try { await saveItem(workspace,'chat',{...chat.value.data,name},chat.value); setRevision(x => x+1); }
-    catch { setError(true); }
+    catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
   };
 
   const remove = async () => {
     if (!id || !window.confirm(t('agentStudio.confirmDelete'))) return;
     try { await agentApi(workspace,'objects/chat/' + id,'DELETE'); notifyAgentsChanged(workspace); go('chats'); }
-    catch { setError(true); }
+    catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
   };
 
   return <div className='flex min-h-[calc(100dvh-5rem)] flex-col'>
     <header className='flex flex-wrap items-center justify-between gap-3 border-b border-border-primary py-4'>
       <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
-      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setRevision(x => x+1); }} />
+      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
     </header>
     {id && <div className='flex flex-wrap justify-end gap-1 pt-2'>
       <Button variant='ghost' size='sm' onClick={() => void rename()}>{t('agentStudio.rename')}</Button>
@@ -334,8 +345,8 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
         onChange={() => setRevision(x => x+1)} onProgress={scrollToEnd} />)}
     </div>
     <div className='sticky bottom-0 z-10 bg-background-primary pb-4 pt-2'>
-      {(error || runs.error || chat.error || status.error || models.error) && <div className='mb-2 flex items-center justify-between gap-2'>
-        <ErrorMessage /><Button variant='ghost' size='sm' onClick={() => setRevision(x => x+1)}>{t('agentStudio.retry')}</Button>
+      {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mb-2 flex items-center justify-between gap-2'>
+        <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} /><Button variant='ghost' size='sm' onClick={() => { setError(''); setRevision(x => x+1); setConnectionRevision(x => x+1); }}>{t('agentStudio.retry')}</Button>
       </div>}
       {connected && models.value?.length === 0 && <p role='status' className='mb-2 text-sm text-text-secondary'>{t('agentStudio.noChatModels')}</p>}
       <div className='rounded-xl border border-border-primary bg-background-primary p-3 shadow-sm focus-within:border-border-theme-thick'>
@@ -346,13 +357,23 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
               e.preventDefault(); void send();
             }
           }} />
-        <div className='flex items-center justify-between gap-2'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='flex min-w-0 flex-wrap items-center gap-2'>
           {connected && models.value?.length ? <select aria-label={t('agentStudio.model')}
-            className='min-w-0 max-w-[75%] rounded-md bg-fill-content px-2 py-1 text-sm text-text-secondary'
-            value={effectiveModel} onChange={e => setModel(e.target.value)}>
+            className='min-h-9 min-w-0 max-w-full rounded-md bg-fill-content px-2 py-1 text-sm text-text-secondary'
+            value={effectiveModel} onChange={e => { setModel(e.target.value); setEffort(''); }}>
             {agentChat && <option value=''>{t('agentStudio.agentDefaultModel')}</option>}
             {models.value.map(m => <option key={m.id} value={m.id}>{m.name}{m.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
-          </select> : <span className='text-xs text-text-secondary'>{t(connected ? 'agentStudio.model' : 'agentStudio.connectChatgpt')}</span>}
+          </select> : <span role='status' className='text-xs text-text-secondary'>{t(connected && !models.error && !models.value ? 'agentStudio.loadingModels' : connected ? 'agentStudio.model' : 'agentStudio.connectChatgpt')}</span>}
+          {selectedModel?.supportedEfforts?.length ? <select aria-label={t('agentStudio.effort')}
+            className='min-h-9 rounded-md bg-fill-content px-2 py-1 text-sm text-text-secondary' value={selectedEffort}
+            onChange={e => setEffort(e.target.value)}>
+            <option value=''>{t('agentStudio.defaultEffort')}</option>
+            {selectedModel.supportedEfforts.map(level => <option key={level} value={level}>
+              {t('agentStudio.effortLevels.' + level,{defaultValue:level})}
+            </option>)}
+          </select> : null}
+          </div>
           <Button size='icon-xl' aria-label={t('agentStudio.send')} disabled={!canSend || !prompt.trim()} onClick={() => void send()}>
             <ArrowUp size={19} aria-hidden='true' />
           </Button>

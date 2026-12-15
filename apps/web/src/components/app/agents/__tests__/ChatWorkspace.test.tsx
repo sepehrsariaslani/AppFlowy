@@ -15,6 +15,7 @@ jest.mock('../navigation', () => ({
   useAgentNav: () => ({ workspace:'workspace', area:'chats', item:mockItem, go:mockGo }),
 }));
 jest.mock('../api', () => ({
+  AgentError: class AgentError extends Error {},
   agentApi: (...args: unknown[]) => mockApi(...args),
   saveItem: (...args: unknown[]) => mockSave(...args),
   streamRun: (...args: unknown[]) => mockStream(...args),
@@ -113,5 +114,29 @@ it('creates a chat on first send using the connected account model', async () =>
   fireEvent.keyDown(input, { key:'Enter' });
   await waitFor(() => expect(mockGo).toHaveBeenCalledWith('chats','new-chat'));
   expect(mockSave).toHaveBeenCalledWith('workspace','chat',{ name:'Hello world' });
-  expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',{ prompt:'Hello world', model:'model-1' });
+  expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',{ prompt:'Hello world', model:'model-1', effort:'' });
+});
+
+it('sends the effort supported by the selected model and resets it when changing models', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([
+      { id:'one', name:'One', supportedEfforts:['low','medium'] },
+      { id:'two', name:'Two', supportedEfforts:['high'] },
+    ]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  const effort = await screen.findByRole('combobox', { name:'agentStudio.effort' });
+
+  fireEvent.change(effort, { target:{ value:'medium' } });
+  fireEvent.change(screen.getByRole('combobox', { name:'agentStudio.model' }), { target:{ value:'two' } });
+  expect((effort as HTMLSelectElement).value).toBe('');
+  fireEvent.change(effort, { target:{ value:'high' } });
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' });
+
+  fireEvent.change(input, { target:{ value:'Hello' } });
+  fireEvent.keyDown(input, { key:'Enter' });
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    { prompt:'Hello', model:'two', effort:'high' }));
 });

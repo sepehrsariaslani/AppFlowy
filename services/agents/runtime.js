@@ -33,6 +33,13 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
     if (!id) throw new Problem(503,'chatgpt_disconnected');
     return await oauth.credentials(p,id);
   }
+  async function ensureChatAccount(p) {
+    if (await codex?.isActive(p)) {
+      if (!(await codex.allowed(p))) throw new Problem(503,'codex_unavailable');
+      return;
+    }
+    await chatAccount(p);
+  }
   async function models(p) {
     if (await codex?.isActive(p)) return await codex.models(p);
     const {token}=await chatAccount(p);
@@ -155,7 +162,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
         if (await codex?.isActive(p)) {
           await reserve(p);
           await event({type:'request'});
-          const result=await codex.turn(p,{model,instructions:ctx.instructions,history:d.history,tools:ctx.tools,
+          const result=await codex.turn(p,{model,effort:d.effort,instructions:ctx.instructions,history:d.history,tools:ctx.tools,
             signal:controller.signal,onDelta:text=>event({type:'delta',text})});
           d.steps++;
           if (!result.call) {
@@ -175,7 +182,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
         const response=await fetchImpl('https://api.openai.com/v1/responses',{
           method:'POST',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)]),
           headers:{authorization:'Bearer '+token,'content-type':'application/json'},
-          body:JSON.stringify({model,store:false,stream:true,include:['reasoning.encrypted_content'],instructions:ctx.instructions,input:d.history,tools,parallel_tool_calls:false})
+          body:JSON.stringify({model,...(d.effort ? {reasoning:{effort:d.effort}} : {}),store:false,stream:true,include:['reasoning.encrypted_content'],instructions:ctx.instructions,input:d.history,tools,parallel_tool_calls:false})
         });
         if (!response.ok) throw new Problem(response.status===429 ? 429 : 502,response.status===429 ? 'budget_exhausted' : 'model_unavailable');
         let completed, outputText='';
@@ -208,5 +215,5 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
       if (await store.transition(id,['running'],status,{...d,error:code})) await event({type:'error',code,status});
     } finally { clearInterval(timer); }
   }
-  return {run,models,chatAccount};
+  return {run,models,chatAccount,ensureChatAccount};
 }

@@ -160,9 +160,14 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         const prompt=textValue(input.prompt,20000);
         if (!prompt) throw new Problem(400,'invalid_text');
         const agentId=chat.data.agentId;
-        if (agentId) await store.get(p,'agent',agentId);
-        await runtime.chatAccount(p);
-        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model:textValue(input.model ?? '',100)}));
+        const agent=agentId ? await store.get(p,'agent',agentId) : null;
+        await runtime.ensureChatAccount(p);
+        const model=textValue(input.model ?? '',100), effort=textValue(input.effort ?? '',30);
+        if (effort) {
+          const selected=(await runtime.models(p)).find(m=>m.id===(model || agent?.data.model));
+          if (!selected?.supportedEfforts?.includes(effort)) throw new Problem(400,'invalid_effort');
+        }
+        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model,effort}));
       }
       if (resource==='runs') {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));

@@ -45,12 +45,14 @@ function fixture() {
       if (method==='account/login/start') return {type:'chatgptDeviceCode',loginId:'login',verificationUrl:'https://auth.openai.com/codex/device',userCode:'ABCD-1234'};
       if (method==='account/read') return {account:{type:'chatgpt',email:'owner@example.test'}};
       if (method==='model/list') return params.cursor ? {data:[{id:'m2',displayName:'Second'}],nextCursor:null}
-        : {data:[{id:'m1',displayName:'First'},{id:'hidden',hidden:true}],nextCursor:'next'};
+        : {data:[{id:'m1',displayName:'First',defaultReasoningEffort:'low',
+          supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'medium'}]},
+          {id:'hidden',hidden:true}],nextCursor:'next'};
       if (method==='thread/start') { thread=params; return {thread:{id:'thread'}}; }
       if (method==='turn/start') {
         turn=params;
         setImmediate(()=>{
-          if (mode==='tool') this.emit('request',{id:99,method:'item/tool/call',params:{threadId:'thread',tool:'read_page',arguments:{page_id:'page'}}});
+          if (mode==='tool') this.emit('request',{id:99,method:'item/tool/call',params:{threadId:'thread',namespace:'hambast',tool:'read_page',arguments:{page_id:'page'}}});
           else {
             this.emit('notification',{method:'item/agentMessage/delta',params:{threadId:'thread',delta:'Hello'}});
             this.emit('notification',{method:'turn/completed',params:{threadId:'thread',turn:{status:'completed'}}});
@@ -93,27 +95,50 @@ test('device login seals credentials and lists the active account catalog',async
   assert.deepEqual(f.box.open(f.record.data.secret,p.workspace+':'+p.user+':'+f.record.id),{codexAuth:credentials});
   assert.equal(await f.api.isActive(p),true);
   assert.deepEqual(await f.api.models(p),[
-    {id:'m1',name:'First',isDefault:false,hidden:false},
-    {id:'m2',name:'Second',isDefault:false,hidden:false},
-    {id:'hidden',name:'hidden',isDefault:false,hidden:true}
+    {id:'m1',name:'First',isDefault:false,hidden:false,supportedEfforts:['low','medium'],defaultEffort:'low'},
+    {id:'m2',name:'Second',isDefault:false,hidden:false,supportedEfforts:[]},
+    {id:'hidden',name:'hidden',isDefault:false,hidden:true,supportedEfforts:[]}
   ]);
+  const firstCatalogRpc=f.rpc;
+  await f.api.models(p);
+  assert.equal(f.rpc,firstCatalogRpc,'catalog should not wait for an in-progress turn');
 });
 test('Codex streams text and returns tool requests for Hambaft approval',async()=>{
   const f=fixture(); await connected(f);
   const deltas=[];
-  const opts={model:'m1',instructions:'Answer',history:[{role:'user',content:'Hi'}],
+  const opts={model:'m1',effort:'medium',instructions:'Answer',history:[{role:'user',content:'Hi'}],
     tools:[{name:'read_page',description:'Read',parameters:{type:'object'}}],
     signal:new AbortController().signal,onDelta:async d=>deltas.push(d)};
   assert.deepEqual(await f.api.turn(p,opts),{text:'Hello'});
   assert.deepEqual(deltas,['Hello']);
-  assert.equal(f.thread.sandbox,'read-only');
+  assert.equal(f.thread.sandbox,undefined);
   assert.notEqual(f.thread.cwd,f.rpc.dir+'/home');
-  assert.deepEqual(f.turn.sandboxPolicy.access.readableRoots,[f.thread.cwd]);
+  assert.equal(f.thread.permissions,'hambaft');
+  assert.equal(f.thread.dynamicTools[0].name,'hambast');
+  assert.equal(f.thread.dynamicTools[0].tools[0].name,'read_page');
+  assert.equal(f.turn.effort,'medium');
+  assert.equal(f.turn.sandboxPolicy,undefined);
   f.mode='tool';
   const result=await f.api.turn(p,opts);
   assert.equal(result.call.name,'read_page');
   assert.deepEqual(JSON.parse(result.call.arguments),{page_id:'page'});
   assert.equal(f.reply.value.result.success,false);
+});
+
+test('active Codex connections are checked without requesting legacy OAuth credentials',async()=>{
+  const {makeRuntime}=await import('./runtime.js');
+  let active=true,allowed=true,legacy=0;
+  const runtime=makeRuntime({store:{async activeChatgpt(){return 'connection';}},
+    oauth:{async credentials(){legacy++; return {token:'legacy'};}},
+    codex:{async isActive(){return active;},async allowed(){return allowed;}}});
+  await runtime.ensureChatAccount(p);
+  assert.equal(legacy,0);
+  allowed=false;
+  await assert.rejects(runtime.ensureChatAccount(p),{code:'codex_unavailable'});
+  assert.equal(legacy,0);
+  active=false;
+  await runtime.ensureChatAccount(p);
+  assert.equal(legacy,1);
 });
 
 test('Codex agent writes follow the existing approval and permission path',async()=>{
@@ -141,6 +166,7 @@ test('Codex agent writes follow the existing approval and permission path',async
     assert.equal(token,'token'); assert.equal(options.method,'POST'); writes++; return {view_id:page};
   }};
   const codex={async isActive(){return true;},async turn(_,args) {
+    assert.equal(args.effort,'medium');
     turns++;
     if (turns===1) return {text:'',call:{type:'function_call',name:'create_page',call_id:'call',
       arguments:JSON.stringify({parent_id:page,name:'New',body:'Text'})}};
@@ -149,7 +175,7 @@ test('Codex agent writes follow the existing approval and permission path',async
   }};
   const runtime=makeRuntime({pool,store,auth,codex,integrations:{async catalog(){return [];}}});
   const row={id:runId,agent_id:agentId,chat_id:randomUUID(),created_at:new Date(),
-    data:{principal:p,prompt:'Create',model:'m1',history:[],steps:0}};
+    data:{principal:p,prompt:'Create',model:'m1',effort:'medium',history:[],steps:0}};
   await runtime.run(row);
   assert.equal(writes,0);
   assert.equal(transitions.at(-1).to,'approval');

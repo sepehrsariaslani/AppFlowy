@@ -41,7 +41,7 @@ export class Store {
     const result = await this.pool.query('DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind=$4', [id,p.workspace,p.user,kind]);
     if (!result.rowCount) throw new Problem(404,'not_found');
   }
-  async createRun(p, { chatId, agentId, prompt, model, triggerId, occurrence }) {
+  async createRun(p, { chatId, agentId, prompt, model, effort, triggerId, occurrence }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -50,7 +50,7 @@ export class Store {
         if (!inserted.rowCount) { await client.query('ROLLBACK'); return null; }
       }
       const id = randomUUID();
-      const data = { principal: p, prompt, model, history: [], steps: 0, triggerId: triggerId ?? null };
+      const data = { principal: p, prompt, model, ...(effort ? { effort } : {}), history: [], steps: 0, triggerId: triggerId ?? null };
       await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)", [id,p.workspace,p.user,chatId,agentId ?? null,data]);
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)', [id,{type:'user',text:prompt}]);
       await client.query('COMMIT');

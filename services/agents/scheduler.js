@@ -19,7 +19,7 @@ export function makeScheduler({pool,store,auth,runtime}) {
     if (!agent.data.model || !trigger.data.prompt) throw new Problem(400,'model_required');
     if (trigger.data.type==='change' && !agent.data.workspaceAccess && !agent.data.sources.includes(trigger.data.objectId)) throw new Problem(403,'source_denied');
     await auth.workspace(p);
-    await runtime.chatAccount(p);
+    await runtime.ensureChatAccount(p);
     await pool.query(`INSERT INTO hambaft_agents.schedules(trigger_id,principal,enabled) VALUES($1,$2,true)
       ON CONFLICT(trigger_id) DO UPDATE SET principal=EXCLUDED.principal,enabled=true,next_at=now(),fingerprint=NULL,error=NULL`,[id,p]);
   }
