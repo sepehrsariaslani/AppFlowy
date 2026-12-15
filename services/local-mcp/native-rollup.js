@@ -1,4 +1,5 @@
 import { isUuid } from './oauth.js';
+import * as Y from 'yjs';
 import { ToolError } from './tool-query.js';
 import { readNativeRelationIds, readNativeRow, readNativeScalarValues } from './native-row.js';
 import { describeNativeFields, readNativeDatabase } from './native-database.js';
@@ -8,9 +9,9 @@ export const rollupCalculations = Object.freeze({
   average: 0, max: 1, median: 2, min: 3, sum: 4, count: 5, count_empty: 6, count_nonempty: 7,
   earliest: 8, latest: 9, date_range: 10, number_range: 11, number_mode: 12,
   count_checked: 13, count_unchecked: 14, percent_empty: 15, percent_nonempty: 16,
-  count_unique: 17, percent_checked: 19, percent_unchecked: 20,
+  count_unique: 17, count_value: 18, percent_checked: 19, percent_unchecked: 20, percent_value: 21,
 });
-const supportedTypes = [0, 1, 2, 5, 6, 8, 9, 17, 18];
+const supportedTypes = [0, 1, 2, 3, 4, 5, 6, 8, 9, 17, 18];
 const numeric = new Set([0, 1, 2, 3, 4, 11, 12]);
 const dates = new Set([8, 9, 10]);
 const checks = new Set([13, 14, 19, 20]);
@@ -18,16 +19,50 @@ const checks = new Set([13, 14, 19, 20]);
 export function validateRollupCalculation(calculation, targetType) {
   if (!Object.values(rollupCalculations).includes(calculation) || !supportedTypes.includes(targetType) ||
       numeric.has(calculation) && targetType !== 1 || dates.has(calculation) && ![2, 8, 9].includes(targetType) ||
-      checks.has(calculation) && targetType !== 5) {
+      checks.has(calculation) && targetType !== 5 || [18, 21].includes(calculation) && ![3, 4].includes(targetType)) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع فیلد مقصد برای این محاسبه Rollup پشتیبانی نمی‌شود.');
   }
 }
 
 export function validateRollupDisplay(showAs, calculation, targetType) {
   if (showAs === 0) return validateRollupCalculation(calculation, targetType);
-  if (![1, 2].includes(showAs) || targetType !== 0 || calculation !== 5) {
-    throw new ToolError('UNSUPPORTED_CAPABILITY', 'فهرست Rollup فقط برای متن ساده با تنظیم شمارش پشتیبانی می‌شود.');
+  if (![1, 2].includes(showAs) || ![0, 3, 4].includes(targetType) || calculation !== 5) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'فهرست Rollup برای متن و فیلد انتخاب با تنظیم شمارش پشتیبانی می‌شود.');
   }
+}
+
+export function rollupSelectOptions(field) {
+  let content = field.options?.content;
+  try { if (typeof content === 'string') content = JSON.parse(content); } catch { /* rejected below */ }
+  const options = content?.options;
+  if (!Array.isArray(options) || options.some((o) => !o || typeof o.id !== 'string' || typeof o.name !== 'string') ||
+      new Set(options.map((o) => o.id)).size !== options.length) {
+    throw new ToolError('VERSION_CONFLICT', 'گزینه‌های انتخاب مقصد معتبر نیستند.');
+  }
+  return options;
+}
+
+function readSelectIds(row, field) {
+  const cell = row.row.get('cells').get(field.id);
+  if (cell === undefined) return [];
+  if (!(cell instanceof Y.Map) || Number(cell.get('field_type')) !== field.type ||
+      cell.has('source_field_type') && Number(cell.get('source_field_type')) !== field.type) {
+    throw new ToolError('VERSION_CONFLICT', 'نوع سلول انتخاب مقصد تغییر کرده است.');
+  }
+  const raw = cell.get('data');
+  if (raw == null || raw === '') return [];
+  if (typeof raw !== 'string') throw new ToolError('VERSION_CONFLICT', 'سلول انتخاب مقصد معتبر نیست.');
+  return raw.split(',').map((id) => id.trim()).filter(Boolean);
+}
+
+export function readRollupCondition(raw = '') {
+  if (typeof raw !== 'string') throw new ToolError('VERSION_CONFLICT', 'شرط Rollup معتبر نیست.');
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.every((id) => typeof id === 'string')) return [...new Set(parsed.filter(Boolean))];
+  } catch { /* Single opaque option IDs use the original wire format. */ }
+  return [raw];
 }
 
 // Formula targets use the editor's typed evaluator. Dependencies that need
@@ -86,6 +121,11 @@ export async function computeNativeRollup(context, fields, source, field, author
   finally { target.doc.destroy(); }
   if (!targetField) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مقصد Rollup پیدا نشد.');
   validateRollupDisplay(showAs, calculation, resolved.type);
+  const selectOptions = [3, 4].includes(targetField.type) ? rollupSelectOptions(targetField) : [];
+  const condition = new Set([18, 21].includes(calculation) ? readRollupCondition(option.condition_value) : []);
+  if ([18, 21].includes(calculation) && !condition.size) {
+    throw new ToolError('VALIDATION_ERROR', 'برای شمارش گزینه باید شرط Rollup مشخص باشد.');
+  }
   const ids = readNativeRelationIds(source, relation.id);
   if (ids.length > budget.remaining) throw new ToolError('LIMIT_EXCEEDED', 'محاسبه Rollup بیش از ۵۰ ردیف مرتبط پشتیبانی نمی‌شود.');
   budget.remaining -= ids.length;
@@ -95,7 +135,7 @@ export async function computeNativeRollup(context, fields, source, field, author
   if (ids.some((id) => !isUuid(id) || !allowed.has(id))) {
     throw new ToolError('RESOURCE_NOT_FOUND', 'برخی ردیف‌های مرتبط در پایگاه مقصد پیدا نشدند.');
   }
-  const values = [], now = Date.now();
+  const values = [], selections = [], now = Date.now();
   for (const id of ids) {
     const row = await readNativeRow({ cloud, token, workspaceId, databaseId: targetId, rowId: id });
     try {
@@ -109,6 +149,11 @@ export async function computeNativeRollup(context, fields, source, field, author
           throw new ToolError('UNSUPPORTED_CAPABILITY', 'نتیجه فرمول مقصد پشتیبانی نمی‌شود.');
         }
         value = result.type === 'empty' ? undefined : result.value;
+      } else if ([3, 4].includes(targetField.type)) {
+        const selected = readSelectIds(row, targetField);
+        selections.push(selected);
+        value = selected.map((id) => selectOptions.find((o) => o.id === id || o.name === id)?.name)
+          .filter(Boolean).join(',');
       } else if ([17, 18].includes(targetField.type)) {
         const raw = row.row.get(targetField.type === 17 ? 'created_by' : 'last_edited_by');
         if (raw !== undefined && raw !== null && raw !== '') {
@@ -141,7 +186,14 @@ export async function computeNativeRollup(context, fields, source, field, author
     case 5: value = ids.length; break;
     case 6: value = emptyCount; break;
     case 7: value = filled.length; break;
-    case 17: value = new Set(filled.map((v) => typeof v === 'object' ? String(v.start) : v)).size; break;
+    case 17: value = new Set(targetField.type === 4
+      ? selections.filter((ids) => ids.length).map((ids) => [...ids].sort().join(','))
+      : filled.map((v) => typeof v === 'object' ? String(v.start) : v)).size; break;
+    case 18: case 21: {
+      const count = selections.filter((ids) => ids.some((id) => condition.has(id))).length;
+      value = calculation === 18 ? count : ids.length ? count / ids.length * 100 : null;
+      break;
+    }
     case 13: value = checked; break;
     case 14: value = unchecked; break;
     case 15: value = ids.length ? emptyCount / ids.length * 100 : null; break;

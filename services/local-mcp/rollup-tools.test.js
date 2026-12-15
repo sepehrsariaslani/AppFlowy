@@ -51,13 +51,18 @@ function fixture({ denyTarget = false, missing = false } = {}) {
     ['textList', 16, { relation_field_id: 'rel', target_field_id: 'label', calculation_type: 5, show_as: 1 }],
     ['uniqueList', 16, { relation_field_id: 'rel', target_field_id: 'label', calculation_type: 5, show_as: 2 }],
     ['creators', 16, { relation_field_id: 'rel', target_field_id: 'creator', calculation_type: 17 }],
+    ['selectList', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 5, show_as: 1 }],
+    ['selectUnique', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 17 }],
+    ['selectCount', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 18, condition_value: '["a","b"]' }],
+    ['selectPercent', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 21, condition_value: 'b' }],
   ]);
   database(target, [['amount', 1], ['flag', 5], ['when', 2], ['label', 0], ['creator', 17],
+    ['tags', 4, { content: JSON.stringify({ options: [{ id: 'a', name: 'اول' }, { id: 'b', name: 'دوم' }] }) }],
     ['twice', 19, { expression: 'prop("amount") * 2' }],
     ['calculated', 19, { expression: 'prop("twice")' }]]);
   row(sourceId, db, [['rel', 10, ids]]);
-  row(ids[0], target, [['amount', 1, '۱۰'], ['flag', 5, 'Yes'], ['when', 2, '1700000000'], ['label', 0, 'الف']]);
-  row(ids[1], target, [['amount', 1, '٢٠'], ['flag', 5, 'No'], ['when', 2, '1700000100'], ['label', 0, 'الف']]);
+  row(ids[0], target, [['amount', 1, '۱۰'], ['flag', 5, 'Yes'], ['when', 2, '1700000000'], ['label', 0, 'الف'], ['tags', 4, 'a,b']]);
+  row(ids[1], target, [['amount', 1, '٢٠'], ['flag', 5, 'No'], ['when', 2, '1700000100'], ['label', 0, 'الف'], ['tags', 4, 'b,a']]);
   row(ids[2], target, []);
   for (const id of ids.slice(0, 2)) docs.get(id).doc.getMap('data').get('data').set('created_by', '123');
   const cloud = async (path) => {
@@ -111,6 +116,17 @@ test('reads text lists and attribution counts with native display modes', async 
     assert.deepEqual((await compute('textList')).value, { type: 'list', value: ['الف', 'الف'] });
     assert.deepEqual((await compute('uniqueList')).value, { type: 'list', value: ['الف'] });
     assert.deepEqual((await compute('creators')).value, { type: 'number', value: 1 });
+  } finally { f.close(); }
+});
+
+test('reads native select labels, unique combinations and option conditions', async () => {
+  const f = fixture();
+  try {
+    const compute = (field_id) => executeExtended('get_computed_field_value', { database_id: db, row_id: sourceId, field_id }, f.context);
+    assert.deepEqual((await compute('selectList')).value, { type: 'list', value: ['اول,دوم', 'دوم,اول'] });
+    assert.deepEqual((await compute('selectUnique')).value, { type: 'number', value: 1 });
+    assert.deepEqual((await compute('selectCount')).value, { type: 'number', value: 2 });
+    assert.deepEqual((await compute('selectPercent')).value, { type: 'number', value: 2 / 3 * 100 });
   } finally { f.close(); }
 });
 

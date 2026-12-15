@@ -134,6 +134,28 @@ test('stores text rollup display modes and rejects unsupported list targets', as
     expected_revision: await revision() }, f.context), e => e.code === 'UNSUPPORTED_CAPABILITY');
 });
 
+test('validates and stores select rollup conditions in the web format', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const targetFields = f.docs.get(target).data.get('fields');
+  const field = new Y.Map(), options = new Y.Map(), select = new Y.Map();
+  targetFields.set('status', field);
+  for (const [key, value] of Object.entries({ id: 'status', name: 'وضعیت', ty: 3, type_option: options })) field.set(key, value);
+  options.set('3', select);
+  select.set('content', JSON.stringify({ options: [{ id: 'a', name: 'باز' }, { id: 'b', name: 'بسته' }] }));
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const revision = async () => { const s = await readNativeDatabase(native); try { return s.revision; } finally { s.doc.destroy(); } };
+  const relation = await executeExtended('create_relation_field', { database_id: db, name: 'رابطه', target_database_id: target,
+    expected_revision: await revision(), idempotency_key: 'select-relation-1' }, f.context);
+  const args = { database_id: db, name: 'شمار', relation_field_id: relation.field_id, target_field_id: 'status',
+    calculation: 'count_value', condition_option_ids: ['a', 'b'], expected_revision: await revision(), idempotency_key: 'select-rollup-1' };
+  const created = await executeExtended('create_rollup_field', args, f.context);
+  const state = await readNativeDatabase(native);
+  try { assert.equal(describeNativeFields(state).find((f) => f.id === created.field_id).options.condition_value, '["a","b"]'); }
+  finally { state.doc.destroy(); }
+  await assert.rejects(executeExtended('create_rollup_field', { ...args, name: 'نامعتبر', condition_option_ids: ['missing'],
+    expected_revision: await revision(), idempotency_key: 'select-rollup-2' }, f.context), (e) => e.code === 'VALIDATION_ERROR');
+});
+
 test('registers only already-published templates with explicit confirmation', async (t) => {
   const f = fixture(); t.after(f.close);
   const writes = [];

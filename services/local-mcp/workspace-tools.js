@@ -9,7 +9,7 @@ import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, 
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
-import { computeNativeRollup, resolveRollupTarget, rollupCalculations, validateRollupDisplay } from './native-rollup.js';
+import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSelectOptions, validateRollupDisplay } from './native-rollup.js';
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -539,13 +539,14 @@ define('set_database_select_options', 'گزینه‌های انتخاب را ا�
 }, ['database_id', 'field_id', 'options', 'expected_revision']), 'write');
 const calculationSchema = { type: 'string', enum: Object.keys(rollupCalculations) };
 const rollupDisplaySchema = { type: 'string', enum: ['calculated', 'original_list', 'unique_list'] };
+const rollupConditionSchema = { type: 'array', minItems: 1, maxItems: 100, items: fieldId };
 define('create_relation_field', 'فیلد ارتباط با پایگاه مقصد می‌سازد. ارتباط دوطرفه به مجوز ویرایش هر دو پایگاه نیاز دارد.', write({
   database_id: uuid, name: string(200), target_database_id: uuid, expected_revision: revisionSchema,
   two_way: { type: 'boolean' }, reciprocal_name: string(200),
 }, ['database_id', 'name', 'target_database_id', 'expected_revision']), 'write');
 define('create_rollup_field', 'از فیلد ارتباط و فیلد مقصد یک Rollup می‌سازد.', write({
   database_id: uuid, name: string(200), relation_field_id: fieldId, target_field_id: fieldId,
-  calculation: calculationSchema, show_as: rollupDisplaySchema,
+  calculation: calculationSchema, show_as: rollupDisplaySchema, condition_option_ids: rollupConditionSchema,
   expected_revision: revisionSchema,
 }, ['database_id', 'name', 'relation_field_id', 'target_field_id', 'calculation', 'expected_revision']), 'write');
 define('create_formula_field', 'فرمول را با قواعد ویرایشگر هم‌بافت اعتبارسنجی و به‌صورت فیلد محاسباتی ذخیره می‌کند.', write({
@@ -560,7 +561,8 @@ define('set_view_layout', 'چیدمان نما را با فیلد لازم و ک
 }, ['database_id', 'view_id', 'layout', 'expected_revision']), 'write');
 define('update_database_field', 'نام، فرمول یا تنظیمات Rollup فیلد را با کنترل نسخه تغییر می‌دهد.', write({
   database_id: uuid, field_id: fieldId, name: string(200), expression: string(4000),
-  rollup: object({ relation_field_id: fieldId, target_field_id: fieldId, calculation: calculationSchema, show_as: rollupDisplaySchema },
+  rollup: object({ relation_field_id: fieldId, target_field_id: fieldId, calculation: calculationSchema,
+    show_as: rollupDisplaySchema, condition_option_ids: rollupConditionSchema },
     ['relation_field_id', 'target_field_id', 'calculation']), expected_revision: revisionSchema,
 }, ['database_id', 'field_id', 'expected_revision']), 'write');
 define('reorder_database_fields', 'ترتیب فیلدها را در همه نماهای پایگاه تغییر می‌دهد.', write({
@@ -1592,8 +1594,19 @@ async function prepareRollup(context, fields, args) {
   const calculation = rollupCalculations[args.calculation];
   const showAs = ({ calculated: 0, original_list: 1, unique_list: 2 })[args.show_as ?? 'calculated'];
   validateRollupDisplay(showAs, calculation, resolved.type);
+  const condition = args.condition_option_ids ?? [];
+  if ([18, 21].includes(calculation)) {
+    const options = rollupSelectOptions(targetField);
+    if (!condition.length || new Set(condition).size !== condition.length ||
+        condition.some((id) => !options.some((option) => option.id === id))) {
+      throw new ToolError('VALIDATION_ERROR', 'گزینه‌های شرط Rollup معتبر نیستند.');
+    }
+  } else if (condition.length) {
+    throw new ToolError('VALIDATION_ERROR', 'شرط گزینه فقط برای شمارش یا درصد گزینه معتبر است.');
+  }
   return { relation_field_id: relation.id, target_field_id: targetField.id,
-    calculation_type: calculation, show_as: showAs, condition_value: '' };
+    calculation_type: calculation, show_as: showAs,
+    condition_value: condition.length > 1 ? JSON.stringify(condition) : condition[0] ?? '' };
 }
 
 async function validateDashboardSources(context, sources, forbiddenViewId) {
