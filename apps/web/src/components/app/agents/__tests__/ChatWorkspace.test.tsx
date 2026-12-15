@@ -1,0 +1,70 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+
+import { AgentStudio } from '../AgentStudio';
+
+const mockApi = jest.fn();
+const mockSave = jest.fn();
+const mockGo = jest.fn();
+const mockStream = jest.fn();
+let mockItem: string | null = null;
+
+jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [] }));
+jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id:'user' }) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('../navigation', () => ({
+  useAgentNav: () => ({ workspace:'workspace', area:'chats', item:mockItem, go:mockGo }),
+}));
+jest.mock('../api', () => ({
+  agentApi: (...args: unknown[]) => mockApi(...args),
+  saveItem: (...args: unknown[]) => mockSave(...args),
+  streamRun: (...args: unknown[]) => mockStream(...args),
+  notifyAgentsChanged: jest.fn(),
+}));
+
+const status = {
+  activeChatgptId:null, connections:[], chatgptAvailable:false, chatgptImportAvailable:false,
+  chatgptEnrollmentAvailable:true, googleAvailable:false, githubAvailable:false, mcpServers:[], tools:[],
+};
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockItem = null;
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve(status);
+    return Promise.resolve({});
+  });
+  mockSave.mockResolvedValue({ id:'new-chat' });
+  mockStream.mockResolvedValue(undefined);
+});
+
+it('opens the connection setup in place and links to the official ChatGPT site', async () => {
+  render(<AgentStudio />);
+  const connect = screen.getByRole('button', { name:'agentStudio.connectChatgpt' });
+
+  expect(screen.getByRole('link', { name:'agentStudio.openChatgpt' }).getAttribute('href')).toBe('https://chatgpt.com/');
+  fireEvent.click(connect);
+  const dialog = await screen.findByRole('dialog');
+
+  expect(within(dialog).getByRole('link', { name:'agentStudio.openChatgpt' }).getAttribute('href')).toBe('https://chatgpt.com/');
+  expect(await screen.findByLabelText('agentStudio.chatgptEnrollmentCode')).toBeTruthy();
+  expect(mockSave).not.toHaveBeenCalled();
+});
+
+it('creates a chat on first send using the connected account model', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account', chatgptEnrollmentAvailable:false });
+    if (path === 'models') return Promise.resolve([{ id:'model-1', name:'Model 1' }]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' });
+
+  await screen.findByRole('option', { name:'Model 1' });
+  fireEvent.change(input, { target:{ value:'Hello world' } });
+  fireEvent.keyDown(input, { key:'Enter', shiftKey:true });
+  expect(mockSave).not.toHaveBeenCalled();
+  fireEvent.keyDown(input, { key:'Enter' });
+  await waitFor(() => expect(mockGo).toHaveBeenCalledWith('chats','new-chat'));
+  expect(mockSave).toHaveBeenCalledWith('workspace','chat',{ name:'Hello world' });
+  expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',{ prompt:'Hello world', model:'model-1' });
+});

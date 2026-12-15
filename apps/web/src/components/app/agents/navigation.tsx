@@ -9,7 +9,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useCurrentWorkspaceId } from '@/components/app/app.hooks';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 
-import { agentApi, type Agent, type Named, saveItem } from './api';
+import { agentApi, type Agent, type Named } from './api';
 import { useAgentTranslation as useTranslation } from './i18n';
 
 export type Area = 'chats' | 'agents' | 'skills' | 'connections' | 'usage' | 'triggers';
@@ -45,7 +45,6 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const [agents, setAgents] = useState<Agent[]>([]);
   const [error, setError] = useState(false);
   const [query, setQuery] = useState('');
-  const items: Named[] = area === 'chats' ? chats : area === 'agents' ? agents : [];
 
   useEffect(() => {
     let live = true;
@@ -69,14 +68,6 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
   }, [workspace, area, user?.id]);
   const open = (next?: Area, id?: string) => { go(next, id); onNavigate?.(); };
 
-  const newChat = async () => {
-    try {
-      const chat = await saveItem(workspace, 'chat', { name: t('agentStudio.newChat') });
-
-      open('chats', chat.id);
-    } catch { setError(true); }
-  };
-
   return <section className='flex w-full flex-col gap-1 px-2 py-2'>
     <div className='flex items-center gap-1' aria-label={t('agentStudio.navigation')}>
       {([
@@ -88,16 +79,24 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
       </button>)}
     </div>
     {area && <>
-      {area === 'chats' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => void newChat()}><Add fontSize='small' />{t('agentStudio.newChat')}</button>}
+      {area === 'chats' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('chats','new')}><Add fontSize='small' />{t('agentStudio.newChat')}</button>}
       {area === 'agents' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('agents','new')}><Add fontSize='small' />{t('agentStudio.newAgent')}</button>}
       <input aria-label={t('agentStudio.search')} placeholder={t('agentStudio.search')} value={query} onChange={e => setQuery(e.target.value)}
         className='my-1 min-h-9 rounded-md border border-border-primary bg-background-primary px-2 text-sm text-text-primary' />
-      <h2 className='px-2 pt-2 text-xs font-medium text-text-secondary'>{t(area === 'chats' ? 'agentStudio.chats' : 'agentStudio.agents')}</h2>
-      {items.filter(x => x.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(x =>
-        <button key={x.id} aria-current={item === x.id ? 'page' : undefined} onClick={() => open(area ?? 'chats', x.id)}
-          className={`flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm text-text-primary hover:bg-fill-content-hover ${item === x.id ? 'bg-fill-content-hover' : ''}`}>
-          {area === 'agents' ? <SmartToyOutlined fontSize='small' /> : <ChatBubbleOutline fontSize='small' />}<span dir='auto' className='truncate'>{x.data.name}</span>
-        </button>)}
+      {([['chats',chats],['agents',agents]] as const).map(([group,items]: readonly ['chats' | 'agents', Named[]]) =>
+        <div key={group} className='flex flex-col gap-0.5'>
+          <div className='flex items-center justify-between px-2 pt-2'>
+            <h2 className='text-xs font-medium text-text-secondary'>{t('agentStudio.' + group)}</h2>
+            {area !== group && <button aria-label={t(group === 'chats' ? 'agentStudio.newChat' : 'agentStudio.newAgent')}
+              className='rounded-md p-1 text-text-secondary hover:bg-fill-content-hover'
+              onClick={() => open(group,'new')}><Add fontSize='small' /></button>}
+          </div>
+          {items.filter(x => x.data.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(x =>
+            <button key={x.id} aria-current={area === group && item === x.id ? 'page' : undefined} onClick={() => open(group, x.id)}
+              className={`flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm text-text-primary hover:bg-fill-content-hover ${area === group && item === x.id ? 'bg-fill-content-hover' : ''}`}>
+              {group === 'agents' ? <SmartToyOutlined fontSize='small' /> : <ChatBubbleOutline fontSize='small' />}<span dir='auto' className='truncate'>{x.data.name}</span>
+            </button>)}
+        </div>)}
       {error && <p role='alert' className='px-2 text-xs text-text-error'>{t('agentStudio.unavailable')}</p>}
       <button onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button>
       {(['skills','triggers','usage'] as const).map(x => <button key={x} onClick={() => open(x)} className='min-h-9 rounded-md px-8 text-start text-sm text-text-secondary hover:bg-fill-content-hover'>{t('agentStudio.' + x)}</button>)}
