@@ -206,6 +206,17 @@ function ListContent() {
     index: number;
     rowId: string;
   }>();
+  const pendingGroupLoadFocus = useRef<{
+    button: HTMLButtonElement;
+    section: HTMLElement;
+    rows: Row[];
+    groupId: string;
+    viewId: typeof activeViewId;
+    scope: typeof paginationScope;
+    search: string;
+    index: number;
+    rowId: string;
+  }>();
   const reorderRow = useReorderRowDispatch();
 
   useEffect(() => {
@@ -271,6 +282,33 @@ function ListContent() {
 
     target?.focus();
   }, [activeViewId, displayRows, isDocumentBlock, paginationScope, searchQuery, useGroupedView, visibleRows]);
+
+  useLayoutEffect(() => {
+    const pending = pendingGroupLoadFocus.current;
+
+    if (!pending) return;
+    pendingGroupLoadFocus.current = undefined;
+    if (!useGroupedView || !grouping.ready || subset || subgroupFieldId || pending.viewId !== activeViewId ||
+      pending.scope !== paginationScope || pending.search !== searchQuery) return;
+
+    const group = grouping.visibleGroups.find(({ id }) => id === pending.groupId);
+
+    if (!group || group.collapsed || group.rows !== pending.rows ||
+      group.rows[pending.index]?.id !== pending.rowId) return;
+
+    const root = scrollContainerRef.current;
+    const doc = pending.button.ownerDocument;
+
+    if (!root || pending.section.closest('.database-list') !== root ||
+      (doc.activeElement !== pending.button && (pending.button.isConnected || doc.activeElement !== doc.body))) return;
+
+    const target = Array.from(pending.section.querySelectorAll<HTMLButtonElement>('button[data-testid]'))
+      .find((button) => button.dataset.testid === `list-row-open-${pending.rowId}` &&
+        button.closest('section[data-group-id]') === pending.section);
+
+    target?.focus();
+  }, [activeViewId, grouping.ready, grouping.visibleGroups, groupLimits, paginationScope, searchQuery,
+    subgroupFieldId, subset, useGroupedView]);
 
   useEffect(() => {
     const listElement = scrollContainerRef.current;
@@ -557,7 +595,20 @@ function ListContent() {
               {groupRemainingRowCount > 0 ? (
                 <ListLoadMore
                   groupId={group.id}
-                  onLoadMore={() => {
+                  onLoadMore={(event) => {
+                    const button = event.currentTarget;
+                    const firstNewRow = !subset && !subgroupFieldId ? displayGroupRows[groupRows.length] : undefined;
+                    const section = button.closest<HTMLElement>('section[data-group-id]');
+
+                    if (grouping.ready && event.detail === 0 && button.ownerDocument.activeElement === button &&
+                      firstNewRow && section?.dataset.groupId === group.id &&
+                      !groupRows.some(({ id }) => id === firstNewRow.id)) {
+                      pendingGroupLoadFocus.current = {
+                        button, section, rows: group.rows, groupId: group.id, viewId: activeViewId,
+                        scope: paginationScope, search: searchQuery, index: groupRows.length, rowId: firstNewRow.id,
+                      };
+                    }
+
                     setVisibleRowLimit((currentLimit) => currentLimit + LIST_LOAD_MORE_INCREMENT);
                     setGroupLimits((current) => ({
                       ...current,

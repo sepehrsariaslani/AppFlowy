@@ -601,6 +601,35 @@ describe('List incremental rendering', () => {
     expect(mockUseSortsSelector.mock.calls.length).toBeLessThanOrEqual(2);
   });
 
+  it.each([0, 1])('focuses newly loaded rows only in the active List group (click detail %s)', (detail) => {
+    mockRenderOpenRowButton.mockReturnValue(true);
+    grouping.isGrouped = true;
+    const rows = grouping.rowOrders!.slice(0, 52);
+    const firstNewRow = rows[49];
+
+    grouping.visibleGroups = [
+      { id: 'other', label: 'Other', rows: [firstNewRow], collapsed: false, hidden: false, isDefault: false, visible: true },
+      { id: 'todo', label: 'To do', rows, collapsed: false, hidden: false, isDefault: false, visible: true },
+    ];
+
+    const { container } = render(<List />);
+    const scope = (id: string) => within(container.querySelector<HTMLElement>(`[data-group-id="${id}"]`)!);
+    const rowTestId = `list-row-open-${firstNewRow.id}`;
+    const duplicate = scope('other').getByTestId(rowTestId);
+    const more = scope('todo').getByTestId('list-load-more');
+
+    expect(scope('todo').queryByTestId(rowTestId)).toBeNull();
+    more.focus();
+    fireEvent.click(more, { detail });
+
+    expect(scope('todo').queryByTestId('list-load-more')).toBeNull();
+    const firstAdded = scope('todo').getByTestId(rowTestId);
+
+    expect(document.activeElement).not.toBe(duplicate);
+    if (detail === 0) expect(document.activeElement).toBe(firstAdded);
+    else expect(document.activeElement).not.toBe(firstAdded);
+  });
+
   it('renders grouped rows with headers and footers but never enables grouped dragging', () => {
     grouping.isGrouped = true;
     grouping.rowOrders = [
