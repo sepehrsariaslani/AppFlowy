@@ -727,3 +727,4 @@ jobs:
           src/components/database/components/template/__tests__/DatabaseTemplateButton.test.tsx
           src/components/database/form/__tests__/FormPreviewButton.error.test.tsx
           src/components/database/form/__tests__/FormPreviewButton.snapshot.test.tsx
+          src/components/database/form/__tests__/FormQuestionTitle.test.tsx

@@ -4775,6 +4775,12 @@
     "loadMore": "Load more"
   },
   "form": {
+    "question": {
+      "untitled": "Question",
+      "required": "required",
+      "singleSelectHint": "Respondents can select up to 1",
+      "multiSelectHint": "Respondents can select as many as they like"
+    },
     "preview": {
       "open": "Preview",
       "title": "Form preview",
