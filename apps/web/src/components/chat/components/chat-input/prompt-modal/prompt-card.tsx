@@ -34,8 +34,10 @@ export function PromptCard({
         isSelected ? 'border-border-theme-thick' : 'border-border-primary',
       )}
     >
-      <div
-        className='flex flex-col p-2 cursor-pointer'
+      <button
+        type='button'
+        aria-current={isSelected ? 'true' : undefined}
+        className='flex w-full cursor-pointer flex-col items-stretch rounded-md p-2 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
         onMouseDown={(e) => e.preventDefault()}
         onClick={onPreview}
       >
@@ -45,7 +47,7 @@ export function PromptCard({
         <span className='text-xs text-text-secondary line-clamp-2'>
           {prompt.content}
         </span>
-      </div>
+      </button>
       {isHovered && (
         <div
           className={cn(
