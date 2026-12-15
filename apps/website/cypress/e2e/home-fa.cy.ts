@@ -1876,6 +1876,18 @@ it('keeps invoice CSV downloads available while explaining the real-use limits i
   cy.get('[data-testid="hambaft-use-cases"]').contains('h1', 'کاربردهای هم‌بافت').should('be.visible');
 });
 
+it('opens CSV import instructions from the invoice sample on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/sales-invoice');
+  cy.get('section[aria-labelledby="sales-invoice-files"]')
+    .contains('a', 'راهنمای ورود فایل‌های نمونه')
+    .click();
+  cy.location('pathname').should('eq', '/starter-kits');
+  cy.location('hash').should('eq', '#hambaft-starter-import');
+  cy.get('#hambaft-starter-import').should('be.visible').and('contain.text', 'چطور فایل را وارد کنم؟');
+  cy.get('section[aria-labelledby="hambaft-starter-import"]').should('contain.text', 'با دسترسی ویرایش');
+});
+
 it('finds meeting follow-up in Persian help and opens the checklist guide on mobile', () => {
   cy.viewport(390, 844);
   cy.visit('/help');

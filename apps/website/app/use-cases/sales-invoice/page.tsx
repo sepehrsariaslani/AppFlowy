@@ -65,6 +65,12 @@ export default function SalesInvoiceGuidePage() {
             </Link>
           )}
         </div>
+        <Link
+          href='/starter-kits#hambaft-starter-import'
+          className='mt-3 inline-flex min-h-11 items-center rounded text-sm font-medium text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+        >
+          راهنمای ورود فایل‌های نمونه
+        </Link>
       </section>
 
       <section aria-labelledby='sales-invoice-steps' className='mt-8'>
