@@ -2268,3 +2268,15 @@ it('takes readers from the feature audit to the practical project example on mob
   cy.contains('a', 'نمونهٔ مدیریت پروژه').click();
   cy.location('pathname').should('eq', '/use-cases/project-management');
 });
+
+it('links the project delivery step to the client approval sample on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/use-cases/project-management');
+  cy.get('[data-testid="project-step-deliver"]').contains('a', 'دیدن نمونهٔ پیگیری تأیید مشتری')
+    .should('have.attr', 'href', '/use-cases/client-approval').click();
+  cy.location('pathname').should('eq', '/use-cases/client-approval');
+  cy.get('[data-testid="hambaft-client-approval"]').within(() => {
+    cy.get('h1').should('contain.text', 'پیگیری تأیید تحویل مشتری');
+    cy.get('a[download]').should('have.attr', 'href', '/starter-files/hambaft-client-approval.csv');
+  });
+});

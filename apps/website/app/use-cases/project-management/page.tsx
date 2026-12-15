@@ -61,6 +61,12 @@ export default function ProjectManagementUseCase() {
             <p className='text-sm text-text-secondary'>مرحلهٔ {['۱', '۲', '۳'][index]}</p>
             <h2 className='mt-2 text-lg font-bold text-text-primary'>{title}</h2>
             <p className='mt-3 text-sm leading-7 text-text-secondary'>{text}</p>
+            {id === 'deliver' && (
+              <a href='/use-cases/client-approval'
+                className='mt-2 inline-flex min-h-11 items-center rounded text-sm font-semibold text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                دیدن نمونهٔ پیگیری تأیید مشتری
+              </a>
+            )}
           </li>
         ))}
       </ol>
