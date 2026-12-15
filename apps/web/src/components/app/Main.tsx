@@ -2,12 +2,13 @@ import { memo } from 'react';
 import { Outlet, useSearchParams } from 'react-router-dom';
 import { AgentStudio } from '@/components/app/agents/AgentStudio';
 import { LibraryPage } from '@/components/app/library/LibraryPage';
+import { MailWorkspace } from '@/components/app/mail/MailWorkspace';
 
 function Main() {
   const [search] = useSearchParams();
   return (
     <main className={'flex-1'}>
-      {search.get('agents') ? <AgentStudio /> : search.get('library') === '1' ? <LibraryPage /> : <Outlet />}
+      {search.get('agents') === 'mail' ? <MailWorkspace /> : search.get('agents') ? <AgentStudio /> : search.get('library') === '1' ? <LibraryPage /> : <Outlet />}
     </main>
   );
 }

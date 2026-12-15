@@ -5,6 +5,7 @@ import { Store } from './store.js';
 import { makeAuth } from './auth.js';
 import { makeOAuth, providerConfig } from './oauth.js';
 import { makeIntegrations, allowedMcp } from './integrations.js';
+import { makeMailbox } from './mailbox.js';
 import { makeRuntime } from './runtime.js';
 import { makeScheduler } from './scheduler.js';
 import { Problem, vault, requireId, textValue } from './security.js';
@@ -18,11 +19,11 @@ const safeObject=row=> {
   if (row?.data?.secret) { const {secret,...data}=row.data; return {...row,data}; }
   return row;
 };
-async function body(req) {
+async function body(req,limit=1024*1024) {
   let size=0; const chunks=[];
   for await (const chunk of req) {
     size+=chunk.length;
-    if (size>1024*1024) throw new Problem(413,'body_too_large');
+    if (size>limit) throw new Problem(413,'body_too_large');
     chunks.push(chunk);
   }
   try {
@@ -46,6 +47,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
   const oauth=makeOAuth({store,pool,vault:box,env,fetchImpl});
   const codex=makeCodex({pool,store,vault:box,env});
   const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
+  const mailbox=makeMailbox({oauth,fetchImpl});
   const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl});
   const scheduler=makeScheduler({pool,store,auth,runtime});
   const secure=origin.startsWith('https:');
@@ -68,18 +70,29 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         res.end(script); return;
       }
       if (parts.join('/')==='agent-api/oauth/callback' && req.method==='GET') {
-        let ws, failed=false;
-        try { ws=await oauth.finish(url.searchParams.get('state'),cookie(req,cookieName),url.searchParams.get('code'),auth); }
+        let ws, provider, failed=false;
+        try { const result=await oauth.finish(url.searchParams.get('state'),cookie(req,cookieName),url.searchParams.get('code'),auth);
+          ws=result.workspace; provider=result.provider; }
         catch (error) {
           if (!error.oauthWorkspace) throw error;
-          ws=error.oauthWorkspace; failed=true;
+          ws=error.oauthWorkspace; provider=error.oauthProvider; failed=true;
         }
-        res.writeHead(303,{'location':origin+'/app/'+ws+'?agents=connections'+(failed ? '&connectionError=1' : ''),'cache-control':'no-store','referrer-policy':'no-referrer','set-cookie':cookieName+'=; Max-Age=0'+cookieFlags});
+        res.writeHead(303,{'location':origin+'/app/'+ws+'?agents='+(provider==='google-mail' ? 'mail' : 'connections')+(failed ? '&connectionError=1' : ''),'cache-control':'no-store','referrer-policy':'no-referrer','set-cookie':cookieName+'=; Max-Age=0'+cookieFlags});
         res.end(); return;
       }
       if (parts[0]!=='agent-api' || parts[1]!=='w' || !parts[2]) throw new Problem(404,'not_found');
       const p=await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='mail' && id==='accounts' && req.method==='GET') {
+        let available=false;
+        try { providerConfig('google-mail',env); available=true; } catch {}
+        const accounts=(await store.list(p,'connection')).filter(c=>c.data.provider==='google-mail').map(safeObject);
+        return json(res,200,{available,accounts});
+      }
+      if (resource==='mail' && id && action && req.method==='POST') {
+        const input=await body(req,['send','draft','reply'].includes(action) ? 15*1024*1024 : undefined);
+        return json(res,200,await mailbox.handle(p,requireId(id),action,input));
+      }
       if (req.method==='GET' && resource==='status') {
         const connections=(await store.list(p,'connection')).map(safeObject);
         let chatgptAvailable=false,googleAvailable=false,githubAvailable=false;

@@ -13,6 +13,11 @@ const providers = {
     revoke:'https://oauth2.googleapis.com/revoke',
     scope:'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file'
   },
+  'google-mail': {
+    authorize:'https://accounts.google.com/o/oauth2/v2/auth', token:'https://oauth2.googleapis.com/token',
+    revoke:'https://oauth2.googleapis.com/revoke',
+    scope:'openid email https://www.googleapis.com/auth/gmail.modify'
+  },
   github: {
     authorize:'https://github.com/login/oauth/authorize', token:'https://github.com/login/oauth/access_token',
     revoke:null, scope:'read:user user:email repo'
@@ -20,7 +25,7 @@ const providers = {
 };
 const jwks=createRemoteJWKSet(new URL('https://auth.openai.com/.well-known/jwks.json'));
 export function providerConfig(name,env) {
-  const base=providers[name], prefix='AGENTS_'+name.toUpperCase();
+  const base=providers[name], prefix='AGENTS_'+(name==='google-mail' ? 'GOOGLE' : name.toUpperCase());
   if (!base || (name==='chatgpt' && env.AGENTS_CHATGPT_HOSTED_APPROVED!=='true') || !env[prefix+'_CLIENT_ID']) throw new Problem(503,'provider_unavailable');
   if (name!=='chatgpt' && !env[prefix+'_CLIENT_SECRET']) throw new Problem(503,'provider_unavailable');
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN);
@@ -33,7 +38,7 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
     const params=new URLSearchParams({response_type:'code',client_id:config.clientId,redirect_uri:config.redirect,
       scope:config.scope,state,code_challenge:Buffer.from(hash(verifier),'hex').toString('base64url'),code_challenge_method:'S256'});
     if (name==='chatgpt') { params.set('nonce',nonce); params.set('resource',config.resource); }
-    if (name==='google') { params.set('access_type','offline'); params.set('prompt','consent'); params.set('nonce',nonce); }
+    if (name==='google' || name==='google-mail') { params.set('access_type','offline'); params.set('prompt','consent select_account'); params.set('nonce',nonce); }
     const data={name,p,verifier,nonce,browser:hash(browser)};
     await store.oauthPut(hash(state),vault.seal(data,'oauth:'+hash(state)));
     return {url:config.authorize+'?'+params,browser};
@@ -68,20 +73,23 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
       if (!claims.sub || !equal(claims.nonce,tx.nonce)) throw new Problem(401,'invalid_oauth');
       label=typeof claims.email==='string' ? claims.email : claims.sub;
     } else {
-      const url=tx.name==='google' ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://api.github.com/user';
+      const url=['google','google-mail'].includes(tx.name) ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://api.github.com/user';
       const response=await fetchImpl(url,{headers:{authorization:'Bearer '+t.access_token,accept:'application/json','user-agent':'Hambaft-Agents'},redirect:'error',signal:AbortSignal.timeout(20000)});
       if (!response.ok) throw new Problem(401,'provider_reconnect');
-      const me=await response.json(); label=me.email ?? me.login ?? me.sub;
+      const me=await response.json();
+      if (tx.name==='google-mail' && (!me.email || me.email_verified!==true || !t.refresh_token || !String(t.scope ?? '').split(/\s+/).includes('https://www.googleapis.com/auth/gmail.modify'))) throw new Problem(403,'provider_reconnect');
+      label=me.email ?? me.login ?? me.sub;
     }
     const {randomUUID}=await import('node:crypto');
     const id=randomUUID(), context=tx.p.workspace+':'+tx.p.user+':'+id;
     const data={name:String(label ?? tx.name).slice(0,160),provider:tx.name,secret:vault.seal({...t,expiresAt:Date.now()+Number(t.expires_in ?? (tx.name==='github' ? 3153600000 : 3600))*1000},context)};
     await pool.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'connection',$4)",[id,tx.p.workspace,tx.p.user,data]);
-      return tx.p.workspace;
+      return {workspace:tx.p.workspace,provider:tx.name};
     } catch (error) {
       // Only a browser that proved possession of the transaction cookie can
       // receive the workspace redirect.
       error.oauthWorkspace=tx.p.workspace;
+      error.oauthProvider=tx.name;
       throw error;
     }
   }

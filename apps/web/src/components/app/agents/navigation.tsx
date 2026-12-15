@@ -1,6 +1,7 @@
 import Add from '@mui/icons-material/Add';
 import ChatBubbleOutline from '@mui/icons-material/ChatBubbleOutline';
 import HomeOutlined from '@mui/icons-material/HomeOutlined';
+import MailOutline from '@mui/icons-material/MailOutline';
 import SmartToyOutlined from '@mui/icons-material/SmartToyOutlined';
 import Tune from '@mui/icons-material/Tune';
 import { useCallback, useEffect, useState } from 'react';
@@ -12,14 +13,14 @@ import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { agentApi, type Agent, type Named } from './api';
 import { useAgentTranslation as useTranslation } from './i18n';
 
-export type Area = 'chats' | 'agents' | 'skills' | 'connections' | 'usage' | 'triggers';
+export type Area = 'chats' | 'agents' | 'skills' | 'connections' | 'usage' | 'triggers' | 'mail';
 export function useAgentNav() {
   const workspace = useCurrentWorkspaceId() ?? '';
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
   const requested = params.get('agents');
-  const area = requested && ['chats','agents','skills','connections','usage','triggers'].includes(requested) ? requested as Area : null;
+  const area = requested && ['chats','agents','skills','connections','usage','triggers','mail'].includes(requested) ? requested as Area : null;
   const item = params.get('item');
   const go = useCallback((next?: Area, id?: string) => {
     const q = new URLSearchParams(location.search);
@@ -57,7 +58,7 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
         .catch(() => { if (live) setError(true); });
     };
 
-    if (area) load();
+    if (area && area !== 'mail') load();
     const timer = area === 'chats' ? window.setInterval(() => {
       if (!document.hidden) load();
     }, 30000) : undefined;
@@ -78,7 +79,12 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <Icon fontSize='small' />{target && area === target ? t('agentStudio.' + key) : null}
       </button>)}
     </div>
+    <button type='button' onClick={() => open('mail')} aria-current={area === 'mail' ? 'page' : undefined}
+      className={`flex min-h-10 items-center gap-2 rounded-md px-2 text-start text-sm text-text-primary hover:bg-fill-content-hover ${area === 'mail' ? 'bg-fill-content-hover' : ''}`}>
+      <MailOutline fontSize='small' />{t('mail.title')}
+    </button>
     {area && <>
+      {area === 'mail' ? <button onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button> : <>
       {area === 'chats' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('chats','new')}><Add fontSize='small' />{t('agentStudio.newChat')}</button>}
       {area === 'agents' && <button className='flex min-h-10 items-center gap-2 rounded-md px-2 text-start hover:bg-fill-content-hover' onClick={() => open('agents','new')}><Add fontSize='small' />{t('agentStudio.newAgent')}</button>}
       <input aria-label={t('agentStudio.search')} placeholder={t('agentStudio.search')} value={query} onChange={e => setQuery(e.target.value)}
@@ -100,6 +106,7 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
       {error && <p role='alert' className='px-2 text-xs text-text-error'>{t('agentStudio.unavailable')}</p>}
       <button onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button>
       {(['skills','triggers','usage'] as const).map(x => <button key={x} onClick={() => open(x)} className='min-h-9 rounded-md px-8 text-start text-sm text-text-secondary hover:bg-fill-content-hover'>{t('agentStudio.' + x)}</button>)}
+      </>}
     </>}
   </section>;
 }
