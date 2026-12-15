@@ -426,10 +426,10 @@ function RunView({ workspace, run, onChange, onProgress }: { workspace: string; 
       <span className='mt-1 shrink-0 rounded-lg bg-fill-content p-2 text-icon-primary'><MessageSquare size={17} aria-hidden='true' /></span>
       <div className='min-w-0 flex-1'><MessageMarkdown text={answer} /></div>
     </div>}
-    {events.filter(e => e.type === 'tool').map((e,i) => <p key={i} className='text-xs text-text-secondary'>{t('agentStudio.toolCall') + ' ' + (e.name?.startsWith('ext_') ? e.name : t('agentStudio.tool.' + e.name))}</p>)}
+    {events.filter(e => e.type === 'tool').map((e,i) => <p key={i} className='text-xs text-text-secondary'>{t('agentStudio.toolCall') + ' ' + (e.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply') : e.name?.startsWith('ext_') ? e.name : t('agentStudio.tool.' + e.name))}</p>)}
     {approval && !decided && run.status === 'approval' && <div className='rounded-md border border-border-primary p-3'>
       <p className='font-medium'>{t('agentStudio.approval')}</p>
-      <p className='text-sm text-text-secondary' dir='auto'>{approval.name?.startsWith('ext_') ? approval.description : t('agentStudio.tool.' + approval.name)}</p>
+      <p className='text-sm text-text-secondary' dir='auto'>{approval.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply') : approval.name?.startsWith('ext_') ? approval.description : t('agentStudio.tool.' + approval.name)}</p>
       <pre dir='auto' className='overflow-auto whitespace-pre-wrap text-xs'>{JSON.stringify(approval.args,null,2)}</pre>
       <div className='flex gap-2'><Button onClick={() => void decide(true)}>{t('agentStudio.approve')}</Button>
         <Button variant='outline' onClick={() => void decide(false)}>{t('agentStudio.reject')}</Button></div>

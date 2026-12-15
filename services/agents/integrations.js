@@ -5,6 +5,7 @@ import dns from 'node:dns/promises';
 import ipaddr from 'ipaddr.js';
 import { randomUUID } from 'node:crypto';
 import { Problem, textValue } from './security.js';
+import { makeGmailReply } from './gmail-reply.js';
 
 const string={type:'string'};
 const schema=keys=>({type:'object',properties:Object.fromEntries(keys.map(k=>[k,string])),required:keys,additionalProperties:false});
@@ -14,6 +15,7 @@ const specs={
     ['gmail_read','Read a Gmail message.',['id'],false],
     ['gmail_draft','Create a Gmail draft.',['to','subject','body'],true],
     ['gmail_send','Send an email.',['to','subject','body'],true],
+    ['gmail_reply','Reply to a Gmail message in its existing thread.',['id','to','body'],true],
     ['drive_list','Search Google Drive files by name.',['name'],false],
     ['drive_read','Read a Google document or text file.',['id'],false],
     ['drive_create','Create a text file in Google Drive.',['name','body'],true],
@@ -117,6 +119,12 @@ export function makeIntegrations({pool,store,vault,oauth,env,fetchImpl=fetch}) {
     const name=tool.remoteName;
     if (name==='gmail_search') return request(gmail+'/messages?maxResults=50&q='+enc(args.query));
     if (name==='gmail_read') { if (!/^[a-zA-Z0-9_-]+$/.test(args.id)) throw new Problem(400,'invalid_arguments'); return request(gmail+'/messages/'+args.id+'?format=full'); }
+    if (name==='gmail_reply') {
+      if (!/^[a-zA-Z0-9_-]+$/.test(args.id)) throw new Problem(400,'invalid_arguments');
+      const original=await request(gmail+'/messages/'+args.id+'?format=metadata&metadataHeaders=Message-ID&metadataHeaders=References&metadataHeaders=Subject');
+      const reply=makeGmailReply(original,args.to,args.body);
+      return request(gmail+'/messages/send',{method:'POST',body:JSON.stringify(reply)});
+    }
     if (name==='gmail_draft' || name==='gmail_send') {
       if (/[\r\n]/.test(args.to+args.subject) || !/^[^\s@]+@[^\s@]+$/.test(args.to)) throw new Problem(400,'invalid_arguments');
       const raw=Buffer.from('To: '+args.to+'\r\nSubject: =?UTF-8?B?'+Buffer.from(args.subject).toString('base64')+'?=\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n'+args.body).toString('base64url');
