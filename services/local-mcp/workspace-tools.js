@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
@@ -129,6 +129,9 @@ define('search_workspace', 'محتوای نمایه‌شده فضای کاری �
 const titleSearch = { query: string(500), limit: integer(1, 100), cursor: string(2048) };
 define('search_pages', 'عنوان صفحات قابل مشاهده در درخت فضای کاری را جست‌وجو می‌کند.', object(titleSearch, ['query']));
 define('search_databases', 'عنوان نماهای قابل مشاهده پایگاه‌های داده را جست‌وجو می‌کند.', object(titleSearch, ['query']));
+define('get_backlinks', 'ارجاع‌های صریح صفحه در سندهای قابل خواندن را در دسته‌های محدود جست‌وجو می‌کند.', object({
+  page_id: uuid, scan_limit: integer(1, 20), cursor: string(2048),
+}, ['page_id']));
 define('search_documents', 'متن سندهای قابل دسترسی را در نمایه محلی جست‌وجو می‌کند.', object({
   query: string(500), limit: integer(1, 10), offset: integer(0, 10000),
 }, ['query']));
@@ -2392,6 +2395,45 @@ export async function executeExtended(name, args, context) {
   if (name === 'search_workspace') {
     const params = new URLSearchParams({ query: args.query, limit: String(args.limit ?? 20) });
     return cloud('/api/search/' + workspaceId + '?' + params, token);
+  }
+  if (name === 'get_backlinks') {
+    await pageInfo(cloud, token, base, args.page_id);
+    const tree = await cloud(base + '/folder?' + new URLSearchParams({ depth: '10' }), token);
+    if (!tree || !isUuid(tree.view_id) || !Array.isArray(tree.children)) {
+      throw new ToolError('UPSTREAM_ERROR', 'ساختار درخت فضای کاری معتبر نیست.', true);
+    }
+    const pages = [...new Map(flatten(tree).slice(1).filter((page) =>
+      isUuid(page.view_id) && page.view_id !== args.page_id && (page.layout === 0 || page.layout === 'Document'))
+      .map((page) => [page.view_id, page])).values()].sort((a, b) => a.view_id.localeCompare(b.view_id));
+    const signature = digest([workspaceId, context.userId ?? '', args.page_id, pages.map((p) => p.view_id)]);
+    let offset = 0;
+    if (args.cursor) {
+      let cursor;
+      try { cursor = JSON.parse(Buffer.from(args.cursor, 'base64url').toString('utf8')); } catch { /* rejected below */ }
+      if (cursor?.signature !== signature || !Number.isSafeInteger(cursor.offset) || cursor.offset < 0 || cursor.offset > pages.length) {
+        throw new ToolError('VERSION_CONFLICT', 'فهرست سندها تغییر کرده است؛ جست‌وجو را از ابتدا آغاز کنید.');
+      }
+      offset = cursor.offset;
+    }
+    const end = Math.min(offset + (args.scan_limit ?? 10), pages.length);
+    const results = [];
+    let skipped = 0, truncated = false;
+    for (const page of pages.slice(offset, end)) {
+      try {
+        const state = await readNativeDocument({ cloud, token, workspaceId, pageId: page.view_id });
+        try {
+          const match = findNativePageReferences(state, args.page_id);
+          truncated ||= match.truncated;
+          if (match.references.length) results.push({ page_id: page.view_id, title: page.name, references: match.references,
+            truncated: match.truncated });
+        } finally { state.doc.destroy(); }
+      } catch (error) {
+        if (error.code === 'PERMISSION_DENIED' || error.status === 403 || error.status === 404) { skipped++; continue; }
+        throw error;
+      }
+    }
+    return { results, scanned: end - offset, skipped, truncated, tree_depth: 10, reference_types: ['page_mention', 'sub_page'],
+      has_more: end < pages.length, next_cursor: end < pages.length ? Buffer.from(JSON.stringify({ offset: end, signature })).toString('base64url') : null };
   }
   if (name === 'search_documents') {
     if (!args.query.trim()) throw new ToolError('VALIDATION_ERROR', 'عبارت جست‌وجو لازم است.');

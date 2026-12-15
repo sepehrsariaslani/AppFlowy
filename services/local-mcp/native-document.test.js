@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { appendDocumentBlocks, appendNativeBlocks, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, appendNativeBlocks, describeNativeBlock, exportSimpleMarkdown, findNativePageReferences, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import { executeExtended } from './workspace-tools.js';
 
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
@@ -336,4 +336,25 @@ test('requires detaching a file and a current preview before deleting stored byt
     await executeExtended('delete_attachment', { preview_id: preview.preview_id, confirm: true, idempotency_key: 'delete-file-2' }, ctx);
     assert.equal(deletes, 1);
   } finally { f.doc.destroy(); }
+});
+
+test('finds explicit nested page mentions and subpages without matching person mentions', async () => {
+  const f = fixture();
+  const target = '12345678-1234-4234-8234-123456789bbb';
+  const context = { cloud: f.cloud, token: 'test', workspaceId, pageId };
+  const state = await readNativeDocument(context);
+  try {
+    const [parent] = appendNativeBlocks(state, [{ type: 'toggle_list', text: 'بخش' }]);
+    const [child, person] = appendNativeBlocks(state, [
+      { type: 'paragraph', text: '' }, { type: 'paragraph', text: '' },
+    ], parent);
+    state.texts.get(child).insert(0, '$', { mention: { type: 'page', page_id: target } });
+    state.texts.get(person).insert(0, '$', { mention: { type: 'person', page_id: target, person_id: 'p' } });
+    const sub = new Y.Map();
+    for (const [k, v] of Object.entries({ id: 'sub', ty: 'sub_page', parent: state.rootId, children: 'sub', data: JSON.stringify({ view_id: target }) })) sub.set(k, v);
+    state.blocks.set('sub', sub); state.children.set('sub', new Y.Array()); state.rootChildren.push(['sub']);
+    assert.deepEqual(findNativePageReferences(state, target), {
+      references: [{ block_id: child, type: 'paragraph' }, { block_id: 'sub', type: 'sub_page' }], truncated: false,
+    });
+  } finally { state.doc.destroy(); f.doc.destroy(); }
 });

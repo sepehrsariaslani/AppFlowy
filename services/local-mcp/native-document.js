@@ -193,6 +193,45 @@ export async function readNativeDocument({ cloud, token, workspaceId, pageId, wr
   }
 }
 
+// Read explicit page mentions and subpage blocks in the live document tree.
+// Person mentions can also carry page_id, so their type must be checked.
+export function findNativePageReferences(state, targetId) {
+  const found = [], seen = new Set([state.rootId]);
+  let truncated = false;
+  function visit(parentId, list, depth) {
+    if (!(list instanceof Y.Array) || depth > 50) throw new ToolError('VERSION_CONFLICT', 'ساختار بلاک‌های سند معتبر نیست.');
+    for (const id of list.toArray()) {
+      if (seen.size >= 5000 || found.length >= 100) { truncated = true; return; }
+      const block = state.blocks.get(id);
+      if (typeof id !== 'string' || seen.has(id) || !(block instanceof Y.Map) || block.get('parent') !== parentId) {
+        throw new ToolError('VERSION_CONFLICT', 'ساختار بلاک‌های سند معتبر نیست.');
+      }
+      seen.add(id);
+      const type = block.get('ty');
+      let matches = false;
+      if (type === 'sub_page') {
+        let data = block.get('data');
+        if (typeof data === 'string') { try { data = JSON.parse(data); } catch { data = null; } }
+        if (data instanceof Y.Map) data = data.toJSON();
+        matches = data?.view_id === targetId;
+      }
+      const text = state.texts.get(block.get('external_id'));
+      if (text instanceof Y.Text) {
+        matches ||= text.toDelta().some(({ attributes }) => {
+          let mention = attributes?.mention;
+          if (typeof mention === 'string') { try { mention = JSON.parse(mention); } catch { return false; } }
+          return ['page', 'childPage'].includes(mention?.type) && mention.page_id === targetId;
+        });
+      }
+      if (matches) found.push({ block_id: id, type });
+      const childId = block.get('children');
+      if (childId) visit(id, state.children.get(childId), depth + 1);
+    }
+  }
+  visit(state.rootId, state.rootChildren, 0);
+  return { references: found, truncated };
+}
+
 export function containsDocumentBlock(state, id) {
   const seen = new Set();
   while (id !== state.rootId && !seen.has(id) && seen.size < 50) {
