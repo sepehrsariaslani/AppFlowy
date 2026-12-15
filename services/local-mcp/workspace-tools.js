@@ -397,6 +397,13 @@ define('set_block_equation', 'فرمول یک بلاک ریاضی را با کن
 }, ['page_id', 'block_id', 'formula', 'expected_revision']), 'write');
 define('get_database', 'ساختار فیلدها و نماهای یک پایگاه داده را می‌خواند.', object({ database_id: uuid }, ['database_id']));
 define('list_database_views', 'نماهای پایگاه داده را فهرست می‌کند.', object({ database_id: uuid }, ['database_id']));
+define('get_database_view_order', 'ترتیب تب‌های پایگاه در محفظه و نسخه ترتیب را می‌خواند.', object({
+  database_id: uuid, parent_id: uuid,
+}, ['database_id', 'parent_id']));
+define('reorder_database_views', 'ترتیب تب‌های پایگاه در یک محفظه را با کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, parent_id: uuid, view_ids: { type: 'array', minItems: 1, maxItems: 50, items: uuid },
+  expected_revision: revisionSchema,
+}, ['database_id', 'parent_id', 'view_ids', 'expected_revision']), 'write');
 define('get_database_view', 'تنظیمات ذخیره‌شده یک نمای پایگاه داده را می‌خواند.', object({
   database_id: uuid, view_id: uuid,
 }, ['database_id', 'view_id']));
@@ -1367,6 +1374,36 @@ async function pageChildren(cloud, token, base, parentId) {
   }
   const children = tree.children.map(({ view_id, name, layout }) => ({ page_id: view_id, name, layout }));
   return { children, revision: digest([parentId, children.map((v) => v.page_id)]) };
+}
+
+// The web persists database tab order as folder child order. Dashboard-owned
+// views are hidden tabs and must keep their positions.
+async function databaseViewOrder(cloud, token, base, workspaceId, databaseId, parentId) {
+  await databaseAccess(cloud, token, base, databaseId);
+  const parent = await cloud(base + '/folder?' + new URLSearchParams({ root_view_id: parentId, depth: '1' }), token);
+  if (parent?.view_id !== parentId || parent.extra?.is_database_container !== true || parent.extra?.database_id !== databaseId) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'محفظه تب‌های این پایگاه تأیید نشد.');
+  }
+  const database = (await listDatabases(cloud, token, base)).find((item) => item.id === databaseId);
+  if (!Array.isArray(database?.views)) throw new ToolError('RESOURCE_NOT_FOUND', 'نماهای پایگاه پیدا نشدند.');
+  if (!Array.isArray(parent.children) || parent.children.some((child) => !isUuid(child.view_id) || child.parent_view_id !== parentId)) {
+    throw new ToolError('UPSTREAM_ERROR', 'فرزندان محفظه معتبر نیستند.', true);
+  }
+  const allIds = parent.children.map((child) => child.view_id);
+  if (new Set(allIds).size !== allIds.length) throw new ToolError('VERSION_CONFLICT', 'ترتیب محفظه معتبر نیست.');
+  if (allIds.length > 50) throw new ToolError('LIMIT_EXCEEDED', 'مرتب‌سازی تا ۵۰ فرزند محفظه پشتیبانی می‌شود.');
+  const members = new Set(database.views.map((view) => view.view_id));
+  const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+  let viewIds;
+  try {
+    const views = native.database.get('views');
+    viewIds = parent.children.filter((child) => members.has(child.view_id) && !child.extra?.dashboard_owner).filter((child) => {
+      const view = views?.get(child.view_id);
+      if (!view?.get) throw new ToolError('VERSION_CONFLICT', 'نمای محفظه در پایگاه پیدا نشد.');
+      return !view.get('dashboard_owner');
+    }).map((child) => child.view_id);
+  } finally { native.doc.destroy(); }
+  return { viewIds, allIds, revision: digest([databaseId, parentId, allIds, viewIds]) };
 }
 
 async function checkPageDestination(cloud, token, base, workspaceId, pageId, parentId, previousId) {
@@ -2933,6 +2970,49 @@ export async function executeExtended(name, args, context) {
     return name === 'list_pages' ? flatten(tree).slice(1) : tree;
   }
   if (name === 'get_page_children') return pageChildren(cloud, token, base, args.parent_id);
+  if (name === 'get_database_view_order' || name === 'reorder_database_views') {
+    let current = await databaseViewOrder(cloud, token, base, workspaceId, args.database_id, args.parent_id);
+    if (name === 'get_database_view_order') return { view_ids: current.viewIds, revision: current.revision };
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    await assertPageWritable(cloud, token, base, args.parent_id);
+    if (current.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ترتیب تب‌ها تغییر کرده است.');
+    const selected = new Set(current.viewIds);
+    if (new Set(args.view_ids).size !== args.view_ids.length || args.view_ids.length !== selected.size ||
+        args.view_ids.some((id) => !selected.has(id))) {
+      throw new ToolError('VALIDATION_ERROR', 'همه تب‌های این محفظه باید دقیقاً یک بار مشخص شوند.');
+    }
+    for (const id of selected) await assertPageWritable(cloud, token, base, id);
+    let index = 0;
+    const target = current.allIds.map((id) => selected.has(id) ? args.view_ids[index++] : id);
+    const confirmed = [];
+    for (let i = 0; i < target.length; i++) {
+      const id = target[i], previous = i ? target[i - 1] : null;
+      if (!selected.has(id)) continue;
+      const from = current.allIds.indexOf(id);
+      if ((from ? current.allIds[from - 1] : null) === previous) continue;
+      let attempted = false;
+      try {
+        const latest = await databaseViewOrder(cloud, token, base, workspaceId, args.database_id, args.parent_id);
+        if (latest.revision !== current.revision) throw new ToolError('VERSION_CONFLICT', 'ترتیب تب‌ها هم‌زمان تغییر کرده است.');
+        await assertPageWritable(cloud, token, base, id);
+        const expected = [...current.allIds];
+        expected.splice(from, 1); expected.splice(previous ? expected.indexOf(previous) + 1 : 0, 0, id);
+        attempted = true;
+        await request(safePagePath(base, id) + '/move', 'POST', { new_parent_view_id: args.parent_id, prev_view_id: previous });
+        const observed = await databaseViewOrder(cloud, token, base, workspaceId, args.database_id, args.parent_id);
+        if (digest(observed.allIds) !== digest(expected) || observed.viewIds.length !== selected.size ||
+            observed.viewIds.some((viewId) => !selected.has(viewId))) {
+          throw new ToolError('VERSION_CONFLICT', 'ترتیب جدید تب‌ها تأیید نشد.');
+        }
+        current = observed; confirmed.push(id);
+      } catch (error) {
+        if (!confirmed.length && !attempted) throw error;
+        throw new ToolError('PARTIAL_FAILURE', 'همه جابه‌جایی‌ها تأیید نشدند. ترتیب فعلی تب‌ها را دوباره بخوانید.', false, { confirmed_moved: confirmed });
+      }
+    }
+    if (digest(current.allIds) !== digest(target)) throw new ToolError('PARTIAL_FAILURE', 'ترتیب نهایی تب‌ها تأیید نشد.', false, { confirmed_moved: confirmed });
+    return { view_ids: current.viewIds, revision: current.revision };
+  }
   if (name === 'reorder_pages') {
     await assertPageWritable(cloud, token, base, args.parent_id);
     let current = await pageChildren(cloud, token, base, args.parent_id);
@@ -5222,6 +5302,10 @@ export async function runAudited(name, args, context, execute) {
     if (['update_template', 'delete_template'].includes(name)) await assertPageWritable(cloud, token, base, args.template_id);
     if (name === 'duplicate_page') await assertPageWritable(cloud, token, base, args.page_id);
     if (name === 'reorder_pages') for (const id of args.page_ids) await assertPageWritable(cloud, token, base, id);
+    if (name === 'reorder_database_views') {
+      await assertPageWritable(cloud, token, base, args.parent_id);
+      for (const id of args.view_ids) await assertPageWritable(cloud, token, base, id);
+    }
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
     if (['add_row_relation', 'remove_row_relation'].includes(name)) {
       await executeExtended('get_relation_schema', { database_id: args.database_id, field_id: args.field_id }, context);
