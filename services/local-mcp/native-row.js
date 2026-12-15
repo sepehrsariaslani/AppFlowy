@@ -88,15 +88,15 @@ export function readNativeScalarValues(state, fields) {
       throw new ToolError('VERSION_CONFLICT', 'قالب سلول برای محاسبه معتبر نیست.');
     }
     const raw = cell.get('data');
-    if (raw === undefined || raw === null || raw === '') continue;
+    if (raw === undefined || raw === null || raw === '' || field.type === 1 && typeof raw === 'string' && !raw.trim()) continue;
     if (field.type === 0 || field.type === 6) {
       if (typeof raw !== 'string' && typeof raw !== 'number') throw new ToolError('VERSION_CONFLICT', 'متن سلول معتبر نیست.');
       result[field.id] = String(raw);
     } else if (field.type === 5) {
       result[field.id] = raw === true || raw === 1 || ['yes', '1', 'true', 'checked', 'x', '[x]', 'on'].includes(String(raw).trim().toLowerCase());
     } else {
-      const number = Number(raw);
-      if (!Number.isFinite(number)) throw new ToolError('VERSION_CONFLICT', 'مقدار عددی سلول معتبر نیست.');
+      const number = field.type === 1 ? parseNativeNumber(raw) : Number(raw);
+      if (number === undefined || !Number.isFinite(number)) throw new ToolError('VERSION_CONFLICT', 'مقدار عددی سلول معتبر نیست.');
       if (field.type === 1) result[field.id] = number;
       else {
         const milliseconds = (value) => Math.abs(value) > 1e12 ? value : value * 1000;
@@ -108,6 +108,18 @@ export function readNativeScalarValues(state, fields) {
     }
   }
   return result;
+}
+
+// Use the editor's typed-number normalization for imported Persian/Arabic digits.
+function parseNativeNumber(raw) {
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : undefined;
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  let normalized = raw.trim().replace(/[۰-۹٠-٩]/g, (char) =>
+    String(char.charCodeAt(0) - (char >= '۰' ? 0x6f0 : 0x660))).replace(/٫/g, '.').replace(/٬/g, '');
+  normalized = /^\d{1,3}(,\d{3})+$/.test(normalized) ? normalized.replace(/,/g, '') : normalized.replace(/,/g, '.');
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(normalized)) return undefined;
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : undefined;
 }
 
 // Convert only cells that the normal row-creation API can accept. Report

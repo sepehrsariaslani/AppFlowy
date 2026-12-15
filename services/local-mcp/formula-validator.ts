@@ -100,10 +100,18 @@ export function previewFormula(expression: string, fields: Field[], values: Reco
       const value = values[field.id];
       if (field.type === 16) {
         const calculation = Number(field.options?.calculation_type);
-        if (Number(field.options?.show_as ?? 0) !== 0 || ![0, 1, 2, 3, 4, 5, 6, 7, 17].includes(calculation)) {
+        if (Number(field.options?.show_as ?? 0) !== 0 || ![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20].includes(calculation)) {
           throw new Error('نوع Rollup در محاسبه فرمول پشتیبانی نمی‌شود.');
         }
         if (value == null) return EMPTY;
+        if ([8, 9, 10].includes(calculation) && typeof value === 'object') {
+          const d = value as { start?: unknown; end?: unknown; includeTime?: unknown };
+          if (typeof d.start === 'number' && Number.isFinite(d.start) && typeof d.includeTime === 'boolean' &&
+              (d.end === undefined || typeof d.end === 'number' && Number.isFinite(d.end))) {
+            return date({ start: d.start, end: d.end as number | undefined, includeTime: d.includeTime });
+          }
+          throw new Error('تاریخ Rollup معتبر نیست.');
+        }
         if (typeof value === 'number' && Number.isFinite(value)) return num(value);
         throw new Error('مقدار Rollup معتبر نیست.');
       }

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
 import { executeExtended } from './workspace-tools.js';
+import { resolveRollupTarget, validateRollupCalculation } from './native-rollup.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
 const db = '12345678-1234-4234-8234-123456789aaa';
@@ -38,11 +39,22 @@ function fixture({ denyTarget = false, missing = false } = {}) {
     ['sum', 16, { relation_field_id: 'rel', target_field_id: 'amount', calculation_type: 4, show_as: 0 }],
     ['avg', 16, { relation_field_id: 'rel', target_field_id: 'amount', calculation_type: 0, show_as: 0 }],
     ['formula', 19, { expression: 'prop("sum") + prop("avg")' }],
+    ['range', 16, { relation_field_id: 'rel', target_field_id: 'amount', calculation_type: 11 }],
+    ['mode', 16, { relation_field_id: 'rel', target_field_id: 'amount', calculation_type: 12 }],
+    ['checked', 16, { relation_field_id: 'rel', target_field_id: 'flag', calculation_type: 13 }],
+    ['unchecked', 16, { relation_field_id: 'rel', target_field_id: 'flag', calculation_type: 14 }],
+    ['percent', 16, { relation_field_id: 'rel', target_field_id: 'flag', calculation_type: 19 }],
+    ['dateRange', 16, { relation_field_id: 'rel', target_field_id: 'when', calculation_type: 10 }],
+    ['latest', 16, { relation_field_id: 'rel', target_field_id: 'when', calculation_type: 9 }],
+    ['dateFormula', 19, { expression: 'prop("dateRange")' }],
+    ['formulaSum', 16, { relation_field_id: 'rel', target_field_id: 'calculated', calculation_type: 4 }],
   ]);
-  database(target, [['amount', 1]]);
+  database(target, [['amount', 1], ['flag', 5], ['when', 2],
+    ['twice', 19, { expression: 'prop("amount") * 2' }],
+    ['calculated', 19, { expression: 'prop("twice")' }]]);
   row(sourceId, db, [['rel', 10, ids]]);
-  row(ids[0], target, [['amount', 1, '10']]);
-  row(ids[1], target, [['amount', 1, '20']]);
+  row(ids[0], target, [['amount', 1, '۱۰'], ['flag', 5, 'Yes'], ['when', 2, '1700000000']]);
+  row(ids[1], target, [['amount', 1, '٢٠'], ['flag', 5, 'No'], ['when', 2, '1700000100']]);
   row(ids[2], target, []);
   const cloud = async (path) => {
     if (path.startsWith('/api/workspace?')) return [{ workspace_id: ws, role: 'Owner' }];
@@ -69,6 +81,33 @@ test('computes related scalar rollups and uses them in formulas', async () => {
     const formula = await executeExtended('get_computed_field_value', { ...args, field_id: 'formula' }, f.context);
     assert.deepEqual(formula.value, { type: 'number', value: 45 });
   } finally { f.close(); }
+});
+
+test('matches calculated numeric, checkbox and date rollups and typed formula values', async () => {
+  const f = fixture();
+  try {
+    const compute = (field_id) => executeExtended('get_computed_field_value', {
+      database_id: db, row_id: sourceId, field_id,
+    }, f.context);
+    for (const [field, expected] of [['range', 10], ['mode', 10], ['checked', 1], ['unchecked', 2],
+      ['percent', (1 / 3) * 100], ['formulaSum', 60]]) {
+      assert.deepEqual((await compute(field)).value, { type: 'number', value: expected });
+    }
+    const range = { start: 1700000000000, end: 1700000100000, includeTime: false };
+    assert.deepEqual((await compute('dateRange')).value, { type: 'date', value: range });
+    assert.deepEqual((await compute('latest')).value, { type: 'date', value: { start: range.end, includeTime: false } });
+    assert.deepEqual((await compute('dateFormula')).value, { type: 'date', value: range });
+  } finally { f.close(); }
+});
+
+test('rejects unsupported formula dependencies and mismatched rollup calculations', () => {
+  const fields = [
+    { id: 'rollup', name: 'rollup', type: 16, options: { calculation_type: 4 } },
+    { id: 'formula', name: 'formula', type: 19, options: { expression: 'prop("rollup")' } },
+  ];
+  assert.throws(() => resolveRollupTarget(fields[1], fields), code('UNSUPPORTED_CAPABILITY'));
+  assert.throws(() => validateRollupCalculation(4, 5), code('UNSUPPORTED_CAPABILITY'));
+  assert.throws(() => validateRollupCalculation(13, 1), code('UNSUPPORTED_CAPABILITY'));
 });
 
 test('rejects inaccessible and missing rollup targets', async () => {

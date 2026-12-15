@@ -6,7 +6,7 @@ import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, desc
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
-import { computeNativeRollup } from './native-rollup.js';
+import { computeNativeRollup, resolveRollupTarget, rollupCalculations, validateRollupCalculation } from './native-rollup.js';
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout } from './native-database.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -481,7 +481,7 @@ define('set_database_select_options', 'گزینه‌های انتخاب را ا�
   }, ['name']) },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'field_id', 'options', 'expected_revision']), 'write');
-const calculationSchema = { type: 'string', enum: ['count', 'count_empty', 'count_nonempty', 'count_unique', 'sum', 'average', 'min', 'max', 'median'] };
+const calculationSchema = { type: 'string', enum: Object.keys(rollupCalculations) };
 define('create_relation_field', 'فیلد ارتباط با پایگاه مقصد می‌سازد. ارتباط دوطرفه به مجوز ویرایش هر دو پایگاه نیاز دارد.', write({
   database_id: uuid, name: string(200), target_database_id: uuid, expected_revision: revisionSchema,
   two_way: { type: 'boolean' }, reciprocal_name: string(200),
@@ -1385,16 +1385,18 @@ async function prepareRollup(context, fields, args) {
   if (!isUuid(targetId)) throw new ToolError('VALIDATION_ERROR', 'فیلد ارتباط معتبر نیست.');
   await databaseAccess(cloud, token, base, targetId);
   const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
-  let targetField;
-  try { targetField = describeNativeFields(target).find((field) => field.id === args.target_field_id); }
+  let targetField, resolved;
+  try {
+    const targetFields = describeNativeFields(target);
+    targetField = targetFields.find((field) => field.id === args.target_field_id);
+    if (targetField) resolved = resolveRollupTarget(targetField, targetFields);
+  }
   finally { target.doc.destroy(); }
   if (!targetField) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مقصد Rollup پیدا نشد.');
-  const calculations = { average: 0, max: 1, median: 2, min: 3, sum: 4, count: 5, count_empty: 6, count_nonempty: 7, count_unique: 17 };
-  if (['sum', 'average', 'min', 'max', 'median'].includes(args.calculation) && targetField.type !== 1) {
-    throw new ToolError('INVALID_FIELD_TYPE', 'این محاسبه به فیلد عددی مقصد نیاز دارد.');
-  }
+  const calculation = rollupCalculations[args.calculation];
+  validateRollupCalculation(calculation, resolved.type);
   return { relation_field_id: relation.id, target_field_id: targetField.id,
-    calculation_type: calculations[args.calculation], show_as: 0, condition_value: '' };
+    calculation_type: calculation, show_as: 0, condition_value: '' };
 }
 
 async function validateDashboardSources(context, sources, forbiddenViewId) {
@@ -2052,8 +2054,9 @@ export async function executeExtended(name, args, context) {
       const source = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
       try {
         const result = await computeNativeRollup(context, fields, source, fields.find((field) => field.id === args.field_id), databaseAccess);
-        return { field_id: args.field_id, row_id: args.row_id, result_type: 'number',
-          ...result, value: result.value === null ? { type: 'empty' } : { type: 'number', value: result.value } };
+        const resultType = [8, 9, 10].includes(Number(fields.find((field) => field.id === args.field_id).options?.calculation_type)) ? 'date' : 'number';
+        return { field_id: args.field_id, row_id: args.row_id, result_type: resultType,
+          ...result, value: result.value === null ? { type: 'empty' } : { type: resultType, value: result.value } };
       } finally { source.doc.destroy(); }
     }
     let expression = args.expression;
