@@ -196,7 +196,8 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                   aria-describedby={timeError === 'both' || timeError === edge ? timeErrorId : undefined}
                   enterKeyHint='done'
                   onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+                    if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing ||
+                        event.keyCode === 229) return;
                     event.preventDefault();
                     applyTimeFilter();
                   }}

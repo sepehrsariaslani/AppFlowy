@@ -1247,6 +1247,8 @@ it('applies transcript time from the keyboard without acting on Enter during com
   fireEvent.change(from, { target: { value: '۰۰:۰۹' } });
   fireEvent.keyDown(from, { key: 'Enter', isComposing: true });
   expect(within(search).queryByRole('button', { name: /At boundary/ })).toBeNull();
+  fireEvent.keyDown(from, { key: 'Enter', keyCode: 229 });
+  expect(within(search).queryByRole('button', { name: /At boundary/ })).toBeNull();
 
   fireEvent.keyDown(from, { key: 'Enter' });
   expect(within(search).getByRole('button', { name: /At boundary/ })).toBeTruthy();
