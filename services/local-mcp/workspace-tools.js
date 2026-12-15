@@ -560,7 +560,13 @@ const rollupConditionSchema = { type: 'array', minItems: 1, maxItems: 100, items
 define('create_relation_field', 'فیلد ارتباط با پایگاه مقصد می‌سازد. ارتباط دوطرفه به مجوز ویرایش هر دو پایگاه نیاز دارد.', write({
   database_id: uuid, name: string(200), target_database_id: uuid, expected_revision: revisionSchema,
   two_way: { type: 'boolean' }, reciprocal_name: string(200),
+  source_limit: { type: 'string', enum: ['unlimited', 'one'] },
+  reciprocal_limit: { type: 'string', enum: ['unlimited', 'one'] },
 }, ['database_id', 'name', 'target_database_id', 'expected_revision']), 'write');
+define('update_relation_field', 'سقف انتخاب ارتباط را پس از بررسی ردیف‌های موجود تغییر می‌دهد.', write({
+  database_id: uuid, field_id: fieldId, source_limit: { type: 'string', enum: ['unlimited', 'one'] },
+  expected_revision: revisionSchema,
+}, ['database_id', 'field_id', 'source_limit', 'expected_revision']), 'write');
 define('create_rollup_field', 'از فیلد ارتباط و فیلد مقصد یک Rollup می‌سازد.', write({
   database_id: uuid, name: string(200), relation_field_id: fieldId, target_field_id: fieldId,
   calculation: calculationSchema, show_as: rollupDisplaySchema, condition_option_ids: rollupConditionSchema,
@@ -941,6 +947,9 @@ async function validateCells(cloud, token, base, fields, cells, allowTwoWay = fa
       const target = field.type_option?.database_id;
       const ids = Array.isArray(value) ? value : value?.row_ids;
       if (!isUuid(target) || !Array.isArray(ids) || ids.length > 100 || ids.some((v) => !isUuid(v)) || new Set(ids).size !== ids.length) invalid();
+      const limit = Number(field.type_option?.source_limit ?? 0);
+      if (![0, 1].includes(limit)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'محدودیت ارتباط پشتیبانی نمی‌شود.');
+      if (limit === 1 && ids.length > 1) throw new ToolError('LIMIT_EXCEEDED', 'این فیلد فقط یک ارتباط می‌پذیرد.');
       if (field.type_option?.is_two_way && !allowTwoWay) {
         throw new ToolError('UNSUPPORTED_CAPABILITY', 'برای ارتباط دوطرفه از ویرایش تکی ردیف استفاده کنید.');
       }
@@ -1042,19 +1051,21 @@ async function updateRowWithReciprocal(context, fields, cells, expectedRevision,
   if (twoWay.length !== 1) throw new ToolError('UNSUPPORTED_CAPABILITY', 'هر بار یک ارتباط دوطرفه را تغییر دهید.');
   const field = twoWay[0], option = field.type_option;
   const targetId = option.database_id, reciprocalId = option.reciprocal_field_id;
-  if (!isUuid(targetId) || typeof reciprocalId !== 'string' || Number(option.source_limit ?? 0) !== 0 ||
+  if (!isUuid(targetId) || typeof reciprocalId !== 'string' || ![0, 1].includes(Number(option.source_limit ?? 0)) ||
       Number(option.target_limit ?? 0) !== 0) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'این نوع ارتباط دوطرفه پشتیبانی نمی‌شود.');
   }
   await databaseAccess(cloud, token, base, targetId, true);
   const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
+  let reciprocalLimit;
   try {
     const reverse = describeNativeFields(target).find((f) => f.id === reciprocalId);
     if (reverse?.type !== 10 || reverse.options.is_two_way !== true ||
         reverse.options.database_id !== databaseId || reverse.options.reciprocal_field_id !== field.id ||
-        Number(reverse.options.source_limit ?? 0) !== 0 || Number(reverse.options.target_limit ?? 0) !== 0) {
+        ![0, 1].includes(Number(reverse.options.source_limit ?? 0)) || Number(reverse.options.target_limit ?? 0) !== 0) {
       throw new ToolError('VERSION_CONFLICT', 'ساختار ارتباط معکوس سازگار نیست.');
     }
+    reciprocalLimit = Number(reverse.options.source_limit ?? 0);
   } finally { target.doc.destroy(); }
   const source = await readNativeRow({ ...context, write: true });
   let previous;
@@ -1082,6 +1093,9 @@ async function updateRowWithReciprocal(context, fields, cells, expectedRevision,
     try {
       const old = readNativeRelationIds(row, reciprocalId);
       const ids = next.includes(id) ? [...new Set([...old, rowId])] : old.filter((r) => r !== rowId);
+      if (reciprocalLimit === 1 && ids.length > 1) {
+        throw new ToolError('VERSION_CONFLICT', 'ارتباط معکوس مقصد از قبل به ردیف دیگری وصل است.');
+      }
       if (ids.length > 100) throw new ToolError('VALIDATION_ERROR', 'تعداد ارتباط‌های مقصد بیش از حد مجاز است.');
       if (ids.length === old.length && ids.every((value, index) => value === old[index])) continue;
       const values = { [reciprocalId]: { row_ids: ids } };
@@ -1118,7 +1132,7 @@ async function prepareRowCreations(context, databaseId, rows) {
   const plans = [];
   let linkCount = 0;
   let needsPostUpdate = false;
-  const checked = new Set();
+  const checked = new Map(), plannedTargets = new Set();
   for (const input of rows) {
     const cells = await validateCells(cloud, token, base, fields, input, true);
     const relations = fields.filter((field) => Object.hasOwn(cells, field.id) && field.type_option?.is_two_way);
@@ -1133,9 +1147,9 @@ async function prepareRowCreations(context, databaseId, rows) {
     if (!relation) { plans.push({ initial, postCells }); continue; }
     const option = relation.type_option, ids = cells[relation.id].row_ids;
     if (!isUuid(option.database_id) || typeof option.reciprocal_field_id !== 'string' ||
-        Number(option.source_limit ?? 0) || Number(option.target_limit ?? 0) || ids.length > 20 ||
+        ![0, 1].includes(Number(option.source_limit ?? 0)) || Number(option.target_limit ?? 0) || ids.length > 20 ||
         (linkCount += ids.length) > 50) {
-      throw new ToolError('UNSUPPORTED_CAPABILITY', 'ارتباط دوطرفه محدود یا بیش از سقف پشتیبانی نمی‌شود.');
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'ساختار یا تعداد ارتباط دوطرفه پشتیبانی نمی‌شود.');
     }
     if (!checked.has(relation.id)) {
       await databaseAccess(cloud, token, base, option.database_id, true);
@@ -1143,14 +1157,21 @@ async function prepareRowCreations(context, databaseId, rows) {
       try {
         const reverse = describeNativeFields(target).find((f) => f.id === option.reciprocal_field_id);
         if (reverse?.type !== 10 || reverse.options.is_two_way !== true || reverse.options.database_id !== databaseId ||
-            reverse.options.reciprocal_field_id !== relation.id || Number(reverse.options.source_limit ?? 0) ||
+            reverse.options.reciprocal_field_id !== relation.id || ![0, 1].includes(Number(reverse.options.source_limit ?? 0)) ||
             Number(reverse.options.target_limit ?? 0)) throw new ToolError('VERSION_CONFLICT', 'ساختار ارتباط معکوس سازگار نیست.');
+        checked.set(relation.id, Number(reverse.options.source_limit ?? 0));
       } finally { target.doc.destroy(); }
-      checked.add(relation.id);
     }
     for (const id of ids) {
       const row = await readNativeRow({ ...native, databaseId: option.database_id, rowId: id, write: true });
-      try { readNativeRelationIds(row, option.reciprocal_field_id); } finally { row.doc.destroy(); }
+      try {
+        const existing = readNativeRelationIds(row, option.reciprocal_field_id);
+        const key = JSON.stringify([option.database_id, option.reciprocal_field_id, id]);
+        if (checked.get(relation.id) === 1 && (existing.length || plannedTargets.has(key))) {
+          throw new ToolError('VERSION_CONFLICT', 'ارتباط معکوس مقصد از قبل به ردیف دیگری وصل است.');
+        }
+        plannedTargets.add(key);
+      } finally { row.doc.destroy(); }
     }
     postCells[relation.id] = ids;
     delete initial[relation.id];
@@ -1210,10 +1231,11 @@ async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, f
   }
   const forward = { id: fieldId, name: args.name, type: 10, options: {
     database_id: targetId, is_two_way: true, reciprocal_field_id: reciprocalId,
-    reciprocal_field_name: reciprocalName, source_limit: 0, target_limit: 0,
+    reciprocal_field_name: reciprocalName, source_limit: args.source_limit === 'one' ? 1 : 0, target_limit: 0,
   } };
   const reverse = { id: reciprocalId, name: reciprocalName, type: 10, options: {
-    database_id: sourceId, is_two_way: true, reciprocal_field_id: fieldId, source_limit: 0, target_limit: 0,
+    database_id: sourceId, is_two_way: true, reciprocal_field_id: fieldId,
+    source_limit: args.reciprocal_limit === 'one' ? 1 : 0, target_limit: 0,
   } };
   const check = async (context, definitions, revision) => {
     const state = await readNativeDatabase(context);
@@ -1854,20 +1876,24 @@ async function prepareBulkLinks(context, args) {
   }
   const targetDb = field.options.database_id;
   const twoWay = field.options.is_two_way === true, reciprocalId = field.options.reciprocal_field_id;
+  const sourceLimit = Number(field.options.source_limit ?? 0);
+  if (![0, 1].includes(sourceLimit)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'محدودیت ارتباط پشتیبانی نمی‌شود.');
+  let reciprocalLimit = 0;
   await databaseAccess(cloud, token, base, targetDb, twoWay);
   if (twoWay) {
     if (typeof reciprocalId !== 'string' ||
-        Number(field.options.source_limit ?? 0) || Number(field.options.target_limit ?? 0)) {
-      throw new ToolError('UNSUPPORTED_CAPABILITY', 'پیوند گروهی دوطرفه محدود پشتیبانی نمی‌شود.');
+        Number(field.options.target_limit ?? 0)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'ساختار پیوند گروهی دوطرفه پشتیبانی نمی‌شود.');
     }
     const target = await readNativeDatabase({ ...native, databaseId: targetDb });
     try {
       const reverse = describeNativeFields(target).find((f) => f.id === reciprocalId);
       if (reverse?.type !== 10 || reverse.options.is_two_way !== true || reverse.options.database_id !== db ||
-          reverse.options.reciprocal_field_id !== field.id || Number(reverse.options.source_limit ?? 0) ||
+          reverse.options.reciprocal_field_id !== field.id || ![0, 1].includes(Number(reverse.options.source_limit ?? 0)) ||
           Number(reverse.options.target_limit ?? 0)) {
         throw new ToolError('VERSION_CONFLICT', 'ساختار ارتباط معکوس سازگار نیست.');
       }
+      reciprocalLimit = Number(reverse.options.source_limit ?? 0);
     } finally { target.doc.destroy(); }
   }
   const prepared = [];
@@ -1877,7 +1903,7 @@ async function prepareBulkLinks(context, args) {
       if (row.revision !== item.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نسخه یکی از ردیف‌ها تغییر کرده است.');
       const current = readNativeRelationIds(row, args.field_id);
       const ids = [...new Set([...current, ...item.target_row_ids])];
-      if (ids.length > (twoWay ? 20 : 100)) throw new ToolError('LIMIT_EXCEEDED', 'سقف ارتباط ردیف پر شده است.');
+      if (ids.length > (sourceLimit === 1 ? 1 : twoWay ? 20 : 100)) throw new ToolError('LIMIT_EXCEEDED', 'سقف ارتباط ردیف پر شده است.');
       prepared.push({ row_id: item.row_id, revision: row.revision, previous_ids: current, ids, added: ids.length - current.length });
     } finally { row.doc.destroy(); }
   }
@@ -1896,6 +1922,9 @@ async function prepareBulkLinks(context, args) {
         const reverse = readNativeRelationIds(target, reciprocalId);
         if (prepared.some((r) => r.previous_ids.includes(id) !== reverse.includes(r.row_id))) {
           throw new ToolError('VERSION_CONFLICT', 'ارتباط معکوس با ردیف مبدأ سازگار نیست.');
+        }
+        if (reciprocalLimit === 1 && new Set([...reverse, ...prepared.filter((r) => r.ids.includes(id)).map((r) => r.row_id)]).size > 1) {
+          throw new ToolError('VERSION_CONFLICT', 'ارتباط معکوس مقصد از قبل به ردیف دیگری وصل است.');
         }
         targetRevisions.push([id, target.revision]);
       }
@@ -2157,8 +2186,8 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
-    limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, bulk_reciprocal_links: 50, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50, automation_watch_rows: MAX_WATCH_ROWS, automation_watch_rules_per_database: MAX_WATCH_RULES },
-    unsupported: ['multiple_two_way_fields_per_row', 'bulk_overlapping_self_reciprocal_relation', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
+    limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, bulk_reciprocal_links: 50, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, relation_limit_check_rows: 100, rollup_related_rows: 50, automation_watch_rows: MAX_WATCH_ROWS, automation_watch_rules_per_database: MAX_WATCH_RULES },
+    unsupported: ['multiple_two_way_fields_per_row', 'bulk_overlapping_self_reciprocal_relation', 'two_way_relation_displacement', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
       'attachment_row_link', 'direct_nested_rollup_targets_or_list_dependencies', 'workspace_owner_transfer',
@@ -3616,26 +3645,9 @@ export async function executeExtended(name, args, context) {
     }
     const twoWay = fields.filter((f) => Object.hasOwn(supplied, f.id) && f.type_option?.is_two_way);
     if (twoWay.some((f) => f.id !== relationId)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ارتباط دوطرفه اضافی در این عملیات پشتیبانی نمی‌شود.');
-    await validateCells(cloud, token, base, fields, supplied, true);
-    if (!twoWay.length) return executeExtended('create_database_row', {
+    return executeExtended('create_database_row', {
       database_id: args.database_id, cells: supplied, idempotency_key: args.idempotency_key,
     }, context);
-    await databaseAccess(cloud, token, base, targetDatabase, true);
-    const initial = { ...supplied }; delete initial[relationId];
-    const created = await executeExtended('create_database_row', {
-      database_id: args.database_id, cells: initial, idempotency_key: args.idempotency_key,
-    }, context);
-    try {
-      const row = await readNativeRow({ ...native, rowId: created.row_id });
-      let revision;
-      try { revision = row.revision; } finally { row.doc.destroy(); }
-      await executeExtended('update_database_row', { database_id: args.database_id, row_id: created.row_id,
-        cells: { [relationId]: [targetRow] }, expected_revision: revision, idempotency_key: args.idempotency_key }, context);
-    } catch (error) {
-      throw new ToolError('PARTIAL_FAILURE', 'ردیف ساخته شد اما اتصال به والد تأیید نشد.', false,
-        { row_id: created.row_id, cause: error.code ?? 'UPSTREAM_ERROR' });
-    }
-    return created;
   }
   if (['update_project', 'update_task', 'complete_task'].includes(name)) {
     let cells = args.cells;
@@ -3845,6 +3857,48 @@ export async function executeExtended(name, args, context) {
     // The folder tree uses document views as parents of other pages.
     return request(base + '/page-view', 'POST', { parent_view_id: args.parent_id, name: args.name, layout: 0 });
   }
+  if (name === 'update_relation_field') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const state = await readNativeDatabase(native);
+    let field;
+    try {
+      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      field = describeNativeFields(state).find((item) => item.id === args.field_id);
+    } finally { state.doc.destroy(); }
+    if (field?.type !== 10 || !isUuid(field.options?.database_id)) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد ارتباط معتبر نیست.');
+    await databaseAccess(cloud, token, base, field.options.database_id);
+    if (args.source_limit === 'one') {
+      const readIds = async () => {
+        const refs = await cloud(base + '/database/' + args.database_id + '/row', token);
+        if (!Array.isArray(refs) || refs.some((r) => !isUuid(r.id)) || new Set(refs.map((r) => r.id)).size !== refs.length) {
+          throw new ToolError('UPSTREAM_ERROR', 'فهرست ردیف‌های ارتباط معتبر نیست.', true);
+        }
+        if (refs.length > 100) throw new ToolError('LIMIT_EXCEEDED', 'بررسی محدودیت ارتباط تا ۱۰۰ ردیف پشتیبانی می‌شود.');
+        return refs.map((r) => r.id).sort();
+      };
+      const ids = await readIds(), revisions = new Map();
+      for (const id of ids) {
+        const row = await readNativeRow({ ...native, rowId: id });
+        try {
+          if (readNativeRelationIds(row, args.field_id).length > 1) {
+            throw new ToolError('VERSION_CONFLICT', 'ردیف دارای چند ارتباط است. پیش از محدود کردن آن را بررسی کنید.', false, { row_id: id });
+          }
+          revisions.set(id, row.revision);
+        } finally { row.doc.destroy(); }
+      }
+      if (digest(ids) !== digest(await readIds())) throw new ToolError('VERSION_CONFLICT', 'ردیف‌های پایگاه تغییر کرده‌اند.');
+      for (const id of ids) {
+        const row = await readNativeRow({ ...native, rowId: id });
+        try {
+          if (row.revision !== revisions.get(id)) throw new ToolError('VERSION_CONFLICT', 'ردیف‌ها هنگام بررسی تغییر کردند.');
+        } finally { row.doc.destroy(); }
+      }
+    }
+    const revision = await mutateNativeDatabase(native, args.expected_revision,
+      (current) => updateNativeFieldOptions(current, args.field_id, 10, { source_limit: args.source_limit === 'one' ? 1 : 0 }));
+    return { field_id: args.field_id, source_limit: args.source_limit, revision };
+  }
   if (name === 'set_database_select_options') {
     await databaseAccess(cloud, token, base, args.database_id, true);
     let options;
@@ -3945,8 +3999,8 @@ export async function executeExtended(name, args, context) {
       fields = describeNativeFields(state);
     } finally { state.doc.destroy(); }
     if (fields.some((field) => field.name === args.name)) throw new ToolError('VALIDATION_ERROR', 'نام فیلد از قبل وجود دارد.');
-    if (name === 'create_relation_field' && args.reciprocal_name && !args.two_way) {
-      throw new ToolError('VALIDATION_ERROR', 'نام فیلد معکوس به ارتباط دوطرفه نیاز دارد.');
+    if (name === 'create_relation_field' && (args.reciprocal_name || args.reciprocal_limit) && !args.two_way) {
+      throw new ToolError('VALIDATION_ERROR', 'نام یا محدودیت معکوس به ارتباط دوطرفه نیاز دارد.');
     }
     if (name === 'create_relation_field' && args.two_way) {
       return createTwoWayRelation({ cloud, token, workspaceId, base }, args, randomBytes(6).toString('base64url'));
@@ -3956,7 +4010,8 @@ export async function executeExtended(name, args, context) {
     if (name === 'create_relation_field') {
       await databaseAccess(cloud, token, base, args.target_database_id);
       type = 10;
-      options = { database_id: args.target_database_id, is_two_way: false, source_limit: 0, target_limit: 0 };
+      options = { database_id: args.target_database_id, is_two_way: false,
+        source_limit: args.source_limit === 'one' ? 1 : 0, target_limit: 0 };
     } else if (name === 'create_rollup_field') {
       type = 16;
       options = await prepareRollup({ cloud, token, workspaceId, base }, fields, args);

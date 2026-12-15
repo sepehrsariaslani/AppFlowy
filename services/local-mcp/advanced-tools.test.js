@@ -401,7 +401,10 @@ test('creates reciprocal relations and mirrors single-row changes with permissio
   const f = fixture(); t.after(f.close);
   const sourceRow = '12345678-1234-4234-8234-123456789111';
   const targetRow = '12345678-1234-4234-8234-123456789222';
+  const secondSource = '12345678-1234-4234-8234-123456789112';
+  const secondTarget = '12345678-1234-4234-8234-123456789223';
   f.addRow(sourceRow, 'فاکتور', 1); f.addRow(targetRow, 'کالا', 2, target);
+  f.addRow(secondSource, 'فاکتور دوم', 3); f.addRow(secondTarget, 'کالای دوم', 4, target);
   const cloud = async (path, token, options) => {
     const match = new URL(path, 'http://cloud').pathname.match(/\/database\/([^/]+)\/fields$/);
     if (match) {
@@ -429,12 +432,14 @@ test('creates reciprocal relations and mirrors single-row changes with permissio
   };
   const relation = await executeExtended('create_relation_field', { database_id: db, name: 'کالا',
     target_database_id: target, two_way: true, reciprocal_name: 'فاکتورها',
+    source_limit: 'one', reciprocal_limit: 'one',
     expected_revision: await dbRevision(db), idempotency_key: 'two-way-create-001' }, context);
   const reverse = describeNativeFields(await (async () => {
     const s = await readNativeDatabase({ cloud, token: 'test', workspaceId: ws, databaseId: target });
     t.after(() => s.doc.destroy()); return s;
   })()).find((f) => f.id === relation.reciprocal_field_id);
   assert.equal(reverse.options.reciprocal_field_id, relation.field_id);
+  assert.equal(reverse.options.source_limit, 1);
   const args = { database_id: db, row_id: sourceRow, cells: { [relation.field_id]: [targetRow] },
     expected_revision: await rowRevision(db, sourceRow), idempotency_key: 'two-way-add-001' };
   const denied = async (path, token, options) => path.includes('/collab/' + targetRow + '/permission')
@@ -446,6 +451,18 @@ test('creates reciprocal relations and mirrors single-row changes with permissio
   await executeExtended('update_database_row', args, context);
   assert.deepEqual(await links(db, sourceRow, relation.field_id), [targetRow]);
   assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), [sourceRow]);
+  const beforeLimit = f.writes();
+  await assert.rejects(executeExtended('update_database_row', { ...args,
+    cells: { [relation.field_id]: [targetRow, secondTarget] } }, context), e => e.code === 'LIMIT_EXCEEDED');
+  await assert.rejects(executeExtended('update_database_row', { ...args, row_id: secondSource,
+    expected_revision: await rowRevision(db, secondSource) }, context), e => e.code === 'VERSION_CONFLICT');
+  await assert.rejects(executeExtended('preview_bulk_link_rows', { database_id: db, field_id: relation.field_id,
+    rows: [{ row_id: secondSource, target_row_ids: [targetRow], expected_revision: await rowRevision(db, secondSource) }] }, context),
+  e => e.code === 'VERSION_CONFLICT');
+  await assert.rejects(executeExtended('create_database_row', { database_id: db,
+    cells: { [relation.field_id]: [targetRow] }, idempotency_key: 'limited-create-001' }, context), e => e.code === 'VERSION_CONFLICT');
+  assert.equal(f.writes(), beforeLimit);
+  assert.deepEqual(await links(db, secondSource, relation.field_id), []);
   await executeExtended('update_database_row', { ...args, cells: { [relation.field_id]: [] },
     expected_revision: await rowRevision(db, sourceRow), idempotency_key: 'two-way-remove-001' }, context);
   assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), []);
@@ -465,6 +482,33 @@ test('creates reciprocal relations and mirrors single-row changes with permissio
   await executeExtended('update_database_row', { ...args, expected_revision: await rowRevision(db, sourceRow),
     idempotency_key: 'two-way-repair-001' }, context);
   assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), [sourceRow]);
+  const single = await executeExtended('create_relation_field', { database_id: db, name: 'کالای اصلی',
+    target_database_id: target, source_limit: 'one', expected_revision: await dbRevision(db),
+    idempotency_key: 'one-way-single-001' }, context);
+  const writes = f.writes();
+  await assert.rejects(executeExtended('update_database_row', { database_id: db, row_id: secondSource,
+    cells: { [single.field_id]: [targetRow, secondTarget] }, expected_revision: await rowRevision(db, secondSource),
+    idempotency_key: 'one-way-single-write' }, context), e => e.code === 'LIMIT_EXCEEDED');
+  assert.equal(f.writes(), writes);
+  await executeExtended('update_database_row', { database_id: db, row_id: secondSource,
+    cells: { [single.field_id]: [secondTarget] }, expected_revision: await rowRevision(db, secondSource),
+    idempotency_key: 'one-way-single-valid' }, context);
+  assert.deepEqual(await links(db, secondSource, single.field_id), [secondTarget]);
+  const many = await executeExtended('create_relation_field', { database_id: db, name: 'کالاهای دیگر',
+    target_database_id: target, expected_revision: await dbRevision(db), idempotency_key: 'many-create-001' }, context);
+  await executeExtended('update_database_row', { database_id: db, row_id: secondSource,
+    cells: { [many.field_id]: [targetRow, secondTarget] }, expected_revision: await rowRevision(db, secondSource),
+    idempotency_key: 'many-write-001' }, context);
+  const limitArgs = { database_id: db, field_id: many.field_id, source_limit: 'one',
+    expected_revision: await dbRevision(db), idempotency_key: 'many-limit-001' };
+  await assert.rejects(executeExtended('update_relation_field', limitArgs, context), e => e.code === 'VERSION_CONFLICT');
+  await executeExtended('update_database_row', { database_id: db, row_id: secondSource,
+    cells: { [many.field_id]: [targetRow] }, expected_revision: await rowRevision(db, secondSource),
+    idempotency_key: 'many-trim-001' }, context);
+  await executeExtended('update_relation_field', limitArgs, context);
+  await assert.rejects(executeExtended('update_database_row', { database_id: db, row_id: secondSource,
+    cells: { [many.field_id]: [targetRow, secondTarget] }, expected_revision: await rowRevision(db, secondSource),
+    idempotency_key: 'many-reject-001' }, context), e => e.code === 'LIMIT_EXCEEDED');
 });
 
 test('previews and rolls back reciprocal bulk links including shared targets', async (t) => {
