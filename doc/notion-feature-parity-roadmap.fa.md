@@ -4386,3 +4386,8 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 
 - `flowy-database2` از مسیر `flowy-core` و protobufهای مصرفی Flutter فعال است؛ `Field.field_type` در Collab عدد خام است، اما enum عملیاتی Collab و Rust database2 در pin جاری ۰–۱۴ هستند. پیش از این `FieldPB::new` مقدار ناشناخته را به RichText و type option پیش‌فرض تبدیل می‌کرد. اکنون `raw_field_type` شمارهٔ ۸ در wire ID اصلی را حفظ می‌کند و type option جعلی نمی‌فرستد؛ enum `field_type` برای سازگاری هنوز RichText fallback دارد.
 - Formula/Rollup در Flutter فعلی با marker نسخه‌دار `ViewPB.extra` و RichText backing field نگهداری می‌شوند؛ این مسیر نباید بدون migration با شناسه‌های وب جابه‌جا شود. محافظ‌های `database_editor.rs` و `CellBuilder` برای IDهای خارج از ۰–۱۴ fail-closed هستند و بررسی نوع و نوشتن سلول زیر همان write lock انجام می‌شود. binding Dart با مولد پین‌شده تولید و آزمون موقت serialize/parse مقدار خام ۱۵ همراه marker Relation را موفق کرد. آزمون Rust DTO اضافه شده، ولی cargo test به‌دلیل کامپایل RocksDB از منبع پس از حدود ۱۵ دقیقه پیش از اجرای تست لغو شد؛ پس آزمون‌های Rust نتیجه ندارند. `git diff --check` موفق؛ `rustfmt --check` اختلاف‌های ازقبل‌موجود بخش Relation را گزارش می‌کند. گام بعد اجرای آزمون Rust، مصرف raw ID در Flutter و QA Cloud، سپس Person end-to-end پس از طراحی type option و renderer بومی است. هیچ نوع تازه‌ای پشتیبانی‌شده اعلام نمی‌شود.
+
+## اتصال مرورگر ChatGPT (۲۰۲۶-۱۲-۱۵)
+
+- پیوند سایت رسمی، گفت‌وگو را در همان سایت باز می‌کند. اتصال حساب برای استفاده در هم‌بافت به مجوز ارائه‌دهنده نیاز دارد. روند ماشین شخصی طبق قرارداد بازگشت محلی OpenAI حفظ شده است.
+- دکمهٔ ادامه با ChatGPT فقط در صورت آماده بودن اتصال میزبانی‌شده به مسیر OAuth می‌رود. راه‌اندازی شخصی در بخش بازشونده قرار دارد. پذیرش واقعی اتصال میزبانی‌شده تا دریافت مجوز OpenAI باز است.

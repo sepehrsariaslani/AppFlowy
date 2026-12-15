@@ -219,9 +219,9 @@ function ChatGptControls({ workspace, connected, onChanged }: { workspace: strin
           <DialogDescription className='text-text-secondary'>{t('agentStudio.chatgptDialogHelp')}</DialogDescription>
         </DialogHeader>
         <div className='mb-3'>
-          <Button asChild variant='outline' size='sm'>
+          <Button asChild>
             <a href='https://chatgpt.com/' target='_blank' rel='noopener noreferrer'>
-              {t('agentStudio.openChatgpt')} <ExternalLink size={15} aria-hidden='true' />
+              {t('agentStudio.openChatgptWebsite')} <ExternalLink size={15} aria-hidden='true' />
             </a>
           </Button>
         </div>
@@ -539,10 +539,17 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
         {!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable'] && !(provider==='chatgpt' && status?.chatgptImportAvailable) &&
           <p className='text-xs text-text-secondary'>{t(provider==='chatgpt' ? 'agentStudio.chatgptHostedRequired' : 'agentStudio.setupRequired')}</p>}</div>
       <Button variant='outline' disabled={!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable']}
-        onClick={() => void connect(provider)}>{t('agentStudio.connect')}</Button>
+        onClick={() => void connect(provider)}>{t(provider==='chatgpt' ? 'agentStudio.continueWithChatgpt' : 'agentStudio.connect')}</Button>
     </div>)}
-    {chatgptOnly && status && !status.chatgptAvailable && !status.chatgptEnrollmentAvailable && !status.chatgptImportAvailable &&
-      <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptHostedRequired')}</p>}
+    {chatgptOnly && status && !status.chatgptAvailable && <div className='flex flex-col gap-2'>
+      <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptWebUnavailable')}</p>
+      <a className='text-sm text-text-action' href='https://openai.com/form/sign-in-with-chatgpt-interest/' target='_blank' rel='noopener noreferrer'>
+        {t('agentStudio.chatgptRequestWebAccess')} <ExternalLink size={14} className='inline' aria-hidden='true' />
+      </a>
+    </div>}
+    {(status?.chatgptEnrollmentAvailable || status?.chatgptImportAvailable) && <details className='rounded-md border border-border-primary p-3'>
+      <summary className='cursor-pointer text-sm font-medium text-text-primary'>{t('agentStudio.chatgptPersonalSetup')}</summary>
+      <div className='mt-3 flex flex-col gap-3'>
     {status?.chatgptEnrollmentAvailable && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
       <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptEnrollmentHelp')}</p>
       <Field label={t('agentStudio.chatgptEnrollmentCode')}><Input type='password' size='md' autoComplete='off' value={enrollmentCode}
@@ -563,6 +570,8 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
         onClick={() => void importAccount()}>{t('agentStudio.importAccount')}</Button>
       {importFailed && <p role='alert' className='text-sm text-text-error'>{t('agentStudio.chatgptImportFailed')}</p>}
     </div>}
+      </div>
+    </details>}
     {status?.connections.filter(c => !chatgptOnly || c.data.provider === 'chatgpt').map(c => <div key={c.id} className='flex flex-wrap items-center justify-between gap-2 rounded-md bg-fill-content p-3'>
       <span dir='auto'>{c.data.name} · {c.data.provider}</span>
       <div className='flex items-center gap-2'>

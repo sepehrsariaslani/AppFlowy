@@ -45,9 +45,31 @@ it('opens the connection setup in place and links to the official ChatGPT site',
   fireEvent.click(connect);
   const dialog = await screen.findByRole('dialog');
 
-  expect(within(dialog).getByRole('link', { name:'agentStudio.openChatgpt' }).getAttribute('href')).toBe('https://chatgpt.com/');
-  expect(await screen.findByLabelText('agentStudio.chatgptEnrollmentCode')).toBeTruthy();
+  expect(within(dialog).getByRole('link', { name:'agentStudio.openChatgptWebsite' }).getAttribute('href')).toBe('https://chatgpt.com/');
+  expect(await within(dialog).findByText('agentStudio.chatgptWebUnavailable')).toBeTruthy();
+  const setup = within(dialog).getByText('agentStudio.chatgptPersonalSetup').closest('details');
+
+  expect(setup?.hasAttribute('open')).toBe(false);
+  fireEvent.click(within(dialog).getByText('agentStudio.chatgptPersonalSetup'));
+  expect(setup?.hasAttribute('open')).toBe(true);
+  expect(await within(dialog).findByLabelText('agentStudio.chatgptEnrollmentCode')).toBeTruthy();
   expect(mockSave).not.toHaveBeenCalled();
+});
+
+it('starts the hosted authorization only when the server reports it available', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, chatgptAvailable:true, chatgptEnrollmentAvailable:false });
+    if (path === 'oauth/chatgpt') return Promise.reject(new Error('Unavailable'));
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.connectChatgpt' }));
+  const dialog = await screen.findByRole('dialog');
+  const connect = await within(dialog).findByRole('button', { name:'agentStudio.continueWithChatgpt' });
+
+  expect(within(dialog).queryByText('agentStudio.chatgptWebUnavailable')).toBeNull();
+  fireEvent.click(connect);
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','oauth/chatgpt','POST',{}));
 });
 
 it('creates a chat on first send using the connected account model', async () => {
