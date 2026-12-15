@@ -13,12 +13,27 @@ export class ToolError extends Error {
 export const simpleFilterConditions = {
   0: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, starts_with: 4, ends_with: 5, is_empty: 6, is_not_empty: 7 },
   1: { equals: 0, not_equals: 1, greater_than: 2, less_than: 3, at_least: 4, at_most: 5, is_empty: 6, is_not_empty: 7 },
+  3: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
+  4: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
   5: { checked: 0, unchecked: 1 },
 };
 
 function simpleFieldType(field) {
   if (typeof field?.type === 'number') return field.type;
-  return ({ richtext: 0, text: 0, number: 1, checkbox: 5 })[String(field?.field_type).toLowerCase()];
+  return ({ richtext: 0, text: 0, number: 1, singleselect: 3, multiselect: 4, checkbox: 5 })[String(field?.field_type).toLowerCase()];
+}
+
+function selectOptions(field) {
+  const options = field?.options ?? field?.type_option;
+  let content = options;
+  if (typeof options?.content === 'string') {
+    try { content = JSON.parse(options.content); } catch { content = null; }
+  } else if (options?.content && typeof options.content === 'object') content = options.content;
+  if (!Array.isArray(content?.options) || content.options.some((o) => !o || typeof o.id !== 'string' || typeof o.name !== 'string') ||
+      new Set(content.options.map((o) => o.id)).size !== content.options.length) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'گزینه‌های فیلد انتخاب معتبر نیستند.');
+  }
+  return content.options;
 }
 
 function decimalParts(value) {
@@ -50,6 +65,14 @@ export function compileSimpleViewFilters(fields, rules) {
         type === 1 && !decimalParts(rule.value))) {
       throw new ToolError('VALIDATION_ERROR', 'مقدار فیلتر نما معتبر نیست.');
     }
+    if ([3, 4].includes(type)) {
+      const options = selectOptions(field);
+      const ids = noValue ? [] : rule.value.split(',').map((id) => id.trim());
+      if (ids.some((id) => !options.some((o) => o.id === id)) || new Set(ids).size !== ids.length) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه گزینه فیلتر معتبر نیست.');
+      }
+      return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: ids.join(',') }) };
+    }
     return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: rule.value }) };
   });
 }
@@ -74,6 +97,30 @@ function compileStoredViewFilters(nodes, fields, keys) {
     }
     const content = typeof node.content === 'string' ? node.content : '';
     const key = keys.get(field.id);
+    if ([3, 4].includes(type)) {
+      const options = selectOptions(field), lookup = new Map();
+      for (const option of options) { lookup.set(option.id, option.id); lookup.set(option.name, option.id); }
+      const wanted = content.split(',').map((id) => id.trim()).filter(Boolean), selected = new Set(wanted);
+      return (row) => {
+        const raw = row.cells?.[key];
+        if (raw != null && typeof raw !== 'string' && !Array.isArray(raw)) {
+          throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب سلول انتخاب پشتیبانی نمی‌شود.');
+        }
+        const values = (Array.isArray(raw) ? raw : String(raw ?? '').split(','))
+          .map((value) => {
+            if (value && typeof value === 'object') value = value.id ?? value.name;
+            if (typeof value !== 'string') throw new ToolError('UNSUPPORTED_CAPABILITY', 'گزینه سلول انتخاب معتبر نیست.');
+            return lookup.get(value.trim());
+          }).filter(Boolean);
+        if (condition === 4) return values.length === 0;
+        if (condition === 5) return values.length > 0;
+        if (!content) return true;
+        if (condition === 0) return values.length > 0 && values.every((id) => selected.has(id));
+        if (condition === 1) return values.length === 0 || !values.every((id) => selected.has(id));
+        if (condition === 2) return values.some((id) => selected.has(id));
+        return values.every((id) => !selected.has(id));
+      };
+    }
     return (row) => {
       const raw = row.cells?.[key];
       if (type === 5) {

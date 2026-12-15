@@ -223,6 +223,30 @@ test('queries nested saved grid filters with mixed operators', async () => {
   assert.deepEqual(result.rows.map((r) => r.id), [row(1), row(3)]);
 });
 
+test('queries saved select filters using the web option names and IDs', async () => {
+  const options = [{ id: 'todo', name: 'جدید' }, { id: 'done', name: 'تمام' }];
+  const selectFields = [
+    { id: 'phase', name: 'وضعیت', field_type: 'SingleSelect', type_option: { content: { options } } },
+    { id: 'tags', name: 'برچسب', field_type: 'MultiSelect', type_option: { content: { options } } },
+  ];
+  const cloud = async (path) => {
+    if (path.endsWith('/fields')) return selectFields;
+    const url = new URL(path, 'http://cloud');
+    return url.searchParams.get('ids').split(',').map((id) => ({ id, cells: {
+      'وضعیت': id === row(1) ? 'تمام' : 'جدید', 'برچسب': id === row(1) ? options : [],
+    } }));
+  };
+  const leaf = (field_id, ty, condition, content) => ({ filter_type: 2, field_id, ty, condition, content });
+  const view = { id: page, layout: 0, groups: [], sorts: [], row_orders: [1, 2].map(n => ({ id: row(n) })),
+    filters: [{ filter_type: 0, children: [leaf('phase', 3, 0, 'done'), leaf('tags', 4, 2, 'todo')] }] };
+  const context = { cloud, base, token: 'test', databaseId: db, view, args: {} };
+  assert.deepEqual((await queryGridView(context)).rows.map(r => r.id), [row(1)]);
+  const empty = { ...view, filters: [leaf('tags', 4, 4)] };
+  assert.deepEqual((await queryGridView({ ...context, view: empty })).rows.map(r => r.id), [row(2)]);
+  const excludes = { ...view, filters: [leaf('tags', 4, 3, 'done')] };
+  assert.deepEqual((await queryGridView({ ...context, view: excludes })).rows.map(r => r.id), [row(2)]);
+});
+
 test('paginates more than 100 rows without missing or repeating IDs', async () => {
   const refs = Array.from({ length: 205 }, (_, i) => ({ id: 'row-' + i }));
   const cloud = async (path) => {

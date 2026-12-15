@@ -443,7 +443,7 @@ function viewFilterGroup(depth = 0) {
     ...(depth < 3 ? { groups: { type: 'array', maxItems: 20, items: viewFilterGroup(depth + 1) } } : {}) },
   ['operator', 'rules']);
 }
-define('set_view_filters', 'فیلترهای نمای جدولی را با قواعد متن، عدد و تیک و کنترل نسخه جایگزین می‌کند.', write({
+define('set_view_filters', 'فیلترهای نمای جدولی را با قواعد متن، عدد، تیک و انتخاب و کنترل نسخه جایگزین می‌کند.', write({
   database_id: uuid, view_id: uuid, operator: filterOperator, rules: viewFilterRules,
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'view_id', 'operator', 'rules', 'expected_revision']), 'write');

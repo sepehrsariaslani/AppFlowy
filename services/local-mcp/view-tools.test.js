@@ -16,6 +16,10 @@ function fixture() {
   const field = new Y.Map(); field.set('id', 'status'); field.set('ty', 5); fields.set('status', field);
   const date = new Y.Map(); date.set('id', 'date'); date.set('ty', 2); fields.set('date', date);
   const amount = new Y.Map(); amount.set('id', 'amount'); amount.set('ty', 1); fields.set('amount', amount);
+  const select = new Y.Map(), options = new Y.Map(), selectOptions = new Y.Map();
+  select.set('id', 'phase'); select.set('ty', 3); select.set('type_option', options); options.set('3', selectOptions);
+  selectOptions.set('content', JSON.stringify({ options: [{ id: 'todo', name: 'جدید' }, { id: 'done', name: 'تمام' }] }));
+  fields.set('phase', select);
   function addView(id) {
     const view = new Y.Map(); view.set('id', id); view.set('database_id', db); view.set('layout', 0);
     const orders = new Y.Array(); orders.push([{ id: 'status' }, { id: 'date' }]); view.set('field_orders', orders);
@@ -83,6 +87,24 @@ test('stores nested filter groups using editor nodes and rejects oversized trees
     await assert.rejects(executeExtended('set_view_filter_tree', { ...args, expected_revision: next, tree: {
       operator: 'and', rules: many, groups: [{ operator: 'or', rules: many }],
     } }, f.context), (e) => e.code === 'LIMIT_EXCEEDED');
+    assert.equal(f.writes(), 1);
+  } finally { f.doc.destroy(); }
+});
+
+test('stores selection filters with validated option IDs', async () => {
+  const f = fixture();
+  const state = await readNativeDatabase({ ...f.context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const args = { database_id: db, view_id: source, expected_revision: revision, idempotency_key: 'select-filter-1' };
+  try {
+    await assert.rejects(executeExtended('set_view_filters', { ...args, operator: 'and',
+      rules: [{ field_id: 'phase', condition: 'equals', value: 'missing' }] }, f.context), e => e.code === 'VALIDATION_ERROR');
+    await executeExtended('set_view_filters', { ...args, operator: 'and',
+      rules: [{ field_id: 'phase', condition: 'equals', value: 'todo, done' }] }, f.context);
+    const leaf = f.views.get(source).get('filters').get(0);
+    assert.equal(leaf.get('ty'), 3);
+    assert.equal(leaf.get('condition'), 0);
+    assert.equal(leaf.get('content'), 'todo,done');
     assert.equal(f.writes(), 1);
   } finally { f.doc.destroy(); }
 });
