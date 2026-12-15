@@ -3,6 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import * as Y from 'yjs';
 import { JsonStore } from './store.js';
 import { queryGridView, queryRows, ToolError } from './tool-query.js';
 import { databaseAccess, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
@@ -24,6 +25,22 @@ function fixture() {
   let locked = false;
   let writable = true;
   let numberOffset = 0;
+  const states = new Map();
+  for (const id of [db, target]) {
+    const doc = new Y.Doc(), database = new Y.Map(), nativeFields = new Y.Map();
+    doc.getMap('data').set('database', database);
+    database.set('id', id); database.set('fields', nativeFields); database.set('views', new Y.Map());
+    for (const item of fields) {
+      const field = new Y.Map(), types = new Y.Map(), option = new Y.Map();
+      const type = ({ RichText: 0, Number: 1, Relation: 10 })[item.field_type];
+      nativeFields.set(item.id, field);
+      field.set('id', item.id); field.set('name', item.name); field.set('ty', type); field.set('type_option', types);
+      types.set(String(type), option);
+      for (const [key, value] of Object.entries(item.type_option ?? {})) option.set(key, value);
+    }
+    states.set(id, Array.from(Y.encodeStateAsUpdate(doc)));
+    doc.destroy();
+  }
   const cloud = async (path, token, options = {}) => {
     calls.push({ path, method: options.method ?? 'GET', body: options.body });
     const url = new URL(path, 'http://cloud');
@@ -36,6 +53,10 @@ function fixture() {
     if (url.pathname.endsWith('/page-view/' + page)) return { view: { view_id: page, name: 'صفحه' } };
     if (url.pathname === base + '/database') return [{ id: db, views: [{ view_id: page }] }];
     if (url.pathname.endsWith('/fields')) return fields;
+    const collab = url.pathname.match(/\/collab\/([^/]+)$/);
+    if (collab && url.searchParams.get('collab_type') === '1' && states.has(collab[1])) {
+      return { object_id: collab[1], version: 0, doc_state: states.get(collab[1]) };
+    }
     if (url.pathname.endsWith('/row') && options.method === 'POST') return row(999);
     if (url.pathname.endsWith('/row')) return Array.from({ length: 215 }, (_, i) => ({ id: row(i + 1) }));
     if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => {

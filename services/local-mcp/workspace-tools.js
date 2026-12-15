@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
-import { readNativeRow, updateNativeRow } from './native-row.js';
+import { applyNativeCells, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
@@ -176,8 +176,9 @@ define('create_database_field', 'فیلد از نوع پشتیبانی‌شده 
 }, ['database_id', 'name', 'type']), 'write');
 const revisionSchema = { type: 'string', pattern: '^[a-f0-9]{64}$' };
 const calculationSchema = { type: 'string', enum: ['count', 'count_empty', 'count_nonempty', 'count_unique', 'sum', 'average', 'min', 'max', 'median'] };
-define('create_relation_field', 'فیلد ارتباط یک‌طرفه با پایگاه مقصد می‌سازد. نسخه از مشخصات پایگاه خوانده شود.', write({
+define('create_relation_field', 'فیلد ارتباط با پایگاه مقصد می‌سازد. ارتباط دوطرفه به مجوز ویرایش هر دو پایگاه نیاز دارد.', write({
   database_id: uuid, name: string(200), target_database_id: uuid, expected_revision: revisionSchema,
+  two_way: { type: 'boolean' }, reciprocal_name: string(200),
 }, ['database_id', 'name', 'target_database_id', 'expected_revision']), 'write');
 define('create_rollup_field', 'از فیلد ارتباط و فیلد مقصد یک Rollup می‌سازد.', write({
   database_id: uuid, name: string(200), relation_field_id: fieldId, target_field_id: fieldId,
@@ -342,7 +343,26 @@ async function createField(cloud, token, base, path, field) {
   return cloud(path + '/fields', token, { method: 'POST', body });
 }
 
-async function validateCells(cloud, token, base, fields, cells) {
+// The Cloud field DTO can omit reciprocal metadata. Read it from the same
+// database collab that the web editor uses before accepting relation writes.
+async function hydrateRelationFields(context, fields, cellObjects) {
+  const ids = new Set(cellObjects.flatMap((cells) => Object.keys(cells)));
+  if (!fields.some((field) => ids.has(field.id) && String(field.field_type).toLowerCase() === 'relation')) return fields;
+  const state = await readNativeDatabase(context);
+  try {
+    const native = new Map(describeNativeFields(state).map((field) => [field.id, field]));
+    return fields.map((field) => {
+      if (!ids.has(field.id) || String(field.field_type).toLowerCase() !== 'relation') return field;
+      const current = native.get(field.id);
+      if (current?.type !== 10 || !isUuid(current.options.database_id)) {
+        throw new ToolError('VERSION_CONFLICT', 'ساختار فیلد ارتباطی تغییر کرده است.');
+      }
+      return { ...field, type_option: current.options };
+    });
+  } finally { state.doc.destroy(); }
+}
+
+async function validateCells(cloud, token, base, fields, cells, allowTwoWay = false) {
   if (!Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
   const result = {};
   const targets = new Map();
@@ -355,7 +375,9 @@ async function validateCells(cloud, token, base, fields, cells) {
       const target = field.type_option?.database_id;
       const ids = Array.isArray(value) ? value : value?.row_ids;
       if (!isUuid(target) || !Array.isArray(ids) || ids.length > 100 || ids.some((v) => !isUuid(v)) || new Set(ids).size !== ids.length) invalid();
-      if (field.type_option?.is_two_way) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوشتن ارتباط دوطرفه هنوز پشتیبانی نمی‌شود.');
+      if (field.type_option?.is_two_way && !allowTwoWay) {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'برای ارتباط دوطرفه از ویرایش تکی ردیف استفاده کنید.');
+      }
       if (!targets.has(target)) {
         await databaseAccess(cloud, token, base, target);
         const refs = await cloud(base + '/database/' + target + '/row', token);
@@ -392,6 +414,137 @@ async function validateCells(cloud, token, base, fields, cells) {
     }
   }
   return result;
+}
+
+// Each side has its own collab revision and permission. Cross-row writes are
+// sequential, so an interrupted operation must identify the rows to inspect.
+async function updateRowWithReciprocal(context, fields, cells, expectedRevision, actorUid) {
+  const { cloud, token, workspaceId, databaseId, rowId } = context;
+  const base = '/api/workspace/' + workspaceId;
+  const twoWay = fields.filter((field) => Object.hasOwn(cells, field.id) && field.type_option?.is_two_way);
+  if (!twoWay.length) return updateNativeRow(context, fields, cells, expectedRevision, actorUid);
+  if (twoWay.length !== 1) throw new ToolError('UNSUPPORTED_CAPABILITY', 'هر بار یک ارتباط دوطرفه را تغییر دهید.');
+  const field = twoWay[0], option = field.type_option;
+  const targetId = option.database_id, reciprocalId = option.reciprocal_field_id;
+  if (!isUuid(targetId) || typeof reciprocalId !== 'string' || Number(option.source_limit ?? 0) !== 0 ||
+      Number(option.target_limit ?? 0) !== 0) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'این نوع ارتباط دوطرفه پشتیبانی نمی‌شود.');
+  }
+  await databaseAccess(cloud, token, base, targetId, true);
+  const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
+  try {
+    const reverse = describeNativeFields(target).find((f) => f.id === reciprocalId);
+    if (reverse?.type !== 10 || reverse.options.is_two_way !== true ||
+        reverse.options.database_id !== databaseId || reverse.options.reciprocal_field_id !== field.id ||
+        Number(reverse.options.source_limit ?? 0) !== 0 || Number(reverse.options.target_limit ?? 0) !== 0) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار ارتباط معکوس سازگار نیست.');
+    }
+  } finally { target.doc.destroy(); }
+  const source = await readNativeRow({ ...context, write: true });
+  let previous;
+  try {
+    if (source.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از خواندن تغییر کرده است.');
+    previous = readNativeRelationIds(source, field.id);
+    applyNativeCells(source, fields, cells, actorUid);
+  } finally { source.doc.destroy(); }
+  const next = cells[field.id].row_ids;
+  // Check retained links too, so a caller can repair an interrupted mirror
+  // by submitting the current source value with its latest revision.
+  const affected = [...new Set([...previous.filter((id) => !next.includes(id)), ...next])];
+  if (affected.length > 20 || targetId === databaseId && affected.includes(rowId)) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'حداکثر ۲۰ ردیف مقصد و بدون ارتباط ردیف با خودش پشتیبانی می‌شود.');
+  }
+  const refs = await cloud(base + '/database/' + targetId + '/row', token);
+  if (!Array.isArray(refs) || affected.some((id) => !refs.some((r) => r.id === id))) {
+    throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف مقصد ارتباط معکوس پیدا نشد.');
+  }
+  const updates = [];
+  const reverseFields = [{ id: reciprocalId, field_type: 'Relation' }];
+  for (const id of affected) {
+    const targetContext = { cloud, token, workspaceId, databaseId: targetId, rowId: id };
+    const row = await readNativeRow({ ...targetContext, write: true });
+    try {
+      const old = readNativeRelationIds(row, reciprocalId);
+      const ids = next.includes(id) ? [...new Set([...old, rowId])] : old.filter((r) => r !== rowId);
+      if (ids.length > 100) throw new ToolError('VALIDATION_ERROR', 'تعداد ارتباط‌های مقصد بیش از حد مجاز است.');
+      if (ids.length === old.length && ids.every((value, index) => value === old[index])) continue;
+      const values = { [reciprocalId]: { row_ids: ids } };
+      applyNativeCells(row, reverseFields, values, actorUid);
+      updates.push({ context: targetContext, revision: row.revision, values });
+    } finally { row.doc.destroy(); }
+  }
+  const confirmed = [];
+  let sourceConfirmed = false, currentId = rowId;
+  try {
+    await updateNativeRow(context, fields, cells, expectedRevision, actorUid);
+    sourceConfirmed = true;
+    for (const item of updates) {
+      currentId = item.context.rowId;
+      await updateNativeRow(item.context, reverseFields, item.values, item.revision, actorUid);
+      confirmed.push(currentId);
+    }
+  } catch (error) {
+    throw new ToolError('PARTIAL_FAILURE', 'نتیجه همگام‌سازی ارتباط دوطرفه کامل تأیید نشد. ردیف‌ها را بررسی کنید.', false,
+      { source_row_id: rowId, source_confirmed: sourceConfirmed, target_database_id: targetId,
+        confirmed_target_rows: confirmed, uncertain_row_id: currentId, cause: error.code ?? 'UPSTREAM_ERROR' });
+  }
+  return { row_id: rowId, accepted: true, reciprocal_row_ids: confirmed };
+}
+
+async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, fieldId) {
+  const sourceId = args.database_id, targetId = args.target_database_id;
+  const source = { cloud, token, workspaceId, databaseId: sourceId };
+  const target = { cloud, token, workspaceId, databaseId: targetId };
+  await databaseAccess(cloud, token, base, targetId, true);
+  const reciprocalId = randomBytes(6).toString('base64url');
+  const reciprocalName = args.reciprocal_name ?? args.name;
+  if (sourceId === targetId && reciprocalName === args.name) {
+    throw new ToolError('VALIDATION_ERROR', 'برای ارتباط با همین پایگاه نام متفاوتی برای فیلد معکوس انتخاب کنید.');
+  }
+  const forward = { id: fieldId, name: args.name, type: 10, options: {
+    database_id: targetId, is_two_way: true, reciprocal_field_id: reciprocalId,
+    reciprocal_field_name: reciprocalName, source_limit: 0, target_limit: 0,
+  } };
+  const reverse = { id: reciprocalId, name: reciprocalName, type: 10, options: {
+    database_id: sourceId, is_two_way: true, reciprocal_field_id: fieldId, source_limit: 0, target_limit: 0,
+  } };
+  const check = async (context, definitions, revision) => {
+    const state = await readNativeDatabase(context);
+    try {
+      if (revision && state.revision !== revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      const names = new Set(describeNativeFields(state).map((field) => field.name));
+      for (const definition of definitions) {
+        if (names.has(definition.name)) throw new ToolError('VALIDATION_ERROR', 'نام فیلد از قبل وجود دارد.');
+        names.add(definition.name);
+        addNativeField(state, definition);
+      }
+      return state.revision;
+    } finally { state.doc.destroy(); }
+  };
+  if (sourceId === targetId) {
+    await check(source, [forward, reverse], args.expected_revision);
+    const revision = await mutateNativeDatabase(source, args.expected_revision, (state) => {
+      addNativeField(state, forward); addNativeField(state, reverse);
+    });
+    return { field_id: fieldId, reciprocal_field_id: reciprocalId, revision };
+  }
+  await check(source, [forward], args.expected_revision);
+  // Capture the unmodified target revision after checking its proposed field.
+  const targetState = await readNativeDatabase(target);
+  const targetRevision = targetState.revision;
+  targetState.doc.destroy();
+  await check(target, [reverse], targetRevision);
+  let targetConfirmed = false;
+  try {
+    await mutateNativeDatabase(target, targetRevision, (state) => addNativeField(state, reverse));
+    targetConfirmed = true;
+    const revision = await mutateNativeDatabase(source, args.expected_revision, (state) => addNativeField(state, forward));
+    return { field_id: fieldId, reciprocal_field_id: reciprocalId, revision };
+  } catch (error) {
+    throw new ToolError('PARTIAL_FAILURE', 'ساخت هر دو فیلد ارتباطی تأیید نشد. ساختار هر دو پایگاه را بررسی کنید.', false,
+      { source_database_id: sourceId, field_id: fieldId, target_database_id: targetId,
+        reciprocal_field_id: reciprocalId, target_confirmed: targetConfirmed, cause: error.code ?? 'UPSTREAM_ERROR' });
+  }
 }
 
 async function listDatabases(cloud, token, base) {
@@ -649,8 +802,9 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ],
-    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200 },
-    unsupported: ['two_way_relation_write', 'formula_cloud_evaluation', 'field_delete_or_type_change', 'permanent_row_delete',
+    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20 },
+    unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
+      'formula_cloud_evaluation', 'field_delete_or_type_change', 'permanent_row_delete',
       'view_delete_or_layout_change', 'saved_view_filters', 'grouped_view_query', 'advanced_chart_query', 'automation',
       'attachment_mutation', 'member_mutation', 'version_restore'],
   };
@@ -795,6 +949,12 @@ export async function executeExtended(name, args, context) {
       fields = describeNativeFields(state);
     } finally { state.doc.destroy(); }
     if (fields.some((field) => field.name === args.name)) throw new ToolError('VALIDATION_ERROR', 'نام فیلد از قبل وجود دارد.');
+    if (name === 'create_relation_field' && args.reciprocal_name && !args.two_way) {
+      throw new ToolError('VALIDATION_ERROR', 'نام فیلد معکوس به ارتباط دوطرفه نیاز دارد.');
+    }
+    if (name === 'create_relation_field' && args.two_way) {
+      return createTwoWayRelation({ cloud, token, workspaceId, base }, args, randomBytes(6).toString('base64url'));
+    }
     let type, options, resultType;
     if (name === 'create_relation_field') {
       await databaseAccess(cloud, token, base, args.target_database_id);
@@ -1089,7 +1249,9 @@ export async function executeExtended(name, args, context) {
     for (let i = 0; i < queue.length; i++) {
       const { id, level } = queue[i];
       if (level >= depth) continue;
-      const fields = await cloud(`${base}/database/${id}/fields`, token);
+      const rawFields = await cloud(`${base}/database/${id}/fields`, token);
+      const fields = await hydrateRelationFields({ cloud, token, workspaceId, databaseId: id }, rawFields,
+        [Object.fromEntries(rawFields.map((field) => [field.id, true]))]);
       if (!Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
       for (const field of fields) {
         if (String(field.field_type).toLowerCase() !== 'relation') continue;
@@ -1144,7 +1306,8 @@ export async function executeExtended(name, args, context) {
   if (['get_relation_schema', 'list_related_rows', 'set_row_relations'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id, name === 'set_row_relations');
     const path = `${base}/database/${args.database_id}`;
-    const fields = await cloud(path + '/fields', token);
+    const fields = await hydrateRelationFields({ cloud, token, workspaceId, databaseId: args.database_id },
+      await cloud(path + '/fields', token), [{ [args.field_id]: true }]);
     const field = fields.find((f) => f.id === args.field_id);
     const target = field?.type_option?.database_id;
     if (String(field?.field_type).toLowerCase() !== 'relation' || !isUuid(target)) {
@@ -1180,7 +1343,9 @@ export async function executeExtended(name, args, context) {
     await databaseAccess(cloud, token, base, args.database_id, true);
     if (new Set(args.rows.map((r) => r.row_id)).size !== args.rows.length) throw new ToolError('VALIDATION_ERROR', 'شناسه ردیف‌ها باید یکتا باشد.');
     const path = `${base}/database/${args.database_id}`;
-    const [fields, refs, profile] = await Promise.all([cloud(path + '/fields', token), cloud(path + '/row', token), cloud('/api/user/profile', token)]);
+    const [rawFields, refs, profile] = await Promise.all([cloud(path + '/fields', token), cloud(path + '/row', token), cloud('/api/user/profile', token)]);
+    const fields = await hydrateRelationFields({ cloud, token, workspaceId, databaseId: args.database_id }, rawFields,
+      args.rows.map((row) => row.cells));
     if (profile?.uuid !== userId || typeof profile.uid_string !== 'string' || !/^\d+$/.test(profile.uid_string)) {
       throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
     }
@@ -1220,11 +1385,12 @@ export async function executeExtended(name, args, context) {
     if (name === 'query_database') return queryRows({ cloud, base, token, args, authorizeDatabase: databaseAccess });
     if (name === 'create_database_field') return { field_id: await createField(cloud, token, base, path, args) };
     if (name === 'create_database_row') {
-      const cells = await validateCells(cloud, token, base, await cloud(path + '/fields', token), args.cells);
+      const fields = await hydrateRelationFields(nativeDatabase, await cloud(path + '/fields', token), [args.cells]);
+      const cells = await validateCells(cloud, token, base, fields, args.cells);
       return { row_id: await request(path + '/row', 'POST', { cells, document: null }) };
     }
     if (name === 'bulk_create_database_rows') {
-      const fields = await cloud(path + '/fields', token);
+      const fields = await hydrateRelationFields(nativeDatabase, await cloud(path + '/fields', token), args.rows.map((row) => row.cells));
       const prepared = [];
       for (const row of args.rows) prepared.push(await validateCells(cloud, token, base, fields, row.cells));
       const created = [];
@@ -1240,8 +1406,9 @@ export async function executeExtended(name, args, context) {
       let nativeField;
       try { nativeField = describeNativeFields(native).find((f) => f.id === args.field_id); }
       finally { native.doc.destroy(); }
-      const field = nativeField?.type === 19
-        ? { id: nativeField.id, name: nativeField.name, field_type: 'Formula', type_option: nativeField.options, is_primary: false }
+      const field = [10, 19].includes(nativeField?.type)
+        ? { id: nativeField.id, name: nativeField.name, field_type: nativeField.type === 10 ? 'Relation' : 'Formula',
+          type_option: nativeField.options, is_primary: nativeField.is_primary }
         : (await cloud(path + '/fields', token)).find((f) => f.id === args.field_id);
       if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
       return field;
@@ -1252,13 +1419,13 @@ export async function executeExtended(name, args, context) {
       const nativeContext = { cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id };
       if (name === 'update_database_row') {
         if (!Object.keys(args.cells).length) throw new ToolError('VALIDATION_ERROR', 'حداقل یک سلول لازم است.');
-        const fields = await cloud(path + '/fields', token);
-        const cells = await validateCells(cloud, token, base, fields, args.cells);
+        const fields = await hydrateRelationFields(nativeDatabase, await cloud(path + '/fields', token), [args.cells]);
+        const cells = await validateCells(cloud, token, base, fields, args.cells, true);
         const profile = await cloud('/api/user/profile', token);
         if (profile?.uuid !== userId || typeof profile.uid_string !== 'string' || !/^\d+$/.test(profile.uid_string)) {
           throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
         }
-        return updateNativeRow(nativeContext, fields, cells, args.expected_revision, profile.uid_string);
+        return updateRowWithReciprocal(nativeContext, fields, cells, args.expected_revision, profile.uid_string);
       }
       const detail = await cloud(path + '/row/detail?' + new URLSearchParams({ ids: args.row_id, with_doc: 'true' }), token);
       if (!detail.length) throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف پیدا نشد.');
@@ -1279,9 +1446,10 @@ export async function executeExtended(name, args, context) {
     if (name === 'get_database_schema' || name === 'get_database') {
       const native = await readNativeDatabase(nativeDatabase);
       try {
-        const formulas = describeNativeFields(native).filter((f) => f.type === 19);
-        for (const field of formulas) {
-          const value = { id: field.id, name: field.name, field_type: 'Formula', type_option: field.options, is_primary: false };
+        const specialFields = describeNativeFields(native).filter((f) => [10, 19].includes(f.type));
+        for (const field of specialFields) {
+          const value = { id: field.id, name: field.name, field_type: field.type === 10 ? 'Relation' : 'Formula',
+            type_option: field.options, is_primary: field.is_primary };
           const index = result.fields.findIndex((f) => f.id === field.id);
           if (index < 0) result.fields.push(value);
           else result.fields[index] = value;

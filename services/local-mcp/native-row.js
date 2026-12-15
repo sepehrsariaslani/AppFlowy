@@ -34,6 +34,22 @@ export async function readNativeRow({ cloud, token, workspaceId, databaseId, row
   }
 }
 
+export function readNativeRelationIds(state, fieldId) {
+  const cell = state.row.get('cells').get(fieldId);
+  if (!cell) return [];
+  const data = cell instanceof Y.Map && cell.get('data');
+  if (!(cell instanceof Y.Map) || Number(cell.get('field_type')) !== 10 ||
+      cell.has('source_field_type') && Number(cell.get('source_field_type')) !== 10 ||
+      data !== undefined && !(data instanceof Y.Array)) {
+    throw new ToolError('VERSION_CONFLICT', 'ساختار سلول ارتباطی تغییر کرده است.');
+  }
+  const ids = data?.toArray() ?? [];
+  if (new Set(ids).size !== ids.length || ids.some((id) => typeof id !== 'string')) {
+    throw new ToolError('VERSION_CONFLICT', 'شناسه‌های سلول ارتباطی معتبر نیستند.');
+  }
+  return ids;
+}
+
 // Values have already been validated and normalized against the live schema.
 export function applyNativeCells(state, fields, values, actorUid, now = Math.floor(Date.now() / 1000)) {
   const cells = state.row.get('cells');

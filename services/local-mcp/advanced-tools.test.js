@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as Y from 'yjs';
 import { validateFormula } from './formula-validator.js';
 import { describeNativeFields, describeNativeView, readNativeDatabase } from './native-database.js';
+import { readNativeRow, readNativeRelationIds } from './native-row.js';
 import { executeExtended } from './workspace-tools.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
@@ -49,6 +50,10 @@ function fixture() {
       governing_view_id: view, can_read: true, can_write: true };
     if (p.endsWith('/folder')) return { view_id: url.searchParams.get('root_view_id'), access_level: 50, is_locked: locked };
     if (p === base + '/database') return [{ id: db, views: [{ view_id: view }, { view_id: dashboard }] }];
+    const rowList = p.match(/\/database\/([^/]+)\/row$/);
+    if (rowList && !options.method) return [...rowDocs.entries()].filter(([, doc]) =>
+      doc.getMap('data').get('data').get('database_id') === rowList[1]).map(([id]) => ({ id }));
+    if (p === '/api/user/profile') return { uuid: 'test', uid_string: '123' };
     if (p.endsWith('/database-view') && options.method === 'POST') {
       docs.get(db).addView(dashboard); writes++;
       return { database_id: db, view_id: dashboard };
@@ -57,9 +62,10 @@ function fixture() {
     if (p.includes('/page-view/')) return { view: { view_id: p.split('/').at(-1), parent_view_id: parent, name: 'جدول' } };
     const match = p.match(/\/collab\/([^/]+)(\/web-update)?$/);
     if (match) {
-      if (url.searchParams.get('collab_type') === '4') {
+      if (url.searchParams.get('collab_type') === '4' || match[2] && options.body?.collab_type === 4) {
         const doc = rowDocs.get(match[1]);
         if (!doc) throw Error('unknown row');
+        if (match[2]) { Y.applyUpdate(doc, Uint8Array.from(options.body.doc_state)); writes++; return null; }
         return { object_id: match[1], version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(doc)) };
       }
       const entry = docs.get(match[1]);
@@ -70,17 +76,17 @@ function fixture() {
     if (p.endsWith('/fields')) return [{ id: 'price', name: 'قیمت', field_type: 'Number' }, { id: 'title', name: 'نام', field_type: 'RichText' }];
     throw Error('unexpected path: ' + p);
   };
-  function addRow(id, title, price) {
+  function addRow(id, title, price, databaseId = db) {
     const doc = new Y.Doc(), row = new Y.Map(), cells = new Y.Map();
     doc.getMap('data').set('data', row);
-    row.set('id', id); row.set('database_id', db); row.set('cells', cells);
+    row.set('id', id); row.set('database_id', databaseId); row.set('cells', cells);
     for (const [fieldId, type, value] of [['title', 0, title], ['price', 1, price]]) {
       const cell = new Y.Map(); cell.set('field_type', type); cell.set('data', value); cells.set(fieldId, cell);
     }
     rowDocs.set(id, doc);
-    for (const v of docs.get(db).data.get('views').values()) v.get('row_orders').push([{ id }]);
+    for (const v of docs.get(databaseId).data.get('views').values()) v.get('row_orders').push([{ id }]);
   }
-  return { docs, cloud, addRow, writes: () => writes, lock: () => { locked = true; },
+  return { docs, rowDocs, cloud, addRow, writes: () => writes, lock: () => { locked = true; },
     context: { cloud, token: 'test', workspaceId: ws, userId: 'test', scope: 'read write delete admin' },
     close: () => { for (const { doc } of docs.values()) doc.destroy(); for (const doc of rowDocs.values()) doc.destroy(); } };
 }
@@ -216,6 +222,97 @@ test('rejects inaccessible and mismatched dashboard sources before creating anyt
     widgets: [{ database_id: db, view_id: parent }], idempotency_key: 'mismatch-dashboard-001' },
   f.context), (e) => e.code === 'RESOURCE_NOT_FOUND');
   assert.equal(f.writes(), 0);
+});
+
+test('creates reciprocal relations and mirrors single-row changes with permission checks', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const sourceRow = '12345678-1234-4234-8234-123456789111';
+  const targetRow = '12345678-1234-4234-8234-123456789222';
+  f.addRow(sourceRow, 'فاکتور', 1); f.addRow(targetRow, 'کالا', 2, target);
+  const cloud = async (path, token, options) => {
+    const match = new URL(path, 'http://cloud').pathname.match(/\/database\/([^/]+)\/fields$/);
+    if (match) {
+      const state = await readNativeDatabase({ cloud: f.cloud, token, workspaceId: ws, databaseId: match[1] });
+      try {
+        return describeNativeFields(state).map((field) => ({ id: field.id, name: field.name,
+          field_type: ({ 0: 'RichText', 1: 'Number', 10: 'Relation' })[field.type],
+          type_option: field.type === 10 ? { database_id: field.options.database_id } : field.options }));
+      } finally { state.doc.destroy(); }
+    }
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud };
+  const dbRevision = async (databaseId) => {
+    const s = await readNativeDatabase({ cloud, token: 'test', workspaceId: ws, databaseId });
+    try { return s.revision; } finally { s.doc.destroy(); }
+  };
+  const rowRevision = async (databaseId, rowId) => {
+    const s = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId, rowId });
+    try { return s.revision; } finally { s.doc.destroy(); }
+  };
+  const links = async (databaseId, rowId, fieldId) => {
+    const s = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId, rowId });
+    try { return readNativeRelationIds(s, fieldId); } finally { s.doc.destroy(); }
+  };
+  const relation = await executeExtended('create_relation_field', { database_id: db, name: 'کالا',
+    target_database_id: target, two_way: true, reciprocal_name: 'فاکتورها',
+    expected_revision: await dbRevision(db), idempotency_key: 'two-way-create-001' }, context);
+  const reverse = describeNativeFields(await (async () => {
+    const s = await readNativeDatabase({ cloud, token: 'test', workspaceId: ws, databaseId: target });
+    t.after(() => s.doc.destroy()); return s;
+  })()).find((f) => f.id === relation.reciprocal_field_id);
+  assert.equal(reverse.options.reciprocal_field_id, relation.field_id);
+  const args = { database_id: db, row_id: sourceRow, cells: { [relation.field_id]: [targetRow] },
+    expected_revision: await rowRevision(db, sourceRow), idempotency_key: 'two-way-add-001' };
+  const denied = async (path, token, options) => path.includes('/collab/' + targetRow + '/permission')
+    ? { object_id: targetRow, collab_type: 4, can_read: true, can_write: false } : cloud(path, token, options);
+  const before = f.writes();
+  await assert.rejects(executeExtended('update_database_row', args, { ...context, cloud: denied }),
+    (e) => e.code === 'PERMISSION_DENIED');
+  assert.equal(f.writes(), before);
+  await executeExtended('update_database_row', args, context);
+  assert.deepEqual(await links(db, sourceRow, relation.field_id), [targetRow]);
+  assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), [sourceRow]);
+  await executeExtended('update_database_row', { ...args, cells: { [relation.field_id]: [] },
+    expected_revision: await rowRevision(db, sourceRow), idempotency_key: 'two-way-remove-001' }, context);
+  assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), []);
+  await assert.rejects(executeExtended('create_database_row', { database_id: db,
+    cells: { [relation.field_id]: [targetRow] }, idempotency_key: 'two-way-bulk-001' }, context),
+  (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+  const interrupted = async (path, token, options) => {
+    if (path.endsWith('/' + targetRow + '/web-update')) throw Error('connection lost');
+    return cloud(path, token, options);
+  };
+  await assert.rejects(executeExtended('update_database_row', { ...args,
+    expected_revision: await rowRevision(db, sourceRow), idempotency_key: 'two-way-interrupted-001' },
+  { ...context, cloud: interrupted }), (e) => e.code === 'PARTIAL_FAILURE' &&
+    e.details.source_confirmed && e.details.uncertain_row_id === targetRow);
+  assert.deepEqual(await links(db, sourceRow, relation.field_id), [targetRow]);
+  assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), []);
+  await executeExtended('update_database_row', { ...args, expected_revision: await rowRevision(db, sourceRow),
+    idempotency_key: 'two-way-repair-001' }, context);
+  assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), [sourceRow]);
+});
+
+test('creates both self-relation fields in one database update', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const s = await readNativeDatabase(native);
+  const revision = s.revision; s.doc.destroy();
+  await assert.rejects(executeExtended('create_relation_field', { database_id: db, name: 'والد',
+    target_database_id: db, two_way: true, expected_revision: revision,
+    idempotency_key: 'self-relation-invalid' }, f.context), (e) => e.code === 'VALIDATION_ERROR');
+  assert.equal(f.writes(), 0);
+  const result = await executeExtended('create_relation_field', { database_id: db, name: 'والد',
+    target_database_id: db, two_way: true, reciprocal_name: 'فرزندان', expected_revision: revision,
+    idempotency_key: 'self-relation-valid' }, f.context);
+  const state = await readNativeDatabase(native);
+  try {
+    const fields = describeNativeFields(state);
+    assert.equal(fields.find((f) => f.id === result.field_id).options.reciprocal_field_id, result.reciprocal_field_id);
+    assert.equal(fields.find((f) => f.id === result.reciprocal_field_id).options.reciprocal_field_id, result.field_id);
+    assert.equal(f.writes(), 1);
+  } finally { state.doc.destroy(); }
 });
 
 test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {
