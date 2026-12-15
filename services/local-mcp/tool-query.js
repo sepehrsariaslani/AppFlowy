@@ -227,7 +227,7 @@ function matches(raw, condition, field) {
 }
 
 // Cloud returns cells by field name, disambiguating duplicate names by field id.
-function cellKeys(fields) {
+export function cellKeys(fields) {
   const names = new Set();
   const result = new Map();
   for (const field of [...fields].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) {

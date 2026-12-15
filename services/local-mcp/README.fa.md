@@ -34,9 +34,11 @@
 
 `search_pages` و `search_databases` عنوان‌های قابل مشاهده در عمق ۱۰ درخت را جست‌وجو می‌کنند. جست‌وجوی عنوان فارسی نرمال‌سازی می‌شود و نشانگر صفحه‌بندی با تغییر نتیجه نامعتبر می‌شود. `search_rows` متن ردیف‌های یک پایگاه مجاز را با محدودیت ۲۰۰۰ ردیف جست‌وجو می‌کند.
 
+`create_project`، `create_task` و `create_subtask` روی پایگاه‌های موجود و با شناسه فیلد عنوان و ارتباط کار می‌کنند. برای ارتباط دوطرفه، ساخت و اتصال دو مرحله دارد و در خطای جزئی شناسه ردیف گزارش می‌شود. `update_project`، `update_task` و `complete_task` نسخه ردیف را بررسی می‌کنند. `get_project_summary` و `get_project_progress` شمار تکمیل را از فیلد تیک تسک‌های مرتبط تا سقف ۲۰۰۰ ردیف محاسبه می‌کنند.
+
 ## ساخت و اجرا
 
-با `npm ci --prefix services/local-mcp` وابستگی‌ها را نصب و با `npm test --prefix services/local-mcp` آزمون‌ها را اجرا کنید. تصویر را با `docker build -t hambaft/local-mcp:2026-12-15-r22 services/local-mcp` بسازید. در میزبان هم‌بافت می‌توان `--build-arg NODE_IMAGE=mirror2.chabokan.net/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4` را به فرمان افزود.
+با `npm ci --prefix services/local-mcp` وابستگی‌ها را نصب و با `npm test --prefix services/local-mcp` آزمون‌ها را اجرا کنید. تصویر را با `docker build -t hambaft/local-mcp:2026-12-15-r23 services/local-mcp` بسازید. در میزبان هم‌بافت می‌توان `--build-arg NODE_IMAGE=mirror2.chabokan.net/library/node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4` را به فرمان افزود.
 
 تنظیمات `compose-service.yml` به مسیرهای ورودی Nginx، نشانی Cloud محلی و راز JWT همان GoTrue نیاز دارند. مسیر `/srv/hambaft/mcp-data` باید برای شناسهٔ کاربری ۱۰۰۰۱ قابل نوشتن باشد. ذخیره‌سازی فایل برای یک نمونهٔ سرویس طراحی شده است. فایل داده و تنظیمات استقرار را پشتیبان‌گیری کنید. هنگام رد نشست، لاگ فقط دستهٔ خطا را بدون توکن یا هویت ثبت می‌کند. پس از تغییر مجوزهای اتصال، در برنامهٔ هوش مصنوعی اتصال را دوباره برقرار کنید و مجوزهای لازم را انتخاب کنید.
 

@@ -99,6 +99,37 @@ test('paginates more than 100 rows and detects changed filtered snapshots', asyn
   await assert.rejects(queryRows({ ...options, args: { ...args, cursor: filtered.next_cursor } }), (e) => e.code === 'VERSION_CONFLICT');
 });
 
+test('creates mapped project and task rows and summarizes linked completion', async (t) => {
+  const f = fixture(), ctx = await makeContext(t, f), writes = [];
+  const cloud = async (path, token, options = {}) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname.endsWith('/row') && options.method === 'POST') { writes.push(options.body); return row(999); }
+    if (url.pathname.endsWith('/fields')) return [...fields, { id: 'done', name: 'انجام شد', field_type: 'Checkbox' }];
+    if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => ({
+      id, cells: { 'نام': 'تسک', 'انجام شد': Number(id.slice(-12)) % 2 === 1 },
+    }));
+    return f.cloud(path, token, options);
+  };
+  const context = { ...ctx, cloud };
+  const project = await executeExtended('create_project', { database_id: db, title_field_id: 'name', title: 'پروژه',
+    idempotency_key: 'project-create-001' }, context);
+  assert.equal(project.row_id, row(999)); assert.deepEqual(writes[0].cells, { name: 'پروژه' });
+  const task = { database_id: db, title_field_id: 'name', title: 'تسک', project_database_id: target,
+    project_row_id: row(1), project_relation_field_id: 'rel', idempotency_key: 'task-create-001' };
+  await executeExtended('create_task', task, context);
+  assert.deepEqual(writes[1].cells, { name: 'تسک', rel: { row_ids: [row(1)] } });
+  await executeExtended('create_subtask', { database_id: target, title_field_id: 'name', title: 'زیرتسک',
+    parent_row_id: row(1), parent_relation_field_id: 'rel', idempotency_key: 'subtask-create-001' }, context);
+  assert.deepEqual(writes[2].cells, { name: 'زیرتسک', rel: { row_ids: [row(1)] } });
+  await assert.rejects(executeExtended('create_task', { ...task, project_database_id: db }, context),
+    (e) => e.code === 'INVALID_FIELD_TYPE');
+  assert.equal(writes.length, 3);
+  const summary = await executeExtended('get_project_summary', { project_database_id: target, project_row_id: row(1),
+    task_database_id: db, project_relation_field_id: 'rel', completed_field_id: 'done' }, context);
+  assert.equal(summary.total_tasks, 215); assert.equal(summary.completed_tasks, 108);
+  assert.equal(summary.progress_percent, 50.23);
+});
+
 test('searches visible titles and authorized database views with bound cursors', async (t) => {
   const f = fixture(), ctx = await makeContext(t, f);
   const cloud = async (path, token, options) => {

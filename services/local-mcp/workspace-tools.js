@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
-import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
+import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
@@ -9,6 +9,7 @@ import { validateFormula } from './formula-validator.js';
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
 const uuid = { type: 'string', format: 'uuid' };
 const fieldId = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' };
+const revisionSchema = { type: 'string', pattern: '^[a-f0-9]{64}$' };
 const integer = (minimum, maximum) => ({ type: 'integer', minimum, maximum });
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const key = { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$' };
@@ -38,6 +39,29 @@ define('search_databases', 'عنوان نماهای قابل مشاهده پای
 define('search_rows', 'ردیف‌های یک پایگاه مجاز را با جست‌وجوی متن و صفحه‌بندی می‌خواند.', object({
   database_id: uuid, query: string(500), limit: integer(1, 100), cursor: string(2048),
 }, ['database_id', 'query']));
+const projectRow = { database_id: uuid, title_field_id: fieldId, title: string(500), cells: { type: 'object', maxProperties: 100 } };
+define('create_project', 'یک ردیف پروژه در پایگاه موجود می‌سازد. شناسه فیلد عنوان را از ساختار پایگاه بگیرید.', write(
+  projectRow, ['database_id', 'title_field_id', 'title']), 'write');
+define('create_task', 'تسک را در پایگاه موجود می‌سازد و به ردیف پروژه وصل می‌کند.', write({
+  ...projectRow, project_database_id: uuid, project_row_id: uuid, project_relation_field_id: fieldId,
+}, ['database_id', 'title_field_id', 'title', 'project_database_id', 'project_row_id', 'project_relation_field_id']), 'write');
+define('create_subtask', 'زیرتسک را با ارتباط به ردیف والد در همان پایگاه می‌سازد.', write({
+  ...projectRow, parent_row_id: uuid, parent_relation_field_id: fieldId,
+}, ['database_id', 'title_field_id', 'title', 'parent_row_id', 'parent_relation_field_id']), 'write');
+const projectUpdate = { database_id: uuid, row_id: uuid, cells: { type: 'object', maxProperties: 100 }, expected_revision: revisionSchema };
+define('update_project', 'سلول‌های پروژه را با کنترل نسخه ویرایش می‌کند.', write(projectUpdate,
+  ['database_id', 'row_id', 'cells', 'expected_revision']), 'write');
+define('update_task', 'سلول‌های تسک را با کنترل نسخه ویرایش می‌کند.', write(projectUpdate,
+  ['database_id', 'row_id', 'cells', 'expected_revision']), 'write');
+define('complete_task', 'تیک تکمیل تسک را با کنترل نسخه تغییر می‌دهد.', write({ database_id: uuid, row_id: uuid,
+  completed_field_id: fieldId, completed: { type: 'boolean' }, expected_revision: revisionSchema,
+}, ['database_id', 'row_id', 'completed_field_id', 'completed', 'expected_revision']), 'write');
+const projectSummary = object({
+  project_database_id: uuid, project_row_id: uuid, task_database_id: uuid,
+  project_relation_field_id: fieldId, completed_field_id: fieldId,
+}, ['project_database_id', 'project_row_id', 'task_database_id', 'project_relation_field_id', 'completed_field_id']);
+define('get_project_summary', 'تعداد و درصد تکمیل تسک‌های مرتبط با پروژه را از فیلد تیک محاسبه می‌کند.', projectSummary);
+define('get_project_progress', 'پیشرفت پروژه را از شمار تسک‌های مرتبط و تکمیل‌شده محاسبه می‌کند.', projectSummary);
 define('list_pages', 'صفحات قابل مشاهده را از درخت فضای کاری فهرست می‌کند.', object({ depth: integer(1, 10) }));
 define('get_page', 'مشخصات یک صفحه قابل دسترسی را می‌خواند.', object({ page_id: uuid, include_revision: { type: 'boolean' } }, ['page_id']));
 define('create_page', 'یک صفحه سند در فضای کاری می‌سازد.', write({
@@ -205,7 +229,6 @@ define('set_database_select_options', 'گزینه‌های انتخاب را ا�
   }, ['name']) },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'field_id', 'options', 'expected_revision']), 'write');
-const revisionSchema = { type: 'string', pattern: '^[a-f0-9]{64}$' };
 const calculationSchema = { type: 'string', enum: ['count', 'count_empty', 'count_nonempty', 'count_unique', 'sum', 'average', 'min', 'max', 'median'] };
 define('create_relation_field', 'فیلد ارتباط با پایگاه مقصد می‌سازد. ارتباط دوطرفه به مجوز ویرایش هر دو پایگاه نیاز دارد.', write({
   database_id: uuid, name: string(200), target_database_id: uuid, expected_revision: revisionSchema,
@@ -923,6 +946,102 @@ export async function executeExtended(name, args, context) {
     return queryRows({ cloud, base, token, args: { database_id: args.database_id, search: args.query,
       limit: args.limit, cursor: args.cursor } });
   }
+  if (['create_project', 'create_task', 'create_subtask'].includes(name)) {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const rawFields = await cloud(`${base}/database/${args.database_id}/fields`, token);
+    const supplied = { ...(args.cells ?? {}) };
+    const relationId = name === 'create_task' ? args.project_relation_field_id
+      : name === 'create_subtask' ? args.parent_relation_field_id : null;
+    const targetDatabase = name === 'create_task' ? args.project_database_id : args.database_id;
+    const targetRow = name === 'create_task' ? args.project_row_id : args.parent_row_id;
+    if (Object.hasOwn(supplied, args.title_field_id) || relationId && (relationId === args.title_field_id || Object.hasOwn(supplied, relationId))) {
+      throw new ToolError('VALIDATION_ERROR', 'فیلد عنوان و ارتباط را دوباره در سلول‌ها وارد نکنید.');
+    }
+    supplied[args.title_field_id] = args.title;
+    if (relationId) supplied[relationId] = [targetRow];
+    const fields = await hydrateRelationFields(native, rawFields, [supplied]);
+    if (String(fields.find((f) => f.id === args.title_field_id)?.field_type).toLowerCase() !== 'richtext') {
+      throw new ToolError('INVALID_FIELD_TYPE', 'فیلد عنوان باید از نوع متن باشد.');
+    }
+    if (relationId) {
+      const relation = fields.find((f) => f.id === relationId);
+      if (String(relation?.field_type).toLowerCase() !== 'relation' || relation.type_option?.database_id !== targetDatabase) {
+        throw new ToolError('INVALID_FIELD_TYPE', 'فیلد ارتباط به پایگاه والد اشاره نمی‌کند.');
+      }
+    }
+    const twoWay = fields.filter((f) => Object.hasOwn(supplied, f.id) && f.type_option?.is_two_way);
+    if (twoWay.some((f) => f.id !== relationId)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ارتباط دوطرفه اضافی در این عملیات پشتیبانی نمی‌شود.');
+    await validateCells(cloud, token, base, fields, supplied, true);
+    if (!twoWay.length) return executeExtended('create_database_row', {
+      database_id: args.database_id, cells: supplied, idempotency_key: args.idempotency_key,
+    }, context);
+    await databaseAccess(cloud, token, base, targetDatabase, true);
+    const initial = { ...supplied }; delete initial[relationId];
+    const created = await executeExtended('create_database_row', {
+      database_id: args.database_id, cells: initial, idempotency_key: args.idempotency_key,
+    }, context);
+    try {
+      const row = await readNativeRow({ ...native, rowId: created.row_id });
+      let revision;
+      try { revision = row.revision; } finally { row.doc.destroy(); }
+      await executeExtended('update_database_row', { database_id: args.database_id, row_id: created.row_id,
+        cells: { [relationId]: [targetRow] }, expected_revision: revision, idempotency_key: args.idempotency_key }, context);
+    } catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'ردیف ساخته شد اما اتصال به والد تأیید نشد.', false,
+        { row_id: created.row_id, cause: error.code ?? 'UPSTREAM_ERROR' });
+    }
+    return created;
+  }
+  if (['update_project', 'update_task', 'complete_task'].includes(name)) {
+    let cells = args.cells;
+    if (name === 'complete_task') {
+      await databaseAccess(cloud, token, base, args.database_id, true);
+      const fields = await cloud(`${base}/database/${args.database_id}/fields`, token);
+      if (String(fields.find((f) => f.id === args.completed_field_id)?.field_type).toLowerCase() !== 'checkbox') {
+        throw new ToolError('INVALID_FIELD_TYPE', 'فیلد تکمیل باید از نوع تیک باشد.');
+      }
+      cells = { [args.completed_field_id]: args.completed };
+    }
+    return executeExtended('update_database_row', { database_id: args.database_id, row_id: args.row_id, cells,
+      expected_revision: args.expected_revision, idempotency_key: args.idempotency_key }, context);
+  }
+  if (name === 'get_project_summary' || name === 'get_project_progress') {
+    await databaseAccess(cloud, token, base, args.project_database_id);
+    await databaseAccess(cloud, token, base, args.task_database_id);
+    const projectRows = await cloud(`${base}/database/${args.project_database_id}/row`, token);
+    if (!Array.isArray(projectRows) || !projectRows.some((r) => r.id === args.project_row_id)) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف پروژه پیدا نشد.');
+    }
+    const rawFields = await cloud(`${base}/database/${args.task_database_id}/fields`, token);
+    const fields = await hydrateRelationFields({ cloud, token, workspaceId, databaseId: args.task_database_id },
+      rawFields, [{ [args.project_relation_field_id]: true }]);
+    const relation = fields.find((f) => f.id === args.project_relation_field_id);
+    const completed = fields.find((f) => f.id === args.completed_field_id);
+    if (String(relation?.field_type).toLowerCase() !== 'relation' || relation.type_option?.database_id !== args.project_database_id ||
+        String(completed?.field_type).toLowerCase() !== 'checkbox') {
+      throw new ToolError('INVALID_FIELD_TYPE', 'فیلد ارتباط پروژه یا تیک تکمیل معتبر نیست.');
+    }
+    const completedKey = cellKeys(fields).get(completed.id);
+    let cursor, scanned = 0, total = 0, done = 0;
+    do {
+      const page = await executeExtended('search_by_relation', { database_id: args.task_database_id,
+        field_id: args.project_relation_field_id, target_row_id: args.project_row_id, limit: 100, ...(cursor ? { cursor } : {}) }, context);
+      scanned += page.scanned;
+      for (const row of page.rows) {
+        const value = row.cells?.[completedKey];
+        if (value === true || value === 1 || ['true', 'yes', '1', 'checked'].includes(String(value).toLowerCase())) done++;
+        else if (!(value == null || value === false || value === 0 || ['false', 'no', '0', 'unchecked', ''].includes(String(value).toLowerCase()))) {
+          throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب مقدار تیک تکمیل پشتیبانی نمی‌شود.');
+        }
+        total++;
+      }
+      cursor = page.next_cursor;
+      if (cursor && scanned >= 2000) throw new ToolError('LIMIT_EXCEEDED', 'خلاصه پروژه تا ۲۰۰۰ ردیف تسک پشتیبانی می‌شود.');
+    } while (cursor);
+    return { project_row_id: args.project_row_id, total_tasks: total, completed_tasks: done,
+      remaining_tasks: total - done, progress_percent: total ? Math.round(done * 10000 / total) / 100 : 0 };
+  }
   if (name === 'get_page') {
     const page = await pageInfo(cloud, token, base, args.page_id);
     return args.include_revision ? { page, revision: pageRevision(page) } : page;
@@ -1459,7 +1578,8 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'search_by_relation') {
     await databaseAccess(cloud, token, base, args.database_id);
-    const fields = await cloud(`${base}/database/${args.database_id}/fields`, token);
+    const fields = await hydrateRelationFields({ cloud, token, workspaceId, databaseId: args.database_id },
+      await cloud(`${base}/database/${args.database_id}/fields`, token), [{ [args.field_id]: true }]);
     const field = fields.find((f) => f.id === args.field_id);
     const target = field?.type_option?.database_id;
     if (String(field?.field_type).toLowerCase() !== 'relation' || !isUuid(target)) {
@@ -1846,6 +1966,7 @@ export async function runAudited(name, args, context, execute) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز فعلی برای بازخوانی عملیات کافی نیست.');
     }
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
+    if (name === 'create_task') await databaseAccess(cloud, token, base, args.project_database_id);
     if (name === 'create_relation_field' && args.two_way) await databaseAccess(cloud, token, base, args.target_database_id, true);
     const page = args.parent_id ?? args.page_id ?? args.view_id;
     if (page) await assertPageWritable(cloud, token, base, page);

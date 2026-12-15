@@ -452,6 +452,25 @@ test('duplicates simple fields and copies cells only after checking row permissi
     (e) => e.code === 'VERSION_CONFLICT');
 });
 
+test('completes tasks only through checkbox fields with a current row revision', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const rowId = '12345678-1234-4234-8234-123456789111';
+  f.addRow(rowId, 'تسک', 12);
+  const cloud = async (path, token, options) => path.endsWith('/fields')
+    ? [...await f.cloud(path, token, options), { id: 'done', name: 'انجام شد', field_type: 'Checkbox' }]
+    : f.cloud(path, token, options);
+  const native = { cloud, token: 'test', workspaceId: ws, databaseId: db, rowId };
+  const row = await readNativeRow(native); const revision = row.revision; row.doc.destroy();
+  const args = { database_id: db, row_id: rowId, completed_field_id: 'done', completed: true,
+    expected_revision: revision, idempotency_key: 'complete-task-001' };
+  await assert.rejects(executeExtended('complete_task', { ...args, completed_field_id: 'price' }, { ...f.context, cloud }),
+    (e) => e.code === 'INVALID_FIELD_TYPE');
+  await executeExtended('complete_task', args, { ...f.context, cloud });
+  const updated = await readNativeRow(native);
+  try { assert.equal(updated.row.get('cells').get('done').get('data'), 'true'); } finally { updated.doc.destroy(); }
+  await assert.rejects(executeExtended('complete_task', args, { ...f.context, cloud }), (e) => e.code === 'VERSION_CONFLICT');
+});
+
 test('switches only empty fields and rejects existing cells and view dependencies', async (t) => {
   const f = fixture(); t.after(f.close);
   const rowId = '12345678-1234-4234-8234-123456789111';
