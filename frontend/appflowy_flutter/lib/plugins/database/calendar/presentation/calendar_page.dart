@@ -36,6 +36,7 @@ import 'package:universal_platform/universal_platform.dart';
 import 'calendar_day.dart';
 import 'calendar_route_lifecycle.dart';
 import 'calendar_row_navigation.dart';
+import 'calendar_unscheduled_count.dart';
 import 'layout/sizes.dart';
 import 'toolbar/calendar_setting_bar.dart';
 
@@ -973,15 +974,8 @@ class _UnscheduledEventsButtonState extends State<UnscheduledEventsButton> {
                   }
                 }
               },
-              child: FlowyTooltip(
-                message: LocaleKeys.calendar_settings_noDateHint.plural(
-                  state.unscheduleEvents.length,
-                  namedArgs: {'count': '${state.unscheduleEvents.length}'},
-                ),
-                child: FlowyText.regular(
-                  "${LocaleKeys.calendar_settings_noDateTitle.tr()} (${state.unscheduleEvents.length})",
-                  fontSize: 10,
-                ),
+              child: CalendarUnscheduledCount(
+                count: state.unscheduleEvents.length,
               ),
             ),
             popupBuilder: (_) => MultiBlocProvider(
