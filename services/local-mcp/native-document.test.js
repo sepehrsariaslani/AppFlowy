@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, appendNativeBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
 const pageId = '12345678-1234-4234-8234-123456789aaa';
@@ -38,6 +38,20 @@ function fixture() {
   };
   return { doc, blocks, children, texts, cloud, writes: () => writes, deny: () => { writable = false; } };
 }
+
+test('reads historical document blocks in order and rejects corrupt snapshots', () => {
+  const f = fixture();
+  try {
+    appendNativeBlocks({ ...f, rootId: 'root', rootChildren: f.children.get('root') }, [
+      { type: 'heading', text: 'عنوان', level: 2 }, { type: 'paragraph', text: 'متن' },
+    ]);
+    const snapshot = Y.encodeStateAsUpdate(f.doc);
+    const result = readDocumentVersion(snapshot);
+    assert.deepEqual(result.blocks.map((b) => b.text), ['عنوان', 'متن']);
+    assert.equal(result.blocks[0].data.level, 2); assert.equal(result.truncated, false);
+    assert.throws(() => readDocumentVersion(Uint8Array.from([255])), (e) => e.code === 'VERSION_CONFLICT');
+  } finally { f.doc.destroy(); }
+});
 
 test('appends editor-compatible blocks with revision and permission checks', async () => {
   const f = fixture();

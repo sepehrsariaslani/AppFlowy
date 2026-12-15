@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { validateFormula } from './formula-validator.js';
 import { describeNativeFields, describeNativeView, readNativeDatabase } from './native-database.js';
 import { readNativeRow, readNativeRelationIds } from './native-row.js';
+import { appendNativeBlocks } from './native-document.js';
 import { executeExtended, runAudited } from './workspace-tools.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
@@ -450,6 +451,65 @@ test('duplicates simple fields and copies cells only after checking row permissi
   try { assert.equal(r.row.get('cells').get(result.field_id).get('data'), 'صندلی'); } finally { r.doc.destroy(); }
   await assert.rejects(executeExtended('duplicate_database_field', { ...args, name: 'تازه' }, f.context),
     (e) => e.code === 'VERSION_CONFLICT');
+});
+
+test('previews database restore and submits a checkpointed idempotent job', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const storage = {}, job = { job_id: dashboard, workspace_id: ws, database_id: db, target_version: parent, state: 'queued' };
+  const submissions = [];
+  const cloud = async (path, token, options = {}) => {
+    if (path.includes('/history/restore-jobs/')) return job;
+    if (path.includes('/history/') && path.endsWith('/restore-jobs')) { submissions.push(options); return job; }
+    if (path.includes('/history?')) return [{ version: parent, changed_at: '2026-12-01T00:00:00Z' }];
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud, store: { update: async (fn) => fn(storage) } };
+  const run = (name, args) => executeExtended(name, args, context);
+  const preview = await run('preview_changes', { operation: 'restore_database_version', database_id: db, version_id: parent });
+  assert.equal(submissions.length, 0); assert.equal(preview.requires_confirmation, true);
+  const args = { preview_id: preview.preview_id, confirm: true, idempotency_key: 'restore-database-001' };
+  await assert.rejects(run('restore_database_version', { ...args, confirm: false }), (e) => e.code === 'VALIDATION_ERROR');
+  const result = await run('restore_database_version', args);
+  assert.equal(result.job.job_id, dashboard);
+  assert.equal(submissions[0].body.require_checkpoint, true);
+  assert.match(submissions[0].idempotencyKey, /^[a-f0-9]{64}$/);
+  assert.equal((await run('get_database_restore_job', { database_id: db, job_id: dashboard })).state, 'queued');
+  await assert.rejects(run('restore_database_version', args), (e) => e.code === 'VERSION_CONFLICT');
+  const stale = await run('preview_changes', { operation: 'restore_database_version', database_id: db, version_id: parent });
+  f.docs.get(db).data.get('fields').get('price').set('name', 'تغییر');
+  await assert.rejects(run('restore_database_version', { ...args, preview_id: stale.preview_id }), (e) => e.code === 'VERSION_CONFLICT');
+  assert.equal(submissions.length, 1);
+});
+
+test('reads page and row history only after checking access', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const rowId = '12345678-1234-4234-8234-123456789111';
+  f.addRow(rowId, 'تسک', 12);
+  const versionId = parent, doc = new Y.Doc(), document = new Y.Map(), blocks = new Y.Map(), meta = new Y.Map();
+  const children = new Y.Map(), texts = new Y.Map(), root = new Y.Map();
+  doc.getMap('data').set('document', document); document.set('page_id', 'root');
+  document.set('blocks', blocks); document.set('meta', meta); meta.set('children_map', children); meta.set('text_map', texts);
+  blocks.set('root', root); root.set('id', 'root'); root.set('ty', 'page'); root.set('children', 'root');
+  children.set('root', new Y.Array());
+  appendNativeBlocks({ doc, blocks, children, texts, rootId: 'root', rootChildren: children.get('root') }, [{ type: 'paragraph', text: 'قدیمی' }]);
+  const bytes = Y.encodeStateAsUpdate(doc); doc.destroy();
+  let deny = false;
+  const cloud = async (path, token, options) => {
+    if (path.includes('/page-view/')) return { view: { view_id: view, layout: 0 } };
+    if (path.includes('/collab/' + view + '/permission')) return { object_id: view, collab_type: 0, can_read: !deny };
+    if (path.includes('/history/')) { assert.equal(options.binary, true); return bytes; }
+    if (path.includes('/history')) return [{ version: versionId }];
+    return f.cloud(path, token, options);
+  };
+  const ctx = { ...f.context, cloud };
+  const list = await executeExtended('list_page_versions', { page_id: view }, ctx);
+  assert.equal(list.versions[0].version, versionId);
+  const preview = await executeExtended('get_page_version', { page_id: view, version_id: versionId }, ctx);
+  assert.equal(preview.blocks[0].text, 'قدیمی');
+  const history = await executeExtended('get_row_history', { database_id: db, row_id: rowId }, ctx);
+  assert.equal(history.versions.length, 1);
+  deny = true;
+  await assert.rejects(executeExtended('get_page_version', { page_id: view, version_id: versionId }, ctx), (e) => e.code === 'PERMISSION_DENIED');
 });
 
 test('completes tasks only through checkbox fields with a current row revision', async (t) => {

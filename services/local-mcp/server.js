@@ -183,9 +183,11 @@ function createCloudApi(config, fetchImpl) {
         signal: controller.signal,
         headers: {
           authorization: `Bearer ${token}`,
-          accept: 'application/json',
+          accept: options.binary === true ? 'application/octet-stream' : 'application/json',
           ...(path.endsWith('/web-update') ? { 'client-version': 'web', 'device-id': 'hambaft-mcp' } : {}),
           ...(path.includes('/inline-comment') ? { 'device-id': 'hambaft-mcp' } : {}),
+          ...(typeof options.idempotencyKey === 'string' && /^[a-f0-9]{64}$/.test(options.idempotencyKey)
+            ? { 'Idempotency-Key': options.idempotencyKey } : {}),
           ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
@@ -198,6 +200,23 @@ function createCloudApi(config, fetchImpl) {
         throw new HttpError(403, 'forbidden', 'not_workspace_member', 'این حساب به workspace انتخاب‌شده دسترسی ندارد.');
       }
       if (!response.ok) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+      if (options.binary === true) {
+        const limit = 2 * 1024 * 1024;
+        if (Number(response.headers.get('content-length')) > limit) throw new HttpError(502, 'response_too_large', 'response_too_large');
+        const reader = response.body?.getReader();
+        if (!reader) throw new HttpError(502, 'invalid_response', 'invalid_response');
+        const chunks = []; let size = 0;
+        try {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            size += value.byteLength;
+            if (size > limit) throw new HttpError(502, 'response_too_large', 'response_too_large');
+            chunks.push(Buffer.from(value));
+          }
+        } finally { await reader.cancel().catch(() => {}); }
+        return Buffer.concat(chunks);
+      }
       const payload = await response.json();
       return extractData(payload, options.method && options.method !== 'GET');
     } catch (error) {
@@ -839,16 +858,6 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           sendEmpty(res, 405, { allow: 'POST', 'www-authenticate': authChallenge(config) });
           return;
         }
-        const bearer = bearerFrom(req);
-        if (!bearer) {
-          sendJson(res, 401, { error: 'unauthorized' }, { 'www-authenticate': authChallenge(config) });
-          return;
-        }
-        const session = await store.read((state) => accessSession(state, bearer));
-        if (!session) {
-          sendJson(res, 401, { error: 'invalid_token' }, { 'www-authenticate': authChallenge(config) });
-          return;
-        }
         const body = await readJson(req);
         if (body.jsonrpc !== '2.0' || typeof body.method !== 'string') {
           sendJson(res, 400, protocolError(body.id, -32600, 'درخواست JSON-RPC معتبر نیست.'));
@@ -858,8 +867,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           sendEmpty(res, 202);
           return;
         }
-        requireScope(session, 'read');
         if (body.method === 'initialize') {
+          rateLimit(req, 'discovery', 600);
           sendJson(res, 200, {
             jsonrpc: '2.0',
             id: body.id,
@@ -867,7 +876,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               protocolVersion: PROTOCOL_VERSIONS.includes(body.params?.protocolVersion)
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
-              serverInfo: { name: 'hambaft-local-mcp', title: 'هم‌بافت', version: '1.10.0' },
+              serverInfo: { name: 'hambaft-local-mcp', title: 'هم‌بافت', version: '1.11.1' },
               instructions: 'برای شناسه‌ها و نسخه از get_database_schema با include_revision استفاده کنید. ابزارهای نوشتن به idempotency_key نیاز دارند. قابلیت‌های اتصال را با get_capabilities بخوانید.',
             },
           });
@@ -878,16 +887,32 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           return;
         }
         if (body.method === 'tools/list') {
+          rateLimit(req, 'discovery', 600);
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools: ALL_TOOLS.map(({ requiredScope, destructive, ...tool }) => ({
             ...tool,
             outputSchema: TOOL_OUTPUT_SCHEMA,
             annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
+            _meta: { securitySchemes: [{ type: 'oauth2', scopes: requiredScope === 'read' ? ['read'] : ['read', requiredScope] }] },
           })) } });
           return;
         }
         if (body.method === 'tools/call') {
           const name = body.params?.name;
           const definition = ALL_TOOLS.find((item) => item.name === name);
+          const bearer = bearerFrom(req);
+          if (!bearer) {
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: {
+              isError: true, content: [{ type: 'text', text: 'برای استفاده از این ابزار وارد هم‌بافت شوید.' }],
+              _meta: { 'mcp/www_authenticate': [authChallenge(config) + ', error="invalid_token"'] },
+            } });
+            return;
+          }
+          const session = await store.read((state) => accessSession(state, bearer));
+          if (!session) {
+            sendJson(res, 401, { error: 'invalid_token' }, { 'www-authenticate': authChallenge(config) });
+            return;
+          }
+          requireScope(session, 'read');
           const meta = { request_id: randomUUID(), workspace_id: session.workspace_id, schema_version: '1.0' };
           if (!definition) {
             sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult({
@@ -913,7 +938,12 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             if (result.replayed) meta.replayed = true;
             sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(result.data, false, meta) });
           } catch (error) {
-            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(toolFailure(error), true, meta) });
+            const result = toolResult(toolFailure(error), true, meta);
+            if (error instanceof HttpError && error.error === 'insufficient_scope') {
+              const scopes = definition.requiredScope === 'read' ? 'read' : `read ${definition.requiredScope}`;
+              result._meta = { 'mcp/www_authenticate': [authChallenge(config) + `, error="insufficient_scope", scope="${scopes}"`] };
+            }
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result });
           }
           return;
         }

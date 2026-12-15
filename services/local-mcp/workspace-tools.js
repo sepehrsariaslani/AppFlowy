@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
@@ -84,6 +84,15 @@ define('set_page_cover', 'کاور صفحه را با حفظ دیگر تنظیم
 }, ['page_id', 'cover', 'expected_revision']), 'write');
 define('restore_page', 'صفحه منتقل‌شده به سطل زباله را بازیابی می‌کند.', write({ page_id: uuid }, ['page_id']), 'write');
 define('get_document', 'سند صفحه را از Cloud محلی می‌خواند.', object({ page_id: uuid, include_revision: { type: 'boolean' } }, ['page_id']));
+define('list_page_versions', 'نسخه‌های سند قابل دسترسی را فهرست می‌کند.', object({
+  page_id: uuid, since: string(40), limit: integer(1, 100),
+}, ['page_id']));
+define('get_page_version', 'متن و بلاک‌های یک نسخه تاریخی سند را می‌خواند.', object({
+  page_id: uuid, version_id: uuid,
+}, ['page_id', 'version_id']));
+define('get_row_history', 'فراداده تاریخچه ردیف قابل دسترسی را فهرست می‌کند.', object({
+  database_id: uuid, row_id: uuid, since: string(40), limit: integer(1, 100),
+}, ['database_id', 'row_id']));
 define('list_inline_comments', 'نظرات درون سند را صفحه‌بندی می‌کند.', object({
   page_id: uuid, limit: integer(1, 100), offset: integer(0, 100000),
 }, ['page_id']));
@@ -294,11 +303,17 @@ define('query_database', 'ردیف‌ها را با صفحه‌بندی، جست
   database_id: uuid, limit: integer(1, 100), cursor: string(2048), search: string(500),
   filters: filterSchema, sorts: sortSchema, include_relations: { type: 'boolean' },
 }, ['database_id']));
-define('preview_changes', 'انتقال یک یا چند صفحه به سطل زباله را بدون اعمال پیش‌نمایش می‌کند.', object({
-  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database_rows', 'delete_select_option', 'delete_database_field'] }, page_id: uuid,
+define('restore_database_version', 'بازیابی پیش‌نمایش‌شده پایگاه را با درخواست نقطه بازگشت در صف سرور قرار می‌دهد.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('get_database_restore_job', 'وضعیت درخواست بازیابی پایگاه را می‌خواند.', object({
+  database_id: uuid, job_id: uuid,
+}, ['database_id', 'job_id']));
+define('preview_changes', 'عملیات حذف یا بازیابی پایگاه را پیش از تأیید پیش‌نمایش می‌کند.', object({
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid,
   page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
-  field_id: fieldId, option_id: fieldId,
+  field_id: fieldId, option_id: fieldId, version_id: uuid,
 }, ['operation']));
 define('apply_changes', 'پیش‌نمایش معتبر را پس از تأیید صریح اعمال می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
@@ -369,6 +384,15 @@ function paginateTitles(items, args) {
   const end = Math.min(offset + (args.limit ?? 50), items.length);
   return { results: items.slice(offset, end), total: items.length, has_more: end < items.length,
     next_cursor: end < items.length ? Buffer.from(JSON.stringify({ offset: end, signature })).toString('base64url') : null };
+}
+
+function checkedRestoreJob(job, workspaceId, databaseId, versionId, jobId) {
+  if (!job || !isUuid(job.job_id) || job.workspace_id !== workspaceId || job.database_id !== databaseId ||
+      versionId && job.target_version !== versionId || jobId && job.job_id !== jobId || typeof job.state !== 'string' ||
+      job.state === 'succeeded' && !isUuid(job.result?.pre_restore_version)) {
+    throw new ToolError('UPSTREAM_ERROR', 'شناسه درخواست بازیابی با پایگاه موردنظر مطابقت ندارد.', true);
+  }
+  return job;
 }
 
 function safePagePath(base, id) { return base + '/page-view/' + id; }
@@ -1046,6 +1070,38 @@ export async function executeExtended(name, args, context) {
     const page = await pageInfo(cloud, token, base, args.page_id);
     return args.include_revision ? { page, revision: pageRevision(page) } : page;
   }
+  if (['list_page_versions', 'get_page_version', 'get_row_history'].includes(name)) {
+    let objectId;
+    if (name === 'get_row_history') {
+      await databaseAccess(cloud, token, base, args.database_id);
+      const rows = await cloud(`${base}/database/${args.database_id}/row`, token);
+      if (!Array.isArray(rows) || !rows.some((row) => row.id === args.row_id)) {
+        throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه داده تعلق ندارد.');
+      }
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
+      row.doc.destroy();
+      objectId = args.row_id;
+    } else {
+      const page = await pageInfo(cloud, token, base, args.page_id);
+      if (page?.layout !== 0 && page?.layout !== 'Document') throw new ToolError('VALIDATION_ERROR', 'صفحه از نوع سند نیست.');
+      const permission = await cloud(`${base}/collab/${args.page_id}/permission?collab_type=0`, token);
+      if (permission?.object_id !== args.page_id || permission.collab_type !== 0 || permission.can_read !== true) {
+        throw new ToolError('PERMISSION_DENIED', 'مجوز خواندن سند تأیید نشد.');
+      }
+      objectId = args.page_id;
+    }
+    const path = `${base}/collab/${objectId}/history`;
+    if (name === 'get_page_version') {
+      const bytes = await cloud(`${path}/${args.version_id}?collab_type=0`, token, { binary: true });
+      return { page_id: objectId, version_id: args.version_id, ...readDocumentVersion(bytes) };
+    }
+    const since = args.since ? Date.parse(args.since) : null;
+    if (args.since && !Number.isFinite(since)) throw new ToolError('VALIDATION_ERROR', 'زمان آغاز تاریخچه معتبر نیست.');
+    const versions = await cloud(path + (since === null ? '' : '?' + new URLSearchParams({ since: String(since) })), token);
+    if (!Array.isArray(versions)) throw new ToolError('UPSTREAM_ERROR', 'تاریخچه معتبر نیست.', true);
+    const limit = args.limit ?? 50;
+    return { versions: versions.slice(0, limit), has_more: versions.length > limit };
+  }
   if (name === 'get_document') {
     const page = await pageInfo(cloud, token, base, args.page_id);
     if (page?.layout !== 0 && page?.layout !== 'Document') throw new ToolError('VALIDATION_ERROR', 'صفحه از نوع سند نیست.');
@@ -1089,6 +1145,11 @@ export async function executeExtended(name, args, context) {
     const last = versions.at(-1);
     return { versions, next: versions.length === 30 && last?.changed_at && isUuid(last.version)
       ? { before_changed_at: last.changed_at, before_version: last.version } : null };
+  }
+  if (name === 'get_database_restore_job') {
+    await databaseAccess(cloud, token, base, args.database_id);
+    const job = await cloud(`${base}/database/${args.database_id}/history/restore-jobs/${args.job_id}`, token);
+    return checkedRestoreJob(job, workspaceId, args.database_id, null, args.job_id);
   }
   if (name === 'list_trashed_database_rows' || name === 'restore_database_rows') {
     const writing = name === 'restore_database_rows';
@@ -1765,6 +1826,32 @@ export async function executeExtended(name, args, context) {
     return result;
   }
   if (name === 'preview_changes') {
+    if (args.operation === 'restore_database_version') {
+      if (!args.database_id || !args.version_id || args.page_id || args.page_ids || args.row_ids || args.field_id || args.option_id) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش بازیابی معتبر نیستند.');
+      }
+      await databaseAccess(cloud, token, base, args.database_id, true);
+      let version, cursor;
+      for (let i = 0; i < 20; i++) {
+        const page = await executeExtended('list_database_history', { database_id: args.database_id, ...(cursor ?? {}) }, context);
+        version = page.versions.find((item) => item.version === args.version_id);
+        if (version || !page.next) break;
+        cursor = page.next;
+      }
+      if (!version) throw new ToolError('RESOURCE_NOT_FOUND', 'نسخه در ۶۰۰ مورد نخست تاریخچه پیدا نشد.');
+      const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+      const revision = state.revision; state.doc.destroy();
+      const previewId = randomUUID();
+      await store.update((storeState) => {
+        storeState.previews ??= {};
+        for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
+        storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
+          versionId: args.version_id, revision, expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, version, expires_in: 300, requires_confirmation: true,
+        warning: 'ساختار و ردیف‌های پایگاه با نسخه انتخابی جایگزین می‌شوند. سرور پیش از بازیابی نقطه بازگشت می‌سازد.' };
+    }
+    if (args.version_id) throw new ToolError('VALIDATION_ERROR', 'شناسه نسخه فقط برای بازیابی پایگاه معتبر است.');
     if (args.operation === 'delete_database_field') {
       if (!args.database_id || !args.field_id || args.option_id || args.page_id || args.page_ids || args.row_ids) {
         throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش فیلد معتبر نیستند.');
@@ -1841,7 +1928,7 @@ export async function executeExtended(name, args, context) {
     });
     return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
   }
-  if (name === 'apply_changes' || name === 'delete_page' || name === 'delete_database_rows' || name === 'delete_select_option' || name === 'delete_database_field') {
+  if (name === 'apply_changes' || name === 'delete_page' || name === 'delete_database_rows' || name === 'delete_select_option' || name === 'delete_database_field' || name === 'restore_database_version') {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
     const preview = await store.update((state) => {
       const item = state.previews?.[args.preview_id];
@@ -1851,6 +1938,18 @@ export async function executeExtended(name, args, context) {
       item.used = true;
       return item;
     });
+    if (preview.operation === 'restore_database_version' && ['apply_changes', 'restore_database_version'].includes(name)) {
+      await databaseAccess(cloud, token, base, preview.databaseId, true);
+      const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: preview.databaseId });
+      try {
+        if (state.revision !== preview.revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه پس از پیش‌نمایش تغییر کرده است.');
+      } finally { state.doc.destroy(); }
+      const job = await cloud(`${base}/database/${preview.databaseId}/history/${preview.versionId}/restore-jobs`, token, {
+        method: 'POST', body: { require_checkpoint: true }, idempotencyKey: digest([userId, workspaceId, args.idempotency_key]),
+      });
+      return { database_id: preview.databaseId, job: checkedRestoreJob(job, workspaceId, preview.databaseId, preview.versionId) };
+    }
+    if (name === 'restore_database_version') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش بازیابی پایگاه لازم است.');
     if (preview.operation === 'delete_database_field' && ['apply_changes', 'delete_database_field'].includes(name)) {
       await databaseAccess(cloud, token, base, preview.databaseId, true);
       let snapshot;
@@ -1971,7 +2070,7 @@ export async function runAudited(name, args, context, execute) {
     const page = args.parent_id ?? args.page_id ?? args.view_id;
     if (page) await assertPageWritable(cloud, token, base, page);
     const inverse = previous.result?.inverse;
-    if (previous.result?.database_id && ['apply_changes', 'delete_select_option'].includes(name)) {
+    if (previous.result?.database_id && ['apply_changes', 'delete_select_option', 'restore_database_version'].includes(name)) {
       await databaseAccess(cloud, token, base, previous.result.database_id, true);
     }
     if (inverse?.database_id) await databaseAccess(cloud, token, base, inverse.database_id, true);

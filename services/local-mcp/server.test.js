@@ -34,9 +34,14 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const calls = [];
   const fetchImpl = async (url, options) => {
     calls.push({ path: url.pathname, token: options.headers.authorization.slice(7) });
+    if (url.pathname.includes('/history/')) {
+      assert.equal(options.headers.accept, 'application/octet-stream');
+      return new Response(Uint8Array.from([255]));
+    }
     const data = url.pathname === '/api/workspace'
       ? [{ workspace_id: workspace, role: 'Owner' }]
-      : url.pathname.endsWith('/permission') ? { object_id: database, collab_type: 1, governing_view_id: database, can_read: true, can_write: true }
+      : url.pathname.endsWith('/permission') ? { object_id: database, collab_type: Number(url.searchParams.get('collab_type')), governing_view_id: database, can_read: true, can_write: true }
+      : url.pathname.includes('/page-view/') ? { view: { view_id: database, layout: 0 } }
       : url.pathname.endsWith('/database') ? [{ id: database, views: [] }]
       : url.pathname.endsWith('/folder') ? { view_id: database, access_level: 50, children: [] }
       : url.pathname.endsWith('/fields') ? [{ id: 'SqwRg1', name: 'Name', field_type: 'RichText' }]
@@ -64,8 +69,15 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal(metadata.issuer, origin);
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
   const unauth = await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' });
-  assert.equal(unauth.status, 401);
-  assert.match(unauth.headers.get('www-authenticate'), /oauth-protected-resource\/mcp/);
+  assert.equal(unauth.status, 200);
+  const publicList = await (await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
+  assert.ok(publicList.result.tools.length >= 90);
+  assert.deepEqual(publicList.result.tools.find((t) => t.name === 'create_page')._meta.securitySchemes,
+    [{ type: 'oauth2', scopes: ['read', 'write'] }]);
+  const unlinked = await (await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_workspace' } })).json();
+  assert.equal(unlinked.result.isError, true);
+  assert.match(unlinked.result._meta['mcp/www_authenticate'][0], /oauth-protected-resource\/mcp/);
+  assert.equal(calls.length, 0);
   assert.equal((await json('/api/mcp/oauth/register', { client_name: 'bad', redirect_uris: ['http://evil.test/cb'] })).status, 400);
   const registration = await json('/api/mcp/oauth/register', { client_name: 'ChatGPT', redirect_uris: [redirect], token_endpoint_auth_method: 'none' });
   assert.equal(registration.status, 201);
@@ -95,7 +107,7 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const tools = (await (await rpc('tools/list')).json()).result.tools;
   assert.ok(tools.length >= 30);
   assert.equal(new Set(tools.map((tool) => tool.name)).size, tools.length);
-  for (const name of ['get_capabilities', 'search_pages', 'search_databases', 'search_rows', 'create_project', 'create_task', 'create_subtask',
+  for (const name of ['get_capabilities', 'list_page_versions', 'get_page_version', 'get_row_history', 'search_pages', 'search_databases', 'search_rows', 'create_project', 'create_task', 'create_subtask',
     'update_project', 'update_task', 'complete_task', 'get_project_summary', 'get_project_progress', 'create_page', 'create_database', 'create_database_field', 'update_database_field',
     'create_relation_field', 'create_database_view', 'update_database_view', 'update_database_row',
     'create_rollup_field', 'create_formula_field', 'create_dashboard', 'get_dashboard', 'update_dashboard',
@@ -112,6 +124,9 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal(listed.result.isError, undefined);
   assert.equal(listed.result.structuredContent.success, true);
   assert.equal(listed.result.structuredContent.data[0].id, database);
+  const preview = await (await rpc('tools/call', { name: 'get_page_version',
+    arguments: { page_id: database, version_id: loginSession } })).json();
+  assert.equal(preview.result.structuredContent.error.code, 'VERSION_CONFLICT');
   const write = await (await rpc('tools/call', { name: 'create_database_row', arguments: { database_id: database, cells: {} } })).json();
   assert.equal(write.result.isError, true);
   assert.equal(verifyGoTrueToken(calls.at(-1).token, secret).sub, user);
@@ -136,11 +151,12 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
     params: { name: 'apply_changes', arguments: { preview_id: database, confirm: true, idempotency_key: 'delete-001' } },
   }, writeTokens.access_token)).json();
   assert.equal(deniedDelete.result.structuredContent.error.code, 'PERMISSION_DENIED');
+  assert.match(deniedDelete.result._meta['mcp/www_authenticate'][0], /scope="read delete"/);
   const refresh = { grant_type: 'refresh_token', client_id: clientId, refresh_token: tokens.refresh_token };
   const refreshed = await (await form(refresh)).json();
   assert.ok(refreshed.access_token);
   assert.equal((await form(refresh)).status, 400);
-  assert.equal((await rpc('tools/list')).status, 401);
+  assert.equal((await rpc('tools/call', { name: 'get_workspace' })).status, 401);
   const revoke = await fetch(base + '/api/mcp/oauth/revoke', {
     method: 'POST', body: new URLSearchParams({ client_id: clientId, token: refreshed.refresh_token }),
   });
