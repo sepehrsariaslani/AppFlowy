@@ -225,6 +225,36 @@ test('observes field changes only after consent and executes through the audited
   } finally { f.close(); }
 });
 
+test('enables independent watches and rejects a cycle across enabled rules', async () => {
+  const f = fixture();
+  try {
+    const fields = f.docs.get(db).getMap('data').get('database').get('fields');
+    for (const id of ['label', 'note']) {
+      const field = new Y.Map(); fields.set(id, field);
+      field.set('id', id); field.set('name', id); field.set('ty', 0);
+    }
+    const cloud = f.context.cloud;
+    f.context.cloud = async (path, token, options) => path.endsWith('/fields')
+      ? [{ id: 'amount', field_type: 'Number' }, { id: 'label', field_type: 'RichText' },
+        { id: 'note', field_type: 'RichText' }] : cloud(path, token, options);
+    f.context.scope = 'read write delete offline_access'; f.context.sessionId = 'family';
+    const create = async (trigger, cells, key) => (await f.run('create_automation', {
+      database_id: db, name: key, trigger: 'field_changed', trigger_field_id: trigger,
+      conditions: [], cells, idempotency_key: 'create-' + key,
+    })).data;
+    const enable = (rule, key) => f.run('enable_automation', { automation_id: rule.automation_id,
+      expected_revision: rule.revision, confirm: true, idempotency_key: 'enable-' + key });
+    const first = await create('amount', { label: 'اول' }, 'first');
+    const second = await create('note', { label: 'دوم' }, 'second');
+    const cycle = await create('label', { amount: 10 }, 'cycle');
+    assert.equal((await enable(first, 'first')).data.enabled, true);
+    assert.equal((await enable(second, 'second')).data.enabled, true);
+    await assert.rejects(enable(cycle, 'cycle'), e => e.code === 'VALIDATION_ERROR');
+    const rules = await executeExtended('list_automations', { database_id: db }, f.context);
+    assert.equal(rules.filter(rule => rule.enabled).length, 2);
+  } finally { f.close(); }
+});
+
 test('writes native row comments and sends validated mentions for an automation', async () => {
   const f = fixture(), recipient = '12345678-1234-4234-8234-123456789abc';
   try {

@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { JsonStore } from './store.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
 import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
-import { pollAutomationWatch, recoverAutomationWatches } from './automation-watches.js';
+import { pollAutomationWatches, recoverAutomationWatches } from './automation-watches.js';
 import { ToolError } from './tool-query.js';
 import { COMPACT_PATH, MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
 import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited, snapshotAutomationTrigger } from './workspace-tools.js';
@@ -936,7 +936,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.54.0' },
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.55.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -956,7 +956,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.54.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.55.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }
@@ -1072,7 +1072,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
       console.warn(JSON.stringify({ event: 'recurring_worker_failure', code: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' }));
     }
     try {
-      await pollAutomationWatch({ store, authorize: authorizeBackground, snapshot: snapshotAutomationTrigger,
+      await pollAutomationWatches({ store, authorize: authorizeBackground, snapshot: snapshotAutomationTrigger,
         execute: async (_context, rule, event) => {
           const context = { ...await authorizeBackground(rule), eventAutomationId: rule.automation_id };
           limitTool(context.session, 'write');

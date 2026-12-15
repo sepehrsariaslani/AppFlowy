@@ -1,4 +1,5 @@
 import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
+import { MAX_WATCH_ROWS, MAX_WATCH_RULES, validateAutomationWatchSet } from './automation-watches.js';
 import { mutateRowComment, readRowComments } from './native-row-comments.js';
 import { documentSearchText, rankLocalSemantic } from './local-semantic.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -1562,8 +1563,8 @@ export async function snapshotAutomationTrigger(context, databaseId, fieldId) {
     throw new ToolError('INVALID_FIELD_TYPE', 'محرک فقط فیلد متن، عدد، گزینه، تیک یا پیوند را می‌پذیرد.');
   }
   const refs = await cloud(base + '/database/' + databaseId + '/row', token);
-  if (!Array.isArray(refs) || refs.length > 50 || refs.some((r) => !isUuid(r.id)) || new Set(refs.map((r) => r.id)).size !== refs.length) {
-    throw new ToolError('LIMIT_EXCEEDED', 'محرک تا ۵۰ ردیف معتبر را پشتیبانی می‌کند.');
+  if (!Array.isArray(refs) || refs.length > MAX_WATCH_ROWS || refs.some((r) => !isUuid(r.id)) || new Set(refs.map((r) => r.id)).size !== refs.length) {
+    throw new ToolError('LIMIT_EXCEEDED', 'محرک حداکثر ۱۰۰ ردیف معتبر را پشتیبانی می‌کند.');
   }
   const snapshot = {};
   for (let i = 0; i < refs.length; i += 4) {
@@ -2119,7 +2120,7 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
-    limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, bulk_reciprocal_links: 50, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
+    limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, bulk_reciprocal_links: 50, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50, automation_watch_rows: MAX_WATCH_ROWS, automation_watch_rules_per_database: MAX_WATCH_RULES },
     unsupported: ['multiple_two_way_fields_per_row', 'bulk_overlapping_self_reciprocal_relation', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
@@ -2280,6 +2281,7 @@ export async function executeExtended(name, args, context) {
         if (!current || current.deleted || current.revision !== args.expected_revision) {
           throw new ToolError('VERSION_CONFLICT', 'گردش‌کار هم‌زمان تغییر کرده است.');
         }
+        if (watchSnapshot) validateAutomationWatchSet(Object.values(state.automations ?? {}), current);
         if (name === 'update_automation') {
           for (const key of ['name', 'conditions', 'cells', 'trigger', 'trigger_field_id', 'notification']) if (args[key] !== undefined) current[key] = args[key];
           if (args.clear_notification) delete current.notification;
@@ -2288,10 +2290,6 @@ export async function executeExtended(name, args, context) {
         } else if (name === 'delete_automation') { current.deleted = true; current.enabled = false; }
         else current.enabled = name === 'enable_automation';
         if (watchSnapshot) {
-          if (Object.values(state.automations ?? {}).some((item) => item.automation_id !== current.automation_id &&
-              item.workspace_id === workspaceId && item.database_id === current.database_id && item.enabled && item.trigger === 'field_changed' && !item.deleted)) {
-            throw new ToolError('VERSION_CONFLICT', 'در این پایگاه یک محرک خودکار دیگر فعال است.');
-          }
           current.session_family_id = context.sessionId;
           state.automationWatches ??= {};
           state.automationWatches[current.automation_id] = { snapshot: watchSnapshot, checked_at: Date.now() };

@@ -1,6 +1,34 @@
 import { randomUUID } from 'node:crypto';
 import { digest, ToolError } from './tool-query.js';
 
+export const MAX_WATCH_ROWS = 100;
+export const MAX_WATCH_RULES = 8;
+export const MAX_WATCH_EVENTS = 10;
+
+// Rules that write another rule's trigger form a directed dependency graph.
+// Check it inside the same store update that enables the new rule.
+export function validateAutomationWatchSet(rules, candidate) {
+  const active = rules.filter((rule) => rule.enabled && !rule.deleted && rule.trigger === 'field_changed' &&
+    rule.workspace_id === candidate.workspace_id && rule.database_id === candidate.database_id &&
+    rule.automation_id !== candidate.automation_id).concat(candidate);
+  if (active.length > MAX_WATCH_RULES) throw new ToolError('LIMIT_EXCEEDED', 'تعداد محرک‌های فعال پایگاه بیش از حد مجاز است.');
+  const edges = new Map(), visiting = new Set(), done = new Set();
+  for (const rule of active) {
+    const from = rule.trigger_field_id;
+    if (!from) throw new ToolError('VALIDATION_ERROR', 'فیلد محرک معتبر نیست.');
+    if (!edges.has(from)) edges.set(from, new Set());
+    for (const field of Object.keys(rule.cells ?? {})) edges.get(from).add(field);
+  }
+  function visit(field) {
+    if (visiting.has(field)) throw new ToolError('VALIDATION_ERROR', 'گردش‌کارها چرخه تغییر فیلد ایجاد می‌کنند.');
+    if (done.has(field)) return;
+    visiting.add(field);
+    for (const next of edges.get(field) ?? []) visit(next);
+    visiting.delete(field); done.add(field);
+  }
+  for (const field of edges.keys()) visit(field);
+}
+
 function disable(rule, now) {
   rule.enabled = false; delete rule.session_family_id;
   rule.version++; rule.updated_at = now;
@@ -25,11 +53,11 @@ export async function recoverAutomationWatches(store, now = Date.now()) {
   });
 }
 
-// Poll one rule per tick. New rows establish a baseline. Intermediate changes
+// New rows establish a baseline. Intermediate changes
 // between polls cannot be observed. All writes use the ordinary audited tool.
-export async function pollAutomationWatch({ store, authorize, snapshot, execute, now = Date.now() }) {
+export async function pollAutomationWatch({ store, authorize, snapshot, execute, now = Date.now(), excludeIds = new Set() }) {
   const rule = await store.read((state) => Object.values(state.automations ?? {})
-    .filter((r) => r.enabled && !r.deleted && r.trigger === 'field_changed' && state.automationWatches?.[r.automation_id])
+    .filter((r) => r.enabled && !r.deleted && r.trigger === 'field_changed' && !excludeIds.has(r.automation_id) && state.automationWatches?.[r.automation_id])
     .sort((a, b) => state.automationWatches[a.automation_id].checked_at - state.automationWatches[b.automation_id].checked_at)[0]);
   if (!rule) return null;
   const id = rule.automation_id;
@@ -54,9 +82,13 @@ export async function pollAutomationWatch({ store, authorize, snapshot, execute,
   const events = await store.update((state) => {
     const r = state.automations?.[id], watch = state.automationWatches?.[id];
     if (!r?.enabled || r.revision !== rule.revision || !watch || watch.running) return null;
-    const changed = Object.entries(current).filter(([row, value]) =>
+    const allChanged = Object.entries(current).filter(([row, value]) =>
       watch.snapshot[row] && watch.snapshot[row].value_hash !== value.value_hash);
-    watch.snapshot = current; watch.checked_at = now; watch.running = changed.length > 0;
+    const changed = allChanged.slice(0, MAX_WATCH_EVENTS);
+    const previous = watch.snapshot;
+    watch.snapshot = { ...current };
+    for (const [row] of allChanged.slice(MAX_WATCH_EVENTS)) watch.snapshot[row] = previous[row];
+    watch.checked_at = now; watch.running = changed.length > 0;
     state.automationWatchRuns ??= [];
     const runs = changed.map(([row, value]) => ({ run_id: randomUUID(), automation_id: id,
       user_id: rule.user_id, workspace_id: rule.workspace_id, row_id: row, row_revision: value.revision,
@@ -93,4 +125,15 @@ export async function pollAutomationWatch({ store, authorize, snapshot, execute,
     }
   });
   return { automation_id: id, status: 'checked', changes: events.length };
+}
+
+// Visit at most four rules per tick. Oldest checks run first across ticks.
+export async function pollAutomationWatches(options) {
+  const visited = new Set(), results = [];
+  for (let i = 0; i < 4; i++) {
+    const result = await pollAutomationWatch({ ...options, excludeIds: visited });
+    if (!result) break;
+    visited.add(result.automation_id); results.push(result);
+  }
+  return results;
 }
