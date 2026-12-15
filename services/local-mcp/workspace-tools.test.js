@@ -211,6 +211,18 @@ test('queries saved grid order and sorts and rejects unsupported saved filters',
   await assert.rejects(queryGridView({ ...context, view: { ...view, filters: [{}] } }), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
 });
 
+test('queries nested saved grid filters with mixed operators', async () => {
+  const f = fixture();
+  const leaf = (condition, content) => ({ filter_type: 2, field_id: 'number', ty: 1, condition, content });
+  const view = { id: page, layout: 0, groups: [], sorts: [],
+    row_orders: [1, 2, 3, 4].map((n) => ({ id: row(n) })),
+    filters: [{ filter_type: 1, children: [leaf(0, '1'), {
+      filter_type: 0, children: [leaf(2, '2'), leaf(5, '3')],
+    }] }] };
+  const result = await queryGridView({ cloud: f.cloud, base, token: 'test', databaseId: db, view, args: {} });
+  assert.deepEqual(result.rows.map((r) => r.id), [row(1), row(3)]);
+});
+
 test('reads relation cells through authorized collabs and validates relation writes', async (t) => {
   const f = fixture();
   const ctx = await makeContext(t, f);

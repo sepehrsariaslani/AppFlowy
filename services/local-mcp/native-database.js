@@ -534,6 +534,49 @@ export function restoreNativeLinkedView(state, viewId, snapshot) {
   } finally { doc.destroy(); }
 }
 
+// Match the editor's layout initialization for table, board and calendar.
+export function setNativeViewLayout(state, viewId, layout, fieldId) {
+  const view = nativeView(state, viewId), current = Number(view.get('layout'));
+  const next = { grid: 0, board: 1, calendar: 2 }[layout];
+  const fields = state.database.get('fields'), orders = view.get('field_orders');
+  const layouts = view.get('layout_settings'), groups = view.get('groups');
+  if (![0, 1, 2].includes(current) || next === undefined || !(fields instanceof Y.Map) ||
+      !(orders instanceof Y.Array) || layouts !== undefined && !(layouts instanceof Y.Map) ||
+      groups !== undefined && !(groups instanceof Y.Array)) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'تغییر این چیدمان پشتیبانی نمی‌شود.');
+  }
+  if (next === 0 && fieldId !== undefined || next !== 0 && !fieldId) {
+    throw new ToolError('VALIDATION_ERROR', 'برای برد و تقویم فیلد لازم است و برای جدول نباید فیلدی تعیین شود.');
+  }
+  if (next !== 0) {
+    const field = fields.get(fieldId), type = field instanceof Y.Map && Number(field.get('ty'));
+    if (!orders.toArray().some((entry) => entry?.id === fieldId) ||
+        !(next === 1 ? [3, 4, 5] : [2, 8, 9]).includes(type)) {
+      throw new ToolError('INVALID_FIELD_TYPE', 'فیلد انتخاب‌شده برای چیدمان مناسب نیست.');
+    }
+    const setting = layouts?.get(String(next));
+    if (setting !== undefined && !(setting instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات چیدمان معتبر نیست.');
+  }
+  state.doc.transact(() => {
+    view.set('layout', next);
+    if (next === 0 && current === 1 && groups?.length) groups.delete(0, groups.length);
+    if (next === 0) return;
+    let settings = layouts;
+    if (!settings) { settings = new Y.Map(); view.set('layout_settings', settings); }
+    let setting = settings.get(String(next));
+    if (!setting) {
+      setting = new Y.Map(); settings.set(String(next), setting);
+      if (next === 1) {
+        setting.set('hide_ungrouped_column', false); setting.set('hide_empty_groups', false); setting.set('collapse_hidden_groups', true);
+      } else {
+        setting.set('layout_ty', 0); setting.set('show_week_numbers', true); setting.set('show_weekends', true);
+      }
+    }
+    if (next === 1) setNativeViewGroup(state, viewId, fieldId);
+    else setting.set('field_id', fieldId);
+  }, 'hambaft-mcp');
+}
+
 export function readNativeGridQuery(state, viewId) {
   const view = nativeView(state, viewId);
   const orders = view.get('row_orders');
@@ -656,6 +699,45 @@ export function setNativeViewFilters(state, viewId, operator, rules) {
       children.push(leaves);
       filters.push([group]);
     }
+  }, 'hambaft-mcp');
+}
+
+export function setNativeViewFilterTree(state, viewId, tree) {
+  const view = nativeView(state, viewId), current = view.get('filters');
+  if (Number(view.get('layout')) !== 0 || current !== undefined && !(current instanceof Y.Array)) {
+    throw new ToolError('VALIDATION_ERROR', 'ساختار فیلتر این نما پشتیبانی نمی‌شود.');
+  }
+  const fields = describeNativeFields(state);
+  let leaves = 0, groups = 0;
+  const makeNode = (values) => {
+    const node = new Y.Map();
+    node.set('id', randomBytes(6).toString('base64url'));
+    for (const [key, value] of Object.entries(values)) node.set(key, value);
+    return node;
+  };
+  function compile(group, depth) {
+    if (!group || !['and', 'or'].includes(group.operator) || !Array.isArray(group.rules) ||
+        !Array.isArray(group.groups ?? []) || depth > 3 || ++groups > 20) {
+      throw new ToolError('VALIDATION_ERROR', 'ساختار گروه فیلتر معتبر نیست.');
+    }
+    leaves += group.rules.length;
+    if (leaves > 20 || depth && !group.rules.length && !group.groups?.length) {
+      throw new ToolError('LIMIT_EXCEEDED', 'تعداد قواعد یا گروه‌های فیلتر معتبر نیست.');
+    }
+    const children = compileSimpleViewFilters(fields, group.rules).map((rule) => makeNode({ ...rule, filter_type: 2 }));
+    for (const child of group.groups ?? []) children.push(compile(child, depth + 1));
+    if (!children.length) return null;
+    if (children.length === 1) return children[0];
+    const node = makeNode({ filter_type: group.operator === 'and' ? 0 : 1 }), list = new Y.Array();
+    list.push(children); node.set('children', list);
+    return node;
+  }
+  const root = compile(tree, 0);
+  state.doc.transact(() => {
+    let filters = current;
+    if (!filters) { filters = new Y.Array(); view.set('filters', filters); }
+    if (filters.length) filters.delete(0, filters.length);
+    if (root) filters.push([root]);
   }, 'hambaft-mcp');
 }
 

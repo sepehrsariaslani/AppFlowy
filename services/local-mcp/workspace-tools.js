@@ -7,6 +7,7 @@ import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup } from './native-rollup.js';
+import { setNativeViewFilterTree, setNativeViewLayout } from './native-database.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
 const uuid = { type: 'string', format: 'uuid' };
@@ -278,16 +279,26 @@ define('set_view_sorts', 'مرتب‌سازی ذخیره‌شده نما را ب
 define('set_view_groups', 'نمای جدول، برد، فهرست، گالری یا خط زمان را با فیلد انتخاب یا تیک گروه‌بندی می‌کند. حذف شناسه فیلد گروه‌بندی را پاک می‌کند.', write({
   database_id: uuid, view_id: uuid, field_id: fieldId, expected_revision: revisionSchema,
 }, ['database_id', 'view_id', 'expected_revision']), 'write');
-define('set_view_filters', 'فیلترهای نمای جدولی را با قواعد متن، عدد و تیک و کنترل نسخه جایگزین می‌کند.', write({
-  database_id: uuid, view_id: uuid, operator: { type: 'string', enum: ['and', 'or'] },
-  rules: { type: 'array', maxItems: 20, items: object({
+const viewFilterRule = object({
     field_id: fieldId,
     condition: { type: 'string', enum: ['equals', 'not_equals', 'contains', 'not_contains', 'starts_with', 'ends_with',
       'is_empty', 'is_not_empty', 'greater_than', 'less_than', 'at_least', 'at_most', 'checked', 'unchecked'] },
     value: { type: 'string', maxLength: 1000 },
-  }, ['field_id', 'condition']) },
+  }, ['field_id', 'condition']);
+const filterOperator = { type: 'string', enum: ['and', 'or'] };
+const viewFilterRules = { type: 'array', maxItems: 20, items: viewFilterRule };
+function viewFilterGroup(depth = 0) {
+  return object({ operator: filterOperator, rules: viewFilterRules,
+    ...(depth < 3 ? { groups: { type: 'array', maxItems: 20, items: viewFilterGroup(depth + 1) } } : {}) },
+  ['operator', 'rules']);
+}
+define('set_view_filters', 'فیلترهای نمای جدولی را با قواعد متن، عدد و تیک و کنترل نسخه جایگزین می‌کند.', write({
+  database_id: uuid, view_id: uuid, operator: filterOperator, rules: viewFilterRules,
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'view_id', 'operator', 'rules', 'expected_revision']), 'write');
+define('set_view_filter_tree', 'گروه‌های تو در توی فیلتر نمای جدولی را با کنترل نسخه جایگزین می‌کند.', write({
+  database_id: uuid, view_id: uuid, tree: viewFilterGroup(), expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'tree', 'expected_revision']), 'write');
 define('get_database_schema', 'ساختار فیلدها و نماهای پایگاه داده را می‌خواند.', object({
   database_id: uuid, include_revision: { type: 'boolean' },
 }, ['database_id']));
@@ -413,6 +424,10 @@ define('create_formula_field', 'فرمول را با قواعد ویرایشگر
 define('update_database_view', 'نام و مرتب‌سازی نمای موجود را با کنترل نسخه تغییر می‌دهد.', write({
   database_id: uuid, view_id: uuid, name: string(200), sorts: sortSchema, expected_revision: revisionSchema,
 }, ['database_id', 'view_id', 'expected_revision']), 'write');
+define('set_view_layout', 'چیدمان جدول، برد یا تقویم را با فیلد لازم و کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
+  field_id: fieldId, expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'layout', 'expected_revision']), 'write');
 define('update_database_field', 'نام، فرمول یا تنظیمات Rollup فیلد را با کنترل نسخه تغییر می‌دهد.', write({
   database_id: uuid, field_id: fieldId, name: string(200), expression: string(4000),
   rollup: object({ relation_field_id: fieldId, target_field_id: fieldId, calculation: calculationSchema },
@@ -1352,7 +1367,7 @@ export async function executeExtended(name, args, context) {
     limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
-      'primary_or_embedded_view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query',
+      'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'grouped_view_query', 'advanced_chart_query',
       'attachment_row_link', 'nested_or_list_rollup_evaluation', 'member_role_change_except_guest_promotion_or_removal',
       'automatic_event_triggers_or_scheduling', 'native_web_automation_buttons', 'page_version_restore'],
   };
@@ -2482,6 +2497,15 @@ export async function executeExtended(name, args, context) {
   if (name === 'update_database') {
     return executeExtended('update_database_view', args, context);
   }
+  if (name === 'set_view_layout') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    await assertPageWritable(cloud, token, base, args.view_id);
+    const page = await pageInfo(cloud, token, base, args.view_id);
+    if (page?.extra?.dashboard_owner) throw new ToolError('UNSUPPORTED_CAPABILITY', 'چیدمان نمای متعلق به داشبورد از این مسیر تغییر نمی‌کند.');
+    const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id },
+      args.expected_revision, (state) => setNativeViewLayout(state, args.view_id, args.layout, args.field_id));
+    return { view_id: args.view_id, revision };
+  }
   if (name === 'update_database_view') {
     if (args.name === undefined && args.sorts === undefined) throw new ToolError('VALIDATION_ERROR', 'نام یا مرتب‌سازی لازم است.');
     await databaseAccess(cloud, token, base, args.database_id, true);
@@ -2719,7 +2743,7 @@ export async function executeExtended(name, args, context) {
       : action === 'move' ? [args.block_id, args.after_block_id ?? null] : [args.block_id];
     return mutateDocumentBlocks(context, args.expected_revision, action, ...values);
   }
-  if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts', 'set_view_filters', 'set_view_groups'].includes(name)) {
+  if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts', 'set_view_filters', 'set_view_filter_tree', 'set_view_groups'].includes(name)) {
     const writeView = !['get_database_view', 'query_database_view'].includes(name);
     await databaseAccess(cloud, token, base, args.database_id, writeView);
     if (writeView) await assertPageWritable(cloud, token, base, args.view_id);
@@ -2728,6 +2752,7 @@ export async function executeExtended(name, args, context) {
     if (writeView) {
       const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
         if (name === 'set_view_filters') setNativeViewFilters(state, args.view_id, args.operator, args.rules);
+        else if (name === 'set_view_filter_tree') setNativeViewFilterTree(state, args.view_id, args.tree);
         else if (name === 'set_view_sorts') setNativeViewSorts(state, args.view_id, args.sorts);
         else if (name === 'set_view_groups') setNativeViewGroup(state, args.view_id, args.field_id ?? null);
         else setNativeViewVisibility(state, args.view_id, args.field_id, args.visibility);
