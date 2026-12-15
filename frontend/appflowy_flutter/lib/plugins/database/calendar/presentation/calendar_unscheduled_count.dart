@@ -1,4 +1,3 @@
-import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flutter/material.dart';
@@ -14,10 +13,10 @@ class CalendarUnscheduledCount extends StatelessWidget {
     final displayCount = context.locale.languageCode == 'fa'
         ? NumberFormat('0', 'fa').format(count)
         : count.toString();
-    final title = LocaleKeys.calendar_settings_noDateTitle.tr(context: context);
+    final title = 'calendar.settings.noDateTitle'.tr(context: context);
 
     return FlowyTooltip(
-      message: LocaleKeys.calendar_settings_noDateHint.plural(
+      message: 'calendar.settings.noDateHint'.plural(
         count,
         context: context,
         namedArgs: {'count': displayCount},
