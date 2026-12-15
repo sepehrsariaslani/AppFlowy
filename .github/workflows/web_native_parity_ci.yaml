@@ -60,6 +60,8 @@ on:
       - 'apps/web/src/components/chat/components/ai-writer/error.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/loading.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writer-loading.test.tsx'
+      - 'apps/web/src/components/chat/components/ai-writer/writing-input.tsx'
+      - 'apps/web/src/components/chat/components/ai-writer/__tests__/writing-input.test.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writer-error.test.tsx'
       - 'apps/web/src/components/chat/hooks/use-user-loader.ts'
       - 'apps/web/src/components/chat/components/chat-messages/human-question.tsx'
@@ -345,6 +347,8 @@ on:
       - 'apps/web/src/components/chat/components/ai-writer/error.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/loading.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writer-loading.test.tsx'
+      - 'apps/web/src/components/chat/components/ai-writer/writing-input.tsx'
+      - 'apps/web/src/components/chat/components/ai-writer/__tests__/writing-input.test.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writer-error.test.tsx'
       - 'apps/web/src/components/chat/hooks/use-user-loader.ts'
       - 'apps/web/src/components/chat/components/chat-messages/human-question.tsx'
@@ -641,6 +645,7 @@ jobs:
           src/components/chat/components/ai-writer/__tests__/writer-original-review.test.tsx
           src/components/chat/components/ai-writer/__tests__/writer-error.test.tsx
           src/components/chat/components/ai-writer/__tests__/writer-loading.test.tsx
+          src/components/chat/components/ai-writer/__tests__/writing-input.test.tsx
           src/components/editor/__tests__/ai-selection-guard.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.import.test.ts
