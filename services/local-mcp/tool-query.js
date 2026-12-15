@@ -22,11 +22,12 @@ export const simpleFilterConditions = {
   4: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
   5: { checked: 0, unchecked: 1 },
   10: { is_empty: 0, is_not_empty: 1, contains: 2, not_contains: 3 },
+  15: { contains: 0, not_contains: 1, is_empty: 2, is_not_empty: 3 },
 };
 
 function simpleFieldType(field) {
   if (typeof field?.type === 'number') return field.type;
-  return ({ richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singleselect: 3, multiselect: 4, checkbox: 5, relation: 10 })[String(field?.field_type).toLowerCase()];
+  return ({ richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singleselect: 3, multiselect: 4, checkbox: 5, relation: 10, person: 15 })[String(field?.field_type).toLowerCase()];
 }
 
 function dateFilterContent(value, range) {
@@ -94,6 +95,15 @@ function dayKey(formatter, timestamp) {
 }
 
 const rowUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function personFilterIds(value) {
+  let ids;
+  try { ids = JSON.parse(value); } catch { ids = null; }
+  if (!Array.isArray(ids) || !ids.length || ids.length > 20 || ids.some((id) => typeof id !== 'string' || !rowUuid.test(id)) || new Set(ids).size !== ids.length) {
+    throw new ToolError('VALIDATION_ERROR', 'شناسه‌های افراد فیلتر معتبر نیستند.');
+  }
+  return ids;
+}
+
 export function relationFilterIds(value) {
   let ids;
   try { ids = JSON.parse(value); } catch { ids = null; }
@@ -155,6 +165,10 @@ export function compileSimpleViewFilters(fields, rules) {
       }
       return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: ids.join(',') }) };
     }
+    if (type === 15) {
+      const ids = noValue ? [] : personFilterIds(rule.value);
+      return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: JSON.stringify(ids) }) };
+    }
     if (type === 10) {
       const ids = noValue ? [] : relationFilterIds(rule.value);
       return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: JSON.stringify(ids) }) };
@@ -212,6 +226,27 @@ function compileStoredViewFilters(nodes, fields, keys, timeZone, now) {
         const start = dayKey(formatter, (range ? expected.start : expected.timestamp) * 1000);
         const end = range ? dayKey(formatter, expected.end * 1000) : start;
         return [day === start, day < start, day > start, day <= start, day >= start, day >= start && day <= end][condition % 8];
+      };
+    }
+    if (type === 15) {
+      const wanted = condition < 2 && content ? personFilterIds(content) : [];
+      return (row) => {
+        let raw = row.cells?.[key];
+        if (typeof raw === 'string') {
+          try { raw = raw ? JSON.parse(raw) : []; } catch { throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب سلول شخص معتبر نیست.'); }
+        }
+        if (raw && !Array.isArray(raw) && typeof raw === 'object') {
+          raw = raw.data ?? [];
+          if (typeof raw === 'string') {
+            try { raw = raw ? JSON.parse(raw) : []; } catch { throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب سلول شخص معتبر نیست.'); }
+          }
+        }
+        const ids = raw ?? [];
+        if (!Array.isArray(ids) || ids.some((id) => typeof id !== 'string')) throw new ToolError('UNSUPPORTED_CAPABILITY', 'شناسه‌های سلول شخص معتبر نیستند.');
+        if (condition === 2) return ids.length === 0;
+        if (condition === 3) return ids.length > 0;
+        if (!wanted.length) return true;
+        return condition === 0 ? wanted.every((id) => ids.includes(id)) : wanted.every((id) => !ids.includes(id));
       };
     }
     if (type === 10) {

@@ -23,6 +23,7 @@ function fixture() {
   const relation = new Y.Map(), relationOptions = new Y.Map(), relationType = new Y.Map();
   relation.set('id', 'product'); relation.set('ty', 10); relation.set('type_option', relationOptions);
   relationOptions.set('10', relationType); relationType.set('database_id', target); fields.set('product', relation);
+  const person = new Y.Map(); person.set('id', 'owner'); person.set('ty', 15); fields.set('owner', person);
   function addView(id) {
     const view = new Y.Map(); view.set('id', id); view.set('database_id', db); view.set('layout', 0);
     const orders = new Y.Array(); orders.push([{ id: 'status' }, { id: 'date' }]); view.set('field_orders', orders);
@@ -109,6 +110,28 @@ test('stores selection filters with validated option IDs', async () => {
     assert.equal(leaf.get('condition'), 0);
     assert.equal(leaf.get('content'), 'todo,done');
     assert.equal(f.writes(), 1);
+  } finally { f.doc.destroy(); }
+});
+
+test('validates person filters against selectable workspace members', async () => {
+  const f = fixture(), personId = '12345678-1234-4234-8234-123456789eee';
+  let allowed = false;
+  const cloud = async (path, token, options) => {
+    if (path.endsWith('/mentionable-person')) return { persons: [{ person_id: personId, invited: !allowed }] };
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud };
+  const state = await readNativeDatabase({ ...context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const args = { database_id: db, view_id: source, expected_revision: revision, idempotency_key: 'person-filter-1',
+    operator: 'and', rules: [{ field_id: 'owner', condition: 'contains', value: JSON.stringify([personId]) }] };
+  try {
+    await assert.rejects(executeExtended('set_view_filters', args, context), e => e.code === 'PERMISSION_DENIED');
+    allowed = true;
+    await executeExtended('set_view_filters', args, context);
+    const leaf = f.views.get(source).get('filters').get(0);
+    assert.equal(leaf.get('ty'), 15); assert.equal(leaf.get('condition'), 0);
+    assert.equal(leaf.get('content'), JSON.stringify([personId])); assert.equal(f.writes(), 1);
   } finally { f.doc.destroy(); }
 });
 

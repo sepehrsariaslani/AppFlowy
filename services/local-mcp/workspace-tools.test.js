@@ -247,6 +247,20 @@ test('queries saved select filters using the web option names and IDs', async ()
   assert.deepEqual((await queryGridView({ ...context, view: excludes })).rows.map(r => r.id), [row(2)]);
 });
 
+test('queries person filters from the cloud cell encoding', async () => {
+  const person = '12345678-1234-4234-8234-123456789eee';
+  const cloud = async (path) => {
+    if (path.endsWith('/fields')) return [{ id: 'owner', name: 'مسئول', field_type: 'Person' }];
+    const ids = new URL(path, 'http://cloud').searchParams.get('ids').split(',');
+    return ids.map(id => ({ id, cells: { 'مسئول': JSON.stringify({ field_type: 15, data: JSON.stringify(id === row(1) ? [person] : []) }) } }));
+  };
+  const view = { id: page, layout: 0, groups: [], sorts: [], row_orders: [1, 2].map(n => ({ id: row(n) })),
+    filters: [{ filter_type: 2, field_id: 'owner', ty: 15, condition: 0, content: JSON.stringify([person]) }] };
+  const context = { cloud, base, token: 'test', databaseId: db, view, args: {} };
+  assert.deepEqual((await queryGridView(context)).rows.map(r => r.id), [row(1)]);
+  assert.deepEqual((await queryGridView({ ...context, view: { ...view, filters: [{ ...view.filters[0], condition: 2 }] } })).rows.map(r => r.id), [row(2)]);
+});
+
 test('queries relative dates with ISO weeks, month clamping and day-bound cursors', async () => {
   const dates = ['2024-03-31', '2024-03-25', '2024-04-01', '2024-02-29'];
   const cloud = async (path) => {

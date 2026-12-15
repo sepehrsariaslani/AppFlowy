@@ -1,5 +1,9 @@
 # MCP محلی هم‌بافت
 
+## فیلتر افراد در r80
+
+برای شرط‌های `contains` و `not_contains` فیلد شخص، مقدار را به صورت رشته JSON آرایه شناسه افراد قابل انتخاب فضای کاری بفرستید. شرط‌های `is_empty` و `is_not_empty` مقدار نمی‌خواهند.
+
 ## تاریخ نسبی در r79
 
 شرط‌های `today`، `yesterday`، `tomorrow`، `this_week`، `last_week` و `next_week` بدون مقدار هستند. پیشوند `end_` سمت پایان را انتخاب می‌کند. برای `relative` و `end_relative` مقدار رشته JSON مانند `{"relative_direction":"past","relative_amount":2,"relative_unit":"month"}` بفرستید. خواندن نما با این شرط‌ها به `time_zone` نیاز دارد.

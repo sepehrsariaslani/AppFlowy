@@ -4,7 +4,7 @@ import { mutateRowComment, readRowComments } from './native-row-comments.js';
 import { documentSearchText, rankLocalSemantic } from './local-semantic.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
-import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, relationFilterIds, sortSchema, ToolError } from './tool-query.js';
+import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, personFilterIds, relationFilterIds, sortSchema, ToolError } from './tool-query.js';
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
@@ -1943,13 +1943,16 @@ async function prepareBulkLinks(context, args) {
     two_way: twoWay, target_database_id: targetDb, reciprocal_field_id: reciprocalId };
 }
 
-async function validateViewRelationFilters(context, state, groups) {
+async function validateViewReferences(context, state, groups) {
   const { cloud, token, workspaceId, databaseId } = context;
   const base = '/api/workspace/' + workspaceId;
-  const fields = describeNativeFields(state), targets = new Map();
+  const fields = describeNativeFields(state), targets = new Map(), people = new Set();
   function visit(group) {
     for (const rule of group.rules ?? []) {
       const field = fields.find((item) => item.id === rule.field_id);
+      if (field?.type === 15 && ['contains', 'not_contains'].includes(rule.condition)) {
+        for (const id of personFilterIds(rule.value)) people.add(id);
+      }
       if (field?.type !== 10) continue;
       const target = field.options.database_id;
       if (!isUuid(target)) throw new ToolError('VERSION_CONFLICT', 'پایگاه مقصد ارتباط معتبر نیست.');
@@ -1961,6 +1964,12 @@ async function validateViewRelationFilters(context, state, groups) {
     for (const child of group.groups ?? []) visit(child);
   }
   for (const group of groups) visit(group);
+  if (people.size) {
+    const directory = await cloud(base + '/mentionable-person', token);
+    if (!Array.isArray(directory?.persons)) throw new ToolError('UPSTREAM_ERROR', 'فهرست افراد قابل انتخاب معتبر نیست.', true);
+    const allowed = new Set(directory.persons.filter((p) => p.invited === false).map((p) => p.person_id ?? p.uuid));
+    if ([...people].some((id) => !allowed.has(id))) throw new ToolError('PERMISSION_DENIED', 'فرد فیلتر در فضای کاری قابل انتخاب نیست.');
+  }
   for (const [target, rows] of targets) {
     await databaseAccess(cloud, token, base, target);
     for (const rowId of rows) {
@@ -4506,7 +4515,7 @@ export async function executeExtended(name, args, context) {
         else if (name === 'set_view_groups') setNativeViewGroup(state, args.view_id, args.field_id ?? null);
         else setNativeViewVisibility(state, args.view_id, args.field_id, args.visibility);
         if (name === 'set_view_filters' || name === 'set_view_filter_tree') {
-          await validateViewRelationFilters(native, state, [name === 'set_view_filters' ? { rules: args.rules } : args.tree]);
+          await validateViewReferences(native, state, [name === 'set_view_filters' ? { rules: args.rules } : args.tree]);
         }
       });
       return { view_id: args.view_id, revision };
