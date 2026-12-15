@@ -6,6 +6,7 @@ export const MANAGEMENT_TOOLS = [
   'list_databases', 'list_database_fields', 'get_database',
   'get_database_schema', 'create_database', 'update_database', 'duplicate_database', 'move_database', 'duplicate_page', 'create_database_field',
   'update_database_field', 'create_relation_field', 'get_relation_schema', 'set_row_relations',
+  'add_row_relation', 'remove_row_relation', 'preview_bulk_link_rows', 'bulk_link_rows', 'move_database_row',
   'create_formula_field', 'create_rollup_field', 'list_database_views', 'get_database_view',
   'create_database_view', 'duplicate_database_view', 'create_linked_database_view', 'update_database_view', 'set_view_layout',
   'set_view_filters', 'set_view_filter_tree', 'set_view_sorts', 'set_view_groups', 'set_view_field_visibility', 'query_database',

@@ -7,7 +7,7 @@ import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup } from './native-rollup.js';
-import { setNativeViewFilterTree, setNativeViewLayout } from './native-database.js';
+import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout } from './native-database.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
 const uuid = { type: 'string', format: 'uuid' };
@@ -53,6 +53,13 @@ define('invite_member', 'با تأیید صریح، دعوت عضویت را ب�
 define('promote_guest_to_member', 'با تأیید صریح، مهمان موجود را به عضو فضای کاری تبدیل می‌کند.', write({
   email: emailAddress, confirm: { type: 'boolean' },
 }, ['email', 'confirm']), 'admin');
+const memberRole = { type: 'string', enum: ['Member', 'Guest'] };
+define('preview_update_member_role', 'تغییر نقش عضو یا مهمان را برای مالک پیش‌نمایش می‌کند.', object({
+  email: emailAddress, role: memberRole,
+}, ['email', 'role']));
+define('update_member_role', 'نقش عضو یا مهمان را با تأیید و نسخه پیش‌نمایش تغییر می‌دهد. نقش مالک حفظ می‌شود.', write({
+  email: emailAddress, role: memberRole, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['email', 'role', 'expected_revision', 'confirm']), 'admin', true);
 define('preview_remove_workspace_member', 'عضویت مشخص را برای بررسی پیش از لغو دسترسی می‌خواند.', object({
   email: emailAddress,
 }, ['email']));
@@ -524,6 +531,22 @@ define('set_row_relations', 'مجموعه ارتباط‌های یک ردیف ر
   database_id: uuid, row_id: uuid, field_id: fieldId, row_ids: { type: 'array', maxItems: 100, items: uuid },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'row_id', 'field_id', 'row_ids', 'expected_revision']), 'write');
+const relationEdit = { database_id: uuid, row_id: uuid, field_id: fieldId, target_row_id: uuid, expected_revision: revisionSchema };
+define('add_row_relation', 'یک ردیف مقصد را به ارتباط موجود اضافه می‌کند.', write(relationEdit,
+  ['database_id', 'row_id', 'field_id', 'target_row_id', 'expected_revision']), 'write');
+define('remove_row_relation', 'یک ردیف مقصد را از ارتباط موجود جدا می‌کند.', write(relationEdit,
+  ['database_id', 'row_id', 'field_id', 'target_row_id', 'expected_revision']), 'write');
+const bulkLinks = { database_id: uuid, field_id: fieldId, rows: { type: 'array', minItems: 1, maxItems: 20,
+  items: object({ row_id: uuid, target_row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
+    expected_revision: revisionSchema }, ['row_id', 'target_row_ids', 'expected_revision']) } };
+define('preview_bulk_link_rows', 'افزودن گروهی ارتباط یک‌طرفه را با بررسی نسخه و دسترسی پیش‌نمایش می‌کند.',
+  object(bulkLinks, ['database_id', 'field_id', 'rows']));
+define('bulk_link_rows', 'ارتباط‌های پیش‌نمایش‌شده یک‌طرفه را با تأیید صریح اضافه می‌کند.', write({
+  preview_id: uuid, confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'write');
+define('move_database_row', 'ردیف را در جدول بدون فیلتر و مرتب‌سازی پس از ردیف مشخص جابه‌جا می‌کند. نبود مقصد آن را به ابتدا می‌برد.', write({
+  database_id: uuid, view_id: uuid, row_id: uuid, after_row_id: uuid, expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'row_id', 'expected_revision']), 'write');
 define('query_database', 'ردیف‌ها را با صفحه‌بندی، جست‌وجو، فیلتر و مرتب‌سازی می‌خواند. شناسه فیلدها از ساختار پایگاه داده گرفته می‌شود.', object({
   database_id: uuid, limit: integer(1, 100), cursor: string(2048), search: string(500),
   filters: filterSchema, sorts: sortSchema, include_relations: { type: 'boolean' },
@@ -1295,6 +1318,41 @@ async function validateProjectPlan(context, plan) {
   return digest(schemas);
 }
 
+async function prepareBulkLinks(context, args) {
+  const { cloud, token, workspaceId } = context, base = '/api/workspace/' + workspaceId;
+  const db = args.database_id, native = { cloud, token, workspaceId, databaseId: db };
+  if (new Set(args.rows.map((r) => r.row_id)).size !== args.rows.length ||
+      args.rows.reduce((n, r) => n + r.target_row_ids.length, 0) > 50 ||
+      args.rows.some((r) => new Set(r.target_row_ids).size !== r.target_row_ids.length)) {
+    throw new ToolError('VALIDATION_ERROR', 'ردیف یا مقصد تکراری است یا سقف ۵۰ ارتباط رعایت نشده است.');
+  }
+  await databaseAccess(cloud, token, base, db, true);
+  const state = await readNativeDatabase(native);
+  let field;
+  try { field = describeNativeFields(state).find((f) => f.id === args.field_id); } finally { state.doc.destroy(); }
+  if (field?.type !== 10 || !isUuid(field.options.database_id) || field.options.is_two_way) {
+    throw new ToolError('INVALID_FIELD_TYPE', 'پیوند گروهی به فیلد ارتباط یک‌طرفه نیاز دارد.');
+  }
+  const targetDb = field.options.database_id;
+  await databaseAccess(cloud, token, base, targetDb);
+  for (const id of new Set(args.rows.flatMap((r) => r.target_row_ids))) {
+    const target = await readNativeRow({ ...native, databaseId: targetDb, rowId: id });
+    target.doc.destroy();
+  }
+  const prepared = [];
+  for (const item of args.rows) {
+    const row = await readNativeRow({ ...native, rowId: item.row_id, write: true });
+    try {
+      if (row.revision !== item.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نسخه یکی از ردیف‌ها تغییر کرده است.');
+      const current = readNativeRelationIds(row, args.field_id);
+      const ids = [...new Set([...current, ...item.target_row_ids])];
+      if (ids.length > 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف ارتباط ردیف پر شده است.');
+      prepared.push({ row_id: item.row_id, revision: row.revision, ids, added: ids.length - current.length });
+    } finally { row.doc.destroy(); }
+  }
+  return { rows: prepared, field_revision: digest(field) };
+}
+
 // Read the editor's saved grouping without changing the view or its rows.
 async function queryNativeGroups(context, databaseId, viewId) {
   const { cloud, token, workspaceId } = context;
@@ -1538,7 +1596,7 @@ export async function executeExtended(name, args, context) {
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
-      'attachment_row_link', 'nested_or_list_rollup_evaluation', 'member_role_change_except_guest_promotion_or_removal',
+      'attachment_row_link', 'nested_or_list_rollup_evaluation', 'workspace_owner_transfer',
       'automatic_event_triggers_or_scheduling', 'native_web_automation_buttons', 'page_version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
@@ -1552,6 +1610,35 @@ export async function executeExtended(name, args, context) {
     return request(base + '/settings', 'POST', settings);
   }
   if (name === 'list_workspace_members') return cloud(base + '/member', token);
+  if (name === 'preview_update_member_role' || name === 'update_member_role') {
+    if (!['Owner', 'owner', 1].includes(workspace.role)) {
+      throw new ToolError('PERMISSION_DENIED', 'تغییر نقش فقط برای مالک فضای کاری مجاز است.');
+    }
+    if (name === 'update_member_role' && (args.confirm !== true ||
+        !String(context.scope ?? '').split(/\s+/).includes('delete'))) {
+      throw new ToolError('PERMISSION_DENIED', 'مجوز مدیریت و حذف دسترسی و تأیید صریح لازم است.');
+    }
+    const members = await cloud(base + '/member?include_pending=true', token);
+    if (!Array.isArray(members)) throw new ToolError('UPSTREAM_ERROR', 'فهرست اعضا معتبر نیست.', true);
+    const member = members.find((m) => typeof m.email === 'string' && m.email.toLowerCase() === args.email.toLowerCase());
+    const role = ['Member', 'member', 2].includes(member?.role) ? 'Member' :
+      ['Guest', 'guest', 3].includes(member?.role) ? 'Guest' : null;
+    if (!member || !role || member.is_pending_invitation) {
+      throw new ToolError('PERMISSION_DENIED', 'فقط نقش عضو یا مهمان فعال قابل تغییر است.');
+    }
+    if (role === args.role) throw new ToolError('VALIDATION_ERROR', 'نقش درخواستی از قبل برقرار است.');
+    const revision = digest([workspaceId, member.email, member.uid ?? null, member.role, member.is_pending_invitation ?? false]);
+    if (name === 'preview_update_member_role') return { email: member.email, current_role: role, new_role: args.role, revision };
+    if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'عضویت تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
+    await request(base + '/member', 'PUT', { email: member.email, role: args.role });
+    const updated = await cloud(base + '/member?include_pending=true', token);
+    const result = Array.isArray(updated) && updated.find((m) => m.email?.toLowerCase() === member.email.toLowerCase());
+    const expectedRoles = args.role === 'Member' ? ['Member', 'member', 2] : ['Guest', 'guest', 3];
+    if (!result || !expectedRoles.includes(result.role)) {
+      throw new ToolError('PARTIAL_FAILURE', 'تغییر نقش ارسال شد اما نتیجه تأیید نشد. عضویت را دوباره بررسی کنید.');
+    }
+    return { email: member.email, role: args.role };
+  }
   if (['get_workspace_member', 'invite_member', 'promote_guest_to_member', 'preview_remove_workspace_member', 'remove_workspace_member'].includes(name)) {
     const removing = name === 'remove_workspace_member';
     const previewing = name === 'preview_remove_workspace_member';
@@ -2217,6 +2304,83 @@ export async function executeExtended(name, args, context) {
     }
   }
   if (name === 'create_goal') return executeExtended('create_project', args, context);
+  if (name === 'preview_bulk_link_rows') {
+    const prepared = await prepareBulkLinks(context, args);
+    const previewId = randomUUID();
+    await store.update((state) => {
+      state.bulkLinkPreviews ??= {};
+      for (const [id, p] of Object.entries(state.bulkLinkPreviews)) if (p.expires < Date.now()) delete state.bulkLinkPreviews[id];
+      state.bulkLinkPreviews[previewId] = { userId, workspaceId, args, fieldRevision: prepared.field_revision, expires: Date.now() + 300000 };
+    });
+    return { preview_id: previewId, rows: prepared.rows.map(({ row_id, added }) => ({ row_id, added })),
+      requires_confirmation: true, expires_in: 300 };
+  }
+  if (name === 'bulk_link_rows') {
+    if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح پیوند گروهی لازم است.');
+    const preview = await store.read((state) => state.bulkLinkPreviews?.[args.preview_id]);
+    if (!preview || preview.used || preview.userId !== userId || preview.workspaceId !== workspaceId || preview.expires < Date.now()) {
+      throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش پیوند گروهی معتبر نیست.');
+    }
+    const prepared = await prepareBulkLinks(context, preview.args);
+    if (prepared.field_revision !== preview.fieldRevision) throw new ToolError('VERSION_CONFLICT', 'ساختار فیلد ارتباط تغییر کرده است.');
+    await store.update((state) => {
+      const current = state.bulkLinkPreviews?.[args.preview_id];
+      if (!current || current.used || current.expires < Date.now()) throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش قبلاً استفاده شده است.');
+      current.used = true;
+    });
+    const confirmed = [];
+    for (const row of prepared.rows) {
+      if (!row.added) continue;
+      try {
+        await executeExtended('set_row_relations', { database_id: preview.args.database_id, row_id: row.row_id,
+          field_id: preview.args.field_id, row_ids: row.ids, expected_revision: row.revision,
+          idempotency_key: 'bulk-' + digest([args.preview_id, row.row_id]) }, context);
+        confirmed.push(row.row_id);
+      } catch (error) {
+        throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه پیوندها تأیید نشد. ردیف‌های گزارش‌شده را بررسی کنید.', false,
+          { confirmed_row_ids: confirmed, uncertain_row_id: row.row_id, cause: error.code ?? 'UPSTREAM_ERROR' });
+      }
+    }
+    return { database_id: preview.args.database_id, row_ids: confirmed };
+  }
+  if (name === 'move_database_row') {
+    const { database_id: db, view_id: viewId, row_id: rowId, after_row_id: afterId } = args;
+    await databaseAccess(cloud, token, base, db, true);
+    await assertPageWritable(cloud, token, base, viewId);
+    const native = { cloud, token, workspaceId, databaseId: db };
+    const row = await readNativeRow({ ...native, rowId, write: true });
+    row.doc.destroy();
+    if (afterId) {
+      const after = await readNativeRow({ ...native, rowId: afterId });
+      after.doc.destroy();
+    }
+    const revision = await mutateNativeDatabase(native, args.expected_revision,
+      (state) => moveNativeViewRow(state, viewId, rowId, afterId ?? null));
+    return { view_id: viewId, row_id: rowId, revision };
+  }
+  if (name === 'add_row_relation' || name === 'remove_row_relation') {
+    const { database_id: db, row_id: rowId, field_id: fieldId, target_row_id: target } = args;
+    await databaseAccess(cloud, token, base, db, true);
+    const relation = await executeExtended('get_relation_schema', { database_id: db, field_id: fieldId }, context);
+    const native = { cloud, token, workspaceId, databaseId: db };
+    const row = await readNativeRow({ ...native, rowId, write: true });
+    let ids;
+    try {
+      if (row.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نسخه ردیف تغییر کرده است.');
+      ids = readNativeRelationIds(row, fieldId);
+    } finally { row.doc.destroy(); }
+    const adding = name === 'add_row_relation';
+    if (ids.includes(target) === adding) return { row_id: rowId, unchanged: true };
+    if (adding) {
+      if (ids.length >= 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف ارتباط‌های ردیف پر شده است.');
+      const dest = await readNativeRow({ ...native, databaseId: relation.target_database_id, rowId: target });
+      dest.doc.destroy();
+    }
+    const next = adding ? [...ids, target] : ids.filter((id) => id !== target);
+    await executeExtended('set_row_relations', { database_id: db, row_id: rowId, field_id: fieldId,
+      row_ids: next, expected_revision: args.expected_revision, idempotency_key: args.idempotency_key }, context);
+    return { row_id: rowId, unchanged: false };
+  }
   if (name === 'list_overdue_tasks' || name === 'list_my_tasks') {
     const overdue = name === 'list_overdue_tasks', db = args.database_id;
     await databaseAccess(cloud, token, base, db);
@@ -3921,22 +4085,36 @@ export async function runAudited(name, args, context, execute) {
     const base = '/api/workspace/' + workspaceId;
     const { cloud, token } = context;
     const workspace = await workspaceInfo(cloud, token, workspaceId);
-    if (['update_workspace_settings', 'invite_member', 'promote_guest_to_member', 'remove_workspace_member'].includes(name) &&
+    if (['update_workspace_settings', 'invite_member', 'promote_guest_to_member', 'remove_workspace_member', 'update_member_role'].includes(name) &&
         !['Owner', 'owner', 1].includes(workspace.role)) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز فعلی برای بازخوانی عملیات کافی نیست.');
     }
-    if (['remove_workspace_member', 'delete_template'].includes(name) && !String(context.scope ?? '').split(/\s+/).includes('delete')) {
+    if (['remove_workspace_member', 'delete_template', 'update_member_role'].includes(name) && !String(context.scope ?? '').split(/\s+/).includes('delete')) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز حذف برای بازخوانی عملیات کافی نیست.');
     }
     if (['update_template', 'delete_template'].includes(name)) await assertPageWritable(cloud, token, base, args.template_id);
     if (name === 'duplicate_page') await assertPageWritable(cloud, token, base, args.page_id);
     if (name === 'reorder_pages') for (const id of args.page_ids) await assertPageWritable(cloud, token, base, id);
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
+    if (['add_row_relation', 'remove_row_relation'].includes(name)) {
+      await executeExtended('get_relation_schema', { database_id: args.database_id, field_id: args.field_id }, context);
+    }
+    if (['add_row_relation', 'remove_row_relation', 'move_database_row', 'assign_task'].includes(name)) {
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id, write: true });
+      row.doc.destroy();
+    }
     if (['create_task', 'create_milestone'].includes(name)) await databaseAccess(cloud, token, base, args.project_database_id);
     if (name === 'create_key_result') await databaseAccess(cloud, token, base, args.goal_database_id);
     if (name === 'apply_project_plan') {
       await databaseAccess(cloud, token, base, previous.result.project_database_id, true);
       await databaseAccess(cloud, token, base, previous.result.task_database_id, true);
+    }
+    if (name === 'bulk_link_rows') {
+      await databaseAccess(cloud, token, base, previous.result.database_id, true);
+      for (const id of previous.result.row_ids) {
+        const row = await readNativeRow({ cloud, token, workspaceId, databaseId: previous.result.database_id, rowId: id, write: true });
+        row.doc.destroy();
+      }
     }
     if (name === 'create_relation_field' && args.two_way) await databaseAccess(cloud, token, base, args.target_database_id, true);
     if (args.automation_id) {

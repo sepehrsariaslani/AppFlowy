@@ -223,6 +223,25 @@ test('queries nested saved grid filters with mixed operators', async () => {
   assert.deepEqual(result.rows.map((r) => r.id), [row(1), row(3)]);
 });
 
+test('paginates more than 100 rows without missing or repeating IDs', async () => {
+  const refs = Array.from({ length: 205 }, (_, i) => ({ id: 'row-' + i }));
+  const cloud = async (path) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => ({ id, cells: {} }));
+    if (url.pathname.endsWith('/row')) return refs;
+    if (url.pathname.endsWith('/fields')) return [];
+    throw Error('unexpected path');
+  };
+  const ids = [];
+  let cursor;
+  do {
+    const page = await queryRows({ cloud, base, token: 'test', args: { database_id: db, limit: 100, cursor } });
+    ids.push(...page.rows.map((r) => r.id));
+    cursor = page.next_cursor;
+  } while (cursor);
+  assert.deepEqual(ids, refs.map((r) => r.id));
+});
+
 test('reads relation cells through authorized collabs and validates relation writes', async (t) => {
   const f = fixture();
   const ctx = await makeContext(t, f);

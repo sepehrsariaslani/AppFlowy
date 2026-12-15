@@ -926,7 +926,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.31.0' },
+                title: management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.32.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -940,13 +940,13 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           rateLimit(req, 'discovery', 600);
           const tools = definitions.map(({ requiredScope, destructive, ...tool }) => {
             const scopes = requiredScope === 'read' ? ['read'] : ['read', requiredScope];
-            if (['remove_workspace_member', 'delete_template'].includes(tool.name)) scopes.push('delete');
+            if (['remove_workspace_member', 'delete_template', 'update_member_role'].includes(tool.name)) scopes.push('delete');
             const securitySchemes = [{ type: 'oauth2', scopes }];
             return { ...tool, outputSchema: TOOL_OUTPUT_SCHEMA, securitySchemes,
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: management ? 'management' : 'full', count: tools.length, version: '1.31.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: management ? 'management' : 'full', count: tools.length, version: '1.32.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }

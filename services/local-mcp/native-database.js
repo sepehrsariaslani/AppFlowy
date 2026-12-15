@@ -584,6 +584,28 @@ export function readNativeGridQuery(state, viewId) {
   return { ...describeNativeView(state, viewId), row_orders: jsonValue(orders) };
 }
 
+export function moveNativeViewRow(state, viewId, rowId, afterId = null) {
+  const view = nativeView(state, viewId), orders = view.get('row_orders');
+  if (Number(view.get('layout')) !== 0 || ['sorts', 'filters', 'groups'].some((key) => {
+    const list = view.get(key);
+    return list !== undefined && (!(list instanceof Y.Array) || list.length > 0);
+  }) || !(orders instanceof Y.Array) || rowId === afterId) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'جابجایی فقط در جدول بدون فیلتر، گروه و مرتب‌سازی پشتیبانی می‌شود.');
+  }
+  const entries = orders.toArray();
+  if (entries.some((entry) => typeof entry?.id !== 'string') || new Set(entries.map((e) => e.id)).size !== entries.length) {
+    throw new ToolError('VERSION_CONFLICT', 'ترتیب ردیف‌های نما معتبر نیست.');
+  }
+  const from = entries.findIndex((e) => e.id === rowId && !e.is_deleted);
+  const after = afterId === null ? -1 : entries.findIndex((e) => e.id === afterId && !e.is_deleted);
+  if (from < 0 || afterId !== null && after < 0) throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف یا مقصد در نما پیدا نشد.');
+  const target = afterId === null ? 0 : after + 1;
+  state.doc.transact(() => {
+    orders.delete(from, 1);
+    orders.insert(target > from ? target - 1 : target, [entries[from]]);
+  }, 'hambaft-mcp');
+}
+
 export function setNativeViewVisibility(state, viewId, fieldId, visibility) {
   const view = nativeView(state, viewId);
   const field = state.database.get('fields')?.get(fieldId);

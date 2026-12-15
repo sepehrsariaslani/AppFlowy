@@ -201,3 +201,29 @@ test('membership changes require owner consent and do not duplicate invitations'
   await executeExtended('remove_workspace_member', removal, ctx);
   assert.deepEqual(writes[2].body, ['guest@example.com']);
 });
+
+test('role changes require owner, delete scope, current revision and preserve owners', async () => {
+  const member = { email: 'member@example.com', role: 'Member' };
+  let owner = true, writes = 0;
+  const cloud = async (path, token, options = {}) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: ws, role: owner ? 'Owner' : 'Member' }];
+    if (path.endsWith('/member?include_pending=true')) return [member];
+    if (path.endsWith('/member') && options.method === 'PUT') {
+      writes++; member.role = options.body.role; return null;
+    }
+    throw Error('unexpected path: ' + path);
+  };
+  const ctx = { cloud, token: 'test', workspaceId: ws, userId: 'user', scope: 'read admin delete' };
+  const preview = await executeExtended('preview_update_member_role', { email: member.email, role: 'Guest' }, ctx);
+  const args = { email: member.email, role: 'Guest', expected_revision: preview.revision, confirm: true, idempotency_key: 'role-change-1' };
+  await assert.rejects(executeExtended('update_member_role', args, { ...ctx, scope: 'read admin' }), code('PERMISSION_DENIED'));
+  owner = false;
+  await assert.rejects(executeExtended('update_member_role', args, ctx), code('PERMISSION_DENIED'));
+  owner = true; member.role = 'Owner';
+  await assert.rejects(executeExtended('update_member_role', args, ctx), code('PERMISSION_DENIED'));
+  member.role = 'Member';
+  await assert.rejects(executeExtended('update_member_role', { ...args, expected_revision: 'a'.repeat(64) }, ctx), code('VERSION_CONFLICT'));
+  assert.equal(writes, 0);
+  assert.equal((await executeExtended('update_member_role', args, ctx)).role, 'Guest');
+  assert.equal(writes, 1);
+});

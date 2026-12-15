@@ -553,7 +553,9 @@ test('adds and removes task dependencies and rejects a cycle before writing', as
     ];
     return f.cloud(path, token, options);
   };
-  const context = { ...f.context, cloud };
+  const saved = {};
+  const store = { async read(fn) { return fn(structuredClone(saved)); }, async update(fn) { return fn(saved); } };
+  const context = { ...f.context, cloud, store };
   const revision = async (rowId) => {
     const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId });
     try { return row.revision; } finally { row.doc.destroy(); }
@@ -569,6 +571,41 @@ test('adds and removes task dependencies and rejects a cycle before writing', as
     idempotency_key: 'dependency-remove' }, context);
   const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId: a });
   try { assert.equal(readNativeRelationIds(row, 'dependency').length, 0); } finally { row.doc.destroy(); }
+  const relation = { database_id: db, row_id: a, field_id: 'dependency', target_row_id: b };
+  await executeExtended('add_row_relation', { ...relation, expected_revision: await revision(a),
+    idempotency_key: 'relation-add-001' }, context);
+  const unchanged = await executeExtended('add_row_relation', { ...relation, expected_revision: await revision(a),
+    idempotency_key: 'relation-add-002' }, context);
+  assert.equal(unchanged.unchanged, true);
+  await executeExtended('remove_row_relation', { ...relation, expected_revision: await revision(a),
+    idempotency_key: 'relation-remove-001' }, context);
+  const bulk = await executeExtended('preview_bulk_link_rows', { database_id: db, field_id: 'dependency', rows: [
+    { row_id: a, target_row_ids: [b], expected_revision: await revision(a) },
+    { row_id: b, target_row_ids: [a], expected_revision: await revision(b) },
+  ] }, context);
+  assert.deepEqual(bulk.rows.map((r) => r.added), [1, 1]);
+  const applied = await executeExtended('bulk_link_rows', { preview_id: bulk.preview_id, confirm: true,
+    idempotency_key: 'bulk-links-001' }, context);
+  assert.deepEqual(applied.row_ids, [a, b]);
+  await assert.rejects(executeExtended('bulk_link_rows', { preview_id: bulk.preview_id, confirm: true,
+    idempotency_key: 'bulk-links-002' }, context), (e) => e.code === 'VERSION_CONFLICT');
+});
+
+test('moves a row in an unfiltered grid and rejects stale revisions', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const ids = ['12345678-1234-4234-8234-123456789111', '12345678-1234-4234-8234-123456789222',
+    '12345678-1234-4234-8234-123456789333'];
+  ids.forEach((id) => f.addRow(id, 'ردیف', 1));
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const state = await readNativeDatabase(native);
+  const revision = state.revision; state.doc.destroy();
+  const args = { database_id: db, view_id: view, row_id: ids[0], after_row_id: ids[2], expected_revision: revision,
+    idempotency_key: 'move-row-001' };
+  await executeExtended('move_database_row', args, f.context);
+  const orders = f.docs.get(db).data.get('views').get(view).get('row_orders').toArray();
+  assert.deepEqual(orders.map((r) => r.id), [ids[1], ids[2], ids[0]]);
+  await assert.rejects(executeExtended('move_database_row', { ...args, idempotency_key: 'move-row-002' }, f.context),
+    (e) => e.code === 'VERSION_CONFLICT');
 });
 
 test('assigns only selectable workspace people and respects single selection', async (t) => {
