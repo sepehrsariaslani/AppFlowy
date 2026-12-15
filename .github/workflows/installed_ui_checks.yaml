@@ -51,6 +51,8 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/form_primary_action_label.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart'
       - 'frontend/appflowy_flutter/test/unit_test/database/form_primary_action_label_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/cell/bloc/relation_row_search_paging.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/database/relation_row_search_paging_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_numeric_aggregation.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_field_service.dart'
@@ -115,6 +117,8 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/form_primary_action_label.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart'
       - 'frontend/appflowy_flutter/test/unit_test/database/form_primary_action_label_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/cell/bloc/relation_row_search_paging.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/database/relation_row_search_paging_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_numeric_aggregation.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_field_service.dart'
@@ -168,6 +172,7 @@ jobs:
           test/unit_test/import_panel_operation_test.dart
           test/unit_test/sprint_visible_review_test.dart
           test/unit_test/database/form_primary_action_label_test.dart
+          test/unit_test/database/relation_row_search_paging_test.dart
           test/unit_test/rollup_numeric_aggregation_test.dart
           test/unit_test/mobile_view_appearance_test.dart
       - name: Check native Board column submission

@@ -1,3 +1,5 @@
+import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
+
 const relationRowSearchPageSize = 50;
 
 List<T> filterRelationRows<T>({
@@ -6,7 +8,7 @@ List<T> filterRelationRows<T>({
   required String Function(T row) titleOf,
   String? emptyTitleFallback,
 }) {
-  final normalizedQuery = query.trim().toLowerCase();
+  final normalizedQuery = PersianSearch.normalize(query);
   if (normalizedQuery.isEmpty) {
     return rows.toList(growable: false);
   }
@@ -16,7 +18,7 @@ List<T> filterRelationRows<T>({
     final searchableTitle = title.trim().isEmpty && emptyTitleFallback != null
         ? emptyTitleFallback
         : title;
-    return searchableTitle.toLowerCase().contains(normalizedQuery);
+    return PersianSearch.normalize(searchableTitle).contains(normalizedQuery);
   }).toList(growable: false);
 }
 
