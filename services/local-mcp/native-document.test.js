@@ -142,3 +142,56 @@ test('block deletion preview is user-bound, revision checked and single-use', as
     assert.equal(f.writes(), 1);
   } finally { f.doc.destroy(); }
 });
+
+test('attaches and renames a local file block without exposing or changing the stored file', async () => {
+  const f = fixture();
+  const cloud = async (path, token, options = {}) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    if (path.endsWith('/file-123') && options.binary) return Buffer.from('file');
+    return f.cloud(path, token, options);
+  };
+  const context = { cloud, token: 'test', workspaceId, userId: 'user', origin: 'https://app.example' };
+  try {
+    const list = await executeExtended('list_attachments', { page_id: pageId }, context);
+    const args = { page_id: pageId, file_id: 'file-123', name: 'سند', expected_revision: list.revision, idempotency_key: 'attach-file-1' };
+    const result = await executeExtended('attach_file_to_page', args, context);
+    const attached = await executeExtended('list_attachments', { page_id: pageId }, context);
+    assert.deepEqual(attached.attachments, [{ block_id: result.block_id, file_id: 'file-123', name: 'سند' }]);
+    await assert.rejects(executeExtended('attach_file_to_page', { ...args, expected_revision: attached.revision }, context), (e) => e.code === 'VALIDATION_ERROR');
+    await executeExtended('rename_attachment', { page_id: pageId, block_id: result.block_id, name: 'نام تازه',
+      expected_revision: attached.revision, idempotency_key: 'rename-file-1' }, context);
+    assert.equal((await executeExtended('list_attachments', { page_id: pageId }, context)).attachments[0].name, 'نام تازه');
+    assert.equal(f.writes(), 2);
+  } finally { f.doc.destroy(); }
+});
+
+test('requires detaching a file and a current preview before deleting stored bytes', async () => {
+  const f = fixture(), state = { previews: {} };
+  let bytes = Buffer.from('file'), deletes = 0;
+  const cloud = async (path, token, options = {}) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    if (path.endsWith('/file-123')) {
+      if (options.method === 'DELETE') { deletes++; return null; }
+      if (options.binary) return bytes;
+    }
+    return f.cloud(path, token, options);
+  };
+  const ctx = { cloud, token: 'test', workspaceId, userId: 'user', origin: 'https://app.example', store: { update: async (fn) => fn(state) } };
+  try {
+    const list = await executeExtended('list_attachments', { page_id: pageId }, ctx);
+    const block = await executeExtended('attach_file_to_page', { page_id: pageId, file_id: 'file-123', name: 'فایل',
+      expected_revision: list.revision, idempotency_key: 'attach-file-2' }, ctx);
+    const previewArgs = { operation: 'delete_attachment', page_id: pageId, file_id: 'file-123' };
+    await assert.rejects(executeExtended('preview_changes', previewArgs, ctx), (e) => e.code === 'VALIDATION_ERROR');
+    const detach = await executeExtended('preview_changes', { operation: 'delete_block', page_id: pageId, block_id: block.block_id }, ctx);
+    await executeExtended('delete_block', { preview_id: detach.preview_id, confirm: true, idempotency_key: 'detach-file-1' }, ctx);
+    const old = await executeExtended('preview_changes', previewArgs, ctx);
+    bytes = Buffer.from('changed');
+    await assert.rejects(executeExtended('delete_attachment', { preview_id: old.preview_id, confirm: true, idempotency_key: 'delete-file-1' }, ctx), (e) => e.code === 'VERSION_CONFLICT');
+    const preview = await executeExtended('preview_changes', previewArgs, ctx);
+    await executeExtended('delete_attachment', { preview_id: preview.preview_id, confirm: true, idempotency_key: 'delete-file-2' }, ctx);
+    assert.equal(deletes, 1);
+  } finally { f.doc.destroy(); }
+});

@@ -234,7 +234,7 @@ export function duplicateNativeRootBlock(state, id) {
 }
 
 export function deleteNativeRootBlock(state, id) {
-  const info = simpleNativeBlock(state, id);
+  const info = deletableNativeBlock(state, id);
   const block = state.blocks.get(id);
   const index = state.rootChildren.toArray().indexOf(id);
   state.doc.transact(() => {
@@ -246,9 +246,49 @@ export function deleteNativeRootBlock(state, id) {
   return info;
 }
 
+export function deletableNativeBlock(state, id) {
+  const info = describeNativeBlock(state, id);
+  if (info.type !== 'file') return simpleNativeBlock(state, id);
+  const block = state.blocks.get(id);
+  if (info.children.length || !state.rootChildren.toArray().includes(id) || block.get('children') !== id || block.has('external_id')) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'فقط بلاک فایل بدون فرزند در سطح اصلی قابل حذف است.');
+  }
+  return info;
+}
+
+export function attachNativeFileBlock(state, url, name) {
+  if (typeof url !== 'string' || typeof name !== 'string' || !name.trim()) throw new ToolError('VALIDATION_ERROR', 'نام یا نشانی فایل معتبر نیست.');
+  const ids = state.rootChildren.toArray();
+  for (const id of ids) {
+    const block = state.blocks.get(id);
+    if (block instanceof Y.Map && block.get('ty') === 'file') {
+      let data; try { data = JSON.parse(block.get('data') ?? '{}'); } catch { throw new ToolError('VERSION_CONFLICT', 'داده فایل معتبر نیست.'); }
+      if (!data || typeof data !== 'object') throw new ToolError('VERSION_CONFLICT', 'داده فایل معتبر نیست.');
+      if (data.url === url) throw new ToolError('VALIDATION_ERROR', 'فایل قبلاً به سند پیوست شده است.');
+    }
+  }
+  let id;
+  do { id = blockId(); } while (state.blocks.has(id) || state.children.has(id));
+  state.doc.transact(() => {
+    const block = new Y.Map();
+    block.set('id', id); block.set('ty', 'file'); block.set('parent', state.rootId); block.set('children', id);
+    block.set('data', JSON.stringify({ url, name, url_type: 2 }));
+    state.blocks.set(id, block); state.children.set(id, new Y.Array()); state.rootChildren.push([id]);
+  }, 'hambaft-mcp');
+  return { block_id: id };
+}
+
+export function renameNativeFileBlock(state, id, name) {
+  const info = describeNativeBlock(state, id);
+  if (info.type !== 'file' || typeof name !== 'string' || !name.trim()) throw new ToolError('VALIDATION_ERROR', 'بلاک فایل یا نام آن معتبر نیست.');
+  state.doc.transact(() => state.blocks.get(id).set('data', JSON.stringify({ ...info.data, name })), 'hambaft-mcp');
+  return { block_id: id, name };
+}
+
 export async function mutateDocumentBlocks(context, expectedRevision, action, ...args) {
   const actions = { insert: insertNativeRootBlocks, move: moveNativeRootBlock,
-    duplicate: duplicateNativeRootBlock, delete: deleteNativeRootBlock };
+    duplicate: duplicateNativeRootBlock, delete: deleteNativeRootBlock, attach_file: attachNativeFileBlock,
+    rename_file: renameNativeFileBlock };
   if (!actions[action]) throw new ToolError('UNSUPPORTED_CAPABILITY', 'عملیات بلاک پشتیبانی نمی‌شود.');
   return mutateDocument(context, expectedRevision, (state) => {
     const result = actions[action](state, ...args);

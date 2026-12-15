@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, readNativeScalarValues, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, containsDocumentBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, simpleNativeBlock, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
@@ -82,6 +82,19 @@ define('get_attachment', 'اندازه و اثر انگشت فایل پیوست 
 define('download_attachment', 'محتوای فایل پیوست قابل دسترسی را تا سقف ۵۱۲ کیبی‌بایت به صورت Base64 می‌خواند.', object({
   page_id: uuid, file_id: storedFileId,
 }, ['page_id', 'file_id']));
+define('get_attachment_preview', 'پیش‌نمایش متنی فایل UTF-8 محلی را تا ۴۰۰۰ نویسه می‌خواند.', object({
+  page_id: uuid, file_id: storedFileId,
+}, ['page_id', 'file_id']));
+define('list_attachments', 'بلاک‌های فایل محلی متصل به سند را فهرست می‌کند.', object({ page_id: uuid }, ['page_id']));
+define('attach_file_to_page', 'فایل بارگذاری‌شده در همین صفحه را به سند پیوست می‌کند.', write({
+  page_id: uuid, file_id: storedFileId, name: string(200), expected_revision: revisionSchema,
+}, ['page_id', 'file_id', 'name', 'expected_revision']), 'write');
+define('rename_attachment', 'نام نمایشی بلاک فایل را در سند با کنترل نسخه تغییر می‌دهد.', write({
+  page_id: uuid, block_id: fieldId, name: string(200), expected_revision: revisionSchema,
+}, ['page_id', 'block_id', 'name', 'expected_revision']), 'write');
+define('delete_attachment', 'فایل ذخیره‌شده بدون ارجاع در سند را پس از پیش‌نمایش و تأیید برای همیشه حذف می‌کند.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
 define('get_workspace_settings', 'تنظیمات پشتیبانی‌شده فضای کاری را می‌خواند.', object({}));
 define('list_formula_functions', 'فهرست توابع فرمول ویرایشگر هم‌بافت را می‌خواند.', object({}));
 define('validate_formula', 'فرمول را با نوع فیلدهای پایگاه بررسی می‌کند.', object({
@@ -455,7 +468,7 @@ define('get_database_restore_job', 'وضعیت درخواست بازیابی پ�
   database_id: uuid, job_id: uuid,
 }, ['database_id', 'job_id']));
 define('preview_changes', 'عملیات حذف یا بازیابی پایگاه را پیش از تأیید پیش‌نمایش می‌کند.', object({
-  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_block', 'delete_database', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid, block_id: fieldId,
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_block', 'delete_attachment', 'delete_database', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid, block_id: fieldId, file_id: storedFileId,
   page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   field_id: fieldId, option_id: fieldId, version_id: uuid,
@@ -859,6 +872,21 @@ async function checkPageDestination(cloud, token, base, workspaceId, pageId, par
       throw new ToolError('VALIDATION_ERROR', 'صفحه پیشین در والد مقصد نیست.');
     }
   }
+}
+
+async function attachmentDeleteSnapshot({ cloud, token, workspaceId }, pageId, fileId) {
+  const state = await readNativeDocument({ cloud, token, workspaceId, pageId, write: true });
+  let revision;
+  try {
+    revision = state.revision;
+    const snapshot = readDocumentVersion(Y.encodeStateAsUpdate(state.doc));
+    if (snapshot.truncated || snapshot.blocks.some((block) => JSON.stringify(block.data).includes(fileId))) {
+      throw new ToolError('VALIDATION_ERROR', 'ابتدا ارجاع فایل را از سند بردارید. بررسی کامل سند برای حذف لازم است.');
+    }
+  } finally { state.doc.destroy(); }
+  const bytes = await cloud(`/api/file_storage/${workspaceId}/v1/blob/${pageId}/${fileId}`, token, { binary: true });
+  if (!Buffer.isBuffer(bytes) || bytes.length > 512 * 1024) throw new ToolError('LIMIT_EXCEEDED', 'فایل از سقف بررسی ابزار بزرگ‌تر است.');
+  return { revision, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
 
 async function pageAccessDetails({ cloud, token, workspaceId }, pageId, sharing = false) {
@@ -1369,6 +1397,32 @@ export async function executeExtended(name, args, context) {
     await request(`${base}/document/${args.page_id}/inline-comment`, 'DELETE', { comment_id: args.comment_id });
     return { page_id: args.page_id, comment_id: args.comment_id, deleted: true };
   }
+  if (name === 'list_attachments' || name === 'attach_file_to_page' || name === 'rename_attachment') {
+    const native = { cloud, token, workspaceId, pageId: args.page_id };
+    let origin;
+    try { origin = new URL(context.origin).origin; } catch { throw new ToolError('UPSTREAM_ERROR', 'نشانی محلی فایل تنظیم نشده است.'); }
+    if (!/^https?:\/\//.test(origin)) throw new ToolError('UPSTREAM_ERROR', 'نشانی محلی فایل معتبر نیست.');
+    const prefix = `${origin}/api/file_storage/${workspaceId}/v1/blob/${args.page_id}/`;
+    if (name === 'list_attachments') {
+      const state = await readNativeDocument(native);
+      try {
+        const { blocks, truncated } = readDocumentVersion(Y.encodeStateAsUpdate(state.doc));
+        const attachments = [];
+        for (const block of blocks) {
+          if (block.type !== 'file' || typeof block.data?.url !== 'string') continue;
+          const fileId = block.data.url.startsWith(prefix) ? block.data.url.slice(prefix.length) : block.data.url;
+          if (!new RegExp(storedFileId.pattern).test(fileId) || fileId.length > storedFileId.maxLength) continue;
+          attachments.push({ block_id: block.id, file_id: fileId, name: typeof block.data.name === 'string' ? block.data.name : null });
+        }
+        return { attachments, truncated, revision: state.revision };
+      } finally { state.doc.destroy(); }
+    }
+    await assertPageWritable(cloud, token, base, args.page_id);
+    if (name === 'rename_attachment') return mutateDocumentBlocks(native, args.expected_revision, 'rename_file', args.block_id, args.name);
+    const bytes = await cloud(`/api/file_storage/${workspaceId}/v1/blob/${args.page_id}/${args.file_id}`, token, { binary: true });
+    if (!Buffer.isBuffer(bytes) || bytes.length > 512 * 1024) throw new ToolError('LIMIT_EXCEEDED', 'فایل از سقف پیوست ابزار بزرگ‌تر است.');
+    return mutateDocumentBlocks(native, args.expected_revision, 'attach_file', prefix + args.file_id, args.name);
+  }
   if (name === 'upload_attachment') {
     const bytes = Buffer.from(args.content_base64, 'base64');
     if (!bytes.length || bytes.length > 512 * 1024 || bytes.toString('base64') !== args.content_base64) {
@@ -1384,15 +1438,23 @@ export async function executeExtended(name, args, context) {
     }
     return { page_id: args.page_id, file_id: result.file_id, size: bytes.length };
   }
-  if (name === 'get_attachment' || name === 'download_attachment') {
+  if (['get_attachment', 'download_attachment', 'get_attachment_preview'].includes(name)) {
     const view = await cloud(base + '/folder?' + new URLSearchParams({ root_view_id: args.page_id, depth: '1' }), token);
     if (view?.view_id !== args.page_id || ![10, 20, 30, 50].includes(view.access_level)) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز خواندن صفحه پیوست تأیید نشد.');
     }
     const bytes = await cloud(`/api/file_storage/${workspaceId}/v1/blob/${args.page_id}/${args.file_id}`, token, { binary: true });
     if (!Buffer.isBuffer(bytes) || bytes.length > 512 * 1024) throw new ToolError('LIMIT_EXCEEDED', 'فایل از سقف دریافت ابزار بزرگ‌تر است.');
+    let preview;
+    if (name === 'get_attachment_preview') {
+      try { preview = new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { /* rejected below */ }
+      if (preview === undefined || /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(preview)) {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'پیش‌نمایش فقط برای فایل متنی UTF-8 پشتیبانی می‌شود.');
+      }
+    }
     return { page_id: args.page_id, file_id: args.file_id, size: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
+      ...(preview === undefined ? {} : { preview: preview.slice(0, 4000), truncated: preview.length > 4000 }),
       ...(name === 'download_attachment' ? { content_base64: bytes.toString('base64') } : {}) };
   }
   if (name === 'list_templates') {
@@ -2610,6 +2672,23 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'preview_changes') {
     if (args.block_id && args.operation !== 'delete_block') throw new ToolError('VALIDATION_ERROR', 'شناسه بلاک فقط برای حذف بلاک معتبر است.');
+    if (args.file_id && args.operation !== 'delete_attachment') throw new ToolError('VALIDATION_ERROR', 'شناسه فایل فقط برای حذف پیوست معتبر است.');
+    if (args.operation === 'delete_attachment') {
+      if (!args.page_id || !args.file_id || args.block_id || args.page_ids || args.database_id || args.row_ids || args.field_id || args.option_id || args.version_id) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش فایل معتبر نیستند.');
+      }
+      await assertPageWritable(cloud, token, base, args.page_id);
+      const snapshot = await attachmentDeleteSnapshot(context, args.page_id, args.file_id), previewId = randomUUID();
+      await store.update((state) => {
+        state.previews ??= {};
+        for (const [id, item] of Object.entries(state.previews)) if (item.expires < Date.now()) delete state.previews[id];
+        state.previews[previewId] = { userId, workspaceId, operation: args.operation, pageId: args.page_id,
+          fileId: args.file_id, snapshot, expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, file_id: args.file_id, ...snapshot,
+        expires_in: 300, requires_confirmation: true, irreversible: true,
+        warning: 'فایل برای همیشه حذف می‌شود. ارجاع‌های احتمالی در اسناد دیگر بررسی نشده‌اند.' };
+    }
     if (args.operation === 'delete_block') {
       if (!args.page_id || !args.block_id || args.page_ids || args.database_id || args.row_ids || args.field_id || args.option_id || args.version_id) {
         throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش بلاک معتبر نیستند.');
@@ -2617,7 +2696,7 @@ export async function executeExtended(name, args, context) {
       await assertPageWritable(cloud, token, base, args.page_id);
       const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id, write: true });
       let block, revision;
-      try { block = simpleNativeBlock(state, args.block_id); revision = state.revision; } finally { state.doc.destroy(); }
+      try { block = deletableNativeBlock(state, args.block_id); revision = state.revision; } finally { state.doc.destroy(); }
       const previewId = randomUUID();
       await store.update((storeState) => {
         storeState.previews ??= {};
@@ -2744,7 +2823,7 @@ export async function executeExtended(name, args, context) {
     });
     return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
   }
-  if (['apply_changes', 'delete_page', 'delete_block', 'delete_database_rows', 'delete_database_row', 'delete_database',
+  if (['apply_changes', 'delete_page', 'delete_block', 'delete_attachment', 'delete_database_rows', 'delete_database_row', 'delete_database',
     'delete_select_option', 'delete_database_field', 'restore_database_version'].includes(name)) {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
     const preview = await store.update((state) => {
@@ -2755,6 +2834,14 @@ export async function executeExtended(name, args, context) {
       item.used = true;
       return item;
     });
+    if (preview.operation === 'delete_attachment' && ['apply_changes', 'delete_attachment'].includes(name)) {
+      await assertPageWritable(cloud, token, base, preview.pageId);
+      const snapshot = await attachmentDeleteSnapshot(context, preview.pageId, preview.fileId);
+      if (digest(snapshot) !== digest(preview.snapshot)) throw new ToolError('VERSION_CONFLICT', 'فایل یا سند پس از پیش‌نمایش تغییر کرده است.');
+      await request(`/api/file_storage/${workspaceId}/v1/blob/${preview.pageId}/${preview.fileId}`, 'DELETE');
+      return { page_id: preview.pageId, file_id: preview.fileId, deleted: true };
+    }
+    if (name === 'delete_attachment') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف فایل لازم است.');
     if (preview.operation === 'delete_block' && ['apply_changes', 'delete_block'].includes(name)) {
       await assertPageWritable(cloud, token, base, preview.pageId);
       return mutateDocumentBlocks({ cloud, token, workspaceId, pageId: preview.pageId }, preview.revision, 'delete', preview.blockId);
@@ -2918,7 +3005,7 @@ export async function runAudited(name, args, context, execute) {
       await databaseAccess(cloud, token, base, previous.result.database_id, true);
     }
     if (inverse?.database_id) await databaseAccess(cloud, token, base, inverse.database_id, true);
-    if (previous.result?.page_id && ['apply_changes', 'delete_block'].includes(name)) {
+    if (previous.result?.page_id && ['apply_changes', 'delete_block', 'delete_attachment'].includes(name)) {
       await assertPageWritable(cloud, token, base, previous.result.page_id);
     }
     // Deleted pages cannot be checked with the normal page permission endpoint.

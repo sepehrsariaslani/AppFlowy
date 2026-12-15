@@ -103,6 +103,7 @@ test('uploads and downloads bounded files with page permissions and no external 
   assert.equal((await executeExtended('upload_attachment', args, ctx)).file_id, 'file-123');
   const result = await executeExtended('download_attachment', { page_id: page, file_id: 'file-123' }, ctx);
   assert.equal(result.content_base64, data.toString('base64'));
+  assert.equal((await executeExtended('get_attachment_preview', { page_id: page, file_id: 'file-123' }, ctx)).preview, data.toString());
   assert.equal((await executeExtended('get_attachment', { page_id: page, file_id: 'file-123' }, ctx)).sha256, result.sha256);
   await assert.rejects(executeExtended('upload_attachment', { ...args, content_base64: 'invalid!' }, ctx), code('VALIDATION_ERROR'));
   await assert.rejects(executeExtended('download_attachment', { page_id: page, file_id: '../secret' }, ctx), code('VALIDATION_ERROR'));
