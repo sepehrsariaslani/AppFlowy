@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { appendDocumentBlocks, appendNativeBlocks, describeNativeBlock, exportSimpleMarkdown, findNativePageReferences, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, appendNativeBlocks, deleteNativeRootBlock, describeNativeBlock, duplicateNativeRootBlock, exportSimpleMarkdown, findNativePageReferences, moveNativeRootBlock, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import { executeExtended } from './workspace-tools.js';
 
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
@@ -40,6 +40,57 @@ function fixture() {
   };
   return { doc, blocks, children, texts, cloud, writes: () => writes, deny: () => { writable = false; } };
 }
+
+test('creates editor-compatible columns with bounded blocks and revision checks', async () => {
+  const f = fixture();
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const context = { cloud, token: 'test', workspaceId, pageId };
+  const revision = async () => {
+    const state = await readNativeDocument(context);
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  try {
+    const initial = await revision();
+    const anchor = (await appendDocumentBlocks(context, [{ type: 'paragraph', text: 'آغاز' }], initial)).block_ids[0];
+    const args = { page_id: pageId, after_block_id: anchor, expected_revision: await revision(), idempotency_key: 'columns-create-001',
+      columns: [{ blocks: [{ type: 'heading', level: 2, text: 'ستون اول' }] },
+        { blocks: [{ type: 'todo_list', checked: true, text: 'کار' }, { type: 'divider' }] }] };
+    await assert.rejects(executeExtended('create_column_layout', { ...args, expected_revision: initial }, context), e => e.code === 'VERSION_CONFLICT');
+    await assert.rejects(executeExtended('create_column_layout', { ...args, after_block_id: 'missing' }, context), e => e.code === 'VALIDATION_ERROR');
+    const result = await executeExtended('create_column_layout', args, context);
+    assert.deepEqual(f.children.get('root').toArray(), [anchor, result.block_id]);
+    assert.equal(f.blocks.get(result.block_id).get('ty'), 'simple_columns');
+    assert.deepEqual(f.children.get(result.block_id).toArray(), result.column_ids);
+    for (const [i, id] of result.column_ids.entries()) {
+      assert.equal(f.blocks.get(id).get('ty'), 'simple_column');
+      assert.deepEqual(JSON.parse(f.blocks.get(id).get('data')), { ratio: 0.5 });
+      assert.deepEqual(f.children.get(id).toArray(), result.block_ids[i]);
+      for (const blockId of result.block_ids[i]) assert.equal(f.blocks.get(blockId).get('parent'), id);
+    }
+    const state = await readNativeDocument(context);
+    try {
+      assert.throws(() => deleteNativeRootBlock(state, result.column_ids[0], true), e => e.code === 'UNSUPPORTED_CAPABILITY');
+      assert.throws(() => deleteNativeRootBlock(state, result.block_ids[0][0]), e => e.code === 'UNSUPPORTED_CAPABILITY');
+      assert.throws(() => moveNativeRootBlock(state, result.block_ids[0][0], null, state.rootId), e => e.code === 'UNSUPPORTED_CAPABILITY');
+      assert.throws(() => moveNativeRootBlock(state, result.column_ids[0], null, state.rootId), e => e.code === 'UNSUPPORTED_CAPABILITY');
+      const copy = duplicateNativeRootBlock(state, result.block_id, true).block_id;
+      const columns = describeNativeBlock(state, copy).children;
+      assert.equal(columns.length, 2);
+      assert.notEqual(columns[0], result.column_ids[0]);
+      const copiedText = describeNativeBlock(state, describeNativeBlock(state, columns[0]).children[0]);
+      assert.equal(copiedText.text, 'ستون اول');
+      deleteNativeRootBlock(state, copy, true);
+      assert.deepEqual(state.rootChildren.toArray(), [anchor, result.block_id]);
+    } finally { state.doc.destroy(); }
+    f.deny();
+    await assert.rejects(executeExtended('create_column_layout', { ...args, expected_revision: '0'.repeat(64) }, context), e => e.code === 'PERMISSION_DENIED');
+    assert.equal(f.writes(), 2);
+  } finally { f.doc.destroy(); }
+});
 
 test('previews and restores simple historical pages, rejecting stale and formatted versions', async () => {
   const f = fixture();
