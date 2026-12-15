@@ -112,6 +112,24 @@ test('stores selection filters with validated option IDs', async () => {
   } finally { f.doc.destroy(); }
 });
 
+test('stores absolute date filters in the editor format', async () => {
+  const f = fixture();
+  const state = await readNativeDatabase({ ...f.context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const args = { database_id: db, view_id: source, expected_revision: revision, idempotency_key: 'date-filter-1',
+    operator: 'and', rules: [{ field_id: 'date', condition: 'between', value: '{"start":1704067200,"end":1704240000}' },
+      { field_id: 'date', condition: 'end_is_empty' }] };
+  try {
+    await assert.rejects(executeExtended('set_view_filters', { ...args, rules: [{ field_id: 'date', condition: 'between', value: '{"start":2,"end":1}' }] }, f.context), e => e.code === 'VALIDATION_ERROR');
+    await executeExtended('set_view_filters', args, f.context);
+    const nodes = f.views.get(source).get('filters').get(0).get('children');
+    assert.equal(nodes.get(0).get('condition'), 5);
+    assert.equal(nodes.get(0).get('content'), '{"start":1704067200,"end":1704240000}');
+    assert.equal(nodes.get(1).get('condition'), 14);
+    assert.equal(f.writes(), 1);
+  } finally { f.doc.destroy(); }
+});
+
 test('validates access and membership before storing relation filters', async () => {
   const f = fixture(), rowId = '12345678-1234-4234-8234-123456789eee';
   const row = new Y.Doc(), data = new Y.Map(), cells = new Y.Map();

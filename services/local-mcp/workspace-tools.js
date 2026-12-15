@@ -413,10 +413,10 @@ define('get_database_view', 'تنظیمات ذخیره‌شده یک نمای پ
   database_id: uuid, view_id: uuid,
 }, ['database_id', 'view_id']));
 define('query_database_view', 'ردیف‌های نمای جدولی را با فیلترهای ساده و مرتب‌سازی ذخیره‌شده می‌خواند.', object({
-  database_id: uuid, view_id: uuid, limit: integer(1, 100), cursor: string(2048), include_relations: { type: 'boolean' },
+  database_id: uuid, view_id: uuid, limit: integer(1, 100), cursor: string(2048), include_relations: { type: 'boolean' }, time_zone: string(100),
 }, ['database_id', 'view_id']));
 define('query_database_groups', 'شناسه ردیف‌های نمای گروه‌بندی‌شده جدول یا برد را با گروه‌های بومی می‌خواند. سقف نما ۲۰۰ ردیف است.', object({
-  database_id: uuid, view_id: uuid,
+  database_id: uuid, view_id: uuid, time_zone: string(100),
 }, ['database_id', 'view_id']));
 define('set_view_field_visibility', 'نمایش فیلد را در یک نما با کنترل نسخه تغییر می‌دهد.', write({
   database_id: uuid, view_id: uuid, field_id: fieldId,
@@ -433,7 +433,9 @@ define('set_view_groups', 'نمای جدول، برد، فهرست، گالری 
 const viewFilterRule = object({
     field_id: fieldId,
     condition: { type: 'string', enum: ['equals', 'not_equals', 'contains', 'not_contains', 'starts_with', 'ends_with',
-      'is_empty', 'is_not_empty', 'greater_than', 'less_than', 'at_least', 'at_most', 'checked', 'unchecked'] },
+      'is_empty', 'is_not_empty', 'greater_than', 'less_than', 'at_least', 'at_most', 'checked', 'unchecked',
+      'on', 'before', 'after', 'on_or_before', 'on_or_after', 'between', 'end_on', 'end_before', 'end_after',
+      'end_on_or_before', 'end_on_or_after', 'end_between', 'end_is_empty', 'end_is_not_empty'] },
     value: { type: 'string', maxLength: 1000 },
   }, ['field_id', 'condition']);
 const filterOperator = { type: 'string', enum: ['and', 'or'] };
@@ -1967,7 +1969,7 @@ async function validateViewRelationFilters(context, state, groups) {
 }
 
 // Read the editor's saved grouping without changing the view or its rows.
-async function queryNativeGroups(context, databaseId, viewId) {
+async function queryNativeGroups(context, databaseId, viewId, timeZone) {
   const { cloud, token, workspaceId } = context;
   const base = '/api/workspace/' + workspaceId;
   const native = { cloud, token, workspaceId, databaseId };
@@ -2017,7 +2019,7 @@ async function queryNativeGroups(context, databaseId, viewId) {
   let cursor, rows = [];
   do {
     const page = await queryGridView({ cloud, base, token, databaseId, view: ungrouped, nativeFields: fields,
-      args: { limit: 100, cursor }, authorizeDatabase: databaseAccess });
+      args: { limit: 100, cursor, time_zone: timeZone }, authorizeDatabase: databaseAccess });
     rows.push(...page.rows);
     cursor = page.next_cursor;
   } while (cursor && rows.length < 200);
@@ -4486,7 +4488,7 @@ export async function executeExtended(name, args, context) {
   if (name === 'query_database_groups') {
     await databaseAccess(cloud, token, base, args.database_id);
     await pageInfo(cloud, token, base, args.view_id);
-    return queryNativeGroups(context, args.database_id, args.view_id);
+    return queryNativeGroups(context, args.database_id, args.view_id, args.time_zone);
   }
   if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts', 'set_view_filters', 'set_view_filter_tree', 'set_view_groups'].includes(name)) {
     const writeView = !['get_database_view', 'query_database_view'].includes(name);

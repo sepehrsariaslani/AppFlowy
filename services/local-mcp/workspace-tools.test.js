@@ -247,6 +247,25 @@ test('queries saved select filters using the web option names and IDs', async ()
   assert.deepEqual((await queryGridView({ ...context, view: excludes })).rows.map(r => r.id), [row(2)]);
 });
 
+test('queries date filters by the requested local day and validates timezone', async () => {
+  const cloud = async (path) => {
+    if (path.endsWith('/fields')) return [{ id: 'date', name: 'تاریخ', field_type: 'DateTime' }];
+    const ids = new URL(path, 'http://cloud').searchParams.get('ids').split(',');
+    return ids.map(id => ({ id, cells: { 'تاریخ': id === row(1)
+      ? { start: '2024-01-01T22:00:00+00:00', end: '2024-01-03T22:00:00+00:00' }
+      : { start: null, end: null } } }));
+  };
+  const view = { id: page, layout: 0, groups: [], sorts: [], row_orders: [1, 2].map(n => ({ id: row(n) })),
+    filters: [{ filter_type: 2, field_id: 'date', ty: 2, condition: 0, content: '{"timestamp":1704153600}' }] };
+  const context = { cloud, base, token: 'test', databaseId: db, view, args: {} };
+  await assert.rejects(queryGridView(context), e => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(queryGridView({ ...context, args: { time_zone: 'Invalid/Zone' } }), e => e.code === 'VALIDATION_ERROR');
+  assert.deepEqual((await queryGridView({ ...context, args: { time_zone: 'Asia/Tehran' } })).rows.map(r => r.id), [row(1)]);
+  assert.deepEqual((await queryGridView({ ...context, args: { time_zone: 'UTC' } })).rows.map(r => r.id), []);
+  const endView = { ...view, filters: [{ filter_type: 2, field_id: 'date', ty: 2, condition: 14 }] };
+  assert.deepEqual((await queryGridView({ ...context, view: endView })).rows.map(r => r.id), [row(2)]);
+});
+
 test('queries relation filters only after target authorization without exposing extra relations', async () => {
   const f = fixture();
   const cloud = async (path, token, options) => {

@@ -13,6 +13,9 @@ export class ToolError extends Error {
 export const simpleFilterConditions = {
   0: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, starts_with: 4, ends_with: 5, is_empty: 6, is_not_empty: 7 },
   1: { equals: 0, not_equals: 1, greater_than: 2, less_than: 3, at_least: 4, at_most: 5, is_empty: 6, is_not_empty: 7 },
+  2: { on: 0, before: 1, after: 2, on_or_before: 3, on_or_after: 4, between: 5, is_empty: 6, is_not_empty: 7,
+    end_on: 8, end_before: 9, end_after: 10, end_on_or_before: 11, end_on_or_after: 12, end_between: 13,
+    end_is_empty: 14, end_is_not_empty: 15 },
   3: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
   4: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
   5: { checked: 0, unchecked: 1 },
@@ -21,7 +24,30 @@ export const simpleFilterConditions = {
 
 function simpleFieldType(field) {
   if (typeof field?.type === 'number') return field.type;
-  return ({ richtext: 0, text: 0, number: 1, singleselect: 3, multiselect: 4, checkbox: 5, relation: 10 })[String(field?.field_type).toLowerCase()];
+  return ({ richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singleselect: 3, multiselect: 4, checkbox: 5, relation: 10 })[String(field?.field_type).toLowerCase()];
+}
+
+function dateFilterContent(value, range) {
+  let parsed;
+  try { parsed = JSON.parse(value); } catch { parsed = null; }
+  const keys = range ? ['start', 'end'] : ['timestamp'];
+  const valid = (n) => Number.isSafeInteger(n) && n >= -2208988800 && n <= 253402300799;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || Object.keys(parsed).some((k) => !keys.includes(k)) ||
+      keys.some((k) => !valid(parsed[k])) || range && parsed.start > parsed.end) {
+    throw new ToolError('VALIDATION_ERROR', 'زمان یونیکس فیلتر تاریخ معتبر نیست.');
+  }
+  return Object.fromEntries(keys.map((key) => [key, parsed[key]]));
+}
+
+function dayFormatter(timeZone) {
+  if (!timeZone) throw new ToolError('VALIDATION_ERROR', 'برای مقایسه تاریخ نما، منطقه زمانی را مشخص کنید.');
+  try { return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }); }
+  catch { throw new ToolError('VALIDATION_ERROR', 'منطقه زمانی معتبر نیست.'); }
+}
+
+function dayKey(formatter, timestamp) {
+  const parts = Object.fromEntries(formatter.formatToParts(new Date(timestamp)).map((p) => [p.type, p.value]));
+  return `${parts.year.padStart(4, '0')}-${parts.month}-${parts.day}`;
 }
 
 const rowUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -71,7 +97,7 @@ export function compileSimpleViewFilters(fields, rules) {
     const type = simpleFieldType(field);
     const condition = simpleFilterConditions[type]?.[rule.condition];
     if (condition === undefined) throw new ToolError('INVALID_FIELD_TYPE', 'شرط با نوع فیلد نما سازگار نیست.');
-    const noValue = type === 5 || ['is_empty', 'is_not_empty'].includes(rule.condition);
+    const noValue = type === 5 || ['is_empty', 'is_not_empty', 'end_is_empty', 'end_is_not_empty'].includes(rule.condition);
     if (noValue && rule.value !== undefined || !noValue && (typeof rule.value !== 'string' || !rule.value.length ||
         type === 1 && !decimalParts(rule.value))) {
       throw new ToolError('VALIDATION_ERROR', 'مقدار فیلتر نما معتبر نیست.');
@@ -88,11 +114,15 @@ export function compileSimpleViewFilters(fields, rules) {
       const ids = noValue ? [] : relationFilterIds(rule.value);
       return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: JSON.stringify(ids) }) };
     }
+    if (type === 2) {
+      const content = noValue ? undefined : JSON.stringify(dateFilterContent(rule.value, rule.condition.endsWith('between')));
+      return { field_id: field.id, ty: type, condition, ...(content === undefined ? {} : { content }) };
+    }
     return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: rule.value }) };
   });
 }
 
-function compileStoredViewFilters(nodes, fields, keys) {
+function compileStoredViewFilters(nodes, fields, keys, timeZone) {
   let count = 0;
   function compile(node, depth) {
     if (!node || typeof node !== 'object' || depth > 8 || ++count > 100) {
@@ -112,6 +142,24 @@ function compileStoredViewFilters(nodes, fields, keys) {
     }
     const content = typeof node.content === 'string' ? node.content : '';
     const key = keys.get(field.id);
+    if (type === 2) {
+      const noValue = [6, 7, 14, 15].includes(condition), range = [5, 13].includes(condition);
+      const expected = noValue ? null : dateFilterContent(content, range), formatter = noValue ? null : dayFormatter(timeZone);
+      return (row) => {
+        const raw = row.cells?.[key];
+        if (raw != null && (typeof raw !== 'object' || Array.isArray(raw))) {
+          throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب سلول تاریخ پشتیبانی نمی‌شود.');
+        }
+        const value = condition >= 8 ? raw?.end : raw?.start;
+        if (noValue) return [6, 14].includes(condition) ? !value : Boolean(value);
+        if (!value) return false;
+        const timestamp = typeof value === 'string' ? Date.parse(value) : NaN;
+        if (!Number.isFinite(timestamp)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'تاریخ سلول معتبر نیست.');
+        const day = dayKey(formatter, timestamp), start = dayKey(formatter, (range ? expected.start : expected.timestamp) * 1000);
+        const end = range ? dayKey(formatter, expected.end * 1000) : start;
+        return [day === start, day < start, day > start, day <= start, day >= start, day >= start && day <= end][condition % 8];
+      };
+    }
     if (type === 10) {
       const wanted = condition >= 2 && content ? relationFilterIds(content) : [];
       return (row) => {
@@ -407,7 +455,7 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
     return native ? { ...field, field_type: 'Relation', type_option: native.options } : field;
   });
   const keys = cellKeys(fields);
-  const filter = compileStoredViewFilters(view.filters, fields, keys);
+  const filter = compileStoredViewFilters(view.filters, fields, keys, args.time_zone);
   const relationIds = new Set();
   function collectRelations(nodes) {
     for (const node of nodes) {
@@ -447,7 +495,7 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   let ordered = selected.map((id) => byId.get(id));
   if (relationIds.size) ordered = await readRelationCells({ cloud, base, token, databaseId,
     fields: fields.filter((field) => relationIds.has(field.id)), rows: ordered, authorizeDatabase });
-  const signature = digest({ view: view.id, ids, sorts, filters: view.filters, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
+  const signature = digest({ view: view.id, ids, sorts, filters: view.filters, time_zone: args.time_zone, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
     cells: view.filters.length ? ordered.map((r) => [r.cells, r.relations]) :
       sorts.length ? ordered.map((r) => sorts.map((s) => r.cells?.[keys.get(s.field_id)])) : undefined });
   if (cursor && cursor.signature !== signature) throw new ToolError('VERSION_CONFLICT', 'نما تغییر کرده است؛ از ابتدا بخوانید.');
