@@ -26,11 +26,15 @@ export const AddButton = forwardRef<HTMLButtonElement, AddButtonProps>(
       return null;
     }
 
+    const label = `${t('calendar.addEventOn')} ${formatDateForLocale(date, 'MMM D', appLocale)}`;
+
     return createPortal(
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
             ref={ref}
+            type='button'
+            aria-label={label}
             data-add-button
             onClick={(e) => {
               e.stopPropagation();
@@ -45,11 +49,11 @@ export const AddButton = forwardRef<HTMLButtonElement, AddButtonProps>(
               left: position.left,
             }}
           >
-            <PlusIcon className='h-4 w-4' />
+            <PlusIcon aria-hidden='true' className='h-4 w-4' />
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          {t('calendar.addEventOn')} {formatDateForLocale(date, 'MMM D', appLocale)}
+          {label}
         </TooltipContent>
       </Tooltip>,
       container || document.body
