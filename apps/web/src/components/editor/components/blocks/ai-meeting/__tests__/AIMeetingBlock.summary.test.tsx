@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { Element, Node } from 'slate';
 import * as Y from 'yjs';
@@ -18,6 +18,7 @@ import { applyAudioTranscript, initializeMeetingSections, updateMeetingData } fr
 import { replaceBlockChildrenWithMarkdown } from '../ai-meeting.summary-regenerate';
 import { AIMeetingBlock } from '../AIMeetingBlock';
 import { buildMeetingTranscriptVtt } from '../meeting-transcript-vtt';
+import { MeetingTranscriptSearch } from '../MeetingTranscriptSearch';
 
 let mockEditor: YjsEditor;
 let mockReadOnly = false;
@@ -1435,4 +1436,51 @@ it('does not export incomplete cue timing and keeps markup literal in WebVTT', (
   const escaped = buildMeetingTranscriptVtt(document([cue(2, 3), cue(0, 1.25)]), () => 'الف');
   expect(escaped).toContain('00:00:00.000 --> 00:00:01.250\nالف: &lt;نمونه&gt; &amp; خط دوم');
   expect(escaped?.indexOf('00:00:00.000')).toBeLessThan(escaped?.indexOf('00:00:02.000') ?? -1);
+});
+
+it.each([21, 41])('keeps focus in the transcript search when match 21 changes during expansion (%i matches)', (count) => {
+  const jump = jest.fn(() => true);
+  const download = jest.fn();
+  const resolveName = () => 'Annie';
+  const transcript = (replacement: boolean) => ({
+    type: BlockType.AIMeetingTranscriptionBlock,
+    blockId: 'transcript-focus-fixture',
+    children: Array.from({ length: count }, (_, index) => {
+      const id = index === 20 && replacement ? 'replacement' : String(index + 1);
+
+      return {
+        type: BlockType.AIMeetingSpeakerBlock,
+        blockId: 'speaker-' + id,
+        children: [{ type: BlockType.Paragraph, blockId: 'text-' + id, children: [{ text: 'Project excerpt ' + id }] }],
+      };
+    }),
+  }) as unknown as Node;
+
+  function LiveSearch() {
+    const [replaced, setReplaced] = useState(false);
+
+    return (
+      <div onClick={(event) => {
+        if ((event.target as HTMLElement).textContent === 'Show more matches') setReplaced(true);
+      }}>
+        <MeetingTranscriptSearch node={transcript(replaced)} resolveSpeakerName={resolveName} onJump={jump}
+          onDownloadVisible={download} />
+      </div>
+    );
+  }
+
+  render(<LiveSearch />);
+  const search = screen.getByRole('searchbox', { name: 'Search transcript' });
+
+  fireEvent.change(search, { target: { value: 'Project' } });
+  const more = screen.getByRole('button', { name: 'Show more matches' });
+
+  more.focus();
+  fireEvent.click(more);
+  expect(screen.getByRole('button', { name: /Project excerpt replacement/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /Project excerpt 21/ })).toBeNull();
+  expect(screen.getByRole('status').textContent).toBe('Showing ' + Math.min(count, 40) + ' of ' + count + ' matching sections');
+  expect(document.activeElement).toBe(count === 21 ? search : more);
+  expect(jump).not.toHaveBeenCalled();
+  expect(download).not.toHaveBeenCalled();
 });

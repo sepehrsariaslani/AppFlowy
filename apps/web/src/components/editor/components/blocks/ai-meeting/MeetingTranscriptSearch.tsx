@@ -47,7 +47,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(ENTRY_LIMIT);
   const resultsRef = useRef<HTMLUListElement>(null);
-  const nextMatchFocus = useRef<{ index: number; trigger: HTMLButtonElement }>();
+  const nextMatchFocus = useRef<{ index: number; id: string; trigger: HTMLButtonElement }>();
   const [includeTimes, setIncludeTimes] = useState(false);
   const [openedId, setOpenedId] = useState<string>();
   const [timeDraft, setTimeDraft] = useState(emptyTimeDraft);
@@ -100,7 +100,11 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
     const active = doc.activeElement;
 
     if (active !== pending.trigger && (pending.trigger.isConnected || active !== doc.body)) return;
-    resultsRef.current?.children.item(pending.index)?.querySelector('button')?.focus();
+    const row = resultsRef.current?.children.item(pending.index);
+    const button = row?.getAttribute('data-transcript-match-id') === pending.id ? row?.querySelector('button') : null;
+
+    if (button) button.focus();
+    else if (!pending.trigger.isConnected && active === doc.body) searchInputRef.current?.focus();
   }, [limit]);
   if (!entries.length && !speakerFilter && !timeFilter) return null;
   const hasRecordedTimes = entries.some(({ startSecond }) => startSecond !== null);
@@ -236,7 +240,7 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
             </p>
             <ul ref={resultsRef} className='mt-2 max-h-64 space-y-1 overflow-auto'>
               {visible.map(({ id, name, transcript, timestamp }, index) => (
-                <li key={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>
+                <li key={id} data-transcript-match-id={id} className='flex min-w-0 flex-wrap items-start gap-1 border-b border-border-primary'>
                   <button id={`${inputId}-result-${index}`} type='button' aria-current={openedId === id ? 'location' : undefined}
                     className='block min-w-0 flex-1 basis-44 rounded p-2 text-start text-sm hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
                     onClick={(event) => {
@@ -271,7 +275,11 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
                 onClick={(event) => {
                   const trigger = event.currentTarget;
 
-                  if (trigger.ownerDocument.activeElement === trigger) nextMatchFocus.current = { index: limit, trigger };
+                  const next = matches[limit];
+
+                  if (next && trigger.ownerDocument.activeElement === trigger) {
+                    nextMatchFocus.current = { index: limit, id: next.id, trigger };
+                  }
                   setLimit((n) => n + ENTRY_LIMIT);
                 }}>{t('document.aiMeeting.transcriptSearch.more')}</button>}
               {hasVisibleTimes && (
