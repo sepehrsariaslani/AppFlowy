@@ -61,6 +61,8 @@ on:
       - 'apps/web/src/components/chat/components/ai-writer/loading.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writer-loading.test.tsx'
       - 'apps/web/src/components/chat/components/chat-input/prompt-modal/prompt-card.tsx'
+      - 'apps/web/src/components/chat/components/chat-input/prompt-modal/index.tsx'
+      - 'apps/web/src/components/chat/components/chat-input/prompt-modal/__tests__/prompt-modal.search.test.tsx'
       - 'apps/web/src/components/chat/components/chat-input/prompt-modal/__tests__/prompt-card.test.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/writing-input.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writing-input.test.tsx'
@@ -350,6 +352,8 @@ on:
       - 'apps/web/src/components/chat/components/ai-writer/loading.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writer-loading.test.tsx'
       - 'apps/web/src/components/chat/components/chat-input/prompt-modal/prompt-card.tsx'
+      - 'apps/web/src/components/chat/components/chat-input/prompt-modal/index.tsx'
+      - 'apps/web/src/components/chat/components/chat-input/prompt-modal/__tests__/prompt-modal.search.test.tsx'
       - 'apps/web/src/components/chat/components/chat-input/prompt-modal/__tests__/prompt-card.test.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/writing-input.tsx'
       - 'apps/web/src/components/chat/components/ai-writer/__tests__/writing-input.test.tsx'
@@ -650,6 +654,7 @@ jobs:
           src/components/chat/components/ai-writer/__tests__/writer-error.test.tsx
           src/components/chat/components/ai-writer/__tests__/writer-loading.test.tsx
           src/components/chat/components/chat-input/prompt-modal/__tests__/prompt-card.test.tsx
+          src/components/chat/components/chat-input/prompt-modal/__tests__/prompt-modal.search.test.tsx
           src/components/chat/components/ai-writer/__tests__/writing-input.test.tsx
           src/components/editor/__tests__/ai-selection-guard.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx

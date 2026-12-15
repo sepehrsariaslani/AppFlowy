@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { ReactComponent as CloseCircle } from '@/assets/icons/close_circle.svg';
 import { SearchInput } from '@/components/chat/components/ui/search-input';
 import { MESSAGE_VARIANTS } from '@/components/chat/lib/animations';
@@ -60,6 +61,8 @@ export const PromptModal = forwardRef<
   const scrollTimeoutRef = useRef<number | null>(null);
 
   const visiblePrompts = useMemo(() => {
+    const query = normalizeDatabaseSearchText(filter);
+
     return prompts.filter((prompt) => {
       const matchesCategory =
         (isFeaturedSelected && prompt.isFeatured) ||
@@ -71,10 +74,10 @@ export const PromptModal = forwardRef<
 
       if (!matchesCategory) return false;
 
-      if (filter) {
+      if (query) {
         return (
-          prompt.name.toLowerCase().includes(filter.toLowerCase()) ||
-          prompt.content.toLowerCase().includes(filter.toLowerCase())
+          normalizeDatabaseSearchText(prompt.name).includes(query) ||
+          normalizeDatabaseSearchText(prompt.content).includes(query)
         );
       }
 
