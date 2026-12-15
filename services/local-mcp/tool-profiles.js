@@ -1,14 +1,14 @@
 // The management endpoint has its own OAuth audience and a stable, focused
 // tool inventory. Keep the full endpoint available for existing clients.
 export const MANAGEMENT_TOOLS = [
-  'get_capabilities', 'search_attachments', 'list_attachments', 'semantic_search', 'get_backlinks', 'list_row_attachments', 'attach_file_to_row', 'get_workspace', 'list_pages', 'get_page', 'get_page_children', 'create_page', 'update_page', 'move_page', 'reorder_pages',
+  'get_capabilities', 'search_attachments', 'list_attachments', 'semantic_search', 'get_backlinks', 'list_row_attachments', 'attach_file_to_row', 'get_workspace', 'list_spaces', 'get_space', 'create_space', 'update_space', 'get_space_permissions', 'set_space_permissions', 'move_page_to_space', 'list_pages', 'get_page', 'get_page_children', 'create_page', 'update_page', 'move_page', 'reorder_pages',
   'get_document', 'get_document_blocks', 'get_block', 'update_block', 'get_block_rich_text', 'set_block_rich_text', 'set_block_equation', 'append_blocks', 'create_column_layout', 'create_simple_table', 'append_markdown', 'export_document_markdown', 'insert_blocks', 'move_block', 'duplicate_block', 'delete_block', 'replace_document_content',
   'list_row_comments', 'create_row_comment', 'update_row_comment', 'resolve_row_comment', 'delete_row_comment',
   'list_databases', 'list_database_fields', 'get_database',
   'get_database_schema', 'create_database', 'update_database', 'duplicate_database', 'move_database', 'duplicate_page', 'create_database_field',
   'update_database_field', 'create_relation_field', 'update_relation_field', 'get_relation_schema', 'set_row_relations',
   'add_row_relation', 'remove_row_relation', 'preview_bulk_link_rows', 'bulk_link_rows', 'move_database_row',
-  'create_formula_field', 'create_rollup_field', 'list_database_views', 'get_database_view', 'get_database_view_order', 'reorder_database_views',
+  'create_formula_field', 'create_rollup_field', 'preview_formula', 'recalculate_database', 'list_database_views', 'get_database_view', 'get_database_view_order', 'reorder_database_views',
   'create_database_view', 'duplicate_database_view', 'create_linked_database_view', 'update_database_view', 'set_view_layout',
   'get_chart_number_colors', 'set_chart_number_colors', 'set_view_filters', 'set_view_filter_tree', 'set_view_sorts', 'set_view_groups', 'set_view_field_visibility', 'query_database',
   'query_database_view', 'query_database_groups', 'get_database_row', 'create_database_row', 'duplicate_database_row', 'update_database_row',
@@ -23,7 +23,7 @@ export const MANAGEMENT_TOOLS = [
   'list_buttons', 'get_button', 'create_button', 'update_button', 'execute_button', 'test_button', 'delete_button', 'get_button_runs',
   'list_recurring_templates', 'get_recurring_template', 'create_recurring_template', 'update_recurring_template',
   'enable_recurring_template', 'disable_recurring_template', 'delete_recurring_template', 'get_recurring_template_runs',
-  'create_dashboard', 'get_dashboard', 'update_dashboard', 'add_dashboard_widget',
+  'create_dashboard', 'resume_mcp_operation', 'get_dashboard', 'update_dashboard', 'add_dashboard_widget',
   'set_dashboard_layout', 'set_dashboard_filters', 'list_templates', 'list_template_categories',
   'list_template_creators', 'get_template', 'apply_template', 'create_template', 'update_template', 'delete_template',
   'preview_changes', 'apply_changes',

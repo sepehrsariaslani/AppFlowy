@@ -1,8 +1,12 @@
+import { requireRevision } from './native-revision.js';
+import { normalizeFormulaInput } from './formula-input.js';
+import { readNativeFormulaValues } from './native-formula-values.js';
 import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
 import { MAX_WATCH_ROWS, MAX_WATCH_RULES, validateAutomationWatchSet } from './automation-watches.js';
 import { mutateRowComment, readRowComments } from './native-row-comments.js';
 import { documentSearchText, rankLocalSemantic } from './local-semantic.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, personFilterIds, relationFilterIds, sortSchema, ToolError } from './tool-query.js';
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
@@ -37,6 +41,34 @@ define('list_workspaces', 'فضای کاری مجاز این اتصال را ف�
 define('get_workspace', 'اطلاعات فضای کاری مجاز این اتصال را می‌خواند.', object({}));
 define('get_workspace_permissions', 'نقش کاربر و قابلیت‌های اتصال را در فضای کاری مجاز نشان می‌دهد.', object({}));
 define('get_workspace_tree', 'درخت صفحات قابل مشاهده در فضای کاری را می‌خواند.', object({ depth: integer(1, 10), root_view_id: uuid }));
+define('list_spaces', 'فضاهای قابل مشاهده فضای کاری را فهرست می‌کند.', object({}));
+define('get_space', 'مشخصات یک فضا و نسخه آن را می‌خواند.', object({ space_id: uuid }, ['space_id']));
+define('create_space', 'فضای خصوصی یا عمومی جدید می‌سازد.', write({
+  name: string(200), visibility: { type: 'string', enum: ['private', 'public'] },
+  icon: string(100), color: { type: 'string', pattern: '^#[A-Fa-f0-9]{6}$' },
+}, ['name', 'visibility']), 'write');
+define('update_space', 'نام و نشان فضای مجاز را با کنترل نسخه تغییر می‌دهد.', write({
+  space_id: uuid, name: string(200), icon: string(100), color: { type: 'string', pattern: '^#[A-Fa-f0-9]{6}$' },
+  expected_revision: revisionSchema,
+}, ['space_id', 'expected_revision']), 'write');
+const spaceAccessLevel = { enum: [null, 10, 20, 30, 50] };
+const spacePermissionSchema = object({
+  visibility: { type: 'string', enum: ['public', 'private', 'custom'] },
+  owner_access_level: { type: 'integer', enum: [10, 20, 30, 50] },
+  member_default_access_level: spaceAccessLevel, everyone_else_access_level: spaceAccessLevel,
+  invite_policy: { type: 'string', enum: ['owners_only', 'members_and_owners'] },
+  sidebar_edit_policy: { type: 'string', enum: ['owners_only', 'members_and_owners'] },
+  invite_link_enabled: { type: 'boolean' },
+  security: object({ disable_guests: { type: 'boolean' }, disable_public_links: { type: 'boolean' },
+    disable_export: { type: 'boolean' } }, ['disable_guests', 'disable_public_links', 'disable_export']),
+}, ['visibility', 'owner_access_level', 'member_default_access_level', 'invite_policy', 'sidebar_edit_policy', 'invite_link_enabled', 'security']);
+define('get_space_permissions', 'مجوزها و سیاست دسترسی فضا را می‌خواند.', object({ space_id: uuid }, ['space_id']));
+define('set_space_permissions', 'سیاست دسترسی فضا را با تأیید مالک و نسخه جاری تغییر می‌دهد.', write({
+  space_id: uuid, permission: spacePermissionSchema, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['space_id', 'permission', 'expected_revision', 'confirm']), 'admin', true);
+define('move_page_to_space', 'صفحه را به فضای مشخص منتقل می‌کند.', write({
+  page_id: uuid, space_id: uuid, previous_id: uuid,
+}, ['page_id', 'space_id']), 'write');
 define('list_workspace_members', 'اعضای قابل مشاهده فضای کاری را می‌خواند.', object({}));
 define('list_groups', 'گروه‌های قابل مشاهده فضای کاری را می‌خواند.', object({}));
 define('list_group_members', 'اعضای قابل مشاهده یک گروه فضای کاری را می‌خواند.', object({ group_id: uuid }, ['group_id']));
@@ -133,6 +165,13 @@ define('evaluate_formula', 'فرمول را با مقادیر آزمایشی ف�
   database_id: uuid, expression: string(4000), values: { type: 'object', maxProperties: 100 },
   now: string(40),
 }, ['database_id', 'expression', 'values']));
+define('preview_formula', 'نتیجه فرمول را با مقادیر آزمایشی پیش‌نمایش می‌کند.', object({
+  database_id: uuid, expression: string(4000), values: { type: 'object', maxProperties: 100 }, now: string(40),
+}, ['database_id', 'expression', 'values']));
+define('recalculate_database', 'مقادیر جاری فرمول و Rollup را با صفحه‌بندی محاسبه و گزارش می‌کند.', object({
+  database_id: uuid, field_ids: { type: 'array', minItems: 1, maxItems: 5, items: fieldId },
+  offset: integer(0, 100000), rows_revision: revisionSchema,
+}, ['database_id', 'field_ids']));
 define('get_formula_dependencies', 'وابستگی‌های مستقیم و زنجیره‌ای یک فیلد فرمول را می‌خواند.', object({
   database_id: uuid, field_id: fieldId,
 }, ['database_id', 'field_id']));
@@ -499,6 +538,10 @@ define('create_dashboard', 'داشبورد پیوندی با نماهای یک �
   widget_view_ids: { type: 'array', minItems: 1, maxItems: 12, items: uuid },
   widgets: { type: 'array', minItems: 1, maxItems: 12, items: dashboardSource },
 }, ['database_id', 'view_id', 'name']), 'write');
+define('resume_mcp_operation', 'عملیات ناقص ساخت داشبورد یا ارتباط را با شناسه عملیات و نسخه‌های جاری ادامه می‌دهد.', write({
+  operation_id: { type: 'string', pattern: '^[a-f0-9]{64}$' }, expected_revision: revisionSchema,
+  target_expected_revision: revisionSchema,
+}, ['operation_id', 'expected_revision']), 'write');
 define('get_dashboard', 'چیدمان و شناسه ویجت‌های داشبورد را می‌خواند.', object({
   database_id: uuid, view_id: uuid,
 }, ['database_id', 'view_id']));
@@ -566,6 +609,9 @@ define('query_chart_data', 'داده نمودارهای ساده را تا ۲۰�
 }, ['database_id', 'view_id']));
 define('create_database', 'پایگاه داده جدولی و فیلدهای اولیه را می‌سازد.', write({
   parent_id: uuid, name: string(200), fields: { type: 'array', maxItems: 20, items: fieldDefinition },
+  create_default_fields: { type: 'boolean' }, create_sample_rows: { type: 'boolean' },
+  primary_field: object({ name: string(200), type: { type: 'string', enum: ['text'] } }, ['name']),
+  default_view: object({ name: string(200), layout: { type: 'string', enum: ['grid'] } }, ['name']),
 }, ['parent_id', 'name']), 'write');
 define('update_database', 'نام نمای اصلی یا پیوندی پایگاه را با کنترل نسخه ساختار تغییر می‌دهد.', write({
   database_id: uuid, view_id: uuid, name: string(200), expected_revision: revisionSchema,
@@ -1254,6 +1300,84 @@ async function createPreparedRow(context, databaseId, plan, schemaRevision, key)
   return rowId;
 }
 
+// Cloud creates a grid with three default fields and three blank rows. Apply
+// explicit creation options only to the newly created database, after checking
+// that its defaults have not acquired user data.
+export async function configureCreatedDatabase(native, viewId, args) {
+  if (args.create_default_fields !== false && args.create_sample_rows !== false && !args.primary_field && !args.default_view) return;
+  const state = await readNativeDatabase(native);
+  let revision, defaults, rowIds;
+  try {
+    revision = state.revision;
+    defaults = describeNativeFields(state);
+    const views = state.database.get('views');
+    const view = views.get(viewId), orders = view instanceof Y.Map && view.get('row_orders');
+    if (views.size !== 1 || !(orders instanceof Y.Array) || defaults.length !== 3 ||
+        !defaults.some((f) => f.is_primary && f.name === 'Name' && f.type === 0) ||
+        !defaults.some((f) => !f.is_primary && f.name === 'Type' && f.type === 3) ||
+        !defaults.some((f) => !f.is_primary && f.name === 'Done' && f.type === 5)) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار اولیه پایگاه تغییر کرده است.');
+    }
+    const rows = orders.toArray();
+    if (rows.length > 3 || rows.some((r) => !isUuid(r?.id) || r.is_deleted)) {
+      throw new ToolError('VERSION_CONFLICT', 'ردیف‌های اولیه پایگاه تغییر کرده‌اند.');
+    }
+    rowIds = rows.map((r) => r.id);
+  } finally { state.doc.destroy(); }
+  if (args.create_sample_rows === false || args.create_default_fields === false) {
+    for (const rowId of rowIds) {
+      const row = await readNativeRow({ ...native, rowId, write: true });
+      try {
+        const cells = row.row.get('cells');
+        for (const [id, cell] of cells.entries()) {
+          const field = defaults.find((f) => f.id === id);
+          const value = cell instanceof Y.Map && cell.get('data');
+          const empty = value == null || value === '' || value === false ||
+            field?.type === 5 && ['No', 'no', 'false', '0'].includes(String(value)) ||
+            value instanceof Y.Array && value.length === 0 || value instanceof Y.Text && value.length === 0;
+          if (!field || !(cell instanceof Y.Map) || !empty) throw new ToolError('VERSION_CONFLICT', 'ردیف اولیه دارای داده است.');
+        }
+        if (row.doc.getMap('data').get('comment')) throw new ToolError('VERSION_CONFLICT', 'ردیف اولیه دارای نظر است.');
+      } finally { row.doc.destroy(); }
+    }
+  }
+  await mutateNativeDatabase(native, revision, (current) => {
+    if (args.create_sample_rows === false && rowIds.length) changeRowOrders(current, rowIds, true);
+    if (args.create_default_fields === false) {
+      for (const field of defaults.filter((f) => !f.is_primary)) deleteNativeSimpleField(current, field.id);
+    }
+    if (args.primary_field) renameNativeField(current, defaults.find((f) => f.is_primary).id, args.primary_field.name);
+    if (args.default_view) renameNativeView(current, viewId, args.default_view.name);
+  });
+}
+
+async function confirmNativeDatabase(native, matches) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+    const state = await readNativeDatabase(native);
+    try {
+      if (matches(state)) return state.revision;
+    } catch (error) {
+      if (error.code !== 'RESOURCE_NOT_FOUND') throw error;
+    } finally { state.doc.destroy(); }
+  }
+  throw new ToolError('PARTIAL_FAILURE', 'نتیجه تغییر در Cloud تأیید نشد.', false, { stage: 'verify' });
+}
+
+function hasNativeRelation(state, definition) {
+  const field = describeNativeFields(state).find((item) => item.id === definition.id);
+  return Boolean(field && field.name === definition.name && field.type === definition.type &&
+    Object.entries(definition.options).every(([key, value]) => field.options[key] === value));
+}
+
+function hasDashboardSources(state, viewId, widgets) {
+  const view = describeNativeView(state, viewId);
+  if (Number(view.layout) !== 9) return false;
+  const actual = readNativeDashboard(state, viewId).rows.flatMap((row) =>
+    row.widgets.map(({ database_id, view_id }) => ({ database_id, view_id })));
+  return digest(actual) === digest(widgets);
+}
+
 async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, fieldId) {
   const sourceId = args.database_id, targetId = args.target_database_id;
   const source = { cloud, token, workspaceId, databaseId: sourceId };
@@ -1275,7 +1399,7 @@ async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, f
   const check = async (context, definitions, revision) => {
     const state = await readNativeDatabase(context);
     try {
-      if (revision && state.revision !== revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      if (revision) requireRevision(state.revision, revision, 'ساختار پایگاه داده تغییر کرده است.');
       const names = new Set(describeNativeFields(state).map((field) => field.name));
       for (const definition of definitions) {
         if (names.has(definition.name)) throw new ToolError('VALIDATION_ERROR', 'نام فیلد از قبل وجود دارد.');
@@ -1301,13 +1425,16 @@ async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, f
   let targetConfirmed = false;
   try {
     await mutateNativeDatabase(target, targetRevision, (state) => addNativeField(state, reverse));
+    await confirmNativeDatabase(target, (state) => hasNativeRelation(state, reverse));
     targetConfirmed = true;
-    const revision = await mutateNativeDatabase(source, args.expected_revision, (state) => addNativeField(state, forward));
+    await mutateNativeDatabase(source, args.expected_revision, (state) => addNativeField(state, forward));
+    const revision = await confirmNativeDatabase(source, (state) => hasNativeRelation(state, forward));
     return { field_id: fieldId, reciprocal_field_id: reciprocalId, revision };
   } catch (error) {
     throw new ToolError('PARTIAL_FAILURE', 'ساخت هر دو فیلد ارتباطی تأیید نشد. ساختار هر دو پایگاه را بررسی کنید.', false,
       { source_database_id: sourceId, field_id: fieldId, target_database_id: targetId,
-        reciprocal_field_id: reciprocalId, target_confirmed: targetConfirmed, cause: error.code ?? 'UPSTREAM_ERROR' });
+        reciprocal_field_id: reciprocalId, target_confirmed: targetConfirmed, cause: error.code ?? 'UPSTREAM_ERROR',
+        stage: targetConfirmed ? 'source_write' : 'target_write', forward, reverse });
   }
 }
 
@@ -2235,6 +2362,7 @@ export async function executeExtended(name, args, context) {
   const spec = byName.get(name);
   if (!spec) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
   validateSchema(spec.inputSchema, args);
+  if (typeof args.expression === 'string') args = { ...args, expression: normalizeFormulaInput(args.expression) };
   // Buttons share the validated manual action engine and its permission checks.
   // They are MCP shortcuts, not native editor blocks.
   const buttonOperations = { list_buttons: 'list_automations', get_button: 'get_automation', create_button: 'create_automation',
@@ -2262,11 +2390,90 @@ export async function executeExtended(name, args, context) {
     unsupported: ['multiple_two_way_fields_per_row', 'bulk_overlapping_self_reciprocal_relation', 'two_way_relation_displacement', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
-      'attachment_row_link', 'direct_nested_rollup_targets_or_list_dependencies', 'workspace_owner_transfer',
+      'attachment_row_link', 'list_valued_rollup_dependencies', 'workspace_owner_transfer',
       'native_database_event_triggers', 'scheduled_database_automations', 'native_web_automation_buttons', 'complex_page_version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
   if (name === 'get_workspace') return workspace;
+  if (name === 'get_space_permissions' || name === 'set_space_permissions') {
+    const space = await pageInfo(cloud, token, base, args.space_id);
+    if (space?.is_space !== true && space?.extra?.is_space !== true) throw new ToolError('RESOURCE_NOT_FOUND', 'فضا پیدا نشد.');
+    const path = base + '/spaces/' + args.space_id + '/permission';
+    const current = await cloud(path, token);
+    if (current?.space_id !== args.space_id || !current.permission || typeof current.permission !== 'object') {
+      throw new ToolError('UPSTREAM_ERROR', 'سیاست دسترسی ساختاریافته فضا در Cloud در دسترس نیست.', false, { stage: 'space_permission_read' });
+    }
+    const revision = digest(current.permission);
+    if (name === 'get_space_permissions') return { ...current, revision };
+    if (args.confirm !== true || current.can_manage_space !== true) throw new ToolError('PERMISSION_DENIED', 'تأیید و مجوز مدیریت فضا لازم است.');
+    requireRevision(revision, args.expected_revision);
+    if (args.permission.visibility !== 'custom' && args.permission.everyone_else_access_level != null) {
+      throw new ToolError('VALIDATION_ERROR', 'دسترسی سایر افراد فقط برای فضای سفارشی معتبر است.');
+    }
+    await request(path, 'PATCH', { ...current.permission, ...args.permission });
+    const updated = await cloud(path, token);
+    if (updated?.space_id !== args.space_id || !updated.permission || Object.entries(args.permission).some(
+      ([key, value]) => !isDeepStrictEqual(updated.permission[key], value))) {
+      throw new ToolError('PARTIAL_FAILURE', 'تغییر سیاست فضا تأیید نشد.', false, { space_id: args.space_id, stage: 'space_permission_verify' });
+    }
+    return { ...updated, revision: digest(updated.permission) };
+  }
+  if (name === 'list_spaces' || name === 'get_space' || name === 'update_space' || name === 'move_page_to_space') {
+    const isSpace = (view) => view?.is_space === true || view?.extra?.is_space === true;
+    if (name === 'list_spaces') {
+      const tree = await cloud(base + '/folder?depth=1', token);
+      if (!tree || !Array.isArray(tree.children)) throw new ToolError('UPSTREAM_ERROR', 'فهرست فضاها معتبر نیست.', true);
+      return tree.children.filter(isSpace).map((view) => ({ ...view, revision: pageRevision(view) }));
+    }
+    const space = await pageInfo(cloud, token, base, args.space_id);
+    if (!isSpace(space)) throw new ToolError('RESOURCE_NOT_FOUND', 'فضای قابل مشاهده پیدا نشد.');
+    if (name === 'get_space') return { space, revision: pageRevision(space) };
+    if (name === 'move_page_to_space') {
+      return executeExtended('move_page', { page_id: args.page_id, parent_id: args.space_id,
+        ...(args.previous_id ? { previous_id: args.previous_id } : {}), idempotency_key: args.idempotency_key }, context);
+    }
+    if (!args.name && !args.icon && !args.color) throw new ToolError('VALIDATION_ERROR', 'نام یا نشان فضا لازم است.');
+    requireRevision(pageRevision(space), args.expected_revision);
+    await assertPageWritable(cloud, token, base, args.space_id);
+    if (args.icon || args.color) {
+      // Structured space settings preserve the existing access policy.
+      const permission = await cloud(base + '/spaces/' + args.space_id + '/permission', token);
+      if (permission?.space_id !== args.space_id || permission.can_manage_space !== true) {
+        throw new ToolError('PERMISSION_DENIED', 'مجوز مدیریت فضای کاری تأیید نشد.');
+      }
+      await request(base + '/spaces/' + args.space_id, 'PATCH', {
+        ...(args.name ? { name: args.name } : {}), ...(args.icon ? { space_icon: args.icon } : {}),
+        ...(args.color ? { space_icon_color: args.color } : {}),
+      });
+    } else await request(safePagePath(base, args.space_id) + '/update-name', 'POST', { name: args.name });
+    const updated = await pageInfo(cloud, token, base, args.space_id);
+    if (args.name && updated?.name !== args.name ||
+        args.icon && updated?.extra?.space_icon !== args.icon ||
+        args.color && updated?.extra?.space_icon_color !== args.color) {
+      throw new ToolError('PARTIAL_FAILURE', 'تغییر مشخصات فضا تأیید نشد.', false, { space_id: args.space_id, stage: 'space_update_verify' });
+    }
+    return { space: updated, revision: pageRevision(updated) };
+  }
+  if (name === 'create_space') {
+    if (!['Owner', 'owner', 'Member', 'member', 1, 2].includes(workspace.role)) {
+      throw new ToolError('PERMISSION_DENIED', 'مجوز ساخت فضا تأیید نشد.');
+    }
+    const id = randomUUID();
+    try {
+      await request(base + '/space', 'POST', { view_id: id, name: args.name,
+        space_permission: args.visibility === 'private' ? 1 : 0, space_icon: args.icon ?? '', space_icon_color: args.color ?? '' });
+      const space = await pageInfo(cloud, token, base, id);
+      if (!(space?.is_space === true || space?.extra?.is_space === true) ||
+          args.visibility === 'private' && space.is_private !== true && space.extra?.space_permission !== 1 ||
+          args.visibility === 'public' && (space.is_private === true || space.extra?.space_permission !== 0)) {
+        throw new ToolError('VERSION_CONFLICT', 'مشخصات فضای ساخته‌شده تأیید نشد.');
+      }
+      return { space, revision: pageRevision(space) };
+    } catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'ساخت فضا تأیید نشد. شناسه فضا را بررسی کنید.', false,
+        { space_id: id, stage: 'space_create', cause: error.code ?? 'UPSTREAM_ERROR' });
+    }
+  }
   if (name === 'get_workspace_permissions') return { workspace_id: workspaceId, role: workspace.role, user_id: userId, scope: context.scope };
   if (name === 'get_workspace_settings') return cloud(base + '/settings', token);
   if (name === 'update_workspace_settings') {
@@ -2295,7 +2502,7 @@ export async function executeExtended(name, args, context) {
     if (role === args.role) throw new ToolError('VALIDATION_ERROR', 'نقش درخواستی از قبل برقرار است.');
     const revision = digest([workspaceId, member.email, member.uid ?? null, member.role, member.is_pending_invitation ?? false]);
     if (name === 'preview_update_member_role') return { email: member.email, current_role: role, new_role: args.role, revision };
-    if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'عضویت تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
+    requireRevision(revision, args.expected_revision, 'عضویت تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
     await request(base + '/member', 'PUT', { email: member.email, role: args.role });
     const updated = await cloud(base + '/member?include_pending=true', token);
     const result = Array.isArray(updated) && updated.find((m) => m.email?.toLowerCase() === member.email.toLowerCase());
@@ -2330,7 +2537,7 @@ export async function executeExtended(name, args, context) {
       }
       const revision = digest([workspaceId, member.email, member.uid ?? null, member.role, member.is_pending_invitation ?? false]);
       if (previewing) return { member, revision };
-      if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'عضویت تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
+      requireRevision(revision, args.expected_revision, 'عضویت تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
       await request(base + '/member', 'DELETE', [args.email]);
       return { removed: true };
     }
@@ -2463,7 +2670,7 @@ export async function executeExtended(name, args, context) {
     } finally { row.doc.destroy(); }
     if (name === 'test_automation') return { matched, row_revision: revision,
       [buttonMode ? 'button_revision' : 'automation_revision']: rule.revision, action_field_ids: Object.keys(rule.cells) };
-    if (revision !== args.expected_row_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از بررسی تغییر کرده است.');
+    requireRevision(revision, args.expected_row_revision, 'ردیف پس از بررسی تغییر کرده است.');
     const run = { run_id: randomUUID(), automation_id: rule.automation_id, workspace_id: workspaceId,
       user_id: userId, row_id: args.row_id, revision: rule.revision, started_at: Date.now(), status: 'pending' };
     await store.update((state) => {
@@ -2553,6 +2760,43 @@ export async function executeExtended(name, args, context) {
       rows: args.rows.map(({ cells }) => ({ cells })), idempotency_key: args.idempotency_key }, context);
     return { ...result, source_row_ids: args.rows.map((row) => row.source_row_id ?? null) };
   }
+  if (name === 'preview_formula') return executeExtended('evaluate_formula', args, context);
+  if (name === 'recalculate_database') {
+    await databaseAccess(cloud, token, base, args.database_id);
+    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+    let fields;
+    try { fields = describeNativeFields(state); } finally { state.doc.destroy(); }
+    if (new Set(args.field_ids).size !== args.field_ids.length ||
+        args.field_ids.some((id) => !fields.some((field) => field.id === id && [16, 19].includes(field.type)))) {
+      throw new ToolError('VALIDATION_ERROR', 'فیلدهای محاسباتی باید معتبر و یکتا باشند.');
+    }
+    const refs = await cloud(base + '/database/' + args.database_id + '/row', token);
+    if (!Array.isArray(refs) || refs.some((ref) => !isUuid(ref.id)) || new Set(refs.map((ref) => ref.id)).size !== refs.length) {
+      throw new ToolError('UPSTREAM_ERROR', 'فهرست ردیف‌های پایگاه معتبر نیست.', true);
+    }
+    const ids = refs.map((ref) => ref.id), rowsRevision = digest(ids), offset = args.offset ?? 0;
+    if (offset > ids.length || offset > 0 && !args.rows_revision) throw new ToolError('VALIDATION_ERROR', 'نسخه و جایگاه صفحه‌بندی لازم است.');
+    if (args.rows_revision) requireRevision(rowsRevision, args.rows_revision, 'فهرست ردیف‌ها تغییر کرده است.');
+    const selected = ids.slice(offset, offset + Math.floor(20 / args.field_ids.length)), rows = [];
+    for (const rowId of selected) {
+      const values = {};
+      for (const fieldId of args.field_ids) {
+        try {
+          const result = await executeExtended('get_computed_field_value', {
+            database_id: args.database_id, row_id: rowId, field_id: fieldId,
+          }, context);
+          values[fieldId] = result.value;
+        } catch (error) {
+          if (!(error instanceof ToolError)) throw error;
+          values[fieldId] = { error: { code: error.code, retryable: error.retryable } };
+        }
+      }
+      rows.push({ row_id: rowId, values });
+    }
+    const next = offset + rows.length;
+    return { rows, total: ids.length, rows_revision: rowsRevision, next_offset: next < ids.length ? next : null,
+      calculation: 'mcp_read_time' };
+  }
   if (['validate_formula', 'evaluate_formula', 'get_formula_dependencies', 'get_computed_field_value'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id);
     const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
@@ -2602,7 +2846,7 @@ export async function executeExtended(name, args, context) {
     if (name === 'validate_formula') return { valid: true, result_type: checkFormula(expression, fields), ...graph };
     if (name === 'evaluate_formula') {
       for (const id of Object.keys(args.values)) {
-        if (!fields.some((field) => field.id === id && [0, 1, 2, 5, 6].includes(field.type))) {
+        if (!fields.some((field) => field.id === id && [0, 1, 2, 3, 4, 5, 6, 10].includes(field.type))) {
           throw new ToolError('VALIDATION_ERROR', 'شناسه یا نوع فیلد آزمایشی معتبر نیست.');
         }
       }
@@ -2618,8 +2862,8 @@ export async function executeExtended(name, args, context) {
     try {
       const dependencies = graph.transitive.map((id) => fields.find((field) => field.id === id));
       const scalarFields = dependencies.filter((field) => ![16, 19].includes(field.type));
-      const values = readNativeScalarValues(row, scalarFields);
       const budget = { remaining: 50 };
+      const values = await readNativeFormulaValues(context, row, scalarFields, databaseAccess, budget);
       for (const field of dependencies.filter((field) => field.type === 16)) {
         const rollup = await computeNativeRollup(context, fields, row, field, databaseAccess, budget);
         values[field.id] = rollup.value;
@@ -2653,7 +2897,7 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('VALIDATION_ERROR', 'ایمیل تکراری است.');
     }
     const { revision } = await pageAccessDetails(context, args.page_id, true);
-    if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'دسترسی صفحه تغییر کرده است؛ دوباره بررسی کنید.');
+    requireRevision(revision, args.expected_revision, 'دسترسی صفحه تغییر کرده است؛ دوباره بررسی کنید.');
     const path = `/api/sharing/workspace/${workspaceId}/view`;
     if (name === 'share_page') await request(path, 'PUT', {
       view_id: args.page_id, emails: args.emails, access_level: args.access_level,
@@ -2664,7 +2908,7 @@ export async function executeExtended(name, args, context) {
   if (name === 'share_page_with_group' || name === 'revoke_page_group_access') {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح تغییر دسترسی لازم است.');
     const { revision } = await pageAccessDetails(context, args.page_id, true);
-    if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'دسترسی صفحه تغییر کرده است؛ دوباره بررسی کنید.');
+    requireRevision(revision, args.expected_revision, 'دسترسی صفحه تغییر کرده است؛ دوباره بررسی کنید.');
     const groups = await cloud(base + '/groups', token);
     if (!Array.isArray(groups?.groups) || !groups.groups.some((group) => group.group_id === args.group_id)) {
       throw new ToolError('RESOURCE_NOT_FOUND', 'گروه در فضای کاری پیدا نشد.');
@@ -2753,7 +2997,7 @@ export async function executeExtended(name, args, context) {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح حذف نظر لازم است.');
     await commentAccess(context, args.page_id, true);
     const { revision } = await findInlineComment(context, args.page_id, args.comment_id);
-    if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نظر تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
+    requireRevision(revision, args.expected_revision, 'نظر تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
     await request(`${base}/document/${args.page_id}/inline-comment`, 'DELETE', { comment_id: args.comment_id });
     return { page_id: args.page_id, comment_id: args.comment_id, deleted: true };
   }
@@ -2774,7 +3018,7 @@ export async function executeExtended(name, args, context) {
     let items;
     try {
       items = readNativeMediaItems(row, args.field_id);
-      if (writing && row.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف تغییر کرده است.');
+      if (writing) requireRevision(row.revision, args.expected_revision, 'ردیف تغییر کرده است.');
       if (writing && items.length >= 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف فایل‌های سلول پر است.');
       if (!writing) return { attachments: items, revision: row.revision };
     } finally { row.doc.destroy(); }
@@ -2958,7 +3202,7 @@ export async function executeExtended(name, args, context) {
     if (name === 'get_recurring_template_runs') return store.read((state) => (state.recurringRuns ?? [])
       .filter((run) => run.schedule_id === rule.id && run.user_id === userId && run.workspace_id === workspaceId)
       .sort((a, b) => b.started_at - a.started_at).slice(0, args.limit ?? 50).map(({ user_id, ...run }) => run));
-    if (rule.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'زمان‌بندی تغییر کرده است.');
+    requireRevision(rule.revision, args.expected_revision, 'زمان‌بندی تغییر کرده است.');
     if (name === 'enable_recurring_template') {
       if (rule.running_id) throw new ToolError('VERSION_CONFLICT', 'زمان‌بندی در حال اجراست.');
       if (!args.confirm || !context.sessionId || !['write', 'offline_access'].every((scope) => String(context.scope ?? '').split(/\s+/).includes(scope))) {
@@ -3010,7 +3254,7 @@ export async function executeExtended(name, args, context) {
       }
       if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح تغییر ثبت قالب لازم است.');
       await assertPageWritable(cloud, token, base, templateId);
-      if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'مشخصات قالب تغییر کرده است.');
+      requireRevision(revision, args.expected_revision, 'مشخصات قالب تغییر کرده است.');
       const path = '/api/template-center/template/' + templateId;
       if (name === 'delete_template') {
         await request(path, 'DELETE');
@@ -3118,7 +3362,7 @@ export async function executeExtended(name, args, context) {
     if (name === 'get_database_view_order') return { view_ids: current.viewIds, revision: current.revision };
     await databaseAccess(cloud, token, base, args.database_id, true);
     await assertPageWritable(cloud, token, base, args.parent_id);
-    if (current.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ترتیب تب‌ها تغییر کرده است.');
+    requireRevision(current.revision, args.expected_revision, 'ترتیب تب‌ها تغییر کرده است.');
     const selected = new Set(current.viewIds);
     if (new Set(args.view_ids).size !== args.view_ids.length || args.view_ids.length !== selected.size ||
         args.view_ids.some((id) => !selected.has(id))) {
@@ -3160,7 +3404,7 @@ export async function executeExtended(name, args, context) {
     await assertPageWritable(cloud, token, base, args.parent_id);
     let current = await pageChildren(cloud, token, base, args.parent_id);
     const ids = current.children.map((v) => v.page_id);
-    if (current.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ترتیب صفحات تغییر کرده است.');
+    requireRevision(current.revision, args.expected_revision, 'ترتیب صفحات تغییر کرده است.');
     if (new Set(args.page_ids).size !== args.page_ids.length || ids.length !== args.page_ids.length || args.page_ids.some((id) => !ids.includes(id))) {
       throw new ToolError('VALIDATION_ERROR', 'ترتیب باید همه فرزندان مستقیم را دقیقاً یک بار داشته باشد.');
     }
@@ -3392,7 +3636,7 @@ export async function executeExtended(name, args, context) {
     const state = await readNativeDatabase(native);
     let fields;
     try {
-      if (state.revision !== args.expected_database_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه تغییر کرده است.');
+      requireRevision(state.revision, args.expected_database_revision, 'ساختار پایگاه تغییر کرده است.');
       fields = describeNativeFields(state);
     } finally { state.doc.destroy(); }
     const detail = await cloud(`${base}/database/${db}/row/detail?` + new URLSearchParams({ ids: rowId, with_doc: 'false' }), token);
@@ -3402,7 +3646,7 @@ export async function executeExtended(name, args, context) {
     const row = await readNativeRow({ ...native, rowId });
     let cells;
     try {
-      if (row.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نسخه ردیف تغییر کرده است.');
+      requireRevision(row.revision, args.expected_revision, 'نسخه ردیف تغییر کرده است.');
       const stored = row.row.get('cells');
       if ([...stored.keys()].some((id) => !fields.some((f) => f.id === id && f.type !== 2))) {
         throw new ToolError('UNSUPPORTED_CAPABILITY', 'فیلد تاریخ یا فیلد ناشناخته در کپی دقیق ردیف پشتیبانی نمی‌شود.');
@@ -3416,11 +3660,11 @@ export async function executeExtended(name, args, context) {
     } finally { row.doc.destroy(); }
     const current = await readNativeDatabase(native);
     try {
-      if (current.revision !== args.expected_database_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه تغییر کرده است.');
+      requireRevision(current.revision, args.expected_database_revision, 'ساختار پایگاه تغییر کرده است.');
     } finally { current.doc.destroy(); }
     const latest = await readNativeRow({ ...native, rowId });
     try {
-      if (latest.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام کپی تغییر کرده است.');
+      requireRevision(latest.revision, args.expected_revision, 'ردیف هنگام کپی تغییر کرده است.');
     } finally { latest.doc.destroy(); }
     return executeExtended('create_database_row', { database_id: db, cells, idempotency_key: args.idempotency_key }, context);
   }
@@ -3516,7 +3760,7 @@ export async function executeExtended(name, args, context) {
     const row = await readNativeRow({ ...native, rowId, write: true });
     let ids;
     try {
-      if (row.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نسخه ردیف تغییر کرده است.');
+      requireRevision(row.revision, args.expected_revision, 'نسخه ردیف تغییر کرده است.');
       ids = readNativeRelationIds(row, fieldId);
     } finally { row.doc.destroy(); }
     const adding = name === 'add_row_relation';
@@ -3851,12 +4095,19 @@ export async function executeExtended(name, args, context) {
   if (name === 'get_document') {
     const page = await pageInfo(cloud, token, base, args.page_id);
     if (page?.layout !== 0 && page?.layout !== 'Document') throw new ToolError('VALIDATION_ERROR', 'صفحه از نوع سند نیست.');
-    const result = await cloud(`/api/workspace/v1/${workspaceId}/collab/${args.page_id}/json?collab_type=0`, token);
-    if (args.include_revision) {
-      const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id });
-      try { return { document: result, revision: state.revision }; } finally { state.doc.destroy(); }
-    }
-    return result;
+    // Read the permission-checked collab first. Cloud's JSON conversion can fail
+    // for a valid new document even when its native state is already available.
+    const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id });
+    try {
+      let result;
+      try {
+        result = await cloud(`/api/workspace/v1/${workspaceId}/collab/${args.page_id}/json?collab_type=0`, token);
+      } catch (error) {
+        if (error?.code !== 'UPSTREAM_ERROR' && !(error?.status >= 500) && error?.upstreamStatus !== 404) throw error;
+        result = { collab: state.doc.getMap('data').toJSON(), source: 'native_collab' };
+      }
+      return args.include_revision ? { document: result, revision: state.revision } : result;
+    } finally { state.doc.destroy(); }
   }
   if (name === 'get_document_blocks' || name === 'get_block' || name === 'get_block_rich_text') {
     const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id });
@@ -3928,6 +4179,10 @@ export async function executeExtended(name, args, context) {
   if (name === 'create_page' || name === 'create_database') {
     await assertPageWritable(cloud, token, base, args.parent_id);
     if (name === 'create_database') {
+      const names = (args.fields ?? []).map((field) => field.name);
+      if (new Set(names).size !== names.length || args.primary_field && names.includes(args.primary_field.name)) {
+        throw new ToolError('VALIDATION_ERROR', 'نام فیلدهای اولیه باید یکتا باشد.');
+      }
       for (const field of args.fields ?? []) {
         if (field.single_person !== undefined && field.type !== 'person') {
           throw new ToolError('VALIDATION_ERROR', 'انتخاب یک نفر فقط برای فیلد شخص معتبر است.');
@@ -3956,6 +4211,7 @@ export async function executeExtended(name, args, context) {
     const created = [];
     try {
       await databaseAccess(cloud, token, base, db.id, true);
+      await configureCreatedDatabase({ cloud, token, workspaceId, databaseId: db.id }, viewId, args);
       for (const field of args.fields ?? []) {
         const id = await createField(cloud, token, base, `${base}/database/${db.id}`, field,
           { cloud, token, workspaceId, databaseId: db.id });
@@ -3977,7 +4233,7 @@ export async function executeExtended(name, args, context) {
     const state = await readNativeDatabase(native);
     let field;
     try {
-      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      requireRevision(state.revision, args.expected_revision, 'ساختار پایگاه داده تغییر کرده است.');
       field = describeNativeFields(state).find((item) => item.id === args.field_id);
     } finally { state.doc.destroy(); }
     if (field?.type !== 10 || !isUuid(field.options?.database_id)) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد ارتباط معتبر نیست.');
@@ -4026,7 +4282,7 @@ export async function executeExtended(name, args, context) {
     const type = fieldTypes[args.new_type];
     const state = await readNativeDatabase(native);
     try {
-      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      requireRevision(state.revision, args.expected_revision, 'ساختار پایگاه داده تغییر کرده است.');
       const field = describeNativeFields(state).find((f) => f.id === args.field_id);
       if (field?.type === type) throw new ToolError('VALIDATION_ERROR', 'نوع فیلد از قبل همین است.');
       switchNativeEmptyField(state, args.field_id, type);
@@ -4060,7 +4316,7 @@ export async function executeExtended(name, args, context) {
     let fieldName;
     const state = await readNativeDatabase(native);
     try {
-      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      requireRevision(state.revision, args.expected_revision, 'ساختار پایگاه داده تغییر کرده است.');
       const fields = describeNativeFields(state), source = fields.find((f) => f.id === args.field_id);
       if (!source) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مبدأ پیدا نشد.');
       fieldName = args.name ?? source.name + ' (کپی)';
@@ -4109,7 +4365,7 @@ export async function executeExtended(name, args, context) {
     const state = await readNativeDatabase(native);
     let fields;
     try {
-      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      requireRevision(state.revision, args.expected_revision, 'ساختار پایگاه داده تغییر کرده است.');
       fields = describeNativeFields(state);
     } finally { state.doc.destroy(); }
     if (fields.some((field) => field.name === args.name)) throw new ToolError('VALIDATION_ERROR', 'نام فیلد از قبل وجود دارد.');
@@ -4141,6 +4397,84 @@ export async function executeExtended(name, args, context) {
       addNativeField(current, { id: fieldId, name: args.name, type, options }));
     return { field_id: fieldId, ...(resultType ? { result_type: resultType } : {}), revision };
   }
+  if (name === 'resume_mcp_operation') {
+    const operation = await store.read((state) => state.operations?.[args.operation_id]);
+    if (!operation || operation.userId !== userId || operation.workspaceId !== workspaceId ||
+        operation.status !== 'unknown' || operation.error_code !== 'PARTIAL_FAILURE') {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات ناقص قابل ادامه پیدا نشد.');
+    }
+    const detail = operation.error_details ?? {};
+    let result;
+    if (operation.name === 'create_dashboard' && detail.stage === 'dashboard_configuration') {
+      const databaseId = detail.database_id, viewId = detail.view_id;
+      await databaseAccess(cloud, token, base, databaseId, true);
+      await assertPageWritable(cloud, token, base, viewId);
+      await validateDashboardSources({ cloud, token, workspaceId, base }, detail.widgets, viewId);
+      const native = { cloud, token, workspaceId, databaseId };
+      const state = await readNativeDatabase(native);
+      let done = false;
+      try {
+        requireRevision(state.revision, args.expected_revision);
+        const view = describeNativeView(state, viewId);
+        if (Number(view.layout) === 9) {
+          const dashboard = readNativeDashboard(state, viewId);
+          const actual = dashboard.rows.flatMap((row) => row.widgets.map(({ database_id, view_id }) => ({ database_id, view_id })));
+          if (digest(actual) !== digest(detail.widgets)) throw new ToolError('VERSION_CONFLICT', 'ویجت‌های داشبورد تغییر کرده‌اند.');
+          done = true;
+        } else if (Number(view.layout) !== 0 || view.name !== detail.name) {
+          throw new ToolError('VERSION_CONFLICT', 'نمای ساخته‌شده تغییر کرده است.');
+        }
+      } finally { state.doc.destroy(); }
+      if (!done) await mutateNativeDatabase(native, args.expected_revision,
+        (current) => configureNativeDashboard(current, viewId, detail.widgets));
+      const revision = await confirmNativeDatabase(native, (current) => hasDashboardSources(current, viewId, detail.widgets));
+      result = { database_id: databaseId, view_id: viewId, revision };
+    } else if (operation.name === 'create_relation_field' && detail.forward && detail.reverse) {
+      if (!args.target_expected_revision) throw new ToolError('VALIDATION_ERROR', 'نسخه پایگاه مقصد لازم است.');
+      const source = { cloud, token, workspaceId, databaseId: detail.source_database_id };
+      const target = { cloud, token, workspaceId, databaseId: detail.target_database_id };
+      await databaseAccess(cloud, token, base, source.databaseId, true);
+      await databaseAccess(cloud, token, base, target.databaseId, true);
+      async function inspect(native, definition, expected) {
+        const state = await readNativeDatabase(native);
+        try {
+          requireRevision(state.revision, expected);
+          const fields = describeNativeFields(state), existing = fields.find((field) => field.id === definition.id);
+          if (existing && (existing.name !== definition.name || existing.type !== definition.type ||
+              Object.entries(definition.options).some(([key, value]) => existing.options[key] !== value))) {
+            throw new ToolError('VERSION_CONFLICT', 'فیلد ارتباط ساخته‌شده تغییر کرده است.');
+          }
+          if (!existing && fields.some((field) => field.name === definition.name)) {
+            throw new ToolError('VALIDATION_ERROR', 'نام فیلد از قبل وجود دارد.');
+          }
+          return Boolean(existing);
+        } finally { state.doc.destroy(); }
+      }
+      const hasForward = await inspect(source, detail.forward, args.expected_revision);
+      const hasReverse = await inspect(target, detail.reverse, args.target_expected_revision);
+      let revision = args.expected_revision;
+      try {
+        if (!hasReverse) await mutateNativeDatabase(target, args.target_expected_revision, (state) => addNativeField(state, detail.reverse));
+        if (!hasForward) revision = await mutateNativeDatabase(source, args.expected_revision, (state) => addNativeField(state, detail.forward));
+      } catch (error) {
+        throw new ToolError('PARTIAL_FAILURE', 'ادامه ارتباط کامل تأیید نشد. نسخه هر دو پایگاه را دوباره بخوانید.', false,
+          { operation_id: args.operation_id, cause: error.code ?? 'UPSTREAM_ERROR', stage: 'relation_resume' });
+      }
+      await confirmNativeDatabase(target, (state) => hasNativeRelation(state, detail.reverse));
+      revision = await confirmNativeDatabase(source, (state) => hasNativeRelation(state, detail.forward));
+      result = { database_id: source.databaseId, target_database_id: target.databaseId,
+        field_id: detail.field_id, reciprocal_field_id: detail.reciprocal_field_id, revision };
+    } else throw new ToolError('UNSUPPORTED_CAPABILITY', 'ادامه این عملیات پشتیبانی نمی‌شود.');
+    await store.update((state) => {
+      const current = state.operations?.[args.operation_id];
+      if (!current || current.status !== 'unknown' || current.userId !== userId || current.workspaceId !== workspaceId) {
+        throw new ToolError('VERSION_CONFLICT', 'وضعیت عملیات تغییر کرده است.');
+      }
+      Object.assign(current, { status: 'complete', result, finished: Date.now() });
+      delete current.error_details; delete current.error_code;
+    });
+    return result;
+  }
   if (name === 'create_dashboard') {
     if (args.widgets && args.widget_view_ids) throw new ToolError('VALIDATION_ERROR', 'فقط یک فهرست ویجت ارائه کنید.');
     await databaseAccess(cloud, token, base, args.database_id, true);
@@ -4160,14 +4494,14 @@ export async function executeExtended(name, args, context) {
       view_id: args.view_id, name: args.name, layout: 'grid', idempotency_key: args.idempotency_key,
     }, context);
     try {
-      const after = await readNativeDatabase(native);
-      const revision = after.revision;
-      after.doc.destroy();
-      const updated = await mutateNativeDatabase(native, revision, (current) => configureNativeDashboard(current, created.view_id, widgets));
+      const revision = await confirmNativeDatabase(native, (state) => Number(describeNativeView(state, created.view_id).layout) === 0);
+      await mutateNativeDatabase(native, revision, (current) => configureNativeDashboard(current, created.view_id, widgets));
+      const updated = await confirmNativeDatabase(native, (state) => hasDashboardSources(state, created.view_id, widgets));
       return { database_id: args.database_id, view_id: created.view_id, revision: updated };
     } catch (error) {
       throw new ToolError('PARTIAL_FAILURE', 'نمای پیوندی ساخته شد اما تنظیم داشبورد تأیید نشد.', false,
-        { view_id: created.view_id, cause: error.code ?? 'UPSTREAM_ERROR' });
+        { database_id: args.database_id, view_id: created.view_id, widgets, name: args.name,
+          stage: 'dashboard_configuration', cause: error.code ?? 'UPSTREAM_ERROR' });
     }
   }
   if (name === 'get_chart_number_colors' || name === 'set_chart_number_colors') {
@@ -4244,7 +4578,7 @@ export async function executeExtended(name, args, context) {
       const state = await readNativeDatabase(native);
       let dashboard;
       try {
-        if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'داشبورد تغییر کرده است.');
+        requireRevision(state.revision, args.expected_revision, 'داشبورد تغییر کرده است.');
         dashboard = readNativeDashboard(state, args.view_id);
       } finally { state.doc.destroy(); }
       const filters = await prepareDashboardFilters({ cloud, token, workspaceId, base }, dashboard.filters, args.filters, dashboard.rows);
@@ -4326,7 +4660,7 @@ export async function executeExtended(name, args, context) {
     const state = await readNativeDatabase(native);
     let fields;
     try {
-      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      requireRevision(state.revision, args.expected_revision, 'ساختار پایگاه داده تغییر کرده است.');
       fields = describeNativeFields(state);
     } finally { state.doc.destroy(); }
     const field = fields.find((f) => f.id === args.field_id);
@@ -4418,7 +4752,7 @@ export async function executeExtended(name, args, context) {
     let fingerprint, layout, fieldId;
     try {
       const source = describeNativeView(initial, args.view_id);
-      if (initial.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نما پس از خواندن تغییر کرده است.');
+      requireRevision(initial.revision, args.expected_revision, 'نما پس از خواندن تغییر کرده است.');
       layout = { 0: 'grid', 1: 'board', 2: 'calendar', 4: 'list', 5: 'gallery', 6: 'feed', 8: 'timeline' }[Number(source.layout)];
       if (layout === 'timeline') fieldId = source.layout_settings?.['8']?.field_id;
       if (!layout) throw new ToolError('UNSUPPORTED_CAPABILITY', 'کپی این چیدمان پشتیبانی نمی‌شود.');
@@ -5502,6 +5836,18 @@ export async function runAudited(name, args, context, execute) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز حذف برای بازخوانی عملیات کافی نیست.');
     }
     if (['update_template', 'delete_template'].includes(name)) await assertPageWritable(cloud, token, base, args.template_id);
+    if (name === 'resume_mcp_operation') {
+      const original = await store.read((state) => state.operations?.[args.operation_id]);
+      if (!original || original.userId !== userId || original.workspaceId !== workspaceId) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات پیدا نشد.');
+      if (previous.result.database_id) await databaseAccess(cloud, token, base, previous.result.database_id, true);
+      if (previous.result.view_id) await assertPageWritable(cloud, token, base, previous.result.view_id);
+      if (previous.result.target_database_id) await databaseAccess(cloud, token, base, previous.result.target_database_id, true);
+    }
+    if (['create_space', 'update_space'].includes(name)) await assertPageWritable(cloud, token, base, previous.result.space.view_id);
+    if (name === 'set_space_permissions') {
+      const current = await cloud(base + '/spaces/' + args.space_id + '/permission', token);
+      if (current?.can_manage_space !== true) throw new ToolError('PERMISSION_DENIED', 'مجوز مدیریت فضا تأیید نشد.');
+    }
     if (name === 'duplicate_page') await assertPageWritable(cloud, token, base, args.page_id);
     if (name === 'reorder_pages') for (const id of args.page_ids) await assertPageWritable(cloud, token, base, id);
     if (name === 'reorder_database_views') {
@@ -5587,6 +5933,9 @@ export async function runAudited(name, args, context, execute) {
       ...(error instanceof ToolError ? { error_code: error.code, error_details: error.details } : {}),
       finished: Date.now(),
     }));
+    if (error instanceof ToolError && error.code === 'PARTIAL_FAILURE') {
+      error.details = { ...error.details, operation_id: operationId };
+    }
     throw error;
   }
 }

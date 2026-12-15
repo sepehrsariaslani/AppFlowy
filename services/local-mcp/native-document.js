@@ -1,8 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
+import { nativeRevision, requireRevision } from './native-revision.js';
 import * as Y from 'yjs';
 import { ToolError } from './tool-query.js';
 
-const revisionOf = (doc) => createHash('sha256').update(Y.encodeStateAsUpdate(doc)).digest('hex');
 const blockId = () => randomBytes(6).toString('base64url');
 const markdownTypes = new Set(['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code']);
 const textTypes = new Set([...markdownTypes, 'toggle_list', 'callout']);
@@ -227,7 +227,7 @@ export async function readNativeDocument({ cloud, token, workspaceId, pageId, wr
     if (!(root instanceof Y.Map) || root.get('ty') !== 'page' || !(rootChildren instanceof Y.Array) || !(texts instanceof Y.Map)) {
       throw new Error('invalid structure');
     }
-    return { doc, blocks, children, texts, rootId: pageId, rootChildren, revision: revisionOf(doc) };
+    return { doc, blocks, children, texts, rootId: pageId, rootChildren, revision: nativeRevision(doc) };
   } catch {
     doc.destroy();
     throw new ToolError('VERSION_CONFLICT', 'ساختار همگام‌سازی سند کامل یا سازگار نیست.', true);
@@ -835,13 +835,13 @@ export async function mutateDocumentBlocks(context, expectedRevision, action, ..
 async function mutateDocument(context, expectedRevision, mutate) {
   const state = await readNativeDocument({ ...context, write: true });
   try {
-    if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'سند پس از خواندن تغییر کرده است.');
+    requireRevision(state.revision, expectedRevision, 'سند پس از خواندن تغییر کرده است.');
     const vector = Y.encodeStateVector(state.doc);
     const result = mutate(state);
     const update = Y.encodeStateAsUpdate(state.doc, vector);
     const current = await readNativeDocument({ ...context, write: true });
     try {
-      if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'سند هنگام ویرایش تغییر کرده است.');
+      requireRevision(current.revision, expectedRevision, 'سند هنگام ویرایش تغییر کرده است.');
     } finally { current.doc.destroy(); }
     await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.pageId + '/web-update', context.token, {
       method: 'POST', body: { collab_type: 0, doc_state: Array.from(update) },

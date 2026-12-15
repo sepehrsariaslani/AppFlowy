@@ -2,8 +2,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import * as Y from 'yjs';
 import { compileSimpleViewFilters, ToolError } from './tool-query.js';
 import { formulaDependencies } from './formula-validator.js';
+import { nativeRevision, requireRevision, withNativeWriteLock } from './native-revision.js';
 
-const revisionOf = (doc) => createHash('sha256').update(Y.encodeStateAsUpdate(doc)).digest('hex');
 
 export async function readNativeDatabase({ cloud, token, workspaceId, databaseId }) {
   const state = await cloud('/api/workspace/v1/' + workspaceId + '/collab/' + databaseId + '?collab_type=1', token);
@@ -20,7 +20,7 @@ export async function readNativeDatabase({ cloud, token, workspaceId, databaseId
     if (!(database instanceof Y.Map) || database.get('id') !== databaseId || !(database.get('views') instanceof Y.Map)) {
       throw new Error('invalid database');
     }
-    return { doc, database, revision: revisionOf(doc) };
+    return { doc, database, revision: nativeRevision(doc) };
   } catch {
     doc.destroy();
     throw new ToolError('VERSION_CONFLICT', 'ساختار همگام‌سازی پایگاه داده سازگار نیست.', true);
@@ -75,22 +75,24 @@ export async function updateRowOrders(context, ids, deleted, expectedRevision) {
 }
 
 export async function mutateNativeDatabase(context, expectedRevision, mutate) {
-  const state = await readNativeDatabase(context);
-  try {
-    if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'پایگاه داده پس از پیش‌نمایش تغییر کرده است.');
-    const before = Y.encodeStateVector(state.doc);
-    await mutate(state);
-    const afterRevision = revisionOf(state.doc);
-    const update = Y.encodeStateAsUpdate(state.doc, before);
-    const current = await readNativeDatabase(context);
+  return withNativeWriteLock(JSON.stringify([context.workspaceId, 'database', context.databaseId]), async () => {
+    const state = await readNativeDatabase(context);
     try {
-      if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'پایگاه داده هنگام تغییر ردیف‌ها تغییر کرده است.');
-    } finally { current.doc.destroy(); }
-    await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.databaseId + '/web-update', context.token, {
-      method: 'POST', body: { collab_type: 1, doc_state: Array.from(update) },
-    });
-    return afterRevision;
-  } finally { state.doc.destroy(); }
+      requireRevision(state.revision, expectedRevision, 'پایگاه داده پس از پیش‌نمایش تغییر کرده است.');
+      const before = Y.encodeStateVector(state.doc);
+      await mutate(state);
+      const afterRevision = nativeRevision(state.doc);
+      const update = Y.encodeStateAsUpdate(state.doc, before);
+      const current = await readNativeDatabase(context);
+      try {
+        requireRevision(current.revision, expectedRevision, 'پایگاه داده هنگام تغییر ردیف‌ها تغییر کرده است.');
+      } finally { current.doc.destroy(); }
+      await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.databaseId + '/web-update', context.token, {
+        method: 'POST', body: { collab_type: 1, doc_state: Array.from(update) },
+      });
+      return afterRevision;
+    } finally { state.doc.destroy(); }
+  });
 }
 
 export function renameNativeField(state, fieldId, name) {

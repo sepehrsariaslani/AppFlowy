@@ -58,6 +58,7 @@ function fixture({ denyTarget = false, denyNested = false, missing = false, cycl
     ['selectCount', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 18, condition_value: '["a","b"]' }],
     ['selectPercent', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 21, condition_value: 'b' }],
     ['nestedFormulaSum', 16, { relation_field_id: 'rel', target_field_id: 'nestedFormula', calculation_type: 4 }],
+    ['nestedDirect', 16, { relation_field_id: 'rel', target_field_id: 'nestedSum', calculation_type: 4 }],
     ['cycleFormula', 19, { expression: 'prop("nestedFormulaSum")' }],
   ]);
   database(target, [['amount', 1], ['flag', 5], ['when', 2], ['label', 0], ['creator', 17],
@@ -178,4 +179,31 @@ test('rejects inaccessible and missing rollup targets', async () => {
       }, f.context), code(expected));
     } finally { f.close(); }
   }
+});
+
+test('resolves numeric formula and scalar rollup outputs as numeric targets', async () => {
+  const { resolveRollupTarget, validateRollupCalculation } = await import('./native-rollup.js');
+  const fields = [
+    { id: 'n', name: 'مبلغ', type: 1 },
+    { id: 'f', name: 'پیشرفت', type: 19, options: { expression: 'if(prop("مبلغ") > 0, 100, 0)' } },
+    { id: 'r', name: 'میانگین', type: 16, options: { calculation_type: 0, show_as: 0 } },
+  ];
+  for (const field of fields.slice(1)) {
+    const resolved = resolveRollupTarget(field, fields);
+    assert.equal(resolved.type, 1);
+    for (const calculation of [0, 1, 2, 3, 4]) assert.doesNotThrow(() => validateRollupCalculation(calculation, resolved.type));
+  }
+  assert.throws(() => resolveRollupTarget({ ...fields[2], options: { calculation_type: 0, show_as: 1 } }, fields),
+    (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+});
+
+
+test('evaluates a numeric rollup whose target is another rollup', async () => {
+  const f = fixture();
+  try {
+    const result = await executeExtended('get_computed_field_value', {
+      database_id: db, row_id: sourceId, field_id: 'nestedDirect',
+    }, f.context);
+    assert.equal(result.value.value, 37);
+  } finally { f.close(); }
 });

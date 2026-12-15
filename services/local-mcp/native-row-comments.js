@@ -1,4 +1,5 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import { nativeRevision, requireRevision } from './native-revision.js';
 import * as Y from 'yjs';
 import { readNativeRow } from './native-row.js';
 import { ToolError } from './tool-query.js';
@@ -20,7 +21,7 @@ export function readRowComments(state) {
 export async function mutateRowComment(context, action, args, actorId) {
   const state = await readNativeRow({ ...context, write: true });
   try {
-    if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از خواندن تغییر کرده است.');
+    requireRevision(state.revision, args.expected_revision, 'ردیف پس از خواندن تغییر کرده است.');
     const root = state.doc.getMap('data'), existing = readRowComments(state);
     let id = args.comment_id;
     if (action !== 'create') {
@@ -59,10 +60,10 @@ export async function mutateRowComment(context, action, args, actorId) {
     }, 'hambaft-mcp');
     const update = Y.encodeStateAsUpdate(state.doc, before);
     const current = await readNativeRow({ ...context, write: true });
-    try { if (current.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام تغییر نظر عوض شد.'); }
+    try { requireRevision(current.revision, args.expected_revision, 'ردیف هنگام تغییر نظر عوض شد.'); }
     finally { current.doc.destroy(); }
     await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update',
       context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
-    return { comment_id: id, revision: createHash('sha256').update(Y.encodeStateAsUpdate(state.doc)).digest('hex') };
+    return { comment_id: id, revision: nativeRevision(state.doc) };
   } finally { state.doc.destroy(); }
 }

@@ -622,3 +622,18 @@ test('updates native checklist and heading properties without replacing other me
     assert.equal(f.writes(), 3);
   } finally { f.doc.destroy(); }
 });
+
+test('reads a new document from native state when Cloud JSON conversion fails', async (t) => {
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.endsWith('/page-view/' + pageId)) return { view: { view_id: pageId, layout: 0 } };
+    if (path.includes('/json?')) throw Object.assign(Error('conversion failed'), { code: 'UPSTREAM_ERROR' });
+    return f.cloud(path, token, options);
+  };
+  const result = await executeExtended('get_document', { page_id: pageId, include_revision: true },
+    { cloud, token: 'test', workspaceId, userId: 'owner' });
+  assert.equal(result.document.source, 'native_collab');
+  assert.equal(result.document.collab.document.page_id, 'root');
+  assert.match(result.revision, /^[a-f0-9]{64}$/);
+});

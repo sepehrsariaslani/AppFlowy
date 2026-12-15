@@ -1,4 +1,5 @@
 import { isUuid } from './oauth.js';
+import { readNativeFormulaValues } from './native-formula-values.js';
 import * as Y from 'yjs';
 import { ToolError } from './tool-query.js';
 import { readNativeRelationIds, readNativeRow, readNativeScalarValues } from './native-row.js';
@@ -68,6 +69,13 @@ export function readRollupCondition(raw = '') {
 // Formula targets use the editor's typed evaluator. Scalar Rollup dependencies
 // are evaluated through the same bounded, permission-checked read session.
 export function resolveRollupTarget(field, fields) {
+  if (field.type === 16) {
+    const calculation = Number(field.options?.calculation_type);
+    if (Number(field.options?.show_as ?? 0) !== 0 || !Object.values(rollupCalculations).includes(calculation)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'نتیجه فهرستی Rollup به‌عنوان مقصد پشتیبانی نمی‌شود.');
+    }
+    return { type: dates.has(calculation) ? 2 : 1 };
+  }
   if (field.type !== 19) return { type: field.type };
   const expression = field.options?.expression;
   if (typeof expression !== 'string') throw new ToolError('VALIDATION_ERROR', 'فرمول مقصد Rollup معتبر نیست.');
@@ -82,7 +90,7 @@ export function resolveRollupTarget(field, fields) {
         if (dependencies.has(id)) continue;
         const dependency = fields.find((item) => item.id === id);
         const relation = dependency?.type === 16 && fields.find((item) => item.id === dependency.options?.relation_field_id && item.type === 10);
-        if (!dependency || ![0, 1, 2, 5, 6, 16, 19].includes(dependency.type) ||
+        if (!dependency || ![0, 1, 2, 3, 4, 5, 6, 10, 16, 19].includes(dependency.type) ||
             dependency.type === 16 && (Number(dependency.options?.show_as ?? 0) !== 0 || !relation ||
               !isUuid(relation.options?.database_id) || typeof dependency.options?.target_field_id !== 'string' ||
               !Object.values(rollupCalculations).includes(Number(dependency.options?.calculation_type)))) {
@@ -144,7 +152,7 @@ export async function validateNativeComputedGraph(context, rootFields, rootId, a
       if (!target) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مقصد Rollup پیدا نشد.');
       const resolved = resolveRollupTarget(target, targetFields);
       validateRollupDisplay(Number(options.show_as ?? 0), Number(options.calculation_type), resolved.type);
-      if (target.type === 19) await visit(targetId, target.id, depth + 1);
+      if ([16, 19].includes(target.type)) await visit(targetId, target.id, depth + 1);
     }
     active.delete(key); complete.add(key);
   }
@@ -168,9 +176,9 @@ export async function computeNativeRollup(context, fields, source, field, author
   const showAs = Number(option.show_as ?? 0);
   await authorizeDatabase(cloud, token, '/api/workspace/' + workspaceId, targetId);
   const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
-  let targetField, resolved;
+  let targetField, resolved, targetFields;
   try {
-    const targetFields = describeNativeFields(target);
+    targetFields = describeNativeFields(target);
     targetField = targetFields.find((item) => item.id === option.target_field_id);
     if (targetField) resolved = resolveRollupTarget(targetField, targetFields);
   }
@@ -197,7 +205,7 @@ export async function computeNativeRollup(context, fields, source, field, author
     try {
       let value;
       if (resolved.expression) {
-        const values = readNativeScalarValues(row, resolved.scalars);
+        const values = await readNativeFormulaValues(context, row, resolved.scalars, authorizeDatabase, budget);
         for (const nested of resolved.rollups) {
           const result = await computeNativeRollup(context, resolved.fields, row, nested, authorizeDatabase, budget, nextPath);
           values[nested.id] = result.value ?? undefined;
@@ -209,6 +217,9 @@ export async function computeNativeRollup(context, fields, source, field, author
           throw new ToolError('UNSUPPORTED_CAPABILITY', 'نتیجه فرمول مقصد پشتیبانی نمی‌شود.');
         }
         value = result.type === 'empty' ? undefined : result.value;
+      } else if (targetField.type === 16) {
+        const nested = await computeNativeRollup(context, targetFields, row, targetField, authorizeDatabase, budget, nextPath);
+        value = nested.value ?? undefined;
       } else if ([3, 4].includes(targetField.type)) {
         const selected = readSelectIds(row, targetField);
         selections.push(selected);

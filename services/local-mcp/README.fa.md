@@ -1,5 +1,16 @@
 # MCP محلی هم‌بافت
 
+## اصلاح پایداری و محاسبات در r86
+
+برای ساخت پایگاه، create_default_fields و create_sample_rows را در صورت نیاز false بفرستید. primary_field نام فیلد اصلی و default_view نام نمای جدولی را تعیین می‌کند. ردیف‌های نمونه خالی در سطل زباله قرار می‌گیرند. وجود داده در پیش‌فرض‌ها باعث توقف پاک‌سازی می‌شود.
+
+اگر ساخت داشبورد یا ارتباط دوطرفه با PARTIAL_FAILURE پایان یافت، operation_id را از جزئیات خطا بگیرید. نسخه پایگاه را با get_database_schema و include_revision بخوانید و resume_mcp_operation را با expected_revision و کلید تکرار تازه اجرا کنید. ارتباط دوطرفه به target_expected_revision نیز نیاز دارد.
+
+preview_formula مقدار آزمایشی را بررسی می‌کند. recalculate_database با field_ids مقادیر فعلی را در دسته‌های محدود محاسبه می‌کند. برای صفحه بعد مقدار next_offset پاسخ قبلی را در offset و مقدار rows_revision را نیز در درخواست بفرستید. این محاسبه هنگام خواندن در MCP انجام می‌شود.
+
+get_space_permissions و set_space_permissions به API ساختاریافته فضا نیاز دارند. تغییر سیاست به مجوز مدیریت و تأیید صریح نیاز دارد. برای انتقال صفحه از move_page_to_space و برای انتقال به سطل زباله از پیش‌نمایش delete_page استفاده کنید.
+
+
 ## نمای خوراک در r84
 
 در create_database_view یا set_view_layout مقدار layout را feed بگذارید. نمای تازه فیلد اصلی را نمایش می‌دهد و در صورت وجود فیلد زمان ایجاد، مرتب‌سازی نزولی دارد. کپی نمای خوراک با duplicate_database_view پشتیبانی می‌شود.

@@ -1528,3 +1528,96 @@ test('creates chart settings compatible with web and queries typed rows', async 
   filters.push([{ id: 'filter' }]);
   await assert.rejects(run('query_chart_data', args), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
 });
+
+test('resumes a partially created reciprocal relation without duplicating fields', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const operations = {};
+  f.context.store = {
+    async update(fn) { return fn({ operations }); },
+    async read(fn) { return fn({ operations }); },
+  };
+  let fail = true;
+  f.context.cloud = async (path, token, options = {}) => {
+    if (fail && path.endsWith('/' + db + '/web-update')) { fail = false; throw Error('connection failed'); }
+    return f.cloud(path, token, options);
+  };
+  const revision = async (id) => {
+    const s = await readNativeDatabase({ ...f.context, databaseId: id });
+    try { return s.revision; } finally { s.doc.destroy(); }
+  };
+  const args = { database_id: db, target_database_id: target, name: 'پروژه', reciprocal_name: 'تسک‌ها',
+    two_way: true, expected_revision: await revision(db), idempotency_key: 'recover-relation-1' };
+  let partial;
+  try { await runAudited('create_relation_field', args, f.context, () => executeExtended('create_relation_field', args, f.context)); }
+  catch (error) { partial = error; }
+  assert.equal(partial?.code, 'PARTIAL_FAILURE');
+  const resume = { operation_id: partial.details.operation_id, expected_revision: await revision(db),
+    target_expected_revision: await revision(target), idempotency_key: 'resume-relation-1' };
+  const result = await runAudited('resume_mcp_operation', resume, f.context, () => executeExtended('resume_mcp_operation', resume, f.context));
+  assert.equal(result.data.field_id, partial.details.field_id);
+  for (const [id, fieldId] of [[db, partial.details.field_id], [target, partial.details.reciprocal_field_id]]) {
+    const s = await readNativeDatabase({ ...f.context, databaseId: id });
+    try { assert.equal(describeNativeFields(s).filter((field) => field.id === fieldId).length, 1); }
+    finally { s.doc.destroy(); }
+  }
+  const replay = await runAudited('create_relation_field', args, f.context, () => { throw Error('must replay'); });
+  assert.equal(replay.replayed, true);
+});
+
+test('resumes a dashboard using the existing view after a failed configuration', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const operations = {};
+  f.context.store = { async update(fn) { return fn({ operations }); }, async read(fn) { return fn({ operations }); } };
+  let fail = true;
+  f.context.cloud = async (path, token, options = {}) => {
+    if (fail && path.endsWith('/' + db + '/web-update')) { fail = false; throw Error('connection failed'); }
+    return f.cloud(path, token, options);
+  };
+  const args = { database_id: db, view_id: view, name: 'جدول', idempotency_key: 'recover-dashboard-1' };
+  let partial;
+  try { await runAudited('create_dashboard', args, f.context, () => executeExtended('create_dashboard', args, f.context)); }
+  catch (error) { partial = error; }
+  assert.equal(partial?.code, 'PARTIAL_FAILURE');
+  const state = await readNativeDatabase({ ...f.context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const resume = { operation_id: partial.details.operation_id, expected_revision: revision, idempotency_key: 'resume-dashboard-1' };
+  await assert.rejects(executeExtended('resume_mcp_operation', resume, { ...f.context, userId: 'other' }), (e) => e.code === 'RESOURCE_NOT_FOUND');
+  const result = await runAudited('resume_mcp_operation', resume, f.context, () => executeExtended('resume_mcp_operation', resume, f.context));
+  assert.equal(result.data.view_id, dashboard);
+  const info = await executeExtended('get_dashboard', { database_id: db, view_id: dashboard }, f.context);
+  assert.equal(info.rows[0].widgets[0].view_id, view);
+});
+
+test('evaluates a formula over authorized relation titles and rejects denied targets', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const sourceRow = '12345678-1234-4234-8234-123456789111';
+  const targetRow = '12345678-1234-4234-8234-123456789222';
+  f.docs.get(target).data.get('fields').get('title').set('is_primary', true);
+  f.addRow(sourceRow, 'فاکتور', '1');
+  f.addRow(targetRow, 'کالا', '2', target);
+  async function revision() {
+    const s = await readNativeDatabase({ ...f.context, databaseId: db });
+    try { return s.revision; } finally { s.doc.destroy(); }
+  }
+  const relation = await executeExtended('create_relation_field', { database_id: db, target_database_id: target,
+    name: 'کالاها', expected_revision: await revision(), idempotency_key: 'formula-relation-1' }, f.context);
+  const cell = new Y.Map(), ids = new Y.Array();
+  f.rowDocs.get(sourceRow).getMap('data').get('data').get('cells').set(relation.field_id, cell);
+  cell.set('field_type', 10); cell.set('data', ids); ids.push([targetRow]);
+  const formula = await executeExtended('create_formula_field', { database_id: db, name: 'تعداد کالا',
+    expression: 'length(prop("کالاها"))', expected_revision: await revision(), idempotency_key: 'formula-relation-2' }, f.context);
+  const args = { database_id: db, row_id: sourceRow, field_id: formula.field_id };
+  const result = await executeExtended('get_computed_field_value', args, f.context);
+  assert.equal(result.value.value, 1);
+  const snapshot = await executeExtended('recalculate_database', { database_id: db, field_ids: [formula.field_id] }, f.context);
+  assert.equal(snapshot.rows[0].values[formula.field_id].value, 1);
+  assert.equal(snapshot.calculation, 'mcp_read_time');
+  const preview = await executeExtended('preview_formula', { database_id: db, expression: 'count([1, 2])', values: {} }, f.context);
+  assert.equal(preview.value.value, 2);
+  const cloud = f.context.cloud;
+  f.context.cloud = async (path, token, options) => {
+    if (path.includes('/' + target + '/permission')) return { object_id: target, collab_type: 1, can_read: false };
+    return cloud(path, token, options);
+  };
+  await assert.rejects(executeExtended('get_computed_field_value', args, f.context), (e) => e.code === 'PERMISSION_DENIED');
+});

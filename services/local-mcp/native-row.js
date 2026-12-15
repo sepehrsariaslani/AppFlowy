@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { nativeRevision, requireRevision } from './native-revision.js';
 import * as Y from 'yjs';
 import { ToolError } from './tool-query.js';
 
@@ -26,7 +26,7 @@ export async function readNativeRow({ cloud, token, workspaceId, databaseId, row
     const row = doc.getMap('data').get('data');
     if (!(row instanceof Y.Map) || row.get('id') !== rowId || row.get('database_id') !== databaseId ||
         !(row.get('cells') instanceof Y.Map)) throw new Error('invalid row');
-    const revision = createHash('sha256').update(Y.encodeStateAsUpdate(doc)).digest('hex');
+    const revision = nativeRevision(doc);
     return { doc, row, revision };
   } catch {
     doc.destroy();
@@ -213,7 +213,7 @@ export function readNativeMediaItems(state, fieldId) {
 export async function appendNativeRowMedia(context, fieldId, item, expectedRevision, actorUid) {
   const state = await readNativeRow({ ...context, write: true });
   try {
-    if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از پیش‌نمایش تغییر کرده است.');
+    requireRevision(state.revision, expectedRevision, 'ردیف پس از پیش‌نمایش تغییر کرده است.');
     const items = readNativeMediaItems(state, fieldId);
     if (items.length >= 100 || items.some((entry) => entry.id === item.id)) {
       throw new ToolError('LIMIT_EXCEEDED', 'سقف فایل‌های سلول پر است یا شناسه تکراری است.');
@@ -232,9 +232,9 @@ export async function appendNativeRowMedia(context, fieldId, item, expectedRevis
     const update = Y.encodeStateAsUpdate(state.doc, before);
     const current = await readNativeRow({ ...context, write: true });
     try {
-      if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام افزودن فایل تغییر کرده است.');
+      requireRevision(current.revision, expectedRevision, 'ردیف هنگام افزودن فایل تغییر کرده است.');
     } finally { current.doc.destroy(); }
-    const revision = createHash('sha256').update(Y.encodeStateAsUpdate(state.doc)).digest('hex');
+    const revision = nativeRevision(state.doc);
     await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update',
       context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
     return { row_id: context.rowId, revision, attachment: item };
@@ -244,13 +244,13 @@ export async function appendNativeRowMedia(context, fieldId, item, expectedRevis
 export async function copyNativeRowCell(context, fieldId, newId, expectedRevision, actorUid) {
   const state = await readNativeRow({ ...context, write: true });
   try {
-    if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از خواندن تغییر کرده است.');
+    requireRevision(state.revision, expectedRevision, 'ردیف پس از خواندن تغییر کرده است.');
     const before = Y.encodeStateVector(state.doc);
     if (!cloneNativeFieldCell(state, fieldId, newId, actorUid)) return false;
     const update = Y.encodeStateAsUpdate(state.doc, before);
     const current = await readNativeRow({ ...context, write: true });
     try {
-      if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام کپی تغییر کرده است.');
+      requireRevision(current.revision, expectedRevision, 'ردیف هنگام کپی تغییر کرده است.');
     } finally { current.doc.destroy(); }
     await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update',
       context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
@@ -311,14 +311,14 @@ export function applyNativeCells(state, fields, values, actorUid, now = Math.flo
 export async function updateNativeRow(context, fields, values, expectedRevision, actorUid) {
   const state = await readNativeRow({ ...context, write: true });
   try {
-    if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از خواندن تغییر کرده است.');
+    requireRevision(state.revision, expectedRevision, 'ردیف پس از خواندن تغییر کرده است.');
     const before = Y.encodeStateVector(state.doc);
     applyNativeCells(state, fields, values, actorUid);
-    const revision = createHash('sha256').update(Y.encodeStateAsUpdate(state.doc)).digest('hex');
+    const revision = nativeRevision(state.doc);
     const update = Y.encodeStateAsUpdate(state.doc, before);
     const current = await readNativeRow({ ...context, write: true });
     try {
-      if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام ویرایش تغییر کرده است.');
+      requireRevision(current.revision, expectedRevision, 'ردیف هنگام ویرایش تغییر کرده است.');
     } finally { current.doc.destroy(); }
     const path = '/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update';
     await context.cloud(path, context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
@@ -350,7 +350,7 @@ export async function restoreNativeCells(context, ids, snapshot, expectedRevisio
     const originals = saved.getMap('cells');
     const state = await readNativeRow({ ...context, write: true });
     try {
-      if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از ویرایش تغییر کرده است.');
+      requireRevision(state.revision, expectedRevision, 'ردیف پس از ویرایش تغییر کرده است.');
       const before = Y.encodeStateVector(state.doc), cells = state.row.get('cells');
       state.doc.transact(() => {
         for (const id of ids) {
@@ -364,7 +364,7 @@ export async function restoreNativeCells(context, ids, snapshot, expectedRevisio
       const update = Y.encodeStateAsUpdate(state.doc, before);
       const current = await readNativeRow({ ...context, write: true });
       try {
-        if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام بازیابی تغییر کرده است.');
+        requireRevision(current.revision, expectedRevision, 'ردیف هنگام بازیابی تغییر کرده است.');
       } finally { current.doc.destroy(); }
       await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update',
         context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });

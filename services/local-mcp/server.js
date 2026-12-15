@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
 import { JsonStore } from './store.js';
+import { cloudDiagnostics } from './cloud-diagnostics.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
 import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
 import { pollAutomationWatches, recoverAutomationWatches } from './automation-watches.js';
@@ -168,7 +169,8 @@ function userRole(workspace) {
 function extractData(payload, allowEmpty = false) {
   if (!payload || typeof payload !== 'object') throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
   if ('code' in payload && payload.code !== 'Ok' && payload.code !== 'OK' && payload.code !== 0) {
-    throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable', 'سرویس محلی داده را نپذیرفت.');
+    const error = new HttpError(502, 'temporarily_unavailable', 'upstream_application', 'سرویس محلی داده را نپذیرفت.');
+    throw error;
   }
   if (!('data' in payload)) {
     if (allowEmpty) return null;
@@ -213,11 +215,17 @@ function createCloudApi(config, fetchImpl) {
           throw new HttpError(401, 'invalid_session', 'invalid_session');
         }
         if (response.status === 403 || response.status === 404) {
-          throw new HttpError(403, 'forbidden', 'not_workspace_member', 'این حساب به workspace انتخاب‌شده دسترسی ندارد.');
+          const error = new HttpError(403, 'forbidden', 'not_workspace_member', 'این حساب به منبع درخواستی دسترسی ندارد.');
+          error.upstreamStatus = response.status;
+          error.diagnostics = cloudDiagnostics(path, options.method ?? 'GET', response, null, 'permission_or_missing');
+          throw error;
         }
         if (!response.ok) {
           const error = new HttpError(502, 'temporarily_unavailable', 'upstream_http', 'Cloud محلی پاسخ موفق نداد.');
           error.upstreamStatus = response.status;
+          let payload;
+          try { payload = await response.json(); } catch { /* non-JSON response */ }
+          error.diagnostics = cloudDiagnostics(path, options.method ?? 'GET', response, payload, 'http');
           throw error;
         }
         if (options.binary === true) {
@@ -242,7 +250,12 @@ function createCloudApi(config, fetchImpl) {
         if (readOnly && [-5, 1005, 1017, 1020, 1023, 1054, 1057].includes(payload?.code) && attempt + 1 < attempts) {
           continue;
         }
-        const data = extractData(payload, options.method && options.method !== 'GET');
+        let data;
+        try { data = extractData(payload, options.method && options.method !== 'GET'); }
+        catch (error) {
+          if (error instanceof HttpError) error.diagnostics = cloudDiagnostics(path, options.method ?? 'GET', response, payload, 'application');
+          throw error;
+        }
         if (options.duplicateTask === true) {
           const taskId = response.headers.get('x-appflowy-duplicate-task-id');
           return { data, taskId: taskId && /^[A-Za-z0-9_-]{1,128}$/.test(taskId) ? taskId : null };
@@ -253,6 +266,7 @@ function createCloudApi(config, fetchImpl) {
         if (readOnly && attempt + 1 < attempts) continue;
         const failure = new HttpError(502, 'temporarily_unavailable', 'upstream_connection', 'ارتباط با Cloud محلی برقرار نشد.');
         failure.upstreamCause = controller.signal.aborted ? 'timeout' : 'connection_or_response';
+        failure.diagnostics = cloudDiagnostics(path, options.method ?? 'GET', null, null, failure.upstreamCause);
         throw failure;
       } finally {
         clearTimeout(timeout);
@@ -374,6 +388,7 @@ function toolFailure(error) {
     message: error.message, details: {
       ...(error.upstreamStatus ? { upstream_status: error.upstreamStatus } : {}),
       ...(error.upstreamCause ? { cause: error.upstreamCause } : {}),
+      ...(error.diagnostics ?? {}),
     }, retryable: error.status >= 500,
   };
   return { code: 'INTERNAL_ERROR', message: 'اجرای ابزار ناموفق بود.', details: {}, retryable: false };
@@ -936,7 +951,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.67.0' },
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.69.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -956,7 +971,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.67.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.69.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }

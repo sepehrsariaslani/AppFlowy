@@ -6,7 +6,7 @@ import type { FormulaType } from '../../apps/web/src/application/database-yjs/fi
 import { collectPropRefs } from '../../apps/web/src/application/database-yjs/fields/formula/ast';
 import { evaluateFormula } from '../../apps/web/src/application/database-yjs/fields/formula/evaluator';
 import { FORMULA_FUNCTIONS } from '../../apps/web/src/application/database-yjs/fields/formula/functions';
-import { EMPTY, bool, date, num, text } from '../../apps/web/src/application/database-yjs/fields/formula/values';
+import { EMPTY, bool, date, list, num, text } from '../../apps/web/src/application/database-yjs/fields/formula/values';
 import type { FormulaValue } from '../../apps/web/src/application/database-yjs/fields/formula/values';
 import { FormulaEvaluationBudget } from '../../apps/web/src/application/database-yjs/fields/formula/budget';
 export { arithmeticSum, arithmeticMean, midpoint } from '../../apps/web/src/application/database-yjs/fields/number/finite-aggregates';
@@ -114,6 +114,12 @@ export function previewFormula(expression: string, fields: Field[], values: Reco
         }
         if (typeof value === 'number' && Number.isFinite(value)) return num(value);
         throw new Error('مقدار Rollup معتبر نیست.');
+      }
+      if (field.type === 3 && (value == null || typeof value === 'string')) return text(value ?? '');
+      if ([4, 10].includes(field.type)) {
+        if (value == null) return list([]);
+        if (Array.isArray(value) && value.every((item) => typeof item === 'string')) return list(value.map(text));
+        throw new Error('مقدار فهرست فیلد معتبر نیست.');
       }
       if (![0, 1, 2, 5, 6].includes(field.type)) throw new Error('نوع فیلد در پیش‌نمایش محاسبه پشتیبانی نمی‌شود.');
       if (value === undefined || value === null) return field.type === 0 || field.type === 6 ? text('') : field.type === 5 ? bool(false) : EMPTY;
