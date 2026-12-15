@@ -452,6 +452,33 @@ test('duplicates simple fields and copies cells only after checking row permissi
     (e) => e.code === 'VERSION_CONFLICT');
 });
 
+test('switches only empty fields and rejects existing cells and view dependencies', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const rowId = '12345678-1234-4234-8234-123456789111';
+  f.addRow(rowId, 'صندلی', 12);
+  const data = f.docs.get(db).data, fields = data.get('fields'), viewData = data.get('views').get(view);
+  const empty = new Y.Map();
+  fields.set('empty', empty);
+  for (const [k, v] of Object.entries({ id: 'empty', name: 'خالی', ty: 0 })) empty.set(k, v);
+  empty.set('type_option', new Y.Map());
+  viewData.get('field_orders').push([{ id: 'title' }, { id: 'price' }, { id: 'empty' }]);
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const revision = async () => { const s = await readNativeDatabase(native); try { return s.revision; } finally { s.doc.destroy(); } };
+  const args = { database_id: db, field_id: 'empty', new_type: 'url', expected_revision: await revision(), idempotency_key: 'switch-field-001' };
+  await assert.rejects(executeExtended('change_database_field_type', { ...args, field_id: 'price' }, f.context),
+    (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+  assert.equal(f.writes(), 0);
+  const sort = new Y.Map(); sort.set('field_id', 'empty'); viewData.get('sorts').push([sort]);
+  await assert.rejects(executeExtended('change_database_field_type', { ...args, expected_revision: await revision() }, f.context),
+    (e) => e.code === 'VALIDATION_ERROR');
+  viewData.get('sorts').delete(0, 1);
+  const result = await executeExtended('change_database_field_type', { ...args, expected_revision: await revision() }, f.context);
+  assert.equal(result.type, 'url');
+  assert.equal(empty.get('ty'), 6);
+  assert.equal(empty.get('type_option').get('6').get('url'), '');
+  assert.equal(f.rowDocs.get(rowId).getMap('data').get('data').get('cells').get('price').get('data'), 12);
+});
+
 test('previews, deletes and restores a simple field without deleting row cells', async (t) => {
   const f = fixture(); t.after(f.close);
   const rowId = '12345678-1234-4234-8234-123456789111';

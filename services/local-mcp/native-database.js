@@ -101,6 +101,45 @@ export function renameNativeField(state, fieldId, name) {
   }, 'hambaft-mcp');
 }
 
+// The web editor keeps type options for previously used types. Only switch
+// empty fields here, after the caller has checked every row for existing cells.
+export function switchNativeEmptyField(state, fieldId, type) {
+  const fields = state.database.get('fields'), views = state.database.get('views');
+  const field = fields instanceof Y.Map && fields.get(fieldId);
+  if (!(field instanceof Y.Map) || !(views instanceof Y.Map)) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
+  if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6].includes(Number(field.get('ty'))) || ![0, 5, 6].includes(type)) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'تغییر این نوع فیلد پشتیبانی نمی‌شود.');
+  }
+  const types = field.get('type_option');
+  if (!(types instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات نوع فیلد معتبر نیست.');
+  if (types.has(String(type)) && !(types.get(String(type)) instanceof Y.Map)) {
+    throw new ToolError('VERSION_CONFLICT', 'تنظیمات نوع مقصد معتبر نیست.');
+  }
+  for (const [id, other] of fields.entries()) {
+    if (id !== fieldId && JSON.stringify(jsonValue(other)).includes(fieldId)) {
+      throw new ToolError('VALIDATION_ERROR', 'فیلد در تنظیمات فیلد دیگری استفاده شده است.');
+    }
+  }
+  for (const view of views.values()) {
+    if (!(view instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'ساختار نما معتبر نیست.');
+    for (const key of ['filters', 'sorts', 'groups', 'layout_settings']) {
+      const value = view.get(key);
+      if (value !== undefined && JSON.stringify(jsonValue(value)).includes(fieldId)) {
+        throw new ToolError('VALIDATION_ERROR', 'ابتدا ارجاع فیلد را از تنظیمات نما بردارید.');
+      }
+    }
+  }
+  state.doc.transact(() => {
+    if (!types.has(String(type))) {
+      const option = new Y.Map();
+      if (type === 6) { option.set('url', ''); option.set('content', ''); }
+      types.set(String(type), option);
+    }
+    field.set('ty', type);
+    field.set('last_modified', String(Math.floor(Date.now() / 1000)));
+  }, 'hambaft-mcp');
+}
+
 export function updateNativeFieldOptions(state, fieldId, type, options) {
   const field = state.database.get('fields')?.get(fieldId);
   const types = field instanceof Y.Map && field.get('type_option');

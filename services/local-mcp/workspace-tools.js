@@ -3,7 +3,7 @@ import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -188,6 +188,10 @@ define('duplicate_database_field', 'فیلد ساده را با تنظیمات �
   database_id: uuid, field_id: fieldId, name: string(200), copy_values: { type: 'boolean' },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'field_id', 'copy_values', 'expected_revision']), 'write');
+define('change_database_field_type', 'نوع فیلد خالی را به متن، تیک یا نشانی تغییر می‌دهد. حداکثر ۵۰ ردیف بررسی می‌شود.', write({
+  database_id: uuid, field_id: fieldId, new_type: { type: 'string', enum: ['text', 'checkbox', 'url'] },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'field_id', 'new_type', 'expected_revision']), 'write');
 define('set_database_select_options', 'گزینه‌های انتخاب را اضافه، ویرایش یا مرتب می‌کند. همه شناسه‌های موجود باید حفظ شوند.', write({
   database_id: uuid, field_id: fieldId,
   options: { type: 'array', maxItems: 100, items: object({
@@ -834,9 +838,9 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ],
-    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20 },
+    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
-      'formula_cloud_evaluation', 'field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
+      'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query', 'automation',
       'attachment_mutation', 'member_mutation', 'version_restore'],
   };
@@ -977,6 +981,39 @@ export async function executeExtended(name, args, context) {
     const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id },
       args.expected_revision, (state) => { options = setNativeSelectOptions(state, args.field_id, args.options); });
     return { field_id: args.field_id, options, revision };
+  }
+  if (name === 'change_database_field_type') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const type = fieldTypes[args.new_type];
+    const state = await readNativeDatabase(native);
+    try {
+      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      const field = describeNativeFields(state).find((f) => f.id === args.field_id);
+      if (field?.type === type) throw new ToolError('VALIDATION_ERROR', 'نوع فیلد از قبل همین است.');
+      switchNativeEmptyField(state, args.field_id, type);
+    } finally { state.doc.destroy(); }
+    const readIds = async () => {
+      const rows = await cloud(base + '/database/' + args.database_id + '/row', token);
+      if (!Array.isArray(rows) || rows.some((r) => !isUuid(r.id)) || new Set(rows.map((r) => r.id)).size !== rows.length) {
+        throw new ToolError('UPSTREAM_ERROR', 'شناسه ردیف‌های پایگاه معتبر نیست.', true);
+      }
+      if (rows.length > 50) throw new ToolError('LIMIT_EXCEEDED', 'بررسی تغییر نوع فیلد تا ۵۰ ردیف پشتیبانی می‌شود.');
+      return rows.map((r) => r.id).sort();
+    };
+    const ids = await readIds();
+    for (const rowId of ids) {
+      const row = await readNativeRow({ ...native, rowId });
+      try {
+        if (row.row.get('cells').has(args.field_id)) {
+          throw new ToolError('UNSUPPORTED_CAPABILITY', 'فیلد دارای سلول است. ابتدا داده‌ها را در ویرایشگر بررسی کنید.');
+        }
+      } finally { row.doc.destroy(); }
+    }
+    if (JSON.stringify(ids) !== JSON.stringify(await readIds())) throw new ToolError('VERSION_CONFLICT', 'ردیف‌های پایگاه داده تغییر کرده‌اند.');
+    const revision = await mutateNativeDatabase(native, args.expected_revision,
+      (current) => switchNativeEmptyField(current, args.field_id, type));
+    return { database_id: args.database_id, field_id: args.field_id, type: args.new_type, revision };
   }
   if (name === 'duplicate_database_field') {
     await databaseAccess(cloud, token, base, args.database_id, true);
