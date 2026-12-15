@@ -198,7 +198,14 @@ describe('YouTube caption import dialog', () => {
 
     await pasteYoutube();
     fireEvent.click(screen.getByRole('button', { name: 'Import captions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    const stop = screen.getByRole('button', { name: 'Stop' });
+    const urlInput = screen.getByRole('textbox') as HTMLInputElement;
+
+    expect(stop.classList.contains('me-auto')).toBe(true);
+    stop.focus();
+    fireEvent.click(stop);
+    expect(document.activeElement).toBe(urlInput);
+    expect(urlInput.value).toBe(youtubeUrl);
     expect(signal.aborted).toBe(true);
     expect(screen.getByRole('button', { name: 'Cancel' }).disabled).toBe(false);
     await act(async () => complete(captions));

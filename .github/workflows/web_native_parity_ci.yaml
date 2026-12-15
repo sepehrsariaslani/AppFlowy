@@ -658,6 +658,7 @@ jobs:
           src/components/chat/components/ai-writer/__tests__/writing-input.test.tsx
           src/components/editor/__tests__/ai-selection-guard.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingBlock.summary.test.tsx
+          src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingUrlDialog.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/AIMeetingMoreMenu.test.tsx
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.import.test.ts
           src/components/editor/components/blocks/ai-meeting/__tests__/ai-meeting.actions.test.ts
