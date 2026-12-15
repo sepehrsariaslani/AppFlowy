@@ -13,6 +13,7 @@ const topics = [
   { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان اسپرینت فیلتر بازنشانی جست‌وجوی نام شمارش نتیجه کارت زیرگروه شمار کارت گالری فهرست تودرتو زیرتسک' },
   { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
   { id: 'calendar-no-date', label: 'رکورد بدون تاریخ در تقویم', terms: 'تقويم تسک تاریخ‌ندار برنامه‌ریزی نشده موعد صفحه‌کلید tab enter' },
+  { id: 'form-test-answers', label: 'آزمایش فرم بدون ثبت پاسخ', terms: 'فرم پیش‌نمایش پاسخ آزمایشی پاک‌کردن اعتبارسنجی دیتابیس' },
   { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی زبان مقصد' },
   { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چکلیست مارک‌داون مارکداون markdown متن جلسه رونوشت ترنسکریپت transcript زمان تصمیم منبع منابع ارجاع بند یادداشت بازگشت اقدام کپی تصمیم بازگشت تصمیم نخستین خلاصه اولین خلاصه پیش‌نمایش پیش‌نویس خلاصه جلسه' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
@@ -98,6 +99,13 @@ export default function HambaftHelpPage() {
           <p className='mt-3'>در تقویمِ یک دیتابیس، اگر گزینهٔ «بدون تاریخ» را می‌بینید، آن را باز کنید تا رکوردهایی را ببینید که در ستونِ انتخاب‌شده برای تقویم تاریخ ندارند.</p>
           <p className='mt-3'>در نسخهٔ وبی که دکمهٔ باز کردن رکورد دارد، با Tab به دکمهٔ کنار نام رکورد بروید و Enter یا فاصله را بزنید. باز کردن رکورد، هیچ تاریخی به آن اضافه نمی‌کند.</p>
           <Link className={`mt-3 ${actionClass}`} href='/product/calendar'>آشنایی با تقویم دیتابیس</Link>
+        </section>
+
+        <section id='form-test-answers' aria-labelledby='help-form-test-answers-title' tabIndex={-1} className={sectionClass}>
+          <h2 id='help-form-test-answers-title' className={headingClass}>آزمایش فرم بدون ثبت پاسخ</h2>
+          <p className='mt-3'>در اپ وب، اگر دکمهٔ «پیش‌نمایش» را در سازندهٔ فرم می‌بینید، پاسخ نمونه را وارد کنید و «بررسی پاسخ آزمایشی» را بزنید. نتیجه فقط همان‌جا بررسی می‌شود و در دیتابیس ثبت نمی‌شود.</p>
+          <p className='mt-3'>اگر گزینهٔ «پاک کردن پاسخ‌های آزمایشی» را دارید، می‌توانید همان پرسش‌ها را دوباره امتحان کنید، بدون اینکه پیش‌نمایش بسته شود.</p>
+          <Link className={`mt-3 ${actionClass}`} href='/product/forms'>آشنایی با فرم‌های دیتابیس</Link>
         </section>
 
         <section id='project-costs' aria-labelledby='help-project-costs-title' tabIndex={-1} className={sectionClass}>

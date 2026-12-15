@@ -2290,6 +2290,23 @@ it('links the project delivery step to the client approval sample on mobile', ()
 });
 
 
+it('finds the Persian test-answer help and opens the forms product page on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('پاسخ آزمایشی');
+    cy.contains('a', 'آزمایش فرم بدون ثبت پاسخ').should('have.attr', 'href', '#form-test-answers').click();
+  });
+  cy.location('hash').should('eq', '#form-test-answers');
+  cy.get('#form-test-answers').within(() => {
+    cy.contains('p', 'در دیتابیس ثبت نمی‌شود').should('be.visible');
+    cy.contains('p', 'بدون اینکه پیش‌نمایش بسته شود').should('be.visible');
+    cy.contains('a', 'آشنایی با فرم‌های دیتابیس').should('have.attr', 'href', '/product/forms').click();
+  });
+  cy.location('pathname').should('eq', '/product/forms');
+  cy.get('[data-testid="hambaft-product-detail-forms"]').should('be.visible');
+});
+
 it('explains that Web form preview does not save test responses', () => {
   cy.viewport(390, 844);
   cy.visit('/product/forms');
