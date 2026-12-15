@@ -65,8 +65,8 @@ export function readRollupCondition(raw = '') {
   return [raw];
 }
 
-// Formula targets use the editor's typed evaluator. Dependencies that need
-// another database are excluded until their evaluation can share a cycle budget.
+// Formula targets use the editor's typed evaluator. Scalar Rollup dependencies
+// are evaluated through the same bounded, permission-checked read session.
 export function resolveRollupTarget(field, fields) {
   if (field.type !== 19) return { type: field.type };
   const expression = field.options?.expression;
@@ -81,7 +81,11 @@ export function resolveRollupTarget(field, fields) {
         if (visiting.has(id)) throw new ToolError('VALIDATION_ERROR', 'وابستگی فرمول مقصد چرخه‌ای است.');
         if (dependencies.has(id)) continue;
         const dependency = fields.find((item) => item.id === id);
-        if (!dependency || ![0, 1, 2, 5, 6, 19].includes(dependency.type)) {
+        const relation = dependency?.type === 16 && fields.find((item) => item.id === dependency.options?.relation_field_id && item.type === 10);
+        if (!dependency || ![0, 1, 2, 5, 6, 16, 19].includes(dependency.type) ||
+            dependency.type === 16 && (Number(dependency.options?.show_as ?? 0) !== 0 || !relation ||
+              !isUuid(relation.options?.database_id) || typeof dependency.options?.target_field_id !== 'string' ||
+              !Object.values(rollupCalculations).includes(Number(dependency.options?.calculation_type)))) {
           throw new ToolError('UNSUPPORTED_CAPABILITY', 'وابستگی فرمول مقصد برای Rollup پشتیبانی نمی‌شود.');
         }
         dependencies.set(id, dependency);
@@ -93,17 +97,69 @@ export function resolveRollupTarget(field, fields) {
       }
     }
     visit(expression);
-    return { type, expression, fields, scalars: [...dependencies.values()].filter((item) => item.type !== 19) };
+    return { type, expression, fields,
+      scalars: [...dependencies.values()].filter((item) => ![16, 19].includes(item.type)),
+      rollups: [...dependencies.values()].filter((item) => item.type === 16) };
   } catch (error) {
     if (error instanceof ToolError) throw error;
     throw new ToolError('VALIDATION_ERROR', 'فرمول مقصد Rollup معتبر نیست.');
   }
 }
 
+// Validate the proposed schema, including dependencies in other databases,
+// before saving. The root schema includes the proposed, still-unwritten field.
+export async function validateNativeComputedGraph(context, rootFields, rootId, authorizeDatabase) {
+  const { cloud, token, workspaceId, databaseId } = context;
+  const schemas = new Map([[databaseId, rootFields]]), active = new Set(), complete = new Set();
+  let visits = 0;
+  async function schema(id) {
+    if (!isUuid(id)) throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد معتبر نیست.');
+    if (schemas.has(id)) return schemas.get(id);
+    if (schemas.size >= 16) throw new ToolError('LIMIT_EXCEEDED', 'تعداد پایگاه‌های وابسته بیش از حد مجاز است.');
+    await authorizeDatabase(cloud, token, '/api/workspace/' + workspaceId, id);
+    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: id });
+    try { schemas.set(id, describeNativeFields(state)); } finally { state.doc.destroy(); }
+    return schemas.get(id);
+  }
+  async function visit(dbId, id, depth) {
+    const key = JSON.stringify([dbId, id]);
+    if (active.has(key)) throw new ToolError('VALIDATION_ERROR', 'وابستگی فرمول و Rollup چرخه‌ای است.');
+    if (complete.has(key)) return;
+    if (depth > 12 || ++visits > 256) throw new ToolError('LIMIT_EXCEEDED', 'وابستگی‌های محاسباتی بیش از حد مجاز هستند.');
+    const fields = await schema(dbId), field = fields.find((item) => item.id === id);
+    if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد وابسته پیدا نشد.');
+    active.add(key);
+    if (field.type === 19) {
+      const expression = field.options?.expression;
+      try { validateFormula(expression, fields); } catch { throw new ToolError('VALIDATION_ERROR', 'فرمول وابسته معتبر نیست.'); }
+      for (const dependencyId of formulaDependencies(expression, fields)) {
+        const dependency = fields.find((item) => item.id === dependencyId);
+        if (dependency && [16, 19].includes(dependency.type)) await visit(dbId, dependencyId, depth + 1);
+      }
+    } else if (field.type === 16) {
+      const options = field.options ?? {};
+      const relation = fields.find((item) => item.id === options.relation_field_id && item.type === 10);
+      const targetId = relation?.options?.database_id, targetFields = await schema(targetId);
+      const target = targetFields.find((item) => item.id === options.target_field_id);
+      if (!target) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مقصد Rollup پیدا نشد.');
+      const resolved = resolveRollupTarget(target, targetFields);
+      validateRollupDisplay(Number(options.show_as ?? 0), Number(options.calculation_type), resolved.type);
+      if (target.type === 19) await visit(targetId, target.id, depth + 1);
+    }
+    active.delete(key); complete.add(key);
+  }
+  await visit(databaseId, rootId, 0);
+}
+
 // Match the web editor's calculated Rollup values. Every related row is read
 // through the same permission-checked Cloud endpoint as a normal row.
-export async function computeNativeRollup(context, fields, source, field, authorizeDatabase, budget = { remaining: 50 }) {
+export async function computeNativeRollup(context, fields, source, field, authorizeDatabase, budget = { remaining: 50 }, path = new Set()) {
   const { cloud, token, workspaceId } = context;
+  const key = JSON.stringify([source.row.get('database_id'), source.row.get('id'), field.id]);
+  if (path.has(key)) throw new ToolError('VALIDATION_ERROR', 'وابستگی فرمول و Rollup چرخه‌ای است.');
+  if (path.size >= 12) throw new ToolError('LIMIT_EXCEEDED', 'عمق وابستگی Rollup بیش از حد مجاز است.');
+  const nextPath = new Set(path); nextPath.add(key);
+  budget.now ??= Date.now();
   const option = field.options ?? {};
   const relation = fields.find((item) => item.id === option.relation_field_id && item.type === 10);
   const targetId = relation?.options?.database_id;
@@ -135,13 +191,17 @@ export async function computeNativeRollup(context, fields, source, field, author
   if (ids.some((id) => !isUuid(id) || !allowed.has(id))) {
     throw new ToolError('RESOURCE_NOT_FOUND', 'برخی ردیف‌های مرتبط در پایگاه مقصد پیدا نشدند.');
   }
-  const values = [], selections = [], now = Date.now();
+  const values = [], selections = [], now = budget.now;
   for (const id of ids) {
     const row = await readNativeRow({ cloud, token, workspaceId, databaseId: targetId, rowId: id });
     try {
       let value;
       if (resolved.expression) {
         const values = readNativeScalarValues(row, resolved.scalars);
+        for (const nested of resolved.rollups) {
+          const result = await computeNativeRollup(context, resolved.fields, row, nested, authorizeDatabase, budget, nextPath);
+          values[nested.id] = result.value ?? undefined;
+        }
         let result;
         try { result = previewFormula(resolved.expression, resolved.fields, values, now, id).value; }
         catch { throw new ToolError('VALIDATION_ERROR', 'اجرای فرمول مقصد Rollup ممکن نیست.'); }

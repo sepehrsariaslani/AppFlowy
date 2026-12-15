@@ -9,7 +9,7 @@ import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, 
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
-import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSelectOptions, validateRollupDisplay } from './native-rollup.js';
+import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSelectOptions, validateNativeComputedGraph, validateRollupDisplay } from './native-rollup.js';
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -2120,7 +2120,7 @@ export async function executeExtended(name, args, context) {
     unsupported: ['multiple_two_way_fields_per_row', 'bulk_overlapping_self_reciprocal_relation', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
-      'attachment_row_link', 'nested_or_list_rollup_evaluation', 'workspace_owner_transfer',
+      'attachment_row_link', 'direct_nested_rollup_targets_or_list_dependencies', 'workspace_owner_transfer',
       'native_database_event_triggers', 'scheduled_database_automations', 'native_web_automation_buttons', 'page_version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
@@ -3871,6 +3871,7 @@ export async function executeExtended(name, args, context) {
       return createTwoWayRelation({ cloud, token, workspaceId, base }, args, randomBytes(6).toString('base64url'));
     }
     let type, options, resultType;
+    const fieldId = randomBytes(6).toString('base64url');
     if (name === 'create_relation_field') {
       await databaseAccess(cloud, token, base, args.target_database_id);
       type = 10;
@@ -3883,7 +3884,9 @@ export async function executeExtended(name, args, context) {
       type = 19;
       options = { expression: args.expression, format: 0 };
     }
-    const fieldId = randomBytes(6).toString('base64url');
+    if ([16, 19].includes(type)) {
+      await validateNativeComputedGraph({ ...native }, [...fields, { id: fieldId, name: args.name, type, options }], fieldId, databaseAccess);
+    }
     const revision = await mutateNativeDatabase(native, args.expected_revision, (current) =>
       addNativeField(current, { id: fieldId, name: args.name, type, options }));
     return { field_id: fieldId, ...(resultType ? { result_type: resultType } : {}), revision };
@@ -4071,6 +4074,8 @@ export async function executeExtended(name, args, context) {
       if (field.type !== 16) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد از نوع Rollup نیست.');
       type = 16; options = await prepareRollup({ cloud, token, workspaceId, base }, fields, args.rollup);
     }
+    const proposed = fields.map((item) => item.id === field.id ? { ...item, options: { ...item.options, ...options } } : item);
+    await validateNativeComputedGraph(native, proposed, field.id, databaseAccess);
     const revision = await mutateNativeDatabase(native, args.expected_revision, (current) => {
       updateNativeFieldOptions(current, field.id, type, options);
       if (args.name !== undefined) renameNativeField(current, field.id, args.name);

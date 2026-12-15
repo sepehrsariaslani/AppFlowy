@@ -289,6 +289,36 @@ test('creates native relation, rollup and formula fields with revision and permi
   (e) => e.code === 'PERMISSION_DENIED');
 });
 
+test('validates cross-database computed dependencies before writing', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const revision = async (databaseId) => {
+    const state = await readNativeDatabase({ ...f.context, databaseId });
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  const create = async (tool, database_id, values, key) => executeExtended(tool, { database_id, ...values,
+    expected_revision: await revision(database_id), idempotency_key: key }, f.context);
+  const forward = await create('create_relation_field', db, { name: 'مقصد', target_database_id: target }, 'graph-forward-1');
+  const back = await create('create_relation_field', target, { name: 'مبدأ', target_database_id: db }, 'graph-back-1');
+  const initial = await create('create_formula_field', db, { name: 'مقدار', expression: '1' }, 'graph-initial-1');
+  const inner = await create('create_rollup_field', target, { name: 'جمع داخلی', relation_field_id: back.field_id,
+    target_field_id: initial.field_id, calculation: 'sum' }, 'graph-inner-1');
+  const formula = await create('create_formula_field', target, { name: 'فرمول مقصد',
+    expression: `prop("${inner.field_id}") + 1` }, 'graph-formula-1');
+  const outer = await create('create_rollup_field', db, { name: 'جمع بیرونی', relation_field_id: forward.field_id,
+    target_field_id: formula.field_id, calculation: 'sum' }, 'graph-outer-1');
+  const update = { database_id: db, field_id: initial.field_id, expression: `prop("${outer.field_id}")`,
+    expected_revision: await revision(db), idempotency_key: 'graph-cycle-1' };
+  const writes = f.writes();
+  await assert.rejects(executeExtended('update_database_field', update, f.context), (e) => e.code === 'VALIDATION_ERROR');
+  const restricted = { ...f.context, cloud: async (path, token, options) => {
+    if (path.includes('/collab/' + target + '/permission')) return { object_id: target, collab_type: 1, can_read: false };
+    return f.cloud(path, token, options);
+  } };
+  await assert.rejects(executeExtended('update_database_field', update, restricted), (e) => e.code === 'PERMISSION_DENIED');
+  assert.equal(f.writes(), writes);
+  assert.equal(f.docs.get(db).data.get('fields').get(initial.field_id).get('type_option').get('19').get('expression'), '1');
+});
+
 test('creates a dashboard with native widgets and renames a view', async (t) => {
   const f = fixture(); t.after(f.close);
   const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };

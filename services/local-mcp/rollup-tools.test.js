@@ -7,11 +7,13 @@ import { resolveRollupTarget, validateRollupCalculation } from './native-rollup.
 const ws = '12345678-1234-4234-8234-123456789abc';
 const db = '12345678-1234-4234-8234-123456789aaa';
 const target = '12345678-1234-4234-8234-123456789aab';
+const nestedDb = '12345678-1234-4234-8234-123456789aac';
+const nestedIds = ['12345678-1234-4234-8234-123456789cc1', '12345678-1234-4234-8234-123456789cc2', '12345678-1234-4234-8234-123456789cc3'];
 const ids = ['12345678-1234-4234-8234-123456789bbb', '12345678-1234-4234-8234-123456789bbc', '12345678-1234-4234-8234-123456789bbd'];
 const sourceId = '12345678-1234-4234-8234-123456789bbe';
 const code = (expected) => (error) => error.code === expected;
 
-function fixture({ denyTarget = false, missing = false } = {}) {
+function fixture({ denyTarget = false, denyNested = false, missing = false, cycle = false } = {}) {
   const docs = new Map();
   function database(id, definitions) {
     const doc = new Y.Doc(), map = new Y.Map(), fields = new Y.Map();
@@ -55,24 +57,38 @@ function fixture({ denyTarget = false, missing = false } = {}) {
     ['selectUnique', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 17 }],
     ['selectCount', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 18, condition_value: '["a","b"]' }],
     ['selectPercent', 16, { relation_field_id: 'rel', target_field_id: 'tags', calculation_type: 21, condition_value: 'b' }],
+    ['nestedFormulaSum', 16, { relation_field_id: 'rel', target_field_id: 'nestedFormula', calculation_type: 4 }],
+    ['cycleFormula', 19, { expression: 'prop("nestedFormulaSum")' }],
   ]);
   database(target, [['amount', 1], ['flag', 5], ['when', 2], ['label', 0], ['creator', 17],
     ['tags', 4, { content: JSON.stringify({ options: [{ id: 'a', name: 'اول' }, { id: 'b', name: 'دوم' }] }) }],
     ['twice', 19, { expression: 'prop("amount") * 2' }],
-    ['calculated', 19, { expression: 'prop("twice")' }]]);
+    ['calculated', 19, { expression: 'prop("twice")' }],
+    ['nestedRel', 10, { database_id: cycle ? db : nestedDb }],
+    ['nestedSum', 16, { relation_field_id: 'nestedRel', target_field_id: cycle ? 'cycleFormula' : 'amount', calculation_type: 4 }],
+    ['nestedFormula', 19, { expression: 'prop("nestedSum") * 2' }]]);
+  database(nestedDb, [['amount', 1]]);
   row(sourceId, db, [['rel', 10, ids]]);
   row(ids[0], target, [['amount', 1, '۱۰'], ['flag', 5, 'Yes'], ['when', 2, '1700000000'], ['label', 0, 'الف'], ['tags', 4, 'a,b']]);
   row(ids[1], target, [['amount', 1, '٢٠'], ['flag', 5, 'No'], ['when', 2, '1700000100'], ['label', 0, 'الف'], ['tags', 4, 'b,a']]);
   row(ids[2], target, []);
+  for (const [index, id] of nestedIds.entries()) row(id, nestedDb, [['amount', 1, String([10, 20, 7][index])]]);
+  for (const [index, id] of ids.slice(0, 2).entries()) {
+    const cells = docs.get(id).doc.getMap('data').get('data').get('cells');
+    const cell = new Y.Map(), values = new Y.Array();
+    cells.set('nestedRel', cell); cell.set('field_type', 10); cell.set('data', values);
+    values.push(cycle ? [sourceId] : index === 0 ? nestedIds.slice(0, 2) : [nestedIds[2]]);
+  }
   for (const id of ids.slice(0, 2)) docs.get(id).doc.getMap('data').get('data').set('created_by', '123');
   const cloud = async (path) => {
     if (path.startsWith('/api/workspace?')) return [{ workspace_id: ws, role: 'Owner' }];
     if (path.includes('/permission?')) {
       const id = path.split('/').at(-2), item = docs.get(id);
-      return { object_id: id, collab_type: item?.type, can_read: !(denyTarget && id === target) };
+      return { object_id: id, collab_type: item?.type, can_read: !(denyTarget && id === target || denyNested && id === nestedDb) };
     }
     if (path.endsWith('/database/' + db + '/row')) return [{ id: sourceId }];
     if (path.endsWith('/database/' + target + '/row')) return (missing ? ids.slice(1) : ids).map((id) => ({ id }));
+    if (path.endsWith('/database/' + nestedDb + '/row')) return nestedIds.map((id) => ({ id }));
     const match = path.match(/\/collab\/([^?]+)\?collab_type=/), item = docs.get(match?.[1]);
     if (item) return { object_id: match[1], version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(item.doc)) };
     throw new Error('Unexpected cloud path: ' + path);
@@ -130,7 +146,7 @@ test('reads native select labels, unique combinations and option conditions', as
   } finally { f.close(); }
 });
 
-test('rejects unsupported formula dependencies and mismatched rollup calculations', () => {
+test('rejects invalid formula dependencies and mismatched rollup calculations', () => {
   const fields = [
     { id: 'rollup', name: 'rollup', type: 16, options: { calculation_type: 4 } },
     { id: 'formula', name: 'formula', type: 19, options: { expression: 'prop("rollup")' } },
@@ -138,6 +154,19 @@ test('rejects unsupported formula dependencies and mismatched rollup calculation
   assert.throws(() => resolveRollupTarget(fields[1], fields), code('UNSUPPORTED_CAPABILITY'));
   assert.throws(() => validateRollupCalculation(4, 5), code('UNSUPPORTED_CAPABILITY'));
   assert.throws(() => validateRollupCalculation(13, 1), code('UNSUPPORTED_CAPABILITY'));
+});
+
+test('evaluates scalar rollups through related formulas with shared permissions and cycle limits', async () => {
+  const compute = (context) => executeExtended('get_computed_field_value', {
+    database_id: db, row_id: sourceId, field_id: 'nestedFormulaSum',
+  }, context);
+  for (const [options, expected] of [[{}, null], [{ denyNested: true }, 'PERMISSION_DENIED'], [{ cycle: true }, 'VALIDATION_ERROR']]) {
+    const f = fixture(options);
+    try {
+      if (expected) await assert.rejects(compute(f.context), code(expected));
+      else assert.deepEqual((await compute(f.context)).value, { type: 'number', value: 74 });
+    } finally { f.close(); }
+  }
 });
 
 test('rejects inaccessible and missing rollup targets', async () => {
