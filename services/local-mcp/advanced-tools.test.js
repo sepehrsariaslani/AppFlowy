@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { validateFormula } from './formula-validator.js';
 import { describeNativeFields, describeNativeView, readNativeDatabase } from './native-database.js';
 import { readNativeRow, readNativeRelationIds } from './native-row.js';
-import { executeExtended } from './workspace-tools.js';
+import { executeExtended, runAudited } from './workspace-tools.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
 const db = '12345678-1234-4234-8234-123456789aaa';
@@ -450,6 +450,32 @@ test('duplicates simple fields and copies cells only after checking row permissi
   try { assert.equal(r.row.get('cells').get(result.field_id).get('data'), 'صندلی'); } finally { r.doc.destroy(); }
   await assert.rejects(executeExtended('duplicate_database_field', { ...args, name: 'تازه' }, f.context),
     (e) => e.code === 'VERSION_CONFLICT');
+});
+
+test('previews, deletes and restores a simple field without deleting row cells', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const rowId = '12345678-1234-4234-8234-123456789111';
+  f.addRow(rowId, 'صندلی', 12);
+  const data = f.docs.get(db).data, viewData = data.get('views').get(view);
+  viewData.get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  const setting = new Y.Map(); setting.set('visibility', 1); viewData.get('field_settings').set('price', setting);
+  const storage = {}, context = { ...f.context, store: { update: async (fn) => fn(storage) } };
+  const run = (name, args) => executeExtended(name, args, context);
+  const previewArgs = { operation: 'delete_database_field', database_id: db, field_id: 'price' };
+  const sorts = viewData.get('sorts'), sort = new Y.Map(); sort.set('field_id', 'price'); sorts.push([sort]);
+  await assert.rejects(run('preview_changes', previewArgs), (e) => e.code === 'VALIDATION_ERROR');
+  sorts.delete(0, 1);
+  const preview = await run('preview_changes', previewArgs);
+  assert.equal(preview.field.id, 'price'); assert.equal(f.writes(), 0);
+  const args = { preview_id: preview.preview_id, confirm: true, idempotency_key: 'delete-field-001' };
+  const deletion = await runAudited('delete_database_field', args, context, () => run('delete_database_field', args));
+  assert.equal(data.get('fields').has('price'), false);
+  assert.equal(f.rowDocs.get(rowId).getMap('data').get('data').get('cells').get('price').get('data'), 12);
+  const result = await run('rollback_changes', { operation_id: deletion.operationId, confirm: true, idempotency_key: 'restore-field-001' });
+  assert.equal(result.restored, true);
+  assert.equal(data.get('fields').get('price').get('name'), 'قیمت');
+  assert.deepEqual(viewData.get('field_orders').toArray().map((entry) => entry.id), ['title', 'price']);
+  assert.equal(viewData.get('field_settings').get('price').get('visibility'), 1);
 });
 
 test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {

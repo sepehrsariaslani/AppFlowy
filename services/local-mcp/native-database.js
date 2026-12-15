@@ -290,6 +290,83 @@ export function duplicateNativeField(state, fieldId, newId, name) {
   }, 'hambaft-mcp');
 }
 
+export function deleteNativeSimpleField(state, fieldId) {
+  const fields = state.database.get('fields'), views = state.database.get('views');
+  const field = fields instanceof Y.Map && fields.get(fieldId);
+  if (!(field instanceof Y.Map) || !(views instanceof Y.Map)) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
+  if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6].includes(Number(field.get('ty')))) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'حذف فیلد اصلی یا نوع پیچیده پشتیبانی نمی‌شود.');
+  }
+  for (const [id, other] of fields.entries()) {
+    if (id !== fieldId && JSON.stringify(jsonValue(other)).includes(fieldId)) {
+      throw new ToolError('VALIDATION_ERROR', 'فیلد در تنظیمات فیلد دیگری استفاده شده است.');
+    }
+  }
+  const projections = [];
+  for (const [viewId, view] of views.entries()) {
+    if (!(view instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'ساختار نما معتبر نیست.');
+    for (const key of ['filters', 'sorts', 'groups', 'layout_settings']) {
+      const value = view.get(key);
+      if (value !== undefined && JSON.stringify(jsonValue(value)).includes(fieldId)) {
+        throw new ToolError('VALIDATION_ERROR', 'ابتدا ارجاع فیلد را از تنظیمات نما بردارید.');
+      }
+    }
+    const orders = view.get('field_orders'), settings = view.get('field_settings');
+    if (!(orders instanceof Y.Array) || !(settings instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات فیلد نما معتبر نیست.');
+    const entries = orders.toArray(), indices = entries.map((entry, index) => entry?.id === fieldId ? index : -1).filter((i) => i >= 0);
+    const setting = settings.get(fieldId);
+    if (indices.length !== 1 || setting !== undefined && !(setting instanceof Y.Map)) {
+      throw new ToolError('VERSION_CONFLICT', 'ترتیب یا تنظیمات فیلد نما معتبر نیست.');
+    }
+    projections.push({ viewId, orders, settings, index: indices[0], entry: entries[indices[0]], setting });
+  }
+  const backup = new Y.Doc();
+  let encoded;
+  try {
+    const root = backup.getMap('snapshot');
+    root.set('field', field.clone());
+    const settings = new Y.Map(); root.set('settings', settings);
+    root.set('orders', projections.map(({ viewId, index, entry }) => ({ viewId, index, entry })));
+    for (const { viewId, setting } of projections) if (setting) settings.set(viewId, setting.clone());
+    encoded = Buffer.from(Y.encodeStateAsUpdate(backup)).toString('base64');
+    if (encoded.length > 65536) throw new ToolError('LIMIT_EXCEEDED', 'پشتیبان فیلد بیش از حد مجاز است.');
+  } finally { backup.destroy(); }
+  state.doc.transact(() => {
+    fields.delete(fieldId);
+    for (const { orders, settings, index } of projections) { orders.delete(index, 1); settings.delete(fieldId); }
+  }, 'hambaft-mcp');
+  return encoded;
+}
+
+export function restoreNativeSimpleField(state, fieldId, encoded) {
+  if (typeof encoded !== 'string' || encoded.length > 65536) throw new ToolError('VALIDATION_ERROR', 'پشتیبان فیلد معتبر نیست.');
+  const backup = new Y.Doc();
+  try {
+    Y.applyUpdate(backup, Buffer.from(encoded, 'base64'));
+    const root = backup.getMap('snapshot'), field = root.get('field'), settings = root.get('settings'), orders = root.get('orders');
+    const fields = state.database.get('fields'), views = state.database.get('views');
+    if (!(field instanceof Y.Map) || field.get('id') !== fieldId || !(settings instanceof Y.Map) ||
+        !Array.isArray(orders) || fields.has(fieldId) || orders.length !== views.size) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار فیلد برای بازیابی تغییر کرده است.');
+    }
+    const projections = orders.map(({ viewId, index, entry }) => {
+      const view = views.get(viewId), targetOrders = view instanceof Y.Map && view.get('field_orders');
+      const targetSettings = view instanceof Y.Map && view.get('field_settings'), setting = settings.get(viewId);
+      if (!(targetOrders instanceof Y.Array) || !(targetSettings instanceof Y.Map) || targetSettings.has(fieldId) ||
+          !Number.isInteger(index) || index < 0 || index > targetOrders.length || entry?.id !== fieldId ||
+          setting !== undefined && !(setting instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'نمای فیلد برای بازیابی معتبر نیست.');
+      return { targetOrders, targetSettings, index, entry, setting };
+    });
+    state.doc.transact(() => {
+      fields.set(fieldId, field.clone());
+      for (const p of projections) {
+        p.targetOrders.insert(p.index, [p.entry]);
+        if (p.setting) p.targetSettings.set(fieldId, p.setting.clone());
+      }
+    }, 'hambaft-mcp');
+  } finally { backup.destroy(); }
+}
+
 function nativeView(state, viewId) {
   const view = state.database.get('views').get(viewId);
   if (!(view instanceof Y.Map) || view.get('id') !== viewId || view.get('database_id') !== state.database.get('id')) {

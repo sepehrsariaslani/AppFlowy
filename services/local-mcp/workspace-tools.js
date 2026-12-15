@@ -3,7 +3,7 @@ import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -262,7 +262,7 @@ define('query_database', 'ردیف‌ها را با صفحه‌بندی، جست
   filters: filterSchema, sorts: sortSchema, include_relations: { type: 'boolean' },
 }, ['database_id']));
 define('preview_changes', 'انتقال یک یا چند صفحه به سطل زباله را بدون اعمال پیش‌نمایش می‌کند.', object({
-  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database_rows', 'delete_select_option'] }, page_id: uuid,
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database_rows', 'delete_select_option', 'delete_database_field'] }, page_id: uuid,
   page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   field_id: fieldId, option_id: fieldId,
@@ -277,6 +277,9 @@ define('delete_database_rows', 'ردیف‌های پیش‌نمایش‌شده �
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('delete_select_option', 'گزینه انتخاب پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('delete_database_field', 'فیلد ساده پیش‌نمایش‌شده را با مجوز حذف و تأیید صریح حذف می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('rollback_changes', 'انتقال ثبت‌شده صفحه به سطل زباله را با بازیابی جبران می‌کند.', write({
@@ -833,7 +836,7 @@ export async function executeExtended(name, args, context) {
     ],
     limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
-      'formula_cloud_evaluation', 'field_delete_or_type_change', 'duplicate_complex_field', 'permanent_row_delete',
+      'formula_cloud_evaluation', 'field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query', 'automation',
       'attachment_mutation', 'member_mutation', 'version_restore'],
   };
@@ -1548,6 +1551,28 @@ export async function executeExtended(name, args, context) {
     return result;
   }
   if (name === 'preview_changes') {
+    if (args.operation === 'delete_database_field') {
+      if (!args.database_id || !args.field_id || args.option_id || args.page_id || args.page_ids || args.row_ids) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش فیلد معتبر نیستند.');
+      }
+      await databaseAccess(cloud, token, base, args.database_id, true);
+      const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+      let revision, field;
+      try {
+        revision = state.revision;
+        field = describeNativeFields(state).find((f) => f.id === args.field_id);
+        deleteNativeSimpleField(state, args.field_id);
+      } finally { state.doc.destroy(); }
+      const previewId = randomUUID();
+      await store.update((storeState) => {
+        storeState.previews ??= {};
+        for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
+        storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
+          fieldId: args.field_id, revision, expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, field: { id: field.id, name: field.name },
+        expires_in: 300, requires_confirmation: true };
+    }
     if (args.operation === 'delete_select_option') {
       if (!args.database_id || !args.field_id || !args.option_id || args.page_id || args.page_ids || args.row_ids) {
         throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش گزینه معتبر نیستند.');
@@ -1602,7 +1627,7 @@ export async function executeExtended(name, args, context) {
     });
     return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
   }
-  if (name === 'apply_changes' || name === 'delete_page' || name === 'delete_database_rows' || name === 'delete_select_option') {
+  if (name === 'apply_changes' || name === 'delete_page' || name === 'delete_database_rows' || name === 'delete_select_option' || name === 'delete_database_field') {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
     const preview = await store.update((state) => {
       const item = state.previews?.[args.preview_id];
@@ -1612,6 +1637,15 @@ export async function executeExtended(name, args, context) {
       item.used = true;
       return item;
     });
+    if (preview.operation === 'delete_database_field' && ['apply_changes', 'delete_database_field'].includes(name)) {
+      await databaseAccess(cloud, token, base, preview.databaseId, true);
+      let snapshot;
+      const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: preview.databaseId },
+        preview.revision, (state) => { snapshot = deleteNativeSimpleField(state, preview.fieldId); });
+      return { deleted: true, database_id: preview.databaseId, field_id: preview.fieldId,
+        inverse: { operation: 'restore_field', database_id: preview.databaseId, field_id: preview.fieldId, snapshot, revision } };
+    }
+    if (name === 'delete_database_field') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف فیلد لازم است.');
     if (preview.operation === 'delete_select_option' && ['apply_changes', 'delete_select_option'].includes(name)) {
       await databaseAccess(cloud, token, base, preview.databaseId, true);
       const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: preview.databaseId },
@@ -1659,6 +1693,14 @@ export async function executeExtended(name, args, context) {
       await updateRowOrders({ cloud, token, workspaceId, databaseId: inverse.database_id }, inverse.row_ids, false, inverse.revision);
       await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
       return { restored: true, row_ids: inverse.row_ids };
+    }
+    if (op.result.inverse.operation === 'restore_field') {
+      const inverse = op.result.inverse;
+      await databaseAccess(cloud, token, base, inverse.database_id, true);
+      const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: inverse.database_id },
+        inverse.revision, (state) => restoreNativeSimpleField(state, inverse.field_id, inverse.snapshot));
+      await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
+      return { restored: true, database_id: inverse.database_id, field_id: inverse.field_id, revision };
     }
     const ids = op.result.inverse.page_ids ?? [op.result.inverse.page_id];
     const restored = [];

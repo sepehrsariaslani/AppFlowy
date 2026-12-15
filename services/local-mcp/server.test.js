@@ -99,7 +99,7 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
     'create_relation_field', 'create_database_view', 'update_database_view', 'update_database_row',
     'create_rollup_field', 'create_formula_field', 'create_dashboard', 'get_dashboard', 'update_dashboard',
     'add_dashboard_widget', 'update_dashboard_widget', 'remove_dashboard_widget', 'set_dashboard_layout', 'set_dashboard_filters',
-    'set_view_filters', 'set_database_select_options', 'delete_select_option', 'duplicate_database_field',
+    'set_view_filters', 'set_database_select_options', 'delete_select_option', 'duplicate_database_field', 'delete_database_field',
     'create_chart', 'update_chart', 'query_chart_data',
     'query_database', 'create_database_row']) {
     assert.ok(tools.some((tool) => tool.name === name));
