@@ -176,6 +176,16 @@ describe('DatabaseRowDependencies', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
     fireEvent.click(visible[20]);
     expect(mockNavigate).toHaveBeenCalledWith('sub-20');
+
+    const fewer = screen.getByRole('button', { name: 'nativeTaskDependencies.fewerLinks' });
+    expect(fewer.getAttribute('aria-controls')).toBe(more.getAttribute('aria-controls'));
+    fewer.focus();
+    fireEvent.click(fewer);
+
+    expect(screen.getAllByRole('button', { name: 'nativeTaskDependencies.untitled' })).toHaveLength(20);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'nativeTaskDependencies.more' }));
+    expect(screen.queryByRole('button', { name: 'nativeTaskDependencies.fewerLinks' })).toBeNull();
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
   });
 
   it('opens only visible direct parents and children without exposing hidden subtasks', () => {
