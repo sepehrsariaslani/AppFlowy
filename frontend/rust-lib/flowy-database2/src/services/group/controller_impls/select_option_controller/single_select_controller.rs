@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use collab_database::fields::select_type_option::{SelectOption, SingleSelectTypeOption};
 use collab_database::fields::{Field, TypeOptionData};
 use collab_database::rows::{Cell, Cells, Row, new_cell_builder};
-use flowy_error::{FlowyError, FlowyResult};
+use flowy_error::{ErrorCode, FlowyError, FlowyResult};
 use serde::{Deserialize, Serialize};
 
 use crate::entities::{FieldType, GroupPB, GroupRowsNotificationPB, InsertedGroupPB};
@@ -96,6 +96,16 @@ impl GroupCustomize for SingleSelectGroupController {
     let mut new_type_option = self.get_grouping_field_type_option().await.ok_or_else(|| {
       FlowyError::internal().with_context("Failed to get grouping field type option")
     })?;
+    if new_type_option
+      .options()
+      .iter()
+      .any(|option| option.name == name)
+    {
+      return Err(FlowyError::new(
+        ErrorCode::RecordAlreadyExists,
+        "A board group with this name already exists",
+      ));
+    }
     let new_select_option = new_type_option.create_option(&name);
     new_type_option.insert_option(new_select_option.clone());
 
