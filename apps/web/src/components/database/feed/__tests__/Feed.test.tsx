@@ -22,9 +22,15 @@ jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowO
 jest.mock('@/components/database/components/conditions/DatabaseSearchContext', () => ({
   useDatabaseSearch: jest.fn(),
 }));
+let mockLanguage = 'en';
+
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { resolvedLanguage: mockLanguage },
+  }),
 }));
+jest.mock('@/application/database-yjs/dispatch', () => ({ useNewRowDispatch: jest.fn() }));
 jest.mock('../useFeedRowOrders', () => ({ useFeedRowData: jest.fn() }));
 jest.mock('../useFeedSearch', () => ({ useFeedSearch: jest.fn(({ rows }: { rows: unknown }) => rows) }));
 jest.mock('../FeedMembersContext', () => ({
@@ -46,11 +52,7 @@ jest.mock('../FeedCard', () => ({
 jest.mock('../FeedControls', () => ({
   FeedEmptyState: () => <div data-testid='feed-empty' />,
   FeedLoadingIndicator: () => <div data-testid='feed-loading' />,
-  FeedLoadMore: ({ onLoadMore, remainingCount }: { onLoadMore: () => void; remainingCount: number }) => (
-    <button data-testid='feed-load-more' onClick={onLoadMore} type='button'>
-      load more {remainingCount}
-    </button>
-  ),
+  FeedLoadMore: jest.requireActual('../FeedControls').FeedLoadMore,
   FeedNewRow: () => <button data-testid='feed-new-row' type='button' />,
 }));
 
@@ -72,6 +74,7 @@ describe('Feed', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRenderedRows.clear();
+    mockLanguage = 'en';
     mockUseNativeViewExtra.mockReturnValue({ scope: 'feed-view', extra: null });
     mockUseFeedSearch.mockImplementation(({ rows }) => rows);
     mockUseDatabaseContext.mockReturnValue({
@@ -201,6 +204,24 @@ describe('Feed', () => {
     expect(screen.getAllByTestId(/^mock-feed-card-/)).toHaveLength(35);
     expect(screen.queryByTestId('feed-load-more')).toBeNull();
     expect(screen.getByTestId('feed-new-row')).toBeTruthy();
+  });
+
+  it('shows the remaining matches with interface digits without resetting Feed pagination', () => {
+    mockLanguage = 'fa';
+    mockUseDatabaseSearch.mockReturnValue({ query: 'پیگیری', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue(rows.slice(0, 31));
+    const { rerender } = render(<Feed />);
+    const more = screen.getByRole('button', { name: 'grid.row.loadMore (۱۱)' });
+
+    more.focus();
+    fireEvent.click(more);
+    expect(document.activeElement).toBe(screen.getByTestId('mock-open-feed-row-20'));
+    expect(screen.getByRole('button', { name: 'grid.row.loadMore (۱)' })).toBe(more);
+
+    mockLanguage = 'en';
+    rerender(<Feed />);
+    expect(screen.getByRole('button', { name: 'grid.row.loadMore (1)' })).toBe(more);
+    expect(screen.getAllByTestId(/^mock-feed-card-/)).toHaveLength(30);
   });
 
   it('publishes the search-narrowed on-screen order for the row peek', () => {

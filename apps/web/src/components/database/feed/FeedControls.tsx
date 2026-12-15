@@ -37,17 +37,18 @@ export function FeedEmptyState() {
 
 /** Desktop `DatabaseLoadMoreButton` rendered after the visible cards. */
 export function FeedLoadMore({ onLoadMore, remainingCount }: { onLoadMore: (event: MouseEvent<HTMLButtonElement>) => void; remainingCount: number }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const remaining = remainingCount.toLocaleString(i18n?.resolvedLanguage || 'en');
 
   return (
     <button
-      className='flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-left text-sm font-medium text-text-tertiary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
+      className='flex h-8 w-full items-center gap-2 rounded-[6px] px-2 text-start text-sm font-medium text-text-tertiary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-fill-theme-thick'
       data-testid='feed-load-more'
       onClick={onLoadMore}
       type='button'
     >
       <PlusIcon aria-hidden='true' className='h-4 w-4 shrink-0' />
-      {t('grid.row.loadMore')} ({remainingCount})
+      {t('grid.row.loadMore')} ({remaining})
     </button>
   );
 }
