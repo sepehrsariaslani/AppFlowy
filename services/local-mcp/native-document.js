@@ -161,6 +161,45 @@ export function readDocumentVersion(bytes) {
   } finally { doc.destroy(); }
 }
 
+// Restoring through the block editor is lossless only for these plain root
+// blocks. Reject richer history before removing any current content.
+export function readSimpleDocumentVersion(bytes) {
+  if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 2 * 1024 * 1024) {
+    throw new ToolError('UPSTREAM_ERROR', 'نسخه سند معتبر نیست.', true);
+  }
+  const doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, bytes);
+    const document = doc.getMap('data').get('document');
+    const blocks = document instanceof Y.Map && document.get('blocks');
+    const meta = document instanceof Y.Map && document.get('meta');
+    const children = meta instanceof Y.Map && meta.get('children_map');
+    const texts = meta instanceof Y.Map && meta.get('text_map');
+    const rootId = document instanceof Y.Map && document.get('page_id');
+    const root = blocks instanceof Y.Map && blocks.get(rootId);
+    const roots = root instanceof Y.Map && children instanceof Y.Map && children.get(root.get('children'));
+    if (doc.store.pendingStructs || doc.store.pendingDs || !(root instanceof Y.Map) || root.get('ty') !== 'page' ||
+        !(roots instanceof Y.Array) || !(texts instanceof Y.Map) || roots.length < 1 || roots.length > 100) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'نسخه باید شامل ۱ تا ۱۰۰ بلاک ساده باشد.');
+    }
+    const state = { doc, blocks, children, texts, rootId, rootChildren: roots };
+    const ids = roots.toArray();
+    if (new Set(ids).size !== ids.length) throw new ToolError('VERSION_CONFLICT', 'ساختار نسخه سند معتبر نیست.');
+    const result = ids.map((id) => {
+      const info = simpleNativeBlock(state, id);
+      if (info.parent_id !== rootId || !markdownTypes.has(info.type) && !['divider', 'math_equation'].includes(info.type)) {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'بلاک پیچیده در نسخه سند پشتیبانی نمی‌شود.');
+      }
+      return blockInput(info);
+    });
+    validateNativeBlocks(result);
+    return result;
+  } catch (error) {
+    if (error instanceof ToolError) throw error;
+    throw new ToolError('VERSION_CONFLICT', 'ساختار نسخه سند کامل یا سازگار نیست.');
+  } finally { doc.destroy(); }
+}
+
 export async function readNativeDocument({ cloud, token, workspaceId, pageId, write = false }) {
   const permission = await cloud('/api/workspace/' + workspaceId + '/collab/' + pageId + '/permission?collab_type=0', token);
   if (permission?.object_id !== pageId || permission.collab_type !== 0 || !permission.can_read || write && !permission.can_write) {

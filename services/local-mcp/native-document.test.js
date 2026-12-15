@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { appendDocumentBlocks, appendNativeBlocks, describeNativeBlock, exportSimpleMarkdown, findNativePageReferences, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, appendNativeBlocks, describeNativeBlock, exportSimpleMarkdown, findNativePageReferences, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import { executeExtended } from './workspace-tools.js';
 
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
 const pageId = '12345678-1234-4234-8234-123456789aaa';
+const versionId = '12345678-1234-4234-8234-123456789bbb';
 
 function fixture() {
   const doc = new Y.Doc();
@@ -39,6 +40,47 @@ function fixture() {
   };
   return { doc, blocks, children, texts, cloud, writes: () => writes, deny: () => { writable = false; } };
 }
+
+test('previews and restores simple historical pages, rejecting stale and formatted versions', async () => {
+  const f = fixture();
+  let history;
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    if (path.includes('/history/')) { assert.equal(options.binary, true); return history; }
+    return f.cloud(path, token, options);
+  };
+  const storage = {}, context = { cloud, token: 'test', workspaceId, pageId, userId: 'owner', scope: 'read write delete',
+    store: { update: async (fn) => fn(storage) } };
+  try {
+    const state = await readNativeDocument(context);
+    const [id] = appendNativeBlocks(state, [{ type: 'paragraph', text: 'نسخه پیشین' }]);
+    Y.applyUpdate(f.doc, Y.encodeStateAsUpdate(state.doc)); state.doc.destroy();
+    history = Y.encodeStateAsUpdate(f.doc);
+    assert.deepEqual(readSimpleDocumentVersion(history), [{ type: 'paragraph', text: 'نسخه پیشین' }]);
+    const preview = () => executeExtended('preview_changes', { operation: 'restore_page_version', page_id: pageId, version_id: versionId }, context);
+    const apply = (p) => executeExtended('restore_page_version', { preview_id: p.preview_id, confirm: true, idempotency_key: 'restore-page-1' }, context);
+    const stale = await preview();
+    f.texts.get(id).insert(0, 'تغییر ');
+    await assert.rejects(apply(stale), (e) => e.code === 'VERSION_CONFLICT');
+    const changedHistory = await preview(), originalHistory = history;
+    history = Y.encodeStateAsUpdate(f.doc);
+    await assert.rejects(apply(changedHistory), (e) => e.code === 'VERSION_CONFLICT');
+    history = originalHistory;
+    const current = await preview();
+    await assert.rejects(executeExtended('apply_changes', { preview_id: current.preview_id, confirm: true,
+      idempotency_key: 'restore-page-denied' }, { ...context, scope: 'read delete' }), (e) => e.code === 'PERMISSION_DENIED');
+    const result = await apply(await preview());
+    assert.equal(result.restored, true); assert.equal(result.version_id, versionId);
+    assert.equal(f.texts.get(result.block_ids[0]).toString(), 'نسخه پیشین');
+    assert.equal(f.blocks.has(id), false);
+    const restoredId = result.block_ids[0];
+    f.texts.get(restoredId).format(0, 2, { bold: true });
+    history = Y.encodeStateAsUpdate(f.doc);
+    await assert.rejects(preview(), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+    assert.equal(f.blocks.has(restoredId), true);
+  } finally { f.doc.destroy(); }
+});
 
 test('creates nested blocks and moves, copies and deletes simple leaves with revision checks', async () => {
   const f = fixture();

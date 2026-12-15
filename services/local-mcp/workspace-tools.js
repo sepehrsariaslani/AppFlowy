@@ -5,7 +5,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
@@ -303,6 +303,9 @@ define('list_page_versions', 'نسخه‌های سند قابل دسترسی ر�
 define('get_page_version', 'متن و بلاک‌های یک نسخه تاریخی سند را می‌خواند.', object({
   page_id: uuid, version_id: uuid,
 }, ['page_id', 'version_id']));
+define('restore_page_version', 'نسخه پیش‌نمایش‌شده سند ساده را با تأیید صریح بازیابی می‌کند.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
 define('get_row_history', 'فراداده تاریخچه ردیف قابل دسترسی را فهرست می‌کند.', object({
   database_id: uuid, row_id: uuid, since: string(40), limit: integer(1, 100),
 }, ['database_id', 'row_id']));
@@ -713,7 +716,7 @@ define('get_database_restore_job', 'وضعیت درخواست بازیابی پ�
   database_id: uuid, job_id: uuid,
 }, ['database_id', 'job_id']));
 define('preview_changes', 'عملیات حذف یا بازیابی پایگاه را پیش از تأیید پیش‌نمایش می‌کند.', object({
-  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_block', 'replace_document_content', 'delete_attachment', 'delete_database', 'delete_database_view', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid, view_id: uuid, block_id: fieldId, file_id: storedFileId,
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_block', 'replace_document_content', 'delete_attachment', 'delete_database', 'delete_database_view', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version', 'restore_page_version'] }, page_id: uuid, view_id: uuid, block_id: fieldId, file_id: storedFileId,
   blocks: documentBlocksSchema,
   include_children: { type: 'boolean' },
   page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
@@ -2121,7 +2124,7 @@ export async function executeExtended(name, args, context) {
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
       'attachment_row_link', 'direct_nested_rollup_targets_or_list_dependencies', 'workspace_owner_transfer',
-      'native_database_event_triggers', 'scheduled_database_automations', 'native_web_automation_buttons', 'page_version_restore'],
+      'native_database_event_triggers', 'scheduled_database_automations', 'native_web_automation_buttons', 'complex_page_version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
   if (name === 'get_workspace') return workspace;
@@ -4608,6 +4611,29 @@ export async function executeExtended(name, args, context) {
     if (args.view_id && args.operation !== 'delete_database_view') throw new ToolError('VALIDATION_ERROR', 'شناسه نما فقط برای حذف نما معتبر است.');
     if (args.block_id && args.operation !== 'delete_block') throw new ToolError('VALIDATION_ERROR', 'شناسه بلاک فقط برای حذف بلاک معتبر است.');
     if (args.file_id && args.operation !== 'delete_attachment') throw new ToolError('VALIDATION_ERROR', 'شناسه فایل فقط برای حذف پیوست معتبر است.');
+    if (args.operation === 'restore_page_version') {
+      if (!args.page_id || !args.version_id || Object.keys(args).some((key) => !['operation', 'page_id', 'version_id'].includes(key))) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه صفحه و نسخه برای بازیابی لازم است.');
+      }
+      await assertPageWritable(cloud, token, base, args.page_id);
+      const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id, write: true });
+      let revision, blocks, counts;
+      try {
+        const bytes = await cloud(`${base}/collab/${args.page_id}/history/${args.version_id}?collab_type=0`, token, { binary: true });
+        blocks = readSimpleDocumentVersion(bytes);
+        counts = inspectDocumentReplacement(state, blocks); revision = state.revision;
+      } finally { state.doc.destroy(); }
+      const previewId = randomUUID();
+      await store.update((storeState) => {
+        storeState.previews ??= {};
+        for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
+        storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, pageId: args.page_id,
+          versionId: args.version_id, revision, blocksDigest: digest(blocks), expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, version_id: args.version_id, ...counts,
+        expires_in: 300, requires_confirmation: true, irreversible: true,
+        warning: 'محتوای فعلی جایگزین می‌شود و شناسه بلاک‌ها تغییر می‌کند.' };
+    }
     if (args.operation === 'replace_document_content') {
       if (!args.page_id || !args.blocks || args.view_id || args.block_id || args.file_id || args.page_ids ||
           args.database_id || args.row_ids || args.field_id || args.option_id || args.version_id) {
@@ -4814,7 +4840,7 @@ export async function executeExtended(name, args, context) {
     });
     return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
   }
-  if (['apply_changes', 'delete_page', 'delete_block', 'replace_document_content', 'delete_attachment', 'delete_database_rows', 'delete_database_row', 'delete_database', 'delete_database_view',
+  if (['apply_changes', 'delete_page', 'delete_block', 'replace_document_content', 'restore_page_version', 'delete_attachment', 'delete_database_rows', 'delete_database_row', 'delete_database', 'delete_database_view',
     'delete_select_option', 'delete_database_field', 'restore_database_version'].includes(name)) {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
     const preview = await store.update((state) => {
@@ -4825,6 +4851,17 @@ export async function executeExtended(name, args, context) {
       item.used = true;
       return item;
     });
+    if (preview.operation === 'restore_page_version' && ['apply_changes', 'restore_page_version'].includes(name)) {
+      const scopes = String(context.scope ?? '').split(/\s+/);
+      if (!scopes.includes('write') || !scopes.includes('delete')) throw new ToolError('PERMISSION_DENIED', 'مجوز نوشتن و حذف برای بازیابی سند لازم است.');
+      await assertPageWritable(cloud, token, base, preview.pageId);
+      const bytes = await cloud(`${base}/collab/${preview.pageId}/history/${preview.versionId}?collab_type=0`, token, { binary: true });
+      const blocks = readSimpleDocumentVersion(bytes);
+      if (digest(blocks) !== preview.blocksDigest) throw new ToolError('VERSION_CONFLICT', 'نسخه تاریخی پس از پیش‌نمایش تغییر کرده است.');
+      const result = await mutateDocumentBlocks({ cloud, token, workspaceId, pageId: preview.pageId }, preview.revision, 'replace', blocks);
+      return { ...result, version_id: preview.versionId, restored: true };
+    }
+    if (name === 'restore_page_version') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش بازیابی سند لازم است.');
     if (preview.operation === 'replace_document_content' && ['apply_changes', 'replace_document_content'].includes(name)) {
       if (!String(context.scope ?? '').split(/\s+/).includes('write') || !String(context.scope ?? '').split(/\s+/).includes('delete')) {
         throw new ToolError('PERMISSION_DENIED', 'مجوز نوشتن و حذف برای جایگزینی سند لازم است.');
@@ -5242,7 +5279,7 @@ export async function runAudited(name, args, context, execute) {
     }
     if (inverse?.database_id) await databaseAccess(cloud, token, base, inverse.database_id, true);
     if (inverse?.operation === 'restore_cross_fields') await databaseAccess(cloud, token, base, inverse.target_database_id, true);
-    if (previous.result?.page_id && ['apply_changes', 'delete_block', 'replace_document_content', 'delete_attachment'].includes(name)) {
+    if (previous.result?.page_id && ['apply_changes', 'delete_block', 'replace_document_content', 'restore_page_version', 'delete_attachment'].includes(name)) {
       await assertPageWritable(cloud, token, base, previous.result.page_id);
     }
     // Deleted pages cannot be checked with the normal page permission endpoint.
