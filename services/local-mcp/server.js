@@ -1,0 +1,976 @@
+import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
+
+import { JsonStore } from './store.js';
+import {
+  OAUTH_SCOPES,
+  buildRedirectUri,
+  clientSummary,
+  isUuid,
+  mintCloudUserToken,
+  parseScopes,
+  randomToken,
+  sha256,
+  validateRedirectUri,
+  verifyGoTrueToken,
+  verifyPkce,
+} from './oauth.js';
+
+const MAX_BODY_BYTES = 1024 * 1024;
+const ACCESS_TTL_SECONDS = 15 * 60;
+const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
+const CODE_TTL_SECONDS = 120;
+const MAX_QUERY_ROWS = 100;
+const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+const FIELD_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+
+class HttpError extends Error {
+  constructor(status, error, reason = error, description = error) {
+    super(description);
+    this.status = status;
+    this.error = error;
+    this.reason = reason;
+  }
+}
+
+function sendJson(res, status, value, headers = {}) {
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers });
+  res.end(JSON.stringify(value));
+}
+
+function sendEmpty(res, status = 204, headers = {}) {
+  res.writeHead(status, { 'cache-control': 'no-store', ...headers });
+  res.end();
+}
+
+function sendError(res, error) {
+  const status = error instanceof HttpError ? error.status : 500;
+  const body = error instanceof HttpError
+    ? { error: error.error, reason: error.reason, error_description: error.message }
+    : { error: 'server_error', reason: 'server_error', error_description: 'خطای داخلی سرویس MCP رخ داد.' };
+  if (status === 401) {
+    sendJson(res, status, body, {
+      'www-authenticate': `Bearer resource_metadata="${error.resourceMetadata}"`,
+    });
+    return;
+  }
+  sendJson(res, status, body);
+}
+
+async function readBody(req, max = MAX_BODY_BYTES) {
+  const chunks = [];
+  let length = 0;
+  for await (const chunk of req) {
+    length += chunk.length;
+    if (length > max) throw new HttpError(413, 'invalid_request', 'invalid_request', 'درخواست بیش از اندازه بزرگ است.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+async function readJson(req) {
+  const raw = await readBody(req);
+  try {
+    const value = JSON.parse(raw || '{}');
+    if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('not an object');
+    return value;
+  } catch {
+    throw new HttpError(400, 'invalid_request', 'invalid_request', 'بدنهٔ JSON معتبر نیست.');
+  }
+}
+
+async function readForm(req) {
+  const raw = await readBody(req, 16 * 1024);
+  return Object.fromEntries(new URLSearchParams(raw));
+}
+
+function bearerFrom(req) {
+  const header = req.headers.authorization;
+  if (typeof header !== 'string' || !header.startsWith('Bearer ')) return undefined;
+  return header.slice(7).trim() || undefined;
+}
+
+function requireMcpUser(req, config) {
+  const token = bearerFrom(req);
+  if (!token) throw new HttpError(401, 'invalid_session', 'invalid_session', 'ابتدا وارد حساب کاربری شوید.');
+  try {
+    return { token, claims: verifyGoTrueToken(token, config.jwtSecret) };
+  } catch {
+    throw new HttpError(401, 'invalid_session', 'invalid_session', 'نشست ورود معتبر نیست؛ دوباره وارد شوید.');
+  }
+}
+
+function safeClientUri(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value !== 'string' || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.hash ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function getPolicy(state, workspaceId) {
+  return state.workspaces[workspaceId]?.approval_mode ?? 'approved_only';
+}
+
+function getApproved(state, workspaceId, clientId) {
+  return Boolean(state.workspaces[workspaceId]?.approved_clients?.[clientId]);
+}
+
+function approvedClients(state, workspaceId) {
+  const approvals = state.workspaces[workspaceId]?.approved_clients ?? {};
+  return Object.entries(approvals).flatMap(([clientId, approval]) => {
+    const client = state.clients[clientId];
+    return client ? [{ ...clientSummary(client), approval_key: clientId, ...approval }] : [];
+  });
+}
+
+function approveClient(state, workspaceId, clientId, claims) {
+  if (!stateClientKnown(state.clients, clientId)) throw new HttpError(404, 'unknown_client', 'unknown_client');
+  const workspace = state.workspaces[workspaceId] ??= { approval_mode: 'approved_only', approved_clients: {} };
+  workspace.approved_clients ??= {};
+  workspace.approved_clients[clientId] = {
+    approved_by: claims.sub,
+    approved_by_email: claims.email,
+    approved_by_name: claims.user_metadata?.name ?? null,
+    approved_at: new Date().toISOString(),
+  };
+  state.requests = state.requests.filter((item) => item.workspace_id !== workspaceId || item.client_id !== clientId);
+}
+
+function userRole(workspace) {
+  const role = workspace?.role;
+  if (role === 1 || role === 'Owner' || String(role).toLowerCase() === 'owner') return 'owner';
+  if (role === 2 || role === 'Member' || String(role).toLowerCase() === 'member') return 'member';
+  return 'guest';
+}
+
+function extractData(payload) {
+  if (!payload || typeof payload !== 'object') throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+  if ('code' in payload && payload.code !== 'Ok' && payload.code !== 'OK' && payload.code !== 0) {
+    throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable', 'سرویس محلی داده را نپذیرفت.');
+  }
+  if (!('data' in payload)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+  return payload.data;
+}
+
+function createCloudApi(config, fetchImpl) {
+  return async function cloudApi(path, token, options = {}) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20_000);
+    try {
+      const response = await fetchImpl(new URL(path, config.cloudBaseUrl), {
+        method: options.method ?? 'GET',
+        redirect: 'error',
+        signal: controller.signal,
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: 'application/json',
+          ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+        },
+        ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+      });
+      if (response.status === 401) throw new HttpError(401, 'invalid_session', 'invalid_session');
+      if (response.status === 403 || response.status === 404) {
+        throw new HttpError(403, 'forbidden', 'not_workspace_member', 'این حساب به workspace انتخاب‌شده دسترسی ندارد.');
+      }
+      if (!response.ok) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+      const payload = await response.json();
+      return extractData(payload);
+    } catch (error) {
+      if (error instanceof HttpError) throw error;
+      throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable', 'ارتباط با Cloud محلی برقرار نشد.');
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+}
+
+function workspacePath(workspaceId) {
+  if (!isUuid(workspaceId)) throw new HttpError(400, 'invalid_request', 'invalid_request', 'شناسهٔ workspace معتبر نیست.');
+  return `/api/workspace/${workspaceId}`;
+}
+
+function workspaceRole(workspaces, workspaceId) {
+  if (!Array.isArray(workspaces)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+  const workspace = workspaces.find((item) => String(item.workspace_id ?? item.id).toLowerCase() === workspaceId.toLowerCase());
+  return workspace ? { workspace, role: userRole(workspace) } : undefined;
+}
+
+async function requireWorkspace(cloudApi, accessToken, workspaceId, { owner = false } = {}) {
+  workspacePath(workspaceId);
+  const workspaces = await cloudApi('/api/workspace?include_role=true', accessToken);
+  const member = workspaceRole(workspaces, workspaceId);
+  if (!member || member.role === 'guest') {
+    throw new HttpError(403, 'forbidden', member ? 'guest_not_allowed' : 'not_workspace_member', 'این حساب عضو مجاز این workspace نیست.');
+  }
+  if (owner && member.role !== 'owner') {
+    throw new HttpError(403, 'forbidden', 'not_workspace_owner', 'این عملیات فقط برای مالک workspace مجاز است.');
+  }
+  return member;
+}
+
+function connectSummary(client, session) {
+  return {
+    ...clientSummary(client),
+    scope: session.scope,
+    connected_at: session.connected_at,
+    family_id: session.family_id,
+    device_label: client.client_name ?? null,
+    last_used_at: session.last_used_at ?? null,
+  };
+}
+
+function activeSession(session, now = Date.now()) {
+  return !session.revoked_at && session.refresh_expires_at > now;
+}
+
+function protocolError(id, code, message) {
+  return { jsonrpc: '2.0', id: id ?? null, error: { code, message } };
+}
+
+function toolResult(value, isError = false) {
+  return {
+    content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
+    ...(typeof value === 'object' && value !== null ? { structuredContent: Array.isArray(value) ? { items: value } : value } : {}),
+    ...(isError ? { isError: true } : {}),
+  };
+}
+
+const TOOL_DEFINITIONS = [
+  {
+    name: 'list_databases',
+    description: 'فهرست پایگاه‌های دادهٔ workspace مجازشده را همراه شناسه و نام نمایش برمی‌گرداند.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    requiredScope: 'read',
+  },
+  {
+    name: 'list_database_fields',
+    description: 'فیلدهای یک پایگاه داده را همراه شناسه، نوع و مشخص‌بودن فیلد اصلی برمی‌گرداند.',
+    inputSchema: {
+      type: 'object',
+      properties: { database_id: { type: 'string', description: 'شناسهٔ پایگاه داده از ابزار list_databases.' } },
+      required: ['database_id'],
+      additionalProperties: false,
+    },
+    requiredScope: 'read',
+  },
+  {
+    name: 'query_database',
+    description: 'ردیف‌های یک پایگاه داده را می‌خواند؛ هر پاسخ حداکثر ۱۰۰ ردیف دارد.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        database_id: { type: 'string', description: 'شناسهٔ پایگاه داده از ابزار list_databases.' },
+        limit: { type: 'integer', minimum: 1, maximum: MAX_QUERY_ROWS, default: 50 },
+      },
+      required: ['database_id'],
+      additionalProperties: false,
+    },
+    requiredScope: 'read',
+  },
+  {
+    name: 'create_database_row',
+    description: 'با مجوز نوشتن، یک ردیف جدید در پایگاه داده ایجاد می‌کند. کلیدهای cells باید شناسهٔ فیلد باشند.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        database_id: { type: 'string', description: 'شناسهٔ پایگاه داده از ابزار list_databases.' },
+        cells: { type: 'object', description: 'مقدار هر فیلد با کلید شناسهٔ فیلد؛ شناسه‌ها را از list_database_fields بگیرید.' },
+      },
+      required: ['database_id', 'cells'],
+      additionalProperties: false,
+    },
+    requiredScope: 'write',
+  },
+];
+
+function validateToolArgs(name, args) {
+  if (!args || Array.isArray(args) || typeof args !== 'object') throw new HttpError(400, 'invalid_request', 'invalid_request');
+  if (name === 'list_databases') {
+    if (Object.keys(args).length) throw new HttpError(400, 'invalid_request', 'invalid_request');
+    return {};
+  }
+  if (name === 'list_database_fields') {
+    if (!isUuid(args.database_id)) throw new HttpError(400, 'invalid_request', 'invalid_request', 'شناسهٔ پایگاه داده معتبر نیست.');
+    return { database_id: args.database_id };
+  }
+  if (name === 'query_database') {
+    if (!isUuid(args.database_id)) throw new HttpError(400, 'invalid_request', 'invalid_request', 'شناسهٔ پایگاه داده معتبر نیست.');
+    const limit = args.limit === undefined ? 50 : args.limit;
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_QUERY_ROWS) throw new HttpError(400, 'invalid_request', 'invalid_request', 'تعداد ردیف باید بین ۱ تا ۱۰۰ باشد.');
+    return { database_id: args.database_id, limit };
+  }
+  if (name === 'create_database_row') {
+    if (!isUuid(args.database_id) || !args.cells || Array.isArray(args.cells) || typeof args.cells !== 'object') {
+      throw new HttpError(400, 'invalid_request', 'invalid_request', 'شناسه یا سلول‌های ردیف معتبر نیستند.');
+    }
+    const entries = Object.entries(args.cells);
+    if (entries.length > 100 || entries.some(([fieldId, value]) => !FIELD_ID_RE.test(fieldId) || Buffer.byteLength(JSON.stringify(value)) > 32_000)) {
+      throw new HttpError(400, 'invalid_request', 'invalid_request', 'مقادیر فیلد معتبر نیستند یا بیش از اندازه بزرگ‌اند.');
+    }
+    return { database_id: args.database_id, cells: Object.fromEntries(entries) };
+  }
+  throw new HttpError(404, 'method_not_found', 'method_not_found', 'ابزار MCP شناخته‌شده نیست.');
+}
+
+function requireScope(session, scope) {
+  const scopes = parseScopes(session.scope);
+  const level = scopes.includes('admin') ? 3 : scopes.includes('write') ? 2 : 1;
+  const required = scope === 'write' ? 2 : 1;
+  if (level < required) throw new HttpError(403, 'insufficient_scope', 'invalid_scope', 'این اتصال مجوز لازم برای اجرای ابزار را ندارد.');
+}
+
+function collectViews(view, map) {
+  if (!view || typeof view !== 'object') return;
+  for (const key of ['view_id', 'id']) {
+    if (typeof view[key] === 'string' && typeof view.name === 'string') map.set(view[key], view.name);
+  }
+  if (Array.isArray(view.children)) for (const child of view.children) collectViews(child, map);
+}
+
+async function executeTool(name, args, session, config, cloudApi) {
+  const cloudToken = mintCloudUserToken(session, config.jwtSecret);
+  const base = workspacePath(session.workspace_id);
+  if (name === 'list_databases') {
+    const [databases, folder] = await Promise.all([
+      cloudApi(`${base}/database`, cloudToken),
+      cloudApi(`${base}/folder?depth=10`, cloudToken),
+    ]);
+    const viewNames = new Map();
+    collectViews(folder, viewNames);
+    return (Array.isArray(databases) ? databases : []).map((database) => ({
+      id: database.id,
+      name: viewNames.get(database.id) ?? database.views?.map((view) => viewNames.get(view.view_id)).find(Boolean) ?? 'پایگاه داده',
+      views: (database.views ?? []).map((view) => ({ id: view.view_id, name: viewNames.get(view.view_id) ?? null })),
+    }));
+  }
+  if (name === 'list_database_fields') {
+    return await cloudApi(`${base}/database/${args.database_id}/fields`, cloudToken);
+  }
+  if (name === 'query_database') {
+    const rowRefs = await cloudApi(`${base}/database/${args.database_id}/row`, cloudToken);
+    if (!Array.isArray(rowRefs)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+    const selected = rowRefs.slice(0, args.limit).map((row) => row.id).filter((id) => isUuid(id));
+    if (!selected.length) return { rows: [], truncated: rowRefs.length > args.limit };
+    const params = new URLSearchParams({ ids: selected.join(','), with_doc: 'false' });
+    const rows = await cloudApi(`${base}/database/${args.database_id}/row/detail?${params}`, cloudToken);
+    return { rows, truncated: rowRefs.length > selected.length };
+  }
+  if (name === 'create_database_row') {
+    const fields = await cloudApi(`${base}/database/${args.database_id}/fields`, cloudToken);
+    if (!Array.isArray(fields)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+    const byId = new Map(fields.map((field) => [field.id, field]));
+    for (const fieldId of Object.keys(args.cells)) {
+      const field = byId.get(fieldId);
+      if (!field) throw new HttpError(400, 'invalid_request', 'invalid_request', 'فیلدی با این شناسه در پایگاه داده وجود ندارد.');
+      if (/relation|formula|rollup|created.?time|last.?edited/i.test(String(field.field_type))) {
+        throw new HttpError(400, 'invalid_request', 'invalid_request', 'نوشتن مستقیم در این نوع فیلد پشتیبانی نمی‌شود.');
+      }
+    }
+    const rowId = await cloudApi(`${base}/database/${args.database_id}/row`, cloudToken, {
+      method: 'POST', body: { cells: args.cells, document: null },
+    });
+    return { row_id: rowId };
+  }
+  throw new HttpError(404, 'method_not_found', 'method_not_found');
+}
+
+function accessSession(state, accessToken) {
+  const hash = sha256(accessToken);
+  const now = Date.now();
+  return Object.values(state.sessions).find((session) => session.access_hash === hash && activeSession(session, now) && session.access_expires_at > now);
+}
+
+function authChallenge(config) {
+  return `Bearer resource_metadata="${config.origin}/.well-known/oauth-protected-resource/mcp"`;
+}
+
+export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
+  const cloudApi = createCloudApi(config, fetchImpl);
+  const rateLimits = new Map();
+
+  const rateLimit = (req, key, max) => {
+    const now = Date.now();
+    const identity = `${req.socket.remoteAddress ?? 'unknown'}:${key}`;
+    const previous = rateLimits.get(identity);
+    if (!previous || previous.resetAt <= now) {
+      rateLimits.set(identity, { count: 1, resetAt: now + 60_000 });
+      return;
+    }
+    previous.count += 1;
+    if (previous.count > max) throw new HttpError(429, 'rate_limited', 'rate_limited', 'درخواست‌های زیادی ارسال شده است؛ کمی بعد دوباره تلاش کنید.');
+  };
+
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url ?? '/', config.origin);
+    try {
+      if (req.method === 'GET' && url.pathname === '/health') {
+        sendJson(res, 200, { status: 'ok', service: 'hambaft-local-mcp' });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/.well-known/oauth-authorization-server') {
+        sendJson(res, 200, {
+          issuer: config.origin,
+          authorization_endpoint: `${config.origin}/oauth/mcp/authorize`,
+          token_endpoint: `${config.origin}/api/mcp/oauth/token`,
+          registration_endpoint: `${config.origin}/api/mcp/oauth/register`,
+          revocation_endpoint: `${config.origin}/api/mcp/oauth/revoke`,
+          scopes_supported: OAUTH_SCOPES,
+          response_types_supported: ['code'],
+          response_modes_supported: ['query'],
+          grant_types_supported: ['authorization_code', 'refresh_token'],
+          token_endpoint_auth_methods_supported: ['none'],
+          revocation_endpoint_auth_methods_supported: ['none'],
+          code_challenge_methods_supported: ['S256'],
+          authorization_response_iss_parameter_supported: true,
+          client_id_metadata_document_supported: false,
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && (url.pathname === '/.well-known/oauth-protected-resource' || url.pathname === '/.well-known/oauth-protected-resource/mcp')) {
+        sendJson(res, 200, {
+          resource: `${config.origin}/mcp`,
+          authorization_servers: [config.origin],
+          scopes_supported: OAUTH_SCOPES,
+          bearer_methods_supported: ['header'],
+          resource_documentation: `${config.origin}/oauth/mcp/setup`,
+        });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/mcp/oauth/register') {
+        rateLimit(req, 'register', 30);
+        const body = await readJson(req);
+        if (!Array.isArray(body.redirect_uris) || body.redirect_uris.length < 1 || body.redirect_uris.length > 20 || body.redirect_uris.some((uri) => !validateRedirectUri(uri))) {
+          throw new HttpError(400, 'invalid_client_metadata', 'invalid_request', 'نشانی بازگشت باید HTTPS باشد؛ HTTP فقط برای localhost پذیرفته می‌شود.');
+        }
+        const name = typeof body.client_name === 'string' ? body.client_name.trim().slice(0, 120) || 'MCP client' : 'MCP client';
+        if (body.token_endpoint_auth_method && body.token_endpoint_auth_method !== 'none') {
+          throw new HttpError(400, 'invalid_client_metadata', 'invalid_request', 'فقط کلاینت عمومی با روش بدون secret پشتیبانی می‌شود.');
+        }
+        const existingCount = await store.read((state) => Object.keys(state.clients).length);
+        if (existingCount >= 1000) throw new HttpError(429, 'registration_not_allowed', 'request_limit');
+        const clientId = randomToken('hbf_');
+        const client = {
+          client_id: clientId,
+          client_name: name,
+          client_uri: safeClientUri(body.client_uri),
+          logo_uri: null,
+          redirect_uris: [...new Set(body.redirect_uris)],
+          created_at: Date.now(),
+        };
+        await store.update((state) => { state.clients[clientId] = client; });
+        sendJson(res, 201, {
+          client_id: clientId,
+          client_name: client.client_name,
+          client_uri: client.client_uri ?? undefined,
+          logo_uri: client.logo_uri ?? undefined,
+          redirect_uris: client.redirect_uris,
+          grant_types: ['authorization_code', 'refresh_token'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'none',
+          client_id_issued_at: Math.floor(client.created_at / 1000),
+          client_secret_expires_at: 0,
+        });
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/mcp/clients') {
+        const id = url.searchParams.get('client_id') ?? '';
+        const client = await store.read((state) => state.clients[id]);
+        if (!client) throw new HttpError(404, 'unknown_client', 'unknown_client', 'برنامهٔ درخواست‌دهنده ثبت نشده است.');
+        sendJson(res, 200, clientSummary(client));
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/mcp/authorize/deny') {
+        const body = await readJson(req);
+        const client = await store.read((state) => state.clients[body.client_id]);
+        if (!client) throw new HttpError(404, 'unknown_client', 'unknown_client');
+        const redirectUrl = buildRedirectUri(client, body.redirect_uri, { error: 'access_denied', state: body.state }, config.origin);
+        sendJson(res, 200, { redirect_url: redirectUrl });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/mcp/authorize/code') {
+        rateLimit(req, 'authorize', 60);
+        const body = await readJson(req);
+        const { token, claims } = requireMcpUser(req, config);
+        const client = await store.read((state) => state.clients[body.client_id]);
+        if (!client) throw new HttpError(404, 'unknown_client', 'unknown_client');
+        if (!client.redirect_uris.includes(body.redirect_uri) || !validateRedirectUri(body.redirect_uri)) throw new HttpError(400, 'invalid_redirect_uri', 'invalid_redirect_uri');
+        if (typeof body.state === 'string' && body.state.length > 512) throw new HttpError(400, 'invalid_request', 'invalid_request');
+        if (typeof body.code_challenge !== 'string' || !/^[A-Za-z0-9_-]{43,128}$/.test(body.code_challenge) || body.code_challenge_method !== 'S256') {
+          throw new HttpError(400, 'invalid_request', 'invalid_request', 'درخواست PKCE معتبر نیست.');
+        }
+        const resource = body.resource || `${config.origin}/mcp`;
+        if (resource !== `${config.origin}/mcp`) throw new HttpError(400, 'invalid_target', 'invalid_target');
+        await requireWorkspace(cloudApi, token, body.workspace_id);
+        const scope = parseScopes(body.scope, { includeOffline: true });
+        if (body.scope && body.scope.split(/\s+/).filter(Boolean).some((item) => !OAUTH_SCOPES.includes(item))) {
+          throw new HttpError(400, 'invalid_scope', 'invalid_scope');
+        }
+        if (!scope.includes('read')) scope.unshift('read');
+        if (!scope.includes('offline_access')) scope.push('offline_access');
+        const approvalState = await store.read((state) => ({
+          policy: getPolicy(state, body.workspace_id),
+          approved: getApproved(state, body.workspace_id, client.client_id),
+        }));
+        if (approvalState.policy !== 'any' && !approvalState.approved) {
+          throw new HttpError(403, 'forbidden', 'client_not_approved', 'مالک workspace باید ابتدا این برنامه را تأیید کند.');
+        }
+        const code = randomToken('hbf_code_');
+        const now = Date.now();
+        await store.update((state) => {
+          state.codes[sha256(code)] = {
+            client_id: client.client_id,
+            redirect_uri: body.redirect_uri,
+            challenge: body.code_challenge,
+            challenge_method: 'S256',
+            workspace_id: body.workspace_id,
+            user_id: claims.sub,
+            email: claims.email,
+            gotrue_session_id: claims.session_id,
+            scope: [...new Set(scope)].join(' '),
+            resource,
+            state: body.state,
+            expires_at: now + CODE_TTL_SECONDS * 1000,
+          };
+        });
+        const redirectUrl = buildRedirectUri(client, body.redirect_uri, { code, state: body.state }, config.origin);
+        sendJson(res, 200, { redirect_url: redirectUrl });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/mcp/oauth/token') {
+        rateLimit(req, 'token', 120);
+        const body = await readForm(req);
+        if (body.grant_type === 'authorization_code') {
+          const code = body.code ?? '';
+          const exchange = await store.update((state) => {
+            const hash = sha256(code);
+            const grant = state.codes[hash];
+            const now = Date.now();
+            if (!grant || grant.expires_at <= now || grant.client_id !== body.client_id || grant.redirect_uri !== body.redirect_uri) {
+              throw new HttpError(400, 'invalid_grant', 'invalid_grant', 'کد OAuth معتبر یا قابل استفاده نیست.');
+            }
+            if (body.resource && body.resource !== grant.resource) throw new HttpError(400, 'invalid_target', 'invalid_target');
+            if (!verifyPkce(body.code_verifier, grant.challenge, grant.challenge_method)) throw new HttpError(400, 'invalid_grant', 'invalid_grant', 'بررسی PKCE ناموفق بود.');
+            delete state.codes[hash];
+            const session = createSession(grant, now);
+            state.sessions[session.stored.family_id] = session.stored;
+            return session;
+          });
+          sendTokenResponse(res, exchange, config.origin);
+          return;
+        }
+        if (body.grant_type === 'refresh_token') {
+          const refreshed = await store.update((state) => {
+            const hash = sha256(body.refresh_token ?? '');
+            const old = Object.values(state.sessions).find((session) => session.refresh_hash === hash);
+            const now = Date.now();
+            if (!old || !activeSession(old, now) || old.refresh_expires_at <= now || old.client_id !== body.client_id) {
+              throw new HttpError(400, 'invalid_grant', 'invalid_grant', 'توکن تمدید معتبر نیست یا لغو شده است.');
+            }
+            if (body.resource && body.resource !== old.resource) throw new HttpError(400, 'invalid_target', 'invalid_target');
+            const accessToken = randomToken('hbf_at_');
+            const refreshToken = randomToken('hbf_rt_');
+            old.access_hash = sha256(accessToken);
+            old.refresh_hash = sha256(refreshToken);
+            old.access_expires_at = now + ACCESS_TTL_SECONDS * 1000;
+            old.refresh_expires_at = now + REFRESH_TTL_SECONDS * 1000;
+            old.last_used_at = Math.floor(now / 1000);
+            return { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, scope: old.scope };
+          });
+          sendTokenResponse(res, refreshed, config.origin);
+          return;
+        }
+        throw new HttpError(400, 'unsupported_grant_type', 'invalid_request');
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/mcp/oauth/revoke') {
+        const body = await readForm(req);
+        const tokenHash = sha256(body.token ?? '');
+        await store.update((state) => {
+          const session = Object.values(state.sessions).find((item) => item.access_hash === tokenHash || item.refresh_hash === tokenHash);
+          if (session && (!body.client_id || body.client_id === session.client_id)) session.revoked_at = Date.now();
+        });
+        sendEmpty(res, 200);
+        return;
+      }
+
+      const adminMatch = url.pathname.match(/^\/api\/mcp\/admin\/workspaces\/([^/]+)\/(settings|approvals|connections|access-requests)$/);
+      if (adminMatch) {
+        const [, workspaceId, section] = adminMatch;
+        const { token, claims } = requireMcpUser(req, config);
+        await requireWorkspace(cloudApi, token, workspaceId, { owner: true });
+        if (section === 'settings' && (req.method === 'GET' || req.method === 'PUT')) {
+          let autoApproved = [];
+          if (req.method === 'PUT') {
+            const body = await readJson(req);
+            if (!['approved_only', 'verified_and_approved', 'any'].includes(body.approval_mode)) {
+              throw new HttpError(400, 'invalid_request', 'invalid_request');
+            }
+            autoApproved = await store.update((state) => {
+              const added = [];
+              if (body.approval_mode !== 'any') {
+                for (const session of Object.values(state.sessions)) {
+                  if (session.workspace_id === workspaceId && activeSession(session) && !getApproved(state, workspaceId, session.client_id)) {
+                    approveClient(state, workspaceId, session.client_id, claims);
+                    added.push(session.client_id);
+                  }
+                }
+              }
+              const workspace = state.workspaces[workspaceId] ??= { approved_clients: {} };
+              workspace.approval_mode = body.approval_mode;
+              workspace.updated_by = claims.sub;
+              workspace.updated_at = new Date().toISOString();
+              return added;
+            });
+          }
+          const settings = await store.read((state) => ({
+            workspace_id: workspaceId,
+            approval_mode: getPolicy(state, workspaceId),
+            updated_by: state.workspaces[workspaceId]?.updated_by ?? null,
+            updated_at: state.workspaces[workspaceId]?.updated_at ?? null,
+            approved_clients: approvedClients(state, workspaceId),
+          }));
+          if (req.method === 'PUT') settings.auto_approved_clients = settings.approved_clients.filter((item) => autoApproved.includes(item.client_id));
+          sendJson(res, 200, settings);
+          return;
+        }
+        if (section === 'approvals' && req.method === 'PUT') {
+          const clientId = url.searchParams.get('client_id');
+          await store.update((state) => approveClient(state, workspaceId, clientId, claims));
+          sendJson(res, 200, { approved: true });
+          return;
+        }
+        if (section === 'approvals' && req.method === 'DELETE') {
+          const clientId = url.searchParams.get('client_id');
+          if (!clientId) throw new HttpError(400, 'invalid_request', 'invalid_request');
+          const disconnected = await store.update((state) => {
+            const approvals = state.workspaces[workspaceId]?.approved_clients;
+            if (approvals) delete approvals[clientId];
+            let count = 0;
+            for (const session of Object.values(state.sessions)) {
+              if (session.workspace_id === workspaceId && session.client_id === clientId && activeSession(session)) {
+                session.revoked_at = Date.now();
+                count += 1;
+              }
+            }
+            return count;
+          });
+          sendJson(res, 200, { disconnected });
+          return;
+        }
+        if (section === 'access-requests' && req.method === 'GET') {
+          const requests = await store.read((state) => state.requests.filter((item) => item.workspace_id === workspaceId)
+            .flatMap((item) => state.clients[item.client_id] ? [{ ...clientSummary(state.clients[item.client_id]), ...item, approval_key: item.client_id }] : []));
+          sendJson(res, 200, { requests });
+          return;
+        }
+        if (section === 'access-requests' && req.method === 'DELETE') {
+          const clientId = url.searchParams.get('client_id');
+          const dismissed = await store.update((state) => {
+            const found = state.requests.some((item) => item.workspace_id === workspaceId && item.client_id === clientId);
+            state.requests = state.requests.filter((item) => item.workspace_id !== workspaceId || item.client_id !== clientId);
+            return found;
+          });
+          sendJson(res, 200, { dismissed });
+          return;
+        }
+        if (section === 'connections' && req.method === 'GET') {
+          const connections = await store.read((state) => Object.values(state.sessions)
+            .filter((session) => session.workspace_id === workspaceId && activeSession(session) && state.clients[session.client_id])
+            .map((session) => ({ ...connectSummary(state.clients[session.client_id], session), workspace_id: workspaceId, user_uuid: session.user_id, user_email: session.email })));
+          sendJson(res, 200, { connections });
+          return;
+        }
+        if (section === 'connections' && req.method === 'DELETE') {
+          const clientId = url.searchParams.get('client_id');
+          const userId = url.searchParams.get('user_uuid');
+          const familyId = url.searchParams.get('family_id');
+          const all = url.searchParams.get('all') === 'true';
+          if (!all && !clientId && !userId) throw new HttpError(400, 'invalid_request', 'invalid_request');
+          const disconnected = await store.update((state) => {
+            let count = 0;
+            for (const session of Object.values(state.sessions)) {
+              if (session.workspace_id === workspaceId && activeSession(session) && (all || ((!clientId || session.client_id === clientId) && (!userId || session.user_id === userId) && (!familyId || session.family_id === familyId)))) {
+                session.revoked_at = Date.now();
+                count += 1;
+              }
+            }
+            return count;
+          });
+          sendJson(res, 200, { disconnected });
+          return;
+        }
+        throw new HttpError(404, 'invalid_request', 'invalid_request');
+      }
+
+      const memberMatch = url.pathname.match(/^\/api\/mcp\/me\/workspaces\/([^/]+)(?:\/(connections|access-requests))?$/);
+      if (memberMatch) {
+        const [, workspaceId, subpath] = memberMatch;
+        const { token, claims } = requireMcpUser(req, config);
+        const { role } = await requireWorkspace(cloudApi, token, workspaceId);
+        if (!subpath && req.method === 'GET') {
+          const clientId = url.searchParams.get('client_id');
+          const { client, policy, approved, pending, connected } = await store.read((state) => ({
+            client: clientId ? state.clients[clientId] : null,
+            policy: getPolicy(state, workspaceId),
+            approved: clientId ? getApproved(state, workspaceId, clientId) : false,
+            pending: clientId && state.requests.some((request) => request.workspace_id === workspaceId && request.client_id === clientId && request.requesters.some((item) => item.user_uuid === claims.sub)),
+            connected: clientId && Object.values(state.sessions).some((session) => session.workspace_id === workspaceId && session.user_id === claims.sub && session.client_id === clientId && activeSession(session)),
+          }));
+          if (clientId && !client) throw new HttpError(404, 'unknown_client', 'unknown_client');
+          const approvalRequired = policy !== 'any';
+          sendJson(res, 200, {
+            workspace_id: workspaceId,
+            enabled: true,
+            endpoint: `${config.origin}/mcp`,
+            role,
+            eligible: true,
+            ineligible_reason: null,
+            requires_approval: approvalRequired,
+            approval_mode: policy,
+            client: client ? {
+              ...clientSummary(client),
+              known: true,
+              blocked: false,
+              approved: policy === 'any' || approved,
+              request_pending: Boolean(pending),
+              connected: Boolean(connected),
+            } : null,
+            approved_apps: await store.read((state) => approvedClients(state, workspaceId)),
+          });
+          return;
+        }
+        if (subpath === 'connections' && req.method === 'GET') {
+          const connections = await store.read((state) => Object.values(state.sessions)
+            .filter((session) => session.workspace_id === workspaceId && session.user_id === claims.sub && activeSession(session))
+            .map((session) => ({ ...connectSummary(state.clients[session.client_id], session), client_id: session.client_id }))
+            .filter((connection) => connection.client_id));
+          sendJson(res, 200, { connections });
+          return;
+        }
+        if (subpath === 'connections' && req.method === 'DELETE') {
+          const clientId = url.searchParams.get('client_id');
+          const familyId = url.searchParams.get('family_id');
+          if (!clientId) throw new HttpError(400, 'invalid_request', 'invalid_request');
+          const disconnected = await store.update((state) => {
+            let count = 0;
+            for (const session of Object.values(state.sessions)) {
+              if (session.workspace_id === workspaceId && session.user_id === claims.sub && session.client_id === clientId && (!familyId || session.family_id === familyId) && activeSession(session)) {
+                session.revoked_at = Date.now();
+                count += 1;
+              }
+            }
+            return count;
+          });
+          sendJson(res, 200, { disconnected });
+          return;
+        }
+        if (subpath === 'access-requests' && req.method === 'POST') {
+          const body = await readJson(req);
+          if (!stateClientKnown(await store.read((state) => state.clients), body.client_id)) throw new HttpError(404, 'unknown_client', 'unknown_client');
+          const snapshot = await store.read((state) => ({
+            policy: getPolicy(state, workspaceId),
+            approved: getApproved(state, workspaceId, body.client_id),
+          }));
+          if (role === 'owner' || snapshot.policy === 'any' || snapshot.approved) throw new HttpError(409, 'already_approved', 'already_approved');
+          const now = Math.floor(Date.now() / 1000);
+          const requester = { user_uuid: claims.sub, email: claims.email, name: claims.user_metadata?.name ?? null, requested_at: now };
+          await store.update((state) => {
+            const found = state.requests.find((item) => item.workspace_id === workspaceId && item.client_id === body.client_id);
+            if (found) {
+              if (!found.requesters.some((item) => item.user_uuid === claims.sub)) found.requesters.push(requester);
+              found.last_requested_at = now;
+            } else {
+              state.requests.push({ workspace_id: workspaceId, client_id: body.client_id, requesters: [requester], first_requested_at: now, last_requested_at: now });
+            }
+          });
+          const client = await store.read((state) => state.clients[body.client_id]);
+          sendJson(res, 200, {
+            requested: true,
+            request: { ...clientSummary(client), approval_key: client.client_id, requesters: [requester], first_requested_at: now, last_requested_at: now },
+          });
+          return;
+        }
+        throw new HttpError(404, 'invalid_request', 'invalid_request');
+      }
+
+      if (req.method === 'GET' && url.pathname === '/api/mcp/me/connections') {
+        const { token, claims } = requireMcpUser(req, config);
+        const workspaces = await cloudApi('/api/workspace?include_role=true', token);
+        const workspaceIds = new Set((workspaces ?? []).filter((item) => userRole(item) !== 'guest').map((item) => item.workspace_id));
+        const connections = await store.read((state) => Object.values(state.sessions)
+          .filter((session) => session.user_id === claims.sub && workspaceIds.has(session.workspace_id) && activeSession(session))
+          .map((session) => ({ ...connectSummary(state.clients[session.client_id], session), workspace_id: session.workspace_id }))
+          .filter((connection) => connection.client_id));
+        sendJson(res, 200, { connections, workspace_count: new Set(connections.map((item) => item.workspace_id)).size, connection_count: connections.length });
+        return;
+      }
+
+      if (req.method === 'POST' && url.pathname === '/api/mcp/oauth/unused') {
+        throw new HttpError(404, 'invalid_request', 'invalid_request');
+      }
+
+      if (url.pathname === '/mcp') {
+        if (req.method !== 'POST') {
+          sendEmpty(res, 405, { allow: 'POST', 'www-authenticate': authChallenge(config) });
+          return;
+        }
+        const bearer = bearerFrom(req);
+        if (!bearer) {
+          sendJson(res, 401, { error: 'unauthorized' }, { 'www-authenticate': authChallenge(config) });
+          return;
+        }
+        const session = await store.read((state) => accessSession(state, bearer));
+        if (!session) {
+          sendJson(res, 401, { error: 'invalid_token' }, { 'www-authenticate': authChallenge(config) });
+          return;
+        }
+        const body = await readJson(req);
+        if (body.jsonrpc !== '2.0' || typeof body.method !== 'string') {
+          sendJson(res, 400, protocolError(body.id, -32600, 'درخواست JSON-RPC معتبر نیست.'));
+          return;
+        }
+        if (body.method === 'notifications/initialized' || body.method.startsWith('notifications/')) {
+          sendEmpty(res, 202);
+          return;
+        }
+        requireScope(session, 'read');
+        if (body.method === 'initialize') {
+          sendJson(res, 200, {
+            jsonrpc: '2.0',
+            id: body.id,
+            result: {
+              protocolVersion: PROTOCOL_VERSIONS.includes(body.params?.protocolVersion)
+                ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
+              capabilities: { tools: { listChanged: false } },
+              serverInfo: { name: 'hambaft-local-mcp', title: 'هم‌بافت', version: '1.0.0' },
+            },
+          });
+          return;
+        }
+        if (body.method === 'ping') {
+          sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: {} });
+          return;
+        }
+        if (body.method === 'tools/list') {
+          sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools: TOOL_DEFINITIONS.map(({ requiredScope, ...tool }) => ({
+            ...tool,
+            annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: false, openWorldHint: false },
+          })) } });
+          return;
+        }
+        if (body.method === 'tools/call') {
+          const name = body.params?.name;
+          const definition = TOOL_DEFINITIONS.find((item) => item.name === name);
+          if (!definition) {
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult('ابزار درخواستی وجود ندارد.', true) });
+            return;
+          }
+          try {
+            requireScope(session, definition.requiredScope);
+            const args = validateToolArgs(name, body.params?.arguments ?? {});
+            const result = await executeTool(name, args, session, config, cloudApi);
+            await store.update((state) => {
+              const current = state.sessions[session.family_id];
+              if (current && !current.revoked_at) current.last_used_at = Math.floor(Date.now() / 1000);
+            });
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(result) });
+          } catch (error) {
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(error instanceof HttpError ? error.message : 'خواندن یا نوشتن دادهٔ workspace ناموفق بود.', true) });
+          }
+          return;
+        }
+        sendJson(res, 200, protocolError(body.id, -32601, 'متد MCP شناخته‌شده نیست.'));
+        return;
+      }
+
+      sendJson(res, 404, { error: 'not_found' });
+    } catch (error) {
+      if (!(error instanceof HttpError)) {
+        // Avoid logging request URLs, headers, authorization codes, or tokens.
+        console.error('[local-mcp] request failed:', error?.name ?? 'Error');
+      }
+      if (error instanceof HttpError && error.status === 401) error.resourceMetadata = `${config.origin}/.well-known/oauth-protected-resource/mcp`;
+      sendError(res, error);
+    }
+  });
+
+  return server;
+}
+
+function stateClientKnown(clients, clientId) {
+  return typeof clientId === 'string' && Boolean(clients[clientId]);
+}
+
+function createSession(grant, now) {
+  const accessToken = randomToken('hbf_at_');
+  const refreshToken = randomToken('hbf_rt_');
+  const familyId = randomUUID();
+  const session = {
+    client_id: grant.client_id,
+    workspace_id: grant.workspace_id,
+    user_id: grant.user_id,
+    email: grant.email,
+    gotrue_session_id: grant.gotrue_session_id,
+    scope: grant.scope,
+    resource: grant.resource,
+    family_id: familyId,
+    connected_at: Math.floor(now / 1000),
+    access_hash: sha256(accessToken),
+    refresh_hash: sha256(refreshToken),
+    access_expires_at: now + ACCESS_TTL_SECONDS * 1000,
+    refresh_expires_at: now + REFRESH_TTL_SECONDS * 1000,
+    last_used_at: null,
+  };
+  return { stored: session, accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, scope: grant.scope };
+}
+
+function sendTokenResponse(res, tokens, origin) {
+  sendJson(res, 200, {
+    access_token: tokens.accessToken,
+    token_type: 'Bearer',
+    expires_in: tokens.expiresIn,
+    refresh_token: tokens.refreshToken,
+    scope: tokens.scope,
+    resource: `${origin}/mcp`,
+  });
+}
+
+function parseConfig(env = process.env) {
+  const originValue = env.APPFLOWY_MCP_ISSUER ?? 'https://app.hambaft.ir';
+  const origin = new URL(originValue).origin;
+  if (originValue !== origin || new URL(origin).protocol !== 'https:') throw new Error('APPFLOWY_MCP_ISSUER must be an HTTPS origin');
+  if (!env.APPFLOWY_GOTRUE_JWT_SECRET || env.APPFLOWY_GOTRUE_JWT_SECRET.length < 32) throw new Error('APPFLOWY_GOTRUE_JWT_SECRET must contain at least 32 characters');
+  const cloudBaseUrl = new URL(env.APPFLOWY_CLOUD_BASE_URL ?? 'http://appflowy_cloud:8000');
+  if (cloudBaseUrl.protocol !== 'http:' || !['appflowy_cloud', 'localhost', '127.0.0.1'].includes(cloudBaseUrl.hostname)) {
+    throw new Error('APPFLOWY_CLOUD_BASE_URL must point to the local Cloud service');
+  }
+  return {
+    origin,
+    jwtSecret: env.APPFLOWY_GOTRUE_JWT_SECRET,
+    cloudBaseUrl,
+    host: env.HAMBAFT_MCP_HOST ?? '0.0.0.0',
+    port: Number(env.HAMBAFT_MCP_PORT ?? '8002'),
+    storePath: env.HAMBAFT_MCP_STORE_PATH ?? '/data/store.json',
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const config = parseConfig();
+  const store = await new JsonStore(config.storePath).open();
+  const server = createLocalMcpServer({ config, store });
+  server.listen(config.port, config.host, () => console.log(`[local-mcp] listening on ${config.host}:${config.port}`));
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => server.close(() => process.exit(0)));
+  }
+}

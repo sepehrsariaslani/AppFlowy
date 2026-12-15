@@ -153,6 +153,9 @@ export function McpConsentView({
 
       <div className='flex flex-col gap-3'>
         <McpConsentScopes scopes={scopes} onToggle={onToggleScope} disabled={submitting} />
+        <p className='text-xs leading-[18px] text-text-secondary' data-testid='mcp-consent-persistent-access'>
+          {t('mcp.consent.persistentAccess')}
+        </p>
         {readOnly && (
           <p className='text-xs leading-[18px] text-text-secondary' data-testid='mcp-consent-read-only-hint'>
             {t('mcp.consent.readOnlyHint', values)}

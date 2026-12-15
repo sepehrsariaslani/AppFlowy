@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { MCP_SCOPES, type McpScope } from '@/application/mcp/setup';
 import { ReactComponent as CheckIcon } from '@/assets/icons/check.svg';
 import { cn } from '@/lib/utils';
+import { isLocalOnlyMode } from '@/utils/runtime-config';
 
 import { CONSENT_CHECK_MARK, CONSENT_CHECKBOX, CONSENT_CHECKBOX_TARGET } from './McpConsentLayout';
 
@@ -24,11 +25,13 @@ export interface McpConsentScopesProps {
 export function McpConsentScopes({ scopes, onToggle, disabled }: McpConsentScopesProps) {
   const { t } = useTranslation();
   const groupId = useId();
+  const local = isLocalOnlyMode();
+  const visibleScopes = local ? MCP_SCOPES.filter((scope) => scope !== 'admin') : MCP_SCOPES;
 
   return (
     <fieldset className='flex min-w-0 flex-col gap-1' disabled={disabled}>
       <legend className='mb-2 text-sm font-medium text-text-primary'>{t('mcp.consent.permissions')}</legend>
-      {MCP_SCOPES.map((scope) => {
+      {visibleScopes.map((scope) => {
         const locked = scope === 'read';
         const descriptionId = `${groupId}-${scope}`;
 
@@ -51,13 +54,13 @@ export function McpConsentScopes({ scopes, onToggle, disabled }: McpConsentScope
             </span>
             <span className='flex min-w-0 flex-col'>
               <span className={cn('text-sm', disabled ? 'text-text-tertiary' : 'text-text-primary')}>
-                {t(SCOPE_TEXT[scope].title)}
+                {t(local && scope === 'read' ? 'mcp.consent.localReadTitle' : SCOPE_TEXT[scope].title)}
               </span>
               <span
                 id={descriptionId}
                 className={cn('text-xs leading-[18px]', disabled ? 'text-text-tertiary' : 'text-text-secondary')}
               >
-                {t(SCOPE_TEXT[scope].description)}
+                {t(local ? (scope === 'read' ? 'mcp.consent.localReadDescription' : 'mcp.consent.localWriteDescription') : SCOPE_TEXT[scope].description)}
               </span>
             </span>
           </label>

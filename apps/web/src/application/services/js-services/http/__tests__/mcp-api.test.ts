@@ -43,6 +43,7 @@ let mockConfig: Record<string, string> = {};
 
 jest.mock('@/utils/runtime-config', () => ({
   getConfigValue: (key: string, fallback: string) => mockConfig[key] ?? fallback,
+  isLocalOnlyMode: () => mockConfig.APPFLOWY_LOCAL_ONLY_MODE === 'true',
 }));
 jest.mock('@/application/session/token', () => ({
   getTokenParsed: jest.fn(),
@@ -173,6 +174,13 @@ describe('MCP server status', () => {
   it('reads the statuses this Web knows from server-info', () => {
     expect(getMcpServerStatus(info('enabled'))).toBe('enabled');
     expect(getMcpServerStatus(info('disabled'))).toBe('disabled');
+    expect(getMcpServerStatus(info('license_required'))).toBe('license_required');
+  });
+
+  it('uses the configured local MCP service in local-only deployments', () => {
+    mockConfig.APPFLOWY_LOCAL_ONLY_MODE = 'true';
+    expect(getMcpServerStatus(info('license_required'))).toBe('enabled');
+    delete mockConfig.APPFLOWY_MCP_BASE_URL;
     expect(getMcpServerStatus(info('license_required'))).toBe('license_required');
   });
 

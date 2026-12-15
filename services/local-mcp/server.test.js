@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+
+import { signGoTrueToken, verifyGoTrueToken } from './oauth.js';
+import { createLocalMcpServer } from './server.js';
+import { JsonStore } from './store.js';
+
+const secret = 'test-secret-with-at-least-thirty-two-characters';
+const workspace = '12345678-1234-4234-8234-123456789abc';
+const user = '12345678-1234-4234-8234-123456789def';
+const loginSession = '12345678-1234-4234-8234-123456789bbb';
+const database = '12345678-1234-4234-8234-123456789aaa';
+const origin = 'https://app.example.test';
+const redirect = 'https://chatgpt.com/oauth/callback';
+
+test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'hambaft-mcp-'));
+  const store = await new JsonStore(join(dir, 'store.json')).open();
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    calls.push({ path: url.pathname, token: options.headers.authorization.slice(7) });
+    const data = url.pathname === '/api/workspace'
+      ? [{ workspace_id: workspace, role: 'Owner' }]
+      : url.pathname.endsWith('/database') ? [{ id: database, views: [] }]
+      : url.pathname.endsWith('/folder') ? { children: [] }
+      : url.pathname.endsWith('/fields') ? [{ id: 'SqwRg1', name: 'Name', field_type: 'RichText' }]
+      : url.pathname.endsWith('/row') && options.method === 'POST' ? database
+      : null;
+    return Response.json({ code: 0, data });
+  };
+  const server = createLocalMcpServer({ config: { origin, jwtSecret: secret, cloudBaseUrl: 'http://cloud' }, store, fetchImpl });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dir, { recursive: true, force: true });
+  });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const json = (path, body, token, method = 'POST') => fetch(base + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify(body),
+  });
+  const form = (body) => fetch(base + '/api/mcp/oauth/token', {
+    method: 'POST',
+    body: new URLSearchParams(body),
+  });
+  const metadata = await (await fetch(base + '/.well-known/oauth-authorization-server')).json();
+  assert.equal(metadata.issuer, origin);
+  assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
+  const unauth = await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'initialize' });
+  assert.equal(unauth.status, 401);
+  assert.match(unauth.headers.get('www-authenticate'), /oauth-protected-resource\/mcp/);
+  assert.equal((await json('/api/mcp/oauth/register', { client_name: 'bad', redirect_uris: ['http://evil.test/cb'] })).status, 400);
+  const registration = await json('/api/mcp/oauth/register', { client_name: 'ChatGPT', redirect_uris: [redirect], token_endpoint_auth_method: 'none' });
+  assert.equal(registration.status, 201);
+  const { client_id: clientId } = await registration.json();
+  const login = signGoTrueToken({ userId: user, email: 'admin@example.test', secret, sessionId: loginSession });
+  const verifier = 'a'.repeat(43);
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const grant = { client_id: clientId, redirect_uri: redirect, code_challenge: challenge, code_challenge_method: 'S256', workspace_id: workspace, state: 'state', scope: 'read' };
+  assert.equal((await json('/api/mcp/authorize/code', grant, login)).status, 403);
+  assert.equal((await fetch(base + '/api/mcp/admin/workspaces/' + workspace + '/approvals?client_id=' + clientId, {
+    method: 'PUT', headers: { authorization: 'Bearer ' + login },
+  })).status, 200);
+  const consent = await (await json('/api/mcp/authorize/code', grant, login)).json();
+  const callback = new URL(consent.redirect_url);
+  assert.equal(callback.searchParams.get('state'), 'state');
+  assert.equal(callback.searchParams.get('iss'), origin);
+  const code = callback.searchParams.get('code');
+  const exchange = { grant_type: 'authorization_code', client_id: clientId, redirect_uri: redirect, code, code_verifier: verifier };
+  assert.equal((await form({ ...exchange, code_verifier: 'b'.repeat(43) })).status, 400);
+  const tokenResponse = await form(exchange);
+  assert.equal(tokenResponse.status, 200);
+  const tokens = await tokenResponse.json();
+  assert.equal((await form(exchange)).status, 400);
+  const rpc = (method, params = {}) => json('/mcp', { jsonrpc: '2.0', id: 1, method, params }, tokens.access_token);
+  assert.equal((await (await rpc('initialize', { protocolVersion: '2025-03-26' })).json()).result.serverInfo.name, 'hambaft-local-mcp');
+  assert.equal((await (await rpc('initialize', { protocolVersion: '2099-01-01' })).json()).result.protocolVersion, '2025-11-25');
+  assert.equal((await (await rpc('tools/list')).json()).result.tools.length, 4);
+  const listed = await (await rpc('tools/call', { name: 'list_databases', arguments: {} })).json();
+  assert.equal(listed.result.isError, undefined);
+  assert.equal(listed.result.structuredContent.items[0].id, database);
+  const write = await (await rpc('tools/call', { name: 'create_database_row', arguments: { database_id: database, cells: {} } })).json();
+  assert.equal(write.result.isError, true);
+  assert.equal(verifyGoTrueToken(calls.at(-1).token, secret).sub, user);
+  assert.equal(verifyGoTrueToken(calls.at(-1).token, secret).session_id, loginSession);
+  const consentWrite = await (await json('/api/mcp/authorize/code', { ...grant, scope: 'read write' }, login)).json();
+  const writeCode = new URL(consentWrite.redirect_url).searchParams.get('code');
+  const writeTokens = await (await form({ ...exchange, code: writeCode })).json();
+  const created = await (await json('/mcp', {
+    jsonrpc: '2.0', id: 2, method: 'tools/call',
+    params: { name: 'create_database_row', arguments: { database_id: database, cells: { SqwRg1: 'Test' } } },
+  }, writeTokens.access_token)).json();
+  assert.equal(created.result.structuredContent.row_id, database);
+  const refresh = { grant_type: 'refresh_token', client_id: clientId, refresh_token: tokens.refresh_token };
+  const refreshed = await (await form(refresh)).json();
+  assert.ok(refreshed.access_token);
+  assert.equal((await form(refresh)).status, 400);
+  assert.equal((await rpc('tools/list')).status, 401);
+  const revoke = await fetch(base + '/api/mcp/oauth/revoke', {
+    method: 'POST', body: new URLSearchParams({ client_id: clientId, token: refreshed.refresh_token }),
+  });
+  assert.equal(revoke.status, 200);
+  assert.equal((await form({ ...refresh, refresh_token: refreshed.refresh_token })).status, 400);
+});

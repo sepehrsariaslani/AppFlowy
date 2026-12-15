@@ -23,7 +23,7 @@ import {
   invalidTokenForSession,
 } from '@/application/session/token';
 import { Log } from '@/utils/log';
-import { getConfigValue } from '@/utils/runtime-config';
+import { getConfigValue, isLocalOnlyMode } from '@/utils/runtime-config';
 import { getServerInfoSnapshot, type ServerInfoState } from '@/utils/server-info';
 
 import { isAuthRefreshFailure } from './auth-refresh-error';
@@ -640,6 +640,9 @@ const MCP_SERVER_STATUSES: readonly McpServerStatus[] = ['enabled', 'disabled', 
  * (a newer server's), which therefore claims nothing.
  */
 export function getMcpServerStatus(serverInfo: ServerInfoState = getServerInfoSnapshot()): McpServerStatus | undefined {
+  // A local-only deployment can run the independent same-host MCP service
+  // even when the upstream Cloud build reports its commercial license state.
+  if (isLocalOnlyMode() && getMcpBaseUrlOverride()) return 'enabled';
   if (serverInfo.status !== 'available') return undefined;
 
   const status = serverInfo.info.mcp_status;
