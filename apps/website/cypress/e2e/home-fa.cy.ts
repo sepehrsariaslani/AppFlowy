@@ -1876,6 +1876,20 @@ it('keeps invoice CSV downloads available while explaining the real-use limits i
   cy.get('[data-testid="hambaft-use-cases"]').contains('h1', 'کاربردهای هم‌بافت').should('be.visible');
 });
 
+it('finds the invoice-item sample from Persian help on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('اقلام فاکتور');
+    cy.contains('a', 'نمونهٔ فاکتور فروش و اقلام').should('have.attr', 'href', '#invoice-sample').click();
+  });
+  cy.location('hash').should('eq', '#invoice-sample');
+  cy.get('#invoice-sample').should('contain.text', 'نه فاکتور رسمی')
+    .contains('a', 'دیدن فایل‌ها و راهنمای فاکتور').click();
+  cy.location('pathname').should('eq', '/use-cases/sales-invoice');
+  cy.get('section[aria-labelledby="sales-invoice-files"] a[download]').should('have.length', 2);
+});
+
 it('opens CSV import instructions from the invoice sample on mobile', () => {
   cy.viewport(390, 844);
   cy.visit('/use-cases/sales-invoice');

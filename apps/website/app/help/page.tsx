@@ -17,6 +17,7 @@ const topics = [
   { id: 'form-test-answers', label: 'آزمایش فرم بدون ثبت پاسخ', terms: 'فرم پیش‌نمایش پاسخ آزمایشی پاک‌کردن اعتبارسنجی دیتابیس' },
   { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی زبان مقصد' },
   { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چکلیست مارک‌داون مارکداون markdown متن جلسه رونوشت ترنسکریپت transcript زمان تصمیم منبع منابع ارجاع بند یادداشت بازگشت اقدام کپی تصمیم بازگشت تصمیم نخستین خلاصه اولین خلاصه پیش‌نمایش پیش‌نویس خلاصه جلسه' },
+  { id: 'invoice-sample', label: 'نمونهٔ فاکتور فروش و اقلام', terms: 'فاکتور صورتحساب صورت حساب ردیف اقلام کالا فروش شماره فایل دو جدول' },
   { id: 'starter-csv', label: 'وارد کردن قالب', terms: 'csv utf-8 واردکردن انتقال مهاجرت نوشن notion فایل دانلود نمونه' },
   { id: 'availability', label: 'نصب و تعرفه‌ها', terms: 'نسخه دانلود قیمت خرید اشتراک ویندوز مک لینوکس اندروید iOS' },
   { id: 'site-display', label: 'مشکل نمایش عکس یا فونت', terms: 'تصویر لود بارگذاری عکس فونت قلم پیدا ظاهر سفید خراب مرورگر' },
@@ -126,7 +127,16 @@ export default function HambaftHelpPage() {
           </div>
         </section>
 
-        <section id='starter-csv' aria-labelledby='help-csv-title' tabIndex={-1} className={sectionClass}>
+        <section id='invoice-sample' aria-labelledby='help-invoice-sample-title' tabIndex={-1} className={sectionClass}>
+        <h2 id='help-invoice-sample-title' className={headingClass}>نمونهٔ فاکتور فروش و اقلام</h2>
+        <p className='mt-3'>
+          فایل فاکتورها و فایل اقلام را جداگانه وارد کنید. شمارهٔ مشترک برای پیدا کردن ردیف‌هاست و خودش ارتباط نمی‌سازد.
+          این نمونه برای تمرین است، نه فاکتور رسمی یا سامانهٔ حسابداری.
+        </p>
+        <Link className={actionClass} href='/use-cases/sales-invoice'>دیدن فایل‌ها و راهنمای فاکتور</Link>
+      </section>
+
+      <section id='starter-csv' aria-labelledby='help-csv-title' tabIndex={-1} className={sectionClass}>
           <h2 id='help-csv-title' className={headingClass}>وارد کردن قالب</h2>
           <p className='mt-3'>
             قالب‌های شروع فایل داده‌اند، نه بستهٔ نصب. اگر نسخهٔ وب شما وارد کردن <bdi lang='en'>CSV</bdi> را دارد، با دسترسی ویرایش فایل را وارد کنید تا یک جدول تازه ساخته شود.
