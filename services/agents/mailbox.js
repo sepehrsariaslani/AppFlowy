@@ -123,15 +123,20 @@ export function makeMailbox({oauth,fetchImpl=fetch}) {
       const thread=await request('/threads/'+input.id+'?format=full');
       return {id:thread.id,messages:(thread.messages ?? []).map(readMessage)};
     }
+    if (action==='message') {
+      if (!validId(input.id)) bad();
+      return readMessage(await request('/messages/'+input.id+'?format=full'));
+    }
     if (action==='attachment') {
       if (!validId(input.id) || !validId(input.attachment)) bad();
       return await request('/messages/'+input.id+'/attachments/'+input.attachment);
     }
     if (action==='modify') {
-      if (!validId(input.id) || !['read','unread','archive','inbox','label','unlabel','trash','restore','spam','not-spam'].includes(input.operation)) bad();
+      if (!validId(input.id) || !['read','unread','archive','inbox','label','unlabel','trash','restore','spam','not-spam','star','unstar','important','not-important'].includes(input.operation)) bad();
       if (input.operation==='trash' || input.operation==='restore') return await request('/messages/'+input.id+'/'+(input.operation==='trash' ? 'trash' : 'untrash'),'POST',{});
       const changes={read:[[],['UNREAD']],unread:[['UNREAD'],[]],archive:[[],['INBOX']],inbox:[['INBOX'],[]],
-        spam:[['SPAM'],['INBOX']], 'not-spam':[['INBOX'],['SPAM']]};
+        spam:[['SPAM'],['INBOX']], 'not-spam':[['INBOX'],['SPAM']],star:[['STARRED'],[]],unstar:[[],['STARRED']],
+        important:[['IMPORTANT'],[]],'not-important':[[],['IMPORTANT']]};
       if (['label','unlabel'].includes(input.operation)) {
         if (!validId(input.label)) bad();
         changes[input.operation]=input.operation==='label' ? [[input.label],[]] : [[],[input.label]];
