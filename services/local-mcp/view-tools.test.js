@@ -321,3 +321,41 @@ test('creates a gallery using a native grid conversion and validates timeline be
     assert.equal(f.views.get(target).get('layout_settings').get('5').get('show_cover'), true);
   } finally { f.doc.destroy(); }
 });
+
+test('creates and copies native feeds with primary visibility and creation-time sorting', async () => {
+  const f = fixture();
+  const fields = f.doc.getMap('data').get('database').get('fields');
+  fields.get('status').set('is_primary', true);
+  const created = new Y.Map(); created.set('id', 'created'); created.set('ty', 9); fields.set('created', created);
+  const revision = async () => {
+    const state = await readNativeDatabase({ ...f.context, databaseId: db });
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  try {
+    const result = await executeExtended('create_database_view', {
+      view_id: source, name: 'خوراک', layout: 'feed', idempotency_key: 'create-feed-001',
+    }, f.context);
+    assert.equal(result.view_id, target);
+    const feed = f.views.get(target);
+    assert.equal(feed.get('layout'), 6);
+    assert.equal(feed.get('field_settings').get('status').get('visibility'), 0);
+    assert.equal(feed.get('field_settings').get('date').get('visibility'), 2);
+    assert.equal(feed.get('sorts').get(0).get('field_id'), 'created');
+    assert.equal(feed.get('sorts').get(0).get('condition'), 1);
+    await executeExtended('set_view_layout', { database_id: db, view_id: source, layout: 'feed',
+      expected_revision: await revision(), idempotency_key: 'set-feed-001' }, f.context);
+    assert.equal(f.views.get(source).get('layout'), 6);
+  } finally { f.doc.destroy(); }
+  const g = fixture();
+  try {
+    const state = await readNativeDatabase({ ...g.context, databaseId: db });
+    const revision = state.revision; state.doc.destroy();
+    await executeExtended('set_view_layout', { database_id: db, view_id: source, layout: 'feed',
+      expected_revision: revision, idempotency_key: 'set-feed-002' }, g.context);
+    const current = await readNativeDatabase({ ...g.context, databaseId: db });
+    const next = current.revision; current.doc.destroy();
+    await executeExtended('duplicate_database_view', { database_id: db, view_id: source, name: 'کپی خوراک',
+      expected_revision: next, idempotency_key: 'copy-feed-001' }, g.context);
+    assert.equal(g.views.get(target).get('layout'), 6);
+  } finally { g.doc.destroy(); }
+});

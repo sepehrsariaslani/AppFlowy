@@ -488,7 +488,7 @@ export function nativeViewCopyFingerprint(state, viewId) {
 export function copyNativeViewConfiguration(state, sourceId, targetId, expectedFingerprint) {
   if (sourceId === targetId) throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ و مقصد باید متفاوت باشند.');
   const source = nativeView(state, sourceId), target = nativeView(state, targetId);
-  if (![0, 1, 2, 4, 5, 8].includes(Number(source.get('layout'))) || Number(source.get('layout')) !== Number(target.get('layout')) ||
+  if (![0, 1, 2, 4, 5, 6, 8].includes(Number(source.get('layout'))) || Number(source.get('layout')) !== Number(target.get('layout')) ||
       nativeViewCopyFingerprint(state, sourceId) !== expectedFingerprint) {
     throw new ToolError('VERSION_CONFLICT', 'نما پس از درخواست کپی تغییر کرده یا چیدمان آن سازگار نیست.');
   }
@@ -538,7 +538,7 @@ export function snapshotNativeLinkedView(state, viewId) {
   const hasInline = typeof inlineId === 'string' && views.has(inlineId) ||
     [...views.values()].some((item) => item instanceof Y.Map && item.get('is_inline') === true);
   if (!hasInline || view.get('database_id') !== state.database.get('id') || inlineId === viewId || view.get('is_inline') === true || view.get('embedded') === true ||
-      views.size < 2 || ![0, 1, 2, 4, 5, 8].includes(Number(view.get('layout')))) {
+      views.size < 2 || ![0, 1, 2, 4, 5, 6, 8].includes(Number(view.get('layout')))) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'حذف این نما پشتیبانی نمی‌شود. نمای اصلی و نمای درون سند حفظ می‌شوند.');
   }
   const doc = new Y.Doc();
@@ -568,14 +568,14 @@ export function restoreNativeLinkedView(state, viewId, snapshot) {
   } finally { doc.destroy(); }
 }
 
-const nativeViewLayouts = { grid: 0, board: 1, calendar: 2, list: 4, gallery: 5, timeline: 8 };
+const nativeViewLayouts = { grid: 0, board: 1, calendar: 2, list: 4, gallery: 5, feed: 6, timeline: 8 };
 
 export function validateNativeViewLayout(state, viewId, layout, fieldId) {
   const view = nativeView(state, viewId), current = Number(view.get('layout'));
   const next = nativeViewLayouts[layout];
   const fields = state.database.get('fields'), orders = view.get('field_orders');
   const layouts = view.get('layout_settings'), groups = view.get('groups');
-  if (![0, 1, 2, 4, 5, 8].includes(current) || next === undefined || !(fields instanceof Y.Map) ||
+  if (![0, 1, 2, 4, 5, 6, 8].includes(current) || next === undefined || !(fields instanceof Y.Map) ||
       !(orders instanceof Y.Array) || layouts !== undefined && !(layouts instanceof Y.Map) ||
       groups !== undefined && !(groups instanceof Y.Array)) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'تغییر این چیدمان پشتیبانی نمی‌شود.');
@@ -597,14 +597,36 @@ export function validateNativeViewLayout(state, viewId, layout, fieldId) {
 }
 
 // Initialize the same settings used by the web editor. Preserve existing layout preferences.
-export function setNativeViewLayout(state, viewId, layout, fieldId) {
+export function setNativeViewLayout(state, viewId, layout, fieldId, creating = false) {
   const { view, current, next, layouts, groups } = validateNativeViewLayout(state, viewId, layout, fieldId);
+  const fields = state.database.get('fields'), sorts = view.get('sorts');
+  if (next === 6 && creating && (sorts !== undefined && !(sorts instanceof Y.Array) ||
+      !(view.get('field_orders') instanceof Y.Array) || [...fields.values()].some((field) => !(field instanceof Y.Map)))) {
+    throw new ToolError('VERSION_CONFLICT', 'ساختار نمای خوراک معتبر نیست.');
+  }
   state.doc.transact(() => {
-    if ((next === 4 || current === 1 && next === 0 || current === 4 && next !== 4 && next !== 1) && groups?.length) {
+    if ((next === 4 || next === 6 || current === 1 && next === 0 || current === 4 && next !== 4 && next !== 1) && groups?.length) {
       groups.delete(0, groups.length);
     }
     view.set('layout', next);
-    if (next === 0) return;
+    if (next === 6 && creating) {
+      // New Feed views show the primary field only and sort by creation time when available.
+      const fieldSettings = new Y.Map();
+      for (const [id, field] of fields.entries()) {
+        const setting = new Y.Map();
+        setting.set('visibility', field.get('is_primary') === true ? 0 : 2);
+        setting.set('wrap', false);
+        fieldSettings.set(id, setting);
+      }
+      view.set('field_settings', fieldSettings);
+      const ordered = view.get('field_orders').toArray().map((entry) => entry?.id);
+      const created = [...new Set([...ordered, ...fields.keys()])].find((id) => Number(fields.get(id)?.get?.('ty')) === 9);
+      if (created && !sorts?.length) {
+        if (!sorts) view.set('sorts', new Y.Array());
+        setNativeViewSorts(state, viewId, [{ field_id: created, direction: 'desc' }]);
+      }
+    }
+    if (next === 0 || next === 6) return;
     let settings = layouts;
     if (!settings) { settings = new Y.Map(); view.set('layout_settings', settings); }
     let setting = settings.get(String(next));

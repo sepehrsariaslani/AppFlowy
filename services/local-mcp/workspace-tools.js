@@ -16,7 +16,7 @@ import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, valida
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
 const uuid = { type: 'string', format: 'uuid' };
 const fieldId = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' };
-const viewLayout = { type: 'string', enum: ['grid', 'board', 'calendar', 'list', 'gallery', 'timeline'] };
+const viewLayout = { type: 'string', enum: ['grid', 'board', 'calendar', 'list', 'gallery', 'feed', 'timeline'] };
 const revisionSchema = { type: 'string', pattern: '^[a-f0-9]{64}$' };
 const integer = (minimum, maximum) => ({ type: 'integer', minimum, maximum });
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
@@ -4361,7 +4361,7 @@ export async function executeExtended(name, args, context) {
     const parentId = source?.parent_view_id;
     if (!isUuid(parentId)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'والد نمای پایگاه داده مشخص نیست.');
     await assertPageWritable(cloud, token, base, parentId);
-    const needsNativeLayout = ['list', 'gallery', 'timeline'].includes(args.layout) || args.field_id !== undefined;
+    const needsNativeLayout = ['list', 'gallery', 'feed', 'timeline'].includes(args.layout) || args.field_id !== undefined;
     if (needsNativeLayout) {
       const initial = await readNativeDatabase({ cloud, token, workspaceId, databaseId: db.id });
       try { validateNativeViewLayout(initial, args.view_id, args.layout, args.field_id); }
@@ -4370,7 +4370,7 @@ export async function executeExtended(name, args, context) {
     const previousIds = new Set((db.views ?? []).map((view) => view.view_id));
     const response = await request(safePagePath(base, args.view_id) + '/database-view', 'POST', {
       parent_view_id: parentId, database_id: db.id, embedded: source.extra?.embedded === true,
-      layout: { grid: 1, board: 2, calendar: 3, list: 1, gallery: 1, timeline: 1 }[args.layout], name: args.name,
+      layout: { grid: 1, board: 2, calendar: 3, list: 1, gallery: 1, feed: 8, timeline: 1 }[args.layout], name: args.name,
     });
     let created = response;
     // Older Cloud versions acknowledge creation without returning the new ID.
@@ -4400,7 +4400,7 @@ export async function executeExtended(name, args, context) {
         const current = await readNativeDatabase(native);
         let revision;
         try { revision = current.revision; } finally { current.doc.destroy(); }
-        await mutateNativeDatabase(native, revision, (state) => setNativeViewLayout(state, created.view_id, args.layout, args.field_id));
+        await mutateNativeDatabase(native, revision, (state) => setNativeViewLayout(state, created.view_id, args.layout, args.field_id, true));
       } catch (error) {
         throw new ToolError('PARTIAL_FAILURE', 'نما ساخته شد اما تغییر چیدمان تأیید نشد.', false,
           { database_id: db.id, view_id: created.view_id, cause: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' });
@@ -4419,7 +4419,7 @@ export async function executeExtended(name, args, context) {
     try {
       const source = describeNativeView(initial, args.view_id);
       if (initial.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نما پس از خواندن تغییر کرده است.');
-      layout = { 0: 'grid', 1: 'board', 2: 'calendar', 4: 'list', 5: 'gallery', 8: 'timeline' }[Number(source.layout)];
+      layout = { 0: 'grid', 1: 'board', 2: 'calendar', 4: 'list', 5: 'gallery', 6: 'feed', 8: 'timeline' }[Number(source.layout)];
       if (layout === 'timeline') fieldId = source.layout_settings?.['8']?.field_id;
       if (!layout) throw new ToolError('UNSUPPORTED_CAPABILITY', 'کپی این چیدمان پشتیبانی نمی‌شود.');
       fingerprint = nativeViewCopyFingerprint(initial, args.view_id);
