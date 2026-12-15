@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
-import { applyNativeCells, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
+import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -184,6 +184,10 @@ define('get_database_field', 'مشخصات یک فیلد را می‌خواند.
 define('create_database_field', 'فیلد از نوع پشتیبانی‌شده را به پایگاه داده می‌افزاید.', write({
   database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid,
 }, ['database_id', 'name', 'type']), 'write');
+define('duplicate_database_field', 'فیلد ساده را با تنظیمات نما و در صورت درخواست مقدار ردیف‌ها کپی می‌کند.', write({
+  database_id: uuid, field_id: fieldId, name: string(200), copy_values: { type: 'boolean' },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'field_id', 'copy_values', 'expected_revision']), 'write');
 define('set_database_select_options', 'گزینه‌های انتخاب را اضافه، ویرایش یا مرتب می‌کند. همه شناسه‌های موجود باید حفظ شوند.', write({
   database_id: uuid, field_id: fieldId,
   options: { type: 'array', maxItems: 100, items: object({
@@ -827,9 +831,9 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ],
-    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20 },
+    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
-      'formula_cloud_evaluation', 'field_delete_or_type_change', 'permanent_row_delete',
+      'formula_cloud_evaluation', 'field_delete_or_type_change', 'duplicate_complex_field', 'permanent_row_delete',
       'view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query', 'automation',
       'attachment_mutation', 'member_mutation', 'version_restore'],
   };
@@ -970,6 +974,56 @@ export async function executeExtended(name, args, context) {
     const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id },
       args.expected_revision, (state) => { options = setNativeSelectOptions(state, args.field_id, args.options); });
     return { field_id: args.field_id, options, revision };
+  }
+  if (name === 'duplicate_database_field') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const newId = randomBytes(6).toString('base64url');
+    let fieldName;
+    const state = await readNativeDatabase(native);
+    try {
+      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      const fields = describeNativeFields(state), source = fields.find((f) => f.id === args.field_id);
+      if (!source) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مبدأ پیدا نشد.');
+      fieldName = args.name ?? source.name + ' (کپی)';
+      if (!fieldName.trim() || fieldName.length > 200) throw new ToolError('VALIDATION_ERROR', 'نام فیلد تازه معتبر نیست.');
+      if (fields.some((f) => f.name === fieldName)) throw new ToolError('VALIDATION_ERROR', 'نام فیلد از قبل وجود دارد.');
+      duplicateNativeField(state, args.field_id, newId, fieldName);
+    } finally { state.doc.destroy(); }
+    const rows = [];
+    let actorUid;
+    if (args.copy_values) {
+      const refs = await cloud(base + '/database/' + args.database_id + '/row', token);
+      if (!Array.isArray(refs) || refs.some((r) => !isUuid(r.id)) || new Set(refs.map((r) => r.id)).size !== refs.length) {
+        throw new ToolError('UPSTREAM_ERROR', 'شناسه ردیف‌های پایگاه معتبر نیست.', true);
+      }
+      if (refs.length > 20) throw new ToolError('LIMIT_EXCEEDED', 'کپی مقدار فیلد تا ۲۰ ردیف پشتیبانی می‌شود.');
+      const profile = await cloud('/api/user/profile', token);
+      if (profile?.uuid !== userId || typeof profile.uid_string !== 'string' || !/^\d+$/.test(profile.uid_string)) {
+        throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
+      }
+      actorUid = profile.uid_string;
+      for (const ref of refs) {
+        const rowContext = { ...native, rowId: ref.id };
+        const row = await readNativeRow({ ...rowContext, write: true });
+        try {
+          if (cloneNativeFieldCell(row, args.field_id, newId, actorUid)) rows.push({ context: rowContext, revision: row.revision });
+        } finally { row.doc.destroy(); }
+      }
+    }
+    const revision = await mutateNativeDatabase(native, args.expected_revision,
+      (current) => duplicateNativeField(current, args.field_id, newId, fieldName));
+    const copied = [];
+    try {
+      for (const row of rows) {
+        await copyNativeRowCell(row.context, args.field_id, newId, row.revision, actorUid);
+        copied.push(row.context.rowId);
+      }
+    } catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'فیلد ساخته شد اما کپی همه سلول‌ها تأیید نشد.', false,
+        { field_id: newId, confirmed_row_ids: copied, cause: error.code ?? 'UPSTREAM_ERROR' });
+    }
+    return { field_id: newId, name: fieldName, copied_row_ids: copied, revision };
   }
   if (['create_relation_field', 'create_rollup_field', 'create_formula_field'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id, true);

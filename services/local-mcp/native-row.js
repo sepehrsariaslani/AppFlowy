@@ -50,6 +50,37 @@ export function readNativeRelationIds(state, fieldId) {
   return ids;
 }
 
+export function cloneNativeFieldCell(state, fieldId, newId, actorUid) {
+  const cells = state.row.get('cells'), cell = cells.get(fieldId);
+  if (cells.has(newId) || cell !== undefined && !(cell instanceof Y.Map)) {
+    throw new ToolError('VERSION_CONFLICT', 'سلول مبدأ یا مقصد برای کپی معتبر نیست.');
+  }
+  if (!cell) return false;
+  state.doc.transact(() => {
+    cells.set(newId, cell.clone());
+    state.row.set('last_modified', String(Math.floor(Date.now() / 1000)));
+    if (typeof actorUid === 'string' && /^\d+$/.test(actorUid)) state.row.set('last_edited_by', actorUid);
+  }, 'hambaft-mcp');
+  return true;
+}
+
+export async function copyNativeRowCell(context, fieldId, newId, expectedRevision, actorUid) {
+  const state = await readNativeRow({ ...context, write: true });
+  try {
+    if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از خواندن تغییر کرده است.');
+    const before = Y.encodeStateVector(state.doc);
+    if (!cloneNativeFieldCell(state, fieldId, newId, actorUid)) return false;
+    const update = Y.encodeStateAsUpdate(state.doc, before);
+    const current = await readNativeRow({ ...context, write: true });
+    try {
+      if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام کپی تغییر کرده است.');
+    } finally { current.doc.destroy(); }
+    await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update',
+      context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
+    return true;
+  } finally { state.doc.destroy(); }
+}
+
 // Values have already been validated and normalized against the live schema.
 export function applyNativeCells(state, fields, values, actorUid, now = Math.floor(Date.now() / 1000)) {
   const cells = state.row.get('cells');

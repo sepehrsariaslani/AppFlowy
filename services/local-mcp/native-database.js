@@ -253,6 +253,43 @@ export function reorderNativeFields(state, ids) {
   }, 'hambaft-mcp');
 }
 
+export function duplicateNativeField(state, fieldId, newId, name) {
+  const fields = state.database.get('fields'), views = state.database.get('views');
+  const source = fields instanceof Y.Map && fields.get(fieldId);
+  if (!(source instanceof Y.Map) || !(views instanceof Y.Map) || fields.has(newId)) {
+    throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مبدأ پیدا نشد یا شناسه تازه معتبر نیست.');
+  }
+  const type = Number(source.get('ty'));
+  if (![0, 1, 2, 3, 4, 5, 6].includes(type)) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'کپی این نوع فیلد هنوز پشتیبانی نمی‌شود.');
+  }
+  const projections = [];
+  for (const view of views.values()) {
+    const orders = view instanceof Y.Map && view.get('field_orders');
+    const settings = view instanceof Y.Map && view.get('field_settings');
+    if (!(orders instanceof Y.Array) || !(settings instanceof Y.Map) || settings.has(newId)) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار فیلدهای نما معتبر نیست.');
+    }
+    const entries = orders.toArray(), index = entries.findIndex((entry) => entry?.id === fieldId);
+    if (index < 0 || entries.some((entry) => entry?.id === newId)) {
+      throw new ToolError('VERSION_CONFLICT', 'ترتیب فیلدهای نما معتبر نیست.');
+    }
+    const setting = settings.get(fieldId);
+    if (setting !== undefined && !(setting instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات فیلد نما معتبر نیست.');
+    projections.push({ orders, settings, index, setting });
+  }
+  const copy = source.clone(), now = String(Math.floor(Date.now() / 1000));
+  copy.set('id', newId); copy.set('name', name); copy.set('is_primary', false);
+  copy.set('created_at', now); copy.set('last_modified', now);
+  state.doc.transact(() => {
+    fields.set(newId, copy);
+    for (const { orders, settings, index, setting } of projections) {
+      if (setting) settings.set(newId, setting.clone());
+      orders.insert(index + 1, [{ id: newId }]);
+    }
+  }, 'hambaft-mcp');
+}
+
 function nativeView(state, viewId) {
   const view = state.database.get('views').get(viewId);
   if (!(view instanceof Y.Map) || view.get('id') !== viewId || view.get('database_id') !== state.database.get('id')) {

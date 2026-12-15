@@ -418,6 +418,40 @@ test('adds and renames select options without deleting IDs and updates group col
     idempotency_key: 'delete-option-again' }, context), (e) => e.code === 'VERSION_CONFLICT');
 });
 
+test('duplicates simple fields and copies cells only after checking row permissions', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const rowId = '12345678-1234-4234-8234-123456789111';
+  f.addRow(rowId, 'صندلی', 12);
+  const data = f.docs.get(db).data;
+  data.get('fields').get('title').set('is_primary', true);
+  const viewData = data.get('views').get(view);
+  viewData.get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  const setting = new Y.Map(); setting.set('visibility', 1); viewData.get('field_settings').set('title', setting);
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const revision = async () => { const s = await readNativeDatabase(native); try { return s.revision; } finally { s.doc.destroy(); } };
+  const args = { database_id: db, field_id: 'title', name: 'نام دوم', copy_values: true,
+    expected_revision: await revision(), idempotency_key: 'duplicate-field-001' };
+  const denied = async (path, token, options) => path.includes('/collab/' + rowId + '/permission')
+    ? { object_id: rowId, collab_type: 4, can_read: true, can_write: false } : f.cloud(path, token, options);
+  await assert.rejects(executeExtended('duplicate_database_field', args, { ...f.context, cloud: denied }),
+    (e) => e.code === 'PERMISSION_DENIED');
+  assert.equal(f.writes(), 0);
+  const result = await executeExtended('duplicate_database_field', args, f.context);
+  assert.deepEqual(result.copied_row_ids, [rowId]);
+  const s = await readNativeDatabase(native);
+  try {
+    const field = s.database.get('fields').get(result.field_id);
+    assert.equal(field.get('is_primary'), false);
+    assert.deepEqual(s.database.get('views').get(view).get('field_orders').toArray().map((f) => f.id),
+      ['title', result.field_id, 'price']);
+    assert.equal(s.database.get('views').get(view).get('field_settings').get(result.field_id).get('visibility'), 1);
+  } finally { s.doc.destroy(); }
+  const r = await readNativeRow({ ...native, rowId });
+  try { assert.equal(r.row.get('cells').get(result.field_id).get('data'), 'صندلی'); } finally { r.doc.destroy(); }
+  await assert.rejects(executeExtended('duplicate_database_field', { ...args, name: 'تازه' }, f.context),
+    (e) => e.code === 'VERSION_CONFLICT');
+});
+
 test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {
   const f = fixture(); t.after(f.close);
   for (const [databaseId, prefix] of [[db, 'a'], [target, 'b']]) {
