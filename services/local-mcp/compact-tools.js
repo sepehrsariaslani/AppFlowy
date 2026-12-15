@@ -10,7 +10,7 @@ const scopes = { read: 'خواندن', write: 'نوشتن', delete: 'حذف', ad
 function domain(name) {
   if (/^(search_|semantic_search|get_backlinks)/.test(name)) return 'search';
   if (/project|task|goal|key_result|milestone/.test(name)) return 'project';
-  if (/automation|template/.test(name)) return 'automation';
+  if (/automation|template|button/.test(name)) return 'automation';
   if (/attachment|file_to_/.test(name)) return 'file';
   if (/database|field|relation|formula|rollup|view_|dashboard|chart|select_option|row_|_row|import|export_database/.test(name)) return 'database';
   if (/page|document|block|comment|folder|markdown|rich_text/.test(name)) return 'document';

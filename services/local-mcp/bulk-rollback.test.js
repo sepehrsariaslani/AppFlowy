@@ -150,3 +150,36 @@ test('runs scoped manual automations with revisions, history and idempotency', a
     assert.deepEqual(await executeExtended('list_automations', {}, f.context), []);
   } finally { f.close(); }
 });
+
+test('creates and executes scoped MCP buttons through the validated action engine', async () => {
+  const f = fixture();
+  try {
+    const button = (await f.run('create_button', { database_id: db, name: 'ثبت مبلغ', cells: { amount: 25 },
+      idempotency_key: 'button-create-1' })).data;
+    assert.ok(button.button_id); assert.equal(button.automation_id, undefined);
+    assert.deepEqual(await executeExtended('list_automations', {}, f.context), []);
+    await assert.rejects(executeExtended('get_automation', { automation_id: button.button_id }, f.context),
+      (error) => error.code === 'RESOURCE_NOT_FOUND');
+    await assert.rejects(executeExtended('get_button', { button_id: button.button_id }, { ...f.context, userId: 'other' }),
+      (error) => error.code === 'RESOURCE_NOT_FOUND');
+    const preview = await executeExtended('test_button', { button_id: button.button_id, row_id: ids[0] }, f.context);
+    const args = { button_id: button.button_id, row_id: ids[0], expected_revision: preview.button_revision,
+      expected_row_revision: preview.row_revision, confirm: true, idempotency_key: 'button-run-1' };
+    await assert.rejects(f.run('execute_button', { ...args, confirm: false, idempotency_key: 'button-no-confirm' }),
+      (error) => error.code === 'VALIDATION_ERROR');
+    assert.equal((await f.run('execute_button', args)).data.status, 'completed');
+    assert.equal(f.value(ids[0]), '25');
+    assert.equal((await f.run('execute_button', args)).replayed, true);
+    const runs = await executeExtended('get_button_runs', { button_id: button.button_id }, f.context);
+    assert.equal(runs.length, 1); assert.equal(runs[0].button_id, button.button_id);
+    const updated = (await f.run('update_button', { button_id: button.button_id, expected_revision: button.revision,
+      cells: { amount: 30 }, idempotency_key: 'button-update-1' })).data;
+    assert.equal(updated.enabled, true);
+    await assert.rejects(f.run('update_button', { button_id: button.button_id, expected_revision: button.revision,
+      name: 'قدیمی', idempotency_key: 'button-stale-1' }), (error) => error.code === 'VERSION_CONFLICT');
+    const deleted = (await f.run('delete_button', { button_id: button.button_id, expected_revision: updated.revision,
+      confirm: true, idempotency_key: 'button-delete-1' })).data;
+    assert.equal(deleted.deleted, true);
+    assert.deepEqual(await executeExtended('list_buttons', {}, f.context), []);
+  } finally { f.close(); }
+});

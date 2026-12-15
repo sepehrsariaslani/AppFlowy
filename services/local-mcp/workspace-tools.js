@@ -1,3 +1,4 @@
+import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
 import { documentSearchText, rankLocalSemantic } from './local-semantic.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
@@ -231,6 +232,27 @@ define('get_template', 'مشخصات یک قالب منتشرشده مرکز ق�
 define('apply_template', 'یک قالب منتشرشده با امکان کپی را در فضای مقصد می‌سازد.', write({
   template_id: uuid, parent_id: uuid,
 }, ['template_id', 'parent_id']), 'write');
+define('list_recurring_templates', 'زمان‌بندی‌های قالب متعلق به همین حساب را می‌خواند.', object({}));
+define('get_recurring_template', 'زمان‌بندی قالب و نسخه آن را می‌خواند.', object({ schedule_id: uuid }, ['schedule_id']));
+define('create_recurring_template', 'زمان‌بندی غیرفعال برای کپی قالب در فضای مقصد می‌سازد.', write({
+  name: string(200), template_id: uuid, parent_id: uuid, first_run_at: string(40), interval_seconds: integer(3600, 31536000),
+}, ['name', 'template_id', 'parent_id', 'first_run_at', 'interval_seconds']), 'write');
+define('update_recurring_template', 'زمان‌بندی را ویرایش و غیرفعال می‌کند.', write({
+  schedule_id: uuid, expected_revision: revisionSchema, name: string(200), template_id: uuid, parent_id: uuid,
+  first_run_at: string(40), interval_seconds: integer(3600, 31536000),
+}, ['schedule_id', 'expected_revision']), 'write');
+define('enable_recurring_template', 'زمان‌بندی را با تأیید صریح و اتصال دارای مجوز حفظ اتصال فعال می‌کند.', write({
+  schedule_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['schedule_id', 'expected_revision', 'confirm']), 'write');
+define('disable_recurring_template', 'زمان‌بندی قالب را متوقف می‌کند.', write({
+  schedule_id: uuid, expected_revision: revisionSchema,
+}, ['schedule_id', 'expected_revision']), 'write');
+define('delete_recurring_template', 'زمان‌بندی را با تأیید صریح حذف نرم می‌کند.', write({
+  schedule_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['schedule_id', 'expected_revision', 'confirm']), 'delete', true);
+define('get_recurring_template_runs', 'تاریخچه اجرای زمان‌بندی قالب را می‌خواند.', object({
+  schedule_id: uuid, limit: integer(1, 100),
+}, ['schedule_id']));
 define('list_template_categories', 'دسته‌های مرکز قالب همین سرور را می‌خواند.', object({}));
 define('list_template_creators', 'سازندگان ثبت‌شده مرکز قالب را می‌خواند.', object({}));
 define('create_template', 'صفحه از قبل منتشرشده را در مرکز قالب ثبت می‌کند. Cloud به دسترسی مدیر مرکز قالب نیاز دارد.', write({
@@ -633,6 +655,27 @@ define('run_automation', 'گردش‌کار دستی فعال را روی یک �
 define('get_automation_runs', 'تاریخچه اجرای گردش‌کار دستی همین حساب را می‌خواند.', object({
   automation_id: uuid, limit: integer(1, 100),
 }, ['automation_id']));
+define('list_buttons', 'دکمه‌های عملیاتی این حساب در MCP را فهرست می‌کند.', object({ database_id: uuid }));
+define('get_button', 'تنظیمات و نسخه دکمه عملیاتی را می‌خواند.', object({ button_id: uuid }, ['button_id']));
+define('create_button', 'دکمه عملیاتی MCP برای تغییر سلول‌های همان ردیف می‌سازد.', write({
+  database_id: uuid, name: string(200), cells: automationCells,
+}, ['database_id', 'name', 'cells']), 'write');
+define('update_button', 'نام و عمل دکمه MCP را با کنترل نسخه ویرایش می‌کند.', write({
+  button_id: uuid, expected_revision: revisionSchema, name: string(200), cells: automationCells,
+}, ['button_id', 'expected_revision']), 'write');
+define('execute_button', 'عمل دکمه MCP را با تأیید و نسخه فعلی ردیف اجرا می‌کند.', write({
+  button_id: uuid, row_id: uuid, expected_revision: revisionSchema, expected_row_revision: revisionSchema,
+  confirm: { type: 'boolean' },
+}, ['button_id', 'row_id', 'expected_revision', 'expected_row_revision', 'confirm']), 'write');
+define('test_button', 'نسخه ردیف و فیلدهای عمل دکمه را بدون تغییر می‌خواند.', object({
+  button_id: uuid, row_id: uuid,
+}, ['button_id', 'row_id']));
+define('delete_button', 'دکمه MCP را با مجوز حذف و تأیید صریح حذف نرم می‌کند.', write({
+  button_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['button_id', 'expected_revision', 'confirm']), 'delete', true);
+define('get_button_runs', 'تاریخچه اجرای دکمه MCP را می‌خواند.', object({
+  button_id: uuid, limit: integer(1, 100),
+}, ['button_id']));
 define('restore_database_version', 'بازیابی پیش‌نمایش‌شده پایگاه را با درخواست نقطه بازگشت در صف سرور قرار می‌دهد.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
@@ -1333,6 +1376,11 @@ function automationRevision(rule) {
   return digest(content);
 }
 
+function publicButton(rule) {
+  const { automation_id, ...rest } = rule;
+  return { ...rest, button_id: automation_id };
+}
+
 async function automationFromStore(context, id, includeDeleted = false) {
   if (!context.store) throw new ToolError('UNSUPPORTED_CAPABILITY', 'مخزن گردش‌کار در دسترس نیست.');
   const rule = await context.store.read((state) => state.automations?.[id]);
@@ -1808,6 +1856,19 @@ export async function executeExtended(name, args, context) {
   const spec = byName.get(name);
   if (!spec) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
   validateSchema(spec.inputSchema, args);
+  // Buttons share the validated manual action engine and its permission checks.
+  // They are MCP shortcuts, not native editor blocks.
+  const buttonOperations = { list_buttons: 'list_automations', get_button: 'get_automation', create_button: 'create_automation',
+    update_button: 'update_automation', execute_button: 'run_automation', test_button: 'test_automation',
+    delete_button: 'delete_automation', get_button_runs: 'get_automation_runs' };
+  const buttonMode = Object.hasOwn(buttonOperations, name);
+  if (buttonMode) {
+    const operation = name;
+    name = buttonOperations[name];
+    const { button_id, ...rest } = args;
+    args = { ...rest, ...(button_id ? { automation_id: button_id } : {}),
+      ...(operation === 'create_button' ? { trigger: 'manual', conditions: [] } : {}) };
+  }
   const { cloud, token, workspaceId, userId, store } = context;
   const base = '/api/workspace/' + workspaceId;
   const workspace = await workspaceInfo(cloud, token, workspaceId);
@@ -1823,7 +1884,7 @@ export async function executeExtended(name, args, context) {
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
       'attachment_row_link', 'nested_or_list_rollup_evaluation', 'workspace_owner_transfer',
-      'automatic_event_triggers_or_scheduling', 'native_web_automation_buttons', 'page_version_restore'],
+      'automatic_database_event_triggers', 'scheduled_database_automations', 'native_web_automation_buttons', 'page_version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
   if (name === 'get_workspace') return workspace;
@@ -1912,20 +1973,21 @@ export async function executeExtended(name, args, context) {
     if (name === 'list_automations') {
       const rules = await store.read((state) => Object.values(state.automations ?? {}).filter((rule) =>
         rule.user_id === userId && rule.workspace_id === workspaceId && !rule.deleted &&
+        (rule.kind === 'button') === buttonMode &&
         (!args.database_id || rule.database_id === args.database_id)));
       const visible = [];
       for (const rule of rules) {
         try { await databaseAccess(cloud, token, base, rule.database_id); visible.push(rule); }
         catch (error) { if (error.code !== 'PERMISSION_DENIED') throw error; }
       }
-      return visible;
+      return buttonMode ? visible.map(publicButton) : visible;
     }
     if (name === 'create_automation') {
       validateAutomationName(args.name);
       await validateAutomationPlan(context, args.database_id, args.conditions, args.cells);
       const rule = { automation_id: randomUUID(), user_id: userId, workspace_id: workspaceId,
         database_id: args.database_id, name: args.name, trigger: 'manual', conditions: args.conditions,
-        cells: args.cells, enabled: false, version: 1, updated_at: Date.now() };
+        cells: args.cells, enabled: buttonMode, ...(buttonMode ? { kind: 'button' } : {}), version: 1, updated_at: Date.now() };
       rule.revision = automationRevision(rule);
       await store.update((state) => {
         state.automations ??= {};
@@ -1933,16 +1995,18 @@ export async function executeExtended(name, args, context) {
         if (count >= 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف گردش‌کارهای این حساب پر شده است.');
         state.automations[rule.automation_id] = rule;
       });
-      return rule;
+      return buttonMode ? publicButton(rule) : rule;
     }
     const rule = await automationFromStore(context, args.automation_id, name === 'get_automation_runs');
+    if ((rule.kind === 'button') !== buttonMode) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات در این فهرست پیدا نشد.');
     const mutating = ['update_automation', 'enable_automation', 'disable_automation', 'delete_automation', 'run_automation'].includes(name);
     await databaseAccess(cloud, token, base, rule.database_id, mutating);
-    if (name === 'get_automation') return rule;
+    if (name === 'get_automation') return buttonMode ? publicButton(rule) : rule;
     if (name === 'get_automation_runs') {
-      return store.read((state) => (state.automationRuns ?? []).filter((run) =>
+      const runs = await store.read((state) => (state.automationRuns ?? []).filter((run) =>
         run.automation_id === rule.automation_id && run.user_id === userId && run.workspace_id === workspaceId)
         .sort((a, b) => b.started_at - a.started_at).slice(0, args.limit ?? 50));
+      return buttonMode ? runs.map(publicButton) : runs;
     }
     if (mutating && rule.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'گردش‌کار تغییر کرده است.');
     if (['update_automation', 'enable_automation', 'disable_automation', 'delete_automation'].includes(name)) {
@@ -1953,19 +2017,20 @@ export async function executeExtended(name, args, context) {
         if (args.name !== undefined) validateAutomationName(args.name);
         await validateAutomationPlan(context, rule.database_id, args.conditions ?? rule.conditions, args.cells ?? rule.cells);
       }
-      return store.update((state) => {
+      const updated = await store.update((state) => {
         const current = state.automations?.[rule.automation_id];
         if (!current || current.deleted || current.revision !== args.expected_revision) {
           throw new ToolError('VERSION_CONFLICT', 'گردش‌کار هم‌زمان تغییر کرده است.');
         }
         if (name === 'update_automation') {
           for (const key of ['name', 'conditions', 'cells']) if (args[key] !== undefined) current[key] = args[key];
-          current.enabled = false;
+          current.enabled = buttonMode;
         } else if (name === 'delete_automation') { current.deleted = true; current.enabled = false; }
         else current.enabled = name === 'enable_automation';
         current.version++; current.updated_at = Date.now(); current.revision = automationRevision(current);
         return current;
       });
+      return buttonMode ? publicButton(updated) : updated;
     }
     if (name === 'run_automation' && (args.confirm !== true || !rule.enabled)) {
       throw new ToolError('VALIDATION_ERROR', 'گردش‌کار باید فعال و اجرای آن تأیید شده باشد.');
@@ -1984,8 +2049,8 @@ export async function executeExtended(name, args, context) {
         .map((id) => fields.find((field) => field.id === id)));
       matched = rule.conditions.every((condition) => matchesAutomationCondition(condition, values));
     } finally { row.doc.destroy(); }
-    if (name === 'test_automation') return { matched, row_revision: revision, automation_revision: rule.revision,
-      action_field_ids: Object.keys(rule.cells) };
+    if (name === 'test_automation') return { matched, row_revision: revision,
+      [buttonMode ? 'button_revision' : 'automation_revision']: rule.revision, action_field_ids: Object.keys(rule.cells) };
     if (revision !== args.expected_row_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از بررسی تغییر کرده است.');
     const run = { run_id: randomUUID(), automation_id: rule.automation_id, workspace_id: workspaceId,
       user_id: userId, row_id: args.row_id, revision: rule.revision, started_at: Date.now(), status: 'pending' };
@@ -2305,6 +2370,82 @@ export async function executeExtended(name, args, context) {
       sha256: createHash('sha256').update(bytes).digest('hex'),
       ...(preview === undefined ? {} : { preview: preview.slice(0, 4000), truncated: preview.length > 4000 }),
       ...(name === 'download_attachment' ? { content_base64: bytes.toString('base64') } : {}) };
+  }
+  if (['list_recurring_templates', 'get_recurring_template', 'create_recurring_template', 'update_recurring_template',
+    'enable_recurring_template', 'disable_recurring_template', 'delete_recurring_template', 'get_recurring_template_runs'].includes(name)) {
+    if (!store) throw new ToolError('UNSUPPORTED_CAPABILITY', 'مخزن زمان‌بندی در دسترس نیست.');
+    const validatePlan = async (templateId, parentId) => {
+      const template = await cloud('/api/template-center/template/' + templateId, token);
+      const info = await cloud('/api/workspace/v1/published-info/' + templateId, token);
+      if (template?.view_id !== templateId || info?.view_id !== templateId || info.unpublished_timestamp ||
+          info.duplicate_enabled !== true || !/^[A-Za-z0-9_-]+$/.test(info.namespace ?? '') ||
+          !/^[A-Za-z0-9_-]+$/.test(info.publish_name ?? '')) {
+        throw new ToolError('PERMISSION_DENIED', 'قالب منتشرشده قابل کپی نیست.');
+      }
+      const parent = await assertPageWritable(cloud, token, base, parentId);
+      let extra = parent.extra ?? {};
+      if (typeof extra === 'string') { try { extra = JSON.parse(extra); } catch { extra = {}; } }
+      if (parent.is_space !== true && extra?.is_space !== true) throw new ToolError('VALIDATION_ERROR', 'مقصد باید فضای کاری قابل ویرایش باشد.');
+    };
+    if (name === 'list_recurring_templates') {
+      return store.read((state) => Object.values(state.recurringTemplates ?? {})
+        .filter((r) => r.user_id === userId && r.workspace_id === workspaceId && !r.deleted).map(publicRecurring));
+    }
+    if (name === 'create_recurring_template') {
+      await validatePlan(args.template_id, args.parent_id);
+      const now = Date.now(), next = parseRecurringStart(args.first_run_at, now);
+      const rule = { id: randomUUID(), user_id: userId, workspace_id: workspaceId, name: args.name,
+        template_id: args.template_id, parent_id: args.parent_id, interval_seconds: args.interval_seconds,
+        next_run_at: next, enabled: false, updated_at: now };
+      rule.revision = recurringRevision(rule);
+      await store.update((state) => {
+        state.recurringTemplates ??= {};
+        if (Object.values(state.recurringTemplates).filter((r) => r.user_id === userId && r.workspace_id === workspaceId && !r.deleted).length >= 50) {
+          throw new ToolError('LIMIT_EXCEEDED', 'سقف زمان‌بندی‌های این حساب پر شده است.');
+        }
+        state.recurringTemplates[rule.id] = rule;
+      });
+      return publicRecurring(rule);
+    }
+    const rule = await store.read((state) => state.recurringTemplates?.[args.schedule_id]);
+    if (!rule || rule.user_id !== userId || rule.workspace_id !== workspaceId || rule.deleted) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'زمان‌بندی این حساب پیدا نشد.');
+    }
+    if (name === 'get_recurring_template') return publicRecurring(rule);
+    if (name === 'get_recurring_template_runs') return store.read((state) => (state.recurringRuns ?? [])
+      .filter((run) => run.schedule_id === rule.id && run.user_id === userId && run.workspace_id === workspaceId)
+      .sort((a, b) => b.started_at - a.started_at).slice(0, args.limit ?? 50).map(({ user_id, ...run }) => run));
+    if (rule.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'زمان‌بندی تغییر کرده است.');
+    if (name === 'enable_recurring_template') {
+      if (rule.running_id) throw new ToolError('VERSION_CONFLICT', 'زمان‌بندی در حال اجراست.');
+      if (!args.confirm || !context.sessionId || !['write', 'offline_access'].every((scope) => String(context.scope ?? '').split(/\s+/).includes(scope))) {
+        throw new ToolError('PERMISSION_DENIED', 'تأیید و اتصال دارای مجوز نوشتن و حفظ اتصال لازم است.');
+      }
+      if (rule.next_run_at < Date.now()) throw new ToolError('VALIDATION_ERROR', 'ابتدا زمان آغاز آینده را تنظیم کنید.');
+      await validatePlan(rule.template_id, rule.parent_id);
+    }
+    if (name === 'delete_recurring_template' && (args.confirm !== true || !String(context.scope ?? '').split(/\s+/).includes('delete'))) {
+      throw new ToolError('PERMISSION_DENIED', 'مجوز حذف و تأیید صریح لازم است.');
+    }
+    if (name === 'delete_recurring_template' && rule.running_id) throw new ToolError('VERSION_CONFLICT', 'ابتدا اجرای جاری زمان‌بندی را بررسی کنید.');
+    if (name === 'update_recurring_template') {
+      if (rule.running_id) throw new ToolError('VERSION_CONFLICT', 'زمان‌بندی در حال اجراست.');
+      await validatePlan(args.template_id ?? rule.template_id, args.parent_id ?? rule.parent_id);
+      if (args.first_run_at) parseRecurringStart(args.first_run_at);
+    }
+    return store.update((state) => {
+      const current = state.recurringTemplates?.[rule.id];
+      if (!current || current.deleted || current.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'زمان‌بندی هم‌زمان تغییر کرده است.');
+      if (current.running_id && name !== 'disable_recurring_template') throw new ToolError('VERSION_CONFLICT', 'زمان‌بندی در حال اجراست.');
+      if (name === 'update_recurring_template') {
+        for (const key of ['name', 'template_id', 'parent_id', 'interval_seconds']) if (args[key] !== undefined) current[key] = args[key];
+        if (args.first_run_at) current.next_run_at = parseRecurringStart(args.first_run_at);
+        current.enabled = false; delete current.session_family_id;
+      } else if (name === 'enable_recurring_template') { current.enabled = true; current.session_family_id = context.sessionId; }
+      else { current.enabled = false; delete current.session_family_id; if (name === 'delete_recurring_template') current.deleted = true; }
+      current.updated_at = Date.now(); current.revision = recurringRevision(current);
+      return publicRecurring(current);
+    });
   }
   if (name === 'list_templates') {
     const params = new URLSearchParams();
@@ -4623,6 +4764,14 @@ export async function runAudited(name, args, context, execute) {
       const rule = await automationFromStore(context, args.automation_id, true);
       await databaseAccess(cloud, token, base, rule.database_id, true);
       if (name === 'delete_automation' && !String(context.scope ?? '').split(/\s+/).includes('delete')) {
+        throw new ToolError('PERMISSION_DENIED', 'مجوز حذف لازم است.');
+      }
+    }
+    if (args.button_id) {
+      const rule = await automationFromStore(context, args.button_id, true);
+      if (rule.kind !== 'button') throw new ToolError('RESOURCE_NOT_FOUND', 'دکمه پیدا نشد.');
+      await databaseAccess(cloud, token, base, rule.database_id, true);
+      if (name === 'delete_button' && !String(context.scope ?? '').split(/\s+/).includes('delete')) {
         throw new ToolError('PERMISSION_DENIED', 'مجوز حذف لازم است.');
       }
     }

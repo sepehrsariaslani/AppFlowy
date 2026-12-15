@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { JsonStore } from './store.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
+import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
 import { ToolError } from './tool-query.js';
 import { COMPACT_PATH, MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
 import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited } from './workspace-tools.js';
@@ -930,7 +931,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.42.0' },
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.44.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -950,7 +951,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.42.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.44.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }
@@ -994,7 +995,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             const token = mintCloudUserToken(session, config.jwtSecret);
             await requireWorkspace(cloudApi, token, session.workspace_id);
             const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store,
-              origin: config.origin, toolNames: management ? MANAGEMENT_TOOLS : undefined };
+              origin: config.origin, sessionId: session.family_id, toolNames: management ? MANAGEMENT_TOOLS : undefined };
             const result = extendedSpec(operationName)
               ? await runAudited(operationName, args, context, () => executeExtended(operationName, args, context))
               : { data: await executeTool(operationName, validateToolArgs(operationName, args), session, config, cloudApi) };
@@ -1038,6 +1039,41 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
     }
   });
 
+  let timer, ticking = false;
+  const tick = async () => {
+    if (ticking) return;
+    ticking = true;
+    try {
+      await runDueRecurringTemplates({ store, execute: async (rule, run) => {
+        const session = await store.read((state) => state.sessions[rule.session_family_id]);
+        if (!session || !activeSession(session) || session.user_id !== rule.user_id ||
+            session.workspace_id !== rule.workspace_id ||
+            !['read', 'write', 'offline_access'].every((scope) => String(session.scope).split(/\s+/).includes(scope))) {
+          throw new ToolError('PERMISSION_DENIED', 'اتصال زمان‌بندی معتبر نیست.');
+        }
+        limitTool(session, 'write');
+        const token = mintCloudUserToken(session, config.jwtSecret);
+        await requireWorkspace(cloudApi, token, session.workspace_id);
+        const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id,
+          scope: session.scope, sessionId: session.family_id, store, origin: config.origin };
+        const args = { template_id: rule.template_id, parent_id: rule.parent_id,
+          idempotency_key: 'recurring-' + rule.id + '-' + run.due_at };
+        const result = await runAudited('apply_template', args, context, () => executeExtended('apply_template', args, context));
+        return result.data;
+      } });
+    } catch (error) {
+      console.warn(JSON.stringify({ event: 'recurring_worker_failure', code: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' }));
+    } finally { ticking = false; }
+  };
+  server.on('listening', () => {
+    recoverRecurringRuns(store).then(() => {
+      if (!server.listening) return;
+      void tick();
+      timer = setInterval(() => void tick(), 60000);
+      timer.unref();
+    }).catch(() => console.warn(JSON.stringify({ event: 'recurring_recovery_failed' })));
+  });
+  server.on('close', () => { if (timer) clearInterval(timer); });
   return server;
 }
 
