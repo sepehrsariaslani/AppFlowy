@@ -4825,6 +4825,7 @@
     "createTaskFailed": "Could not create the task.",
 
     "dependencyList": {
+      "clearFilters": "Clear filters",
       "orderLabel": "List order",
       "orderView": "Current view order",
       "orderPredecessor": "Predecessor name",

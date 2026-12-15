@@ -1004,6 +1004,7 @@ class _TimelinePageState extends State<TimelinePage> {
                   pairs: relations.pairs,
                   titles: result.data!,
                   searchLabel: 'databaseTimeline.dependencyList.search'.tr(),
+                  clearFiltersLabel: 'databaseTimeline.dependencyList.clearFilters'.tr(),
                   emptyLabel: 'databaseTimeline.dependencyList.empty'.tr(),
                   untitledLabel: 'databaseTimeline.untitled'.tr(),
                   conflictLabel: 'databaseTimeline.dependencyList.overlap'.tr(),

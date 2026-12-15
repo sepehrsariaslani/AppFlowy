@@ -81,6 +81,7 @@ class TimelineDependencyList extends StatefulWidget {
     required this.beforeLabel,
     required this.afterLabel,
     required this.moreLabel,
+    this.clearFiltersLabel,
     this.limitLabel,
     this.linkTypeLabel,
     this.schedule = const {},
@@ -97,6 +98,7 @@ class TimelineDependencyList extends StatefulWidget {
   final String Function(String) beforeLabel, afterLabel;
   final String Function(int) onlyConflictsLabel;
   final String noVisibleConflictsLabel, noMatchingConflictsLabel;
+  final String? clearFiltersLabel;
   final String? limitLabel;
   final String? linkTypeLabel;
   final Map<String, TaskScheduleDates> schedule;
@@ -111,6 +113,8 @@ class TimelineDependencyList extends StatefulWidget {
 
 class _TimelineDependencyListState extends State<TimelineDependencyList> {
   static const _pageSize = 20;
+  final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
   int _shown = _pageSize;
   List<String> _terms = const [];
   bool _onlyConflicts = false;
@@ -118,6 +122,26 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
   bool _copying = false;
   int _copyRevision = 0;
   String? _copyStatus;
+
+  void _clearFilters() {
+    _searchController.clear();
+    setState(() {
+      _terms = const [];
+      _onlyConflicts = false;
+      _order = TimelineDependencyOrder.view;
+      _shown = _pageSize;
+      _copyRevision++;
+      _copyStatus = null;
+    });
+    _searchFocus.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant TimelineDependencyList oldWidget) {
@@ -215,6 +239,8 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
           child: Column(
             children: [
               TextField(
+                controller: _searchController,
+                focusNode: _searchFocus,
                 decoration: InputDecoration(labelText: widget.searchLabel),
                 inputFormatters: [LengthLimitingTextInputFormatter(120)],
                 onChanged: (text) => setState(() {
@@ -266,6 +292,10 @@ class _TimelineDependencyListState extends State<TimelineDependencyList> {
                     },
                   ),
                 ),
+              if (widget.clearFiltersLabel case final String label
+                  when _searchController.text.isNotEmpty || _onlyConflicts ||
+                      _order != TimelineDependencyOrder.view)
+                TextButton(onPressed: _clearFilters, child: Text(label)),
               if (widget.linkTypeLabel != null) Text(widget.linkTypeLabel!),
               if (widget.limitLabel != null) Text(widget.limitLabel!),
               if (copyLabels != null && widget.canCopy != null && count > 0)

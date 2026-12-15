@@ -3620,6 +3620,7 @@
     "createTaskFailed": "ساخت وظیفه ناموفق بود.",
 
     "dependencyList": {
+      "clearFilters": "پاک کردن فیلترها",
       "orderLabel": "ترتیب فهرست",
       "orderView": "ترتیب فعلی نما",
       "orderPredecessor": "نام پیش‌نیاز",

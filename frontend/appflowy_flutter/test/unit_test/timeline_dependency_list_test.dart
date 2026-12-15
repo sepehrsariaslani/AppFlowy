@@ -153,6 +153,7 @@ void main() {
             formatConflict: (before, after, timed) =>
                 'پایان ${before.hour}؛ شروع ${after.hour}؛ ساعت: $timed',
             searchLabel: 'جست‌وجو',
+            clearFiltersLabel: 'پاک کردن فیلترها',
             emptyLabel: 'نتیجه‌ای نیست',
             untitledLabel: 'بی‌عنوان',
             conflictLabel: 'هم‌پوشانی',
@@ -207,6 +208,19 @@ void main() {
     await tester.tap(find.text('فقط تداخل‌ها (1)'));
     await tester.pump();
     expect(find.text('کار بعدی: انتشار'), findsOneWidget);
+
+    await tester.tap(find.text('فقط تداخل‌ها (1)'));
+    await tester.pump();
+    expect(find.text('تداخل مطابق جست‌وجو پیدا نشد'), findsOneWidget);
+    await tester.tap(find.text('پاک کردن فیلترها'));
+    await tester.pump();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, isEmpty);
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(find.text('کار بعدی: انتشار'), findsOneWidget);
+    expect(find.text('هم‌پوشانی'), findsOneWidget);
+    expect(find.text('پاک کردن فیلترها'), findsNothing);
+    expect(opened, 'two');
 
     final longQuery = List.filled(130, 'ا').join();
     await tester.enterText(find.byType(TextField), longQuery);
