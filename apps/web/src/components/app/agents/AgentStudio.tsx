@@ -350,6 +350,12 @@ function Connections({ workspace, revision, refresh }: { workspace: string; revi
   const [token,setToken] = useState('');
   const [remoteTools,setRemoteTools] = useState<{name:string;description?:string}[]>([]);
   const [selected,setSelected] = useState<string[]>([]);
+  const [credentialFile,setCredentialFile] = useState<File>();
+  const [passphrase,setPassphrase] = useState('');
+  const [importFailed,setImportFailed] = useState(false);
+  const [importing,setImporting] = useState(false);
+  const [enrollmentCode,setEnrollmentCode] = useState('');
+  const [enrollmentFailed,setEnrollmentFailed] = useState(false);
   const connect = async (provider: string) => {
     try { const r = await agentApi<{url:string}>(workspace,'oauth/' + provider,'POST',{});
 
@@ -365,6 +371,32 @@ function Connections({ workspace, revision, refresh }: { workspace: string; revi
       if (result.revoked === false) setRevocationUnconfirmed(true);
       notifyAgentsChanged(workspace); refresh();
     } catch { setFailed(true); }
+  };
+
+  const importAccount = async () => {
+    if (!credentialFile || credentialFile.size>100000 || passphrase.length<12) return;
+    setImporting(true); setImportFailed(false);
+    try {
+      await agentApi(workspace,'chatgpt/import','POST',{file:await credentialFile.text(),passphrase});
+      setCredentialFile(undefined); setPassphrase('');
+      notifyAgentsChanged(workspace); refresh();
+    } catch { setImportFailed(true); }
+    finally { setImporting(false); }
+  };
+
+  const selectAccount = async (id: string) => {
+    try {
+      await agentApi(workspace,'chatgpt/select','POST',{id});
+      notifyAgentsChanged(workspace); refresh();
+    } catch { setFailed(true); }
+  };
+
+  const enroll = async () => {
+    setEnrollmentFailed(false);
+    try {
+      await agentApi(workspace,'chatgpt/enroll','POST',{code:enrollmentCode});
+      setEnrollmentCode(''); refresh();
+    } catch { setEnrollmentFailed(true); }
   };
 
   const discover = async () => {
@@ -387,12 +419,39 @@ function Connections({ workspace, revision, refresh }: { workspace: string; revi
     <p className='text-sm text-text-secondary'>{t('agentStudio.connectionInfo')}</p>
     {(['chatgpt','google','github'] as const).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>
       <div><h2 className='font-medium'>{provider === 'chatgpt' ? 'ChatGPT' : provider === 'google' ? 'Google' : 'GitHub'}</h2>
-        {!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable'] && <p className='text-xs text-text-secondary'>{t('agentStudio.setupRequired')}</p>}</div>
+        {!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable'] && !(provider==='chatgpt' && status?.chatgptImportAvailable) &&
+          <p className='text-xs text-text-secondary'>{t(provider==='chatgpt' ? 'agentStudio.chatgptHostedRequired' : 'agentStudio.setupRequired')}</p>}</div>
       <Button variant='outline' disabled={!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable']}
         onClick={() => void connect(provider)}>{t('agentStudio.connect')}</Button>
     </div>)}
-    {status?.connections.map(c => <div key={c.id} className='flex items-center justify-between gap-2 rounded-md bg-fill-content p-3'>
-      <span dir='auto'>{c.data.name} · {c.data.provider}</span><Button variant='ghost' onClick={() => void disconnect(c)}>{t('agentStudio.disconnect')}</Button>
+    {status?.chatgptEnrollmentAvailable && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
+      <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptEnrollmentHelp')}</p>
+      <Field label={t('agentStudio.chatgptEnrollmentCode')}><Input type='password' size='md' autoComplete='off' value={enrollmentCode}
+        onChange={e => setEnrollmentCode(e.target.value.trim())} /></Field>
+      <Button disabled={enrollmentCode.length!==43} onClick={() => void enroll()}>{t('agentStudio.activatePersonal')}</Button>
+      {enrollmentFailed && <p role='alert' className='text-sm text-text-error'>{t('agentStudio.enrollmentFailed')}</p>}
+    </div>}
+    {status?.chatgptImportAvailable && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
+      <h2 className='font-medium'>{t('agentStudio.chatgptSelfHosted')}</h2>
+      <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptImportHelp')}</p>
+      <a className='text-sm text-text-action' href='/agent-api/chatgpt/connector' download>{t('agentStudio.downloadConnector')}</a>
+      <code dir='ltr' className='text-sm text-text-primary'>node hambaft-chatgpt-connect.mjs</code>
+      <Field label={t('agentStudio.credentialFile')}>
+        <input type='file' accept='.json,application/json' onChange={e => setCredentialFile(e.target.files?.[0])} />
+      </Field>
+      <Field label={t('agentStudio.filePassphrase')}><Input type='password' size='md' autoComplete='off' value={passphrase} onChange={e => setPassphrase(e.target.value)} /></Field>
+      <Button disabled={importing || !credentialFile || credentialFile.size>100000 || passphrase.length<12}
+        onClick={() => void importAccount()}>{t('agentStudio.importAccount')}</Button>
+      {importFailed && <p role='alert' className='text-sm text-text-error'>{t('agentStudio.chatgptImportFailed')}</p>}
+    </div>}
+    {status?.connections.map(c => <div key={c.id} className='flex flex-wrap items-center justify-between gap-2 rounded-md bg-fill-content p-3'>
+      <span dir='auto'>{c.data.name} · {c.data.provider}</span>
+      <div className='flex items-center gap-2'>
+        {c.data.provider==='chatgpt' && (status.activeChatgptId===c.id
+          ? <span className='text-xs text-text-secondary'>{t('agentStudio.activeAccount')}</span>
+          : <Button variant='outline' onClick={() => void selectAccount(c.id)}>{t('agentStudio.useAccount')}</Button>)}
+        <Button variant='ghost' onClick={() => void disconnect(c)}>{t('agentStudio.disconnect')}</Button>
+      </div>
     </div>)}
     {Boolean(status?.mcpServers.length) && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
       <Field label={t('agentStudio.mcpServer')}><select className={fieldClass} value={server} onChange={e => { setServer(e.target.value); setRemoteTools([]); }}>

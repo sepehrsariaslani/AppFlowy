@@ -3,6 +3,20 @@ import { Problem, requireId, validateObject } from './security.js';
 
 export class Store {
   constructor(pool) { this.pool = pool; }
+  async activeChatgpt(p) {
+    const row=(await this.pool.query(`SELECT o.id FROM hambaft_agents.objects o
+      LEFT JOIN hambaft_agents.chatgpt_active a ON a.workspace_id=o.workspace_id AND a.owner_id=o.owner_id
+      WHERE o.workspace_id=$1 AND o.owner_id=$2 AND o.kind='connection' AND o.data->>'provider'='chatgpt'
+      ORDER BY (o.id=a.connection_id) DESC NULLS LAST,o.updated_at DESC LIMIT 1`,[p.workspace,p.user])).rows[0];
+    return row?.id ?? null;
+  }
+  async selectChatgpt(p,id) {
+    const connection=await this.get(p,'connection',id);
+    if (connection.data.provider!=='chatgpt') throw new Problem(400,'invalid_connection');
+    await this.pool.query(`INSERT INTO hambaft_agents.chatgpt_active(workspace_id,owner_id,connection_id)
+      VALUES($1,$2,$3) ON CONFLICT(workspace_id,owner_id) DO UPDATE SET connection_id=excluded.connection_id`,
+      [p.workspace,p.user,id]);
+  }
   async list(p, kind) {
     return (await this.pool.query('SELECT id,version,data,created_at,updated_at FROM hambaft_agents.objects WHERE workspace_id=$1 AND owner_id=$2 AND kind=$3 ORDER BY updated_at DESC LIMIT 200', [p.workspace,p.user,kind])).rows;
   }

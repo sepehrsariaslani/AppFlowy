@@ -4,11 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { createAgentServer } from './server.js';
-import { vault } from './security.js';
+import { makeAuth } from './auth.js';
+import { hash, vault } from './security.js';
 import { signGoTrueToken } from '../local-mcp/oauth.js';
 
 const url=process.env.AGENTS_TEST_DATABASE_URL;
-test('private agent, approval, execution, persistence and revoked session', {skip:!url,timeout:60000},async()=>{
+test('private agent, approval, execution, persistence and revoked session', {skip:!url,timeout:60000},async(t)=>{
   const pool=new pg.Pool({connectionString:url});
   const db=(await pool.query('SELECT current_database() AS name')).rows[0].name;
   assert.match(db,/^hambaft_agents_test_/,'Use a dedicated test database');
@@ -16,6 +17,41 @@ test('private agent, approval, execution, persistence and revoked session', {ski
     CREATE TABLE IF NOT EXISTS auth.users(id uuid PRIMARY KEY,email text,deleted_at timestamptz,banned_until timestamptz,is_anonymous boolean DEFAULT false);
     CREATE TABLE IF NOT EXISTS auth.sessions(id uuid PRIMARY KEY,user_id uuid,created_at timestamptz DEFAULT now(),not_after timestamptz)`);
   await pool.query(await readFile(new URL('./schema.sql',import.meta.url),'utf8'));
+  await t.test('session validation works with GoTrue RLS and a restricted runtime role',async sub=>{
+    const client=await pool.connect();
+    try {
+      const {rows:[privileges]}=await client.query(
+        'SELECT rolsuper OR rolcreaterole AS allowed FROM pg_roles WHERE rolname=current_user');
+      if (!privileges.allowed) { sub.skip('Requires a test database role with CREATEROLE'); return; }
+      const role='agent_test_'+randomBytes(8).toString('hex');
+      const user=randomUUID(),session=randomUUID(),workspace=randomUUID(),secret='test-rls-secret';
+      await client.query('BEGIN');
+      await client.query(`CREATE ROLE ${role} NOLOGIN;
+        GRANT ${role} TO CURRENT_USER;
+        ALTER TABLE auth.users ENABLE ROW LEVEL SECURITY;
+        ALTER TABLE auth.sessions ENABLE ROW LEVEL SECURITY;
+        GRANT USAGE ON SCHEMA auth,hambaft_agents TO ${role};
+        GRANT SELECT(id) ON auth.users,auth.sessions TO ${role};
+        GRANT EXECUTE ON FUNCTION hambaft_agents.valid_session(uuid,uuid) TO ${role}`);
+      await client.query('INSERT INTO auth.users(id,email) VALUES($1,$2)',[user,'rls@example.com']);
+      await client.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)',[session,user]);
+      await client.query('SET LOCAL ROLE '+role);
+      assert.equal((await client.query('SELECT id FROM auth.users WHERE id=$1',[user])).rowCount,0);
+      assert.equal((await client.query('SELECT id FROM auth.sessions WHERE id=$1',[session])).rowCount,0);
+      const auth=makeAuth({pool:client,secret,cloudUrl:'http://cloud',fetchImpl:async()=>
+        Response.json({code:0,data:[{workspace_id:workspace,role:2}]})});
+      const token=signGoTrueToken({userId:user,sessionId:session,email:'rls@example.com',secret});
+      assert.equal((await auth.authenticate('Bearer '+token,workspace)).user,user);
+      assert.equal((await client.query('SELECT email FROM hambaft_agents.valid_session($1,$2)',[session,randomUUID()])).rowCount,0);
+      await client.query('RESET ROLE');
+      await client.query('UPDATE auth.users SET banned_until=now()+interval \'1 hour\' WHERE id=$1',[user]);
+      await client.query('SET LOCAL ROLE '+role);
+      await assert.rejects(auth.authenticate('Bearer '+token,workspace),e=>e.code==='session_expired');
+    } finally {
+      await client.query('ROLLBACK');
+      client.release();
+    }
+  });
   const user=randomUUID(),session=randomUUID(),workspace=randomUUID(),other=randomUUID(),otherSession=randomUUID(),page=randomUUID(),connection=randomUUID();
   await pool.query('INSERT INTO auth.users(id,email) VALUES($1,$2),($3,$4)',[user,'test@example.com',other,'other@example.com']);
   await pool.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2),($3,$4)',[session,user,otherSession,other]);
@@ -23,9 +59,15 @@ test('private agent, approval, execution, persistence and revoked session', {ski
   const box=vault(key);
   await pool.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'connection',$4)",
     [connection,workspace,user,{name:'test',provider:'chatgpt',secret:box.seal({access_token:'test-model-token',expiresAt:Date.now()+3600000},workspace+':'+user+':'+connection)}]);
-  let mutations=0,modelCalls=0,documentText='first';
+  let mutations=0,modelCalls=0,revocations=0,documentText='first';
   const fetchImpl=async(input,init={})=>{
     const u=new URL(input);
+    if (u.hostname==='auth.openai.com' && u.pathname==='/api/accounts/oauth/revoke') {
+      assert.equal(init.body.get('client_id'),'oaiapp_test123');
+      assert.equal(init.body.get('token'),'test-refresh');
+      assert.equal(init.body.get('token_type_hint'),'refresh_token');
+      revocations++; return new Response('',{status:200});
+    }
     if (u.hostname==='github.com' && u.pathname==='/login/oauth/access_token') return Response.json({access_token:'github-test-token'});
     if (u.hostname==='api.github.com' && u.pathname==='/user') return Response.json({login:'test-github'});
     if (u.hostname==='cloud') {
@@ -45,7 +87,8 @@ test('private agent, approval, execution, persistence and revoked session', {ski
     }
     throw new Error('Unexpected request');
   };
-  const app=createAgentServer({pool,env:{AGENTS_VAULT_KEY:key,AGENTS_PUBLIC_ORIGIN:'https://example.test',APPFLOWY_GOTRUE_JWT_SECRET:secret,APPFLOWY_CLOUD_BASE_URL:'http://cloud',AGENTS_GITHUB_CLIENT_ID:'test-client',AGENTS_GITHUB_CLIENT_SECRET:'test-secret'},fetchImpl});
+  const activation=randomBytes(32).toString('base64url'),host='urn:uuid:'+randomUUID();
+  const app=createAgentServer({pool,env:{AGENTS_VAULT_KEY:key,AGENTS_PUBLIC_ORIGIN:'https://example.test',APPFLOWY_GOTRUE_JWT_SECRET:secret,APPFLOWY_CLOUD_BASE_URL:'http://cloud',AGENTS_GITHUB_CLIENT_ID:'test-client',AGENTS_GITHUB_CLIENT_SECRET:'test-secret',AGENTS_CHATGPT_HOSTED_APPROVED:'true',AGENTS_CHATGPT_CLIENT_ID:'test-client',AGENTS_CHATGPT_SELF_HOSTED_VM:'true',AGENTS_CHATGPT_HOST_ID:host,AGENTS_CHATGPT_ENROLLMENT_HASH:hash(activation)},fetchImpl});
   await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
   app.startWorker();
   const base='http://127.0.0.1:'+app.server.address().port+'/agent-api/w/'+workspace+'/';
@@ -59,6 +102,23 @@ test('private agent, approval, execution, persistence and revoked session', {ski
   };
   try {
     assert.equal((await fetch('http://127.0.0.1:'+app.server.address().port+'/health')).status,200);
+    const connector=await fetch('http://127.0.0.1:'+app.server.address().port+'/agent-api/chatgpt/connector');
+    assert.equal(connector.status,200);
+    const script=await connector.text();
+    assert.ok(script.includes("const assignedVmHostId='"+host+"'"));
+    assert.ok(!script.includes('__HAMBAFT_VM_HOST_ID__'));
+    assert.equal((await api('status')).chatgptEnrollmentAvailable,true);
+    assert.equal((await req('chatgpt/enroll','POST',{code:'wrong'})).status,403);
+    await api('chatgpt/enroll','POST',{code:activation});
+    assert.equal((await api('status')).chatgptImportAvailable,true);
+    assert.equal((await api('status', 'GET', undefined, otherToken)).chatgptImportAvailable,false);
+    assert.equal((await req('chatgpt/enroll','POST',{code:activation},otherToken)).status,403);
+    const personal=randomUUID();
+    await pool.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'connection',$4)",
+      [personal,workspace,user,{name:'Personal',provider:'chatgpt',secret:box.seal(
+        {clientId:'oaiapp_test123',vmHostId:host,refresh_token:'test-refresh'},workspace+':'+user+':'+personal)}]);
+    assert.equal((await api('objects/connection/'+personal,'DELETE')).revoked,true);
+    assert.equal(revocations,1);
     const begin=await req('oauth/github','POST',{});
     assert.equal(begin.status,200);
     const authUrl=new URL((await begin.json()).url), state=authUrl.searchParams.get('state');
@@ -75,6 +135,11 @@ test('private agent, approval, execution, persistence and revoked session', {ski
     assert.match(deniedResponse.headers.get('location'),/connectionError=1$/);
     const connections=await api('objects/connection');
     assert.equal(connections.find(c=>c.data.provider==='github').data.secret,undefined);
+    await api('chatgpt/select','POST',{id:connection});
+    assert.equal((await api('status')).activeChatgptId,connection);
+    assert.equal((await req('chatgpt/select','POST',{id:connection},otherToken)).status,404);
+    const github=connections.find(c=>c.data.provider==='github');
+    assert.equal((await req('chatgpt/select','POST',{id:github.id})).status,400);
     const agent=await api('objects/agent','POST',{name:'Writer',instructions:'Create a page',model:'test-model',tools:['create_page'],sources:[page]});
     const chat=await api('objects/chat','POST',{name:'Chat',agentId:agent.id});
     assert.equal((await req('objects/agent/'+agent.id,'GET',undefined,otherToken)).status,404);

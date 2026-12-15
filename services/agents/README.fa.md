@@ -18,7 +18,7 @@ docker build -f services/agents/Dockerfile -t hambaft/agents:local .
 AGENTS_DATABASE_URL="$MIGRATION_DATABASE_URL" npm run migrate --prefix services/agents
 ```
 
-برای اجرای سرویس، نقش جداگانه‌ای بسازید. این نقش به `USAGE` روی schemaهای `hambaft_agents` و `auth`، مجوزهای `SELECT, INSERT, UPDATE, DELETE` روی جدول‌های `hambaft_agents`، مجوز استفاده از sequenceهای آن و خواندن ستون‌های مورد استفاده در `auth.users` و `auth.sessions` نیاز دارد. نقش اجرا نباید دسترسی نوشتن به داده‌های Cloud یا GoTrue داشته باشد. کلید امضای GoTrue فقط در محیط امن سرویس نگهداری شود.
+برای اجرای سرویس، نقش جداگانه‌ای بسازید. این نقش به `USAGE` روی schema `hambaft_agents`، مجوزهای `SELECT, INSERT, UPDATE, DELETE` روی جدول‌های آن، استفاده از sequenceها و `EXECUTE` روی `hambaft_agents.valid_session(uuid,uuid)` نیاز دارد. migration باید با نقشی اجرا شود که بتواند نشست‌های GoTrue را با وجود RLS بخواند. تابع با مسیر جست‌وجوی ثابت فقط نشست و کاربر مشخص را بررسی می‌کند. نقش اجرا به schema یا جدول‌های `auth` دسترسی مستقیم ندارد. کلید امضای GoTrue فقط در محیط امن سرویس نگهداری شود.
 
 ۳. فایل `compose-service.yml` را به پروژهٔ Compose مربوط به Cloud اضافه کنید. سرویس وب و `hambaft_agents` باید روی شبکهٔ مشترک باشند. مسیر عمومی `/agent-api/` باید به وب برسد تا پراکسی وب درخواست را به سرویس بفرستد. متغیرهای لازم `HAMBAFT_AGENTS_IMAGE`، `AGENTS_DATABASE_URL`، `AGENTS_VAULT_KEY`، `AGENTS_PUBLIC_ORIGIN` و `GOTRUE_JWT_SECRET` هستند. کلید مخزن اتصال را با `openssl rand -base64 32` تولید و در محل امن نگهداری کنید. تغییر کلید بدون انتقال رمزها باعث از دست رفتن اتصال‌های ذخیره‌شده می‌شود.
 
@@ -26,9 +26,13 @@ AGENTS_DATABASE_URL="$MIGRATION_DATABASE_URL" npm run migrate --prefix services/
 
 ## اتصال اشتراک ChatGPT
 
-مستندات رسمی [ورود وب](https://developers.openai.com/siwc/website) و [استفاده از اشتراک](https://developers.openai.com/siwc/token-sharing-open-source) دسترسی اشتراک را برای برنامهٔ وب میزبانی‌شده تضمین نمی‌کنند. جریان اشتراک متن‌باز برای اجرای محلی و self-hosted مستند شده است. برای هم‌بافت میزبانی‌شده باید شرایط و قرارداد رسمی OAuth و استفاده از اشتراک از OpenAI دریافت و با پیاده‌سازی تطبیق داده شود.
+مستندات رسمی [استفاده از اشتراک](https://developers.openai.com/siwc/token-sharing-open-source) و [انتقال به ماشین خودمیزبان](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms) جریان برنامهٔ متن‌باز روی ماشین خودمیزبان را شرح می‌دهند. حالت شخصی هم‌بافت برای یک کاربر فعال می‌شود و اجازهٔ ثبت حساب سایر کاربران را نمی‌دهد. عرضهٔ اشتراک به کاربران یک سرویس میزبانی‌شدهٔ عمومی به تأیید OpenAI نیاز دارد.
 
-تا آن زمان اتصال ChatGPT خاموش است. پس از تأیید رسمی شناسهٔ کلاینت، callback و مجوز `chatgpt.tokens.use.direct`، تنظیمات `AGENTS_CHATGPT_CLIENT_ID` و در صورت نیاز `AGENTS_CHATGPT_CLIENT_SECRET` را وارد کنید. `AGENTS_CHATGPT_HOSTED_APPROVED=true` فقط پس از تأیید قرارداد و تطبیق جریان و روش احراز کلاینت فعال شود. این پرچم به‌تنهایی مجوز OpenAI ایجاد نمی‌کند. توکن API جایگزین اشتراک نمی‌شود و کلید API از کاربر دریافت نمی‌شود. دسترسی واقعی مدل با تکمیل درخواست سنجیده می‌شود.
+برای ماشین شخصی، `AGENTS_CHATGPT_SELF_HOSTED_VM=true`، یک شناسهٔ پایدار UUIDv4 با قالب `urn:uuid:…` در `AGENTS_CHATGPT_HOST_ID` و SHA-256 یک کد تصادفی ۳۲ بایتی base64url در `AGENTS_CHATGPT_ENROLLMENT_HASH` تنظیم کنید. کد را فقط به کاربر موردنظر بدهید. اولین ثبت موفق مالک را به شناسهٔ کاربر هم‌بافت پیوند می‌دهد. پس از ثبت می‌توان هش کد را از محیط حذف کرد. شناسهٔ ماشین را در راه‌اندازی مجدد تغییر ندهید.
+
+کاربر در اتصال‌ها کد را ثبت می‌کند، رابط اتصال را دانلود می‌کند و آن را با Node 24 در پایانهٔ رایانهٔ خود اجرا می‌کند. رابط نشانی رضایت ChatGPT را نمایش می‌دهد و پس از تأیید، فایل رمزگذاری‌شده می‌سازد. کاربر فایل و عبارت عبور را از طریق HTTPS در اتصال‌ها وارد می‌کند. سرویس هویت و مجوز را بررسی می‌کند، توکن را تازه می‌کند و اطلاعات را رمزگذاری‌شده ذخیره می‌کند. برای حساب دیگر رابط را دوباره اجرا کنید. در صورت داشتن فایل قبلی، گزینهٔ `--profile encrypted-file` ثبت همان حساب را دوباره به کار می‌گیرد. پس از ورود موفق فایل محلی را امن پاک کنید. حساب فعال از فهرست اتصال‌ها انتخاب می‌شود. زبان پایانه از تنظیم زبان سیستم پیروی می‌کند.
+
+برای سرویس میزبانی‌شدهٔ عمومی، `AGENTS_CHATGPT_HOSTED_APPROVED=true` و `AGENTS_CHATGPT_CLIENT_ID` فقط پس از دریافت تأیید و تطبیق callback و روش احراز کلاینت قابل تنظیم‌اند. در صورت نیاز `AGENTS_CHATGPT_CLIENT_SECRET` را نیز در محیط امن قرار دهید. دسترسی واقعی مدل با تکمیل درخواست سنجیده می‌شود. کلید API از کاربر دریافت نمی‌شود.
 
 ## MCP و محدودیت‌ها
 

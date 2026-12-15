@@ -29,9 +29,9 @@ export function matchSkills(skills,prompt) {
 }
 export function makeRuntime({pool,store,auth,oauth,integrations,fetchImpl=fetch}) {
   async function chatAccount(p) {
-    const row=(await pool.query("SELECT id FROM hambaft_agents.objects WHERE workspace_id=$1 AND owner_id=$2 AND kind='connection' AND data->>'provider'='chatgpt' ORDER BY updated_at DESC LIMIT 1",[p.workspace,p.user])).rows[0];
-    if (!row) throw new Problem(503,'chatgpt_disconnected');
-    return await oauth.credentials(p,row.id);
+    const id=await store.activeChatgpt(p);
+    if (!id) throw new Problem(503,'chatgpt_disconnected');
+    return await oauth.credentials(p,id);
   }
   async function models(p) {
     const {token}=await chatAccount(p);

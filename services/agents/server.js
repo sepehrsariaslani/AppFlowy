@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { Store } from './store.js';
 import { makeAuth } from './auth.js';
@@ -8,6 +9,7 @@ import { makeRuntime } from './runtime.js';
 import { makeScheduler } from './scheduler.js';
 import { Problem, vault, requireId, textValue } from './security.js';
 import { toolCatalog } from './tools.js';
+import { chatgptVmAccess, enrollChatgptVm, importChatgpt, selfHostedChatgpt } from './chatgpt.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -56,6 +58,13 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           return json(res,200,{status:'ok'});
         } catch { return json(res,503,{status:'unavailable'}); }
       }
+      if (url.pathname==='/agent-api/chatgpt/connector' && req.method==='GET' && selfHostedChatgpt(env)) {
+        const source=await readFile(new URL('./chatgpt-connect.mjs',import.meta.url),'utf8');
+        const script=source.replace('__HAMBAFT_VM_HOST_ID__',env.AGENTS_CHATGPT_HOST_ID);
+        res.writeHead(200,{'content-type':'text/javascript; charset=utf-8','cache-control':'no-store',
+          'content-disposition':'attachment; filename="hambaft-chatgpt-connect.mjs"','x-content-type-options':'nosniff'});
+        res.end(script); return;
+      }
       if (parts.join('/')==='agent-api/oauth/callback' && req.method==='GET') {
         let ws, failed=false;
         try { ws=await oauth.finish(url.searchParams.get('state'),cookie(req,cookieName),url.searchParams.get('code'),auth); }
@@ -75,7 +84,18 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         for (const [name,set] of [['chatgpt',v=>chatgptAvailable=v],['google',v=>googleAvailable=v],['github',v=>githubAvailable=v]]) {
           try { providerConfig(name,env); set(true); } catch {}
         }
-        return json(res,200,{chatgptAvailable,googleAvailable,githubAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),tools:toolCatalog});
+        const activeChatgptId=await store.activeChatgpt(p);
+        const vm=await chatgptVmAccess(pool,p,env);
+        return json(res,200,{chatgptAvailable,chatgptImportAvailable:vm.allowed,chatgptEnrollmentAvailable:vm.enrollment,activeChatgptId,
+          googleAvailable,githubAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),tools:toolCatalog});
+      }
+      if (resource==='chatgpt' && req.method==='POST') {
+        const input=await body(req);
+        if (id==='import') return json(res,201,await importChatgpt({
+          file:input.file,passphrase:input.passphrase,p,env,pool,vault:box,fetchImpl
+        }));
+        if (id==='enroll') { await enrollChatgptVm(pool,p,env,input.code); return json(res,200,{ok:true}); }
+        if (id==='select') { await store.selectChatgpt(p,requireId(input.id)); return json(res,200,{ok:true}); }
       }
       if (resource==='models' && req.method==='GET') return json(res,200,await runtime.models(p));
       if (resource==='usage' && req.method==='GET') {

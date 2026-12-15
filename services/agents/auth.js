@@ -22,10 +22,8 @@ export function makeAuth({pool,secret,cloudUrl,fetchImpl=fetch}) {
   }
   async function session(p) {
     // Check the actual GoTrue session on every use, including background jobs.
-    const found = await pool.query(`SELECT u.email FROM auth.sessions s JOIN auth.users u ON u.id=s.user_id
-      WHERE s.id=$1 AND s.user_id=$2 AND (s.not_after IS NULL OR s.not_after>now())
-      AND s.created_at>now()-interval '30 days' AND u.deleted_at IS NULL
-      AND (u.banned_until IS NULL OR u.banned_until<=now()) AND NOT u.is_anonymous`,[p.session,p.user]);
+    const found = await pool.query(
+      'SELECT email FROM hambaft_agents.valid_session($1::uuid,$2::uuid)',[p.session,p.user]);
     if (!found.rowCount) throw new Problem(401,'session_expired');
     return found.rows[0].email;
   }

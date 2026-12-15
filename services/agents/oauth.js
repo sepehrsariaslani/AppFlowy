@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { hash, random, equal, Problem } from './security.js';
+import { chatgptVmAccess } from './chatgpt.js';
 
 const providers = {
   chatgpt: {
@@ -93,9 +94,18 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
       if (!row?.data?.secret) throw new Problem(404,'connection_missing');
       const context=p.workspace+':'+p.user+':'+id, data=row.data;
       let t=vault.open(data.secret,context);
+      if (data.provider==='chatgpt') {
+        if (t.clientId) {
+          if (!(await chatgptVmAccess(client,p,env)).allowed || t.vmHostId!==env.AGENTS_CHATGPT_HOST_ID) throw new Problem(403,'provider_unavailable');
+        } else providerConfig('chatgpt',env);
+      }
       if (t.expiresAt<Date.now()+60000) {
         if (!t.refresh_token) throw new Problem(401,'provider_reconnect');
-        const next=await tokenRequest(providerConfig(data.provider,env),{grant_type:'refresh_token',refresh_token:t.refresh_token});
+        let config;
+        if (data.provider==='chatgpt' && t.clientId) {
+          config={...providers.chatgpt,clientId:t.clientId};
+        } else config=providerConfig(data.provider,env);
+        const next=await tokenRequest(config,{grant_type:'refresh_token',refresh_token:t.refresh_token});
         if (data.provider==='chatgpt' && next.scope && !String(next.scope).split(/\s+/).includes('chatgpt.tokens.use.direct')) throw new Problem(403,'plan_not_authorized');
         t={...t,...next,refresh_token:next.refresh_token ?? t.refresh_token,expiresAt:Date.now()+Number(next.expires_in ?? 3600)*1000};
         data.secret=vault.seal(t,context);
@@ -112,6 +122,24 @@ export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
       const row=(await client.query("DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind='connection' RETURNING data",[id,p.workspace,p.user])).rows[0];
       await client.query('COMMIT');
       if (!row) throw new Problem(404,'connection_missing');
+      if (row.data.provider==='chatgpt' && row.data.secret) {
+        const t=vault.open(row.data.secret,p.workspace+':'+p.user+':'+id);
+        if (t.clientId && t.refresh_token) {
+          for (let attempt=0;attempt<2;attempt++) {
+            try {
+              const r=await fetchImpl('https://auth.openai.com/api/accounts/oauth/revoke',{
+                method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+                headers:{'content-type':'application/x-www-form-urlencoded'},
+                body:new URLSearchParams({token:t.refresh_token,token_type_hint:'refresh_token',client_id:t.clientId})
+              });
+              if (r.ok) return {revoked:true};
+              if (r.status<500) break;
+            } catch {}
+            if (!attempt) await new Promise(resolve=>setTimeout(resolve,250));
+          }
+          return {revoked:false};
+        }
+      }
       if (row.data.secret && providers[row.data.provider]?.revoke) {
         const t=vault.open(row.data.secret,p.workspace+':'+p.user+':'+id);
         try {
