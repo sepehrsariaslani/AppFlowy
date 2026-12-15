@@ -3718,6 +3718,7 @@
     "reorderHint": "Drag the handles to change question order.",
     "reorderQuestion": "Reorder question",
     "preview": "Preview form",
+    "checkPreviewAnswer": "Check test answer",
     "previewNotice": "Preview only. Submitting here only shows the confirmation screen; no answers are saved."
   },
   "databaseTemplates": {

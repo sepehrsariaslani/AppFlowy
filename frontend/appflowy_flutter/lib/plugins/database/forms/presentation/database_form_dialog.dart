@@ -23,6 +23,7 @@ import 'package:appflowy/plugins/database/forms/form_submission_schema_guard.dar
 import 'package:appflowy/plugins/database/forms/form_standalone_metadata.dart';
 import 'package:appflowy/plugins/database/forms/form_linked_source_guard.dart';
 import 'package:appflowy/plugins/database/forms/presentation/create_standalone_form_dialog.dart';
+import 'package:appflowy/plugins/database/forms/presentation/form_primary_action_label.dart';
 import 'package:appflowy/plugins/database/forms/presentation/form_response_report_dialog.dart';
 import 'package:appflowy/plugins/database/widgets/formula/computed_property_dialog_theme.dart';
 import 'package:appflowy/plugins/document/application/document_service.dart';
@@ -1140,11 +1141,12 @@ class _DatabaseFormDialogState extends State<DatabaseFormDialog> {
     };
   }
 
-  String _primaryActionLabel() {
-    if (_isEditing && !_isPreview) return 'databaseForm.saveForm'.tr();
-    final customText = _submitButtonTextController.text.trim();
-    return customText.isEmpty ? 'databaseForm.submit'.tr() : customText;
-  }
+  String _primaryActionLabel() => databaseFormPrimaryActionLabel(
+        isEditing: _isEditing,
+        isPreview: _isPreview,
+        authoredLabel: _submitButtonTextController.text,
+        localized: (key) => key.tr(),
+      );
 
   Widget _buildConditionEditor(BuildContext context, FieldInfo field) {
     final sources = _conditionSourcesFor(field);
