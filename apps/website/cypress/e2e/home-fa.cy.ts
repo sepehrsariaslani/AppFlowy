@@ -2286,7 +2286,12 @@ it('links the project delivery step to the client approval sample on mobile', ()
   cy.get('[data-testid="hambaft-client-approval"]').within(() => {
     cy.get('h1').should('contain.text', 'پیگیری تأیید تحویل مشتری');
     cy.get('a[download]').should('have.attr', 'href', '/starter-files/hambaft-client-approval.csv');
+    cy.contains('a', 'بازگشت به مرحلهٔ تحویل پروژه')
+      .should('have.attr', 'href', '/use-cases/project-management#project-step-deliver').click();
   });
+  cy.location('pathname').should('eq', '/use-cases/project-management');
+  cy.location('hash').should('eq', '#project-step-deliver');
+  cy.get('#project-step-deliver').should('be.visible').contains('a', 'دیدن نمونهٔ پیگیری تأیید مشتری');
 });
 
 

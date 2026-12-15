@@ -57,7 +57,8 @@ export default function ProjectManagementUseCase() {
       </header>
       <ol aria-label='مراحل مدیریت پروژه' className='mt-8 grid list-none gap-3 md:grid-cols-3'>
         {steps.map(({ id, title, text }, index) => (
-          <li className={surface} key={id} data-testid={`project-step-${id}`}>
+          <li className={`${surface} scroll-mt-24`} key={id} id={id === 'deliver' ? 'project-step-deliver' : undefined}
+            data-testid={`project-step-${id}`}>
             <p className='text-sm text-text-secondary'>مرحلهٔ {['۱', '۲', '۳'][index]}</p>
             <h2 className='mt-2 text-lg font-bold text-text-primary'>{title}</h2>
             <p className='mt-3 text-sm leading-7 text-text-secondary'>{text}</p>
