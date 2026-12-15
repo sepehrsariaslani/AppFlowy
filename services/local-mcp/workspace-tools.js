@@ -1,4 +1,5 @@
 import { parseRecurringStart, publicRecurring, recurringRevision } from './recurring-templates.js';
+import { mutateRowComment, readRowComments } from './native-row-comments.js';
 import { documentSearchText, rankLocalSemantic } from './local-semantic.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
@@ -323,6 +324,22 @@ define('reply_inline_comment', 'به یک نظر موجود در سند پاسخ
 define('resolve_inline_comment', 'وضعیت حل‌شدن یک نظر سند را تغییر می‌دهد.', write({
   page_id: uuid, comment_id: uuid, resolved: { type: 'boolean' },
 }, ['page_id', 'comment_id', 'resolved']), 'write');
+const rowCommentTarget = { database_id: uuid, view_id: uuid, row_id: uuid };
+define('list_row_comments', 'نظرات بومی ردیف و نسخه آن را می‌خواند.', object({
+  ...rowCommentTarget, offset: integer(0, 100000), limit: integer(1, 100),
+}, ['database_id', 'view_id', 'row_id']));
+define('create_row_comment', 'نظر ردیف را می‌نویسد و اشاره‌های معتبر را از مسیر اعلان وب ارسال می‌کند.', write({
+  ...rowCommentTarget, content: string(2000), parent_comment_id: uuid, expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'row_id', 'content', 'expected_revision']), 'write');
+define('update_row_comment', 'متن نظر خود را با کنترل نسخه ویرایش می‌کند.', write({
+  ...rowCommentTarget, comment_id: uuid, content: string(2000), expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'row_id', 'comment_id', 'content', 'expected_revision']), 'write');
+define('resolve_row_comment', 'وضعیت حل‌شدن نظر خود را تغییر می‌دهد.', write({
+  ...rowCommentTarget, comment_id: uuid, resolved: { type: 'boolean' }, expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'row_id', 'comment_id', 'resolved', 'expected_revision']), 'write');
+define('delete_row_comment', 'نظر بدون پاسخ خود را با تأیید صریح حذف می‌کند.', write({
+  ...rowCommentTarget, comment_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['database_id', 'view_id', 'row_id', 'comment_id', 'expected_revision', 'confirm']), 'delete', true);
 const documentBlocksSchema = { type: 'array', minItems: 1, maxItems: 100, items: object({
   type: { type: 'string', enum: ['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code', 'divider', 'toggle_list', 'callout'] },
     text: { type: 'string', maxLength: 100000 }, level: integer(1, 3), checked: { type: 'boolean' },
@@ -627,15 +644,17 @@ const automationCondition = object({
 }, ['field_id', 'operator']);
 const automationConditions = { type: 'array', maxItems: 10, items: automationCondition };
 const automationCells = { type: 'object', maxProperties: 20 };
+const automationNotification = object({ view_id: uuid, recipient_id: uuid, message: string(1800) }, ['view_id', 'recipient_id', 'message']);
 define('list_automations', 'گردش‌کارهای دستی همین حساب در MCP را فهرست می‌کند.', object({ database_id: uuid }));
 define('get_automation', 'گردش‌کار دستی و نسخه آن را می‌خواند.', object({ automation_id: uuid }, ['automation_id']));
 define('create_automation', 'گردش‌کار دستی غیرفعال برای تغییر سلول‌های همان ردیف می‌سازد.', write({
   database_id: uuid, name: string(200), trigger: { type: 'string', enum: ['manual', 'field_changed'] }, trigger_field_id: fieldId,
-  conditions: automationConditions, cells: automationCells,
+  conditions: automationConditions, cells: automationCells, notification: automationNotification,
 }, ['database_id', 'name', 'trigger', 'conditions', 'cells']), 'write');
 define('update_automation', 'گردش‌کار دستی همین حساب را با کنترل نسخه ویرایش می‌کند.', write({
   automation_id: uuid, expected_revision: revisionSchema, name: string(200),
   conditions: automationConditions, cells: automationCells, trigger: { type: 'string', enum: ['manual', 'field_changed'] }, trigger_field_id: fieldId,
+  notification: automationNotification, clear_notification: { type: 'boolean' },
 }, ['automation_id', 'expected_revision']), 'write');
 for (const [name, description] of [
   ['disable_automation', 'گردش‌کار دستی را غیرفعال می‌کند.'],
@@ -1398,6 +1417,23 @@ async function validateAutomationTrigger(context, databaseId, trigger, fieldId, 
   } finally { native.doc.destroy(); }
 }
 
+async function validateAutomationNotification(context, databaseId, notification) {
+  if (!notification) return;
+  const { cloud, token, workspaceId } = context, base = '/api/workspace/' + workspaceId;
+  if (notification.recipient_id === context.userId) throw new ToolError('VALIDATION_ERROR', 'گیرنده اعلان باید فرد دیگری باشد.');
+  if (notification.message !== notification.message.trim() || !notification.message || /@\[/.test(notification.message)) {
+    throw new ToolError('VALIDATION_ERROR', 'متن اعلان باید ساده و بدون اشاره دیگر باشد.');
+  }
+  const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+  try { describeNativeView(native, notification.view_id); } finally { native.doc.destroy(); }
+  await assertPageWritable(cloud, token, base, notification.view_id);
+  const directory = await cloud(base + '/mentionable-person', token);
+  if (!Array.isArray(directory?.persons) || !directory.persons.some((p) => p.invited === false &&
+      (p.person_id ?? p.uuid) === notification.recipient_id)) {
+    throw new ToolError('PERMISSION_DENIED', 'گیرنده اعلان در فضای کاری قابل انتخاب نیست.');
+  }
+}
+
 // Capture only fingerprints and revisions. Cell contents never enter the watch journal.
 export async function snapshotAutomationTrigger(context, databaseId, fieldId) {
   const { cloud, token, workspaceId } = context, base = '/api/workspace/' + workspaceId;
@@ -2062,10 +2098,12 @@ export async function executeExtended(name, args, context) {
       validateAutomationName(args.name);
       await validateAutomationPlan(context, args.database_id, args.conditions, args.cells);
       await validateAutomationTrigger(context, args.database_id, args.trigger, args.trigger_field_id, args.cells);
+      await validateAutomationNotification(context, args.database_id, args.notification);
       const rule = { automation_id: randomUUID(), user_id: userId, workspace_id: workspaceId,
         database_id: args.database_id, name: args.name, trigger: args.trigger,
         ...(args.trigger_field_id ? { trigger_field_id: args.trigger_field_id } : {}), conditions: args.conditions,
-        cells: args.cells, enabled: buttonMode, ...(buttonMode ? { kind: 'button' } : {}), version: 1, updated_at: Date.now() };
+        cells: args.cells, ...(args.notification ? { notification: args.notification } : {}),
+        enabled: buttonMode, ...(buttonMode ? { kind: 'button' } : {}), version: 1, updated_at: Date.now() };
       rule.revision = automationRevision(rule);
       await store.update((state) => {
         state.automations ??= {};
@@ -2095,7 +2133,9 @@ export async function executeExtended(name, args, context) {
       }
       if (name === 'update_automation' || name === 'enable_automation') {
         if (args.name !== undefined) validateAutomationName(args.name);
+        if (args.clear_notification && args.notification) throw new ToolError('VALIDATION_ERROR', 'تنظیم و پاک‌کردن اعلان هم‌زمان مجاز نیست.');
         await validateAutomationPlan(context, rule.database_id, args.conditions ?? rule.conditions, args.cells ?? rule.cells);
+        await validateAutomationNotification(context, rule.database_id, args.clear_notification ? undefined : args.notification ?? rule.notification);
         const trigger = args.trigger ?? rule.trigger;
         const fieldId = trigger === 'manual' ? args.trigger_field_id : args.trigger_field_id ?? rule.trigger_field_id;
         await validateAutomationTrigger(context, rule.database_id, trigger, fieldId, args.cells ?? rule.cells);
@@ -2113,7 +2153,8 @@ export async function executeExtended(name, args, context) {
           throw new ToolError('VERSION_CONFLICT', 'گردش‌کار هم‌زمان تغییر کرده است.');
         }
         if (name === 'update_automation') {
-          for (const key of ['name', 'conditions', 'cells', 'trigger', 'trigger_field_id']) if (args[key] !== undefined) current[key] = args[key];
+          for (const key of ['name', 'conditions', 'cells', 'trigger', 'trigger_field_id', 'notification']) if (args[key] !== undefined) current[key] = args[key];
+          if (args.clear_notification) delete current.notification;
           if (current.trigger === 'manual') delete current.trigger_field_id;
           current.enabled = buttonMode;
         } else if (name === 'delete_automation') { current.deleted = true; current.enabled = false; }
@@ -2142,6 +2183,7 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('PERMISSION_DENIED', 'محرک خودکار فقط از مسیر اجرای مجاز اجرا می‌شود.');
     }
     const fields = await validateAutomationPlan(context, rule.database_id, rule.conditions, rule.cells, name === 'run_automation');
+    await validateAutomationNotification(context, rule.database_id, rule.notification);
     const refs = await cloud(base + '/database/' + rule.database_id + '/row', token);
     if (!Array.isArray(refs) || !refs.some((ref) => ref.id === args.row_id)) {
       throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه گردش‌کار تعلق ندارد.');
@@ -2170,15 +2212,30 @@ export async function executeExtended(name, args, context) {
       if (state.automationRuns.length > 2000) state.automationRuns = state.automationRuns.slice(-2000);
     });
     try {
+      let notificationStatus;
       if (matched) await executeExtended('update_database_row', { database_id: rule.database_id, row_id: args.row_id,
         cells: rule.cells, expected_revision: revision, idempotency_key: args.idempotency_key }, context);
+      if (matched && rule.notification) {
+        const row = await readNativeRow({ cloud, token, workspaceId, databaseId: rule.database_id, rowId: args.row_id, write: true });
+        let nextRevision;
+        try { nextRevision = row.revision; } finally { row.doc.destroy(); }
+        const notification = rule.notification;
+        const comment = await executeExtended('create_row_comment', { database_id: rule.database_id, view_id: notification.view_id,
+          row_id: args.row_id, expected_revision: nextRevision, content: notification.message + ' @[عضو](' + notification.recipient_id + ')',
+          idempotency_key: 'notify-' + digest([args.idempotency_key, rule.automation_id]) }, context);
+        notificationStatus = comment.notification_status;
+        if (notificationStatus !== 'sent') throw new ToolError('PARTIAL_FAILURE', 'ارسال اعلان تأیید نشد.', false, { comment_id: comment.comment_id });
+      }
       await store.update((state) => { const item = state.automationRuns.find((r) => r.run_id === run.run_id);
         if (item) { item.status = matched ? 'completed' : 'skipped'; item.finished_at = Date.now(); } });
-      return { run_id: run.run_id, status: matched ? 'completed' : 'skipped', matched };
+      return { run_id: run.run_id, status: matched ? 'completed' : 'skipped', matched,
+        ...(notificationStatus ? { notification_status: notificationStatus } : {}) };
     } catch (error) {
       await store.update((state) => { const item = state.automationRuns.find((r) => r.run_id === run.run_id);
-        if (item) { item.status = 'unknown'; item.finished_at = Date.now(); } });
-      throw new ToolError('PARTIAL_FAILURE', 'نتیجه اجرای گردش‌کار تأیید نشد. تاریخچه اجرا را بررسی کنید.', false, { run_id: run.run_id });
+        if (item) { item.status = 'unknown'; item.finished_at = Date.now();
+          if (error instanceof ToolError) item.error_code = error.code; } });
+      throw new ToolError('PARTIAL_FAILURE', 'نتیجه اجرای گردش‌کار تأیید نشد. تاریخچه اجرا را بررسی کنید.', false,
+        { run_id: run.run_id, ...(error instanceof ToolError && isUuid(error.details?.comment_id) ? { comment_id: error.details.comment_id } : {}) });
     }
   }
   if (name === 'export_database' || name === 'preview_import_database' || name === 'import_database') {
@@ -2354,6 +2411,63 @@ export async function executeExtended(name, args, context) {
     });
   }
   if (name === 'preview_inline_comment_delete') return findInlineComment(context, args.page_id, args.comment_id);
+  if (['list_row_comments', 'create_row_comment', 'update_row_comment', 'resolve_row_comment', 'delete_row_comment'].includes(name)) {
+    const writing = name !== 'list_row_comments';
+    await databaseAccess(cloud, token, base, args.database_id, writing);
+    const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+    try { describeNativeView(native, args.view_id); } finally { native.doc.destroy(); }
+    if (writing) await assertPageWritable(cloud, token, base, args.view_id);
+    else await pageInfo(cloud, token, base, args.view_id);
+    const refs = await cloud(base + '/database/' + args.database_id + '/row', token);
+    if (!Array.isArray(refs) || !refs.some((row) => row.id === args.row_id)) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به این پایگاه تعلق ندارد.');
+    }
+    const rowContext = { cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id };
+    const row = await readNativeRow({ ...rowContext, write: writing });
+    let comments, revision;
+    try { comments = readRowComments(row); revision = row.revision; } finally { row.doc.destroy(); }
+    if (!writing) {
+      const offset = args.offset ?? 0, limit = args.limit ?? 50;
+      return { revision, comments: comments.slice(offset, offset + limit),
+        next_offset: offset + limit < comments.length ? offset + limit : null };
+    }
+    if (name === 'delete_row_comment' && (args.confirm !== true || !String(context.scope ?? '').split(/\s+/).includes('delete'))) {
+      throw new ToolError('PERMISSION_DENIED', 'مجوز حذف و تأیید صریح لازم است.');
+    }
+    if (args.content !== undefined && !args.content.trim()) throw new ToolError('VALIDATION_ERROR', 'متن نظر خالی است.');
+    const profile = await cloud('/api/user/profile', token);
+    if (!isUuid(userId) || profile?.uuid !== userId) throw new ToolError('PERMISSION_DENIED', 'هویت نویسنده تأیید نشد.');
+    const mentions = (text) => [...new Set([...String(text ?? '').matchAll(/@\[[^\]\n]+\]\(([^)\s]+)\)/g)]
+      .map((match) => match[1]).filter(isUuid))];
+    const previous = comments.find((item) => item.id === args.comment_id);
+    const oldMentions = new Set(mentions(previous?.content));
+    const mentioned = mentions(args.content).filter((id) => !oldMentions.has(id) && id !== userId);
+    let participants = args.parent_comment_id ? [...new Set(comments.filter((item) =>
+      item.id === args.parent_comment_id || item.parent_comment_id === args.parent_comment_id)
+      .map((item) => item.author_id).filter((id) => isUuid(id) && id !== userId))] : [];
+    if (mentioned.length || participants.length) {
+      const directory = await cloud(base + '/mentionable-person', token);
+      if (!Array.isArray(directory?.persons)) throw new ToolError('UPSTREAM_ERROR', 'فهرست افراد قابل انتخاب معتبر نیست.', true);
+      const allowed = new Set(directory.persons.filter((p) => p.invited === false).map((p) => p.person_id ?? p.uuid));
+      if (mentioned.length > 20 || mentioned.some((id) => !allowed.has(id))) {
+        throw new ToolError('PERMISSION_DENIED', 'اشاره به یکی از افراد مجاز نیست یا تعداد اشاره‌ها زیاد است.');
+      }
+      participants = participants.filter((id) => allowed.has(id));
+    }
+    const action = ({ create_row_comment: 'create', update_row_comment: 'update', resolve_row_comment: 'resolve', delete_row_comment: 'delete' })[name];
+    const result = await mutateRowComment(rowContext, action, args, userId);
+    let notificationStatus = 'not_requested';
+    if (mentioned.length || participants.length) {
+      try {
+        await request(`${base}/database/${args.view_id}/row/${args.row_id}/comment/notification`, 'POST', {
+          comment_id: result.comment_id, content: args.content, ...(args.parent_comment_id ? { parent_comment_id: args.parent_comment_id } : {}),
+          mentioned_user_uuids: mentioned, reply_participant_uuids: participants,
+        });
+        notificationStatus = 'sent';
+      } catch { notificationStatus = 'unknown'; }
+    }
+    return { ...result, notification_status: notificationStatus };
+  }
   if (name === 'delete_inline_comment') {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح حذف نظر لازم است.');
     await commentAccess(context, args.page_id, true);

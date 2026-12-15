@@ -224,3 +224,40 @@ test('observes field changes only after consent and executes through the audited
     assert.ok(runs.some(r => r.kind === 'trigger' && r.status === 'completed'));
   } finally { f.close(); }
 });
+
+test('writes native row comments and sends validated mentions for an automation', async () => {
+  const f = fixture(), recipient = '12345678-1234-4234-8234-123456789abc';
+  try {
+    const views = f.docs.get(db).getMap('data').get('database').get('views'), v = new Y.Map();
+    views.set(view, v); v.set('id', view); v.set('database_id', db);
+    const cloud = f.context.cloud, notifications = [];
+    f.context.cloud = async (path, token, options) => {
+      if (path.endsWith('/page-view/' + view)) return { view_id: view };
+      if (path.endsWith('/mentionable-person')) return { persons: [{ person_id: recipient, invited: false }] };
+      if (path.endsWith('/comment/notification')) { notifications.push(options.body); return null; }
+      return cloud(path, token, options);
+    };
+    const target = { database_id: db, view_id: view, row_id: ids[0] };
+    const created = (await f.run('create_row_comment', { ...target, content: 'سلام @[همکار](' + recipient + ')',
+      expected_revision: await f.revision(ids[0]), idempotency_key: 'row-comment-1' })).data;
+    assert.equal(created.notification_status, 'sent');
+    assert.deepEqual(notifications[0].mentioned_user_uuids, [recipient]);
+    const listed = await executeExtended('list_row_comments', target, f.context);
+    assert.equal(listed.comments[0].id, created.comment_id);
+    const resolved = (await f.run('resolve_row_comment', { ...target, comment_id: created.comment_id, resolved: true,
+      expected_revision: listed.revision, idempotency_key: 'row-resolve-1' })).data;
+    assert.equal((await executeExtended('list_row_comments', target, f.context)).comments[0].resolved, true);
+    await f.run('delete_row_comment', { ...target, comment_id: created.comment_id, confirm: true,
+      expected_revision: resolved.revision, idempotency_key: 'row-delete-1' });
+    const draft = (await f.run('create_automation', { database_id: db, name: 'اطلاع مسئول', trigger: 'manual',
+      conditions: [], cells: { amount: 12 }, notification: { view_id: view, recipient_id: recipient, message: 'تسک تکمیل شد' },
+      idempotency_key: 'notify-create-1' })).data;
+    const enabled = (await f.run('enable_automation', { automation_id: draft.automation_id, expected_revision: draft.revision,
+      idempotency_key: 'notify-enable-1' })).data;
+    const result = await f.run('run_automation', { automation_id: enabled.automation_id, row_id: ids[0],
+      expected_revision: enabled.revision, expected_row_revision: await f.revision(ids[0]), confirm: true,
+      idempotency_key: 'notify-run-1' });
+    assert.equal(result.data.notification_status, 'sent'); assert.equal(notifications.length, 2);
+    assert.equal(f.value(ids[0]), '12');
+  } finally { f.close(); }
+});
