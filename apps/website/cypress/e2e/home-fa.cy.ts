@@ -1853,7 +1853,9 @@ it('marks the active Persian top-level link on desktop and in the mobile menu', 
 
 it('keeps invoice CSV downloads available while explaining the real-use limits in Persian', () => {
   cy.viewport(390, 844);
-  cy.visit('/use-cases/sales-invoice');
+  cy.visit('/use-cases');
+  cy.get('[data-testid="hambaft-use-cases"]').contains('a', 'نمونهٔ فاکتور فروش').click();
+  cy.location('pathname').should('eq', '/use-cases/sales-invoice');
   cy.get('main').should('have.length', 1).and('have.attr', 'id', 'hambaft-main-content');
   cy.get('a.hambaft-skip-link').should('have.attr', 'href', '#hambaft-main-content');
   cy.get('#hambaft-main-content [data-testid="hambaft-sales-invoice-guide"]').should('have.attr', 'dir', 'rtl').within(() => {
@@ -1866,6 +1868,12 @@ it('keeps invoice CSV downloads available while explaining the real-use limits i
       cy.contains('p', 'فرمول یا رول‌آپ').should('contain.text', 'جدا از جمع زیرجدول');
     });
   });
+  cy.get('[data-testid="hambaft-sales-invoice-guide"] nav[aria-label="مسیر صفحه"]').within(() => {
+    cy.get('[aria-current="page"]').should('have.text', 'فاکتور فروش');
+    cy.contains('a', 'کاربردها').click();
+  });
+  cy.location('pathname').should('eq', '/use-cases');
+  cy.get('[data-testid="hambaft-use-cases"]').contains('h1', 'کاربردهای هم‌بافت').should('be.visible');
 });
 
 it('finds meeting follow-up in Persian help and opens the checklist guide on mobile', () => {

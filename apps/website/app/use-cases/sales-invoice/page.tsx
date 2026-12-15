@@ -21,7 +21,7 @@ export default function SalesInvoiceGuidePage() {
       className='mx-auto w-full max-w-[900px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
-      <HambaftBreadcrumbs current='فاکتور فروش' />
+      <HambaftBreadcrumbs current='فاکتور فروش' parents={[{ href: '/use-cases', label: 'کاربردها' }]} />
       <header className='mt-5'>
         <h1 className='text-style-h1 font-bold text-text-primary'>{title}</h1>
         <p className='mt-4 text-base leading-8 text-text-secondary'>
