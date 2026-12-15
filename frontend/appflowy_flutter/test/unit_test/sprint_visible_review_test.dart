@@ -40,6 +40,16 @@ void main() {
     expect(tester.widget<TextField>(input).focusNode?.hasFocus, isTrue);
     await tester.enterText(input, 'پکیج ۱۲');
     await tester.pump();
+    final controller = tester.widget<TextField>(input).controller!;
+    const composing = TextRange(start: 0, end: 4);
+    controller.value = controller.value.copyWith(composing: composing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(query, 'پکیج ۱۲');
+    expect(controller.text, 'پکیج ۱۲');
+    expect(controller.value.composing, composing);
+
+    controller.value = controller.value.copyWith(composing: TextRange.empty);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     expect(query, '');
