@@ -32,8 +32,19 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const dir = await mkdtemp(join(tmpdir(), 'hambaft-mcp-'));
   const store = await new JsonStore(join(dir, 'store.json')).open();
   const calls = [];
+  let databaseReadFailures = 0;
+  let databaseReadAttempts = 0;
+  let failRowWrite = false;
   const fetchImpl = async (url, options) => {
     calls.push({ path: url.pathname, token: options.headers.authorization.slice(7) });
+    if (url.pathname.endsWith('/database') && options.method === 'GET') {
+      databaseReadAttempts++;
+      if (databaseReadFailures > 0) {
+        databaseReadFailures--;
+        throw new TypeError('connection failed');
+      }
+    }
+    if (failRowWrite && url.pathname.endsWith('/row') && options.method === 'POST') throw new TypeError('connection failed');
     if (url.pathname.includes('/history/')) {
       assert.equal(options.headers.accept, 'application/octet-stream');
       return new Response(Uint8Array.from([255]));
@@ -107,7 +118,9 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const tools = (await (await rpc('tools/list')).json()).result.tools;
   assert.ok(tools.length >= 30);
   assert.equal(new Set(tools.map((tool) => tool.name)).size, tools.length);
-  for (const name of ['get_capabilities', 'list_page_versions', 'get_page_version', 'get_row_history', 'search_pages', 'search_databases', 'search_rows', 'create_project', 'create_task', 'create_subtask',
+  for (const name of ['list_templates', 'create_template', 'list_template_categories', 'list_template_creators',
+    'update_database', 'delete_database', 'delete_database_row', 'create_linked_database_view',
+    'get_capabilities', 'list_page_versions', 'get_page_version', 'get_row_history', 'search_pages', 'search_databases', 'search_rows', 'create_project', 'create_task', 'create_subtask',
     'update_project', 'update_task', 'complete_task', 'get_project_summary', 'get_project_progress', 'create_page', 'create_database', 'create_database_field', 'update_database_field',
     'create_relation_field', 'create_database_view', 'update_database_view', 'update_database_row',
     'create_rollup_field', 'create_formula_field', 'create_dashboard', 'get_dashboard', 'update_dashboard',
@@ -124,6 +137,15 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal(listed.result.isError, undefined);
   assert.equal(listed.result.structuredContent.success, true);
   assert.equal(listed.result.structuredContent.data[0].id, database);
+  databaseReadFailures = 2;
+  const attemptsBefore = databaseReadAttempts;
+  const recovered = await (await rpc('tools/call', { name: 'list_databases', arguments: {} })).json();
+  assert.equal(recovered.result.structuredContent.success, true);
+  assert.equal(databaseReadAttempts - attemptsBefore, 3);
+  databaseReadFailures = 3;
+  const unavailable = await (await rpc('tools/call', { name: 'list_databases', arguments: {} })).json();
+  assert.equal(unavailable.result.structuredContent.error.code, 'UPSTREAM_ERROR');
+  assert.equal(unavailable.result.structuredContent.error.details.cause, 'connection_or_response');
   const preview = await (await rpc('tools/call', { name: 'get_page_version',
     arguments: { page_id: database, version_id: loginSession } })).json();
   assert.equal(preview.result.structuredContent.error.code, 'VERSION_CONFLICT');
@@ -146,6 +168,12 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   }, writeTokens.access_token)).json();
   assert.equal(repeated.result.structuredContent.meta.replayed, true);
   assert.equal(calls.filter((call) => call.path.endsWith('/row')).length, 1);
+  failRowWrite = true;
+  const failedWrite = await (await json('/mcp', { jsonrpc: '2.0', id: 5, method: 'tools/call',
+    params: { name: 'create_database_row', arguments: { database_id: database, cells: { SqwRg1: 'Test' }, idempotency_key: 'row-create-002' } },
+  }, writeTokens.access_token)).json();
+  assert.equal(failedWrite.result.structuredContent.error.code, 'UPSTREAM_ERROR');
+  assert.equal(calls.filter((call) => call.path.endsWith('/row')).length, 2);
   const deniedDelete = await (await json('/mcp', {
     jsonrpc: '2.0', id: 4, method: 'tools/call',
     params: { name: 'apply_changes', arguments: { preview_id: database, confirm: true, idempotency_key: 'delete-001' } },

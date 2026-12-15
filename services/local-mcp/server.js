@@ -174,56 +174,76 @@ function extractData(payload, allowEmpty = false) {
 
 function createCloudApi(config, fetchImpl) {
   return async function cloudApi(path, token, options = {}) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 20_000);
-    try {
-      const response = await fetchImpl(new URL(path, config.cloudBaseUrl), {
-        method: options.method ?? 'GET',
-        redirect: 'error',
-        signal: controller.signal,
-        headers: {
-          authorization: `Bearer ${token}`,
-          accept: options.binary === true ? 'application/octet-stream' : 'application/json',
-          ...(path.endsWith('/web-update') ? { 'client-version': 'web', 'device-id': 'hambaft-mcp' } : {}),
-          ...(path.includes('/inline-comment') ? { 'device-id': 'hambaft-mcp' } : {}),
-          ...(typeof options.idempotencyKey === 'string' && /^[a-f0-9]{64}$/.test(options.idempotencyKey)
-            ? { 'Idempotency-Key': options.idempotencyKey } : {}),
-          ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
-        },
-        ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
-      });
-      if (response.status === 401) {
-        reportSessionFailure('cloud_rejected_session');
-        throw new HttpError(401, 'invalid_session', 'invalid_session');
+    const readOnly = !options.method || options.method === 'GET';
+    const attempts = readOnly ? 3 : 1;
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), readOnly ? 8_000 : 20_000);
+      try {
+        const response = await fetchImpl(new URL(path, config.cloudBaseUrl), {
+          method: options.method ?? 'GET',
+          redirect: 'error',
+          signal: controller.signal,
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: options.binary === true ? 'application/octet-stream' : 'application/json',
+            ...(path.endsWith('/web-update') ? { 'client-version': 'web', 'device-id': 'hambaft-mcp' } : {}),
+            ...(path.includes('/inline-comment') ? { 'device-id': 'hambaft-mcp' } : {}),
+            ...(typeof options.idempotencyKey === 'string' && /^[a-f0-9]{64}$/.test(options.idempotencyKey)
+              ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+            ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
+          },
+          ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+        });
+        if (readOnly && [429, 500, 502, 503, 504].includes(response.status) && attempt + 1 < attempts) {
+          await response.body?.cancel().catch(() => {});
+          continue;
+        }
+        if (response.status === 401) {
+          reportSessionFailure('cloud_rejected_session');
+          throw new HttpError(401, 'invalid_session', 'invalid_session');
+        }
+        if (response.status === 403 || response.status === 404) {
+          throw new HttpError(403, 'forbidden', 'not_workspace_member', 'این حساب به workspace انتخاب‌شده دسترسی ندارد.');
+        }
+        if (!response.ok) {
+          const error = new HttpError(502, 'temporarily_unavailable', 'upstream_http', 'Cloud محلی پاسخ موفق نداد.');
+          error.upstreamStatus = response.status;
+          throw error;
+        }
+        if (options.binary === true) {
+          const limit = 2 * 1024 * 1024;
+          if (Number(response.headers.get('content-length')) > limit) throw new HttpError(502, 'response_too_large', 'response_too_large');
+          const reader = response.body?.getReader();
+          if (!reader) throw new HttpError(502, 'invalid_response', 'invalid_response');
+          const chunks = []; let size = 0;
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              size += value.byteLength;
+              if (size > limit) throw new HttpError(502, 'response_too_large', 'response_too_large');
+              chunks.push(Buffer.from(value));
+            }
+          } finally { await reader.cancel().catch(() => {}); }
+          return Buffer.concat(chunks);
+        }
+        const payload = await response.json();
+        // Cloud can return an HTTP 200 envelope with a transient application error.
+        if (readOnly && [-5, 1005, 1017, 1020, 1023, 1054, 1057].includes(payload?.code) && attempt + 1 < attempts) {
+          continue;
+        }
+        return extractData(payload, options.method && options.method !== 'GET');
+      } catch (error) {
+        if (error instanceof HttpError) throw error;
+        if (readOnly && attempt + 1 < attempts) continue;
+        const failure = new HttpError(502, 'temporarily_unavailable', 'upstream_connection', 'ارتباط با Cloud محلی برقرار نشد.');
+        failure.upstreamCause = controller.signal.aborted ? 'timeout' : 'connection_or_response';
+        throw failure;
+      } finally {
+        clearTimeout(timeout);
       }
-      if (response.status === 403 || response.status === 404) {
-        throw new HttpError(403, 'forbidden', 'not_workspace_member', 'این حساب به workspace انتخاب‌شده دسترسی ندارد.');
-      }
-      if (!response.ok) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
-      if (options.binary === true) {
-        const limit = 2 * 1024 * 1024;
-        if (Number(response.headers.get('content-length')) > limit) throw new HttpError(502, 'response_too_large', 'response_too_large');
-        const reader = response.body?.getReader();
-        if (!reader) throw new HttpError(502, 'invalid_response', 'invalid_response');
-        const chunks = []; let size = 0;
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            size += value.byteLength;
-            if (size > limit) throw new HttpError(502, 'response_too_large', 'response_too_large');
-            chunks.push(Buffer.from(value));
-          }
-        } finally { await reader.cancel().catch(() => {}); }
-        return Buffer.concat(chunks);
-      }
-      const payload = await response.json();
-      return extractData(payload, options.method && options.method !== 'GET');
-    } catch (error) {
-      if (error instanceof HttpError) throw error;
-      throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable', 'ارتباط با Cloud محلی برقرار نشد.');
-    } finally {
-      clearTimeout(timeout);
     }
   };
 }
@@ -331,7 +351,10 @@ function toolFailure(error) {
   if (error instanceof HttpError) return {
     code: error.status === 401 ? 'INVALID_SESSION' : error.status === 403 ? 'PERMISSION_DENIED'
       : error.status === 400 ? 'VALIDATION_ERROR' : 'UPSTREAM_ERROR',
-    message: error.message, details: {}, retryable: error.status >= 500,
+    message: error.message, details: {
+      ...(error.upstreamStatus ? { upstream_status: error.upstreamStatus } : {}),
+      ...(error.upstreamCause ? { cause: error.upstreamCause } : {}),
+    }, retryable: error.status >= 500,
   };
   return { code: 'INTERNAL_ERROR', message: 'اجرای ابزار ناموفق بود.', details: {}, retryable: false };
 }
@@ -370,13 +393,18 @@ async function executeTool(name, args, session, config, cloudApi) {
     collectViews(folder, viewNames);
     if (!Array.isArray(databases)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
     const accessible = [];
-    for (const database of databases) {
-      try {
-        await databaseAccess(cloudApi, cloudToken, base, database.id);
-        accessible.push(database);
-      } catch (error) {
-        if (!(error instanceof ToolError && error.code === 'PERMISSION_DENIED') && !(error instanceof HttpError && error.status === 403)) throw error;
-      }
+    // Permission checks remain mandatory. Bound concurrency to protect Cloud's connection pool.
+    for (let offset = 0; offset < databases.length; offset += 4) {
+      const batch = await Promise.all(databases.slice(offset, offset + 4).map(async (database) => {
+        try {
+          await databaseAccess(cloudApi, cloudToken, base, database.id);
+          return database;
+        } catch (error) {
+          if ((error instanceof ToolError && error.code === 'PERMISSION_DENIED') || (error instanceof HttpError && error.status === 403)) return null;
+          throw error;
+        }
+      }));
+      accessible.push(...batch.filter(Boolean));
     }
     return accessible.map((database) => ({
       id: database.id,
@@ -926,7 +954,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             const args = body.params?.arguments ?? {};
             const token = mintCloudUserToken(session, config.jwtSecret);
             await requireWorkspace(cloudApi, token, session.workspace_id);
-            const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store };
+            const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store, origin: config.origin };
             const result = extendedSpec(name)
               ? await runAudited(name, args, context, () => executeExtended(name, args, context))
               : { data: await executeTool(name, validateToolArgs(name, args), session, config, cloudApi) };
@@ -938,6 +966,12 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             if (result.replayed) meta.replayed = true;
             sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(result.data, false, meta) });
           } catch (error) {
+            if (error instanceof HttpError && error.status >= 500 || error instanceof ToolError && error.code === 'UPSTREAM_ERROR') {
+              console.warn(JSON.stringify({
+                event: 'mcp_upstream_failure', request_id: meta.request_id, tool: name,
+                reason: error.reason ?? error.code, upstream_status: error.upstreamStatus, cause: error.upstreamCause,
+              }));
+            }
             const result = toolResult(toolFailure(error), true, meta);
             if (error instanceof HttpError && error.error === 'insufficient_scope') {
               const scopes = definition.requiredScope === 'read' ? 'read' : `read ${definition.requiredScope}`;

@@ -67,6 +67,16 @@ define('get_page', 'مشخصات یک صفحه قابل دسترسی را می�
 define('create_page', 'یک صفحه سند در فضای کاری می‌سازد.', write({
   parent_id: uuid, name: string(200), page_data: { type: 'object' },
 }, ['parent_id', 'name']), 'write');
+define('list_templates', 'قالب‌های منتشرشده مرکز قالب همین سرور را می‌خواند.', object({ query: string(200), category_id: uuid }));
+define('list_template_categories', 'دسته‌های مرکز قالب همین سرور را می‌خواند.', object({}));
+define('list_template_creators', 'سازندگان ثبت‌شده مرکز قالب را می‌خواند.', object({}));
+define('create_template', 'صفحه از قبل منتشرشده را در مرکز قالب ثبت می‌کند. Cloud به دسترسی مدیر مرکز قالب نیاز دارد.', write({
+  page_id: uuid, name: string(200), description: { type: 'string', maxLength: 2000 },
+  about: { type: 'string', maxLength: 10000 }, creator_id: uuid,
+  category_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
+  related_view_ids: { type: 'array', maxItems: 20, items: uuid },
+  is_new_template: { type: 'boolean' }, is_featured: { type: 'boolean' }, confirm_publish: { type: 'boolean' },
+}, ['page_id', 'name', 'description', 'about', 'creator_id', 'category_ids', 'confirm_publish']), 'admin');
 define('create_folder', 'یک پوشه در زیر صفحه والد می‌سازد.', write({ parent_id: uuid, name: string(200) }, ['parent_id', 'name']), 'write');
 define('update_page', 'نام صفحه را تغییر می‌دهد.', write({ page_id: uuid, name: string(200) }, ['page_id', 'name']), 'write');
 define('move_page', 'صفحه را به والد دیگری منتقل می‌کند.', write({
@@ -156,6 +166,10 @@ define('restore_database_rows', 'حداکثر ۲۰ ردیف سطل زباله ر
 define('create_database_view', 'نمای پیوندی جدول، برد یا تقویم را از یک نمای موجود می‌سازد.', write({
   view_id: uuid, name: string(200), layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
 }, ['view_id', 'name', 'layout']), 'write');
+define('create_linked_database_view', 'نمای پیوندی پایگاه را زیر صفحه مقصد می‌سازد.', write({
+  database_id: uuid, view_id: uuid, parent_id: uuid, name: string(200),
+  layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
+}, ['database_id', 'view_id', 'parent_id', 'name', 'layout']), 'write');
 const dashboardSource = object({ database_id: uuid, view_id: uuid }, ['database_id', 'view_id']);
 const widgetId = string(128);
 define('create_dashboard', 'داشبورد پیوندی با نماهای یک یا چند پایگاه داده مجاز می‌سازد.', write({
@@ -219,6 +233,9 @@ define('query_chart_data', 'داده نمودارهای ساده را تا ۲۰�
 define('create_database', 'پایگاه داده جدولی و فیلدهای اولیه را می‌سازد.', write({
   parent_id: uuid, name: string(200), fields: { type: 'array', maxItems: 20, items: fieldDefinition },
 }, ['parent_id', 'name']), 'write');
+define('update_database', 'نام نمای اصلی یا پیوندی پایگاه را با کنترل نسخه ساختار تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, name: string(200), expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'name', 'expected_revision']), 'write');
 define('get_database_field', 'مشخصات یک فیلد را می‌خواند.', object({ database_id: uuid, field_id: fieldId }, ['database_id', 'field_id']));
 define('create_database_field', 'فیلد از نوع پشتیبانی‌شده را به پایگاه داده می‌افزاید.', write({
   database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid,
@@ -310,7 +327,7 @@ define('get_database_restore_job', 'وضعیت درخواست بازیابی پ�
   database_id: uuid, job_id: uuid,
 }, ['database_id', 'job_id']));
 define('preview_changes', 'عملیات حذف یا بازیابی پایگاه را پیش از تأیید پیش‌نمایش می‌کند.', object({
-  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid,
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid,
   page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   field_id: fieldId, option_id: fieldId, version_id: uuid,
@@ -322,6 +339,12 @@ define('delete_page', 'با پیش‌نمایش معتبر و تأیید صری�
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('delete_database_rows', 'ردیف‌های پیش‌نمایش‌شده را به سطل زباله پایگاه می‌برد.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('delete_database_row', 'یک ردیف را پس از پیش‌نمایش حذف ردیف‌ها به سطل زباله می‌برد.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('delete_database', 'پایگاه تک‌نمای پیش‌نمایش‌شده را به سطل زباله می‌برد.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('delete_select_option', 'گزینه انتخاب پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
@@ -660,6 +683,19 @@ async function listDatabases(cloud, token, base) {
   return databases;
 }
 
+async function databaseTrashPage(cloud, token, base, databaseId) {
+  await databaseAccess(cloud, token, base, databaseId, true);
+  const db = (await listDatabases(cloud, token, base)).find((item) => item.id === databaseId);
+  const permission = await cloud(`${base}/collab/${databaseId}/permission?collab_type=1`, token);
+  const viewId = permission.governing_view_id;
+  if (!db || !isUuid(viewId) || !Array.isArray(db.views) || db.views.length !== 1 || db.views[0].view_id !== viewId) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'حذف پایگاه دارای چند نما یا والد نامشخص پشتیبانی نمی‌شود.');
+  }
+  const page = await assertPageWritable(cloud, token, base, viewId);
+  if (page.has_children || page.children?.length) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابتدا زیرصفحه‌های پایگاه را بررسی کنید.');
+  return page;
+}
+
 async function pageInfo(cloud, token, base, id) {
   const page = await cloud(safePagePath(base, id), token);
   return page?.view ?? page;
@@ -926,6 +962,46 @@ export async function executeExtended(name, args, context) {
     return request(base + '/settings', 'POST', settings);
   }
   if (name === 'list_workspace_members') return cloud(base + '/member', token);
+  if (name === 'list_templates') {
+    const params = new URLSearchParams();
+    if (args.query) params.set('name_contains', args.query);
+    if (args.category_id) params.set('category_id', args.category_id);
+    const result = await cloud('/api/template-center/template' + (params.size ? '?' + params : ''), token);
+    if (!Array.isArray(result?.templates)) throw new ToolError('UPSTREAM_ERROR', 'فهرست قالب‌ها معتبر نیست.', true);
+    return result.templates;
+  }
+  if (name === 'list_template_categories' || name === 'list_template_creators') {
+    const category = name === 'list_template_categories';
+    const result = await cloud('/api/template-center/' + (category ? 'category' : 'creator'), token);
+    const items = result?.[category ? 'categories' : 'creators'];
+    if (!Array.isArray(items)) throw new ToolError('UPSTREAM_ERROR', 'فهرست مرکز قالب معتبر نیست.', true);
+    return items;
+  }
+  if (name === 'create_template') {
+    if (args.confirm_publish !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید ثبت عمومی قالب لازم است.');
+    await assertPageWritable(cloud, token, base, args.page_id);
+    const info = await cloud('/api/workspace/v1/published-info/' + args.page_id, token);
+    if (info?.view_id !== args.page_id || info.unpublished_timestamp || info.duplicate_enabled !== true ||
+        typeof info.namespace !== 'string' || typeof info.publish_name !== 'string' ||
+        !/^[A-Za-z0-9_-]+$/.test(info.namespace) || !/^[A-Za-z0-9_-]+$/.test(info.publish_name)) {
+      throw new ToolError('VALIDATION_ERROR', 'صفحه باید قبلاً منتشر شده و امکان کپی آن فعال باشد.');
+    }
+    if (!context.origin || !/^https:\/\//.test(context.origin)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نشانی عمومی سرور تنظیم نشده است.');
+    if (new Set(args.category_ids).size !== args.category_ids.length) throw new ToolError('VALIDATION_ERROR', 'دسته تکراری مجاز نیست.');
+    const related = args.related_view_ids ?? [];
+    if (related.length) {
+      const catalog = await executeExtended('list_templates', {}, context);
+      if (new Set(related).size !== related.length || related.some((id) => !catalog.some((item) => item.view_id === id))) {
+        throw new ToolError('VALIDATION_ERROR', 'قالب مرتبط در مرکز قالب پیدا نشد.');
+      }
+    }
+    return request('/api/template-center/template', 'POST', {
+      view_id: args.page_id, name: args.name, description: args.description, about: args.about,
+      view_url: context.origin + '/' + info.namespace + '/' + info.publish_name, creator_id: args.creator_id,
+      category_ids: args.category_ids, related_view_ids: related,
+      is_new_template: args.is_new_template ?? false, is_featured: args.is_featured ?? false,
+    });
+  }
   if (name === 'list_trash') return cloud(base + '/trash', token);
   if (name === 'get_workspace_tree' || name === 'list_pages') {
     const params = new URLSearchParams({ depth: String(args.depth ?? 10) });
@@ -1470,6 +1546,9 @@ export async function executeExtended(name, args, context) {
     });
     return { view_id: args.view_id, ...(widgetId ? { widget_id: widgetId } : {}), revision };
   }
+  if (name === 'update_database') {
+    return executeExtended('update_database_view', args, context);
+  }
   if (name === 'update_database_view') {
     if (args.name === undefined && args.sorts === undefined) throw new ToolError('VALIDATION_ERROR', 'نام یا مرتب‌سازی لازم است.');
     await databaseAccess(cloud, token, base, args.database_id, true);
@@ -1525,14 +1604,52 @@ export async function executeExtended(name, args, context) {
     const parentId = source?.parent_view_id;
     if (!isUuid(parentId)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'والد نمای پایگاه داده مشخص نیست.');
     await assertPageWritable(cloud, token, base, parentId);
-    const created = await request(safePagePath(base, args.view_id) + '/database-view', 'POST', {
+    const previousIds = new Set((db.views ?? []).map((view) => view.view_id));
+    const response = await request(safePagePath(base, args.view_id) + '/database-view', 'POST', {
       parent_view_id: parentId, database_id: db.id, embedded: source.extra?.embedded === true,
       layout: { grid: 1, board: 2, calendar: 3 }[args.layout], name: args.name,
     });
+    let created = response;
+    // Older Cloud versions acknowledge creation without returning the new ID.
+    // Discover the single new view and verify its parent and name before using it.
+    if (!isUuid(created?.view_id) || created.database_id !== db.id) {
+      for (let attempt = 0; attempt < 8; attempt++) {
+        if (attempt) await new Promise((resolve) => setTimeout(resolve, 300));
+        const latest = (await listDatabases(cloud, token, base)).find((item) => item.id === db.id);
+        const candidates = (latest?.views ?? []).filter((view) => !previousIds.has(view.view_id));
+        if (candidates.length > 1) break;
+        if (candidates.length === 1 && isUuid(candidates[0].view_id)) {
+          const page = await pageInfo(cloud, token, base, candidates[0].view_id);
+          if (page.parent_view_id === parentId && page.name === args.name) {
+            created = { database_id: db.id, view_id: candidates[0].view_id };
+            break;
+          }
+        }
+      }
+    }
     if (!isUuid(created?.view_id) || created.database_id !== db.id) {
       throw new ToolError('PARTIAL_FAILURE', 'ساخت نما تأیید نشد؛ وضعیت پایگاه داده را بررسی کنید.', false, { database_id: db.id });
     }
     return { database_id: db.id, view_id: created.view_id };
+  }
+  if (name === 'create_linked_database_view') {
+    await assertPageWritable(cloud, token, base, args.parent_id);
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const db = (await listDatabases(cloud, token, base)).find((item) => item.id === args.database_id);
+    if (!db?.views?.some((view) => view.view_id === args.view_id)) throw new ToolError('RESOURCE_NOT_FOUND', 'نمای مبدأ متعلق به پایگاه نیست.');
+    const created = await executeExtended('create_database_view', {
+      view_id: args.view_id, name: args.name, layout: args.layout, idempotency_key: args.idempotency_key,
+    }, context);
+    const page = await pageInfo(cloud, token, base, created.view_id);
+    if (page.parent_view_id !== args.parent_id) {
+      try {
+        await assertPageWritable(cloud, token, base, created.view_id);
+        await request(safePagePath(base, created.view_id) + '/move', 'POST', { new_parent_view_id: args.parent_id, prev_view_id: null });
+      } catch {
+        throw new ToolError('PARTIAL_FAILURE', 'نما ساخته شد اما انتقال آن تأیید نشد.', false, created);
+      }
+    }
+    return created;
   }
   if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'update_document_block'].includes(name)) {
     await assertPageWritable(cloud, token, base, args.page_id);
@@ -1826,6 +1943,21 @@ export async function executeExtended(name, args, context) {
     return result;
   }
   if (name === 'preview_changes') {
+    if (args.operation === 'delete_database') {
+      if (!args.database_id || args.page_id || args.page_ids || args.row_ids || args.field_id || args.option_id || args.version_id) {
+        throw new ToolError('VALIDATION_ERROR', 'برای پیش‌نمایش حذف پایگاه فقط شناسه پایگاه لازم است.');
+      }
+      const page = await databaseTrashPage(cloud, token, base, args.database_id);
+      const previewId = randomUUID();
+      await store.update((state) => {
+        state.previews ??= {};
+        for (const [id, item] of Object.entries(state.previews)) if (item.expires < Date.now()) delete state.previews[id];
+        state.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
+          pages: [{ id: page.view_id, revision: pageRevision(page) }], expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, database_id: args.database_id,
+        page_id: page.view_id, name: page.name, expires_in: 300, requires_confirmation: true };
+    }
     if (args.operation === 'restore_database_version') {
       if (!args.database_id || !args.version_id || args.page_id || args.page_ids || args.row_ids || args.field_id || args.option_id) {
         throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش بازیابی معتبر نیستند.');
@@ -1928,7 +2060,8 @@ export async function executeExtended(name, args, context) {
     });
     return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
   }
-  if (name === 'apply_changes' || name === 'delete_page' || name === 'delete_database_rows' || name === 'delete_select_option' || name === 'delete_database_field' || name === 'restore_database_version') {
+  if (['apply_changes', 'delete_page', 'delete_database_rows', 'delete_database_row', 'delete_database',
+    'delete_select_option', 'delete_database_field', 'restore_database_version'].includes(name)) {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
     const preview = await store.update((state) => {
       const item = state.previews?.[args.preview_id];
@@ -1966,13 +2099,24 @@ export async function executeExtended(name, args, context) {
       return { deleted: true, database_id: preview.databaseId, field_id: preview.fieldId, option_id: preview.optionId, revision };
     }
     if (name === 'delete_select_option') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف گزینه لازم است.');
-    if (preview.operation === 'delete_database_rows' && name !== 'delete_page') {
+    if (preview.operation === 'delete_database' && ['apply_changes', 'delete_database'].includes(name)) {
+      const page = await databaseTrashPage(cloud, token, base, preview.databaseId);
+      if (page.view_id !== preview.pages[0].id || pageRevision(page) !== preview.pages[0].revision) {
+        throw new ToolError('VERSION_CONFLICT', 'پایگاه پس از پیش‌نمایش تغییر کرده است.');
+      }
+      await request(safePagePath(base, page.view_id) + '/move-to-trash', 'POST');
+      return { trashed: true, database_id: preview.databaseId, inverse: { operation: 'restore_pages', page_ids: [page.view_id] } };
+    }
+    if (name === 'delete_database') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف پایگاه لازم است.');
+    if (preview.operation === 'delete_database_rows' && ['apply_changes', 'delete_database_rows', 'delete_database_row'].includes(name)) {
+      if (name === 'delete_database_row' && preview.rowIds.length !== 1) throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش یک ردیف لازم است.');
       await databaseAccess(cloud, token, base, preview.databaseId, true);
       const revision = await updateRowOrders({ cloud, token, workspaceId, databaseId: preview.databaseId }, preview.rowIds, true, preview.revision);
       return { trashed: true, row_ids: preview.rowIds,
         inverse: { operation: 'restore_rows', database_id: preview.databaseId, row_ids: preview.rowIds, revision } };
     }
-    if (!['delete_page', 'delete_pages'].includes(preview.operation) || name === 'delete_page' && preview.operation !== 'delete_page' || name === 'delete_database_rows') {
+    if (!['delete_page', 'delete_pages'].includes(preview.operation) || name === 'delete_page' && preview.operation !== 'delete_page' ||
+        ['delete_database_rows', 'delete_database_row'].includes(name)) {
       throw new ToolError('UNSUPPORTED_CAPABILITY', 'عملیات پشتیبانی نمی‌شود.');
     }
     for (const item of preview.pages) {

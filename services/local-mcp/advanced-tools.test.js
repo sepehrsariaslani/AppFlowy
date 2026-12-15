@@ -92,6 +92,84 @@ function fixture() {
     close: () => { for (const { doc } of docs.values()) doc.destroy(); for (const doc of rowDocs.values()) doc.destroy(); } };
 }
 
+test('registers only already-published templates with explicit confirmation', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const writes = [];
+  let published = true;
+  const cloud = async (path, token, options = {}) => {
+    if (path === '/api/workspace/v1/published-info/' + view) {
+      return { view_id: view, namespace: 'team', publish_name: 'project', duplicate_enabled: published };
+    }
+    if (path === '/api/template-center/template' && options.method === 'POST') {
+      writes.push(options.body); return { view_id: view };
+    }
+    if (path.startsWith('/api/template-center/template')) return { templates: [{ view_id: view }] };
+    if (path === '/api/template-center/category') return { categories: [{ id: parent }] };
+    if (path === '/api/template-center/creator') return { creators: [{ id: target }] };
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud, origin: 'https://app.example.test' };
+  const args = { page_id: view, name: 'پروژه', description: 'شرح', about: '', creator_id: target,
+    category_ids: [parent], confirm_publish: true, idempotency_key: 'template-001' };
+  assert.equal((await executeExtended('list_templates', {}, context)).length, 1);
+  assert.equal((await executeExtended('list_template_categories', {}, context))[0].id, parent);
+  assert.equal((await executeExtended('list_template_creators', {}, context))[0].id, target);
+  await assert.rejects(executeExtended('create_template', { ...args, confirm_publish: false }, context), (e) => e.code === 'VALIDATION_ERROR');
+  published = false;
+  await assert.rejects(executeExtended('create_template', args, context), (e) => e.code === 'VALIDATION_ERROR');
+  assert.equal(writes.length, 0);
+  published = true;
+  await executeExtended('create_template', args, context);
+  assert.equal(writes[0].view_url, 'https://app.example.test/team/project');
+});
+
+test('trashes only a single-view database after a matching preview', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const storage = {}, writes = [];
+  let extraView = true;
+  const cloud = async (path, token, options = {}) => {
+    if (path === base + '/database') return [{ id: db, views: (extraView ? [view, dashboard] : [view]).map((view_id) => ({ view_id })) }];
+    if (path.endsWith('/move-to-trash')) { writes.push(path); return null; }
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud, store: { update: async (fn) => fn(storage) } };
+  const run = (name, args) => executeExtended(name, args, context);
+  await assert.rejects(run('preview_changes', { operation: 'delete_database', database_id: db }), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+  extraView = false;
+  const preview = await run('preview_changes', { operation: 'delete_database', database_id: db });
+  assert.equal(writes.length, 0);
+  const result = await run('delete_database', { preview_id: preview.preview_id, confirm: true, idempotency_key: 'delete-db-001' });
+  assert.equal(result.trashed, true);
+  assert.equal(writes.length, 1);
+});
+
+test('discovers legacy linked views and moves them under the requested parent', async (t) => {
+  const f = fixture(); t.after(f.close);
+  let created = false;
+  const moves = [];
+  const cloud = async (path, token, options = {}) => {
+    if (path === base + '/database') return [{ id: db, views: (created ? [view, dashboard] : [view]).map((view_id) => ({ view_id })) }];
+    if (path.endsWith('/database-view')) { created = true; return null; }
+    if (path.endsWith('/page-view/' + dashboard)) return { view: { view_id: dashboard, parent_view_id: parent, name: 'برد' } };
+    if (path.endsWith('/move')) { moves.push(options.body); return null; }
+    return f.cloud(path, token, options);
+  };
+  const result = await executeExtended('create_linked_database_view', { database_id: db, view_id: view,
+    parent_id: target, name: 'برد', layout: 'board', idempotency_key: 'linked-view-001' }, { ...f.context, cloud });
+  assert.equal(result.view_id, dashboard);
+  assert.equal(moves[0].new_parent_view_id, target);
+});
+
+test('updates database view names with the same revision checks', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const native = await readNativeDatabase({ ...f.context, databaseId: db });
+  const revision = native.revision; native.doc.destroy();
+  const args = { database_id: db, view_id: view, name: 'فاکتورها', expected_revision: revision, idempotency_key: 'rename-db-001' };
+  await executeExtended('update_database', args, f.context);
+  assert.equal(f.docs.get(db).data.get('views').get(view).get('name'), 'فاکتورها');
+  await assert.rejects(executeExtended('update_database', args, f.context), (e) => e.code === 'VERSION_CONFLICT');
+});
+
 test('uses web formula syntax and type checking', () => {
   const fields = [{ id: 'price', name: 'قیمت', type: 1 }, { id: 'title', name: 'نام', type: 0 }];
   assert.equal(validateFormula('prop("price") * 2', fields), 'number');
