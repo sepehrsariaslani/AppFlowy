@@ -54,8 +54,8 @@ it('labels the Persian preview action as a test and never submits it to the serv
     fireEvent.click(reset);
     expect(document.activeElement).toBe(reset);
     expect((await screen.findByRole('textbox') as HTMLInputElement).value).toBe('');
-    expect(screen.getByText('نظر شما')).toBeTruthy();
-    expect(screen.queryByText('تغییر بیرون از پیش‌نمایش')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'نظر شما (متن)' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'تغییر بیرون از پیش‌نمایش (متن)' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'بررسی پاسخ آزمایشی' }));
     expect(notify).toHaveBeenCalledWith('پاسخ آزمایشی معتبر است و ذخیره نشد.');
     expect(submit).not.toHaveBeenCalled();
