@@ -2295,6 +2295,24 @@ it('links the project delivery step to the client approval sample on mobile', ()
 });
 
 
+it('finds Persian relation-title help and opens databases on mobile', () => {
+  cy.viewport(390, 844);
+  cy.visit('/help');
+  cy.get('[data-testid="hambaft-help-search"]').within(() => {
+    cy.get('input[type="search"]').should('be.enabled').type('جست‌وجوی ارتباط');
+    cy.contains('a', 'جست‌وجوی عنوان در انتخاب‌گر ارتباط')
+      .should('have.attr', 'href', '#relation-title-search').click();
+  });
+  cy.location('hash').should('eq', '#relation-title-search');
+  cy.get('#relation-title-search').within(() => {
+    cy.contains('p', 'پیگیری کار 12').should('be.visible');
+    cy.contains('p', 'عنوان ردیف یا ارتباط آن را تغییر نمی‌دهد').should('be.visible');
+    cy.contains('a', 'آشنایی با دیتابیس‌ها').should('have.attr', 'href', '/product/databases').click();
+  });
+  cy.location('pathname').should('eq', '/product/databases');
+  cy.get('[data-testid="hambaft-product-detail-databases"]').should('be.visible');
+});
+
 it('finds the Persian test-answer help and opens the forms product page on mobile', () => {
   cy.viewport(390, 844);
   cy.visit('/help');

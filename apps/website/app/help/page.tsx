@@ -13,6 +13,7 @@ const topics = [
   { id: 'first-project', label: 'اولین پروژه', terms: 'مدیریت پروژه کار تسک مسئول موعد وضعیت برد کانبان اسپرینت فیلتر بازنشانی جست‌وجوی نام شمارش نتیجه کارت زیرگروه شمار کارت گالری فهرست تودرتو زیرتسک' },
   { id: 'project-costs', label: 'زیرجدول هزینه‌های پروژه', terms: 'پروژه بودجه فاکتور مبلغ پرداخت ردیف پیوند جمع رابطه' },
   { id: 'calendar-no-date', label: 'رکورد بدون تاریخ در تقویم', terms: 'تقويم تسک تاریخ‌ندار برنامه‌ریزی نشده موعد صفحه‌کلید tab enter' },
+  { id: 'relation-title-search', label: 'جست‌وجوی عنوان در انتخاب‌گر ارتباط', terms: 'جست‌وجوی ارتباط ردیف مرتبط عنوان فارسی عربی ی ک ارقام دیتابیس رابطه' },
   { id: 'form-test-answers', label: 'آزمایش فرم بدون ثبت پاسخ', terms: 'فرم پیش‌نمایش پاسخ آزمایشی پاک‌کردن اعتبارسنجی دیتابیس' },
   { id: 'ai-row-review', label: 'خلاصه و ترجمهٔ ردیف', terms: 'هوش مصنوعی ستون انتخاب پیش‌نمایش جدول ترجمه کپی زبان مقصد' },
   { id: 'meeting-follow-up', label: 'پیگیری جلسه', terms: 'اقدام چک‌لیست چکلیست مارک‌داون مارکداون markdown متن جلسه رونوشت ترنسکریپت transcript زمان تصمیم منبع منابع ارجاع بند یادداشت بازگشت اقدام کپی تصمیم بازگشت تصمیم نخستین خلاصه اولین خلاصه پیش‌نمایش پیش‌نویس خلاصه جلسه' },
@@ -99,6 +100,13 @@ export default function HambaftHelpPage() {
           <p className='mt-3'>در تقویمِ یک دیتابیس، اگر گزینهٔ «بدون تاریخ» را می‌بینید، آن را باز کنید تا رکوردهایی را ببینید که در ستونِ انتخاب‌شده برای تقویم تاریخ ندارند.</p>
           <p className='mt-3'>در نسخهٔ وبی که دکمهٔ باز کردن رکورد دارد، با Tab به دکمهٔ کنار نام رکورد بروید و Enter یا فاصله را بزنید. باز کردن رکورد، هیچ تاریخی به آن اضافه نمی‌کند.</p>
           <Link className={`mt-3 ${actionClass}`} href='/product/calendar'>آشنایی با تقویم دیتابیس</Link>
+        </section>
+
+        <section id='relation-title-search' aria-labelledby='help-relation-title-search-title' tabIndex={-1} className={sectionClass}>
+          <h2 id='help-relation-title-search-title' className={headingClass}>جست‌وجوی عنوان در انتخاب‌گر ارتباط</h2>
+          <p className='mt-3'>در نسخهٔ وبی که جست‌وجوی فارسی انتخاب‌گر ارتباط را دارد، مثلاً «پیگیری کار 12» را بنویسید. عنوانی مثل «پيگيری کار ۱۲» هم پیدا می‌شود، اگر ردیف در انتخاب‌گر بارگیری شده باشد.</p>
+          <p className='mt-3'>جست‌وجو عنوان ردیف یا ارتباط آن را تغییر نمی‌دهد. اگر نتیجه‌ای نیست، جدول مقصد و دسترسی به ردیف را بررسی کنید.</p>
+          <Link className={`mt-3 ${actionClass}`} href='/product/databases'>آشنایی با دیتابیس‌ها</Link>
         </section>
 
         <section id='form-test-answers' aria-labelledby='help-form-test-answers-title' tabIndex={-1} className={sectionClass}>
