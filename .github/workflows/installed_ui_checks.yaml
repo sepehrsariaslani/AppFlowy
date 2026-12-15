@@ -18,6 +18,9 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_page.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_unscheduled_count.dart'
       - 'frontend/appflowy_flutter/test/widget_test/calendar_unscheduled_count_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/feed_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/feed_load_more_button.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/feed_load_more_button_test.dart'
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/widgets/header/*.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/field/field_cell_bloc.dart'
@@ -87,6 +90,9 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_page.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_unscheduled_count.dart'
       - 'frontend/appflowy_flutter/test/widget_test/calendar_unscheduled_count_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/feed_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/feed_load_more_button.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/feed_load_more_button_test.dart'
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/widgets/header/*.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/field/field_cell_bloc.dart'
@@ -166,6 +172,7 @@ jobs:
           test/unit_test/row_card_keyboard_activation_test.dart
           test/widget_test/settings_radio_select_test.dart
           test/widget_test/calendar_unscheduled_count_test.dart
+          test/widget_test/feed_load_more_button_test.dart
           test/unit_test/grid_sub_item_include_menu_test.dart
           test/unit_test/grid_column_resize_handle_test.dart
           test/unit_test/timeline_display_window_test.dart
