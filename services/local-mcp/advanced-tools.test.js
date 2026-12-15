@@ -315,6 +315,54 @@ test('creates both self-relation fields in one database update', async (t) => {
   } finally { state.doc.destroy(); }
 });
 
+test('stores grid filter trees and queries matching rows with stable pagination', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const ids = ['12345678-1234-4234-8234-123456789111', '12345678-1234-4234-8234-123456789222',
+    '12345678-1234-4234-8234-123456789333'];
+  f.addRow(ids[0], 'صندلی', 12); f.addRow(ids[1], 'میز', 8); f.addRow(ids[2], 'صندلی چوبی', 20);
+  const cloud = async (path, token, options) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => {
+      const row = f.rowDocs.get(id).getMap('data').get('data').get('cells');
+      return { id, cells: { 'نام': row.get('title').get('data'), 'قیمت': row.get('price').get('data') } };
+    });
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud };
+  const run = (name, args) => executeExtended(name, args, context);
+  const baseArgs = { database_id: db, view_id: view };
+  const revision = async () => {
+    const s = await readNativeDatabase({ cloud, token: 'test', workspaceId: ws, databaseId: db });
+    try { return s.revision; } finally { s.doc.destroy(); }
+  };
+  const rules = [{ field_id: 'title', condition: 'starts_with', value: 'صندلی' },
+    { field_id: 'price', condition: 'greater_than', value: '10' }];
+  const args = { ...baseArgs, operator: 'and', rules, expected_revision: await revision(), idempotency_key: 'grid-filters-001' };
+  await run('set_view_filters', args);
+  const viewData = await run('get_database_view', baseArgs);
+  assert.equal(viewData.filters[0].filter_type, 0);
+  assert.deepEqual(viewData.filters[0].children.map((n) => n.ty), [0, 1]);
+  const first = await run('query_database_view', { ...baseArgs, limit: 1 });
+  assert.deepEqual(first.rows.map((r) => r.id), [ids[0]]);
+  assert.equal(first.total, 2);
+  const second = await run('query_database_view', { ...baseArgs, limit: 1, cursor: first.next_cursor });
+  assert.deepEqual(second.rows.map((r) => r.id), [ids[2]]);
+  f.rowDocs.get(ids[2]).getMap('data').get('data').get('cells').get('price').set('data', 21);
+  await assert.rejects(run('query_database_view', { ...baseArgs, limit: 1, cursor: first.next_cursor }),
+    (e) => e.code === 'VERSION_CONFLICT');
+  await assert.rejects(run('set_view_filters', { ...args, idempotency_key: 'grid-filters-stale' }),
+    (e) => e.code === 'VERSION_CONFLICT');
+  await assert.rejects(run('set_view_filters', { ...args, expected_revision: await revision(),
+    rules: [{ field_id: 'price', condition: 'contains', value: '1' }], idempotency_key: 'grid-filters-invalid' }),
+  (e) => e.code === 'INVALID_FIELD_TYPE');
+  await run('set_view_filters', { ...args, operator: 'or', expected_revision: await revision(),
+    rules: [rules[0], { field_id: 'price', condition: 'less_than', value: '10' }],
+    idempotency_key: 'grid-filters-or' });
+  assert.equal((await run('query_database_view', baseArgs)).total, 3);
+  await run('set_view_filters', { ...args, expected_revision: await revision(), rules: [], idempotency_key: 'grid-filters-clear' });
+  assert.deepEqual((await run('get_database_view', baseArgs)).filters, []);
+});
+
 test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {
   const f = fixture(); t.after(f.close);
   for (const [databaseId, prefix] of [[db, 'a'], [target, 'b']]) {

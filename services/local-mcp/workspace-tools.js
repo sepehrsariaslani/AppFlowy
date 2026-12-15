@@ -3,7 +3,7 @@ import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -78,7 +78,7 @@ define('list_database_views', 'نماهای پایگاه داده را فهرس�
 define('get_database_view', 'تنظیمات ذخیره‌شده یک نمای پایگاه داده را می‌خواند.', object({
   database_id: uuid, view_id: uuid,
 }, ['database_id', 'view_id']));
-define('query_database_view', 'ردیف‌های نمای جدولی بدون فیلتر ذخیره‌شده را با ترتیب و مرتب‌سازی نما می‌خواند.', object({
+define('query_database_view', 'ردیف‌های نمای جدولی را با فیلترهای ساده و مرتب‌سازی ذخیره‌شده می‌خواند.', object({
   database_id: uuid, view_id: uuid, limit: integer(1, 100), cursor: string(2048), include_relations: { type: 'boolean' },
 }, ['database_id', 'view_id']));
 define('set_view_field_visibility', 'نمایش فیلد را در یک نما با کنترل نسخه تغییر می‌دهد.', write({
@@ -90,6 +90,16 @@ define('set_view_sorts', 'مرتب‌سازی ذخیره‌شده نما را ب
   database_id: uuid, view_id: uuid, sorts: sortSchema,
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'view_id', 'sorts', 'expected_revision']), 'write');
+define('set_view_filters', 'فیلترهای نمای جدولی را با قواعد متن، عدد و تیک و کنترل نسخه جایگزین می‌کند.', write({
+  database_id: uuid, view_id: uuid, operator: { type: 'string', enum: ['and', 'or'] },
+  rules: { type: 'array', maxItems: 20, items: object({
+    field_id: fieldId,
+    condition: { type: 'string', enum: ['equals', 'not_equals', 'contains', 'not_contains', 'starts_with', 'ends_with',
+      'is_empty', 'is_not_empty', 'greater_than', 'less_than', 'at_least', 'at_most', 'checked', 'unchecked'] },
+    value: { type: 'string', maxLength: 1000 },
+  }, ['field_id', 'condition']) },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'view_id', 'operator', 'rules', 'expected_revision']), 'write');
 define('get_database_schema', 'ساختار فیلدها و نماهای پایگاه داده را می‌خواند.', object({
   database_id: uuid, include_revision: { type: 'boolean' },
 }, ['database_id']));
@@ -802,10 +812,10 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ],
-    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20 },
+    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'field_delete_or_type_change', 'permanent_row_delete',
-      'view_delete_or_layout_change', 'saved_view_filters', 'grouped_view_query', 'advanced_chart_query', 'automation',
+      'view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query', 'automation',
       'attachment_mutation', 'member_mutation', 'version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
@@ -1217,7 +1227,7 @@ export async function executeExtended(name, args, context) {
   if (name === 'update_document_block') {
     return updateDocumentBlock({ cloud, token, workspaceId, pageId: args.page_id }, args.block_id, args.text, args.expected_revision);
   }
-  if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts'].includes(name)) {
+  if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts', 'set_view_filters'].includes(name)) {
     const writeView = !['get_database_view', 'query_database_view'].includes(name);
     await databaseAccess(cloud, token, base, args.database_id, writeView);
     if (writeView) await assertPageWritable(cloud, token, base, args.view_id);
@@ -1225,7 +1235,8 @@ export async function executeExtended(name, args, context) {
     const native = { cloud, token, workspaceId, databaseId: args.database_id };
     if (writeView) {
       const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
-        if (name === 'set_view_sorts') setNativeViewSorts(state, args.view_id, args.sorts);
+        if (name === 'set_view_filters') setNativeViewFilters(state, args.view_id, args.operator, args.rules);
+        else if (name === 'set_view_sorts') setNativeViewSorts(state, args.view_id, args.sorts);
         else setNativeViewVisibility(state, args.view_id, args.field_id, args.visibility);
       });
       return { view_id: args.view_id, revision };

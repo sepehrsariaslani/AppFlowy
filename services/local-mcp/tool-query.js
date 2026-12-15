@@ -9,6 +9,97 @@ export class ToolError extends Error {
   }
 }
 
+// The web editor persists these numeric condition codes in view filter nodes.
+export const simpleFilterConditions = {
+  0: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, starts_with: 4, ends_with: 5, is_empty: 6, is_not_empty: 7 },
+  1: { equals: 0, not_equals: 1, greater_than: 2, less_than: 3, at_least: 4, at_most: 5, is_empty: 6, is_not_empty: 7 },
+  5: { checked: 0, unchecked: 1 },
+};
+
+function simpleFieldType(field) {
+  if (typeof field?.type === 'number') return field.type;
+  return ({ richtext: 0, text: 0, number: 1, checkbox: 5 })[String(field?.field_type).toLowerCase()];
+}
+
+function decimalParts(value) {
+  const raw = String(value);
+  const match = raw.match(/^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i);
+  if (!match || !(match[2] || match[3]) || raw.length > 256 || Math.abs(Number(match[4] ?? 0)) > 256) return null;
+  const scale = (match[3]?.length ?? 0) - Number(match[4] ?? 0);
+  return { digits: BigInt((match[1] === '-' ? '-' : '') + (match[2] || '0') + (match[3] ?? '')), scale };
+}
+
+function decimalCompare(a, b) {
+  const left = decimalParts(a), right = decimalParts(b);
+  if (!left || !right) return null;
+  const scale = Math.max(left.scale, right.scale);
+  const x = left.digits * 10n ** BigInt(scale - left.scale);
+  const y = right.digits * 10n ** BigInt(scale - right.scale);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+export function compileSimpleViewFilters(fields, rules) {
+  return rules.map((rule) => {
+    const field = fields.find((f) => f.id === rule.field_id);
+    if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد فیلتر نما پیدا نشد.');
+    const type = simpleFieldType(field);
+    const condition = simpleFilterConditions[type]?.[rule.condition];
+    if (condition === undefined) throw new ToolError('INVALID_FIELD_TYPE', 'شرط با نوع فیلد نما سازگار نیست.');
+    const noValue = type === 5 || ['is_empty', 'is_not_empty'].includes(rule.condition);
+    if (noValue && rule.value !== undefined || !noValue && (typeof rule.value !== 'string' || !rule.value.length ||
+        type === 1 && !decimalParts(rule.value))) {
+      throw new ToolError('VALIDATION_ERROR', 'مقدار فیلتر نما معتبر نیست.');
+    }
+    return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: rule.value }) };
+  });
+}
+
+function compileStoredViewFilters(nodes, fields, keys) {
+  let count = 0;
+  function compile(node, depth) {
+    if (!node || typeof node !== 'object' || depth > 8 || ++count > 100) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'ساختار فیلتر ذخیره‌شده نما پشتیبانی نمی‌شود.');
+    }
+    const kind = Number(node.filter_type);
+    if (kind === 0 || kind === 1) {
+      if (!Array.isArray(node.children)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'گروه فیلتر نما معتبر نیست.');
+      const children = node.children.map((child) => compile(child, depth + 1));
+      return (row) => !children.length || (kind === 0 ? children.every((fn) => fn(row)) : children.some((fn) => fn(row)));
+    }
+    const field = fields.find((f) => f.id === node.field_id);
+    const type = simpleFieldType(field), condition = Number(node.condition);
+    if (kind !== 2 || !field || !keys.has(field.id) || type !== Number(node.ty) ||
+        !Object.values(simpleFilterConditions[type] ?? {}).includes(condition)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع فیلتر ذخیره‌شده نما پشتیبانی نمی‌شود.');
+    }
+    const content = typeof node.content === 'string' ? node.content : '';
+    const key = keys.get(field.id);
+    return (row) => {
+      const raw = row.cells?.[key];
+      if (type === 5) {
+        const checked = typeof raw === 'boolean' ? raw : typeof raw === 'number' ? raw === 1
+          : ['yes', 'true', '1', 'checked', 'x', '[x]', 'on'].includes(String(raw ?? '').trim().toLowerCase());
+        return condition === 0 ? checked : !checked;
+      }
+      if (raw != null && typeof raw === 'object') throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب سلول فیلتر نما پشتیبانی نمی‌شود.');
+      const value = String(raw ?? '');
+      if (condition === 6) return value === '';
+      if (condition === 7) return value !== '';
+      if (type === 1) {
+        if (!content.trim()) return true;
+        if (!value) return false;
+        const n = decimalCompare(value, content);
+        if (n === null) return false;
+        return [n === 0, n !== 0, n > 0, n < 0, n >= 0, n <= 0][condition];
+      }
+      const a = value.toLocaleLowerCase(), b = content.toLocaleLowerCase();
+      return [a === b, a !== b, a.includes(b), !a.includes(b), a.startsWith(b), a.endsWith(b)][condition];
+    };
+  }
+  const predicates = nodes.map((node) => compile(node, 0));
+  return (row) => predicates.every((fn) => fn(row));
+}
+
 export function digest(value) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
@@ -224,10 +315,10 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
     next_cursor: next < total ? Buffer.from(JSON.stringify({ offset: next, signature })).toString('base64url') : null };
 }
 
-// Read the saved grid order. Unsupported saved filters are rejected rather
-// than returning a view that silently differs from the web editor.
+// Read the saved grid order and supported filter tree. Unsupported filters
+// are rejected rather than returning rows that differ from the web editor.
 export async function queryGridView({ cloud, base, token, databaseId, view, args, authorizeDatabase }) {
-  if (Number(view.layout) !== 0 || !Array.isArray(view.row_orders) || !Array.isArray(view.filters) || view.filters.length || view.groups?.length) {
+  if (Number(view.layout) !== 0 || !Array.isArray(view.row_orders) || !Array.isArray(view.filters) || view.groups?.length) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'پرس‌وجوی این نما با چیدمان یا فیلتر ذخیره‌شده هنوز پشتیبانی نمی‌شود.');
   }
   const ids = view.row_orders.filter((row) => !row.is_deleted).map((row) => row.id);
@@ -238,11 +329,13 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   const fields = await cloud(path + '/fields', token);
   if (!Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
   const keys = cellKeys(fields);
+  const filter = compileStoredViewFilters(view.filters, fields, keys);
   const sorts = (view.sorts ?? []).map((s) => ({ field_id: s.field_id, direction: Number(s.condition) === 0 ? 'asc' : Number(s.condition) === 1 ? 'desc' : null }));
   if (sorts.some((s) => !s.direction || !keys.has(s.field_id) || /relation|formula|rollup/i.test(fields.find((f) => f.id === s.field_id)?.field_type))) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'مرتب‌سازی ذخیره‌شده این نما پشتیبانی نمی‌شود.');
   }
-  if (sorts.length && ids.length > 2000) throw new ToolError('LIMIT_EXCEEDED', 'مرتب‌سازی نما تا ۲۰۰۰ ردیف پشتیبانی می‌شود.');
+  const advanced = Boolean(sorts.length || view.filters.length);
+  if (advanced && ids.length > 2000) throw new ToolError('LIMIT_EXCEEDED', 'فیلتر و مرتب‌سازی نما تا ۲۰۰۰ ردیف پشتیبانی می‌شود.');
   const limit = args.limit ?? 50;
   let offset = 0;
   let cursor;
@@ -253,7 +346,7 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
     }
     offset = cursor.offset;
   }
-  const selected = sorts.length ? ids : ids.slice(offset, offset + limit);
+  const selected = advanced ? ids : ids.slice(offset, offset + limit);
   const rows = [];
   for (let i = 0; i < selected.length; i += 100) {
     const batch = await cloud(path + '/row/detail?' + new URLSearchParams({ ids: selected.slice(i, i + 100).join(','), with_doc: 'false' }), token);
@@ -263,9 +356,11 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   const byId = new Map(rows.map((r) => [r.id, r]));
   if (selected.some((id) => !byId.has(id))) throw new ToolError('VERSION_CONFLICT', 'ردیف‌های نما هنگام خواندن تغییر کردند.', true);
   let ordered = selected.map((id) => byId.get(id));
-  const signature = digest({ view: view.id, ids, sorts, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
-    sortCells: sorts.length ? ordered.map((r) => sorts.map((s) => r.cells?.[keys.get(s.field_id)])) : undefined });
+  const signature = digest({ view: view.id, ids, sorts, filters: view.filters, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
+    cells: view.filters.length ? ordered.map((r) => r.cells) :
+      sorts.length ? ordered.map((r) => sorts.map((s) => r.cells?.[keys.get(s.field_id)])) : undefined });
   if (cursor && cursor.signature !== signature) throw new ToolError('VERSION_CONFLICT', 'نما تغییر کرده است؛ از ابتدا بخوانید.');
+  if (view.filters.length) ordered = ordered.filter(filter);
   if (sorts.length) {
     ordered.sort((a, b) => {
       for (const sort of sorts) {
@@ -276,10 +371,12 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
       }
       return 0;
     });
-    ordered = ordered.slice(offset, offset + limit);
   }
+  const total = advanced ? ordered.length : ids.length;
+  if (offset > total) throw new ToolError('VERSION_CONFLICT', 'جایگاه صفحه‌بندی نما معتبر نیست.');
+  if (advanced) ordered = ordered.slice(offset, offset + limit);
   if (args.include_relations) ordered = await readRelationCells({ cloud, base, token, databaseId, fields, rows: ordered, authorizeDatabase });
   const next = offset + ordered.length;
-  return { rows: ordered, total: ids.length, has_more: next < ids.length,
-    next_cursor: next < ids.length ? Buffer.from(JSON.stringify({ offset: next, signature })).toString('base64url') : null };
+  return { rows: ordered, total, has_more: next < total,
+    next_cursor: next < total ? Buffer.from(JSON.stringify({ offset: next, signature })).toString('base64url') : null };
 }

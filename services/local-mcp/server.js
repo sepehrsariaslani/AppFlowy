@@ -867,7 +867,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               protocolVersion: PROTOCOL_VERSIONS.includes(body.params?.protocolVersion)
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
-              serverInfo: { name: 'hambaft-local-mcp', title: 'هم‌بافت', version: '1.5.0' },
+              serverInfo: { name: 'hambaft-local-mcp', title: 'هم‌بافت', version: '1.6.0' },
               instructions: 'برای شناسه‌ها و نسخه از get_database_schema با include_revision استفاده کنید. ابزارهای نوشتن به idempotency_key نیاز دارند. قابلیت‌های اتصال را با get_capabilities بخوانید.',
             },
           });

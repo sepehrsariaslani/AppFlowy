@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as Y from 'yjs';
-import { ToolError } from './tool-query.js';
+import { compileSimpleViewFilters, ToolError } from './tool-query.js';
 
 const revisionOf = (doc) => createHash('sha256').update(Y.encodeStateAsUpdate(doc)).digest('hex');
 
@@ -205,6 +205,38 @@ export function setNativeViewSorts(state, viewId, sorts) {
       entry.set('field_id', sort.field_id);
       entry.set('condition', sort.direction === 'asc' ? 0 : 1);
       current.push([entry]);
+    }
+  }, 'hambaft-mcp');
+}
+
+export function setNativeViewFilters(state, viewId, operator, rules) {
+  const view = nativeView(state, viewId);
+  if (Number(view.get('layout')) !== 0 || !['and', 'or'].includes(operator)) {
+    throw new ToolError('VALIDATION_ERROR', 'فیلتر فقط برای نمای جدولی پشتیبانی می‌شود.');
+  }
+  const current = view.get('filters');
+  if (current !== undefined && !(current instanceof Y.Array)) {
+    throw new ToolError('VERSION_CONFLICT', 'ساختار فیلترهای نما معتبر نیست.');
+  }
+  const compiled = compileSimpleViewFilters(describeNativeFields(state), rules);
+  const makeNode = (values) => {
+    const node = new Y.Map();
+    node.set('id', randomBytes(6).toString('base64url'));
+    for (const [key, value] of Object.entries(values)) node.set(key, value);
+    return node;
+  };
+  state.doc.transact(() => {
+    let filters = current;
+    if (!filters) { filters = new Y.Array(); view.set('filters', filters); }
+    if (filters.length) filters.delete(0, filters.length);
+    const leaves = compiled.map((rule) => makeNode({ ...rule, filter_type: 2 }));
+    if (leaves.length === 1) filters.push(leaves);
+    else if (leaves.length > 1) {
+      const group = makeNode({ filter_type: operator === 'and' ? 0 : 1 });
+      const children = new Y.Array();
+      group.set('children', children);
+      children.push(leaves);
+      filters.push([group]);
     }
   }, 'hambaft-mcp');
 }
