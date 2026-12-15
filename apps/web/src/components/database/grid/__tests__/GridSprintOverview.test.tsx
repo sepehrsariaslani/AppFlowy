@@ -98,6 +98,17 @@ describe('GridSprintOverview', () => {
     expect(screen.queryByRole('button', { name: 'nativeSprint.moreTasks' })).toBeNull();
     fireEvent.click(document.activeElement!);
     expect(mockNavigate).toHaveBeenLastCalledWith('pending-41');
+
+    const fewer = screen.getByRole('button', { name: 'nativeSprint.fewerTasks' });
+    expect(fewer.getAttribute('aria-controls')).toBe(more.getAttribute('aria-controls'));
+    fewer.focus();
+    fireEvent.click(fewer);
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'nativeSprint.moreTasks' }));
+    expect(screen.queryByRole('button', { name: 'Task pending-21' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'nativeSprint.fewerTasks' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Task pending-20' })).toBeTruthy();
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
   });
 
   it('returns focus to the backlog header if the expected task changes during pagination', () => {

@@ -120,6 +120,9 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const [opened, setOpened] = useState(false);
   const [limit, setLimit] = useState(TASK_PAGE_SIZE);
   const taskList = useRef<HTMLUListElement>(null);
+  const taskListId = useId();
+  const moreTasksButton = useRef<HTMLButtonElement>(null);
+  const fewerTasksTrigger = useRef<HTMLButtonElement | null>(null);
   const headingButton = useRef<HTMLButtonElement>(null);
   const nextTaskFocus = useRef<{ index: number; rowId: string; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
@@ -199,6 +202,13 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   };
 
   useLayoutEffect(() => {
+    const fewerTrigger = fewerTasksTrigger.current;
+
+    fewerTasksTrigger.current = null;
+    if (fewerTrigger && !fewerTrigger.isConnected &&
+        fewerTrigger.ownerDocument.activeElement === fewerTrigger.ownerDocument.body) {
+      (moreTasksButton.current ?? headingButton.current)?.focus();
+    }
     const pending = nextTaskFocus.current;
 
     if (!pending) return;
@@ -326,7 +336,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
               {t('nativeSprint.resetTaskReview')}
             </Button>
           )}
-          <ul ref={taskList} className='ms-2 border-s border-border-primary'>
+          <ul id={taskListId} ref={taskList} className='ms-2 border-s border-border-primary'>
             {shownRows.slice(0, limit).map((id) => {
               const done = visibleCompletion?.get(id);
               return (
@@ -343,7 +353,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
             })}
           </ul>
           {shownRows.length > limit && (
-            <button type='button' className='rounded px-2 py-1 text-text-action'
+            <button type='button' ref={moreTasksButton} aria-controls={taskListId} className='rounded px-2 py-1 text-text-action'
               onClick={(event) => {
                 const trigger = event.currentTarget;
 
@@ -355,6 +365,17 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
                 setLimit((previous) => previous + TASK_PAGE_SIZE);
               }}>
               {t('nativeSprint.moreTasks')}
+            </button>
+          )}
+          {limit > TASK_PAGE_SIZE && shownRows.length > TASK_PAGE_SIZE && (
+            <button type='button' aria-controls={taskListId} className='rounded px-2 py-1 text-text-action'
+              onClick={(event) => {
+                const trigger = event.currentTarget;
+
+                if (trigger.ownerDocument.activeElement === trigger) fewerTasksTrigger.current = trigger;
+                setLimit(TASK_PAGE_SIZE);
+              }}>
+              {t('nativeSprint.fewerTasks')}
             </button>
           )}
         </>
