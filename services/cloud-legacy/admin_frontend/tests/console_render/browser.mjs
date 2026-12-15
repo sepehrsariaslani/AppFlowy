@@ -394,10 +394,12 @@ try {
                 id: name.id,
                 text: name.textContent.trim(),
                 references: links.map((link) => {
-                  const ids = link.getAttribute('aria-describedby')?.split(/\\s+/) ?? [];
+                  const ids = link.getAttribute('aria-labelledby')?.split(/\\s+/) ?? [];
+                  const action = document.getElementById(ids[0]);
                   const note = document.getElementById('console-template-external-note');
-                  return ids.length === 2 && document.getElementById(ids[0]) === name &&
-                    document.getElementById(ids[1]) === note &&
+                  return ids.length === 2 && document.getElementById(ids[1]) === name &&
+                    action !== null && link.contains(action) && action.textContent.trim() === link.textContent.trim() &&
+                    document.getElementById(link.getAttribute('aria-describedby')) === note &&
                     note?.textContent.includes('در برگهٔ جدید باز می‌شوند') && link.target === '_blank';
                 }),
               };

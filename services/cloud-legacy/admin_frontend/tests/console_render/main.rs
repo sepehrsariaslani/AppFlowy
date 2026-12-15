@@ -252,9 +252,13 @@ mod tests {
         assert!(populated.contains(r#"<td><bdi dir="auto">پروژهٔ ساختگی</bdi></td>"#));
         assert!(populated.contains(r#"href="https://app.example.invalid/preview" target="_blank" rel="noopener noreferrer""#));
         assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
-        assert_eq!(populated.matches(r#"aria-describedby="console-template-name-1 console-template-external-note""#).count(), 2);
-        assert_eq!(populated.matches(r#"aria-describedby="console-template-external-note""#).count(), 1);
-        assert_eq!(populated.matches(r#"aria-describedby="console-template-name-2 console-template-external-note""#).count(), 2);
+        assert_eq!(populated.matches(r#"aria-describedby="console-template-external-note""#).count(), 5);
+        for row in 1..=2 {
+            for (action, label) in [("preview", "پیش‌نمایش"), ("edit", "ویرایش اطلاعات قالب")] {
+                assert!(populated.contains(&format!(r#"aria-labelledby="console-template-{action}-{row} console-template-name-{row}""#)));
+                assert!(populated.contains(&format!(r#"<span id="console-template-{action}-{row}">{label}</span>"#)));
+            }
+        }
         assert!(populated.contains(r#"<p id="console-template-external-note">پیوندهای افزودن، پیش‌نمایش و ویرایش قالب در برگهٔ جدید باز می‌شوند.</p>"#));
         assert_eq!(populated.matches(r#"id="console-template-name-2""#).count(), 1);
         assert!(populated.contains(r#"<th scope="row"><span id="console-template-name-2">عنوانی ثبت نشده است.</span></th>"#));
