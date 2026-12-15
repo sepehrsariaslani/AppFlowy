@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test"
+    "test": "node --test",
+    "build:formula": "node build-formula-validator.cjs"
   },
   "dependencies": {
     "yjs": "14.0.0-1"
+  },
+  "devDependencies": {
+    "esbuild": "0.21.5"
   }
 }

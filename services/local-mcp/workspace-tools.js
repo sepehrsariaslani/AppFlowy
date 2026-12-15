@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { changeRowOrders, describeNativeView, listDeletedRowIds, mutateNativeDatabase, readNativeDatabase, readNativeGridQuery, renameNativeField, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateRowOrders } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders } from './native-database.js';
+import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
 const uuid = { type: 'string', format: 'uuid' };
@@ -106,6 +107,10 @@ define('restore_database_rows', 'حداکثر ۲۰ ردیف سطل زباله ر
 define('create_database_view', 'نمای پیوندی جدول، برد یا تقویم را از یک نمای موجود می‌سازد.', write({
   view_id: uuid, name: string(200), layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
 }, ['view_id', 'name', 'layout']), 'write');
+define('create_dashboard', 'داشبورد پیوندی با ویجت‌های نماهای همین پایگاه داده می‌سازد.', write({
+  database_id: uuid, view_id: uuid, name: string(200),
+  widget_view_ids: { type: 'array', minItems: 1, maxItems: 12, items: uuid },
+}, ['database_id', 'view_id', 'name']), 'write');
 define('create_database', 'پایگاه داده جدولی و فیلدهای اولیه را می‌سازد.', write({
   parent_id: uuid, name: string(200), fields: { type: 'array', maxItems: 20, items: fieldDefinition },
 }, ['parent_id', 'name']), 'write');
@@ -113,9 +118,27 @@ define('get_database_field', 'مشخصات یک فیلد را می‌خواند.
 define('create_database_field', 'فیلد از نوع پشتیبانی‌شده را به پایگاه داده می‌افزاید.', write({
   database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid,
 }, ['database_id', 'name', 'type']), 'write');
-define('update_database_field', 'نام فیلد را پس از بررسی نسخه پایگاه داده تغییر می‌دهد.', write({
-  database_id: uuid, field_id: fieldId, name: string(200), expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
-}, ['database_id', 'field_id', 'name', 'expected_revision']), 'write');
+const revisionSchema = { type: 'string', pattern: '^[a-f0-9]{64}$' };
+const calculationSchema = { type: 'string', enum: ['count', 'count_empty', 'count_nonempty', 'count_unique', 'sum', 'average', 'min', 'max', 'median'] };
+define('create_relation_field', 'فیلد ارتباط یک‌طرفه با پایگاه مقصد می‌سازد. نسخه از مشخصات پایگاه خوانده شود.', write({
+  database_id: uuid, name: string(200), target_database_id: uuid, expected_revision: revisionSchema,
+}, ['database_id', 'name', 'target_database_id', 'expected_revision']), 'write');
+define('create_rollup_field', 'از فیلد ارتباط و فیلد مقصد یک Rollup می‌سازد.', write({
+  database_id: uuid, name: string(200), relation_field_id: fieldId, target_field_id: fieldId,
+  calculation: calculationSchema,
+  expected_revision: revisionSchema,
+}, ['database_id', 'name', 'relation_field_id', 'target_field_id', 'calculation', 'expected_revision']), 'write');
+define('create_formula_field', 'فرمول را با قواعد ویرایشگر هم‌بافت اعتبارسنجی و به‌صورت فیلد محاسباتی ذخیره می‌کند.', write({
+  database_id: uuid, name: string(200), expression: string(4000), expected_revision: revisionSchema,
+}, ['database_id', 'name', 'expression', 'expected_revision']), 'write');
+define('update_database_view', 'نام و مرتب‌سازی نمای موجود را با کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, name: string(200), sorts: sortSchema, expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'expected_revision']), 'write');
+define('update_database_field', 'نام، فرمول یا تنظیمات Rollup فیلد را با کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, field_id: fieldId, name: string(200), expression: string(4000),
+  rollup: object({ relation_field_id: fieldId, target_field_id: fieldId, calculation: calculationSchema },
+    ['relation_field_id', 'target_field_id', 'calculation']), expected_revision: revisionSchema,
+}, ['database_id', 'field_id', 'expected_revision']), 'write');
 define('reorder_database_fields', 'ترتیب فیلدها را در همه نماهای پایگاه تغییر می‌دهد.', write({
   database_id: uuid, field_ids: { type: 'array', minItems: 1, maxItems: 200, items: fieldId },
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
@@ -326,6 +349,33 @@ async function pageInfo(cloud, token, base, id) {
   return page?.view ?? page;
 }
 
+function checkFormula(expression, fields) {
+  try { return validateFormula(expression, fields); }
+  catch (error) {
+    throw new ToolError('VALIDATION_ERROR', 'فرمول با قواعد ویرایشگر سازگار نیست.', false,
+      { diagnostic: String(error.message).slice(0, 300) });
+  }
+}
+
+async function prepareRollup(context, fields, args) {
+  const { cloud, token, workspaceId, base } = context;
+  const relation = fields.find((field) => field.id === args.relation_field_id && field.type === 10);
+  const targetId = relation?.options?.database_id;
+  if (!isUuid(targetId)) throw new ToolError('VALIDATION_ERROR', 'فیلد ارتباط معتبر نیست.');
+  await databaseAccess(cloud, token, base, targetId);
+  const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
+  let targetField;
+  try { targetField = describeNativeFields(target).find((field) => field.id === args.target_field_id); }
+  finally { target.doc.destroy(); }
+  if (!targetField) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مقصد Rollup پیدا نشد.');
+  const calculations = { average: 0, max: 1, median: 2, min: 3, sum: 4, count: 5, count_empty: 6, count_nonempty: 7, count_unique: 17 };
+  if (['sum', 'average', 'min', 'max', 'median'].includes(args.calculation) && targetField.type !== 1) {
+    throw new ToolError('INVALID_FIELD_TYPE', 'این محاسبه به فیلد عددی مقصد نیاز دارد.');
+  }
+  return { relation_field_id: relation.id, target_field_id: targetField.id,
+    calculation_type: calculations[args.calculation], show_as: 0, condition_value: '' };
+}
+
 export async function executeExtended(name, args, context) {
   const spec = byName.get(name);
   if (!spec) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
@@ -341,8 +391,8 @@ export async function executeExtended(name, args, context) {
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ],
     limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300 },
-    unsupported: ['two_way_relation_write', 'formula', 'rollup', 'field_delete_or_type_change', 'permanent_row_delete',
-      'view_delete_or_layout_change', 'saved_view_filters', 'grouped_view_query', 'dashboard', 'automation',
+    unsupported: ['two_way_relation_write', 'formula_cloud_evaluation', 'field_delete_or_type_change', 'permanent_row_delete',
+      'view_delete_or_layout_change', 'saved_view_filters', 'grouped_view_query', 'dashboard_cross_database_widgets', 'automation',
       'attachment_mutation', 'member_mutation', 'version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
@@ -475,6 +525,111 @@ export async function executeExtended(name, args, context) {
     await assertPageWritable(cloud, token, base, args.parent_id);
     // The folder tree uses document views as parents of other pages.
     return request(base + '/page-view', 'POST', { parent_view_id: args.parent_id, name: args.name, layout: 0 });
+  }
+  if (['create_relation_field', 'create_rollup_field', 'create_formula_field'].includes(name)) {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const state = await readNativeDatabase(native);
+    let fields;
+    try {
+      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      fields = describeNativeFields(state);
+    } finally { state.doc.destroy(); }
+    if (fields.some((field) => field.name === args.name)) throw new ToolError('VALIDATION_ERROR', 'نام فیلد از قبل وجود دارد.');
+    let type, options, resultType;
+    if (name === 'create_relation_field') {
+      await databaseAccess(cloud, token, base, args.target_database_id);
+      type = 10;
+      options = { database_id: args.target_database_id, is_two_way: false, source_limit: 0, target_limit: 0 };
+    } else if (name === 'create_rollup_field') {
+      type = 16;
+      options = await prepareRollup({ cloud, token, workspaceId, base }, fields, args);
+    } else {
+      resultType = checkFormula(args.expression, fields);
+      type = 19;
+      options = { expression: args.expression, format: 0 };
+    }
+    const fieldId = randomBytes(6).toString('base64url');
+    const revision = await mutateNativeDatabase(native, args.expected_revision, (current) =>
+      addNativeField(current, { id: fieldId, name: args.name, type, options }));
+    return { field_id: fieldId, ...(resultType ? { result_type: resultType } : {}), revision };
+  }
+  if (name === 'create_dashboard') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    await assertPageWritable(cloud, token, base, args.view_id);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const before = await readNativeDatabase(native);
+    const widgets = args.widget_view_ids ?? [args.view_id];
+    try {
+      const source = describeNativeView(before, args.view_id);
+      if (Number(source.layout) !== 0 || new Set(widgets).size !== widgets.length) {
+        throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ باید جدولی و ویجت‌ها یکتا باشند.');
+      }
+      for (const id of widgets) {
+        const view = describeNativeView(before, id);
+        if (Number(view.layout) === 9) throw new ToolError('VALIDATION_ERROR', 'داشبورد نمی‌تواند ویجت داشبورد باشد.');
+        await pageInfo(cloud, token, base, id);
+      }
+    } finally { before.doc.destroy(); }
+    const created = await executeExtended('create_database_view', {
+      view_id: args.view_id, name: args.name, layout: 'grid', idempotency_key: args.idempotency_key,
+    }, context);
+    try {
+      const after = await readNativeDatabase(native);
+      const revision = after.revision;
+      after.doc.destroy();
+      const updated = await mutateNativeDatabase(native, revision, (current) => configureNativeDashboard(current, created.view_id, widgets));
+      return { database_id: args.database_id, view_id: created.view_id, revision: updated };
+    } catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'نمای پیوندی ساخته شد اما تنظیم داشبورد تأیید نشد.', false,
+        { view_id: created.view_id, cause: error.code ?? 'UPSTREAM_ERROR' });
+    }
+  }
+  if (name === 'update_database_view') {
+    if (args.name === undefined && args.sorts === undefined) throw new ToolError('VALIDATION_ERROR', 'نام یا مرتب‌سازی لازم است.');
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    await assertPageWritable(cloud, token, base, args.view_id);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
+      if (args.name !== undefined) renameNativeView(state, args.view_id, args.name);
+      if (args.sorts !== undefined) setNativeViewSorts(state, args.view_id, args.sorts);
+    });
+    if (args.name !== undefined) {
+      try { await request(safePagePath(base, args.view_id) + '/update-name', 'POST', { name: args.name }); }
+      catch { throw new ToolError('PARTIAL_FAILURE', 'نام نمای پایگاه تغییر کرد اما نام صفحه تأیید نشد.', false, { view_id: args.view_id, revision }); }
+    }
+    return { view_id: args.view_id, revision };
+  }
+  if (name === 'update_database_field' && (args.expression !== undefined || args.rollup !== undefined)) {
+    if (args.expression !== undefined && args.rollup !== undefined) throw new ToolError('VALIDATION_ERROR', 'فقط یک نوع تنظیمات قابل تغییر است.');
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const state = await readNativeDatabase(native);
+    let fields;
+    try {
+      if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه داده تغییر کرده است.');
+      fields = describeNativeFields(state);
+    } finally { state.doc.destroy(); }
+    const field = fields.find((f) => f.id === args.field_id);
+    if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
+    let type, options;
+    if (args.expression !== undefined) {
+      if (field.type !== 19) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد از نوع فرمول نیست.');
+      type = 19; options = { expression: args.expression };
+      const updated = fields.map((f) => f.id === field.id ? { ...f, options: { ...f.options, ...options } } : f);
+      checkFormula(args.expression, updated);
+    } else {
+      if (field.type !== 16) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد از نوع Rollup نیست.');
+      type = 16; options = await prepareRollup({ cloud, token, workspaceId, base }, fields, args.rollup);
+    }
+    const revision = await mutateNativeDatabase(native, args.expected_revision, (current) => {
+      updateNativeFieldOptions(current, field.id, type, options);
+      if (args.name !== undefined) renameNativeField(current, field.id, args.name);
+    });
+    return { database_id: args.database_id, revision };
+  }
+  if (name === 'update_database_field' && args.name === undefined) {
+    throw new ToolError('VALIDATION_ERROR', 'نام یا تنظیمات فیلد لازم است.');
   }
   if (name === 'create_database_view') {
     await assertPageWritable(cloud, token, base, args.view_id);
@@ -719,7 +874,13 @@ export async function executeExtended(name, args, context) {
       return { row_ids: created };
     }
     if (name === 'get_database_field') {
-      const field = (await cloud(path + '/fields', token)).find((f) => f.id === args.field_id);
+      const native = await readNativeDatabase(nativeDatabase);
+      let nativeField;
+      try { nativeField = describeNativeFields(native).find((f) => f.id === args.field_id); }
+      finally { native.doc.destroy(); }
+      const field = nativeField?.type === 19
+        ? { id: nativeField.id, name: nativeField.name, field_type: 'Formula', type_option: nativeField.options, is_primary: false }
+        : (await cloud(path + '/fields', token)).find((f) => f.id === args.field_id);
       if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
       return field;
     }
@@ -753,9 +914,18 @@ export async function executeExtended(name, args, context) {
     if (!db) throw new ToolError('RESOURCE_NOT_FOUND', 'پایگاه داده پیدا نشد.');
     if (name === 'list_database_views') return db.views ?? [];
     const result = { ...db, fields: await cloud(path + '/fields', token) };
-    if (name === 'get_database_schema' && args.include_revision) {
+    if (name === 'get_database_schema' || name === 'get_database') {
       const native = await readNativeDatabase(nativeDatabase);
-      try { result.revision = native.revision; } finally { native.doc.destroy(); }
+      try {
+        const formulas = describeNativeFields(native).filter((f) => f.type === 19);
+        for (const field of formulas) {
+          const value = { id: field.id, name: field.name, field_type: 'Formula', type_option: field.options, is_primary: false };
+          const index = result.fields.findIndex((f) => f.id === field.id);
+          if (index < 0) result.fields.push(value);
+          else result.fields[index] = value;
+        }
+        if (name === 'get_database_schema' && args.include_revision) result.revision = native.revision;
+      } finally { native.doc.destroy(); }
     }
     return result;
   }

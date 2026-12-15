@@ -101,6 +101,19 @@ export function renameNativeField(state, fieldId, name) {
   }, 'hambaft-mcp');
 }
 
+export function updateNativeFieldOptions(state, fieldId, type, options) {
+  const field = state.database.get('fields')?.get(fieldId);
+  const types = field instanceof Y.Map && field.get('type_option');
+  const current = types instanceof Y.Map && types.get(String(type));
+  if (!(current instanceof Y.Map) || Number(field.get('ty')) !== type) {
+    throw new ToolError('INVALID_FIELD_TYPE', 'نوع فیلد با تنظیمات درخواستی سازگار نیست.');
+  }
+  state.doc.transact(() => {
+    for (const [key, value] of Object.entries(options)) current.set(key, value);
+    field.set('last_modified', String(Math.floor(Date.now() / 1000)));
+  }, 'hambaft-mcp');
+}
+
 export function reorderNativeFields(state, ids) {
   const fields = state.database.get('fields');
   if (!(fields instanceof Y.Map) || new Set(ids).size !== ids.length || fields.size !== ids.length ||
@@ -193,5 +206,87 @@ export function setNativeViewSorts(state, viewId, sorts) {
       entry.set('condition', sort.direction === 'asc' ? 0 : 1);
       current.push([entry]);
     }
+  }, 'hambaft-mcp');
+}
+
+export function describeNativeFields(state) {
+  const fields = state.database.get('fields');
+  if (!(fields instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'ساختار فیلدها معتبر نیست.');
+  return [...fields.entries()].map(([id, field]) => {
+    if (!(field instanceof Y.Map) || field.get('id') !== id || !Number.isInteger(Number(field.get('ty')))) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار فیلد معتبر نیست.');
+    }
+    const type = Number(field.get('ty'));
+    const options = field.get('type_option')?.get?.(String(type));
+    return { id, name: String(field.get('name') ?? ''), type, options: options instanceof Y.Map ? jsonValue(options) : {},
+      is_primary: field.get('is_primary') === true };
+  });
+}
+
+// Match the web editor's new-property transaction, including each view's projection.
+export function addNativeField(state, { id, name, type, options }) {
+  const fields = state.database.get('fields');
+  const views = state.database.get('views');
+  if (!(fields instanceof Y.Map) || !(views instanceof Y.Map) || fields.has(id) || ![10, 16, 19].includes(type)) {
+    throw new ToolError('VALIDATION_ERROR', 'ساخت فیلد معتبر نیست.');
+  }
+  const projections = [...views.values()].map((view) => {
+    const orders = view instanceof Y.Map && view.get('field_orders');
+    const settings = view instanceof Y.Map && view.get('field_settings');
+    if (!(orders instanceof Y.Array) || !(settings instanceof Y.Map) || settings.has(id) ||
+        orders.toArray().some((entry) => entry?.id === id)) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار فیلدهای نما سازگار نیست.');
+    }
+    return { orders, settings };
+  });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  state.doc.transact(() => {
+    const field = new Y.Map();
+    for (const [key, value] of Object.entries({ id, name, ty: type, created_at: timestamp, last_modified: timestamp,
+      is_primary: false, icon: '' })) field.set(key, value);
+    const types = new Y.Map();
+    const option = new Y.Map();
+    types.set(String(type), option);
+    for (const [key, value] of Object.entries(options)) option.set(key, value);
+    field.set('type_option', types);
+    fields.set(id, field);
+    for (const { orders, settings } of projections) {
+      const setting = new Y.Map();
+      setting.set('visibility', 0);
+      setting.set('wrap', false);
+      settings.set(id, setting);
+      orders.push([{ id }]);
+    }
+  }, 'hambaft-mcp');
+}
+
+export function renameNativeView(state, viewId, name) {
+  const view = nativeView(state, viewId);
+  state.doc.transact(() => view.set('name', name), 'hambaft-mcp');
+}
+
+export function configureNativeDashboard(state, viewId, widgetViewIds) {
+  const view = nativeView(state, viewId);
+  if (Number(view.get('layout')) !== 0 || !widgetViewIds.length || widgetViewIds.length > 12 ||
+      new Set(widgetViewIds).size !== widgetViewIds.length || widgetViewIds.includes(viewId)) {
+    throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ یا ویجت‌های داشبورد معتبر نیستند.');
+  }
+  for (const id of widgetViewIds) {
+    if (Number(nativeView(state, id).get('layout')) === 9) throw new ToolError('VALIDATION_ERROR', 'داشبورد نمی‌تواند ویجت خودش باشد.');
+  }
+  let layouts = view.get('layout_settings');
+  if (layouts !== undefined && !(layouts instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'چیدمان نما معتبر نیست.');
+  if (layouts?.has('9')) throw new ToolError('VERSION_CONFLICT', 'تنظیمات داشبورد از قبل وجود دارد.');
+  const rows = widgetViewIds.map((id) => ({
+    id: 'r:' + randomBytes(6).toString('base64url'), height: 360,
+    widgets: [{ id: 'w:' + randomBytes(6).toString('base64url'), view_id: id, database_id: state.database.get('id'), width: 12 }],
+  }));
+  state.doc.transact(() => {
+    if (!layouts) { layouts = new Y.Map(); view.set('layout_settings', layouts); }
+    const setting = new Y.Map();
+    setting.set('rows', rows);
+    setting.set('global_filters', []);
+    layouts.set('9', setting);
+    view.set('layout', 9);
   }, 'hambaft-mcp');
 }
