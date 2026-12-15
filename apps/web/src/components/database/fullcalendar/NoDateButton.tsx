@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { CalendarEvent, usePrimaryFieldId } from '@/application/database-yjs';
@@ -20,18 +20,24 @@ interface NoDateButtonProps {
 export const NoDateButton = memo(
   ({ onDragEnd, emptyEvents, isWeekView, onDragStart, draggingRowId }: NoDateButtonProps) => {
     const [open, setOpen] = useState(false);
-    const { t } = useTranslation();
+    const keyboardOpen = useRef(false);
+    const { t, i18n } = useTranslation();
+    const triggerId = useId();
     const primaryFieldId = usePrimaryFieldId();
 
     if (emptyEvents.length === 0 || !primaryFieldId) {
       return null;
     }
 
+    const count = emptyEvents.length.toLocaleString(i18n?.resolvedLanguage || 'en');
+
     return (
       <Popover open={open}>
         <PopoverTrigger asChild>
           <Button
-            onClick={() => {
+            id={triggerId}
+            onClick={(event) => {
+              keyboardOpen.current = !open && event.detail === 0;
               setOpen((prev) => !prev);
             }}
             onKeyDown={(e) => {
@@ -43,14 +49,17 @@ export const NoDateButton = memo(
             variant='ghost'
             className='no-date-button gap-1 overflow-hidden whitespace-nowrap'
           >
-            {`${t('calendar.settings.noDateTitle')} (${emptyEvents.length})`}
-            <DropdownIcon className='h-5 w-5 text-icon-secondary' />
+            {`${t('calendar.settings.noDateTitle')} (${count})`}
+            <DropdownIcon aria-hidden='true' className='h-5 w-5 text-icon-secondary' />
           </Button>
         </PopoverTrigger>
         <PopoverContent
+          aria-labelledby={triggerId}
           onOpenAutoFocus={(e) => {
-            e.preventDefault();
+            if (!keyboardOpen.current) e.preventDefault();
+            keyboardOpen.current = false;
           }}
+          onEscapeKeyDown={() => setOpen(false)}
           onMouseUp={() => {
             onDragEnd?.();
           }}

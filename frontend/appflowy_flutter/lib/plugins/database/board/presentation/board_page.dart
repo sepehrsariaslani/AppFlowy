@@ -54,6 +54,7 @@ import 'toolbar/board_setting_bar.dart';
 import 'board_view_settings.dart';
 import 'widgets/board_focus_scope.dart';
 import 'widgets/board_hidden_groups.dart';
+import 'widgets/board_new_column_field.dart';
 import 'widgets/board_shortcut_container.dart';
 
 class BoardPageTabBarBuilderImpl extends DatabaseTabBarItemBuilder {
@@ -506,7 +507,12 @@ class _BoardContentState extends State<_BoardContent> {
                               .groupingFieldType
                               ?.canCreateNewGroup ??
                           false
-                      ? BoardTrailing(scrollController: scrollController)
+                      ? BoardTrailing(
+                          scrollController: scrollController,
+                          onCreateGroup: (name) => context
+                              .read<BoardBloc>()
+                              .add(BoardEvent.createGroup(name)),
+                        )
                       : const HSpace(40),
                   headerBuilder: (_, groupData) => BlocProvider.value(
                     value: context.read<BoardBloc>(),
@@ -927,9 +933,14 @@ class _BoardCardState extends State<_BoardCard> {
 }
 
 class BoardTrailing extends StatefulWidget {
-  const BoardTrailing({super.key, required this.scrollController});
+  const BoardTrailing({
+    super.key,
+    required this.scrollController,
+    required this.onCreateGroup,
+  });
 
   final ScrollController scrollController;
+  final ValueChanged<String> onCreateGroup;
 
   @override
   State<BoardTrailing> createState() => _BoardTrailingState();
@@ -973,7 +984,7 @@ class _BoardTrailingState extends State<BoardTrailing> {
   Widget build(BuildContext context) {
     // call after every setState
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (isEditing) {
+      if (mounted && isEditing && widget.scrollController.hasClients) {
         _focusNode.requestFocus();
         widget.scrollController.jumpTo(
           widget.scrollController.position.maxScrollExtent,
@@ -991,9 +1002,10 @@ class _BoardTrailingState extends State<BoardTrailing> {
                 width: 256,
                 child: Padding(
                   padding: const EdgeInsets.all(8.0),
-                  child: TextField(
+                  child: BoardNewColumnField(
                     controller: _textController,
                     focusNode: _focusNode,
+                    onCreateGroup: widget.onCreateGroup,
                     decoration: InputDecoration(
                       suffixIcon: Padding(
                         padding: const EdgeInsets.only(left: 4, bottom: 8.0),
@@ -1009,10 +1021,6 @@ class _BoardTrailingState extends State<BoardTrailing> {
                       contentPadding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
                       isDense: true,
                     ),
-                    style: Theme.of(context).textTheme.bodySmall,
-                    onSubmitted: (groupName) => context
-                        .read<BoardBloc>()
-                        .add(BoardEvent.createGroup(groupName)),
                   ),
                 ),
               )

@@ -22,3 +22,6 @@
 - Access requires a verified GoTrue `supabase_admin` account assigned by the self-hosted auth service. No `@appflowy.io` identity receives special access. Template, category, creator, and creator-avatar writes are checked again by the Cloud API.
 - Set `ADMIN_FRONTEND_HAMBAFT_APP_URL` to the deployed app origin if it is not `https://app.hambaft.ir`. Rebuild both `admin_frontend` and `appflowy_cloud` images before release; there is no database migration for this change.
 
+
+
+در «حساب من»، زمان ایجاد و به‌روزرسانیِ ثبت‌نشده مانند سایر تاریخ‌ها پیام فارسی نشان می‌دهد؛ قالب مشترک در پوستهٔ انگلیسی خط تیره و برای تاریخ ثبت‌شده همان مقدار اصلی را حفظ می‌کند. آزمون رندر فقط دادهٔ ساختگی دارد.

@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button';
 import { useAppLocale } from '@/i18n/useAppLocale';
 import { cn } from '@/lib/utils';
 
-import { addMeetingActionTasks } from './ai-meeting.actions';
+import { addMeetingActionTasks, getCurrentMeetingActionSelection } from './ai-meeting.actions';
 import { initializeMeetingSections } from './ai-meeting.import';
 import { getMeetingActionPreviewWithSources, getMeetingDecisionPreviewWithSources, getMeetingReviewCounts } from './ai-meeting.references';
 import {
@@ -30,7 +30,6 @@ import {
   COPY_META,
   type CopyMeta,
   type TabKey,
-  getBaseSpeakerId,
   getFlutterTabKeys,
   hasChildBlocks,
   parseSpeakerInfoMap,
@@ -44,6 +43,7 @@ import {
 } from './AIMeetingImport';
 import { AIMeetingLanguageBanner } from './AIMeetingLanguageBanner';
 import { AIMeetingMoreMenu } from './AIMeetingMoreMenu';
+import { resolveSpeakerInfo } from './ai-meeting.speaker-display';
 import { AIMeetingRecording } from './AIMeetingRecording';
 import { AIMeetingSummaryErrorBanner } from './AIMeetingSummaryErrorBanner';
 import { MeetingTranscriptSearch } from './MeetingTranscriptSearch';
@@ -134,6 +134,7 @@ export const AIMeetingBlock = memo(
       const { workspaceId, viewId } = useEditorContext();
       const containerRef = useRef<HTMLDivElement | null>(null);
       const contentRef = useRef<HTMLDivElement | null>(null);
+      const transcriptJumpReturn = useRef<{ target: HTMLElement; source: HTMLButtonElement } | null>(null);
       const pendingReviewFocus = useRef<{ key: 'notes' | 'transcript'; blockId?: string } | null>(null);
       const setRefs = useCallback(
         (element: HTMLDivElement | null) => {
@@ -210,17 +211,7 @@ export const AIMeetingBlock = memo(
         [t]
       );
       const resolveSpeakerName = useCallback(
-        (speakerId?: string) => {
-          if (!speakerId) return unknownSpeakerLabel;
-
-          const baseId = getBaseSpeakerId(speakerId);
-          const info = speakerInfoMap?.[speakerId] ?? speakerInfoMap?.[baseId];
-          const name = typeof info?.name === 'string' ? info?.name.trim() : '';
-
-          if (name) return name;
-
-          return getFallbackSpeakerLabel(baseId);
-        },
+        (speakerId?: string) => resolveSpeakerInfo(speakerId, speakerInfoMap, unknownSpeakerLabel, getFallbackSpeakerLabel).name,
         [getFallbackSpeakerLabel, speakerInfoMap, unknownSpeakerLabel]
       );
 
@@ -353,20 +344,31 @@ export const AIMeetingBlock = memo(
         ? sectionNodes.notesNode.blockId
         : undefined;
 
-      const handleAddSelectedTasks = useCallback(() => {
-        if (readOnly || !notesBlockId || !selectedItems.length) return;
+      const summaryBlockId = sectionNodes.summaryNode && Element.isElement(sectionNodes.summaryNode)
+        ? sectionNodes.summaryNode.blockId
+        : undefined;
+
+      const handleAddSelectedTasks = useCallback((trigger: HTMLButtonElement) => {
+        if (readOnly || !notesBlockId || !summaryBlockId || !actionPreview || !selectedActions?.size) return;
 
         try {
-          const createdCount = addMeetingActionTasks(editor, notesBlockId, selectedItems);
+          const currentItems = getCurrentMeetingActionSelection(editor, node.blockId, summaryBlockId,
+            actionPreview.sourceItems, selectedActions);
+          if (!currentItems) {
+            notify.error(t('document.aiMeeting.actionPreview.tasksFailed'));
+            return;
+          }
+          const createdCount = addMeetingActionTasks(editor, node.blockId, notesBlockId, currentItems);
 
           if (!createdCount) return;
 
+          if (document.activeElement === trigger) (selectShownActionButton.current ?? actionTitle.current)?.focus();
           setActionSelection(undefined);
           notify.success(t('document.aiMeeting.actionPreview.tasksCreated', { count: createdCount }));
         } catch {
           notify.error(t('document.aiMeeting.actionPreview.tasksFailed'));
         }
-      }, [editor, notesBlockId, readOnly, selectedItems, t]);
+      }, [actionPreview, editor, node.blockId, notesBlockId, readOnly, selectedActions, summaryBlockId, t]);
 
       useEffect(() => {
         setReviewSourceTrail((previous) => previous?.snapshot === summarySnapshot ? previous : null);
@@ -530,8 +532,15 @@ export const AIMeetingBlock = memo(
       }, [activeTabKey, handleRegenerateMenuClose]);
 
       const showSummaryRegenerate = activeTabKey === 'summary' && activeCopyItem.hasContent && !regenerate.draftMarkdown;
-      const canRequestDraft = showSummaryRegenerate && hasSource && !readOnly && meetingEnabled &&
-        regenerate.isAIEnabled && !importer.busy && !regenerate.isRegeneratingSummary;
+      const canRequestDraft = Boolean(sectionNodes.summaryNode) && !regenerate.draftMarkdown && hasSource &&
+        !readOnly && meetingEnabled && regenerate.isAIEnabled && !importer.busy && !regenerate.isRegeneratingSummary;
+      const previewDraftControl = canRequestDraft ? (
+        <Button type='button' size='sm' variant='outline'
+          onClick={() => { void regenerate.handleRegenerateSummary({ previewOnly: true }); }}
+        >
+          {t('document.aiMeeting.draft.preview')}
+        </Button>
+      ) : null;
       const summaryControl = !readOnly && regenerate.isAIEnabled && !importer.busy && !regenerate.isRegeneratingSummary && (hasSource || hasSummary) ? (
         <RegenerateMenu
           action={hasSummary ? 'regenerate' : 'generate'}
@@ -607,7 +616,8 @@ export const AIMeetingBlock = memo(
                   {t('button.cancel')}
                 </Button>
               )}
-              {!hasSummary && summaryControl}
+              {!hasSummary && !regenerate.draftMarkdown && summaryControl}
+              {!hasSummary && previewDraftControl}
             </div>
             {!readOnly && regenerate.isAIEnabled && meetingEnabled && workspaceId && viewId && (
               <AIMeetingRecording
@@ -680,13 +690,7 @@ export const AIMeetingBlock = memo(
                         onChange={importer.setLanguage}
                       />
                     )}
-                    {canRequestDraft && (
-                      <Button type='button' size='sm' variant='outline'
-                        onClick={() => { void regenerate.handleRegenerateSummary({ previewOnly: true }); }}
-                      >
-                        {t('document.aiMeeting.draft.preview')}
-                      </Button>
-                    )}
+                    {hasSummary && activeTabKey === 'summary' && previewDraftControl}
                     {showSummaryRegenerate && summaryControl}
                     <AIMeetingMoreMenu activeCopyItem={activeCopyItem} onCopy={handleCopy}
                       onDownloadTranscript={activeTabKey === 'transcript' && hasTranscript ? downloadTranscript : undefined}
@@ -738,17 +742,17 @@ export const AIMeetingBlock = memo(
             ) : regenerate.isRegeneratingSummary && activeTabKey === 'summary' ? (
               <AIMeetingImportProgress stage={regenerate.isPreprocessingSpeakers ? 'analyzing' : 'summarizing'} />
             ) : null}
-            {activeTabKey === 'summary' && regenerate.draftMarkdown && (
+            {(activeTabKey === 'summary' || regenerate.isFirstDraft) && regenerate.draftMarkdown && (
               <section contentEditable={false} className='mx-4 mb-3 rounded-lg border border-border-primary p-3'
                 aria-label={t('document.aiMeeting.draft.preview')} data-testid='meeting-summary-draft'
               >
-                <p className='text-sm font-medium text-text-primary'>{t('document.aiMeeting.draft.explanation')}</p>
+                <p className='text-sm font-medium text-text-primary'>{t(regenerate.isFirstDraft ? 'document.aiMeeting.draft.firstExplanation' : 'document.aiMeeting.draft.explanation')}</p>
                 <pre dir='auto' className='my-3 max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-sm text-text-primary'>
                   {regenerate.draftMarkdown.replace(/\{ref:[^}]+\}/g, '')}
                 </pre>
                 <div className='flex flex-wrap gap-2'>
                   <Button type='button' size='sm' onClick={regenerate.applyDraft}>
-                    {t('document.aiMeeting.draft.apply')}
+                    {t(regenerate.isFirstDraft ? 'document.aiMeeting.draft.save' : 'document.aiMeeting.draft.apply')}
                   </Button>
                   <Button type='button' variant='outline' size='sm' onClick={regenerate.dismissDraft}>
                     {t('document.aiMeeting.draft.discard')}
@@ -759,11 +763,20 @@ export const AIMeetingBlock = memo(
             {activeTabKey === 'transcript' && hasTranscript && !importer.busy && sectionNodes.transcriptNode && (
               <MeetingTranscriptSearch key={node.blockId} node={sectionNodes.transcriptNode} resolveSpeakerName={resolveSpeakerName}
                 onDownloadVisible={(text) => downloadMeetingFile(text, 'meeting-search-results.txt', 'text/plain;charset=utf-8')}
-                onJump={(id) => {
-                  const candidates = contentRef.current?.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]');
-                  const segment = Array.from(candidates ?? []).find((element) => element.dataset.meetingSpeakerBlock === id);
+                onJump={(id, source) => {
+                  const content = contentRef.current;
+                  const candidates = content?.querySelectorAll<HTMLElement>('[data-meeting-speaker-block]');
+                  const matches = Array.from(candidates ?? []).filter((element) =>
+                    element.dataset.meetingSpeakerBlock === id && element.closest('.ai-meeting-content') === content
+                  );
+                  const segment = matches.length === 1 ? matches[0] : undefined;
                   if (!segment?.scrollIntoView) return false;
                   segment.scrollIntoView({ block: 'center', behavior: 'auto' });
+                  const header = segment.querySelector<HTMLElement>(':scope > [data-meeting-transcript-focus]');
+                  if (source && header) {
+                    transcriptJumpReturn.current = { source, target: header };
+                    header.focus({ preventScroll: true });
+                  }
                   return true;
                 }} />
             )}
@@ -805,37 +818,46 @@ export const AIMeetingBlock = memo(
                 </summary>
                 <p className='mt-2 text-sm leading-6 text-text-secondary'>{t('document.aiMeeting.decisionPreview.explanation')}</p>
                 <ul className='mt-2 list-disc space-y-1 ps-5 text-sm text-text-primary'>
-                  {decisionPreview.items.map((decision, index) => (
-                    <li key={index} data-meeting-decision-index={index}>
-                      <div className='flex min-w-0 items-center gap-2'>
-                        <span dir='auto' className='min-w-0 flex-1 break-words'>{decision}</span>
-                        <ReviewCopyButton busy={copyingReview} label={`${t('document.aiMeeting.decisionPreview.copyOne')}: ${decision}`}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            void handleCopyActions([decision], 'plain-line', 'decisionPreview');
-                          }}>
-                          <CopyIcon aria-hidden='true' className='h-4 w-4' />
-                        </ReviewCopyButton>
-                        {decisionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
-                          const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
-                          const tabLabel = t(`document.aiMeeting.review.${key}`);
-                          const label = blockId ? tabLabel : `${tabLabel} · ${t('document.aiMeeting.review.multipleInTab')}`;
+                  {decisionPreview.items.map((decision, index) => {
+                    const fullDecision = decisionPreview.sourceItems[index] ?? decision;
+                    const isExcerpt = fullDecision !== decision;
+                    const copyLabel = t(isExcerpt
+                      ? 'document.aiMeeting.decisionPreview.copyFullOne'
+                      : 'document.aiMeeting.decisionPreview.copyOne');
 
-                          return (
-                            <Button key={key} type='button' variant='ghost' size='sm'
-                              title={label} aria-label={`${label}: ${decision}`} data-meeting-decision-source={key}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                if (summarySnapshot) setReviewSourceTrail({ kind: 'decision', key, index, snapshot: summarySnapshot });
-                                openReviewSource(key, blockId);
-                              }}>
-                              <SourceIcon aria-hidden='true' className='h-4 w-4' />
-                            </Button>
-                          );
-                        })}
-                      </div>
-                    </li>
-                  ))}
+                    return (
+                      <li key={index} data-meeting-decision-index={index}>
+                        <div className={cn('flex min-w-0 items-center gap-2', isExcerpt && 'flex-wrap')}>
+                          <span dir='auto' className={cn('min-w-0 flex-1 break-words', isExcerpt && 'basis-full')}>{decision}</span>
+                          <ReviewCopyButton busy={copyingReview} label={`${copyLabel}: ${decision}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void handleCopyActions([fullDecision], 'plain-line', 'decisionPreview');
+                            }}>
+                            <CopyIcon aria-hidden='true' className='h-4 w-4' />
+                            {isExcerpt && copyLabel}
+                          </ReviewCopyButton>
+                          {decisionPreview.sources[index]?.filter(({ key }) => availableTabs.some((tab) => tab.key === key)).map(({ key, blockId }) => {
+                            const SourceIcon = key === 'notes' ? NotesIcon : TranscriptIcon;
+                            const tabLabel = t(`document.aiMeeting.review.${key}`);
+                            const label = blockId ? tabLabel : `${tabLabel} · ${t('document.aiMeeting.review.multipleInTab')}`;
+
+                            return (
+                              <Button key={key} type='button' variant='ghost' size='sm'
+                                title={label} aria-label={`${label}: ${decision}`} data-meeting-decision-source={key}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  if (summarySnapshot) setReviewSourceTrail({ kind: 'decision', key, index, snapshot: summarySnapshot });
+                                  openReviewSource(key, blockId);
+                                }}>
+                                <SourceIcon aria-hidden='true' className='h-4 w-4' />
+                              </Button>
+                            );
+                          })}
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ul>
                 <ReviewCopyButton busy={copyingReview} className='mt-2'
                   onClick={(event) => {
@@ -980,7 +1002,7 @@ export const AIMeetingBlock = memo(
                   {!readOnly && notesBlockId && selectedItems.length > 0 && (
                     <Button type='button' variant='outline' size='sm' onClick={(event) => {
                       event.stopPropagation();
-                      handleAddSelectedTasks();
+                      handleAddSelectedTasks(event.currentTarget);
                     }}>
                       {t('document.aiMeeting.actionPreview.addToNotes')}
                     </Button>
@@ -993,6 +1015,18 @@ export const AIMeetingBlock = memo(
             )}
             <div
               ref={contentRef}
+              onBlur={(event) => {
+                if (event.target === transcriptJumpReturn.current?.target) transcriptJumpReturn.current = null;
+              }}
+              onKeyDown={(event) => {
+                const jump = transcriptJumpReturn.current;
+                if (event.key !== 'Escape' || event.defaultPrevented || !jump ||
+                    event.target !== jump.target || !containerRef.current?.contains(jump.source)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                transcriptJumpReturn.current = null;
+                jump.source.focus();
+              }}
               className={cn('ai-meeting-content px-4 pb-4 pt-2', (showWelcome || importer.busy) && 'hidden')}
             >
               {children}

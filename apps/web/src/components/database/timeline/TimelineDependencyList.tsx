@@ -88,6 +88,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const offsetId = useId();
   const sourceId = useId();
   const sortId = useId();
+  const resultsId = useId();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [searchScope, setSearchScope] = useState<SearchScope>('either');
@@ -102,6 +103,8 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
   const [copying, setCopying] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const resultsList = useRef<HTMLUListElement>(null);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const collapseTrigger = useRef<HTMLButtonElement | null>(null);
   const nextFocus = useRef<{ index: number; key: string } | null>(null);
   const untitled = t('nativeTaskDependencies.untitled');
   const conflicts = useMemo(() => entries.filter(({ key }) => conflictKeys.has(key)), [entries, conflictKeys]);
@@ -158,6 +161,18 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
 
     if (row instanceof HTMLElement) row.focus();
   }, [limit, open, sortedResults]);
+  useLayoutEffect(() => {
+    const trigger = collapseTrigger.current;
+
+    if (!trigger) return;
+    collapseTrigger.current = null;
+    if (!open || limit !== PAGE_SIZE) return;
+    const doc = trigger.ownerDocument;
+
+    if (doc.activeElement === trigger || (!trigger.isConnected && doc.activeElement === doc.body)) {
+      (moreButton.current ?? searchInput.current)?.focus();
+    }
+  }, [limit, open]);
   const formatNumber = new Intl.NumberFormat(i18n?.resolvedLanguage ?? i18n?.language);
 
   const displayed = sortedResults.slice(0, limit);
@@ -194,6 +209,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
 
   const resetFilters = () => {
     nextFocus.current = null;
+    collapseTrigger.current = null;
     setQuery('');
     setSearchScope('either');
     setOnlyConflicts(false);
@@ -355,7 +371,7 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
             {t('timeline.dependencyList.copyDisplayed')}
           </Button>
         )}
-        <ul ref={resultsList} className='mt-2 space-y-2'>
+        <ul ref={resultsList} id={resultsId} className='mt-2 space-y-2'>
           {displayed.map((entry) => (
             <li tabIndex={-1} className='min-w-0 rounded-200 border border-border-primary p-2 text-sm focus-visible:outline focus-visible:outline-2'
               key={entry.key}>
@@ -384,16 +400,31 @@ export function TimelineDependencyList({ entries, conflictKeys, disabled, onOpen
             </li>
           ))}
         </ul>
-        {results.length > limit && (
-          <Button type='button' size='sm' variant='outline' className='mt-3 self-start'
-            onClick={() => {
-              const next = sortedResults[limit];
+        {(results.length > limit || displayed.length > PAGE_SIZE) && (
+          <div className='mt-3 flex flex-wrap gap-2'>
+            {results.length > limit && (
+              <Button ref={moreButton} type='button' size='sm' variant='outline' aria-controls={resultsId}
+                onClick={() => {
+                  const next = sortedResults[limit];
 
-              if (!next) return;
-              nextFocus.current = { index: limit, key: next.key };
-              setLimit(limit + PAGE_SIZE);
-            }}
-          >{t('timeline.dependencyList.more')}</Button>
+                  if (!next) return;
+                  nextFocus.current = { index: limit, key: next.key };
+                  setLimit(limit + PAGE_SIZE);
+                }}
+              >{t('timeline.dependencyList.more')}</Button>
+            )}
+            {displayed.length > PAGE_SIZE && (
+              <Button type='button' size='sm' variant='outline' aria-controls={resultsId}
+                onClick={(event) => {
+                  const trigger = event.currentTarget;
+
+                  if (trigger.ownerDocument.activeElement === trigger) collapseTrigger.current = trigger;
+                  nextFocus.current = null;
+                  setLimit(PAGE_SIZE);
+                }}
+              >{t('nativeTaskDependencies.fewerLinks')}</Button>
+            )}
+          </div>
         )}
       </DialogContent>
     </Dialog>

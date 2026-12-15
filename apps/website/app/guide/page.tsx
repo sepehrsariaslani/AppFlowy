@@ -24,7 +24,7 @@ export default function GuideIndexPage() {
           از ساخت اولین صفحه تا سازمان‌دهی فضاها، همکاری با دیگران و کار با دیتابیس‌ها.
         </p>
         <a
-          href='/'
+          href='/guide/getting-started-hambaft'
           className='min-h-11 mt-6 inline-flex items-center rounded-lg bg-night-blue px-5 py-2.5 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
         >
           رفتن به راهنمای شروع

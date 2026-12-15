@@ -17,6 +17,7 @@ import { RagScopeLoadState, useRagScopeLoader } from '@/components/chat/hooks/us
 import { ERROR_CODE_NO_LIMIT } from '@/components/chat/lib/const';
 import {
   AuthorType,
+  ChatMessage,
   ChatMessageMetadata,
   ChatSettings,
   GetChatMessagesPayload,
@@ -36,7 +37,7 @@ import { useSuggestionsContext } from './suggestions-provider';
 interface MessagesHandlerContextTypes {
   fetchMessages: (payload?: GetChatMessagesPayload) => Promise<RepeatedChatMessage>;
   submitQuestion: (message: string) => Promise<void>;
-  regenerateAnswer: (questionId: number) => Promise<void>;
+  regenerateAnswer: (answerId: number, onAccepted?: () => void) => Promise<void>;
   fetchAnswerStream: (
     questionId: number,
     format?: ResponseFormat,
@@ -74,6 +75,36 @@ function invalidateAnswerStream(stream: AnswerStreamRequest) {
 
   stream.cancel = undefined;
   cancel?.();
+}
+
+function retryQuestion(
+  answerId: number,
+  ids: number[],
+  getMessage: (id: number) => ChatMessage | undefined
+) {
+  const index = ids.indexOf(answerId);
+  const answer = getMessage(answerId);
+
+  if (index < 0 || ids.lastIndexOf(answerId) !== index ||
+      (answer?.author.author_type !== AuthorType.AI && answer?.author.author_type !== AuthorType.Assistant)) return;
+
+  const explicit = ids.filter((id) => {
+    const message = getMessage(id);
+
+    return message?.author.author_type === AuthorType.Human && message.reply_message_id === answerId;
+  });
+
+  if (explicit.length === 1) return getMessage(explicit[0]);
+  if (explicit.length > 1) return;
+
+  // Older payloads omit reply_message_id. Keep the existing consecutive-ID
+  // convention only when the loaded next entry is that exact unpaired human.
+  const legacyId = ids[index + 1];
+  const legacy = legacyId === answerId - 1 ? getMessage(legacyId) : undefined;
+
+  if (legacy?.author.author_type === AuthorType.Human &&
+      ids.lastIndexOf(legacyId) === index + 1 && ids.indexOf(legacyId) === index + 1 &&
+      !legacy.reply_message_id) return legacy;
 }
 
 function useMessagesHandler() {
@@ -189,7 +220,7 @@ function useMessagesHandler() {
   );
 
   const createAssistantMessage = useCallback(
-    (answerId: number, index: number) => {
+    (answerId: number, index: number, streamQuestionId?: number) => {
       registerAnimation(answerId);
 
       insertMessage(
@@ -201,26 +232,41 @@ function useMessagesHandler() {
             author_type: AuthorType.Assistant,
           },
         },
-        index
+        index,
+        streamQuestionId
       );
     },
     [insertMessage, registerAnimation]
   );
 
   const regenerateAnswer = useCallback(
-    async (questionId: number) => {
-      const question = getMessage(questionId);
-      const answerId = question?.reply_message_id || questionId + 1;
+    async (answerId: number, onAccepted?: () => void) => {
+      if (streamScope.disposed) return;
+      const question = retryQuestion(answerId, messageIdsRef.current, getMessage);
 
-      const newMessages = removeMessages([answerId]);
+      if (!question) return;
+      const questionId = question.message_id;
+      const replyId = question.reply_message_id;
+
+      onAccepted?.();
+      removeMessages([answerId]);
 
       setTimeout(() => {
-        const index = newMessages.map((message) => message.message_id).indexOf(questionId);
+        if (streamScope.disposed || getMessage(answerId) || getMessage(questionId) !== question ||
+            question.reply_message_id !== replyId) return;
+        const ids = messageIdsRef.current.filter((id) => id !== answerId);
+        const index = ids.indexOf(questionId);
+        const hasCompetingQuestion = ids.some((id) => {
+          const message = getMessage(id);
 
-        createAssistantMessage(answerId, index);
+          return id !== questionId && message?.author.author_type === AuthorType.Human && message.reply_message_id === answerId;
+        });
+
+        if (index < 0 || ids.lastIndexOf(questionId) !== index || hasCompetingQuestion) return;
+        createAssistantMessage(answerId, index, questionId);
       }, 200);
     },
-    [createAssistantMessage, getMessage, removeMessages]
+    [createAssistantMessage, getMessage, removeMessages, streamScope]
   );
 
   const submitQuestion = useCallback(

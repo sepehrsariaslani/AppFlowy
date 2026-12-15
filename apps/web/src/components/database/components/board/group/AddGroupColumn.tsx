@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useSelectFieldOptions } from '@/application/database-yjs';
@@ -23,6 +23,16 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
   const addOption = useAddSelectOption(fieldId);
 
   const [focused, setFocused] = useState(false);
+  const name = value.trim();
+  const duplicateId = useId();
+  const isDuplicate = Boolean(name && options.some((option) => option.name === name || option.id === name));
+
+  const submitGroup = () => {
+    if (!name || isDuplicate) return;
+    addOption({ id: name, name, color: getColorByOption(options) });
+    setIsCreating(false);
+    setValue('');
+  };
 
   return (
     <>
@@ -31,6 +41,8 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
           <TooltipTrigger asChild>
             <Button
               data-testid={'board-add-group-button'}
+              aria-label={t('board.column.createNewColumn')}
+              type='button'
               onClick={() => {
                 setIsCreating(true);
                 setValue('');
@@ -58,15 +70,11 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
             avoidCollisions={false}
             onCloseAutoFocus={(e) => e.preventDefault()}
             onKeyDown={(e) => {
-              if (createHotkey(HOT_KEY_NAME.ENTER)(e.nativeEvent)) {
-                addOption({
-                  id: value,
-                  name: value,
-                  color: getColorByOption(options),
-                });
-                setIsCreating(false);
-                setValue('');
-              }
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229 ||
+                  !createHotkey(HOT_KEY_NAME.ENTER)(e.nativeEvent)) return;
+              e.preventDefault();
+              e.stopPropagation();
+              submitGroup();
             }}
           >
             <div
@@ -77,6 +85,8 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
             >
               <Input
                 data-testid={'board-add-group-input'}
+                aria-label={t('board.column.createNewColumn')}
+                aria-describedby={isDuplicate ? duplicateId : undefined}
                 value={value}
                 onChange={(e) => {
                   setValue(e.target.value);
@@ -92,19 +102,20 @@ function AddGroupColumn({ fieldId }: { fieldId: string; groupId: string }) {
               />
               <Button
                 data-testid={'board-add-group-submit'}
-                onClick={() => {
-                  addOption({
-                    id: value,
-                    name: value,
-                    color: getColorByOption(options),
-                  });
-                }}
+                type='button'
+                disabled={!name || isDuplicate}
+                onClick={submitGroup}
                 size={'sm'}
                 className={'h-[22px] rounded-200 px-2 text-xs'}
               >
                 {t('button.done')}
               </Button>
             </div>
+            {isDuplicate && (
+              <p id={duplicateId} role='status' className='mt-2 text-xs text-text-secondary'>
+                {t('board.column.duplicateColumnName')}
+              </p>
+            )}
           </PopoverContent>
         </Popover>
       </div>

@@ -1,6 +1,7 @@
 import { Dialog } from '@mui/material';
 import { ReactComponent as CloseIcon } from '@/assets/icons/close.svg';
 import { lazy, Suspense, useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { ErrorBoundary } from 'react-error-boundary';
 
@@ -25,10 +26,8 @@ const FormBody = lazy(() =>
   }))
 );
 
-// Hoisted so MUI's Paper doesn't see a fresh props object every render.
 const DIALOG_PAPER_PROPS = {
   className: 'max-h-[85vh] w-[90vw] !max-w-[840px] overflow-auto !rounded-xl',
-  'aria-label': 'Form preview',
 } as const;
 
 /**
@@ -51,17 +50,25 @@ export function FormPreviewButton({
   fieldsMap: YDatabaseFields | undefined;
   fieldsVersion: number;
 }) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [schema, setSchema] = useState<PublicFormSchema | null>(null);
+  const [answerVersion, setAnswerVersion] = useState(0);
 
   // Desktop captures the projection on open. Collaborator changes must not
   // replace a question underneath an answer being tried in this preview.
   const handleOpen = useCallback(() => {
     if (!fieldsMap) return;
-    setSchema(buildFormPreviewSchema(snapshot, fieldsMap));
+    setSchema({
+      ...buildFormPreviewSchema(snapshot, fieldsMap),
+      submit_label: t('form.preview.checkAnswer', { defaultValue: 'Check test answer' }),
+    });
     setOpen(true);
-  }, [fieldsMap, snapshot]);
+  }, [fieldsMap, snapshot, t]);
   const handleClose = useCallback(() => setOpen(false), []);
+  const notifyPreviewValid = useCallback(() => {
+    toast.success(t('form.preview.valid', { defaultValue: 'Submission valid — looks good!' }));
+  }, [t]);
 
   return (
     <>
@@ -73,17 +80,21 @@ export function FormPreviewButton({
         onClick={handleOpen}
         disabled={!fieldsMap}
       >
-        Preview
+        {t('form.preview.open', { defaultValue: 'Preview' })}
       </Button>
-      <Dialog open={open} onClose={handleClose} PaperProps={DIALOG_PAPER_PROPS}>
+      <Dialog
+        open={open}
+        onClose={handleClose}
+        PaperProps={{ ...DIALOG_PAPER_PROPS, 'aria-label': t('form.preview.title', { defaultValue: 'Form preview' }) }}
+      >
         {open && schema && (
           <div data-testid='form-preview-dialog'>
-            <div className='flex h-[52px] items-end justify-end pr-6 pt-4'>
+            <div className='flex h-[52px] items-end justify-end pe-6 pt-4'>
               <Button
                 variant='ghost'
                 size='icon'
                 className='h-9 w-9'
-                aria-label='Close preview dialog'
+                aria-label={t('form.preview.closeDialog', { defaultValue: 'Close preview dialog' })}
                 onClick={handleClose}
               >
                 <CloseIcon className='h-5 w-5' />
@@ -91,9 +102,21 @@ export function FormPreviewButton({
             </div>
             <ErrorBoundary fallback={<PreviewLoadError onClose={handleClose} />}>
               <Suspense
-                fallback={<div className='px-6 py-10 text-center text-sm text-text-caption'>Loading preview…</div>}
+                fallback={
+                  <div className='px-6 py-10 text-center text-sm text-text-caption'>
+                    {t('form.preview.loading', { defaultValue: 'Loading preview…' })}
+                  </div>
+                }
               >
+                {schema.questions.length > 0 && (
+                  <div className='flex justify-end px-6 pb-2'>
+                    <Button type='button' variant='ghost' size='sm' onClick={() => setAnswerVersion((version) => version + 1)}>
+                      {t('form.preview.resetAnswers', { defaultValue: 'Clear test answers' })}
+                    </Button>
+                  </div>
+                )}
                 <FormBody
+                  key={answerVersion}
                   token='preview'
                   schema={schema}
                   previewMode
@@ -110,11 +133,15 @@ export function FormPreviewButton({
 }
 
 function PreviewLoadError({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+
   return (
     <div data-testid='form-preview-load-error' className='flex flex-col items-center gap-3 px-6 py-10 text-center'>
-      <p className='text-sm text-text-caption'>Preview couldn’t load. Close it and refresh the page to try again.</p>
+      <p className='text-sm text-text-caption'>
+        {t('form.preview.loadError', { defaultValue: 'Preview couldn’t load. Close it and refresh the page to try again.' })}
+      </p>
       <Button variant='outline' size='sm' onClick={onClose}>
-        Close preview
+        {t('form.preview.close', { defaultValue: 'Close preview' })}
       </Button>
     </div>
   );
@@ -230,8 +257,4 @@ function renderPreviewQuestionTitle(question: PublicQuestion) {
   return (
     <FormQuestionTitle name={question.label} fieldType={previewFieldType(question.kind)} required={question.required} />
   );
-}
-
-function notifyPreviewValid() {
-  toast.success('Submission valid — looks good!');
 }

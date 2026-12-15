@@ -3,7 +3,7 @@ name: Website Production Asset Checks
 on:
   workflow_dispatch:
   push:
-    branches: [main, develope]
+    branches: [main, develop]
     paths:
       - '.github/workflows/website_production_assets.yaml'
       - 'apps/website/scripts/check-standalone-assets.mjs'

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
@@ -21,7 +21,7 @@ import { copyRichChatAnswer, copyPlainChatAnswer } from './answer-clipboard';
 export function MessageActions({ id, isHovered }: { id: number; isHovered: boolean }) {
   const { getMessage, messageIds } = useChatMessagesContext();
 
-  const { selectionMode } = useChatContext();
+  const { chatId, selectionMode, workspaceId } = useChatContext();
 
   const { getEditor } = useEditorContext();
 
@@ -30,6 +30,11 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
 
   const ref = useRef<HTMLDivElement>(null);
   const { t } = useTranslation();
+  const copyScope = useRef(0);
+
+  useLayoutEffect(() => () => {
+    copyScope.current += 1;
+  }, [chatId, id, workspaceId]);
 
   useEffect(() => {
     if (isLast) {
@@ -42,7 +47,8 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
 
   const message = getMessage(id);
 
-  const reportCopy = useCallback((copied: boolean) => {
+  const reportCopy = useCallback((copied: boolean, scope: number) => {
+    if (scope !== copyScope.current) return;
     if (copied) toast.success(t('chat.success.copied'), { duration: 2000 });
     else toast.error(t('chat.errors.copied'), { duration: 2000 });
   }, [t]);
@@ -52,6 +58,7 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
 
     if (typeof answer !== 'string' || !answer.trim()) return;
 
+    const scope = copyScope.current;
     let copied = false;
     try {
       const editor = getEditor(id);
@@ -70,14 +77,15 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
     } catch {
       // If editor data cannot be serialized, allow the user to copy the text.
     }
-    reportCopy(copied || await copyPlainChatAnswer(answer));
+    reportCopy(copied || await copyPlainChatAnswer(answer), scope);
   }, [getEditor, getMessage, id, reportCopy]);
 
   const handleCopyText = useCallback(async () => {
     const answer = getMessage(id)?.content;
 
     if (typeof answer !== 'string' || !answer.trim()) return;
-    reportCopy(await copyPlainChatAnswer(answer));
+    const scope = copyScope.current;
+    reportCopy(await copyPlainChatAnswer(answer), scope);
   }, [getMessage, id, reportCopy]);
 
   if (selectionMode) return null;

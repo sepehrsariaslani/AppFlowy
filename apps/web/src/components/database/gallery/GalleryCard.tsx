@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Column,
   FieldType,
+  FieldVisibility,
   RowMetaKey,
   RowMeta,
   useCellSelector,
@@ -239,6 +240,7 @@ function GalleryTitle({
   meta,
   rowId,
   setEditing,
+  reportRowLoad,
 }: {
   editing: boolean;
   field: Column;
@@ -246,11 +248,18 @@ function GalleryTitle({
   meta: RowMeta | null | undefined;
   rowId: string;
   setEditing: (editing: boolean) => void;
+  reportRowLoad?: (rowId: string, loaded: boolean) => void;
 }) {
   const { t } = useTranslation();
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
   const commentCount = useRowCommentCount(rowId);
   const isRowLoaded = useIsRowLoaded(rowId);
+
+  useEffect(() => {
+    if (!isRowLoaded || !reportRowLoad) return;
+    reportRowLoad(rowId, true);
+    return () => reportRowLoad(rowId, false);
+  }, [isRowLoaded, reportRowLoad, rowId]);
   const indicator = meta?.icon ? 'icon' : meta?.isEmptyDocument === false ? 'document' : 'none';
   const hasTitle = typeof cell?.data === 'string' ? cell.data.trim().length > 0 : Boolean(cell?.data);
   const cellStyle = useMemo(
@@ -328,6 +337,12 @@ function countPersons(data: unknown): number {
 
 function GalleryProperty({ field, rowId }: { field: Column; rowId: string }) {
   const cell = useCellSelector({ fieldId: field.fieldId, rowId });
+  // Only an explicit empty text value is known here; an unresolved cell is not empty.
+  if (field.visibility === FieldVisibility.HideWhenEmpty && field.fieldType === FieldType.RichText &&
+      cell?.fieldType === FieldType.RichText && cell.data === '' && !('richText' in cell) && !('richTextReadOnly' in cell)) {
+    return null;
+  }
+
   // Figma (node 7451:52975): a single person shows avatar and name; several people show avatars only.
   const showPersonNames = field.fieldType !== FieldType.Person || countPersons(cell?.data) <= 1;
 
@@ -475,7 +490,9 @@ export interface GalleryCardProps {
   onKeyboardMoveRow?: (rowId: string, direction: -1 | 1) => void;
   onOpenRow?: (rowId: string) => void;
   reorderable: boolean;
+  reportRowLoad?: (rowId: string, loaded: boolean) => void;
   rowId: string;
+  visibleSubItemCount?: number;
 }
 
 export const GalleryCard = memo(function GalleryCard({
@@ -490,9 +507,11 @@ export const GalleryCard = memo(function GalleryCard({
   onKeyboardMoveRow,
   onOpenRow,
   reorderable,
+  reportRowLoad,
   rowId,
+  visibleSubItemCount,
 }: GalleryCardProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dragRef = useRef<HTMLButtonElement | null>(null);
   const tileRef = useRef<HTMLDivElement | null>(null);
   const [editing, setEditing] = useState(false);
@@ -641,15 +660,24 @@ export const GalleryCard = memo(function GalleryCard({
                 field={primaryField}
                 id={titleLabelId}
                 meta={meta}
+                reportRowLoad={reportRowLoad}
                 rowId={rowId}
                 setEditing={setEditing}
               />
             ) : null}
 
+            {visibleSubItemCount ? (
+              <p className='mt-2 text-xs text-text-secondary' data-testid={`gallery-visible-sub-items-${rowId}`}>
+                {t('gallery.visibleSubItemCount', {
+                  value: new Intl.NumberFormat(i18n?.resolvedLanguage || 'en').format(visibleSubItemCount),
+                })}
+              </p>
+            ) : null}
+
             {propertyFields.length > 0 ? (
               <div
                 className={cn(
-                  'mt-2 flex min-w-0 gap-y-2 text-xs',
+                  'mt-2 flex min-w-0 gap-y-2 text-xs empty:mt-0',
                   compactMode ? 'flex-wrap items-center gap-x-3' : 'flex-col items-start'
                 )}
                 data-compact={compactMode}

@@ -909,6 +909,8 @@ mod tests {
             "ورود به هم‌بافت",
             r#"<label for="email">ایمیل</label>"#,
             r#"<label for="password">گذرواژه</label>"#,
+            r#"aria-describedby="legacy-login-password-help""#,
+            r#"id="legacy-login-password-help""#,
             "اگر گذرواژه وارد نکنید",
             "ثبت‌نام",
             r#"name="redirect_to" value="/console-test/admin/home""#,
@@ -1143,9 +1145,13 @@ mod tests {
         assert!(populated.contains(r#"<td><bdi dir="auto">پروژهٔ ساختگی</bdi></td>"#));
         assert!(populated.contains(r#"href="https://app.example.invalid/preview" target="_blank" rel="noopener noreferrer""#));
         assert!(populated.contains(r#"href="https://app.example.invalid/edit" target="_blank" rel="noopener noreferrer""#));
-        assert_eq!(populated.matches(r#"aria-describedby="console-template-name-1 console-template-external-note""#).count(), 2);
-        assert_eq!(populated.matches(r#"aria-describedby="console-template-external-note""#).count(), 1);
-        assert_eq!(populated.matches(r#"aria-describedby="console-template-name-2 console-template-external-note""#).count(), 2);
+        assert_eq!(populated.matches(r#"aria-describedby="console-template-external-note""#).count(), 5);
+        for row in 1..=2 {
+            for (action, label) in [("preview", "پیش‌نمایش"), ("edit", "ویرایش اطلاعات قالب")] {
+                assert!(populated.contains(&format!(r#"aria-labelledby="console-template-{action}-{row} console-template-name-{row}""#)));
+                assert!(populated.contains(&format!(r#"<span id="console-template-{action}-{row}">{label}</span>"#)));
+            }
+        }
         assert!(populated.contains(r#"<p id="console-template-external-note">پیوندهای افزودن، پیش‌نمایش و ویرایش قالب در برگهٔ جدید باز می‌شوند.</p>"#));
         assert_eq!(populated.matches(r#"id="console-template-name-2""#).count(), 1);
         assert!(populated.contains(r#"<th scope="row"><span id="console-template-name-2">عنوانی ثبت نشده است.</span></th>"#));
@@ -1226,6 +1232,26 @@ mod tests {
         assert!(!html.contains("<x>fixture@example.invalid"));
         assert!(!html.contains("کاربری برای نمایش وجود ندارد."));
         assert!(!html.contains("data-console-users-empty-help"));
+    }
+
+    #[test]
+    fn explains_missing_user_email_in_delete_confirmation() {
+        for email in ["", "  \t"] {
+            let html = AdminUsersFixture {
+                users: &[AdminRow {
+                    id: "fixture-no-email",
+                    email,
+                    created_at: "2026-12-06T09:00:00Z",
+                }],
+                user_count: 1,
+            }.render().unwrap();
+
+            assert!(html.contains(r#"hx-confirm="از حذف این کاربر مطمئنید؟&#10;ایمیلی ثبت نشده است.""#));
+            assert!(html.contains(r#"hx-delete="../../web-api/admin/user/fixture-no-email""#));
+            assert!(html.contains(r#"<span id="console-user-email-1" data-console-user-email-missing>ایمیلی ثبت نشده است.</span>"#));
+            assert_eq!(html.matches(r#"aria-describedby="console-user-email-1""#).count(), 2);
+            assert!(!html.contains("&#x2066;"));
+        }
     }
 
     #[test]
@@ -1942,6 +1968,8 @@ mod tests {
         assert!(css.contains("text-align: start"));
         assert!(css.contains(":focus-visible"));
         assert!(css.contains("@media (max-width: 760px)"));
+        assert!(css.contains("@media (max-width: 480px)"));
+        assert!(css.contains("flex-direction: column"));
         assert_eq!(css.matches("@font-face").count(), 4);
         assert!(css.contains("./fonts/peyda/Peyda-Regular.ttf"));
         assert!(css.contains("./fonts/peyda/Peyda-Medium.ttf"));

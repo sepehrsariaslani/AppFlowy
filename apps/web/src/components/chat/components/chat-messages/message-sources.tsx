@@ -1,5 +1,5 @@
 import { ChevronDown, ExternalLink } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
@@ -121,11 +121,17 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
   const [desktopExpanded, setDesktopExpanded] = useState(true);
   const [mobileExpanded, setMobileExpanded] = useState(false);
   const [query, setQuery] = useState('');
+  const [searchUsed, setSearchUsed] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const clearQuery = () => {
+    setQuery('');
+    searchInput.current?.focus();
+  };
   const [kind, setKind] = useState<SourceKind | ''>('');
   const isExpanded = mobileExpanded || desktopExpanded;
   const availableKinds = new Set(sources.map(({ metadata }) => getSourceKind(metadata)));
   const terms = normalizeDatabaseSearchText(query).split(/\s+/).filter(Boolean);
-  const visibleSources = sources.filter(({ label, metadata }) => {
+  const visibleSources = sources.map((source, position) => ({ ...source, position })).filter(({ label, metadata }) => {
     if (kind && getSourceKind(metadata) !== kind) return false;
     if (terms.length === 0) return true;
     if (!label || label === metadata.id) return false;
@@ -180,13 +186,25 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
             </select>
           </label>
         )}
-        {isExpanded && (sources.length >= 4 || query) && (
-          <div className='basis-full'>
+        {isExpanded && (sources.length >= 4 || searchUsed) && (
+          <div className='flex basis-full flex-wrap items-center gap-2'>
             <label htmlFor={`${id}-source-search`} className='sr-only'>{t('chat.sources.searchName')}</label>
-            <Input id={`${id}-source-search`} type='search' dir='auto' maxLength={120} value={query}
-              placeholder={t('chat.sources.searchName')} className='h-8 max-w-sm'
-              onChange={(event) => setQuery(event.currentTarget.value)}
+            <Input ref={searchInput} id={`${id}-source-search`} type='search' dir='auto' maxLength={120} value={query}
+              placeholder={t('chat.sources.searchName')} className='h-8 min-w-0 max-w-sm flex-1'
+              onChange={(event) => {
+                setSearchUsed(true);
+                setQuery(event.currentTarget.value);
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !query) return;
+                event.preventDefault();
+                event.stopPropagation();
+                clearQuery();
+              }}
             />
+            {query && <Button type='button' variant='ghost' size='sm' onClick={clearQuery}>
+              {t('search.clear')}
+            </Button>}
           </div>
         )}
         {isExpanded && (terms.length > 0 || kind) && visibleSources.length === 0 && (
@@ -194,13 +212,14 @@ export function ResolvedMessageSources({ sources }: { sources: ResolvedMessageSo
             {t(kind ? 'chat.sources.noFilteredMatches' : 'chat.sources.noNameMatches')}
           </p>
         )}
-        {isExpanded && visibleSources.map(({ metadata: source, label }, index) => {
+        {isExpanded && visibleSources.map(({ metadata: source, label, position }) => {
             const webUrl = getSafeWebSourceUrl(source);
             const appflowyTarget = isAppFlowySource(source) ? getAppFlowySourceTarget(source) : undefined;
             const displayLabel = label || t('chat.view.placeholder');
-            const key = `${source.source}:${source.id}:${source.database_row_id || ''}`;
+            // The same target may have several citations in one answer.
+            const key = JSON.stringify([source.source, source.id, source.database_view_id, source.database_row_id, source.citation_id, position]);
             const host = webUrl ? new URL(webUrl).host : undefined;
-            const hostId = `${id}-source-host-${index}`;
+            const hostId = `${id}-source-host-${position}`;
             if (!webUrl && (!appflowyTarget || !onOpenView)) {
               const reason = source.source === 'local_file' ? 'chat.sources.localUnavailable'
                 : source.source === 'web' ? 'chat.sources.webUnavailable' : 'chat.sources.workspaceUnavailable';

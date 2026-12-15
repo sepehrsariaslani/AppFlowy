@@ -79,7 +79,7 @@ class _NotionImageCaptionState extends State<NotionImageCaption> {
 }
 
 class NotionCaptionDialog extends StatefulWidget {
-  const NotionCaptionDialog({required this.initial});
+  const NotionCaptionDialog({super.key, required this.initial});
   final String initial;
 
   @override

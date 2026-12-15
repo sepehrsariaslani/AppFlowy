@@ -1,5 +1,5 @@
 import { SearchIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Input } from '@/components/ui/input';
@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 interface SearchInputProps {
   value: string;
   className?: string;
+  inputRef?: Ref<HTMLInputElement>;
   onChange: (value: string) => void;
   children?: React.ReactNode;
 }
@@ -16,6 +17,7 @@ interface SearchInputProps {
 export function SearchInput({
   value,
   className,
+  inputRef,
   onChange,
   children,
 }: SearchInputProps) {
@@ -34,6 +36,7 @@ export function SearchInput({
       <SearchIcon size={20} className={'shrink-0 text-icon-secondary'} />
 
       <Input
+        ref={inputRef}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setFocused(true)}

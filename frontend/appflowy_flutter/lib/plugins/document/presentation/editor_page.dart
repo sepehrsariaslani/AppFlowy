@@ -497,7 +497,6 @@ class _AppFlowyEditorPageState extends State<AppFlowyEditorPage>
 
     if (UniversalPlatform.isMobile) {
       return AppFlowyMobileToolbar(
-        toolbarHeight: 50.0,
         editorState: editorState,
         toolbarItemsBuilder: (sel) => buildMobileToolbarItems(editorState, sel),
         child: MobileFloatingToolbar(

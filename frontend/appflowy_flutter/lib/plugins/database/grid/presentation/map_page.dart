@@ -846,7 +846,7 @@ class _MapPageState extends State<MapPage> {
       final field = created.fold<FieldPB?>((value) => value, (_) => null);
       if (!mounted) return;
       if (field == null) {
-        _showMessage(context, 'databaseMap.createFieldFailed'.tr());
+        if (context.mounted) _showMessage(context, 'databaseMap.createFieldFailed'.tr());
         return;
       }
 
@@ -859,7 +859,7 @@ class _MapPageState extends State<MapPage> {
       );
       if (!mounted) return;
       if (saved.isFailure) {
-        _showMessage(context, 'databaseMap.createFieldFailed'.tr());
+        if (context.mounted) _showMessage(context, 'databaseMap.createFieldFailed'.tr());
         return;
       }
       setState(() {
@@ -998,7 +998,7 @@ class _MapPageState extends State<MapPage> {
     );
     if (!mounted) return;
     if (saved.isFailure) {
-      _showMessage(context, 'databaseMap.saveFailed'.tr());
+      if (context.mounted) _showMessage(context, 'databaseMap.saveFailed'.tr());
       return;
     }
     setState(() {

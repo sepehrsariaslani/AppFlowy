@@ -76,6 +76,7 @@ jobs:
           sed -i 's|API_EXTERNAL_URL=.*|API_EXTERNAL_URL=http://localhost|' .env
 
       - name: Ensure AppFlowy-Cloud is Running with Correct Version
+        id: cloud
         working-directory: AppFlowy-Cloud
         env:
           APPFLOWY_CLOUD_VERSION: ${{ env.CLOUD_VERSION }}
@@ -121,6 +122,18 @@ jobs:
       - name: clippy rust-lib
         run: cargo clippy --all-targets -- -D warnings
         working-directory: frontend/rust-lib
+
+      - name: Check local Board duplicate names when Cloud cannot start
+        if: ${{ !cancelled() && steps.cloud.outcome == 'failure' }}
+        working-directory: frontend/rust-lib
+        env:
+          RUST_LOG: info
+          RUST_BACKTRACE: 1
+          # Match Flutter CI for the locked RocksDB revision on Ubuntu x86_64.
+          CXXFLAGS_x86_64_unknown_linux_gnu: "-include cstdint"
+        run: |
+          # Match the full test step's workspace features so dependent Rust protobuf modules are generated.
+          DISABLE_CI_TEST_LOG="true" cargo test --workspace --no-default-features --features=dart --test main duplicate_name_preserves_membership
 
       - name: "Debug: show Appflowy-Cloud container logs"
         if: failure()

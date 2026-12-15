@@ -255,7 +255,6 @@ class AFMobileSheetHeader extends StatelessWidget {
           final stacked = constraints.maxWidth < 320 || scale > 1.3;
           final hasActions = leading.isNotEmpty || trailing.isNotEmpty;
           final actions = Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(child: group(leading, WrapAlignment.start)),
               if (leading.isNotEmpty && trailing.isNotEmpty)
@@ -283,7 +282,6 @@ class AFMobileSheetHeader extends StatelessWidget {
           return ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 44),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(child: group(leading, WrapAlignment.start)),
                 SizedBox(width: gap),

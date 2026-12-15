@@ -149,6 +149,7 @@ dependencies:
   # Window Manager for MacOS and Linux
   version: ^3.0.2
   xml: ^6.5.0
+  web: 1.1.0
   window_manager: ^0.4.3
   saver_gallery: ^4.0.1
   talker_bloc_logger: ^4.8.1
@@ -157,6 +158,8 @@ dependencies:
   analyzer: 6.11.0
 
   html: any
+  uuid: ^4.4.0
+
 dev_dependencies:
   # Introduce talker to log the bloc events, and only log the events in the development mode
 

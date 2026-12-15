@@ -134,12 +134,12 @@ Future<void> convertUrlToLinkPreview(
   transaction
     ..deleteNode(node)
     ..insertNodes(node.path.next, [
-      if (!before.isEmpty) paragraphNode(delta: before),
+      if (before.isNotEmpty) paragraphNode(delta: before),
       if (previewType == LinkEmbedKeys.embed)
         linkEmbedNode(url: url)
       else
         linkPreviewNode(url: url),
-      if (!after.isEmpty) paragraphNode(delta: after),
+      if (after.isNotEmpty) paragraphNode(delta: after),
     ]);
   await editorState.apply(transaction);
 }

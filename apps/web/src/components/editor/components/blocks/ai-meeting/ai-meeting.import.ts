@@ -74,9 +74,17 @@ export function applyAudioTranscript(
   const meeting = getBlock(blockId, editor.sharedRoot);
   const transcript = getBlock(transcriptBlockId, editor.sharedRoot);
 
-  // The block may have been deleted while its network request was pending.
-  if (!meeting || !transcript) return false;
+  // Recheck the live section before replacing its children. The document may
+  // have changed while a transcription or caption request was pending.
+  if (meeting?.get(YjsEditorKey.block_type) !== BlockType.AIMeetingBlock ||
+      transcript?.get(YjsEditorKey.block_type) !== BlockType.AIMeetingTranscriptionBlock ||
+      transcript.get(YjsEditorKey.block_parent) !== blockId) return false;
+
+  const meetingChildren = getChildrenArray(meeting.get(YjsEditorKey.block_children), editor.sharedRoot);
+  if (!meetingChildren?.toArray().includes(transcriptBlockId)) return false;
+
   const children = getChildrenArray(transcript.get(YjsEditorKey.block_children), editor.sharedRoot);
+  if (!children) return false;
   const paragraph = (text: string) => ({
     type: BlockType.Paragraph,
     data: {},

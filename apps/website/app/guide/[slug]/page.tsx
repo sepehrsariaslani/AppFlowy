@@ -63,7 +63,7 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
       className='mx-auto grid w-full max-w-[1240px] gap-8 px-4 pb-16 pt-28 sm:px-8 sm:pt-36 lg:grid-cols-[minmax(0,1fr)_280px]'
     >
       <article className='min-w-0'>
-        <HambaftBreadcrumbs current={article.title} parents={[{ href: '/', label: 'راهنما' }]} />
+        <HambaftBreadcrumbs current={article.title} parents={[{ href: '/guide', label: 'راهنما' }]} />
         <header className='border-b border-border pb-6'>
           <p className='text-sm font-semibold text-text-secondary'>{article.category}</p>
           <h1 id='hambaft-guide-article-title' className='text-style-h1 mt-2 font-bold text-text-primary'>{article.title}</h1>
@@ -105,14 +105,14 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
         {isStartPage && (
           <div className='mt-8 grid gap-3 sm:grid-cols-2'>
             {guideArticles.map((item) => (
-              <Link
+              <a
                 key={item.slug}
-                href={`/${item.slug}`}
+                href={`./${item.slug}`}
                 className='rounded-xl border border-border p-4 hover:bg-gray-50'
               >
                 <span className='font-semibold text-text-primary'>{item.title}</span>
                 <span className='mt-1 block text-sm leading-6 text-text-secondary'>{item.summary}</span>
-              </Link>
+              </a>
             ))}
           </div>
         )}
@@ -121,19 +121,19 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
           className='mt-10 flex flex-wrap justify-between gap-3 border-t border-border pt-5'
         >
           {previous && !isStartPage ? (
-            <Link
-              href={`/${previous.slug}`}
+            <a
+              href={`./${previous.slug}`}
               className='rounded-lg border border-border px-4 py-3 text-sm text-text-primary'
             >
               ← {previous.title}
-            </Link>
+            </a>
           ) : (
             <span />
           )}
           {next && (
-            <Link href={`/${next.slug}`} className='rounded-lg border border-border px-4 py-3 text-sm text-text-primary'>
+            <a href={`./${next.slug}`} className='rounded-lg border border-border px-4 py-3 text-sm text-text-primary'>
               {next.title} →
-            </Link>
+            </a>
           )}
         </nav>
       </article>
@@ -154,13 +154,13 @@ export default function GuideArticlePage({ params }: { params: { slug: string } 
           </li>
           {guideArticles.map((item) => (
             <li key={item.slug}>
-              <Link
+              <a
                 aria-current={item.slug === article.slug ? 'page' : undefined}
-                href={`/${item.slug}`}
+                href={`./${item.slug}`}
                 className='block rounded px-2 py-2 text-sm leading-6 text-text-secondary hover:bg-gray-50 aria-[current=page]:bg-gray-50 aria-[current=page]:font-semibold aria-[current=page]:text-text-primary'
               >
                 {item.title}
-              </Link>
+              </a>
             </li>
           ))}
         </ul>

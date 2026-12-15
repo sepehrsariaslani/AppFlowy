@@ -14,14 +14,14 @@ export const metadata = hambaftPageMetadata(path, `${title} | هم‌بافت`, 
 
 export default function SalesInvoiceGuidePage() {
   return (
-    <main
+    <div
       lang='fa'
       dir='rtl'
       data-testid='hambaft-sales-invoice-guide'
       className='mx-auto w-full max-w-[900px] px-4 pb-16 pt-28 sm:px-8 sm:pt-36'
     >
       <SeoData id='hambaft-page-schema' data={hambaftPageSchema(path, title, description)} />
-      <HambaftBreadcrumbs current='فاکتور فروش' />
+      <HambaftBreadcrumbs current='فاکتور فروش' parents={[{ href: '/use-cases', label: 'کاربردها' }]} />
       <header className='mt-5'>
         <h1 className='text-style-h1 font-bold text-text-primary'>{title}</h1>
         <p className='mt-4 text-base leading-8 text-text-secondary'>
@@ -65,6 +65,12 @@ export default function SalesInvoiceGuidePage() {
             </Link>
           )}
         </div>
+        <Link
+          href='/starter-kits#hambaft-starter-import'
+          className='mt-3 inline-flex min-h-11 items-center rounded text-sm font-medium text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'
+        >
+          راهنمای ورود فایل‌های نمونه
+        </Link>
       </section>
 
       <section aria-labelledby='sales-invoice-steps' className='mt-8'>
@@ -112,6 +118,6 @@ export default function SalesInvoiceGuidePage() {
           جمع آن را جدا از جمع زیرجدول بررسی کنید.
         </p>
       </aside>
-    </main>
+    </div>
   );
 }

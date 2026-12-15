@@ -85,8 +85,8 @@ export const links = [
         link: 'https://docs.hambaft.ir/',
       },
       {
-        name: 'راهنمای نصب هم‌بافت',
-        link: 'https://docs.hambaft.ir/',
+        name: 'راهنمای انتخاب نسخهٔ هم‌بافت',
+        link: '/download#which-version',
       },
       {
         name: 'قالب‌های آماده',
@@ -95,6 +95,14 @@ export const links = [
       {
         name: 'تازه‌های هم‌بافت',
         link: '/updates',
+      },
+      {
+        name: 'سیاست حریم خصوصی AppFlowy',
+        link: '/privacy',
+      },
+      {
+        name: 'شرایط استفادهٔ AppFlowy',
+        link: '/terms',
       },
     ],
   },

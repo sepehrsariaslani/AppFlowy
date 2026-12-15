@@ -125,7 +125,10 @@ export function AddMessageToPageWrapper({
   return (
     <>
       {openingViewId ? <div onClick={() => void prepare(openingViewId, 'append')}>{children}</div> : (
-        <Popover modal open={chooseOpen} onOpenChange={setChooseOpen}>
+        <Popover modal open={chooseOpen} onOpenChange={(open) => {
+          if (!open) attempt.current += 1;
+          setChooseOpen(open);
+        }}>
           <PopoverTrigger asChild><div className='h-7'>{children}</div></PopoverTrigger>
           <PopoverContent onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
             <div className='flex h-fit max-h-[360px] min-h-[200px] w-[min(300px,calc(100vw-2rem))] flex-col'>

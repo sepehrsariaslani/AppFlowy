@@ -6,6 +6,7 @@ import { ReactNode } from 'react';
 import { toast } from 'sonner';
 
 import { WriterOriginalReview } from '@/components/chat/components/ai-writer/writer-original-review';
+import { useModelSelectorContext } from '@/components/chat/contexts/model-selector-context';
 import { WriterRequest } from '@/components/chat/request/writer-request';
 import { ApplyingState, useWriterContext } from '@/components/chat/writer/context';
 
@@ -30,6 +31,33 @@ jest.mock('@/components/chat/components/ai-writer/confirm-discard', () => ({ Con
 jest.mock('@/components/ui/tooltip', () => ({
   TooltipProvider: ({ children }: { children: ReactNode }) => children,
 }));
+
+it('opens the writer with the existing default when preference storage cannot be read', async () => {
+  const priorGet = Storage.prototype.getItem;
+  const getItem = jest.spyOn(Storage.prototype, 'getItem').mockImplementation(function (this: Storage, key) {
+    if (key === 'writer_selected_model') {
+      throw new DOMException('Storage access restricted', 'SecurityError');
+    }
+
+    return priorGet.call(this, key);
+  });
+  const fetchAIAssistant = jest.fn();
+  const request = { fetchAIAssistant } as unknown as WriterRequest;
+
+  try {
+    const { result } = renderHook(() => useModelSelectorContext(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <AIAssistantProvider viewId='document' request={request}>{children}</AIAssistantProvider>
+      ),
+    });
+
+    expect(result.current?.selectedModelName).toBe('Auto');
+    expect(await result.current?.requestInstance.getCurrentModel?.()).toBe('Auto');
+    expect(fetchAIAssistant).not.toHaveBeenCalled();
+  } finally {
+    getItem.mockRestore();
+  }
+});
 
 describe('AI Writer stream lifecycle', () => {
   const originalFetch = global.fetch;

@@ -36,6 +36,18 @@ void main() {
     expect(finalLimit, 125);
   });
 
+  test('search matches mixed Persian and Arabic titles without rewriting them', () {
+    const rows = ['پيگيری کار ۱۲', 'پیگیری كار ١٢', 'جلسه ۳'];
+    final matchingRows = filterRelationRows(
+      rows: rows,
+      query: 'پیگیری کار 12',
+      titleOf: (row) => row,
+    );
+
+    expect(matchingRows, rows.take(2));
+    expect(rows[1], 'پیگیری كار ١٢');
+  });
+
   test('search trims the query and matches case-insensitively', () {
     final matchingRows = filterRelationRows(
       rows: const ['Alpha', 'Beta', 'Gamma'],

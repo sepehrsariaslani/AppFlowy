@@ -6,6 +6,7 @@ import 'package:appflowy/plugins/ai_chat/application/local_agent_runtime.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_memory_store.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_connections.dart';
 import 'package:appflowy/plugins/ai_chat/application/local_agent_skill_service.dart';
+import 'package:appflowy/plugins/ai_chat/presentation/local_agent_insert_status.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_skill_picker.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_pipeline_dialog.dart';
 import 'package:appflowy/plugins/ai_chat/presentation/local_agent_web_search_dialog.dart';
@@ -118,7 +119,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       (_restrictedOutputScope == null || _memoryScopeMatches(_restrictedOutputScope!));
   String? _insertStatusKey;
   bool _insertIsUncertain = false;
-  bool _insertAccepted = false;
   String _lastMcpUrl = '';
   String? _historyOutputId;
 
@@ -314,7 +314,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _historyOutputPage = 0;
       _historyOutputId = null;
       _insertStatusKey = null;
-      _insertAccepted = false;
     });
     _setStatus(input == null
         ? 'agentRunner.historyRetryNeedsTask'
@@ -333,7 +332,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _historyOutputId = entry.operationId;
       _insertStatusKey = null;
       _insertIsUncertain = false;
-      _insertAccepted = false;
       _statusKey = entry.output.isEmpty ? _historyStatusKey(entry.status) : null;
       _statusArguments = null;
     });
@@ -391,7 +389,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _statusKey = null;
       _statusArguments = null;
       _insertStatusKey = null;
-      _insertAccepted = false;
     });
   }
 
@@ -418,7 +415,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _statusKey = null;
       _statusArguments = null;
       _insertStatusKey = null;
-      _insertAccepted = false;
     });
   }
 
@@ -461,6 +457,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _resetMemorySelection(); _mcpAuthorization.clear(); });
     try {
       final agents = await const LocalAgentDefinitionStore().load(widget.workspaceId);
+      if (!mounted) return;
       if (!_skillScopeMatches(scope)) return;
       await showDialog<void>(
         context: context,
@@ -552,6 +549,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     });
     try {
       final original = await _connectionStore.load(scope);
+      if (!mounted) return;
       if (!valid()) {
         _finishRunBeforeRequest('agentConnections.changed');
         return;
@@ -636,6 +634,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     });
     try {
       final original = await _memoryStore.load(scope);
+      if (!mounted) return;
       if (!_memoryScopeMatches(scope)) {
         _finishRunBeforeRequest('agentMemory.unavailable');
         return;
@@ -1090,7 +1089,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       _historyOutputPage = 0;
       _historyOutputId = null;
       _insertStatusKey = null;
-      _insertAccepted = false;
     });
     try {
       if (includeDocument) {
@@ -1409,7 +1407,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
         _busy ||
         _historyMutationBusy ||
         _insertIsUncertain ||
-        _insertAccepted ||
         _historyOutputIsTruncated || _runIsUncertain) {
       return;
     }
@@ -1444,19 +1441,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      switch (result) {
-        case ChatInsertResult.accepted:
-          _insertStatusKey = 'agentRunner.insertAccepted';
-          _insertAccepted = true;
-          break;
-        case ChatInsertResult.rejected:
-          _insertStatusKey = 'agentRunner.insertRejected';
-          break;
-        case ChatInsertResult.uncertain:
-          _insertStatusKey = 'agentRunner.insertUncertain';
-          _insertIsUncertain = true;
-          break;
-      }
+      _insertStatusKey = localAgentInsertStatusKey(result);
     });
   }
 
@@ -1507,7 +1492,6 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
       obscureText: obscure,
       minLines: minLines,
       maxLines: maxLines,
-      textAlign: TextAlign.start,
       onChanged: (value) {
         setState(() => _confirmDataDisclosure = false);
         onChanged?.call(value);
@@ -2228,7 +2212,7 @@ class _LocalAgentRunnerDialogState extends State<LocalAgentRunnerDialog> {
                       FilledButton.tonalIcon(
                         onPressed: _busy ||
                                 _insertIsUncertain ||
-                                _insertAccepted || _runIsUncertain ||
+                                _runIsUncertain ||
                                 _historyOutputIsTruncated
                             ? null
                             : _insertOutput,

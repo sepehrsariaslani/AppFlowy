@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 
 export default function UpstreamCareersPage() {
   return (
-    <main lang='fa' dir='rtl' data-testid='appflowy-legacy-careers'
+    <div lang='fa' dir='rtl' data-testid='appflowy-legacy-careers'
       className='mx-auto w-full max-w-[880px] px-4 pb-20 pt-28 sm:px-8 sm:pt-36'>
       <h1 className='text-style-h1 font-bold text-text-primary'>فرصت‌های شغلی پروژهٔ اصلی <bdi lang='en'>AppFlowy</bdi></h1>
       <p className='mt-4 max-w-[640px] text-base leading-8 text-text-secondary'>
@@ -41,6 +41,6 @@ export default function UpstreamCareersPage() {
         <a href={official} className={linkStyle}>صفحهٔ رسمی فرصت‌های شغلی AppFlowy</a>
       </section>
       <a href='/about' className={`mt-4 ${linkStyle}`}>دربارهٔ هم‌بافت</a>
-    </main>
+    </div>
   );
 }

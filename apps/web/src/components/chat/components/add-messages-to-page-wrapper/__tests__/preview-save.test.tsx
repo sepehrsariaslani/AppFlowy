@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import type { ChatMessage } from '@/components/chat/types';
 
@@ -92,5 +92,26 @@ it('creates a page only after confirming the named parent', async () => {
   await waitFor(() => expect(mockCreate).toHaveBeenCalledWith(
     'parent', 'chat.addMessageToPage.snapshotTitle', [{ block: 2 }, { block: 1 }],
   ));
+  expect(mockInsert).not.toHaveBeenCalled();
+});
+
+it('does not open a stale save preview after dismissing the destination picker', async () => {
+  mockOpening = undefined;
+  let resolveTarget!: (target: { view_id: string; name: string }) => void;
+
+  mockView.mockImplementationOnce(() => new Promise((resolve) => { resolveTarget = resolve; }));
+  render(wrapper());
+  fireEvent.click(screen.getByRole('button', { name: 'Save answer' }));
+  const choose = await screen.findByRole('button', { name: 'New beneath parent' });
+
+  fireEvent.click(choose);
+  await waitFor(() => expect(mockView).toHaveBeenCalledWith('parent', false));
+  fireEvent.keyDown(document, { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByText('New beneath parent')).toBeNull());
+  await act(async () => { resolveTarget({ view_id: 'parent', name: 'Late target' }); });
+
+  expect(mockView).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('button', { name: confirmName })).toBeNull();
+  expect(mockCreate).not.toHaveBeenCalled();
   expect(mockInsert).not.toHaveBeenCalled();
 });

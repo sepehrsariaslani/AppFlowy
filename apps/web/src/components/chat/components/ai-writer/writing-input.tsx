@@ -52,6 +52,7 @@ export function WritingInput({
   const { openModal, currentPromptId, updateCurrentPromptId } = usePromptModal();
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composing = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -94,6 +95,8 @@ export function WritingInput({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void handleSubmit();
@@ -220,12 +223,15 @@ export function WritingInput({
           onChange={handleChange}
           onInput={handleInput}
           onKeyDown={handleKeyDown}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={() => { composing.current = false; }}
           ref={textareaRef}
           onFocus={() => {
             setFocused(true);
           }}
           placeholder={t('chat.input.placeholder')}
           onBlur={() => {
+            composing.current = false;
             setFocused(false);
           }}
           rows={1}

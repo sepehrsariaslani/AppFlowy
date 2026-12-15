@@ -23,7 +23,7 @@ import { getMeetingUsage } from '@/application/services/js-services/http/meeting
 import { YjsEditor } from '@/application/slate-yjs';
 import { traverseBlock } from '@/application/slate-yjs/utils/convert';
 import { assertDocExists, dataStringTOJson, getBlock } from '@/application/slate-yjs/utils/yjs';
-import { AIMeetingBlockData, SubscriptionPlan, WorkspaceUsageAndLimit, YjsEditorKey } from '@/application/types';
+import { AIMeetingBlockData, BlockType, SubscriptionPlan, WorkspaceUsageAndLimit, YjsEditorKey } from '@/application/types';
 import { useIsOfficialHosted } from '@/components/app/hooks/useServerInfo';
 import { useSubscriptionPlan } from '@/components/app/hooks/useSubscriptionPlan';
 import { useEditorContext } from '@/components/editor/EditorContext';
@@ -163,6 +163,10 @@ export function useAIMeetingImport({
 
   const createSession = useCallback(
     () => {
+      const initialMeeting = getBlock(blockId, editor.sharedRoot);
+      const initialData = initialMeeting && dataStringTOJson(initialMeeting.get(YjsEditorKey.block_data)) as AIMeetingBlockData;
+      let expectedJobId = initialData?.transcript_id ?? '';
+
       const currentSession = new AudioFileTranscription(workspaceId, {
         onStage: (next, fraction) => {
           if (!mounted.current || session.current !== currentSession) return;
@@ -179,6 +183,16 @@ export function useAIMeetingImport({
         },
         onJob: (id) => {
           if (!mounted.current || session.current !== currentSession || latest.current.readOnly) return;
+          const meeting = getBlock(blockId, editor.sharedRoot);
+
+          // Treat each callback as an update to the last job this session observed or saved.
+          // A collaborator can replace the job while submission or polling is pending.
+          if (!meeting || meeting.get(YjsEditorKey.block_type) !== BlockType.AIMeetingBlock) return;
+          const liveData = dataStringTOJson(meeting.get(YjsEditorKey.block_data)) as AIMeetingBlockData;
+
+          if ((liveData.transcript_id ?? '') !== expectedJobId) return;
+
+          expectedJobId = id;
           resumedId.current = id;
           updateMeetingData(editor, blockId, {
             transcript_id: id,

@@ -232,3 +232,27 @@ async fn group_manual_create_new_group() {
   test.create_group(new_group_name).await;
   test.assert_group_count(5).await;
 }
+
+#[tokio::test]
+async fn group_manual_duplicate_name_preserves_membership() {
+  let test = DatabaseGroupTest::new().await;
+  let name = "Review with customer";
+
+  test.create_group(name).await;
+  test.assert_duplicate_group_preserves_membership(name).await;
+  test.create_group("Ready to deliver").await;
+  test.assert_group_count(6).await;
+}
+
+#[tokio::test]
+async fn multi_select_group_duplicate_name_preserves_membership() {
+  let test = DatabaseGroupTest::new().await;
+  let field = test.get_multi_select_field().await;
+  test.group_by_field(&field.id).await;
+
+  let name = "Review with customer";
+  test.create_group(name).await;
+  test.assert_duplicate_group_preserves_membership(name).await;
+  test.create_group("Ready to deliver").await;
+  test.assert_group_count(6).await;
+}

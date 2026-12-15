@@ -9,7 +9,7 @@ void main() {
     );
     addTearDown(state.dispose);
     final selection = Selection(
-      start: Position(path: [0], offset: 0),
+      start: Position(path: [0]),
       end: Position(path: [0], offset: 4),
     );
     state.selection = selection;
@@ -26,7 +26,7 @@ void main() {
     );
     addTearDown(state.dispose);
     final selection = Selection(
-      start: Position(path: [0], offset: 0),
+      start: Position(path: [0]),
       end: Position(path: [0], offset: 2),
     );
     state.selection = selection;

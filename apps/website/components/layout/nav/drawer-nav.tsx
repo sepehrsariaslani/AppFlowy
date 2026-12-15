@@ -28,14 +28,6 @@ function ToggleIcon({ expanded }: { expanded: boolean }) {
   );
 }
 
-function getItemLabel(item: Item) {
-  if (item.key === 'self-host') {
-    return 'راهنمای نصب هم‌بافت';
-  }
-
-  return item.name;
-}
-
 function isExpandable(item: Item) {
   return Boolean(item.children?.length && (item.key === 'download' || item.key === 'resources'));
 }
@@ -88,7 +80,7 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
   const topLevelItems = useMemo(
     () =>
       navigation.filter((item) =>
-        ['product', 'audiences', 'download', 'resources', 'pricing', 'self-host'].includes(item.key)
+        ['product', 'audiences', 'download', 'resources', 'pricing', 'version-guide'].includes(item.key)
       ),
     []
   );
@@ -96,7 +88,7 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
   const renderTopLevelItem = (item: Item) => {
     const expandable = isExpandable(item);
     const isOpen = expanded === item.key;
-    const label = getItemLabel(item);
+    const label = item.name;
 
     if (expandable) {
       return (
@@ -132,7 +124,7 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
       {downloadGroups.map((item) => (
         <Link key={item.key} href={item.href ?? '/download'} className={'drawer-nav-submenu-link'} onClick={onClose}>
           <span className={'drawer-nav-submenu-link__icon'}>{item.icon}</span>
-          <span className={'drawer-nav-submenu-link__title'}>{getItemLabel(item)}</span>
+          <span className={'drawer-nav-submenu-link__title'}>{item.name}</span>
         </Link>
       ))}
     </div>
@@ -153,7 +145,7 @@ export default function DrawerNavbar({ onClose, activePageKey, open }: DrawerNav
               >
                 <span className={'drawer-nav-resource-link__icon'}>{item.icon}</span>
                 <span className={'drawer-nav-resource-link__content'}>
-                  <span className={'drawer-nav-resource-link__title'}>{getItemLabel(item)}</span>
+                  <span className={'drawer-nav-resource-link__title'}>{item.name}</span>
                   {item.desc ? <span className={'drawer-nav-resource-link__desc'}>{item.desc}</span> : null}
                 </span>
               </Link>

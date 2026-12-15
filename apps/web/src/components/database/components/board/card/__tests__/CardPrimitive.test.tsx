@@ -36,7 +36,12 @@ jest.mock('@/components/database/components/field/CardField', () => ({
 
 jest.mock('@/components/database/components/board/card/CardToolbar', () => ({
   __esModule: true,
-  default: () => null,
+  default: ({ visible }: { visible: boolean }) => (
+    <div data-testid='card-toolbar' data-visible={visible}>
+      <button type='button'>Edit</button>
+      <button type='button'>More</button>
+    </div>
+  ),
 }));
 
 const mockUseDatabaseContext = useDatabaseContext as jest.MockedFunction<typeof useDatabaseContext>;
@@ -83,6 +88,37 @@ describe('CardPrimitive', () => {
     expect(setEditingCardId).toHaveBeenCalledWith(null);
     expect(setSelectedCardIds).toHaveBeenCalledWith(['todo/row-1']);
     expect(navigateToRow).toHaveBeenCalledWith('row-1');
+  });
+
+  it('shows card actions on keyboard focus until focus leaves the card', () => {
+    mockUseBoardSelection.mockReturnValue({ editingCardId: null, selectedCardIds: [] } as ReturnType<typeof useBoardSelection>);
+
+    render(
+      <>
+        <CardPrimitive columnId='todo' groupFieldId='status-field' rowId='row-1' />
+        <button type='button'>Outside</button>
+      </>
+    );
+    const toolbar = screen.getByTestId('card-toolbar');
+    const edit = screen.getByRole('button', { name: 'Edit' });
+    const more = screen.getByRole('button', { name: 'More' });
+    const outside = screen.getByRole('button', { name: 'Outside' });
+
+    expect(toolbar.getAttribute('data-visible')).toBe('false');
+    fireEvent.focus(edit);
+    expect(toolbar.getAttribute('data-visible')).toBe('true');
+    fireEvent.blur(edit, { relatedTarget: more });
+    expect(toolbar.getAttribute('data-visible')).toBe('true');
+    fireEvent.blur(more, { relatedTarget: outside });
+    expect(toolbar.getAttribute('data-visible')).toBe('false');
+    expect(navigateToRow).not.toHaveBeenCalled();
+  });
+
+  it('keeps the card toolbar absent in a read-only board', () => {
+    mockUseReadOnly.mockReturnValue(true);
+    render(<CardPrimitive columnId='todo' groupFieldId='status-field' rowId='row-1' />);
+
+    expect(screen.queryByTestId('card-toolbar')).toBeNull();
   });
 
   it('keeps clicks inside the title editor from opening the row', () => {

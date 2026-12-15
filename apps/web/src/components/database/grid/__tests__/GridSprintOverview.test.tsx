@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 
 import * as Y from 'yjs';
 
@@ -97,6 +98,48 @@ describe('GridSprintOverview', () => {
     expect(screen.queryByRole('button', { name: 'nativeSprint.moreTasks' })).toBeNull();
     fireEvent.click(document.activeElement!);
     expect(mockNavigate).toHaveBeenLastCalledWith('pending-41');
+
+    const fewer = screen.getByRole('button', { name: 'nativeSprint.fewerTasks' });
+    expect(fewer.getAttribute('aria-controls')).toBe(more.getAttribute('aria-controls'));
+    fewer.focus();
+    fireEvent.click(fewer);
+
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'nativeSprint.moreTasks' }));
+    expect(screen.queryByRole('button', { name: 'Task pending-21' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'nativeSprint.fewerTasks' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Task pending-20' })).toBeTruthy();
+    expect(mockNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns focus to the backlog header if the expected task changes during pagination', () => {
+    const grouping: GridGrouping = {
+      isGrouped: false, hideEmptyGroups: false, ready: true, groups: [], visibleGroups: [],
+      rowOrders: Array.from({ length: 21 }, (_, index) => ({ id: `pending-${index + 1}`, height: 0 })),
+    };
+    function ConcurrentRows() {
+      const [current, setCurrent] = useState(grouping);
+
+      return <div onClick={(event) => {
+        if (event.target instanceof HTMLButtonElement && event.target.textContent === 'nativeSprint.moreTasks') {
+          setCurrent({ ...grouping, rowOrders: [...grouping.rowOrders!.slice(0, 20), { id: 'replacement', height: 0 }] });
+        }
+      }}><GridSprintOverview grouping={current} /></div>;
+    }
+
+    render(<ConcurrentRows />);
+    fireEvent.click(screen.getByText('nativeSprint.overview'));
+    const heading = screen.getByText('nativeSprint.backlog').closest('button');
+    expect(heading).not.toBeNull();
+    fireEvent.click(heading!);
+    const more = screen.getByRole('button', { name: 'nativeSprint.moreTasks' });
+
+    more.focus();
+    // Both updates occur in the same event, before React commits the new list.
+    fireEvent.click(more);
+
+    expect(screen.getByRole('button', { name: 'Task replacement' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Task pending-21' })).toBeNull();
+    expect(document.activeElement).toBe(heading);
   });
 
   it('labels and copies the real next and last closed sprints without replacing a hidden next sprint', async () => {
@@ -233,6 +276,18 @@ describe('GridSprintOverview', () => {
     fireEvent.click(screen.getByText('nativeSprint.overview'));
     fireEvent.click(screen.getByText('Visible release'));
     const options = within(screen.getByRole('group', { name: 'nativeSprint.closeOutcomeScope' }));
+    const expectCount = (choice: string, count: number) => {
+      const button = options.getByRole('button', { name: `nativeSprint.closeOutcomeChoices.${choice}` });
+
+      expect(button.querySelector('[aria-hidden="true"]')?.textContent).toBe(String(count));
+      expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent?.trim())
+        .toBe(`nativeSprint.closeOutcomeOptionCount:${count}`);
+    };
+
+    expectCount('all', 3);
+    expectCount('finished', 1);
+    expectCount('unfinished', 1);
+    expectCount('unknown', 1);
     fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.unfinished' }));
     expect(screen.getByRole('button', { name: 'Task incomplete' })).toBeTruthy();
     expect(screen.getByText('nativeSprint.matchedTaskCount:1')).toBeTruthy();
@@ -248,6 +303,10 @@ describe('GridSprintOverview', () => {
     rerender(<GridSprintOverview grouping={{ ...grouping, rowOrders: [{ id: 'matched', height: 0 }] }} />);
     expect(screen.getByRole('status').textContent).toBe('nativeSprint.noVisibleCloseOutcome');
     expect(screen.queryByText('Task unsnapshotted')).toBeNull();
+    expectCount('all', 1);
+    expectCount('finished', 1);
+    expectCount('unfinished', 0);
+    expectCount('unknown', 0);
     fireEvent.click(options.getByRole('button', { name: 'nativeSprint.closeOutcomeChoices.finished' }));
     expect(screen.getByRole('button', { name: 'Task matched' })).toBeTruthy();
   });
@@ -302,6 +361,8 @@ describe('GridSprintOverview', () => {
     fireEvent.click(planned);
     search.focus();
     fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect((search as HTMLInputElement).value).toBe('پكيج ١٢');
+    fireEvent.keyDown(search, { key: 'Escape', keyCode: 229 });
     expect((search as HTMLInputElement).value).toBe('پكيج ١٢');
     fireEvent.keyDown(search, { key: 'Escape' });
     expect((search as HTMLInputElement).value).toBe('');
@@ -499,6 +560,8 @@ describe('GridSprintOverview', () => {
 
     fireEvent.change(search, { target: { value: 'نسخه ١٢' } });
     fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect((search as HTMLInputElement).value).toBe('نسخه ١٢');
+    fireEvent.keyDown(search, { key: 'Escape', keyCode: 229 });
     expect((search as HTMLInputElement).value).toBe('نسخه ١٢');
     fireEvent.keyDown(search, { key: 'Escape' });
     expect((search as HTMLInputElement).value).toBe('');

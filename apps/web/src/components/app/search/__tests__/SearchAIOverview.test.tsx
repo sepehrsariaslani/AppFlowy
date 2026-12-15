@@ -90,6 +90,26 @@ describe('SearchAIOverview', () => {
     expect(screen.getByTestId('ai-overview-markdown')).toBeTruthy();
   });
 
+  it('gives simultaneous answer controls distinct keys on initial render and answer change', () => {
+    const errors = jest.spyOn(console, 'error');
+    const props = { askingAI: false, canAskFollowUp: false, loading: false, query: 'report',
+      sources: [{ id: 'one', name: 'Report', targetViewId: 'v1', ragId: 'r1' }],
+      onAskAI: jest.fn(), onClose: jest.fn() };
+
+    try {
+      const { rerender } = render(<SearchAIOverview {...props} summary={{ content: 'First answer' }} />);
+
+      expect(screen.getByTestId('ai-overview-markdown').textContent).toBe('First answer');
+      expect(screen.getByRole('button', { name: 'Open sources (1)' })).toBeTruthy();
+      rerender(<SearchAIOverview {...props} summary={{ content: 'Second answer' }} />);
+      expect(screen.getByTestId('ai-overview-markdown').textContent).toBe('Second answer');
+      expect(screen.getByRole('button', { name: 'Copy overview text' })).toBeTruthy();
+      expect(errors.mock.calls.some(([message]) => String(message).includes('Encountered two children with the same key'))).toBe(false);
+    } finally {
+      errors.mockRestore();
+    }
+  });
+
   it('copies just the rendered overview text on click and reports clipboard denial', async () => {
     const before = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
     const writeText = jest.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Denied'));
@@ -259,6 +279,33 @@ describe('SearchAIOverview', () => {
     expect(onAskAI).not.toHaveBeenCalled();
   });
 
+  it('closes the old sources and resets the source filter when the same query gets a new answer', () => {
+    const onAskAI = jest.fn();
+    const onClose = jest.fn();
+    const props = { askingAI: false, canAskFollowUp: false, loading: false, query: 'invoice', onAskAI, onClose };
+    const makeSources = (names: string[]) => names.map((name, index) => ({
+      id: name, name, targetViewId: `view-${index}`, ragId: name,
+    }));
+    const first = makeSources(['Old invoice', 'Old note', 'Old plan', 'Old list']);
+    const second = makeSources(['New invoice', 'New note', 'New plan', 'New list']);
+    const { rerender } = render(<SearchAIOverview {...props} sources={first} summary={{ content: 'Old answer.' }} />);
+    const trigger = () => screen.getByRole('button', { name: 'Open sources (4)' });
+
+    fireEvent.click(trigger());
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search cited source names' }), { target: { value: 'Old invoice' } });
+    expect(screen.getByRole('button', { name: 'Old invoice' })).toBeTruthy();
+
+    rerender(<SearchAIOverview {...props} sources={second} summary={{ content: 'New answer.' }} />);
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(trigger());
+    expect((screen.getByRole('searchbox', { name: 'Search cited source names' }) as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: 'New invoice' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Old invoice' })).toBeNull();
+    expect(onAskAI).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(mockNavigateToView).not.toHaveBeenCalled();
+  });
+
   it('filters only already openable sources by their displayed names without asking AI', () => {
     const onAskAI = jest.fn();
     const onClose = jest.fn();
@@ -279,6 +326,13 @@ describe('SearchAIOverview', () => {
 
     fireEvent.change(input, { target: { value: 'view-0' } });
     expect(screen.getByRole('status').textContent).toBe('No openable source matches this name.');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear source search' }));
+    expect((input as HTMLInputElement).value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(screen.getByRole('button', { name: 'بودجه' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Clear source search' })).toBeNull();
+    expect(mockNavigateToView).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: 'پكيج ١٢' } });
     expect(screen.getByRole('button', { name: 'پکیج ۱۲' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'بودجه' })).toBeNull();

@@ -36,9 +36,9 @@ class _FilterButtonState extends State<FilterButton> {
               tooltipText: LocaleKeys.grid_settings_filter.tr(),
               width: 28,
               height: 28,
-              isSelected: !context.read<FilterEditorBloc>().fieldController.filterTree.isEmpty,
+              isSelected: context.read<FilterEditorBloc>().fieldController.filterTree.isNotEmpty,
               iconPadding: const EdgeInsets.all(3),
-              hoverColor: !context.read<FilterEditorBloc>().fieldController.filterTree.isEmpty ? Theme.of(context).colorScheme.primary.withValues(alpha: .12) : Theme.of(context).hoverColor,
+              hoverColor: context.read<FilterEditorBloc>().fieldController.filterTree.isNotEmpty ? Theme.of(context).colorScheme.primary.withValues(alpha: .12) : Theme.of(context).hoverColor,
               icon: const FlowySvg(FlowySvgs.database_filter_s),
               onPressed: () {
                 final bloc = context.read<FilterEditorBloc>();

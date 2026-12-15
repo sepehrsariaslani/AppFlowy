@@ -22,9 +22,11 @@ import {
 } from '@/components/database/gallery/GallerySubgroupCards';
 
 import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
+import { VisibleSprintOverview } from '@/components/database/grid/GridSprintOverview';
+import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { useAppLocale } from '@/i18n/useAppLocale';
 
-import { BoardCardPropertySelectionContext } from './board-display-context';
+import { BoardCardPropertySelectionContext, BoardSprintViewContext } from './board-display-context';
 
 const PAGE_SIZE = 50;
 const COLUMN_LAYOUT = 'grid auto-cols-[16rem] grid-flow-col gap-2';
@@ -63,18 +65,28 @@ export function BoardSubgroupLayout({ children, ...props }: BoardSubgroupProps) 
             secondaryFieldId={fieldId}
             model={model}
             hideEmpty={settings.hideEmpty}
+            sprintView={{ scope, extra }}
           >
             {children}
           </BoardSubgroupMode>
-        ) : children}
+        ) : (
+          <BoardSprintViewContext.Provider value={!fieldId && enabled ? { scope, extra } : null}>
+            {children}
+          </BoardSprintViewContext.Provider>
+        )}
       </BoardCardPropertySelectionContext.Provider>
     </DatabaseContext.Provider>
   );
 }
 
 function BoardSubgroupMode({
-  children, columns, fieldId, groupResult, groupingRows, model, secondaryFieldId, hideEmpty,
-}: BoardSubgroupProps & { model: NativeSubgroupField; secondaryFieldId: string; hideEmpty: boolean }) {
+  children, columns, fieldId, groupResult, groupingRows, model, secondaryFieldId, hideEmpty, sprintView,
+}: BoardSubgroupProps & {
+  model: NativeSubgroupField;
+  secondaryFieldId: string;
+  hideEmpty: boolean;
+  sprintView: { scope: string; extra: unknown };
+}) {
   const { t } = useTranslation();
   const [regular, setRegular] = useState(false);
   const [closed, setClosed] = useState<ReadonlySet<string>>(() => new Set());
@@ -93,7 +105,11 @@ function BoardSubgroupMode({
           {t(regular ? 'board.showSubgroupBoard' : 'board.showRegularBoard')}
         </button>
       </div>
-      {regular ? children : (
+      {regular ? (
+        <BoardSprintViewContext.Provider value={sprintView}>
+          {children}
+        </BoardSprintViewContext.Provider>
+      ) : (
         <BoardLanes
           columns={visible}
           closed={closed}
@@ -104,6 +120,7 @@ function BoardSubgroupMode({
           model={model}
           secondaryFieldId={secondaryFieldId}
           hideEmpty={hideEmpty}
+          sprintView={sprintView}
         />
       )}
     </div>
@@ -111,13 +128,14 @@ function BoardSubgroupMode({
 }
 
 function BoardLanes({
-  columns, fieldId, groupResult, groupingRows, model, secondaryFieldId, hideEmpty, closed, setClosed,
+  columns, fieldId, groupResult, groupingRows, model, secondaryFieldId, hideEmpty, closed, setClosed, sprintView,
 }: Omit<BoardSubgroupProps, 'children'> & {
   model: NativeSubgroupField;
   secondaryFieldId: string;
   hideEmpty: boolean;
   closed: ReadonlySet<string>;
   setClosed: Dispatch<SetStateAction<ReadonlySet<string>>>;
+  sprintView: { scope: string; extra: unknown };
 }) {
   const { t } = useTranslation();
   const primaryFieldId = usePrimaryFieldId();
@@ -200,7 +218,10 @@ function BoardLanes({
     return { sections, rowIds, totalOpenPlacements };
   }, [closed, columns, lanes, limit, primaryFieldId]);
   const { activeViewId, databaseDoc, canWrite, readOnly, dataSource, isDocumentBlock,
-    isDashboardWidget, templateEditingRowId, variant } = useDatabaseContext();
+    isDashboardWidget, templateEditingRowId, variant, workspaceId } = useDatabaseContext();
+  const authenticated = useIsAuthenticatedOptional();
+  const accountId = useAuthenticatedUserIdOptional();
+  const sprintRowIds = useMemo(() => [...projection.rowIds], [projection.rowIds]);
   const scope = useMemo(() => ({ activeViewId, databaseDoc, fieldId, secondaryFieldId }),
     [activeViewId, databaseDoc, fieldId, secondaryFieldId]);
   const canSelect = Boolean(activeViewId) && canWrite === true && readOnly === false &&
@@ -280,6 +301,9 @@ function BoardLanes({
     <>
       <DatabaseBulkToolbar canSelect={canSelect} mode={mode} testId='board-subgroup-bulk-toolbar'
         startDisabled={!projection.rowIds.size} />
+      {canSelect && authenticated && accountId && workspaceId && !mode.active && sprintRowIds.length > 0 && (
+        <VisibleSprintOverview scope={sprintView.scope} extra={sprintView.extra} rowIds={sprintRowIds} />
+      )}
       {!canSelect ? <span className='px-3 text-sm text-text-secondary'>{t('board.subgroupReadOnly')}</span> : null}
       {lanes.length > 1 && (
         <div className='flex flex-wrap gap-2 px-3 py-1 text-sm'>
@@ -296,7 +320,12 @@ function BoardLanes({
               onChange={(event) => setJumpLane(event.currentTarget.value)}>
               <option value=''>{t('board.subgroupJumpPlaceholder')}</option>
               {lanes.map((lane) => (
-                <option key={lane.id} value={lane.id}>{lane.label ?? t(`gallery.subgroups.${lane.id}`)}</option>
+                <option key={lane.id} value={lane.id} dir='auto'>
+                  {t('board.subgroupJumpOption', {
+                    name: lane.label ?? t(`gallery.subgroups.${lane.id}`),
+                    total: number.format(lane.uniqueCount),
+                  })}
+                </option>
               ))}
             </select>
             <button type='button' disabled={jumpIndex < 0} onClick={jumpToLane}

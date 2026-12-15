@@ -81,6 +81,8 @@ export function FormatGroup({
       <Tooltip key={String(key)}>
         <TooltipTrigger asChild>
           <Button
+            aria-label={title}
+            aria-pressed={(isLayout ? outputLayout : outputContent) === key}
             onMouseDown={e => {
               e.preventDefault();
             }}
@@ -93,6 +95,7 @@ export function FormatGroup({
             )}
           >
             <Icon
+              aria-hidden='true'
               style={{
                 width: 20,
                 height: 20,

@@ -28,12 +28,11 @@ import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAppLocale } from '@/i18n/useAppLocale';
-import { copyTextToClipboard } from '@/utils/copy';
 
 type Source = { id: string; name: string; text: string };
 type ReviewedSource = Pick<Source, 'id' | 'name'>;
 type Review = { type: FieldType; fields: ReviewedSource[]; language?: string };
-type Draft = { original: string; text: string; save: () => Promise<boolean> };
+type Draft = { original: string; text: string; sources: ReviewedSource[]; save: () => Promise<boolean> };
 
 const targetLanguageKeys: Record<string, string> = {
   English: 'english',
@@ -62,6 +61,9 @@ function AITextCellActions({
   isHovering,
   onReviewOpenChange,
   focusCell,
+  copying,
+  isCopyInFlight,
+  handleCopy,
 }: {
   cell?: AICell;
   fieldId: string;
@@ -71,28 +73,14 @@ function AITextCellActions({
   isHovering?: boolean;
   onReviewOpenChange: (open: boolean) => void;
   focusCell: () => void;
+  copying: boolean;
+  isCopyInFlight: () => boolean;
+  handleCopy: (text: string | undefined, successKey: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
   const locale = useAppLocale();
   const aiEnabled = useAIEnabled();
   const { field } = useFieldSelector(fieldId);
-
-  const copyInFlight = useRef(false);
-  const [copying, setCopying] = useState(false);
-  const handleCopy = async (text: string | undefined, successKey: string) => {
-    if (!text || copyInFlight.current) return;
-    copyInFlight.current = true;
-    setCopying(true);
-    try {
-      await copyTextToClipboard(text);
-      toast.success(t(successKey));
-    } catch {
-      toast.error(t('grid.aiCellCopyFailed'));
-    } finally {
-      copyInFlight.current = false;
-      setCopying(false);
-    }
-  };
 
   const database = useDatabase();
   const type = Number(field?.get(YjsDatabaseKey.type)) as FieldType;
@@ -286,7 +274,12 @@ function AITextCellActions({
       };
 
       if (reviewed) {
-        setDraft({ original: typeof initialText === 'string' ? initialText : '', text: result, save });
+        setDraft({
+          original: typeof initialText === 'string' ? initialText : '',
+          text: result,
+          sources: sourceEntries.map(({ id, name }) => ({ id, name })),
+          save,
+        });
       } else {
         await save();
       }
@@ -414,6 +407,14 @@ function AITextCellActions({
           )}
           {draft ? (
             <div className='grid max-h-[45dvh] min-w-0 gap-3 overflow-y-auto sm:grid-cols-2'>
+              <details className='min-w-0 rounded border border-border-primary p-3 text-sm sm:col-span-2'>
+                <summary className='cursor-pointer font-medium'>{t('grid.aiCellPreviewSourceFields')}</summary>
+                <ul className='mt-2 list-disc ps-5 text-text-secondary'>
+                  {draft.sources.map(({ id, name }) => (
+                    <li key={id}><bdi dir='auto' className='break-words'>{name}</bdi></li>
+                  ))}
+                </ul>
+              </details>
               <div className='min-w-0 rounded border border-border-primary p-3'>
                 <h3 className='mb-2 text-sm font-medium'>{t('grid.aiCellPreviewCurrentValue')}</h3>
                 {draft.original.trim() ? (
@@ -502,7 +503,7 @@ function AITextCellActions({
             {draft && (
               <Button type='button' variant='outline' disabled={loading || copying}
                 onClick={(event) => {
-                  if (loadingRef.current || copyInFlight.current) return;
+                  if (loadingRef.current || isCopyInFlight()) return;
                   const trigger = event.currentTarget;
 
                   stageFocus.current = trigger.ownerDocument.activeElement === trigger ? { trigger, preview: false } : null;

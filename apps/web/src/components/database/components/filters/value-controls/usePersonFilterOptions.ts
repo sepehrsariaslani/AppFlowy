@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldType } from '@/application/database-yjs/database.type';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { MentionablePerson } from '@/application/types';
 import { canonicalizeUserUid } from '@/application/user-uid';
 import { useMentionableUsersWithAutoFetch } from '@/components/database/components/cell/person/useMentionableUsers';
@@ -69,14 +70,14 @@ export function usePersonFilterOptions({
         const identifier = isAttribution ? canonicalizeUserUid(user.uid) : user.person_id;
 
         if (!identifier) return [];
-        return [{ identifier, user, searchText: `${user.name ?? ''} ${user.email ?? ''}`.toLocaleLowerCase() }];
+        return [{ identifier, user, searchText: normalizeDatabaseSearchText(`${user.name ?? ''} ${user.email ?? ''}`) }];
       }),
     [isAttribution, members]
   );
   const unknownUserLabel = t('grid.person.unknownUser');
 
   return useMemo(() => {
-    const keyword = search.trim().toLocaleLowerCase();
+    const keyword = normalizeDatabaseSearchText(search.trim());
     const selected = new Set(selectedIds);
     const known = new Set(options.map(({ identifier }) => identifier));
     const matches = keyword ? options.filter(({ searchText }) => searchText.includes(keyword)) : options;
@@ -89,7 +90,7 @@ export function usePersonFilterOptions({
       members: options,
       users,
       unknownIds: selectedIds.filter(
-        (id) => !known.has(id) && `${unknownUserLabel} ${id}`.toLocaleLowerCase().includes(keyword)
+        (id) => !known.has(id) && normalizeDatabaseSearchText(`${unknownUserLabel} ${id}`).includes(keyword)
       ),
       hiddenCount: matches.length - users.length,
     };

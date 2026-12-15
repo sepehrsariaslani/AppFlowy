@@ -8,11 +8,10 @@ typedef SavedTab = ({String id, bool pinned});
 /// grants are stored. A null active ID means an empty selected tab.
 class TabSession {
   TabSession({required Iterable<SavedTab> tabs, required this.activeId,
-    Iterable<String> history = const [], int historyCursor = -1,
+    Iterable<String> history = const [], this.historyCursor = -1,
     Iterable<String> closed = const [],})
       : tabs = _normalize(tabs),
         history = List.unmodifiable(history.take(100)),
-        historyCursor = historyCursor,
         closed = List.unmodifiable(closed.take(30));
 
   static const capacity = 50;

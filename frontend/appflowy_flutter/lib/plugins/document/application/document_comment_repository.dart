@@ -671,7 +671,7 @@ class DocumentCommentRepository {
       } finally {
         done.complete();
         if (identical(_localLocks[path], done.future)) {
-          _localLocks.remove(path);
+          unawaited(_localLocks.remove(path));
         }
       }
     }

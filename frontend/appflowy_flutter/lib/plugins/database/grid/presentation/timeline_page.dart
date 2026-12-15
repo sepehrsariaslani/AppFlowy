@@ -56,7 +56,6 @@ import 'package:appflowy_backend/protobuf/flowy-database2/protobuf.dart';
 import 'package:appflowy_backend/protobuf/flowy-folder/view.pb.dart';
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:collection/collection.dart';
-import 'package:intl/intl.dart' hide TextDirection;
 import 'package:flowy_infra/theme_extension.dart';
 import 'package:flowy_infra_ui/flowy_infra_ui.dart';
 import 'package:flowy_infra_ui/style_widget/hover.dart';
@@ -1005,6 +1004,7 @@ class _TimelinePageState extends State<TimelinePage> {
                   pairs: relations.pairs,
                   titles: result.data!,
                   searchLabel: 'databaseTimeline.dependencyList.search'.tr(),
+                  clearFiltersLabel: 'databaseTimeline.dependencyList.clearFilters'.tr(),
                   emptyLabel: 'databaseTimeline.dependencyList.empty'.tr(),
                   untitledLabel: 'databaseTimeline.untitled'.tr(),
                   conflictLabel: 'databaseTimeline.dependencyList.overlap'.tr(),
@@ -2612,7 +2612,7 @@ class _TimelinePageState extends State<TimelinePage> {
     }
     if (mounted && context.mounted) { _refreshDates(); _goToDate(date); unawaited(_openRowNow(context, row)); }
     } catch (_) {
-      if (mounted) {
+      if (mounted && context.mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text('databaseTimeline.createFailed'.tr())),
         );
@@ -2631,6 +2631,8 @@ class _TimelinePageState extends State<TimelinePage> {
   }
 
   Future<void> _openRowNow(BuildContext context, RowMetaPB rowMeta) async {
+    if (!mounted || !context.mounted) return;
+
     final mode = _openMode;
     if (mode == DatabasePageOpenMode.fullPage &&
         UniversalPlatform.isMobile && rowMeta.documentId.isNotEmpty &&

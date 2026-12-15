@@ -1,4 +1,7 @@
+import type { MouseEventHandler } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { toIntlLocale } from '@/i18n/intl-locale';
 
 import { useNewRowDispatch } from '@/application/database-yjs/dispatch';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
@@ -25,10 +28,12 @@ export function ListLoadMore({
   remainingCount,
 }: {
   groupId?: string;
-  onLoadMore: () => void;
+  onLoadMore: MouseEventHandler<HTMLButtonElement>;
   remainingCount: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toIntlLocale(i18n?.resolvedLanguage ?? i18n?.language);
+  const remaining = remainingCount.toLocaleString(locale, { useGrouping: false });
 
   return (
     <button
@@ -39,7 +44,7 @@ export function ListLoadMore({
       type='button'
     >
       <PlusIcon aria-hidden='true' className='h-4 w-4' />
-      {t('grid.row.loadMore')} ({remainingCount})
+      {t('grid.row.loadMore')} ({remaining})
     </button>
   );
 }

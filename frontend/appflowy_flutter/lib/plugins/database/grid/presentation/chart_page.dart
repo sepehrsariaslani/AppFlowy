@@ -1271,7 +1271,7 @@ class _ChartPageState extends State<ChartPage> {
     GridState state,
     FieldInfo subgroupField,
   ) {
-    final labelsByIdentity = LinkedHashMap<String, String>();
+    final labelsByIdentity = <String, String>{};
     for (final row in _includedRows(state)) {
       final value = _cellValuesByRowId[row.rowId]?[subgroupField.id];
       for (final label in _categoryLabels(value, subgroupField.fieldType)) {
@@ -1845,7 +1845,9 @@ class _ChartPageState extends State<ChartPage> {
             }
             return loaded;
           });
-          if (!mounted || generation != _loadGeneration) throw StateError('databaseChart.dataChangedTitle'.tr());
+          if (!context.mounted || !mounted || generation != _loadGeneration) {
+            throw StateError('databaseChart.dataChangedTitle'.tr());
+          }
           return _formatDrilldownValue(context, field, value);
         },);
         },),);
@@ -2774,7 +2776,7 @@ class _ChartPageState extends State<ChartPage> {
             label: year,
             order: jalali.year,
             colorIdentity: 'year:jalali:${jalali.year}',
-            start: Jalali(jalali.year, 1).toDateTime(),
+            start: Jalali(jalali.year).toDateTime(),
           ),
       };
     }
@@ -2807,10 +2809,10 @@ class _ChartPageState extends State<ChartPage> {
     if (context.locale.languageCode == 'fa') {
       final current = Jalali.fromDateTime(start);
       if (_settings.dateBucket == DatabaseChartDateBucket.year) {
-        return Jalali(current.year + 1, 1).toDateTime();
+        return Jalali(current.year + 1).toDateTime();
       }
       return current.month == 12
-          ? Jalali(current.year + 1, 1).toDateTime()
+          ? Jalali(current.year + 1).toDateTime()
           : Jalali(current.year, current.month + 1).toDateTime();
     }
     return _settings.dateBucket == DatabaseChartDateBucket.year
@@ -2825,7 +2827,7 @@ class _ChartPageState extends State<ChartPage> {
     if (context.locale.languageCode == 'fa') {
       final current = Jalali.fromDateTime(start);
       if (_settings.dateBucket == DatabaseChartDateBucket.year) {
-        return Jalali(current.year - 1, 1).toDateTime();
+        return Jalali(current.year - 1).toDateTime();
       }
       return current.month == 1
           ? Jalali(current.year - 1, 12).toDateTime()
@@ -3068,7 +3070,7 @@ class _ChartPageState extends State<ChartPage> {
                   ? await _loadCell(row, field)
                   : await pool.run(() async {
                       if (!mounted || generation != _loadGeneration) return null;
-                      return await _loadCell(row, field);
+                      return _loadCell(row, field);
                     });
             }
           }

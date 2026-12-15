@@ -31,14 +31,14 @@ class NotionVideoBlockBuilder extends BlockComponentBuilder {
       node.children.isEmpty && node.attributes[VideoBlockKeys.url] is String;
 
   @override
-  BlockComponentWidget build(BlockComponentContext context) {
-    final node = context.node;
+  BlockComponentWidget build(BlockComponentContext blockComponentContext) {
+    final node = blockComponentContext.node;
     return NotionVideoBlock(
       key: node.key,
       node: node,
       configuration: configuration,
       showActions: showActions(node),
-      actionBuilder: (_, state) => actionBuilder(context, state),
+      actionBuilder: (_, state) => actionBuilder(blockComponentContext, state),
     );
   }
 }

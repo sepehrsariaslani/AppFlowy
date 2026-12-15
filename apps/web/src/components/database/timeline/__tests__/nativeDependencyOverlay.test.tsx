@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
-import { TimelineDependencyType } from '@/application/database-yjs/database.type';
+import { TimelineDependencyShift, TimelineDependencyType, TimelineLayout } from '@/application/database-yjs/database.type';
 import { readNativeTaskDependencies } from '@/application/database-yjs/native-task-dependencies';
 
 import { buildDependencyGraph, buildNativeTimelineOverlay, nativeTimelineConflicts, timelineConflictGraph } from '../scale/dependencies';
-import { webTimelineConflicts } from '../hooks/useTimelineDrag';
+import { applyDragDelta, webTimelineConflicts } from '../hooks/useTimelineDrag';
+import { dateToX } from '../scale/geometry';
+import { getTimelinePreset } from '../scale/presets';
 import { TimelineArrows } from '../TimelineArrows';
 import { TimelineNativeConflicts } from '../TimelineNativeConflicts';
 
@@ -105,5 +107,38 @@ describe('web-managed schedule conflicts', () => {
       firstVisibleIndex={0} lastVisibleIndex={1} canvasWidth={200} bodyHeight={120} left={0} />);
     expect(screen.getByTestId('timeline-arrow').getAttribute('data-conflict')).toBe('true');
     expect(container.querySelector('[data-hit-link="a:b"]')).not.toBeNull();
+  });
+});
+
+describe('web timeline overlap drag with weekends avoided', () => {
+  const at = (date: number, hour = 0) => new Date(2026, 11, date, hour);
+
+  it.each([
+    [true, at(2), at(4), at(7), at(9)],
+    [false, at(2, 9), at(3, 14), at(7, 9), at(8, 14)],
+  ])('moves a shifted follower with all-day=%s past a weekend finish', (allDay, start, endExclusive, expectedStart, expectedEnd) => {
+    const geometry = { origin: at(1), preset: getTimelinePreset(TimelineLayout.Day), columnCount: 30 };
+    const root = { rowId: 'root', start, endExclusive, allDay };
+    const follower = { ...root, rowId: 'follower', predecessors: [{ rowId: 'root', type: TimelineDependencyType.StartToStart, lag: 0 }] };
+    const delta = dateToX(geometry, at(4, allDay ? 0 : 9)) - dateToX(geometry, start);
+    const drag = { ...root, mode: 'move' as const, shift: TimelineDependencyShift.OverlapOnly, followers: [follower] };
+
+    const result = applyDragDelta(geometry, { ...drag, avoidWeekends: true }, delta);
+    const unsnappedWeekend = applyDragDelta(geometry, { ...drag, avoidWeekends: false }, delta);
+
+    expect(result.start).toEqual(at(4, allDay ? 0 : 9));
+    expect(result.followers[0]).toMatchObject({ start: expectedStart, endExclusive: expectedEnd });
+    expect(unsnappedWeekend.followers[0].start).toEqual(result.start);
+  });
+
+  it('keeps a Friday one-day follower, whose exclusive end is Saturday', () => {
+    const geometry = { origin: at(1), preset: getTimelinePreset(TimelineLayout.Day), columnCount: 30 };
+    const root = { rowId: 'root', start: at(2), endExclusive: at(3), allDay: true };
+    const follower = { ...root, rowId: 'follower', predecessors: [{ rowId: 'root', type: TimelineDependencyType.StartToStart, lag: 0 }] };
+    const result = applyDragDelta(geometry, {
+      ...root, mode: 'move', shift: TimelineDependencyShift.OverlapOnly, followers: [follower], avoidWeekends: true,
+    }, dateToX(geometry, at(4)) - dateToX(geometry, at(2)));
+
+    expect(result.followers[0]).toMatchObject({ start: at(4), endExclusive: at(5) });
   });
 });

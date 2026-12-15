@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { AudioTranscriptionSource } from '@/application/integrations/audio-file-transcription';
@@ -54,6 +54,7 @@ function AIMeetingUrlDialogContent({
   const [selectedLanguage, setSelectedLanguage] = useState<string>();
   const [captionError, setCaptionError] = useState<AudioTranscriptionError>();
   const input = useRef<HTMLInputElement>(null);
+  const restoreUrlFocus = useRef(false);
   const importRequest = useRef<AbortController>();
   const edited = useRef(false);
   const callbacks = useRef({ onClose, onConfirmCaptions, onFailure });
@@ -123,6 +124,12 @@ function AIMeetingUrlDialogContent({
 
     window.addEventListener('beforeunload', beforeUnload);
     return () => window.removeEventListener('beforeunload', beforeUnload);
+  }, [importing]);
+
+  useLayoutEffect(() => {
+    if (importing || !restoreUrlFocus.current) return;
+    restoreUrlFocus.current = false;
+    input.current?.focus();
   }, [importing]);
 
   const confirm = async () => {
@@ -263,7 +270,8 @@ function AIMeetingUrlDialogContent({
             )}
           </div>
           <DialogFooter className='m-0 flex-row justify-end gap-3 px-5 pb-4'>
-            {importing && <Button type='button' variant='outline' className='mr-auto h-8 font-medium' onClick={() => {
+            {importing && <Button type='button' variant='outline' className='me-auto h-8 font-medium' onClick={() => {
+              restoreUrlFocus.current = true;
               importRequest.current?.abort();
               importRequest.current = undefined;
               setCaptionError(undefined);

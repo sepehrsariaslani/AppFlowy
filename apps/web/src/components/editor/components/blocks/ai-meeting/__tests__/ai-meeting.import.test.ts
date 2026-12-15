@@ -119,6 +119,31 @@ describe('Flutter transcript document persistence', () => {
     expect(() => updateMeetingData(editor, blockId, { title: 'Late' })).not.toThrow();
   });
 
+  it('writes only to the current meeting’s attached transcript section', () => {
+    const { editor, blockId, sharedRoot, meeting } = fixture({ title: 'First meeting' });
+    const page = getBlock(meeting.get(YjsEditorKey.block_parent), sharedRoot);
+    const otherMeeting = createBlock(sharedRoot, { ty: BlockType.AIMeetingBlock, data: { title: 'Other meeting' } });
+
+    updateBlockParent(sharedRoot, otherMeeting, page, 1);
+    const otherId = otherMeeting.get(YjsEditorKey.block_id);
+
+    initializeMeetingSections(editor, otherId);
+    const [, notesId, transcriptId] = getChildrenArray(meeting.get(YjsEditorKey.block_children), sharedRoot).toArray();
+    const otherIds = getChildrenArray(otherMeeting.get(YjsEditorKey.block_children), sharedRoot).toArray();
+    const state = sharedRoot.toJSON();
+    const result = { id: 'job', text: 'Example transcript', segments: [] };
+
+    expect(applyAudioTranscript(editor, blockId, notesId, result)).toBe(false);
+    expect(applyAudioTranscript(editor, blockId, otherIds[2], result)).toBe(false);
+    expect(sharedRoot.toJSON()).toEqual(state);
+
+    getChildrenArray(meeting.get(YjsEditorKey.block_children), sharedRoot).delete(2, 1);
+    const detachedState = sharedRoot.toJSON();
+
+    expect(applyAudioTranscript(editor, blockId, transcriptId, result)).toBe(false);
+    expect(sharedRoot.toJSON()).toEqual(detachedState);
+  });
+
   it('survives serialization and page reopening with metadata and transcript content intact', () => {
     const { doc, editor, blockId, transcriptId, sharedRoot } = fixture({ title: 'Recording', transcription_type: 'audioFile' });
 

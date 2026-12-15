@@ -28,6 +28,9 @@ jest.mock('@/application/database-yjs', () => ({
   isAIFieldType: () => false,
   useDatabaseContext: jest.fn(),
   useDatabaseSearchQuery: () => mockSearchQuery,
+  usePrimaryFieldId: () => 'name',
+  useIsRowLoaded: () => true,
+  useCellSelector: () => undefined,
   useFieldSelector: jest.fn(),
   useFieldsSelector: jest.fn(),
   useReadOnly: jest.fn(),
@@ -50,8 +53,10 @@ jest.mock('@/components/main/app.hooks', () => ({
   useAuthenticatedUserIdOptional: () => mockAccountId,
 }));
 
+let mockListLanguage = 'en';
+
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => 'rtl' } }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { dir: () => 'rtl', resolvedLanguage: mockListLanguage } }),
 }));
 
 // These settings are fetched independently; this suite models a settled List.
@@ -71,6 +76,8 @@ jest.mock('../ListGroupingContext', () => ({
   ListGroupingProvider: ({ children }: { children: React.ReactNode }) => children,
   useListGrouping: () => grouping,
 }));
+
+const mockRenderOpenRowButton = jest.fn(() => false);
 
 jest.mock('../ListRow', () => {
   const { useListRowLayout } = jest.requireActual<typeof import('../ListRowLayout')>('../ListRowLayout');
@@ -96,7 +103,9 @@ jest.mock('../ListRow', () => {
         data-hide-actions={String(Boolean(hideRowActions))}
         data-sub-item-count={subItemCount}
         data-testid={`list-row-${rowId}`}
-      />
+      >
+        {mockRenderOpenRowButton() && <button data-testid={`list-row-open-${rowId}`} type='button' />}
+      </div>
     ),
   };
 });
@@ -127,8 +136,10 @@ describe('List incremental rendering', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockListLanguage = 'en';
     mockSearchQuery = '';
     mockAccountId = undefined;
+    mockRenderOpenRowButton.mockReturnValue(false);
     jest.mocked(useNativeViewExtra).mockReturnValue({ extra: null, scope: 'list-view' });
     jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
     grouping.isGrouped = false;
@@ -158,6 +169,51 @@ describe('List incremental rendering', () => {
       scope: 'list-view', extra: { databaseSubItemsV1: { version: 1, parents } },
     });
   }
+
+  it('reviews sprints only for shown rows, including ungrouped sub-item modes', () => {
+    setUpFlatFilter({ 'row-2': 'row-1' });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view',
+      extra: {
+        databaseSubItemsV1: { version: 1, parents: { 'row-2': 'row-1' } },
+        databaseSprintsV1: {
+          version: 1,
+          sprints: [
+            { id: 'shown', name: 'اسپرینت نمایان', start: '2026-12-01', end: '2026-12-02', phase: 'active' },
+            { id: 'child', name: 'اسپرینت زیرتسک', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+            { id: 'later', name: 'اسپرینت ردیف پنهان', start: '2026-12-05', end: '2026-12-06', phase: 'planned' },
+          ],
+          assignments: { 'row-1': 'shown', 'row-2': 'child', 'row-100': 'later' },
+        },
+      },
+    });
+
+    render(<List />);
+    const overview = screen.getByText('nativeSprint.overview');
+    const review = within(overview.closest('details')!);
+
+    const mode = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
+
+    expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.getByText('اسپرینت زیرتسک')).toBeTruthy();
+    expect(review.queryByText('اسپرینت ردیف پنهان')).toBeNull();
+    expect(screen.queryByTestId('list-row-row-100')).toBeNull();
+
+    fireEvent.change(mode, { target: { value: 'children' } });
+    expect(review.queryByText('اسپرینت نمایان')).toBeNull();
+    expect(review.getByText('اسپرینت زیرتسک')).toBeTruthy();
+
+    fireEvent.change(mode, { target: { value: 'parents' } });
+    expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.queryByText('اسپرینت زیرتسک')).toBeNull();
+
+    fireEvent.change(mode, { target: { value: 'nested' } });
+    expect(review.getByText('اسپرینت زیرتسک')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'grid.subItemBranches.collapse' }));
+    expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.queryByText('اسپرینت زیرتسک')).toBeNull();
+    expect(review.queryByText('اسپرینت ردیف پنهان')).toBeNull();
+  });
 
   it('chooses parents or sub-items before the page slice and never adds back filtered rows', () => {
     setUpFlatFilter({ 'row-60': 'row-1', 'row-61': 'missing-parent', 'missing-child': 'row-1' });
@@ -222,7 +278,7 @@ describe('List incremental rendering', () => {
 
     expect(branchGroup()).toBeNull();
     fireEvent.change(screen.getByRole('combobox', { name: 'grid.subItemInclude.label' }), { target: { value: 'nested' } });
-    expect(action('expand').disabled).toBe(true);
+    expect(action('expand').getAttribute('aria-disabled')).toBe('true');
     fireEvent.click(action('collapse'));
     for (const id of ['row-2', 'row-3', 'row-5']) expect(screen.queryByTestId('list-row-' + id)).toBeNull();
 
@@ -234,9 +290,14 @@ describe('List incremental rendering', () => {
     rerender(<List />);
     expect(screen.queryByTestId('list-row-row-3')).toBeNull();
 
-    fireEvent.click(action('expand'));
+    const expandButton = action('expand');
+
+    expandButton.focus();
+    fireEvent.click(expandButton);
+    expect(document.activeElement).toBe(expandButton);
+    expect(expandButton.tabIndex).toBe(-1);
     for (const id of ['row-2', 'row-3', 'row-5']) expect(screen.getByTestId('list-row-' + id)).toBeTruthy();
-    expect(action('expand').disabled).toBe(true);
+    expect(action('expand').getAttribute('aria-disabled')).toBe('true');
     expect(screen.queryByTestId('list-row-outside')).toBeNull();
   });
 
@@ -389,6 +450,32 @@ describe('List incremental rendering', () => {
     expect(onRendered).toHaveBeenCalled();
   });
 
+  it('displays the remaining inline List rows using the interface digits', () => {
+    mockListLanguage = 'fa';
+    const { rerender } = render(<List />);
+
+    expect(screen.getByTestId('list-load-more').textContent).toContain('(۵۰)');
+    mockListLanguage = 'en';
+    rerender(<List />);
+    expect(screen.getByTestId('list-load-more').textContent).toContain('(50)');
+    expect(screen.getAllByTestId(/^list-row-row-/)).toHaveLength(50);
+  });
+
+  it.each([0, 1])('moves inline List focus only for keyboard loading (click detail %s)', (detail) => {
+    mockRenderOpenRowButton.mockReturnValue(true);
+    render(<List />);
+    const more = screen.getByTestId('list-load-more');
+
+    more.focus();
+    fireEvent.click(more, { detail });
+
+    expect(screen.queryByTestId('list-load-more')).toBeNull();
+    const firstNewRow = screen.getByTestId('list-row-open-row-51');
+
+    if (detail === 0) expect(document.activeElement).toBe(firstNewRow);
+    else expect(document.activeElement).not.toBe(firstNewRow);
+  });
+
   it('keeps embedded Flutter initial loading outside row insets with 30px top padding', () => {
     grouping.rowOrders = undefined;
     render(<List />);
@@ -528,6 +615,35 @@ describe('List incremental rendering', () => {
     expect(mockUseSortsSelector.mock.calls.length).toBeLessThanOrEqual(2);
   });
 
+  it.each([0, 1])('focuses newly loaded rows only in the active List group (click detail %s)', (detail) => {
+    mockRenderOpenRowButton.mockReturnValue(true);
+    grouping.isGrouped = true;
+    const rows = grouping.rowOrders!.slice(0, 52);
+    const firstNewRow = rows[49];
+
+    grouping.visibleGroups = [
+      { id: 'other', label: 'Other', rows: [firstNewRow], collapsed: false, hidden: false, isDefault: false, visible: true },
+      { id: 'todo', label: 'To do', rows, collapsed: false, hidden: false, isDefault: false, visible: true },
+    ];
+
+    const { container } = render(<List />);
+    const scope = (id: string) => within(container.querySelector<HTMLElement>(`[data-group-id="${id}"]`)!);
+    const rowTestId = `list-row-open-${firstNewRow.id}`;
+    const duplicate = scope('other').getByTestId(rowTestId);
+    const more = scope('todo').getByTestId('list-load-more');
+
+    expect(scope('todo').queryByTestId(rowTestId)).toBeNull();
+    more.focus();
+    fireEvent.click(more, { detail });
+
+    expect(scope('todo').queryByTestId('list-load-more')).toBeNull();
+    const firstAdded = scope('todo').getByTestId(rowTestId);
+
+    expect(document.activeElement).not.toBe(duplicate);
+    if (detail === 0) expect(document.activeElement).toBe(firstAdded);
+    else expect(document.activeElement).not.toBe(firstAdded);
+  });
+
   it('renders grouped rows with headers and footers but never enables grouped dragging', () => {
     grouping.isGrouped = true;
     grouping.rowOrders = [
@@ -640,6 +756,77 @@ describe('List incremental rendering', () => {
     expect(screen.queryByTestId('list-load-more')).toBeNull();
   });
 
+  it('reviews sprints for visible primary groups without exposing closed, hidden or unpaged rows', () => {
+    setUpFlatFilter({});
+    const rows = grouping.rowOrders!;
+    const makeGroup = (id: string, groupRows: typeof rows, collapsed = false) => ({
+      id, label: id, rows: groupRows, collapsed, hidden: false, isDefault: false, visible: true,
+    });
+
+    grouping.isGrouped = true;
+    grouping.visibleGroups = [
+      makeGroup('first', rows.slice(0, 60)),
+      makeGroup('closed', rows.slice(60, 61), true),
+    ];
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view',
+      extra: {
+        databaseSprintsV1: {
+          version: 1,
+          sprints: [
+            { id: 'shown', name: 'اسپرینت نمایان', start: '2026-12-01', end: '2026-12-02', phase: 'active' },
+            { id: 'later', name: 'اسپرینت صفحهٔ بعد', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+            { id: 'closed', name: 'اسپرینت گروه بسته', start: '2026-12-05', end: '2026-12-06', phase: 'planned' },
+            { id: 'hidden', name: 'اسپرینت گروه پنهان', start: '2026-12-07', end: '2026-12-08', phase: 'planned' },
+          ],
+          assignments: { 'row-1': 'shown', 'row-51': 'later', 'row-61': 'closed', 'row-62': 'hidden' },
+        },
+      },
+    });
+
+    const { rerender, unmount } = render(<List />);
+    const review = within(screen.getByText('nativeSprint.overview').closest('details')!);
+
+    expect(review.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(review.queryByText('اسپرینت صفحهٔ بعد')).toBeNull();
+    expect(review.queryByText('اسپرینت گروه بسته')).toBeNull();
+    expect(review.queryByText('اسپرینت گروه پنهان')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('list-load-more'));
+    expect(review.getByText('اسپرینت صفحهٔ بعد')).toBeTruthy();
+    expect(review.queryByText('اسپرینت گروه بسته')).toBeNull();
+    expect(review.queryByText('اسپرینت گروه پنهان')).toBeNull();
+
+    const { extra } = jest.mocked(useNativeViewExtra).getMockImplementation()?.(true) ?? {};
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'list-view',
+      extra: { ...extra, databaseSubgroupV1: { version: 1, fieldId: 'stale-secondary', hideEmpty: false } },
+    });
+    rerender(<List />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+
+    const fieldDoc = new Y.Doc();
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+
+    field.set(YjsDatabaseKey.type, FieldType.RichText);
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 1 });
+    rerender(<List />);
+    const primaryReview = within(screen.getByText('nativeSprint.overview').closest('details')!);
+    expect(primaryReview.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(primaryReview.queryByText('اسپرینت گروه بسته')).toBeNull();
+    expect(primaryReview.queryByText('اسپرینت گروه پنهان')).toBeNull();
+
+    field.set(YjsDatabaseKey.type, FieldType.Checkbox);
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 2 });
+    rerender(<List />);
+    const secondaryReview = within(screen.getByText('nativeSprint.overview').closest('details')!);
+    expect(secondaryReview.getByText('اسپرینت نمایان')).toBeTruthy();
+    expect(secondaryReview.queryByText('اسپرینت گروه پنهان')).toBeNull();
+
+    unmount();
+    fieldDoc.destroy();
+  });
+
   it('folds a repeated parent only in its known secondary subgroup', () => {
     setUpFlatFilter({ 'row-2': 'row-1', 'row-3': 'row-1', 'row-4': 'row-1', 'row-5': 'row-1' });
     const fieldDoc = new Y.Doc();
@@ -686,15 +873,38 @@ describe('List incremental rendering', () => {
     mockUseDatabaseContext.mockReturnValue({ ...context, rowMap });
     jest.mocked(useNativeViewExtra).mockReturnValue({
       scope: 'list-view',
-      extra: { ...extra, databaseSubgroupV1: { version: 1, fieldId: 'team', hideEmpty: true } },
+      extra: {
+        ...extra,
+        databaseSubgroupV1: { version: 1, fieldId: 'team', hideEmpty: true },
+        databaseSprintsV1: {
+          version: 1,
+          sprints: [
+            { id: 'shared', name: 'اسپرینت مشترک', start: '2026-12-01', end: '2026-12-02', phase: 'active' },
+            { id: 'child-a', name: 'اسپرینت فرزند الف', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+            { id: 'child-b', name: 'اسپرینت فرزند ب', start: '2026-12-05', end: '2026-12-06', phase: 'planned' },
+          ],
+          assignments: { 'row-1': 'shared', 'row-2': 'child-a', 'row-3': 'child-b' },
+        },
+      },
     });
     jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
 
     const { unmount } = render(<List />);
     const control = screen.getByRole('combobox', { name: 'grid.subItemInclude.label' });
 
+    const teamA = within(screen.getByTestId('list-subgroup-option:a')).getByRole('button', { name: 'Team A' });
+    const teamB = within(screen.getByTestId('list-subgroup-option:b')).getByRole('button', { name: 'Team B' });
+    expect(screen.getByText('اسپرینت مشترک')).toBeTruthy();
+    fireEvent.click(teamA);
+    expect(screen.getByText('اسپرینت مشترک')).toBeTruthy();
+    fireEvent.click(teamB);
+    expect(screen.queryByText('اسپرینت مشترک')).toBeNull();
+    fireEvent.click(teamA);
+    fireEvent.click(teamB);
     expect(within(control).queryByRole('option', { name: 'grid.subItemInclude.parents' })).toBeNull();
     fireEvent.change(control, { target: { value: 'nested' } });
+    expect(screen.getByText('اسپرینت فرزند الف')).toBeTruthy();
+    expect(screen.getByText('اسپرینت فرزند ب')).toBeTruthy();
 
     const a = within(screen.getByTestId('list-subgroup-option:a'));
     const b = within(screen.getByTestId('list-subgroup-option:b'));
@@ -708,10 +918,14 @@ describe('List incremental rendering', () => {
     fireEvent.click(a.getByRole('button', { name: 'grid.subItemBranches.collapse' }));
     expect(a.queryByTestId('list-row-row-2')).toBeNull();
     expect(b.getByTestId('list-row-row-3')).toBeTruthy();
+    expect(screen.queryByText('اسپرینت فرزند الف')).toBeNull();
+    expect(screen.getByText('اسپرینت فرزند ب')).toBeTruthy();
     fireEvent.click(b.getByRole('button', { name: 'list.collapseSubItems' }));
     fireEvent.click(a.getByRole('button', { name: 'grid.subItemBranches.expand' }));
     expect(a.getByTestId('list-row-row-2')).toBeTruthy();
     expect(b.queryByTestId('list-row-row-3')).toBeNull();
+    expect(screen.getByText('اسپرینت فرزند الف')).toBeTruthy();
+    expect(screen.queryByText('اسپرینت فرزند ب')).toBeNull();
     fireEvent.click(b.getByRole('button', { name: 'Team B' }));
     expect(b.queryByRole('group', { name: 'grid.subItemBranches.label' })).toBeNull();
     fireEvent.click(b.getByRole('button', { name: 'Team B' }));
@@ -724,6 +938,7 @@ describe('List incremental rendering', () => {
   });
 
   it('places only the rendered page into native subgroups and keeps unloaded data separate', async () => {
+    setUpFlatFilter({});
     const doc = new Y.Doc() as YDoc;
     const fieldDoc = new Y.Doc();
     const field = fieldDoc.getMap('field') as YDatabaseField;
@@ -747,7 +962,18 @@ describe('List incremental rendering', () => {
     const context = mockUseDatabaseContext.getMockImplementation()?.() as ReturnType<typeof useDatabaseContext>;
     mockUseDatabaseContext.mockReturnValue({ ...context, rowMap: { 'row-51': doc } });
     jest.mocked(useNativeViewExtra).mockReturnValue({
-      scope: 'list-view', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } },
+      scope: 'list-view',
+      extra: {
+        databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true },
+        databaseSprintsV1: {
+          version: 1,
+          sprints: [
+            { id: 'first', name: 'اسپرینت اول', start: '2026-12-01', end: '2026-12-02', phase: 'active' },
+            { id: 'later', name: 'اسپرینت بعد', start: '2026-12-03', end: '2026-12-04', phase: 'planned' },
+          ],
+          assignments: { 'row-1': 'first', 'row-51': 'later' },
+        },
+      },
     });
     jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
 
@@ -755,6 +981,9 @@ describe('List incremental rendering', () => {
 
     expect(screen.queryByTestId('list-row-row-51')).toBeNull();
     expect(within(screen.getByTestId('list-subgroup-unknown')).getAllByTestId(/^list-row-row-/)).toHaveLength(50);
+    const sprintReview = () => within(screen.getByText('nativeSprint.overview').closest('details')!);
+    expect(sprintReview().getByText('اسپرینت اول')).toBeTruthy();
+    expect(sprintReview().queryByText('اسپرینت بعد')).toBeNull();
 
     fireEvent.click(screen.getByTestId('list-load-more'));
 
@@ -767,6 +996,8 @@ describe('List incremental rendering', () => {
     expect(unknownToggle.getAttribute('aria-expanded')).toBe('false');
     expect(unknown.queryByTestId('list-row-row-1')).toBeNull();
     expect(screen.getByTestId('list-row-row-51')).toBeTruthy();
+    expect(sprintReview().queryByText('اسپرینت اول')).toBeNull();
+    expect(sprintReview().getByText('اسپرینت بعد')).toBeTruthy();
     fireEvent.click(unknownToggle);
     expect(unknown.getByTestId('list-row-row-1')).toBeTruthy();
 
@@ -781,6 +1012,7 @@ describe('List incremental rendering', () => {
     } as ReturnType<typeof useDatabaseContext>);
     rerender(<List />);
     expect(jest.mocked(useNativeViewExtra)).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
     expect(screen.queryByTestId('list-subgroup-unknown')).toBeNull();
     expect(screen.queryByTestId('list-subgroup-unchecked')).toBeNull();
     expect(screen.getByTestId('list-row-row-51')).toBeTruthy();

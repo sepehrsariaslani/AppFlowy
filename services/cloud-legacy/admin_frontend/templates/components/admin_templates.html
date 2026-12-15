@@ -21,9 +21,11 @@
           <td>{% if row.description.trim().is_empty() %}<span>توضیحی ثبت نشده است.</span>{% else %}<bdi dir="auto">{{ row.description|escape }}</bdi>{% endif %}</td>
           <td class="admin-template-actions">
             <a href="{{ row.view_url|escape }}" target="_blank" rel="noopener noreferrer"
-              aria-describedby="console-template-name-{{ loop.index }} console-template-external-note">پیش‌نمایش</a>
+              aria-labelledby="console-template-preview-{{ loop.index }} console-template-name-{{ loop.index }}"
+              aria-describedby="console-template-external-note"><span id="console-template-preview-{{ loop.index }}">پیش‌نمایش</span></a>
             <a href="{{ row.edit_url|escape }}" target="_blank" rel="noopener noreferrer"
-              aria-describedby="console-template-name-{{ loop.index }} console-template-external-note">ویرایش اطلاعات قالب</a>
+              aria-labelledby="console-template-edit-{{ loop.index }} console-template-name-{{ loop.index }}"
+              aria-describedby="console-template-external-note"><span id="console-template-edit-{{ loop.index }}">ویرایش اطلاعات قالب</span></a>
           </td>
         </tr>
         {% endfor %}

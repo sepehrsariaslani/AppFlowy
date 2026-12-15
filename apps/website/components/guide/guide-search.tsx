@@ -79,7 +79,7 @@ export default function GuideSearch({ articles }: { articles: GuideArticle[] }) 
                   {matches.map((article) => (
                     <li key={article.slug}>
                       <Link
-                        href={`/${article.slug}`}
+                        href={`/guide/${article.slug}`}
                         className='block rounded py-3 focus-visible:outline focus-visible:outline-2'
                       >
                         <span className='font-medium text-text-primary'>{article.title}</span>

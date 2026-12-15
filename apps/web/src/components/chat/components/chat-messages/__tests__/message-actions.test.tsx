@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 
@@ -7,16 +7,28 @@ import { MessageActions } from '../message-actions';
 
 const mockGetMessage = jest.fn();
 const mockGetEditor = jest.fn();
+const mockRegenerate = jest.fn();
+const mockSetResponseFormat = jest.fn();
 const mockSelectionMode = jest.fn(() => false);
+const mockChatId = jest.fn(() => 'chat-a');
 jest.mock('react-i18next', () => ({
   ...jest.requireActual('react-i18next'),
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 jest.mock('@/components/chat/chat/context', () => ({
-  useChatContext: () => ({ selectionMode: mockSelectionMode() }),
+  useChatContext: () => ({ chatId: mockChatId(), selectionMode: mockSelectionMode(), workspaceId: 'workspace-a' }),
 }));
 jest.mock('@/components/chat/provider/messages-provider', () => ({
   useChatMessagesContext: () => ({ getMessage: mockGetMessage, messageIds: [1, 2] }),
+}));
+jest.mock('@/components/chat/provider/messages-handler-provider', () => ({
+  useMessagesHandlerContext: () => ({ regenerateAnswer: mockRegenerate }),
+}));
+jest.mock('@/components/chat/provider/response-format-provider', () => ({
+  useResponseFormatContext: () => ({
+    getMessageResponseFormat: () => undefined,
+    setResponseFormat: mockSetResponseFormat,
+  }),
 }));
 jest.mock('@/components/chat/provider/editor-provider', () => ({
   useEditorContext: () => ({ getEditor: mockGetEditor }),
@@ -38,6 +50,7 @@ const originalExecCommand = Object.getOwnPropertyDescriptor(document, 'execComma
 beforeEach(() => {
   jest.clearAllMocks();
   mockSelectionMode.mockReturnValue(false);
+  mockChatId.mockReturnValue('chat-a');
   mockGetMessage.mockReturnValue({ content: 'پاسخ شما\nمتن دوم' });
 });
 
@@ -127,4 +140,50 @@ it('copies only text if the desktop answer editor is not available', async () =>
 
   expect(writeText).toHaveBeenCalledWith('پاسخ شما\nمتن دوم');
   await waitFor(() => expect(toast.success).toHaveBeenCalled());
+});
+
+it.each([true, false])('does not report a copy from a previous chat: %s', async (success) => {
+  let finish!: () => void;
+  const writeText = jest.fn(() => new Promise<void>((resolve, reject) => {
+    finish = () => success ? resolve() : reject(new Error('Clipboard denied'));
+  }));
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+  const { rerender } = render(<MessageActions id={2} isHovered={false} />);
+  fireEvent.click(screen.getByTestId('chat-copy-answer-mobile'));
+  expect(writeText).toHaveBeenCalledWith('پاسخ شما\nمتن دوم');
+  mockChatId.mockReturnValue('chat-b');
+  rerender(<MessageActions id={2} isHovered={false} />);
+  await act(async () => finish());
+
+  expect(toast.success).not.toHaveBeenCalled();
+  expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('names the real retry and format buttons without requiring a tooltip', () => {
+  const { Regenerations } = jest.requireActual<typeof import('../regenerations')>('../regenerations');
+
+  render(<Regenerations id={2} sideOffset={4} />);
+  expect(screen.getByRole('button', { name: 'chat.button.tryAgain' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'chat.button.changeFormat' }));
+  const apply = screen.getByRole<HTMLButtonElement>('button', { name: 'chat.button.regenerateWithNewFormat' });
+
+  expect(apply.disabled).toBe(true);
+  const textOption = screen.getByRole('button', { name: 'chat.input.button.text' });
+  const imageOption = screen.getByRole('button', { name: 'chat.input.button.imageOnly' });
+
+  expect(textOption.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(textOption);
+  expect(textOption.getAttribute('aria-pressed')).toBe('true');
+  expect(imageOption.getAttribute('aria-pressed')).toBe('false');
+
+  const paragraph = screen.getByRole('button', { name: 'chat.input.button.paragraph' });
+  const bullet = screen.getByRole('button', { name: 'chat.input.button.bulletList' });
+
+  expect(paragraph.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(bullet);
+  expect(paragraph.getAttribute('aria-pressed')).toBe('false');
+  expect(bullet.getAttribute('aria-pressed')).toBe('true');
+  expect(mockRegenerate).not.toHaveBeenCalled();
+  expect(mockSetResponseFormat).not.toHaveBeenCalled();
 });

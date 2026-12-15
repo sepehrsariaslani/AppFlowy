@@ -4,6 +4,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import {
   FieldType,
+  FieldVisibility,
+  useCellSelector,
   useDatabaseContext,
   useIsRowLoaded,
   useReadOnly,
@@ -32,6 +34,7 @@ jest.mock('@/application/database-yjs', () => ({
     Relation: 10,
     RichText: 0,
   },
+  FieldVisibility: { AlwaysShown: 0, HideWhenEmpty: 1 },
   useCellSelector: jest.fn(() => ({ data: 'Title' })),
   useDatabaseContext: jest.fn(),
   useIsRowLoaded: jest.fn(),
@@ -70,6 +73,7 @@ jest.mock('../GalleryPreview', () => ({
 }));
 jest.mock('../GallerySortState', () => ({ useGalleryHasSorts: () => false }));
 
+const mockUseCellSelector = useCellSelector as jest.MockedFunction<typeof useCellSelector>;
 const mockUseDatabaseContext = useDatabaseContext as jest.MockedFunction<typeof useDatabaseContext>;
 const mockUseIsRowLoaded = useIsRowLoaded as jest.MockedFunction<typeof useIsRowLoaded>;
 const mockUseReadOnly = useReadOnly as jest.MockedFunction<typeof useReadOnly>;
@@ -136,6 +140,60 @@ describe('GalleryCard rendering lifecycle', () => {
     renderCard();
 
     expect(screen.getByText('Property action').getAttribute('data-property-color')).toBe('var(--text-primary)');
+  });
+
+  it('hides only an explicitly empty text property set to Hide when empty', () => {
+    const field = { ...fields[1], fieldType: FieldType.RichText, visibility: FieldVisibility.HideWhenEmpty };
+    const empty = { fieldType: FieldType.RichText, data: '', createdAt: 0, lastModified: 0 };
+    const resolveProperty = (property: ReturnType<typeof useCellSelector>) =>
+      mockUseCellSelector.mockImplementation(({ fieldId }) =>
+        fieldId === field.fieldId ? property : { ...empty, data: 'Title' }
+      );
+    const card = (propertyField = field) => (
+      <GalleryCard cardPreview={GalleryCardPreview.PageCover} cardSize={GalleryCardSize.Medium}
+        fields={[fields[0], propertyField]} fitImage={false} reorderable={false} rowId='row-1' />
+    );
+    const propertyId = 'gallery-field-property-row-1';
+
+    try {
+      resolveProperty(undefined);
+      const { rerender } = render(card());
+
+      expect(screen.queryByTestId(propertyId)).not.toBeNull();
+      resolveProperty(empty);
+      rerender(card());
+      expect(screen.queryByTestId(propertyId)).toBeNull();
+      resolveProperty({ ...empty, data: '۰' });
+      rerender(card());
+      expect(screen.queryByTestId(propertyId)).not.toBeNull();
+      resolveProperty(empty);
+      rerender(card({ ...field, visibility: FieldVisibility.AlwaysShown }));
+      expect(screen.queryByTestId(propertyId)).not.toBeNull();
+    } finally {
+      mockUseCellSelector.mockReset().mockReturnValue({ ...empty, data: 'Title' });
+    }
+  });
+
+  it('reports the existing card readiness and removes it when the same card unloads', () => {
+    const reportRowLoad = jest.fn();
+    const card = (count?: number) => (
+      <GalleryCard cardPreview={GalleryCardPreview.PageCover} cardSize={GalleryCardSize.Medium}
+        fields={fields} fitImage={false} reorderable={false} rowId='row-1'
+        reportRowLoad={reportRowLoad} visibleSubItemCount={count} />
+    );
+    mockUseIsRowLoaded.mockReturnValue(false);
+    const { rerender } = render(card());
+
+    expect(reportRowLoad).not.toHaveBeenCalled();
+    mockUseIsRowLoaded.mockReturnValue(true);
+    rerender(card(2));
+    expect(reportRowLoad).toHaveBeenLastCalledWith('row-1', true);
+    expect(screen.getByTestId('gallery-visible-sub-items-row-1').textContent).toBe('gallery.visibleSubItemCount');
+
+    mockUseIsRowLoaded.mockReturnValue(false);
+    rerender(card());
+    expect(reportRowLoad).toHaveBeenLastCalledWith('row-1', false);
+    expect(screen.queryByTestId('gallery-visible-sub-items-row-1')).toBeNull();
   });
 
   it('provides a separate keyboard-focusable opener without swallowing nested controls', () => {

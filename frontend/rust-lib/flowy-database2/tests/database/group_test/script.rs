@@ -188,6 +188,25 @@ impl DatabaseGroupTest {
     self.editor.create_group(&self.view_id, name).await.unwrap();
   }
 
+  pub async fn assert_duplicate_group_preserves_membership(&self, name: &str) {
+    let membership = |groups: Vec<GroupPB>| {
+      groups
+        .into_iter()
+        .map(|group| {
+          (
+            group.group_id,
+            group.rows.into_iter().map(|row| row.id).collect::<Vec<_>>(),
+          )
+        })
+        .collect::<Vec<_>>()
+    };
+    let before = self.editor.load_groups(&self.view_id).await.unwrap();
+    let result = self.editor.create_group(&self.view_id, name).await;
+    assert!(matches!(result, Err(error) if error.is_already_exists()));
+    let after = self.editor.load_groups(&self.view_id).await.unwrap();
+    assert_eq!(membership(before.items), membership(after.items));
+  }
+
   pub async fn group_at_index(&self, index: usize) -> GroupPB {
     let groups = self.editor.load_groups(&self.view_id).await.unwrap().items;
     groups.get(index).unwrap().clone()

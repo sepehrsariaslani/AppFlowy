@@ -453,7 +453,7 @@ class _RowDocumentPreviewState extends State<RowDocumentPreview> {
       width: double.infinity,
       padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: theme.colorScheme.onSurface.withOpacity(0.04),
+        color: theme.colorScheme.onSurface.withAlpha(10),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
       ),
       alignment: AlignmentDirectional.topStart,

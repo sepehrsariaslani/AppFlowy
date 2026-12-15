@@ -50,7 +50,7 @@ const limitedProductFeatures = hambaftProductFeatures.filter(({ slug }) =>
 
 export default function HambaftPlansPage() {
   return (
-    <main
+    <section
       lang='fa'
       dir='rtl'
       aria-labelledby='hambaft-plans-title'
@@ -201,6 +201,6 @@ export default function HambaftPlansPage() {
           ))}
         </div>
       </section>
-    </main>
+    </section>
   );
 }

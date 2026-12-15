@@ -288,7 +288,8 @@ class ViewBackendService {
     } finally {
       gate.complete();
       if (identical(_pendingExtraUpdates[viewId], pending)) {
-        _pendingExtraUpdates.remove(viewId);
+        // The completed gate is removed synchronously; its returned Future is not a new task.
+        unawaited(_pendingExtraUpdates.remove(viewId));
       }
     }
   }

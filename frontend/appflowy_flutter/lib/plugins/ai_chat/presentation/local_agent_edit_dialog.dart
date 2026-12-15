@@ -672,7 +672,6 @@ class _LocalAgentEditDialogState extends State<LocalAgentEditDialog> {
                         enabled: !_busy,
                         minLines: 2,
                         maxLines: 4,
-                        textAlign: TextAlign.start,
                         decoration: InputDecoration(
                           labelText: 'agentEdit.request'.tr(),
                           border: const OutlineInputBorder(),

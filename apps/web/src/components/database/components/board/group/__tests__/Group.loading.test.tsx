@@ -9,6 +9,7 @@ import { type YDatabaseCells, type YDatabaseFields, type YDatabaseRow, YjsDataba
 import { Group } from '@/components/database/components/board/group/Group';
 
 let mockWritable = false;
+let mockSprintExtra: unknown = null;
 let mockActiveView = 'board-a';
 let mockVisibleCards: string[] = [];
 let mockCalculation: BoardGroupCalculation | undefined;
@@ -24,7 +25,7 @@ jest.mock('@/application/database-yjs', () => ({
   useBoardLayoutSettings: () => ({ groupCalculation: mockCalculation, showColorColumns: false }),
   useDatabaseFields: () => mockFields,
   useDatabaseContext: () => ({
-    activeViewId: mockActiveView, canWrite: mockWritable, navigateToRow: jest.fn(), paddingEnd: 0, paddingStart: 0,
+    activeViewId: mockActiveView, workspaceId: 'workspace-a', canWrite: mockWritable, navigateToRow: jest.fn(), paddingEnd: 0, paddingStart: 0,
   }),
   usePrimaryFieldId: () => 'title',
   useCellSelector: ({ rowId }: { rowId: string }) => ({ data: rowId }),
@@ -36,7 +37,17 @@ jest.mock('@/application/database-yjs', () => ({
 }));
 
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({
-  useNativeViewExtra: () => ({ extra: null, scope: 'test-board' }),
+  useNativeViewExtra: () => ({ extra: mockSprintExtra, scope: 'test-board' }),
+}));
+
+jest.mock('@/components/main/app.hooks', () => ({
+  useIsAuthenticatedOptional: () => true,
+  useAuthenticatedUserIdOptional: () => 'account-a',
+}));
+jest.mock('@/components/database/grid/GridSprintOverview', () => ({
+  VisibleSprintOverview: ({ rowIds, extra }: { rowIds: string[]; extra: unknown }) => extra
+    ? <output data-testid='board-sprint-rows'>{rowIds.join(',')}</output>
+    : null,
 }));
 
 // Loading tests exercise the regular board, not the subgroup card editor tree.
@@ -342,6 +353,38 @@ it('edits only selected cards in rendered columns, deduplicates placements, and 
     mockWritable = false;
     mockActiveView = 'board-a';
     mockVisibleCards = [];
+    mockUseRowsByGroup.mockReset();
+  }
+});
+
+
+it('reviews only regular-board card IDs and defers while selecting cards', () => {
+  mockWritable = true;
+  mockSprintExtra = { databaseSprintsV1: { version: 1 } };
+  const task = { id: 'task', height: 36 };
+  const hidden = { id: 'hidden-task', height: 36 };
+  const synthetic = { id: 'new_card', height: 36 };
+  const columns = ['todo', 'doing'].map((id) => ({ id, name: id, visible: true })) as ReturnType<typeof useRowsByGroup>['columns'];
+  mockUseRowsByGroup.mockReturnValue({
+    ...loadingResult, groupRowsReady: true, columns,
+    groupResult: new Map([['todo', [task, synthetic]], ['doing', [task]], ['hidden', [hidden]]]),
+  });
+
+  const { rerender, unmount } = render(<Group groupId='status-group-id' />);
+  try {
+    expect(screen.getByTestId('board-sprint-rows').textContent).toBe('task');
+    fireEvent.click(screen.getByRole('button', { name: 'grid.rowSelection.begin' }));
+    expect(screen.queryByTestId('board-sprint-rows')).toBeNull();
+
+    mockActiveView = 'board-b';
+    mockSprintExtra = { databaseSubgroupV1: { version: 1, fieldId: 'secondary' } };
+    rerender(<Group groupId='status-group-id' />);
+    expect(screen.queryByTestId('board-sprint-rows')).toBeNull();
+  } finally {
+    unmount();
+    mockWritable = false;
+    mockSprintExtra = null;
+    mockActiveView = 'board-a';
     mockUseRowsByGroup.mockReset();
   }
 });

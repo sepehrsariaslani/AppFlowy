@@ -4,7 +4,7 @@ import {
   MessagesHandlerProvider,
   useMessagesHandlerContext,
 } from '@/components/chat/provider/messages-handler-provider';
-import { AuthorType, MessageType } from '@/components/chat/types';
+import { AuthorType, ChatMessage, MessageType } from '@/components/chat/types';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -24,7 +24,24 @@ const toastError = jest.fn();
 const waitUntilReady = jest.fn<Promise<boolean>, []>();
 const waitForPendingChatSettings = jest.fn<Promise<boolean>, []>();
 const insertMessage = jest.fn();
-const removeMessages = jest.fn(() => []);
+const mockMessages = new Map<number, ChatMessage>();
+const removeMessages = jest.fn((ids: number[]) => {
+  for (const id of ids) mockMessages.delete(id);
+  return [...mockMessages.values()];
+});
+
+function addRetryFixture(replyId?: number) {
+  const answerId = replyId ?? 11;
+
+  mockMessages.set(answerId, {
+    message_id: answerId, content: 'Answer',
+    author: { author_type: AuthorType.AI, author_uuid: 'assistant' },
+  });
+  mockMessages.set(10, {
+    message_id: 10, reply_message_id: replyId, content: 'Question',
+    author: { author_type: AuthorType.Human, author_uuid: 'user-id' },
+  });
+}
 const requestInstance = {
   submitQuestion: jest.fn().mockResolvedValue({
     message_id: 10,
@@ -71,12 +88,12 @@ jest.mock('@/components/chat/provider/message-animation-provider', () => ({
 
 jest.mock('@/components/chat/provider/messages-provider', () => ({
   useChatMessagesContext: () => ({
-    messageIds: [1],
+    messageIds: mockMessages.size ? [...mockMessages.keys()] : [1],
     addMessages: jest.fn(),
     insertMessage,
     removeMessages,
     saveMessageContent: jest.fn(),
-    getMessage: jest.fn(),
+    getMessage: (id: number) => mockMessages.get(id),
   }),
 }));
 
@@ -105,6 +122,7 @@ function ContextProbe() {
 describe('MessagesHandlerProvider RAG scope readiness', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockMessages.clear();
     jest.useFakeTimers();
     waitForPendingChatSettings.mockResolvedValue(true);
   });
@@ -112,6 +130,62 @@ describe('MessagesHandlerProvider RAG scope readiness', () => {
   afterEach(() => {
     jest.runOnlyPendingTimers();
     jest.useRealTimers();
+  });
+
+  it('does not reinsert a retry bubble when leaving the chat during the retry delay', async () => {
+    addRetryFixture();
+    const { unmount } = render(
+      <MessagesHandlerProvider>
+        <ContextProbe />
+      </MessagesHandlerProvider>
+    );
+
+    await act(async () => { await messagesContext.regenerateAnswer(11); });
+    expect(removeMessages).toHaveBeenCalledWith([11]);
+    unmount();
+
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(insertMessage).not.toHaveBeenCalled();
+  });
+
+  it('reinserts a retry bubble with the explicit nonconsecutive question in the same chat', async () => {
+    addRetryFixture(40);
+    render(
+      <MessagesHandlerProvider>
+        <ContextProbe />
+      </MessagesHandlerProvider>
+    );
+
+    await act(async () => { await messagesContext.regenerateAnswer(40); });
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(removeMessages).toHaveBeenCalledWith([40]);
+    expect(insertMessage).toHaveBeenCalledTimes(1);
+    expect(insertMessage.mock.calls[0][0].message_id).toBe(40);
+    expect(insertMessage.mock.calls[0][2]).toBe(10);
+  });
+
+  it('does not remove an answer or apply a format when two questions claim it', async () => {
+    addRetryFixture(40);
+    mockMessages.set(20, { ...mockMessages.get(10)!, message_id: 20 });
+    const onAccepted = jest.fn();
+
+    render(<MessagesHandlerProvider><ContextProbe /></MessagesHandlerProvider>);
+    await act(async () => { await messagesContext.regenerateAnswer(40, onAccepted); });
+    act(() => { jest.advanceTimersByTime(200); });
+
+    expect(onAccepted).not.toHaveBeenCalled();
+    expect(removeMessages).not.toHaveBeenCalled();
+    expect(insertMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not reinsert an answer if the question is replaced during retry', async () => {
+    addRetryFixture(40);
+    render(<MessagesHandlerProvider><ContextProbe /></MessagesHandlerProvider>);
+    await act(async () => { await messagesContext.regenerateAnswer(40); });
+    mockMessages.set(10, { ...mockMessages.get(10)!, reply_message_id: 41 });
+    act(() => { jest.advanceTimersByTime(200); });
+
+    expect(insertMessage).not.toHaveBeenCalled();
   });
 
   it('does not submit a question until scope validation succeeds', async () => {

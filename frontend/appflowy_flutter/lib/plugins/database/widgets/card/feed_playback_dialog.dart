@@ -427,9 +427,10 @@ class _FeedPlaybackDialogState extends State<FeedPlaybackDialog>
                       constraints: BoxConstraints(maxHeight: viewport.height * (_expanded ? 0.78 : 0.60)),
                       child: AspectRatio(
                         aspectRatio: 16 / 9,
-                        child: Video(controller: _video!, controls: NoVideoControls,
-                          pauseUponEnteringBackgroundMode: true,
-                          resumeUponEnteringForegroundMode: false,),
+                        child: Video(
+                          controller: _video!,
+                          controls: NoVideoControls,
+                        ),
                       ),
                     ),)
                   else

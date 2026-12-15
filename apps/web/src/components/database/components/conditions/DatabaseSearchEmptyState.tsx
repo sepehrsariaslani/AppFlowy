@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
  * query, collapses the search field and gives the Search button the focus.
  * Centred in a dashboard widget's card; a 160px block 48px from the top elsewhere.
  */
-export function DatabaseSearchEmptyState() {
+export function DatabaseSearchEmptyState({ message }: { message?: string } = {}) {
   const { t } = useTranslation();
   const { clearSearch } = useDatabaseSearch();
   const { isDashboardWidget } = useDatabaseContext();
@@ -26,7 +26,7 @@ export function DatabaseSearchEmptyState() {
     >
       {/* The parity id marks the label (as on desktop), so its text check reads only "No results". */}
       <span className='text-sm font-normal leading-5 text-text-secondary' data-parity-id='dash-widget-search-empty'>
-        {t('databaseSearch.noResults')}
+        {message ?? t('databaseSearch.noResults')}
       </span>
       <button
         className='inline-flex h-7 items-center rounded-200 border border-border-primary bg-transparent px-2 text-sm leading-5 text-text-primary hover:bg-fill-content-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-theme-thick'

@@ -301,6 +301,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
       final latest = (await ViewBackendService.getView(view.id)).toNullable();
       if (latest != null && !widget.isArchived(latest) &&
           await _access.canReadPage(latest.id) && _valid) {
+        if (!mounted) return;
         Navigator.of(context).pop(latest);
         return;
       }
@@ -324,7 +325,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
     try {
       final profile = (await UserBackendService.getCurrentUserProfile()).getOrThrow();
       final workspace = (await UserBackendService.getCurrentWorkspace()).getOrThrow();
-      if (!_valid || workspace.id != widget.workspaceId ||
+      if (!mounted || !_valid || workspace.id != widget.workspaceId ||
           profile.id.toString() != _userId) {
         return;
       }
@@ -341,7 +342,7 @@ class _WorkspaceLibraryState extends State<WorkspaceLibrary> {
         layout: ViewLayoutPB.Document,
         extra: kind == null ? null : LibraryDefinition.extra(kind),
       );
-      if (!_valid) return;
+      if (!mounted || !_valid) return;
       final view = result.getOrThrow();
       Navigator.of(context).pop(view);
     } catch (_) {

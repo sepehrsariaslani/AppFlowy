@@ -23,6 +23,15 @@ import { usePromptModal } from './prompt-modal-provider';
 import { ViewLoaderProvider } from './view-loader-provider';
 
 const WRITER_MODEL_STORAGE_KEY = 'writer_selected_model';
+
+function readWriterModelPreference(): string {
+  try {
+    return localStorage.getItem(WRITER_MODEL_STORAGE_KEY) || 'Auto';
+  } catch {
+    // The writer still works when browser storage is blocked.
+    return 'Auto';
+  }
+}
 const ORIGINAL_SELECTION_LIMIT = 4000;
 const selectionRewriteTypes = new Set<AIAssistantType>([
   AIAssistantType.ImproveWriting, AIAssistantType.FixSpelling, AIAssistantType.MakeLonger, AIAssistantType.MakeShorter,
@@ -96,9 +105,7 @@ export const AIAssistantProvider = ({
   }, [applyingState, assistantType, enabled, originalSelection, placeholderContent, request, viewId]);
   const cancelRef = useRef<(() => void) | undefined>();
   const initialScrollTopRef = useRef<number | null>(null);
-  const [selectedModelName, setSelectedModelName] = useState<string>(
-    () => localStorage.getItem(WRITER_MODEL_STORAGE_KEY) || 'Auto'
-  );
+  const [selectedModelName, setSelectedModelName] = useState<string>(readWriterModelPreference);
 
   const { currentPromptId, updateCurrentPromptId, prompts } = usePromptModal();
 
@@ -499,7 +506,7 @@ export const AIAssistantProvider = ({
     () => ({
       getModelList: () => request.getModelList(),
       getCurrentModel: async () => {
-        return localStorage.getItem(WRITER_MODEL_STORAGE_KEY) || 'Auto';
+        return readWriterModelPreference();
       },
       setCurrentModel: async (modelName: string) => {
         localStorage.setItem(WRITER_MODEL_STORAGE_KEY, modelName);

@@ -474,7 +474,8 @@ export function getGroupLabel(
   groupContent?: string,
   now: Date = new Date(),
   identifierLabels?: ReadonlyMap<string, string>,
-  appLocale?: string
+  appLocale?: string,
+  fallbackLabels?: { unknownPerson: string }
 ): string {
   const fieldId = field.get(YjsDatabaseKey.id);
   const fieldName = field.get(YjsDatabaseKey.name) || '';
@@ -492,7 +493,7 @@ export function getGroupLabel(
     if (fieldType === FieldType.Person) {
       const person = parsePersonTypeOptions(field).persons.find((person) => person.id === groupId);
 
-      return person?.name?.trim() || 'Unknown person';
+      return person?.name?.trim() || fallbackLabels?.unknownPerson || 'Unknown person';
     }
 
     if (fieldType === FieldType.CreatedBy || fieldType === FieldType.LastEditedBy) return 'Unknown user';

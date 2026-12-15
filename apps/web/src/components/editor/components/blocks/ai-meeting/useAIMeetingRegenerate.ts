@@ -51,6 +51,7 @@ interface MeetingSummaryDraft {
   summaryId: string;
   session: ReturnType<typeof captureTokenSession>;
   priorSummary: string;
+  isFirstDraft: boolean;
   sourceSnapshot: string;
   markdown: string;
 }
@@ -165,9 +166,8 @@ export function useAIMeetingRegenerate({
     const session = captureTokenSession();
     const sourceSnapshot = previewOnly ? reviewInputs(sections) : '';
 
-    if (previewOnly && !buildCopyText(summarySection)) return;
-
-    if (!summaryBlockId) return;
+    if (!summaryBlockId || (previewOnly && editor.isElementReadOnly?.(summarySection as Element))) return;
+    const isFirstDraft = previewOnly && !buildCopyText(summarySection);
     const transcriptNode = sections.find((section) => section.type === BlockType.AIMeetingTranscriptionBlock);
     const notes = buildCopyText(sections.find((section) => section.type === BlockType.AIMeetingNotesBlock));
     let currentData = (meeting?.data ?? {}) as AIMeetingBlockData;
@@ -260,7 +260,8 @@ export function useAIMeetingRegenerate({
       currentData = (meeting?.data ?? {}) as AIMeetingBlockData;
       speakerInfoMap = readSpeakerInfoMap(currentData.speaker_info_map);
       if (overrides?.skipSummaryIfPresent && hasSummary()) return;
-      if (previewOnly && (!isTokenSessionCurrent(session) || reviewInputs(sections) !== sourceSnapshot)) {
+      if (previewOnly && !isTokenSessionCurrent(session)) return;
+      if (previewOnly && reviewInputs(sections) !== sourceSnapshot) {
         notify.error(t('document.aiMeeting.draft.changed'));
         return;
       }
@@ -312,7 +313,7 @@ export function useAIMeetingRegenerate({
       if (previewOnly) {
         if (!isTokenSessionCurrent(session)) return;
         setDraft({ editor, meetingId: node.blockId, viewId, workspaceId, summaryId: summaryBlockId,
-          session, priorSummary, sourceSnapshot, markdown: normalizedMarkdown });
+          session, priorSummary, sourceSnapshot, isFirstDraft, markdown: normalizedMarkdown });
         return;
       }
 
@@ -333,7 +334,7 @@ export function useAIMeetingRegenerate({
         })
       );
     } catch (error) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || (previewOnly && !isTokenSessionCurrent(session))) return;
       const baseMessage = t('document.aiMeeting.regenerate.failed', {
         defaultValue: 'Failed to regenerate summary',
       });
@@ -468,6 +469,7 @@ export function useAIMeetingRegenerate({
   return {
     isRegeneratingSummary,
     isPreprocessingSpeakers,
+    isFirstDraft: draft?.isFirstDraft ?? false,
     draftMarkdown: !readOnly && canGenerate && draft && draft.editor === editor && draft.meetingId === node.blockId &&
       draft.viewId === viewId && draft.workspaceId === workspaceId && isTokenSessionCurrent(draft.session)
       ? draft.markdown : undefined,

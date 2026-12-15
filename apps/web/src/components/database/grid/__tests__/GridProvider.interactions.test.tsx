@@ -230,10 +230,18 @@ describe('GridProvider interaction isolation', () => {
     await waitFor(() => expect(tree()).toBe('other:0,parent:0,child:1'));
     const expandAll = () => screen.getByRole('button', { name: /subItemBranches\.expand|Expand all sub-items/i }) as HTMLButtonElement;
     const collapseAll = () => screen.getByRole('button', { name: /subItemBranches\.collapse|Collapse all sub-items/i }) as HTMLButtonElement;
-    expect(expandAll().disabled).toBe(true);
-    fireEvent.click(collapseAll());
+    expect(expandAll().getAttribute('aria-disabled')).toBe('true');
+    const collapseButton = collapseAll();
+
+    collapseButton.focus();
+    fireEvent.click(collapseButton);
     expect(tree()).toBe('other:0,parent:0');
-    expect(collapseAll().disabled).toBe(true);
+    expect(document.activeElement).toBe(collapseButton);
+    expect(collapseButton.getAttribute('aria-disabled')).toBe('true');
+    expect(collapseButton.tabIndex).toBe(-1);
+    expect(expandAll().tabIndex).toBe(0);
+    fireEvent.click(collapseButton);
+    expect(tree()).toBe('other:0,parent:0');
 
     rerender(grid(['parent'], 'والد'));
     expect(screen.queryByRole('button', { name: /subItemBranches\.expand|Expand all sub-items/i })).toBeNull();

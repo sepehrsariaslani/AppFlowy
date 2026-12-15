@@ -348,7 +348,6 @@ class CustomImageBlockComponentState extends State<CustomImageBlockComponent>
     } else {
       // show a fixed menu on mobile
       child = MobileBlockActionButtons(
-        showThreeDots: true,
         node: node,
         editorState: editorState,
         extendActionWidgets: _buildExtendActionWidgets(context),

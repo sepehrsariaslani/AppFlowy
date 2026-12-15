@@ -11,6 +11,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as MoveDownIcon } from '@/assets/icons/arrow_down.svg';
 import { ReactComponent as BackIcon } from '@/assets/icons/arrow_left.svg';
@@ -263,6 +264,7 @@ const StoryCard = memo(function StoryCard({
 });
 
 export default function SlidesWorkflow(props: SlidesWorkflowProps) {
+  const { t } = useTranslation();
   const {
     snapshot,
     sourceSnapshot = snapshot,
@@ -301,12 +303,15 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
 
   useEffect(() => () => downloadController.current?.abort(), []);
   useEffect(() => {
-    downloadController.current?.abort();
+    const previous = downloadController.current;
+
+    downloadController.current = undefined;
     retryId.current = undefined;
+    previous?.abort();
     setDownloading(false);
     setDownloadError('');
     setDownloadUpgrade(false);
-  }, [props.activeDeck?.id, props.activeDeck?.version]);
+  }, [props.activeDeck?.id, props.activeDeck?.version, props.scope?.workspaceId, props.scope?.pageId]);
   const selectedIndex = Math.min(index, Math.max(0, (plan?.slides.length ?? 1) - 1));
   const slide = plan?.slides[selectedIndex];
   const slideCount = plan?.slides.length ?? 0;
@@ -371,11 +376,12 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
   const moveSlide = useCallback(
     (id: string, offset: number) =>
       onPlan((current) => {
-        const slides = [...current.slides];
-        const from = slides.findIndex((s) => s.id === id);
+        const from = current.slides.findIndex((s) => s.id === id);
         const to = from + offset;
 
-        if (to < 0 || to >= slides.length) return current;
+        if (from < 0 || to < 0 || to >= current.slides.length) return current;
+        const slides = [...current.slides];
+
         [slides[from], slides[to]] = [slides[to], slides[from]];
         return { ...current, slides };
       }),
@@ -412,7 +418,11 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
     setDownloadUpgrade(false);
     try {
       const result = await onDownload(requestId, controller.signal, (job) => {
-        if (job.state === 'failed' || job.state === 'canceled') retryId.current = undefined;
+        // A previous export's cancellation receipt may arrive after a new deck starts exporting.
+        if (downloadController.current === controller && retryId.current === requestId &&
+            (job.state === 'failed' || job.state === 'canceled')) {
+          retryId.current = undefined;
+        }
       });
 
       if (controller.signal.aborted) return;
@@ -425,7 +435,7 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       retryId.current = undefined;
       setDownloadOpen(false);
-      setNotice('PowerPoint downloaded. You can continue viewing and presenting this deck.');
+      setNotice(t('slidesExport.complete', 'PowerPoint downloaded. You can continue viewing and presenting this deck.'));
     } catch (e) {
       if (!controller.signal.aborted) {
         setDownloadError((e as Error).message);
@@ -586,7 +596,7 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
                 }}
               >
                 <DownloadIcon className='h-4 w-4' aria-hidden='true' />
-                Export PPTX
+                {t('slidesExport.trigger', 'Export PPTX')}
               </Button>
               <Button onClick={() => setPresenting(true)}>
                 <PresentIcon className='h-4 w-4' aria-hidden='true' />
@@ -657,19 +667,22 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
       {presenting && plan && (
         <DeckPresenter plan={plan} initialIndex={selectedIndex} onClose={() => setPresenting(false)} />
       )}
-      <Dialog open={downloadOpen} onClose={closeDownload} maxWidth='sm' fullWidth>
+      <Dialog open={downloadOpen} onClose={closeDownload} maxWidth='sm' fullWidth
+        aria-labelledby={`${fieldsId}-export-title`} aria-describedby={`${fieldsId}-export-description`}>
         <div className='ps-root ps-download-dialog'>
           <div className='ps-icon-tile'>
             <Download size={25} />
           </div>
-          <h2>{!lab && !exportReady ? 'PowerPoint download unavailable' : 'Your presentation, ready to go.'}</h2>
-          <p>
+          <h2 id={`${fieldsId}-export-title`}>
+            {!lab && !exportReady ? t('slidesExport.unavailableHeading', 'PowerPoint download unavailable') : t('slidesExport.availableHeading', 'Your presentation, ready to go.')}
+          </h2>
+          <p id={`${fieldsId}-export-description`}>
             {!lab && !exportReady
-              ? 'You can view this saved presentation. Download requires editor access and a current server artifact.'
-              : 'Download an editable PowerPoint with your selected presentation style.'}
+              ? t('slidesExport.unavailableDetail', 'You can view this saved presentation. Download requires editor access and a current server artifact.')
+              : t('slidesExport.availableDetail', 'Download an editable PowerPoint with your selected presentation style.')}
           </p>
           {!exportReady && (
-            <Notice>Reload the saved presentation and check your workspace access before downloading.</Notice>
+            <Notice>{t('slidesExport.reload', 'Reload the saved presentation and check your workspace access before downloading.')}</Notice>
           )}
           {style.compatibilityWarnings?.map((w) => (
             <Notice key={w}>{w}</Notice>
@@ -681,10 +694,10 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
             (downloadUpgrade ? (
               <PresentationPaywall message={downloadError} onUpgrade={props.onUpgrade} />
             ) : (
-              <Notice>{downloadError} Retry resumes the same download request.</Notice>
+              <Notice>{downloadError} {t('slidesExport.retryHelp', 'Retry resumes the same download request.')}</Notice>
             ))}
           <div className='ps-inline'>
-            <Action onClick={closeDownload}>{downloading ? 'Cancel download' : 'Back to preview'}</Action>
+            <Action onClick={closeDownload}>{downloading ? t('slidesExport.cancel', 'Cancel download') : t('slidesExport.back', 'Back to preview')}</Action>
             <Action
               primary
               disabled={!exportReady || downloading}
@@ -692,7 +705,7 @@ export default function SlidesWorkflow(props: SlidesWorkflowProps) {
                 void download();
               }}
             >
-              {downloading ? 'Preparing PowerPoint…' : downloadError ? 'Retry download' : 'Download PowerPoint (.pptx)'}
+              {downloading ? t('slidesExport.preparing', 'Preparing PowerPoint…') : downloadError ? t('slidesExport.retry', 'Retry download') : t('slidesExport.download', 'Download PowerPoint (.pptx)')}
             </Action>
           </div>
         </div>

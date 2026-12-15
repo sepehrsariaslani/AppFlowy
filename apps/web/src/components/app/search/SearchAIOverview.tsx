@@ -1,6 +1,6 @@
 import { EditorProvider } from '@appflowyinc/editor';
 import Popover from '@mui/material/Popover';
-import { useId, useRef, useState, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { View } from '@/application/types';
@@ -56,8 +56,21 @@ export function MarkdownSummary({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const [answerVersion, setAnswerVersion] = useState({ content, revision: 0 });
+  const answerChanged = answerVersion.content !== content;
+  const revision = answerVersion.revision + (answerChanged ? 1 : 0);
+
+  // Remount answer-specific controls without using answer text as sibling keys.
+  if (answerChanged) setAnswerVersion({ content, revision });
+
   const [expanded, setExpanded] = useState(false);
-  const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
+  const [openSources, setOpenSources] = useState<{ anchor: HTMLElement; answer: string } | null>(null);
+  const anchorEl = openSources?.answer === content ? openSources.anchor : null;
+
+  useEffect(() => {
+    setOpenSources((current) => current?.answer === content ? current : null);
+  }, [content]);
+
   const locale = useAppLocale();
   const listId = useId();
   const summaryId = useId();
@@ -76,7 +89,7 @@ export function MarkdownSummary({
           !expanded && isLong && 'max-h-[110px] overflow-hidden'
         )}
       >
-        <EditorProvider key={content}>
+        <EditorProvider key={`markdown-${revision}`}>
           <AnswerMd mdContent={content} />
         </EditorProvider>
       </div>
@@ -93,14 +106,14 @@ export function MarkdownSummary({
             : t('search.seeMore', { defaultValue: 'See more' })}
         </button>
       )}
-      <OverviewCopyButton key={content} renderedAnswer={renderedAnswer} />
+      <OverviewCopyButton key={`copy-${revision}`} renderedAnswer={renderedAnswer} />
       {sources.length > 0 && (
         <button
           type='button'
           aria-expanded={Boolean(anchorEl)}
           aria-controls={anchorEl ? listId : undefined}
           className='mt-2 flex w-fit items-center gap-1.5 rounded-[8px] border border-border-primary px-2 py-1 text-sm text-text-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
-          onClick={(event) => setAnchorEl(event.currentTarget)}
+          onClick={(event) => setOpenSources({ anchor: event.currentTarget, answer: content })}
         >
           <ToolbarLinkIcon aria-hidden='true' className='h-4 w-4' />
           {t('commandPalette.aiOpenableSources', {
@@ -124,9 +137,10 @@ export function MarkdownSummary({
       )}
       {sources.length > 0 && (
         <ReferenceSources
+          key={`sources-${revision}`}
           listId={listId}
           anchorEl={anchorEl}
-          onClosePopover={() => setAnchorEl(null)}
+          onClosePopover={() => setOpenSources(null)}
           onCloseSearch={onClose}
           sources={sources}
         />
@@ -189,6 +203,7 @@ function ReferenceSources({
   const navigateToView = useToView();
   const [query, setQuery] = useState('');
   const searchId = useId();
+  const searchInput = useRef<HTMLInputElement>(null);
   const open = Boolean(anchorEl);
   const direction = i18n?.dir?.() === 'rtl' ? 'rtl' : 'ltr';
   const horizontal = direction === 'rtl' ? 'right' : 'left';
@@ -225,10 +240,21 @@ function ReferenceSources({
           <label htmlFor={searchId} className='mb-1 block text-xs text-text-secondary'>
             {t('commandPalette.aiSearchSourceNames', { defaultValue: 'Search cited source names' })}
           </label>
-          <Input id={searchId} type='search' dir='auto' maxLength={120} aria-controls={listId} value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-            className='h-8'
-          />
+          <div className='flex min-w-0 flex-wrap items-center gap-2'>
+            <Input ref={searchInput} id={searchId} type='search' dir='auto' maxLength={120} aria-controls={listId} value={query}
+              onChange={(event) => setQuery(event.currentTarget.value)}
+              className='h-8 min-w-0 flex-1'
+            />
+            {query && (
+              <button type='button' className='min-h-8 shrink-0 rounded px-2 text-sm text-text-action hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+                onClick={() => {
+                  setQuery('');
+                  searchInput.current?.focus();
+                }}>
+                {t('commandPalette.aiClearSourceSearch', { defaultValue: 'Clear source search' })}
+              </button>
+            )}
+          </div>
         </div>
       )}
       {visibleSources.length === 0 && (

@@ -3,14 +3,14 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-typedef _Scope = ({String userFolder, String userId, String workspaceId, String pageId, String blockId});
+import 'synced_block_snapshot_cache_scope.dart';
 
 // Cache is deliberately separate from document/collab storage.
 const _maxBytes = 600 * 1024;
 const _maxEntriesPerPage = 256;
 final _safeSegment = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
 
-File? _file(_Scope scope) {
+File? _file(SyncedSnapshotCacheScope scope) {
   if (!p.isAbsolute(scope.userFolder) ||
       ![scope.userId, scope.workspaceId, scope.pageId, scope.blockId]
           .every(_safeSegment.hasMatch)) {
@@ -28,7 +28,7 @@ File? _file(_Scope scope) {
   );
 }
 
-Map<String, dynamic> _identity(_Scope scope) => {
+Map<String, dynamic> _identity(SyncedSnapshotCacheScope scope) => {
   'version': 1,
   'user': scope.userId,
   'workspace': scope.workspaceId,
@@ -36,7 +36,7 @@ Map<String, dynamic> _identity(_Scope scope) => {
   'block': scope.blockId,
 };
 
-Future<String?> readSnapshot(_Scope scope) async {
+Future<String?> readSnapshot(SyncedSnapshotCacheScope scope) async {
   final file = _file(scope);
   if (file == null || !await file.exists() ||
       await file.length() > _maxBytes) {
@@ -59,7 +59,7 @@ Future<String?> readSnapshot(_Scope scope) async {
 }
 
 Future<void> writeSnapshot(
-  _Scope scope,
+  SyncedSnapshotCacheScope scope,
   String encoded,
   Future<bool> Function() canCommit,
 ) async {

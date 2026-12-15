@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createInstance } from 'i18next';
 import { TextDecoder, TextEncoder } from 'node:util';
+import { I18nextProvider } from 'react-i18next';
 import { toast } from 'sonner';
 import * as Y from 'yjs';
 
@@ -223,6 +225,43 @@ describe('DatabaseTemplateButton', () => {
     fireEvent.focus(trigger);
     fireEvent.keyDown(trigger, { key: 'ArrowRight' });
   }
+
+  it('names the template menu and row actions in Persian without applying a template', async () => {
+    const { Wrapper, database } = setup();
+    const store = new DatabaseRowTemplateStore(database);
+    const template = store.upsert({
+      templateId: 'localized-template-actions',
+      name: 'پروژهٔ طراحی',
+      docViewId: rowDocumentIdFromRowId('localized-template-actions'),
+      isDocumentEmpty: true,
+      embeddedDatabases: [],
+      defaultCells: {},
+      createdAtMs: 1,
+      updatedAtMs: 1,
+    });
+    const instance = createInstance();
+
+    await instance.init({
+      lng: 'fa',
+      resources: { fa: { translation: jest.requireActual('@/@types/translations/fa.json') } },
+      interpolation: { escapeValue: false },
+    });
+    render(
+      <I18nextProvider i18n={instance}>
+        <DatabaseTemplateButton />
+      </I18nextProvider>,
+      { wrapper: Wrapper }
+    );
+
+    expect(screen.getByRole('button', { name: 'باز کردن الگوهای دیتابیس' })).toBe(
+      screen.getByTestId('database-template-menu-trigger')
+    );
+    await openMenu();
+    expect(screen.getByTestId(`database-template-actions-${template.templateId}`).getAttribute('aria-label')).toBe(
+      'عملیات الگوی پروژهٔ طراحی'
+    );
+    expect(createCloudRow).not.toHaveBeenCalled();
+  });
 
   const portableFile = (bodyMarkdown = '') => {
     const contents = JSON.stringify({

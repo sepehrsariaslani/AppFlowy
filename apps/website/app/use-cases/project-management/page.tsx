@@ -57,10 +57,17 @@ export default function ProjectManagementUseCase() {
       </header>
       <ol aria-label='مراحل مدیریت پروژه' className='mt-8 grid list-none gap-3 md:grid-cols-3'>
         {steps.map(({ id, title, text }, index) => (
-          <li className={surface} key={id} data-testid={`project-step-${id}`}>
+          <li className={`${surface} scroll-mt-24`} key={id} id={id === 'deliver' ? 'project-step-deliver' : undefined}
+            data-testid={`project-step-${id}`}>
             <p className='text-sm text-text-secondary'>مرحلهٔ {['۱', '۲', '۳'][index]}</p>
             <h2 className='mt-2 text-lg font-bold text-text-primary'>{title}</h2>
             <p className='mt-3 text-sm leading-7 text-text-secondary'>{text}</p>
+            {id === 'deliver' && (
+              <a href='/use-cases/client-approval'
+                className='mt-2 inline-flex min-h-11 items-center rounded text-sm font-semibold text-text-primary underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+                دیدن نمونهٔ پیگیری تأیید مشتری
+              </a>
+            )}
           </li>
         ))}
       </ol>
@@ -121,9 +128,16 @@ export default function ProjectManagementUseCase() {
           بازکردن زیرگروه یا دیدن کارت بیشتر هیچ کاری را جابه‌جا نمی‌کند.
         </p>
         <p className='mt-2 text-sm leading-7 text-text-secondary'>
-          اگر کنترل «رفتن به زیرگروه» را می‌بینید، نام گروه را انتخاب کنید و «برو به زیرگروه» را بزنید.
-          به عنوان همان گروه می‌روید، ولی اگر گروه بسته است، بسته می‌ماند. پس از دیدن کارت‌های بیشتر هم می‌توانید
+          اگر در فهرست «رفتن به زیرگروه» کنار نام گروه عددی هست، آن عدد تعداد کارهای یکتای همان زیرگروه است، حتی اگر بسته باشد.
+          مثلاً اگر یک کار در دو ستون همان زیرگروه دیده شود، در عدد کنار نام گروه فقط یک بار شمرده می‌شود.
+          نام گروه را انتخاب کنید و «برو به زیرگروه» را بزنید. به عنوان همان گروه می‌روید، ولی اگر گروه بسته است، بسته می‌ماند.
+          پس از دیدن کارت‌های بیشتر هم می‌توانید
           با «برگشت به کارت‌های صفحهٔ اول» به ابتدای برد و تعداد اولیه برگردید، بدون اینکه کارت‌ها جابه‌جا شوند.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          برای دیدن یک کار در گروه پنهان، بخش «گروه‌های پنهان» را باز کنید و روی نام گروه بزنید. کنار ردیف دلخواه،
+          «بازکردن ردیف» را انتخاب کنید. با کلید تب هم می‌توانید به همین دکمه برسید. این کار گروه را دوباره روی برد نمایش نمی‌دهد؛
+          دکمهٔ چشم فقط برای تغییر نمایش گروه است.
         </p>
       </section>
       <section id='project-dependencies' aria-labelledby='project-dependencies-title' data-testid='project-dependencies-guide'
@@ -158,6 +172,33 @@ export default function ProjectManagementUseCase() {
           <li>کارهای دورهٔ فعال، دورهٔ بعدی، آخرین دورهٔ بسته و بک‌لاگ را بررسی کنید. اگر لازم است، فیلترهای جدول را چک کنید تا بدانید چه کارهایی از نما بیرون مانده‌اند.</li>
           <li>نام دوره را باز کنید و برای دیدن جزئیات، روی خود کار بزنید. انتخاب این حالت، کارها را به دورهٔ دیگری منتقل نمی‌کند.</li>
         </ol>
+        <div id='project-sprint-list-review' className='mt-4 scroll-mt-28 border-t border-border pt-3' data-testid='project-sprint-list-review'>
+          <h3 className='text-sm font-bold text-text-primary'>مرور اسپرینت در نمای فهرست</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر همین نما از قبل برنامهٔ اسپرینت دارد، چیدمان آن را به «فهرست» تغییر دهید. وقتی بخش «اسپرینت‌ها» در همان نما ظاهر شد، می‌توانید دوره‌ها و بک‌لاگ را در فهرست بدون گروه یا با گروه‌بندی اصلی مرور کنید. اگر در نسخهٔ وب شما مرورِ گروه‌بندی ثانویه فعال است، فقط ردیف‌های زیرگروه‌های باز شمرده می‌شوند. این کار برنامه‌ای را از نمای دیگر کپی نمی‌کند.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            شمارش فهرست فقط ردیف‌هایی را در نظر می‌گیرد که فعلاً نشان داده می‌شوند. در نمای تودرتو، زیرتسک‌های شاخه‌های بسته شمرده نمی‌شوند. اگر یک کار در دو زیرگروه باز دیده شود، فقط یک بار به شمار می‌آید. اگر تعداد با جدول فرق دارد، فیلترها، گروه‌های بسته یا پنهان و گزینهٔ نمایش ردیف‌های بیشتر را بررسی کنید. باز و بسته کردن شاخه‌ها، عضویت کارها در اسپرینت را تغییر نمی‌دهد.
+          </p>
+        </div>
+        <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-board-review'>
+          <h3 className='text-sm font-bold text-text-primary'>مرور اسپرینت در برد و زیرگروه‌های آن</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر همان نما برنامهٔ اسپرینت دارد و بخش «اسپرینت‌ها» در برد معمولی نمایش داده می‌شود، مرور فقط کارت‌های ستون‌های نمایان را در نظر می‌گیرد. کارِ مشترک بین دو ستون یک‌بار شمرده می‌شود.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            در حالت زیرگروه‌های برد، فقط کارت‌های بخش‌های باز و بارگذاری‌شده شمرده می‌شوند. هنگام انتخاب گروهی، مرور غیرفعال است. نگاه‌کردن به مرور، کارها را بین دوره‌ها جابه‌جا نمی‌کند.
+          </p>
+        </div>
+        <div id='project-sprint-gallery' className='mt-4 scroll-mt-28 border-t border-border pt-3'>
+          <h3 className='text-sm font-bold text-text-primary'>مرور اسپرینت در گالری وب</h3>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر گالری از قبل برنامهٔ اسپرینت دارد و گزینهٔ «اسپرینت‌ها» در همان نما دیده می‌شود، از آنجا دوره‌ها را مرور کنید. شمارش فقط کارت‌های روی صفحه را در نظر می‌گیرد.
+          </p>
+          <p className='mt-2 text-sm leading-7 text-text-secondary'>
+            اگر تعداد کمتر از انتظار است، جست‌وجو، گروه‌های بسته و گزینهٔ نمایش کارت‌های بیشتر را بررسی کنید. اگر نسخهٔ وب شما مرورِ گروه‌بندی ثانویه را در همان نما نشان می‌دهد، فقط کارت‌های زیرگروه‌های باز شمرده می‌شوند. اگر یک کارت در دو زیرگروه باز باشد، فقط یک بار شمرده می‌شود. این شمارش زمان یا عضویت کارها را تغییر نمی‌دهد.
+          </p>
+        </div>
         <div className='mt-4 border-t border-border pt-3' data-testid='project-sprint-planning-default'>
           <h3 className='text-sm font-bold text-text-primary'>ترتیب پیش‌فرض برنامه‌ریزی را بخوانید</h3>
           <p className='mt-2 text-sm leading-7 text-text-secondary'>
@@ -290,7 +331,7 @@ export default function ProjectManagementUseCase() {
         </a>
       </section>
       <div className='mt-6 flex flex-wrap gap-3'>
-        <a href='/starter-kits' className={`${actions} bg-black text-white`}>دریافت قالب شروع پروژه</a>
+        <a href='/starter-kits#starter-projects' className={`${actions} bg-black text-white`}>دریافت قالب شروع پروژه</a>
         <a href='/help#first-project' className={`${actions} border border-border text-text-primary`}>راهنمای اولین پروژه</a>
         {hambaftWorkspaceUrl && (
           <a href={hambaftWorkspaceAction.href} className={`${actions} border border-border text-text-primary`}>

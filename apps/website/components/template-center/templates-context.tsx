@@ -3,8 +3,7 @@
 import { GroupByCategoryTemplateList, TemplateCategory, TemplateSummary } from '@/lib/interface';
 import { getSearchResults } from '@/lib/templateAPI';
 import { hasTemplateSlug, useTemplateSlugs } from './template-slug-context';
-import debounce from 'lodash-es/debounce';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 export interface TemplatesContextType {
   searchText: string;
@@ -33,11 +32,21 @@ export const TemplatesProvider = ({
   categoryTemplates?: TemplateSummary[];
   selectedCategoryId?: string;
 }) => {
-  const [searchText, setSearchText] = useState('');
-  const [searchResults, setSearchResults] = useState<TemplateSummary[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [searchError, setSearchError] = useState(false);
+  const [searchText, setSearchTextValue] = useState('');
+  const [settled, setSettled] = useState<{
+    query: string; categoryId?: string; results: TemplateSummary[]; failed: boolean;
+  }>();
+  const currentSearch = searchText && settled?.query === searchText && settled.categoryId === selectedCategoryId
+    ? settled
+    : undefined;
+  const loading = Boolean(searchText && !currentSearch);
+  const searchError = currentSearch?.failed ?? false;
   const slugs = useTemplateSlugs();
+  const setSearchText = (next: string) => {
+    if (next === searchText) return;
+    setSettled(undefined);
+    setSearchTextValue(next);
+  };
 
   // Drop templates the router would not resolve (currently: unpublished ones, which the
   // API still returns) here, once, so counts, empty states and grids all see the same list.
@@ -54,43 +63,30 @@ export const TemplatesProvider = ({
         })),
       },
       categoryTemplates: categoryTemplates?.filter(isLive),
-      searchResults: searchResults.filter(isLive),
+      searchResults: currentSearch?.results.filter(isLive) ?? [],
     };
-  }, [slugs, homepageTemplates, categoryTemplates, searchResults]);
+  }, [slugs, homepageTemplates, categoryTemplates, currentSearch]);
 
-  const handleSearch = useCallback(
-    async (searchText: string) => {
+  useEffect(() => {
+    if (!searchText) return;
+    let current = true;
+    const timeout = window.setTimeout(async () => {
       try {
-        const data = await getSearchResults({
+        const results = await getSearchResults({
           name_contains: searchText,
           category_id: selectedCategoryId,
         });
-
-        setSearchResults(data);
-        setSearchError(false);
-      } catch (e) {
-        console.error(e);
-        setSearchError(true);
-      } finally {
-        setLoading(false);
+        if (current) setSettled({ query: searchText, categoryId: selectedCategoryId, results, failed: false });
+      } catch {
+        if (current) setSettled({ query: searchText, categoryId: selectedCategoryId, results: [], failed: true });
       }
-    },
-    [selectedCategoryId]
-  );
+    }, 300);
 
-  const debounceSearch = useMemo(() => {
-    return debounce(handleSearch, 300);
-  }, [handleSearch]);
-
-  useEffect(() => {
-    if (searchText) {
-      setLoading(true);
-      setSearchError(false);
-      void debounceSearch(searchText);
-    } else {
-      setSearchResults([]);
-    }
-  }, [searchText, debounceSearch]);
+    return () => {
+      current = false;
+      window.clearTimeout(timeout);
+    };
+  }, [searchText, selectedCategoryId]);
 
   return (
     <TemplatesContext.Provider

@@ -58,6 +58,22 @@ export default function MeetingFollowUpPage() {
           </table>
         </section>
       </div>
+      <section id='meeting-first-summary' aria-labelledby='meeting-first-summary-title'
+        data-testid='hambaft-meeting-first-summary-guide'
+        className='mt-5 scroll-mt-28 rounded-2xl border border-border bg-white p-5 sm:p-7'>
+        <h2 id='meeting-first-summary-title' className='text-lg font-bold text-text-primary'>
+          نخستین خلاصهٔ جلسه را پیش از ذخیره ببینید
+        </h2>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          اگر جلسه متن یا یادداشت دارد و «پیش‌نمایش خلاصهٔ تازه» را می‌بینید، روی آن بزنید و نتیجه را مرور کنید.
+          تا «ذخیره به‌عنوان اولین خلاصه» را نزنید، سند تغییر نمی‌کند. اگر متن یا یادداشت در این فاصله تغییر کند،
+          پیش‌نویس قبلی ذخیره نمی‌شود.
+        </p>
+        <p className='mt-2 text-sm leading-7 text-text-secondary'>
+          این مسیر جلسه را ضبط نمی‌کند و در همهٔ نسخه‌ها یا فضاهای کاری لزوماً در دسترس نیست.
+        </p>
+      </section>
+
       <section id='meeting-transcript-time' aria-labelledby='meeting-transcript-time-title'
         data-testid='hambaft-meeting-time-guide' className='mt-5 scroll-mt-28 rounded-2xl border border-border bg-white p-5 sm:p-7'>
         <h2 id='meeting-transcript-time-title' className='text-lg font-bold text-text-primary'>حرف‌های مربوط به یک تصمیم را در متن جلسه پیدا کنید</h2>

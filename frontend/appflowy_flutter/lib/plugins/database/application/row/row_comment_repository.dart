@@ -368,7 +368,9 @@ class RowCommentRepository {
         if (lock != null) await lock.close();
       } finally {
         done.complete();
-        if (identical(_localLocks[path], done.future)) _localLocks.remove(path);
+        if (identical(_localLocks[path], done.future)) {
+          unawaited(_localLocks.remove(path));
+        }
       }
     }
   }

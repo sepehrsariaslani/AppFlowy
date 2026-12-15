@@ -64,7 +64,7 @@ void main() {
     final state = EditorState(document: document);
     addTearDown(state.dispose);
     final middleId = document.root.children.elementAt(1).id;
-    final selection = Selection(start: Position(path: [0], offset: 0), end: Position(path: [2], offset: 2));
+    final selection = Selection(start: Position(path: [0]), end: Position(path: [2], offset: 2));
     state.selection = selection;
     expect(applyNotionBlockShortcut(state, 2), KeyEventResult.handled);
     await Future<void>.delayed(Duration.zero);
@@ -97,7 +97,7 @@ void main() {
     final state = EditorState(document: document);
     addTearDown(state.dispose);
     state.selection = Selection(
-      start: Position(path: [0], offset: 0),
+      start: Position(path: [0]),
       end: Position(path: [1], offset: 2),
     );
     expect(notionConvertibleNodes(state).length, 2);

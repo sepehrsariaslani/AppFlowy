@@ -13,7 +13,6 @@ void main() {
       final nullable = CalendarEventData<CalendarDayEvent>(
         date: DateTime(2026, 3, 7),
         title: 'nullable',
-        event: null,
       );
 
       expect(upsertCalendarEvent([valid], nullable), [valid]);
@@ -104,7 +103,7 @@ void main() {
     expect(calendarGridCellDate(beforeSpringChange, 2), DateTime(2026, 3, 9));
 
     final beforeFallChange = DateTime(2026, 10, 31);
-    expect(calendarGridCellDate(beforeFallChange, 1), DateTime(2026, 11, 1));
+    expect(calendarGridCellDate(beforeFallChange, 1), DateTime(2026, 11));
     expect(calendarGridCellDate(beforeFallChange, 2), DateTime(2026, 11, 2));
   });
 

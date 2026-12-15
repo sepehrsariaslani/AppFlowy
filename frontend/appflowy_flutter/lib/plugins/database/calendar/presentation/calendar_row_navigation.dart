@@ -61,7 +61,8 @@ Future<void> openCalendarRow({
     );
     final view = viewResult.fold((value) => value, (_) => null);
     final viewAccess = view == null ? null : await _accessLevel(view.id);
-    if (!context.mounted || view == null || !_canRead(viewAccess)) {
+    if (!context.mounted) return;
+    if (view == null || !_canRead(viewAccess)) {
       _showUnavailable(context);
       return;
     }
@@ -70,7 +71,8 @@ Future<void> openCalendarRow({
       viewId: databaseController.viewId,
     ).getRowMeta(rowMeta.id);
     final row = rowResult.fold((value) => value, (_) => null);
-    if (!context.mounted || row == null || row.id != rowMeta.id ||
+    if (!context.mounted) return;
+    if (row == null || row.id != rowMeta.id ||
         row.documentId != rowMeta.documentId) {
       _showUnavailable(context);
       return;
@@ -122,8 +124,8 @@ Future<void> openCalendarRow({
           (value) => value,
           (_) => null,
         );
-        if (!context.mounted || freshRow == null ||
-            freshRow.documentId != row.documentId) {
+        if (!context.mounted) return;
+        if (freshRow == null || freshRow.documentId != row.documentId) {
           _showUnavailable(context);
           return;
         }
@@ -131,6 +133,7 @@ Future<void> openCalendarRow({
             freshDocument != null && !freshDocument.isLocked &&
             await _viewCanWrite(view.id) &&
             await _viewCanWrite(row.documentId)) {
+          if (!context.mounted) return;
           getIt<TabsBloc>().add(
             TabsEvent.openPlugin(
               plugin: DatabaseDocumentPlugin(
@@ -158,6 +161,9 @@ Future<void> openCalendarRow({
       mode = DatabasePageOpenMode.center;
     }
 
+    if (!context.mounted) return;
+    final workspaceBloc = context.read<UserWorkspaceBloc>();
+    final profile = context.read<CalendarBloc>().userProfile;
     final rowController = RowController(
       rowMeta: row,
       viewId: databaseController.viewId,
@@ -166,16 +172,17 @@ Future<void> openCalendarRow({
     await FlowyOverlay.show(
       context: context,
       builder: (_) => BlocProvider.value(
-        value: context.read<UserWorkspaceBloc>(),
+        value: workspaceBloc,
         child: RowDetailPage(
           rowController: rowController,
           databaseController: databaseController,
-          userProfile: context.read<CalendarBloc>().userProfile,
+          userProfile: profile,
           sidePeek: mode == DatabasePageOpenMode.side,
         ),
       ),
     );
   } catch (_) {
+    if (!context.mounted) return;
     _showUnavailable(context);
   }
 }

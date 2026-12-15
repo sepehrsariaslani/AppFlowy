@@ -13,7 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   test('physical rollup values are revalidated by typed value and position', () {
-    final start = DateTime.utc(2026, 1, 1);
+    final start = DateTime.utc(2026);
     final end = DateTime.utc(2026, 1, 2);
     final before = <Object?>[
       1, null, ['a', 'b'], FormulaDateRangeValue(start: start, end: end),

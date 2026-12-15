@@ -3,20 +3,27 @@ import { getReorderDestinationIndex } from '@atlaskit/pragmatic-drag-and-drop-hi
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { toIntlLocale } from '@/i18n/intl-locale';
+
 import { FieldType, Row, useDatabaseContext, useFieldSelector, useGalleryLayoutSettings, useReadOnly } from '@/application/database-yjs';
 import { useNativeRowOpeningContext } from '@/application/database-yjs/hooks/useNativeRowOpeningContext';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { canReadNativeGallerySettings, resolveGalleryCardSize } from '@/application/database-yjs/native-gallery-settings';
 import { readNativeCardPropertyIds } from '@/application/database-yjs/native-board-properties';
 import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
+import { projectNativeSubItems, readNativeSubItems } from '@/application/database-yjs/native-sub-items';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
 import type { GalleryCardSize, YDoc } from '@/application/types';
 import { ReactComponent as GalleryIcon } from '@/assets/icons/gallery.svg';
 import { ReactComponent as PlusIcon } from '@/assets/icons/plus.svg';
 import { useLatest } from '@/components/_shared/hooks/useLatest';
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { useDatabaseSearch } from '@/components/database/components/conditions/DatabaseSearchContext';
+import { DatabaseSearchEmptyState } from '@/components/database/components/conditions/DatabaseSearchEmptyState';
 import { useFeedSearch } from '@/components/database/feed/useFeedSearch';
+import { VisibleSprintOverview } from '@/components/database/grid/GridSprintOverview';
+import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { ListGroupHeader } from '@/components/database/list/ListGroup';
 import { cn } from '@/lib/utils';
 
@@ -85,7 +92,9 @@ function GalleryLoadMore({ onLoadMore, remainingCount }: {
   onLoadMore: (event: MouseEvent<HTMLButtonElement>) => void;
   remainingCount: number;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = toIntlLocale(i18n?.resolvedLanguage ?? i18n?.language);
+  const remaining = remainingCount.toLocaleString(locale, { useGrouping: false });
 
   return (
     <button
@@ -96,7 +105,7 @@ function GalleryLoadMore({ onLoadMore, remainingCount }: {
       type='button'
     >
       <PlusIcon aria-hidden='true' className='h-4 w-4 shrink-0' />
-      {t('grid.row.loadMore')} ({remainingCount})
+      {t('grid.row.loadMore')} ({remaining})
     </button>
   );
 }
@@ -187,6 +196,10 @@ export function Gallery() {
   const useNativeGallerySettings = canReadNativeGallerySettings(databaseContext);
   const { extra, scope: subgroupScope } = useNativeViewExtra(loadNativeSubgroups || useNativeGallerySettings);
   const nativeExtra = useNativeGallerySettings ? extra : null;
+  const authenticated = useIsAuthenticatedOptional();
+  const accountId = useAuthenticatedUserIdOptional();
+  const showSprintReview = useNativeGallerySettings && grouping.ready &&
+    authenticated && Boolean(accountId && databaseContext.workspaceId) && !readOnly && databaseContext.canWrite !== false;
   const cardSize = resolveGalleryCardSize(settings, nativeExtra);
   const { navigateToRow: openGalleryRow } = useNativeRowOpeningContext(databaseContext, nativeExtra, 'gallery');
   const cardFields = useMemo(() => {
@@ -206,6 +219,20 @@ export function Gallery() {
     void subgroupFieldVersion;
     return readGallerySubgroupField(subgroupFieldId ? subgroupField : undefined);
   }, [subgroupFieldId, subgroupField, subgroupFieldVersion]);
+  const canReviewVisibleCards = showSprintReview && (!subgroupFieldId || Boolean(subgroupModel && grouping.isGrouped));
+  const [reviewedGroups, setReviewedGroups] = useState<ReadonlyMap<string, { key: string; projection: string }>>(() => new Map());
+  const reportSubgroupRows = useCallback((groupId: string, key: string, projection: string | null) => {
+    setReviewedGroups((current) => {
+      const currentGroup = current.get(groupId);
+
+      if (projection === null ? currentGroup?.key !== key : currentGroup?.key === key && currentGroup.projection === projection) return current;
+      const next = new Map(current);
+
+      if (projection === null) next.delete(groupId);
+      else next.set(groupId, { key, projection });
+      return next;
+    });
+  }, []);
   const reorderRow = useReorderRowDispatch();
   const paginationScope = JSON.stringify([activeViewId, grouping.groupId, isDocumentBlock, query]);
   const [pagination, setPagination] = useState({
@@ -239,6 +266,34 @@ export function Gallery() {
   const searchActive = query.trim().length > 0;
   const visibleRows = useMemo(() => matchingRows?.slice(0, visibleRowLimit), [matchingRows, visibleRowLimit]);
   const remainingRowCount = Math.max((matchingRows?.length ?? 0) - visibleRowLimit, 0);
+  const allowChildCounts = useNativeGallerySettings && grouping.ready && !grouping.isGrouped &&
+    authenticated && Boolean(accountId && activeViewId && databaseContext.workspaceId) &&
+    !readOnly && databaseContext.canWrite === true && !databaseContext.rowIdScope;
+  const childTree = useMemo(() => allowChildCounts ? readNativeSubItems(nativeExtra) : null, [allowChildCounts, nativeExtra]);
+  const childCountScope = JSON.stringify([subgroupScope, accountId, activeViewId]);
+  const [childCountOptIn, setChildCountOptIn] = useState<string>();
+  const showChildCounts = childTree?.enabled === true && childCountOptIn === childCountScope;
+  const [loadedCards, setLoadedCards] = useState<{ scope: string; ids: ReadonlySet<string> }>();
+  const reportCardLoad = useCallback((id: string, loaded: boolean) => {
+    setLoadedCards((previous) => {
+      const current = previous?.scope === childCountScope ? previous : undefined;
+
+      if ((current?.ids.has(id) ?? false) === loaded) return previous;
+      const ids = new Set(current?.ids);
+
+      if (loaded) ids.add(id);
+      else ids.delete(id);
+      return { scope: childCountScope, ids };
+    });
+  }, [childCountScope]);
+  const currentChildCounts = useMemo(() => {
+    if (!showChildCounts || !childTree || loadedCards?.scope !== childCountScope || !visibleRows) return undefined;
+    // Membership is presentation-only: never hydrate or display a row just for its relationship.
+    const loadedVisibleIds = visibleRows.filter(({ id }) => loadedCards.ids.has(id)).map(({ id }) => id);
+
+    return new Map(projectNativeSubItems(loadedVisibleIds, childTree, new Set())
+      .filter(({ childCount }) => childCount > 0).map(({ id, childCount }) => [id, childCount]));
+  }, [childCountScope, childTree, loadedCards, showChildCounts, visibleRows]);
   const loadMoreRows = useCallback(() => {
     setPagination((current) => ({ ...current, limit: current.limit + GALLERY_LOAD_MORE_INCREMENT }));
   }, []);
@@ -389,6 +444,8 @@ export function Gallery() {
   }
 
   const showEmptyGallery = !grouping.isGrouped && !searchActive && readOnly && rowOrders.length === 0;
+  const showEmptySearch = !grouping.isGrouped && rowOrders.length > 0 &&
+    Boolean(normalizeDatabaseSearchText(query.trim())) && matchingRows?.length === 0;
   const galleryGrid = showEmptyGallery ? (
     <p className='px-3 py-10 text-center text-sm text-text-secondary' data-testid='gallery-empty' role='status'>
       {t('gallery.empty')}
@@ -416,6 +473,8 @@ export function Gallery() {
           onDropRow={handleDropRow}
           onKeyboardMoveRow={handleKeyboardMoveRow}
           onOpenRow={openGalleryRow}
+          reportRowLoad={showChildCounts ? reportCardLoad : undefined}
+          visibleSubItemCount={currentChildCounts?.get(row.id)}
           reorderable={!readOnly && (visibleRows?.length ?? 0) > 1}
           rowId={row.id}
         />
@@ -434,12 +493,35 @@ export function Gallery() {
   const canDeleteGroups =
     !readOnly && grouping.fieldType !== FieldType.CreatedBy && grouping.fieldType !== FieldType.LastEditedBy;
 
+  const groupedSprintRowIds = new Set<string>();
+  let subgroupReviewReady = true;
   // Each group pages on its own, so "Load more" always grows the group it was clicked in.
   const groupedGrid = grouping.isGrouped
     ? visibleGroups.map((group) => {
         const limit = groupLimits[group.id] ?? GALLERY_INITIAL_ROW_LIMIT;
         const rows = group.collapsed ? [] : group.rows.slice(0, limit);
+
         const remaining = group.rows.length - rows.length;
+        const review = canReviewVisibleCards && subgroupModel && subgroupFieldId && !group.collapsed
+          ? {
+              groupId: group.id,
+              key: JSON.stringify([subgroupScope, accountId, databaseContext.workspaceId, paginationScope,
+                grouping.fieldId, subgroupFieldId, subgroupFieldVersion, remaining, rows.map(({ id }) => id)]),
+              report: reportSubgroupRows,
+            }
+          : undefined;
+
+        if (review) {
+          const result = reviewedGroups.get(group.id);
+
+          if (result?.key === review.key) {
+            (JSON.parse(result.projection) as string[]).forEach((id) => groupedSprintRowIds.add(id));
+          } else {
+            subgroupReviewReady = false;
+          }
+        } else if (canReviewVisibleCards && !subgroupFieldId) {
+          rows.forEach(({ id }) => groupedSprintRowIds.add(id));
+        }
         // Figma puts "New page" in the last row's free slot and falls back to the footer when the row is full.
         const showNewPageTile = !subgroupModel && !readOnly && remaining === 0 && rows.length % columnCount !== 0;
         const gridStyle = { gap: GALLERY_GRID_GAP, gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` };
@@ -489,6 +571,7 @@ export function Gallery() {
                           <div className='grid items-stretch' style={gridStyle}>{renderCards(sectionRows, sectionId)}</div>
                         )}
                         rows={rows}
+                        review={review}
                       />
                     </div>
                   ) : renderCards(rows)}
@@ -542,6 +625,21 @@ export function Gallery() {
         className='w-full py-2'
         style={{ paddingInlineEnd: effectivePaddingEnd, paddingInlineStart: effectivePaddingStart }}
       >
+        {canReviewVisibleCards && subgroupReviewReady && (
+          <VisibleSprintOverview
+            scope={subgroupScope}
+            extra={nativeExtra}
+            rowIds={grouping.isGrouped ? [...groupedSprintRowIds] : (visibleRows ?? []).map(({ id }) => id)}
+          />
+        )}
+        {childTree?.enabled && (
+          <button type='button' aria-pressed={showChildCounts}
+            className='mb-2 rounded-lg border border-border-primary px-2 py-1 text-start text-sm text-text-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 aria-pressed:bg-fill-content'
+            onClick={() => setChildCountOptIn((current) => current === childCountScope ? undefined : childCountScope)}>
+            {t('gallery.visibleSubItems')}
+          </button>
+        )}
+        {showEmptySearch && <DatabaseSearchEmptyState message={t('gallery.noSearchResultsYet')} />}
         <div ref={gridRef} data-testid='gallery-content'>
           {readOnly ? content : <GallerySortSubscription>{content}</GallerySortSubscription>}
         </div>

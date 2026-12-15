@@ -747,8 +747,7 @@ class AppearanceSelector extends StatelessWidget {
           children: ThemeMode.values.map((mode) {
             final selected = mode == state.themeMode;
             final label = getLabel(mode);
-            final onTap = () =>
-                context.read<AppearanceSettingsCubit>().setThemeMode(mode);
+            void onTap() => context.read<AppearanceSettingsCubit>().setThemeMode(mode);
 
             return Semantics(
               button: true,

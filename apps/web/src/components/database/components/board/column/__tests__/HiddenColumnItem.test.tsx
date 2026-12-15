@@ -57,6 +57,31 @@ describe('HiddenColumnItem', () => {
     expect(setColumnRendered).toHaveBeenLastCalledWith('empty-group', false, true);
   });
 
+  it('provides a native, named preview button separate from the visibility toggle', () => {
+    const setColumnRendered = jest.fn();
+
+    mockUseSetBoardColumnRenderedDispatch.mockReturnValue(setColumnRendered);
+    render(<HiddenColumnItem
+      fieldId='status-field'
+      getRows={() => []}
+      groupId='board-group'
+      id='empty-group'
+      isShownOnBoard={false}
+      automaticallyHidden={false}
+    />);
+
+    const preview = screen.getByRole('button', { name: 'board.column.previewHiddenGroup Empty group' });
+    const toggle = screen.getByRole('button', { name: 'board.mobile.showGroup' });
+
+    expect(preview.tagName).toBe('BUTTON');
+    expect(preview.getAttribute('type')).toBe('button');
+    expect(preview.contains(toggle)).toBe(false);
+    fireEvent.click(preview);
+    expect(setColumnRendered).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    expect(setColumnRendered).toHaveBeenCalledWith('empty-group', true, false);
+  });
+
   it('renders the desktop 16px eye icon for both states', () => {
     mockUseSetBoardColumnRenderedDispatch.mockReturnValue(jest.fn());
     const baseProps = {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appflowy/workspace/application/view/page_archive.dart';
 import 'package:appflowy/workspace/application/command_palette/persian_search.dart';
 import 'package:appflowy/workspace/application/view/view_ext.dart';
@@ -78,7 +80,7 @@ class SidebarArchiveButton extends StatelessWidget {
 Future<void> showPageArchiveDialog(BuildContext context, PageArchiveController archive,
     {ValueChanged<ViewPB>? onOpen,}) async {
   if (!archive.active) return;
-  archive.refresh();
+  unawaited(archive.refresh());
   await showDialog<void>(context: context,
     builder: (_) => _ArchiveDialog(controller: archive, onOpen: onOpen),);
 }
@@ -154,7 +156,7 @@ class _ArchiveDialogState extends State<_ArchiveDialog> {
                               final fresh = result.toNullable();
                               if (fresh == null || !PageArchiveIndex.archived(fresh)) {
                                 showToastNotification(message: 'notionUi.historyPageUnavailable'.tr(), type: ToastificationType.warning);
-                                archive.refresh();
+                                unawaited(archive.refresh());
                                 return;
                               }
                               Navigator.of(context).pop();

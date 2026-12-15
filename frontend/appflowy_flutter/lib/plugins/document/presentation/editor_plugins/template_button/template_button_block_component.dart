@@ -133,7 +133,7 @@ class TemplateButtonBlockComponentWidgetState
   String get pageTitle =>
       node.attributes[TemplateButtonBlockKeys.pageTitle] as String? ?? '';
 
-  List<_TemplateButtonActionDraft>? get actions =>
+  List<_TemplateButtonActionDraft>? get _actions =>
       _parseConfiguredActions(node.attributes);
 
   @override
@@ -206,7 +206,7 @@ class TemplateButtonBlockComponentWidgetState
   Future<void> _runAction() async {
     if (_isRunningAction || !editorState.editable) return;
     final buttonId = node.id;
-    final selectedActions = actions;
+    final selectedActions = _actions;
     setState(() => _isRunningAction = true);
     try {
       final parentViewId = context.read<DocumentBloc>().documentId;
@@ -692,7 +692,7 @@ class TemplateButtonBlockComponentWidgetState
     );
     final fields = fieldController?.fieldInfos ?? const [];
     final actionDrafts = List<_TemplateButtonActionDraft>.from(
-      actions ?? const [],
+      _actions ?? const [],
     );
     String? saveErrorKey;
     final draft = await showDialog<_TemplateButtonDraft>(
@@ -746,7 +746,6 @@ class TemplateButtonBlockComponentWidgetState
                         ),
                         leading: Text('${index + 1}'),
                         trailing: Wrap(
-                          spacing: 0,
                           children: [
                             IconButton(
                               tooltip: 'notionTemplateButton.moveUp'.tr(),
@@ -854,7 +853,14 @@ class TemplateButtonBlockComponentWidgetState
                   });
                   return;
                 }
-                if (!await canWriteView(parentViewId) || !mounted) {
+                final dialogRoute = ModalRoute.of(dialogContext);
+                final canWriteParent = await canWriteView(parentViewId);
+                if (!dialogContext.mounted ||
+                    !mounted ||
+                    dialogRoute?.isCurrent != true) {
+                  return;
+                }
+                if (!canWriteParent) {
                   Navigator.of(dialogContext).pop();
                   _showActionError('notionTemplateButton.permissionDenied');
                   return;
@@ -862,13 +868,23 @@ class TemplateButtonBlockComponentWidgetState
                 if (actionDrafts.any(
                   (step) => step.type == TemplateButtonAction.setProperty,
                 )) {
-                  if (databaseViewId == null ||
-                      !await canWriteView(databaseViewId) ||
-                      !mounted) {
+                  final canWriteDatabase = databaseViewId != null &&
+                      await canWriteView(databaseViewId);
+                  if (!dialogContext.mounted ||
+                      !mounted ||
+                      dialogRoute?.isCurrent != true) {
+                    return;
+                  }
+                  if (!canWriteDatabase) {
                     Navigator.of(dialogContext).pop();
                     _showActionError('notionTemplateButton.permissionDenied');
                     return;
                   }
+                }
+                if (!dialogContext.mounted ||
+                    !mounted ||
+                    dialogRoute?.isCurrent != true) {
+                  return;
                 }
                 Navigator.of(dialogContext).pop(
                   _TemplateButtonDraft(

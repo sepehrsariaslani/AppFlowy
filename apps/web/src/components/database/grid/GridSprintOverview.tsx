@@ -120,12 +120,16 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   const [opened, setOpened] = useState(false);
   const [limit, setLimit] = useState(TASK_PAGE_SIZE);
   const taskList = useRef<HTMLUListElement>(null);
+  const taskListId = useId();
+  const moreTasksButton = useRef<HTMLButtonElement>(null);
+  const fewerTasksTrigger = useRef<HTMLButtonElement | null>(null);
   const headingButton = useRef<HTMLButtonElement>(null);
-  const nextTaskFocus = useRef<{ index: number; trigger: HTMLButtonElement } | undefined>(undefined);
+  const nextTaskFocus = useRef<{ index: number; rowId: string; trigger: HTMLButtonElement } | undefined>(undefined);
   const [outcome, setOutcome] = useState<SprintOutcome>('all');
   const [taskQuery, setTaskQuery] = useState('');
   const [taskOrder, setTaskOrder] = useState<TaskOrder>('view');
   const taskOrderId = useId();
+  const closeOutcomeCountId = useId();
   const { field: doneField } = useFieldSelector(liveDoneField ?? '');
   const checkboxId = liveDoneField && Number(doneField?.get(YjsDatabaseKey.type)) === FieldType.Checkbox
     ? liveDoneField : undefined;
@@ -137,6 +141,18 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
 
   const currentOutcome = checkboxId && currentFilter?.fieldId === checkboxId ? currentFilter.choice : 'all';
   const filteringCurrent = Boolean(checkboxId && opened && currentOutcome !== 'all');
+  const closeOutcomeCounts = useMemo(() => {
+    if (!opened || !visibleCompletion) return undefined;
+    const counts = { all: rows.length, finished: 0, unfinished: 0, unknown: 0 };
+
+    for (const id of rows) {
+      const saved = visibleCompletion.get(id);
+
+      counts[saved === true ? 'finished' : saved === false ? 'unfinished' : 'unknown'] += 1;
+    }
+
+    return counts;
+  }, [opened, rows, visibleCompletion]);
   const currentValues = useLoadedSprintCompletion(checkboxId, filteringCurrent ? rows : NO_SEARCH_ROWS);
   const taskSearchId = useId();
   const taskSearchInput = useRef<HTMLInputElement>(null);
@@ -186,6 +202,13 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
   };
 
   useLayoutEffect(() => {
+    const fewerTrigger = fewerTasksTrigger.current;
+
+    fewerTasksTrigger.current = null;
+    if (fewerTrigger && !fewerTrigger.isConnected &&
+        fewerTrigger.ownerDocument.activeElement === fewerTrigger.ownerDocument.body) {
+      (moreTasksButton.current ?? headingButton.current)?.focus();
+    }
     const pending = nextTaskFocus.current;
 
     if (!pending) return;
@@ -195,8 +218,12 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
     // The trigger may disappear on the final page. Don't move focus if
     // someone has already placed it on another control.
     if (active !== pending.trigger && (pending.trigger.isConnected || active !== pending.trigger.ownerDocument.body)) return;
+    if (shownRows[pending.index] !== pending.rowId) {
+      if (!pending.trigger.isConnected) headingButton.current?.focus();
+      return;
+    }
     taskList.current?.children.item(pending.index)?.querySelector('button')?.focus();
-  }, [limit]);
+  }, [limit, shownRows]);
 
   return (
     <li>
@@ -221,15 +248,20 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
       ) : <div className='flex flex-wrap gap-x-2'>{heading}</div>}
       {opened && onOpen && (
         <>
-          {visibleCompletion && (
+          {closeOutcomeCounts && (
             <div role='group' aria-label={t('nativeSprint.closeOutcomeScope')} className='my-1 flex flex-wrap gap-1'>
               {sprintOutcomes.map((choice) => (
                 <Button key={choice} type='button' size='sm' variant={outcome === choice ? 'secondary' : 'ghost'}
-                  aria-pressed={outcome === choice} onClick={() => {
+                  aria-pressed={outcome === choice} aria-label={t(`nativeSprint.closeOutcomeChoices.${choice}`)}
+                  aria-describedby={`${closeOutcomeCountId}-${choice}`} onClick={() => {
                     setOutcome(choice);
                     setLimit(TASK_PAGE_SIZE);
                   }}>
                   {t(`nativeSprint.closeOutcomeChoices.${choice}`)}
+                  <span aria-hidden='true' className='tabular-nums text-text-secondary'>{number.format(closeOutcomeCounts[choice])}</span>
+                  <span id={`${closeOutcomeCountId}-${choice}`} className='sr-only'>
+                    {t('nativeSprint.closeOutcomeOptionCount', { value: number.format(closeOutcomeCounts[choice]) })}
+                  </span>
                 </Button>
               ))}
             </div>
@@ -258,7 +290,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
                     setLimit(TASK_PAGE_SIZE);
                   }}
                   onKeyDown={(event) => {
-                    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !taskQuery) return;
+                    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !taskQuery) return;
                     event.preventDefault();
                     event.stopPropagation();
                     clearTaskQuery();
@@ -304,7 +336,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
               {t('nativeSprint.resetTaskReview')}
             </Button>
           )}
-          <ul ref={taskList} className='ms-2 border-s border-border-primary'>
+          <ul id={taskListId} ref={taskList} className='ms-2 border-s border-border-primary'>
             {shownRows.slice(0, limit).map((id) => {
               const done = visibleCompletion?.get(id);
               return (
@@ -321,14 +353,29 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
             })}
           </ul>
           {shownRows.length > limit && (
-            <button type='button' className='rounded px-2 py-1 text-text-action'
+            <button type='button' ref={moreTasksButton} aria-controls={taskListId} className='rounded px-2 py-1 text-text-action'
               onClick={(event) => {
                 const trigger = event.currentTarget;
 
-                if (trigger.ownerDocument.activeElement === trigger) nextTaskFocus.current = { index: limit, trigger };
+                const rowId = shownRows[limit];
+
+                if (rowId !== undefined && trigger.ownerDocument.activeElement === trigger) {
+                  nextTaskFocus.current = { index: limit, rowId, trigger };
+                }
                 setLimit((previous) => previous + TASK_PAGE_SIZE);
               }}>
               {t('nativeSprint.moreTasks')}
+            </button>
+          )}
+          {limit > TASK_PAGE_SIZE && shownRows.length > TASK_PAGE_SIZE && (
+            <button type='button' aria-controls={taskListId} className='rounded px-2 py-1 text-text-action'
+              onClick={(event) => {
+                const trigger = event.currentTarget;
+
+                if (trigger.ownerDocument.activeElement === trigger) fewerTasksTrigger.current = trigger;
+                setLimit(TASK_PAGE_SIZE);
+              }}>
+              {t('nativeSprint.fewerTasks')}
             </button>
           )}
         </>
@@ -338,25 +385,34 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
 }
 
 export function GridSprintOverview({ grouping }: { grouping: GridGrouping }) {
-  const { t, i18n } = useTranslation();
-  const { dataSource, isDashboardWidget, isDocumentBlock, navigateToRow, templateEditingRowId } = useDatabaseContext();
+  const { dataSource, isDashboardWidget, isDocumentBlock, templateEditingRowId } = useDatabaseContext();
   const { rowOrders, visibleGroups, isGrouped, hydrating } = grouping;
   const enabled = !hydrating && Boolean(rowOrders?.length) && dataSource?.type !== 'history' &&
     !isDashboardWidget && !isDocumentBlock && !templateEditingRowId;
   const { scope, extra } = useNativeViewExtra(enabled);
+  const rowIds = useMemo(() => {
+    if (!enabled || !rowOrders) return NO_SEARCH_ROWS;
+
+    // Visible groups further constrain the view without multiplying rows.
+    const groupedIds = isGrouped ? new Set(visibleGroups.flatMap((group) => group.rows.map(({ id }) => id))) : undefined;
+
+    return rowOrders.filter(({ id }) => !groupedIds || groupedIds.has(id)).map(({ id }) => id);
+  }, [enabled, isGrouped, rowOrders, visibleGroups]);
+
+  return <VisibleSprintOverview scope={scope} extra={extra} rowIds={rowIds} />;
+}
+
+/** Review only the rows passed in by the active layout, using its scoped metadata. */
+export function VisibleSprintOverview({ scope, extra, rowIds }: {
+  scope: string;
+  extra: unknown;
+  rowIds: string[];
+}) {
+  const { i18n } = useTranslation();
+  const { navigateToRow } = useDatabaseContext();
   const plan = useMemo(() => readNativeSprintPlan(extra), [extra]);
   const planningIds = useMemo(() => getPlanningSprintIds(plan?.sprints.values() ?? []), [plan]);
-  const summary = useMemo(() => {
-    if (!plan || !enabled || !rowOrders) return null;
-
-    // Search/filter membership comes from rowOrders. Visible groups further
-    // constrain the view, but membership in several groups does not multiply it.
-    const groupedIds = isGrouped ? new Set(visibleGroups.flatMap((group) => group.rows.map(({ id }) => id))) : undefined;
-    return listVisibleSprintRows(
-      plan,
-      rowOrders.filter(({ id }) => !groupedIds || groupedIds.has(id)).map(({ id }) => id)
-    );
-  }, [enabled, isGrouped, plan, rowOrders, visibleGroups]);
+  const summary = useMemo(() => plan && rowIds.length > 0 ? listVisibleSprintRows(plan, rowIds) : null, [plan, rowIds]);
   if (!summary || (!summary.sprints.length && (!summary.backlog.length || !plan?.sprints.size))) return null;
 
   return (
@@ -542,7 +598,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
             <Input ref={searchInput} id={searchId} type='search' dir='auto' maxLength={120} value={query}
               className='h-8 min-w-0 flex-1' onChange={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
-                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !query) return;
+                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !query) return;
                 event.preventDefault();
                 event.stopPropagation();
                 setQuery('');

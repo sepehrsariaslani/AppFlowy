@@ -211,7 +211,7 @@ void main() {
     expect(otherWorkspaceEditor.getNodeAtPath([0])?.type, ParagraphBlockKeys.type);
 
     final nonEmptyEditor = editor();
-    nonEmptyEditor.selection = Selection.collapsed(Position(path: [0], offset: 0));
+    nonEmptyEditor.selection = Selection.collapsed(Position(path: [0]));
     expect(
       await nonEmptyEditor.pasteAppFlowySharePageLink(
         syncedUrl,

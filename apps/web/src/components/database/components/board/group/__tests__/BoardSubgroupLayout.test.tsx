@@ -12,6 +12,7 @@ import type { YDatabaseField, YDoc } from '@/application/types';
 
 import { SubgroupBoardCover } from '../../card/SubgroupBoardCover';
 import { BoardSubgroupLayout } from '../BoardSubgroupLayout';
+import { BoardSprintViewContext } from '../board-display-context';
 
 jest.mock('@/application/database-yjs', () => ({
   FieldVisibility: { AlwaysHidden: 2 },
@@ -32,6 +33,15 @@ jest.mock('@/application/database-yjs', () => ({
 
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
 jest.mock('@/components/app/app.hooks', () => ({ useAIEnabled: () => false }));
+jest.mock('@/components/main/app.hooks', () => ({
+  useIsAuthenticatedOptional: () => true,
+  useAuthenticatedUserIdOptional: () => 'account-a',
+}));
+jest.mock('@/components/database/grid/GridSprintOverview', () => ({
+  VisibleSprintOverview: ({ rowIds }: { rowIds: string[] }) => (
+    <span data-testid='board-subgroup-sprint-rows'>{rowIds.join(',')}</span>
+  ),
+}));
 jest.mock('@/components/database/components/field/CardField', () => ({
   __esModule: true,
   default: ({ fieldId, forceReadOnly }: { fieldId: string; forceReadOnly: boolean }) => (
@@ -46,9 +56,11 @@ jest.mock('@/components/database/grid/GridBulkFields', () => ({
 }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, values?: { shown?: string; total?: string }) => key === 'board.subgroupPageCount'
-      ? `${key}:${values?.shown}/${values?.total}`
-      : key,
+    t: (key: string, values?: { shown?: string; total?: string; name?: string }) => {
+      if (key === 'board.subgroupPageCount') return `${key}:${values?.shown}/${values?.total}`;
+      if (key === 'board.subgroupJumpOption') return `${values?.name} (cards: ${values?.total})`;
+      return key;
+    },
   }),
 }));
 
@@ -141,6 +153,8 @@ it('opens visible tasks, counts duplicates once per lane and separates unloaded 
   expect(checkedPanel && checkedPanel.hidden).toBe(true);
   expect(screen.getByRole('status').textContent).toBe('board.subgroupAllCollapsed');
   const jump = screen.getByRole<HTMLSelectElement>('combobox', { name: 'board.subgroupJumpLabel' });
+  expect(within(jump).getByRole('option', { name: 'gallery.subgroups.checked (cards: 1)' }).getAttribute('value')).toBe('checked');
+  expect(within(jump).getByRole('option', { name: 'gallery.subgroups.unknown (cards: 1)' }).getAttribute('value')).toBe('unknown');
   const go = screen.getByRole<HTMLButtonElement>('button', { name: 'board.subgroupJumpGo' });
 
   expect(go.disabled).toBe(true);
@@ -347,19 +361,31 @@ it('limits subgroup edits to displayed cards, deduplicates copies, and invalidat
   const groupResult = new Map([['todo', [shared]], ['doing', rows]]);
   const columns = [{ id: 'todo' }, { id: 'doing' }];
   const groupingRows = {};
+  const viewExtra = { scope: 'board-a', extra: { databaseSubgroupV1: { version: 1, fieldId: 'complete', hideEmpty: true } } };
+  jest.mocked(useNativeViewExtra).mockReturnValue(viewExtra);
+  const regularContexts = jest.fn();
+  function OrdinaryBoard() {
+    regularContexts(useContext(BoardSprintViewContext));
+    return <div data-testid='ordinary-board' />;
+  }
   const ui = () => (
     <BoardSubgroupLayout columns={columns} fieldId='status' groupResult={groupResult} groupingRows={groupingRows}>
-      <div data-testid='ordinary-board' />
+      <OrdinaryBoard />
     </BoardSubgroupLayout>
   );
 
   jest.mocked(useDatabaseContext).mockReturnValue({
-    activeViewId: 'board-a', canWrite: true, readOnly: false, navigateToRow,
+    activeViewId: 'board-a', canWrite: true, readOnly: false, navigateToRow, workspaceId: 'workspace-a',
   } as ReturnType<typeof useDatabaseContext>);
   const { rerender, unmount } = render(ui());
   const begin = () => fireEvent.click(screen.getByRole('button', { name: 'grid.rowSelection.begin' }));
 
+  const sprintRows = screen.getByTestId('board-subgroup-sprint-rows').textContent?.split(',') ?? [];
+
+  expect(sprintRows.filter((id) => id === 'shared')).toHaveLength(1);
+  expect(sprintRows).not.toContain('task-49');
   begin();
+  expect(screen.queryByTestId('board-subgroup-sprint-rows')).toBeNull();
   const [first, second] = screen.getAllByRole<HTMLInputElement>('checkbox', { name: 'shared' });
 
   fireEvent.click(first);
@@ -383,9 +409,17 @@ it('limits subgroup edits to displayed cards, deduplicates copies, and invalidat
   expect(screen.getAllByRole<HTMLInputElement>('checkbox', { name: 'shared' }).every((node) => !node.checked)).toBe(true);
 
   fireEvent.click(screen.getByRole('checkbox', { name: 'task-49' }));
+  expect(regularContexts).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'board.showRegularBoard' }));
+  expect(regularContexts).toHaveBeenLastCalledWith(viewExtra);
+  expect(screen.queryByTestId('board-subgroup-sprint-rows')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'board.showSubgroupBoard' }));
+  expect(screen.queryByTestId('ordinary-board')).toBeNull();
   expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.getByTestId('board-subgroup-sprint-rows').textContent).not.toContain('task-49');
+  fireEvent.click(within(screen.getByTestId('board-subgroup-unknown')).getByRole('button', { name: /50$/ }));
+  expect(screen.queryByTestId('board-subgroup-sprint-rows')).toBeNull();
+  fireEvent.click(within(screen.getByTestId('board-subgroup-unknown')).getByRole('button', { name: /50$/ }));
   begin();
   jest.mocked(useDatabaseContext).mockReturnValue({
     activeViewId: 'board-a', canWrite: false, readOnly: true, navigateToRow,

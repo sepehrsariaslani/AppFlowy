@@ -315,3 +315,35 @@ it('filters by displayed dependency source without losing the control when the v
   expect(dialog.getAllByRole('listitem')).toHaveLength(1);
   expect(dialog.queryByRole('combobox', { name: 'timeline.dependencyList.sourceFilter' })).toBeNull();
 });
+
+it('collapses the filtered dependency list without clearing the search or copying hidden results', async () => {
+  mockCopyText.mockClear().mockResolvedValueOnce(undefined);
+  const repeated = Array.from({ length: 22 }, (_, order) => ({
+    ...entries[0], fromTitle: order === 21 ? 'متن دیگر' : `کار مرتبط ${order}`, key: `edge:${order}`,
+  }));
+
+  render(<TimelineDependencyList entries={repeated} conflictKeys={new Set()} />);
+  openList();
+  const dialog = within(screen.getByRole('dialog'));
+  const search = dialog.getByRole('textbox') as HTMLInputElement;
+
+  fireEvent.change(search, { target: { value: 'کار مرتبط' } });
+  fireEvent.click(dialog.getByRole('button', { name: 'timeline.dependencyList.more' }));
+  expect(dialog.getAllByRole('listitem')).toHaveLength(21);
+  const fewer = dialog.getByRole('button', { name: 'nativeTaskDependencies.fewerLinks' });
+
+  fewer.focus();
+  fireEvent.click(fewer);
+  expect(search.value).toBe('کار مرتبط');
+  expect(dialog.getAllByRole('listitem')).toHaveLength(20);
+  expect(dialog.getByRole('status').textContent).toBe('timeline.dependencyList.shownCount: ۲۰/۲۱');
+  expect(document.activeElement).toBe(dialog.getByRole('button', { name: 'timeline.dependencyList.more' }));
+  await act(async () => {
+    fireEvent.click(dialog.getByRole('button', { name: 'timeline.dependencyList.copyDisplayed' }));
+  });
+  const copied = mockCopyText.mock.calls[0][0];
+
+  expect(copied.split('\n')).toHaveLength(21);
+  expect(copied).not.toContain('کار مرتبط 20');
+  expect(copied).not.toContain('متن دیگر');
+});

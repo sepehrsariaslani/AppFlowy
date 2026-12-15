@@ -10,7 +10,7 @@ import {
   fetchCalendarEvent,
 } from '@/application/integrations/google-calendar';
 import { calendarMeetingPage, createCalendarMeetingPage } from '@/application/integrations/meeting-page';
-import { requestMeetingStart } from '@/application/integrations/meeting-start';
+import { navigateToMeetingStart } from '@/application/integrations/meeting-start';
 import { Role } from '@/application/types';
 import {
   useAppOperations,
@@ -153,8 +153,7 @@ function WorkspaceCalendar({ workspaceId }: { workspaceId: string }) {
 
       reminders.current?.dismiss(event);
       if (meetWindow) meetWindow.location.replace(latest.meetUrl);
-      requestMeetingStart(page.view_id);
-      await operations.toView(page.view_id);
+      await navigateToMeetingStart(page.view_id, (id) => operations.toView(id));
     } catch (error) {
       meetWindow?.close();
       if (!lifetime.current?.signal.aborted) toast.error(getErrorMessage(error, t('document.aiMeeting.launchFailed')));

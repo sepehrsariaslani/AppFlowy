@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { normalizeDatabaseSearchText } from '@/application/database-yjs/search-normalization';
 import { ReactComponent as CloseCircle } from '@/assets/icons/close_circle.svg';
 import { SearchInput } from '@/components/chat/components/ui/search-input';
 import { MESSAGE_VARIANTS } from '@/components/chat/lib/animations';
@@ -52,6 +53,7 @@ export const PromptModal = forwardRef<
     string | null
   >(null);
   const [filter, setFilter] = useState('');
+  const filterInput = useRef<HTMLInputElement>(null);
   const [isPromptDatabaseModalOpen, setIsPromptDatabaseModalOpen] =
     useState(false);
   const [viewName, setViewName] = useState<string | null>(null);
@@ -60,6 +62,8 @@ export const PromptModal = forwardRef<
   const scrollTimeoutRef = useRef<number | null>(null);
 
   const visiblePrompts = useMemo(() => {
+    const query = normalizeDatabaseSearchText(filter);
+
     return prompts.filter((prompt) => {
       const matchesCategory =
         (isFeaturedSelected && prompt.isFeatured) ||
@@ -71,10 +75,10 @@ export const PromptModal = forwardRef<
 
       if (!matchesCategory) return false;
 
-      if (filter) {
+      if (query) {
         return (
-          prompt.name.toLowerCase().includes(filter.toLowerCase()) ||
-          prompt.content.toLowerCase().includes(filter.toLowerCase())
+          normalizeDatabaseSearchText(prompt.name).includes(query) ||
+          normalizeDatabaseSearchText(prompt.content).includes(query)
         );
       }
 
@@ -225,15 +229,22 @@ export const PromptModal = forwardRef<
                   )}
                   <SearchInput
                     value={filter}
+                    inputRef={filterInput}
                     onChange={(value) => setFilter(value)}
                     className='h-10 py-[10px] px-2 rounded-[10px]'
                   >
                     {filter && (
-                      <CloseCircle
-                        className={'w-5 h-5 cursor-pointer text-icon-tertiary'}
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setFilter('')}
-                      />
+                      <button
+                        type='button'
+                        aria-label={t('button.clear')}
+                        className='shrink-0 rounded text-icon-tertiary focus-visible:outline focus-visible:outline-2'
+                        onClick={() => {
+                          setFilter('');
+                          filterInput.current?.focus();
+                        }}
+                      >
+                        <CloseCircle className='h-5 w-5' aria-hidden='true' />
+                      </button>
                     )}
                   </SearchInput>
                 </div>

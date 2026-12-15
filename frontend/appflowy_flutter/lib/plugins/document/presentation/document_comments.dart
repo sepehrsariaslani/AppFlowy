@@ -775,6 +775,7 @@ class DocumentCommentsPanelState extends State<DocumentCommentsPanel> {
         );
         return;
       }
+      if (!mounted) return;
       final route = ModalRoute.of(context);
       if (route == null || !route.isCurrent) return;
       final repository = _repository;

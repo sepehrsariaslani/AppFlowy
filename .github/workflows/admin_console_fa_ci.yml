@@ -2,7 +2,7 @@ name: Persian Admin Console Checks
 
 on:
   push:
-    branches: [main, develope]
+    branches: [main, develop]
     paths:
       - 'services/cloud-legacy/admin_frontend/templates/**'
       - 'services/cloud-legacy/admin_frontend/assets/**'

@@ -128,7 +128,9 @@ class LocalAgentConnectionStore {
       return catalogSnapshot(_read(preferences, key)) == after;
     } finally {
       done.complete();
-      if (identical(_queues[key], done.future)) _queues.remove(key);
+      if (identical(_queues[key], done.future)) {
+        unawaited(_queues.remove(key));
+      }
     }
   }
 }

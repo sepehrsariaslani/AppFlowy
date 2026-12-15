@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FieldType, useCellSelector, useFieldSelector, useReadOnly } from '@/application/database-yjs';
+import { FieldType, useCellSelector, useDatabaseContext, useFieldSelector, useReadOnly } from '@/application/database-yjs';
 import { CellProps, Cell as CellType } from '@/application/database-yjs/cell.type';
 import { YjsDatabaseKey } from '@/application/types';
+import { useAIEnabled } from '@/components/app/app.hooks';
 import ChecklistCell from '@/components/database/components/database-row/checklist/ChecklistCell';
 import FileMediaCell from '@/components/database/components/database-row/file-media/FileMediaCell';
 import { isFieldEditingDisabled } from '@/components/database/utils/field-editing';
@@ -37,6 +38,14 @@ function RowPropertyCell({
   const fieldName = useMemo(() => field?.get(YjsDatabaseKey.name) || '', [field, clock]);
   const [hovering, setHovering] = React.useState<boolean>(false);
   const [editing, setEditing] = React.useState<boolean>(false);
+  const [focusWithin, setFocusWithin] = React.useState(false);
+  const { generateAISummaryForRow, generateAITranslateForRow } = useDatabaseContext();
+  const aiEnabled = useAIEnabled();
+  const canGenerateAI = aiEnabled && (fieldType === FieldType.Summary
+    ? Boolean(generateAISummaryForRow)
+    : fieldType === FieldType.Translate && Boolean(generateAITranslateForRow));
+  const hasKeyboardAIActions = !isReadOnlyCell && (fieldType === FieldType.Summary || fieldType === FieldType.Translate) &&
+    (canGenerateAI || Boolean(cell?.data));
 
   const isChecklist = fieldType === FieldType.Checklist;
   const isFileMedia = fieldType === FieldType.Media;
@@ -60,6 +69,15 @@ function RowPropertyCell({
 
   return (
     <div
+      role={hasKeyboardAIActions ? 'group' : undefined}
+      aria-label={hasKeyboardAIActions ? fieldName || t('grid.aiCellReviewSources') : undefined}
+      tabIndex={hasKeyboardAIActions ? 0 : undefined}
+      onFocus={(event) => {
+        if (hasKeyboardAIActions && event.currentTarget.contains(event.target)) setFocusWithin(true);
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setFocusWithin(false);
+      }}
       onClick={() => {
         if (isReadOnlyCell) return;
         setEditing(true);
@@ -75,6 +93,7 @@ function RowPropertyCell({
       className={cn(
         'relative flex h-fit min-h-[36px] flex-1 flex-wrap items-center overflow-x-hidden rounded-300 px-2 py-2 pr-1 text-sm',
         !isReadOnlyCell && !isChecklist && 'cursor-pointer hover:bg-fill-content-hover',
+        hasKeyboardAIActions && 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px]',
         templateStyle && 'min-h-[30px] py-1.5'
       )}
     >
@@ -84,7 +103,7 @@ function RowPropertyCell({
         fieldId={fieldId}
         rowId={rowId}
         readOnly={isReadOnlyCell}
-        isHovering={hovering}
+        isHovering={hovering || (hasKeyboardAIActions && focusWithin)}
         editing={editing}
         setEditing={setEditing}
         wrap={true}

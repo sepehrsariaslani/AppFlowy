@@ -3171,6 +3171,7 @@
     "reorderHint": "برای تغییر ترتیب سؤال‌ها، دستگیره‌ها را بکشید.",
     "reorderQuestion": "تغییر ترتیب سؤال",
     "preview": "پیش‌نمایش فرم",
+    "checkPreviewAnswer": "بررسی پاسخ آزمایشی",
     "previewNotice": "پیش‌نمایش است. ثبت پاسخ در اینجا فقط صفحهٔ تأیید را نشان می‌دهد و پاسخی ذخیره نمی‌شود."
   },
   "databaseTemplates": {
@@ -3619,6 +3620,7 @@
     "createTaskFailed": "ساخت وظیفه ناموفق بود.",
 
     "dependencyList": {
+      "clearFilters": "پاک کردن فیلترها",
       "orderLabel": "ترتیب فهرست",
       "orderView": "ترتیب فعلی نما",
       "orderPredecessor": "نام پیش‌نیاز",

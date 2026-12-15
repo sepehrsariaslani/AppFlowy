@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { FieldType } from '@/application/database-yjs/database.type';
 import { YjsDatabaseKey } from '@/application/types';
+import RowPropertyCell from '@/components/database/components/database-row/RowPropertyCell';
+
 import { AITextCell } from '../AITextCell';
 
 const mockSummary = jest.fn();
@@ -14,6 +16,7 @@ let mockType = FieldType.Summary;
 let mockHasSummary = true;
 let mockHasTranslate = false;
 let mockLanguage = 0;
+let mockReadOnly = false;
 const mockTargetField = {
   get: (key: string) => key === YjsDatabaseKey.type ? mockType : key === YjsDatabaseKey.name ? 'سلول خروجی AI' : undefined,
 };
@@ -41,12 +44,24 @@ jest.mock('@/application/database-yjs', () => ({
   ...jest.requireActual('@/application/database-yjs/database.type'),
   useFieldSelector: () => ({ field: mockTargetField, clock: 0 }),
   useDatabase: () => ({ get: () => mockFields }),
+  useCellSelector: () => undefined,
+  useReadOnly: () => mockReadOnly,
   useRowData: () => ({ get: () => mockCells }),
   useDatabaseContext: () => ({
     generateAISummaryForRow: mockHasSummary ? mockSummary : undefined,
     generateAITranslateForRow: mockHasTranslate ? mockTranslate : undefined,
   }),
 }));
+jest.mock('src/components/database/components/cell/Cell', () => ({
+  __esModule: true,
+  default: (props: React.ComponentProps<typeof AITextCell>) => {
+    const { AITextCell: ActualAITextCell } = jest.requireActual<typeof import('../AITextCell')>('../AITextCell');
+
+    return <ActualAITextCell {...props} />;
+  },
+}));
+jest.mock('@/components/database/components/database-row/checklist/ChecklistCell', () => ({ __esModule: true, default: () => null }));
+jest.mock('@/components/database/components/database-row/file-media/FileMediaCell', () => ({ __esModule: true, default: () => null }));
 jest.mock('@/application/database-yjs/cell.parse', () => ({
   getCellDataText: (cell: Map<string, string>) => cell.get(YjsDatabaseKey.data) ?? '',
 }));
@@ -77,11 +92,35 @@ beforeEach(() => {
   mockHasSummary = true;
   mockHasTranslate = false;
   mockLanguage = 0;
+  mockReadOnly = false;
   mockCells.clear();
   mockCells.set('field-source', new Map<string, string>([[YjsDatabaseKey.data, 'کار واقعی']]));
   mockFields.clear();
   mockFields.set('field-1', mockTargetField);
   mockFields.set('field-source', mockSourceField);
+});
+
+it('opens row-page input review from keyboard focus without hovering or generating', () => {
+  const page = <RowPropertyCell rowId='row-1' fieldId='field-1' />;
+  const { rerender } = render(page);
+  const property = screen.getByRole('group', { name: 'سلول خروجی AI' });
+
+  expect(property.tabIndex).toBe(0);
+  expect(screen.queryByRole('button', { name: 'grid.aiCellReviewSources' })).toBeNull();
+  act(() => property.focus());
+  const review = screen.getByRole('button', { name: 'grid.aiCellReviewSources' });
+
+  act(() => review.focus());
+  expect(document.activeElement).toBe(review);
+  fireEvent.click(review);
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
+
+  mockReadOnly = true;
+  rerender(<RowPropertyCell rowId='row-1' fieldId='field-1' />);
+  expect(screen.queryByRole('group', { name: 'سلول خروجی AI' })).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('reviews only effective input names without sending or saving, even after hover ends', async () => {
@@ -270,6 +309,12 @@ it('returns from preview to the existing selection without sending or saving aga
   fireEvent.click(screen.getByRole('checkbox', { name: 'ستون دیگر' }));
   await act(async () => { fireEvent.click(generateDraft()); });
   expect(screen.getByText('پیشنهاد اول')).toBeTruthy();
+  const firstSources = screen.getByText('grid.aiCellPreviewSourceFields').closest('details');
+
+  expect(firstSources?.querySelector('li bdi')?.textContent).toBe('عنوان کار');
+  expect(firstSources?.querySelectorAll('li')).toHaveLength(1);
+  expect(firstSources?.textContent).not.toContain('ستون دیگر');
+  expect(firstSources?.textContent).not.toContain('کار واقعی');
   const back = screen.getByRole('button', { name: 'grid.aiCellReturnToSources' });
 
   back.focus();
@@ -286,6 +331,13 @@ it('returns from preview to the existing selection without sending or saving aga
   await act(async () => { fireEvent.click(generateDraft()); });
   expect(mockSummary).toHaveBeenLastCalledWith({ Content: { 'ستون دیگر': 'محتوای ستون دیگر' } });
   expect(screen.getByText('پیشنهاد دوم')).toBeTruthy();
+  const secondSources = screen.getByText('grid.aiCellPreviewSourceFields').closest('details');
+
+  expect(secondSources?.querySelector('li bdi')?.textContent).toBe('ستون دیگر');
+  expect(secondSources?.querySelectorAll('li')).toHaveLength(1);
+  expect(secondSources?.textContent).not.toContain('عنوان کار');
+  expect(secondSources?.textContent).not.toContain('محتوای ستون دیگر');
+  expect(mockSummary).toHaveBeenCalledTimes(2);
   expect(mockUpdate).not.toHaveBeenCalled();
 });
 
@@ -579,4 +631,26 @@ it('shows the reviewed translation language and refuses a different language bef
   fireEvent.click(screen.getByRole('button', { name: 'button.cancel' }));
   fireEvent.click(screen.getByRole('button', { name: 'grid.aiCellReviewSources' }));
   expect(screen.getByText('grid.aiCellTargetLanguages.french')).toBeTruthy();
+});
+
+it.each(['hover', 'row', 'readonly', 'unmount'] as const)('scopes delayed cell copy to its original cell: %s', async (change) => {
+  let finish!: () => void;
+
+  mockCopyText.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+  const withText = (rowId: string, isHovering: boolean, readOnly = false) => (
+    <AITextCell rowId={rowId} fieldId='field-1' wrap={false} isHovering={isHovering} readOnly={readOnly}
+      cell={{ fieldType: FieldType.Summary, data: 'متن آزمون', createdAt: 0, lastModified: 0 }} />
+  );
+  const view = render(withText('row-1', true));
+
+  fireEvent.click(screen.getByRole('button', { name: 'settings.menu.clickToCopy' }));
+  expect(mockCopyText).toHaveBeenCalledWith('متن آزمون');
+  if (change === 'unmount') view.unmount();
+  else view.rerender(withText(change === 'row' ? 'row-2' : 'row-1', change !== 'hover', change === 'readonly'));
+  await act(async () => finish());
+
+  expect(mockToastSuccess).toHaveBeenCalledTimes(change === 'hover' ? 1 : 0);
+  expect(mockToastError).not.toHaveBeenCalled();
+  expect(mockSummary).not.toHaveBeenCalled();
+  expect(mockUpdate).not.toHaveBeenCalled();
 });

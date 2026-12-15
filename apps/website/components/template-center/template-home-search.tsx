@@ -1,12 +1,15 @@
 'use client';
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTemplatesContext } from './templates-context';
 import { hambaftSiteOrigin } from '@/lib/hambaft-site-metadata';
 
 export default function TemplateHomeSearch() {
   const { searchText, setSearchText } = useTemplatesContext();
   const inputRef = useRef<HTMLInputElement>(null);
+  const [interactive, setInteractive] = useState(false);
+
+  useEffect(() => { setInteractive(true); }, []);
 
   return (
     <div
@@ -18,6 +21,7 @@ export default function TemplateHomeSearch() {
         ref={inputRef}
         aria-label={hambaftSiteOrigin ? 'جست‌وجوی قالب‌ها' : 'Search templates'}
         type='search'
+        disabled={!interactive}
         placeholder={hambaftSiteOrigin ? 'جست‌وجوی قالب…' : 'Search template...'}
         value={searchText}
         onChange={(event) => setSearchText(event.target.value)}

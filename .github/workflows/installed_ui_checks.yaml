@@ -2,12 +2,25 @@ name: Installed UI Checks
 
 on:
   push:
-    branches: [main, develope]
+    branches: [main, develop]
     paths:
       - '.github/workflows/installed_ui_checks.yaml'
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
       - 'frontend/appflowy_flutter/lib/workspace/presentation/settings/shared/settings_radio_select.dart'
       - 'frontend/appflowy_flutter/test/unit_test/row_card_keyboard_activation_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/presentation/local_agent_runner_dialog.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/presentation/local_agent_insert_status.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_edit_document_service.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_append_guard_test.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_insert_policy_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_insert_guard.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/database_timeline_localization_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_unscheduled_count.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/calendar_unscheduled_count_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/feed_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/feed_load_more_button.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/feed_load_more_button_test.dart'
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/widgets/header/*.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/field/field_cell_bloc.dart'
@@ -41,6 +54,11 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/sprint_visible_review.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/row/sprint_plan.dart'
       - 'frontend/appflowy_flutter/test/unit_test/sprint_visible_review_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/form_primary_action_label.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/database/form_primary_action_label_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/cell/bloc/relation_row_search_paging.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/database/relation_row_search_paging_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_numeric_aggregation.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_field_service.dart'
@@ -53,12 +71,28 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/map_tile_*.dart'
       - 'frontend/appflowy_flutter/test/unit_test/map_tile_provider_contract_test.dart'
       - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/board/presentation/board_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/board/presentation/widgets/board_new_column_field.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/board_new_column_test.dart'
   pull_request:
     paths:
       - '.github/workflows/installed_ui_checks.yaml'
       - 'frontend/appflowy_flutter/lib/plugins/database/widgets/card/container/**'
       - 'frontend/appflowy_flutter/lib/workspace/presentation/settings/shared/settings_radio_select.dart'
       - 'frontend/appflowy_flutter/test/unit_test/row_card_keyboard_activation_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/presentation/local_agent_runner_dialog.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/presentation/local_agent_insert_status.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_edit_document_service.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_append_guard_test.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/ai_chat/chat_insert_policy_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/ai_chat/application/chat_insert_guard.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/database_timeline_localization_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/calendar/presentation/calendar_unscheduled_count.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/calendar_unscheduled_count_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/feed_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/feed_load_more_button.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/feed_load_more_button_test.dart'
       - 'frontend/appflowy_flutter/test/unit_test/grid_sub_item_include_menu_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/widgets/header/*.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/field/field_cell_bloc.dart'
@@ -92,6 +126,11 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/sprint_visible_review.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/row/sprint_plan.dart'
       - 'frontend/appflowy_flutter/test/unit_test/sprint_visible_review_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/form_primary_action_label.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/forms/presentation/database_form_dialog.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/database/form_primary_action_label_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/application/cell/bloc/relation_row_search_paging.dart'
+      - 'frontend/appflowy_flutter/test/unit_test/database/relation_row_search_paging_test.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/finite_aggregates.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_numeric_aggregation.dart'
       - 'frontend/appflowy_flutter/lib/plugins/database/application/formula/rollup_field_service.dart'
@@ -104,6 +143,9 @@ on:
       - 'frontend/appflowy_flutter/lib/plugins/database/grid/presentation/map_tile_*.dart'
       - 'frontend/appflowy_flutter/test/unit_test/map_tile_provider_contract_test.dart'
       - 'frontend/appflowy_flutter/test/widget_test/settings_radio_select_test.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/board/presentation/board_page.dart'
+      - 'frontend/appflowy_flutter/lib/plugins/database/board/presentation/widgets/board_new_column_field.dart'
+      - 'frontend/appflowy_flutter/test/widget_test/board_new_column_test.dart'
 
 permissions:
   contents: read
@@ -129,6 +171,8 @@ jobs:
           flutter test
           test/unit_test/row_card_keyboard_activation_test.dart
           test/widget_test/settings_radio_select_test.dart
+          test/widget_test/calendar_unscheduled_count_test.dart
+          test/widget_test/feed_load_more_button_test.dart
           test/unit_test/grid_sub_item_include_menu_test.dart
           test/unit_test/grid_column_resize_handle_test.dart
           test/unit_test/timeline_display_window_test.dart
@@ -141,8 +185,42 @@ jobs:
           test/unit_test/related_subtable_preview_test.dart
           test/unit_test/import_panel_operation_test.dart
           test/unit_test/sprint_visible_review_test.dart
+          test/unit_test/database/form_primary_action_label_test.dart
+          test/unit_test/database/relation_row_search_paging_test.dart
           test/unit_test/rollup_numeric_aggregation_test.dart
           test/unit_test/mobile_view_appearance_test.dart
+      - name: Check native Board column submission
+        shell: bash
+        run: |
+          log=$(mktemp)
+          if flutter test --reporter expanded test/widget_test/board_new_column_test.dart > "$log" 2>&1; then
+            tail -n 40 "$log"
+          else
+            tail -n 100 "$log"
+            exit 1
+          fi
+      - name: Verify the agent insert guard
+        if: always() && steps.pub.outcome == 'success'
+        shell: bash
+        run: |
+          set +e
+          log="$RUNNER_TEMP/installed-agent-insert.log"
+          flutter test --reporter expanded test/unit_test/ai_chat/chat_insert_policy_test.dart > "$log" 2>&1
+          status=$?
+          grep -m 18 -E 'Error:|Expected:|Actual:|Exception:|\[E\]' "$log" || true
+          tail -n 25 "$log"
+          exit "$status"
+      - name: Verify timeline localization
+        if: always() && steps.pub.outcome == 'success'
+        shell: bash
+        run: |
+          set +e
+          log="$RUNNER_TEMP/installed-timeline-locale.log"
+          flutter test --reporter expanded test/widget_test/database_timeline_localization_test.dart > "$log" 2>&1
+          status=$?
+          grep -m 10 -A 10 -E 'Actual:|Exception:|\[WARNING\]|\[ERROR\]' "$log" || true
+          tail -n 25 "$log"
+          exit "$status"
       - name: Verify the tile provider contract
         id: map
         if: always() && steps.pub.outcome == 'success'

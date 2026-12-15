@@ -48,6 +48,16 @@ export default function HambaftAbout() {
           خواندن مستندات هم‌بافت
         </a>
       </section>
+      <section aria-labelledby='hambaft-upstream-title' className='mt-5 rounded-2xl border border-border bg-white p-5 sm:p-7'>
+        <h2 id='hambaft-upstream-title' className='text-lg font-bold text-text-primary'>نسبت هم‌بافت با AppFlowy</h2>
+        <p className='mt-3 max-w-[660px] text-sm leading-7 text-text-secondary'>
+          هم‌بافت بر پایهٔ پروژهٔ AppFlowy توسعه یافته است. معرفی تیم، سرمایه‌گذاران و سرویس‌های AppFlowy مربوط به همان پروژه است، نه هم‌بافت.
+        </p>
+        <a href='https://github.com/AppFlowy-IO/AppFlowy' target='_blank' rel='noopener noreferrer'
+          className='mt-4 inline-flex rounded text-sm font-medium underline underline-offset-4 focus-visible:outline focus-visible:outline-2'>
+          دیدن پروژهٔ AppFlowy در گیت‌هاب
+        </a>
+      </section>
       <nav aria-label='شروع با هم‌بافت' className='mt-6 flex flex-wrap gap-3'>
         <a href='/use-cases/project-management' className={`${button} bg-black text-white`}>دیدن نمونهٔ مدیریت پروژه</a>
         <a href='/help' className={`${button} border border-border text-text-primary`}>راهنمای هم‌بافت</a>

@@ -225,6 +225,59 @@ describe('message sources', () => {
     expect(mockOpenView).not.toHaveBeenCalled();
   });
 
+  it('clears only the answer-source query and keeps focus when the source list shrinks', () => {
+    const web = { id: 'https://example.invalid/release', source: 'web', name: 'خبر ۱۲', title: 'خبر ۱۲' };
+    const local = { id: 'budget-file', source: 'local_file', name: 'بودجه', title: 'بودجه' };
+    const extra = ['الف', 'ب'].map((name) => ({ id: name, name, title: name, source: 'appflowy' }));
+    const { rerender } = render(<MessageSources sources={[web, local, ...extra]} />);
+    const type = screen.getByRole('combobox', { name: 'chat.sources.filterKind' });
+    const search = screen.getByRole('searchbox', { name: 'chat.sources.searchName' }) as HTMLInputElement;
+
+    fireEvent.change(type, { target: { value: 'web' } });
+    fireEvent.change(search, { target: { value: 'بدون تطابق' } });
+    rerender(<MessageSources sources={[web, local]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'search.clear' }));
+
+    expect(screen.getByRole('searchbox', { name: 'chat.sources.searchName' })).toBe(search);
+    expect(document.activeElement).toBe(search);
+    expect(search.value).toBe('');
+    expect((type as HTMLSelectElement).value).toBe('web');
+    expect(screen.getByRole('link', { name: 'خبر ۱۲' })).toBeTruthy();
+    expect(screen.queryByText('بودجه')).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'بدون تطابق' } });
+    fireEvent.keyDown(search, { key: 'Escape' });
+    expect(search.value).toBe('');
+    expect(mockGetView).not.toHaveBeenCalled();
+    expect(mockOpenView).not.toHaveBeenCalled();
+  });
+
+  it('keeps repeated results distinct and retains the same links after filtering', () => {
+    const target = 'https://example.invalid/same-page';
+    const sources = [
+      { id: target, source: 'web', name: target, title: 'نمونه الف', citation_id: 'W1' },
+      { id: target, source: 'web', name: target, title: 'نمونه ب', citation_id: 'W2' },
+      { id: target, source: 'web', name: target, title: 'نمونه پ', citation_id: 'W1' },
+      { id: 'notes', source: 'local_file', name: 'یادداشت' },
+    ];
+    render(<MessageSources sources={sources} />);
+    const selected = screen.getByRole('link', { name: 'نمونه ب' });
+    const descriptor = selected.getAttribute('aria-describedby');
+    const search = screen.getByRole('searchbox', { name: 'chat.sources.searchName' });
+
+    expect(screen.getAllByRole('link')).toHaveLength(3);
+    fireEvent.change(search, { target: { value: 'نمونه ب' } });
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'نمونه ب' })).toBe(selected);
+    expect(selected.getAttribute('aria-describedby')).toBe(descriptor);
+    expect(document.getElementById(descriptor ?? '')?.textContent).toBe('example.invalid');
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.getAllByRole('link')).toHaveLength(3);
+    expect(screen.getByRole('link', { name: 'نمونه ب' })).toBe(selected);
+    expect(mockGetView).not.toHaveBeenCalled();
+    expect(mockOpenView).not.toHaveBeenCalled();
+  });
+
   it('keeps one responsive list, with the mobile disclosure initially collapsed', () => {
     render(<MessageSources sources={[{ id: 'task-view', source: 'appflowy', name: 'پیگیری مشتری', title: 'پیگیری مشتری' }]} />);
     const mobile = screen.getByTestId('chat-source-toggle-mobile');

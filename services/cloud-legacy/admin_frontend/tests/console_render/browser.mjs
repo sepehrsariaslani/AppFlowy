@@ -78,7 +78,8 @@ try {
           buttonFont: getComputedStyle(document.querySelector('#logoutBtn')).fontFamily,
           fontFaces: document.fonts.size,
           email: accountEmail && selfProfile.contains(accountEmail) ? getComputedStyle(accountEmail).direction : null,
-          menuX: menu.left, mainX: main.left, menuBottom: menu.bottom, mainTop: main.top,
+          menuX: menu.left, mainX: main.left, mainRight: main.right,
+          menuBottom: menu.bottom, mainTop: main.top,
           width: root.clientWidth, scrollWidth: root.scrollWidth,
           unfocusedSkipWidth: skip.getBoundingClientRect().width,
           brand: [brand?.dataset.consoleBrand, brand?.getAttribute('aria-hidden'), brand?.getBoundingClientRect().width],
@@ -87,7 +88,7 @@ try {
       assert.equal(geometry.language, 'fa');
       assert.equal(geometry.direction, 'rtl');
       assert.equal(geometry.email, 'ltr');
-      assert.match(geometry.font, /^["']?Peyda["']?,\s*Tahoma,/);
+      assert.match(geometry.font, /^["']?Peyda["']?,\s*["']?Inter["']?,\s*system-ui,\s*sans-serif$/);
       assert.equal(geometry.buttonFont, geometry.font);
       assert.equal(geometry.fontFaces, 4, 'administrator shell must bundle the four local Peyda weights');
       assert.deepEqual(loadedFonts, ['loaded', 'loaded', 'loaded', 'loaded']);
@@ -107,6 +108,8 @@ try {
       assert.ok(geometry.unfocusedSkipWidth <= 1, 'skip link should be visually hidden until focused');
       if (mobile) {
         assert.equal(geometry.width, 390);
+        assert.ok(geometry.mainX >= -1 && geometry.mainRight <= geometry.width + 1,
+          'the padded main panel must fit inside the mobile viewport');
         assert.ok(geometry.menuBottom <= geometry.mainTop + 1, 'mobile menu should be above content');
         const headerButtons = await execute(`
           return Array.from(document.querySelectorAll('#top-menu-bar button.button'), (button) => {
@@ -116,8 +119,20 @@ try {
         `);
         assert.deepEqual(headerButtons, [true, true, true], 'mobile header controls should be reachable touch targets');
       } else {
-        assert.ok(geometry.width > 640);
+        assert.ok(geometry.width > 760);
         assert.ok(geometry.menuX > geometry.mainX, 'desktop menu should be on the right');
+        for (const [width, direction, sidebar] of [[760, 'column', 'flex'], [761, 'row', 'grid']]) {
+          await run(`/session/${session}/window/rect`, 'POST', { width, height: 850 });
+          const layout = await execute(`
+            const body = document.querySelector('.admin-console-body');
+            const sidebar = document.querySelector('#sidebar');
+            return { width: innerWidth, direction: getComputedStyle(body).flexDirection,
+              sidebar: getComputedStyle(sidebar).display };
+          `);
+          assert.deepEqual(layout, { width, direction, sidebar },
+            `${width}px must use the correct console and sidebar layout`);
+        }
+        await run(`/session/${session}/window/rect`, 'POST', { width: 1120, height: 850 });
       }
 
       await press('\uE004');
@@ -379,10 +394,12 @@ try {
                 id: name.id,
                 text: name.textContent.trim(),
                 references: links.map((link) => {
-                  const ids = link.getAttribute('aria-describedby')?.split(/\\s+/) ?? [];
+                  const ids = link.getAttribute('aria-labelledby')?.split(/\\s+/) ?? [];
+                  const action = document.getElementById(ids[0]);
                   const note = document.getElementById('console-template-external-note');
-                  return ids.length === 2 && document.getElementById(ids[0]) === name &&
-                    document.getElementById(ids[1]) === note &&
+                  return ids.length === 2 && document.getElementById(ids[1]) === name &&
+                    action !== null && link.contains(action) && action.textContent.trim() === link.textContent.trim() &&
+                    document.getElementById(link.getAttribute('aria-describedby')) === note &&
                     note?.textContent.includes('در برگهٔ جدید باز می‌شوند') && link.target === '_blank';
                 }),
               };
@@ -489,9 +506,16 @@ try {
         sort.click();
         const ascending = missingLast();
         sort.click();
-        return [missing.textContent.trim(), ascending, missingLast(), getComputedStyle(missing).direction];
+        const actions = [...missing.closest('tr').querySelectorAll('button[hx-get], button[hx-delete]')];
+        const descriptions = actions.map((button) => {
+          const description = document.getElementById(button.getAttribute('aria-describedby'));
+          return description === missing ? description.textContent.trim() : null;
+        });
+        return [missing.textContent.trim(), ascending, missingLast(), getComputedStyle(missing).direction, descriptions];
       `);
-      assert.deepEqual(contact, ['ایمیلی ثبت نشده است.', true, true, 'rtl']);
+      assert.deepEqual(contact, ['ایمیلی ثبت نشده است.', true, true, 'rtl', [
+        'ایمیلی ثبت نشده است.', 'ایمیلی ثبت نشده است.',
+      ]]);
       await setSearch('ایمیلی');
       assert.equal((await readUsers()).visible, 0);
       await setSearch('valid@example');
@@ -1000,22 +1024,26 @@ try {
         target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
         const notice = [...document.querySelectorAll('.message[role=alert]')].at(-1);
         const text = notice?.textContent;
-        const leftOf = (token) => {
-          const index = text.indexOf(token);
+        const code = '403';
+        const index = text?.indexOf(code) ?? -1;
+        let codeVisible = false;
+        if (index >= 0 && notice.firstChild?.nodeType === Node.TEXT_NODE) {
           const range = document.createRange();
           range.setStart(notice.firstChild, index);
-          range.setEnd(notice.firstChild, index + token.length);
-          return range.getBoundingClientRect().left;
-        };
+          range.setEnd(notice.firstChild, index + code.length);
+          const rect = range.getBoundingClientRect();
+          codeVisible = rect.width > 0 && rect.height > 0 &&
+            rect.left >= 0 && rect.right <= innerWidth;
+        }
         return {
           text, dir: notice ? getComputedStyle(notice).direction : null,
           bidi: notice ? getComputedStyle(notice).unicodeBidi : null,
-          statusInReadingOrder: notice && leftOf('403') < leftOf('Forbidden'),
+          codeVisible,
         };
       `);
       assert.deepEqual(failure, {
-        text: 'دسترسی لازم برای این درخواست وجود ندارد.\n403: Forbidden\n<fixture>',
-        dir: 'rtl', bidi: 'plaintext', statusInReadingOrder: true,
+        text: 'دسترسی لازم برای این درخواست وجود ندارد.\nکد خطا: 403',
+        dir: 'rtl', bidi: 'plaintext', codeVisible: true,
       });
       const unavailable = await execute(`
         const target = document.getElementById('none');
@@ -1023,7 +1051,7 @@ try {
         target.dispatchEvent(new CustomEvent('htmx:afterRequest', { bubbles: true, detail }));
         return [...document.querySelectorAll('.message[role=alert]')].at(-1)?.textContent;
       `);
-      assert.equal(unavailable, 'سرویس موقتاً در دسترس نیست.\n503: Service Unavailable\nfixture');
+      assert.equal(unavailable, 'سرویس موقتاً در دسترس نیست.\nکد خطا: 503');
       console.log('Persian console known notification checks passed');
 
       await run(`/session/${session}/url`, 'POST', { url: new URL('../legacy-login.html', page).href });
@@ -1036,6 +1064,8 @@ try {
         return {
           language: root.lang, direction: getComputedStyle(form).direction,
           emailDirection: getComputedStyle(email).direction,
+          passwordHelp: [...(password.getAttribute('aria-describedby') ?? '').split(/\\s+/)]
+            .map((id) => document.getElementById(id)?.textContent.trim()).filter(Boolean),
           labels: [email, password].map((input) => input.labels[0].textContent.trim()),
           endpoints: [...form.querySelectorAll('button')].map((button) => button.getAttribute('hx-post')),
           redirectsTo: form.elements.namedItem('redirect_to').value,
@@ -1050,6 +1080,7 @@ try {
       assert.equal(login.language, 'fa');
       assert.equal(login.direction, 'rtl');
       assert.equal(login.emailDirection, 'ltr');
+      assert.deepEqual(login.passwordHelp, ['اگر گذرواژه وارد نکنید، پیوند ورود به ایمیلتان فرستاده می‌شود.']);
       assert.deepEqual(login.labels, ['ایمیل', 'گذرواژه']);
       assert.deepEqual(login.endpoints, ['../web-api/signin', '../web-api/signup']);
       assert.equal(login.redirectsTo, '/web/admin/home');

@@ -4,6 +4,7 @@ import React from 'react';
 import CertificateBlockBg from '@/assets/images/sections/certificate-block-bg.webp';
 import ProjectTrackerMobileUI from '@/assets/images/download/project-tracker-mobile-ui.webp';
 import AppStoreBadges from '@/components/shared/app-store-badges';
+import PersianMobileTrackerIllustration from '@/components/shared/persian-mobile-tracker-illustration';
 import { cn } from '@/lib/utils';
 
 interface MobileAppBannerProps {
@@ -44,13 +45,16 @@ function MobileAppBanner({
           </div>
 
           {/* The phone intentionally overflows the panel bottom and is clipped by it. */}
-          <div className='relative z-[1] h-[360px] w-[260px] shrink-0 sm:h-[440px] sm:w-[290px] lg:h-[515px] lg:w-[315px]'>
-            <Image
-              alt={persianUpstream ? 'نمونهٔ تابلوی پیگیری پروژه در نسخهٔ موبایل AppFlowy' : 'AppFlowy Project Tracker board on a phone'}
-              className={'absolute left-0 top-0 h-auto w-full max-w-none'}
-              sizes={'(min-width: 1024px) 315px, 290px'}
-              src={ProjectTrackerMobileUI}
-            />
+          <div data-testid={persianUpstream ? 'upstream-mobile-tracker-slot' : undefined}
+            className='relative z-[1] h-[360px] w-[260px] shrink-0 sm:h-[440px] sm:w-[290px] lg:h-[515px] lg:w-[315px]'>
+            {persianUpstream ? <PersianMobileTrackerIllustration /> : (
+              <Image
+                alt='AppFlowy Project Tracker board on a phone'
+                className='absolute left-0 top-0 h-auto w-full max-w-none'
+                sizes='(min-width: 1024px) 315px, 290px'
+                src={ProjectTrackerMobileUI}
+              />
+            )}
           </div>
         </div>
       </section>

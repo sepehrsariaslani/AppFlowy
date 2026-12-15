@@ -36,10 +36,16 @@ jest.mock('@/application/database-yjs', () => ({
   useFieldsSelector: jest.fn(),
   useFieldSelector: jest.fn(),
   useGalleryLayoutSettings: jest.fn(),
+  usePrimaryFieldId: () => undefined,
   useReadOnly: jest.fn(),
   useRowOrdersSelector: jest.fn(),
 }));
 jest.mock('@/application/database-yjs/hooks/useNativeViewExtra', () => ({ useNativeViewExtra: jest.fn() }));
+const mockAccountId = jest.fn<string | undefined, []>();
+jest.mock('@/components/main/app.hooks', () => ({
+  useIsAuthenticatedOptional: () => Boolean(mockAccountId()),
+  useAuthenticatedUserIdOptional: () => mockAccountId(),
+}));
 jest.mock('@/application/database-yjs/dispatch', () => ({ useReorderRowDispatch: () => jest.fn() }));
 jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowOrders: jest.fn() }));
 jest.mock('@/components/database/components/conditions/DatabaseSearchContext', () => ({
@@ -48,19 +54,35 @@ jest.mock('@/components/database/components/conditions/DatabaseSearchContext', (
 jest.mock('@/components/database/feed/useFeedSearch', () => ({
   useFeedSearch: jest.fn(({ rows }: { rows: unknown }) => rows),
 }));
+let mockGalleryLanguage = 'en';
+
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string, values?: { value?: string }) => key === 'nativeSprint.taskCount' ? `${key}:${values?.value}` : key,
+    i18n: { resolvedLanguage: mockGalleryLanguage },
+  }),
 }));
+
+const mockLoadedCards = new Set<string>();
 
 jest.mock('../GalleryCard', () => ({
   __esModule: true,
-  default: ({ fields, rowId, onOpenRow }: {
+  default: ({ fields, rowId, onOpenRow, reportRowLoad, visibleSubItemCount }: {
     fields: Array<{ fieldId: string }>; rowId: string; onOpenRow?: (rowId: string) => void;
-  }) => (
-    <button type='button' data-gallery-open-row={rowId} data-field-ids={fields.map((field) => field.fieldId).join(',')}
+    reportRowLoad?: (id: string, loaded: boolean) => void; visibleSubItemCount?: number;
+  }) => {
+    const loaded = mockLoadedCards.has(rowId);
+
+    jest.requireActual('react').useEffect(() => {
+      if (!loaded || !reportRowLoad) return;
+      reportRowLoad(rowId, true);
+      return () => reportRowLoad(rowId, false);
+    }, [loaded, reportRowLoad, rowId]);
+    return <button type='button' data-gallery-open-row={rowId} data-field-ids={fields.map((field) => field.fieldId).join(',')}
+      data-child-count={visibleSubItemCount}
       data-testid={`mock-gallery-card-${rowId}`}
-      onClick={() => onOpenRow?.(rowId)} />
-  ),
+      onClick={() => onOpenRow?.(rowId)} />;
+  },
 }));
 const mockUseGalleryView = jest.fn();
 
@@ -132,6 +154,8 @@ describe('Gallery pagination lifecycle', () => {
 
   beforeEach(() => {
     resizeObserverRecords = [];
+    mockLoadedCards.clear();
+    mockAccountId.mockReturnValue(undefined);
     scrollHeight = 500;
     jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery', extra: null });
     jest.mocked(useFieldSelector).mockReturnValue({ field: undefined, clock: 0 });
@@ -205,6 +229,98 @@ describe('Gallery pagination lifecycle', () => {
     } else {
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollHeight');
     }
+  });
+
+  it('reviews only displayed ungrouped Gallery cards in the authenticated editable view', () => {
+    scrollHeight = 2_000; // Keep auto-pagination idle until the fixture changes the search.
+    mockAccountId.mockReturnValue('owner');
+    mockUseDatabaseContext.mockReturnValue({
+      ...mockUseDatabaseContext(),
+      workspaceId: 'workspace',
+      canWrite: true,
+    });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-owner',
+      extra: {
+        databaseSprintsV1: {
+          version: 1,
+          assignments: { 'row-0': 'visible', 'row-1': 'filtered', 'row-99': 'later' },
+          sprints: [
+            { id: 'visible', name: 'Visible sprint', phase: 'active', start: '2026-12-01', end: '2026-12-07' },
+            { id: 'filtered', name: 'Filtered sprint', phase: 'planned', start: '2026-12-08', end: '2026-12-14' },
+            { id: 'later', name: 'Later sprint', phase: 'planned', start: '2026-12-15', end: '2026-12-22' },
+          ],
+        },
+      },
+    });
+    const { rerender } = render(<Gallery />);
+
+    expect(screen.getByText('Visible sprint')).toBeTruthy();
+    expect(screen.getByText('Filtered sprint')).toBeTruthy();
+    expect(screen.queryByText('Later sprint')).toBeNull();
+
+    mockUseDatabaseSearch.mockReturnValue({ query: 'example', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue([rows[0], rows[99]]);
+    rerender(<Gallery />);
+    expect(screen.getByText('Visible sprint')).toBeTruthy();
+    expect(screen.getByText('Later sprint')).toBeTruthy();
+    expect(screen.queryByText('Filtered sprint')).toBeNull();
+
+    mockUseReadOnly.mockReturnValue(true);
+    rerender(<Gallery />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
+
+  it('offers to clear an unmatched flat Gallery search without removing creation', () => {
+    const clearSearch = jest.fn();
+
+    mockUseDatabaseSearch.mockReturnValue({ query: 'پیدا نشد', setQuery: jest.fn(), clearSearch });
+    mockUseFeedSearch.mockReturnValue([]);
+    const { rerender } = render(<Gallery />);
+
+    expect(screen.getByTestId('database-search-empty-state').textContent).toContain('gallery.noSearchResultsYet');
+    expect(screen.getByRole('button', { name: 'New row' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'databaseSearch.clearSearch' }));
+    expect(clearSearch).toHaveBeenCalledWith({ focusSearch: true });
+
+    mockUseFeedSearch.mockReturnValue([rows[0]]);
+    rerender(<Gallery />);
+    expect(screen.queryByTestId('database-search-empty-state')).toBeNull();
+    expect(screen.getByTestId('mock-gallery-card-row-0')).toBeTruthy();
+  });
+
+  it('counts only opt-in loaded sub-items on the current flat Gallery page', () => {
+    scrollHeight = 2_000;
+    mockAccountId.mockReturnValue('account');
+    mockUseDatabaseContext.mockReturnValue({
+      activeViewId: 'gallery-view', workspaceId: 'workspace', canWrite: true,
+    } as ReturnType<typeof useDatabaseContext>);
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'account:workspace:gallery',
+      extra: { databaseSubItemsV1: { version: 1, enabled: true, parents: {
+        'row-1': 'row-0', 'row-2': 'row-0', 'row-99': 'row-0', missing: 'row-0',
+      } } },
+    });
+    ['row-0', 'row-1', 'row-99'].forEach((id) => mockLoadedCards.add(id));
+
+    const { rerender } = render(<Gallery />);
+    const parent = () => screen.getByTestId('mock-gallery-card-row-0');
+
+    expect(parent().getAttribute('data-child-count')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'gallery.visibleSubItems' }));
+    expect(parent().getAttribute('data-child-count')).toBe('1');
+    expect(screen.queryByTestId('mock-gallery-card-row-99')).toBeNull();
+
+    mockUseDatabaseSearch.mockReturnValue({ query: 'parent only', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue([rows[0]]);
+    rerender(<Gallery />);
+    expect(parent().getAttribute('data-child-count')).toBeNull();
+
+    mockUseReadOnly.mockReturnValue(true);
+    mockUseFeedSearch.mockReturnValue([rows[0], rows[1]]);
+    rerender(<Gallery />);
+    expect(screen.queryByRole('button', { name: 'gallery.visibleSubItems' })).toBeNull();
+    expect(parent().getAttribute('data-child-count')).toBeNull();
   });
 
   it('distinguishes a confirmed empty read-only gallery from loading', () => {
@@ -286,6 +402,15 @@ describe('Gallery pagination lifecycle', () => {
 
     expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(50);
     expect(screen.getByTestId('gallery-load-more').textContent).toContain('1950');
+    try {
+      mockGalleryLanguage = 'fa';
+      rerender(<Gallery />);
+      expect(screen.getByTestId('gallery-load-more').textContent).toContain('(۱۹۵۰)');
+      expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(50);
+    } finally {
+      mockGalleryLanguage = 'en';
+    }
+    rerender(<Gallery />);
     expect(mockUsePublishRowOrders).toHaveBeenLastCalledWith(candidates, true, { layout: 'gallery', query: 'row' });
     fireEvent.click(screen.getByTestId('gallery-load-more'));
     expect(screen.getAllByTestId(/^mock-gallery-card-/)).toHaveLength(80);
@@ -373,11 +498,11 @@ describe('Gallery pagination lifecycle', () => {
     Array.from({ length: count }, (_, index) => ({ height: 36, id: `${prefix}-${index}` }));
 
   function mockGroupedView(
-    groups: Array<{ id: string; rows: ReturnType<typeof groupRows>; isDefault?: boolean }>,
+    groups: Array<{ id: string; rows: ReturnType<typeof groupRows>; isDefault?: boolean; collapsed?: boolean }>,
     fieldName = 'Status',
     fieldType = 3
   ) {
-    const gridGroups = groups.map((group) => ({ ...group, collapsed: false, isDefault: !!group.isDefault, label: group.id }));
+    const gridGroups = groups.map((group) => ({ ...group, collapsed: !!group.collapsed, isDefault: !!group.isDefault, label: group.id }));
 
     mockUseGalleryView.mockReturnValue({
       compactMode: false,
@@ -543,6 +668,118 @@ describe('Gallery pagination lifecycle', () => {
     expect(within(screen.getByTestId('gallery-subgroup-unknown')).getByTestId('mock-gallery-card-task-0')).toBeTruthy();
     expect(screen.queryByTestId('gallery-subgroup-unchecked')).toBeNull();
 
+    unmount();
+    rowDoc.destroy();
+    fieldDoc.destroy();
+  });
+
+  it('reviews only distinct cards rendered in open primary Gallery groups', () => {
+    const first = groupRows('open', 60);
+
+    mockGroupedView([
+      { id: 'open', rows: first },
+      { id: 'duplicate', rows: first.slice(0, 1) },
+      { id: 'collapsed', rows: groupRows('closed', 1), collapsed: true },
+    ]);
+    mockAccountId.mockReturnValue('owner');
+    mockUseDatabaseContext.mockReturnValue({
+      ...mockUseDatabaseContext(), workspaceId: 'workspace', canWrite: true,
+    });
+    const extra = {
+      databaseSprintsV1: {
+        version: 1,
+        assignments: { 'open-0': 'visible', 'open-59': 'later', 'closed-0': 'collapsed' },
+        sprints: [
+          { id: 'visible', name: 'Visible sprint', phase: 'active', start: '2026-12-01', end: '2026-12-07' },
+          { id: 'later', name: 'Later sprint', phase: 'planned', start: '2026-12-08', end: '2026-12-14' },
+          { id: 'collapsed', name: 'Collapsed sprint', phase: 'planned', start: '2026-12-15', end: '2026-12-22' },
+        ],
+      },
+    };
+    jest.mocked(useNativeViewExtra).mockReturnValue({ scope: 'gallery-owner', extra });
+    const { rerender } = render(<Gallery />);
+    const visible = screen.getByText('Visible sprint').closest('li')!;
+
+    expect(visible.textContent).toContain('nativeSprint.taskCount:1');
+    expect(screen.queryByText('Later sprint')).toBeNull();
+    expect(screen.queryByText('Collapsed sprint')).toBeNull();
+    fireEvent.click(screen.getByTestId('gallery-load-more'));
+    expect(screen.getByText('Later sprint')).toBeTruthy();
+    expect(screen.queryByText('Collapsed sprint')).toBeNull();
+
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-owner',
+      extra: { ...extra, databaseSubgroupV1: { version: 1, fieldId: 'secondary' } },
+    });
+    rerender(<Gallery />);
+    expect(screen.queryByText('nativeSprint.overview')).toBeNull();
+  });
+
+  it('reviews only distinct cards in open secondary Gallery sections and the current page', () => {
+    const fieldDoc = new Y.Doc();
+    const rowDoc = new Y.Doc() as YDoc;
+    const field = fieldDoc.getMap('field') as YDatabaseField;
+    const typeOptions = new Y.Map();
+    const multiSelect = new Y.Map();
+    const row = new Y.Map();
+    const cells = new Y.Map();
+    const value = new Y.Map();
+
+    field.set(YjsDatabaseKey.type, FieldType.MultiSelect);
+    field.set(YjsDatabaseKey.type_option, typeOptions);
+    typeOptions.set(String(FieldType.MultiSelect), multiSelect);
+    multiSelect.set(YjsDatabaseKey.content, JSON.stringify({ options: [{ id: 'a', name: 'Group A' }, { id: 'b', name: 'Group B' }] }));
+    rowDoc.getMap(YjsEditorKey.data_section).set(YjsEditorKey.database_row, row);
+    row.set(YjsDatabaseKey.cells, cells);
+    cells.set('secondary', value);
+    value.set(YjsDatabaseKey.field_type, FieldType.MultiSelect);
+    value.set(YjsDatabaseKey.data, 'a,b');
+    mockGroupedView([{ id: 'open', rows: groupRows('task', 60) }]);
+    mockAccountId.mockReturnValue('owner');
+    mockUseDatabaseContext.mockReturnValue({
+      ...mockUseDatabaseContext(), workspaceId: 'workspace', canWrite: true, rowMap: { 'task-0': rowDoc },
+    });
+    jest.mocked(useFieldSelector).mockReturnValue({ field, clock: 0 });
+    jest.mocked(useNativeViewExtra).mockReturnValue({
+      scope: 'gallery-owner',
+      extra: {
+        databaseSubgroupV1: { version: 1, fieldId: 'secondary' },
+        databaseSprintsV1: {
+          version: 1,
+          assignments: { 'task-0': 'visible', 'task-59': 'later' },
+          sprints: [
+            { id: 'visible', name: 'Visible sprint', phase: 'active', start: '2026-12-01', end: '2026-12-07' },
+            { id: 'later', name: 'Later sprint', phase: 'planned', start: '2026-12-08', end: '2026-12-14' },
+          ],
+        },
+      },
+    });
+
+    const { rerender, unmount } = render(<Gallery />);
+
+    expect(screen.getAllByTestId('mock-gallery-card-task-0')).toHaveLength(2);
+    expect(screen.getByText('Visible sprint').closest('li')?.textContent).toContain('nativeSprint.taskCount:1');
+    expect(screen.queryByText('Later sprint')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Group A' }));
+    expect(screen.getAllByTestId('mock-gallery-card-task-0')).toHaveLength(1);
+    expect(screen.getByText('Visible sprint')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Group B' }));
+    expect(screen.queryByText('Visible sprint')).toBeNull();
+    fireEvent.click(screen.getByTestId('gallery-load-more'));
+    expect(screen.getByText('Later sprint')).toBeTruthy();
+    expect(screen.queryByText('Visible sprint')).toBeNull();
+
+    mockUseDatabaseSearch.mockReturnValue({ query: 'اولین کارت', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue(groupRows('task', 1));
+    rerender(<Gallery />);
+    expect(screen.queryByText('Later sprint')).toBeNull();
+    expect(screen.queryByText('Visible sprint')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Group A' }));
+    expect(screen.getByText('Visible sprint')).toBeTruthy();
+
+    mockAccountId.mockReturnValue(undefined);
+    rerender(<Gallery />);
+    expect(screen.queryByText('Visible sprint')).toBeNull();
     unmount();
     rowDoc.destroy();
     fieldDoc.destroy();

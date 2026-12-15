@@ -595,8 +595,9 @@ class _FormulaRichTextCellState extends State<_FormulaRichTextCell> {
     Color? background;
     for (final style in run.styles) {
       if (style.endsWith('_background')) {
+        // Preserve the rounded 8-bit alpha used by the former opacity call.
         background = _color(style.substring(0, style.length - 11), dark)
-            ?.withOpacity(dark ? .28 : .18);
+            ?.withAlpha(dark ? 71 : 46);
       } else {
         foreground = _color(style, dark) ?? foreground;
       }

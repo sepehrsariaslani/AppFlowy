@@ -431,7 +431,6 @@ class _PaletteCommands extends StatelessWidget {
     unawaited(
       showDialog<void>(
         context: context,
-        useRootNavigator: true,
         builder: (_) => QuickCaptureDialog(
           onSave: (title, content) async {
             if (spaceBloc == null || spaceBloc.isClosed) {

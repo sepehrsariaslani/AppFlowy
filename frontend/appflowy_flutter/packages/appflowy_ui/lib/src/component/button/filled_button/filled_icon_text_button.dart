@@ -190,21 +190,25 @@ class AFFilledIconTextButton extends StatelessWidget {
         final foreground = disabled ? textColor : readableSemanticForeground(
           fill, theme.surfaceColorScheme.primary, textColor,
         );
-        return LayoutBuilder(builder: (context, constraints) {
-          final label = Text(text, textAlign: TextAlign.center,
-            style: size.buildTextStyle(context).copyWith(color: foreground),
-          );
-          return Row(
-            mainAxisSize: constraints.hasBoundedWidth ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              IconTheme.merge(data: IconThemeData(color: foreground),
-                child: iconBuilder(context, isHovering, disabled)),
-              SizedBox(width: theme.spacing.s),
-              if (constraints.hasBoundedWidth) Flexible(child: label) else label,
-            ],
-          );
-        });
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final label = Text(text, textAlign: TextAlign.center,
+              style: size.buildTextStyle(context).copyWith(color: foreground),
+            );
+            return Row(
+              mainAxisSize: constraints.hasBoundedWidth ? MainAxisSize.max : MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconTheme.merge(
+                  data: IconThemeData(color: foreground),
+                  child: iconBuilder(context, isHovering, disabled),
+                ),
+                SizedBox(width: theme.spacing.s),
+                if (constraints.hasBoundedWidth) Flexible(child: label) else label,
+              ],
+            );
+          },
+        );
       },
     );
   }

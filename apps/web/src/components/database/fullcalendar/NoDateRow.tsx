@@ -1,8 +1,10 @@
 import { Draggable } from '@fullcalendar/interaction';
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useCellSelector, useDatabaseContext } from '@/application/database-yjs';
 import { useReadOnly } from '@/application/database-yjs/context';
+import { ReactComponent as OpenIcon } from '@/assets/icons/center_peek.svg';
 import { ReactComponent as DragIcon } from '@/assets/icons/drag.svg';
 import { Cell } from '@/components/database/components/cell';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -19,6 +21,7 @@ interface NoDateRowProps {
 }
 
 export function NoDateRow({ rowId, primaryFieldId, isWeekView, onDragStart, isDragging = false }: NoDateRowProps) {
+  const { t } = useTranslation();
   const toRow = useDatabaseContext()?.navigateToRow;
   const readOnly = useReadOnly();
   const cell = useCellSelector({
@@ -26,6 +29,8 @@ export function NoDateRow({ rowId, primaryFieldId, isWeekView, onDragStart, isDr
     fieldId: primaryFieldId || '',
   });
 
+  const title = cell?.data?.toString().trim() || t('calendar.defaultNewCalendarTitle');
+  const openLabel = t('calendar.settings.openUndatedRecord', { title });
   const dragRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -80,7 +85,7 @@ export function NoDateRow({ rowId, primaryFieldId, isWeekView, onDragStart, isDr
             </div>
           </TooltipTrigger>
           <TooltipContent side='left' align='center'>
-            Drag to the calendar
+            {t('calendar.settings.dragToCalendar')}
           </TooltipContent>
         </Tooltip>
       )}
@@ -104,16 +109,26 @@ export function NoDateRow({ rowId, primaryFieldId, isWeekView, onDragStart, isDr
               }}
               readOnly
               cell={cell}
-              placeholder='Empty'
+              placeholder={t('calendar.defaultNewCalendarTitle')}
               rowId={rowId}
               fieldId={primaryFieldId}
             />
           </div>
         </TooltipTrigger>
-        <TooltipContent side='left' align='center'>{`Click to open ${
-          cell?.data?.toString() || 'event'
-        }`}</TooltipContent>
+        {toRow && <TooltipContent side='left' align='center'>{openLabel}</TooltipContent>}
       </Tooltip>
+      {toRow && (
+        <button type='button' aria-label={openLabel}
+          className='flex h-7 w-7 shrink-0 items-center justify-center rounded text-icon-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
+          onMouseDownCapture={(event) => event.stopPropagation()}
+          onTouchStartCapture={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            toRow(rowId);
+          }}>
+          <OpenIcon aria-hidden='true' className='h-5 w-5' />
+        </button>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { memo, type UIEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, type UIEvent, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
   GroupColumn,
@@ -23,6 +23,7 @@ import { useColumnsDrag } from '@/components/database/components/board/drag-and-
 import {
   BoardColumnCalculationsContext,
   BoardColumnDisplayContext,
+  BoardSprintViewContext,
 } from '@/components/database/components/board/group/board-display-context';
 import { BoardNoGroup } from '@/components/database/components/board/group/BoardNoGroup';
 import Columns from '@/components/database/components/board/group/Columns';
@@ -33,6 +34,8 @@ import DatabaseStickyBottomOverlay from '@/components/database/components/sticky
 import DatabaseStickyHorizontalScrollbar from '@/components/database/components/sticky-overlay/DatabaseStickyHorizontalScrollbar';
 import DatabaseStickyTopOverlay from '@/components/database/components/sticky-overlay/DatabaseStickyTopOverlay';
 import { DatabaseBulkToolbar, useDatabaseBulkSelection } from '@/components/database/grid/DatabaseBulkSelection';
+import { VisibleSprintOverview } from '@/components/database/grid/GridSprintOverview';
+import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { getScrollParent } from '@/components/global-comment/utils';
 import { TooltipGroupProvider } from '@/components/ui/tooltip';
 
@@ -95,7 +98,10 @@ function HydratedGroup(props: HydratedGroupProps) {
   const context = useDatabaseContext();
   const readOnly = useReadOnly();
   const { activeViewId, canWrite, databaseDoc, dataSource, isDashboardWidget, isDocumentBlock,
-    templateEditingRowId, variant } = context;
+    templateEditingRowId, variant, workspaceId } = context;
+  const sprintView = useContext(BoardSprintViewContext);
+  const authenticated = useIsAuthenticatedOptional();
+  const accountId = useAuthenticatedUserIdOptional();
   const { editingCardId, creatingColumnId, pendingColumnId } = useBoardSelection();
   const { columns, groupResult, groupId, fieldId } = props;
   const rowIds = useMemo(() => visibleBoardBulkRows(columns, groupResult), [columns, groupResult]);
@@ -103,6 +109,7 @@ function HydratedGroup(props: HydratedGroupProps) {
   const canSelect = Boolean(activeViewId) && canWrite === true && !readOnly && !isDocumentBlock && !isDashboardWidget &&
     !templateEditingRowId && variant !== UIVariant.Publish && dataSource?.type !== 'history';
   const mode = useDatabaseBulkSelection({ canSelect, rowIds, scope });
+  const sprintRowIds = useMemo(() => [...rowIds], [rowIds]);
   const bulkContext = useMemo(() => mode.active ? { selection: mode.selection, busy: mode.busy, rowIds } : null,
     [mode.active, mode.selection, mode.busy, rowIds]);
   // Freeze card mutations, ordinary navigation and drag handling within the board
@@ -116,6 +123,9 @@ function HydratedGroup(props: HydratedGroupProps) {
       <DatabaseBulkToolbar canSelect={canSelect} mode={mode} testId='board-bulk-toolbar'
         startDisabled={!rowIds.size || Boolean(editingCardId || creatingColumnId || pendingColumnId)} />
       <DatabaseContext.Provider value={canvasContext}>
+        {sprintView && canSelect && authenticated && accountId && workspaceId && !mode.active && (
+          <VisibleSprintOverview scope={sprintView.scope} extra={sprintView.extra} rowIds={sprintRowIds} />
+        )}
         <BoardBulkSelectionContext.Provider value={bulkContext}>
           <HydratedGroupContent {...props} />
         </BoardBulkSelectionContext.Provider>

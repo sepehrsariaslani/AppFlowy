@@ -1,11 +1,8 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 
 import 'package:appflowy/core/helpers/url_launcher.dart';
 import 'package:appflowy/generated/locale_keys.g.dart';
 import 'package:easy_localization/easy_localization.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 enum _FlowyMobileStateContainerType {
   info,
@@ -71,34 +68,23 @@ class FlowyMobileStateContainer extends StatelessWidget {
             ),
             if (_stateType == _FlowyMobileStateContainerType.error) ...[
               const SizedBox(height: 8),
-              FutureBuilder(
-                future: PackageInfo.fromPlatform(),
-                builder: (context, snapshot) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () {
-                          final String? version = snapshot.data?.version;
-                          final String os = Platform.operatingSystem;
-                          afLaunchUrlString(
-                            'https://docs.hambaft.ir/',
-                          );
-                        },
-                        child: Text(
-                          LocaleKeys.workspace_errorActions_reportIssue.tr(),
-                        ),
-                      ),
-                      OutlinedButton(
-                        onPressed: () =>
-                            afLaunchUrlString('https://discord.gg/JucBXeU2FE'),
-                        child: Text(
-                          LocaleKeys.workspace_errorActions_reachOut.tr(),
-                        ),
-                      ),
-                    ],
-                  );
-                },
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => afLaunchUrlString('https://docs.hambaft.ir/'),
+                    child: Text(
+                      LocaleKeys.workspace_errorActions_reportIssue.tr(),
+                    ),
+                  ),
+                  OutlinedButton(
+                    onPressed: () =>
+                        afLaunchUrlString('https://discord.gg/JucBXeU2FE'),
+                    child: Text(
+                      LocaleKeys.workspace_errorActions_reachOut.tr(),
+                    ),
+                  ),
+                ],
               ),
             ],
           ],

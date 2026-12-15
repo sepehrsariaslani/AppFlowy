@@ -36,14 +36,15 @@ const PersonFilterRow = memo(function PersonFilterRow({
       data-testid={testId}
       data-person-id={identifier}
       data-checked={checked}
+      aria-pressed={checked}
       className={filterValueItemClassName}
       onClick={() => onToggle(identifier)}
     >
       {unknown ? (
-        <PersonIcon className='h-5 w-5 text-icon-primary' />
+        <PersonIcon className='h-5 w-5 text-icon-primary' aria-hidden='true' />
       ) : (
-        <Avatar className='h-5 w-5'>
-          <AvatarImage src={avatarUrl || undefined} alt={label} />
+        <Avatar className='h-5 w-5' aria-hidden='true'>
+          <AvatarImage src={avatarUrl || undefined} alt='' />
           <AvatarFallback className='text-xs' name={label}>
             {label.charAt(0).toUpperCase()}
           </AvatarFallback>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { useAppView, useCurrentWorkspaceId } from '@/components/app/app.hooks';
 import { useViewActionPermissions } from '@/components/app/view-actions/useViewActionPermissions';
@@ -23,6 +24,7 @@ export default function AISlidesSharePanel({
   permissionViewId?: string;
   onOpen: (deck?: SavedDeck, action?: DeckAction) => void;
 }) {
+  const { t } = useTranslation();
   const user = useCurrentUserOptional();
   const userId = user?.uid;
   const workspaceId = useCurrentWorkspaceId();
@@ -64,7 +66,7 @@ export default function AISlidesSharePanel({
           setResult({
             identity,
             decks: [],
-            error: error instanceof Error ? error.message : 'Unable to load presentations.',
+            error: error instanceof Error && error.message ? error.message : '',
           });
       });
     return () => controller.abort();
@@ -90,7 +92,7 @@ export default function AISlidesSharePanel({
       if (!controller.signal.aborted) onOpen(deck, action);
     } catch (error) {
       if (!controller.signal.aborted)
-        setSelection({ identity, id: summary.id, pending: false, error: error instanceof Error ? error.message : 'Unable to open this presentation.' });
+        setSelection({ identity, id: summary.id, pending: false, error: error instanceof Error && error.message ? error.message : '' });
     } finally {
       if (opening.current === controller) {
         opening.current = undefined;
@@ -101,26 +103,26 @@ export default function AISlidesSharePanel({
 
   return (
     <div className='flex flex-col items-start gap-3 p-4'>
-      <h3 className='text-sm font-medium'>A great presentation starts here.</h3>
+      <h3 className='text-sm font-medium'>{t('aiSlidesShare.heading')}</h3>
       <p className='text-xs text-text-secondary'>
-        Turn this page into a presentation. Choose a style, preview your deck, and download editable slides.
+        {t('aiSlidesShare.description')}
       </p>
       <Button size='sm' disabled={!canWrite || !workspaceId || selected?.pending} onClick={() => void open()}>
-        Create AI Slides
+        {t('aiSlidesShare.create')}
       </Button>
       {canRead && (
-        <section className='flex w-full flex-col gap-3' aria-label='Workspace presentations'>
-          <h4 className='text-sm font-medium'>Workspace presentations</h4>
-          {!current && <p role='status'>Loading saved presentations…</p>}
-          {selected?.pending && <p role='status'>Opening presentation…</p>}
+        <section className='flex w-full flex-col gap-3' aria-label={t('aiSlidesShare.workspace')}>
+          <h4 className='text-sm font-medium'>{t('aiSlidesShare.workspace')}</h4>
+          {!current && <p role='status'>{t('aiSlidesShare.loading')}</p>}
+          {selected?.pending && <p role='status'>{t('aiSlidesShare.opening')}</p>}
           {current?.decks.map((deck) => (
             <div key={deck.id} data-artifact-id={deck.id} className='flex flex-col gap-2'>
-              <p className='truncate text-sm'>{deck.title ?? 'Saved presentation'}</p>
+              <p className='truncate text-sm'>{deck.title ?? t('aiSlidesShare.untitled')}</p>
               <p className='text-xs text-text-secondary'>
-                {deck.slideCount !== undefined && `${deck.slideCount} slides · `}{renderDateInAppLocale(deck.createdAt, 'MMM D, YYYY h:mm A')}
+                {deck.slideCount !== undefined && `${t('aiSlidesShare.slideCount', { count: deck.slideCount })} · `}{renderDateInAppLocale(deck.createdAt, 'MMM D, YYYY h:mm A')}
               </p>
-              {(deck.error || (selected?.id === deck.id && selected.error)) && (
-                <p role='alert'>{(selected?.id === deck.id && selected.error) || deck.error}</p>
+              {(deck.error || (selected?.id === deck.id && selected.error !== undefined)) && (
+                <p role='alert'>{selected?.id === deck.id && selected.error !== undefined ? selected.error || t('aiSlidesShare.openFallback') : deck.error}</p>
               )}
               <div className='flex flex-wrap gap-2'>
                 {(['preview', 'present', 'download'] as const).map((action) => (
@@ -131,18 +133,18 @@ export default function AISlidesSharePanel({
                     disabled={selected?.pending || (action === 'download' && !canWrite)}
                     onClick={() => void open(deck, action)}
                   >
-                    {action === 'preview' ? 'Preview' : action === 'present' ? 'Present' : 'Download'}
+                    {t(`aiSlidesShare.${action}`)}
                   </Button>
                 ))}
               </div>
             </div>
           ))}
-          {current && !current.error && !current.decks.length && (
-            <p className='text-xs text-text-secondary'>No saved presentations yet.</p>
+          {current && current.error === undefined && !current.decks.length && (
+            <p className='text-xs text-text-secondary'>{t('aiSlidesShare.empty')}</p>
           )}
-          {current?.error && (
+          {current?.error !== undefined && (
             <>
-              <p role='alert'>{current.error}</p>
+              <p role='alert'>{current.error || t('aiSlidesShare.loadFallback')}</p>
               <Button
                 size='sm'
                 variant='outline'
@@ -151,14 +153,14 @@ export default function AISlidesSharePanel({
                   setReload((value) => value + 1);
                 }}
               >
-                Retry
+                {t('aiSlidesShare.retry')}
               </Button>
             </>
           )}
         </section>
       )}
       <p className='text-xs text-text-tertiary'>
-        Shows up to 30 authorized workspace presentations. Creating slides does not publish your page.
+        {t('aiSlidesShare.note')}
       </p>
     </div>
   );

@@ -1,6 +1,6 @@
 import { reorder } from '@atlaskit/pragmatic-drag-and-drop/reorder';
 import { getReorderDestinationIndex } from '@atlaskit/pragmatic-drag-and-drop-hitbox/util/get-reorder-destination-index';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import {
@@ -14,7 +14,7 @@ import {
 } from '@/application/database-yjs';
 import { projectFlatSubItems, projectNativeSubItems, readNativeSubItems } from '@/application/database-yjs/native-sub-items';
 import type { FlatSubItemInclude, NativeSubItemTree, ProjectedSubItem } from '@/application/database-yjs/native-sub-items';
-import { UIVariant } from '@/application/types';
+import { UIVariant, YjsDatabaseKey } from '@/application/types';
 import { useAuthenticatedUserIdOptional, useIsAuthenticatedOptional } from '@/components/main/app.hooks';
 import { useNativeViewExtra } from '@/application/database-yjs/hooks/useNativeViewExtra';
 import { readNativeSubgroupSettings } from '@/application/database-yjs/native-subgroups';
@@ -23,6 +23,7 @@ import type { Row } from '@/application/database-yjs';
 import { useReorderRowDispatch } from '@/application/database-yjs/dispatch';
 import { useAIEnabled } from '@/components/app/app.hooks';
 import { SubItemBranchButtons } from '@/components/database/grid/GridSubItemDisplay';
+import { VisibleSprintOverview } from '@/components/database/grid/GridSprintOverview';
 import { DatabaseSearchEmptyState } from '@/components/database/components/conditions/DatabaseSearchEmptyState';
 import { GallerySubgroupCards as NativeSubgroupSections, readGallerySubgroupField as readSubgroupField } from '@/components/database/gallery/GallerySubgroupCards';
 import { cn } from '@/lib/utils';
@@ -196,6 +197,26 @@ function ListContent() {
   const [visibleRowLimit, setVisibleRowLimit] = useState(LIST_INITIAL_ROW_LIMIT);
   const [groupLimits, setGroupLimits] = useState<Record<string, number>>({});
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const pendingLoadFocus = useRef<{
+    button: HTMLButtonElement;
+    rows: typeof displayRows;
+    viewId: typeof activeViewId;
+    scope: typeof paginationScope;
+    search: string;
+    index: number;
+    rowId: string;
+  }>();
+  const pendingGroupLoadFocus = useRef<{
+    button: HTMLButtonElement;
+    section: HTMLElement;
+    rows: Row[];
+    groupId: string;
+    viewId: typeof activeViewId;
+    scope: typeof paginationScope;
+    search: string;
+    index: number;
+    rowId: string;
+  }>();
   const reorderRow = useReorderRowDispatch();
 
   useEffect(() => {
@@ -208,10 +229,86 @@ function ListContent() {
   }, [grouping.ready, onRendered, rowOrders]);
 
   const visibleRows = useMemo(() => getVisibleListRows(displayRows, visibleRowLimit), [displayRows, visibleRowLimit]);
+  // A loaded, unsupported field leaves the primary-group projection on screen.
+  // An unresolved field may still hydrate into secondary sections, so keep review closed.
+  const subgroupType = subgroupField?.get(YjsDatabaseKey.type);
+  const usesPrimaryProjection = !subgroupFieldId ||
+    (typeof subgroupType === 'number' && Number.isInteger(subgroupType) && !subgroupModel);
+  const usesSecondaryProjection = useGroupedView && Boolean(subgroupModel && subgroupFieldId);
+  const reviewTree = nested ? tree : null;
+  const reviewFolds = nested && !searchQuery ? savedGroups : undefined;
+  const reviewScope = useMemo(() => ({ paginationScope, reviewTree, reviewFolds }),
+    [paginationScope, reviewTree, reviewFolds]);
+  const showSprintReview = canReadSubItems && grouping.ready && (usesPrimaryProjection || usesSecondaryProjection);
+  const [reviewedGroups, setReviewedGroups] = useState<ReadonlyMap<string, {
+    scope: typeof reviewScope; key: string; projection: string;
+  }>>(() => new Map());
+  const reportSubgroupRows = useCallback((groupId: string, key: string, projection: string | null) => {
+    setReviewedGroups((current) => {
+      const group = current.get(groupId);
+      const sameScope = group?.scope === reviewScope && group.key === key;
+
+      if (projection === null ? !sameScope : sameScope && group?.projection === projection) return current;
+      const next = new Map(current);
+
+      if (projection === null) next.delete(groupId);
+      else next.set(groupId, { scope: reviewScope, key, projection });
+      return next;
+    });
+  }, [reviewScope]);
+  const groupedSprintRowIds = new Set<string>();
   const remainingRowCount = getListRemainingRowCount(displayRows, visibleRowLimit);
   const loadMoreRows = useCallback(() => {
     setVisibleRowLimit((current) => current + LIST_LOAD_MORE_INCREMENT);
   }, []);
+
+  useLayoutEffect(() => {
+    const pending = pendingLoadFocus.current;
+
+    if (!pending) return;
+    pendingLoadFocus.current = undefined;
+    if (!isDocumentBlock || useGroupedView || pending.viewId !== activeViewId ||
+      pending.scope !== paginationScope || pending.rows !== displayRows || pending.search !== searchQuery ||
+      visibleRows?.[pending.index]?.id !== pending.rowId) return;
+
+    const doc = pending.button.ownerDocument;
+
+    if (doc.activeElement !== pending.button &&
+      (pending.button.isConnected || doc.activeElement !== doc.body)) return;
+
+    const root = scrollContainerRef.current;
+    const target = Array.from(root?.querySelectorAll<HTMLButtonElement>('button[data-testid]') ?? [])
+      .find((button) => button.dataset.testid === `list-row-open-${pending.rowId}` && button.closest('.database-list') === root);
+
+    target?.focus();
+  }, [activeViewId, displayRows, isDocumentBlock, paginationScope, searchQuery, useGroupedView, visibleRows]);
+
+  useLayoutEffect(() => {
+    const pending = pendingGroupLoadFocus.current;
+
+    if (!pending) return;
+    pendingGroupLoadFocus.current = undefined;
+    if (!useGroupedView || !grouping.ready || subset || subgroupFieldId || pending.viewId !== activeViewId ||
+      pending.scope !== paginationScope || pending.search !== searchQuery) return;
+
+    const group = grouping.visibleGroups.find(({ id }) => id === pending.groupId);
+
+    if (!group || group.collapsed || group.rows !== pending.rows ||
+      group.rows[pending.index]?.id !== pending.rowId) return;
+
+    const root = scrollContainerRef.current;
+    const doc = pending.button.ownerDocument;
+
+    if (!root || pending.section.closest('.database-list') !== root ||
+      (doc.activeElement !== pending.button && (pending.button.isConnected || doc.activeElement !== doc.body))) return;
+
+    const target = Array.from(pending.section.querySelectorAll<HTMLButtonElement>('button[data-testid]'))
+      .find((button) => button.dataset.testid === `list-row-open-${pending.rowId}` &&
+        button.closest('section[data-group-id]') === pending.section);
+
+    target?.focus();
+  }, [activeViewId, grouping.ready, grouping.visibleGroups, groupLimits, paginationScope, searchQuery,
+    subgroupFieldId, subset, useGroupedView]);
 
   useEffect(() => {
     const listElement = scrollContainerRef.current;
@@ -341,6 +438,7 @@ function ListContent() {
   };
 
   let remainingGroupedRowBudget = visibleRowLimit;
+  let subgroupReviewReady = true;
   const rowsContent = useGroupedView ? (
     grouping.visibleGroups.map((group) => {
       const groupLimit = groupLimits[group.id] ?? LIST_INITIAL_ROW_LIMIT;
@@ -368,7 +466,6 @@ function ListContent() {
       const groupRemainingRowCount = group.collapsed ? 0 : Math.max(displayGroupRows.length - groupRows.length, 0);
 
       remainingGroupedRowBudget -= groupRows.length;
-
       const renderRows = (
         rows: Row[],
         hierarchies: ReadonlyMap<string, ProjectedSubItem> = groupHierarchy,
@@ -397,9 +494,9 @@ function ListContent() {
 
         return hierarchy ? renderNestedRow(hierarchy, rowView, collapseScope, collapsed) : rowView;
       });
-      const renderSubgroupRows = (rows: Row[], sectionId: string) => {
+      const projectNestedSection = (rows: Row[], sectionId: string) => {
         // Unknown cell data does not establish membership in a real subgroup.
-        if (!nested || !tree || sectionId === 'unknown') return renderRows(rows);
+        if (!nested || !tree || sectionId === 'unknown') return;
 
         const scope = JSON.stringify([group.id, sectionId]);
         const collapsed = searchQuery ? NO_COLLAPSED : savedGroups?.get(scope) ?? NO_COLLAPSED;
@@ -412,6 +509,13 @@ function ListContent() {
           return row ? [row] : [];
         });
 
+        return { byId, collapsed, hierarchy, projectedRows, scope };
+      };
+      const renderSubgroupRows = (rows: Row[], sectionId: string) => {
+        const projection = projectNestedSection(rows, sectionId);
+        if (!projection || !tree) return renderRows(rows);
+
+        const { byId, collapsed, hierarchy, projectedRows, scope } = projection;
         const cards = renderRows(projectedRows, hierarchy, scope, collapsed);
 
         if (searchQuery) return cards;
@@ -438,6 +542,28 @@ function ListContent() {
         );
       };
 
+      const review = showSprintReview && usesSecondaryProjection && !group.collapsed ? {
+        groupId: group.id,
+        key: JSON.stringify([activeViewId, grouping.fieldId, subgroupFieldId, subgroupFieldVersion, searchQuery,
+          include, groupRemainingRowCount, groupRows.map(({ id }) => id)]),
+        report: reportSubgroupRows,
+        projectRowIds: nested ? (rows: Row[], sectionId: string) =>
+          (projectNestedSection(rows, sectionId)?.projectedRows ?? rows).map(({ id }) => id)
+          : undefined,
+      } : undefined;
+
+      if (review) {
+        const result = reviewedGroups.get(group.id);
+
+        if (result?.scope === reviewScope && result.key === review.key) {
+          (JSON.parse(result.projection) as string[]).forEach((id) => groupedSprintRowIds.add(id));
+        } else {
+          subgroupReviewReady = false;
+        }
+      } else if (showSprintReview && usesPrimaryProjection) {
+        groupRows.forEach(({ id }) => groupedSprintRowIds.add(id));
+      }
+
       return (
         <section data-group-id={group.id} key={group.id}>
           <ListGroupHeader
@@ -458,6 +584,7 @@ function ListContent() {
                     fieldId={subgroupFieldId}
                     hideEmpty={Boolean(subgroup?.hideEmpty && groupRemainingRowCount === 0)}
                     renderCards={renderSubgroupRows}
+                    review={review}
                     rows={groupRows}
                     testIdPrefix='list'
                   />
@@ -468,7 +595,20 @@ function ListContent() {
               {groupRemainingRowCount > 0 ? (
                 <ListLoadMore
                   groupId={group.id}
-                  onLoadMore={() => {
+                  onLoadMore={(event) => {
+                    const button = event.currentTarget;
+                    const firstNewRow = !subset && !subgroupFieldId ? displayGroupRows[groupRows.length] : undefined;
+                    const section = button.closest<HTMLElement>('section[data-group-id]');
+
+                    if (grouping.ready && event.detail === 0 && button.ownerDocument.activeElement === button &&
+                      firstNewRow && section?.dataset.groupId === group.id &&
+                      !groupRows.some(({ id }) => id === firstNewRow.id)) {
+                      pendingGroupLoadFocus.current = {
+                        button, section, rows: group.rows, groupId: group.id, viewId: activeViewId,
+                        scope: paginationScope, search: searchQuery, index: groupRows.length, rowId: firstNewRow.id,
+                      };
+                    }
+
                     setVisibleRowLimit((currentLimit) => currentLimit + LIST_LOAD_MORE_INCREMENT);
                     setGroupLimits((current) => ({
                       ...current,
@@ -512,7 +652,22 @@ function ListContent() {
       })}
 
       {remainingRowCount > 0 && isDocumentBlock ? (
-        <ListLoadMore onLoadMore={loadMoreRows} remainingCount={remainingRowCount} />
+        <ListLoadMore
+          onLoadMore={(event) => {
+            const rowId = displayRows?.[visibleRowLimit]?.id;
+            const button = event.currentTarget;
+
+            if (event.detail === 0 && rowId && button.ownerDocument.activeElement === button) {
+              pendingLoadFocus.current = {
+                button, rows: displayRows, viewId: activeViewId, scope: paginationScope,
+                search: searchQuery, index: visibleRowLimit, rowId,
+              };
+            }
+
+            loadMoreRows();
+          }}
+          remainingCount={remainingRowCount}
+        />
       ) : null}
       {subset && displayRows?.length === 0 ? (
         <p className='py-2 ps-10 text-sm text-text-secondary' role='status'>{t('list.noMatchingSubItemRows')}</p>
@@ -565,6 +720,13 @@ function ListContent() {
               collapse: () => setBranchesCollapsed(true),
             }} />
           </div>
+        )}
+        {showSprintReview && subgroupReviewReady && (
+          <VisibleSprintOverview
+            scope={subgroupScope}
+            extra={extra}
+            rowIds={useGroupedView ? [...groupedSprintRowIds] : (visibleRows ?? []).map(({ id }) => id)}
+          />
         )}
         {readOnly ? rowsContent : <ListSortSubscription>{rowsContent}</ListSortSubscription>}
       </ListRowLayoutScope>

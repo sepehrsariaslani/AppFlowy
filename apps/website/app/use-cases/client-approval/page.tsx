@@ -55,6 +55,10 @@ export default function ClientApprovalPage() {
           className='rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
           راهنمای ورود فایل
         </Link>
+        <Link href='/use-cases/project-management#project-step-deliver'
+          className='rounded-lg border border-border px-4 py-2.5 text-sm font-semibold text-text-primary focus-visible:outline focus-visible:outline-2'>
+          بازگشت به مرحلهٔ تحویل پروژه
+        </Link>
       </div>
     </div>
   );

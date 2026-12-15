@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import { Children } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as ErrorIcon } from '@/assets/icons/error.svg';
 import { Button } from '@/components/ui/button';
@@ -14,27 +15,31 @@ const spinner =
 
 /** Fills a presentation surface while its content loads, so opening it shows nothing else first. */
 export default function PresentationLoading({ message, onClose }: { message: string; onClose?: () => void }) {
+  const { t } = useTranslation();
+
   return (
     <div className='flex h-full flex-col items-center justify-center gap-4'>
       <p role='status' className='flex items-center gap-2 text-sm text-text-primary'>
         <span aria-hidden='true' className={spinner} />
         {message}
       </p>
-      {onClose && <Button onClick={onClose}>Back to page</Button>}
+      {onClose && <Button onClick={onClose}>{t('presentationSurface.backToPage', 'Back to page')}</Button>}
     </div>
   );
 }
 
 /** A mind map presentation before its map arrives: the map's surface and close button, with a spinner. */
 export function MindMapLoading({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
+
   return (
     <div className='ps-root ps-map-loading'>
-      <Action className='ps-map-close' aria-label='Back to page' title='Close (Esc)' onClick={onClose}>
+      <Action className='ps-map-close' aria-label={t('presentationSurface.backToPage', 'Back to page')} title={t('presentationSurface.closeHint', 'Close (Esc)')} onClick={onClose}>
         <X size={20} />
       </Action>
       <p role='status'>
         <span aria-hidden='true' className={spinner} />
-        Loading mind map…
+        {t('presentationSurface.loadingMap', 'Loading mind map…')}
       </p>
     </div>
   );

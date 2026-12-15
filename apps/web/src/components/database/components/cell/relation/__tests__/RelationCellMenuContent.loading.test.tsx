@@ -3,11 +3,15 @@ import * as Y from 'yjs';
 
 import { FieldType } from '@/application/database-yjs';
 import { createRowDoc } from '@/application/database-yjs/__tests__/test-helpers';
-import { createCloudRow, CloudRowCreationIntent } from '@/application/database-yjs/creation/create-row';
+import { CommittedRowActivationError, createCloudRow, CloudRowCreationIntent } from '@/application/database-yjs/creation/create-row';
 import { View, YDatabase, YDatabaseRow, YDoc, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
 import RelationCellMenuContent from '@/components/database/components/cell/relation/RelationCellMenuContent';
+import { Log } from '@/utils/log';
 
-jest.mock('@/application/database-yjs/creation/create-row', () => ({ createCloudRow: jest.fn() }));
+jest.mock('@/application/database-yjs/creation/create-row', () => ({
+  ...jest.requireActual('@/application/database-yjs/creation/create-row'),
+  createCloudRow: jest.fn(),
+}));
 jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn(), success: jest.fn() } }));
 
 jest.mock('@/utils/runtime-config', () => ({
@@ -187,6 +191,42 @@ describe('RelationCellMenuContent loading states', () => {
     ]);
     expect(onAddRelationRowId).toHaveBeenCalledTimes(1);
     expect(Y.encodeStateAsUpdate(target)).toEqual(originalTarget);
+  });
+
+  it('matches Persian and Arabic spelling in linked and available rows without rewriting titles', async () => {
+    const target = createTargetDoc(['row-1', 'row-2', 'row-3']);
+    const titles: Record<string, string> = { 'row-1': 'پيگيری کار ۱۲', 'row-2': 'پیگیری كار ١٢', 'row-3': 'جلسه ۳' };
+    const add = jest.fn();
+    const remove = jest.fn();
+
+    mockDatabaseContext.loadView.mockResolvedValue(target);
+    mockDatabaseContext.createRow.mockImplementation(async (key: string) => {
+      const id = rowIdFromKey(key);
+
+      return createTitledRowDoc(id, titles[id]);
+    });
+    render(
+      <RelationCellMenuContent
+        existingRowsOnly
+        relationRowIds={['row-1']}
+        selectedView={{ view_id: VIEW_ID, name: 'Tasks' } as View}
+        relatedDatabaseId={DATABASE_ID}
+        onAddRelationRowId={add}
+        onRemoveRelationRowId={remove}
+      />
+    );
+
+    await screen.findByText(titles['row-3']);
+    await screen.findByText(titles['row-1']);
+    await screen.findByText(titles['row-2']);
+    fireEvent.change(screen.getByPlaceholderText('searchLabel'), { target: { value: 'پیگیری کار 12' } });
+
+    expect(screen.getByText(titles['row-1'])).toBeTruthy();
+    expect(screen.getByText(titles['row-2'])).toBeTruthy();
+    expect(screen.queryByText(titles['row-3'])).toBeNull();
+    expect(add).not.toHaveBeenCalled();
+    expect(remove).not.toHaveBeenCalled();
+    expect(createCloudRow).not.toHaveBeenCalled();
   });
 
   it('holds a placeholder per row until its title arrives, rather than reading "Untitled"', async () => {
@@ -528,7 +568,16 @@ describe('RelationCellMenuContent loading states', () => {
     await waitFor(() => expect(intent).toBeDefined());
     view.rerender(picker('project-b', second));
 
-    await act(async () => { completion.resolve(intent!.rowId); });
+    const logError = jest.spyOn(Log, 'error');
+    try {
+      await act(async () => { completion.resolve(intent!.rowId); });
+      const failure = logError.mock.calls.find((args) => args[0] === '[Row creation] action failed')?.[1];
+
+      expect(failure).toBeInstanceOf(CommittedRowActivationError);
+      expect(failure).toMatchObject({ rowId: intent!.rowId });
+    } finally {
+      logError.mockRestore();
+    }
     expect(first).not.toHaveBeenCalled();
     expect(second).not.toHaveBeenCalled();
     expect(search.value).toBe('Shared expense');

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FieldType, useCellSelector, useDatabaseContext, useFieldSelector, useIsRowLoaded, usePrimaryFieldId, useReadOnly } from '@/application/database-yjs';
@@ -33,18 +33,55 @@ function DependencyLink({ rowId, onOpen }: { rowId: string; onOpen: (id: string)
 function Links({ label, rowIds, onOpen }: { label: string; rowIds: string[]; onOpen: (id: string) => void }) {
   const { t } = useTranslation();
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const list = useRef<HTMLUListElement>(null);
+  const listId = useId();
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const collapseTrigger = useRef<HTMLButtonElement | null>(null);
+  const nextFocus = useRef<{ id: string; index: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const trigger = collapseTrigger.current;
+
+    collapseTrigger.current = null;
+    if (!trigger || trigger.isConnected || trigger.ownerDocument.activeElement !== trigger.ownerDocument.body) return;
+    moreButton.current?.focus();
+  }, [limit]);
+
+  useLayoutEffect(() => {
+    const target = nextFocus.current;
+
+    nextFocus.current = null;
+    if (!target || rowIds[target.index] !== target.id) return;
+    list.current?.children[target.index]?.querySelector('button')?.focus();
+  }, [limit, rowIds]);
 
   if (!rowIds.length) return null;
   return (
     <div className='flex flex-col gap-1'>
       <h4 className='text-sm font-medium text-text-secondary'>{label}</h4>
-      <ul className='flex flex-wrap gap-1'>
+      <ul id={listId} ref={list} className='flex flex-wrap gap-1'>
         {rowIds.slice(0, limit).map((id) => <li key={id} className='max-w-full'><DependencyLink rowId={id} onOpen={onOpen} /></li>)}
       </ul>
       {rowIds.length > limit && (
-        <button type='button' className='self-start rounded px-2 py-1 text-sm text-text-action'
-          onClick={() => setLimit((previous) => previous + PAGE_SIZE)}>
+        <button type='button' ref={moreButton} aria-controls={listId} className='self-start rounded px-2 py-1 text-sm text-text-action'
+          onClick={(event) => {
+            if (event.currentTarget === event.currentTarget.ownerDocument.activeElement) {
+              nextFocus.current = { id: rowIds[limit], index: limit };
+            }
+            setLimit((previous) => previous + PAGE_SIZE);
+          }}>
           {t('nativeTaskDependencies.more')}
+        </button>
+      )}
+      {limit > PAGE_SIZE && rowIds.length > PAGE_SIZE && (
+        <button type='button' aria-controls={listId} className='self-start rounded px-2 py-1 text-sm text-text-action'
+          onClick={(event) => {
+            if (event.currentTarget === event.currentTarget.ownerDocument.activeElement) {
+              collapseTrigger.current = event.currentTarget;
+            }
+            setLimit(PAGE_SIZE);
+          }}>
+          {t('nativeTaskDependencies.fewerLinks')}
         </button>
       )}
     </div>
@@ -132,9 +169,11 @@ function RowSprint({ sprint, rowId, doneField }: { sprint: VisibleRowSprint; row
       {sprint.phase !== 'closed' && doneField && (
         <LiveSprintStatus key={JSON.stringify([sprint.id, rowId, doneField])} rowId={rowId} fieldId={doneField} />
       )}
-      {sprint.completedAtClose !== undefined && (
+      {sprint.phase === 'closed' && (
         <span className='text-text-secondary'>
-          {t(sprint.completedAtClose ? 'nativeSprint.completedAtClose' : 'nativeSprint.incompleteAtClose')}
+          {t(sprint.completedAtClose === undefined
+            ? 'nativeSprint.unknownAtClose'
+            : sprint.completedAtClose ? 'nativeSprint.completedAtClose' : 'nativeSprint.incompleteAtClose')}
         </span>
       )}
       {start && end && (

@@ -62,18 +62,25 @@ const style = {
 };
 
 /** Holds the draft like the studio does; the setter accepts the same updaters. */
-function Story() {
+function Story({ removeBeforeUpdate = false }: { removeBeforeUpdate?: boolean }) {
   const [plan, setPlan] = React.useState<StoryPlan>({
     title: 'Story',
     slides: [slide('a', 'First'), slide('b', 'Second'), slide('c', 'Third')],
   });
+  const onPlan: React.Dispatch<React.SetStateAction<StoryPlan>> = removeBeforeUpdate
+    ? (next) => setPlan((current) => {
+        const updated = { ...current, slides: current.slides.filter((entry) => entry.id !== 'a') };
+
+        return typeof next === 'function' ? next(updated) : next;
+      })
+    : setPlan;
   const props = {
     snapshot: { pageId: 'page', title: 'Page', revision: 'revision', kind: 'document', blocks: [], properties: [], warnings: [] },
     options: { audience: '', slideCount: 3, instructions: '', includeProperties: false, allowWebSearch: false },
     styles: [style],
     style,
     plan,
-    onPlan: setPlan,
+    onPlan,
     stage: 'story',
     canEdit: true,
     hasOutlineChanges: true,
@@ -115,4 +122,13 @@ test('moving and removing cards update the latest plan', () => {
   expect(titles()).toEqual(['Third', 'Edited']);
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Move slide 1 up' }).disabled).toBe(true);
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Move slide 2 down' }).disabled).toBe(true);
+});
+
+test('moving down a stale first card leaves the latest plan unchanged', () => {
+  render(<Story removeBeforeUpdate />);
+  expect(titles()).toEqual(['First', 'Second', 'Third']);
+
+  // The rendered button is from before removal, while its updater sees the latest plan.
+  fireEvent.click(screen.getByRole('button', { name: 'Move slide 1 down' }));
+  expect(titles()).toEqual(['Second', 'Third']);
 });

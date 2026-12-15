@@ -556,6 +556,12 @@ describe('desktop Grid dynamic grouping parity', () => {
     expect(getGroupLabel('person-a', personField)).toBe('Annie');
     expect(getGroupLabel('person-b', splitPersonField)).toBe('Eva');
     expect(getGroupLabel('person-missing', personField)).toBe('Unknown person');
+    const labels = { unknownPerson: 'شخص ناشناس' };
+    expect(getGroupLabel('person-missing', personField, undefined, new Date(), undefined, 'fa', labels))
+      .toBe('شخص ناشناس');
+    expect(getGroupLabel('person-a', personField, undefined, new Date(), undefined, 'fa', labels)).toBe('Annie');
+    expect(getGroupLabel('person-missing', personField, undefined, new Date(), new Map([['person-missing', 'سارا']]), 'fa', labels))
+      .toBe('سارا');
     expect(getGroupLabel('row-a', relationField, undefined, new Date(), new Map([['row-a', 'Project A']]))).toBe(
       'Project A'
     );

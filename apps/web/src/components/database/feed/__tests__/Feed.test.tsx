@@ -22,33 +22,37 @@ jest.mock('@/application/database-yjs/row-orders-store', () => ({ usePublishRowO
 jest.mock('@/components/database/components/conditions/DatabaseSearchContext', () => ({
   useDatabaseSearch: jest.fn(),
 }));
+let mockLanguage = 'en';
+
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key,
+    i18n: { resolvedLanguage: mockLanguage },
+  }),
 }));
+jest.mock('@/application/database-yjs/dispatch', () => ({ useNewRowDispatch: jest.fn() }));
 jest.mock('../useFeedRowOrders', () => ({ useFeedRowData: jest.fn() }));
 jest.mock('../useFeedSearch', () => ({ useFeedSearch: jest.fn(({ rows }: { rows: unknown }) => rows) }));
 jest.mock('../FeedMembersContext', () => ({
   FeedMembersProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('../FeedCard', () => ({
-  FeedCard: ({ peekMode, primaryFieldId, propertyLayout, rowId, showContent, showCover }: {
-    peekMode?: string; primaryFieldId: string; propertyLayout: string; rowId: string; showContent: boolean; showCover: boolean;
+  FeedCard: ({ hidden, onDraftChange, peekMode, primaryFieldId, propertyLayout, rowId, showContent, showCover }: {
+    hidden: boolean; onDraftChange: (id: string, hasDraft: boolean) => void; peekMode?: string; primaryFieldId: string;
+    propertyLayout: string; rowId: string; showContent: boolean; showCover: boolean;
   }) => {
     mockRenderedRows.add(rowId);
-    return <div data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`}
+    return <div hidden={hidden} data-primary-field-id={primaryFieldId} data-testid={`mock-feed-card-${rowId}`}
       data-show-content={showContent} data-show-cover={showCover} data-property-layout={propertyLayout} data-peek-mode={peekMode}>
       <button type='button' data-feed-open-row={rowId} data-testid={`mock-open-feed-${rowId}`} />
+      <button type='button' data-testid={`mock-draft-feed-${rowId}`} onClick={() => onDraftChange(rowId, true)} />
     </div>;
   },
 }));
 jest.mock('../FeedControls', () => ({
   FeedEmptyState: () => <div data-testid='feed-empty' />,
   FeedLoadingIndicator: () => <div data-testid='feed-loading' />,
-  FeedLoadMore: ({ onLoadMore, remainingCount }: { onLoadMore: () => void; remainingCount: number }) => (
-    <button data-testid='feed-load-more' onClick={onLoadMore} type='button'>
-      load more {remainingCount}
-    </button>
-  ),
+  FeedLoadMore: jest.requireActual('../FeedControls').FeedLoadMore,
   FeedNewRow: () => <button data-testid='feed-new-row' type='button' />,
 }));
 
@@ -70,6 +74,7 @@ describe('Feed', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockRenderedRows.clear();
+    mockLanguage = 'en';
     mockUseNativeViewExtra.mockReturnValue({ scope: 'feed-view', extra: null });
     mockUseFeedSearch.mockImplementation(({ rows }) => rows);
     mockUseDatabaseContext.mockReturnValue({
@@ -201,6 +206,24 @@ describe('Feed', () => {
     expect(screen.getByTestId('feed-new-row')).toBeTruthy();
   });
 
+  it('shows the remaining matches with interface digits without resetting Feed pagination', () => {
+    mockLanguage = 'fa';
+    mockUseDatabaseSearch.mockReturnValue({ query: 'پیگیری', setQuery: jest.fn() });
+    mockUseFeedSearch.mockReturnValue(rows.slice(0, 31));
+    const { rerender } = render(<Feed />);
+    const more = screen.getByRole('button', { name: 'grid.row.loadMore (۱۱)' });
+
+    more.focus();
+    fireEvent.click(more);
+    expect(document.activeElement).toBe(screen.getByTestId('mock-open-feed-row-20'));
+    expect(screen.getByRole('button', { name: 'grid.row.loadMore (۱)' })).toBe(more);
+
+    mockLanguage = 'en';
+    rerender(<Feed />);
+    expect(screen.getByRole('button', { name: 'grid.row.loadMore (1)' })).toBe(more);
+    expect(screen.getAllByTestId(/^mock-feed-card-/)).toHaveLength(30);
+  });
+
   it('publishes the search-narrowed on-screen order for the row peek', () => {
     const matching = [rows[3], rows[1]];
 
@@ -226,6 +249,32 @@ describe('Feed', () => {
 
     expect(screen.getAllByTestId(/^mock-feed-card-/)).toHaveLength(20);
     expect(screen.getByTestId('feed-load-more').textContent).toContain('15');
+  });
+
+  it('offers to clear an unmatched search without unmounting a hidden draft card', () => {
+    const clearSearch = jest.fn();
+    const { rerender } = render(<Feed />);
+    const draftedCard = screen.getByTestId('mock-feed-card-row-0');
+
+    fireEvent.click(screen.getByTestId('mock-draft-feed-row-0'));
+    mockUseDatabaseSearch.mockReturnValue({ query: 'missing', setQuery: jest.fn(), clearSearch });
+    mockUseFeedSearch.mockReturnValue([]);
+    rerender(<Feed />);
+
+    expect(screen.getByRole('status').textContent).toContain('feed.noSearchResultsYet');
+    expect(screen.getByTestId('mock-feed-card-row-0')).toBe(draftedCard);
+    expect(draftedCard.hasAttribute('hidden')).toBe(true);
+    expect(screen.queryByTestId('mock-feed-card-row-1')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('database-search-clear-search'));
+    expect(clearSearch).toHaveBeenCalledWith({ focusSearch: true });
+    mockUseDatabaseSearch.mockReturnValue({ query: '', setQuery: jest.fn(), clearSearch });
+    mockUseFeedSearch.mockReturnValue(rows);
+    rerender(<Feed />);
+
+    expect(screen.getByTestId('mock-feed-card-row-0')).toBe(draftedCard);
+    expect(draftedCard.hasAttribute('hidden')).toBe(false);
+    expect(screen.queryByTestId('database-search-empty-state')).toBeNull();
   });
 
   it('resets the result window before rendering a different query', () => {

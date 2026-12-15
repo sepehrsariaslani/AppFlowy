@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { getActiveRowPage } from '@/application/row-document/row-page-state';
 import { yDocToSlateContent } from '@/application/slate-yjs/utils/convert';
@@ -51,6 +52,7 @@ export default function PresentationDialog({
   onClose,
   anchorEl,
 }: PresentationSourceProps & { mode: Mode; onClose: () => void; anchorEl?: HTMLElement | null }) {
+  const { t } = useTranslation();
   const view = useAppView(permissionViewId);
   const sourceView = useAppView(viewId);
   const rawCover = sourceView?.extra?.cover;
@@ -260,7 +262,7 @@ export default function PresentationDialog({
             mode === 'mindmap' ? (
               <MindMapLoading onClose={close} />
             ) : (
-              <PresentationLoading message='Loading presentation…' />
+              <PresentationLoading message={t('presentationSurface.loadingPresentation', 'Loading presentation…')} />
             )
           }
         >
@@ -288,18 +290,18 @@ export default function PresentationDialog({
       ) : failure && !fullScreenFailure ? (
         <PresentationState
           variant='error'
-          title='Couldn’t open the presentation'
+          title={t('presentationSurface.openError', 'Couldn’t open the presentation')}
           message={failure}
           actions={
             <Button variant='outline' onClick={close}>
-              Back to page
+              {t('presentationSurface.backToPage', 'Back to page')}
             </Button>
           }
         />
       ) : mode === 'mindmap' ? (
         <MindMapLoading onClose={close} />
       ) : (
-        <PresentationLoading message='Loading presentation…' onClose={mode === 'slides' ? undefined : close} />
+        <PresentationLoading message={t('presentationSurface.loadingPresentation', 'Loading presentation…')} onClose={mode === 'slides' ? undefined : close} />
       )}
     </PresentationShell>
   );
