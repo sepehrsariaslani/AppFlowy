@@ -49,7 +49,7 @@ function fixture() {
     if (p.includes('/collab/') && doc) return { object_id: id, version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(doc)) };
     throw new Error('Unexpected cloud path: ' + path);
   };
-  const context = { cloud, token: 'test', workspaceId: ws, userId: user, scope: 'read write', store };
+  const context = { cloud, token: 'test', workspaceId: ws, userId: user, scope: 'read write delete', store };
   const value = (id) => docs.get(id).getMap('data').get('data').get('cells').get('amount').get('data');
   const revision = async (id) => {
     const row = await readNativeRow({ ...context, databaseId: db, rowId: id });
@@ -113,5 +113,40 @@ test('exports paginated cells and validates imports against the destination sche
       idempotency_key: 'import-valid-1' });
     assert.equal(result.data.row_ids.length, 1);
     assert.deepEqual(f.created, [{ amount: 1 }]);
+  } finally { f.close(); }
+});
+
+test('runs scoped manual automations with revisions, history and idempotency', async () => {
+  const f = fixture();
+  try {
+    const created = await f.run('create_automation', { database_id: db, name: 'افزایش مبلغ', trigger: 'manual',
+      conditions: [{ field_id: 'amount', operator: 'gt', value: 1 }], cells: { amount: 10 }, idempotency_key: 'automation-create-1' });
+    const draft = created.data;
+    assert.equal(draft.enabled, false);
+    const tested = await executeExtended('test_automation', { automation_id: draft.automation_id, row_id: ids[1] }, f.context);
+    assert.equal(tested.matched, true);
+    await assert.rejects(executeExtended('test_automation', { automation_id: draft.automation_id, row_id: ids[1] },
+      { ...f.context, userId: 'other' }), (error) => error.code === 'RESOURCE_NOT_FOUND');
+    const enabled = (await f.run('enable_automation', { automation_id: draft.automation_id, expected_revision: draft.revision,
+      idempotency_key: 'automation-enable-1' })).data;
+    const args = { automation_id: enabled.automation_id, row_id: ids[1], expected_revision: enabled.revision,
+      expected_row_revision: tested.row_revision, confirm: true, idempotency_key: 'automation-run-1' };
+    const run = await f.run('run_automation', args);
+    assert.equal(run.data.status, 'completed');
+    assert.equal(f.value(ids[1]), '10');
+    const replay = await f.run('run_automation', args);
+    assert.equal(replay.replayed, true);
+    const history = await executeExtended('get_automation_runs', { automation_id: enabled.automation_id }, f.context);
+    assert.equal(history.length, 1);
+    assert.equal(history[0].status, 'completed');
+    const updated = (await f.run('update_automation', { automation_id: enabled.automation_id, expected_revision: enabled.revision,
+      name: 'نام تازه', idempotency_key: 'automation-update-1' })).data;
+    assert.equal(updated.enabled, false);
+    await assert.rejects(f.run('run_automation', { ...args, idempotency_key: 'automation-run-2' }),
+      (error) => error.code === 'VERSION_CONFLICT');
+    const deleted = await f.run('delete_automation', { automation_id: updated.automation_id, expected_revision: updated.revision,
+      confirm: true, idempotency_key: 'automation-delete-1' });
+    assert.equal(deleted.data.deleted, true);
+    assert.deepEqual(await executeExtended('list_automations', {}, f.context), []);
   } finally { f.close(); }
 });

@@ -475,6 +475,40 @@ define('preview_import_database', 'ردیف‌های ورودی را با ساخ
 define('import_database', 'پس از بررسی نسخه ساختار، حداکثر ۲۰ ردیف جدید وارد می‌کند.', write({
   database_id: uuid, rows: importRows, allow_omitted_fields: { type: 'boolean' }, expected_schema_revision: revisionSchema,
 }, ['database_id', 'rows', 'expected_schema_revision']), 'write');
+const automationCondition = object({
+  field_id: fieldId, operator: { type: 'string', enum: ['equals', 'not_equals', 'is_empty', 'is_not_empty', 'gt', 'gte', 'lt', 'lte'] },
+  value: {},
+}, ['field_id', 'operator']);
+const automationConditions = { type: 'array', maxItems: 10, items: automationCondition };
+const automationCells = { type: 'object', maxProperties: 20 };
+define('list_automations', 'گردش‌کارهای دستی همین حساب در MCP را فهرست می‌کند.', object({ database_id: uuid }));
+define('get_automation', 'گردش‌کار دستی و نسخه آن را می‌خواند.', object({ automation_id: uuid }, ['automation_id']));
+define('create_automation', 'گردش‌کار دستی غیرفعال برای تغییر سلول‌های همان ردیف می‌سازد.', write({
+  database_id: uuid, name: string(200), trigger: { type: 'string', enum: ['manual'] },
+  conditions: automationConditions, cells: automationCells,
+}, ['database_id', 'name', 'trigger', 'conditions', 'cells']), 'write');
+define('update_automation', 'گردش‌کار دستی همین حساب را با کنترل نسخه ویرایش می‌کند.', write({
+  automation_id: uuid, expected_revision: revisionSchema, name: string(200),
+  conditions: automationConditions, cells: automationCells,
+}, ['automation_id', 'expected_revision']), 'write');
+for (const [name, description] of [
+  ['enable_automation', 'گردش‌کار دستی را فعال می‌کند.'],
+  ['disable_automation', 'گردش‌کار دستی را غیرفعال می‌کند.'],
+]) define(name, description, write({ automation_id: uuid, expected_revision: revisionSchema },
+  ['automation_id', 'expected_revision']), 'write');
+define('delete_automation', 'گردش‌کار دستی همین حساب را با تأیید حذف می‌کند.', write({
+  automation_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['automation_id', 'expected_revision', 'confirm']), 'delete', true);
+define('test_automation', 'شرط‌های گردش‌کار دستی را روی ردیف بدون تغییر داده بررسی می‌کند.', object({
+  automation_id: uuid, row_id: uuid,
+}, ['automation_id', 'row_id']));
+define('run_automation', 'گردش‌کار دستی فعال را روی یک ردیف با کنترل نسخه اجرا می‌کند.', write({
+  automation_id: uuid, row_id: uuid, expected_revision: revisionSchema, expected_row_revision: revisionSchema,
+  confirm: { type: 'boolean' },
+}, ['automation_id', 'row_id', 'expected_revision', 'expected_row_revision', 'confirm']), 'write');
+define('get_automation_runs', 'تاریخچه اجرای گردش‌کار دستی همین حساب را می‌خواند.', object({
+  automation_id: uuid, limit: integer(1, 100),
+}, ['automation_id']));
 define('restore_database_version', 'بازیابی پیش‌نمایش‌شده پایگاه را با درخواست نقطه بازگشت در صف سرور قرار می‌دهد.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
@@ -1006,6 +1040,76 @@ function checkFormula(expression, fields) {
   }
 }
 
+function automationRevision(rule) {
+  const { revision, ...content } = rule;
+  return digest(content);
+}
+
+async function automationFromStore(context, id, includeDeleted = false) {
+  if (!context.store) throw new ToolError('UNSUPPORTED_CAPABILITY', 'مخزن گردش‌کار در دسترس نیست.');
+  const rule = await context.store.read((state) => state.automations?.[id]);
+  if (!rule || rule.user_id !== context.userId || rule.workspace_id !== context.workspaceId || rule.deleted && !includeDeleted) {
+    throw new ToolError('RESOURCE_NOT_FOUND', 'گردش‌کار این حساب پیدا نشد.');
+  }
+  return rule;
+}
+
+async function validateAutomationPlan(context, databaseId, conditions, cells, writeAccess = true) {
+  const { cloud, token, workspaceId } = context, base = '/api/workspace/' + workspaceId;
+  if (Buffer.byteLength(JSON.stringify({ conditions, cells }), 'utf8') > 16 * 1024) {
+    throw new ToolError('LIMIT_EXCEEDED', 'شرط‌ها و عمل‌های گردش‌کار از سقف مجاز بزرگ‌تر هستند.');
+  }
+  if (!Object.keys(cells).length) throw new ToolError('VALIDATION_ERROR', 'حداقل یک عمل لازم است.');
+  await databaseAccess(cloud, token, base, databaseId, writeAccess);
+  const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+  let fields;
+  try { fields = describeNativeFields(native); } finally { native.doc.destroy(); }
+  for (const id of Object.keys(cells)) {
+    const field = fields.find((item) => item.id === id);
+    if (!field || ![0, 1, 2, 3, 4, 5, 6].includes(field.type)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'عمل گردش‌کار فقط برای فیلدهای ساده مجاز است.');
+    }
+  }
+  for (const condition of conditions) {
+    const field = fields.find((item) => item.id === condition.field_id);
+    const { operator, value } = condition;
+    if (!field || ![0, 1, 5, 6].includes(field.type)) throw new ToolError('INVALID_FIELD_TYPE', 'نوع فیلد شرط پشتیبانی نمی‌شود.');
+    const empty = ['is_empty', 'is_not_empty'].includes(operator);
+    const ordered = ['gt', 'gte', 'lt', 'lte'].includes(operator);
+    if (empty ? Object.hasOwn(condition, 'value') :
+        ordered ? field.type !== 1 || typeof value !== 'number' || !Number.isFinite(value) :
+          field.type === 1 ? typeof value !== 'number' || !Number.isFinite(value) :
+            field.type === 5 ? typeof value !== 'boolean' : typeof value !== 'string' || value.length > 2000) {
+      throw new ToolError('VALIDATION_ERROR', 'مقدار شرط با نوع فیلد سازگار نیست.');
+    }
+  }
+  const raw = await cloud(base + '/database/' + databaseId + '/fields', token);
+  await validateCells(cloud, token, base, raw, cells);
+  return fields;
+}
+
+function matchesAutomationCondition(condition, values) {
+  const actual = values[condition.field_id], expected = condition.value;
+  const empty = actual == null || typeof actual === 'string' && !actual.trim();
+  switch (condition.operator) {
+    case 'is_empty': return empty;
+    case 'is_not_empty': return !empty;
+    case 'equals': return !empty && actual === expected;
+    case 'not_equals': return !empty && actual !== expected;
+    case 'gt': return typeof actual === 'number' && actual > expected;
+    case 'gte': return typeof actual === 'number' && actual >= expected;
+    case 'lt': return typeof actual === 'number' && actual < expected;
+    case 'lte': return typeof actual === 'number' && actual <= expected;
+    default: throw new ToolError('VALIDATION_ERROR', 'عملگر شرط معتبر نیست.');
+  }
+}
+
+function validateAutomationName(name) {
+  if (typeof name !== 'string' || name !== name.trim() || !name || /[\u0000-\u001f\u007f]/.test(name)) {
+    throw new ToolError('VALIDATION_ERROR', 'نام گردش‌کار معتبر نیست.');
+  }
+}
+
 async function prepareRollup(context, fields, args) {
   const { cloud, token, workspaceId, base } = context;
   const relation = fields.find((field) => field.id === args.relation_field_id && field.type === 10);
@@ -1246,7 +1350,8 @@ export async function executeExtended(name, args, context) {
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query',
-      'attachment_row_link', 'nested_or_list_rollup_evaluation', 'member_role_change_except_guest_promotion_or_removal', 'automation', 'version_restore'],
+      'attachment_row_link', 'nested_or_list_rollup_evaluation', 'member_role_change_except_guest_promotion_or_removal',
+      'automatic_event_triggers_or_scheduling', 'native_web_automation_buttons', 'page_version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
   if (name === 'get_workspace') return workspace;
@@ -1300,6 +1405,110 @@ export async function executeExtended(name, args, context) {
     return { promoted: true };
   }
   if (name === 'list_formula_functions') return formulaFunctions();
+  if (['list_automations', 'get_automation', 'create_automation', 'update_automation', 'enable_automation',
+    'disable_automation', 'delete_automation', 'test_automation', 'run_automation', 'get_automation_runs'].includes(name)) {
+    if (!store) throw new ToolError('UNSUPPORTED_CAPABILITY', 'مخزن گردش‌کار در دسترس نیست.');
+    if (name === 'list_automations') {
+      const rules = await store.read((state) => Object.values(state.automations ?? {}).filter((rule) =>
+        rule.user_id === userId && rule.workspace_id === workspaceId && !rule.deleted &&
+        (!args.database_id || rule.database_id === args.database_id)));
+      const visible = [];
+      for (const rule of rules) {
+        try { await databaseAccess(cloud, token, base, rule.database_id); visible.push(rule); }
+        catch (error) { if (error.code !== 'PERMISSION_DENIED') throw error; }
+      }
+      return visible;
+    }
+    if (name === 'create_automation') {
+      validateAutomationName(args.name);
+      await validateAutomationPlan(context, args.database_id, args.conditions, args.cells);
+      const rule = { automation_id: randomUUID(), user_id: userId, workspace_id: workspaceId,
+        database_id: args.database_id, name: args.name, trigger: 'manual', conditions: args.conditions,
+        cells: args.cells, enabled: false, version: 1, updated_at: Date.now() };
+      rule.revision = automationRevision(rule);
+      await store.update((state) => {
+        state.automations ??= {};
+        const count = Object.values(state.automations).filter((item) => item.user_id === userId && item.workspace_id === workspaceId && !item.deleted).length;
+        if (count >= 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف گردش‌کارهای این حساب پر شده است.');
+        state.automations[rule.automation_id] = rule;
+      });
+      return rule;
+    }
+    const rule = await automationFromStore(context, args.automation_id, name === 'get_automation_runs');
+    const mutating = ['update_automation', 'enable_automation', 'disable_automation', 'delete_automation', 'run_automation'].includes(name);
+    await databaseAccess(cloud, token, base, rule.database_id, mutating);
+    if (name === 'get_automation') return rule;
+    if (name === 'get_automation_runs') {
+      return store.read((state) => (state.automationRuns ?? []).filter((run) =>
+        run.automation_id === rule.automation_id && run.user_id === userId && run.workspace_id === workspaceId)
+        .sort((a, b) => b.started_at - a.started_at).slice(0, args.limit ?? 50));
+    }
+    if (mutating && rule.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'گردش‌کار تغییر کرده است.');
+    if (['update_automation', 'enable_automation', 'disable_automation', 'delete_automation'].includes(name)) {
+      if (name === 'delete_automation' && (args.confirm !== true || !String(context.scope ?? '').split(/\s+/).includes('delete'))) {
+        throw new ToolError('PERMISSION_DENIED', 'مجوز حذف و تأیید صریح لازم است.');
+      }
+      if (name === 'update_automation' || name === 'enable_automation') {
+        if (args.name !== undefined) validateAutomationName(args.name);
+        await validateAutomationPlan(context, rule.database_id, args.conditions ?? rule.conditions, args.cells ?? rule.cells);
+      }
+      return store.update((state) => {
+        const current = state.automations?.[rule.automation_id];
+        if (!current || current.deleted || current.revision !== args.expected_revision) {
+          throw new ToolError('VERSION_CONFLICT', 'گردش‌کار هم‌زمان تغییر کرده است.');
+        }
+        if (name === 'update_automation') {
+          for (const key of ['name', 'conditions', 'cells']) if (args[key] !== undefined) current[key] = args[key];
+          current.enabled = false;
+        } else if (name === 'delete_automation') { current.deleted = true; current.enabled = false; }
+        else current.enabled = name === 'enable_automation';
+        current.version++; current.updated_at = Date.now(); current.revision = automationRevision(current);
+        return current;
+      });
+    }
+    if (name === 'run_automation' && (args.confirm !== true || !rule.enabled)) {
+      throw new ToolError('VALIDATION_ERROR', 'گردش‌کار باید فعال و اجرای آن تأیید شده باشد.');
+    }
+    const fields = await validateAutomationPlan(context, rule.database_id, rule.conditions, rule.cells, name === 'run_automation');
+    const refs = await cloud(base + '/database/' + rule.database_id + '/row', token);
+    if (!Array.isArray(refs) || !refs.some((ref) => ref.id === args.row_id)) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه گردش‌کار تعلق ندارد.');
+    }
+    const row = await readNativeRow({ cloud, token, workspaceId, databaseId: rule.database_id, rowId: args.row_id,
+      write: name === 'run_automation' });
+    let matched, revision;
+    try {
+      revision = row.revision;
+      const values = readNativeScalarValues(row, [...new Set(rule.conditions.map((condition) => condition.field_id))]
+        .map((id) => fields.find((field) => field.id === id)));
+      matched = rule.conditions.every((condition) => matchesAutomationCondition(condition, values));
+    } finally { row.doc.destroy(); }
+    if (name === 'test_automation') return { matched, row_revision: revision, automation_revision: rule.revision,
+      action_field_ids: Object.keys(rule.cells) };
+    if (revision !== args.expected_row_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از بررسی تغییر کرده است.');
+    const run = { run_id: randomUUID(), automation_id: rule.automation_id, workspace_id: workspaceId,
+      user_id: userId, row_id: args.row_id, revision: rule.revision, started_at: Date.now(), status: 'pending' };
+    await store.update((state) => {
+      const current = state.automations?.[rule.automation_id];
+      if (!current || current.deleted || !current.enabled || current.revision !== rule.revision) {
+        throw new ToolError('VERSION_CONFLICT', 'گردش‌کار پیش از اجرا تغییر کرده است.');
+      }
+      state.automationRuns ??= [];
+      state.automationRuns.push(run);
+      if (state.automationRuns.length > 2000) state.automationRuns = state.automationRuns.slice(-2000);
+    });
+    try {
+      if (matched) await executeExtended('update_database_row', { database_id: rule.database_id, row_id: args.row_id,
+        cells: rule.cells, expected_revision: revision, idempotency_key: args.idempotency_key }, context);
+      await store.update((state) => { const item = state.automationRuns.find((r) => r.run_id === run.run_id);
+        if (item) { item.status = matched ? 'completed' : 'skipped'; item.finished_at = Date.now(); } });
+      return { run_id: run.run_id, status: matched ? 'completed' : 'skipped', matched };
+    } catch (error) {
+      await store.update((state) => { const item = state.automationRuns.find((r) => r.run_id === run.run_id);
+        if (item) { item.status = 'unknown'; item.finished_at = Date.now(); } });
+      throw new ToolError('PARTIAL_FAILURE', 'نتیجه اجرای گردش‌کار تأیید نشد. تاریخچه اجرا را بررسی کنید.', false, { run_id: run.run_id });
+    }
+  }
   if (name === 'export_database' || name === 'preview_import_database' || name === 'import_database') {
     const databaseId = args.database_id;
     await databaseAccess(cloud, token, base, databaseId, name === 'import_database');
@@ -3181,6 +3390,13 @@ export async function runAudited(name, args, context, execute) {
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
     if (name === 'create_task') await databaseAccess(cloud, token, base, args.project_database_id);
     if (name === 'create_relation_field' && args.two_way) await databaseAccess(cloud, token, base, args.target_database_id, true);
+    if (args.automation_id) {
+      const rule = await automationFromStore(context, args.automation_id, true);
+      await databaseAccess(cloud, token, base, rule.database_id, true);
+      if (name === 'delete_automation' && !String(context.scope ?? '').split(/\s+/).includes('delete')) {
+        throw new ToolError('PERMISSION_DENIED', 'مجوز حذف لازم است.');
+      }
+    }
     const sharing = ['share_page', 'revoke_page_access', 'share_page_with_group', 'revoke_page_group_access'].includes(name);
     const commenting = ['create_inline_comment', 'reply_inline_comment', 'resolve_inline_comment', 'delete_inline_comment'].includes(name);
     if (sharing) await pageAccessDetails(context, args.page_id, true);

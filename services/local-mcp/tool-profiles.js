@@ -12,6 +12,8 @@ export const MANAGEMENT_TOOLS = [
   'query_database_view', 'get_database_row', 'create_database_row', 'update_database_row',
   'bulk_update_database_rows', 'rollback_changes', 'get_computed_field_value', 'list_related_rows',
   'export_database', 'preview_import_database', 'import_database',
+  'list_automations', 'get_automation', 'create_automation', 'update_automation', 'enable_automation',
+  'disable_automation', 'delete_automation', 'test_automation', 'run_automation', 'get_automation_runs',
   'create_dashboard', 'get_dashboard', 'update_dashboard', 'add_dashboard_widget',
   'set_dashboard_layout', 'set_dashboard_filters', 'list_templates', 'list_template_categories',
   'list_template_creators', 'get_template', 'apply_template', 'create_template', 'update_template', 'delete_template',
