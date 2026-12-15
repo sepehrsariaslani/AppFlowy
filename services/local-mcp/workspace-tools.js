@@ -17,9 +17,11 @@ const integer = (minimum, maximum) => ({ type: 'integer', minimum, maximum });
 const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const key = { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$' };
 const write = (properties, required) => object({ ...properties, idempotency_key: key }, [...required, 'idempotency_key']);
-const fieldTypes = { text: 0, number: 1, date: 2, select: 3, multi_select: 4, checkbox: 5, url: 6, checklist: 7, relation: 10 };
+const fieldTypes = { text: 0, number: 1, date: 2, select: 3, multi_select: 4, checkbox: 5, url: 6, checklist: 7,
+  last_edited_time: 8, created_time: 9, relation: 10, person: 15 };
 const fieldType = { type: 'string', enum: Object.keys(fieldTypes) };
-const fieldDefinition = object({ name: string(200), type: fieldType, target_database_id: uuid }, ['name', 'type']);
+const fieldDefinition = object({ name: string(200), type: fieldType, target_database_id: uuid,
+  single_person: { type: 'boolean' } }, ['name', 'type']);
 const specs = [];
 function define(name, description, inputSchema, scope = 'read', destructive = false) {
   specs.push({ name, description, inputSchema, requiredScope: scope, destructive });
@@ -462,7 +464,7 @@ define('update_database', 'نام نمای اصلی یا پیوندی پایگا
 }, ['database_id', 'view_id', 'name', 'expected_revision']), 'write');
 define('get_database_field', 'مشخصات یک فیلد را می‌خواند.', object({ database_id: uuid, field_id: fieldId }, ['database_id', 'field_id']));
 define('create_database_field', 'فیلد از نوع پشتیبانی‌شده را به پایگاه داده می‌افزاید.', write({
-  database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid,
+  database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid, single_person: { type: 'boolean' },
 }, ['database_id', 'name', 'type']), 'write');
 define('duplicate_database_field', 'فیلد ساده را با تنظیمات نما و در صورت درخواست مقدار ردیف‌ها کپی می‌کند.', write({
   database_id: uuid, field_id: fieldId, name: string(200), copy_values: { type: 'boolean' },
@@ -761,6 +763,16 @@ function pageRevision(view) {
 
 async function createField(cloud, token, base, path, field) {
   const body = { name: field.name, field_type: fieldTypes[field.type] };
+  if (field.single_person !== undefined && field.type !== 'person') {
+    throw new ToolError('VALIDATION_ERROR', 'انتخاب یک نفر فقط برای فیلد شخص معتبر است.');
+  }
+  if (field.type === 'person') {
+    const options = { is_single_select: field.single_person ?? false, fill_with_creator: false, disable_notification: false };
+    body.type_option_data = { ...options, persons: '[]', content: JSON.stringify({ ...options, persons: [] }) };
+  } else if (['created_time', 'last_edited_time'].includes(field.type)) {
+    body.type_option_data = { include_time: true,
+      content: JSON.stringify({ field_type: fieldTypes[field.type], include_time: true }) };
+  }
   if (field.type === 'relation') {
     if (!isUuid(field.target_database_id)) throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد ارتباط لازم است.');
     await databaseAccess(cloud, token, base, field.target_database_id);
@@ -771,17 +783,22 @@ async function createField(cloud, token, base, path, field) {
   return cloud(path + '/fields', token, { method: 'POST', body });
 }
 
-// The Cloud field DTO can omit reciprocal metadata. Read it from the same
-// database collab that the web editor uses before accepting relation writes.
+// The Cloud field DTO can omit relation or person settings. Read them from
+// the same database collab that the web editor uses before accepting writes.
 async function hydrateRelationFields(context, fields, cellObjects) {
   const ids = new Set(cellObjects.flatMap((cells) => Object.keys(cells)));
-  if (!fields.some((field) => ids.has(field.id) && String(field.field_type).toLowerCase() === 'relation')) return fields;
+  if (!fields.some((field) => ids.has(field.id) && ['relation', 'person'].includes(String(field.field_type).toLowerCase()))) return fields;
   const state = await readNativeDatabase(context);
   try {
     const native = new Map(describeNativeFields(state).map((field) => [field.id, field]));
     return fields.map((field) => {
-      if (!ids.has(field.id) || String(field.field_type).toLowerCase() !== 'relation') return field;
+      const type = String(field.field_type).toLowerCase();
+      if (!ids.has(field.id) || !['relation', 'person'].includes(type)) return field;
       const current = native.get(field.id);
+      if (type === 'person') {
+        if (current?.type !== 15) throw new ToolError('VERSION_CONFLICT', 'ساختار فیلد شخص تغییر کرده است.');
+        return { ...field, type_option: current.options };
+      }
       if (current?.type !== 10 || !isUuid(current.options.database_id)) {
         throw new ToolError('VERSION_CONFLICT', 'ساختار فیلد ارتباطی تغییر کرده است.');
       }
@@ -794,6 +811,7 @@ async function validateCells(cloud, token, base, fields, cells, allowTwoWay = fa
   if (!Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
   const result = {};
   const targets = new Map();
+  let people;
   for (const [id, value] of Object.entries(cells)) {
     const field = fields.find((f) => f.id === id);
     if (!field) throw new ToolError('VALIDATION_ERROR', 'فیلد در پایگاه داده وجود ندارد.', false, { field_id: id });
@@ -823,8 +841,54 @@ async function validateCells(cloud, token, base, fields, cells, allowTwoWay = fa
     } else if (type === 'checkbox') {
       if (typeof value !== 'boolean') invalid();
       result[id] = value;
+    } else if (type === 'person') {
+      if (!Array.isArray(value) || value.length > 100 || value.some((person) => !isUuid(person)) ||
+          new Set(value).size !== value.length) invalid();
+      let options = field.type_option;
+      if (typeof options?.content === 'string') {
+        try { options = { ...JSON.parse(options.content), ...options }; } catch { invalid(); }
+      }
+      if (!options || typeof options.is_single_select !== 'boolean' || options.is_single_select && value.length > 1) invalid();
+      if (!people) {
+        const directory = await cloud(base + '/mentionable-person', token);
+        if (!Array.isArray(directory?.persons)) throw new ToolError('UPSTREAM_ERROR', 'فهرست افراد قابل انتخاب معتبر نیست.', true);
+        people = new Set(directory.persons.filter((p) => p.invited === false && isUuid(p.person_id ?? p.uuid))
+          .map((p) => p.person_id ?? p.uuid));
+      }
+      if (value.some((person) => !people.has(person))) {
+        throw new ToolError('PERMISSION_DENIED', 'یکی از افراد در فضای کاری قابل انتخاب نیست.');
+      }
+      result[id] = value;
+    } else if (type === 'checklist') {
+      if (!value || typeof value !== 'object' || Array.isArray(value) ||
+          Object.keys(value).some((key) => !['options', 'selected_option_ids'].includes(key)) ||
+          !Array.isArray(value.options) || value.options.length > 100 || !Array.isArray(value.selected_option_ids) ||
+          value.selected_option_ids.length > 100 ||
+          value.options.some((option) => !option || typeof option !== 'object' ||
+            Object.keys(option).some((key) => !['id', 'name', 'color'].includes(key)) ||
+            typeof option.id !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(option.id) ||
+            typeof option.name !== 'string' || !option.name.trim() || option.name.length > 200 ||
+            !selectOptionColors.includes(option.color)) ||
+          new Set(value.options.map((option) => option.id)).size !== value.options.length ||
+          new Set(value.selected_option_ids).size !== value.selected_option_ids.length ||
+          value.selected_option_ids.some((selected) => !value.options.some((option) => option.id === selected))) invalid();
+      result[id] = { options: value.options, selected_option_ids: value.selected_option_ids };
     } else if (type === 'datetime' || type === 'date') {
-      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value) || !Number.isFinite(Date.parse(value))) invalid();
+      const validDate = (date) => {
+        if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(date) ||
+            !Number.isFinite(Date.parse(date))) return false;
+        const day = date.slice(0, 10), parsed = new Date(day + 'T00:00:00Z');
+        return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === day &&
+          (date.length === 10 || Number(date.slice(11, 13)) < 24);
+      };
+      if (typeof value === 'string') {
+        if (!validDate(value)) invalid();
+      } else {
+        if (!value || Array.isArray(value) || typeof value !== 'object' ||
+            Object.keys(value).some((key) => !['start', 'end', 'include_time'].includes(key)) ||
+            !validDate(value.start) || value.end !== undefined && (!validDate(value.end) || Date.parse(value.end) < Date.parse(value.start)) ||
+            value.include_time !== undefined && typeof value.include_time !== 'boolean') invalid();
+      }
       result[id] = value;
     } else if (type === 'url') {
       try { if (!['http:', 'https:'].includes(new URL(value).protocol)) invalid(); } catch { invalid(); }
@@ -921,6 +985,97 @@ async function updateRowWithReciprocal(context, fields, cells, expectedRevision,
         confirmed_target_rows: confirmed, uncertain_row_id: currentId, cause: error.code ?? 'UPSTREAM_ERROR' });
   }
   return { row_id: rowId, accepted: true, reciprocal_row_ids: confirmed };
+}
+
+// Row creation uses the Cloud creation API, followed by the same reciprocal
+// update used for editing. Validate every destination before creating any rows.
+async function prepareRowCreations(context, databaseId, rows) {
+  const { cloud, token, workspaceId, userId } = context;
+  const base = '/api/workspace/' + workspaceId, path = base + '/database/' + databaseId;
+  const native = { cloud, token, workspaceId, databaseId };
+  await databaseAccess(cloud, token, base, databaseId, true);
+  const fields = await hydrateRelationFields(native, await cloud(path + '/fields', token), rows);
+  const plans = [];
+  let linkCount = 0;
+  let needsPostUpdate = false;
+  const checked = new Set();
+  for (const input of rows) {
+    const cells = await validateCells(cloud, token, base, fields, input, true);
+    const relations = fields.filter((field) => Object.hasOwn(cells, field.id) && field.type_option?.is_two_way);
+    if (relations.length > 1) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ساخت ردیف با بیش از یک ارتباط دوطرفه پشتیبانی نمی‌شود.');
+    const initial = { ...cells }, postCells = {};
+    for (const field of fields.filter((f) => ['person', 'checklist', 'date', 'datetime'].includes(String(f.field_type).toLowerCase()) && Object.hasOwn(cells, f.id))) {
+      postCells[field.id] = cells[field.id];
+      delete initial[field.id];
+      needsPostUpdate = true;
+    }
+    const relation = relations[0];
+    if (!relation) { plans.push({ initial, postCells }); continue; }
+    const option = relation.type_option, ids = cells[relation.id].row_ids;
+    if (!isUuid(option.database_id) || typeof option.reciprocal_field_id !== 'string' ||
+        Number(option.source_limit ?? 0) || Number(option.target_limit ?? 0) || ids.length > 20 ||
+        (linkCount += ids.length) > 50) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'ارتباط دوطرفه محدود یا بیش از سقف پشتیبانی نمی‌شود.');
+    }
+    if (!checked.has(relation.id)) {
+      await databaseAccess(cloud, token, base, option.database_id, true);
+      const target = await readNativeDatabase({ ...native, databaseId: option.database_id });
+      try {
+        const reverse = describeNativeFields(target).find((f) => f.id === option.reciprocal_field_id);
+        if (reverse?.type !== 10 || reverse.options.is_two_way !== true || reverse.options.database_id !== databaseId ||
+            reverse.options.reciprocal_field_id !== relation.id || Number(reverse.options.source_limit ?? 0) ||
+            Number(reverse.options.target_limit ?? 0)) throw new ToolError('VERSION_CONFLICT', 'ساختار ارتباط معکوس سازگار نیست.');
+      } finally { target.doc.destroy(); }
+      checked.add(relation.id);
+    }
+    for (const id of ids) {
+      const row = await readNativeRow({ ...native, databaseId: option.database_id, rowId: id, write: true });
+      try { readNativeRelationIds(row, option.reciprocal_field_id); } finally { row.doc.destroy(); }
+    }
+    postCells[relation.id] = ids;
+    delete initial[relation.id];
+    needsPostUpdate = true;
+    plans.push({ initial, postCells });
+  }
+  let schemaRevision;
+  if (needsPostUpdate) {
+    const state = await readNativeDatabase(native);
+    try { schemaRevision = digest(describeNativeFields(state)); } finally { state.doc.destroy(); }
+    const profile = await cloud('/api/user/profile', token);
+    if (profile?.uuid !== userId || !/^\d+$/.test(profile.uid_string ?? '')) {
+      throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
+    }
+  }
+  return { plans, schemaRevision };
+}
+
+async function createPreparedRow(context, databaseId, plan, schemaRevision, key) {
+  const { cloud, token, workspaceId } = context;
+  const base = '/api/workspace/' + workspaceId;
+  if (schemaRevision) {
+    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+    try {
+      if (digest(describeNativeFields(state)) !== schemaRevision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه هنگام ساخت ردیف تغییر کرده است.');
+    } finally { state.doc.destroy(); }
+  }
+  const rowId = await cloud(base + '/database/' + databaseId + '/row', token, {
+    method: 'POST', body: { cells: plan.initial, document: null },
+  });
+  if (!isUuid(rowId)) throw new ToolError('PARTIAL_FAILURE', 'شناسه ردیف ساخته‌شده تأیید نشد.', false, { stage: 'create' });
+  if (Object.keys(plan.postCells ?? {}).length) {
+    try {
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId, rowId, write: true });
+      let revision;
+      try { revision = row.revision; } finally { row.doc.destroy(); }
+      await executeExtended('update_database_row', { database_id: databaseId, row_id: rowId,
+        cells: plan.postCells, expected_revision: revision,
+        idempotency_key: key }, context);
+    } catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'ردیف ساخته شد اما تکمیل فیلدهای آن تأیید نشد.', false,
+        { created_row_id: rowId, cause: error.code ?? 'UPSTREAM_ERROR' });
+    }
+  }
+  return rowId;
 }
 
 async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, fieldId) {
@@ -1642,7 +1797,7 @@ export async function executeExtended(name, args, context) {
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
     limits: { query_page_size: 100, advanced_query_rows: 2000, grouped_view_rows: 200, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, bulk_reciprocal_links: 50, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
-    unsupported: ['two_way_relation_on_row_creation_or_bulk_row_creation', 'bulk_overlapping_self_reciprocal_relation', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
+    unsupported: ['multiple_two_way_fields_per_row', 'bulk_overlapping_self_reciprocal_relation', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
       'attachment_row_link', 'nested_or_list_rollup_evaluation', 'workspace_owner_transfer',
@@ -2581,7 +2736,7 @@ export async function executeExtended(name, args, context) {
     if (field?.type !== 15) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد مسئول باید از نوع شخص باشد.');
     let options = field.options;
     if (typeof options.content === 'string') {
-      try { options = { ...options, ...JSON.parse(options.content) }; }
+      try { options = { ...JSON.parse(options.content), ...options }; }
       catch { throw new ToolError('VERSION_CONFLICT', 'تنظیمات فیلد مسئول معتبر نیست.'); }
     }
     if (options.is_single_select === true && ids.length > 1) throw new ToolError('VALIDATION_ERROR', 'این فیلد فقط یک مسئول می‌پذیرد.');
@@ -2914,6 +3069,9 @@ export async function executeExtended(name, args, context) {
     await assertPageWritable(cloud, token, base, args.parent_id);
     if (name === 'create_database') {
       for (const field of args.fields ?? []) {
+        if (field.single_person !== undefined && field.type !== 'person') {
+          throw new ToolError('VALIDATION_ERROR', 'انتخاب یک نفر فقط برای فیلد شخص معتبر است.');
+        }
         if (field.type === 'relation') {
           if (!isUuid(field.target_database_id)) throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد ارتباط لازم است.');
           await databaseAccess(cloud, token, base, field.target_database_id);
@@ -3615,7 +3773,7 @@ export async function executeExtended(name, args, context) {
     const prepared = [];
     const canRollback = Boolean(store) && args.rows.every((row) => Object.keys(row.cells).every((id) => {
       const field = fields.find((item) => item.id === id);
-      return field && ['richtext', 'text', 'number', 'datetime', 'date', 'checkbox', 'url', 'singleselect', 'multiselect']
+      return field && ['richtext', 'text', 'number', 'datetime', 'date', 'checkbox', 'url', 'singleselect', 'multiselect', 'person', 'checklist']
         .includes(String(field.field_type).toLowerCase());
     }));
     let schemaRevision;
@@ -3694,19 +3852,21 @@ export async function executeExtended(name, args, context) {
     if (name === 'query_database') return queryRows({ cloud, base, token, args, authorizeDatabase: databaseAccess });
     if (name === 'create_database_field') return { field_id: await createField(cloud, token, base, path, args) };
     if (name === 'create_database_row') {
-      const fields = await hydrateRelationFields(nativeDatabase, await cloud(path + '/fields', token), [args.cells]);
-      const cells = await validateCells(cloud, token, base, fields, args.cells);
-      return { row_id: await request(path + '/row', 'POST', { cells, document: null }) };
+      const { plans, schemaRevision } = await prepareRowCreations(context, args.database_id, [args.cells]);
+      return { row_id: await createPreparedRow(context, args.database_id, plans[0], schemaRevision, args.idempotency_key) };
     }
     if (name === 'bulk_create_database_rows') {
-      const fields = await hydrateRelationFields(nativeDatabase, await cloud(path + '/fields', token), args.rows.map((row) => row.cells));
-      const prepared = [];
-      for (const row of args.rows) prepared.push(await validateCells(cloud, token, base, fields, row.cells));
+      const { plans, schemaRevision } = await prepareRowCreations(context, args.database_id, args.rows.map((row) => row.cells));
       const created = [];
       try {
-        for (const cells of prepared) created.push(await request(path + '/row', 'POST', { cells, document: null }));
-      } catch {
-        throw new ToolError('PARTIAL_FAILURE', 'ساخت همه ردیف‌ها تأیید نشد. ردیف‌های ثبت‌شده را بررسی کنید.', false, { confirmed_row_ids: created });
+        for (const [index, plan] of plans.entries()) {
+          created.push(await createPreparedRow(context, args.database_id, plan, schemaRevision,
+            'create-row-' + digest([args.idempotency_key, index])));
+        }
+      } catch (error) {
+        throw new ToolError('PARTIAL_FAILURE', 'ساخت همه ردیف‌ها تأیید نشد. ردیف‌های ثبت‌شده را بررسی کنید.', false,
+          { confirmed_row_ids: created, ...(error.details?.created_row_id ? { created_row_id: error.details.created_row_id } : {}),
+            cause: error.code ?? 'UPSTREAM_ERROR' });
       }
       return { row_ids: created };
     }

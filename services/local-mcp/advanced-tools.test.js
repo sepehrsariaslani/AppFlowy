@@ -356,8 +356,8 @@ test('creates reciprocal relations and mirrors single-row changes with permissio
     expected_revision: await rowRevision(db, sourceRow), idempotency_key: 'two-way-remove-001' }, context);
   assert.deepEqual(await links(target, targetRow, relation.reciprocal_field_id), []);
   await assert.rejects(executeExtended('create_database_row', { database_id: db,
-    cells: { [relation.field_id]: [targetRow] }, idempotency_key: 'two-way-bulk-001' }, context),
-  (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+    cells: { [relation.field_id]: [targetRow] }, idempotency_key: 'two-way-bulk-001' }, { ...context, cloud: denied }),
+  (e) => e.code === 'PERMISSION_DENIED');
   const interrupted = async (path, token, options) => {
     if (path.endsWith('/' + targetRow + '/web-update')) throw Error('connection lost');
     return cloud(path, token, options);
@@ -436,6 +436,110 @@ test('previews and rolls back reciprocal bulk links including shared targets', a
   (error) => error.code === 'PARTIAL_FAILURE' && error.details.confirmed_restored.includes(a));
   assert.deepEqual(await links(db, a, field.field_id), []);
   assert.deepEqual(await links(target, item, field.reciprocal_field_id), []);
+});
+
+test('creates rows with reciprocal relations after validating all destinations', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const item = '12345678-1234-4234-8234-123456789222';
+  const newIds = ['12345678-1234-4234-8234-123456789111', '12345678-1234-4234-8234-123456789112'];
+  f.addRow(item, 'کالا', 3, target);
+  const created = [];
+  const cloud = async (path, token, options = {}) => {
+    const url = new URL(path, 'http://cloud');
+    const match = url.pathname.match(/\/database\/([^/]+)\/fields$/);
+    if (match) {
+      const state = await readNativeDatabase({ cloud: f.cloud, token, workspaceId: ws, databaseId: match[1] });
+      try {
+        return describeNativeFields(state).map((field) => ({ id: field.id, name: field.name,
+          field_type: ({ 0: 'RichText', 1: 'Number', 10: 'Relation' })[field.type], type_option: field.options }));
+      } finally { state.doc.destroy(); }
+    }
+    if (url.pathname === base + '/database/' + db + '/row' && options.method === 'POST') {
+      const id = newIds[created.length];
+      created.push(options.body.cells);
+      f.addRow(id, options.body.cells.title, options.body.cells.price ?? 0);
+      return id;
+    }
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud };
+  const state = await readNativeDatabase({ cloud, token: 'test', workspaceId: ws, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const field = await executeExtended('create_relation_field', { database_id: db, name: 'کالا',
+    target_database_id: target, two_way: true, reciprocal_name: 'فاکتورها',
+    expected_revision: revision, idempotency_key: 'create-relation-rows' }, context);
+  const rows = newIds.map((_, i) => ({ cells: { title: 'فاکتور ' + i, price: i + 1, [field.field_id]: [item] } }));
+  const denied = async (path, token, options) => path.includes('/collab/' + item + '/permission')
+    ? { object_id: item, collab_type: 4, can_read: true, can_write: false } : cloud(path, token, options);
+  await assert.rejects(executeExtended('bulk_create_database_rows', { database_id: db, rows, idempotency_key: 'denied-create-rows' },
+    { ...context, cloud: denied }), (error) => error.code === 'PERMISSION_DENIED');
+  assert.equal(created.length, 0);
+  const result = await executeExtended('bulk_create_database_rows', { database_id: db, rows, idempotency_key: 'create-rows-001' }, context);
+  assert.deepEqual(result.row_ids, newIds);
+  assert.ok(created.every((cells) => !Object.hasOwn(cells, field.field_id)));
+  const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: target, rowId: item });
+  try { assert.deepEqual(readNativeRelationIds(row, field.reciprocal_field_id), newIds); } finally { row.doc.destroy(); }
+});
+
+test('creates person and timestamp fields and writes only selectable people', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const person = '12345678-1234-4234-8234-123456789333', rowId = '12345678-1234-4234-8234-123456789111';
+  const fields = f.docs.get(db).data.get('fields'), field = new Y.Map(), options = new Y.Map(), option = new Y.Map();
+  field.set('id', 'owner'); field.set('name', 'مسئول'); field.set('ty', 15);
+  field.set('type_option', options); options.set('15', option);
+  option.set('content', JSON.stringify({ is_single_select: true, persons: [] })); fields.set('owner', field);
+  const createdFields = [], createdRows = [];
+  const cloud = async (path, token, request = {}) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname === base + '/mentionable-person') return { persons: [{ person_id: person, invited: false }] };
+    if (url.pathname === base + '/database/' + db + '/fields' && request.method === 'POST') {
+      createdFields.push(request.body); return 'field-' + createdFields.length;
+    }
+    if (url.pathname === base + '/database/' + db + '/fields') {
+      return [{ id: 'title', field_type: 'RichText' }, { id: 'owner', field_type: 'Person' },
+        { id: 'checks', field_type: 'Checklist' }, { id: 'period', field_type: 'DateTime' }];
+    }
+    if (url.pathname === base + '/database/' + db + '/row' && request.method === 'POST') {
+      createdRows.push(request.body.cells); f.addRow(rowId, request.body.cells.title, 0); return rowId;
+    }
+    return f.cloud(path, token, request);
+  };
+  const context = { ...f.context, cloud };
+  for (const type of ['person', 'created_time', 'last_edited_time']) {
+    await executeExtended('create_database_field', { database_id: db, name: type, type,
+      ...(type === 'person' ? { single_person: true } : {}), idempotency_key: 'create-field-' + type }, context);
+  }
+  assert.deepEqual(createdFields.map((f) => f.field_type), [15, 9, 8]);
+  assert.equal(JSON.parse(createdFields[0].type_option_data.content).is_single_select, true);
+  await assert.rejects(executeExtended('create_database_row', { database_id: db, cells: { owner: [rowId] },
+    idempotency_key: 'invalid-owner-001' }, context), (e) => e.code === 'PERMISSION_DENIED');
+  assert.equal(createdRows.length, 0);
+  await executeExtended('create_database_row', { database_id: db, cells: { title: 'کار', owner: [person] },
+    idempotency_key: 'create-owner-001' }, context);
+  assert.deepEqual(createdRows[0], { title: 'کار' });
+  const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId });
+  const rowRevision = row.revision;
+  try { assert.equal(row.row.get('cells').get('owner').get('data'), JSON.stringify([person])); }
+  finally { row.doc.destroy(); }
+  const checklist = { options: [{ id: 'first', name: 'بررسی', color: 'Purple' }], selected_option_ids: ['first'] };
+  await assert.rejects(executeExtended('update_database_row', { database_id: db, row_id: rowId,
+    cells: { checks: { ...checklist, selected_option_ids: ['missing'] } }, expected_revision: rowRevision,
+    idempotency_key: 'invalid-checklist' }, context), (e) => e.code === 'INVALID_FIELD_TYPE');
+  await assert.rejects(executeExtended('update_database_row', { database_id: db, row_id: rowId,
+    cells: { period: { start: '2026-02-31', end: '2026-03-04' } }, expected_revision: rowRevision,
+    idempotency_key: 'invalid-period' }, context), (e) => e.code === 'INVALID_FIELD_TYPE');
+  const period = { start: '2026-12-01T10:00:00+03:30', end: '2026-12-02T10:00:00+03:30', include_time: true };
+  await executeExtended('update_database_row', { database_id: db, row_id: rowId, cells: { checks: checklist, period },
+    expected_revision: rowRevision, idempotency_key: 'update-checklist' }, context);
+  const checked = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId });
+  try {
+    assert.deepEqual(JSON.parse(checked.row.get('cells').get('checks').get('data')), checklist);
+    const date = checked.row.get('cells').get('period');
+    assert.equal(date.get('is_range'), true);
+    assert.equal(date.get('end_timestamp'), String(Date.parse(period.end) / 1000));
+    assert.equal(date.get('data'), String(Date.parse(period.start) / 1000));
+  }
+  finally { checked.doc.destroy(); }
 });
 
 test('creates both self-relation fields in one database update', async (t) => {

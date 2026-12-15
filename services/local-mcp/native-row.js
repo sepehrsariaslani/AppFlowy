@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { ToolError } from './tool-query.js';
 
-const TYPES = { richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singleselect: 3, multiselect: 4, checkbox: 5, url: 6, relation: 10, person: 15 };
+const TYPES = { richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singleselect: 3, multiselect: 4, checkbox: 5, url: 6, checklist: 7, relation: 10, person: 15 };
 
 // Read the same collab state and encoding used by the web editor. The caller
 // separately checks database access and row membership before entering here.
@@ -125,10 +125,13 @@ export function exportNativeCells(state, fields) {
       if ([0, 1, 2, 5, 6].includes(field.type)) {
         const value = readNativeScalarValues(state, [field])[field.id];
         if (field.type === 2 && value) {
-          if (value.end !== undefined) { omitted.push(field.id); continue; }
           const date = new Date(value.start);
           if (!Number.isFinite(date.getTime())) { omitted.push(field.id); continue; }
-          cells[field.id] = value.includeTime ? date.toISOString() : date.toISOString().slice(0, 10);
+          if (value.end !== undefined) {
+            const end = new Date(value.end);
+            if (!Number.isFinite(end.getTime())) { omitted.push(field.id); continue; }
+            cells[field.id] = { start: date.toISOString(), end: end.toISOString(), include_time: value.includeTime };
+          } else cells[field.id] = { start: date.toISOString(), include_time: value.includeTime };
         } else if (value !== undefined) cells[field.id] = value;
         else if (field.type === 5) cells[field.id] = false;
       } else if ([3, 4].includes(field.type)) {
@@ -140,6 +143,17 @@ export function exportNativeCells(state, fields) {
         cells[field.id] = ids.map((id) => ({ id }));
       } else if (field.type === 10 && !field.options?.is_two_way) {
         cells[field.id] = readNativeRelationIds(state, field.id);
+      } else if (field.type === 15) {
+        let people;
+        try { people = JSON.parse(cell.get('data') ?? '[]'); } catch { /* Report malformed values below. */ }
+        if (!Array.isArray(people) || people.some((id) => typeof id !== 'string') || new Set(people).size !== people.length) {
+          omitted.push(field.id);
+        } else cells[field.id] = people;
+      } else if (field.type === 7) {
+        let checklist;
+        try { checklist = JSON.parse(cell.get('data') ?? '{}'); } catch { /* Report malformed values below. */ }
+        if (!Array.isArray(checklist?.options) || !Array.isArray(checklist?.selected_option_ids)) omitted.push(field.id);
+        else cells[field.id] = checklist;
       } else omitted.push(field.id);
     } catch (error) {
       if (!(error instanceof ToolError) || !['VERSION_CONFLICT', 'UNSUPPORTED_CAPABILITY'].includes(error.code)) throw error;
@@ -207,15 +221,17 @@ export function applyNativeCells(state, fields, values, actorUid, now = Math.flo
         if (data.length) data.delete(0, data.length);
         if (value.row_ids.length) data.insert(0, value.row_ids);
       } else {
-        const data = type === 15 ? JSON.stringify(value)
+        const dateValue = type === 2 && typeof value === 'object' ? value : null;
+        const data = type === 7 || type === 15 ? JSON.stringify(value)
           : type === 3 || type === 4 ? value.map((v) => v.id).join(',')
-          : type === 2 ? String(Math.floor(Date.parse(value) / 1000))
+          : type === 2 ? String(Math.floor(Date.parse(dateValue?.start ?? value) / 1000))
           : String(value);
         cell.set('data', data);
         if (type === 2) {
-          cell.set('include_time', value.includes('T'));
-          cell.set('is_range', false);
-          cell.delete('end_timestamp');
+          cell.set('include_time', dateValue?.include_time ?? (dateValue?.start ?? value).includes('T'));
+          cell.set('is_range', Boolean(dateValue?.end));
+          if (dateValue?.end) cell.set('end_timestamp', String(Math.floor(Date.parse(dateValue.end) / 1000)));
+          else cell.delete('end_timestamp');
           cell.delete('reminder_id');
         }
       }
