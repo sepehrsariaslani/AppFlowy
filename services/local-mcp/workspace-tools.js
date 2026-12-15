@@ -741,7 +741,7 @@ define('delete_database_view', 'نمای پیوندی پیش‌نمایش‌شد
 define('delete_select_option', 'گزینه انتخاب پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
-define('delete_database_field', 'فیلد ساده پیش‌نمایش‌شده را با مجوز حذف و تأیید صریح حذف می‌کند.', write({
+define('delete_database_field', 'فیلد ساده یا ارتباط یک‌طرفه پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('rollback_changes', 'عملیات دارای نسخه بازگشت را با بررسی مجوز و نسخه بازیابی می‌کند.', write({
@@ -4641,12 +4641,17 @@ export async function executeExtended(name, args, context) {
         field = describeNativeFields(state).find((f) => f.id === args.field_id);
         deleteNativeSimpleField(state, args.field_id);
       } finally { state.doc.destroy(); }
+      const targetId = field.type === 10 ? field.options.database_id : null;
+      if (field.type === 10) {
+        if (!isUuid(targetId)) throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد ارتباط معتبر نیست.');
+        await databaseAccess(cloud, token, base, targetId);
+      }
       const previewId = randomUUID();
       await store.update((storeState) => {
         storeState.previews ??= {};
         for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
         storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
-          fieldId: args.field_id, revision, expires: Date.now() + 300000 };
+          fieldId: args.field_id, targetId, revision, expires: Date.now() + 300000 };
       });
       return { preview_id: previewId, operation: args.operation, field: { id: field.id, name: field.name },
         expires_in: 300, requires_confirmation: true };
@@ -4784,11 +4789,13 @@ export async function executeExtended(name, args, context) {
     if (name === 'restore_database_version') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش بازیابی پایگاه لازم است.');
     if (preview.operation === 'delete_database_field' && ['apply_changes', 'delete_database_field'].includes(name)) {
       await databaseAccess(cloud, token, base, preview.databaseId, true);
+      if (preview.targetId) await databaseAccess(cloud, token, base, preview.targetId);
       let snapshot;
       const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: preview.databaseId },
         preview.revision, (state) => { snapshot = deleteNativeSimpleField(state, preview.fieldId); });
       return { deleted: true, database_id: preview.databaseId, field_id: preview.fieldId,
-        inverse: { operation: 'restore_field', database_id: preview.databaseId, field_id: preview.fieldId, snapshot, revision } };
+        inverse: { operation: 'restore_field', database_id: preview.databaseId, field_id: preview.fieldId,
+          ...(preview.targetId ? { target_database_id: preview.targetId } : {}), snapshot, revision } };
     }
     if (name === 'delete_database_field') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف فیلد لازم است.');
     if (preview.operation === 'delete_select_option' && ['apply_changes', 'delete_select_option'].includes(name)) {
@@ -4961,7 +4968,13 @@ export async function executeExtended(name, args, context) {
     }
     if (op.result.inverse.operation === 'restore_field') {
       const inverse = op.result.inverse;
-      await databaseAccess(cloud, token, base, inverse.database_id, true);
+      try {
+        await databaseAccess(cloud, token, base, inverse.database_id, true);
+        if (inverse.target_database_id) await databaseAccess(cloud, token, base, inverse.target_database_id);
+      } catch (error) {
+        await store.update((state) => { state.operations[args.operation_id].rolledBack = false; });
+        throw error;
+      }
       const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: inverse.database_id },
         inverse.revision, (state) => restoreNativeSimpleField(state, inverse.field_id, inverse.snapshot));
       await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });

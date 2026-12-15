@@ -1196,6 +1196,37 @@ test('previews, deletes and restores a simple field without deleting row cells',
   assert.equal(viewData.get('field_settings').get('price').get('visibility'), 1);
 });
 
+test('deletes and restores one-way relations while protecting reciprocal and formula dependencies', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const data = f.docs.get(db).data, viewData = data.get('views').get(view);
+  viewData.get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  const storage = {}, context = { ...f.context, store: { update: async (fn) => fn(storage) } };
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const revision = async () => { const s = await readNativeDatabase(native); try { return s.revision; } finally { s.doc.destroy(); } };
+  const relation = await executeExtended('create_relation_field', { database_id: db, name: 'کالا',
+    target_database_id: target, expected_revision: await revision(), idempotency_key: 'one-way-1' }, context);
+  const formula = await executeExtended('create_formula_field', { database_id: db, name: 'جمع',
+    expression: 'prop("قیمت") + 1', expected_revision: await revision(), idempotency_key: 'formula-dependency-1' }, context);
+  const preview = (field_id) => executeExtended('preview_changes', { operation: 'delete_database_field', database_id: db, field_id }, context);
+  await assert.rejects(preview('price'), (e) => e.code === 'VALIDATION_ERROR');
+  const plan = await preview(relation.field_id);
+  const args = { preview_id: plan.preview_id, confirm: true, idempotency_key: 'delete-one-way-1' };
+  const deletion = await runAudited('delete_database_field', args, context, () => executeExtended('delete_database_field', args, context));
+  assert.equal(data.get('fields').has(relation.field_id), false);
+  const restricted = { ...context, cloud: async (path, token, options) => {
+    if (path.includes('/collab/' + target + '/permission')) return { object_id: target, collab_type: 1, can_read: false };
+    return f.cloud(path, token, options);
+  } };
+  await assert.rejects(executeExtended('rollback_changes', { operation_id: deletion.operationId, confirm: true,
+    idempotency_key: 'restore-denied-1' }, restricted), (e) => e.code === 'PERMISSION_DENIED');
+  await executeExtended('rollback_changes', { operation_id: deletion.operationId, confirm: true, idempotency_key: 'restore-one-way-1' }, context);
+  assert.equal(data.get('fields').get(relation.field_id).get('ty'), 10);
+  const twoWay = await executeExtended('create_relation_field', { database_id: db, name: 'دوطرفه', target_database_id: target,
+    two_way: true, expected_revision: await revision(), idempotency_key: 'two-way-protect-1' }, context);
+  await assert.rejects(preview(twoWay.field_id), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+  assert.ok(data.get('fields').has(formula.field_id));
+});
+
 test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {
   const f = fixture(); t.after(f.close);
   for (const [databaseId, prefix] of [[db, 'a'], [target, 'b']]) {

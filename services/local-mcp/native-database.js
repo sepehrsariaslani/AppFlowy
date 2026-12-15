@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import * as Y from 'yjs';
 import { compileSimpleViewFilters, ToolError } from './tool-query.js';
+import { formulaDependencies } from './formula-validator.js';
 
 const revisionOf = (doc) => createHash('sha256').update(Y.encodeStateAsUpdate(doc)).digest('hex');
 
@@ -333,12 +334,24 @@ export function deleteNativeSimpleField(state, fieldId) {
   const fields = state.database.get('fields'), views = state.database.get('views');
   const field = fields instanceof Y.Map && fields.get(fieldId);
   if (!(field instanceof Y.Map) || !(views instanceof Y.Map)) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
-  if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6].includes(Number(field.get('ty')))) {
+  const type = Number(field.get('ty'));
+  const relationOptions = type === 10 && field.get('type_option')?.get?.('10');
+  if (field.get('is_primary') === true || ![0, 1, 2, 3, 4, 5, 6, 10].includes(type) ||
+      type === 10 && (!(relationOptions instanceof Y.Map) || relationOptions.get('is_two_way') === true || relationOptions.get('reciprocal_field_id'))) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'حذف فیلد اصلی یا نوع پیچیده پشتیبانی نمی‌شود.');
   }
+  const descriptors = describeNativeFields(state);
   for (const [id, other] of fields.entries()) {
     if (id !== fieldId && JSON.stringify(jsonValue(other)).includes(fieldId)) {
       throw new ToolError('VALIDATION_ERROR', 'فیلد در تنظیمات فیلد دیگری استفاده شده است.');
+    }
+    if (id !== fieldId && Number(other.get('ty')) === 19) {
+      const expression = descriptors.find((item) => item.id === id)?.options?.expression;
+      let dependencies;
+      try { dependencies = formulaDependencies(expression, descriptors); } catch {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'وابستگی‌های فرمول برای حذف فیلد قابل بررسی نیستند.');
+      }
+      if (dependencies.includes(fieldId)) throw new ToolError('VALIDATION_ERROR', 'فیلد در فرمول دیگری استفاده شده است.');
     }
   }
   const projections = [];
