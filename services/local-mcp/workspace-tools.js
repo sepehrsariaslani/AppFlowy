@@ -4,7 +4,7 @@ import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationC
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, readNativeScalarValues, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, containsDocumentBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, simpleNativeBlock, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -254,6 +254,9 @@ define('set_view_sorts', 'مرتب‌سازی ذخیره‌شده نما را ب
   database_id: uuid, view_id: uuid, sorts: sortSchema,
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'view_id', 'sorts', 'expected_revision']), 'write');
+define('set_view_groups', 'نمای جدول، برد، فهرست، گالری یا خط زمان را با فیلد انتخاب یا تیک گروه‌بندی می‌کند. حذف شناسه فیلد گروه‌بندی را پاک می‌کند.', write({
+  database_id: uuid, view_id: uuid, field_id: fieldId, expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'expected_revision']), 'write');
 define('set_view_filters', 'فیلترهای نمای جدولی را با قواعد متن، عدد و تیک و کنترل نسخه جایگزین می‌کند.', write({
   database_id: uuid, view_id: uuid, operator: { type: 'string', enum: ['and', 'or'] },
   rules: { type: 'array', maxItems: 20, items: object({
@@ -281,6 +284,9 @@ define('restore_database_rows', 'حداکثر ۲۰ ردیف سطل زباله ر
 define('create_database_view', 'نمای پیوندی جدول، برد یا تقویم را از یک نمای موجود می‌سازد.', write({
   view_id: uuid, name: string(200), layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
 }, ['view_id', 'name', 'layout']), 'write');
+define('duplicate_database_view', 'نمای جدول، برد یا تقویم را همراه تنظیمات آن کپی می‌کند.', write({
+  database_id: uuid, view_id: uuid, name: string(200), expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'name', 'expected_revision']), 'write');
 define('create_linked_database_view', 'نمای پیوندی پایگاه را زیر صفحه مقصد می‌سازد.', write({
   database_id: uuid, view_id: uuid, parent_id: uuid, name: string(200),
   layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
@@ -2130,6 +2136,37 @@ export async function executeExtended(name, args, context) {
     }
     return { database_id: db.id, view_id: created.view_id };
   }
+  if (name === 'duplicate_database_view') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    await assertPageWritable(cloud, token, base, args.view_id);
+    const sourcePage = await pageInfo(cloud, token, base, args.view_id);
+    if (sourcePage?.extra?.dashboard_owner) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نمای متعلق به داشبورد را از خود داشبورد کپی کنید.');
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const initial = await readNativeDatabase(native);
+    let fingerprint, layout;
+    try {
+      const source = describeNativeView(initial, args.view_id);
+      if (initial.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نما پس از خواندن تغییر کرده است.');
+      layout = ['grid', 'board', 'calendar'][Number(source.layout)];
+      if (!layout) throw new ToolError('UNSUPPORTED_CAPABILITY', 'کپی این چیدمان پشتیبانی نمی‌شود.');
+      fingerprint = nativeViewCopyFingerprint(initial, args.view_id);
+    } finally { initial.doc.destroy(); }
+    const created = await executeExtended('create_database_view', { view_id: args.view_id, name: args.name,
+      layout, idempotency_key: args.idempotency_key }, context);
+    try {
+      if (created.database_id !== args.database_id || created.view_id === args.view_id) throw new Error('invalid copy');
+      await assertPageWritable(cloud, token, base, created.view_id);
+      const current = await readNativeDatabase(native);
+      let revision;
+      try { revision = current.revision; } finally { current.doc.destroy(); }
+      const resultRevision = await mutateNativeDatabase(native, revision, (state) =>
+        copyNativeViewConfiguration(state, args.view_id, created.view_id, fingerprint));
+      return { ...created, revision: resultRevision };
+    } catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'نمای تازه ساخته شد اما کپی تنظیمات تأیید نشد. نمای مقصد را بررسی کنید.', false,
+        { ...created, cause: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' });
+    }
+  }
   if (name === 'create_linked_database_view') {
     await assertPageWritable(cloud, token, base, args.parent_id);
     await databaseAccess(cloud, token, base, args.database_id, true);
@@ -2245,7 +2282,7 @@ export async function executeExtended(name, args, context) {
       : action === 'move' ? [args.block_id, args.after_block_id ?? null] : [args.block_id];
     return mutateDocumentBlocks(context, args.expected_revision, action, ...values);
   }
-  if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts', 'set_view_filters'].includes(name)) {
+  if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts', 'set_view_filters', 'set_view_groups'].includes(name)) {
     const writeView = !['get_database_view', 'query_database_view'].includes(name);
     await databaseAccess(cloud, token, base, args.database_id, writeView);
     if (writeView) await assertPageWritable(cloud, token, base, args.view_id);
@@ -2255,6 +2292,7 @@ export async function executeExtended(name, args, context) {
       const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
         if (name === 'set_view_filters') setNativeViewFilters(state, args.view_id, args.operator, args.rules);
         else if (name === 'set_view_sorts') setNativeViewSorts(state, args.view_id, args.sorts);
+        else if (name === 'set_view_groups') setNativeViewGroup(state, args.view_id, args.field_id ?? null);
         else setNativeViewVisibility(state, args.view_id, args.field_id, args.visibility);
       });
       return { view_id: args.view_id, revision };

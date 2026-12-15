@@ -423,6 +423,67 @@ function jsonValue(value) {
   return value;
 }
 
+const viewConfigurationKeys = ['field_orders', 'field_settings', 'form_field_settings', 'filters', 'groups',
+  'layout_settings', 'sorts', 'calculations', 'open_pages_in'];
+
+function cloneViewValue(value) {
+  if (value instanceof Y.Map) {
+    const copy = new Y.Map();
+    for (const [key, child] of value.entries()) copy.set(key, cloneViewValue(child));
+    return copy;
+  }
+  if (value instanceof Y.Array) {
+    const copy = new Y.Array();
+    copy.push(value.toArray().map(cloneViewValue));
+    return copy;
+  }
+  if (value instanceof Uint8Array) return value.slice();
+  if (value instanceof Y.AbstractType) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع تنظیمات نما برای کپی پشتیبانی نمی‌شود.');
+  if (Array.isArray(value)) return value.map(cloneViewValue);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cloneViewValue(v)]));
+  return typeof value === 'bigint' ? Number(value) : value;
+}
+
+export function nativeViewCopyFingerprint(state, viewId) {
+  const view = nativeView(state, viewId);
+  return createHash('sha256').update(JSON.stringify(Object.fromEntries(
+    ['layout', ...viewConfigurationKeys, 'row_orders'].filter((key) => view.has(key)).map((key) => [key, jsonValue(view.get(key))])
+  ))).digest('hex');
+}
+
+export function copyNativeViewConfiguration(state, sourceId, targetId, expectedFingerprint) {
+  if (sourceId === targetId) throw new ToolError('VALIDATION_ERROR', 'نمای مبدأ و مقصد باید متفاوت باشند.');
+  const source = nativeView(state, sourceId), target = nativeView(state, targetId);
+  if (![0, 1, 2].includes(Number(source.get('layout'))) || Number(source.get('layout')) !== Number(target.get('layout')) ||
+      nativeViewCopyFingerprint(state, sourceId) !== expectedFingerprint) {
+    throw new ToolError('VERSION_CONFLICT', 'نما پس از درخواست کپی تغییر کرده یا چیدمان آن سازگار نیست.');
+  }
+  const values = viewConfigurationKeys.map((key) => [key, source.has(key) ? cloneViewValue(source.get(key)) : undefined]);
+  const sourceRows = source.get('row_orders');
+  if (sourceRows !== undefined && !(sourceRows instanceof Y.Array)) throw new ToolError('VERSION_CONFLICT', 'ترتیب ردیف‌های نما معتبر نیست.');
+  const views = state.database.get('views'), metas = state.database.get('metas');
+  const inlineId = metas instanceof Y.Map ? metas.get('iid') : null;
+  let canonical = inlineId && views.get(inlineId)?.get?.('row_orders');
+  if (!(canonical instanceof Y.Array)) {
+    for (const view of views.values()) if (view instanceof Y.Map && view.get('is_inline') === true) { canonical = view.get('row_orders'); break; }
+  }
+  const canonicalDeleted = new Map((canonical instanceof Y.Array ? jsonValue(canonical) : []).map((r) => [r.id, Boolean(r.is_deleted)]));
+  let rows;
+  if (sourceRows) {
+    const visible = new Map();
+    for (const row of jsonValue(sourceRows)) {
+      if (!row || typeof row.id !== 'string') throw new ToolError('VERSION_CONFLICT', 'ردیف نمای مبدأ معتبر نیست.');
+      const deleted = canonicalDeleted.has(row.id) ? canonicalDeleted.get(row.id) : Boolean(row.is_deleted);
+      if (!deleted) visible.set(row.id, { ...row, ...(row.is_deleted ? { is_deleted: false } : {}) });
+    }
+    rows = new Y.Array(); rows.push([...visible.values()]);
+  }
+  state.doc.transact(() => {
+    for (const [key, value] of values) { if (value === undefined) target.delete(key); else target.set(key, value); }
+    if (rows) target.set('row_orders', rows); else target.delete('row_orders');
+  }, 'hambaft-mcp');
+}
+
 export function describeNativeView(state, viewId) {
   const view = nativeView(state, viewId);
   const result = {};
@@ -474,6 +535,56 @@ export function setNativeViewSorts(state, viewId, sorts) {
       entry.set('field_id', sort.field_id);
       entry.set('condition', sort.direction === 'asc' ? 0 : 1);
       current.push([entry]);
+    }
+  }, 'hambaft-mcp');
+}
+
+export function setNativeViewGroup(state, viewId, fieldId = null) {
+  const view = nativeView(state, viewId), layout = Number(view.get('layout'));
+  const fields = state.database.get('fields'), groups = view.get('groups');
+  if (![0, 1, 4, 5, 8].includes(layout) || !(fields instanceof Y.Map) ||
+      groups !== undefined && !(groups instanceof Y.Array) || fieldId === null && layout === 1) {
+    throw new ToolError('VALIDATION_ERROR', 'گروه‌بندی برای این نما معتبر نیست.');
+  }
+  if (fieldId === null) {
+    if (groups?.length) state.doc.transact(() => groups.delete(0, groups.length), 'hambaft-mcp');
+    return;
+  }
+  const field = fields.get(fieldId), type = field instanceof Y.Map && Number(field.get('ty'));
+  // Select and checkbox grouping is shared by the web and desktop editors.
+  if (![3, 4, 5].includes(type)) throw new ToolError('INVALID_FIELD_TYPE', 'گروه‌بندی به فیلد انتخاب یا تیک نیاز دارد.');
+  const current = groups?.length ? groups.get(0) : undefined;
+  if (current instanceof Y.Map && current.get('field_id') === fieldId) return;
+  let columnIds = ['Yes', 'No'];
+  if (type !== 5) {
+    const option = field.get('type_option')?.get?.(String(type));
+    let content;
+    try { content = JSON.parse(option?.get?.('content') ?? '{"options":[]}'); } catch { /* rejected below */ }
+    if (!Array.isArray(content?.options) || content.options.some((o) => typeof o?.id !== 'string' || !o.id)) {
+      throw new ToolError('VERSION_CONFLICT', 'گزینه‌های فیلد گروه‌بندی معتبر نیستند.');
+    }
+    columnIds = [fieldId, ...content.options.map((o) => o.id)];
+    if (new Set(columnIds).size !== columnIds.length) throw new ToolError('VERSION_CONFLICT', 'شناسه گروه‌ها تکراری است.');
+  }
+  let layouts = view.get('layout_settings');
+  if (layouts !== undefined && !(layouts instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات چیدمان معتبر نیست.');
+  const layoutSetting = layouts?.get(String(layout));
+  if (layoutSetting !== undefined && !(layoutSetting instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات گروه نما معتبر نیست.');
+  state.doc.transact(() => {
+    let list = groups;
+    if (!list) { list = new Y.Array(); view.set('groups', list); }
+    if (list.length) list.delete(0, list.length);
+    const group = new Y.Map(), columns = new Y.Array();
+    group.set('id', 'g:' + randomBytes(6).toString('base64url'));
+    group.set('field_id', fieldId); group.set('ty', type); group.set('content', '');
+    group.set('collapsed_group_ids', new Y.Array());
+    for (const id of columnIds) { const column = new Y.Map(); column.set('id', id); column.set('visible', true); columns.push([column]); }
+    group.set('groups', columns); list.push([group]);
+    if (layout !== 1) {
+      if (!layouts) { layouts = new Y.Map(); view.set('layout_settings', layouts); }
+      let setting = layouts.get(String(layout));
+      if (!setting) { setting = new Y.Map(); layouts.set(String(layout), setting); }
+      if (!setting.has('hide_empty_groups')) setting.set('hide_empty_groups', true);
     }
   }, 'hambaft-mcp');
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { describeNativeView, listDeletedRowIds, readNativeDatabase, updateRowOrders, mutateNativeDatabase, renameNativeField, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility } from './native-database.js';
+import { copyNativeViewConfiguration, describeNativeView, listDeletedRowIds, nativeViewCopyFingerprint, readNativeDatabase, updateRowOrders, mutateNativeDatabase, renameNativeField, reorderNativeFields, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility } from './native-database.js';
 
 const databaseId = '12345678-1234-4234-8234-123456789aaa';
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
@@ -96,4 +96,49 @@ test('renames and reorders fields without losing view settings', async () => {
     assert.deepEqual(view.get('field_orders').toArray().map((entry) => entry.id), ['b', 'a']);
   }
   f.doc.destroy();
+});
+
+test('groups a view using editor-compatible select and checkbox columns', async () => {
+  const f = fixture(), ctx = { cloud: f.cloud, token: 'test', workspaceId, databaseId };
+  const fields = f.database.get('fields'), view = f.database.get('views').get('v1');
+  fields.get('a').set('ty', 5);
+  fields.get('b').set('ty', 3);
+  const types = new Y.Map(), options = new Y.Map();
+  fields.get('b').set('type_option', types); types.set('3', options);
+  options.set('content', JSON.stringify({ options: [{ id: 'todo', name: 'کار' }] }));
+  view.set('layout', 0);
+  const revision = async () => { const s = await readNativeDatabase(ctx); try { return s.revision; } finally { s.doc.destroy(); } };
+  try {
+    await mutateNativeDatabase(ctx, await revision(), (state) => setNativeViewGroup(state, 'v1', 'b'));
+    const group = view.get('groups').get(0);
+    assert.equal(group.get('field_id'), 'b');
+    assert.deepEqual(group.get('groups').toArray().map((c) => c.get('id')), ['b', 'todo']);
+    assert.equal(view.get('layout_settings').get('0').get('hide_empty_groups'), true);
+    await mutateNativeDatabase(ctx, await revision(), (state) => setNativeViewGroup(state, 'v1', 'a'));
+    assert.deepEqual(view.get('groups').get(0).get('groups').toArray().map((c) => c.get('id')), ['Yes', 'No']);
+    await mutateNativeDatabase(ctx, await revision(), (state) => setNativeViewGroup(state, 'v1'));
+    assert.equal(view.get('groups').length, 0);
+    view.set('layout', 1);
+    await assert.rejects(mutateNativeDatabase(ctx, await revision(), (state) => setNativeViewGroup(state, 'v1')), (e) => e.code === 'VALIDATION_ERROR');
+  } finally { f.doc.destroy(); }
+});
+
+test('copies view settings independently and respects canonical row visibility', async () => {
+  const f = fixture(), ctx = { cloud: f.cloud, token: 'test', workspaceId, databaseId };
+  const views = f.database.get('views'), source = views.get('v1'), target = views.get('v2');
+  source.set('layout', 0); target.set('layout', 0); source.set('is_inline', true);
+  source.get('row_orders').get(0).is_deleted = true;
+  const revision = async () => { const s = await readNativeDatabase(ctx); try { return s.revision; } finally { s.doc.destroy(); } };
+  const state = await readNativeDatabase(ctx);
+  const fingerprint = nativeViewCopyFingerprint(state, 'v1'); state.doc.destroy();
+  try {
+    await mutateNativeDatabase(ctx, await revision(), (s) => copyNativeViewConfiguration(s, 'v1', 'v2', fingerprint));
+    assert.equal(target.get('row_orders').length, 0);
+    assert.notEqual(source.get('field_orders'), target.get('field_orders'));
+    assert.deepEqual(target.get('field_orders').toArray(), source.get('field_orders').toArray());
+    target.get('field_orders').delete(0, 1);
+    assert.equal(source.get('field_orders').length, 2);
+    source.set('name', 'changed'); source.set('layout', 1);
+    await assert.rejects(mutateNativeDatabase(ctx, await revision(), (s) => copyNativeViewConfiguration(s, 'v1', 'v2', fingerprint)), (e) => e.code === 'VERSION_CONFLICT');
+  } finally { f.doc.destroy(); }
 });
