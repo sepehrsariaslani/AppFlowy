@@ -134,6 +134,31 @@ define('create_task', 'تسک را در پایگاه موجود می‌سازد 
 define('create_subtask', 'زیرتسک را با ارتباط به ردیف والد در همان پایگاه می‌سازد.', write({
   ...projectRow, parent_row_id: uuid, parent_relation_field_id: fieldId,
 }, ['database_id', 'title_field_id', 'title', 'parent_row_id', 'parent_relation_field_id']), 'write');
+define('create_goal', 'هدف را به‌صورت ردیف در پایگاه موجود می‌سازد.', write(
+  projectRow, ['database_id', 'title_field_id', 'title']), 'write');
+define('create_key_result', 'نتیجه کلیدی را در پایگاه موجود می‌سازد و به هدف وصل می‌کند.', write({
+  ...projectRow, goal_database_id: uuid, goal_row_id: uuid, goal_relation_field_id: fieldId,
+}, ['database_id', 'title_field_id', 'title', 'goal_database_id', 'goal_row_id', 'goal_relation_field_id']), 'write');
+define('create_milestone', 'نقطه عطف را در پایگاه موجود می‌سازد و به پروژه وصل می‌کند.', write({
+  ...projectRow, project_database_id: uuid, project_row_id: uuid, project_relation_field_id: fieldId,
+}, ['database_id', 'title_field_id', 'title', 'project_database_id', 'project_row_id', 'project_relation_field_id']), 'write');
+define('update_key_result', 'مقدار فعلی و هدف نتیجه کلیدی را در فیلدهای عددی با کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, row_id: uuid, current_field_id: fieldId, target_field_id: fieldId,
+  current: { type: 'number', minimum: 0 }, target: { type: 'number', exclusiveMinimum: 0 }, expected_revision: revisionSchema,
+}, ['database_id', 'row_id', 'current_field_id', 'target_field_id', 'current', 'target', 'expected_revision']), 'write');
+define('get_goal_progress', 'پیشرفت هدف را از مقدار فعلی و هدف نتایج کلیدی مرتبط با وزن اختیاری محاسبه می‌کند.', object({
+  goal_database_id: uuid, goal_row_id: uuid, results_database_id: uuid, goal_relation_field_id: fieldId,
+  current_field_id: fieldId, target_field_id: fieldId, weight_field_id: fieldId,
+}, ['goal_database_id', 'goal_row_id', 'results_database_id', 'goal_relation_field_id', 'current_field_id', 'target_field_id']));
+define('preview_project_plan', 'ساخت پروژه و حداکثر ۱۰ تسک مرتبط را با بررسی فیلدهای پایگاه‌های موجود پیش‌نمایش می‌کند.', object({
+  project_database_id: uuid, project_title_field_id: fieldId, project_title: string(500),
+  task_database_id: uuid, task_title_field_id: fieldId, task_relation_field_id: fieldId,
+  task_titles: { type: 'array', minItems: 1, maxItems: 10, items: string(500) },
+}, ['project_database_id', 'project_title_field_id', 'project_title', 'task_database_id', 'task_title_field_id',
+  'task_relation_field_id', 'task_titles']));
+define('apply_project_plan', 'پیش‌نمایش معتبر پروژه و تسک‌ها را با تأیید صریح اجرا می‌کند.', write({
+  plan_id: uuid, confirm: { type: 'boolean' },
+}, ['plan_id', 'confirm']), 'write');
 const projectUpdate = { database_id: uuid, row_id: uuid, cells: { type: 'object', maxProperties: 100 }, expected_revision: revisionSchema };
 define('update_project', 'سلول‌های پروژه را با کنترل نسخه ویرایش می‌کند.', write(projectUpdate,
   ['database_id', 'row_id', 'cells', 'expected_revision']), 'write');
@@ -142,6 +167,23 @@ define('update_task', 'سلول‌های تسک را با کنترل نسخه و
 define('complete_task', 'تیک تکمیل تسک را با کنترل نسخه تغییر می‌دهد.', write({ database_id: uuid, row_id: uuid,
   completed_field_id: fieldId, completed: { type: 'boolean' }, expected_revision: revisionSchema,
 }, ['database_id', 'row_id', 'completed_field_id', 'completed', 'expected_revision']), 'write');
+const taskDependency = { database_id: uuid, task_row_id: uuid, depends_on_row_id: uuid,
+  dependency_field_id: fieldId, expected_revision: revisionSchema };
+define('add_task_dependency', 'وابستگی تسک را در ارتباط هم‌پایگاه پس از بررسی چرخه ثبت می‌کند.', write(
+  taskDependency, ['database_id', 'task_row_id', 'depends_on_row_id', 'dependency_field_id', 'expected_revision']), 'write');
+define('remove_task_dependency', 'وابستگی مشخص تسک را با کنترل نسخه حذف می‌کند.', write(
+  taskDependency, ['database_id', 'task_row_id', 'depends_on_row_id', 'dependency_field_id', 'expected_revision']), 'write');
+define('assign_task', 'فهرست مسئولان تسک را از اعضای قابل انتخاب فضای کاری جایگزین می‌کند. اعلان ارسال نمی‌شود.', write({
+  database_id: uuid, row_id: uuid, person_field_id: fieldId,
+  person_ids: { type: 'array', maxItems: 20, items: uuid }, expected_revision: revisionSchema,
+}, ['database_id', 'row_id', 'person_field_id', 'person_ids', 'expected_revision']), 'write');
+define('list_overdue_tasks', 'تسک‌های تکمیل‌نشده با تاریخ پیش از روز مبنا را صفحه‌بندی می‌کند.', object({
+  database_id: uuid, due_field_id: fieldId, completed_field_id: fieldId, timezone: string(100),
+  as_of: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, limit: integer(1, 100), cursor: string(2048),
+}, ['database_id', 'due_field_id', 'completed_field_id', 'timezone']));
+define('list_my_tasks', 'تسک‌های منتسب به حساب فعلی را در پایگاه مشخص صفحه‌بندی می‌کند.', object({
+  database_id: uuid, person_field_id: fieldId, completed_field_id: fieldId, limit: integer(1, 100), cursor: string(2048),
+}, ['database_id', 'person_field_id']));
 const projectSummary = object({
   project_database_id: uuid, project_row_id: uuid, task_database_id: uuid,
   project_relation_field_id: fieldId, completed_field_id: fieldId,
@@ -592,6 +634,11 @@ export function validateSchema(schema, value, path = 'arguments', depth = 0) {
     if (schema.format === 'uuid' && !isUuid(value) || schema.pattern && !new RegExp(schema.pattern).test(value)) fail();
   } else if (schema.type === 'integer') {
     if (!Number.isSafeInteger(value) || value < (schema.minimum ?? 0) || value > (schema.maximum ?? Number.MAX_SAFE_INTEGER)) fail();
+  } else if (schema.type === 'number') {
+    if (typeof value !== 'number' || !Number.isFinite(value) ||
+        schema.minimum !== undefined && value < schema.minimum ||
+        schema.maximum !== undefined && value > schema.maximum ||
+        schema.exclusiveMinimum !== undefined && value <= schema.exclusiveMinimum) fail();
   } else if (schema.type === 'boolean' && typeof value !== 'boolean') fail();
   if (schema.enum && !schema.enum.includes(value)) fail();
 }
@@ -1196,6 +1243,50 @@ export function aggregateChartRows(rows, aggregation) {
   if (aggregation === 'min') return Math.min(...numbers);
   if (aggregation === 'max') return Math.max(...numbers);
   throw new ToolError('UNSUPPORTED_CAPABILITY', 'محاسبه نمودار پشتیبانی نمی‌شود.');
+}
+
+export function calculateGoalProgress(results) {
+  let weighted = 0, weights = 0;
+  const items = results.map(({ id, current, target, weight = 1 }) => {
+    if (![current, target, weight].every(Number.isFinite) || current < 0 || target <= 0 || weight <= 0) {
+      throw new ToolError('VALIDATION_ERROR', 'مقدار فعلی، هدف و وزن نتیجه کلیدی معتبر نیستند.', false, { row_id: id });
+    }
+    const fraction = current >= target ? 1 : current / target;
+    weighted += fraction * weight; weights += weight;
+    return { row_id: id, current, target, weight, progress_percent: Math.round(fraction * 10000) / 100 };
+  });
+  if (!Number.isFinite(weighted) || !Number.isFinite(weights)) throw new ToolError('VALIDATION_ERROR', 'مجموع وزن‌ها معتبر نیست.');
+  return { results: items, progress_percent: weights ? Math.round(weighted / weights * 10000) / 100 : null };
+}
+
+function localDay(timestamp, timezone) {
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' })
+      .formatToParts(new Date(timestamp));
+    const part = (name) => parts.find((p) => p.type === name)?.value;
+    return [part('year'), part('month'), part('day')].join('-');
+  } catch { throw new ToolError('VALIDATION_ERROR', 'منطقه زمانی یا تاریخ معتبر نیست.'); }
+}
+
+async function validateProjectPlan(context, plan) {
+  const { cloud, token, workspaceId } = context, base = '/api/workspace/' + workspaceId;
+  if ([plan.project_title, ...plan.task_titles].some((title) => !title.trim())) {
+    throw new ToolError('VALIDATION_ERROR', 'عنوان پروژه و تسک‌ها نباید خالی باشد.');
+  }
+  const schemas = [];
+  for (const id of [plan.project_database_id, plan.task_database_id]) {
+    await databaseAccess(cloud, token, base, id, true);
+    const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: id });
+    try { schemas.push(describeNativeFields(state)); } finally { state.doc.destroy(); }
+  }
+  const projectTitle = schemas[0].find((f) => f.id === plan.project_title_field_id);
+  const taskTitle = schemas[1].find((f) => f.id === plan.task_title_field_id);
+  const relation = schemas[1].find((f) => f.id === plan.task_relation_field_id);
+  if (projectTitle?.type !== 0 || taskTitle?.type !== 0 || taskTitle.id === relation?.id ||
+      relation?.type !== 10 || relation.options.database_id !== plan.project_database_id || relation.options.is_two_way) {
+    throw new ToolError('INVALID_FIELD_TYPE', 'فیلدهای عنوان و ارتباط یک‌طرفه پروژه معتبر نیستند.');
+  }
+  return digest(schemas);
 }
 
 // Read the editor's saved grouping without changing the view or its rows.
@@ -2059,6 +2150,268 @@ export async function executeExtended(name, args, context) {
     await databaseAccess(cloud, token, base, args.database_id);
     return queryRows({ cloud, base, token, args: { database_id: args.database_id, search: args.query,
       limit: args.limit, cursor: args.cursor } });
+  }
+  if (name === 'preview_project_plan') {
+    const schema = await validateProjectPlan(context, args);
+    const planId = randomUUID();
+    await store.update((state) => {
+      state.projectPlans ??= {};
+      for (const [id, plan] of Object.entries(state.projectPlans)) {
+        if (plan.expires < Date.now() && plan.status === 'preview') delete state.projectPlans[id];
+      }
+      state.projectPlans[planId] = { userId, workspaceId, plan: args, schema, status: 'preview', expires: Date.now() + 300000 };
+    });
+    return { plan_id: planId, project_title: args.project_title, task_titles: args.task_titles,
+      expires_in: 300, requires_confirmation: true };
+  }
+  if (name === 'apply_project_plan') {
+    if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح اجرای برنامه لازم است.');
+    const saved = await store.read((state) => state.projectPlans?.[args.plan_id]);
+    if (!saved || saved.userId !== userId || saved.workspaceId !== workspaceId || saved.status !== 'preview' || saved.expires < Date.now()) {
+      throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش برنامه معتبر نیست یا قبلاً استفاده شده است.');
+    }
+    if (await validateProjectPlan(context, saved.plan) !== saved.schema) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه‌های برنامه تغییر کرده است. پیش‌نمایش تازه بگیرید.');
+    }
+    await store.update((state) => {
+      const current = state.projectPlans?.[args.plan_id];
+      if (!current || current.status !== 'preview' || current.expires < Date.now()) {
+        throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش برنامه قبلاً استفاده شده است.');
+      }
+      current.status = 'running'; current.task_ids = [];
+    });
+    const plan = saved.plan, taskIds = [];
+    let projectId = null, step = 'project';
+    const keyFor = (index) => 'plan-' + digest([args.plan_id, index]);
+    try {
+      const project = await executeExtended('create_project', { database_id: plan.project_database_id,
+        title_field_id: plan.project_title_field_id, title: plan.project_title, idempotency_key: keyFor('project') }, context);
+      if (!isUuid(project.row_id)) throw new Error('unconfirmed project');
+      projectId = project.row_id;
+      await store.update((state) => { state.projectPlans[args.plan_id].project_id = projectId; });
+      for (let i = 0; i < plan.task_titles.length; i++) {
+        step = 'task:' + i;
+        await store.update((state) => { state.projectPlans[args.plan_id].step = step; });
+        const task = await executeExtended('create_task', { database_id: plan.task_database_id,
+          title_field_id: plan.task_title_field_id, title: plan.task_titles[i],
+          project_database_id: plan.project_database_id, project_row_id: projectId,
+          project_relation_field_id: plan.task_relation_field_id, idempotency_key: keyFor(i) }, context);
+        if (!isUuid(task.row_id)) throw new Error('unconfirmed task');
+        taskIds.push(task.row_id);
+        await store.update((state) => { state.projectPlans[args.plan_id].task_ids = [...taskIds]; });
+      }
+      await store.update((state) => { state.projectPlans[args.plan_id].status = 'complete'; });
+      return { plan_id: args.plan_id, project_database_id: plan.project_database_id, task_database_id: plan.task_database_id,
+        project_row_id: projectId, task_row_ids: taskIds };
+    } catch (error) {
+      await store.update((state) => { state.projectPlans[args.plan_id].status = 'unknown'; });
+      throw new ToolError('PARTIAL_FAILURE', 'اجرای همه مراحل تأیید نشد. ردیف‌های ثبت‌شده و مرحله نامعلوم را بررسی کنید.', false,
+        { plan_id: args.plan_id, project_row_id: projectId, confirmed_task_ids: taskIds, uncertain_step: step,
+          cause: error.code ?? 'UPSTREAM_ERROR' });
+    }
+  }
+  if (name === 'create_goal') return executeExtended('create_project', args, context);
+  if (name === 'list_overdue_tasks' || name === 'list_my_tasks') {
+    const overdue = name === 'list_overdue_tasks', db = args.database_id;
+    await databaseAccess(cloud, token, base, db);
+    const native = { cloud, token, workspaceId, databaseId: db };
+    const state = await readNativeDatabase(native);
+    let fields;
+    try { fields = describeNativeFields(state); } finally { state.doc.destroy(); }
+    const mainId = overdue ? args.due_field_id : args.person_field_id;
+    if (fields.find((f) => f.id === mainId)?.type !== (overdue ? 2 : 15) ||
+        args.completed_field_id && fields.find((f) => f.id === args.completed_field_id)?.type !== 5) {
+      throw new ToolError('INVALID_FIELD_TYPE', 'فیلد تاریخ، مسئول یا تکمیل معتبر نیست.');
+    }
+    let day, personId;
+    if (overdue) {
+      const today = localDay(Date.now(), args.timezone);
+      day = args.as_of ?? today;
+      const parsed = new Date(day + 'T00:00:00Z');
+      if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== day) {
+        throw new ToolError('VALIDATION_ERROR', 'روز مبنا معتبر نیست.');
+      }
+    } else {
+      const profile = await cloud('/api/user/profile', token);
+      if (profile?.uuid !== userId) throw new ToolError('PERMISSION_DENIED', 'هویت حساب تأیید نشد.');
+      const directory = await cloud(base + '/mentionable-person', token);
+      const matches = directory?.persons?.filter((p) => p.invited === false && (p.uuid === userId || p.person_id === userId));
+      if (matches?.length !== 1 || !isUuid(matches[0].person_id ?? matches[0].uuid)) {
+        throw new ToolError('PERMISSION_DENIED', 'شناسه شخص حساب فعلی تأیید نشد.');
+      }
+      personId = matches[0].person_id ?? matches[0].uuid;
+    }
+    const binding = digest([name, userId, db, mainId, args.completed_field_id, args.timezone, day, personId]);
+    let cursor;
+    if (args.cursor) {
+      let decoded;
+      try { decoded = JSON.parse(Buffer.from(args.cursor, 'base64url').toString('utf8')); } catch { /* rejected below */ }
+      if (decoded?.binding !== binding || typeof decoded?.cursor !== 'string') {
+        throw new ToolError('VERSION_CONFLICT', 'نشانگر صفحه‌بندی تسک معتبر نیست؛ از ابتدا بخوانید.');
+      }
+      cursor = decoded.cursor;
+    }
+    const page = await queryRows({ cloud, base, token, args: { database_id: db, limit: args.limit ?? 50, cursor } });
+    const matches = [];
+    for (let i = 0; i < page.rows.length; i += 8) {
+      const batch = await Promise.all(page.rows.slice(i, i + 8).map(async ({ id }) => {
+        const row = await readNativeRow({ ...native, rowId: id });
+        try {
+          if (args.completed_field_id && readNativeGroupIds(row, { id: args.completed_field_id, type: 5 })[0] === 'Yes') return null;
+          if (overdue) {
+            const value = readNativeScalarValues(row, [{ id: mainId, type: 2 }])[mainId];
+            if (!value) return null;
+            const due = localDay(value.start, args.timezone);
+            return due < day ? { row_id: id, due_date: due } : null;
+          }
+          const cell = row.row.get('cells').get(mainId);
+          if (!cell) return null;
+          if (Number(cell.get?.('field_type')) !== 15 || cell.has('source_field_type') && Number(cell.get('source_field_type')) !== 15) {
+            throw new ToolError('VERSION_CONFLICT', 'نوع سلول مسئول تغییر کرده است.');
+          }
+          let people;
+          try { people = JSON.parse(cell.get('data') ?? '[]'); } catch { /* rejected below */ }
+          if (!Array.isArray(people) || people.some((id) => typeof id !== 'string')) {
+            throw new ToolError('VERSION_CONFLICT', 'قالب سلول مسئول معتبر نیست.');
+          }
+          return people.includes(personId) ? { row_id: id } : null;
+        } finally { row.doc.destroy(); }
+      }));
+      matches.push(...batch.filter(Boolean));
+    }
+    return { rows: matches, scanned: page.rows.length, has_more: page.has_more, ...(overdue ? { as_of: day, timezone: args.timezone } : {}),
+      next_cursor: page.next_cursor ? Buffer.from(JSON.stringify({ binding, cursor: page.next_cursor })).toString('base64url') : null };
+  }
+  if (name === 'assign_task') {
+    const { database_id: db, row_id: rowId, person_field_id: fieldId, person_ids: ids, expected_revision: expected } = args;
+    if (new Set(ids).size !== ids.length) throw new ToolError('VALIDATION_ERROR', 'شناسه مسئولان تکراری است.');
+    await databaseAccess(cloud, token, base, db, true);
+    const native = { cloud, token, workspaceId, databaseId: db };
+    const state = await readNativeDatabase(native);
+    let field;
+    try { field = describeNativeFields(state).find((f) => f.id === fieldId); } finally { state.doc.destroy(); }
+    if (field?.type !== 15) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد مسئول باید از نوع شخص باشد.');
+    let options = field.options;
+    if (typeof options.content === 'string') {
+      try { options = { ...options, ...JSON.parse(options.content) }; }
+      catch { throw new ToolError('VERSION_CONFLICT', 'تنظیمات فیلد مسئول معتبر نیست.'); }
+    }
+    if (options.is_single_select === true && ids.length > 1) throw new ToolError('VALIDATION_ERROR', 'این فیلد فقط یک مسئول می‌پذیرد.');
+    const directory = await cloud(base + '/mentionable-person', token);
+    if (!Array.isArray(directory?.persons)) throw new ToolError('UPSTREAM_ERROR', 'فهرست افراد قابل انتخاب معتبر نیست.', true);
+    const allowed = new Set(directory.persons.filter((p) => p.invited === false && isUuid(p.person_id ?? p.uuid))
+      .map((p) => p.person_id ?? p.uuid));
+    if (ids.some((id) => !allowed.has(id))) throw new ToolError('PERMISSION_DENIED', 'یکی از افراد در فضای کاری قابل انتخاب نیست.');
+    const profile = await cloud('/api/user/profile', token);
+    if (profile?.uuid !== userId || typeof profile.uid_string !== 'string' || !/^\d+$/.test(profile.uid_string)) {
+      throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
+    }
+    const result = await updateNativeRow({ ...native, rowId }, [{ id: fieldId, field_type: 'Person' }],
+      { [fieldId]: ids }, expected, profile.uid_string);
+    return { ...result, person_ids: ids, notification_sent: false };
+  }
+  if (name === 'add_task_dependency' || name === 'remove_task_dependency') {
+    const { database_id: db, task_row_id: source, depends_on_row_id: target,
+      dependency_field_id: fieldId, expected_revision: expected, idempotency_key } = args;
+    if (source === target && name === 'add_task_dependency') throw new ToolError('VALIDATION_ERROR', 'تسک نمی‌تواند به خودش وابسته باشد.');
+    await databaseAccess(cloud, token, base, db, true);
+    const native = { cloud, token, workspaceId, databaseId: db };
+    const state = await readNativeDatabase(native);
+    let field;
+    try { field = describeNativeFields(state).find((f) => f.id === fieldId); }
+    finally { state.doc.destroy(); }
+    if (field?.type !== 10 || field.options.database_id !== db) {
+      throw new ToolError('INVALID_FIELD_TYPE', 'وابستگی به فیلد ارتباطی با همین پایگاه نیاز دارد.');
+    }
+    const row = await readNativeRow({ ...native, rowId: source, write: true });
+    let links;
+    try {
+      if (row.revision !== expected) throw new ToolError('VERSION_CONFLICT', 'نسخه تسک تغییر کرده است.');
+      links = readNativeRelationIds(row, fieldId);
+    } finally { row.doc.destroy(); }
+    const adding = name === 'add_task_dependency';
+    if (links.includes(target) === adding) return { row_id: source, row_ids: links, unchanged: true };
+    if (adding) {
+      if (links.length >= 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف ارتباط‌های تسک پر شده است.');
+      const seen = new Set(), queue = [target];
+      while (queue.length) {
+        const id = queue.shift();
+        if (id === source) throw new ToolError('VALIDATION_ERROR', 'این وابستگی چرخه ایجاد می‌کند.');
+        if (seen.has(id)) continue;
+        if (seen.size >= 100) throw new ToolError('LIMIT_EXCEEDED', 'بررسی چرخه تا ۱۰۰ تسک پشتیبانی می‌شود.');
+        seen.add(id);
+        const next = await readNativeRow({ ...native, rowId: id });
+        try { queue.push(...readNativeRelationIds(next, fieldId).filter((v) => !seen.has(v))); }
+        finally { next.doc.destroy(); }
+      }
+    }
+    const rowIds = adding ? [...links, target] : links.filter((id) => id !== target);
+    await executeExtended('set_row_relations', { database_id: db, row_id: source, field_id: fieldId,
+      row_ids: rowIds, expected_revision: expected, idempotency_key }, context);
+    return { row_id: source, row_ids: rowIds, unchanged: false };
+  }
+  if (name === 'create_key_result' || name === 'create_milestone') {
+    const goal = name === 'create_key_result';
+    const { database_id, title_field_id, title, cells, idempotency_key } = args;
+    return executeExtended('create_task', { database_id, title_field_id, title, ...(cells ? { cells } : {}), idempotency_key,
+      project_database_id: goal ? args.goal_database_id : args.project_database_id,
+      project_row_id: goal ? args.goal_row_id : args.project_row_id,
+      project_relation_field_id: goal ? args.goal_relation_field_id : args.project_relation_field_id }, context);
+  }
+  if (name === 'update_key_result') {
+    if (args.current_field_id === args.target_field_id) throw new ToolError('VALIDATION_ERROR', 'فیلدهای مقدار و هدف باید متفاوت باشند.');
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const fields = await cloud(`${base}/database/${args.database_id}/fields`, token);
+    if (![args.current_field_id, args.target_field_id].every((id) =>
+      String(fields.find((f) => f.id === id)?.field_type).toLowerCase() === 'number')) {
+      throw new ToolError('INVALID_FIELD_TYPE', 'فیلدهای نتیجه کلیدی باید عددی باشند.');
+    }
+    return executeExtended('update_database_row', { database_id: args.database_id, row_id: args.row_id,
+      cells: { [args.current_field_id]: args.current, [args.target_field_id]: args.target },
+      expected_revision: args.expected_revision, idempotency_key: args.idempotency_key }, context);
+  }
+  if (name === 'get_goal_progress') {
+    const { goal_database_id: goalDb, goal_row_id: goalRow, results_database_id: db,
+      goal_relation_field_id: relationId, current_field_id: currentId, target_field_id: targetId, weight_field_id: weightId } = args;
+    if (new Set([currentId, targetId, ...(weightId ? [weightId] : [])]).size !== (weightId ? 3 : 2)) {
+      throw new ToolError('VALIDATION_ERROR', 'فیلدهای محاسبه باید متفاوت باشند.');
+    }
+    await databaseAccess(cloud, token, base, goalDb);
+    const goal = await readNativeRow({ cloud, token, workspaceId, databaseId: goalDb, rowId: goalRow });
+    goal.doc.destroy();
+    await databaseAccess(cloud, token, base, db);
+    const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: db });
+    let fields;
+    try { fields = describeNativeFields(native); } finally { native.doc.destroy(); }
+    const relation = fields.find((f) => f.id === relationId);
+    const numeric = [currentId, targetId, ...(weightId ? [weightId] : [])].map((id) => fields.find((f) => f.id === id));
+    if (relation?.type !== 10 || relation.options.database_id !== goalDb || numeric.some((f) => f?.type !== 1)) {
+      throw new ToolError('INVALID_FIELD_TYPE', 'ارتباط هدف یا فیلدهای عددی نتیجه کلیدی معتبر نیستند.');
+    }
+    let cursor, scanned = 0;
+    const results = [];
+    do {
+      const page = await executeExtended('search_by_relation', { database_id: db, field_id: relationId,
+        target_row_id: goalRow, limit: 100, ...(cursor ? { cursor } : {}) }, context);
+      scanned += page.scanned;
+      if (results.length + page.rows.length > 200) throw new ToolError('LIMIT_EXCEEDED', 'پیشرفت تا ۲۰۰ نتیجه کلیدی پشتیبانی می‌شود.');
+      for (let i = 0; i < page.rows.length; i += 8) {
+        const batch = await Promise.all(page.rows.slice(i, i + 8).map(async ({ id }) => {
+          const row = await readNativeRow({ cloud, token, workspaceId, databaseId: db, rowId: id });
+          try {
+            const values = readNativeScalarValues(row, numeric);
+            if (weightId && values[weightId] === undefined) {
+              throw new ToolError('VALIDATION_ERROR', 'وزن نتیجه کلیدی وارد نشده است.', false, { row_id: id });
+            }
+            return { id, current: values[currentId], target: values[targetId], ...(weightId ? { weight: values[weightId] } : {}) };
+          } finally { row.doc.destroy(); }
+        }));
+        results.push(...batch);
+      }
+      cursor = page.next_cursor;
+      if (cursor && scanned >= 2000) throw new ToolError('LIMIT_EXCEEDED', 'جست‌وجوی نتیجه کلیدی تا ۲۰۰۰ ردیف پشتیبانی می‌شود.');
+    } while (cursor);
+    return { goal_row_id: goalRow, ...calculateGoalProgress(results) };
   }
   if (['create_project', 'create_task', 'create_subtask'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id, true);
@@ -3564,7 +3917,12 @@ export async function runAudited(name, args, context, execute) {
     if (name === 'duplicate_page') await assertPageWritable(cloud, token, base, args.page_id);
     if (name === 'reorder_pages') for (const id of args.page_ids) await assertPageWritable(cloud, token, base, id);
     if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
-    if (name === 'create_task') await databaseAccess(cloud, token, base, args.project_database_id);
+    if (['create_task', 'create_milestone'].includes(name)) await databaseAccess(cloud, token, base, args.project_database_id);
+    if (name === 'create_key_result') await databaseAccess(cloud, token, base, args.goal_database_id);
+    if (name === 'apply_project_plan') {
+      await databaseAccess(cloud, token, base, previous.result.project_database_id, true);
+      await databaseAccess(cloud, token, base, previous.result.task_database_id, true);
+    }
     if (name === 'create_relation_field' && args.two_way) await databaseAccess(cloud, token, base, args.target_database_id, true);
     if (args.automation_id) {
       const rule = await automationFromStore(context, args.automation_id, true);

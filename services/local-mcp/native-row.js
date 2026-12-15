@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import * as Y from 'yjs';
 import { ToolError } from './tool-query.js';
 
-const TYPES = { richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singleselect: 3, multiselect: 4, checkbox: 5, url: 6, relation: 10 };
+const TYPES = { richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singleselect: 3, multiselect: 4, checkbox: 5, url: 6, relation: 10, person: 15 };
 
 // Read the same collab state and encoding used by the web editor. The caller
 // separately checks database access and row membership before entering here.
@@ -207,7 +207,8 @@ export function applyNativeCells(state, fields, values, actorUid, now = Math.flo
         if (data.length) data.delete(0, data.length);
         if (value.row_ids.length) data.insert(0, value.row_ids);
       } else {
-        const data = type === 3 || type === 4 ? value.map((v) => v.id).join(',')
+        const data = type === 15 ? JSON.stringify(value)
+          : type === 3 || type === 4 ? value.map((v) => v.id).join(',')
           : type === 2 ? String(Math.floor(Date.parse(value) / 1000))
           : String(value);
         cell.set('data', data);

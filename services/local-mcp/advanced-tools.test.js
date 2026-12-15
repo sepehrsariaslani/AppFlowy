@@ -5,7 +5,7 @@ import { validateFormula } from './formula-validator.js';
 import { describeNativeFields, describeNativeView, readNativeDatabase } from './native-database.js';
 import { readNativeRow, readNativeGroupIds, readNativeRelationIds } from './native-row.js';
 import { appendNativeBlocks } from './native-document.js';
-import { executeExtended, runAudited } from './workspace-tools.js';
+import { calculateGoalProgress, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
 const db = '12345678-1234-4234-8234-123456789aaa';
@@ -492,6 +492,190 @@ test('decodes checkbox groups and rejects incompatible cell types', () => {
   cell.set('field_type', 3);
   assert.throws(() => readNativeGroupIds(state, field), (e) => e.code === 'VERSION_CONFLICT');
   doc.destroy();
+});
+
+test('calculates weighted goal progress from authorized related key results', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const goal = '12345678-1234-4234-8234-123456789111';
+  const ids = ['12345678-1234-4234-8234-123456789222', '12345678-1234-4234-8234-123456789333'];
+  f.addRow(goal, 'هدف', 0, target);
+  ids.forEach((id, i) => f.addRow(id, 'نتیجه', i ? 7 : 4));
+  const fields = f.docs.get(db).data.get('fields');
+  for (const [id, type] of [['goal', 10], ['targetnum', 1], ['weight', 1]]) {
+    const field = new Y.Map(); field.set('id', id); field.set('name', id); field.set('ty', type);
+    field.set('type_option', new Y.Map()); fields.set(id, field);
+    if (type === 10) {
+      const option = new Y.Map(); option.set('database_id', target); field.get('type_option').set('10', option);
+    }
+  }
+  ids.forEach((id, i) => {
+    const cells = f.rowDocs.get(id).getMap('data').get('data').get('cells');
+    const relation = new Y.Map(), links = new Y.Array(); relation.set('field_type', 10); relation.set('data', links);
+    links.push([goal]); cells.set('goal', relation);
+    for (const [key, value] of [['targetnum', 10], ['weight', i ? 3 : 1]]) {
+      const cell = new Y.Map(); cell.set('field_type', 1); cell.set('data', value); cells.set(key, cell);
+    }
+  });
+  const cloud = async (path, token, options) => {
+    const url = new URL(path, 'http://cloud'), p = url.pathname;
+    if (p === base + '/database/' + db + '/fields') return [
+      { id: 'price', name: 'قیمت', field_type: 'Number' }, { id: 'targetnum', name: 'هدف', field_type: 'Number' },
+      { id: 'weight', name: 'وزن', field_type: 'Number' }, { id: 'goal', name: 'ارتباط', field_type: 'Relation' },
+    ];
+    if (p.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => ({ id, cells: {} }));
+    if (p.endsWith('/json')) {
+      const row = f.rowDocs.get(p.split('/').at(-2)).getMap('data').get('data');
+      return { collab: { data: row.toJSON() } };
+    }
+    return f.cloud(path, token, options);
+  };
+  const args = { goal_database_id: target, goal_row_id: goal, results_database_id: db,
+    goal_relation_field_id: 'goal', current_field_id: 'price', target_field_id: 'targetnum', weight_field_id: 'weight' };
+  const result = await executeExtended('get_goal_progress', args, { ...f.context, cloud });
+  assert.equal(result.progress_percent, 62.5);
+  assert.deepEqual(result.results.map((r) => r.progress_percent), [40, 70]);
+  assert.equal(calculateGoalProgress([]).progress_percent, null);
+  assert.throws(() => calculateGoalProgress([{ id: 'x', current: 1, target: 0 }]), (e) => e.code === 'VALIDATION_ERROR');
+  assert.throws(() => validateSchema({ type: 'number', exclusiveMinimum: 0 }, 0), (e) => e.code === 'VALIDATION_ERROR');
+});
+
+test('adds and removes task dependencies and rejects a cycle before writing', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const a = '12345678-1234-4234-8234-123456789111', b = '12345678-1234-4234-8234-123456789222';
+  f.addRow(a, 'اول', 1); f.addRow(b, 'دوم', 2);
+  const field = new Y.Map(), options = new Y.Map(), option = new Y.Map();
+  field.set('id', 'dependency'); field.set('name', 'وابستگی'); field.set('ty', 10);
+  field.set('type_option', options); options.set('10', option); option.set('database_id', db);
+  f.docs.get(db).data.get('fields').set('dependency', field);
+  const cloud = async (path, token, options) => {
+    if (path === base + '/database/' + db + '/fields') return [
+      { id: 'dependency', name: 'وابستگی', field_type: 'Relation' },
+    ];
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud };
+  const revision = async (rowId) => {
+    const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId });
+    try { return row.revision; } finally { row.doc.destroy(); }
+  };
+  const args = { database_id: db, task_row_id: a, depends_on_row_id: b, dependency_field_id: 'dependency' };
+  await executeExtended('add_task_dependency', { ...args, expected_revision: await revision(a), idempotency_key: 'dependency-add' }, context);
+  const writes = f.writes();
+  await assert.rejects(executeExtended('add_task_dependency', { ...args, task_row_id: b, depends_on_row_id: a,
+    expected_revision: await revision(b), idempotency_key: 'dependency-cycle' }, context),
+  (e) => e.code === 'VALIDATION_ERROR');
+  assert.equal(f.writes(), writes);
+  await executeExtended('remove_task_dependency', { ...args, expected_revision: await revision(a),
+    idempotency_key: 'dependency-remove' }, context);
+  const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId: a });
+  try { assert.equal(readNativeRelationIds(row, 'dependency').length, 0); } finally { row.doc.destroy(); }
+});
+
+test('assigns only selectable workspace people and respects single selection', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const rowId = '12345678-1234-4234-8234-123456789111', person = '12345678-1234-4234-8234-123456789222';
+  const other = '12345678-1234-4234-8234-123456789333';
+  f.addRow(rowId, 'تسک', 1);
+  const field = new Y.Map(), options = new Y.Map(), option = new Y.Map();
+  field.set('id', 'owner'); field.set('name', 'مسئول'); field.set('ty', 15); field.set('type_option', options);
+  options.set('15', option); option.set('is_single_select', true); f.docs.get(db).data.get('fields').set('owner', field);
+  const cloud = async (path, token, options) => path === base + '/mentionable-person'
+    ? { persons: [{ person_id: person, invited: false }, { person_id: other, invited: true }] } : f.cloud(path, token, options);
+  const context = { ...f.context, cloud };
+  const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId });
+  const expected = row.revision; row.doc.destroy();
+  const args = { database_id: db, row_id: rowId, person_field_id: 'owner', expected_revision: expected,
+    person_ids: [person], idempotency_key: 'assign-task-001' };
+  await assert.rejects(executeExtended('assign_task', { ...args, person_ids: [other] }, context), (e) => e.code === 'PERMISSION_DENIED');
+  await assert.rejects(executeExtended('assign_task', { ...args, person_ids: [person, other] }, context),
+    (e) => e.code === 'VALIDATION_ERROR');
+  const result = await executeExtended('assign_task', args, context);
+  assert.equal(result.notification_sent, false);
+  const saved = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId });
+  try { assert.equal(saved.row.get('cells').get('owner').get('data'), JSON.stringify([person])); }
+  finally { saved.doc.destroy(); }
+});
+
+test('pages overdue and assigned tasks with explicit date and account checks', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const person = '12345678-1234-4234-8234-123456789999';
+  const ids = ['12345678-1234-4234-8234-123456789111', '12345678-1234-4234-8234-123456789222'];
+  ids.forEach((id) => f.addRow(id, 'تسک', 1));
+  const fields = f.docs.get(db).data.get('fields');
+  for (const [id, type] of [['due', 2], ['done', 5], ['owner', 15]]) {
+    const field = new Y.Map(); field.set('id', id); field.set('ty', type); fields.set(id, field);
+  }
+  ids.forEach((id, i) => {
+    const cells = f.rowDocs.get(id).getMap('data').get('data').get('cells');
+    for (const [key, type, value] of [['due', 2, String(Date.parse('2026-12-10T12:00:00Z') / 1000)],
+      ['done', 5, i ? 'true' : 'false'], ['owner', 15, JSON.stringify([person])]]) {
+      const cell = new Y.Map(); cell.set('field_type', type); cell.set('data', value); cells.set(key, cell);
+    }
+  });
+  const cloud = async (path, token, options) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => ({ id, cells: {} }));
+    if (path === base + '/mentionable-person') return { persons: [{ uuid: person, invited: false }] };
+    if (path === '/api/user/profile') return { uuid: person };
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud, userId: person };
+  const args = { database_id: db, due_field_id: 'due', completed_field_id: 'done', timezone: 'UTC', as_of: '2026-12-15', limit: 1 };
+  const first = await executeExtended('list_overdue_tasks', args, context);
+  assert.deepEqual(first.rows, [{ row_id: ids[0], due_date: '2026-12-10' }]);
+  const next = await executeExtended('list_overdue_tasks', { ...args, cursor: first.next_cursor }, context);
+  assert.deepEqual(next.rows, []);
+  await assert.rejects(executeExtended('list_overdue_tasks', { ...args, as_of: '2026-12-16', cursor: first.next_cursor }, context),
+    (e) => e.code === 'VERSION_CONFLICT');
+  const mine = await executeExtended('list_my_tasks', { database_id: db, person_field_id: 'owner', completed_field_id: 'done' }, context);
+  assert.deepEqual(mine.rows, [{ row_id: ids[0] }]);
+});
+
+test('previews project plans, checks schema and records partial execution', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const field = new Y.Map(), options = new Y.Map(), option = new Y.Map();
+  field.set('id', 'project'); field.set('ty', 10); field.set('type_option', options);
+  options.set('10', option); option.set('database_id', target); f.docs.get(db).data.get('fields').set('project', field);
+  const saved = {};
+  const store = { async read(fn) { return fn(structuredClone(saved)); }, async update(fn) { return fn(saved); } };
+  let writes = 0;
+  const cloud = async (path, token, options) => {
+    if (path === base + '/database/' + db + '/fields') return [
+      { id: 'title', name: 'نام', field_type: 'RichText' }, { id: 'project', name: 'پروژه', field_type: 'Relation' },
+    ];
+    if (path === base + '/database/' + target + '/fields') return [{ id: 'title', name: 'نام', field_type: 'RichText' }];
+    if (path.endsWith('/row') && options?.method === 'POST') {
+      writes++;
+      if (writes === 3) throw Error('connection lost');
+      const id = '12345678-1234-4234-8234-12345678900' + writes;
+      f.addRow(id, 'جدید', 1, path.includes(target) ? target : db);
+      return id;
+    }
+    return f.cloud(path, token, options);
+  };
+  const context = { ...f.context, cloud, store };
+  const plan = { project_database_id: target, project_title_field_id: 'title', project_title: 'پروژه',
+    task_database_id: db, task_title_field_id: 'title', task_relation_field_id: 'project', task_titles: ['اول', 'دوم'] };
+  const preview = await executeExtended('preview_project_plan', plan, context);
+  assert.equal(writes, 0);
+  field.set('name', 'تغییر');
+  await assert.rejects(executeExtended('apply_project_plan', { plan_id: preview.plan_id, confirm: true,
+    idempotency_key: 'plan-schema-change' }, context), (e) => e.code === 'VERSION_CONFLICT');
+  assert.equal(writes, 0);
+  field.delete('name');
+  await assert.rejects(executeExtended('apply_project_plan', { plan_id: preview.plan_id, confirm: false,
+    idempotency_key: 'plan-confirm-no' }, context), (e) => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(executeExtended('apply_project_plan', { plan_id: preview.plan_id, confirm: true,
+    idempotency_key: 'plan-confirm-yes' }, context), (e) => e.code === 'PARTIAL_FAILURE' &&
+    e.details.confirmed_task_ids.length === 1 && e.details.uncertain_step === 'task:1');
+  assert.equal(saved.projectPlans[preview.plan_id].status, 'unknown');
+  await assert.rejects(executeExtended('apply_project_plan', { plan_id: preview.plan_id, confirm: true,
+    idempotency_key: 'plan-confirm-again' }, context), (e) => e.code === 'VERSION_CONFLICT');
+  const second = await executeExtended('preview_project_plan', { ...plan, task_titles: ['تکمیل'] }, context);
+  const result = await executeExtended('apply_project_plan', { plan_id: second.plan_id, confirm: true,
+    idempotency_key: 'plan-success-001' }, context);
+  assert.equal(result.task_row_ids.length, 1);
+  assert.equal(saved.projectPlans[second.plan_id].status, 'complete');
 });
 
 test('adds and renames select options without deleting IDs and updates group columns', async (t) => {
