@@ -18,7 +18,7 @@ export const MANAGEMENT_TOOLS = [
   'set_dashboard_layout', 'set_dashboard_filters', 'list_templates', 'list_template_categories',
   'list_template_creators', 'get_template', 'apply_template', 'create_template', 'update_template', 'delete_template',
   'preview_changes', 'apply_changes',
-  'delete_database_row', 'delete_database',
+  'delete_database_row', 'delete_database', 'delete_database_view',
 ];
 
 export const MCP_PATH = '/mcp';

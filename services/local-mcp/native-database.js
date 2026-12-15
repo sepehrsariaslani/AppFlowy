@@ -496,6 +496,44 @@ export function describeNativeView(state, viewId) {
   return result;
 }
 
+// Only independently linked views can be removed. The inline view anchors
+// the database and dashboard-owned views are managed by their dashboard.
+export function snapshotNativeLinkedView(state, viewId) {
+  const views = state.database.get('views'), view = nativeView(state, viewId);
+  const metas = state.database.get('metas'), inlineId = metas instanceof Y.Map ? metas.get('iid') : null;
+  const hasInline = typeof inlineId === 'string' && views.has(inlineId) ||
+    [...views.values()].some((item) => item instanceof Y.Map && item.get('is_inline') === true);
+  if (!hasInline || view.get('database_id') !== state.database.get('id') || inlineId === viewId || view.get('is_inline') === true || view.get('embedded') === true ||
+      views.size < 2 || ![0, 1, 2].includes(Number(view.get('layout')))) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'حذف این نما پشتیبانی نمی‌شود. نمای اصلی و نمای درون سند حفظ می‌شوند.');
+  }
+  const doc = new Y.Doc();
+  try {
+    doc.getMap('saved').set(viewId, cloneViewValue(view));
+    const bytes = Y.encodeStateAsUpdate(doc);
+    if (bytes.length > 512 * 1024) throw new ToolError('LIMIT_EXCEEDED', 'نسخه پشتیبان نما از سقف مجاز بزرگ‌تر است.');
+    return Buffer.from(bytes).toString('base64');
+  } finally { doc.destroy(); }
+}
+
+export function removeNativeLinkedView(state, viewId) {
+  snapshotNativeLinkedView(state, viewId);
+  state.doc.transact(() => state.database.get('views').delete(viewId), 'hambaft-mcp');
+}
+
+export function restoreNativeLinkedView(state, viewId, snapshot) {
+  const views = state.database.get('views'), doc = new Y.Doc();
+  try {
+    Y.applyUpdate(doc, Buffer.from(snapshot, 'base64'));
+    const view = doc.getMap('saved').get(viewId);
+    if (doc.store.pendingStructs || doc.store.pendingDs || !(view instanceof Y.Map) ||
+        view.get('id') !== viewId || view.get('database_id') !== state.database.get('id') || views.has(viewId)) {
+      throw new ToolError('VERSION_CONFLICT', 'نسخه پشتیبان نما یا مقصد بازیابی معتبر نیست.');
+    }
+    state.doc.transact(() => views.set(viewId, cloneViewValue(view)), 'hambaft-mcp');
+  } finally { doc.destroy(); }
+}
+
 export function readNativeGridQuery(state, viewId) {
   const view = nativeView(state, viewId);
   const orders = view.get('row_orders');

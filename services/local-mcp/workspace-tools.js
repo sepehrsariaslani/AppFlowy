@@ -4,7 +4,7 @@ import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationC
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup } from './native-rollup.js';
 
@@ -516,7 +516,7 @@ define('get_database_restore_job', 'وضعیت درخواست بازیابی پ�
   database_id: uuid, job_id: uuid,
 }, ['database_id', 'job_id']));
 define('preview_changes', 'عملیات حذف یا بازیابی پایگاه را پیش از تأیید پیش‌نمایش می‌کند.', object({
-  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_block', 'delete_attachment', 'delete_database', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid, block_id: fieldId, file_id: storedFileId,
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_block', 'delete_attachment', 'delete_database', 'delete_database_view', 'delete_database_rows', 'delete_select_option', 'delete_database_field', 'restore_database_version'] }, page_id: uuid, view_id: uuid, block_id: fieldId, file_id: storedFileId,
   page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   field_id: fieldId, option_id: fieldId, version_id: uuid,
@@ -534,6 +534,9 @@ define('delete_database_row', 'یک ردیف را پس از پیش‌نمایش 
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('delete_database', 'پایگاه تک‌نمای پیش‌نمایش‌شده را به سطل زباله می‌برد.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('delete_database_view', 'نمای پیوندی پیش‌نمایش‌شده را حذف می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('delete_select_option', 'گزینه انتخاب پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
@@ -1349,7 +1352,7 @@ export async function executeExtended(name, args, context) {
     limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
-      'view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query',
+      'primary_or_embedded_view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query',
       'attachment_row_link', 'nested_or_list_rollup_evaluation', 'member_role_change_except_guest_promotion_or_removal',
       'automatic_event_triggers_or_scheduling', 'native_web_automation_buttons', 'page_version_restore'],
   };
@@ -3009,6 +3012,7 @@ export async function executeExtended(name, args, context) {
     return result;
   }
   if (name === 'preview_changes') {
+    if (args.view_id && args.operation !== 'delete_database_view') throw new ToolError('VALIDATION_ERROR', 'شناسه نما فقط برای حذف نما معتبر است.');
     if (args.block_id && args.operation !== 'delete_block') throw new ToolError('VALIDATION_ERROR', 'شناسه بلاک فقط برای حذف بلاک معتبر است.');
     if (args.file_id && args.operation !== 'delete_attachment') throw new ToolError('VALIDATION_ERROR', 'شناسه فایل فقط برای حذف پیوست معتبر است.');
     if (args.operation === 'delete_attachment') {
@@ -3043,6 +3047,28 @@ export async function executeExtended(name, args, context) {
           blockId: args.block_id, revision, expires: Date.now() + 300000 };
       });
       return { preview_id: previewId, operation: args.operation, block, expires_in: 300, requires_confirmation: true, irreversible: true };
+    }
+    if (args.operation === 'delete_database_view') {
+      if (!args.database_id || !args.view_id || args.page_id || args.page_ids || args.row_ids || args.field_id || args.option_id || args.version_id) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش حذف نما معتبر نیستند.');
+      }
+      await databaseAccess(cloud, token, base, args.database_id, true);
+      const page = await assertPageWritable(cloud, token, base, args.view_id);
+      if (page.extra?.dashboard_owner || page.extra?.embedded || page.has_children || page.children?.length) {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'نمای وابسته به داشبورد یا سند یا دارای زیرصفحه از این مسیر حذف نمی‌شود.');
+      }
+      const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+      let revision;
+      try { snapshotNativeLinkedView(native, args.view_id); revision = native.revision; } finally { native.doc.destroy(); }
+      const previewId = randomUUID();
+      await store.update((state) => {
+        state.previews ??= {};
+        for (const [id, item] of Object.entries(state.previews)) if (item.expires < Date.now()) delete state.previews[id];
+        state.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
+          viewId: args.view_id, revision, pageRevision: pageRevision(page), expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, view_id: args.view_id, name: page.name,
+        expires_in: 300, requires_confirmation: true };
     }
     if (args.operation === 'delete_database') {
       if (!args.database_id || args.page_id || args.page_ids || args.row_ids || args.field_id || args.option_id || args.version_id) {
@@ -3161,7 +3187,7 @@ export async function executeExtended(name, args, context) {
     });
     return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
   }
-  if (['apply_changes', 'delete_page', 'delete_block', 'delete_attachment', 'delete_database_rows', 'delete_database_row', 'delete_database',
+  if (['apply_changes', 'delete_page', 'delete_block', 'delete_attachment', 'delete_database_rows', 'delete_database_row', 'delete_database', 'delete_database_view',
     'delete_select_option', 'delete_database_field', 'restore_database_version'].includes(name)) {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
     const preview = await store.update((state) => {
@@ -3185,6 +3211,39 @@ export async function executeExtended(name, args, context) {
       return mutateDocumentBlocks({ cloud, token, workspaceId, pageId: preview.pageId }, preview.revision, 'delete', preview.blockId);
     }
     if (name === 'delete_block') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف بلاک لازم است.');
+    if (preview.operation === 'delete_database_view' && ['apply_changes', 'delete_database_view'].includes(name)) {
+      await databaseAccess(cloud, token, base, preview.databaseId, true);
+      const page = await assertPageWritable(cloud, token, base, preview.viewId);
+      if (pageRevision(page) !== preview.pageRevision || page.extra?.dashboard_owner || page.extra?.embedded ||
+          page.has_children || page.children?.length) throw new ToolError('VERSION_CONFLICT', 'صفحه نما پس از پیش‌نمایش تغییر کرده است.');
+      const native = { cloud, token, workspaceId, databaseId: preview.databaseId };
+      const current = await readNativeDatabase(native);
+      let snapshot;
+      try {
+        if (current.revision !== preview.revision) throw new ToolError('VERSION_CONFLICT', 'پایگاه پس از پیش‌نمایش تغییر کرده است.');
+        snapshot = snapshotNativeLinkedView(current, preview.viewId);
+      } finally { current.doc.destroy(); }
+      const operationId = digest([userId, workspaceId, args.idempotency_key]);
+      await store.update((state) => {
+        const operation = state.operations?.[operationId];
+        if (!operation || operation.status !== 'pending') throw new ToolError('VERSION_CONFLICT', 'ثبت نسخه پشتیبان نما تأیید نشد.');
+        operation.viewSnapshot = snapshot;
+      });
+      await request(safePagePath(base, preview.viewId) + '/move-to-trash', 'POST');
+      try {
+        const revision = await mutateNativeDatabase(native, preview.revision, (state) => removeNativeLinkedView(state, preview.viewId));
+        return { deleted: true, view_id: preview.viewId,
+          inverse: { operation: 'restore_view', database_id: preview.databaseId, view_id: preview.viewId, revision } };
+      } catch (error) {
+        if (error.code === 'VERSION_CONFLICT') {
+          try { await request(safePagePath(base, preview.viewId) + '/restore-from-trash', 'POST'); }
+          catch { throw new ToolError('PARTIAL_FAILURE', 'صفحه نما به سطل زباله رفت و بازیابی آن تأیید نشد.', false, { view_id: preview.viewId }); }
+          throw error;
+        }
+        throw new ToolError('PARTIAL_FAILURE', 'نتیجه حذف نمای پایگاه نامعلوم است. وضعیت نما و سطل زباله را بررسی کنید.', false, { view_id: preview.viewId });
+      }
+    }
+    if (name === 'delete_database_view') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف نما لازم است.');
     if (preview.operation === 'restore_database_version' && ['apply_changes', 'restore_database_version'].includes(name)) {
       await databaseAccess(cloud, token, base, preview.databaseId, true);
       const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: preview.databaseId });
@@ -3258,6 +3317,20 @@ export async function executeExtended(name, args, context) {
       item.rolledBack = 'pending';
       return item;
     });
+    if (op.result.inverse.operation === 'restore_view') {
+      const inverse = op.result.inverse;
+      if (typeof op.viewSnapshot !== 'string') throw new ToolError('VERSION_CONFLICT', 'نسخه پشتیبان نما موجود نیست.');
+      await databaseAccess(cloud, token, base, inverse.database_id, true);
+      const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: inverse.database_id },
+        inverse.revision, (state) => restoreNativeLinkedView(state, inverse.view_id, op.viewSnapshot));
+      try { await request(safePagePath(base, inverse.view_id) + '/restore-from-trash', 'POST'); }
+      catch {
+        throw new ToolError('PARTIAL_FAILURE', 'نمای پایگاه بازیابی شد اما بازیابی صفحه تأیید نشد.', false,
+          { view_id: inverse.view_id, revision });
+      }
+      await store.update((state) => { const item = state.operations[args.operation_id]; item.rolledBack = true; delete item.viewSnapshot; });
+      return { restored: true, view_id: inverse.view_id, revision };
+    }
     if (op.result.inverse.operation === 'restore_bulk_rows') {
       const inverse = op.result.inverse, restored = [];
       let attempted = false;
