@@ -7,6 +7,7 @@ import NewPage from '@/components/app/view-actions/NewPage';
 import { Workspaces } from '@/components/app/workspaces';
 import { NotificationBell } from '@/components/notifications';
 import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
+import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
 import { SidebarRecents } from '@/components/app/SidebarRecents';
 
 import Outline from 'src/components/app/outline/Outline';
@@ -23,6 +24,7 @@ interface SideBarProps {
 }
 
 function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWidth }: SideBarProps) {
+  const { area } = useAgentNav();
   const [scrollTop, setScrollTop] = React.useState<number>(0);
 
   const handleOnScroll = React.useCallback((scrollTop: number) => {
@@ -49,6 +51,8 @@ function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWi
       onScroll={handleOnScroll}
     >
       <div className={'flex w-full flex-1 flex-col gap-1'}>
+        <AgentSidebar />
+        {!area && <>
         <div
           className={'sticky top-12 z-[1] mx-1 flex-col items-center justify-around gap-2 bg-surface-container-layer-00'}
         >
@@ -68,6 +72,7 @@ function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWi
 
         <SidebarRecents />
         <Outline width={drawerWidth} />
+        </>}
 
         {/* Local boundary: without it the first mount of this lazy chunk suspends
             up to the root Suspense and hides the already-rendered app. */}

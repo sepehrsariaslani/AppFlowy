@@ -1,5 +1,17 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## چت و ایجنت هم‌بافت (پیاده‌سازی محلی، تأیید اتصال واقعی باز، ۲۰۲۶-۱۲-۱۵)
+
+- نوار کناری خانه، چت‌ها و ایجنت‌ها را جدا می‌کند. ساخت و ویرایش ایجنت و چت، مهارت‌های قابل واردکردن، پیشنهاد و انتخاب خودکار مهارت، منابع مجاز، حافظهٔ اختیاری، اتصال‌ها، تأیید ابزارهای نوشتن، زمان‌بندی و پایش تغییر و شمار مصرف پیاده شدند.
+- فایل‌های وب `apps/web/src/components/app/agents/{AgentStudio.tsx,api.ts,i18n.ts,navigation.tsx,__tests__/navigation.test.tsx}`، `apps/web/src/components/app/{Main.tsx,SideBar.tsx}`، `apps/web/src/components/_shared/mobile-topbar/MobileFolder.tsx`، `apps/web/src/@types/translations/{en,fa}.json`، `apps/web/vite.config.ts` و `apps/web/docker/nginx.conf` تغییر کردند.
+- سرویس در `services/agents/{auth.js,integrations.js,migrate.js,oauth.js,runtime.js,scheduler.js,security.js,server.js,store.js,tools.js,schema.sql,package.json,package-lock.json,Dockerfile,Dockerfile.dockerignore,compose-service.yml,.gitignore,README.fa.md,security.test.js,integration.test.js}` اضافه شد. توکن‌ها رمز می‌شوند و دسترسی داده و نشست کاربر دوباره بررسی می‌شود. اتصال Google و GitHub به تنظیم OAuth نیاز دارد و MCP به مقصدهای مجاز محدود است.
+- `AGENTS_TEST_DATABASE_URL=… node --test services/agents/*.test.js` با PostgreSQL جدا، ۹ آزمون موفق داشت. سرویس‌های بیرونی و مدل در آزمون شبیه‌سازی شدند. راهنمای ساخت، migration، تنظیم نقش پایگاه داده و محدودیت‌ها در `services/agents/README.fa.md` است.
+- `./node_modules/.bin/jest --runTestsByPath src/components/app/agents/__tests__/navigation.test.tsx --runInBand --no-coverage --silent` در وب ۳ از ۳ موفق شد و هشدار خروج اجباری یک worker داشت. آزمون یکپارچهٔ سرویس اجرای زمان‌بندی و تغییر صفحه، تأیید نوشتن و لغو نشست را پوشش داد.
+- `./node_modules/.bin/tsc -p /tmp/hambaft-agent-check/tsconfig.json --pretty false` در وب با جایگزین‌های نوعی برای وابستگی‌های پوسته موفق بود. ESLint هدفمند فایل‌های ایجنت با همین پیکربندی و بررسی‌های import محدودشده موفق شد. بررسی کامل `tsc --noEmit --project tsconfig.web.json` خطاهایی در فایل‌های دیگر و نسخهٔ اولیهٔ رابط گزارش کرد. خطاهای رابط اصلاح شدند و بررسی کامل دوباره باز است.
+- `docker compose -f services/agents/compose-service.yml config --quiet` با تنظیمات آزمایشی موفق بود. تصویر Docker با تصویر پایهٔ محلی ساخته شد و بررسی سلامت و migration روی پایگاه آزمایشی موفق بود.
+- اتصال اشتراک ChatGPT برای وب میزبانی‌شده به قرارداد و کلاینت رسمی OpenAI وابسته است. مستندات عمومی جریان اشتراک را برای برنامه‌های محلی و self-hosted شرح می‌دهند. بدون تأیید رسمی، اتصال خاموش است و هیچ کلید API جایگزینی دریافت نمی‌شود. آزمون ورود واقعی، استقرار سرویس و migration تولید انجام نشده‌اند.
+- گام بعد: قرارداد رسمی اتصال میزبانی‌شده را دریافت و با جریان موجود تطبیق دهید، سرویس را در شبکهٔ Cloud و با نقش محدود راه‌اندازی کنید و ورود، اجرای مدل و تأیید نوشتن را با حساب واقعی آزمایش کنید. پایش تغییر پایگاه هر دقیقه و تا ۱۰۰ ردیف است. درصد باقی‌ماندهٔ اشتراک و OAuth تعاملی MCP در دسترس نیستند.
+
 ## اصلاح تأیید نشست MCP در GoTrue هم‌بافت (منتشرشده، ۲۰۲۶-۱۲-۱۵)
 
 - گزارش کاربر نشان داد صفحهٔ رضایت پس از ورود خطای تأیید نشست می‌دهد. لاگ ورودی دو پاسخ ۴۰۱ از مسیر وضعیت فضای کاری و یک تمدید موفق GoTrue را نشان داد. حساب‌های همین سرور نقش JWT خالی یا `supabase_admin` دارند؛ بررسی قبلی فقط `authenticated` را می‌پذیرفت.

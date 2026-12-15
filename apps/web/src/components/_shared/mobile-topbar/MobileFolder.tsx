@@ -6,6 +6,7 @@ import MobileMore from '@/components/_shared/mobile-topbar/MobileMore';
 import { AFScroller } from '@/components/_shared/scroller';
 import { ViewTab, ViewTabs } from '@/components/_shared/tabs/ViewTabs';
 import { useAppOutline, useAppViewId, useToView } from '@/components/app/app.hooks';
+import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
 import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
 import MobileFavorite from '@/components/app/favorite/MobileFavorite';
 import MobileRecent from '@/components/app/recent/MobileRecent';
@@ -21,6 +22,7 @@ enum ViewTabsKey {
 }
 
 function MobileFolder({ onClose }: { onClose: () => void }) {
+  const { area } = useAgentNav();
   const outline = useAppOutline();
   const viewId = useAppViewId();
   const navigateToView = useToView();
@@ -36,8 +38,9 @@ function MobileFolder({ onClose }: { onClose: () => void }) {
           </div>
           <MobileMore onClose={onClose} />
         </div>
-        <LibraryNavButton onNavigate={onClose} />
-        <ViewTabs
+        <AgentSidebar onNavigate={onClose} />
+        {!area && <LibraryNavButton onNavigate={onClose} />}
+        {!area && <ViewTabs
           value={selectedTab}
           sx={{
             '& .MuiTabs-indicator': {
@@ -49,10 +52,10 @@ function MobileFolder({ onClose }: { onClose: () => void }) {
           <ViewTab value={ViewTabsKey.Space} label={t('sideBar.Spaces')} />
           <ViewTab value={ViewTabsKey.Recent} label={t('sideBar.recent')} />
           <ViewTab value={ViewTabsKey.Favorite} label={t('sideBar.favorites')} />
-        </ViewTabs>
+        </ViewTabs>}
       </div>
 
-      <SwipeableViews
+      {!area && <SwipeableViews
         index={selectedTab}
         onChangeIndex={setSelectedTab}
         className={'h-full'}
@@ -71,7 +74,7 @@ function MobileFolder({ onClose }: { onClose: () => void }) {
         <div className={'transform-gpu px-2 pb-[60px]'}>
           <MobileFavorite onClose={onClose} />
         </div>
-      </SwipeableViews>
+      </SwipeableViews>}
     </AFScroller>
   );
 }

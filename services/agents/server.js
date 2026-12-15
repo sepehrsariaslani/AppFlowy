@@ -1,0 +1,205 @@
+import { createServer } from 'node:http';
+import pg from 'pg';
+import { Store } from './store.js';
+import { makeAuth } from './auth.js';
+import { makeOAuth, providerConfig } from './oauth.js';
+import { makeIntegrations, allowedMcp } from './integrations.js';
+import { makeRuntime } from './runtime.js';
+import { makeScheduler } from './scheduler.js';
+import { Problem, vault, requireId, textValue } from './security.js';
+import { toolCatalog } from './tools.js';
+
+const kinds=['agent','skill','chat','connection','trigger','settings'];
+const terminal=['completed','failed','cancelled','uncertain','approval'];
+const safeObject=row=> {
+  if (row?.data?.secret) { const {secret,...data}=row.data; return {...row,data}; }
+  return row;
+};
+async function body(req) {
+  let size=0; const chunks=[];
+  for await (const chunk of req) {
+    size+=chunk.length;
+    if (size>1024*1024) throw new Problem(413,'body_too_large');
+    chunks.push(chunk);
+  }
+  try {
+    const value=JSON.parse(Buffer.concat(chunks).toString() || '{}');
+    if (!value || Array.isArray(value) || typeof value!=='object') throw new Error();
+    return value;
+  } catch { throw new Problem(400,'invalid_json'); }
+}
+function json(res,status,data,headers={}) {
+  res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...headers});
+  res.end(JSON.stringify(data));
+}
+function cookie(req,name) {
+  return (req.headers.cookie ?? '').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
+}
+export function createAgentServer({pool,env,fetchImpl=fetch}) {
+  const box=vault(env.AGENTS_VAULT_KEY);
+  if (!env.APPFLOWY_GOTRUE_JWT_SECRET || !env.APPFLOWY_CLOUD_BASE_URL || !env.AGENTS_PUBLIC_ORIGIN) throw new Error('Missing agent configuration');
+  const origin=new URL(env.AGENTS_PUBLIC_ORIGIN).origin;
+  const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl});
+  const oauth=makeOAuth({store,pool,vault:box,env,fetchImpl});
+  const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
+  const runtime=makeRuntime({pool,store,auth,oauth,integrations,fetchImpl});
+  const scheduler=makeScheduler({pool,store,auth,runtime});
+  const secure=origin.startsWith('https:');
+  const cookieName=secure ? '__Host-hambaft-agent-oauth' : 'hambaft-agent-oauth';
+  const cookieFlags='; Path=/; HttpOnly; SameSite=Lax'+(secure ? '; Secure' : '');
+  const server=createServer(async(req,res)=>{
+    try {
+      const url=new URL(req.url,origin), parts=url.pathname.split('/').filter(Boolean);
+      if (url.pathname==='/health' && req.method==='GET') {
+        try {
+          await pool.query('SELECT 1 FROM hambaft_agents.objects LIMIT 0');
+          return json(res,200,{status:'ok'});
+        } catch { return json(res,503,{status:'unavailable'}); }
+      }
+      if (parts.join('/')==='agent-api/oauth/callback' && req.method==='GET') {
+        let ws, failed=false;
+        try { ws=await oauth.finish(url.searchParams.get('state'),cookie(req,cookieName),url.searchParams.get('code'),auth); }
+        catch (error) {
+          if (!error.oauthWorkspace) throw error;
+          ws=error.oauthWorkspace; failed=true;
+        }
+        res.writeHead(303,{'location':origin+'/app/'+ws+'?agents=connections'+(failed ? '&connectionError=1' : ''),'cache-control':'no-store','referrer-policy':'no-referrer','set-cookie':cookieName+'=; Max-Age=0'+cookieFlags});
+        res.end(); return;
+      }
+      if (parts[0]!=='agent-api' || parts[1]!=='w' || !parts[2]) throw new Problem(404,'not_found');
+      const p=await auth.authenticate(req.headers.authorization,parts[2]);
+      const [, , ,resource, id, action] = parts;
+      if (req.method==='GET' && resource==='status') {
+        const connections=(await store.list(p,'connection')).map(safeObject);
+        let chatgptAvailable=false,googleAvailable=false,githubAvailable=false;
+        for (const [name,set] of [['chatgpt',v=>chatgptAvailable=v],['google',v=>googleAvailable=v],['github',v=>githubAvailable=v]]) {
+          try { providerConfig(name,env); set(true); } catch {}
+        }
+        return json(res,200,{chatgptAvailable,googleAvailable,githubAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),tools:toolCatalog});
+      }
+      if (resource==='models' && req.method==='GET') return json(res,200,await runtime.models(p));
+      if (resource==='usage' && req.method==='GET') {
+        const rows=(await pool.query("SELECT day,requests,tokens FROM hambaft_agents.usage_days WHERE workspace_id=$1 AND owner_id=$2 ORDER BY day DESC LIMIT 90",[p.workspace,p.user])).rows;
+        return json(res,200,rows);
+      }
+      if (resource==='oauth' && id && req.method==='POST') {
+        const {url:location,browser}=await oauth.begin(id,p);
+        return json(res,200,{url:location},{'set-cookie':cookieName+'='+browser+cookieFlags+'; Max-Age=600'});
+      }
+      if (resource==='mcp' && req.method==='POST') {
+        const input=await body(req);
+        if (id==='discover') return json(res,200,await integrations.discoverMcp(input.server,input.token ?? ''));
+        if (id==='connect') return json(res,201,await integrations.createMcp(p,{...input,token:input.token ?? ''}));
+      }
+      if (resource==='objects' && kinds.includes(id)) {
+        const kind=id, objectId=action;
+        if (req.method==='GET') {
+          const rows=objectId ? safeObject(await store.get(p,kind,objectId)) : (await store.list(p,kind)).map(safeObject);
+          return json(res,200,rows);
+        }
+        if (req.method==='POST' && !objectId && kind!=='connection') {
+          const input=await body(req);
+          if (kind==='chat' && input.agentId) await store.get(p,'agent',input.agentId);
+          if (kind==='trigger') await store.get(p,'agent',input.agentId);
+          return json(res,201,await store.save(p,kind,input));
+        }
+        if (req.method==='PUT' && objectId && kind!=='connection') {
+          const input=await body(req);
+          if (kind==='trigger') {
+            await store.get(p,'agent',input.data?.agentId);
+            await scheduler.enable(p,objectId,false);
+          }
+          return json(res,200,await store.save(p,kind,input.data,objectId,input.version));
+        }
+        if (req.method==='DELETE' && objectId) {
+          if (kind==='connection') return json(res,200,await oauth.disconnect(p,requireId(objectId)));
+          await store.remove(p,kind,objectId);
+          return json(res,200,{ok:true});
+        }
+      }
+      if (resource==='schedules' && id) {
+        if (req.method==='POST') {
+          const input=await body(req);
+          if (input.confirm!==true || typeof input.enabled!=='boolean') throw new Problem(400,'confirmation_required');
+          await scheduler.enable(p,id,input.enabled);
+          return json(res,200,{ok:true});
+        }
+        if (req.method==='GET') {
+          await store.get(p,'trigger',id);
+          const row=(await pool.query('SELECT enabled,next_at,error FROM hambaft_agents.schedules WHERE trigger_id=$1',[id])).rows[0];
+          return json(res,200,row ?? {enabled:false});
+        }
+      }
+      if (resource==='chats' && id && action==='run' && req.method==='POST') {
+        const chat=await store.get(p,'chat',id), input=await body(req);
+        const prompt=textValue(input.prompt,20000);
+        if (!prompt) throw new Problem(400,'invalid_text');
+        const agentId=chat.data.agentId;
+        if (agentId) await store.get(p,'agent',agentId);
+        await runtime.chatAccount(p);
+        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model:textValue(input.model ?? '',100)}));
+      }
+      if (resource==='runs') {
+        if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));
+        const run=await store.run(p,id);
+        if (!action && req.method==='GET') return json(res,200,{id:run.id,status:run.status,chatId:run.chat_id});
+        if (action==='events' && req.method==='GET') {
+          let cursor=url.searchParams.get('after') ?? '0';
+          // Fetch-based SSE supports bearer authentication and reconnect cursors.
+          await store.events(p,id,cursor);
+          res.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','x-accel-buffering':'no'});
+          while (!res.destroyed) {
+            await auth.session(p);
+            const events=await store.events(p,id,cursor);
+            for (const e of events) { cursor=e.seq; res.write('id: '+cursor+'\ndata: '+JSON.stringify(e.data)+'\n\n'); }
+            const current=await store.run(p,id);
+            if (terminal.includes(current.status) && events.length<500) break;
+            await new Promise(resolve=>setTimeout(resolve,700));
+          }
+          res.end(); return;
+        }
+        if (action==='cancel' && req.method==='POST') {
+          const uncertain=run.status==='running' && run.data.decision?.approved===true && Boolean(run.data.pending);
+          const changed=await store.transition(id,['queued','running','approval'],uncertain ? 'uncertain' : 'cancelled',run.data);
+          if (changed) await store.event(id,uncertain ? {type:'error',code:'action_uncertain'} : {type:'cancelled'});
+          return json(res,200,{ok:true});
+        }
+        if (action==='approval' && req.method==='POST') {
+          const input=await body(req);
+          if (run.status!=='approval' || !run.data.pending || input.digest!==run.data.pending.digest || typeof input.approved!=='boolean') throw new Problem(409,'approval_changed');
+          const data={...run.data,decision:{digest:input.digest,approved:input.approved}};
+          if (!(await store.transition(id,['approval'],'queued',data))) throw new Problem(409,'approval_changed');
+          await store.event(id,{type:'decision',approved:input.approved});
+          return json(res,200,{ok:true});
+        }
+      }
+      throw new Problem(404,'not_found');
+    } catch (e) {
+      if (res.headersSent) { res.end(); return; }
+      json(res,e instanceof Problem ? e.status : 500,{error:e instanceof Problem ? e.code : 'internal_error'});
+    }
+  });
+  let working=false, scheduling=false, timer;
+  function startWorker() {
+    timer=setInterval(async()=>{
+      if (!scheduling) {
+        scheduling=true;
+        scheduler.tick().catch(()=>{}).finally(()=>{scheduling=false;});
+      }
+      if (working) return;
+      working=true;
+      try { const row=await store.claim(); if (row) await runtime.run(row); }
+      catch { /* transient database failure is retried on the next tick */ }
+      finally { working=false; }
+    },1000);
+  }
+  return {server,startWorker,stopWorker:()=>clearInterval(timer)};
+}
+if (process.argv[1] && new URL(import.meta.url).pathname===process.argv[1]) {
+  const env=process.env;
+  if (!env.AGENTS_DATABASE_URL) throw new Error('AGENTS_DATABASE_URL is required');
+  const pool=new pg.Pool({connectionString:env.AGENTS_DATABASE_URL,max:10});
+  const app=createAgentServer({pool,env});
+  app.server.listen(Number(env.PORT ?? 8030),'0.0.0.0',()=>app.startWorker());
+  for (const signal of ['SIGTERM','SIGINT']) process.on(signal,()=>{app.stopWorker();app.server.close(()=>pool.end());});
+}

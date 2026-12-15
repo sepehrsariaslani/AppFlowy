@@ -1,0 +1,126 @@
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import { hash, random, equal, Problem } from './security.js';
+
+const providers = {
+  chatgpt: {
+    authorize:'https://auth.openai.com/api/accounts/authorize', token:'https://auth.openai.com/api/accounts/oauth/token',
+    revoke:null, scope:'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct',
+    resource:'https://api.openai.com/v1'
+  },
+  google: {
+    authorize:'https://accounts.google.com/o/oauth2/v2/auth', token:'https://oauth2.googleapis.com/token',
+    revoke:'https://oauth2.googleapis.com/revoke',
+    scope:'openid email https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.compose https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file'
+  },
+  github: {
+    authorize:'https://github.com/login/oauth/authorize', token:'https://github.com/login/oauth/access_token',
+    revoke:null, scope:'read:user user:email repo'
+  }
+};
+const jwks=createRemoteJWKSet(new URL('https://auth.openai.com/.well-known/jwks.json'));
+export function providerConfig(name,env) {
+  const base=providers[name], prefix='AGENTS_'+name.toUpperCase();
+  if (!base || (name==='chatgpt' && env.AGENTS_CHATGPT_HOSTED_APPROVED!=='true') || !env[prefix+'_CLIENT_ID']) throw new Problem(503,'provider_unavailable');
+  if (name!=='chatgpt' && !env[prefix+'_CLIENT_SECRET']) throw new Problem(503,'provider_unavailable');
+  const origin=new URL(env.AGENTS_PUBLIC_ORIGIN);
+  if (origin.protocol!=='https:' && !(origin.protocol==='http:' && origin.hostname==='127.0.0.1')) throw new Problem(503,'provider_unavailable');
+  return {...base,clientId:env[prefix+'_CLIENT_ID'],secret:env[prefix+'_CLIENT_SECRET'],redirect:origin.origin+'/agent-api/oauth/callback'};
+}
+export function makeOAuth({store,pool,vault,env,fetchImpl=fetch}) {
+  async function begin(name,p) {
+    const config=providerConfig(name,env), state=random(), verifier=random(), nonce=random(), browser=random();
+    const params=new URLSearchParams({response_type:'code',client_id:config.clientId,redirect_uri:config.redirect,
+      scope:config.scope,state,code_challenge:Buffer.from(hash(verifier),'hex').toString('base64url'),code_challenge_method:'S256'});
+    if (name==='chatgpt') { params.set('nonce',nonce); params.set('resource',config.resource); }
+    if (name==='google') { params.set('access_type','offline'); params.set('prompt','consent'); params.set('nonce',nonce); }
+    const data={name,p,verifier,nonce,browser:hash(browser)};
+    await store.oauthPut(hash(state),vault.seal(data,'oauth:'+hash(state)));
+    return {url:config.authorize+'?'+params,browser};
+  }
+  async function tokenRequest(config,params) {
+    const body=new URLSearchParams({...params,client_id:config.clientId,...(config.secret ? {client_secret:config.secret} : {}),
+      ...(config.resource ? {resource:config.resource} : {})});
+    const r=await fetchImpl(config.token,{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),headers:{accept:'application/json','content-type':'application/x-www-form-urlencoded'},body});
+    if (!r.ok) throw new Problem(401,'provider_reconnect');
+    const t=await r.json();
+    if (!t.access_token) throw new Problem(401,'provider_reconnect');
+    return t;
+  }
+  async function finish(state,browser,code,auth) {
+    if (!state || !browser || state.length>256) throw new Problem(400,'invalid_oauth');
+    const sealed=await store.oauthTake(hash(state));
+    if (!sealed) throw new Problem(400,'invalid_oauth');
+    const tx=vault.open(sealed,'oauth:'+hash(state));
+    if (!equal(tx.browser,hash(browser))) throw new Problem(400,'invalid_oauth');
+    try {
+      if (!code) throw new Problem(400,'invalid_oauth');
+    await auth.workspace(tx.p);
+    const config=providerConfig(tx.name,env);
+    const t=await tokenRequest(config,{grant_type:'authorization_code',code,code_verifier:tx.verifier,redirect_uri:config.redirect});
+    let label;
+    if (tx.name==='chatgpt') {
+      if (!String(t.scope ?? '').split(/\s+/).includes('chatgpt.tokens.use.direct') || !t.id_token) throw new Problem(403,'plan_not_authorized');
+      let claims;
+      try {
+        ({payload:claims}=await jwtVerify(t.id_token,jwks,{issuer:'https://auth.openai.com',audience:config.clientId}));
+      } catch { throw new Problem(401,'invalid_oauth'); }
+      if (!claims.sub || !equal(claims.nonce,tx.nonce)) throw new Problem(401,'invalid_oauth');
+      label=typeof claims.email==='string' ? claims.email : claims.sub;
+    } else {
+      const url=tx.name==='google' ? 'https://openidconnect.googleapis.com/v1/userinfo' : 'https://api.github.com/user';
+      const response=await fetchImpl(url,{headers:{authorization:'Bearer '+t.access_token,accept:'application/json','user-agent':'Hambaft-Agents'},redirect:'error',signal:AbortSignal.timeout(20000)});
+      if (!response.ok) throw new Problem(401,'provider_reconnect');
+      const me=await response.json(); label=me.email ?? me.login ?? me.sub;
+    }
+    const {randomUUID}=await import('node:crypto');
+    const id=randomUUID(), context=tx.p.workspace+':'+tx.p.user+':'+id;
+    const data={name:String(label ?? tx.name).slice(0,160),provider:tx.name,secret:vault.seal({...t,expiresAt:Date.now()+Number(t.expires_in ?? (tx.name==='github' ? 3153600000 : 3600))*1000},context)};
+    await pool.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'connection',$4)",[id,tx.p.workspace,tx.p.user,data]);
+      return tx.p.workspace;
+    } catch (error) {
+      // Only a browser that proved possession of the transaction cookie can
+      // receive the workspace redirect.
+      error.oauthWorkspace=tx.p.workspace;
+      throw error;
+    }
+  }
+  async function credentials(p,id) {
+    // Serialize rotating refresh tokens across worker processes.
+    const client=await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const row=(await client.query("SELECT data FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind='connection' FOR UPDATE",[id,p.workspace,p.user])).rows[0];
+      if (!row?.data?.secret) throw new Problem(404,'connection_missing');
+      const context=p.workspace+':'+p.user+':'+id, data=row.data;
+      let t=vault.open(data.secret,context);
+      if (t.expiresAt<Date.now()+60000) {
+        if (!t.refresh_token) throw new Problem(401,'provider_reconnect');
+        const next=await tokenRequest(providerConfig(data.provider,env),{grant_type:'refresh_token',refresh_token:t.refresh_token});
+        if (data.provider==='chatgpt' && next.scope && !String(next.scope).split(/\s+/).includes('chatgpt.tokens.use.direct')) throw new Problem(403,'plan_not_authorized');
+        t={...t,...next,refresh_token:next.refresh_token ?? t.refresh_token,expiresAt:Date.now()+Number(next.expires_in ?? 3600)*1000};
+        data.secret=vault.seal(t,context);
+        await client.query("UPDATE hambaft_agents.objects SET data=$1,updated_at=now() WHERE id=$2",[data,id]);
+      }
+      await client.query('COMMIT');
+      return {provider:data.provider,token:t.access_token};
+    } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+  }
+  async function disconnect(p,id) {
+    const client=await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const row=(await client.query("DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind='connection' RETURNING data",[id,p.workspace,p.user])).rows[0];
+      await client.query('COMMIT');
+      if (!row) throw new Problem(404,'connection_missing');
+      if (row.data.secret && providers[row.data.provider]?.revoke) {
+        const t=vault.open(row.data.secret,p.workspace+':'+p.user+':'+id);
+        try {
+          const r=await fetchImpl(providers[row.data.provider].revoke,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams({token:t.refresh_token ?? t.access_token})});
+          return {revoked:r.ok};
+        } catch { return {revoked:false}; }
+      }
+      return {revoked:false};
+    } catch(e) { try { await client.query('ROLLBACK'); } catch {} throw e; } finally { client.release(); }
+  }
+  return {begin,finish,credentials,disconnect};
+}

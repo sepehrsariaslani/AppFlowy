@@ -196,6 +196,7 @@ async function localDevProxyConfig() {
       target: explicitApiTarget || LOCAL_GATEWAY_TARGET,
       changeOrigin: true,
     },
+    '/agent-api': { target: process.env.APPFLOWY_DEV_AGENTS_PROXY_TARGET || 'http://127.0.0.1:8030', changeOrigin: true },
     '/api': { target: apiTarget, changeOrigin: true },
     '/ws': { target: wsTarget, changeOrigin: true, ws: true },
     '/billing': { target: billingTarget, changeOrigin: true },

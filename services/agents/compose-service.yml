@@ -1,0 +1,27 @@
+# Merge into the Cloud Compose project. Configure the database role and secrets first.
+services:
+  hambaft_agents:
+    image: ${HAMBAFT_AGENTS_IMAGE:?set the built image}
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      AGENTS_DATABASE_URL: ${AGENTS_DATABASE_URL:?}
+      AGENTS_VAULT_KEY: ${AGENTS_VAULT_KEY:?}
+      AGENTS_PUBLIC_ORIGIN: ${AGENTS_PUBLIC_ORIGIN:?}
+      APPFLOWY_GOTRUE_JWT_SECRET: ${GOTRUE_JWT_SECRET:?}
+      APPFLOWY_CLOUD_BASE_URL: http://appflowy_cloud:8000
+      AGENTS_CHATGPT_HOSTED_APPROVED: ${AGENTS_CHATGPT_HOSTED_APPROVED:-false}
+      AGENTS_CHATGPT_CLIENT_ID: ${AGENTS_CHATGPT_CLIENT_ID:-}
+      AGENTS_CHATGPT_CLIENT_SECRET: ${AGENTS_CHATGPT_CLIENT_SECRET:-}
+      AGENTS_GOOGLE_CLIENT_ID: ${AGENTS_GOOGLE_CLIENT_ID:-}
+      AGENTS_GOOGLE_CLIENT_SECRET: ${AGENTS_GOOGLE_CLIENT_SECRET:-}
+      AGENTS_GITHUB_CLIENT_ID: ${AGENTS_GITHUB_CLIENT_ID:-}
+      AGENTS_GITHUB_CLIENT_SECRET: ${AGENTS_GITHUB_CLIENT_SECRET:-}
+      AGENTS_MCP_SERVERS: ${AGENTS_MCP_SERVERS:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8030/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

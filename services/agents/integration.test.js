@@ -1,0 +1,123 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { randomBytes, randomUUID } from 'node:crypto';
+import pg from 'pg';
+import { createAgentServer } from './server.js';
+import { vault } from './security.js';
+import { signGoTrueToken } from '../local-mcp/oauth.js';
+
+const url=process.env.AGENTS_TEST_DATABASE_URL;
+test('private agent, approval, execution, persistence and revoked session', {skip:!url,timeout:60000},async()=>{
+  const pool=new pg.Pool({connectionString:url});
+  const db=(await pool.query('SELECT current_database() AS name')).rows[0].name;
+  assert.match(db,/^hambaft_agents_test_/,'Use a dedicated test database');
+  await pool.query(`CREATE SCHEMA IF NOT EXISTS auth;
+    CREATE TABLE IF NOT EXISTS auth.users(id uuid PRIMARY KEY,email text,deleted_at timestamptz,banned_until timestamptz,is_anonymous boolean DEFAULT false);
+    CREATE TABLE IF NOT EXISTS auth.sessions(id uuid PRIMARY KEY,user_id uuid,created_at timestamptz DEFAULT now(),not_after timestamptz)`);
+  await pool.query(await readFile(new URL('./schema.sql',import.meta.url),'utf8'));
+  const user=randomUUID(),session=randomUUID(),workspace=randomUUID(),other=randomUUID(),otherSession=randomUUID(),page=randomUUID(),connection=randomUUID();
+  await pool.query('INSERT INTO auth.users(id,email) VALUES($1,$2),($3,$4)',[user,'test@example.com',other,'other@example.com']);
+  await pool.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2),($3,$4)',[session,user,otherSession,other]);
+  const secret='test-gotrue-secret',key=randomBytes(32).toString('base64');
+  const box=vault(key);
+  await pool.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'connection',$4)",
+    [connection,workspace,user,{name:'test',provider:'chatgpt',secret:box.seal({access_token:'test-model-token',expiresAt:Date.now()+3600000},workspace+':'+user+':'+connection)}]);
+  let mutations=0,modelCalls=0,documentText='first';
+  const fetchImpl=async(input,init={})=>{
+    const u=new URL(input);
+    if (u.hostname==='github.com' && u.pathname==='/login/oauth/access_token') return Response.json({access_token:'github-test-token'});
+    if (u.hostname==='api.github.com' && u.pathname==='/user') return Response.json({login:'test-github'});
+    if (u.hostname==='cloud') {
+      if (u.pathname==='/api/workspace') return Response.json({code:0,data:[{workspace_id:workspace,role:2}]});
+      if (u.pathname.endsWith('/page-view') && init.method==='POST') { mutations++; return Response.json({code:0,data:{view_id:randomUUID()}}); }
+      if (u.pathname.endsWith('/json')) return Response.json({code:0,data:{collab:{text:documentText}}});
+      if (u.pathname.includes('/page-view/')) return Response.json({code:0,data:{view:{view_id:page}}});
+      return Response.json({code:0,data:{}});
+    }
+    if (u.pathname==='/v1/responses') {
+      modelCalls++;
+      const output=modelCalls===1 ? [{type:'function_call',name:'create_page',namespace:'hambast',call_id:'call-1',arguments:JSON.stringify({parent_id:page,name:'Test',body:'Hello'})}]
+        : [{type:'message',role:'assistant',content:[{type:'output_text',text:'Done'}]}];
+      const events=modelCalls===1 ? [] : [{type:'response.output_text.delta',delta:'Done'}];
+      events.push({type:'response.completed',response:{status:'completed',output,usage:{total_tokens:12}}});
+      return new Response(events.map(e=>'data: '+JSON.stringify(e)+'\n\n').join(''),{headers:{'content-type':'text/event-stream'}});
+    }
+    throw new Error('Unexpected request');
+  };
+  const app=createAgentServer({pool,env:{AGENTS_VAULT_KEY:key,AGENTS_PUBLIC_ORIGIN:'https://example.test',APPFLOWY_GOTRUE_JWT_SECRET:secret,APPFLOWY_CLOUD_BASE_URL:'http://cloud',AGENTS_GITHUB_CLIENT_ID:'test-client',AGENTS_GITHUB_CLIENT_SECRET:'test-secret'},fetchImpl});
+  await new Promise(resolve=>app.server.listen(0,'127.0.0.1',resolve));
+  app.startWorker();
+  const base='http://127.0.0.1:'+app.server.address().port+'/agent-api/w/'+workspace+'/';
+  const token=signGoTrueToken({userId:user,sessionId:session,email:'test@example.com',secret});
+  const otherToken=signGoTrueToken({userId:other,sessionId:otherSession,email:'other@example.com',secret});
+  const req=async(path,method='GET',data,access=token)=>fetch(base+path,{method,headers:{authorization:'Bearer '+access,'content-type':'application/json'},...(data ? {body:JSON.stringify(data)} : {})});
+  const api=async(...args)=>{ const r=await req(...args); assert.ok(r.ok,await r.clone().text()); return r.json(); };
+  const wait=async(id,status)=>{
+    for (let i=0;i<100;i++) { const r=await api('runs/'+id); if (r.status===status) return r; await new Promise(r=>setTimeout(r,150)); }
+    throw new Error('Timed out waiting for '+status);
+  };
+  try {
+    assert.equal((await fetch('http://127.0.0.1:'+app.server.address().port+'/health')).status,200);
+    const begin=await req('oauth/github','POST',{});
+    assert.equal(begin.status,200);
+    const authUrl=new URL((await begin.json()).url), state=authUrl.searchParams.get('state');
+    const cookie=begin.headers.get('set-cookie').split(';')[0];
+    const callback='http://127.0.0.1:'+app.server.address().port+'/agent-api/oauth/callback?state='+state+'&code=test';
+    const finish=await fetch(callback,{headers:{cookie},redirect:'manual'});
+    assert.equal(finish.status,303);
+    assert.match(finish.headers.get('location'),/agents=connections$/);
+    assert.equal((await fetch(callback,{headers:{cookie},redirect:'manual'})).status,400);
+    const denied=await req('oauth/github','POST',{});
+    const deniedState=new URL((await denied.json()).url).searchParams.get('state');
+    const deniedResponse=await fetch('http://127.0.0.1:'+app.server.address().port+'/agent-api/oauth/callback?state='+deniedState+'&error=access_denied',
+      {headers:{cookie:denied.headers.get('set-cookie').split(';')[0]},redirect:'manual'});
+    assert.match(deniedResponse.headers.get('location'),/connectionError=1$/);
+    const connections=await api('objects/connection');
+    assert.equal(connections.find(c=>c.data.provider==='github').data.secret,undefined);
+    const agent=await api('objects/agent','POST',{name:'Writer',instructions:'Create a page',model:'test-model',tools:['create_page'],sources:[page]});
+    const chat=await api('objects/chat','POST',{name:'Chat',agentId:agent.id});
+    assert.equal((await req('objects/agent/'+agent.id,'GET',undefined,otherToken)).status,404);
+    const run=await api('chats/'+chat.id+'/run','POST',{prompt:'Create page'});
+    await wait(run.id,'approval');
+    assert.equal(mutations,0);
+    const stream=await (await req('runs/'+run.id+'/events')).text();
+    const events=stream.split('\n').filter(l=>l.startsWith('data: ')).map(l=>JSON.parse(l.slice(6)));
+    const approval=events.find(e=>e.type==='approval');
+    assert.ok(approval?.digest);
+    assert.equal((await req('runs/'+run.id+'/approval','POST',{approved:true,digest:'wrong'})).status,409);
+    await api('runs/'+run.id+'/approval','POST',{approved:true,digest:approval.digest});
+    await wait(run.id,'completed');
+    assert.equal(mutations,1); assert.equal(modelCalls,2);
+    assert.equal((await api('usage'))[0].requests,2);
+    const trigger=await api('objects/trigger','POST',{name:'Daily',agentId:agent.id,type:'interval',minutes:60,prompt:'Review'});
+    await api('schedules/'+trigger.id,'POST',{enabled:true,confirm:true});
+    const triggered=async triggerId=>{
+      for (let i=0;i<100;i++) {
+        const row=(await pool.query("SELECT id,status FROM hambaft_agents.runs WHERE data->>'triggerId'=$1",[triggerId])).rows[0];
+        if (row?.status==='completed') return row;
+        await new Promise(resolve=>setTimeout(resolve,150));
+      }
+      throw new Error('Scheduled run did not complete');
+    };
+    await triggered(trigger.id);
+    await api('schedules/'+trigger.id,'POST',{enabled:false,confirm:true});
+    const change=await api('objects/trigger','POST',{name:'Change',agentId:agent.id,type:'change',objectType:'document',objectId:page,prompt:'Review change'});
+    await api('schedules/'+change.id,'POST',{enabled:true,confirm:true});
+    for (let i=0;i<100;i++) {
+      const row=(await pool.query('SELECT fingerprint FROM hambaft_agents.schedules WHERE trigger_id=$1',[change.id])).rows[0];
+      if (row?.fingerprint) break;
+      await new Promise(resolve=>setTimeout(resolve,150));
+    }
+    documentText='second';
+    await pool.query('UPDATE hambaft_agents.schedules SET next_at=now() WHERE trigger_id=$1',[change.id]);
+    await triggered(change.id);
+    await api('schedules/'+change.id,'POST',{enabled:false,confirm:true});
+    await pool.query('DELETE FROM auth.sessions WHERE id=$1',[session]);
+    assert.equal((await req('objects/agent')).status,401);
+  } finally {
+    app.stopWorker();
+    await new Promise(resolve=>app.server.close(resolve));
+    await pool.end();
+  }
+});

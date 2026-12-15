@@ -1,0 +1,501 @@
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+
+import { useAppOutline } from '@/components/app/app.hooks';
+import { useCurrentUserOptional } from '@/components/main/app.hooks';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+
+import { agentApi, type Agent, type AgentData, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
+import { useAgentTranslation as useTranslation } from './i18n';
+import { useAgentNav } from './navigation';
+
+type Model = { id: string; name: string };
+const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: false, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
+const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
+
+function useLoad<T>(workspace: string, path: string, revision = 0) {
+  const [value, setValue] = useState<T>();
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+
+    setValue(undefined); setError(false);
+    if (path) agentApi<T>(workspace, path).then(v => { if (live) setValue(v); }).catch(() => { if (live) setError(true); });
+    return () => { live = false; };
+  }, [workspace, path, revision]);
+  return { value, error };
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <label className='flex flex-col gap-1 text-sm text-text-primary'><span className='font-medium'>{label}</span>{children}</label>;
+}
+
+function Check({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
+  return <label className='flex min-h-9 items-center gap-2 text-sm text-text-primary'><input type='checkbox' checked={checked} onChange={onChange} />{label}</label>;
+}
+
+function ToggleList({ title, items, selected, onChange }: { title: string; items: { id: string; name: string }[]; selected: string[]; onChange: (v: string[]) => void }) {
+  const { t } = useTranslation();
+
+  return <fieldset className='rounded-md border border-border-primary p-3'><legend className='px-1 text-sm font-medium'>{title}</legend>
+    {items.length ? items.map(item => <Check key={item.id} label={item.name} checked={selected.includes(item.id)}
+      onChange={() => onChange(selected.includes(item.id) ? selected.filter(x => x !== item.id) : [...selected, item.id])} />)
+      : <p className='text-sm text-text-secondary'>{t('agentStudio.empty')}</p>}
+  </fieldset>;
+}
+
+function useOutlineSources() {
+  const outline = useAppOutline();
+
+  return useMemo(() => {
+    const result: { id: string; name: string }[] = [];
+    const visit = (views: typeof outline) => {
+      for (const v of views ?? []) {
+        result.push({ id: v.view_id, name: v.name || v.view_id });
+        if (v.children?.length) visit(v.children);
+      }
+    };
+
+    visit(outline);
+    return result;
+  }, [outline]);
+}
+
+export function AgentStudio() {
+  const { workspace } = useAgentNav();
+  const user = useCurrentUserOptional();
+
+  return <ScopedAgentStudio key={workspace + ':' + (user?.id ?? '')} />;
+}
+
+function ScopedAgentStudio() {
+  const { workspace, area, item, go } = useAgentNav();
+  const { t } = useTranslation();
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(x => x + 1), []);
+
+  return <section className='mx-auto w-full max-w-4xl px-4 py-8 md:px-10'>
+    <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
+      <h1 className='text-2xl font-semibold text-text-primary'>{t('agentStudio.' + (area || 'agents'))}</h1>
+      <div className='flex flex-wrap gap-1'>
+        {(['chats','agents','skills','connections','triggers','usage'] as const).map(x =>
+          <Button key={x} size='sm' variant={area === x ? 'outline' : 'ghost'} onClick={() => go(x)}>{t('agentStudio.' + x)}</Button>)}
+      </div>
+    </div>
+    <div key={workspace + ':' + area + ':' + (item || '')}>
+      {area === 'agents' && (item ? <AgentEditor workspace={workspace} id={item} /> : <ItemList workspace={workspace} kind='agent' area='agents' revision={revision} />)}
+      {area === 'chats' && (item ? <ChatPanel workspace={workspace} id={item} /> : <ItemList workspace={workspace} kind='chat' area='chats' revision={revision} />)}
+      {area === 'skills' && <NamedEditor workspace={workspace} kind='skill' revision={revision} refresh={refresh} />}
+      {area === 'triggers' && <TriggerEditor workspace={workspace} revision={revision} refresh={refresh} />}
+      {area === 'connections' && <Connections workspace={workspace} revision={revision} refresh={refresh} />}
+      {area === 'usage' && <Usage workspace={workspace} revision={revision} refresh={refresh} />}
+    </div>
+  </section>;
+}
+
+function ItemList({ workspace, kind, area, revision }: { workspace: string; kind: 'agent' | 'chat'; area: 'agents' | 'chats'; revision: number }) {
+  const { t } = useTranslation();
+  const { go } = useAgentNav();
+  const { value, error } = useLoad<Named[]>(workspace, 'objects/' + kind, revision);
+  const [failed, setFailed] = useState(false);
+  const create = async () => {
+    if (kind === 'agent') { go('agents','new'); return; }
+
+    try { const chat = await saveItem(workspace,'chat',{name:t('agentStudio.newChat')});
+
+ go('chats',chat.id); }
+    catch { setFailed(true); }
+  };
+
+  return <div className='flex flex-col items-start gap-3'>
+    <Button onClick={() => void create()}>{t(kind === 'agent' ? 'agentStudio.newAgent' : 'agentStudio.newChat')}</Button>
+    {(error || failed) && <ErrorMessage />}
+    {value?.map(x => <Button key={x.id} variant='ghost' onClick={() => go(area,x.id)}>{x.data.name}</Button>)}
+    {value?.length === 0 && <p className='text-text-secondary'>{t('agentStudio.empty')}</p>}
+  </div>;
+}
+
+function ErrorMessage() {
+  const { t } = useTranslation();
+
+  return <p role='alert' className='text-sm text-text-error'>{t('agentStudio.unavailable')}</p>;
+}
+
+function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
+  const { t } = useTranslation();
+  const { go } = useAgentNav();
+  const existing = useLoad<Agent>(workspace, id === 'new' ? '' : 'objects/agent/' + id);
+  const status = useLoad<Status>(workspace,'status');
+  const skills = useLoad<Named[]>(workspace,'objects/skill');
+  const models = useLoad<Model[]>(workspace,status.value?.connections.some(c => c.data.provider === 'chatgpt') ? 'models' : '');
+  const sources = useOutlineSources();
+  const [sourceId, setSourceId] = useState('');
+  const [draft, setDraft] = useState<AgentData>({ ...blank });
+  const [saved, setSaved] = useState<Agent>();
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => { if (existing.value) { setDraft(existing.value.data); setSaved(existing.value); } }, [existing.value]);
+  const change = <K extends keyof AgentData>(key: K, value: AgentData[K]) => setDraft(d => ({ ...d, [key]: value }));
+  const save = async () => {
+    setBusy(true); setError(false);
+    try {
+      const result = await saveItem<AgentData>(workspace,'agent',draft,saved);
+
+      setSaved(result);
+      if (id === 'new') go('agents',result.id);
+    } catch { setError(true); } finally { setBusy(false); }
+  };
+
+  const remove = async () => {
+    if (!saved || !window.confirm(t('agentStudio.confirmDelete'))) return;
+    try { await agentApi(workspace,'objects/agent/' + saved.id,'DELETE'); notifyAgentsChanged(workspace); go('agents'); }
+    catch { setError(true); }
+  };
+
+  const run = async () => {
+    if (!saved) return;
+    try { const chat = await saveItem(workspace,'chat',{name:saved.data.name,agentId:saved.id});
+
+ go('chats',chat.id); }
+    catch { setError(true); }
+  };
+
+  if (id !== 'new' && !existing.value) return existing.error ? <ErrorMessage /> : null;
+  return <div className='flex flex-col gap-4'>
+    <Field label={t('agentStudio.name')}><Input size='md' value={draft.name} onChange={e => change('name',e.target.value)} /></Field>
+    <Field label={t('agentStudio.description')}><Input size='md' value={draft.description} onChange={e => change('description',e.target.value)} /></Field>
+    <Field label={t('agentStudio.instructions')}><textarea className={fieldClass} rows={6} dir='auto' value={draft.instructions} onChange={e => change('instructions',e.target.value)} /></Field>
+    <Field label={t('agentStudio.model')}><select className={fieldClass} value={draft.model} onChange={e => change('model',e.target.value)}>
+      <option value=''>{t('agentStudio.selectModel')}</option>
+      {draft.model && !models.value?.some(m => m.id === draft.model) && <option value={draft.model}>{draft.model}</option>}
+      {models.value?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+    </select></Field>
+    <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => change('workspaceAccess',!draft.workspaceAccess)} />
+    {!draft.workspaceAccess && <ToggleList title={t('agentStudio.sources')} items={sources} selected={draft.sources} onChange={v => change('sources',v)} />}
+    {!draft.workspaceAccess && <div className='flex flex-wrap items-end gap-2'>
+      <Field label={t('agentStudio.objectId')}><Input size='md' value={sourceId} onChange={e => setSourceId(e.target.value)} /></Field>
+      <Button disabled={!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sourceId.trim())} onClick={() => {
+        change('sources',[...new Set([...draft.sources,sourceId.trim()])]); setSourceId('');
+      }}>{t('agentStudio.addSource')}</Button>
+      {draft.sources.filter(id => !sources.some(s => s.id === id)).map(id => <Button key={id} variant='ghost' onClick={() => change('sources',draft.sources.filter(x => x !== id))}>{id} ×</Button>)}
+    </div>}
+    <ToggleList title={t('agentStudio.tools')} items={(status.value?.tools ?? []).map(x => ({ id:x.name, name:t('agentStudio.tool.' + x.name) }))}
+      selected={draft.tools} onChange={v => change('tools',v)} />
+    <ToggleList title={t('agentStudio.skills')} items={(skills.value ?? []).map(x => ({id:x.id,name:x.data.name}))} selected={draft.skills} onChange={v => change('skills',v)} />
+    <Check label={t('agentStudio.autoSkills')} checked={draft.autoSkills === true} onChange={() => change('autoSkills',!draft.autoSkills)} />
+    <ToggleList title={t('agentStudio.connections')} items={(status.value?.connections ?? []).filter(x => x.data.provider !== 'chatgpt').map(x => ({id:x.id,name:x.data.name + ' · ' + x.data.provider}))}
+      selected={draft.connections} onChange={v => change('connections',v)} />
+    <Check label={t('agentStudio.memoryEnabled')} checked={draft.memoryEnabled} onChange={() => change('memoryEnabled',!draft.memoryEnabled)} />
+    {draft.memoryEnabled && <Field label={t('agentStudio.memory')}><textarea className={fieldClass} rows={3} value={draft.memory} onChange={e => change('memory',e.target.value)} /></Field>}
+    <Field label={t('agentStudio.maxSteps')}><Input type='number' size='md' min={1} max={20} value={draft.maxSteps} onChange={e => change('maxSteps',Number(e.target.value))} /></Field>
+    {(error || status.error || skills.error) && <ErrorMessage />}
+    <div className='flex flex-wrap gap-2'>
+      <Button disabled={busy || !draft.name.trim() || !draft.instructions.trim()} onClick={() => void save()}>{t('agentStudio.save')}</Button>
+      {saved && <><Button variant='outline' onClick={() => void run()}>{t('agentStudio.run')}</Button>
+        <Button variant='destructive-outline' onClick={() => void remove()}>{t('agentStudio.delete')}</Button></>}
+    </div>
+  </div>;
+}
+
+function ChatPanel({ workspace, id }: { workspace: string; id: string }) {
+  const { t } = useTranslation();
+  const { go } = useAgentNav();
+  const chat = useLoad<Named>(workspace,'objects/chat/' + id);
+  const [revision,setRevision] = useState(0);
+  const runs = useLoad<Run[]>(workspace,'runs?chatId=' + encodeURIComponent(id),revision);
+  const status = useLoad<Status>(workspace,'status',revision);
+  const models = useLoad<Model[]>(workspace,status.value?.connections.some(c => c.data.provider === 'chatgpt') ? 'models' : '',revision);
+  const [model,setModel] = useState('');
+  const [prompt,setPrompt] = useState('');
+  const [error,setError] = useState(false);
+  const [busy,setBusy] = useState(false);
+  const active = runs.value?.some(r => ['queued','running','approval'].includes(r.status));
+  const send = async () => {
+    if (!prompt.trim()) return;
+    setBusy(true); setError(false);
+    try {
+      await agentApi(workspace,'chats/' + id + '/run','POST',{prompt,model});
+      setPrompt(''); setRevision(x => x+1);
+    } catch { setError(true); } finally { setBusy(false); }
+  };
+
+  const rename = async () => {
+    if (!chat.value) return;
+    const name = window.prompt(t('agentStudio.name'),chat.value.data.name);
+
+    if (!name?.trim()) return;
+    try { await saveItem(workspace,'chat',{...chat.value.data,name},chat.value); setRevision(x => x+1); }
+    catch { setError(true); }
+  };
+
+  const remove = async () => {
+    if (!window.confirm(t('agentStudio.confirmDelete'))) return;
+    try { await agentApi(workspace,'objects/chat/' + id,'DELETE'); notifyAgentsChanged(workspace); go('chats'); }
+    catch { setError(true); }
+  };
+
+  return <div className='flex flex-col gap-4'>
+    <div className='flex flex-wrap items-center gap-2'><h2 className='me-auto text-lg font-semibold'>{chat.value?.data.name}</h2>
+      <Button variant='ghost' size='sm' onClick={() => void rename()}>{t('agentStudio.rename')}</Button>
+      <Button variant='ghost' size='sm' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>
+      {chat.value?.data.agentId && <Button variant='outline' size='sm' onClick={() => go('agents',chat.value?.data.agentId)}>{t('agentStudio.editAgent')}</Button>}
+    </div>
+    {runs.value?.slice().reverse().map(run => <RunView key={run.id} workspace={workspace} run={run} onChange={() => setRevision(x => x+1)} />)}
+    {!chat.value?.data.agentId && <Field label={t('agentStudio.model')}><select className={fieldClass} value={model} onChange={e => setModel(e.target.value)}>
+      <option value=''>{t('agentStudio.selectModel')}</option>{models.value?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></Field>}
+    <Field label={t('agentStudio.message')}><textarea className={fieldClass} rows={3} dir='auto' value={prompt} onChange={e => setPrompt(e.target.value)} /></Field>
+    {(error || runs.error || chat.error) && <ErrorMessage />}
+    <Button disabled={busy || active || !prompt.trim()} onClick={() => void send()}>{t('agentStudio.send')}</Button>
+  </div>;
+}
+
+function RunView({ workspace, run, onChange }: { workspace: string; run: Run; onChange: () => void }) {
+  const { t } = useTranslation();
+  const [events,setEvents] = useState<RunEvent[]>([]);
+  const [error,setError] = useState(false);
+  const [revision,setRevision] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    setEvents([]); setError(false);
+    let last = '';
+
+    streamRun(workspace,run.id,controller.signal,e => {
+      last = e.type;
+      if (!controller.signal.aborted) setEvents(old => [...old,e]);
+    }).then(() => {
+      if (!controller.signal.aborted && ((['queued','running'].includes(run.status) && last === 'approval') || (['queued','running','approval'].includes(run.status) && ['completed','error','cancelled'].includes(last)))) onChange();
+    }).catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+    // The parent callback only refreshes the run list.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace,run.id,revision]);
+  const approval = events.filter(e => e.type === 'approval').at(-1);
+  const decided = events.some((e,i) => e.type === 'decision' && i > events.lastIndexOf(approval!));
+  const decide = async (approved: boolean) => {
+    try { await agentApi(workspace,'runs/' + run.id + '/approval','POST',{digest:approval?.digest,approved}); setRevision(x => x+1); }
+    catch { setError(true); }
+  };
+
+  const cancel = async () => {
+    try { await agentApi(workspace,'runs/' + run.id + '/cancel','POST',{}); setRevision(x => x+1); }
+    catch { setError(true); }
+  };
+
+  return <article className='flex flex-col gap-2 rounded-lg border border-border-primary p-4'>
+    {events.filter(e => e.type === 'user').map((e,i) => <p key={i} dir='auto' className='rounded-md bg-fill-content px-3 py-2 whitespace-pre-wrap'>{e.text}</p>)}
+    <div dir='auto' className='whitespace-pre-wrap text-text-primary'>{events.filter(e => e.type === 'delta').map(e => e.text).join('')}</div>
+    {events.filter(e => e.type === 'tool').map((e,i) => <p key={i} className='text-xs text-text-secondary'>{t('agentStudio.toolCall') + ' ' + (e.name?.startsWith('ext_') ? e.name : t('agentStudio.tool.' + e.name))}</p>)}
+    {approval && !decided && run.status === 'approval' && <div className='rounded-md border border-border-primary p-3'>
+      <p className='font-medium'>{t('agentStudio.approval')}</p>
+      <p className='text-sm text-text-secondary' dir='auto'>{approval.name?.startsWith('ext_') ? approval.description : t('agentStudio.tool.' + approval.name)}</p>
+      <pre dir='auto' className='overflow-auto whitespace-pre-wrap text-xs'>{JSON.stringify(approval.args,null,2)}</pre>
+      <div className='flex gap-2'><Button onClick={() => void decide(true)}>{t('agentStudio.approve')}</Button>
+        <Button variant='outline' onClick={() => void decide(false)}>{t('agentStudio.reject')}</Button></div>
+    </div>}
+    {events.filter(e => e.type === 'error').map((e,i) => <p role='alert' key={i} className='text-sm text-text-error'>{t('agentStudio.error.' + e.code,{defaultValue:t('agentStudio.unavailable')})}</p>)}
+    {['queued','running','approval'].includes(run.status) && <Button variant='outline' size='sm' onClick={() => void cancel()}>{t('agentStudio.stop')}</Button>}
+    {error && <><ErrorMessage /><Button variant='outline' onClick={() => setRevision(x => x+1)}>{t('agentStudio.retry')}</Button></>}
+  </article>;
+}
+
+function NamedEditor({ workspace, kind, revision, refresh }: { workspace: string; kind: 'skill'; revision: number; refresh: () => void }) {
+  const { t } = useTranslation();
+  const { value, error } = useLoad<Named[]>(workspace,'objects/' + kind,revision);
+  const [selected,setSelected] = useState<Named>();
+  const [name,setName] = useState('');
+  const [instructions,setInstructions] = useState('');
+  const [failed,setFailed] = useState(false);
+  const reset = () => { setSelected(undefined); setName(''); setInstructions(''); setFailed(false); };
+
+  const save = async () => {
+    try { await saveItem(workspace,kind,{name,instructions},selected); reset(); refresh(); } catch { setFailed(true); }
+  };
+
+  const remove = async () => {
+    if (!selected || !window.confirm(t('agentStudio.confirmDelete'))) return;
+    try { await agentApi(workspace,'objects/skill/' + selected.id,'DELETE'); notifyAgentsChanged(workspace); reset(); refresh(); } catch { setFailed(true); }
+  };
+
+  return <div className='flex flex-col gap-3'>
+    <div className='flex flex-wrap gap-2'>{value?.map(x => <Button key={x.id} variant={selected?.id === x.id ? 'outline' : 'ghost'}
+      onClick={() => { setSelected(x); setName(x.data.name); setInstructions(x.data.instructions ?? ''); }}>{x.data.name}</Button>)}
+      <Button variant='outline' onClick={reset}>{t('agentStudio.newSkill')}</Button>
+    </div>
+    <Field label={t('agentStudio.name')}><Input size='md' value={name} onChange={e => setName(e.target.value)} /></Field>
+    <Field label={t('agentStudio.instructions')}><textarea className={fieldClass} rows={6} value={instructions} onChange={e => setInstructions(e.target.value)} /></Field>
+    <Field label={t('agentStudio.importSkill')}><input type='file' accept='.md,text/markdown,text/plain' onChange={e => {
+      const file = e.target.files?.[0];
+
+      if (!file) return;
+      if (file.size > 20000) { setFailed(true); return; }
+
+      void file.text().then(text => { setInstructions(text); if (!name) setName(file.name.replace(/\.md$/i,'')); }).catch(() => setFailed(true));
+    }} /></Field>
+    <div className='flex gap-2'><Button disabled={!name.trim() || !instructions.trim()} onClick={() => void save()}>{t('agentStudio.save')}</Button>
+      {selected && <Button variant='destructive-outline' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>}</div>
+    {(error || failed) && <ErrorMessage />}
+  </div>;
+}
+
+function Connections({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
+  const { t } = useTranslation();
+  const { value: status, error } = useLoad<Status>(workspace,'status',revision);
+  const [failed,setFailed] = useState(false);
+  const [revocationUnconfirmed,setRevocationUnconfirmed] = useState(false);
+  const [server,setServer] = useState('');
+  const [token,setToken] = useState('');
+  const [remoteTools,setRemoteTools] = useState<{name:string;description?:string}[]>([]);
+  const [selected,setSelected] = useState<string[]>([]);
+  const connect = async (provider: string) => {
+    try { const r = await agentApi<{url:string}>(workspace,'oauth/' + provider,'POST',{});
+
+ window.location.assign(r.url); }
+    catch { setFailed(true); }
+  };
+
+  const disconnect = async (c: Connection) => {
+    if (!window.confirm(t('agentStudio.confirmDisconnect'))) return;
+    try {
+      const result = await agentApi<{revoked?:boolean}>(workspace,'objects/connection/' + c.id,'DELETE');
+
+      if (result.revoked === false) setRevocationUnconfirmed(true);
+      notifyAgentsChanged(workspace); refresh();
+    } catch { setFailed(true); }
+  };
+
+  const discover = async () => {
+    try {
+      const tools = await agentApi<{name:string;description?:string}[]>(workspace,'mcp/discover','POST',{server,token});
+
+      setRemoteTools(tools); setSelected([]);
+    } catch { setFailed(true); }
+  };
+
+  const saveMcp = async () => {
+    try {
+      await agentApi(workspace,'mcp/connect','POST',{server,token,tools:selected});
+      setToken(''); setRemoteTools([]); setSelected([]); notifyAgentsChanged(workspace); refresh();
+    } catch { setFailed(true); }
+  };
+
+  return <div className='flex flex-col gap-4'>
+    {new URLSearchParams(window.location.search).get('connectionError') === '1' && <ErrorMessage />}
+    <p className='text-sm text-text-secondary'>{t('agentStudio.connectionInfo')}</p>
+    {(['chatgpt','google','github'] as const).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>
+      <div><h2 className='font-medium'>{provider === 'chatgpt' ? 'ChatGPT' : provider === 'google' ? 'Google' : 'GitHub'}</h2>
+        {!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable'] && <p className='text-xs text-text-secondary'>{t('agentStudio.setupRequired')}</p>}</div>
+      <Button variant='outline' disabled={!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable']}
+        onClick={() => void connect(provider)}>{t('agentStudio.connect')}</Button>
+    </div>)}
+    {status?.connections.map(c => <div key={c.id} className='flex items-center justify-between gap-2 rounded-md bg-fill-content p-3'>
+      <span dir='auto'>{c.data.name} · {c.data.provider}</span><Button variant='ghost' onClick={() => void disconnect(c)}>{t('agentStudio.disconnect')}</Button>
+    </div>)}
+    {Boolean(status?.mcpServers.length) && <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
+      <Field label={t('agentStudio.mcpServer')}><select className={fieldClass} value={server} onChange={e => { setServer(e.target.value); setRemoteTools([]); }}>
+        <option value=''>{t('agentStudio.select')}</option>{status?.mcpServers.map(s => <option key={s}>{s}</option>)}</select></Field>
+      <Field label={t('agentStudio.token')}><Input type='password' size='md' value={token} onChange={e => setToken(e.target.value)} /></Field>
+      <Button variant='outline' disabled={!server} onClick={() => void discover()}>{t('agentStudio.discover')}</Button>
+      <ToggleList title={t('agentStudio.tools')} items={remoteTools.map(x => ({id:x.name,name:x.name}))} selected={selected} onChange={setSelected} />
+      <Button disabled={!selected.length} onClick={() => void saveMcp()}>{t('agentStudio.connect')}</Button>
+    </div>}
+    {(error || failed) && <ErrorMessage />}
+    {revocationUnconfirmed && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.remoteRevocationUnconfirmed')}</p>}
+  </div>;
+}
+
+function TriggerEditor({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
+  const { t } = useTranslation();
+  const { value: agents } = useLoad<Agent[]>(workspace,'objects/agent',revision);
+  const { value: triggers, error } = useLoad<Trigger[]>(workspace,'objects/trigger',revision);
+  const [selected,setSelected] = useState<Trigger>();
+  const [name,setName] = useState('');
+  const [agentId,setAgentId] = useState('');
+  const [type,setType] = useState<'interval'|'change'>('interval');
+  const [minutes,setMinutes] = useState(60);
+  const [objectId,setObjectId] = useState('');
+  const [objectType,setObjectType] = useState('document');
+  const [prompt,setPrompt] = useState('');
+  const [failed,setFailed] = useState(false);
+  const reset = () => { setSelected(undefined); setName(''); setAgentId(''); setType('interval'); setMinutes(60); setObjectId(''); setPrompt(''); };
+
+  const select = (x: Trigger) => { setSelected(x); setName(x.data.name); setAgentId(x.data.agentId); setType(x.data.type); setMinutes(x.data.minutes ?? 60); setObjectId(x.data.objectId ?? ''); setObjectType(x.data.objectType ?? 'document'); setPrompt(x.data.prompt); };
+
+  const save = async () => {
+    try {
+      await saveItem(workspace,'trigger',{name,agentId,type,minutes,objectId,objectType,prompt},selected);
+      reset(); refresh();
+    } catch { setFailed(true); }
+  };
+
+  return <div className='flex flex-col gap-3'>
+    {triggers?.map(x => <div key={x.id} className='flex flex-wrap items-center gap-2'>
+      <Button variant='ghost' onClick={() => select(x)}>{x.data.name}</Button>
+      <TriggerActions workspace={workspace} trigger={x} refresh={refresh} revision={revision} />
+    </div>)}
+    <Button variant='outline' onClick={reset}>{t('agentStudio.newTrigger')}</Button>
+    <Field label={t('agentStudio.name')}><Input size='md' value={name} onChange={e => setName(e.target.value)} /></Field>
+    <Field label={t('agentStudio.agents')}><select className={fieldClass} value={agentId} onChange={e => setAgentId(e.target.value)}>
+      <option value=''>{t('agentStudio.select')}</option>{agents?.map(a => <option key={a.id} value={a.id}>{a.data.name}</option>)}</select></Field>
+    <Field label={t('agentStudio.triggerType')}><select className={fieldClass} value={type} onChange={e => setType(e.target.value as 'interval'|'change')}>
+      <option value='interval'>{t('agentStudio.interval')}</option><option value='change'>{t('agentStudio.change')}</option></select></Field>
+    {type === 'interval' ? <Field label={t('agentStudio.minutes')}><Input type='number' min={15} max={525600} size='md' value={minutes} onChange={e => setMinutes(Number(e.target.value))} /></Field>
+      : <><Field label={t('agentStudio.objectId')}><Input size='md' value={objectId} onChange={e => setObjectId(e.target.value)} /></Field>
+        <Field label={t('agentStudio.objectType')}><select className={fieldClass} value={objectType} onChange={e => setObjectType(e.target.value)}>
+          <option value='document'>{t('agentStudio.document')}</option><option value='database'>{t('agentStudio.database')}</option></select></Field></>}
+    <Field label={t('agentStudio.message')}><textarea className={fieldClass} rows={3} value={prompt} onChange={e => setPrompt(e.target.value)} /></Field>
+    <Button disabled={!name.trim() || !agentId || !prompt.trim() || (type === 'change' && !objectId)} onClick={() => void save()}>{t('agentStudio.save')}</Button>
+    {(failed || error) && <ErrorMessage />}
+  </div>;
+}
+
+function TriggerActions({ workspace, trigger, refresh, revision }: { workspace: string; trigger: Trigger; refresh: () => void; revision: number }) {
+  const { t } = useTranslation();
+  const { value, error } = useLoad<{enabled:boolean;error?:string}>(workspace,'schedules/' + trigger.id,revision);
+  const [failed,setFailed] = useState(false);
+  const toggle = async () => {
+    if (!value?.enabled && !window.confirm(t('agentStudio.confirmSchedule'))) return;
+    try {
+      await agentApi(workspace,'schedules/' + trigger.id,'POST',{enabled:!value?.enabled,confirm:true});
+      refresh();
+    } catch { setFailed(true); }
+  };
+
+  const remove = async () => {
+    if (!window.confirm(t('agentStudio.confirmDelete'))) return;
+    try { await agentApi(workspace,'objects/trigger/' + trigger.id,'DELETE'); notifyAgentsChanged(workspace); refresh(); } catch { setFailed(true); }
+  };
+
+  return <><Button variant='outline' size='sm' disabled={!value} onClick={() => void toggle()}>{t(value?.enabled ? 'agentStudio.pause' : 'agentStudio.enable')}</Button>
+    <Button variant='ghost' size='sm' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>
+    {(failed || error || value?.error) && <ErrorMessage />}</>;
+}
+
+function Usage({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
+  const { t, i18n } = useTranslation();
+  const settings = useLoad<Item<{name:string;dailyRequests:number;monthlyRequests:number}>[]>(workspace,'objects/settings',revision);
+  const usage = useLoad<{day:string;requests:number;tokens:string}[]>(workspace,'usage',revision);
+  const [limit,setLimit] = useState(100);
+  const [monthly,setMonthly] = useState(1000);
+  const [failed,setFailed] = useState(false);
+
+  useEffect(() => { if (settings.value?.[0]) { setLimit(settings.value[0].data.dailyRequests); setMonthly(settings.value[0].data.monthlyRequests ?? 1000); } }, [settings.value]);
+  const save = async () => {
+    try { await saveItem(workspace,'settings',{name:t('agentStudio.usage'),dailyRequests:limit,monthlyRequests:monthly},settings.value?.[0]); refresh(); } catch { setFailed(true); }
+  };
+
+  return <div className='flex flex-col gap-3'>
+    <p className='text-sm text-text-secondary'>{t('agentStudio.usageInfo')}</p>
+    <Field label={t('agentStudio.dailyRequests')}><Input type='number' min={1} max={10000} size='md' value={limit} onChange={e => setLimit(Number(e.target.value))} /></Field>
+    <Field label={t('agentStudio.monthlyRequests')}><Input type='number' min={1} max={300000} size='md' value={monthly} onChange={e => setMonthly(Number(e.target.value))} /></Field>
+    <Button disabled={limit < 1 || limit > 10000 || monthly < 1 || monthly > 300000 || !settings.value} onClick={() => void save()}>{t('agentStudio.save')}</Button>
+    {usage.value?.map(row => <div key={row.day} className='border-b border-border-primary py-2 text-sm'>
+      {new Intl.DateTimeFormat(i18n.language.startsWith('fa') ? 'fa-IR-u-ca-persian' : 'en-US',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(row.day))} · {t('agentStudio.requests')}: {row.requests} · {t('agentStudio.tokens')}: {row.tokens}
+    </div>)}
+    {usage.value?.length === 0 && <p>{t('agentStudio.empty')}</p>}
+    {(failed || usage.error || settings.error) && <ErrorMessage />}
+  </div>;
+}
