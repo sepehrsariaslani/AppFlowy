@@ -312,13 +312,14 @@ class _FeedPageState extends State<FeedPage> {
     final settings = FeedViewSettings.fromExtra(access.view.extra);
     final rows = state.rowInfos.take(state.visibleRows).toList();
     final remainingRows = state.rowInfos.length - rows.length;
+    final more = remainingRows > 0;
     final list = ListView.separated(
       key: PageStorageKey('feed-scroll-${widget.view.id}'),
       controller: widget.shrinkWrap ? null : _feedScroll,
       padding: const EdgeInsetsDirectional.fromSTEB(FeedUi.gutter, FeedUi.gutter, FeedUi.gutter, 32),
       shrinkWrap: widget.shrinkWrap,
       physics: widget.shrinkWrap ? const NeverScrollableScrollPhysics() : null,
-      itemCount: rows.length + (remainingRows > 0 ? 1 : 0) + (rows.isEmpty ? 1 : 0),
+      itemCount: rows.length + (more ? 1 : 0) + (rows.isEmpty ? 1 : 0),
       separatorBuilder: (_, __) => const SizedBox(height: FeedUi.cardGap),
       itemBuilder: (context, index) {
         if (rows.isEmpty) {
