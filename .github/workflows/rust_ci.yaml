@@ -129,6 +129,8 @@ jobs:
         env:
           RUST_LOG: info
           RUST_BACKTRACE: 1
+          # Match Flutter CI for the locked RocksDB revision on Ubuntu x86_64.
+          CXXFLAGS_x86_64_unknown_linux_gnu: "-include cstdint"
         run: |
           DISABLE_CI_TEST_LOG="true" cargo test -p flowy-database2 --no-default-features --features dart --test main duplicate_name_preserves_membership
 
