@@ -1,11 +1,12 @@
 const { compilerOptions } = require('./tsconfig.json');
 const { pathsToModuleNameMapper } = require('ts-jest');
-const esModules = ['lodash-es', 'nanoid', 'uuid', 'unified', 'rehype-parse', 'remark-parse', 'remark-gfm', 'remark-math', 'mdast-util-math', 'micromark-extension-math', 'hast-.*', 'hastscript', 'web-namespaces', 'vfile-location', 'property-information', 'space-separated-tokens', 'comma-separated-tokens', 'mdast-.*', 'unist-.*', 'vfile', 'bail', 'is-plain-obj', 'trough', 'micromark', 'decode-named-character-reference', 'character-entities', 'mdast-util-.*', 'micromark-.*', 'ccount', 'escape-string-regexp', 'markdown-table', 'devlop', 'zwitch', 'longest-streak', 'trim-lines'].join('|');
+const esModules = ['@assistant-ui', 'assistant-stream', 'assistant-cloud', 'safe-content-frame', 'radix-ui', 'lodash-es', 'nanoid', 'uuid', 'unified', 'rehype-parse', 'remark-parse', 'remark-gfm', 'remark-math', 'mdast-util-math', 'micromark-extension-math', 'hast-.*', 'hastscript', 'web-namespaces', 'vfile-location', 'property-information', 'space-separated-tokens', 'comma-separated-tokens', 'mdast-.*', 'unist-.*', 'vfile', 'bail', 'is-plain-obj', 'trough', 'micromark', 'decode-named-character-reference', 'character-entities', 'mdast-util-.*', 'micromark-.*', 'ccount', 'escape-string-regexp', 'markdown-table', 'devlop', 'zwitch', 'longest-streak', 'trim-lines'].join('|');
 
 /** @type {import('ts-jest').JestConfigWithTsJest} */
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'jsdom',
+  setupFiles: ['<rootDir>/scripts/jest-web-streams.cjs'],
   roots: ['<rootDir>'],
   modulePaths: [compilerOptions.baseUrl],
   moduleNameMapper: {
@@ -28,6 +29,7 @@ module.exports = {
       },
     }],
     '(.*)/node_modules/nanoid/.+\\.(j|t)sx?$': 'ts-jest',
+    '^.+\\.[cm]?js$': '<rootDir>/scripts/jest-esm-transform.cjs',
   },
   'transformIgnorePatterns': [
     `node_modules/(?!.pnpm|${esModules})`,

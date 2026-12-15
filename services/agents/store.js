@@ -69,7 +69,7 @@ export class Store {
   }
   async runs(p,chatId) {
     if (chatId) requireId(chatId);
-    return (await this.pool.query('SELECT id,chat_id,agent_id,status,created_at,updated_at FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3) ORDER BY created_at DESC LIMIT 200',[p.workspace,p.user,chatId ?? null])).rows;
+    return (await this.pool.query("SELECT id,chat_id,agent_id,status,created_at,updated_at,data->>'prompt' AS prompt FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3) ORDER BY created_at DESC LIMIT 200",[p.workspace,p.user,chatId ?? null])).rows;
   }
   async events(p,id,after) {
     await this.run(p,id);

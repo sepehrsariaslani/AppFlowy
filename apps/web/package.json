@@ -75,6 +75,7 @@
   },
   "dependencies": {
     "@appflowyinc/editor": "^0.1.13",
+    "@assistant-ui/react": "0.15.40",
     "@atlaskit/pragmatic-drag-and-drop": "1.5.2",
     "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "2.1.0",
     "@atlaskit/pragmatic-drag-and-drop-flourish": "2.0.2",

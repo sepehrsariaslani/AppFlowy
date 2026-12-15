@@ -1,3 +1,4 @@
+import { AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import { ArrowUp, ExternalLink, Link2, MessageSquare } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -255,7 +256,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const models = useLoad<Model[]>(workspace,connected ? 'models' : '',connectionRevision);
   const [model,setModel] = useState('');
   const [effort,setEffort] = useState('');
-  const [prompt,setPrompt] = useState('');
+  const [answers,setAnswers] = useState<Record<string,string>>({});
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [createdId,setCreatedId] = useState<string>();
@@ -290,8 +291,8 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const selectedModel = models.value?.find(m => m.id === (effectiveModel || agent.value?.data.model));
   const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
   const canSend = Boolean(connected && selectedModel && (!id || chat.value) && !active && !busy);
-  const send = async () => {
-    if (!prompt.trim() || !canSend) return;
+  const send = async (prompt: string) => {
+    if (!prompt.trim() || !canSend) return false;
     setBusy(true); setError('');
     try {
       let chatId = id || createdId;
@@ -304,11 +305,28 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
 
       await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort});
       follow.current = true;
-      setPrompt('');
       if (!id) go('chats',chatId);
       else { setRevision(x => x+1); scrollToEnd(); }
-    } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); } finally { setBusy(false); }
+      return true;
+    } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); return false; } finally { setBusy(false); }
   };
+  const recordAnswer = useCallback((runId: string, text: string) => {
+    setAnswers(old => old[runId] === text ? old : { ...old, [runId]:text });
+  }, []);
+  const orderedRuns = useMemo(() => runs.value?.slice().reverse() ?? [], [runs.value]);
+  const runById = useMemo(() => new Map(orderedRuns.map(run => [run.id,run])), [orderedRuns]);
+  const messages = useMemo<ThreadMessageLike[]>(() => orderedRuns.flatMap(run => [
+    ...(run.prompt ? [{ id:'user:' + run.id, role:'user' as const, content:run.prompt }] : []),
+    { id:run.id, role:'assistant' as const, content:answers[run.id] ?? '' },
+  ]), [orderedRuns, answers]);
+  const runtime: AssistantRuntime = useExternalStoreRuntime({
+    messages, convertMessage:message => message, isRunning:Boolean(active), isSendDisabled:!canSend,
+    onNew:async message => {
+      const text = message.content.filter(part => part.type === 'text').map(part => part.text).join('\n');
+
+      if (!(await send(text)) && !runtime.thread.composer.getState().text) runtime.thread.composer.setText(text);
+    },
+  });
 
   const rename = async () => {
     if (!chat.value || !id) return;
@@ -325,7 +343,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
     catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
   };
 
-  return <div className='flex min-h-[calc(100dvh-5rem)] flex-col'>
+  return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root className='flex min-h-[calc(100dvh-5rem)] flex-col'>
     <header className='flex flex-wrap items-center justify-between gap-3 border-b border-border-primary py-4'>
       <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
       <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
@@ -341,22 +359,23 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
         <h2 className='text-xl font-semibold text-text-primary'>{t('agentStudio.chatWelcome')}</h2>
         <p className='max-w-md text-sm leading-6 text-text-secondary'>{t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
       </div>}
-      {runs.value?.slice().reverse().map(run => <RunView key={run.id} workspace={workspace} run={run}
-        onChange={() => setRevision(x => x+1)} onProgress={scrollToEnd} />)}
+      <ThreadPrimitive.Messages>{({ message }) => {
+        const run = runById.get(message.role === 'user' ? message.id.slice(5) : message.id);
+
+        if (!run) return null;
+        if (message.role === 'user') return <p dir='auto' className='max-w-[90%] self-end rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{run.prompt}</p>;
+        return <RunView workspace={workspace} run={run} onAnswer={recordAnswer}
+          onChange={() => setRevision(x => x+1)} onProgress={scrollToEnd} />;
+      }}</ThreadPrimitive.Messages>
     </div>
     <div className='sticky bottom-0 z-10 bg-background-primary pb-4 pt-2'>
       {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mb-2 flex items-center justify-between gap-2'>
         <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} /><Button variant='ghost' size='sm' onClick={() => { setError(''); setRevision(x => x+1); setConnectionRevision(x => x+1); }}>{t('agentStudio.retry')}</Button>
       </div>}
       {connected && models.value?.length === 0 && <p role='status' className='mb-2 text-sm text-text-secondary'>{t('agentStudio.noChatModels')}</p>}
-      <div className='rounded-xl border border-border-primary bg-background-primary p-3 shadow-sm focus-within:border-border-theme-thick'>
-        <textarea aria-label={t('agentStudio.message')} placeholder={t('agentStudio.chatPlaceholder')} rows={3} dir='auto'
-          className='w-full resize-y bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary'
-          value={prompt} onChange={e => setPrompt(e.target.value)} onKeyDown={e => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && canSend && prompt.trim()) {
-              e.preventDefault(); void send();
-            }
-          }} />
+      <ComposerPrimitive.Root className='rounded-xl border border-border-primary bg-background-primary p-3 shadow-sm focus-within:border-border-theme-thick'>
+        <ComposerPrimitive.Input aria-label={t('agentStudio.message')} placeholder={t('agentStudio.chatPlaceholder')} minRows={3} maxRows={12} dir='auto'
+          className='w-full resize-y bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary' />
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex min-w-0 flex-wrap items-center gap-2'>
           {connected && models.value?.length ? <select aria-label={t('agentStudio.model')}
@@ -374,17 +393,17 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
             </option>)}
           </select> : null}
           </div>
-          <Button size='icon-xl' aria-label={t('agentStudio.send')} disabled={!canSend || !prompt.trim()} onClick={() => void send()}>
+          <ComposerPrimitive.Send asChild><Button size='icon-xl' aria-label={t('agentStudio.send')}>
             <ArrowUp size={19} aria-hidden='true' />
-          </Button>
+          </Button></ComposerPrimitive.Send>
         </div>
-      </div>
+      </ComposerPrimitive.Root>
       <div ref={end} />
     </div>
-  </div>;
+  </ThreadPrimitive.Root></AssistantRuntimeProvider>;
 }
 
-function RunView({ workspace, run, onChange, onProgress }: { workspace: string; run: Run; onChange: () => void; onProgress: () => void }) {
+function RunView({ workspace, run, onChange, onProgress, onAnswer }: { workspace: string; run: Run; onChange: () => void; onProgress: () => void; onAnswer: (id: string, text: string) => void }) {
   const { t } = useTranslation();
   const [events,setEvents] = useState<RunEvent[]>([]);
   const [error,setError] = useState(false);
@@ -395,17 +414,21 @@ function RunView({ workspace, run, onChange, onProgress }: { workspace: string; 
 
     setEvents([]); setError(false);
     let last = '';
+    let answer = '';
 
     streamRun(workspace,run.id,controller.signal,e => {
+      if (controller.signal.aborted) return;
       last = e.type;
-      if (!controller.signal.aborted) { setEvents(old => [...old,e]); onProgress(); }
+      if (e.type === 'delta') { answer += e.text ?? ''; onAnswer(run.id,answer); }
+      if (e.type === 'completed' && !answer && e.text) onAnswer(run.id,e.text);
+      setEvents(old => [...old,e]); onProgress();
     }).then(() => {
       if (!controller.signal.aborted && ((['queued','running'].includes(run.status) && last === 'approval') || (['queued','running','approval'].includes(run.status) && ['completed','error','cancelled'].includes(last)))) onChange();
     }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
     // The parent callback only refreshes the run list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workspace,run.id,revision,onProgress]);
+  }, [workspace,run.id,revision,onProgress,onAnswer]);
   const approval = events.filter(e => e.type === 'approval').at(-1);
   const decided = events.some((e,i) => e.type === 'decision' && i > events.lastIndexOf(approval!));
   const decide = async (approved: boolean) => {
@@ -421,7 +444,7 @@ function RunView({ workspace, run, onChange, onProgress }: { workspace: string; 
   const answer = events.filter(e => e.type === 'delta').map(e => e.text).join('');
 
   return <article className='flex flex-col gap-4'>
-    {events.filter(e => e.type === 'user').map((e,i) => <p key={i} dir='auto' className='max-w-[90%] self-end rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{e.text}</p>)}
+    {!run.prompt && events.filter(e => e.type === 'user').map((e,i) => <p key={i} dir='auto' className='max-w-[90%] self-end rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{e.text}</p>)}
     {answer && <div className='flex items-start gap-3'>
       <span className='mt-1 shrink-0 rounded-lg bg-fill-content p-2 text-icon-primary'><MessageSquare size={17} aria-hidden='true' /></span>
       <div className='min-w-0 flex-1'><MessageMarkdown text={answer} /></div>

@@ -140,3 +140,42 @@ it('sends the effort supported by the selected model and resets it when changing
   await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
     { prompt:'Hello', model:'two', effort:'high' }));
 });
+
+it('shows existing messages and streams an answer through the conversation', async () => {
+  mockItem = 'chat-1';
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    if (path === 'objects/chat/chat-1') return Promise.resolve({ id:'chat-1', data:{ name:'گفتگو' } });
+    if (path === 'runs?chatId=chat-1') return Promise.resolve([{ id:'run-1', status:'completed', prompt:'سلام' }]);
+    return Promise.resolve({});
+  });
+  mockStream.mockImplementation((_workspace, _id, _signal, receive) => {
+    receive({ type:'user', text:'سلام' });
+    receive({ type:'delta', text:'درود' });
+    receive({ type:'completed' });
+    return Promise.resolve();
+  });
+  render(<AgentStudio />);
+
+  expect(await screen.findByText('درود')).toBeTruthy();
+  expect(screen.getAllByText('سلام')).toHaveLength(1);
+});
+
+it('keeps the message when sending fails', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    if (path === 'chats/new-chat/run') return Promise.reject(new Error('Unavailable'));
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  await screen.findByRole('option', { name:'One' });
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' }) as HTMLTextAreaElement;
+
+  fireEvent.change(input, { target:{ value:'پیام من' } });
+  fireEvent.keyDown(input, { key:'Enter' });
+  await screen.findByRole('alert');
+  await waitFor(() => expect(input.value).toBe('پیام من'));
+  expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST', expect.anything());
+});
