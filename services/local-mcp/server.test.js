@@ -83,6 +83,18 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal(unauth.status, 200);
   const publicList = await (await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
   assert.ok(publicList.result.tools.length >= 90);
+  const managementMetadata = await (await fetch(base + '/.well-known/oauth-protected-resource/mcp/manage')).json();
+  assert.equal(managementMetadata.resource, origin + '/mcp/manage');
+  const managementList = await (await json('/mcp/manage', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
+  const managementTools = managementList.result.tools;
+  for (const name of ['create_database', 'create_page', 'create_dashboard', 'create_database_field', 'create_relation_field',
+    'create_formula_field', 'create_rollup_field', 'create_database_view', 'create_template']) {
+    assert.ok(managementTools.some((tool) => tool.name === name));
+  }
+  assert.ok(managementTools.length < publicList.result.tools.length);
+  const createDbTool = managementTools.find((tool) => tool.name === 'create_database');
+  assert.deepEqual(createDbTool.securitySchemes, createDbTool._meta.securitySchemes);
+  assert.deepEqual(createDbTool.securitySchemes, [{ type: 'oauth2', scopes: ['read', 'write'] }]);
   assert.deepEqual(publicList.result.tools.find((t) => t.name === 'create_page')._meta.securitySchemes,
     [{ type: 'oauth2', scopes: ['read', 'write'] }]);
   const unlinked = await (await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_workspace' } })).json();
@@ -157,6 +169,28 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const consentWrite = await (await json('/api/mcp/authorize/code', { ...grant, scope: 'read write' }, login)).json();
   const writeCode = new URL(consentWrite.redirect_url).searchParams.get('code');
   const writeTokens = await (await form({ ...exchange, code: writeCode })).json();
+  const managementConsent = await (await json('/api/mcp/authorize/code', {
+    ...grant, scope: 'read write', resource: origin + '/mcp/manage',
+  }, login)).json();
+  const managementCode = new URL(managementConsent.redirect_url).searchParams.get('code');
+  const managementTokens = await (await form({ ...exchange, code: managementCode, resource: origin + '/mcp/manage' })).json();
+  assert.equal(managementTokens.resource, origin + '/mcp/manage');
+  const managementRpc = (token, name) => json('/mcp/manage', {
+    jsonrpc: '2.0', id: 6, method: 'tools/call', params: { name, arguments: {} },
+  }, token);
+  assert.equal((await managementRpc(writeTokens.access_token, 'get_capabilities')).status, 401);
+  assert.equal((await rpc('tools/call', { name: 'get_capabilities' })).status, 200);
+  const managementCaps = await (await managementRpc(managementTokens.access_token, 'get_capabilities')).json();
+  assert.equal(managementCaps.result.structuredContent.data.tools.length, managementTools.length);
+  const outsideProfile = await (await managementRpc(managementTokens.access_token, 'list_activity_logs')).json();
+  assert.equal(outsideProfile.result.structuredContent.error.code, 'UNSUPPORTED_CAPABILITY');
+  const wrongAudience = await json('/mcp', {
+    jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_capabilities', arguments: {} },
+  }, managementTokens.access_token);
+  assert.equal(wrongAudience.status, 401);
+  const managementRefresh = await (await form({ grant_type: 'refresh_token', client_id: clientId,
+    refresh_token: managementTokens.refresh_token, resource: origin + '/mcp/manage' })).json();
+  assert.equal(managementRefresh.resource, origin + '/mcp/manage');
   const created = await (await json('/mcp', {
     jsonrpc: '2.0', id: 2, method: 'tools/call',
     params: { name: 'create_database_row', arguments: { database_id: database, cells: { SqwRg1: 'Test' }, idempotency_key: 'row-create-001' } },

@@ -944,7 +944,7 @@ export async function executeExtended(name, args, context) {
       { name: 'list_databases', scope: 'read', destructive: false },
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
-    ],
+    ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
     limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',

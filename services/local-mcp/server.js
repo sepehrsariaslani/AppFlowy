@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 
 import { JsonStore } from './store.js';
 import { ToolError } from './tool-query.js';
+import { MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
 import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited } from './workspace-tools.js';
 import {
   OAUTH_SCOPES,
@@ -327,6 +328,11 @@ const ALL_TOOLS = [
   ...TOOL_DEFINITIONS,
   ...extendedDefinitions,
 ];
+const MANAGEMENT_DEFINITIONS = MANAGEMENT_TOOLS.map((name) => {
+  const tool = ALL_TOOLS.find((item) => item.name === name);
+  if (!tool) throw new Error('Unknown management tool: ' + name);
+  return tool;
+});
 
 const TOOL_OUTPUT_SCHEMA = {
   type: 'object',
@@ -425,8 +431,8 @@ function accessSession(state, accessToken) {
   return Object.values(state.sessions).find((session) => session.access_hash === hash && activeSession(session, now) && session.access_expires_at > now);
 }
 
-function authChallenge(config) {
-  return `Bearer resource_metadata="${config.origin}/.well-known/oauth-protected-resource/mcp"`;
+function authChallenge(config, path = MCP_PATH) {
+  return `Bearer resource_metadata="${metadataForPath(config.origin, path)}"`;
 }
 
 export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
@@ -491,9 +497,14 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         return;
       }
 
-      if (req.method === 'GET' && (url.pathname === '/.well-known/oauth-protected-resource' || url.pathname === '/.well-known/oauth-protected-resource/mcp')) {
+      if (req.method === 'GET' && [
+        '/.well-known/oauth-protected-resource',
+        '/.well-known/oauth-protected-resource/mcp',
+        '/.well-known/oauth-protected-resource/mcp/manage',
+      ].includes(url.pathname)) {
+        const path = url.pathname.endsWith('/mcp/manage') ? MANAGEMENT_PATH : MCP_PATH;
         sendJson(res, 200, {
-          resource: `${config.origin}/mcp`,
+          resource: resourceForPath(config.origin, path),
           authorization_servers: [config.origin],
           scopes_supported: OAUTH_SCOPES,
           bearer_methods_supported: ['header'],
@@ -568,7 +579,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           throw new HttpError(400, 'invalid_request', 'invalid_request', 'درخواست PKCE معتبر نیست.');
         }
         const resource = body.resource || `${config.origin}/mcp`;
-        if (resource !== `${config.origin}/mcp`) throw new HttpError(400, 'invalid_target', 'invalid_target');
+        if (!validResource(config.origin, resource)) throw new HttpError(400, 'invalid_target', 'invalid_target');
         await requireWorkspace(cloudApi, token, body.workspace_id);
         const scope = parseScopes(body.scope, { includeOffline: true });
         if (body.scope && body.scope.split(/\s+/).filter(Boolean).some((item) => !OAUTH_SCOPES.includes(item))) {
@@ -646,7 +657,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             old.access_expires_at = now + ACCESS_TTL_SECONDS * 1000;
             old.refresh_expires_at = now + REFRESH_TTL_SECONDS * 1000;
             old.last_used_at = Math.floor(now / 1000);
-            return { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, scope: old.scope };
+            return { accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, scope: old.scope, resource: old.resource };
           });
           sendTokenResponse(res, refreshed, config.origin);
           return;
@@ -881,9 +892,11 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         throw new HttpError(404, 'invalid_request', 'invalid_request');
       }
 
-      if (url.pathname === '/mcp') {
+      if (url.pathname === MCP_PATH || url.pathname === MANAGEMENT_PATH) {
+        const management = url.pathname === MANAGEMENT_PATH;
+        const definitions = management ? MANAGEMENT_DEFINITIONS : ALL_TOOLS;
         if (req.method !== 'POST') {
-          sendEmpty(res, 405, { allow: 'POST', 'www-authenticate': authChallenge(config) });
+          sendEmpty(res, 405, { allow: 'POST', 'www-authenticate': authChallenge(config, url.pathname) });
           return;
         }
         const body = await readJson(req);
@@ -904,8 +917,9 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               protocolVersion: PROTOCOL_VERSIONS.includes(body.params?.protocolVersion)
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
-              serverInfo: { name: 'hambaft-local-mcp', title: 'هم‌بافت', version: '1.11.1' },
-              instructions: 'برای شناسه‌ها و نسخه از get_database_schema با include_revision استفاده کنید. ابزارهای نوشتن به idempotency_key نیاز دارند. قابلیت‌های اتصال را با get_capabilities بخوانید.',
+              serverInfo: { name: management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
+                title: management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.12.0' },
+              instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
           return;
@@ -916,28 +930,30 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         }
         if (body.method === 'tools/list') {
           rateLimit(req, 'discovery', 600);
-          sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools: ALL_TOOLS.map(({ requiredScope, destructive, ...tool }) => ({
-            ...tool,
-            outputSchema: TOOL_OUTPUT_SCHEMA,
-            annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
-            _meta: { securitySchemes: [{ type: 'oauth2', scopes: requiredScope === 'read' ? ['read'] : ['read', requiredScope] }] },
-          })) } });
+          const tools = definitions.map(({ requiredScope, destructive, ...tool }) => {
+            const securitySchemes = [{ type: 'oauth2', scopes: requiredScope === 'read' ? ['read'] : ['read', requiredScope] }];
+            return { ...tool, outputSchema: TOOL_OUTPUT_SCHEMA, securitySchemes,
+              annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
+              _meta: { securitySchemes } };
+          });
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: management ? 'management' : 'full', count: tools.length, version: '1.12.0' }));
+          sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }
         if (body.method === 'tools/call') {
           const name = body.params?.name;
-          const definition = ALL_TOOLS.find((item) => item.name === name);
+          const definition = definitions.find((item) => item.name === name);
           const bearer = bearerFrom(req);
           if (!bearer) {
             sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: {
               isError: true, content: [{ type: 'text', text: 'برای استفاده از این ابزار وارد هم‌بافت شوید.' }],
-              _meta: { 'mcp/www_authenticate': [authChallenge(config) + ', error="invalid_token"'] },
+              _meta: { 'mcp/www_authenticate': [authChallenge(config, url.pathname) + ', error="invalid_token", error_description="Login required"'] },
             } });
             return;
           }
           const session = await store.read((state) => accessSession(state, bearer));
-          if (!session) {
-            sendJson(res, 401, { error: 'invalid_token' }, { 'www-authenticate': authChallenge(config) });
+          if (!session || session.resource !== resourceForPath(config.origin, url.pathname)) {
+            sendJson(res, 401, { error: 'invalid_token' }, { 'www-authenticate': authChallenge(config, url.pathname) });
             return;
           }
           requireScope(session, 'read');
@@ -954,7 +970,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             const args = body.params?.arguments ?? {};
             const token = mintCloudUserToken(session, config.jwtSecret);
             await requireWorkspace(cloudApi, token, session.workspace_id);
-            const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store, origin: config.origin };
+            const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store,
+              origin: config.origin, toolNames: management ? MANAGEMENT_TOOLS : undefined };
             const result = extendedSpec(name)
               ? await runAudited(name, args, context, () => executeExtended(name, args, context))
               : { data: await executeTool(name, validateToolArgs(name, args), session, config, cloudApi) };
@@ -975,7 +992,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             const result = toolResult(toolFailure(error), true, meta);
             if (error instanceof HttpError && error.error === 'insufficient_scope') {
               const scopes = definition.requiredScope === 'read' ? 'read' : `read ${definition.requiredScope}`;
-              result._meta = { 'mcp/www_authenticate': [authChallenge(config) + `, error="insufficient_scope", scope="${scopes}"`] };
+              result._meta = { 'mcp/www_authenticate': [authChallenge(config, url.pathname) + `, error="insufficient_scope", error_description="Additional permissions required", scope="${scopes}"`] };
             }
             sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result });
           }
@@ -991,7 +1008,9 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         // Avoid logging request URLs, headers, authorization codes, or tokens.
         console.error('[local-mcp] request failed:', error?.name ?? 'Error');
       }
-      if (error instanceof HttpError && error.status === 401) error.resourceMetadata = `${config.origin}/.well-known/oauth-protected-resource/mcp`;
+      if (error instanceof HttpError && error.status === 401) {
+        error.resourceMetadata = metadataForPath(config.origin, url.pathname === MANAGEMENT_PATH ? MANAGEMENT_PATH : MCP_PATH);
+      }
       sendError(res, error);
     }
   });
@@ -1025,7 +1044,7 @@ function createSession(grant, now) {
     refresh_expires_at: now + REFRESH_TTL_SECONDS * 1000,
     last_used_at: null,
   };
-  return { stored: session, accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, scope: grant.scope };
+  return { stored: session, accessToken, refreshToken, expiresIn: ACCESS_TTL_SECONDS, scope: grant.scope, resource: grant.resource };
 }
 
 function sendTokenResponse(res, tokens, origin) {
@@ -1035,7 +1054,7 @@ function sendTokenResponse(res, tokens, origin) {
     expires_in: tokens.expiresIn,
     refresh_token: tokens.refreshToken,
     scope: tokens.scope,
-    resource: `${origin}/mcp`,
+    resource: tokens.resource ?? resourceForPath(origin),
   });
 }
 
