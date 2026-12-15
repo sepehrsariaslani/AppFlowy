@@ -1,5 +1,6 @@
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
+import { useTranslation } from 'react-i18next';
 import { useTransformComponent, type ReactZoomPanPinchContextState } from 'react-zoom-pan-pinch';
 
 import { ReactComponent as BackIcon } from '@/assets/icons/arrow_left.svg';
@@ -114,20 +115,21 @@ export default function MindMapToolbar({
   onParent: () => void;
   onShowAll: () => void;
 }) {
+  const { t, i18n } = useTranslation();
   const mac = isMac();
   const modifier = mac ? '⌘' : 'Ctrl';
   const keyModifier = mac ? 'Meta' : 'Control';
   // Only the toolbar shows the zoom; it re-renders when the rounded value changes, not the whole map.
   const zoom = useTransformComponent(selectZoom);
+  const percent = new Intl.NumberFormat(i18n?.resolvedLanguage || 'en', { style: 'percent', maximumFractionDigits: 0 });
+  const zoomLabel = t('presentationSurface.mapCurrentZoom', { defaultValue: 'Current zoom: {{value}}', value: percent.format(zoom / 100) });
 
   return (
-    <div className='ps-map-controls' role='group' aria-label='Mind map controls'>
-      <span className='sr-only' aria-label='Zoom level'>
-        {zoom}%
-      </span>
+    <div className='ps-map-controls' role='group' aria-label={t('presentationSurface.mapTools', { defaultValue: 'Mind map controls' })}>
+      <span className='sr-only'>{zoomLabel}</span>
       <MapTool
         container={container}
-        label='Zoom out'
+        label={t('presentationSurface.mapZoomOut', { defaultValue: 'Zoom out' })}
         shortcut='−'
         Icon={MinusIcon}
         disabled={zoom <= minZoom}
@@ -135,7 +137,7 @@ export default function MindMapToolbar({
       />
       <MapTool
         container={container}
-        label='Zoom in'
+        label={t('presentationSurface.mapZoomIn', { defaultValue: 'Zoom in' })}
         shortcut='+'
         Icon={PlusIcon}
         disabled={zoom >= 400}
@@ -143,14 +145,14 @@ export default function MindMapToolbar({
       />
       <MapTool
         container={container}
-        label='Reset zoom to 100%'
-        detail={`Current zoom: ${zoom}%`}
+        label={t('presentationSurface.mapZoomReset', { defaultValue: 'Reset zoom to {{value}}', value: percent.format(1) })}
+        detail={zoomLabel}
         Icon={ResetIcon}
         onClick={onReset}
       />
       <MapTool
         container={container}
-        label='Fit to screen'
+        label={t('presentationSurface.mapFit', { defaultValue: 'Fit to screen' })}
         shortcut='F / 0'
         keyShortcut='F 0'
         Icon={FitIcon}
@@ -164,12 +166,12 @@ export default function MindMapToolbar({
         onStructure={onStructure}
         onBranchLine={onBranchLine}
       />
-      <MapTool container={container} label='Collapse all' Icon={CollapseIcon} onClick={onCollapse} />
-      <MapTool container={container} label='Expand all' Icon={ExpandIcon} onClick={onExpand} />
+      <MapTool container={container} label={t('presentationSurface.mapCollapse', { defaultValue: 'Collapse all' })} Icon={CollapseIcon} onClick={onCollapse} />
+      <MapTool container={container} label={t('presentationSurface.mapExpand', { defaultValue: 'Expand all' })} Icon={ExpandIcon} onClick={onExpand} />
       <span className='ps-map-toolbar-separator' aria-hidden='true' />
       <MapTool
         container={container}
-        label='Drill down into selected node'
+        label={t('presentationSurface.mapDrill', { defaultValue: 'Drill down into selected node' })}
         shortcut={`${modifier} + ]`}
         keyShortcut={`${keyModifier}+]`}
         Icon={DrillIcon}
@@ -180,13 +182,13 @@ export default function MindMapToolbar({
         <>
           <MapTool
             container={container}
-            label='Back to parent node'
+            label={t('presentationSurface.mapParent', { defaultValue: 'Back to parent node' })}
             shortcut={`${modifier} + [`}
             keyShortcut={`${keyModifier}+[`}
             Icon={BackIcon}
             onClick={onParent}
           />
-          <MapTool container={container} label='Show all branches' Icon={RootIcon} onClick={onShowAll} />
+          <MapTool container={container} label={t('presentationSurface.mapShowAll', { defaultValue: 'Show all branches' })} Icon={RootIcon} onClick={onShowAll} />
         </>
       )}
       <span className='ps-map-toolbar-separator' aria-hidden='true' />
@@ -198,7 +200,7 @@ export default function MindMapToolbar({
         )}
         <MapTool
           container={container}
-          label={fullscreen.active ? 'Exit fullscreen' : 'Present mind map fullscreen'}
+          label={fullscreen.active ? t('presentationSurface.mapExitFullscreen', { defaultValue: 'Exit fullscreen' }) : t('presentationSurface.mapEnterFullscreen', { defaultValue: 'Present mind map fullscreen' })}
           shortcut={fullscreen.active ? 'Esc' : undefined}
           keyShortcut={fullscreen.active ? 'Escape' : undefined}
           Icon={fullscreen.active ? ExitFullscreenIcon : FullscreenIcon}

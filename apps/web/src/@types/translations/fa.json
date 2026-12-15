@@ -177,7 +177,20 @@
     "openError": "ارائه باز نشد",
     "customCount": "تعداد دلخواه",
     "customCountChoices": "تعداد دلخواه اسلایدها",
-    "customCountUnavailable": "برای انتخاب تعداد دلخواه، محدودیت‌های فضای کاری باید بارگیری شوند"
+    "customCountUnavailable": "برای انتخاب تعداد دلخواه، محدودیت‌های فضای کاری باید بارگیری شوند",
+    "mapTools": "ابزارهای نقشهٔ ذهنی",
+    "mapZoomOut": "کوچک‌نمایی",
+    "mapZoomIn": "بزرگ‌نمایی",
+    "mapZoomReset": "بازنشانی بزرگ‌نمایی به {{value}}",
+    "mapCurrentZoom": "بزرگ‌نمایی فعلی: {{value}}",
+    "mapFit": "جا دادن نقشه در صفحه",
+    "mapCollapse": "جمع کردن همهٔ شاخه‌ها",
+    "mapExpand": "باز کردن همهٔ شاخه‌ها",
+    "mapDrill": "باز کردن شاخهٔ گرهٔ انتخاب‌شده",
+    "mapParent": "بازگشت به گرهٔ بالادست",
+    "mapShowAll": "نمایش همهٔ شاخه‌ها",
+    "mapExitFullscreen": "خروج از تمام‌صفحه",
+    "mapEnterFullscreen": "نمایش نقشهٔ ذهنی در تمام‌صفحه"
   },
   "aiSlidesShare": {
     "heading": "ارائه‌ات را از همین‌جا شروع کن.",

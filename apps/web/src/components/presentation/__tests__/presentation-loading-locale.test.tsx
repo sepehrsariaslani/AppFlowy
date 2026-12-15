@@ -1,16 +1,23 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import PresentationLoading, { MindMapLoading } from '../PresentationLoading';
+import MindMapToolbar from '../MindMapToolbar';
 import SlideCountDropdown from '../SlideCountDropdown';
+
+jest.mock('react-zoom-pan-pinch', () => ({
+  useTransformComponent: (select: (context: { state: { scale: number } }) => unknown) => select({ state: { scale: 1.25 } }),
+}));
 
 jest.mock('react-i18next', () => ({
   ...jest.requireActual('react-i18next'),
   useTranslation: () => ({
     i18n: { resolvedLanguage: 'fa' },
-    t: (key: string) => {
+    t: (key: string, values?: { value?: string; defaultValue?: string }) => {
       const locale = jest.requireActual('@/@types/translations/fa.json');
 
-      return locale.presentationSurface[key.split('.')[1]] as string;
+      const template = (locale.presentationSurface[key.split('.')[1]] as string | undefined) ?? values?.defaultValue ?? key;
+
+      return template.replace('{{value}}', values?.value ?? '');
     },
   }),
 }));
@@ -45,4 +52,26 @@ test('labels the custom slide count in Persian without changing the numeric sele
   const trigger = screen.getByRole('button', { name: 'تعداد دلخواه · ۲' });
   expect((trigger as HTMLButtonElement).disabled).toBe(true);
   expect(trigger.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('localizes mind map tools and zoom without changing their callbacks or shortcuts', () => {
+  const zoomIn = jest.fn();
+  const toggle = jest.fn();
+  const noop = jest.fn();
+
+  render(<MindMapToolbar container={null} minZoom={10} focused canDrill={false}
+    fullscreen={{ active: true, pending: false, error: '', toggle, isActive: () => true }}
+    structure='right' branchLine='curved' onStructure={noop} onBranchLine={noop}
+    onZoomOut={noop} onZoomIn={zoomIn} onReset={noop} onFit={noop}
+    onCollapse={noop} onExpand={noop} onDrill={noop} onParent={noop} onShowAll={noop} />);
+
+  expect(screen.getByRole('group', { name: 'ابزارهای نقشهٔ ذهنی' })).toBeTruthy();
+  expect(screen.getByText(/^بزرگ‌نمایی فعلی: .*۱۲۵/u)).toBeTruthy();
+  const drill = screen.getByRole('button', { name: 'باز کردن شاخهٔ گرهٔ انتخاب‌شده' });
+  expect((drill as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'جا دادن نقشه در صفحه' }).getAttribute('aria-keyshortcuts')).toBe('F 0');
+  fireEvent.click(screen.getByRole('button', { name: 'بزرگ‌نمایی' }));
+  fireEvent.click(screen.getByRole('button', { name: 'خروج از تمام‌صفحه' }));
+  expect(zoomIn).toHaveBeenCalledTimes(1);
+  expect(toggle).toHaveBeenCalledTimes(1);
 });

@@ -239,7 +239,20 @@
     "openError": "Couldn’t open the presentation",
     "customCount": "Custom",
     "customCountChoices": "Custom slide count",
-    "customCountUnavailable": "Load workspace limits to choose a custom count"
+    "customCountUnavailable": "Load workspace limits to choose a custom count",
+    "mapTools": "Mind map controls",
+    "mapZoomOut": "Zoom out",
+    "mapZoomIn": "Zoom in",
+    "mapZoomReset": "Reset zoom to {{value}}",
+    "mapCurrentZoom": "Current zoom: {{value}}",
+    "mapFit": "Fit to screen",
+    "mapCollapse": "Collapse all",
+    "mapExpand": "Expand all",
+    "mapDrill": "Drill down into selected node",
+    "mapParent": "Back to parent node",
+    "mapShowAll": "Show all branches",
+    "mapExitFullscreen": "Exit fullscreen",
+    "mapEnterFullscreen": "Present mind map fullscreen"
   },
   "aiSlidesShare": {
     "heading": "A great presentation starts here.",
