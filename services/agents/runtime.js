@@ -27,13 +27,14 @@ export function matchSkills(skills,prompt) {
     return {skill,score:[...terms].filter(w=>query.has(w)).length};
   }).filter(x=>x.score>0).sort((a,b)=>b.score-a.score || a.skill.id.localeCompare(b.skill.id)).slice(0,3).map(x=>x.skill);
 }
-export function makeRuntime({pool,store,auth,oauth,integrations,fetchImpl=fetch}) {
+export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=fetch}) {
   async function chatAccount(p) {
     const id=await store.activeChatgpt(p);
     if (!id) throw new Problem(503,'chatgpt_disconnected');
     return await oauth.credentials(p,id);
   }
   async function models(p) {
+    if (await codex?.isActive(p)) return await codex.models(p);
     const {token}=await chatAccount(p);
     const r=await fetchImpl('https://api.openai.com/v1/models',{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(20000)});
     if (!r.ok) throw new Problem(502,'model_unavailable');
@@ -151,6 +152,22 @@ export function makeRuntime({pool,store,auth,oauth,integrations,fetchImpl=fetch}
         if (!(await store.active(id))) throw new Problem(409,'cancelled');
         await checkVersion();
         await auth.workspace(p);
+        if (await codex?.isActive(p)) {
+          await reserve(p);
+          await event({type:'request'});
+          const result=await codex.turn(p,{model,instructions:ctx.instructions,history:d.history,tools:ctx.tools,
+            signal:controller.signal,onDelta:text=>event({type:'delta',text})});
+          d.steps++;
+          if (!result.call) {
+            d.result=result.text;
+            if (await store.transition(id,['running'],'completed',d)) await event({type:'completed',text:result.text});
+            return;
+          }
+          d.history.push(result.call);
+          d.calls=[result.call];
+          if (!(await processCalls())) return;
+          continue;
+        }
         const {token}=await chatAccount(p);
         await reserve(p);
         await event({type:'request'});

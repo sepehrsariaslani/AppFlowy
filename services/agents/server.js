@@ -10,6 +10,7 @@ import { makeScheduler } from './scheduler.js';
 import { Problem, vault, requireId, textValue } from './security.js';
 import { toolCatalog } from './tools.js';
 import { chatgptVmAccess, enrollChatgptVm, importChatgpt, selfHostedChatgpt } from './chatgpt.js';
+import { makeCodex } from './codex.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -43,8 +44,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
   const origin=new URL(env.AGENTS_PUBLIC_ORIGIN).origin;
   const store=new Store(pool), auth=makeAuth({pool,secret:env.APPFLOWY_GOTRUE_JWT_SECRET,cloudUrl:env.APPFLOWY_CLOUD_BASE_URL,fetchImpl});
   const oauth=makeOAuth({store,pool,vault:box,env,fetchImpl});
+  const codex=makeCodex({pool,store,vault:box,env});
   const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
-  const runtime=makeRuntime({pool,store,auth,oauth,integrations,fetchImpl});
+  const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl});
   const scheduler=makeScheduler({pool,store,auth,runtime});
   const secure=origin.startsWith('https:');
   const cookieName=secure ? '__Host-hambaft-agent-oauth' : 'hambaft-agent-oauth';
@@ -86,17 +88,20 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         }
         const activeChatgptId=await store.activeChatgpt(p);
         const vm=await chatgptVmAccess(pool,p,env);
-        return json(res,200,{chatgptAvailable,chatgptImportAvailable:vm.allowed,chatgptEnrollmentAvailable:vm.enrollment,activeChatgptId,
+        return json(res,200,{chatgptAvailable,chatgptCodexAvailable:await codex.allowed(p),chatgptImportAvailable:vm.allowed,chatgptEnrollmentAvailable:vm.enrollment,activeChatgptId,
           googleAvailable,githubAvailable,connections,mcpServers:allowedMcp(env).map(([name])=>name),tools:toolCatalog});
       }
       if (resource==='chatgpt' && req.method==='POST') {
         const input=await body(req);
+        if (id==='codex-login') return json(res,200,await codex.start(p));
         if (id==='import') return json(res,201,await importChatgpt({
           file:input.file,passphrase:input.passphrase,p,env,pool,vault:box,fetchImpl
         }));
         if (id==='enroll') { await enrollChatgptVm(pool,p,env,input.code); return json(res,200,{ok:true}); }
         if (id==='select') { await store.selectChatgpt(p,requireId(input.id)); return json(res,200,{ok:true}); }
       }
+      if (resource==='chatgpt' && id==='codex-login' && action && req.method==='GET')
+        return json(res,200,await codex.status(p,requireId(action)));
       if (resource==='models' && req.method==='GET') return json(res,200,await runtime.models(p));
       if (resource==='usage' && req.method==='GET') {
         const rows=(await pool.query("SELECT day,requests,tokens FROM hambaft_agents.usage_days WHERE workspace_id=$1 AND owner_id=$2 ORDER BY day DESC LIMIT 90",[p.workspace,p.user])).rows;
@@ -213,7 +218,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
       finally { working=false; }
     },1000);
   }
-  return {server,startWorker,stopWorker:()=>clearInterval(timer)};
+  return {server,startWorker,stopWorker:()=>clearInterval(timer),closeCodex:()=>codex.close()};
 }
 if (process.argv[1] && new URL(import.meta.url).pathname===process.argv[1]) {
   const env=process.env;
@@ -221,5 +226,8 @@ if (process.argv[1] && new URL(import.meta.url).pathname===process.argv[1]) {
   const pool=new pg.Pool({connectionString:env.AGENTS_DATABASE_URL,max:10});
   const app=createAgentServer({pool,env});
   app.server.listen(Number(env.PORT ?? 8030),'0.0.0.0',()=>app.startWorker());
-  for (const signal of ['SIGTERM','SIGINT']) process.on(signal,()=>{app.stopWorker();app.server.close(()=>pool.end());});
+  for (const signal of ['SIGTERM','SIGINT']) process.on(signal,()=>{
+    app.stopWorker();
+    void app.closeCodex().finally(()=>app.server.close(()=>pool.end()));
+  });
 }

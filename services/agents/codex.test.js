@@ -1,0 +1,163 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { makeCodex, codexConfigured } from './codex.js';
+import { vault } from './security.js';
+
+const p={workspace:randomUUID(),user:randomUUID()};
+const credentials={tokens:{access_token:'access',refresh_token:'refresh'}};
+function fixture() {
+  const box=vault(randomBytes(32).toString('base64'));
+  let record,active,rpc,mode='text',reply,thread,turn;
+  const pool={
+    async query(sql,args) {
+      if (sql.includes('chatgpt_vm_owner')) return {rows:[{owner_id:p.user}]};
+      if (sql.startsWith('INSERT INTO hambaft_agents.objects')) {
+        record={id:args[0],data:args[3]}; return {rows:[],rowCount:1};
+      }
+      throw new Error('Unexpected query');
+    },
+    async connect() {
+      return {
+        async query(sql,args) {
+          if (sql.startsWith('SELECT data')) return {rows:record?.id===args[0] ? [record] : []};
+          if (sql.startsWith('UPDATE')) { record.data=args[0]; return {rowCount:1}; }
+          return {rows:[]};
+        },
+        release() {}
+      };
+    }
+  };
+  const store={
+    async selectChatgpt(_,id) { active=id; },
+    async activeChatgpt() { return active; },
+    async get(_,kind,id) { assert.equal(kind,'connection'); assert.equal(id,record.id); return record; }
+  };
+  class FakeRpc extends EventEmitter {
+    constructor(dir) { super(); this.dir=dir; rpc=this; }
+    async init() {}
+    async close() {}
+    reply(id,value) { reply={id,value}; }
+    async request(method,params) {
+      if (method==='account/login/start') return {type:'chatgptDeviceCode',loginId:'login',verificationUrl:'https://auth.openai.com/codex/device',userCode:'ABCD-1234'};
+      if (method==='account/read') return {account:{type:'chatgpt',email:'owner@example.test'}};
+      if (method==='model/list') return params.cursor ? {data:[{id:'m2',displayName:'Second'}],nextCursor:null}
+        : {data:[{id:'m1',displayName:'First'},{id:'hidden',hidden:true}],nextCursor:'next'};
+      if (method==='thread/start') { thread=params; return {thread:{id:'thread'}}; }
+      if (method==='turn/start') {
+        turn=params;
+        setImmediate(()=>{
+          if (mode==='tool') this.emit('request',{id:99,method:'item/tool/call',params:{threadId:'thread',tool:'read_page',arguments:{page_id:'page'}}});
+          else {
+            this.emit('notification',{method:'item/agentMessage/delta',params:{threadId:'thread',delta:'Hello'}});
+            this.emit('notification',{method:'turn/completed',params:{threadId:'thread',turn:{status:'completed'}}});
+          }
+        });
+        return {turn:{id:'turn'}};
+      }
+      throw new Error('Unexpected RPC '+method);
+    }
+    async authorize() {
+      await writeFile(join(this.dir,'home','auth.json'),JSON.stringify(credentials),{mode:0o600});
+      this.emit('notification',{method:'account/login/completed',params:{loginId:'login',success:true}});
+    }
+  }
+  const api=makeCodex({pool,store,vault:box,env:{AGENTS_CHATGPT_CODEX_BIN:'/trusted/codex',
+    AGENTS_CHATGPT_SELF_HOSTED_VM:'true',AGENTS_CHATGPT_HOST_ID:'urn:uuid:'+randomUUID()},
+    createRpc:dir=>new FakeRpc(dir),checkBinary:async()=>{}});
+  return {api,box,get rpc(){return rpc;},get record(){return record;},get reply(){return reply;},
+    get thread(){return thread;},get turn(){return turn;},set mode(v){mode=v;}};
+}
+async function connected(f) {
+  const login=await f.api.start(p);
+  assert.deepEqual(Object.keys(login).sort(),['id','userCode','verificationUrl']);
+  assert.equal((await f.api.status(p,login.id)).state,'pending');
+  await assert.rejects(f.api.status({...p,user:randomUUID()},login.id),{code:'login_missing'});
+  await f.rpc.authorize();
+  let state='pending';
+  for (let n=0;n<100;n++) {
+    state=(await f.api.status(p,login.id)).state;
+    if (state!=='pending') break;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.equal(state,'completed');
+}
+test('device login seals credentials and lists the active account catalog',async()=>{
+  assert.equal(codexConfigured({AGENTS_CHATGPT_CODEX_BIN:'relative'}),false);
+  const f=fixture(); await connected(f);
+  assert.equal(f.record.data.authMode,'codex');
+  assert.ok(!JSON.stringify(f.record).includes('refresh"'));
+  assert.deepEqual(f.box.open(f.record.data.secret,p.workspace+':'+p.user+':'+f.record.id),{codexAuth:credentials});
+  assert.equal(await f.api.isActive(p),true);
+  assert.deepEqual(await f.api.models(p),[
+    {id:'m1',name:'First',isDefault:false,hidden:false},
+    {id:'m2',name:'Second',isDefault:false,hidden:false},
+    {id:'hidden',name:'hidden',isDefault:false,hidden:true}
+  ]);
+});
+test('Codex streams text and returns tool requests for Hambaft approval',async()=>{
+  const f=fixture(); await connected(f);
+  const deltas=[];
+  const opts={model:'m1',instructions:'Answer',history:[{role:'user',content:'Hi'}],
+    tools:[{name:'read_page',description:'Read',parameters:{type:'object'}}],
+    signal:new AbortController().signal,onDelta:async d=>deltas.push(d)};
+  assert.deepEqual(await f.api.turn(p,opts),{text:'Hello'});
+  assert.deepEqual(deltas,['Hello']);
+  assert.equal(f.thread.sandbox,'read-only');
+  assert.notEqual(f.thread.cwd,f.rpc.dir+'/home');
+  assert.deepEqual(f.turn.sandboxPolicy.access.readableRoots,[f.thread.cwd]);
+  f.mode='tool';
+  const result=await f.api.turn(p,opts);
+  assert.equal(result.call.name,'read_page');
+  assert.deepEqual(JSON.parse(result.call.arguments),{page_id:'page'});
+  assert.equal(f.reply.value.result.success,false);
+});
+
+test('Codex agent writes follow the existing approval and permission path',async()=>{
+  const {makeRuntime}=await import('./runtime.js');
+  const page=randomUUID(), agentId=randomUUID(), runId=randomUUID();
+  const agent={id:agentId,version:1,data:{instructions:'Help',skills:[],connections:[],tools:['create_page'],
+    sources:[],workspaceAccess:true,maxSteps:3}};
+  const events=[], transitions=[];
+  let writes=0, turns=0;
+  const store={
+    async get(_,kind) { assert.equal(kind,'agent'); return agent; },
+    async list() { return []; },
+    async active() { return true; },
+    async event(_,e) { events.push(e); },
+    async transition(_,from,to,data) { transitions.push({to,data:structuredClone(data)}); return true; }
+  };
+  const pool={
+    async query() { return {rows:[]}; },
+    async connect() { return {async query(sql) {
+      if (sql.includes('coalesce(sum')) return {rows:[{n:0}]};
+      return {rows:[],rowCount:1};
+    },release(){}}; }
+  };
+  const auth={async workspace(){return 'token';},async cloud(path,token,options) {
+    assert.equal(token,'token'); assert.equal(options.method,'POST'); writes++; return {view_id:page};
+  }};
+  const codex={async isActive(){return true;},async turn(_,args) {
+    turns++;
+    if (turns===1) return {text:'',call:{type:'function_call',name:'create_page',call_id:'call',
+      arguments:JSON.stringify({parent_id:page,name:'New',body:'Text'})}};
+    assert.ok(args.history.some(x=>x.type==='function_call_output'));
+    await args.onDelta('Done'); return {text:'Done'};
+  }};
+  const runtime=makeRuntime({pool,store,auth,codex,integrations:{async catalog(){return [];}}});
+  const row={id:runId,agent_id:agentId,chat_id:randomUUID(),created_at:new Date(),
+    data:{principal:p,prompt:'Create',model:'m1',history:[],steps:0}};
+  await runtime.run(row);
+  assert.equal(writes,0);
+  assert.equal(transitions.at(-1).to,'approval');
+  const data=transitions.at(-1).data;
+  assert.ok(data.pending.digest);
+  await runtime.run({...row,data:{...data,decision:{digest:data.pending.digest,approved:true}}});
+  assert.equal(writes,1);
+  assert.equal(transitions.at(-1).to,'completed');
+  assert.equal(transitions.at(-1).data.result,'Done');
+  assert.ok(events.some(e=>e.type==='approval'));
+});

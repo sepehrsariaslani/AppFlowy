@@ -72,6 +72,31 @@ it('starts the hosted authorization only when the server reports it available', 
   await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','oauth/chatgpt','POST',{}));
 });
 
+it('opens OpenAI device sign-in and refreshes the account after authorization', async () => {
+  const replace=jest.fn();
+  const tab={opener:window,location:{replace},close:jest.fn()};
+  const open=jest.spyOn(window,'open').mockReturnValue(tab as unknown as Window);
+
+  mockApi.mockImplementation((_workspace: string, path: string, method?: string) => {
+    if (path==='status') return Promise.resolve({ ...status, chatgptCodexAvailable:true, chatgptEnrollmentAvailable:false });
+    if (path==='chatgpt/codex-login' && method==='POST')
+      return Promise.resolve({id:'login',verificationUrl:'https://auth.openai.com/codex/device',userCode:'ABCD-1234'});
+    if (path==='chatgpt/codex-login/login') return Promise.resolve({state:'completed'});
+    return Promise.resolve({});
+  });
+  try {
+    render(<AgentStudio />);
+    fireEvent.click(screen.getByRole('button', {name:'agentStudio.connectChatgpt'}));
+    const dialog=await screen.findByRole('dialog');
+
+    fireEvent.click(await within(dialog).findByRole('button',{name:'agentStudio.continueWithChatgpt'}));
+    expect(await within(dialog).findByText('ABCD-1234')).toBeTruthy();
+    expect(tab.opener).toBeNull();
+    expect(replace).toHaveBeenCalledWith('https://auth.openai.com/codex/device');
+    await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chatgpt/codex-login/login'),{timeout:6000});
+  } finally { open.mockRestore(); }
+});
+
 it('creates a chat on first send using the connected account model', async () => {
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account', chatgptEnrollmentAvailable:false });

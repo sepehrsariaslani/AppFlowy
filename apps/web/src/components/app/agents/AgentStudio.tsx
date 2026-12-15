@@ -12,7 +12,7 @@ import { useAgentTranslation as useTranslation } from './i18n';
 import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
 
-type Model = { id: string; name: string };
+type Model = { id: string; name: string; hidden?: boolean };
 const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: false, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
@@ -173,7 +173,7 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
     <Field label={t('agentStudio.model')}><select className={fieldClass} value={draft.model} onChange={e => change('model',e.target.value)}>
       <option value=''>{t('agentStudio.selectModel')}</option>
       {draft.model && !models.value?.some(m => m.id === draft.model) && <option value={draft.model}>{draft.model}</option>}
-      {models.value?.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+      {models.value?.map(m => <option key={m.id} value={m.id}>{m.name}{m.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
     </select></Field>
     <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => change('workspaceAccess',!draft.workspaceAccess)} />
     {!draft.workspaceAccess && <ToggleList title={t('agentStudio.sources')} items={sources} selected={draft.sources} onChange={v => change('sources',v)} />}
@@ -218,14 +218,14 @@ function ChatGptControls({ workspace, connected, onChanged }: { workspace: strin
           <DialogTitle>{t('agentStudio.connectChatgpt')}</DialogTitle>
           <DialogDescription className='text-text-secondary'>{t('agentStudio.chatgptDialogHelp')}</DialogDescription>
         </DialogHeader>
-        <div className='mb-3'>
-          <Button asChild>
+        <Connections workspace={workspace} revision={revision} refresh={refresh} chatgptOnly />
+        <div className='mt-3'>
+          <Button asChild variant='ghost' size='sm'>
             <a href='https://chatgpt.com/' target='_blank' rel='noopener noreferrer'>
               {t('agentStudio.openChatgptWebsite')} <ExternalLink size={15} aria-hidden='true' />
             </a>
           </Button>
         </div>
-        <Connections workspace={workspace} revision={revision} refresh={refresh} chatgptOnly />
       </DialogContent>
     </Dialog>
     <Button asChild variant='ghost' size='sm'>
@@ -351,7 +351,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
             className='min-w-0 max-w-[75%] rounded-md bg-fill-content px-2 py-1 text-sm text-text-secondary'
             value={effectiveModel} onChange={e => setModel(e.target.value)}>
             {agentChat && <option value=''>{t('agentStudio.agentDefaultModel')}</option>}
-            {models.value.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            {models.value.map(m => <option key={m.id} value={m.id}>{m.name}{m.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
           </select> : <span className='text-xs text-text-secondary'>{t(connected ? 'agentStudio.model' : 'agentStudio.connectChatgpt')}</span>}
           <Button size='icon-xl' aria-label={t('agentStudio.send')} disabled={!canSend || !prompt.trim()} onClick={() => void send()}>
             <ArrowUp size={19} aria-hidden='true' />
@@ -458,6 +458,64 @@ function NamedEditor({ workspace, kind, revision, refresh }: { workspace: string
   </div>;
 }
 
+function CodexChatgptLogin({ workspace, onConnected }: { workspace: string; onConnected: () => void }) {
+  const { t } = useTranslation();
+  const [login,setLogin] = useState<{id:string;verificationUrl:string;userCode:string}>();
+  const [busy,setBusy] = useState(false);
+  const [failed,setFailed] = useState(false);
+  const connected = useRef(onConnected);
+
+  connected.current=onConnected;
+  useEffect(() => {
+    if (!login?.id) return;
+    let live=true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll=async () => {
+      try {
+        const result=await agentApi<{state:string}>(workspace,'chatgpt/codex-login/'+login.id);
+
+        if (!live) return;
+        if (result.state==='completed') { setLogin(undefined); connected.current(); return; }
+
+        if (result.state!=='pending') { setLogin(undefined); setFailed(true); return; }
+
+        timer=setTimeout(()=>void poll(),3000);
+      } catch {
+        if (live) { setLogin(undefined); setFailed(true); }
+      }
+    };
+
+    timer=setTimeout(()=>void poll(),3000);
+    return () => { live=false; clearTimeout(timer); };
+  },[login?.id,workspace]);
+
+  const start=async () => {
+    setBusy(true); setFailed(false);
+    const tab=window.open('about:blank','_blank');
+
+    if (tab) tab.opener=null;
+    try {
+      const result=await agentApi<{id:string;verificationUrl:string;userCode:string}>(workspace,'chatgpt/codex-login','POST',{});
+
+      setLogin(result);
+      if (tab) tab.location.replace(result.verificationUrl);
+    } catch { tab?.close(); setFailed(true); }
+    finally { setBusy(false); }
+  };
+
+  return <div className='flex flex-col gap-3 rounded-md border border-border-primary p-3'>
+    <Button disabled={busy || Boolean(login)} onClick={()=>void start()}>{t('agentStudio.continueWithChatgpt')}</Button>
+    {login && <div role='status' className='flex flex-col gap-2'>
+      <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptDeviceHelp')}</p>
+      <code dir='ltr' className='select-all text-lg font-medium text-text-primary'>{login.userCode}</code>
+      <a className='text-sm text-text-action' href={login.verificationUrl} target='_blank' rel='noopener noreferrer'>
+        {t('agentStudio.chatgptDeviceOpen')} <ExternalLink size={14} className='inline' aria-hidden='true' />
+      </a>
+    </div>}
+    {failed && <p role='alert' className='text-sm text-text-error'>{t('agentStudio.chatgptDeviceFailed')}</p>}
+  </div>;
+}
+
 function Connections({ workspace, revision, refresh, chatgptOnly = false }: { workspace: string; revision: number; refresh: () => void; chatgptOnly?: boolean }) {
   const { t } = useTranslation();
   const { value: status, error } = useLoad<Status>(workspace,'status',revision);
@@ -541,7 +599,9 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
       <Button variant='outline' disabled={!status?.[provider + 'Available' as 'chatgptAvailable' | 'googleAvailable' | 'githubAvailable']}
         onClick={() => void connect(provider)}>{t(provider==='chatgpt' ? 'agentStudio.continueWithChatgpt' : 'agentStudio.connect')}</Button>
     </div>)}
-    {chatgptOnly && status && !status.chatgptAvailable && <div className='flex flex-col gap-2'>
+    {status?.chatgptCodexAvailable && <CodexChatgptLogin workspace={workspace}
+      onConnected={()=>{ notifyAgentsChanged(workspace); refresh(); }} />}
+    {chatgptOnly && status && !status.chatgptAvailable && !status.chatgptCodexAvailable && <div className='flex flex-col gap-2'>
       <p className='text-sm text-text-secondary'>{t('agentStudio.chatgptWebUnavailable')}</p>
       <a className='text-sm text-text-action' href='https://openai.com/form/sign-in-with-chatgpt-interest/' target='_blank' rel='noopener noreferrer'>
         {t('agentStudio.chatgptRequestWebAccess')} <ExternalLink size={14} className='inline' aria-hidden='true' />
