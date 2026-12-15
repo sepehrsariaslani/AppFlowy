@@ -52,6 +52,9 @@ mod tests {
             r#"hx-post="../web-api/signup""#,
             r#"/gotrue/authorize?provider=Google"#,
             r#"<bdi lang="en" dir="ltr">Google</bdi>"#,
+            r#"<bdi lang="en" dir="ltr">AppFlowy Cloud</bdi>"#,
+            r#"حمایت از <bdi lang="en" dir="ltr">AppFlowy</bdi> در"#,
+            r#"<bdi lang="en" dir="ltr">AppFlowy</bdi> را خوانده‌اید"#,
             r#"<a href="https://appflowy.io/terms">شرایط استفاده</a>"#,
             r#"<a href="https://appflowy.io/privacy">سیاست حریم خصوصی</a>"#,
         ] {
