@@ -3,7 +3,7 @@ import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -140,6 +140,19 @@ define('set_dashboard_layout', 'ترتیب، اندازه و ردیف‌بندی
     }, ['id', 'width']) },
   }, ['height', 'widgets']) },
 }, ['database_id', 'view_id', 'expected_revision', 'rows']), 'write');
+define('set_dashboard_filters', 'فهرست فیلترهای سراسری داشبورد را با کنترل نسخه جایگزین می‌کند.', write({
+  database_id: uuid, view_id: uuid, expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+  filters: { type: 'array', maxItems: 20, items: object({
+    id: widgetId, name: string(200),
+    condition: { type: 'string', enum: ['equals', 'not_equals', 'contains', 'not_contains', 'starts_with', 'ends_with',
+      'is_empty', 'is_not_empty', 'greater_than', 'less_than', 'at_least', 'at_most', 'checked', 'unchecked'] },
+    value: { type: 'string', maxLength: 1000 },
+    option_names: { type: 'array', minItems: 1, maxItems: 50, items: string(200) },
+    targets: { type: 'array', minItems: 1, maxItems: 12, items: object({
+      database_id: uuid, field_id: fieldId,
+    }, ['database_id', 'field_id']) },
+  }, ['name', 'condition', 'targets']) },
+}, ['database_id', 'view_id', 'expected_revision', 'filters']), 'write');
 const chartConfig = object({
   chart_type: { type: 'string', enum: ['bar', 'line', 'horizontal_bar', 'donut', 'number'] },
   aggregation: { type: 'string', enum: ['count', 'sum', 'average', 'min', 'max'] },
@@ -542,6 +555,86 @@ function arrangeDashboardRows(current, requested) {
   return rows;
 }
 
+async function prepareDashboardFilters(context, current, requested, rows) {
+  const { cloud, token, workspaceId, base } = context;
+  const allowed = new Set(rows.flatMap((row) => row.widgets.map((w) => w.database_id)));
+  const old = new Map(current.map((filter) => [filter.id, filter]));
+  const seen = new Set(), sources = new Map();
+  const conditions = {
+    0: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, starts_with: 4, ends_with: 5, is_empty: 6, is_not_empty: 7 },
+    1: { equals: 0, not_equals: 1, greater_than: 2, less_than: 3, at_least: 4, at_most: 5, is_empty: 6, is_not_empty: 7 },
+    3: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
+    4: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
+    5: { checked: 0, unchecked: 1 },
+  };
+  const result = [];
+  for (const filter of requested) {
+    if (filter.id && (!old.has(filter.id) || seen.has(filter.id))) {
+      throw new ToolError('VALIDATION_ERROR', 'شناسه فیلتر داشبورد معتبر نیست.');
+    }
+    const id = filter.id ?? 'gf:' + randomBytes(6).toString('base64url');
+    seen.add(id);
+    const targetIds = filter.targets.map((target) => target.database_id);
+    if (new Set(targetIds).size !== targetIds.length || targetIds.some((target) => !allowed.has(target))) {
+      throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد باید در ویجت‌های داشبورد باشد.');
+    }
+    const fields = [];
+    for (const target of filter.targets) {
+      if (!sources.has(target.database_id)) {
+        await databaseAccess(cloud, token, base, target.database_id);
+        const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: target.database_id });
+        try { sources.set(target.database_id, describeNativeFields(state)); } finally { state.doc.destroy(); }
+      }
+      const field = sources.get(target.database_id).find((f) => f.id === target.field_id);
+      if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مقصد فیلتر پیدا نشد.');
+      fields.push(field);
+    }
+    const type = fields[0].type;
+    const condition = conditions[type]?.[filter.condition];
+    if (condition === undefined || fields.some((field) => field.type !== type)) {
+      throw new ToolError('INVALID_FIELD_TYPE', 'نوع فیلدها یا شرط فیلتر سازگار نیست.');
+    }
+    let content = '', optionNames;
+    if (type === 3 || type === 4) {
+      if (filter.value !== undefined) throw new ToolError('VALIDATION_ERROR', 'برای فیلتر انتخاب از نام گزینه استفاده کنید.');
+      if (!['is_empty', 'is_not_empty'].includes(filter.condition)) {
+        optionNames = filter.option_names;
+        if (!optionNames?.length || new Set(optionNames).size !== optionNames.length) {
+          throw new ToolError('VALIDATION_ERROR', 'نام گزینه‌های یکتا لازم است.');
+        }
+        let primary;
+        for (const field of fields) {
+          let options;
+          try { options = JSON.parse(field.options.content ?? '{}').options; } catch { /* rejected below */ }
+          if (!Array.isArray(options)) throw new ToolError('VERSION_CONFLICT', 'گزینه‌های فیلد معتبر نیستند.');
+          const ids = optionNames.map((name) => options.find((option) => option.name === name)?.id);
+          if (ids.some((option) => typeof option !== 'string')) throw new ToolError('VALIDATION_ERROR', 'گزینه در یکی از پایگاه‌ها وجود ندارد.');
+          primary ??= ids;
+        }
+        content = primary.join(',');
+      } else if (filter.option_names) throw new ToolError('VALIDATION_ERROR', 'این شرط به گزینه نیاز ندارد.');
+    } else {
+      if (filter.option_names) throw new ToolError('VALIDATION_ERROR', 'این فیلتر گزینه انتخابی ندارد.');
+      const noValue = type === 5 || ['is_empty', 'is_not_empty'].includes(filter.condition);
+      if (noValue && filter.value) throw new ToolError('VALIDATION_ERROR', 'این شرط مقدار نمی‌پذیرد.');
+      if (!noValue) {
+        if (typeof filter.value !== 'string' || !filter.value.length ||
+            type === 1 && (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(filter.value) || !Number.isFinite(Number(filter.value)))) {
+          throw new ToolError('VALIDATION_ERROR', 'مقدار فیلتر معتبر نیست.');
+        }
+        content = filter.value;
+      }
+    }
+    const targets = Object.fromEntries(filter.targets.map((target) => [target.database_id, target.field_id]));
+    const entry = { ...(old.get(id) ?? {}), id, name: filter.name, ty: type, condition, content,
+      targets, target_order: targetIds };
+    delete entry.option_names;
+    if (optionNames) entry.option_names = optionNames;
+    result.push(entry);
+  }
+  return result;
+}
+
 export async function executeExtended(name, args, context) {
   const spec = byName.get(name);
   if (!spec) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
@@ -556,7 +649,7 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ],
-    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, chart_rows: 200 },
+    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200 },
     unsupported: ['two_way_relation_write', 'formula_cloud_evaluation', 'field_delete_or_type_change', 'permanent_row_delete',
       'view_delete_or_layout_change', 'saved_view_filters', 'grouped_view_query', 'advanced_chart_query', 'automation',
       'attachment_mutation', 'member_mutation', 'version_restore'],
@@ -783,7 +876,7 @@ export async function executeExtended(name, args, context) {
     }
   }
   if (['get_dashboard', 'update_dashboard', 'add_dashboard_widget', 'update_dashboard_widget',
-    'remove_dashboard_widget', 'set_dashboard_layout'].includes(name)) {
+    'remove_dashboard_widget', 'set_dashboard_layout', 'set_dashboard_filters'].includes(name)) {
     const writing = name !== 'get_dashboard';
     await databaseAccess(cloud, token, base, args.database_id, writing);
     if (writing) await assertPageWritable(cloud, token, base, args.view_id);
@@ -792,8 +885,8 @@ export async function executeExtended(name, args, context) {
     if (!writing) {
       const state = await readNativeDatabase(native);
       try {
-        const { rows, revision } = readNativeDashboard(state, args.view_id);
-        return { view_id: args.view_id, database_id: args.database_id, rows, revision };
+        const { rows, filters, revision } = readNativeDashboard(state, args.view_id);
+        return { view_id: args.view_id, database_id: args.database_id, rows, filters, revision };
       } finally { state.doc.destroy(); }
     }
     if (args.source) await validateDashboardSources({ cloud, token, workspaceId, base }, [args.source], args.view_id);
@@ -802,9 +895,21 @@ export async function executeExtended(name, args, context) {
       try { readNativeDashboard(state, args.view_id); } finally { state.doc.destroy(); }
       return executeExtended('update_database_view', args, context);
     }
+    if (name === 'set_dashboard_filters') {
+      const state = await readNativeDatabase(native);
+      let dashboard;
+      try {
+        if (state.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'داشبورد تغییر کرده است.');
+        dashboard = readNativeDashboard(state, args.view_id);
+      } finally { state.doc.destroy(); }
+      const filters = await prepareDashboardFilters({ cloud, token, workspaceId, base }, dashboard.filters, args.filters, dashboard.rows);
+      const revision = await mutateNativeDatabase(native, args.expected_revision, (current) =>
+        writeNativeDashboardFilters(current, args.view_id, filters));
+      return { view_id: args.view_id, filters, revision };
+    }
     let widgetId = args.widget_id;
     const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
-      const { rows } = readNativeDashboard(state, args.view_id);
+      const { rows, filters } = readNativeDashboard(state, args.view_id);
       const all = rows.flatMap((row) => row.widgets);
       const found = all.find((widget) => widget.id === args.widget_id);
       if (['update_dashboard_widget', 'remove_dashboard_widget'].includes(name) && !found) {
@@ -834,6 +939,10 @@ export async function executeExtended(name, args, context) {
           return { ...row, widgets: row.widgets.map((w, index) => ({ ...w, width: width + (index < 12 % row.widgets.length ? 1 : 0) })) };
         });
       } else if (name === 'set_dashboard_layout') next = arrangeDashboardRows(rows, args.rows);
+      const remainingSources = new Set(next.flatMap((row) => row.widgets.map((widget) => widget.database_id)));
+      if (filters.some((filter) => Object.keys(filter.targets ?? {}).some((id) => !remainingSources.has(id)))) {
+        throw new ToolError('VALIDATION_ERROR', 'ابتدا نگاشت فیلترهای منبع حذف‌شده را تغییر دهید.');
+      }
       writeNativeDashboardRows(state, args.view_id, next);
     });
     return { view_id: args.view_id, ...(widgetId ? { widget_id: widgetId } : {}), revision };

@@ -307,12 +307,19 @@ export function readNativeDashboard(state, viewId) {
   }
   const ids = rows.flatMap((r) => r.widgets.map((w) => w.id));
   if (new Set(ids).size !== ids.length) throw new ToolError('VERSION_CONFLICT', 'شناسه ویجت‌ها تکراری است.');
-  return { view, setting, rows: structuredClone(rows), revision: state.revision };
+  const filters = setting.get('global_filters') ?? [];
+  if (!Array.isArray(filters)) throw new ToolError('VERSION_CONFLICT', 'فیلترهای داشبورد معتبر نیستند.');
+  return { view, setting, rows: structuredClone(rows), filters: structuredClone(filters), revision: state.revision };
 }
 
 export function writeNativeDashboardRows(state, viewId, rows) {
   const { setting } = readNativeDashboard(state, viewId);
   state.doc.transact(() => setting.set('rows', rows), 'hambaft-mcp');
+}
+
+export function writeNativeDashboardFilters(state, viewId, filters) {
+  const { setting } = readNativeDashboard(state, viewId);
+  state.doc.transact(() => setting.set('global_filters', filters), 'hambaft-mcp');
 }
 
 export function newDashboardRow(widget) {

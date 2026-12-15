@@ -218,6 +218,64 @@ test('rejects inaccessible and mismatched dashboard sources before creating anyt
   assert.equal(f.writes(), 0);
 });
 
+test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {
+  const f = fixture(); t.after(f.close);
+  for (const [databaseId, prefix] of [[db, 'a'], [target, 'b']]) {
+    const fields = f.docs.get(databaseId).data.get('fields');
+    const field = new Y.Map(), options = new Y.Map(), typeOptions = new Y.Map();
+    fields.set('status', field);
+    field.set('id', 'status'); field.set('name', 'وضعیت'); field.set('ty', 3);
+    field.set('type_option', typeOptions); typeOptions.set('3', options);
+    options.set('content', JSON.stringify({ options: [{ id: prefix + '1', name: 'باز' }] }));
+  }
+  const run = (name, args, context = f.context) => executeExtended(name, args, context);
+  await run('create_dashboard', { database_id: db, view_id: view, name: 'داشبورد',
+    widgets: [{ database_id: db, view_id: view }, { database_id: target, view_id: parent }],
+    idempotency_key: 'filters-create-001' });
+  const baseArgs = { database_id: db, view_id: dashboard };
+  const snapshot = () => run('get_dashboard', baseArgs);
+  const targets = [{ database_id: db, field_id: 'status' }, { database_id: target, field_id: 'status' }];
+  const filter = { name: 'وضعیت', condition: 'equals', option_names: ['باز'], targets };
+  let state = await snapshot();
+  await run('set_dashboard_filters', { ...baseArgs, expected_revision: state.revision,
+    filters: [filter], idempotency_key: 'filters-set-001' });
+  state = await snapshot();
+  const stored = state.filters[0];
+  assert.equal(stored.ty, 3); assert.equal(stored.condition, 0); assert.equal(stored.content, 'a1');
+  assert.deepEqual(stored.option_names, ['باز']);
+  assert.deepEqual(stored.targets, { [db]: 'status', [target]: 'status' });
+  assert.deepEqual(stored.target_order, [db, target]);
+  const settings = f.docs.get(db).data.get('views').get(dashboard).get('layout_settings').get('9');
+  settings.set('global_filters', [{ ...stored, future_key: 'keep' }]);
+  state = await snapshot();
+  await run('set_dashboard_filters', { ...baseArgs, expected_revision: state.revision,
+    filters: [{ ...filter, id: stored.id, name: 'وضعیت سفارش' },
+      { name: 'قیمت', condition: 'greater_than', value: '10.5',
+        targets: [{ database_id: db, field_id: 'price' }, { database_id: target, field_id: 'price' }] }],
+    idempotency_key: 'filters-set-002' });
+  state = await snapshot();
+  assert.equal(state.filters[0].future_key, 'keep');
+  assert.equal(state.filters[1].ty, 1); assert.equal(state.filters[1].condition, 2);
+  const args = { ...baseArgs, expected_revision: state.revision, idempotency_key: 'filters-invalid-001' };
+  await assert.rejects(run('set_dashboard_filters', { ...args, filters: [{ ...filter, option_names: ['ناموجود'] }] }),
+    (e) => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(run('set_dashboard_filters', { ...args, filters: [{ ...filter,
+    targets: [targets[0], { database_id: target, field_id: 'price' }] }] }), (e) => e.code === 'INVALID_FIELD_TYPE');
+  await assert.rejects(run('set_dashboard_filters', { ...args, filters: [{ name: 'قیمت', condition: 'greater_than',
+    value: 'NaN', targets: [{ database_id: db, field_id: 'price' }] }] }), (e) => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(run('set_dashboard_filters', { ...args, expected_revision: '0'.repeat(64), filters: [] }),
+    (e) => e.code === 'VERSION_CONFLICT');
+  await assert.rejects(run('remove_dashboard_widget', { ...baseArgs, widget_id: state.rows[1].widgets[0].id,
+    expected_revision: state.revision, idempotency_key: 'filters-remove-001' }), (e) => e.code === 'VALIDATION_ERROR');
+  const deniedCloud = async (path, token, options) => path.includes('/collab/' + target + '/permission')
+    ? { object_id: target, collab_type: 1, can_read: false } : f.cloud(path, token, options);
+  await assert.rejects(run('set_dashboard_filters', { ...args, filters: [filter],
+    idempotency_key: 'filters-denied-001' }, { ...f.context, cloud: deniedCloud }), (e) => e.code === 'PERMISSION_DENIED');
+  await run('set_dashboard_filters', { ...baseArgs, expected_revision: state.revision, filters: [],
+    idempotency_key: 'filters-clear-001' });
+  assert.deepEqual((await snapshot()).filters, []);
+});
+
 test('creates chart settings compatible with web and queries typed rows', async (t) => {
   const f = fixture(); t.after(f.close);
   const run = (name, args) => executeExtended(name, args, f.context);
