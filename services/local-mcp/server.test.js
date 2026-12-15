@@ -83,6 +83,11 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   assert.equal(unauth.status, 200);
   const publicList = await (await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
   assert.ok(publicList.result.tools.length >= 90);
+  const agentMetadata = await (await fetch(base + '/.well-known/oauth-protected-resource/mcp/agent')).json();
+  assert.equal(agentMetadata.resource, origin + '/mcp/agent');
+  const agentList = await (await json('/mcp/agent', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
+  assert.ok(agentList.result.tools.length < 30);
+  assert.ok(agentList.result.tools.find(t => t.name === 'database_write').inputSchema.properties.operation.enum.includes('create_database'));
   const managementMetadata = await (await fetch(base + '/.well-known/oauth-protected-resource/mcp/manage')).json();
   assert.equal(managementMetadata.resource, origin + '/mcp/manage');
   const managementList = await (await json('/mcp/manage', { jsonrpc: '2.0', id: 1, method: 'tools/list' })).json();
@@ -191,6 +196,21 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
     jsonrpc: '2.0', id: 7, method: 'tools/call', params: { name: 'get_capabilities', arguments: {} },
   }, managementTokens.access_token);
   assert.equal(wrongAudience.status, 401);
+  const agentConsent = await (await json('/api/mcp/authorize/code', {
+    ...grant, scope: 'read', resource: origin + '/mcp/agent',
+  }, login)).json();
+  const agentCode = new URL(agentConsent.redirect_url).searchParams.get('code');
+  const agentTokens = await (await form({ ...exchange, code: agentCode, resource: origin + '/mcp/agent' })).json();
+  const agentRpc = (name, args) => json('/mcp/agent', { jsonrpc: '2.0', id: 8, method: 'tools/call',
+    params: { name, arguments: args } }, agentTokens.access_token);
+  const agentCaps = await (await agentRpc('workspace_read', { operation: 'get_capabilities', arguments: {} })).json();
+  assert.equal(agentCaps.result.structuredContent.success, true);
+  const wrongGroup = await (await agentRpc('workspace_read', { operation: 'create_database', arguments: {} })).json();
+  assert.equal(wrongGroup.result.structuredContent.error.code, 'VALIDATION_ERROR');
+  const deniedWrite = await (await agentRpc('database_write', { operation: 'create_database', arguments: {} })).json();
+  assert.equal(deniedWrite.result.isError, true);
+  assert.equal((await json('/mcp', { jsonrpc: '2.0', id: 9, method: 'tools/call',
+    params: { name: 'get_capabilities', arguments: {} } }, agentTokens.access_token)).status, 401);
   const managementRefresh = await (await form({ grant_type: 'refresh_token', client_id: clientId,
     refresh_token: managementTokens.refresh_token, resource: origin + '/mcp/manage' })).json();
   assert.equal(managementRefresh.resource, origin + '/mcp/manage');

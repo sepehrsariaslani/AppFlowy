@@ -28,6 +28,7 @@ export const MANAGEMENT_TOOLS = [
 
 export const MCP_PATH = '/mcp';
 export const MANAGEMENT_PATH = '/mcp/manage';
+export const COMPACT_PATH = '/mcp/agent';
 
 export function resourceForPath(origin, path = MCP_PATH) {
   return origin + path;
@@ -38,5 +39,5 @@ export function metadataForPath(origin, path = MCP_PATH) {
 }
 
 export function validResource(origin, resource) {
-  return [MCP_PATH, MANAGEMENT_PATH].some((path) => resource === resourceForPath(origin, path));
+  return [MCP_PATH, MANAGEMENT_PATH, COMPACT_PATH].some((path) => resource === resourceForPath(origin, path));
 }

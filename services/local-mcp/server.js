@@ -2,8 +2,9 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
 import { JsonStore } from './store.js';
+import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
 import { ToolError } from './tool-query.js';
-import { MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
+import { COMPACT_PATH, MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
 import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited } from './workspace-tools.js';
 import {
   OAUTH_SCOPES,
@@ -342,6 +343,8 @@ const MANAGEMENT_DEFINITIONS = MANAGEMENT_TOOLS.map((name) => {
   return tool;
 });
 
+const COMPACT = compactToolDefinitions(ALL_TOOLS);
+
 const TOOL_OUTPUT_SCHEMA = {
   type: 'object',
   properties: {
@@ -509,8 +512,9 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         '/.well-known/oauth-protected-resource',
         '/.well-known/oauth-protected-resource/mcp',
         '/.well-known/oauth-protected-resource/mcp/manage',
+        '/.well-known/oauth-protected-resource/mcp/agent',
       ].includes(url.pathname)) {
-        const path = url.pathname.endsWith('/mcp/manage') ? MANAGEMENT_PATH : MCP_PATH;
+        const path = url.pathname.endsWith('/mcp/agent') ? COMPACT_PATH : url.pathname.endsWith('/mcp/manage') ? MANAGEMENT_PATH : MCP_PATH;
         sendJson(res, 200, {
           resource: resourceForPath(config.origin, path),
           authorization_servers: [config.origin],
@@ -900,9 +904,9 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         throw new HttpError(404, 'invalid_request', 'invalid_request');
       }
 
-      if (url.pathname === MCP_PATH || url.pathname === MANAGEMENT_PATH) {
-        const management = url.pathname === MANAGEMENT_PATH;
-        const definitions = management ? MANAGEMENT_DEFINITIONS : ALL_TOOLS;
+      if ([MCP_PATH, MANAGEMENT_PATH, COMPACT_PATH].includes(url.pathname)) {
+        const management = url.pathname === MANAGEMENT_PATH, compact = url.pathname === COMPACT_PATH;
+        const definitions = compact ? COMPACT.tools : management ? MANAGEMENT_DEFINITIONS : ALL_TOOLS;
         if (req.method !== 'POST') {
           sendEmpty(res, 405, { allow: 'POST', 'www-authenticate': authChallenge(config, url.pathname) });
           return;
@@ -925,8 +929,8 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               protocolVersion: PROTOCOL_VERSIONS.includes(body.params?.protocolVersion)
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
-              serverInfo: { name: management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.41.0' },
+              serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.42.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -938,15 +942,15 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         }
         if (body.method === 'tools/list') {
           rateLimit(req, 'discovery', 600);
-          const tools = definitions.map(({ requiredScope, destructive, ...tool }) => {
-            const scopes = requiredScope === 'read' ? ['read'] : ['read', requiredScope];
-            if (['remove_workspace_member', 'delete_template', 'update_member_role'].includes(tool.name)) scopes.push('delete');
+          const tools = definitions.map(({ requiredScope, requiredScopes, destructive, ...tool }) => {
+            const scopes = requiredScopes ? [...requiredScopes] : requiredScope === 'read' ? ['read'] : ['read', requiredScope];
+            if (!requiredScopes && ['remove_workspace_member', 'delete_template', 'update_member_role'].includes(tool.name)) scopes.push('delete');
             const securitySchemes = [{ type: 'oauth2', scopes }];
             return { ...tool, outputSchema: TOOL_OUTPUT_SCHEMA, securitySchemes,
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: management ? 'management' : 'full', count: tools.length, version: '1.41.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.42.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }
@@ -975,16 +979,25 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             return;
           }
           try {
-            requireScope(session, definition.requiredScope);
+            for (const scope of definition.requiredScopes ?? [definition.requiredScope]) requireScope(session, scope);
             limitTool(session, definition.requiredScope);
-            const args = body.params?.arguments ?? {};
+            let operationName = name, args = body.params?.arguments ?? {};
+            if (compact) {
+              const resolved = resolveCompactOperation(COMPACT, name, args);
+              if (!resolved) throw new ToolError('VALIDATION_ERROR', 'عملیات و ورودی با گروه ابزار سازگار نیستند.');
+              operationName = resolved.name; args = resolved.args;
+            }
+            const operation = ALL_TOOLS.find((item) => item.name === operationName);
+            if (!operation) throw new ToolError('UNSUPPORTED_CAPABILITY', 'عملیات شناخته نشد.');
+            requireScope(session, operation.requiredScope);
+            if (['remove_workspace_member', 'delete_template', 'update_member_role'].includes(operationName)) requireScope(session, 'delete');
             const token = mintCloudUserToken(session, config.jwtSecret);
             await requireWorkspace(cloudApi, token, session.workspace_id);
             const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store,
               origin: config.origin, toolNames: management ? MANAGEMENT_TOOLS : undefined };
-            const result = extendedSpec(name)
-              ? await runAudited(name, args, context, () => executeExtended(name, args, context))
-              : { data: await executeTool(name, validateToolArgs(name, args), session, config, cloudApi) };
+            const result = extendedSpec(operationName)
+              ? await runAudited(operationName, args, context, () => executeExtended(operationName, args, context))
+              : { data: await executeTool(operationName, validateToolArgs(operationName, args), session, config, cloudApi) };
             await store.update((state) => {
               const current = state.sessions[session.family_id];
               if (current && !current.revoked_at) current.last_used_at = Math.floor(Date.now() / 1000);
@@ -1019,7 +1032,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
         console.error('[local-mcp] request failed:', error?.name ?? 'Error');
       }
       if (error instanceof HttpError && error.status === 401) {
-        error.resourceMetadata = metadataForPath(config.origin, url.pathname === MANAGEMENT_PATH ? MANAGEMENT_PATH : MCP_PATH);
+        error.resourceMetadata = metadataForPath(config.origin, [MANAGEMENT_PATH, COMPACT_PATH].includes(url.pathname) ? url.pathname : MCP_PATH);
       }
       sendError(res, error);
     }
