@@ -25,7 +25,7 @@ const MAX_PROGRESS_STEPS = 5;
 
 export function AssistantMessage({ id, isHovered }: { id: number; isHovered: boolean }) {
   const isOfficialHosted = useIsOfficialHosted();
-  const { getMessage } = useChatMessagesContext();
+  const { getMessage, getStreamingQuestionId } = useChatMessagesContext();
   const { responseFormat, responseMode } = useResponseFormatContext();
   const { fetchAnswerStream } = useMessagesHandlerContext();
 
@@ -33,7 +33,7 @@ export function AssistantMessage({ id, isHovered }: { id: number; isHovered: boo
 
   const message = getMessage(id);
 
-  const questionId = id - 1;
+  const questionId = getStreamingQuestionId?.(id) ?? id - 1;
   const sources = message?.meta_data;
   const resolvedSources = useResolvedMessageSources(sources);
 

@@ -7,7 +7,6 @@ import { ReactComponent as ChevronIcon } from '@/assets/icons/triangle_down.svg'
 import { ReactComponent as TryAgainIcon } from '@/assets/icons/undo.svg';
 import { FormatGroup } from '@/components/chat/components/ui/format-group';
 import { useMessagesHandlerContext } from '@/components/chat/provider/messages-handler-provider';
-import { useChatMessagesContext } from '@/components/chat/provider/messages-provider';
 import { useResponseFormatContext } from '@/components/chat/provider/response-format-provider';
 import { OutputContent, OutputLayout } from '@/components/chat/types';
 import { Button } from '@/components/ui/button';
@@ -17,7 +16,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 
 export function Regenerations({ id, sideOffset }: { id: number; sideOffset: number }) {
   const { t } = useTranslation();
-  const { messageIds } = useChatMessagesContext();
   const { setResponseFormat, getMessageResponseFormat } = useResponseFormatContext();
 
   const { regenerateAnswer } = useMessagesHandlerContext();
@@ -30,16 +28,8 @@ export function Regenerations({ id, sideOffset }: { id: number; sideOffset: numb
   );
 
   const regenerate = useCallback(() => {
-    const index = messageIds.indexOf(id);
-
-    if (index < 0) {
-      return;
-    }
-
-    const questionId = id - 1;
-
-    void regenerateAnswer(questionId);
-  }, [id, messageIds, regenerateAnswer]);
+    void regenerateAnswer(id);
+  }, [id, regenerateAnswer]);
 
   return (
     <>
@@ -112,11 +102,12 @@ export function Regenerations({ id, sideOffset }: { id: number; sideOffset: numb
                     return;
                   }
 
-                  setResponseFormat({
-                    output_content: outputContent,
-                    output_layout: outputLayout,
+                  void regenerateAnswer(id, () => {
+                    setResponseFormat({
+                      output_content: outputContent,
+                      output_layout: outputLayout,
+                    });
                   });
-                  void regenerate();
                 }}
                 className='p-0 text-fill-theme-thick'
               >

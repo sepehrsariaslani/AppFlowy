@@ -8,7 +8,8 @@ export interface ChatMessagesContextTypes {
   getMessage: (id: number) => ChatMessage | undefined;
   addMessages: (messages: ChatMessage[]) => void;
   removeMessages: (ids: number[]) => ChatMessage[];
-  insertMessage: (message: ChatMessage, index: number) => void;
+  insertMessage: (message: ChatMessage, index: number, streamQuestionId?: number) => void;
+  getStreamingQuestionId: (id: number) => number | undefined;
   saveMessageContent: (messageId: number, content: string, metadata: ChatMessageMetadata[]) => void;
 }
 
@@ -30,6 +31,8 @@ export const ChatMessagesProvider = ({ children }: { children: ReactNode }) => {
   } = useChatContext();
   const [messageIds, setMessageIds] = useState<number[]>([]);
   const messagesRef = useRef<ChatMessage[]>([]);
+  // Client-only association for transient assistant entries, never server metadata.
+  const streamingQuestions = useRef(new WeakMap<ChatMessage, number>());
 
   useEffect(() => {
     return () => {
@@ -41,6 +44,12 @@ export const ChatMessagesProvider = ({ children }: { children: ReactNode }) => {
   const getMessage = useCallback((id: number) => {
     return messagesRef.current.find((message) => message.message_id === id);
   }, []);
+
+  const getStreamingQuestionId = useCallback((id: number) => {
+    const message = getMessage(id);
+
+    return message ? streamingQuestions.current.get(message) : undefined;
+  }, [getMessage]);
 
   const addMessages = useCallback((messages: ChatMessage[]) => {
     for(const message of messages) {
@@ -58,7 +67,8 @@ export const ChatMessagesProvider = ({ children }: { children: ReactNode }) => {
     return messagesRef.current;
   }, []);
 
-  const insertMessage = useCallback((message: ChatMessage, index: number) => {
+  const insertMessage = useCallback((message: ChatMessage, index: number, streamQuestionId?: number) => {
+    if (streamQuestionId !== undefined) streamingQuestions.current.set(message, streamQuestionId);
     const newMessage = [...messagesRef.current];
 
     newMessage.splice(index, 0, message);
@@ -86,9 +96,10 @@ export const ChatMessagesProvider = ({ children }: { children: ReactNode }) => {
       addMessages,
       removeMessages,
       insertMessage,
+      getStreamingQuestionId,
       saveMessageContent,
     }),
-    [messageIds, getMessage, addMessages, removeMessages, insertMessage, saveMessageContent]
+    [messageIds, getMessage, addMessages, removeMessages, insertMessage, getStreamingQuestionId, saveMessageContent]
   );
 
   return (
