@@ -247,6 +247,28 @@ test('queries saved select filters using the web option names and IDs', async ()
   assert.deepEqual((await queryGridView({ ...context, view: excludes })).rows.map(r => r.id), [row(2)]);
 });
 
+test('queries relative dates with ISO weeks, month clamping and day-bound cursors', async () => {
+  const dates = ['2024-03-31', '2024-03-25', '2024-04-01', '2024-02-29'];
+  const cloud = async (path) => {
+    if (path.endsWith('/fields')) return [{ id: 'date', name: 'تاریخ', field_type: 'DateTime' }];
+    const ids = new URL(path, 'http://cloud').searchParams.get('ids').split(',');
+    return ids.map(id => ({ id, cells: { 'تاریخ': { start: dates[Number(id.slice(-12)) - 1] + 'T12:00:00Z' } } }));
+  };
+  const view = { id: page, layout: 0, groups: [], sorts: [], row_orders: [1, 2, 3, 4].map(n => ({ id: row(n) })),
+    filters: [{ filter_type: 2, field_id: 'date', ty: 2, condition: 19 }] };
+  const context = { cloud, base, token: 'test', databaseId: db, view, now: Date.parse('2024-03-31T12:00:00Z'), args: { time_zone: 'UTC', limit: 1 } };
+  const first = await queryGridView(context);
+  assert.equal(first.total, 2);
+  await assert.rejects(queryGridView({ ...context, now: Date.parse('2024-04-01T12:00:00Z'),
+    args: { ...context.args, cursor: first.next_cursor } }), e => e.code === 'VERSION_CONFLICT');
+  const relative = { ...view, filters: [{ filter_type: 2, field_id: 'date', ty: 2, condition: 29,
+    content: '{"relative_direction":"past","relative_amount":1,"relative_unit":"month"}' }] };
+  const result = await queryGridView({ ...context, view: relative, args: { time_zone: 'UTC' } });
+  assert.deepEqual(result.rows.map(r => r.id), [row(1), row(2), row(4)]);
+  const yesterday = { ...view, filters: [{ filter_type: 2, field_id: 'date', ty: 2, condition: 17 }] };
+  assert.equal((await queryGridView({ ...context, view: yesterday })).total, 0);
+});
+
 test('queries date filters by the requested local day and validates timezone', async () => {
   const cloud = async (path) => {
     if (path.endsWith('/fields')) return [{ id: 'date', name: 'تاریخ', field_type: 'DateTime' }];

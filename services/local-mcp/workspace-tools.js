@@ -435,7 +435,9 @@ const viewFilterRule = object({
     condition: { type: 'string', enum: ['equals', 'not_equals', 'contains', 'not_contains', 'starts_with', 'ends_with',
       'is_empty', 'is_not_empty', 'greater_than', 'less_than', 'at_least', 'at_most', 'checked', 'unchecked',
       'on', 'before', 'after', 'on_or_before', 'on_or_after', 'between', 'end_on', 'end_before', 'end_after',
-      'end_on_or_before', 'end_on_or_after', 'end_between', 'end_is_empty', 'end_is_not_empty'] },
+      'end_on_or_before', 'end_on_or_after', 'end_between', 'end_is_empty', 'end_is_not_empty',
+      'today', 'yesterday', 'tomorrow', 'this_week', 'last_week', 'next_week', 'end_today', 'end_yesterday',
+      'end_tomorrow', 'end_this_week', 'end_last_week', 'end_next_week', 'relative', 'end_relative'] },
     value: { type: 'string', maxLength: 1000 },
   }, ['field_id', 'condition']);
 const filterOperator = { type: 'string', enum: ['and', 'or'] };

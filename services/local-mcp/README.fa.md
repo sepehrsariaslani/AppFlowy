@@ -1,8 +1,12 @@
 # MCP محلی هم‌بافت
 
+## تاریخ نسبی در r79
+
+شرط‌های `today`، `yesterday`، `tomorrow`، `this_week`، `last_week` و `next_week` بدون مقدار هستند. پیشوند `end_` سمت پایان را انتخاب می‌کند. برای `relative` و `end_relative` مقدار رشته JSON مانند `{"relative_direction":"past","relative_amount":2,"relative_unit":"month"}` بفرستید. خواندن نما با این شرط‌ها به `time_zone` نیاز دارد.
+
 ## فیلتر تاریخ در r78
 
-برای شرط‌های `on`، `before`، `after`، `on_or_before` و `on_or_after` مقدار `value` را رشته JSON مانند `{"timestamp":1704067200}` بفرستید. برای `between` از `{"start":1704067200,"end":1704240000}` استفاده کنید. شرط‌های پایان با پیشوند `end_` و شرط‌های خالی بدون مقدار پشتیبانی می‌شوند. هنگام خواندن نما با `query_database_view` یا `query_database_groups` منطقه زمانی را با `time_zone` مشخص کنید. شرط‌های نسبی پشتیبانی نمی‌شوند.
+برای شرط‌های `on`، `before`، `after`، `on_or_before` و `on_or_after` مقدار `value` را رشته JSON مانند `{"timestamp":1704067200}` بفرستید. برای `between` از `{"start":1704067200,"end":1704240000}` استفاده کنید. شرط‌های پایان با پیشوند `end_` و شرط‌های خالی بدون مقدار پشتیبانی می‌شوند. هنگام خواندن نما با `query_database_view` یا `query_database_groups` منطقه زمانی را با `time_zone` مشخص کنید. شرط‌های نسبی نیز در بخش r79 توضیح داده شده‌اند.
 
 ## فیلتر ارتباط در r77
 

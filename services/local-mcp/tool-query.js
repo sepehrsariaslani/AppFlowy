@@ -15,7 +15,9 @@ export const simpleFilterConditions = {
   1: { equals: 0, not_equals: 1, greater_than: 2, less_than: 3, at_least: 4, at_most: 5, is_empty: 6, is_not_empty: 7 },
   2: { on: 0, before: 1, after: 2, on_or_before: 3, on_or_after: 4, between: 5, is_empty: 6, is_not_empty: 7,
     end_on: 8, end_before: 9, end_after: 10, end_on_or_before: 11, end_on_or_after: 12, end_between: 13,
-    end_is_empty: 14, end_is_not_empty: 15 },
+    end_is_empty: 14, end_is_not_empty: 15, today: 16, yesterday: 17, tomorrow: 18, this_week: 19, last_week: 20, next_week: 21,
+    end_today: 22, end_yesterday: 23, end_tomorrow: 24, end_this_week: 25, end_last_week: 26, end_next_week: 27,
+    relative: 28, end_relative: 29 },
   3: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
   4: { equals: 0, not_equals: 1, contains: 2, not_contains: 3, is_empty: 4, is_not_empty: 5 },
   5: { checked: 0, unchecked: 1 },
@@ -43,6 +45,47 @@ function dayFormatter(timeZone) {
   if (!timeZone) throw new ToolError('VALIDATION_ERROR', 'برای مقایسه تاریخ نما، منطقه زمانی را مشخص کنید.');
   try { return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }); }
   catch { throw new ToolError('VALIDATION_ERROR', 'منطقه زمانی معتبر نیست.'); }
+}
+
+function relativeDateSpec(value) {
+  let spec;
+  try { spec = JSON.parse(value); } catch { spec = null; }
+  if (!spec || typeof spec !== 'object' || Array.isArray(spec) ||
+      Object.keys(spec).some((key) => !['relative_direction', 'relative_amount', 'relative_unit'].includes(key)) ||
+      !['past', 'this', 'next'].includes(spec.relative_direction) || !Number.isInteger(spec.relative_amount) ||
+      spec.relative_amount < 1 || spec.relative_amount > 9999 || !['day', 'week', 'month', 'year'].includes(spec.relative_unit)) {
+    throw new ToolError('VALIDATION_ERROR', 'تنظیمات تاریخ نسبی معتبر نیست.');
+  }
+  return { relative_direction: spec.relative_direction, relative_amount: spec.relative_amount, relative_unit: spec.relative_unit };
+}
+
+// UTC dates here represent calendar days in the requested time zone.
+function relativeDays(condition, content, formatter, now) {
+  const today = Date.parse(dayKey(formatter, now) + 'T00:00:00Z'), dayMs = 86400000;
+  const shift = (date, unit, count) => {
+    if (unit === 'day' || unit === 'week') return date + count * (unit === 'week' ? 7 : 1) * dayMs;
+    const d = new Date(date), originalDay = d.getUTCDate();
+    d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + count * (unit === 'year' ? 12 : 1));
+    const last = new Date(d.getTime()); last.setUTCMonth(last.getUTCMonth() + 1, 0);
+    d.setUTCDate(Math.min(originalDay, last.getUTCDate()));
+    return d.getTime();
+  };
+  const weekStart = () => today - ((new Date(today).getUTCDay() + 6) % 7) * dayMs;
+  if (condition < 28) {
+    const preset = (condition - 16) % 6;
+    if (preset < 3) { const date = today + [0, -1, 1][preset] * dayMs; return [date, date]; }
+    const start = weekStart() + [0, -7, 7][preset - 3] * 7 * dayMs;
+    return [start, start + 6 * dayMs];
+  }
+  const spec = relativeDateSpec(content), amount = spec.relative_amount, unit = spec.relative_unit;
+  if (spec.relative_direction === 'past') return [shift(today, unit, -amount), today];
+  if (spec.relative_direction === 'next') return [today, shift(today, unit, amount)];
+  if (unit === 'day') return [today, today];
+  if (unit === 'week') return [weekStart(), weekStart() + 6 * dayMs];
+  const start = new Date(today);
+  start.setUTCDate(1); if (unit === 'year') start.setUTCMonth(0);
+  const end = new Date(start.getTime()); end.setUTCMonth(end.getUTCMonth() + (unit === 'year' ? 12 : 1), 0);
+  return [start.getTime(), end.getTime()];
 }
 
 function dayKey(formatter, timestamp) {
@@ -97,7 +140,9 @@ export function compileSimpleViewFilters(fields, rules) {
     const type = simpleFieldType(field);
     const condition = simpleFilterConditions[type]?.[rule.condition];
     if (condition === undefined) throw new ToolError('INVALID_FIELD_TYPE', 'شرط با نوع فیلد نما سازگار نیست.');
-    const noValue = type === 5 || ['is_empty', 'is_not_empty', 'end_is_empty', 'end_is_not_empty'].includes(rule.condition);
+    const noValue = type === 5 || ['is_empty', 'is_not_empty', 'end_is_empty', 'end_is_not_empty'].includes(rule.condition) ||
+      type === 2 && ['today', 'yesterday', 'tomorrow', 'this_week', 'last_week', 'next_week', 'end_today', 'end_yesterday',
+        'end_tomorrow', 'end_this_week', 'end_last_week', 'end_next_week'].includes(rule.condition);
     if (noValue && rule.value !== undefined || !noValue && (typeof rule.value !== 'string' || !rule.value.length ||
         type === 1 && !decimalParts(rule.value))) {
       throw new ToolError('VALIDATION_ERROR', 'مقدار فیلتر نما معتبر نیست.');
@@ -115,14 +160,15 @@ export function compileSimpleViewFilters(fields, rules) {
       return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: JSON.stringify(ids) }) };
     }
     if (type === 2) {
-      const content = noValue ? undefined : JSON.stringify(dateFilterContent(rule.value, rule.condition.endsWith('between')));
+      const content = noValue ? undefined : JSON.stringify(rule.condition.endsWith('relative') ? relativeDateSpec(rule.value)
+        : dateFilterContent(rule.value, rule.condition.endsWith('between')));
       return { field_id: field.id, ty: type, condition, ...(content === undefined ? {} : { content }) };
     }
     return { field_id: field.id, ty: type, condition, ...(noValue ? {} : { content: rule.value }) };
   });
 }
 
-function compileStoredViewFilters(nodes, fields, keys, timeZone) {
+function compileStoredViewFilters(nodes, fields, keys, timeZone, now) {
   let count = 0;
   function compile(node, depth) {
     if (!node || typeof node !== 'object' || depth > 8 || ++count > 100) {
@@ -143,19 +189,27 @@ function compileStoredViewFilters(nodes, fields, keys, timeZone) {
     const content = typeof node.content === 'string' ? node.content : '';
     const key = keys.get(field.id);
     if (type === 2) {
-      const noValue = [6, 7, 14, 15].includes(condition), range = [5, 13].includes(condition);
-      const expected = noValue ? null : dateFilterContent(content, range), formatter = noValue ? null : dayFormatter(timeZone);
+      const noValue = [6, 7, 14, 15].includes(condition), relative = condition >= 16, range = [5, 13].includes(condition);
+      const formatter = noValue ? null : dayFormatter(timeZone);
+      const expected = noValue || relative ? null : dateFilterContent(content, range);
+      const relativeRange = relative ? relativeDays(condition, content, formatter, now) : null;
       return (row) => {
         const raw = row.cells?.[key];
         if (raw != null && (typeof raw !== 'object' || Array.isArray(raw))) {
           throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب سلول تاریخ پشتیبانی نمی‌شود.');
         }
-        const value = condition >= 8 ? raw?.end : raw?.start;
+        const endCondition = condition >= 8 && condition <= 15 || condition >= 22 && condition <= 27 || condition === 29;
+        const value = endCondition ? (relative ? raw?.end || raw?.start : raw?.end) : raw?.start;
         if (noValue) return [6, 14].includes(condition) ? !value : Boolean(value);
         if (!value) return false;
         const timestamp = typeof value === 'string' ? Date.parse(value) : NaN;
         if (!Number.isFinite(timestamp)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'تاریخ سلول معتبر نیست.');
-        const day = dayKey(formatter, timestamp), start = dayKey(formatter, (range ? expected.start : expected.timestamp) * 1000);
+        const day = dayKey(formatter, timestamp);
+        if (relative) {
+          const calendarDay = Date.parse(day + 'T00:00:00Z');
+          return calendarDay >= relativeRange[0] && calendarDay <= relativeRange[1];
+        }
+        const start = dayKey(formatter, (range ? expected.start : expected.timestamp) * 1000);
         const end = range ? dayKey(formatter, expected.end * 1000) : start;
         return [day === start, day < start, day > start, day <= start, day >= start, day >= start && day <= end][condition % 8];
       };
@@ -439,7 +493,7 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
 
 // Read the saved grid order and supported filter tree. Unsupported filters
 // are rejected rather than returning rows that differ from the web editor.
-export async function queryGridView({ cloud, base, token, databaseId, view, args, authorizeDatabase, nativeFields = [] }) {
+export async function queryGridView({ cloud, base, token, databaseId, view, args, authorizeDatabase, nativeFields = [], now = Date.now() }) {
   if (Number(view.layout) !== 0 || !Array.isArray(view.row_orders) || !Array.isArray(view.filters) || view.groups?.length) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'پرس‌وجوی این نما با چیدمان یا فیلتر ذخیره‌شده هنوز پشتیبانی نمی‌شود.');
   }
@@ -455,10 +509,12 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
     return native ? { ...field, field_type: 'Relation', type_option: native.options } : field;
   });
   const keys = cellKeys(fields);
-  const filter = compileStoredViewFilters(view.filters, fields, keys, args.time_zone);
+  const filter = compileStoredViewFilters(view.filters, fields, keys, args.time_zone, now);
   const relationIds = new Set();
+  let relative = false;
   function collectRelations(nodes) {
     for (const node of nodes) {
+      if (Number(node.filter_type) === 2 && Number(node.ty) === 2 && Number(node.condition) >= 16) relative = true;
       if (Number(node.filter_type) === 2 && Number(node.ty) === 10) relationIds.add(node.field_id);
       else if (Array.isArray(node.children)) collectRelations(node.children);
     }
@@ -495,7 +551,8 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   let ordered = selected.map((id) => byId.get(id));
   if (relationIds.size) ordered = await readRelationCells({ cloud, base, token, databaseId,
     fields: fields.filter((field) => relationIds.has(field.id)), rows: ordered, authorizeDatabase });
-  const signature = digest({ view: view.id, ids, sorts, filters: view.filters, time_zone: args.time_zone, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
+  const signature = digest({ view: view.id, ids, sorts, filters: view.filters, time_zone: args.time_zone,
+    relative_day: relative ? dayKey(dayFormatter(args.time_zone), now) : undefined, fields: fields.map(({ id, name, field_type }) => ({ id, name, field_type })),
     cells: view.filters.length ? ordered.map((r) => [r.cells, r.relations]) :
       sorts.length ? ordered.map((r) => sorts.map((s) => r.cells?.[keys.get(s.field_id)])) : undefined });
   if (cursor && cursor.signature !== signature) throw new ToolError('VERSION_CONFLICT', 'نما تغییر کرده است؛ از ابتدا بخوانید.');

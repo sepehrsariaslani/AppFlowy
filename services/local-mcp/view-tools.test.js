@@ -112,6 +112,25 @@ test('stores selection filters with validated option IDs', async () => {
   } finally { f.doc.destroy(); }
 });
 
+test('stores relative date presets and validates the parameterized specification', async () => {
+  const f = fixture();
+  const state = await readNativeDatabase({ ...f.context, databaseId: db });
+  const revision = state.revision; state.doc.destroy();
+  const args = { database_id: db, view_id: source, expected_revision: revision, idempotency_key: 'relative-date-1',
+    operator: 'and', rules: [{ field_id: 'date', condition: 'this_week' }, { field_id: 'date', condition: 'end_relative',
+      value: '{"relative_direction":"past","relative_amount":2,"relative_unit":"month"}' }] };
+  try {
+    await assert.rejects(executeExtended('set_view_filters', { ...args, rules: [{ field_id: 'date', condition: 'relative',
+      value: '{"relative_direction":"past","relative_amount":0,"relative_unit":"month"}' }] }, f.context), e => e.code === 'VALIDATION_ERROR');
+    await executeExtended('set_view_filters', args, f.context);
+    const nodes = f.views.get(source).get('filters').get(0).get('children');
+    assert.equal(nodes.get(0).get('condition'), 19);
+    assert.equal(nodes.get(1).get('condition'), 29);
+    assert.equal(JSON.parse(nodes.get(1).get('content')).relative_unit, 'month');
+    assert.equal(f.writes(), 1);
+  } finally { f.doc.destroy(); }
+});
+
 test('stores absolute date filters in the editor format', async () => {
   const f = fixture();
   const state = await readNativeDatabase({ ...f.context, databaseId: db });
