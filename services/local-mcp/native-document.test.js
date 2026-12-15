@@ -74,6 +74,41 @@ test('reads historical document blocks in order and rejects corrupt snapshots', 
   } finally { f.doc.destroy(); }
 });
 
+test('reads and replaces supported rich text without discarding editor metadata', async () => {
+  const f = fixture();
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const ctx = { cloud, token: 'test', workspaceId, pageId };
+  const revision = async () => {
+    const state = await readNativeDocument(ctx);
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  try {
+    const result = await executeExtended('append_blocks', { page_id: pageId,
+      blocks: [{ type: 'paragraph', text: 'متن' }], expected_revision: await revision(), idempotency_key: 'rich-append-001' }, ctx);
+    const blockId = result.block_ids[0];
+    const runs = [
+      { text: 'عنوان ', attributes: { bold: true, italic: true } },
+      { text: 'پیوند', attributes: { href: 'https://example.com', underline: true } },
+      { text: ' پایان' },
+    ];
+    const args = { page_id: pageId, block_id: blockId, runs, expected_revision: await revision(), idempotency_key: 'rich-set-001' };
+    await executeExtended('set_block_rich_text', args, ctx);
+    const read = await executeExtended('get_block_rich_text', { page_id: pageId, block_id: blockId }, ctx);
+    assert.deepEqual(read.runs, runs);
+    await assert.rejects(executeExtended('set_block_rich_text', args, ctx), (e) => e.code === 'VERSION_CONFLICT');
+    await assert.rejects(executeExtended('set_block_rich_text', { ...args, expected_revision: read.revision,
+      runs: [{ text: 'خطر', attributes: { href: 'javascript:alert(1)' } }] }, ctx), (e) => e.code === 'VALIDATION_ERROR');
+    f.texts.get(blockId).format(0, 1, { 'comment-ids': ['comment'] });
+    await assert.rejects(executeExtended('set_block_rich_text', { ...args, expected_revision: await revision() }, ctx),
+      (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+    assert.equal(f.writes(), 2);
+  } finally { f.doc.destroy(); }
+});
+
 test('appends editor-compatible blocks with revision and permission checks', async () => {
   const f = fixture();
   const ctx = { cloud: f.cloud, token: 'test', workspaceId, pageId };

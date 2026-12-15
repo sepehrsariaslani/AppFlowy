@@ -608,6 +608,34 @@ test('moves a row in an unfiltered grid and rejects stale revisions', async (t) 
     (e) => e.code === 'VERSION_CONFLICT');
 });
 
+test('duplicates simple rows and rejects rows with documents before writing', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const rowId = '12345678-1234-4234-8234-123456789111', copyId = '12345678-1234-4234-8234-123456789222';
+  f.addRow(rowId, 'صندلی', 12);
+  let hasDoc = true, writes = 0, body;
+  const cloud = async (path, token, options = {}) => {
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname.endsWith('/row/detail')) return [{ id: rowId, has_doc: hasDoc }];
+    if (url.pathname.endsWith('/row') && options.method === 'POST') {
+      writes++; body = options.body; return copyId;
+    }
+    return f.cloud(path, token, options);
+  };
+  const state = await readNativeDatabase({ cloud, token: 'test', workspaceId: ws, databaseId: db });
+  const dbRevision = state.revision; state.doc.destroy();
+  const row = await readNativeRow({ cloud, token: 'test', workspaceId: ws, databaseId: db, rowId });
+  const rowRevision = row.revision; row.doc.destroy();
+  const args = { database_id: db, row_id: rowId, expected_revision: rowRevision, expected_database_revision: dbRevision,
+    idempotency_key: 'duplicate-row-001' };
+  const context = { ...f.context, cloud };
+  await assert.rejects(executeExtended('duplicate_database_row', args, context), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+  assert.equal(writes, 0);
+  hasDoc = false;
+  const result = await executeExtended('duplicate_database_row', args, context);
+  assert.equal(result.row_id, copyId); assert.equal(writes, 1);
+  assert.deepEqual(body.cells, { title: 'صندلی', price: 12 });
+});
+
 test('assigns only selectable workspace people and respects single selection', async (t) => {
   const f = fixture(); t.after(f.close);
   const rowId = '12345678-1234-4234-8234-123456789111', person = '12345678-1234-4234-8234-123456789222';

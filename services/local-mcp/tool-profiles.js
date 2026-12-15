@@ -2,7 +2,7 @@
 // tool inventory. Keep the full endpoint available for existing clients.
 export const MANAGEMENT_TOOLS = [
   'get_capabilities', 'get_workspace', 'list_pages', 'get_page', 'get_page_children', 'create_page', 'update_page', 'move_page', 'reorder_pages',
-  'get_document', 'get_document_blocks', 'get_block', 'append_blocks', 'append_markdown', 'export_document_markdown', 'insert_blocks', 'move_block', 'duplicate_block', 'delete_block',
+  'get_document', 'get_document_blocks', 'get_block', 'get_block_rich_text', 'set_block_rich_text', 'append_blocks', 'append_markdown', 'export_document_markdown', 'insert_blocks', 'move_block', 'duplicate_block', 'delete_block',
   'list_databases', 'list_database_fields', 'get_database',
   'get_database_schema', 'create_database', 'update_database', 'duplicate_database', 'move_database', 'duplicate_page', 'create_database_field',
   'update_database_field', 'create_relation_field', 'get_relation_schema', 'set_row_relations',
@@ -10,7 +10,7 @@ export const MANAGEMENT_TOOLS = [
   'create_formula_field', 'create_rollup_field', 'list_database_views', 'get_database_view',
   'create_database_view', 'duplicate_database_view', 'create_linked_database_view', 'update_database_view', 'set_view_layout',
   'set_view_filters', 'set_view_filter_tree', 'set_view_sorts', 'set_view_groups', 'set_view_field_visibility', 'query_database',
-  'query_database_view', 'query_database_groups', 'get_database_row', 'create_database_row', 'update_database_row',
+  'query_database_view', 'query_database_groups', 'get_database_row', 'create_database_row', 'duplicate_database_row', 'update_database_row',
   'create_project', 'update_project', 'create_task', 'update_task', 'create_subtask', 'complete_task',
   'add_task_dependency', 'remove_task_dependency', 'assign_task', 'list_overdue_tasks', 'list_my_tasks',
   'get_project_summary', 'get_project_progress', 'create_goal', 'create_key_result', 'update_key_result', 'get_goal_progress', 'create_milestone',

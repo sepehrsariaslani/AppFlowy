@@ -266,6 +266,63 @@ export async function updateDocumentBlock(context, blockId, text, expectedRevisi
   return mutateDocument(context, expectedRevision, (state) => updateNativeBlock(state, blockId, text));
 }
 
+const richMarks = new Set(['bold', 'italic', 'underline', 'strikethrough', 'code']);
+const richTypes = new Set(['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list']);
+
+function validRichAttributes(attributes) {
+  if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return false;
+  for (const [key, value] of Object.entries(attributes)) {
+    if (richMarks.has(key)) {
+      if (value !== true) return false;
+    } else if (key === 'href') {
+      if (typeof value !== 'string' || value.length > 2048) return false;
+      try {
+        const url = new URL(value);
+        if (!['https:', 'http:', 'mailto:'].includes(url.protocol) || url.username || url.password) return false;
+      } catch { return false; }
+    } else return false;
+  }
+  return true;
+}
+
+export function readNativeRichText(state, id) {
+  const info = describeNativeBlock(state, id);
+  const block = state.blocks.get(id);
+  const text = state.texts.get(block.get('external_id'));
+  if (!richTypes.has(info.type) || block.get('external_type') !== 'text' || !(text instanceof Y.Text) || text.length > 100000) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'این بلاک متن قالب‌دار پشتیبانی‌شده ندارد.');
+  }
+  const runs = text.toDelta();
+  if (runs.length > 1000 || runs.some((run) => typeof run.insert !== 'string' ||
+      !validRichAttributes(run.attributes ?? {}))) {
+    throw new ToolError('UNSUPPORTED_CAPABILITY', 'بلاک دارای اشاره، نظر یا قالب‌بندی پشتیبانی‌نشده است.');
+  }
+  return runs.map(({ insert, attributes }) => ({ text: insert, ...(attributes && Object.keys(attributes).length ? { attributes } : {}) }));
+}
+
+export function setNativeRichText(state, id, runs) {
+  // Refuse to discard editor metadata that this tool cannot preserve.
+  readNativeRichText(state, id);
+  if (!Array.isArray(runs) || runs.length > 1000 || runs.some((run) => !run ||
+      typeof run.text !== 'string' || !validRichAttributes(run.attributes ?? {})) ||
+      runs.reduce((length, run) => length + run.text.length, 0) > 100000) {
+    throw new ToolError('VALIDATION_ERROR', 'متن یا قالب‌بندی ورودی معتبر نیست.');
+  }
+  const block = state.blocks.get(id);
+  const text = state.texts.get(block.get('external_id'));
+  state.doc.transact(() => {
+    if (text.length) text.delete(0, text.length);
+    text.applyDelta(runs.filter((run) => run.text.length).map((run) => ({
+      insert: run.text, attributes: run.attributes ?? {},
+    })), { sanitize: false });
+  }, 'hambaft-mcp');
+  return { block_id: id };
+}
+
+export async function setDocumentRichText(context, blockId, runs, expectedRevision) {
+  return mutateDocument(context, expectedRevision, (state) => setNativeRichText(state, blockId, runs));
+}
+
 export function describeNativeBlock(state, id) {
   if (!containsDocumentBlock(state, id)) throw new ToolError('RESOURCE_NOT_FOUND', 'بلاک در سند پیدا نشد.');
   const block = state.blocks.get(id);

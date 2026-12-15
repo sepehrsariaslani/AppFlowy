@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
@@ -289,6 +289,19 @@ const documentBlocksSchema = { type: 'array', minItems: 1, maxItems: 100, items:
   }, ['type']) };
 define('get_document_blocks', 'بلاک‌های سند و نسخه آن را با محدودیت اندازه می‌خواند.', object({ page_id: uuid }, ['page_id']));
 define('get_block', 'مشخصات یک بلاک در سند و نسخه سند را می‌خواند.', object({ page_id: uuid, block_id: fieldId }, ['page_id', 'block_id']));
+define('get_block_rich_text', 'بخش‌های متن و قالب‌بندی پشتیبانی‌شده بلاک را می‌خواند.', object({
+  page_id: uuid, block_id: fieldId,
+}, ['page_id', 'block_id']));
+const richAttributes = object({
+  bold: { type: 'boolean' }, italic: { type: 'boolean' }, underline: { type: 'boolean' },
+  strikethrough: { type: 'boolean' }, code: { type: 'boolean' }, href: string(2048),
+});
+define('set_block_rich_text', 'متن و قالب‌بندی بلاک را با کنترل نسخه جایگزین می‌کند. اشاره و نظر قابل جایگزینی نیستند.', write({
+  page_id: uuid, block_id: fieldId, expected_revision: revisionSchema,
+  runs: { type: 'array', maxItems: 1000, items: object({
+    text: { type: 'string', maxLength: 100000 }, attributes: richAttributes,
+  }, ['text']) },
+}, ['page_id', 'block_id', 'expected_revision', 'runs']), 'write');
 define('append_blocks', 'بلاک‌های سازگار با ویرایشگر هم‌بافت را به انتهای سند می‌افزاید.', write({
   page_id: uuid, blocks: documentBlocksSchema, expected_revision: revisionSchema,
 }, ['page_id', 'blocks', 'expected_revision']), 'write');
@@ -498,6 +511,9 @@ define('reorder_database_fields', 'ترتیب فیلدها را در همه نم
 define('create_database_row', 'ردیف جدید با مقادیر کلیدخورده بر اساس شناسه فیلد می‌سازد.', write({
   database_id: uuid, cells: { type: 'object', maxProperties: 100 },
 }, ['database_id', 'cells']), 'write');
+define('duplicate_database_row', 'ردیف ساده و بدون سند داخلی را با کنترل نسخه رونوشت می‌کند. فیلدهای ناسازگار رد می‌شوند.', write({
+  database_id: uuid, row_id: uuid, expected_revision: revisionSchema, expected_database_revision: revisionSchema,
+}, ['database_id', 'row_id', 'expected_revision', 'expected_database_revision']), 'write');
 define('bulk_create_database_rows', 'حداکثر ۲۰ ردیف را پس از اعتبارسنجی همه مقادیر می‌سازد.', write({
   database_id: uuid, rows: { type: 'array', minItems: 1, maxItems: 20, items: object({
     cells: { type: 'object', maxProperties: 100 },
@@ -2304,6 +2320,45 @@ export async function executeExtended(name, args, context) {
     }
   }
   if (name === 'create_goal') return executeExtended('create_project', args, context);
+  if (name === 'duplicate_database_row') {
+    const { database_id: db, row_id: rowId } = args;
+    await databaseAccess(cloud, token, base, db, true);
+    const native = { cloud, token, workspaceId, databaseId: db };
+    const state = await readNativeDatabase(native);
+    let fields;
+    try {
+      if (state.revision !== args.expected_database_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه تغییر کرده است.');
+      fields = describeNativeFields(state);
+    } finally { state.doc.destroy(); }
+    const detail = await cloud(`${base}/database/${db}/row/detail?` + new URLSearchParams({ ids: rowId, with_doc: 'false' }), token);
+    if (!Array.isArray(detail) || detail.length !== 1 || detail[0].id !== rowId || detail[0].has_doc !== false) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'فقط ردیف بدون سند داخلی قابل کپی است.');
+    }
+    const row = await readNativeRow({ ...native, rowId });
+    let cells;
+    try {
+      if (row.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نسخه ردیف تغییر کرده است.');
+      const stored = row.row.get('cells');
+      if ([...stored.keys()].some((id) => !fields.some((f) => f.id === id && f.type !== 2))) {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'فیلد تاریخ یا فیلد ناشناخته در کپی دقیق ردیف پشتیبانی نمی‌شود.');
+      }
+      const exported = exportNativeCells(row, fields);
+      if (exported.omitted_field_ids.length) {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'ردیف دارای فیلد پیچیده یا ارتباط دوطرفه است.', false,
+          { field_ids: exported.omitted_field_ids });
+      }
+      cells = exported.cells;
+    } finally { row.doc.destroy(); }
+    const current = await readNativeDatabase(native);
+    try {
+      if (current.revision !== args.expected_database_revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه تغییر کرده است.');
+    } finally { current.doc.destroy(); }
+    const latest = await readNativeRow({ ...native, rowId });
+    try {
+      if (latest.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام کپی تغییر کرده است.');
+    } finally { latest.doc.destroy(); }
+    return executeExtended('create_database_row', { database_id: db, cells, idempotency_key: args.idempotency_key }, context);
+  }
   if (name === 'preview_bulk_link_rows') {
     const prepared = await prepareBulkLinks(context, args);
     const previewId = randomUUID();
@@ -2725,10 +2780,12 @@ export async function executeExtended(name, args, context) {
     }
     return result;
   }
-  if (name === 'get_document_blocks' || name === 'get_block') {
+  if (name === 'get_document_blocks' || name === 'get_block' || name === 'get_block_rich_text') {
     const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id });
     try {
       if (name === 'get_block') return { page_id: args.page_id, block: describeNativeBlock(state, args.block_id), revision: state.revision };
+      if (name === 'get_block_rich_text') return { page_id: args.page_id, block_id: args.block_id,
+        runs: readNativeRichText(state, args.block_id), revision: state.revision };
       return { page_id: args.page_id, ...readDocumentVersion(Y.encodeStateAsUpdate(state.doc)), revision: state.revision };
     } finally { state.doc.destroy(); }
   }
@@ -3235,7 +3292,7 @@ export async function executeExtended(name, args, context) {
     }
     return created;
   }
-  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'append_markdown', 'update_document_block',
+  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'append_markdown', 'update_document_block', 'set_block_rich_text',
     'insert_blocks', 'move_block', 'duplicate_block'].includes(name)) {
     await assertPageWritable(cloud, token, base, args.page_id);
   }
@@ -3340,6 +3397,9 @@ export async function executeExtended(name, args, context) {
   if (name === 'update_document_block') {
     await assertPageWritable(cloud, token, base, args.page_id);
     return updateDocumentBlock({ cloud, token, workspaceId, pageId: args.page_id }, args.block_id, args.text, args.expected_revision);
+  }
+  if (name === 'set_block_rich_text') {
+    return setDocumentRichText({ cloud, token, workspaceId, pageId: args.page_id }, args.block_id, args.runs, args.expected_revision);
   }
   if (['insert_blocks', 'move_block', 'duplicate_block'].includes(name)) {
     const context = { cloud, token, workspaceId, pageId: args.page_id };
@@ -4102,6 +4162,12 @@ export async function runAudited(name, args, context, execute) {
     if (['add_row_relation', 'remove_row_relation', 'move_database_row', 'assign_task'].includes(name)) {
       const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id, write: true });
       row.doc.destroy();
+    }
+    if (name === 'duplicate_database_row') {
+      for (const id of [args.row_id, previous.result.row_id]) {
+        const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: id });
+        row.doc.destroy();
+      }
     }
     if (['create_task', 'create_milestone'].includes(name)) await databaseAccess(cloud, token, base, args.project_database_id);
     if (name === 'create_key_result') await databaseAccess(cloud, token, base, args.goal_database_id);
