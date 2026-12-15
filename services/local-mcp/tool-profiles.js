@@ -10,7 +10,7 @@ export const MANAGEMENT_TOOLS = [
   'add_row_relation', 'remove_row_relation', 'preview_bulk_link_rows', 'bulk_link_rows', 'move_database_row',
   'create_formula_field', 'create_rollup_field', 'list_database_views', 'get_database_view', 'get_database_view_order', 'reorder_database_views',
   'create_database_view', 'duplicate_database_view', 'create_linked_database_view', 'update_database_view', 'set_view_layout',
-  'set_view_filters', 'set_view_filter_tree', 'set_view_sorts', 'set_view_groups', 'set_view_field_visibility', 'query_database',
+  'get_chart_number_colors', 'set_chart_number_colors', 'set_view_filters', 'set_view_filter_tree', 'set_view_sorts', 'set_view_groups', 'set_view_field_visibility', 'query_database',
   'query_database_view', 'query_database_groups', 'get_database_row', 'create_database_row', 'duplicate_database_row', 'update_database_row',
   'create_project', 'update_project', 'create_task', 'update_task', 'create_subtask', 'complete_task',
   'add_task_dependency', 'remove_task_dependency', 'assign_task', 'list_overdue_tasks', 'list_my_tasks',

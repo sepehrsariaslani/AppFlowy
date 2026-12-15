@@ -986,6 +986,54 @@ export function configureNativeChart(state, viewId, config, creating = false) {
   }, 'hambaft-mcp');
 }
 
+const chartColors = new Set(['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red']);
+const colorOperators = new Set(['gt', 'gte', 'lt', 'lte', 'eq', 'neq']);
+
+function nativeNumberChartSetting(state, viewId) {
+  const view = nativeView(state, viewId);
+  const setting = view.get('layout_settings')?.get?.('3');
+  if (Number(view.get('layout')) !== 3 || !(setting instanceof Y.Map) ||
+      Number(setting.get('chart_type') ?? setting.get('chartType')) !== 4) {
+    throw new ToolError('INVALID_FIELD_TYPE', 'نما باید نمودار عددی باشد.');
+  }
+  return setting;
+}
+
+export function readNativeChartNumberColors(state, viewId) {
+  const setting = nativeNumberChartSetting(state, viewId);
+  return { color: setting.get('number_color') ?? 'default',
+    conditional: jsonValue(setting.get('number_conditional_color') ?? null), revision: state.revision };
+}
+
+// Match the web editor's plain persisted object and retain unknown keys on matching rules.
+export function setNativeChartNumberColors(state, viewId, config) {
+  const setting = nativeNumberChartSetting(state, viewId);
+  if (!chartColors.has(config.color) || typeof config.enabled !== 'boolean' || !Array.isArray(config.rules) ||
+      config.rules.length > 20 || config.else_color !== undefined && !chartColors.has(config.else_color) ||
+      config.rules.some((rule) => !rule || !colorOperators.has(rule.operator) || !Number.isFinite(rule.value) ||
+        !chartColors.has(rule.color) || rule.id !== undefined && !/^ncr:[A-Za-z0-9_-]{1,100}$/.test(rule.id)) ||
+      new Set(config.rules.filter((rule) => rule.id !== undefined).map((rule) => rule.id)).size !==
+        config.rules.filter((rule) => rule.id !== undefined).length) {
+    throw new ToolError('VALIDATION_ERROR', 'قواعد رنگ نمودار معتبر نیستند.');
+  }
+  const previous = jsonValue(setting.get('number_conditional_color') ?? null);
+  const old = previous && !Array.isArray(previous) && typeof previous === 'object' ? previous : {};
+  const oldRules = Array.isArray(old.rules) ? old.rules : [];
+  const { enabled: ignoredEnabled, rules: ignoredRules, else_color: ignoredElse, ...extra } = old;
+  const rules = config.rules.map((rule) => {
+    const id = rule.id ?? 'ncr:' + randomBytes(6).toString('base64url');
+    const prior = oldRules.find((candidate) => candidate && candidate.id === id);
+    return { ...(prior ?? {}), id, operator: rule.operator, value: rule.value, color: rule.color };
+  });
+  const conditional = { ...extra, enabled: config.enabled, rules,
+    ...(config.else_color === undefined ? {} : { else_color: config.else_color }) };
+  state.doc.transact(() => {
+    setting.set('number_color', config.color);
+    setting.set('number_conditional_color', conditional);
+  }, 'hambaft-mcp');
+  return { color: config.color, conditional };
+}
+
 export function readNativeChart(state, viewId) {
   const view = nativeView(state, viewId);
   if (Number(view.get('layout')) !== 3) throw new ToolError('VALIDATION_ERROR', 'این نما نمودار نیست.');

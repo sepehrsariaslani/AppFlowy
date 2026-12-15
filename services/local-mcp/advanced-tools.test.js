@@ -1495,6 +1495,7 @@ test('creates chart settings compatible with web and queries typed rows', async 
   f.addRow('12345678-1234-4234-8234-123456789002', 'الف', '20');
   f.addRow('12345678-1234-4234-8234-123456789003', 'ب', null);
   const args = { database_id: db, view_id: created.view_id };
+  await assert.rejects(run('get_chart_number_colors', args), e => e.code === 'INVALID_FIELD_TYPE');
   let result = await run('query_chart_data', args);
   assert.deepEqual(result.groups.map((g) => [g.label, g.value]), [['الف', 30], ['ب', 0]]);
   await run('update_chart', { ...args, chart: { ...config, aggregation: 'average' },
@@ -1507,6 +1508,21 @@ test('creates chart settings compatible with web and queries typed rows', async 
     expected_revision: result.revision, idempotency_key: 'number-chart-001' });
   result = await run('query_chart_data', args);
   assert.equal(result.groups[0].value, 3);
+  const setting = f.docs.get(db).data.get('views').get(created.view_id).get('layout_settings').get('3');
+  setting.set('number_conditional_color', { enabled: false, future_key: 'keep', rules: [
+    { id: 'ncr:existing', operator: 'gt', value: 1, color: 'red', future_rule: true },
+  ] });
+  let colors = await run('get_chart_number_colors', args);
+  const colorArgs = { ...args, expected_revision: colors.revision, color: 'green', enabled: true, else_color: 'gray',
+    rules: [{ id: 'ncr:existing', operator: 'gte', value: 2, color: 'blue' }, { operator: 'lt', value: 0, color: 'red' }],
+    idempotency_key: 'chart-colors-001' };
+  await assert.rejects(run('set_chart_number_colors', { ...colorArgs, expected_revision: '0'.repeat(64) }), e => e.code === 'VERSION_CONFLICT');
+  await assert.rejects(run('set_chart_number_colors', { ...colorArgs, rules: [colorArgs.rules[0], colorArgs.rules[0]] }), e => e.code === 'VALIDATION_ERROR');
+  await run('set_chart_number_colors', colorArgs);
+  colors = await run('get_chart_number_colors', args);
+  assert.equal(colors.color, 'green'); assert.equal(colors.conditional.else_color, 'gray');
+  assert.equal(colors.conditional.future_key, 'keep'); assert.equal(colors.conditional.rules[0].future_rule, true);
+  assert.match(colors.conditional.rules[1].id, /^ncr:/);
   const filters = new Y.Array();
   f.docs.get(db).data.get('views').get(created.view_id).set('filters', filters);
   filters.push([{ id: 'filter' }]);

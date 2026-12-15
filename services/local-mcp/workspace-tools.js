@@ -8,7 +8,7 @@ import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationC
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, inspectDocumentReplacement, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readSimpleDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSelfRelation, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeChartNumberColors, setNativeChartNumberColors, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
 import { computeNativeRollup, resolveRollupTarget, rollupCalculations, rollupSelectOptions, validateNativeComputedGraph, validateRollupDisplay } from './native-rollup.js';
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
@@ -549,6 +549,18 @@ define('create_chart', 'نمای نمودار پیوندی با گروه‌بن�
 define('update_chart', 'نوع، فیلدها و محاسبه نمودار را با کنترل نسخه تغییر می‌دهد.', write({
   database_id: uuid, view_id: uuid, chart: chartConfig, expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'view_id', 'chart', 'expected_revision']), 'write');
+const numberChartColor = { type: 'string', enum: ['default', 'gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'red'] };
+define('get_chart_number_colors', 'رنگ و قواعد شرطی کارت عددی نمودار را می‌خواند.', object({
+  database_id: uuid, view_id: uuid,
+}, ['database_id', 'view_id']));
+define('set_chart_number_colors', 'رنگ و قواعد شرطی کارت عددی نمودار را تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, expected_revision: revisionSchema, color: numberChartColor,
+  enabled: { type: 'boolean' }, else_color: numberChartColor,
+  rules: { type: 'array', maxItems: 20, items: object({
+    id: string(104), operator: { type: 'string', enum: ['gt', 'gte', 'lt', 'lte', 'eq', 'neq'] },
+    value: { type: 'number' }, color: numberChartColor,
+  }, ['operator', 'value', 'color']) },
+}, ['database_id', 'view_id', 'expected_revision', 'color', 'enabled', 'rules']), 'write');
 define('query_chart_data', 'داده نمودارهای ساده را تا ۲۰۰ ردیف محاسبه می‌کند.', object({
   database_id: uuid, view_id: uuid,
 }, ['database_id', 'view_id']));
@@ -4157,6 +4169,23 @@ export async function executeExtended(name, args, context) {
       throw new ToolError('PARTIAL_FAILURE', 'نمای پیوندی ساخته شد اما تنظیم داشبورد تأیید نشد.', false,
         { view_id: created.view_id, cause: error.code ?? 'UPSTREAM_ERROR' });
     }
+  }
+  if (name === 'get_chart_number_colors' || name === 'set_chart_number_colors') {
+    const writing = name === 'set_chart_number_colors';
+    await databaseAccess(cloud, token, base, args.database_id, writing);
+    if (writing) await assertPageWritable(cloud, token, base, args.view_id);
+    else await pageInfo(cloud, token, base, args.view_id);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    if (!writing) {
+      const state = await readNativeDatabase(native);
+      try { return readNativeChartNumberColors(state, args.view_id); } finally { state.doc.destroy(); }
+    }
+    const { color, enabled, rules, else_color } = args;
+    let result;
+    const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
+      result = setNativeChartNumberColors(state, args.view_id, { color, enabled, rules, else_color });
+    });
+    return { ...result, revision };
   }
   if (name === 'query_chart_data') return queryNativeChart({ cloud, token, workspaceId, base }, args.database_id, args.view_id);
   if (name === 'create_chart' || name === 'update_chart') {
