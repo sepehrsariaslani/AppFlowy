@@ -17,14 +17,14 @@ interface AIMeetingMoreMenuProps {
 
 export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy, onDownloadTranscript, onDownloadSubtitles }: AIMeetingMoreMenuProps) => {
   const { t } = useTranslation();
-  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-  const menuOpen = Boolean(menuAnchor);
-  const handleMenuClose = useCallback(() => setMenuAnchor(null), []);
+  const [menuSession, setMenuSession] = useState<{ anchor: HTMLElement } | null>(null);
+  const menuOpen = Boolean(menuSession);
+  const handleMenuClose = useCallback(() => setMenuSession(null), []);
 
   const handleCopyClick = useCallback(async () => {
     await onCopy();
-    handleMenuClose();
-  }, [handleMenuClose, onCopy]);
+    setMenuSession((current) => current === menuSession ? null : current);
+  }, [menuSession, onCopy]);
 
   return (
     <>
@@ -33,14 +33,15 @@ export const AIMeetingMoreMenu = memo(({ activeCopyItem, onCopy, onDownloadTrans
         variant='ghost'
         size='icon-lg'
         aria-label={t('document.aiMeeting.regenerate.moreActions')}
-        onClick={(event) => setMenuAnchor(event.currentTarget)}
+        aria-expanded={menuOpen}
+        onClick={(event) => setMenuSession({ anchor: event.currentTarget })}
         className='rounded-lg p-1.5 text-icon-secondary'
       >
         <MoreIcon aria-hidden className="h-5 w-5 [&_[fill='#6F748C']]:fill-current [&_[stroke]]:stroke-current" />
       </Button>
       <Popover
         open={menuOpen}
-        anchorEl={menuAnchor}
+        anchorEl={menuSession?.anchor ?? null}
         onClose={handleMenuClose}
         anchorOrigin={{
           vertical: 'bottom',
