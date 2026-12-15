@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { appendDocumentBlocks, appendNativeBlocks, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, appendNativeBlocks, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import { executeExtended } from './workspace-tools.js';
 
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
@@ -39,6 +39,26 @@ function fixture() {
   };
   return { doc, blocks, children, texts, cloud, writes: () => writes, deny: () => { writable = false; } };
 }
+
+test('round-trips simple Persian Markdown and rejects unsupported formatting', async () => {
+  const f = fixture();
+  const ctx = { cloud: f.cloud, token: 'test', workspaceId, pageId };
+  const source = '# عنوان\n\nمتن فارسی \\* ساده\n\n- [x] انجام شد\n\n> نقل قول\n\n```\nconst x = 1;\n```\n\n---';
+  try {
+    const blocks = parseSimpleMarkdown(source);
+    appendNativeBlocks({ ...f, rootId: 'root', rootChildren: f.children.get('root') }, blocks);
+    const state = await readNativeDocument(ctx);
+    try { assert.deepEqual(parseSimpleMarkdown(exportSimpleMarkdown(state)), blocks); }
+    finally { state.doc.destroy(); }
+    assert.throws(() => parseSimpleMarkdown('متن **پررنگ**'), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+    assert.throws(() => parseSimpleMarkdown('```\nکد'), (e) => e.code === 'VALIDATION_ERROR');
+    const first = f.blocks.get(f.children.get('root').get(0));
+    f.texts.get(first.get('external_id')).format(0, 1, { bold: true });
+    const formatted = await readNativeDocument(ctx);
+    try { assert.throws(() => exportSimpleMarkdown(formatted), (e) => e.code === 'UNSUPPORTED_CAPABILITY'); }
+    finally { formatted.doc.destroy(); }
+  } finally { f.doc.destroy(); }
+});
 
 test('reads historical document blocks in order and rejects corrupt snapshots', () => {
   const f = fixture();

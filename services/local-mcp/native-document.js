@@ -6,6 +6,109 @@ const revisionOf = (doc) => createHash('sha256').update(Y.encodeStateAsUpdate(do
 const blockId = () => randomBytes(6).toString('base64url');
 const textTypes = new Set(['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code']);
 
+const markdownPunctuation = /[!-/:-@\[-`{-~]/;
+
+function decodeMarkdownText(text) {
+  let result = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\' && i + 1 < text.length && markdownPunctuation.test(text[i + 1])) {
+      result += text[++i];
+    } else {
+      if ('*`_[]<>~|'.includes(ch)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'قالب‌بندی درون متن Markdown پشتیبانی نمی‌شود.');
+      result += ch;
+    }
+  }
+  return result;
+}
+
+// A deliberately bounded Markdown subset maps to the editor's simple blocks.
+export function parseSimpleMarkdown(markdown) {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n'), blocks = [];
+  let paragraph = [];
+  const flush = () => {
+    if (paragraph.length) { blocks.push({ type: 'paragraph', text: decodeMarkdownText(paragraph.join('\n')) }); paragraph = []; }
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) { flush(); continue; }
+    if (line === '```') {
+      flush();
+      const code = [];
+      while (++i < lines.length && lines[i] !== '```') code.push(lines[i]);
+      if (i === lines.length) throw new ToolError('VALIDATION_ERROR', 'بلوک کد Markdown بسته نشده است.');
+      blocks.push({ type: 'code', text: code.join('\n') });
+      continue;
+    }
+    if (/^```|^~~~|^\s|^#{4,}\s/.test(line)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'این ساختار Markdown پشتیبانی نمی‌شود.');
+    }
+    let match;
+    if ((match = line.match(/^(#{1,3})\s+(.+)$/))) {
+      flush(); blocks.push({ type: 'heading', level: match[1].length, text: decodeMarkdownText(match[2]) });
+    } else if (/^(---+|\*\*\*+|___+)$/.test(line)) {
+      flush(); blocks.push({ type: 'divider' });
+    } else if ((match = line.match(/^[-*] \[([ xX])\] (.*)$/))) {
+      flush(); blocks.push({ type: 'todo_list', checked: match[1].toLowerCase() === 'x', text: decodeMarkdownText(match[2]) });
+    } else if ((match = line.match(/^[-*+] (.*)$/))) {
+      flush(); blocks.push({ type: 'bulleted_list', text: decodeMarkdownText(match[1]) });
+    } else if ((match = line.match(/^\d+\. (.*)$/))) {
+      flush(); blocks.push({ type: 'numbered_list', text: decodeMarkdownText(match[1]) });
+    } else if (line.startsWith('> ')) {
+      flush();
+      const quote = [line.slice(2)];
+      while (i + 1 < lines.length && lines[i + 1].startsWith('> ')) quote.push(lines[++i].slice(2));
+      blocks.push({ type: 'quote', text: decodeMarkdownText(quote.join('\n')) });
+    } else paragraph.push(line);
+  }
+  flush();
+  if (!blocks.length || blocks.length > 100) throw new ToolError('LIMIT_EXCEEDED', 'Markdown باید بین ۱ تا ۱۰۰ بلاک داشته باشد.');
+  return blocks;
+}
+
+export function exportSimpleMarkdown(state) {
+  const escape = (text) => [...text].map((ch) => markdownPunctuation.test(ch) ? '\\' + ch : ch).join('');
+  const output = [];
+  for (const id of state.rootChildren.toArray()) {
+    if (output.length >= 100) throw new ToolError('LIMIT_EXCEEDED', 'خروجی Markdown تا ۱۰۰ بلاک پشتیبانی می‌شود.');
+    const info = describeNativeBlock(state, id);
+    const block = state.blocks.get(id), text = state.texts.get(block.get('external_id'));
+    if (info.parent_id !== state.rootId || info.children.length || !textTypes.has(info.type) && info.type !== 'divider' ||
+        textTypes.has(info.type) && !(text instanceof Y.Text) ||
+        text instanceof Y.Text && (text.length > 100000 || text.toDelta().some((part) =>
+          typeof part.insert !== 'string' || Object.keys(part.attributes ?? {}).length))) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'سند دارای بلاک تو در تو یا قالب‌بندی پشتیبانی‌نشده است.');
+    }
+    const value = text instanceof Y.Text ? text.toString() : '';
+    const allowed = info.type === 'heading' ? ['level'] : info.type === 'todo_list' ? ['checked'] : [];
+    if (Object.keys(info.data).some((key) => !allowed.includes(key)) ||
+        !['paragraph', 'quote', 'code'].includes(info.type) && value.includes('\n')) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'تنظیمات این بلاک در Markdown ساده قابل تبدیل نیست.');
+    }
+    if (info.type === 'divider') output.push('---');
+    else if (info.type === 'code') {
+      if (value.includes('```')) throw new ToolError('UNSUPPORTED_CAPABILITY', 'متن کد دارای جداکننده Markdown است.');
+      output.push('```\n' + value + '\n```');
+    } else if (info.type === 'heading') {
+      const level = Number(info.data.level ?? 1);
+      if (![1, 2, 3].includes(level)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'سطح عنوان پشتیبانی نمی‌شود.');
+      output.push('#'.repeat(level) + ' ' + escape(value));
+    } else if (info.type === 'todo_list') output.push('- [' + (info.data.checked ? 'x' : ' ') + '] ' + escape(value));
+    else if (info.type === 'bulleted_list') output.push('- ' + escape(value));
+    else if (info.type === 'numbered_list') output.push('1. ' + escape(value));
+    else if (info.type === 'quote') output.push(value.split('\n').map((line) => '> ' + escape(line)).join('\n'));
+    else {
+      if (!value || /\n\s*\n/.test(value) || /^\s/m.test(value)) {
+        throw new ToolError('UNSUPPORTED_CAPABILITY', 'پاراگراف در Markdown ساده قابل تبدیل نیست.');
+      }
+      output.push(value.split('\n').map(escape).join('\n'));
+    }
+  }
+  const markdown = output.join('\n\n');
+  if (markdown.length > 50000) throw new ToolError('LIMIT_EXCEEDED', 'خروجی Markdown از سقف ۵۰ هزار نویسه بیشتر است.');
+  return markdown;
+}
+
 // History previews use the same Yjs update format as the web editor.
 export function readDocumentVersion(bytes) {
   if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > 2 * 1024 * 1024) {

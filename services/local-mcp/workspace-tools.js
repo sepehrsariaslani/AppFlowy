@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
-import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
@@ -285,6 +285,12 @@ define('get_block', 'مشخصات یک بلاک در سند و نسخه سند �
 define('append_blocks', 'بلاک‌های سازگار با ویرایشگر هم‌بافت را به انتهای سند می‌افزاید.', write({
   page_id: uuid, blocks: documentBlocksSchema, expected_revision: revisionSchema,
 }, ['page_id', 'blocks', 'expected_revision']), 'write');
+define('append_markdown', 'Markdown ساده شامل عنوان، فهرست، نقل‌قول و کد را با کنترل نسخه به سند می‌افزاید.', write({
+  page_id: uuid, markdown: string(50000), expected_revision: revisionSchema,
+}, ['page_id', 'markdown', 'expected_revision']), 'write');
+define('export_document_markdown', 'سند دارای بلاک‌های ساده و بدون قالب‌بندی درون متن را به Markdown تبدیل می‌کند.', object({
+  page_id: uuid,
+}, ['page_id']));
 define('insert_blocks', 'بلاک‌های ساده را پس از بلاک انتخابی در سطح اصلی سند درج می‌کند.', write({
   page_id: uuid, blocks: documentBlocksSchema, after_block_id: fieldId, expected_revision: revisionSchema,
 }, ['page_id', 'blocks', 'expected_revision']), 'write');
@@ -3065,7 +3071,7 @@ export async function executeExtended(name, args, context) {
     }
     return created;
   }
-  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'update_document_block',
+  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'append_markdown', 'update_document_block',
     'insert_blocks', 'move_block', 'duplicate_block'].includes(name)) {
     await assertPageWritable(cloud, token, base, args.page_id);
   }
@@ -3155,6 +3161,15 @@ export async function executeExtended(name, args, context) {
     return { page_id: args.page_id };
   }
   if (name === 'restore_page') { await request(safePagePath(base, args.page_id) + '/restore-from-trash', 'POST'); return { page_id: args.page_id }; }
+  if (name === 'export_document_markdown') {
+    const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id });
+    try { return { page_id: args.page_id, markdown: exportSimpleMarkdown(state), revision: state.revision }; }
+    finally { state.doc.destroy(); }
+  }
+  if (name === 'append_markdown') {
+    return appendDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id },
+      parseSimpleMarkdown(args.markdown), args.expected_revision);
+  }
   if (name === 'append_blocks') {
     return appendDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id }, args.blocks, args.expected_revision);
   }
