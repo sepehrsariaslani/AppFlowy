@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
-import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
+import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
@@ -19,7 +19,7 @@ const object = (properties, required = []) => ({ type: 'object', properties, req
 const key = { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$' };
 const write = (properties, required) => object({ ...properties, idempotency_key: key }, [...required, 'idempotency_key']);
 const fieldTypes = { text: 0, number: 1, date: 2, select: 3, multi_select: 4, checkbox: 5, url: 6, checklist: 7,
-  last_edited_time: 8, created_time: 9, relation: 10, person: 15 };
+  last_edited_time: 8, created_time: 9, relation: 10, media: 14, person: 15 };
 const fieldType = { type: 'string', enum: Object.keys(fieldTypes) };
 const fieldDefinition = object({ name: string(200), type: fieldType, target_database_id: uuid,
   single_person: { type: 'boolean' } }, ['name', 'type']);
@@ -101,6 +101,14 @@ define('list_attachments', 'بلاک‌های فایل محلی متصل به س
 define('attach_file_to_page', 'فایل بارگذاری‌شده در همین صفحه را به سند پیوست می‌کند.', write({
   page_id: uuid, file_id: storedFileId, name: string(200), expected_revision: revisionSchema,
 }, ['page_id', 'file_id', 'name', 'expected_revision']), 'write');
+define('list_row_attachments', 'فایل‌های یک سلول فایل و رسانه را می‌خواند.', object({
+  database_id: uuid, row_id: uuid, field_id: fieldId,
+}, ['database_id', 'row_id', 'field_id']));
+define('attach_file_to_row', 'فایل کوچک را در فضای محلی ذخیره و به سلول فایل ردیف اضافه می‌کند.', write({
+  database_id: uuid, view_id: uuid, row_id: uuid, field_id: fieldId, name: string(200),
+  content_base64: string(699052), content_type: { type: 'string', maxLength: 100, pattern: '^[A-Za-z0-9][A-Za-z0-9.+-]*/[A-Za-z0-9][A-Za-z0-9.+-]*$' },
+  expected_revision: revisionSchema,
+}, ['database_id', 'view_id', 'row_id', 'field_id', 'name', 'content_base64', 'expected_revision']), 'write');
 define('rename_attachment', 'نام نمایشی بلاک فایل را در سند با کنترل نسخه تغییر می‌دهد.', write({
   page_id: uuid, block_id: fieldId, name: string(200), expected_revision: revisionSchema,
 }, ['page_id', 'block_id', 'name', 'expected_revision']), 'write');
@@ -775,6 +783,8 @@ async function createField(cloud, token, base, path, field) {
   if (field.type === 'person') {
     const options = { is_single_select: field.single_person ?? false, fill_with_creator: false, disable_notification: false };
     body.type_option_data = { ...options, persons: '[]', content: JSON.stringify({ ...options, persons: [] }) };
+  } else if (field.type === 'media') {
+    body.type_option_data = { content: JSON.stringify({ hide_file_names: true }) };
   } else if (['created_time', 'last_edited_time'].includes(field.type)) {
     body.type_option_data = { include_time: true,
       content: JSON.stringify({ field_type: fieldTypes[field.type], include_time: true }) };
@@ -2176,6 +2186,61 @@ export async function executeExtended(name, args, context) {
     if (revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'نظر تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
     await request(`${base}/document/${args.page_id}/inline-comment`, 'DELETE', { comment_id: args.comment_id });
     return { page_id: args.page_id, comment_id: args.comment_id, deleted: true };
+  }
+  if (name === 'list_row_attachments' || name === 'attach_file_to_row') {
+    const writing = name === 'attach_file_to_row';
+    await databaseAccess(cloud, token, base, args.database_id, writing);
+    const db = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+    try {
+      const field = describeNativeFields(db).find((f) => f.id === args.field_id);
+      if (field?.type !== 14) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد باید از نوع فایل و رسانه باشد.');
+    } finally { db.doc.destroy(); }
+    const refs = await cloud(base + '/database/' + args.database_id + '/row', token);
+    if (!Array.isArray(refs) || !refs.some((r) => r.id === args.row_id)) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف متعلق به این پایگاه نیست.');
+    }
+    const native = { cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id };
+    const row = await readNativeRow({ ...native, write: writing });
+    let items;
+    try {
+      items = readNativeMediaItems(row, args.field_id);
+      if (writing && row.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'ردیف تغییر کرده است.');
+      if (writing && items.length >= 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف فایل‌های سلول پر است.');
+      if (!writing) return { attachments: items, revision: row.revision };
+    } finally { row.doc.destroy(); }
+    const views = await listDatabases(cloud, token, base);
+    if (!views.find((d) => d.id === args.database_id)?.views?.some((v) => v.view_id === args.view_id)) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'نما متعلق به این پایگاه نیست.');
+    }
+    await assertPageWritable(cloud, token, base, args.view_id);
+    const profile = await cloud('/api/user/profile', token);
+    if (profile?.uuid !== userId || !/^\d+$/.test(profile.uid_string ?? '')) {
+      throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
+    }
+    const bytes = Buffer.from(args.content_base64, 'base64');
+    if (!bytes.length || bytes.length > 512 * 1024 || bytes.toString('base64') !== args.content_base64 ||
+        /[\u0000-\u001f\u007f/\\]/.test(args.name) || args.name !== args.name.trim()) {
+      throw new ToolError('VALIDATION_ERROR', 'نام، محتوا یا اندازه فایل معتبر نیست.');
+    }
+    let origin;
+    try { origin = new URL(context.origin).origin; } catch { throw new ToolError('UPSTREAM_ERROR', 'نشانی محلی فایل تنظیم نشده است.'); }
+    const upload = await cloud('/api/file_storage/' + workspaceId + '/v1/blob/' + args.view_id, token, {
+      method: 'PUT', rawBody: bytes, contentType: args.content_type ?? 'application/octet-stream',
+    });
+    if (typeof upload?.file_id !== 'string' || !new RegExp(storedFileId.pattern).test(upload.file_id) ||
+        upload.file_id.length > storedFileId.maxLength) throw new ToolError('UPSTREAM_ERROR', 'شناسه فایل بارگذاری‌شده معتبر نیست.', true);
+    const type = /\.(gif|jpe?g|tiff?|png|webp|bmp|heic|heif)$/i.test(args.name) ? 1
+      : /\.(mp4|mov|avi|webm|flv|m4v|mpeg|h264)$/i.test(args.name) ? 5
+      : /\.(mp3|wav|ogg|flac|aac|wma|alac|aiff)$/i.test(args.name) ? 6
+      : /\.(pdf|doc|docx)$/i.test(args.name) ? 3 : /\.(zip|tar|gz|7z|rar)$/i.test(args.name) ? 4
+      : /\.(txt|md|html|css|js|json|xml|csv)$/i.test(args.name) ? 7 : 0;
+    const item = { id: randomUUID(), name: args.name, file_type: type, upload_type: 2,
+      url: origin + '/api/file_storage/' + workspaceId + '/v1/blob/' + args.view_id + '/' + upload.file_id };
+    try { return await appendNativeRowMedia(native, args.field_id, item, args.expected_revision, profile.uid_string); }
+    catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'فایل بارگذاری شد اما اتصال آن به ردیف تأیید نشد.', false,
+        { view_id: args.view_id, file_id: upload.file_id, row_id: args.row_id, cause: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' });
+    }
   }
   if (name === 'list_attachments' || name === 'attach_file_to_page' || name === 'rename_attachment') {
     const native = { cloud, token, workspaceId, pageId: args.page_id };

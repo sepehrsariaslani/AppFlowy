@@ -1,7 +1,7 @@
 // The management endpoint has its own OAuth audience and a stable, focused
 // tool inventory. Keep the full endpoint available for existing clients.
 export const MANAGEMENT_TOOLS = [
-  'get_capabilities', 'get_backlinks', 'get_workspace', 'list_pages', 'get_page', 'get_page_children', 'create_page', 'update_page', 'move_page', 'reorder_pages',
+  'get_capabilities', 'get_backlinks', 'list_row_attachments', 'attach_file_to_row', 'get_workspace', 'list_pages', 'get_page', 'get_page_children', 'create_page', 'update_page', 'move_page', 'reorder_pages',
   'get_document', 'get_document_blocks', 'get_block', 'get_block_rich_text', 'set_block_rich_text', 'append_blocks', 'append_markdown', 'export_document_markdown', 'insert_blocks', 'move_block', 'duplicate_block', 'delete_block',
   'list_databases', 'list_database_fields', 'get_database',
   'get_database_schema', 'create_database', 'update_database', 'duplicate_database', 'move_database', 'duplicate_page', 'create_database_field',

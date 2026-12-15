@@ -189,6 +189,58 @@ export function cloneNativeFieldCell(state, fieldId, newId, actorUid) {
   return true;
 }
 
+export function readNativeMediaItems(state, fieldId) {
+  const cell = state.row.get('cells').get(fieldId);
+  if (cell === undefined) return [];
+  const data = cell instanceof Y.Map && cell.get('data');
+  if (!(cell instanceof Y.Map) || Number(cell.get('field_type')) !== 14 ||
+      cell.has('source_field_type') && Number(cell.get('source_field_type')) !== 14 ||
+      data !== undefined && !(data instanceof Y.Array)) {
+    throw new ToolError('VERSION_CONFLICT', 'ساختار سلول فایل معتبر نیست.');
+  }
+  return (data?.toArray() ?? []).map((entry) => {
+    let item;
+    try { item = JSON.parse(entry); } catch { /* rejected below */ }
+    if (!item || typeof item.id !== 'string' || typeof item.url !== 'string' || typeof item.name !== 'string' ||
+        !Number.isInteger(item.file_type) || ![1, 2].includes(item.upload_type)) {
+      throw new ToolError('VERSION_CONFLICT', 'قالب یکی از فایل‌های سلول معتبر نیست.');
+    }
+    return item;
+  });
+}
+
+// Append one editor-compatible file entry, retaining the existing Y.Array.
+export async function appendNativeRowMedia(context, fieldId, item, expectedRevision, actorUid) {
+  const state = await readNativeRow({ ...context, write: true });
+  try {
+    if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از پیش‌نمایش تغییر کرده است.');
+    const items = readNativeMediaItems(state, fieldId);
+    if (items.length >= 100 || items.some((entry) => entry.id === item.id)) {
+      throw new ToolError('LIMIT_EXCEEDED', 'سقف فایل‌های سلول پر است یا شناسه تکراری است.');
+    }
+    const before = Y.encodeStateVector(state.doc), cells = state.row.get('cells');
+    const now = String(Math.floor(Date.now() / 1000));
+    state.doc.transact(() => {
+      let cell = cells.get(fieldId);
+      if (!cell) { cell = new Y.Map(); cell.set('created_at', now); cell.set('field_type', 14); cells.set(fieldId, cell); }
+      let data = cell.get('data');
+      if (!data) { data = new Y.Array(); cell.set('data', data); }
+      data.push([JSON.stringify(item)]);
+      cell.set('last_modified', now); state.row.set('last_modified', now);
+      if (typeof actorUid === 'string' && /^\d+$/.test(actorUid)) state.row.set('last_edited_by', actorUid);
+    }, 'hambaft-mcp');
+    const update = Y.encodeStateAsUpdate(state.doc, before);
+    const current = await readNativeRow({ ...context, write: true });
+    try {
+      if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام افزودن فایل تغییر کرده است.');
+    } finally { current.doc.destroy(); }
+    const revision = createHash('sha256').update(Y.encodeStateAsUpdate(state.doc)).digest('hex');
+    await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update',
+      context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
+    return { row_id: context.rowId, revision, attachment: item };
+  } finally { state.doc.destroy(); }
+}
+
 export async function copyNativeRowCell(context, fieldId, newId, expectedRevision, actorUid) {
   const state = await readNativeRow({ ...context, write: true });
   try {

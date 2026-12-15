@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
-import { readNativeRow, updateNativeRow } from './native-row.js';
+import { appendNativeRowMedia, readNativeMediaItems, readNativeRow, updateNativeRow } from './native-row.js';
 
 const workspaceId = '12345678-1234-4234-8234-123456789abc';
 const databaseId = '12345678-1234-4234-8234-123456789aaa';
@@ -71,4 +71,26 @@ test('rejects unauthorized and formatted cell updates', async () => {
   await assert.rejects(updateNativeRow(context, fields, { name: 'x' }, next, '123'), (e) => e.code === 'VERSION_CONFLICT');
   assert.equal(f.getWrites(), 0);
   f.doc.destroy();
+});
+
+test('appends media as the editor Y.Array and rejects stale or invalid cells', async () => {
+  const f = fixture();
+  const context = { cloud: f.cloud, token: 'test', workspaceId, databaseId, rowId };
+  const getRevision = async () => { const s = await readNativeRow(context); try { return s.revision; } finally { s.doc.destroy(); } };
+  const item = { id: 'one', name: 'سند.pdf', url: 'https://app.hambaft.ir/file', file_type: 3, upload_type: 2 };
+  try {
+    const revision = await getRevision();
+    await appendNativeRowMedia(context, 'files', item, revision, '123');
+    const s = await readNativeRow(context);
+    try {
+      assert.deepEqual(readNativeMediaItems(s, 'files'), [item]);
+      assert.ok(s.row.get('cells').get('files').get('data') instanceof Y.Array);
+      assert.throws(() => readNativeMediaItems(s, 'name'), (e) => e.code === 'VERSION_CONFLICT');
+    } finally { s.doc.destroy(); }
+    await assert.rejects(appendNativeRowMedia(context, 'files', { ...item, id: 'two' }, revision, '123'),
+      (e) => e.code === 'VERSION_CONFLICT');
+    await appendNativeRowMedia(context, 'files', { ...item, id: 'two' }, await getRevision(), '123');
+    assert.equal(f.row.get('cells').get('files').get('data').length, 2);
+    assert.equal(f.getWrites(), 2);
+  } finally { f.doc.destroy(); }
 });
