@@ -58,9 +58,12 @@ export function FormPreviewButton({
   // replace a question underneath an answer being tried in this preview.
   const handleOpen = useCallback(() => {
     if (!fieldsMap) return;
-    setSchema(buildFormPreviewSchema(snapshot, fieldsMap));
+    setSchema({
+      ...buildFormPreviewSchema(snapshot, fieldsMap),
+      submit_label: t('form.preview.checkAnswer', { defaultValue: 'Check test answer' }),
+    });
     setOpen(true);
-  }, [fieldsMap, snapshot]);
+  }, [fieldsMap, snapshot, t]);
   const handleClose = useCallback(() => setOpen(false), []);
   const notifyPreviewValid = useCallback(() => {
     toast.success(t('form.preview.valid', { defaultValue: 'Submission valid — looks good!' }));

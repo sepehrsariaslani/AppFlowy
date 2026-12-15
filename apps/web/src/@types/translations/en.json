@@ -4788,6 +4788,7 @@
       "loading": "Loading preview…",
       "loadError": "Preview couldn’t load. Close it and refresh the page to try again.",
       "close": "Close preview",
+      "checkAnswer": "Check test answer",
       "valid": "Submission valid — looks good!"
     },
     "menuName": "Form",
