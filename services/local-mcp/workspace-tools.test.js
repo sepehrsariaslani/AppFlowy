@@ -1,0 +1,293 @@
+import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { JsonStore } from './store.js';
+import { queryGridView, queryRows, ToolError } from './tool-query.js';
+import { databaseAccess, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
+
+const ws = '12345678-1234-4234-8234-123456789abc';
+const user = '12345678-1234-4234-8234-123456789def';
+const db = '12345678-1234-4234-8234-123456789aaa';
+const target = '12345678-1234-4234-8234-123456789bbb';
+const page = '12345678-1234-4234-8234-123456789ccc';
+const row = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const base = '/api/workspace/' + ws;
+const fields = [
+  { id: 'name', name: 'نام', field_type: 'RichText' },
+  { id: 'number', name: 'تعداد', field_type: 'Number' },
+  { id: 'rel', name: 'کالا', field_type: 'Relation', type_option: { database_id: target } },
+];
+function fixture() {
+  const calls = [];
+  let locked = false;
+  let writable = true;
+  let numberOffset = 0;
+  const cloud = async (path, token, options = {}) => {
+    calls.push({ path, method: options.method ?? 'GET', body: options.body });
+    const url = new URL(path, 'http://cloud');
+    if (url.pathname === '/api/workspace') return [{ workspace_id: ws, role: 'Owner' }];
+    if (url.pathname.endsWith('/permission')) {
+      const id = url.pathname.split('/').at(-2);
+      return { object_id: id, collab_type: 1, governing_view_id: page, can_read: true, can_write: writable };
+    }
+    if (url.pathname.endsWith('/folder')) return { view_id: url.searchParams.get('root_view_id'), access_level: writable ? 50 : 10, is_locked: locked };
+    if (url.pathname.endsWith('/page-view/' + page)) return { view: { view_id: page, name: 'صفحه' } };
+    if (url.pathname === base + '/database') return [{ id: db, views: [{ view_id: page }] }];
+    if (url.pathname.endsWith('/fields')) return fields;
+    if (url.pathname.endsWith('/row') && options.method === 'POST') return row(999);
+    if (url.pathname.endsWith('/row')) return Array.from({ length: 215 }, (_, i) => ({ id: row(i + 1) }));
+    if (url.pathname.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => {
+      const n = Number(id.slice(-12));
+      return { id, cells: { 'نام': n % 2 ? 'کالا' : 'کالا جدید', 'تعداد': n + numberOffset } };
+    });
+    if (url.pathname.endsWith('/json')) return { collab: { data: {
+      database_id: db, cells: { rel: { field_type: 10, data: [row(1)] } },
+    } } };
+    if (options.method === 'POST') return null;
+    throw new Error('Unexpected fixture path: ' + path);
+  };
+  return { cloud, calls, setLocked: (v) => { locked = v; }, setWritable: (v) => { writable = v; }, change: () => { numberOffset++; } };
+}
+
+async function makeContext(t, f) {
+  const dir = await mkdtemp(join(tmpdir(), 'hambaft-tools-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const store = await new JsonStore(join(dir, 'store.json')).open();
+  return { cloud: f.cloud, token: 'test', workspaceId: ws, userId: user, scope: 'read write delete admin', store };
+}
+
+test('paginates more than 100 rows and detects changed filtered snapshots', async () => {
+  const f = fixture();
+  const options = { cloud: f.cloud, base, token: 'test' };
+  const first = await queryRows({ ...options, args: { database_id: db, limit: 100 } });
+  const second = await queryRows({ ...options, args: { database_id: db, limit: 100, cursor: first.next_cursor } });
+  const third = await queryRows({ ...options, args: { database_id: db, limit: 100, cursor: second.next_cursor } });
+  assert.equal(first.rows.length, 100);
+  assert.equal(second.rows.length, 100);
+  assert.equal(third.rows.length, 15);
+  assert.equal(third.has_more, false);
+  assert.equal(new Set([...first.rows, ...second.rows, ...third.rows].map((r) => r.id)).size, 215);
+  const args = { database_id: db, limit: 10, search: 'کالا', filters: {
+    operator: 'and', conditions: [{ field_id: 'number', operator: 'gte', value: 100 }],
+  }, sorts: [{ field_id: 'number', direction: 'desc' }] };
+  const filtered = await queryRows({ ...options, args });
+  assert.equal(filtered.rows[0].cells['تعداد'], 215);
+  f.change();
+  await assert.rejects(queryRows({ ...options, args: { ...args, cursor: filtered.next_cursor } }), (e) => e.code === 'VERSION_CONFLICT');
+});
+
+test('traverses only authorized relation targets and pages relation searches', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  let denyTarget = false;
+  const cloud = async (path, token, options = {}) => {
+    if (path.includes('/collab/' + target + '/permission') && denyTarget) {
+      return { object_id: target, collab_type: 1, can_read: false };
+    }
+    if (path.includes('/collab/') && path.includes('/json?')) {
+      const id = path.split('/collab/')[1].split('/')[0];
+      return { collab: { data: { database_id: db, cells: { rel: {
+        field_type: 10, data: Number(id.slice(-12)) % 2 ? [row(1)] : [row(2)],
+      } } } } };
+    }
+    return f.cloud(path, token, options);
+  };
+  const context = { ...ctx, cloud };
+  const graph = await executeExtended('get_relation_graph', { database_id: db, depth: 2 }, context);
+  assert.deepEqual(graph.database_ids, [db, target]);
+  assert.equal(graph.edges.length, 2);
+  denyTarget = true;
+  const restricted = await executeExtended('get_relation_graph', { database_id: db }, context);
+  assert.deepEqual(restricted.database_ids, [db]);
+  assert.deepEqual(restricted.edges, []);
+  await assert.rejects(executeExtended('search_by_relation', {
+    database_id: db, field_id: 'rel', target_row_id: row(1),
+  }, context), (e) => e.code === 'PERMISSION_DENIED');
+  denyTarget = false;
+  const args = { database_id: db, field_id: 'rel', target_row_id: row(1), limit: 3 };
+  const first = await executeExtended('search_by_relation', args, context);
+  assert.deepEqual(first.rows.map((r) => r.id), [row(1), row(3)]);
+  assert.equal(first.scanned, 3);
+  const next = await executeExtended('search_by_relation', { ...args, cursor: first.next_cursor }, context);
+  assert.deepEqual(next.rows.map((r) => r.id), [row(5)]);
+  await assert.rejects(executeExtended('search_by_relation', {
+    ...args, target_row_id: row(2), cursor: first.next_cursor,
+  }, context), (e) => e.code === 'VALIDATION_ERROR');
+});
+
+test('queries saved grid order and sorts and rejects unsupported saved filters', async () => {
+  const f = fixture();
+  const view = { id: page, layout: 0, filters: [], groups: [], sorts: [{ field_id: 'number', condition: 1 }],
+    row_orders: [{ id: row(1) }, { id: row(3) }, { id: row(2) }, { id: row(4), is_deleted: true }] };
+  const context = { cloud: f.cloud, base, token: 'test', databaseId: db, view, args: { limit: 2 } };
+  const first = await queryGridView(context);
+  assert.deepEqual(first.rows.map((r) => r.id), [row(3), row(2)]);
+  const next = await queryGridView({ ...context, args: { limit: 2, cursor: first.next_cursor } });
+  assert.deepEqual(next.rows.map((r) => r.id), [row(1)]);
+  f.change();
+  await assert.rejects(queryGridView({ ...context, args: { cursor: first.next_cursor } }), (e) => e.code === 'VERSION_CONFLICT');
+  await assert.rejects(queryGridView({ ...context, view: { ...view, filters: [{}] } }), (e) => e.code === 'UNSUPPORTED_CAPABILITY');
+});
+
+test('reads relation cells through authorized collabs and validates relation writes', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  const result = await executeExtended('query_database', { database_id: db, limit: 2, include_relations: true }, ctx);
+  assert.deepEqual(result.rows[0].relations.rel, [row(1)]);
+  const schema = await executeExtended('get_relation_schema', { database_id: db, field_id: 'rel' }, ctx);
+  assert.equal(schema.target_database_id, target);
+  const related = await executeExtended('list_related_rows', { database_id: db, row_id: row(2), field_id: 'rel' }, ctx);
+  assert.equal(related.rows[0].id, row(1));
+  await assert.rejects(executeExtended('get_relation_schema', { database_id: db, field_id: 'number' }, ctx),
+    (e) => e.code === 'VALIDATION_ERROR');
+  const created = await executeExtended('create_database_row', {
+    database_id: db, cells: { name: 'آزمایش', number: 2, rel: [row(1)] }, idempotency_key: 'create-row-1',
+  }, ctx);
+  assert.equal(created.row_id, row(999));
+  assert.deepEqual(f.calls.find((c) => c.method === 'POST' && c.path.endsWith('/row')).body.cells.rel, { row_ids: [row(1)] });
+  await assert.rejects(executeExtended('create_database_row', {
+    database_id: db, cells: { rel: [target] }, idempotency_key: 'create-row-2',
+  }, ctx), (e) => e.code === 'RESOURCE_NOT_FOUND');
+  await assert.rejects(executeExtended('create_database_row', {
+    database_id: db, cells: { number: 'bad' }, idempotency_key: 'create-row-3',
+  }, ctx), (e) => e.code === 'INVALID_FIELD_TYPE');
+});
+
+test('creates linked views using the web payload and verifies the returned identity', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  const parent = '12345678-1234-4234-8234-123456789ddd';
+  const cloud = async (path, token, options = {}) => {
+    if (path.endsWith('/page-view/' + page)) return { view: { parent_view_id: parent, extra: { embedded: true } } };
+    if (path.endsWith('/database-view')) {
+      assert.deepEqual(options.body, { parent_view_id: parent, database_id: db, embedded: true, layout: 2, name: 'برد' });
+      return { view_id: target, database_id: db };
+    }
+    return f.cloud(path, token, options);
+  };
+  const result = await executeExtended('create_database_view', { view_id: page, name: 'برد', layout: 'board', idempotency_key: 'view-create-1' }, { ...ctx, cloud });
+  assert.equal(result.view_id, target);
+});
+
+test('reads history and checks comment permission before replying or resolving', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  let canComment = false;
+  const writes = [];
+  const cloud = async (path, token, options = {}) => {
+    if (path.endsWith('/page-view/' + page)) return { view: { view_id: page, layout: 0, is_locked: false } };
+    if (path.includes('/permission?collab_type=0')) return { object_id: page, collab_type: 0, can_read: true, can_comment: canComment };
+    if (path.includes('/inline-comment')) {
+      if (options.method) writes.push({ path, ...options });
+      return options.method ? { comment_id: target } : { comments: [], has_more: false, next_offset: null };
+    }
+    if (path.includes('/history?')) return [{ version: target, changed_at: '2026-12-01T00:00:00Z' }];
+    return f.cloud(path, token, options);
+  };
+  const context = { ...ctx, cloud };
+  assert.equal((await executeExtended('list_database_history', { database_id: db }, context)).versions.length, 1);
+  assert.equal((await executeExtended('list_inline_comments', { page_id: page }, context)).has_more, false);
+  const reply = { page_id: page, comment_id: target, content: 'پاسخ', idempotency_key: 'reply-001' };
+  await assert.rejects(executeExtended('reply_inline_comment', reply, context), (e) => e.code === 'PERMISSION_DENIED');
+  canComment = true;
+  await executeExtended('reply_inline_comment', reply, context);
+  await executeExtended('resolve_inline_comment', { page_id: page, comment_id: target, resolved: true, idempotency_key: 'resolve-001' }, context);
+  assert.equal(writes[0].body.reply_comment_id, target);
+  assert.equal(writes[1].body.is_resolved, true);
+});
+
+test('preserves page metadata when changing a cover and rejects a stale revision', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  let extra = { is_pinned: true };
+  let writes = 0;
+  const cloud = async (path, token, options = {}) => {
+    if (path.endsWith('/page-view/' + page)) return { view: { view_id: page, name: 'صفحه', extra } };
+    if (path.endsWith('/update-extra')) { writes++; extra = JSON.parse(options.body.extra); return null; }
+    return f.cloud(path, token, options);
+  };
+  const context = { ...ctx, cloud };
+  const { revision } = await executeExtended('get_page', { page_id: page, include_revision: true }, context);
+  const args = { page_id: page, cover: { type: 'color', value: '#123456' }, expected_revision: revision, idempotency_key: 'cover-001' };
+  await executeExtended('set_page_cover', args, context);
+  assert.equal(extra.is_pinned, true);
+  assert.equal(extra.cover.value, '#123456');
+  await assert.rejects(executeExtended('set_page_cover', args, context), (e) => e.code === 'VERSION_CONFLICT');
+  assert.equal(writes, 1);
+});
+
+test('validates bulk updates before any write', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  const cloud = async (path, token, options) => path === '/api/user/profile' ? { uuid: user, uid_string: '42' } : f.cloud(path, token, options);
+  await assert.rejects(executeExtended('bulk_update_database_rows', {
+    database_id: db, rows: [{ row_id: row(1), cells: { number: 'نامعتبر' }, expected_revision: 'a'.repeat(64) }],
+    idempotency_key: 'bulk-update-1',
+  }, { ...ctx, cloud }), (e) => e.code === 'INVALID_FIELD_TYPE');
+  assert.equal(f.calls.filter((c) => c.method === 'POST').length, 0);
+});
+
+test('denies locked and read-only writes before mutation', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  f.setLocked(true);
+  await assert.rejects(databaseAccess(f.cloud, 'test', base, db, true), (e) => e.code === 'PERMISSION_DENIED');
+  await assert.rejects(executeExtended('update_page', { page_id: page, name: 'تغییر', idempotency_key: 'update-page-1' }, ctx),
+    (e) => e.code === 'PERMISSION_DENIED');
+  f.setLocked(false);
+  f.setWritable(false);
+  await assert.rejects(databaseAccess(f.cloud, 'test', base, db, true), (e) => e.code === 'PERMISSION_DENIED');
+  assert.equal(f.calls.filter((c) => c.method !== 'GET').length, 0);
+});
+
+test('validates every bulk row before starting writes', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  const args = { database_id: db, rows: [{ cells: { name: 'اول' } }, { cells: { number: 'نامعتبر' } }], idempotency_key: 'bulk-create-1' };
+  await assert.rejects(executeExtended('bulk_create_database_rows', args, ctx), (e) => e.code === 'INVALID_FIELD_TYPE');
+  assert.equal(f.calls.filter((c) => c.method === 'POST').length, 0);
+  const result = await executeExtended('bulk_create_database_rows', { ...args, rows: [{ cells: { name: 'اول' } }, { cells: { number: 2 } }] }, ctx);
+  assert.equal(result.row_ids.length, 2);
+});
+
+test('reserves idempotency keys, rejects changed requests and records uncertain outcomes', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  const args = { page_id: page, name: 'جدید', idempotency_key: 'update-page-2' };
+  let writes = 0;
+  const first = await runAudited('update_page', args, ctx, async () => { writes++; return { page_id: page }; });
+  const replay = await runAudited('update_page', args, ctx, async () => { writes++; });
+  assert.equal(writes, 1);
+  assert.equal(replay.replayed, true);
+  assert.equal(first.operationId, replay.operationId);
+  f.setLocked(true);
+  await assert.rejects(runAudited('update_page', args, ctx, async () => {}), (e) => e.code === 'PERMISSION_DENIED');
+  f.setLocked(false);
+  await assert.rejects(runAudited('update_page', { ...args, name: 'دیگر' }, ctx, async () => {}), (e) => e.code === 'VERSION_CONFLICT');
+  const uncertain = { ...args, idempotency_key: 'update-page-3' };
+  await assert.rejects(runAudited('update_page', uncertain, ctx, async () => { throw new Error('timeout'); }));
+  await assert.rejects(runAudited('update_page', uncertain, ctx, async () => {}), (e) => e.code === 'VERSION_CONFLICT');
+});
+
+test('destructive previews are user-bound, single-use and recoverable', async (t) => {
+  const f = fixture();
+  const ctx = await makeContext(t, f);
+  const preview = await executeExtended('preview_changes', { operation: 'delete_page', page_id: page }, ctx);
+  const args = { preview_id: preview.preview_id, confirm: true, idempotency_key: 'delete-page-1' };
+  await assert.rejects(executeExtended('apply_changes', args, { ...ctx, userId: target }), (e) => e.code === 'VERSION_CONFLICT');
+  await assert.rejects(executeExtended('apply_changes', { ...args, confirm: false }, ctx), (e) => e.code === 'VALIDATION_ERROR');
+  const applied = await runAudited('apply_changes', args, ctx, () => executeExtended('apply_changes', args, ctx));
+  assert.equal(applied.data.trashed, true);
+  await assert.rejects(executeExtended('apply_changes', args, ctx), (e) => e.code === 'VERSION_CONFLICT');
+  const rollback = await executeExtended('rollback_changes', { operation_id: applied.operationId, confirm: true, idempotency_key: 'restore-page-1' }, ctx);
+  assert.equal(rollback.restored, true);
+  await assert.rejects(executeExtended('rollback_changes', { operation_id: applied.operationId, confirm: true, idempotency_key: 'restore-page-2' }, ctx),
+    (e) => e.code === 'VERSION_CONFLICT');
+});
+
+test('rejects unexpected arguments and unsafe types', () => {
+  assert.throws(() => validateSchema({ type: 'object', additionalProperties: false, properties: {} }, { extra: true }), ToolError);
+  assert.throws(() => validateSchema({ type: 'string', format: 'uuid' }, 'not-a-uuid'), ToolError);
+});

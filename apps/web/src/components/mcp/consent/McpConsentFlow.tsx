@@ -72,9 +72,11 @@ export function McpConsentFlow({ request, onLoginRequired }: McpConsentFlowProps
   if (outcome?.kind === 'cancelled') return <McpConsentCancelledView name={name} />;
   if (outcome?.kind === 'request-sent') return <McpConsentRequestSentView name={name} />;
   if (failure) {
-    return errorView(failure.reason, failure.dismissible ? consent.dismissFailure : undefined, {
-      offerCancel: !failure.fromDeny,
-    });
+    const retry = failure.reason === 'invalid_session'
+      ? consent.reload
+      : failure.dismissible ? consent.dismissFailure : undefined;
+
+    return errorView(failure.reason, retry, { offerCancel: !failure.fromDeny });
   }
 
   if (load.kind === 'loading') return <McpConsentLoading />;

@@ -12,7 +12,7 @@
 export const MCP_SERVER_NAME = 'hambaft';
 
 /** OAuth scopes the AppFlowy MCP server supports, in canonical order. */
-export const MCP_SCOPES = ['read', 'write', 'admin'] as const;
+export const MCP_SCOPES = ['read', 'write', 'delete', 'admin'] as const;
 
 export type McpScope = (typeof MCP_SCOPES)[number];
 
@@ -225,7 +225,7 @@ export function parseScopes(scope?: string | null): McpScope[] {
 export function scopeLevel(scope?: string | null): McpScopeLevel {
   const scopes = parseScopes(scope);
 
-  if (scopes.includes('admin')) return 'full';
+  if (scopes.includes('admin') || scopes.includes('delete')) return 'full';
   if (scopes.includes('write')) return 'write';
   return 'read';
 }

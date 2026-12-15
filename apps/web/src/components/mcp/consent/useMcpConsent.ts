@@ -359,6 +359,7 @@ export function useMcpConsent(request: McpConsentRequest, onLoginRequired: () =>
   const reload = useCallback(() => {
     setFailure(null);
     clearTransientCancelFailure();
+    setStatusAttempt((attempt) => attempt + 1);
     setLoadAttempt((attempt) => attempt + 1);
   }, [clearTransientCancelFailure]);
 

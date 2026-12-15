@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-export const RESOURCE_SCOPES = ['read', 'write'];
+export const RESOURCE_SCOPES = ['read', 'write', 'delete', 'admin'];
 export const OAUTH_SCOPES = [...RESOURCE_SCOPES, 'offline_access'];
 
 export function sha256(value) {
@@ -22,31 +22,35 @@ function decodeBase64Url(value) {
   return Buffer.from(value, 'base64url');
 }
 
+function invalidSession(reason) {
+  return Object.assign(new Error('invalid_session'), { reason });
+}
+
 /** Verify the self-hosted GoTrue HS256 access token without retaining it. */
 export function verifyGoTrueToken(token, secret, now = Date.now()) {
-  if (typeof token !== 'string' || token.length > 16_384) throw new Error('invalid_session');
+  if (typeof token !== 'string' || token.length > 16_384) throw invalidSession('token_format');
   const parts = token.split('.');
-  if (parts.length !== 3) throw new Error('invalid_session');
+  if (parts.length !== 3) throw invalidSession('token_format');
   let header;
   let claims;
   try {
     header = JSON.parse(decodeBase64Url(parts[0]).toString('utf8'));
     claims = JSON.parse(decodeBase64Url(parts[1]).toString('utf8'));
   } catch {
-    throw new Error('invalid_session');
+    throw invalidSession('token_format');
   }
-  if (header?.alg !== 'HS256' || header?.typ && header.typ !== 'JWT') throw new Error('invalid_session');
+  if (header?.alg !== 'HS256' || header?.typ && header.typ !== 'JWT') throw invalidSession('token_algorithm');
   const expected = createHmac('sha256', secret).update(`${parts[0]}.${parts[1]}`).digest();
   let actual;
   try {
     actual = decodeBase64Url(parts[2]);
   } catch {
-    throw new Error('invalid_session');
+    throw invalidSession('token_format');
   }
-  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw new Error('invalid_session');
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) throw invalidSession('token_signature');
   const nowSeconds = Math.floor(now / 1000);
   if (!Number.isInteger(claims.exp) || claims.exp <= nowSeconds || (claims.nbf && claims.nbf > nowSeconds + 30)) {
-    throw new Error('invalid_session');
+    throw invalidSession('token_expired');
   }
   // Self-hosted GoTrue can issue user sessions with an empty role or the
   // application's supabase_admin role. Require a real session identifier
@@ -54,9 +58,9 @@ export function verifyGoTrueToken(token, secret, now = Date.now()) {
   if (!['authenticated', '', 'supabase_admin'].includes(claims.role) ||
       !['authenticated', ''].includes(claims.aud) ||
       claims.is_anonymous === true || !isUuid(claims.session_id) || !isUuid(claims.sub)) {
-    throw new Error('invalid_session');
+    throw invalidSession('token_claims');
   }
-  if (typeof claims.email !== 'string' || !claims.email) throw new Error('invalid_session');
+  if (typeof claims.email !== 'string' || !claims.email) throw invalidSession('token_claims');
   return claims;
 }
 

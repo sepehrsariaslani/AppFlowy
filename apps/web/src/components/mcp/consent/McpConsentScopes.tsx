@@ -11,6 +11,7 @@ import { CONSENT_CHECK_MARK, CONSENT_CHECKBOX, CONSENT_CHECKBOX_TARGET } from '.
 export const SCOPE_TEXT = {
   read: { title: 'mcp.consent.scopeReadTitle', description: 'mcp.consent.scopeReadDescription' },
   write: { title: 'mcp.consent.scopeWriteTitle', description: 'mcp.consent.scopeWriteDescription' },
+  delete: { title: 'mcp.consent.scopeDeleteTitle', description: 'mcp.consent.scopeDeleteDescription' },
   admin: { title: 'mcp.consent.scopeAdminTitle', description: 'mcp.consent.scopeAdminDescription' },
 } as const;
 
@@ -26,7 +27,7 @@ export function McpConsentScopes({ scopes, onToggle, disabled }: McpConsentScope
   const { t } = useTranslation();
   const groupId = useId();
   const local = isLocalOnlyMode();
-  const visibleScopes = local ? MCP_SCOPES.filter((scope) => scope !== 'admin') : MCP_SCOPES;
+  const visibleScopes = MCP_SCOPES;
 
   return (
     <fieldset className='flex min-w-0 flex-col gap-1' disabled={disabled}>
@@ -54,13 +55,18 @@ export function McpConsentScopes({ scopes, onToggle, disabled }: McpConsentScope
             </span>
             <span className='flex min-w-0 flex-col'>
               <span className={cn('text-sm', disabled ? 'text-text-tertiary' : 'text-text-primary')}>
-                {t(local && scope === 'read' ? 'mcp.consent.localReadTitle' : SCOPE_TEXT[scope].title)}
+                {t(local && scope === 'read' ? 'mcp.consent.localReadTitle'
+                  : local && scope === 'write' ? 'mcp.consent.localWriteTitle'
+                  : local && scope === 'admin' ? 'mcp.consent.localAdminTitle' : SCOPE_TEXT[scope].title)}
               </span>
               <span
                 id={descriptionId}
                 className={cn('text-xs leading-[18px]', disabled ? 'text-text-tertiary' : 'text-text-secondary')}
               >
-                {t(local ? (scope === 'read' ? 'mcp.consent.localReadDescription' : 'mcp.consent.localWriteDescription') : SCOPE_TEXT[scope].description)}
+                {t(local
+                  ? { read: 'mcp.consent.localReadDescription', write: 'mcp.consent.localWriteDescription',
+                      delete: 'mcp.consent.scopeDeleteDescription', admin: 'mcp.consent.localAdminDescription' }[scope]
+                  : SCOPE_TEXT[scope].description)}
               </span>
             </span>
           </label>

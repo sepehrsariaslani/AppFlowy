@@ -103,7 +103,7 @@ export function initialConsentScopes(scope?: string | null): McpScope[] {
 export function isReadOnlyConsentRequest(scope?: string | null): boolean {
   const requested = parseScopes(scope);
 
-  return !requested.includes('write') && !requested.includes('admin');
+  return !requested.some((scope) => scope !== 'read');
 }
 
 /**
@@ -201,7 +201,7 @@ const CONSENT_REASON_POLICY = {
   guest_not_allowed: { message: true, retryable: false, fatal: true, cancellable: true, account: true },
   not_workspace_member: { message: true, retryable: false, fatal: true, cancellable: true, account: true },
   not_workspace_owner: { message: true, retryable: false, fatal: false, cancellable: true, account: false },
-  invalid_session: { message: true, retryable: false, fatal: false, cancellable: true, account: true },
+  invalid_session: { message: true, retryable: true, fatal: false, cancellable: true, account: true },
   request_limit: { message: true, retryable: false, fatal: false, cancellable: true, account: false },
   rate_limited: { message: true, retryable: true, fatal: false, cancellable: true, account: false },
   temporarily_unavailable: { message: true, retryable: true, fatal: false, cancellable: true, account: false },

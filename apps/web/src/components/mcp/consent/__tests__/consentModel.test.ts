@@ -239,7 +239,7 @@ describe('reasons', () => {
   it('ends the flow for AI app connections turned off, with nothing to retry, cancel or switch', () => {
     expect(consentErrorMessageKey('mcp_disabled')).toBe('mcp.consent.errors.mcp_disabled');
     expect(en.mcp.consent.errors.mcp_disabled).toBe(
-      'AI app connections are turned off on this AppFlowy server. Ask your administrator.'
+      'AI app connections are turned off on this Hambaft server. Ask your administrator.'
     );
     expect(isFatalConsentReason('mcp_disabled')).toBe(true);
     expect(isRetryableConsentReason('mcp_disabled')).toBe(false);

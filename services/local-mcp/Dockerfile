@@ -2,7 +2,9 @@ ARG NODE_IMAGE=node:24-alpine
 FROM ${NODE_IMAGE}
 ENV NODE_ENV=production
 WORKDIR /app
-COPY package.json server.js store.js oauth.js ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+COPY server.js store.js oauth.js tool-query.js workspace-tools.js native-row.js native-database.js native-document.js ./
 USER 10001:10001
 EXPOSE 8002
 CMD ["node", "server.js"]

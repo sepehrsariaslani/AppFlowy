@@ -2,6 +2,8 @@ import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 
 import { JsonStore } from './store.js';
+import { ToolError } from './tool-query.js';
+import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited } from './workspace-tools.js';
 import {
   OAUTH_SCOPES,
   buildRedirectUri,
@@ -20,9 +22,7 @@ const MAX_BODY_BYTES = 1024 * 1024;
 const ACCESS_TTL_SECONDS = 15 * 60;
 const REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60;
 const CODE_TTL_SECONDS = 120;
-const MAX_QUERY_ROWS = 100;
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
-const FIELD_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
 class HttpError extends Error {
   constructor(status, error, reason = error, description = error) {
@@ -90,12 +90,25 @@ function bearerFrom(req) {
   return header.slice(7).trim() || undefined;
 }
 
+const lastSessionWarning = new Map();
+function reportSessionFailure(reason) {
+  // Only fixed diagnostic codes are logged. Never include a token or identity.
+  const allowed = ['token_format', 'token_algorithm', 'token_signature', 'token_expired', 'token_claims', 'cloud_rejected_session'];
+  const code = allowed.includes(reason) ? reason : 'token_format';
+  const now = Date.now();
+  if (now - (lastSessionWarning.get(code) ?? 0) >= 30000) {
+    lastSessionWarning.set(code, now);
+    console.warn('[local-mcp] session rejected:', code);
+  }
+}
+
 function requireMcpUser(req, config) {
   const token = bearerFrom(req);
   if (!token) throw new HttpError(401, 'invalid_session', 'invalid_session', 'ابتدا وارد حساب کاربری شوید.');
   try {
     return { token, claims: verifyGoTrueToken(token, config.jwtSecret) };
-  } catch {
+  } catch (error) {
+    reportSessionFailure(error.reason);
     throw new HttpError(401, 'invalid_session', 'invalid_session', 'نشست ورود معتبر نیست؛ دوباره وارد شوید.');
   }
 }
@@ -147,12 +160,15 @@ function userRole(workspace) {
   return 'guest';
 }
 
-function extractData(payload) {
+function extractData(payload, allowEmpty = false) {
   if (!payload || typeof payload !== 'object') throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
   if ('code' in payload && payload.code !== 'Ok' && payload.code !== 'OK' && payload.code !== 0) {
     throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable', 'سرویس محلی داده را نپذیرفت.');
   }
-  if (!('data' in payload)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+  if (!('data' in payload)) {
+    if (allowEmpty) return null;
+    throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+  }
   return payload.data;
 }
 
@@ -168,17 +184,22 @@ function createCloudApi(config, fetchImpl) {
         headers: {
           authorization: `Bearer ${token}`,
           accept: 'application/json',
+          ...(path.endsWith('/web-update') ? { 'client-version': 'web', 'device-id': 'hambaft-mcp' } : {}),
+          ...(path.includes('/inline-comment') ? { 'device-id': 'hambaft-mcp' } : {}),
           ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
       });
-      if (response.status === 401) throw new HttpError(401, 'invalid_session', 'invalid_session');
+      if (response.status === 401) {
+        reportSessionFailure('cloud_rejected_session');
+        throw new HttpError(401, 'invalid_session', 'invalid_session');
+      }
       if (response.status === 403 || response.status === 404) {
         throw new HttpError(403, 'forbidden', 'not_workspace_member', 'این حساب به workspace انتخاب‌شده دسترسی ندارد.');
       }
       if (!response.ok) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
       const payload = await response.json();
-      return extractData(payload);
+      return extractData(payload, options.method && options.method !== 'GET');
     } catch (error) {
       if (error instanceof HttpError) throw error;
       throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable', 'ارتباط با Cloud محلی برقرار نشد.');
@@ -231,10 +252,14 @@ function protocolError(id, code, message) {
   return { jsonrpc: '2.0', id: id ?? null, error: { code, message } };
 }
 
-function toolResult(value, isError = false) {
+function toolResult(value, isError = false, meta) {
+  const structured = meta
+    ? isError ? { success: false, error: value, meta, warnings: [] }
+      : { success: true, data: value, meta, warnings: [] }
+    : typeof value === 'object' && value !== null ? Array.isArray(value) ? { items: value } : value : undefined;
   return {
-    content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
-    ...(typeof value === 'object' && value !== null ? { structuredContent: Array.isArray(value) ? { items: value } : value } : {}),
+    content: [{ type: 'text', text: typeof value === 'string' && !meta ? value : JSON.stringify(meta ? structured : value, null, 2) }],
+    ...(structured ? { structuredContent: structured } : {}),
     ...(isError ? { isError: true } : {}),
   };
 }
@@ -242,85 +267,68 @@ function toolResult(value, isError = false) {
 const TOOL_DEFINITIONS = [
   {
     name: 'list_databases',
-    description: 'فهرست پایگاه‌های دادهٔ workspace مجازشده را همراه شناسه و نام نمایش برمی‌گرداند.',
+    description: 'فهرست پایگاه‌های دادهٔ مجاز فضای کاری را همراه نام و شناسه نمایش می‌دهد.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
     requiredScope: 'read',
   },
   {
     name: 'list_database_fields',
-    description: 'فیلدهای یک پایگاه داده را همراه شناسه، نوع و مشخص‌بودن فیلد اصلی برمی‌گرداند.',
+    description: 'فیلدهای پایگاه داده را همراه شناسه و نوع می‌خواند.',
     inputSchema: {
       type: 'object',
-      properties: { database_id: { type: 'string', description: 'شناسهٔ پایگاه داده از ابزار list_databases.' } },
+      properties: { database_id: { type: 'string', format: 'uuid' } },
       required: ['database_id'],
       additionalProperties: false,
     },
     requiredScope: 'read',
-  },
-  {
-    name: 'query_database',
-    description: 'ردیف‌های یک پایگاه داده را می‌خواند؛ هر پاسخ حداکثر ۱۰۰ ردیف دارد.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        database_id: { type: 'string', description: 'شناسهٔ پایگاه داده از ابزار list_databases.' },
-        limit: { type: 'integer', minimum: 1, maximum: MAX_QUERY_ROWS, default: 50 },
-      },
-      required: ['database_id'],
-      additionalProperties: false,
-    },
-    requiredScope: 'read',
-  },
-  {
-    name: 'create_database_row',
-    description: 'با مجوز نوشتن، یک ردیف جدید در پایگاه داده ایجاد می‌کند. کلیدهای cells باید شناسهٔ فیلد باشند.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        database_id: { type: 'string', description: 'شناسهٔ پایگاه داده از ابزار list_databases.' },
-        cells: { type: 'object', description: 'مقدار هر فیلد با کلید شناسهٔ فیلد؛ شناسه‌ها را از list_database_fields بگیرید.' },
-      },
-      required: ['database_id', 'cells'],
-      additionalProperties: false,
-    },
-    requiredScope: 'write',
   },
 ];
 
+const ALL_TOOLS = [
+  ...TOOL_DEFINITIONS,
+  ...extendedDefinitions,
+];
+
+const TOOL_OUTPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    success: { type: 'boolean' }, data: {},
+    error: { type: 'object', properties: {
+      code: { type: 'string' }, message: { type: 'string' }, details: { type: 'object' }, retryable: { type: 'boolean' },
+    }, required: ['code', 'message', 'details', 'retryable'] },
+    meta: { type: 'object', properties: {
+      request_id: { type: 'string' }, workspace_id: { type: 'string' }, schema_version: { type: 'string' },
+      operation_id: { type: 'string' }, replayed: { type: 'boolean' },
+    }, required: ['request_id', 'workspace_id', 'schema_version'] },
+    warnings: { type: 'array', items: { type: 'string' } },
+  },
+  required: ['success', 'meta', 'warnings'],
+};
+
+function toolFailure(error) {
+  if (error instanceof ToolError) return {
+    code: error.code, message: error.message, details: error.details, retryable: error.retryable,
+  };
+  if (error instanceof HttpError) return {
+    code: error.status === 401 ? 'INVALID_SESSION' : error.status === 403 ? 'PERMISSION_DENIED'
+      : error.status === 400 ? 'VALIDATION_ERROR' : 'UPSTREAM_ERROR',
+    message: error.message, details: {}, retryable: error.status >= 500,
+  };
+  return { code: 'INTERNAL_ERROR', message: 'اجرای ابزار ناموفق بود.', details: {}, retryable: false };
+}
+
 function validateToolArgs(name, args) {
   if (!args || Array.isArray(args) || typeof args !== 'object') throw new HttpError(400, 'invalid_request', 'invalid_request');
-  if (name === 'list_databases') {
-    if (Object.keys(args).length) throw new HttpError(400, 'invalid_request', 'invalid_request');
-    return {};
-  }
-  if (name === 'list_database_fields') {
-    if (!isUuid(args.database_id)) throw new HttpError(400, 'invalid_request', 'invalid_request', 'شناسهٔ پایگاه داده معتبر نیست.');
+  if (name === 'list_databases' && !Object.keys(args).length) return {};
+  if (name === 'list_database_fields' && Object.keys(args).length === 1 && isUuid(args.database_id)) {
     return { database_id: args.database_id };
   }
-  if (name === 'query_database') {
-    if (!isUuid(args.database_id)) throw new HttpError(400, 'invalid_request', 'invalid_request', 'شناسهٔ پایگاه داده معتبر نیست.');
-    const limit = args.limit === undefined ? 50 : args.limit;
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_QUERY_ROWS) throw new HttpError(400, 'invalid_request', 'invalid_request', 'تعداد ردیف باید بین ۱ تا ۱۰۰ باشد.');
-    return { database_id: args.database_id, limit };
-  }
-  if (name === 'create_database_row') {
-    if (!isUuid(args.database_id) || !args.cells || Array.isArray(args.cells) || typeof args.cells !== 'object') {
-      throw new HttpError(400, 'invalid_request', 'invalid_request', 'شناسه یا سلول‌های ردیف معتبر نیستند.');
-    }
-    const entries = Object.entries(args.cells);
-    if (entries.length > 100 || entries.some(([fieldId, value]) => !FIELD_ID_RE.test(fieldId) || Buffer.byteLength(JSON.stringify(value)) > 32_000)) {
-      throw new HttpError(400, 'invalid_request', 'invalid_request', 'مقادیر فیلد معتبر نیستند یا بیش از اندازه بزرگ‌اند.');
-    }
-    return { database_id: args.database_id, cells: Object.fromEntries(entries) };
-  }
-  throw new HttpError(404, 'method_not_found', 'method_not_found', 'ابزار MCP شناخته‌شده نیست.');
+  throw new HttpError(400, 'invalid_request', 'invalid_request', 'ورودی ابزار معتبر نیست.');
 }
 
 function requireScope(session, scope) {
   const scopes = parseScopes(session.scope);
-  const level = scopes.includes('admin') ? 3 : scopes.includes('write') ? 2 : 1;
-  const required = scope === 'write' ? 2 : 1;
-  if (level < required) throw new HttpError(403, 'insufficient_scope', 'invalid_scope', 'این اتصال مجوز لازم برای اجرای ابزار را ندارد.');
+  if (!scopes.includes(scope)) throw new HttpError(403, 'insufficient_scope', 'invalid_scope', 'این اتصال مجوز لازم برای اجرای ابزار را ندارد.');
 }
 
 function collectViews(view, map) {
@@ -341,39 +349,25 @@ async function executeTool(name, args, session, config, cloudApi) {
     ]);
     const viewNames = new Map();
     collectViews(folder, viewNames);
-    return (Array.isArray(databases) ? databases : []).map((database) => ({
+    if (!Array.isArray(databases)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
+    const accessible = [];
+    for (const database of databases) {
+      try {
+        await databaseAccess(cloudApi, cloudToken, base, database.id);
+        accessible.push(database);
+      } catch (error) {
+        if (!(error instanceof ToolError && error.code === 'PERMISSION_DENIED') && !(error instanceof HttpError && error.status === 403)) throw error;
+      }
+    }
+    return accessible.map((database) => ({
       id: database.id,
       name: viewNames.get(database.id) ?? database.views?.map((view) => viewNames.get(view.view_id)).find(Boolean) ?? 'پایگاه داده',
       views: (database.views ?? []).map((view) => ({ id: view.view_id, name: viewNames.get(view.view_id) ?? null })),
     }));
   }
   if (name === 'list_database_fields') {
+    await databaseAccess(cloudApi, cloudToken, base, args.database_id);
     return await cloudApi(`${base}/database/${args.database_id}/fields`, cloudToken);
-  }
-  if (name === 'query_database') {
-    const rowRefs = await cloudApi(`${base}/database/${args.database_id}/row`, cloudToken);
-    if (!Array.isArray(rowRefs)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
-    const selected = rowRefs.slice(0, args.limit).map((row) => row.id).filter((id) => isUuid(id));
-    if (!selected.length) return { rows: [], truncated: rowRefs.length > args.limit };
-    const params = new URLSearchParams({ ids: selected.join(','), with_doc: 'false' });
-    const rows = await cloudApi(`${base}/database/${args.database_id}/row/detail?${params}`, cloudToken);
-    return { rows, truncated: rowRefs.length > selected.length };
-  }
-  if (name === 'create_database_row') {
-    const fields = await cloudApi(`${base}/database/${args.database_id}/fields`, cloudToken);
-    if (!Array.isArray(fields)) throw new HttpError(502, 'temporarily_unavailable', 'temporarily_unavailable');
-    const byId = new Map(fields.map((field) => [field.id, field]));
-    for (const fieldId of Object.keys(args.cells)) {
-      const field = byId.get(fieldId);
-      if (!field) throw new HttpError(400, 'invalid_request', 'invalid_request', 'فیلدی با این شناسه در پایگاه داده وجود ندارد.');
-      if (/relation|formula|rollup|created.?time|last.?edited/i.test(String(field.field_type))) {
-        throw new HttpError(400, 'invalid_request', 'invalid_request', 'نوشتن مستقیم در این نوع فیلد پشتیبانی نمی‌شود.');
-      }
-    }
-    const rowId = await cloudApi(`${base}/database/${args.database_id}/row`, cloudToken, {
-      method: 'POST', body: { cells: args.cells, document: null },
-    });
-    return { row_id: rowId };
   }
   throw new HttpError(404, 'method_not_found', 'method_not_found');
 }
@@ -391,6 +385,24 @@ function authChallenge(config) {
 export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
   const cloudApi = createCloudApi(config, fetchImpl);
   const rateLimits = new Map();
+  const toolLimits = new Map();
+
+  const limitTool = (session, scope) => {
+    const now = Date.now();
+    const key = `${session.workspace_id}:${session.user_id}:${scope}`;
+    let entry = toolLimits.get(key);
+    if (!entry || entry.resetAt <= now) {
+      if (toolLimits.size >= 10000) {
+        for (const [id, value] of toolLimits) if (value.resetAt <= now) toolLimits.delete(id);
+        if (toolLimits.size >= 10000) throw new ToolError('RATE_LIMITED', 'تعداد درخواست‌ها بیش از حد مجاز است.', true);
+      }
+      entry = { count: 0, resetAt: now + 60000 };
+      toolLimits.set(key, entry);
+    }
+    if (++entry.count > (scope === 'read' ? 120 : 60)) {
+      throw new ToolError('RATE_LIMITED', 'تعداد درخواست‌ها بیش از حد مجاز است.', true);
+    }
+  };
 
   const rateLimit = (req, key, max) => {
     const now = Date.now();
@@ -865,30 +877,42 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
           return;
         }
         if (body.method === 'tools/list') {
-          sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools: TOOL_DEFINITIONS.map(({ requiredScope, ...tool }) => ({
+          sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools: ALL_TOOLS.map(({ requiredScope, destructive, ...tool }) => ({
             ...tool,
-            annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: false, openWorldHint: false },
+            outputSchema: TOOL_OUTPUT_SCHEMA,
+            annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
           })) } });
           return;
         }
         if (body.method === 'tools/call') {
           const name = body.params?.name;
-          const definition = TOOL_DEFINITIONS.find((item) => item.name === name);
+          const definition = ALL_TOOLS.find((item) => item.name === name);
+          const meta = { request_id: randomUUID(), workspace_id: session.workspace_id, schema_version: '1.0' };
           if (!definition) {
-            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult('ابزار درخواستی وجود ندارد.', true) });
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult({
+              code: 'UNSUPPORTED_CAPABILITY', message: 'ابزار درخواستی وجود ندارد.', details: {}, retryable: false,
+            }, true, meta) });
             return;
           }
           try {
             requireScope(session, definition.requiredScope);
-            const args = validateToolArgs(name, body.params?.arguments ?? {});
-            const result = await executeTool(name, args, session, config, cloudApi);
+            limitTool(session, definition.requiredScope);
+            const args = body.params?.arguments ?? {};
+            const token = mintCloudUserToken(session, config.jwtSecret);
+            await requireWorkspace(cloudApi, token, session.workspace_id);
+            const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id, scope: session.scope, store };
+            const result = extendedSpec(name)
+              ? await runAudited(name, args, context, () => executeExtended(name, args, context))
+              : { data: await executeTool(name, validateToolArgs(name, args), session, config, cloudApi) };
             await store.update((state) => {
               const current = state.sessions[session.family_id];
               if (current && !current.revoked_at) current.last_used_at = Math.floor(Date.now() / 1000);
             });
-            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(result) });
+            if (result.operationId) meta.operation_id = result.operationId;
+            if (result.replayed) meta.replayed = true;
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(result.data, false, meta) });
           } catch (error) {
-            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(error instanceof HttpError ? error.message : 'خواندن یا نوشتن دادهٔ workspace ناموفق بود.', true) });
+            sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: toolResult(toolFailure(error), true, meta) });
           }
           return;
         }

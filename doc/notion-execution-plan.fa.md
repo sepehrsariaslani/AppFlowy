@@ -1,5 +1,17 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## گسترش MCP محلی هم‌بافت و بررسی اتصال (جزئی، ۲۰۲۶-۱۲-۱۵)
+
+- ابزارهای فضای کاری، صفحات، پایگاه داده، ردیف‌ها، ارتباط، نماهای جدولی، بلاک‌های متنی، نظرات درون سند و تاریخچه گسترش یافتند. جست‌وجوی ارتباطی و گراف ارتباط با کنترل مجوز مقصد و محدودیت تعداد و عمق اضافه شدند.
+- قرارداد ورودی، خروجی ساختاریافته، تفکیک مجوز خواندن و نوشتن و حذف و مدیریت، پیش‌نمایش حذف، کلید تکرار، گزارش عملیات و بررسی خوش‌بینانه نسخه در سرویس اجرا می‌شوند. تغییر نسخه اتمیک نیست و محدودیت‌های آن در راهنمای سرویس ثبت شده است.
+- فایل‌های سرویس `services/local-mcp/{server.js,oauth.js,tool-query.js,workspace-tools.js,native-row.js,native-database.js,native-document.js,server.test.js,workspace-tools.test.js,native-row.test.js,native-database.test.js,native-document.test.js,package.json,package-lock.json,Dockerfile,.dockerignore,compose-service.yml,README.fa.md}` تغییر کردند. وب در `apps/web/src/application/mcp/setup.ts`، `apps/web/src/components/mcp/consent/{McpConsentFlow.tsx,McpConsentScopes.tsx,consentModel.ts,useMcpConsent.ts,__tests__/consentModel.test.ts}`، `apps/web/src/pages/__tests__/McpAuthorizePage.test.tsx` و ترجمه‌های `apps/web/src/@types/translations/{en,fa}.json` تغییر کرد. ابزار انتشار افزایشی در `apps/web/scripts/patch-mcp-consent-release-20261215.py` ثبت شد.
+- `npm test --prefix services/local-mcp` با ۲۱ آزمون موفق شد. سرویس `hambaft/local-mcp:2026-12-15-r10` منتشر و سالم شد. در آزمایش زنده، گراف ارتباط دو گره و جست‌وجوی ارتباط دو ردیف را خواند. مسیر رضایت، تبادل کد PKCE و فراخوانی ابزار با مجوز خواندن روی اتصال موجود موفق بود و توکن آزمایشی لغو شد.
+- آزمایش نوشتن روی حساب مستقل به سقف یک کاربر سرور برخورد کرد. حساب‌های موقت پس از آزمایش بررسی و پاک شدند. نوشتن روی داده‌های واقعی کاربر انجام نشد. آزمون مرورگر با نشست واقعی کاربر هنوز باز است.
+- قابلیت‌های باز شامل ارتباط دوطرفه، فرمول و Rollup، تغییر نوع یا حذف فیلد، فیلتر ذخیره‌شده و گروه‌بندی نما، داشبورد و اتوماسیون، مدیریت پیوست و اعضا و بازیابی نسخه کامل است. آزمون پذیرش ۲۷ موردی هنوز کامل نیست.
+- برای خطای نشست، تلاش دوباره در صفحه رضایت افزوده و در `/srv/hambaft/web-release-mcp-retry-incremental-20261215` منتشر شد. ساخت کامل تازه یک بار به سقف heap و بار دیگر به کمبود حافظه میزبان برخورد کرد. انتشار افزایشی از خروجی ساخت موفق قبلی با `apps/web/scripts/patch-mcp-consent-release-20261215.py` انجام شد. بررسی نحوی ۲۷۰ فایل JavaScript و ارجاع‌های جدید موفق بود. صفحه رضایت، اطلاعات OAuth و فایل جدید از دامنه عمومی پاسخ ۲۰۰ دادند.
+- اجرای نهایی سه مجموعه آزمون وب با `jest --runTestsByPath src/pages/__tests__/McpAuthorizePage.test.tsx src/components/mcp/consent/__tests__/consentModel.test.ts src/application/services/js-services/http/__tests__/mcp-api.test.ts --runInBand --no-coverage --silent` موفق بود و ۲۵۱ مورد گذشت. در اجرای پیشین یک آزمون صفحه رضایت شکست خورد و در اجرای نهایی موفق شد. مرورگر واقعی کاربر همچنان بررسی نشده است.
+- اقدام بعدی تکمیل قابلیت‌های باز با قرارداد واقعی Cloud و آزمون نوشتن در محیط مجاز آزمایشی است.
+
 ## چت و ایجنت هم‌بافت (پیاده‌سازی محلی، تأیید اتصال واقعی باز، ۲۰۲۶-۱۲-۱۵)
 
 - نوار کناری خانه، چت‌ها و ایجنت‌ها را جدا می‌کند. ساخت و ویرایش ایجنت و چت، مهارت‌های قابل واردکردن، پیشنهاد و انتخاب خودکار مهارت، منابع مجاز، حافظهٔ اختیاری، اتصال‌ها، تأیید ابزارهای نوشتن، زمان‌بندی و پایش تغییر و شمار مصرف پیاده شدند.

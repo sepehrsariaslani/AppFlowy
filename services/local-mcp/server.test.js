@@ -36,8 +36,9 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
     calls.push({ path: url.pathname, token: options.headers.authorization.slice(7) });
     const data = url.pathname === '/api/workspace'
       ? [{ workspace_id: workspace, role: 'Owner' }]
+      : url.pathname.endsWith('/permission') ? { object_id: database, collab_type: 1, governing_view_id: database, can_read: true, can_write: true }
       : url.pathname.endsWith('/database') ? [{ id: database, views: [] }]
-      : url.pathname.endsWith('/folder') ? { children: [] }
+      : url.pathname.endsWith('/folder') ? { view_id: database, access_level: 50, children: [] }
       : url.pathname.endsWith('/fields') ? [{ id: 'SqwRg1', name: 'Name', field_type: 'RichText' }]
       : url.pathname.endsWith('/row') && options.method === 'POST' ? database
       : null;
@@ -91,10 +92,15 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const rpc = (method, params = {}) => json('/mcp', { jsonrpc: '2.0', id: 1, method, params }, tokens.access_token);
   assert.equal((await (await rpc('initialize', { protocolVersion: '2025-03-26' })).json()).result.serverInfo.name, 'hambaft-local-mcp');
   assert.equal((await (await rpc('initialize', { protocolVersion: '2099-01-01' })).json()).result.protocolVersion, '2025-11-25');
-  assert.equal((await (await rpc('tools/list')).json()).result.tools.length, 4);
+  const tools = (await (await rpc('tools/list')).json()).result.tools;
+  assert.ok(tools.length >= 30);
+  for (const name of ['get_capabilities', 'create_database', 'create_database_view', 'query_database', 'create_database_row']) {
+    assert.ok(tools.some((tool) => tool.name === name));
+  }
   const listed = await (await rpc('tools/call', { name: 'list_databases', arguments: {} })).json();
   assert.equal(listed.result.isError, undefined);
-  assert.equal(listed.result.structuredContent.items[0].id, database);
+  assert.equal(listed.result.structuredContent.success, true);
+  assert.equal(listed.result.structuredContent.data[0].id, database);
   const write = await (await rpc('tools/call', { name: 'create_database_row', arguments: { database_id: database, cells: {} } })).json();
   assert.equal(write.result.isError, true);
   assert.equal(verifyGoTrueToken(calls.at(-1).token, secret).sub, user);
@@ -105,9 +111,20 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   const writeTokens = await (await form({ ...exchange, code: writeCode })).json();
   const created = await (await json('/mcp', {
     jsonrpc: '2.0', id: 2, method: 'tools/call',
-    params: { name: 'create_database_row', arguments: { database_id: database, cells: { SqwRg1: 'Test' } } },
+    params: { name: 'create_database_row', arguments: { database_id: database, cells: { SqwRg1: 'Test' }, idempotency_key: 'row-create-001' } },
   }, writeTokens.access_token)).json();
-  assert.equal(created.result.structuredContent.row_id, database);
+  assert.equal(created.result.structuredContent.data.row_id, database);
+  const repeated = await (await json('/mcp', {
+    jsonrpc: '2.0', id: 3, method: 'tools/call',
+    params: { name: 'create_database_row', arguments: { database_id: database, cells: { SqwRg1: 'Test' }, idempotency_key: 'row-create-001' } },
+  }, writeTokens.access_token)).json();
+  assert.equal(repeated.result.structuredContent.meta.replayed, true);
+  assert.equal(calls.filter((call) => call.path.endsWith('/row')).length, 1);
+  const deniedDelete = await (await json('/mcp', {
+    jsonrpc: '2.0', id: 4, method: 'tools/call',
+    params: { name: 'apply_changes', arguments: { preview_id: database, confirm: true, idempotency_key: 'delete-001' } },
+  }, writeTokens.access_token)).json();
+  assert.equal(deniedDelete.result.structuredContent.error.code, 'PERMISSION_DENIED');
   const refresh = { grant_type: 'refresh_token', client_id: clientId, refresh_token: tokens.refresh_token };
   const refreshed = await (await form(refresh)).json();
   assert.ok(refreshed.access_token);

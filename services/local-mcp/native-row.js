@@ -1,0 +1,99 @@
+import { createHash } from 'node:crypto';
+import * as Y from 'yjs';
+import { ToolError } from './tool-query.js';
+
+const TYPES = { richtext: 0, text: 0, number: 1, datetime: 2, date: 2, singleselect: 3, multiselect: 4, checkbox: 5, url: 6, relation: 10 };
+
+// Read the same collab state and encoding used by the web editor. The caller
+// separately checks database access and row membership before entering here.
+export async function readNativeRow({ cloud, token, workspaceId, databaseId, rowId, write = false }) {
+  const base = '/api/workspace/' + workspaceId;
+  const permission = await cloud(base + '/collab/' + rowId + '/permission?collab_type=4', token);
+  if (permission?.object_id !== rowId || permission.collab_type !== 4 || permission.can_read !== true ||
+      write && permission.can_write !== true) {
+    throw new ToolError('PERMISSION_DENIED', 'مجوز لازم برای ردیف تأیید نشد.');
+  }
+  const state = await cloud('/api/workspace/v1/' + workspaceId + '/collab/' + rowId + '?collab_type=4', token);
+  if (state?.object_id !== rowId || ![0, 1].includes(state.version) ||
+      !Array.isArray(state.doc_state) || !state.doc_state.length ||
+      state.doc_state.some((b) => !Number.isInteger(b) || b < 0 || b > 255)) {
+    throw new ToolError('UPSTREAM_ERROR', 'وضعیت همگام‌سازی ردیف معتبر نیست.', true);
+  }
+  const doc = new Y.Doc();
+  try {
+    (state.version === 1 ? Y.applyUpdateV2 : Y.applyUpdate)(doc, Uint8Array.from(state.doc_state));
+    if (doc.store.pendingStructs || doc.store.pendingDs) throw new Error('incomplete');
+    const row = doc.getMap('data').get('data');
+    if (!(row instanceof Y.Map) || row.get('id') !== rowId || row.get('database_id') !== databaseId ||
+        !(row.get('cells') instanceof Y.Map)) throw new Error('invalid row');
+    const revision = createHash('sha256').update(Y.encodeStateAsUpdate(doc)).digest('hex');
+    return { doc, row, revision };
+  } catch {
+    doc.destroy();
+    throw new ToolError('VERSION_CONFLICT', 'ساختار همگام‌سازی ردیف کامل یا سازگار نیست.', true);
+  }
+}
+
+// Values have already been validated and normalized against the live schema.
+export function applyNativeCells(state, fields, values, actorUid, now = Math.floor(Date.now() / 1000)) {
+  const cells = state.row.get('cells');
+  state.doc.transact(() => {
+    for (const [id, value] of Object.entries(values)) {
+      const field = fields.find((f) => f.id === id);
+      const type = TYPES[String(field?.field_type).toLowerCase()];
+      if (type === undefined) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع فیلد برای ویرایش پشتیبانی نمی‌شود.');
+      let cell = cells.get(id);
+      if (cell && (!(cell instanceof Y.Map) || cell.has('rich_text') ||
+          cell.has('source_field_type') && Number(cell.get('source_field_type')) !== type ||
+          Number(cell.get('field_type')) !== type)) {
+        throw new ToolError('VERSION_CONFLICT', 'سلول قالب یا نوع متفاوتی دارد. آن را در ویرایشگر بررسی کنید.');
+      }
+      if (!cell) {
+        cell = new Y.Map();
+        cell.set('created_at', String(now));
+        cell.set('field_type', type);
+        cells.set(id, cell);
+      }
+      if (type === 10) {
+        let data = cell.get('data');
+        if (data && !(data instanceof Y.Array)) throw new ToolError('VERSION_CONFLICT', 'قالب سلول ارتباطی تغییر کرده است.');
+        if (!data) { data = new Y.Array(); cell.set('data', data); }
+        if (data.length) data.delete(0, data.length);
+        if (value.row_ids.length) data.insert(0, value.row_ids);
+      } else {
+        const data = type === 3 || type === 4 ? value.map((v) => v.id).join(',')
+          : type === 2 ? String(Math.floor(Date.parse(value) / 1000))
+          : String(value);
+        cell.set('data', data);
+        if (type === 2) {
+          cell.set('include_time', value.includes('T'));
+          cell.set('is_range', false);
+          cell.delete('end_timestamp');
+          cell.delete('reminder_id');
+        }
+      }
+      cell.set('field_type', type);
+      cell.delete('source_field_type');
+      cell.set('last_modified', String(now));
+    }
+    state.row.set('last_modified', String(now));
+    if (typeof actorUid === 'string' && /^\d+$/.test(actorUid)) state.row.set('last_edited_by', actorUid);
+  }, 'hambaft-mcp');
+}
+
+export async function updateNativeRow(context, fields, values, expectedRevision, actorUid) {
+  const state = await readNativeRow({ ...context, write: true });
+  try {
+    if (state.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از خواندن تغییر کرده است.');
+    const before = Y.encodeStateVector(state.doc);
+    applyNativeCells(state, fields, values, actorUid);
+    const update = Y.encodeStateAsUpdate(state.doc, before);
+    const current = await readNativeRow({ ...context, write: true });
+    try {
+      if (current.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف هنگام ویرایش تغییر کرده است.');
+    } finally { current.doc.destroy(); }
+    const path = '/api/workspace/v1/' + context.workspaceId + '/collab/' + context.rowId + '/web-update';
+    await context.cloud(path, context.token, { method: 'POST', body: { collab_type: 4, doc_state: Array.from(update) } });
+    return { row_id: context.rowId, accepted: true };
+  } finally { state.doc.destroy(); }
+}

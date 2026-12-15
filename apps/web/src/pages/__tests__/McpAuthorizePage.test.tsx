@@ -42,6 +42,7 @@ jest.mock('@/utils/runtime-config', () => {
     getConfigValue: (key: string, fallback: string) => config[key] ?? fallback,
     isDevelopmentOrTestEnvironment: () => true,
     isLocalDevelopment: () => false,
+    isLocalOnlyMode: () => config.APPFLOWY_LOCAL_ONLY_MODE === 'true',
   };
 });
 jest.mock('@/application/services/domains/mcp', () => ({
@@ -263,7 +264,7 @@ beforeEach(() => {
     selectedWorkspace: ownerWorkspace,
     workspaces: [ownerWorkspace, memberWorkspace],
   });
-  mocked.status.mockResolvedValue(memberStatus());
+  mocked.status.mockReset().mockResolvedValue(memberStatus());
   mocked.code.mockResolvedValue({ redirect_url: CODE_REDIRECT });
   mocked.approve.mockResolvedValue({ approved: true });
   mocked.deny.mockResolvedValue({ redirect_url: DENY_REDIRECT });
@@ -368,7 +369,7 @@ describe('McpAuthorizePage request checks', () => {
       renderPage(path);
 
       expect((await screen.findByTestId('mcp-consent-retrying')).textContent).toBe(
-        "Can't reach the AppFlowy server right now. Trying again…"
+        "Can't reach the Hambaft server right now. Trying again…"
       );
       expect(screen.queryByTestId('mcp-consent-error')).toBeNull();
       expect(screen.queryByTestId('location')).toBeNull();
@@ -444,7 +445,7 @@ describe('McpAuthorizePage consent view', () => {
   it('shows a verified remote client, the account and the requested permissions', async () => {
     await renderConsent();
 
-    expect(byTestId('mcp-consent-title').textContent).toBe('Claude wants to access your AppFlowy workspace');
+    expect(byTestId('mcp-consent-title').textContent).toBe('Claude wants to access your Hambaft workspace');
     expect(byTestId('mcp-consent-client-name').textContent).toBe('Claude');
     expect(byTestId('mcp-consent-publisher').textContent).toContain('claude.ai');
     expect(screen.getByTestId('mcp-client-verified-badge').textContent).toBe('Verified domain');
@@ -597,7 +598,7 @@ describe('McpAuthorizePage trust and scope hints', () => {
 
     const link = byTestId<HTMLAnchorElement>('mcp-consent-learn-more');
 
-    expect(link.textContent).toBe('Learn more about AppFlowy MCP');
+    expect(link.textContent).toBe('Learn more about Hambaft MCP');
     expect(link.getAttribute('href')).toBe('/oauth/mcp/setup');
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
@@ -1179,21 +1180,35 @@ describe('McpAuthorizePage reasons', () => {
 
     expect((await screen.findByTestId('mcp-consent-error')).getAttribute('data-reason')).toBe('invalid_session');
     expect(byTestId('mcp-consent-error-message').textContent).toBe(
-      "AppFlowy couldn't verify your session for AI apps. Sign in again to continue."
+      "Hambaft couldn't verify your session for AI apps. Try again, or use another account to sign in."
     );
     expect(screen.queryByTestId('location')).toBeNull();
     expect(byTestId('mcp-consent-switch-account')).toBeTruthy();
   });
+
+  it('can retry a rejected session without signing out or losing the request', async () => {
+    mocked.status.mockRejectedValue(new McpApiError({ status: 401, reason: 'invalid_session' }));
+    renderPage();
+
+    await screen.findByTestId('mcp-consent-error');
+    mocked.status.mockResolvedValue(memberStatus());
+    fireEvent.click(byTestId('mcp-consent-error-retry'));
+
+    expect(await screen.findByTestId('mcp-consent-page')).toBeTruthy();
+    await waitFor(() => expect(mocked.status.mock.calls.length).toBeGreaterThanOrEqual(2));
+    expect(mocked.signOut).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('location')).toBeNull();
+  });
 });
 
 describe('McpAuthorizePage while AI app connections are turned off', () => {
-  const TURNED_OFF = 'AI app connections are turned off on this AppFlowy server. Ask your administrator.';
+  const TURNED_OFF = 'AI app connections are turned off on this Hambaft server. Ask your administrator.';
   const mcpDisabled = () =>
     new McpApiError({
       status: 503,
       error: 'mcp_disabled',
       reason: 'mcp_disabled',
-      description: 'AI app connections are turned off on this AppFlowy server.',
+      description: 'AI app connections are turned off on this Hambaft server.',
     });
 
   /** The turned-off view: its message, and nothing to retry, cancel or switch to. */
@@ -1381,7 +1396,7 @@ describe('McpAuthorizePage cancel from error views', () => {
     fireEvent.click(await screen.findByTestId('mcp-consent-error-cancel'));
 
     expect((await screen.findByTestId('mcp-consent-cancel-error')).textContent).toBe(
-      'AppFlowy is temporarily unavailable. Try again.'
+      'Hambaft is temporarily unavailable. Try again.'
     );
     expect(byTestId('mcp-consent-error').getAttribute('data-reason')).toBe('email_not_allowed');
     expect(byTestId<HTMLButtonElement>('mcp-consent-error-cancel').disabled).toBe(false);

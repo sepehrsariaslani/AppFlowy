@@ -1,0 +1,923 @@
+import { randomUUID } from 'node:crypto';
+import { isUuid } from './oauth.js';
+import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
+import { readNativeRow, updateNativeRow } from './native-row.js';
+import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
+import { changeRowOrders, describeNativeView, listDeletedRowIds, mutateNativeDatabase, readNativeDatabase, readNativeGridQuery, renameNativeField, reorderNativeFields, setNativeViewSorts, setNativeViewVisibility, updateRowOrders } from './native-database.js';
+
+const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
+const uuid = { type: 'string', format: 'uuid' };
+const fieldId = { type: 'string', minLength: 1, maxLength: 128, pattern: '^[A-Za-z0-9_-]+$' };
+const integer = (minimum, maximum) => ({ type: 'integer', minimum, maximum });
+const object = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
+const key = { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$' };
+const write = (properties, required) => object({ ...properties, idempotency_key: key }, [...required, 'idempotency_key']);
+const fieldTypes = { text: 0, number: 1, date: 2, select: 3, multi_select: 4, checkbox: 5, url: 6, checklist: 7, relation: 10 };
+const fieldType = { type: 'string', enum: Object.keys(fieldTypes) };
+const fieldDefinition = object({ name: string(200), type: fieldType, target_database_id: uuid }, ['name', 'type']);
+const specs = [];
+function define(name, description, inputSchema, scope = 'read', destructive = false) {
+  specs.push({ name, description, inputSchema, requiredScope: scope, destructive });
+}
+
+define('get_capabilities', 'امکانات واقعی این اتصال و محدودیت‌های آن را برمی‌گرداند.', object({}));
+define('list_workspaces', 'فضای کاری مجاز این اتصال را فهرست می‌کند.', object({}));
+define('get_workspace', 'اطلاعات فضای کاری مجاز این اتصال را می‌خواند.', object({}));
+define('get_workspace_permissions', 'نقش کاربر و قابلیت‌های اتصال را در فضای کاری مجاز نشان می‌دهد.', object({}));
+define('get_workspace_tree', 'درخت صفحات قابل مشاهده در فضای کاری را می‌خواند.', object({ depth: integer(1, 10), root_view_id: uuid }));
+define('list_workspace_members', 'اعضای قابل مشاهده فضای کاری را می‌خواند.', object({}));
+define('get_workspace_settings', 'تنظیمات پشتیبانی‌شده فضای کاری را می‌خواند.', object({}));
+define('update_workspace_settings', 'تنظیمات پشتیبانی‌شده فضای کاری را تغییر می‌دهد.', write({
+  disable_search_indexing: { type: 'boolean' }, ai_model: string(100),
+}, []), 'admin');
+define('search_workspace', 'محتوای نمایه‌شده فضای کاری را جست‌وجو می‌کند.', object({ query: string(500), limit: integer(1, 100) }, ['query']));
+define('list_pages', 'صفحات قابل مشاهده را از درخت فضای کاری فهرست می‌کند.', object({ depth: integer(1, 10) }));
+define('get_page', 'مشخصات یک صفحه قابل دسترسی را می‌خواند.', object({ page_id: uuid, include_revision: { type: 'boolean' } }, ['page_id']));
+define('create_page', 'یک صفحه سند در فضای کاری می‌سازد.', write({
+  parent_id: uuid, name: string(200), page_data: { type: 'object' },
+}, ['parent_id', 'name']), 'write');
+define('create_folder', 'یک پوشه در زیر صفحه والد می‌سازد.', write({ parent_id: uuid, name: string(200) }, ['parent_id', 'name']), 'write');
+define('update_page', 'نام صفحه را تغییر می‌دهد.', write({ page_id: uuid, name: string(200) }, ['page_id', 'name']), 'write');
+define('move_page', 'صفحه را به والد دیگری منتقل می‌کند.', write({
+  page_id: uuid, parent_id: uuid, previous_id: uuid,
+}, ['page_id', 'parent_id']), 'write');
+define('duplicate_page', 'از صفحه و زیرصفحه‌های آن کپی می‌سازد.', write({
+  page_id: uuid, suffix: string(80),
+}, ['page_id']), 'write');
+define('set_page_icon', 'آیکون صفحه را تغییر می‌دهد.', write({
+  page_id: uuid, icon: object({ type: { type: 'string', enum: ['emoji', 'url', 'icon'] }, value: string(1024) }, ['type', 'value']),
+}, ['page_id', 'icon']), 'write');
+define('set_page_cover', 'کاور صفحه را با حفظ دیگر تنظیمات و کنترل نسخه تغییر می‌دهد.', write({
+  page_id: uuid, cover: object({ type: { type: 'string', enum: ['color', 'built_in', 'custom', 'none'] }, value: { type: 'string', maxLength: 2048 } }, ['type', 'value']),
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['page_id', 'cover', 'expected_revision']), 'write');
+define('restore_page', 'صفحه منتقل‌شده به سطل زباله را بازیابی می‌کند.', write({ page_id: uuid }, ['page_id']), 'write');
+define('get_document', 'سند صفحه را از Cloud محلی می‌خواند.', object({ page_id: uuid, include_revision: { type: 'boolean' } }, ['page_id']));
+define('list_inline_comments', 'نظرات درون سند را صفحه‌بندی می‌کند.', object({
+  page_id: uuid, limit: integer(1, 100), offset: integer(0, 100000),
+}, ['page_id']));
+define('reply_inline_comment', 'به یک نظر موجود در سند پاسخ می‌دهد.', write({
+  page_id: uuid, comment_id: uuid, content: string(10000),
+}, ['page_id', 'comment_id', 'content']), 'write');
+define('resolve_inline_comment', 'وضعیت حل‌شدن یک نظر سند را تغییر می‌دهد.', write({
+  page_id: uuid, comment_id: uuid, resolved: { type: 'boolean' },
+}, ['page_id', 'comment_id', 'resolved']), 'write');
+define('append_blocks', 'بلاک‌های سازگار با ویرایشگر هم‌بافت را به انتهای سند می‌افزاید.', write({
+  page_id: uuid, blocks: { type: 'array', minItems: 1, maxItems: 100, items: object({
+    type: { type: 'string', enum: ['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code', 'divider'] },
+    text: { type: 'string', maxLength: 100000 }, level: integer(1, 3), checked: { type: 'boolean' },
+  }, ['type']) }, expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['page_id', 'blocks', 'expected_revision']), 'write');
+define('update_document_block', 'متن ساده یک بلاک را با کنترل نسخه ویرایش می‌کند.', write({
+  page_id: uuid, block_id: fieldId, text: { type: 'string', maxLength: 100000 },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['page_id', 'block_id', 'text', 'expected_revision']), 'write');
+define('get_database', 'ساختار فیلدها و نماهای یک پایگاه داده را می‌خواند.', object({ database_id: uuid }, ['database_id']));
+define('list_database_views', 'نماهای پایگاه داده را فهرست می‌کند.', object({ database_id: uuid }, ['database_id']));
+define('get_database_view', 'تنظیمات ذخیره‌شده یک نمای پایگاه داده را می‌خواند.', object({
+  database_id: uuid, view_id: uuid,
+}, ['database_id', 'view_id']));
+define('query_database_view', 'ردیف‌های نمای جدولی بدون فیلتر ذخیره‌شده را با ترتیب و مرتب‌سازی نما می‌خواند.', object({
+  database_id: uuid, view_id: uuid, limit: integer(1, 100), cursor: string(2048), include_relations: { type: 'boolean' },
+}, ['database_id', 'view_id']));
+define('set_view_field_visibility', 'نمایش فیلد را در یک نما با کنترل نسخه تغییر می‌دهد.', write({
+  database_id: uuid, view_id: uuid, field_id: fieldId,
+  visibility: { type: 'string', enum: ['always_shown', 'hide_when_empty', 'always_hidden'] },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'view_id', 'field_id', 'visibility', 'expected_revision']), 'write');
+define('set_view_sorts', 'مرتب‌سازی ذخیره‌شده نما را با کنترل نسخه جایگزین می‌کند.', write({
+  database_id: uuid, view_id: uuid, sorts: sortSchema,
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'view_id', 'sorts', 'expected_revision']), 'write');
+define('get_database_schema', 'ساختار فیلدها و نماهای پایگاه داده را می‌خواند.', object({
+  database_id: uuid, include_revision: { type: 'boolean' },
+}, ['database_id']));
+define('list_database_history', 'فراداده نسخه‌های تاریخچه پایگاه داده را می‌خواند.', object({
+  database_id: uuid, before_changed_at: string(64), before_version: uuid,
+}, ['database_id']));
+define('list_trashed_database_rows', 'شناسه ردیف‌های سطل زباله پایگاه داده و نسخه آن را می‌خواند.', object({
+  database_id: uuid, offset: integer(0, 100000), limit: integer(1, 100),
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id']));
+define('restore_database_rows', 'حداکثر ۲۰ ردیف سطل زباله را با کنترل نسخه بازیابی می‌کند.', write({
+  database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'row_ids', 'expected_revision']), 'write');
+define('create_database_view', 'نمای پیوندی جدول، برد یا تقویم را از یک نمای موجود می‌سازد.', write({
+  view_id: uuid, name: string(200), layout: { type: 'string', enum: ['grid', 'board', 'calendar'] },
+}, ['view_id', 'name', 'layout']), 'write');
+define('create_database', 'پایگاه داده جدولی و فیلدهای اولیه را می‌سازد.', write({
+  parent_id: uuid, name: string(200), fields: { type: 'array', maxItems: 20, items: fieldDefinition },
+}, ['parent_id', 'name']), 'write');
+define('get_database_field', 'مشخصات یک فیلد را می‌خواند.', object({ database_id: uuid, field_id: fieldId }, ['database_id', 'field_id']));
+define('create_database_field', 'فیلد از نوع پشتیبانی‌شده را به پایگاه داده می‌افزاید.', write({
+  database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid,
+}, ['database_id', 'name', 'type']), 'write');
+define('update_database_field', 'نام فیلد را پس از بررسی نسخه پایگاه داده تغییر می‌دهد.', write({
+  database_id: uuid, field_id: fieldId, name: string(200), expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'field_id', 'name', 'expected_revision']), 'write');
+define('reorder_database_fields', 'ترتیب فیلدها را در همه نماهای پایگاه تغییر می‌دهد.', write({
+  database_id: uuid, field_ids: { type: 'array', minItems: 1, maxItems: 200, items: fieldId },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'field_ids', 'expected_revision']), 'write');
+define('create_database_row', 'ردیف جدید با مقادیر کلیدخورده بر اساس شناسه فیلد می‌سازد.', write({
+  database_id: uuid, cells: { type: 'object', maxProperties: 100 },
+}, ['database_id', 'cells']), 'write');
+define('bulk_create_database_rows', 'حداکثر ۲۰ ردیف را پس از اعتبارسنجی همه مقادیر می‌سازد.', write({
+  database_id: uuid, rows: { type: 'array', minItems: 1, maxItems: 20, items: object({
+    cells: { type: 'object', maxProperties: 100 },
+  }, ['cells']) },
+}, ['database_id', 'rows']), 'write');
+define('get_database_row', 'یک ردیف متعلق به پایگاه داده را می‌خواند.', object({
+  database_id: uuid, row_id: uuid, include_relations: { type: 'boolean' }, include_revision: { type: 'boolean' },
+}, ['database_id', 'row_id']));
+define('update_database_row', 'سلول‌های ردیف را با بررسی نسخه خوانده‌شده و مجوز ویرایش تغییر می‌دهد.', write({
+  database_id: uuid, row_id: uuid, cells: { type: 'object', maxProperties: 100 },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'row_id', 'cells', 'expected_revision']), 'write');
+define('bulk_update_database_rows', 'حداکثر ۲۰ ردیف را با کنترل نسخه و مجوز ویرایش می‌کند. نتیجه جزئی گزارش می‌شود.', write({
+  database_id: uuid, rows: { type: 'array', minItems: 1, maxItems: 20, items: object({
+    row_id: uuid, cells: { type: 'object', maxProperties: 100 }, expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+  }, ['row_id', 'cells', 'expected_revision']) },
+}, ['database_id', 'rows']), 'write');
+define('get_relation_schema', 'ساختار ارتباط و پایگاه مقصد مجاز را می‌خواند.', object({
+  database_id: uuid, field_id: fieldId,
+}, ['database_id', 'field_id']));
+define('list_related_rows', 'ردیف‌های مرتبط با یک فیلد ارتباطی را از پایگاه مقصد می‌خواند.', object({
+  database_id: uuid, row_id: uuid, field_id: fieldId, offset: integer(0, 100000), limit: integer(1, 100),
+}, ['database_id', 'row_id', 'field_id']));
+define('get_relation_graph', 'ارتباط‌های خروجی پایگاه‌های مجاز را با عمق و تعداد محدود فهرست می‌کند.', object({
+  database_id: uuid, depth: integer(1, 3), max_databases: integer(1, 30),
+}, ['database_id']));
+define('search_by_relation', 'ردیف‌های دارای ارتباط با یک ردیف مقصد را در هر صفحه بررسی می‌کند. صفحه ممکن است بدون نتیجه باشد.',
+  object({ database_id: uuid, field_id: fieldId, target_row_id: uuid, cursor: string(2048), limit: integer(1, 100) },
+    ['database_id', 'field_id', 'target_row_id']));
+define('set_row_relations', 'مجموعه ارتباط‌های یک ردیف را پس از بررسی نسخه و دسترسی جایگزین می‌کند.', write({
+  database_id: uuid, row_id: uuid, field_id: fieldId, row_ids: { type: 'array', maxItems: 100, items: uuid },
+  expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
+}, ['database_id', 'row_id', 'field_id', 'row_ids', 'expected_revision']), 'write');
+define('query_database', 'ردیف‌ها را با صفحه‌بندی، جست‌وجو، فیلتر و مرتب‌سازی می‌خواند. شناسه فیلدها از ساختار پایگاه داده گرفته می‌شود.', object({
+  database_id: uuid, limit: integer(1, 100), cursor: string(2048), search: string(500),
+  filters: filterSchema, sorts: sortSchema, include_relations: { type: 'boolean' },
+}, ['database_id']));
+define('preview_changes', 'انتقال یک یا چند صفحه به سطل زباله را بدون اعمال پیش‌نمایش می‌کند.', object({
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database_rows'] }, page_id: uuid,
+  page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
+  database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
+}, ['operation']));
+define('apply_changes', 'پیش‌نمایش معتبر را پس از تأیید صریح اعمال می‌کند.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('delete_page', 'با پیش‌نمایش معتبر و تأیید صریح، صفحه را به سطل زباله می‌برد.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('delete_database_rows', 'ردیف‌های پیش‌نمایش‌شده را به سطل زباله پایگاه می‌برد.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('rollback_changes', 'انتقال ثبت‌شده صفحه به سطل زباله را با بازیابی جبران می‌کند.', write({
+  operation_id: string(128), confirm: { type: 'boolean' },
+}, ['operation_id', 'confirm']), 'write');
+define('list_activity_logs', 'فراداده تغییرات ثبت‌شده همین کاربر در فضای کاری را می‌خواند.', object({ limit: integer(1, 100) }));
+define('list_trash', 'صفحات قابل مشاهده در سطل زباله فضای کاری را می‌خواند.', object({}));
+
+export const extendedDefinitions = specs;
+const byName = new Map(specs.map((spec) => [spec.name, spec]));
+
+export function validateSchema(schema, value, path = 'arguments', depth = 0) {
+  const fail = () => { throw new ToolError('VALIDATION_ERROR', `مقدار ${path} معتبر نیست.`); };
+  if (depth > 20) fail();
+  if (!schema || !Object.keys(schema).length) return;
+  if (schema.type === 'object') {
+    if (!value || Array.isArray(value) || typeof value !== 'object') fail();
+    if (Object.keys(value).length > (schema.maxProperties ?? 1000)) fail();
+    for (const k of schema.required ?? []) if (!Object.hasOwn(value, k)) fail();
+    for (const [k, v] of Object.entries(value)) {
+      if (!schema.properties?.[k]) { if (schema.additionalProperties === false) fail(); continue; }
+      validateSchema(schema.properties[k], v, path + '.' + k, depth + 1);
+    }
+  } else if (schema.type === 'array') {
+    if (!Array.isArray(value) || value.length < (schema.minItems ?? 0) || value.length > (schema.maxItems ?? 1000)) fail();
+    for (let i = 0; i < value.length; i++) validateSchema(schema.items ?? {}, value[i], path + '[' + i + ']', depth + 1);
+  } else if (schema.type === 'string') {
+    if (typeof value !== 'string' || value.length < (schema.minLength ?? 0) || value.length > (schema.maxLength ?? 100000)) fail();
+    if (schema.format === 'uuid' && !isUuid(value) || schema.pattern && !new RegExp(schema.pattern).test(value)) fail();
+  } else if (schema.type === 'integer') {
+    if (!Number.isSafeInteger(value) || value < (schema.minimum ?? 0) || value > (schema.maximum ?? Number.MAX_SAFE_INTEGER)) fail();
+  } else if (schema.type === 'boolean' && typeof value !== 'boolean') fail();
+  if (schema.enum && !schema.enum.includes(value)) fail();
+}
+
+function flatten(tree) {
+  if (!tree || typeof tree !== 'object') return [];
+  return [tree, ...(Array.isArray(tree.children) ? tree.children.flatMap(flatten) : [])];
+}
+
+function safePagePath(base, id) { return base + '/page-view/' + id; }
+
+async function workspaceInfo(cloud, token, workspaceId) {
+  const list = await cloud('/api/workspace?include_role=true', token);
+  const workspace = Array.isArray(list) && list.find((w) => (w.workspace_id ?? w.id) === workspaceId);
+  if (!workspace || !['Owner', 'Member', 'owner', 'member', 1, 2].includes(workspace.role)) {
+    throw new ToolError('PERMISSION_DENIED', 'دسترسی به فضای کاری مجاز نیست.');
+  }
+  return workspace;
+}
+
+export async function databaseAccess(cloud, token, base, id, write = false) {
+  if (!isUuid(id)) throw new ToolError('VALIDATION_ERROR', 'شناسه پایگاه داده معتبر نیست.');
+  // The Cloud permission endpoint is used by the web client. Fail closed if absent.
+  const permission = await cloud(`${base}/collab/${id}/permission?collab_type=1`, token);
+  if (permission?.object_id !== id || permission?.collab_type !== 1 ||
+      permission?.can_read !== true || write && permission?.can_write !== true) {
+    throw new ToolError('PERMISSION_DENIED', 'مجوز لازم برای این پایگاه داده تأیید نشد.');
+  }
+  if (write) {
+    if (!isUuid(permission.governing_view_id)) throw new ToolError('PERMISSION_DENIED', 'نمای مجاز پایگاه داده مشخص نیست.');
+    await assertPageWritable(cloud, token, base, permission.governing_view_id);
+  }
+}
+
+async function assertPageWritable(cloud, token, base, id) {
+  const view = await cloud(base + '/folder?' + new URLSearchParams({ root_view_id: id, depth: '1' }), token);
+  if (view?.view_id !== id || view.is_locked === true || ![30, 50].includes(view.access_level)) {
+    throw new ToolError('PERMISSION_DENIED', 'صفحه قفل است یا مجوز ویرایش آن تأیید نشد.');
+  }
+  return view;
+}
+
+function pageRevision(view) {
+  if (!view || typeof view !== 'object' || !isUuid(view.view_id)) throw new ToolError('RESOURCE_NOT_FOUND', 'صفحه پیدا نشد.');
+  const { view_id, parent_view_id, name, icon, is_locked, extra, version, last_edited_time } = view;
+  return digest({ view_id, parent_view_id, name, icon, is_locked, extra, version, last_edited_time });
+}
+
+async function createField(cloud, token, base, path, field) {
+  const body = { name: field.name, field_type: fieldTypes[field.type] };
+  if (field.type === 'relation') {
+    if (!isUuid(field.target_database_id)) throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد ارتباط لازم است.');
+    await databaseAccess(cloud, token, base, field.target_database_id);
+    body.type_option_data = { database_id: field.target_database_id };
+  } else if (field.target_database_id) {
+    throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد فقط برای فیلد ارتباط معتبر است.');
+  }
+  return cloud(path + '/fields', token, { method: 'POST', body });
+}
+
+async function validateCells(cloud, token, base, fields, cells) {
+  if (!Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
+  const result = {};
+  const targets = new Map();
+  for (const [id, value] of Object.entries(cells)) {
+    const field = fields.find((f) => f.id === id);
+    if (!field) throw new ToolError('VALIDATION_ERROR', 'فیلد در پایگاه داده وجود ندارد.', false, { field_id: id });
+    const type = String(field.field_type).toLowerCase();
+    const invalid = () => { throw new ToolError('INVALID_FIELD_TYPE', 'مقدار با نوع فیلد سازگار نیست.', false, { field_id: id }); };
+    if (type === 'relation') {
+      const target = field.type_option?.database_id;
+      const ids = Array.isArray(value) ? value : value?.row_ids;
+      if (!isUuid(target) || !Array.isArray(ids) || ids.length > 100 || ids.some((v) => !isUuid(v)) || new Set(ids).size !== ids.length) invalid();
+      if (field.type_option?.is_two_way) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوشتن ارتباط دوطرفه هنوز پشتیبانی نمی‌شود.');
+      if (!targets.has(target)) {
+        await databaseAccess(cloud, token, base, target);
+        const refs = await cloud(base + '/database/' + target + '/row', token);
+        if (!Array.isArray(refs)) throw new ToolError('UPSTREAM_ERROR', 'ردیف‌های مقصد معتبر نیستند.', true);
+        targets.set(target, new Set(refs.map((r) => r.id)));
+      }
+      if (ids.some((v) => !targets.get(target).has(v))) throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف ارتباطی در پایگاه مقصد پیدا نشد.');
+      result[id] = { row_ids: ids };
+    } else if (type === 'richtext' || type === 'text') {
+      if (typeof value !== 'string') invalid();
+      result[id] = value;
+    } else if (type === 'number') {
+      if (typeof value !== 'number' || !Number.isFinite(value)) invalid();
+      result[id] = value;
+    } else if (type === 'checkbox') {
+      if (typeof value !== 'boolean') invalid();
+      result[id] = value;
+    } else if (type === 'datetime' || type === 'date') {
+      if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2}))?$/.test(value) || !Number.isFinite(Date.parse(value))) invalid();
+      result[id] = value;
+    } else if (type === 'url') {
+      try { if (!['http:', 'https:'].includes(new URL(value).protocol)) invalid(); } catch { invalid(); }
+      if (typeof value !== 'string') invalid();
+      result[id] = value;
+    } else if (type === 'singleselect' || type === 'multiselect') {
+      const options = field.type_option?.content?.options;
+      const values = Array.isArray(value) ? value : [value];
+      if (!Array.isArray(options) || values.length > 100 || type === 'singleselect' && values.length !== 1) invalid();
+      const selected = values.map((v) => options.find((o) => typeof v === 'string' ? o.name === v : v && (v.id ? o.id === v.id : o.name === v.name)));
+      if (selected.some((o) => !o)) invalid();
+      result[id] = selected.map((o) => ({ id: o.id }));
+    } else {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوشتن مستقیم در این نوع فیلد پشتیبانی نمی‌شود.', false, { field_id: id });
+    }
+  }
+  return result;
+}
+
+async function listDatabases(cloud, token, base) {
+  const databases = await cloud(base + '/database', token);
+  if (!Array.isArray(databases)) throw new ToolError('UPSTREAM_ERROR', 'فهرست پایگاه داده معتبر نیست.', true);
+  return databases;
+}
+
+async function pageInfo(cloud, token, base, id) {
+  const page = await cloud(safePagePath(base, id), token);
+  return page?.view ?? page;
+}
+
+export async function executeExtended(name, args, context) {
+  const spec = byName.get(name);
+  if (!spec) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
+  validateSchema(spec.inputSchema, args);
+  const { cloud, token, workspaceId, userId, store } = context;
+  const base = '/api/workspace/' + workspaceId;
+  const workspace = await workspaceInfo(cloud, token, workspaceId);
+  const request = (path, method, body) => cloud(path, token, { method, ...(body === undefined ? {} : { body }) });
+  if (name === 'get_capabilities') return {
+    schema_version: '1.0', tools: [
+      { name: 'list_databases', scope: 'read', destructive: false },
+      { name: 'list_database_fields', scope: 'read', destructive: false },
+      ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
+    ],
+    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300 },
+    unsupported: ['two_way_relation_write', 'formula', 'rollup', 'field_delete_or_type_change', 'permanent_row_delete',
+      'view_delete_or_layout_change', 'saved_view_filters', 'grouped_view_query', 'dashboard', 'automation',
+      'attachment_mutation', 'member_mutation', 'version_restore'],
+  };
+  if (name === 'list_workspaces') return [workspace];
+  if (name === 'get_workspace') return workspace;
+  if (name === 'get_workspace_permissions') return { workspace_id: workspaceId, role: workspace.role, user_id: userId, scope: context.scope };
+  if (name === 'get_workspace_settings') return cloud(base + '/settings', token);
+  if (name === 'update_workspace_settings') {
+    if (!['Owner', 'owner', 1].includes(workspace.role)) throw new ToolError('PERMISSION_DENIED', 'تغییر تنظیمات فقط برای مالک فضای کاری مجاز است.');
+    const { idempotency_key, ...settings } = args;
+    if (!Object.keys(settings).length) throw new ToolError('VALIDATION_ERROR', 'حداقل یک تنظیم لازم است.');
+    return request(base + '/settings', 'POST', settings);
+  }
+  if (name === 'list_workspace_members') return cloud(base + '/member', token);
+  if (name === 'list_trash') return cloud(base + '/trash', token);
+  if (name === 'get_workspace_tree' || name === 'list_pages') {
+    const params = new URLSearchParams({ depth: String(args.depth ?? 10) });
+    if (args.root_view_id) params.set('root_view_id', args.root_view_id);
+    const tree = await cloud(base + '/folder?' + params, token);
+    return name === 'list_pages' ? flatten(tree).slice(1) : tree;
+  }
+  if (name === 'search_workspace') {
+    const params = new URLSearchParams({ query: args.query, limit: String(args.limit ?? 20) });
+    return cloud('/api/search/' + workspaceId + '?' + params, token);
+  }
+  if (name === 'get_page') {
+    const page = await pageInfo(cloud, token, base, args.page_id);
+    return args.include_revision ? { page, revision: pageRevision(page) } : page;
+  }
+  if (name === 'get_document') {
+    const page = await pageInfo(cloud, token, base, args.page_id);
+    if (page?.layout !== 0 && page?.layout !== 'Document') throw new ToolError('VALIDATION_ERROR', 'صفحه از نوع سند نیست.');
+    const result = await cloud(`/api/workspace/v1/${workspaceId}/collab/${args.page_id}/json?collab_type=0`, token);
+    if (args.include_revision) {
+      const state = await readNativeDocument({ cloud, token, workspaceId, pageId: args.page_id });
+      try { return { document: result, revision: state.revision }; } finally { state.doc.destroy(); }
+    }
+    return result;
+  }
+  if (['list_inline_comments', 'reply_inline_comment', 'resolve_inline_comment'].includes(name)) {
+    const page = await pageInfo(cloud, token, base, args.page_id);
+    if (page?.layout !== 0 && page?.layout !== 'Document') throw new ToolError('VALIDATION_ERROR', 'صفحه از نوع سند نیست.');
+    const permission = await cloud(base + '/collab/' + args.page_id + '/permission?collab_type=0', token);
+    const writing = name !== 'list_inline_comments';
+    if (permission?.object_id !== args.page_id || permission.collab_type !== 0 || permission.can_read !== true ||
+        writing && (permission.can_comment !== true || page.is_locked === true)) {
+      throw new ToolError('PERMISSION_DENIED', 'مجوز لازم برای نظرات سند تأیید نشد.');
+    }
+    const path = `${base}/document/${args.page_id}/inline-comment`;
+    if (!writing) return cloud(path + '?' + new URLSearchParams({ limit: String(args.limit ?? 50), offset: String(args.offset ?? 0) }), token);
+    if (name === 'reply_inline_comment') return request(path + '/v2', 'POST', {
+      content: args.content, reply_comment_id: args.comment_id, mentioned_user_uuids: [],
+    });
+    await request(path + '/resolve', 'PUT', { comment_id: args.comment_id, is_resolved: args.resolved });
+    return { comment_id: args.comment_id, resolved: args.resolved };
+  }
+  if (name === 'list_database_history') {
+    await databaseAccess(cloud, token, base, args.database_id);
+    if (Boolean(args.before_changed_at) !== Boolean(args.before_version) ||
+        args.before_changed_at && !Number.isFinite(Date.parse(args.before_changed_at))) {
+      throw new ToolError('VALIDATION_ERROR', 'نشانگر تاریخچه معتبر نیست.');
+    }
+    const params = new URLSearchParams({ limit: '30' });
+    if (args.before_version) {
+      params.set('before_changed_at', args.before_changed_at);
+      params.set('before_version', args.before_version);
+    }
+    const versions = await cloud(`${base}/database/${args.database_id}/history?${params}`, token);
+    if (!Array.isArray(versions)) throw new ToolError('UPSTREAM_ERROR', 'تاریخچه پایگاه داده معتبر نیست.', true);
+    const last = versions.at(-1);
+    return { versions, next: versions.length === 30 && last?.changed_at && isUuid(last.version)
+      ? { before_changed_at: last.changed_at, before_version: last.version } : null };
+  }
+  if (name === 'list_trashed_database_rows' || name === 'restore_database_rows') {
+    const writing = name === 'restore_database_rows';
+    await databaseAccess(cloud, token, base, args.database_id, writing);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    if (writing) {
+      if (new Set(args.row_ids).size !== args.row_ids.length) throw new ToolError('VALIDATION_ERROR', 'شناسه ردیف‌ها باید یکتا باشد.');
+      const revision = await updateRowOrders(native, args.row_ids, false, args.expected_revision);
+      return { restored: true, row_ids: args.row_ids, revision };
+    }
+    const state = await readNativeDatabase(native);
+    try {
+      if (args.expected_revision && args.expected_revision !== state.revision) throw new ToolError('VERSION_CONFLICT', 'سطل زباله تغییر کرده است.');
+      const ids = listDeletedRowIds(state);
+      const offset = args.offset ?? 0;
+      if (offset > ids.length) throw new ToolError('VALIDATION_ERROR', 'جایگاه صفحه‌بندی معتبر نیست.');
+      const rowIds = ids.slice(offset, offset + (args.limit ?? 50));
+      return { row_ids: rowIds, total: ids.length, revision: state.revision, next_offset: offset + rowIds.length < ids.length ? offset + rowIds.length : null };
+    } finally { state.doc.destroy(); }
+  }
+  if (name === 'create_page' || name === 'create_database') {
+    await assertPageWritable(cloud, token, base, args.parent_id);
+    if (name === 'create_database') {
+      for (const field of args.fields ?? []) {
+        if (field.type === 'relation') {
+          if (!isUuid(field.target_database_id)) throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد ارتباط لازم است.');
+          await databaseAccess(cloud, token, base, field.target_database_id);
+        } else if (field.target_database_id) {
+          throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد فقط برای فیلد ارتباط معتبر است.');
+        }
+      }
+    }
+    const result = await request(base + '/page-view', 'POST', {
+      parent_view_id: args.parent_id, name: args.name, layout: name === 'create_page' ? 0 : 1,
+      ...(args.page_data ? { page_data: args.page_data } : {}),
+    });
+    if (name === 'create_page') return result;
+    const viewId = result?.view_id;
+    if (!isUuid(viewId)) throw new ToolError('UPSTREAM_ERROR', 'شناسه صفحه ساخته‌شده دریافت نشد؛ وضعیت صفحه را بررسی کنید.');
+    let db;
+    for (let attempt = 0; attempt < 8 && !db; attempt++) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, 300));
+      db = (await listDatabases(cloud, token, base)).find((d) => d.views?.some((v) => v.view_id === viewId));
+    }
+    if (!db) throw new ToolError('PARTIAL_FAILURE', 'صفحه ساخته شد اما شناسه پایگاه داده هنوز در دسترس نیست.', false, { view_id: viewId });
+    const created = [];
+    try {
+      await databaseAccess(cloud, token, base, db.id, true);
+      for (const field of args.fields ?? []) {
+        const id = await createField(cloud, token, base, `${base}/database/${db.id}`, field);
+        created.push(id);
+      }
+    } catch {
+      throw new ToolError('PARTIAL_FAILURE', 'پایگاه داده ساخته شد اما افزودن همه فیلدها موفق نبود.', false, { database_id: db.id, view_id: viewId, created_fields: created });
+    }
+    return { database_id: db.id, view_id: viewId, created_fields: created };
+  }
+  if (name === 'create_folder') {
+    await assertPageWritable(cloud, token, base, args.parent_id);
+    // The folder tree uses document views as parents of other pages.
+    return request(base + '/page-view', 'POST', { parent_view_id: args.parent_id, name: args.name, layout: 0 });
+  }
+  if (name === 'create_database_view') {
+    await assertPageWritable(cloud, token, base, args.view_id);
+    const db = (await listDatabases(cloud, token, base)).find((d) => d.views?.some((v) => v.view_id === args.view_id));
+    if (!db) throw new ToolError('RESOURCE_NOT_FOUND', 'نمای پایگاه داده پیدا نشد.');
+    await databaseAccess(cloud, token, base, db.id, true);
+    const source = await pageInfo(cloud, token, base, args.view_id);
+    const parentId = source?.parent_view_id;
+    if (!isUuid(parentId)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'والد نمای پایگاه داده مشخص نیست.');
+    await assertPageWritable(cloud, token, base, parentId);
+    const created = await request(safePagePath(base, args.view_id) + '/database-view', 'POST', {
+      parent_view_id: parentId, database_id: db.id, embedded: source.extra?.embedded === true,
+      layout: { grid: 1, board: 2, calendar: 3 }[args.layout], name: args.name,
+    });
+    if (!isUuid(created?.view_id) || created.database_id !== db.id) {
+      throw new ToolError('PARTIAL_FAILURE', 'ساخت نما تأیید نشد؛ وضعیت پایگاه داده را بررسی کنید.', false, { database_id: db.id });
+    }
+    return { database_id: db.id, view_id: created.view_id };
+  }
+  if (['update_page', 'move_page', 'set_page_icon', 'set_page_cover', 'append_blocks', 'update_document_block'].includes(name)) {
+    await assertPageWritable(cloud, token, base, args.page_id);
+  }
+  if (name === 'update_page') { await request(safePagePath(base, args.page_id) + '/update-name', 'POST', { name: args.name }); return { page_id: args.page_id }; }
+  if (name === 'move_page') {
+    if (args.page_id === args.parent_id) throw new ToolError('VALIDATION_ERROR', 'صفحه نمی‌تواند والد خودش باشد.');
+    await assertPageWritable(cloud, token, base, args.parent_id);
+    await request(safePagePath(base, args.page_id) + '/move', 'POST', { new_parent_view_id: args.parent_id, prev_view_id: args.previous_id ?? null });
+    return { page_id: args.page_id };
+  }
+  if (name === 'duplicate_page') {
+    await request(safePagePath(base, args.page_id) + '/duplicate', 'POST', { suffix: args.suffix ?? ' (کپی)' });
+    return { source_page_id: args.page_id };
+  }
+  if (name === 'set_page_icon') {
+    if (args.icon.type === 'url' && !/^https:\/\//i.test(args.icon.value)) throw new ToolError('VALIDATION_ERROR', 'نشانی آیکون باید HTTPS باشد.');
+    await request(safePagePath(base, args.page_id) + '/update-icon', 'POST', { icon: { ty: { emoji: 0, url: 1, icon: 2 }[args.icon.type], value: args.icon.value } });
+    return { page_id: args.page_id };
+  }
+  if (name === 'set_page_cover') {
+    const page = await pageInfo(cloud, token, base, args.page_id);
+    if (pageRevision(page) !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'مشخصات صفحه تغییر کرده است.');
+    let extra = page.extra ?? {};
+    if (typeof extra === 'string') {
+      try { extra = JSON.parse(extra); } catch { throw new ToolError('VERSION_CONFLICT', 'تنظیمات صفحه معتبر نیست.'); }
+    }
+    if (!extra || typeof extra !== 'object' || Array.isArray(extra)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات صفحه معتبر نیست.');
+    if (args.cover.type === 'color' && !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(args.cover.value) ||
+        args.cover.type === 'built_in' && !/^\d{1,4}$/.test(args.cover.value) ||
+        args.cover.type === 'custom' && !/^https:\/\/[^\s]+$/i.test(args.cover.value)) {
+      throw new ToolError('VALIDATION_ERROR', 'مقدار کاور معتبر نیست.');
+    }
+    // The deployed Cloud uses the same legacy metadata endpoint as the web
+    // editor. The revision check is optimistic, without an atomic server lock.
+    const latest = await pageInfo(cloud, token, base, args.page_id);
+    if (pageRevision(latest) !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'مشخصات صفحه هنگام ویرایش تغییر کرد.');
+    await request(safePagePath(base, args.page_id) + '/update-extra', 'POST', { extra: JSON.stringify({ ...extra, cover: args.cover }) });
+    return { page_id: args.page_id };
+  }
+  if (name === 'restore_page') { await request(safePagePath(base, args.page_id) + '/restore-from-trash', 'POST'); return { page_id: args.page_id }; }
+  if (name === 'append_blocks') {
+    return appendDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id }, args.blocks, args.expected_revision);
+  }
+  if (name === 'update_document_block') {
+    return updateDocumentBlock({ cloud, token, workspaceId, pageId: args.page_id }, args.block_id, args.text, args.expected_revision);
+  }
+  if (['get_database_view', 'query_database_view', 'set_view_field_visibility', 'set_view_sorts'].includes(name)) {
+    const writeView = !['get_database_view', 'query_database_view'].includes(name);
+    await databaseAccess(cloud, token, base, args.database_id, writeView);
+    if (writeView) await assertPageWritable(cloud, token, base, args.view_id);
+    else await pageInfo(cloud, token, base, args.view_id);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    if (writeView) {
+      const revision = await mutateNativeDatabase(native, args.expected_revision, (state) => {
+        if (name === 'set_view_sorts') setNativeViewSorts(state, args.view_id, args.sorts);
+        else setNativeViewVisibility(state, args.view_id, args.field_id, args.visibility);
+      });
+      return { view_id: args.view_id, revision };
+    }
+    const state = await readNativeDatabase(native);
+    try {
+      if (name === 'query_database_view') return await queryGridView({ cloud, base, token, databaseId: args.database_id,
+        view: readNativeGridQuery(state, args.view_id), args, authorizeDatabase: databaseAccess });
+      return describeNativeView(state, args.view_id);
+    } finally { state.doc.destroy(); }
+  }
+  if (name === 'get_relation_graph') {
+    const root = args.database_id;
+    await databaseAccess(cloud, token, base, root);
+    const max = args.max_databases ?? 20;
+    const depth = args.depth ?? 1;
+    const seen = new Set([root]);
+    const queue = [{ id: root, level: 0 }];
+    const edges = [];
+    let truncated = false;
+    for (let i = 0; i < queue.length; i++) {
+      const { id, level } = queue[i];
+      if (level >= depth) continue;
+      const fields = await cloud(`${base}/database/${id}/fields`, token);
+      if (!Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
+      for (const field of fields) {
+        if (String(field.field_type).toLowerCase() !== 'relation') continue;
+        const target = field.type_option?.database_id;
+        if (!isUuid(target)) continue;
+        if (!seen.has(target)) {
+          if (seen.size >= max) { truncated = true; continue; }
+          try { await databaseAccess(cloud, token, base, target); }
+          catch (error) {
+            if (error.code === 'PERMISSION_DENIED' || error.status === 403) continue;
+            throw error;
+          }
+          seen.add(target);
+          queue.push({ id: target, level: level + 1 });
+        }
+        edges.push({ source_database_id: id, field_id: field.id, target_database_id: target,
+          two_way: field.type_option?.is_two_way === true });
+      }
+    }
+    return { root_database_id: root, database_ids: [...seen], edges, truncated };
+  }
+  if (name === 'search_by_relation') {
+    await databaseAccess(cloud, token, base, args.database_id);
+    const fields = await cloud(`${base}/database/${args.database_id}/fields`, token);
+    const field = fields.find((f) => f.id === args.field_id);
+    const target = field?.type_option?.database_id;
+    if (String(field?.field_type).toLowerCase() !== 'relation' || !isUuid(target)) {
+      throw new ToolError('VALIDATION_ERROR', 'فیلد ارتباط معتبر نیست.');
+    }
+    await databaseAccess(cloud, token, base, target);
+    const targets = await cloud(`${base}/database/${target}/row`, token);
+    if (!Array.isArray(targets) || !targets.some((row) => row.id === args.target_row_id)) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف مقصد پیدا نشد.');
+    }
+    const binding = digest([args.database_id, args.field_id, args.target_row_id]);
+    let cursor;
+    if (args.cursor) {
+      let decoded;
+      try { decoded = JSON.parse(Buffer.from(args.cursor, 'base64url').toString('utf8')); } catch { /* rejected below */ }
+      if (decoded?.binding !== binding || typeof decoded?.cursor !== 'string') {
+        throw new ToolError('VALIDATION_ERROR', 'نشانگر جست‌وجوی ارتباط معتبر نیست.');
+      }
+      cursor = decoded.cursor;
+    }
+    const page = await queryRows({ cloud, base, token, args: { database_id: args.database_id, limit: args.limit ?? 50, cursor } });
+    const rows = await readRelationCells({ cloud, base, token, databaseId: args.database_id, fields: [field],
+      rows: page.rows, authorizeDatabase: databaseAccess });
+    return { rows: rows.filter((row) => row.relations[args.field_id].includes(args.target_row_id)),
+      scanned: rows.length, has_more: page.has_more,
+      next_cursor: page.next_cursor ? Buffer.from(JSON.stringify({ binding, cursor: page.next_cursor })).toString('base64url') : null };
+  }
+  if (['get_relation_schema', 'list_related_rows', 'set_row_relations'].includes(name)) {
+    await databaseAccess(cloud, token, base, args.database_id, name === 'set_row_relations');
+    const path = `${base}/database/${args.database_id}`;
+    const fields = await cloud(path + '/fields', token);
+    const field = fields.find((f) => f.id === args.field_id);
+    const target = field?.type_option?.database_id;
+    if (String(field?.field_type).toLowerCase() !== 'relation' || !isUuid(target)) {
+      throw new ToolError('VALIDATION_ERROR', 'فیلد ارتباط معتبر نیست.');
+    }
+    await databaseAccess(cloud, token, base, target);
+    if (name === 'get_relation_schema') return { field, target_database_id: target };
+    if (name === 'set_row_relations') {
+      return executeExtended('update_database_row', {
+        database_id: args.database_id, row_id: args.row_id, cells: { [args.field_id]: args.row_ids },
+        expected_revision: args.expected_revision, idempotency_key: args.idempotency_key,
+      }, context);
+    }
+    const refs = await cloud(path + '/row', token);
+    if (!Array.isArray(refs) || !refs.some((r) => r.id === args.row_id)) {
+      throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه داده تعلق ندارد.');
+    }
+    const [row] = await readRelationCells({ cloud, base, token, databaseId: args.database_id,
+      fields: [field], rows: [{ id: args.row_id }], authorizeDatabase: databaseAccess });
+    const ids = row.relations[args.field_id];
+    const offset = args.offset ?? 0;
+    const limit = args.limit ?? 50;
+    if (offset > ids.length) throw new ToolError('VALIDATION_ERROR', 'جایگاه صفحه‌بندی معتبر نیست.');
+    const selected = ids.slice(offset, offset + limit);
+    const targetPath = `${base}/database/${target}`;
+    const targetRefs = await cloud(targetPath + '/row', token);
+    const allowed = new Set(targetRefs.map((r) => r.id));
+    if (selected.some((id) => !allowed.has(id))) throw new ToolError('RESOURCE_NOT_FOUND', 'برخی ردیف‌های مقصد پیدا نشدند.');
+    const rows = selected.length ? await cloud(targetPath + '/row/detail?' + new URLSearchParams({ ids: selected.join(','), with_doc: 'false' }), token) : [];
+    return { rows, total: ids.length, next_offset: offset + selected.length < ids.length ? offset + selected.length : null };
+  }
+  if (name === 'bulk_update_database_rows') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    if (new Set(args.rows.map((r) => r.row_id)).size !== args.rows.length) throw new ToolError('VALIDATION_ERROR', 'شناسه ردیف‌ها باید یکتا باشد.');
+    const path = `${base}/database/${args.database_id}`;
+    const [fields, refs, profile] = await Promise.all([cloud(path + '/fields', token), cloud(path + '/row', token), cloud('/api/user/profile', token)]);
+    if (profile?.uuid !== userId || typeof profile.uid_string !== 'string' || !/^\d+$/.test(profile.uid_string)) {
+      throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
+    }
+    const prepared = [];
+    for (const row of args.rows) {
+      if (!refs.some((r) => r.id === row.row_id) || !Object.keys(row.cells).length) throw new ToolError('VALIDATION_ERROR', 'ردیف یا سلول‌ها معتبر نیستند.');
+      const cells = await validateCells(cloud, token, base, fields, row.cells);
+      const native = { cloud, token, workspaceId, databaseId: args.database_id, rowId: row.row_id };
+      const state = await readNativeRow({ ...native, write: true });
+      try {
+        if (state.revision !== row.expected_revision) throw new ToolError('VERSION_CONFLICT', 'یکی از ردیف‌ها تغییر کرده است.');
+      } finally { state.doc.destroy(); }
+      prepared.push({ native, cells, revision: row.expected_revision });
+    }
+    const updated = [];
+    try {
+      for (const item of prepared) {
+        await updateNativeRow(item.native, fields, item.cells, item.revision, profile.uid_string);
+        updated.push(item.native.rowId);
+      }
+    } catch {
+      throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه ویرایش‌ها تأیید نشد. ردیف‌ها را بررسی کنید.', false, { confirmed_updated: updated });
+    }
+    return { row_ids: updated };
+  }
+  if (['get_database', 'get_database_schema', 'list_database_views', 'get_database_field', 'create_database_field', 'update_database_field', 'reorder_database_fields', 'create_database_row', 'bulk_create_database_rows', 'get_database_row', 'update_database_row', 'query_database'].includes(name)) {
+    await databaseAccess(cloud, token, base, args.database_id, ['create_database_field', 'update_database_field', 'reorder_database_fields', 'create_database_row', 'bulk_create_database_rows', 'update_database_row'].includes(name));
+    const path = `${base}/database/${args.database_id}`;
+    const nativeDatabase = { cloud, token, workspaceId, databaseId: args.database_id };
+    if (name === 'update_database_field' || name === 'reorder_database_fields') {
+      const revision = await mutateNativeDatabase(nativeDatabase, args.expected_revision, (state) => {
+        if (name === 'update_database_field') renameNativeField(state, args.field_id, args.name);
+        else reorderNativeFields(state, args.field_ids);
+      });
+      return { database_id: args.database_id, revision };
+    }
+    if (name === 'query_database') return queryRows({ cloud, base, token, args, authorizeDatabase: databaseAccess });
+    if (name === 'create_database_field') return { field_id: await createField(cloud, token, base, path, args) };
+    if (name === 'create_database_row') {
+      const cells = await validateCells(cloud, token, base, await cloud(path + '/fields', token), args.cells);
+      return { row_id: await request(path + '/row', 'POST', { cells, document: null }) };
+    }
+    if (name === 'bulk_create_database_rows') {
+      const fields = await cloud(path + '/fields', token);
+      const prepared = [];
+      for (const row of args.rows) prepared.push(await validateCells(cloud, token, base, fields, row.cells));
+      const created = [];
+      try {
+        for (const cells of prepared) created.push(await request(path + '/row', 'POST', { cells, document: null }));
+      } catch {
+        throw new ToolError('PARTIAL_FAILURE', 'ساخت همه ردیف‌ها تأیید نشد. ردیف‌های ثبت‌شده را بررسی کنید.', false, { confirmed_row_ids: created });
+      }
+      return { row_ids: created };
+    }
+    if (name === 'get_database_field') {
+      const field = (await cloud(path + '/fields', token)).find((f) => f.id === args.field_id);
+      if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
+      return field;
+    }
+    if (name === 'get_database_row' || name === 'update_database_row') {
+      const rows = await cloud(path + '/row', token);
+      if (!rows.some((r) => r.id === args.row_id)) throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف متعلق به این پایگاه داده نیست.');
+      const nativeContext = { cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id };
+      if (name === 'update_database_row') {
+        if (!Object.keys(args.cells).length) throw new ToolError('VALIDATION_ERROR', 'حداقل یک سلول لازم است.');
+        const fields = await cloud(path + '/fields', token);
+        const cells = await validateCells(cloud, token, base, fields, args.cells);
+        const profile = await cloud('/api/user/profile', token);
+        if (profile?.uuid !== userId || typeof profile.uid_string !== 'string' || !/^\d+$/.test(profile.uid_string)) {
+          throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
+        }
+        return updateNativeRow(nativeContext, fields, cells, args.expected_revision, profile.uid_string);
+      }
+      const detail = await cloud(path + '/row/detail?' + new URLSearchParams({ ids: args.row_id, with_doc: 'true' }), token);
+      if (!detail.length) throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف پیدا نشد.');
+      if (args.include_revision) {
+        const native = await readNativeRow(nativeContext);
+        try { detail[0].revision = native.revision; } finally { native.doc.destroy(); }
+      }
+      if (args.include_relations) {
+        const fields = await cloud(path + '/fields', token);
+        return (await readRelationCells({ cloud, base, token, databaseId: args.database_id, fields, rows: detail, authorizeDatabase: databaseAccess }))[0];
+      }
+      return detail[0];
+    }
+    const db = (await listDatabases(cloud, token, base)).find((d) => d.id === args.database_id);
+    if (!db) throw new ToolError('RESOURCE_NOT_FOUND', 'پایگاه داده پیدا نشد.');
+    if (name === 'list_database_views') return db.views ?? [];
+    const result = { ...db, fields: await cloud(path + '/fields', token) };
+    if (name === 'get_database_schema' && args.include_revision) {
+      const native = await readNativeDatabase(nativeDatabase);
+      try { result.revision = native.revision; } finally { native.doc.destroy(); }
+    }
+    return result;
+  }
+  if (name === 'preview_changes') {
+    if (args.operation === 'delete_database_rows') {
+      if (!args.database_id || !args.row_ids || args.page_id || args.page_ids || new Set(args.row_ids).size !== args.row_ids.length) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش ردیف معتبر نیستند.');
+      }
+      await databaseAccess(cloud, token, base, args.database_id, true);
+      const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+      let revision;
+      try { revision = state.revision; changeRowOrders(state, args.row_ids, true); } finally { state.doc.destroy(); }
+      const previewId = randomUUID();
+      await store.update((storeState) => {
+        storeState.previews ??= {};
+        for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
+        storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
+          rowIds: args.row_ids, revision, expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, row_ids: args.row_ids, expires_in: 300, requires_confirmation: true };
+    }
+    if (args.database_id || args.row_ids) throw new ToolError('VALIDATION_ERROR', 'پارامترهای پیش‌نمایش معتبر نیستند.');
+    const ids = args.operation === 'delete_page' && args.page_id && !args.page_ids ? [args.page_id]
+      : args.operation === 'delete_pages' && args.page_ids && !args.page_id ? args.page_ids : null;
+    if (!ids || new Set(ids).size !== ids.length) throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش معتبر نیستند.');
+    const pages = [];
+    for (const id of ids) {
+      const view = await assertPageWritable(cloud, token, base, id);
+      pages.push({ id, name: view.name ?? null, revision: pageRevision(view) });
+    }
+    const previewId = randomUUID();
+    await store.update((state) => {
+      state.previews ??= {};
+      for (const [id, item] of Object.entries(state.previews)) if (item.expires < Date.now()) delete state.previews[id];
+      state.previews[previewId] = { userId, workspaceId, operation: args.operation, pages, expires: Date.now() + 300000 };
+    });
+    return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
+  }
+  if (name === 'apply_changes' || name === 'delete_page' || name === 'delete_database_rows') {
+    if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
+    const preview = await store.update((state) => {
+      const item = state.previews?.[args.preview_id];
+      if (!item || item.userId !== userId || item.workspaceId !== workspaceId || item.expires < Date.now() || item.used) {
+        throw new ToolError('VERSION_CONFLICT', 'پیش‌نمایش معتبر نیست، مصرف شده یا منقضی شده است.');
+      }
+      item.used = true;
+      return item;
+    });
+    if (preview.operation === 'delete_database_rows' && name !== 'delete_page') {
+      await databaseAccess(cloud, token, base, preview.databaseId, true);
+      const revision = await updateRowOrders({ cloud, token, workspaceId, databaseId: preview.databaseId }, preview.rowIds, true, preview.revision);
+      return { trashed: true, row_ids: preview.rowIds,
+        inverse: { operation: 'restore_rows', database_id: preview.databaseId, row_ids: preview.rowIds, revision } };
+    }
+    if (!['delete_page', 'delete_pages'].includes(preview.operation) || name === 'delete_page' && preview.operation !== 'delete_page' || name === 'delete_database_rows') {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'عملیات پشتیبانی نمی‌شود.');
+    }
+    for (const item of preview.pages) {
+      const view = await assertPageWritable(cloud, token, base, item.id);
+      if (pageRevision(view) !== item.revision) throw new ToolError('VERSION_CONFLICT', 'صفحه پس از پیش‌نمایش تغییر کرده است.');
+    }
+    const trashed = [];
+    try {
+      for (const item of preview.pages) {
+        await request(safePagePath(base, item.id) + '/move-to-trash', 'POST');
+        trashed.push(item.id);
+      }
+    } catch {
+      throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه انتقال‌ها تأیید نشد. وضعیت صفحات را بررسی کنید.', false, { confirmed_trashed: trashed });
+    }
+    return { trashed: true, page_ids: trashed, inverse: { operation: 'restore_pages', page_ids: trashed } };
+  }
+  if (name === 'rollback_changes') {
+    if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید بازیابی لازم است.');
+    const op = await store.update((state) => {
+      const item = state.operations?.[args.operation_id];
+      if (!item || item.userId !== userId || item.workspaceId !== workspaceId || item.status !== 'complete' || !item.result?.inverse || item.rolledBack) {
+        throw new ToolError('VERSION_CONFLICT', 'عملیات قابل بازگردانی نیست.');
+      }
+      item.rolledBack = 'pending';
+      return item;
+    });
+    if (op.result.inverse.operation === 'restore_rows') {
+      const inverse = op.result.inverse;
+      await databaseAccess(cloud, token, base, inverse.database_id, true);
+      await updateRowOrders({ cloud, token, workspaceId, databaseId: inverse.database_id }, inverse.row_ids, false, inverse.revision);
+      await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
+      return { restored: true, row_ids: inverse.row_ids };
+    }
+    const ids = op.result.inverse.page_ids ?? [op.result.inverse.page_id];
+    const restored = [];
+    try {
+      for (const id of ids) {
+        if (!isUuid(id)) throw new Error('Invalid stored page');
+        await request(safePagePath(base, id) + '/restore-from-trash', 'POST');
+        restored.push(id);
+      }
+    } catch {
+      throw new ToolError('PARTIAL_FAILURE', 'نتیجه همه بازیابی‌ها تأیید نشد. وضعیت صفحات را بررسی کنید.', false, { confirmed_restored: restored });
+    }
+    await store.update((state) => { state.operations[args.operation_id].rolledBack = true; });
+    return { restored: true, page_ids: restored };
+  }
+  if (name === 'list_activity_logs') return store.read((state) => Object.entries(state.operations ?? {})
+    .filter(([, op]) => op.userId === userId && op.workspaceId === workspaceId)
+    .sort((a, b) => b[1].started - a[1].started).slice(0, args.limit ?? 50)
+    .map(([id, op]) => ({ operation_id: id, operation: op.name, status: op.status, started: op.started, finished: op.finished ?? null })));
+  throw new ToolError('UNSUPPORTED_CAPABILITY', 'ابزار پشتیبانی نمی‌شود.');
+}
+
+// Reserve before calling Cloud. A crash or uncertain network result remains
+// pending/unknown and must be reconciled before another attempt.
+export async function runAudited(name, args, context, execute) {
+  const spec = byName.get(name);
+  if (!spec || spec.requiredScope === 'read') return { data: await execute(), operationId: null };
+  validateSchema(spec.inputSchema, args);
+  const { store, userId, workspaceId } = context;
+  const operationId = digest([userId, workspaceId, args.idempotency_key]);
+  const fingerprint = digest([name, args]);
+  const previous = await store.update((state) => {
+    state.operations ??= {};
+    const existing = state.operations[operationId];
+    if (existing) {
+      if (existing.fingerprint !== fingerprint) throw new ToolError('VERSION_CONFLICT', 'کلید تکراری با درخواست دیگری استفاده شده است.');
+      if (existing.status === 'complete') return { result: existing.result };
+      throw new ToolError('VERSION_CONFLICT', 'نتیجه عملیات قبلی نامشخص است؛ تاریخچه را بررسی کنید.');
+    }
+    state.operations[operationId] = { userId, workspaceId, name, fingerprint, status: 'pending', started: Date.now() };
+    return null;
+  });
+  if (previous) {
+    // A prior success does not grant continued access after permissions change.
+    const base = '/api/workspace/' + workspaceId;
+    const { cloud, token } = context;
+    const workspace = await workspaceInfo(cloud, token, workspaceId);
+    if (name === 'update_workspace_settings' && !['Owner', 'owner', 1].includes(workspace.role)) {
+      throw new ToolError('PERMISSION_DENIED', 'مجوز فعلی برای بازخوانی عملیات کافی نیست.');
+    }
+    if (args.database_id) await databaseAccess(cloud, token, base, args.database_id, true);
+    const page = args.parent_id ?? args.page_id ?? args.view_id;
+    if (page) await assertPageWritable(cloud, token, base, page);
+    const inverse = previous.result?.inverse;
+    if (inverse?.database_id) await databaseAccess(cloud, token, base, inverse.database_id, true);
+    // Deleted pages cannot be checked with the normal page permission endpoint.
+    // Keep their stored metadata private until they are restored.
+    if (inverse?.page_ids || name === 'rollback_changes') {
+      throw new ToolError('VERSION_CONFLICT', 'عملیات قبلاً انجام شده است؛ وضعیت را در تاریخچه بررسی کنید.', false, { operation_id: operationId });
+    }
+    return { data: previous.result, operationId, replayed: true };
+  }
+  try {
+    const result = await execute();
+    await store.update((state) => Object.assign(state.operations[operationId], { status: 'complete', result, finished: Date.now() }));
+    return { data: result, operationId };
+  } catch (error) {
+    await store.update((state) => Object.assign(state.operations[operationId], {
+      status: error instanceof ToolError && ['VALIDATION_ERROR', 'PERMISSION_DENIED', 'RESOURCE_NOT_FOUND', 'UNSUPPORTED_CAPABILITY'].includes(error.code) ? 'failed' : 'unknown',
+      ...(error instanceof ToolError ? { error_code: error.code, error_details: error.details } : {}),
+      finished: Date.now(),
+    }));
+    throw error;
+  }
+}
+
+export function extendedSpec(name) { return byName.get(name); }
