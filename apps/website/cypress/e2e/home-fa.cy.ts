@@ -2288,3 +2288,13 @@ it('links the project delivery step to the client approval sample on mobile', ()
     cy.get('a[download]').should('have.attr', 'href', '/starter-files/hambaft-client-approval.csv');
   });
 });
+
+
+it('explains that Web form preview does not save test responses', () => {
+  cy.viewport(390, 844);
+  cy.visit('/product/forms');
+  cy.get('main').within(() => {
+    cy.contains('پاسخ آزمایشی فقط اعتبارسنجی می‌شود و در دیتابیس ثبت نمی‌شود.').should('be.visible');
+    cy.contains('فرم عمومی مستقل روی سایت').should('be.visible');
+  });
+});
