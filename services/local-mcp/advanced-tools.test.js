@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
 import { validateFormula } from './formula-validator.js';
-import { describeNativeFields, describeNativeView, readNativeDatabase } from './native-database.js';
+import { describeNativeFields, describeNativeView, mergeNativeFieldDescriptors, readNativeDatabase } from './native-database.js';
 import { readNativeRow, readNativeGroupIds, readNativeRelationIds } from './native-row.js';
 import { appendNativeBlocks } from './native-document.js';
 import { calculateGoalProgress, executeExtended, runAudited, validateSchema } from './workspace-tools.js';
@@ -91,6 +91,48 @@ function fixture() {
     context: { cloud, token: 'test', workspaceId: ws, userId: 'test', scope: 'read write delete admin' },
     close: () => { for (const { doc } of docs.values()) doc.destroy(); for (const doc of rowDocs.values()) doc.destroy(); } };
 }
+
+test('creates web attribution fields and reads row metadata without writable cells', async (t) => {
+  const f = fixture(); t.after(f.close);
+  f.addRow(target, 'کالا', '12');
+  const row = f.rowDocs.get(target).getMap('data').get('data');
+  row.set('created_by', '123'); row.set('last_edited_by', '456');
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const state = await readNativeDatabase(native);
+  const revision = state.revision; state.doc.destroy();
+  const created = await executeExtended('create_database_field', { database_id: db, name: 'سازنده', type: 'created_by',
+    expected_revision: revision, idempotency_key: 'attribution-create-1' }, f.context);
+  const edited = await executeExtended('create_database_field', { database_id: db, name: 'ویرایشگر', type: 'last_edited_by',
+    idempotency_key: 'attribution-create-2' }, f.context);
+  const current = await readNativeDatabase(native);
+  try {
+    const fields = mergeNativeFieldDescriptors([], current);
+    assert.equal(fields.find(f => f.id === created.field_id).field_type, 'CreatedBy');
+    assert.equal(fields.find(f => f.id === edited.field_id).field_type, 'LastEditedBy');
+  } finally { current.doc.destroy(); }
+  for (const [fieldId, uid] of [[created.field_id, '123'], [edited.field_id, '456']]) {
+    const value = await executeExtended('get_computed_field_value', { database_id: db, row_id: target, field_id: fieldId }, f.context);
+    assert.deepEqual(value.value, { type: 'person', uid });
+  }
+  await assert.rejects(executeExtended('create_database_field', { database_id: db, name: 'قدیمی', type: 'created_by',
+    expected_revision: revision, idempotency_key: 'attribution-stale-1' }, f.context), e => e.code === 'VERSION_CONFLICT');
+});
+
+test('stores text rollup display modes and rejects unsupported list targets', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const revision = async () => { const s = await readNativeDatabase(native); try { return s.revision; } finally { s.doc.destroy(); } };
+  const relation = await executeExtended('create_relation_field', { database_id: db, name: 'رابطه', target_database_id: target,
+    expected_revision: await revision(), idempotency_key: 'list-relation-1' }, f.context);
+  const args = { database_id: db, name: 'فهرست', relation_field_id: relation.field_id, target_field_id: 'title',
+    calculation: 'count', show_as: 'unique_list', expected_revision: await revision(), idempotency_key: 'list-rollup-1' };
+  const created = await executeExtended('create_rollup_field', args, f.context);
+  const current = await readNativeDatabase(native);
+  try { assert.equal(describeNativeFields(current).find(f => f.id === created.field_id).options.show_as, 2); }
+  finally { current.doc.destroy(); }
+  await assert.rejects(executeExtended('create_rollup_field', { ...args, name: 'نامعتبر', target_field_id: 'price',
+    expected_revision: await revision() }, f.context), e => e.code === 'UNSUPPORTED_CAPABILITY');
+});
 
 test('registers only already-published templates with explicit confirmation', async (t) => {
   const f = fixture(); t.after(f.close);

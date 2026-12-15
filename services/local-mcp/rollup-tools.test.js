@@ -48,14 +48,18 @@ function fixture({ denyTarget = false, missing = false } = {}) {
     ['latest', 16, { relation_field_id: 'rel', target_field_id: 'when', calculation_type: 9 }],
     ['dateFormula', 19, { expression: 'prop("dateRange")' }],
     ['formulaSum', 16, { relation_field_id: 'rel', target_field_id: 'calculated', calculation_type: 4 }],
+    ['textList', 16, { relation_field_id: 'rel', target_field_id: 'label', calculation_type: 5, show_as: 1 }],
+    ['uniqueList', 16, { relation_field_id: 'rel', target_field_id: 'label', calculation_type: 5, show_as: 2 }],
+    ['creators', 16, { relation_field_id: 'rel', target_field_id: 'creator', calculation_type: 17 }],
   ]);
-  database(target, [['amount', 1], ['flag', 5], ['when', 2],
+  database(target, [['amount', 1], ['flag', 5], ['when', 2], ['label', 0], ['creator', 17],
     ['twice', 19, { expression: 'prop("amount") * 2' }],
     ['calculated', 19, { expression: 'prop("twice")' }]]);
   row(sourceId, db, [['rel', 10, ids]]);
-  row(ids[0], target, [['amount', 1, '۱۰'], ['flag', 5, 'Yes'], ['when', 2, '1700000000']]);
-  row(ids[1], target, [['amount', 1, '٢٠'], ['flag', 5, 'No'], ['when', 2, '1700000100']]);
+  row(ids[0], target, [['amount', 1, '۱۰'], ['flag', 5, 'Yes'], ['when', 2, '1700000000'], ['label', 0, 'الف']]);
+  row(ids[1], target, [['amount', 1, '٢٠'], ['flag', 5, 'No'], ['when', 2, '1700000100'], ['label', 0, 'الف']]);
   row(ids[2], target, []);
+  for (const id of ids.slice(0, 2)) docs.get(id).doc.getMap('data').get('data').set('created_by', '123');
   const cloud = async (path) => {
     if (path.startsWith('/api/workspace?')) return [{ workspace_id: ws, role: 'Owner' }];
     if (path.includes('/permission?')) {
@@ -97,6 +101,16 @@ test('matches calculated numeric, checkbox and date rollups and typed formula va
     assert.deepEqual((await compute('dateRange')).value, { type: 'date', value: range });
     assert.deepEqual((await compute('latest')).value, { type: 'date', value: { start: range.end, includeTime: false } });
     assert.deepEqual((await compute('dateFormula')).value, { type: 'date', value: range });
+  } finally { f.close(); }
+});
+
+test('reads text lists and attribution counts with native display modes', async () => {
+  const f = fixture();
+  try {
+    const compute = (field_id) => executeExtended('get_computed_field_value', { database_id: db, row_id: sourceId, field_id }, f.context);
+    assert.deepEqual((await compute('textList')).value, { type: 'list', value: ['الف', 'الف'] });
+    assert.deepEqual((await compute('uniqueList')).value, { type: 'list', value: ['الف'] });
+    assert.deepEqual((await compute('creators')).value, { type: 'number', value: 1 });
   } finally { f.close(); }
 });
 

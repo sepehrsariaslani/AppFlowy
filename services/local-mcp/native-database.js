@@ -792,7 +792,7 @@ export function describeNativeFields(state) {
 export function addNativeField(state, { id, name, type, options }) {
   const fields = state.database.get('fields');
   const views = state.database.get('views');
-  if (!(fields instanceof Y.Map) || !(views instanceof Y.Map) || fields.has(id) || ![10, 16, 19].includes(type)) {
+  if (!(fields instanceof Y.Map) || !(views instanceof Y.Map) || fields.has(id) || ![10, 16, 17, 18, 19].includes(type)) {
     throw new ToolError('VALIDATION_ERROR', 'ساخت فیلد معتبر نیست.');
   }
   const projections = [...views.values()].map((view) => {
@@ -823,6 +823,19 @@ export function addNativeField(state, { id, name, type, options }) {
       orders.push([{ id }]);
     }
   }, 'hambaft-mcp');
+}
+
+// Cloud's legacy field DTO can omit types introduced by the web editor.
+export function mergeNativeFieldDescriptors(fields, state) {
+  const result = [...fields];
+  const names = { 3: 'SingleSelect', 4: 'MultiSelect', 10: 'Relation', 16: 'Rollup', 17: 'CreatedBy', 18: 'LastEditedBy', 19: 'Formula' };
+  for (const field of describeNativeFields(state).filter((item) => names[item.type])) {
+    const value = { id: field.id, name: field.name, field_type: names[field.type],
+      type_option: field.options, is_primary: field.is_primary };
+    const index = result.findIndex((item) => item.id === field.id);
+    if (index < 0) result.push(value); else result[index] = value;
+  }
+  return result;
 }
 
 export function renameNativeView(state, viewId, name) {

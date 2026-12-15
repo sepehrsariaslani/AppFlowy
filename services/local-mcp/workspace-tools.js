@@ -7,9 +7,9 @@ import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationC
 import { appendNativeRowMedia, readNativeMediaItems, applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeGroupIds, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, findNativePageReferences, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, exportSimpleMarkdown, mutateDocumentBlocks, parseSimpleMarkdown, readDocumentVersion, readNativeDocument, readNativeRichText, setDocumentRichText, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mergeNativeFieldDescriptors, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, removeNativeLinkedView, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeLinkedView, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, snapshotNativeLinkedView, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
-import { computeNativeRollup, resolveRollupTarget, rollupCalculations, validateRollupCalculation } from './native-rollup.js';
+import { computeNativeRollup, resolveRollupTarget, rollupCalculations, validateRollupDisplay } from './native-rollup.js';
 import { moveNativeViewRow, setNativeViewFilterTree, setNativeViewLayout, validateNativeViewLayout } from './native-database.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -22,7 +22,7 @@ const object = (properties, required = []) => ({ type: 'object', properties, req
 const key = { type: 'string', minLength: 8, maxLength: 128, pattern: '^[A-Za-z0-9_.:-]+$' };
 const write = (properties, required) => object({ ...properties, idempotency_key: key }, [...required, 'idempotency_key']);
 const fieldTypes = { text: 0, number: 1, date: 2, select: 3, multi_select: 4, checkbox: 5, url: 6, checklist: 7,
-  last_edited_time: 8, created_time: 9, relation: 10, media: 14, person: 15 };
+  last_edited_time: 8, created_time: 9, relation: 10, media: 14, person: 15, created_by: 17, last_edited_by: 18 };
 const fieldType = { type: 'string', enum: Object.keys(fieldTypes) };
 const fieldDefinition = object({ name: string(200), type: fieldType, target_database_id: uuid,
   single_person: { type: 'boolean' } }, ['name', 'type']);
@@ -130,7 +130,7 @@ define('evaluate_formula', 'فرمول را با مقادیر آزمایشی ف�
 define('get_formula_dependencies', 'وابستگی‌های مستقیم و زنجیره‌ای یک فیلد فرمول را می‌خواند.', object({
   database_id: uuid, field_id: fieldId,
 }, ['database_id', 'field_id']));
-define('get_computed_field_value', 'فرمول یا Rollup عددی پشتیبانی‌شده را روی ردیف‌های مجاز محاسبه می‌کند.', object({
+define('get_computed_field_value', 'مقدار فرمول، Rollup یا انتساب پشتیبانی‌شده ردیف را می‌خواند.', object({
   database_id: uuid, row_id: uuid, field_id: fieldId,
 }, ['database_id', 'row_id', 'field_id']));
 define('update_workspace_settings', 'تنظیمات پشتیبانی‌شده فضای کاری را تغییر می‌دهد.', write({
@@ -520,7 +520,7 @@ define('update_database', 'نام نمای اصلی یا پیوندی پایگا
 }, ['database_id', 'view_id', 'name', 'expected_revision']), 'write');
 define('get_database_field', 'مشخصات یک فیلد را می‌خواند.', object({ database_id: uuid, field_id: fieldId }, ['database_id', 'field_id']));
 define('create_database_field', 'فیلد از نوع پشتیبانی‌شده را به پایگاه داده می‌افزاید.', write({
-  database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid, single_person: { type: 'boolean' },
+  database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid, single_person: { type: 'boolean' }, expected_revision: revisionSchema,
 }, ['database_id', 'name', 'type']), 'write');
 define('duplicate_database_field', 'فیلد ساده را با تنظیمات نما و در صورت درخواست مقدار ردیف‌ها کپی می‌کند.', write({
   database_id: uuid, field_id: fieldId, name: string(200), copy_values: { type: 'boolean' },
@@ -538,13 +538,14 @@ define('set_database_select_options', 'گزینه‌های انتخاب را ا�
   expected_revision: { type: 'string', pattern: '^[a-f0-9]{64}$' },
 }, ['database_id', 'field_id', 'options', 'expected_revision']), 'write');
 const calculationSchema = { type: 'string', enum: Object.keys(rollupCalculations) };
+const rollupDisplaySchema = { type: 'string', enum: ['calculated', 'original_list', 'unique_list'] };
 define('create_relation_field', 'فیلد ارتباط با پایگاه مقصد می‌سازد. ارتباط دوطرفه به مجوز ویرایش هر دو پایگاه نیاز دارد.', write({
   database_id: uuid, name: string(200), target_database_id: uuid, expected_revision: revisionSchema,
   two_way: { type: 'boolean' }, reciprocal_name: string(200),
 }, ['database_id', 'name', 'target_database_id', 'expected_revision']), 'write');
 define('create_rollup_field', 'از فیلد ارتباط و فیلد مقصد یک Rollup می‌سازد.', write({
   database_id: uuid, name: string(200), relation_field_id: fieldId, target_field_id: fieldId,
-  calculation: calculationSchema,
+  calculation: calculationSchema, show_as: rollupDisplaySchema,
   expected_revision: revisionSchema,
 }, ['database_id', 'name', 'relation_field_id', 'target_field_id', 'calculation', 'expected_revision']), 'write');
 define('create_formula_field', 'فرمول را با قواعد ویرایشگر هم‌بافت اعتبارسنجی و به‌صورت فیلد محاسباتی ذخیره می‌کند.', write({
@@ -559,7 +560,7 @@ define('set_view_layout', 'چیدمان نما را با فیلد لازم و ک
 }, ['database_id', 'view_id', 'layout', 'expected_revision']), 'write');
 define('update_database_field', 'نام، فرمول یا تنظیمات Rollup فیلد را با کنترل نسخه تغییر می‌دهد.', write({
   database_id: uuid, field_id: fieldId, name: string(200), expression: string(4000),
-  rollup: object({ relation_field_id: fieldId, target_field_id: fieldId, calculation: calculationSchema },
+  rollup: object({ relation_field_id: fieldId, target_field_id: fieldId, calculation: calculationSchema, show_as: rollupDisplaySchema },
     ['relation_field_id', 'target_field_id', 'calculation']), expected_revision: revisionSchema,
 }, ['database_id', 'field_id', 'expected_revision']), 'write');
 define('reorder_database_fields', 'ترتیب فیلدها را در همه نماهای پایگاه تغییر می‌دهد.', write({
@@ -843,8 +844,11 @@ function pageRevision(view) {
   return digest({ view_id, parent_view_id, name, icon, is_locked, extra, version, last_edited_time });
 }
 
-async function createField(cloud, token, base, path, field) {
+async function createField(cloud, token, base, path, field, nativeContext) {
   const body = { name: field.name, field_type: fieldTypes[field.type] };
+  if (field.expected_revision && !['created_by', 'last_edited_by'].includes(field.type)) {
+    throw new ToolError('VALIDATION_ERROR', 'نسخه ورودی برای فیلدهای انتساب بومی پشتیبانی می‌شود.');
+  }
   if (field.single_person !== undefined && field.type !== 'person') {
     throw new ToolError('VALIDATION_ERROR', 'انتخاب یک نفر فقط برای فیلد شخص معتبر است.');
   }
@@ -863,6 +867,18 @@ async function createField(cloud, token, base, path, field) {
     body.type_option_data = { database_id: field.target_database_id };
   } else if (field.target_database_id) {
     throw new ToolError('VALIDATION_ERROR', 'پایگاه مقصد فقط برای فیلد ارتباط معتبر است.');
+  }
+  if (['created_by', 'last_edited_by'].includes(field.type)) {
+    const native = await readNativeDatabase(nativeContext);
+    let revision;
+    try {
+      revision = native.revision;
+      if (field.expected_revision && field.expected_revision !== revision) throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه تغییر کرده است.');
+      if (describeNativeFields(native).some((item) => item.name === field.name)) throw new ToolError('VALIDATION_ERROR', 'نام فیلد تکراری است.');
+    } finally { native.doc.destroy(); }
+    const id = randomBytes(6).toString('base64url');
+    await mutateNativeDatabase(nativeContext, revision, (state) => addNativeField(state, { id, name: field.name, type: fieldTypes[field.type], options: {} }));
+    return id;
   }
   return cloud(path + '/fields', token, { method: 'POST', body });
 }
@@ -1574,9 +1590,10 @@ async function prepareRollup(context, fields, args) {
   finally { target.doc.destroy(); }
   if (!targetField) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد مقصد Rollup پیدا نشد.');
   const calculation = rollupCalculations[args.calculation];
-  validateRollupCalculation(calculation, resolved.type);
+  const showAs = ({ calculated: 0, original_list: 1, unique_list: 2 })[args.show_as ?? 'calculated'];
+  validateRollupDisplay(showAs, calculation, resolved.type);
   return { relation_field_id: relation.id, target_field_id: targetField.id,
-    calculation_type: calculation, show_as: 0, condition_value: '' };
+    calculation_type: calculation, show_as: showAs, condition_value: '' };
 }
 
 async function validateDashboardSources(context, sources, forbiddenViewId) {
@@ -2294,6 +2311,21 @@ export async function executeExtended(name, args, context) {
     const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
     let fields;
     try { fields = describeNativeFields(native); } finally { native.doc.destroy(); }
+    const attribution = fields.find((field) => field.id === args.field_id && [17, 18].includes(field.type));
+    if (name === 'get_computed_field_value' && attribution) {
+      const refs = await cloud(`${base}/database/${args.database_id}/row`, token);
+      if (!Array.isArray(refs) || !refs.some((ref) => ref.id === args.row_id)) {
+        throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه تعلق ندارد.');
+      }
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
+      try {
+        const raw = row.row.get(attribution.type === 17 ? 'created_by' : 'last_edited_by');
+        const uid = typeof raw === 'string' || Number.isSafeInteger(raw) ? String(raw) : '';
+        if (uid && !/^[1-9]\d*$/.test(uid)) throw new ToolError('VERSION_CONFLICT', 'شناسه انتساب ردیف معتبر نیست.');
+        return { field_id: args.field_id, row_id: args.row_id, result_type: 'person',
+          value: uid ? { type: 'person', uid } : { type: 'empty' } };
+      } finally { row.doc.destroy(); }
+    }
     if (name === 'get_computed_field_value' && fields.find((field) => field.id === args.field_id)?.type === 16) {
       const refs = await cloud(`${base}/database/${args.database_id}/row`, token);
       if (!Array.isArray(refs) || !refs.some((ref) => ref.id === args.row_id)) {
@@ -2302,7 +2334,9 @@ export async function executeExtended(name, args, context) {
       const source = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
       try {
         const result = await computeNativeRollup(context, fields, source, fields.find((field) => field.id === args.field_id), databaseAccess);
-        const resultType = [8, 9, 10].includes(Number(fields.find((field) => field.id === args.field_id).options?.calculation_type)) ? 'date' : 'number';
+        const options = fields.find((field) => field.id === args.field_id).options;
+        const resultType = Number(options?.show_as ?? 0) !== 0 ? 'list'
+          : [8, 9, 10].includes(Number(options?.calculation_type)) ? 'date' : 'number';
         return { field_id: args.field_id, row_id: args.row_id, result_type: resultType,
           ...result, value: result.value === null ? { type: 'empty' } : { type: resultType, value: result.value } };
       } finally { source.doc.destroy(); }
@@ -3608,7 +3642,8 @@ export async function executeExtended(name, args, context) {
     try {
       await databaseAccess(cloud, token, base, db.id, true);
       for (const field of args.fields ?? []) {
-        const id = await createField(cloud, token, base, `${base}/database/${db.id}`, field);
+        const id = await createField(cloud, token, base, `${base}/database/${db.id}`, field,
+          { cloud, token, workspaceId, databaseId: db.id });
         created.push(id);
       }
     } catch {
@@ -4382,7 +4417,7 @@ export async function executeExtended(name, args, context) {
       return { database_id: args.database_id, revision };
     }
     if (name === 'query_database') return queryRows({ cloud, base, token, args, authorizeDatabase: databaseAccess });
-    if (name === 'create_database_field') return { field_id: await createField(cloud, token, base, path, args) };
+    if (name === 'create_database_field') return { field_id: await createField(cloud, token, base, path, args, nativeDatabase) };
     if (name === 'create_database_row') {
       const { plans, schemaRevision } = await prepareRowCreations(context, args.database_id, [args.cells]);
       return { row_id: await createPreparedRow(context, args.database_id, plans[0], schemaRevision, args.idempotency_key) };
@@ -4407,8 +4442,8 @@ export async function executeExtended(name, args, context) {
       let nativeField;
       try { nativeField = describeNativeFields(native).find((f) => f.id === args.field_id); }
       finally { native.doc.destroy(); }
-      const field = [3, 4, 10, 19].includes(nativeField?.type)
-        ? { id: nativeField.id, name: nativeField.name, field_type: ({ 3: 'SingleSelect', 4: 'MultiSelect', 10: 'Relation', 19: 'Formula' })[nativeField.type],
+      const field = [3, 4, 10, 16, 17, 18, 19].includes(nativeField?.type)
+        ? { id: nativeField.id, name: nativeField.name, field_type: ({ 3: 'SingleSelect', 4: 'MultiSelect', 10: 'Relation', 16: 'Rollup', 17: 'CreatedBy', 18: 'LastEditedBy', 19: 'Formula' })[nativeField.type],
           type_option: nativeField.options, is_primary: nativeField.is_primary }
         : (await cloud(path + '/fields', token)).find((f) => f.id === args.field_id);
       if (!field) throw new ToolError('RESOURCE_NOT_FOUND', 'فیلد پیدا نشد.');
@@ -4447,15 +4482,7 @@ export async function executeExtended(name, args, context) {
     if (name === 'get_database_schema' || name === 'get_database') {
       const native = await readNativeDatabase(nativeDatabase);
       try {
-        const specialFields = describeNativeFields(native).filter((f) => [3, 4, 10, 19].includes(f.type));
-        for (const field of specialFields) {
-          const value = { id: field.id, name: field.name,
-            field_type: ({ 3: 'SingleSelect', 4: 'MultiSelect', 10: 'Relation', 19: 'Formula' })[field.type],
-            type_option: field.options, is_primary: field.is_primary };
-          const index = result.fields.findIndex((f) => f.id === field.id);
-          if (index < 0) result.fields.push(value);
-          else result.fields[index] = value;
-        }
+        result.fields = mergeNativeFieldDescriptors(result.fields, native);
         if (name === 'get_database_schema' && args.include_revision) result.revision = native.revision;
       } finally { native.doc.destroy(); }
     }

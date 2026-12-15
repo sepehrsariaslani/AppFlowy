@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import * as Y from 'yjs';
 
 import { signGoTrueToken, verifyGoTrueToken } from './oauth.js';
 import { createLocalMcpServer } from './server.js';
@@ -35,6 +36,12 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
   let databaseReadFailures = 0;
   let databaseReadAttempts = 0;
   let failRowWrite = false;
+  const nativeDatabase = new Y.Doc(), native = new Y.Map(), fields = new Y.Map(), creator = new Y.Map();
+  nativeDatabase.getMap('data').set('database', native);
+  native.set('id', database); native.set('fields', fields); native.set('views', new Y.Map());
+  fields.set('creator', creator); creator.set('id', 'creator'); creator.set('name', 'سازنده'); creator.set('ty', 17);
+  creator.set('type_option', new Y.Map());
+  t.after(() => nativeDatabase.destroy());
   const fetchImpl = async (url, options) => {
     calls.push({ path: url.pathname, token: options.headers.authorization.slice(7) });
     if (url.pathname.endsWith('/database') && options.method === 'GET') {
@@ -55,6 +62,7 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
       : url.pathname.includes('/page-view/') ? { view: { view_id: database, layout: 0 } }
       : url.pathname.endsWith('/database') ? [{ id: database, views: [] }]
       : url.pathname.endsWith('/folder') ? { view_id: database, access_level: 50, children: [] }
+      : url.pathname.endsWith('/collab/' + database) ? { object_id: database, version: 0, doc_state: Array.from(Y.encodeStateAsUpdate(nativeDatabase)) }
       : url.pathname.endsWith('/fields') ? [{ id: 'SqwRg1', name: 'Name', field_type: 'RichText' }]
       : url.pathname.endsWith('/row') && options.method === 'POST' ? database
       : null;
@@ -154,6 +162,8 @@ test('OAuth, workspace approval, MCP calls, refresh rotation and revocation', as
     assert.equal(tool.outputSchema.type, 'object');
   }
   const listed = await (await rpc('tools/call', { name: 'list_databases', arguments: {} })).json();
+  const fieldList = await (await rpc('tools/call', { name: 'list_database_fields', arguments: { database_id: database } })).json();
+  assert.ok(fieldList.result.structuredContent.data.some((field) => field.id === 'creator' && field.field_type === 'CreatedBy'));
   assert.equal(listed.result.isError, undefined);
   assert.equal(listed.result.structuredContent.success, true);
   assert.equal(listed.result.structuredContent.data[0].id, database);

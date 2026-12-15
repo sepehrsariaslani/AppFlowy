@@ -8,6 +8,7 @@ import { pollAutomationWatch, recoverAutomationWatches } from './automation-watc
 import { ToolError } from './tool-query.js';
 import { COMPACT_PATH, MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
 import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited, snapshotAutomationTrigger } from './workspace-tools.js';
+import { mergeNativeFieldDescriptors, readNativeDatabase } from './native-database.js';
 import {
   OAUTH_SCOPES,
   buildRedirectUri,
@@ -433,7 +434,10 @@ async function executeTool(name, args, session, config, cloudApi) {
   }
   if (name === 'list_database_fields') {
     await databaseAccess(cloudApi, cloudToken, base, args.database_id);
-    return await cloudApi(`${base}/database/${args.database_id}/fields`, cloudToken);
+    const fields = await cloudApi(`${base}/database/${args.database_id}/fields`, cloudToken);
+    if (!Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
+    const native = await readNativeDatabase({ cloud: cloudApi, token: cloudToken, workspaceId: session.workspace_id, databaseId: args.database_id });
+    try { return mergeNativeFieldDescriptors(fields, native); } finally { native.doc.destroy(); }
   }
   throw new HttpError(404, 'method_not_found', 'method_not_found');
 }
@@ -932,7 +936,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.46.0' },
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.47.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -952,7 +956,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.46.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.47.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }
