@@ -4,9 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { JsonStore } from './store.js';
 import { compactToolDefinitions, resolveCompactOperation } from './compact-tools.js';
 import { recoverRecurringRuns, runDueRecurringTemplates } from './recurring-templates.js';
+import { pollAutomationWatch, recoverAutomationWatches } from './automation-watches.js';
 import { ToolError } from './tool-query.js';
 import { COMPACT_PATH, MANAGEMENT_PATH, MANAGEMENT_TOOLS, MCP_PATH, metadataForPath, resourceForPath, validResource } from './tool-profiles.js';
-import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited } from './workspace-tools.js';
+import { databaseAccess, executeExtended, extendedDefinitions, extendedSpec, runAudited, snapshotAutomationTrigger } from './workspace-tools.js';
 import {
   OAUTH_SCOPES,
   buildRedirectUri,
@@ -931,7 +932,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
                 ? body.params.protocolVersion : PROTOCOL_VERSIONS[0],
               capabilities: { tools: { listChanged: false } },
               serverInfo: { name: compact ? 'hambaft-agent-mcp' : management ? 'hambaft-management-mcp' : 'hambaft-local-mcp',
-                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.44.0' },
+                title: compact ? 'عامل هم‌بافت' : management ? 'مدیریت ساختار هم‌بافت' : 'هم‌بافت', version: '1.45.0' },
               instructions: 'برای ساخت پایگاه از create_database، صفحه از create_page و داشبورد از create_dashboard استفاده کنید. ساختار و نسخه را با get_database_schema و include_revision بخوانید. نوشتن به idempotency_key نیاز دارد.',
             },
           });
@@ -951,7 +952,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
               annotations: { readOnlyHint: requiredScope === 'read', destructiveHint: Boolean(destructive), openWorldHint: false },
               _meta: { securitySchemes } };
           });
-          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.44.0' }));
+          console.info(JSON.stringify({ event: 'mcp_tools_list', profile: compact ? 'agent' : management ? 'management' : 'full', count: tools.length, version: '1.45.0' }));
           sendJson(res, 200, { jsonrpc: '2.0', id: body.id, result: { tools } });
           return;
         }
@@ -1040,22 +1041,24 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
   });
 
   let timer, ticking = false;
+  const authorizeBackground = async (rule) => {
+    const session = await store.read((state) => state.sessions[rule.session_family_id]);
+    if (!session || !activeSession(session) || session.user_id !== rule.user_id || session.workspace_id !== rule.workspace_id ||
+        !['read', 'write', 'offline_access'].every((scope) => String(session.scope).split(/\s+/).includes(scope))) {
+      throw new ToolError('PERMISSION_DENIED', 'اتصال اجرای خودکار معتبر نیست.');
+    }
+    const token = mintCloudUserToken(session, config.jwtSecret);
+    await requireWorkspace(cloudApi, token, session.workspace_id);
+    return { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id,
+      scope: session.scope, sessionId: session.family_id, store, origin: config.origin, session };
+  };
   const tick = async () => {
     if (ticking) return;
     ticking = true;
     try {
       await runDueRecurringTemplates({ store, execute: async (rule, run) => {
-        const session = await store.read((state) => state.sessions[rule.session_family_id]);
-        if (!session || !activeSession(session) || session.user_id !== rule.user_id ||
-            session.workspace_id !== rule.workspace_id ||
-            !['read', 'write', 'offline_access'].every((scope) => String(session.scope).split(/\s+/).includes(scope))) {
-          throw new ToolError('PERMISSION_DENIED', 'اتصال زمان‌بندی معتبر نیست.');
-        }
-        limitTool(session, 'write');
-        const token = mintCloudUserToken(session, config.jwtSecret);
-        await requireWorkspace(cloudApi, token, session.workspace_id);
-        const context = { cloud: cloudApi, token, workspaceId: session.workspace_id, userId: session.user_id,
-          scope: session.scope, sessionId: session.family_id, store, origin: config.origin };
+        const context = await authorizeBackground(rule);
+        limitTool(context.session, 'write');
         const args = { template_id: rule.template_id, parent_id: rule.parent_id,
           idempotency_key: 'recurring-' + rule.id + '-' + run.due_at };
         const result = await runAudited('apply_template', args, context, () => executeExtended('apply_template', args, context));
@@ -1063,10 +1066,23 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
       } });
     } catch (error) {
       console.warn(JSON.stringify({ event: 'recurring_worker_failure', code: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' }));
+    }
+    try {
+      await pollAutomationWatch({ store, authorize: authorizeBackground, snapshot: snapshotAutomationTrigger,
+        execute: async (_context, rule, event) => {
+          const context = { ...await authorizeBackground(rule), eventAutomationId: rule.automation_id };
+          limitTool(context.session, 'write');
+          const args = { automation_id: rule.automation_id, row_id: event.row_id, expected_revision: rule.revision,
+            expected_row_revision: event.row_revision, confirm: true, idempotency_key: event.key };
+          const result = await runAudited('run_automation', args, context, () => executeExtended('run_automation', args, context));
+          return result.data;
+        } });
+    } catch (error) {
+      console.warn(JSON.stringify({ event: 'automation_worker_failure', code: error instanceof ToolError ? error.code : 'UPSTREAM_ERROR' }));
     } finally { ticking = false; }
   };
   server.on('listening', () => {
-    recoverRecurringRuns(store).then(() => {
+    recoverRecurringRuns(store).then(() => recoverAutomationWatches(store)).then(() => {
       if (!server.listening) return;
       void tick();
       timer = setInterval(() => void tick(), 60000);

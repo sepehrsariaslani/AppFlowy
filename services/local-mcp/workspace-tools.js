@@ -630,18 +630,20 @@ const automationCells = { type: 'object', maxProperties: 20 };
 define('list_automations', 'گردش‌کارهای دستی همین حساب در MCP را فهرست می‌کند.', object({ database_id: uuid }));
 define('get_automation', 'گردش‌کار دستی و نسخه آن را می‌خواند.', object({ automation_id: uuid }, ['automation_id']));
 define('create_automation', 'گردش‌کار دستی غیرفعال برای تغییر سلول‌های همان ردیف می‌سازد.', write({
-  database_id: uuid, name: string(200), trigger: { type: 'string', enum: ['manual'] },
+  database_id: uuid, name: string(200), trigger: { type: 'string', enum: ['manual', 'field_changed'] }, trigger_field_id: fieldId,
   conditions: automationConditions, cells: automationCells,
 }, ['database_id', 'name', 'trigger', 'conditions', 'cells']), 'write');
 define('update_automation', 'گردش‌کار دستی همین حساب را با کنترل نسخه ویرایش می‌کند.', write({
   automation_id: uuid, expected_revision: revisionSchema, name: string(200),
-  conditions: automationConditions, cells: automationCells,
+  conditions: automationConditions, cells: automationCells, trigger: { type: 'string', enum: ['manual', 'field_changed'] }, trigger_field_id: fieldId,
 }, ['automation_id', 'expected_revision']), 'write');
 for (const [name, description] of [
-  ['enable_automation', 'گردش‌کار دستی را فعال می‌کند.'],
   ['disable_automation', 'گردش‌کار دستی را غیرفعال می‌کند.'],
 ]) define(name, description, write({ automation_id: uuid, expected_revision: revisionSchema },
   ['automation_id', 'expected_revision']), 'write');
+define('enable_automation', 'گردش‌کار را فعال می‌کند. محرک تغییر فیلد به تأیید و اتصال پایدار نیاز دارد.', write({
+  automation_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+}, ['automation_id', 'expected_revision']), 'write');
 define('delete_automation', 'گردش‌کار دستی همین حساب را با تأیید حذف می‌کند.', write({
   automation_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
 }, ['automation_id', 'expected_revision', 'confirm']), 'delete', true);
@@ -1376,8 +1378,63 @@ function automationRevision(rule) {
   return digest(content);
 }
 
+function publicAutomation(rule) {
+  const { session_family_id, ...safe } = rule;
+  return safe;
+}
+
+async function validateAutomationTrigger(context, databaseId, trigger, fieldId, cells) {
+  if (trigger === 'manual') {
+    if (fieldId) throw new ToolError('VALIDATION_ERROR', 'گردش‌کار دستی فیلد محرک ندارد.');
+    return;
+  }
+  if (trigger !== 'field_changed' || !fieldId || Object.hasOwn(cells, fieldId)) {
+    throw new ToolError('VALIDATION_ERROR', 'فیلد محرک لازم است و عمل نباید همان فیلد را تغییر دهد.');
+  }
+  const native = await readNativeDatabase({ ...context, databaseId });
+  try {
+    const field = describeNativeFields(native).find((item) => item.id === fieldId);
+    if (!field || ![0, 1, 3, 5, 6].includes(field.type)) throw new ToolError('INVALID_FIELD_TYPE', 'نوع فیلد محرک پشتیبانی نمی‌شود.');
+  } finally { native.doc.destroy(); }
+}
+
+// Capture only fingerprints and revisions. Cell contents never enter the watch journal.
+export async function snapshotAutomationTrigger(context, databaseId, fieldId) {
+  const { cloud, token, workspaceId } = context, base = '/api/workspace/' + workspaceId;
+  await databaseAccess(cloud, token, base, databaseId, true);
+  const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+  let field;
+  try { field = describeNativeFields(native).find((item) => item.id === fieldId); }
+  finally { native.doc.destroy(); }
+  if (!field || ![0, 1, 3, 5, 6].includes(field.type)) {
+    throw new ToolError('INVALID_FIELD_TYPE', 'محرک فقط فیلد متن، عدد، گزینه، تیک یا پیوند را می‌پذیرد.');
+  }
+  const refs = await cloud(base + '/database/' + databaseId + '/row', token);
+  if (!Array.isArray(refs) || refs.length > 50 || refs.some((r) => !isUuid(r.id)) || new Set(refs.map((r) => r.id)).size !== refs.length) {
+    throw new ToolError('LIMIT_EXCEEDED', 'محرک تا ۵۰ ردیف معتبر را پشتیبانی می‌کند.');
+  }
+  const snapshot = {};
+  for (let i = 0; i < refs.length; i += 4) {
+    await Promise.all(refs.slice(i, i + 4).map(async ({ id }) => {
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId, rowId: id });
+      try {
+        let value;
+        if (field.type === 3) {
+          let options;
+          try { options = JSON.parse(field.options.content).options; } catch { /* rejected below */ }
+          if (!Array.isArray(options)) throw new ToolError('VERSION_CONFLICT', 'گزینه‌های محرک معتبر نیستند.');
+          value = readNativeGroupIds(row, field, options)[0];
+          if (value === field.id) value = null;
+        } else value = readNativeScalarValues(row, [field])[field.id];
+        snapshot[id] = { value_hash: digest(value ?? null), revision: row.revision };
+      } finally { row.doc.destroy(); }
+    }));
+  }
+  return snapshot;
+}
+
 function publicButton(rule) {
-  const { automation_id, ...rest } = rule;
+  const { automation_id, ...rest } = publicAutomation(rule);
   return { ...rest, button_id: automation_id };
 }
 
@@ -1409,9 +1466,16 @@ async function validateAutomationPlan(context, databaseId, conditions, cells, wr
   for (const condition of conditions) {
     const field = fields.find((item) => item.id === condition.field_id);
     const { operator, value } = condition;
-    if (!field || ![0, 1, 5, 6].includes(field.type)) throw new ToolError('INVALID_FIELD_TYPE', 'نوع فیلد شرط پشتیبانی نمی‌شود.');
+    if (!field || ![0, 1, 3, 5, 6].includes(field.type)) throw new ToolError('INVALID_FIELD_TYPE', 'نوع فیلد شرط پشتیبانی نمی‌شود.');
     const empty = ['is_empty', 'is_not_empty'].includes(operator);
     const ordered = ['gt', 'gte', 'lt', 'lte'].includes(operator);
+    if (field.type === 3 && !empty) {
+      let options;
+      try { options = JSON.parse(field.options.content).options; } catch { /* rejected below */ }
+      if (ordered || !Array.isArray(options) || !options.some((option) => option.id === value)) {
+        throw new ToolError('VALIDATION_ERROR', 'گزینه شرط معتبر نیست.');
+      }
+    }
     if (empty ? Object.hasOwn(condition, 'value') :
         ordered ? field.type !== 1 || typeof value !== 'number' || !Number.isFinite(value) :
           field.type === 1 ? typeof value !== 'number' || !Number.isFinite(value) :
@@ -1422,6 +1486,18 @@ async function validateAutomationPlan(context, databaseId, conditions, cells, wr
   const raw = await cloud(base + '/database/' + databaseId + '/fields', token);
   await validateCells(cloud, token, base, raw, cells);
   return fields;
+}
+
+function readAutomationValues(row, fields) {
+  const result = readNativeScalarValues(row, fields.filter((field) => field.type !== 3));
+  for (const field of fields.filter((item) => item.type === 3)) {
+    let options;
+    try { options = JSON.parse(field.options.content).options; } catch { /* rejected below */ }
+    if (!Array.isArray(options)) throw new ToolError('VERSION_CONFLICT', 'گزینه‌های شرط معتبر نیستند.');
+    const id = readNativeGroupIds(row, field, options)[0];
+    if (id !== field.id) result[field.id] = id;
+  }
+  return result;
 }
 
 function matchesAutomationCondition(condition, values) {
@@ -1884,7 +1960,7 @@ export async function executeExtended(name, args, context) {
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'primary_or_embedded_view_delete', 'other_view_layouts', 'other_field_type_view_filters', 'multiple_or_other_field_view_groups', 'advanced_chart_query',
       'attachment_row_link', 'nested_or_list_rollup_evaluation', 'workspace_owner_transfer',
-      'automatic_database_event_triggers', 'scheduled_database_automations', 'native_web_automation_buttons', 'page_version_restore'],
+      'native_database_event_triggers', 'scheduled_database_automations', 'native_web_automation_buttons', 'page_version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
   if (name === 'get_workspace') return workspace;
@@ -1980,13 +2056,15 @@ export async function executeExtended(name, args, context) {
         try { await databaseAccess(cloud, token, base, rule.database_id); visible.push(rule); }
         catch (error) { if (error.code !== 'PERMISSION_DENIED') throw error; }
       }
-      return buttonMode ? visible.map(publicButton) : visible;
+      return buttonMode ? visible.map(publicButton) : visible.map(publicAutomation);
     }
     if (name === 'create_automation') {
       validateAutomationName(args.name);
       await validateAutomationPlan(context, args.database_id, args.conditions, args.cells);
+      await validateAutomationTrigger(context, args.database_id, args.trigger, args.trigger_field_id, args.cells);
       const rule = { automation_id: randomUUID(), user_id: userId, workspace_id: workspaceId,
-        database_id: args.database_id, name: args.name, trigger: 'manual', conditions: args.conditions,
+        database_id: args.database_id, name: args.name, trigger: args.trigger,
+        ...(args.trigger_field_id ? { trigger_field_id: args.trigger_field_id } : {}), conditions: args.conditions,
         cells: args.cells, enabled: buttonMode, ...(buttonMode ? { kind: 'button' } : {}), version: 1, updated_at: Date.now() };
       rule.revision = automationRevision(rule);
       await store.update((state) => {
@@ -1995,27 +2073,39 @@ export async function executeExtended(name, args, context) {
         if (count >= 100) throw new ToolError('LIMIT_EXCEEDED', 'سقف گردش‌کارهای این حساب پر شده است.');
         state.automations[rule.automation_id] = rule;
       });
-      return buttonMode ? publicButton(rule) : rule;
+      return buttonMode ? publicButton(rule) : publicAutomation(rule);
     }
     const rule = await automationFromStore(context, args.automation_id, name === 'get_automation_runs');
     if ((rule.kind === 'button') !== buttonMode) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات در این فهرست پیدا نشد.');
     const mutating = ['update_automation', 'enable_automation', 'disable_automation', 'delete_automation', 'run_automation'].includes(name);
     await databaseAccess(cloud, token, base, rule.database_id, mutating);
-    if (name === 'get_automation') return buttonMode ? publicButton(rule) : rule;
+    if (name === 'get_automation') return buttonMode ? publicButton(rule) : publicAutomation(rule);
     if (name === 'get_automation_runs') {
-      const runs = await store.read((state) => (state.automationRuns ?? []).filter((run) =>
+      const runs = await store.read((state) => [...(state.automationRuns ?? []), ...(buttonMode ? [] :
+        (state.automationWatchRuns ?? []).map(({ key, ...run }) => ({ ...run, kind: 'trigger' })))].filter((run) =>
         run.automation_id === rule.automation_id && run.user_id === userId && run.workspace_id === workspaceId)
         .sort((a, b) => b.started_at - a.started_at).slice(0, args.limit ?? 50));
       return buttonMode ? runs.map(publicButton) : runs;
     }
     if (mutating && rule.revision !== args.expected_revision) throw new ToolError('VERSION_CONFLICT', 'گردش‌کار تغییر کرده است.');
     if (['update_automation', 'enable_automation', 'disable_automation', 'delete_automation'].includes(name)) {
+      let watchSnapshot;
       if (name === 'delete_automation' && (args.confirm !== true || !String(context.scope ?? '').split(/\s+/).includes('delete'))) {
         throw new ToolError('PERMISSION_DENIED', 'مجوز حذف و تأیید صریح لازم است.');
       }
       if (name === 'update_automation' || name === 'enable_automation') {
         if (args.name !== undefined) validateAutomationName(args.name);
         await validateAutomationPlan(context, rule.database_id, args.conditions ?? rule.conditions, args.cells ?? rule.cells);
+        const trigger = args.trigger ?? rule.trigger;
+        const fieldId = trigger === 'manual' ? args.trigger_field_id : args.trigger_field_id ?? rule.trigger_field_id;
+        await validateAutomationTrigger(context, rule.database_id, trigger, fieldId, args.cells ?? rule.cells);
+        if (name === 'enable_automation' && trigger === 'field_changed') {
+          if (rule.enabled || args.confirm !== true || !context.sessionId ||
+              !['read', 'write', 'offline_access'].every((scope) => String(context.scope ?? '').split(/\s+/).includes(scope))) {
+            throw new ToolError('PERMISSION_DENIED', 'فعال‌سازی محرک به تأیید و اتصال پایدار دارای مجوز نوشتن نیاز دارد.');
+          }
+          watchSnapshot = await snapshotAutomationTrigger(context, rule.database_id, fieldId);
+        }
       }
       const updated = await store.update((state) => {
         const current = state.automations?.[rule.automation_id];
@@ -2023,17 +2113,33 @@ export async function executeExtended(name, args, context) {
           throw new ToolError('VERSION_CONFLICT', 'گردش‌کار هم‌زمان تغییر کرده است.');
         }
         if (name === 'update_automation') {
-          for (const key of ['name', 'conditions', 'cells']) if (args[key] !== undefined) current[key] = args[key];
+          for (const key of ['name', 'conditions', 'cells', 'trigger', 'trigger_field_id']) if (args[key] !== undefined) current[key] = args[key];
+          if (current.trigger === 'manual') delete current.trigger_field_id;
           current.enabled = buttonMode;
         } else if (name === 'delete_automation') { current.deleted = true; current.enabled = false; }
         else current.enabled = name === 'enable_automation';
+        if (watchSnapshot) {
+          if (Object.values(state.automations ?? {}).some((item) => item.automation_id !== current.automation_id &&
+              item.workspace_id === workspaceId && item.database_id === current.database_id && item.enabled && item.trigger === 'field_changed' && !item.deleted)) {
+            throw new ToolError('VERSION_CONFLICT', 'در این پایگاه یک محرک خودکار دیگر فعال است.');
+          }
+          current.session_family_id = context.sessionId;
+          state.automationWatches ??= {};
+          state.automationWatches[current.automation_id] = { snapshot: watchSnapshot, checked_at: Date.now() };
+        } else if (!current.enabled) {
+          delete current.session_family_id;
+          if (state.automationWatches) delete state.automationWatches[current.automation_id];
+        }
         current.version++; current.updated_at = Date.now(); current.revision = automationRevision(current);
         return current;
       });
-      return buttonMode ? publicButton(updated) : updated;
+      return buttonMode ? publicButton(updated) : publicAutomation(updated);
     }
     if (name === 'run_automation' && (args.confirm !== true || !rule.enabled)) {
       throw new ToolError('VALIDATION_ERROR', 'گردش‌کار باید فعال و اجرای آن تأیید شده باشد.');
+    }
+    if (name === 'run_automation' && rule.trigger === 'field_changed' && context.eventAutomationId !== rule.automation_id) {
+      throw new ToolError('PERMISSION_DENIED', 'محرک خودکار فقط از مسیر اجرای مجاز اجرا می‌شود.');
     }
     const fields = await validateAutomationPlan(context, rule.database_id, rule.conditions, rule.cells, name === 'run_automation');
     const refs = await cloud(base + '/database/' + rule.database_id + '/row', token);
@@ -2045,7 +2151,7 @@ export async function executeExtended(name, args, context) {
     let matched, revision;
     try {
       revision = row.revision;
-      const values = readNativeScalarValues(row, [...new Set(rule.conditions.map((condition) => condition.field_id))]
+      const values = readAutomationValues(row, [...new Set(rule.conditions.map((condition) => condition.field_id))]
         .map((id) => fields.find((field) => field.id === id)));
       matched = rule.conditions.every((condition) => matchesAutomationCondition(condition, values));
     } finally { row.doc.destroy(); }

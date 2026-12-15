@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as Y from 'yjs';
 import { readNativeRow } from './native-row.js';
-import { executeExtended, runAudited } from './workspace-tools.js';
+import { executeExtended, runAudited, snapshotAutomationTrigger } from './workspace-tools.js';
+import { pollAutomationWatch } from './automation-watches.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
 const db = '12345678-1234-4234-8234-123456789aaa';
@@ -181,5 +182,45 @@ test('creates and executes scoped MCP buttons through the validated action engin
       confirm: true, idempotency_key: 'button-delete-1' })).data;
     assert.equal(deleted.deleted, true);
     assert.deepEqual(await executeExtended('list_buttons', {}, f.context), []);
+  } finally { f.close(); }
+});
+
+test('observes field changes only after consent and executes through the audited row path', async () => {
+  const f = fixture();
+  try {
+    const fields = f.docs.get(db).getMap('data').get('database').get('fields');
+    const label = new Y.Map(); fields.set('label', label);
+    label.set('id', 'label'); label.set('name', 'شرح'); label.set('ty', 0);
+    const cloud = f.context.cloud;
+    f.context.cloud = async (path, token, options) => path.endsWith('/fields')
+      ? [{ id: 'amount', field_type: 'Number' }, { id: 'label', field_type: 'RichText' }] : cloud(path, token, options);
+    f.context.scope = 'read write delete offline_access'; f.context.sessionId = 'family';
+    const draft = (await f.run('create_automation', { database_id: db, name: 'تغییر مبلغ', trigger: 'field_changed',
+      trigger_field_id: 'amount', conditions: [{ field_id: 'amount', operator: 'gt', value: 1 }],
+      cells: { label: 'بررسی شد' }, idempotency_key: 'watch-create-1' })).data;
+    await assert.rejects(f.run('enable_automation', { automation_id: draft.automation_id, expected_revision: draft.revision,
+      idempotency_key: 'watch-no-consent' }), e => e.code === 'PERMISSION_DENIED');
+    const enabled = (await f.run('enable_automation', { automation_id: draft.automation_id, expected_revision: draft.revision,
+      confirm: true, idempotency_key: 'watch-enable-1' })).data;
+    assert.equal(enabled.session_family_id, undefined);
+    let calls = 0;
+    const poll = () => pollAutomationWatch({ store: f.context.store, authorize: async () => f.context,
+      snapshot: snapshotAutomationTrigger, execute: async (ctx, rule, event) => {
+        calls++;
+        const context = { ...ctx, eventAutomationId: rule.automation_id };
+        const args = { automation_id: rule.automation_id, row_id: event.row_id, expected_revision: rule.revision,
+          expected_row_revision: event.row_revision, confirm: true, idempotency_key: event.key };
+        return (await runAudited('run_automation', args, context, () => executeExtended('run_automation', args, context))).data;
+      } });
+    assert.equal((await poll()).changes, 0);
+    f.docs.get(ids[1]).getMap('data').get('data').get('cells').get('amount').set('data', '3');
+    assert.equal((await poll()).changes, 1); assert.equal(calls, 1);
+    assert.equal(f.docs.get(ids[1]).getMap('data').get('data').get('cells').get('label').get('data'), 'بررسی شد');
+    assert.equal((await poll()).changes, 0);
+    await assert.rejects(executeExtended('run_automation', { automation_id: enabled.automation_id, row_id: ids[1],
+      expected_revision: enabled.revision, expected_row_revision: await f.revision(ids[1]), confirm: true,
+      idempotency_key: 'watch-direct-1' }, f.context), e => e.code === 'PERMISSION_DENIED');
+    const runs = await executeExtended('get_automation_runs', { automation_id: enabled.automation_id }, f.context);
+    assert.ok(runs.some(r => r.kind === 'trigger' && r.status === 'completed'));
   } finally { f.close(); }
 });
