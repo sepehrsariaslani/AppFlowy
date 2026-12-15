@@ -69,7 +69,7 @@ export function readNativeScalarValues(state, fields) {
       if (typeof raw !== 'string' && typeof raw !== 'number') throw new ToolError('VERSION_CONFLICT', 'متن سلول معتبر نیست.');
       result[field.id] = String(raw);
     } else if (field.type === 5) {
-      result[field.id] = raw === true || raw === 1 || ['yes', '1', 'true'].includes(String(raw).toLowerCase());
+      result[field.id] = raw === true || raw === 1 || ['yes', '1', 'true', 'checked', 'x', '[x]', 'on'].includes(String(raw).trim().toLowerCase());
     } else {
       const number = Number(raw);
       if (!Number.isFinite(number)) throw new ToolError('VERSION_CONFLICT', 'مقدار عددی سلول معتبر نیست.');

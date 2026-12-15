@@ -9,6 +9,7 @@ import { FORMULA_FUNCTIONS } from '../../apps/web/src/application/database-yjs/f
 import { EMPTY, bool, date, num, text } from '../../apps/web/src/application/database-yjs/fields/formula/values';
 import type { FormulaValue } from '../../apps/web/src/application/database-yjs/fields/formula/values';
 import { FormulaEvaluationBudget } from '../../apps/web/src/application/database-yjs/fields/formula/budget';
+export { arithmeticSum, arithmeticMean, midpoint } from '../../apps/web/src/application/database-yjs/fields/number/finite-aggregates';
 
 interface Field {
   id: string;
@@ -96,8 +97,17 @@ export function previewFormula(expression: string, fields: Field[], values: Reco
         visiting.add(field.id);
         try { return evaluate(nested); } finally { visiting.delete(field.id); }
       }
-      if (![0, 1, 2, 5, 6].includes(field.type)) throw new Error('نوع فیلد در پیش‌نمایش محاسبه پشتیبانی نمی‌شود.');
       const value = values[field.id];
+      if (field.type === 16) {
+        const calculation = Number(field.options?.calculation_type);
+        if (Number(field.options?.show_as ?? 0) !== 0 || ![0, 1, 2, 3, 4, 5, 6, 7, 17].includes(calculation)) {
+          throw new Error('نوع Rollup در محاسبه فرمول پشتیبانی نمی‌شود.');
+        }
+        if (value == null) return EMPTY;
+        if (typeof value === 'number' && Number.isFinite(value)) return num(value);
+        throw new Error('مقدار Rollup معتبر نیست.');
+      }
+      if (![0, 1, 2, 5, 6].includes(field.type)) throw new Error('نوع فیلد در پیش‌نمایش محاسبه پشتیبانی نمی‌شود.');
       if (value === undefined || value === null) return field.type === 0 || field.type === 6 ? text('') : field.type === 5 ? bool(false) : EMPTY;
       if ((field.type === 0 || field.type === 6) && typeof value === 'string') return text(value);
       if (field.type === 1 && typeof value === 'number' && Number.isFinite(value)) return num(value);

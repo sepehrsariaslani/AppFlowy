@@ -6,6 +6,7 @@ import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, desc
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { formulaDependencies, formulaFunctions, previewFormula, validateFormula } from './formula-validator.js';
+import { computeNativeRollup } from './native-rollup.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
 const uuid = { type: 'string', format: 'uuid' };
@@ -107,7 +108,7 @@ define('evaluate_formula', 'فرمول را با مقادیر آزمایشی ف�
 define('get_formula_dependencies', 'وابستگی‌های مستقیم و زنجیره‌ای یک فیلد فرمول را می‌خواند.', object({
   database_id: uuid, field_id: fieldId,
 }, ['database_id', 'field_id']));
-define('get_computed_field_value', 'فرمول فیلد را روی مقادیر واقعی یک ردیف با پشتیبانی از فیلدهای ساده محاسبه می‌کند.', object({
+define('get_computed_field_value', 'فرمول یا Rollup عددی پشتیبانی‌شده را روی ردیف‌های مجاز محاسبه می‌کند.', object({
   database_id: uuid, row_id: uuid, field_id: fieldId,
 }, ['database_id', 'row_id', 'field_id']));
 define('update_workspace_settings', 'تنظیمات پشتیبانی‌شده فضای کاری را تغییر می‌دهد.', write({
@@ -1228,11 +1229,11 @@ export async function executeExtended(name, args, context) {
       { name: 'list_database_fields', scope: 'read', destructive: false },
       ...specs.map(({ name, requiredScope, destructive }) => ({ name, scope: requiredScope, destructive })),
     ].filter((tool) => !context.toolNames || context.toolNames.includes(tool.name)),
-    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50 },
+    limits: { query_page_size: 100, advanced_query_rows: 2000, preview_ttl_seconds: 300, dashboard_widgets: 12, dashboard_filters: 20, chart_rows: 200, reciprocal_rows: 20, view_filter_rules: 20, field_copy_rows: 20, field_type_check_rows: 50, rollup_related_rows: 50 },
     unsupported: ['two_way_relation_on_create_or_bulk', 'limited_two_way_relation', 'multiple_two_way_fields_per_update',
       'formula_cloud_evaluation', 'populated_field_type_change_or_complex_delete', 'duplicate_complex_field', 'permanent_row_delete',
       'view_delete_or_layout_change', 'advanced_view_filters', 'grouped_view_query', 'advanced_chart_query',
-      'attachment_list_delete_rename_or_row_link', 'member_role_change_except_guest_promotion_or_removal', 'automation', 'version_restore'],
+      'attachment_row_link', 'nested_or_list_rollup_evaluation', 'member_role_change_except_guest_promotion_or_removal', 'automation', 'version_restore'],
   };
   if (name === 'list_workspaces') return [workspace];
   if (name === 'get_workspace') return workspace;
@@ -1291,6 +1292,18 @@ export async function executeExtended(name, args, context) {
     const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
     let fields;
     try { fields = describeNativeFields(native); } finally { native.doc.destroy(); }
+    if (name === 'get_computed_field_value' && fields.find((field) => field.id === args.field_id)?.type === 16) {
+      const refs = await cloud(`${base}/database/${args.database_id}/row`, token);
+      if (!Array.isArray(refs) || !refs.some((ref) => ref.id === args.row_id)) {
+        throw new ToolError('RESOURCE_NOT_FOUND', 'ردیف به پایگاه داده تعلق ندارد.');
+      }
+      const source = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
+      try {
+        const result = await computeNativeRollup(context, fields, source, fields.find((field) => field.id === args.field_id), databaseAccess);
+        return { field_id: args.field_id, row_id: args.row_id, result_type: 'number',
+          ...result, value: result.value === null ? { type: 'empty' } : { type: 'number', value: result.value } };
+      } finally { source.doc.destroy(); }
+    }
     let expression = args.expression;
     if (args.field_id) {
       const field = fields.find((item) => item.id === args.field_id);
@@ -1319,8 +1332,14 @@ export async function executeExtended(name, args, context) {
     }
     const row = await readNativeRow({ cloud, token, workspaceId, databaseId: args.database_id, rowId: args.row_id });
     try {
-      const scalarFields = graph.transitive.map((id) => fields.find((field) => field.id === id)).filter((field) => field.type !== 19);
+      const dependencies = graph.transitive.map((id) => fields.find((field) => field.id === id));
+      const scalarFields = dependencies.filter((field) => ![16, 19].includes(field.type));
       const values = readNativeScalarValues(row, scalarFields);
+      const budget = { remaining: 50 };
+      for (const field of dependencies.filter((field) => field.type === 16)) {
+        const rollup = await computeNativeRollup(context, fields, row, field, databaseAccess, budget);
+        values[field.id] = rollup.value;
+      }
       return { field_id: args.field_id, row_id: args.row_id, ...runFormulaPreview(expression, fields, values, undefined, args.row_id) };
     } finally { row.doc.destroy(); }
   }
