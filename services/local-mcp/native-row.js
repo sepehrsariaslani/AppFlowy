@@ -86,6 +86,45 @@ export function readNativeScalarValues(state, fields) {
   return result;
 }
 
+// Convert only cells that the normal row-creation API can accept. Report
+// unsupported encodings instead of silently turning them into blank values.
+export function exportNativeCells(state, fields) {
+  const cells = {}, omitted = [], stored = state.row.get('cells');
+  for (const field of fields) {
+    const cell = stored.get(field.id);
+    if (cell === undefined) continue;
+    try {
+      if (!(cell instanceof Y.Map) || Number(cell.get('field_type')) !== field.type ||
+          cell.has('source_field_type') && Number(cell.get('source_field_type')) !== field.type || cell.has('rich_text')) {
+        omitted.push(field.id); continue;
+      }
+      if ([0, 1, 2, 5, 6].includes(field.type)) {
+        const value = readNativeScalarValues(state, [field])[field.id];
+        if (field.type === 2 && value) {
+          if (value.end !== undefined) { omitted.push(field.id); continue; }
+          const date = new Date(value.start);
+          if (!Number.isFinite(date.getTime())) { omitted.push(field.id); continue; }
+          cells[field.id] = value.includeTime ? date.toISOString() : date.toISOString().slice(0, 10);
+        } else if (value !== undefined) cells[field.id] = value;
+        else if (field.type === 5) cells[field.id] = false;
+      } else if ([3, 4].includes(field.type)) {
+        const raw = cell.get('data');
+        if (raw == null || raw === '') continue;
+        if (typeof raw !== 'string') { omitted.push(field.id); continue; }
+        const ids = raw.split(',').map((id) => id.trim()).filter(Boolean);
+        if (field.type === 3 && ids.length !== 1) { omitted.push(field.id); continue; }
+        cells[field.id] = ids.map((id) => ({ id }));
+      } else if (field.type === 10 && !field.options?.is_two_way) {
+        cells[field.id] = readNativeRelationIds(state, field.id);
+      } else omitted.push(field.id);
+    } catch (error) {
+      if (!(error instanceof ToolError) || !['VERSION_CONFLICT', 'UNSUPPORTED_CAPABILITY'].includes(error.code)) throw error;
+      omitted.push(field.id);
+    }
+  }
+  return { cells, omitted_field_ids: omitted };
+}
+
 export function cloneNativeFieldCell(state, fieldId, newId, actorUid) {
   const cells = state.row.get('cells'), cell = cells.get(fieldId);
   if (cells.has(newId) || cell !== undefined && !(cell instanceof Y.Map)) {

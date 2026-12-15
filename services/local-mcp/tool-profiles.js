@@ -10,6 +10,8 @@ export const MANAGEMENT_TOOLS = [
   'create_database_view', 'duplicate_database_view', 'create_linked_database_view', 'update_database_view',
   'set_view_filters', 'set_view_sorts', 'set_view_groups', 'set_view_field_visibility', 'query_database',
   'query_database_view', 'get_database_row', 'create_database_row', 'update_database_row',
+  'bulk_update_database_rows', 'rollback_changes', 'get_computed_field_value', 'list_related_rows',
+  'export_database', 'preview_import_database', 'import_database',
   'create_dashboard', 'get_dashboard', 'update_dashboard', 'add_dashboard_widget',
   'set_dashboard_layout', 'set_dashboard_filters', 'list_templates', 'list_template_categories',
   'list_template_creators', 'get_template', 'apply_template', 'create_template', 'update_template', 'delete_template',

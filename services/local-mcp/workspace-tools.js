@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { isUuid } from './oauth.js';
 import { cellKeys, digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
-import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
+import { applyNativeCells, cloneNativeFieldCell, copyNativeRowCell, exportNativeCells, readNativeRelationIds, readNativeRow, readNativeScalarValues, restoreNativeCells, snapshotNativeCells, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, containsDocumentBlock, deletableNativeBlock, describeNativeBlock, mutateDocumentBlocks, readDocumentVersion, readNativeDocument, updateDocumentBlock } from './native-document.js';
 import * as Y from 'yjs';
 import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, copyNativeViewConfiguration, deleteNativeSelectOption, deleteNativeSimpleField, describeNativeFields, describeNativeView, duplicateNativeField, listDeletedRowIds, mutateNativeDatabase, nativeViewCopyFingerprint, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, restoreNativeSimpleField, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewGroup, setNativeViewSorts, setNativeViewVisibility, switchNativeEmptyField, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
@@ -462,6 +462,19 @@ define('query_database', 'ردیف‌ها را با صفحه‌بندی، جست
   database_id: uuid, limit: integer(1, 100), cursor: string(2048), search: string(500),
   filters: filterSchema, sorts: sortSchema, include_relations: { type: 'boolean' },
 }, ['database_id']));
+define('export_database', 'ردیف‌های قابل تبدیل پایگاه را با شناسه فیلد و گزارش فیلدهای حذف‌شده صفحه‌بندی می‌کند.', object({
+  database_id: uuid, limit: integer(1, 50), cursor: string(2048),
+}, ['database_id']));
+const importRows = { type: 'array', minItems: 1, maxItems: 20, items: object({
+  source_row_id: uuid, cells: { type: 'object', maxProperties: 100 },
+  omitted_field_ids: { type: 'array', maxItems: 100, items: fieldId },
+}, ['cells']) };
+define('preview_import_database', 'ردیف‌های ورودی را با ساختار مقصد بررسی می‌کند و پیش‌نمایش می‌دهد.', object({
+  database_id: uuid, rows: importRows, allow_omitted_fields: { type: 'boolean' },
+}, ['database_id', 'rows']));
+define('import_database', 'پس از بررسی نسخه ساختار، حداکثر ۲۰ ردیف جدید وارد می‌کند.', write({
+  database_id: uuid, rows: importRows, allow_omitted_fields: { type: 'boolean' }, expected_schema_revision: revisionSchema,
+}, ['database_id', 'rows', 'expected_schema_revision']), 'write');
 define('restore_database_version', 'بازیابی پیش‌نمایش‌شده پایگاه را با درخواست نقطه بازگشت در صف سرور قرار می‌دهد.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
@@ -1287,6 +1300,57 @@ export async function executeExtended(name, args, context) {
     return { promoted: true };
   }
   if (name === 'list_formula_functions') return formulaFunctions();
+  if (name === 'export_database' || name === 'preview_import_database' || name === 'import_database') {
+    const databaseId = args.database_id;
+    await databaseAccess(cloud, token, base, databaseId, name === 'import_database');
+    const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+    let fields;
+    try { fields = describeNativeFields(native); } finally { native.doc.destroy(); }
+    const schemaRevision = digest(fields);
+    if (name === 'export_database') {
+      for (const field of fields.filter((field) => field.type === 10 && !field.options?.is_two_way)) {
+        await databaseAccess(cloud, token, base, field.options?.database_id);
+      }
+      let cursor;
+      if (args.cursor) {
+        let value;
+        try { value = JSON.parse(Buffer.from(args.cursor, 'base64url').toString('utf8')); } catch { /* rejected below */ }
+        if (value?.database_id !== databaseId || value.schema_revision !== schemaRevision || typeof value.cursor !== 'string') {
+          throw new ToolError('VERSION_CONFLICT', 'ساختار یا صفحه‌بندی خروجی تغییر کرده است.');
+        }
+        cursor = value.cursor;
+      }
+      const page = await queryRows({ cloud, base, token, args: { database_id: databaseId, limit: args.limit ?? 20, cursor },
+        authorizeDatabase: databaseAccess });
+      const rows = [];
+      for (const ref of page.rows) {
+        if (!isUuid(ref.id)) throw new ToolError('UPSTREAM_ERROR', 'شناسه ردیف خروجی معتبر نیست.', true);
+        const row = await readNativeRow({ cloud, token, workspaceId, databaseId, rowId: ref.id });
+        try { rows.push({ source_row_id: ref.id, ...exportNativeCells(row, fields) }); }
+        finally { row.doc.destroy(); }
+      }
+      return { format: 'hambaft-cells-v1', database_id: databaseId, schema_revision: schemaRevision, fields,
+        non_importable_field_ids: fields.filter((field) => ![0, 1, 2, 3, 4, 5, 6, 10].includes(field.type) ||
+          field.type === 10 && field.options?.is_two_way).map((field) => field.id),
+        rows, total: page.total, has_more: page.has_more,
+        next_cursor: page.next_cursor ? Buffer.from(JSON.stringify({ database_id: databaseId, schema_revision: schemaRevision,
+          cursor: page.next_cursor })).toString('base64url') : null };
+    }
+    if (name === 'import_database' && args.expected_schema_revision !== schemaRevision) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار پایگاه مقصد تغییر کرده است؛ پیش‌نمایش تازه بگیرید.');
+    }
+    if (!args.allow_omitted_fields && args.rows.some((row) => row.omitted_field_ids?.length)) {
+      throw new ToolError('VALIDATION_ERROR', 'برای ورود داده دارای فیلد حذف‌شده باید حذف آن‌ها را تأیید کنید.');
+    }
+    const raw = await cloud(base + '/database/' + databaseId + '/fields', token);
+    const hydrated = await hydrateRelationFields({ cloud, token, workspaceId, databaseId }, raw, args.rows.map((row) => row.cells));
+    for (const row of args.rows) await validateCells(cloud, token, base, hydrated, row.cells);
+    if (name === 'preview_import_database') return { schema_revision: schemaRevision, row_count: args.rows.length,
+      omitted_field_count: args.rows.reduce((count, row) => count + (row.omitted_field_ids?.length ?? 0), 0) };
+    const result = await executeExtended('bulk_create_database_rows', { database_id: databaseId,
+      rows: args.rows.map(({ cells }) => ({ cells })), idempotency_key: args.idempotency_key }, context);
+    return { ...result, source_row_ids: args.rows.map((row) => row.source_row_id ?? null) };
+  }
   if (['validate_formula', 'evaluate_formula', 'get_formula_dependencies', 'get_computed_field_value'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id);
     const native = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });

@@ -27,6 +27,7 @@ function fixture() {
     async read(fn) { return fn(structuredClone(state)); },
   };
   let failRow;
+  const created = [];
   const cloud = async (path, token, options = {}) => {
     const url = new URL(path, 'http://cloud'), p = url.pathname;
     if (p === '/api/workspace') return [{ workspace_id: ws, role: 'Owner' }];
@@ -37,7 +38,9 @@ function fixture() {
       return { object_id: id, collab_type: id === db ? 1 : 4, governing_view_id: view, can_read: true, can_write: true };
     }
     if (p.endsWith('/fields')) return [{ id: 'amount', field_type: 'Number' }];
+    if (p.endsWith('/row') && options.method === 'POST') { created.push(options.body.cells); return '12345678-1234-4234-8234-123456789eee'; }
     if (p.endsWith('/row')) return ids.map((id) => ({ id }));
+    if (p.endsWith('/row/detail')) return url.searchParams.get('ids').split(',').map((id) => ({ id, cells: {} }));
     const id = p.split('/').at(p.endsWith('/web-update') ? -2 : -1), doc = docs.get(id);
     if (p.endsWith('/web-update') && doc) {
       if (id === failRow) throw new Error('network failure');
@@ -53,7 +56,7 @@ function fixture() {
     try { return row.revision; } finally { row.doc.destroy(); }
   };
   const run = (name, args) => runAudited(name, args, context, () => executeExtended(name, args, context));
-  return { context, value, revision, run, docs, fail: (id) => { failRow = id; }, close: () => { for (const doc of docs.values()) doc.destroy(); } };
+  return { context, value, revision, run, docs, created, fail: (id) => { failRow = id; }, close: () => { for (const doc of docs.values()) doc.destroy(); } };
 }
 
 test('restores a recorded bulk update and refuses stale rows before any restoration', async () => {
@@ -86,5 +89,29 @@ test('compensates confirmed bulk writes after an uncertain later write', async (
     await assert.rejects(f.run('bulk_update_database_rows', { database_id: db, rows, idempotency_key: 'bulk-failure-1' }),
       (error) => error.code === 'PARTIAL_FAILURE' && error.details.confirmed_restored.includes(ids[0]));
     assert.deepEqual(ids.map(f.value), ['1', '2']);
+  } finally { f.close(); }
+});
+
+test('exports paginated cells and validates imports against the destination schema', async () => {
+  const f = fixture();
+  try {
+    const first = await executeExtended('export_database', { database_id: db, limit: 1 }, f.context);
+    assert.equal(first.has_more, true);
+    assert.deepEqual(first.rows[0], { source_row_id: ids[0], cells: { amount: 1 }, omitted_field_ids: [] });
+    const second = await executeExtended('export_database', { database_id: db, limit: 1, cursor: first.next_cursor }, f.context);
+    assert.equal(second.rows[0].cells.amount, 2);
+    assert.equal(second.has_more, false);
+    const rows = first.rows;
+    const preview = await executeExtended('preview_import_database', { database_id: db, rows }, f.context);
+    assert.equal(preview.row_count, 1);
+    await assert.rejects(f.run('import_database', { database_id: db, rows, expected_schema_revision: 'a'.repeat(64),
+      idempotency_key: 'import-invalid-1' }), (error) => error.code === 'VERSION_CONFLICT');
+    await assert.rejects(executeExtended('preview_import_database', {
+      database_id: db, rows: [{ cells: {}, omitted_field_ids: ['amount'] }],
+    }, f.context), (error) => error.code === 'VALIDATION_ERROR');
+    const result = await f.run('import_database', { database_id: db, rows, expected_schema_revision: preview.schema_revision,
+      idempotency_key: 'import-valid-1' });
+    assert.equal(result.data.row_ids.length, 1);
+    assert.deepEqual(f.created, [{ amount: 1 }]);
   } finally { f.close(); }
 });
