@@ -4,7 +4,13 @@ import { ToolError } from './tool-query.js';
 
 const revisionOf = (doc) => createHash('sha256').update(Y.encodeStateAsUpdate(doc)).digest('hex');
 const blockId = () => randomBytes(6).toString('base64url');
-const textTypes = new Set(['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code']);
+const markdownTypes = new Set(['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'code']);
+const textTypes = new Set([...markdownTypes, 'toggle_list', 'callout']);
+const containerTypes = new Set(['toggle_list', 'callout', 'quote', 'todo_list', 'bulleted_list', 'numbered_list']);
+const defaultCalloutData = () => ({
+  icon: JSON.stringify({ groupName: 'mail', iconName: 'chat-bubble-typing-oval', color: '' }),
+  icon_type: 'icon', version: 1,
+});
 
 const markdownPunctuation = /[!-/:-@\[-`{-~]/;
 
@@ -73,7 +79,7 @@ export function exportSimpleMarkdown(state) {
     if (output.length >= 100) throw new ToolError('LIMIT_EXCEEDED', 'خروجی Markdown تا ۱۰۰ بلاک پشتیبانی می‌شود.');
     const info = describeNativeBlock(state, id);
     const block = state.blocks.get(id), text = state.texts.get(block.get('external_id'));
-    if (info.parent_id !== state.rootId || info.children.length || !textTypes.has(info.type) && info.type !== 'divider' ||
+    if (info.parent_id !== state.rootId || info.children.length || !markdownTypes.has(info.type) && info.type !== 'divider' ||
         textTypes.has(info.type) && !(text instanceof Y.Text) ||
         text instanceof Y.Text && (text.length > 100000 || text.toDelta().some((part) =>
           typeof part.insert !== 'string' || Object.keys(part.attributes ?? {}).length))) {
@@ -202,7 +208,17 @@ export function containsDocumentBlock(state, id) {
   return id === state.rootId && seen.size > 0;
 }
 
-export function appendNativeBlocks(state, blocks) {
+function childrenOf(state, parentId) {
+  if (parentId === state.rootId) return state.rootChildren;
+  const parent = describeNativeBlock(state, parentId);
+  if (!containerTypes.has(parent.type)) throw new ToolError('UNSUPPORTED_CAPABILITY', 'این نوع بلاک میزبان فرزند نیست.');
+  const list = state.children.get(state.blocks.get(parentId).get('children'));
+  if (!(list instanceof Y.Array)) throw new ToolError('VERSION_CONFLICT', 'فهرست فرزندان بلاک معتبر نیست.');
+  return list;
+}
+
+export function appendNativeBlocks(state, blocks, parentId = state.rootId) {
+  const children = childrenOf(state, parentId);
   // Match the web editor's block, child-list and text-map representation.
   for (const block of blocks) {
     if (!textTypes.has(block.type) && block.type !== 'divider') throw new ToolError('UNSUPPORTED_CAPABILITY', 'نوع بلاک پشتیبانی نمی‌شود.');
@@ -221,10 +237,12 @@ export function appendNativeBlocks(state, blocks) {
       const entry = new Y.Map();
       entry.set('id', id);
       entry.set('ty', block.type);
-      entry.set('parent', state.rootId);
+      entry.set('parent', parentId);
       entry.set('children', id);
       const data = block.type === 'heading' ? { level: block.level ?? 1 }
-        : block.type === 'todo_list' ? { checked: block.checked ?? false } : {};
+        : block.type === 'todo_list' ? { checked: block.checked ?? false }
+          : block.type === 'toggle_list' ? { collapsed: false }
+            : block.type === 'callout' ? defaultCalloutData() : {};
       entry.set('data', JSON.stringify(data));
       state.blocks.set(id, entry);
       state.children.set(id, new Y.Array());
@@ -235,7 +253,7 @@ export function appendNativeBlocks(state, blocks) {
         state.texts.set(id, text);
         if (block.text) text.insert(0, block.text);
       }
-      state.rootChildren.push([id]);
+      children.push([id]);
       ids.push(id);
     }
   }, 'hambaft-mcp');
@@ -267,7 +285,7 @@ export async function updateDocumentBlock(context, blockId, text, expectedRevisi
 }
 
 const richMarks = new Set(['bold', 'italic', 'underline', 'strikethrough', 'code']);
-const richTypes = new Set(['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list']);
+const richTypes = new Set(['paragraph', 'heading', 'quote', 'todo_list', 'bulleted_list', 'numbered_list', 'toggle_list', 'callout']);
 
 function validRichAttributes(attributes) {
   if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) return false;
@@ -337,45 +355,62 @@ export function describeNativeBlock(state, id) {
     children: children instanceof Y.Array ? children.toArray() : [] };
 }
 
-// Reordering is restricted to siblings at the document root. This preserves
-// nested structures and avoids changing references in other block types.
-export function moveNativeRootBlock(state, id, afterId = null) {
-  const ids = state.rootChildren.toArray();
-  if (!ids.includes(id) || afterId === id || afterId !== null && !ids.includes(afterId)) {
-    throw new ToolError('VALIDATION_ERROR', 'بلاک و مقصد باید دو بلاک هم‌سطح سند باشند.');
+// Moving across parents is limited to simple leaves. Sibling reordering keeps
+// the whole subtree intact and never changes its external references.
+export function moveNativeRootBlock(state, id, afterId = null, parentId, includeChildren = false) {
+  const info = describeNativeBlock(state, id);
+  const destination = parentId ?? info.parent_id;
+  const source = childrenOf(state, info.parent_id), target = childrenOf(state, destination);
+  const ids = source.toArray(), targets = target.toArray();
+  if (ids.filter((item) => item === id).length !== 1 || afterId === id ||
+      afterId !== null && targets.filter((item) => item === afterId).length !== 1 || destination === id ||
+      destination !== info.parent_id && targets.includes(id)) {
+    throw new ToolError('VALIDATION_ERROR', 'بلاک یا مقصد جابه‌جایی معتبر نیست.');
   }
-  describeNativeBlock(state, id);
-  if (afterId !== null) describeNativeBlock(state, afterId);
-  const from = ids.indexOf(id);
-  const remaining = ids.filter((item) => item !== id);
-  if (remaining.length !== ids.length - 1) throw new ToolError('VERSION_CONFLICT', 'ترتیب بلاک‌ها معتبر نیست.');
+  if (destination !== info.parent_id) {
+    if (includeChildren) simpleNativeTree(state, id);
+    else simpleNativeBlock(state, id);
+    let ancestor = destination;
+    for (let depth = 0; ancestor !== state.rootId && depth < 50; depth++) {
+      if (ancestor === id) throw new ToolError('VALIDATION_ERROR', 'بلاک را نمی‌توان به فرزند خود منتقل کرد.');
+      ancestor = describeNativeBlock(state, ancestor).parent_id;
+    }
+    if (ancestor !== state.rootId) throw new ToolError('VERSION_CONFLICT', 'ساختار والد بلاک معتبر نیست.');
+  }
+  const from = ids.indexOf(id), remaining = targets.filter((item) => item !== id);
   const to = afterId === null ? 0 : remaining.indexOf(afterId) + 1;
-  state.doc.transact(() => { state.rootChildren.delete(from, 1); state.rootChildren.insert(to, [id]); }, 'hambaft-mcp');
+  state.doc.transact(() => {
+    source.delete(from, 1);
+    target.insert(to, [id]);
+    if (destination !== info.parent_id) state.blocks.get(id).set('parent', destination);
+  }, 'hambaft-mcp');
   return { block_id: id };
 }
 
-export function insertNativeRootBlocks(state, blocks, afterId = null) {
-  const before = state.rootChildren.toArray();
+export function insertNativeRootBlocks(state, blocks, afterId = null, parentId = state.rootId) {
+  const children = childrenOf(state, parentId), before = children.toArray();
   if (afterId !== null && !before.includes(afterId)) {
-    throw new ToolError('VALIDATION_ERROR', 'بلاک مقصد در سطح اصلی سند نیست.');
+    throw new ToolError('VALIDATION_ERROR', 'بلاک مقصد در این سطح سند نیست.');
   }
   if (afterId !== null) describeNativeBlock(state, afterId);
-  const ids = appendNativeBlocks(state, blocks);
+  const ids = appendNativeBlocks(state, blocks, parentId);
   state.doc.transact(() => {
-    state.rootChildren.delete(before.length, ids.length);
-    state.rootChildren.insert(afterId === null ? 0 : before.indexOf(afterId) + 1, ids);
+    children.delete(before.length, ids.length);
+    children.insert(afterId === null ? 0 : before.indexOf(afterId) + 1, ids);
   }, 'hambaft-mcp');
   return { block_ids: ids };
 }
 
-export function simpleNativeBlock(state, id) {
+export function simpleNativeBlock(state, id, allowChildren = false) {
   const info = describeNativeBlock(state, id);
   const block = state.blocks.get(id);
   const text = state.texts.get(block.get('external_id'));
-  const allowedData = info.type === 'heading' ? ['level'] : info.type === 'todo_list' ? ['checked'] : [];
-  if ((!textTypes.has(info.type) && info.type !== 'divider') || info.children.length ||
-      !state.rootChildren.toArray().includes(id) || Object.keys(info.data).some((key) => !allowedData.includes(key)) ||
-      block.get('children') !== id || info.type !== 'divider' && block.get('external_id') !== id ||
+  const allowedData = info.type === 'heading' ? ['level'] : info.type === 'todo_list' ? ['checked']
+    : info.type === 'toggle_list' ? ['collapsed', 'level'] : info.type === 'callout' ? ['icon', 'icon_type', 'version', 'textColor'] : [];
+  if ((!textTypes.has(info.type) && info.type !== 'divider') || !allowChildren && info.children.length ||
+      !childrenOf(state, info.parent_id).toArray().includes(id) || Object.keys(info.data).some((key) => !allowedData.includes(key)) ||
+      block.get('children') !== id || !(state.children.get(id) instanceof Y.Array) ||
+      info.type !== 'divider' && block.get('external_id') !== id ||
       info.type === 'heading' && info.data.level !== undefined && ![1, 2, 3].includes(info.data.level) ||
       info.type === 'todo_list' && info.data.checked !== undefined && typeof info.data.checked !== 'boolean' ||
       info.type !== 'divider' && (!(text instanceof Y.Text) || block.get('external_type') !== 'text' ||
@@ -386,28 +421,68 @@ export function simpleNativeBlock(state, id) {
   return info;
 }
 
-export function duplicateNativeRootBlock(state, id) {
-  const info = simpleNativeBlock(state, id);
-  const block = { type: info.type, ...(info.text === null ? {} : { text: info.text }), ...info.data };
-  const result = insertNativeRootBlocks(state, [block], id);
-  return { block_id: result.block_ids[0] };
+// Validate the entire subtree before any mutation. Only plain supported blocks
+// are copied or removed, so linked databases, files and comments stay intact.
+function simpleNativeTree(state, id) {
+  const seen = new Set(), result = [];
+  function visit(blockId, parentId, depth) {
+    if (seen.has(blockId) || seen.size >= 100 || depth > 20) {
+      throw new ToolError('LIMIT_EXCEEDED', 'زیرشاخه چرخه‌ای یا بیش از سقف ۱۰۰ بلاک و عمق ۲۰ است.');
+    }
+    const info = simpleNativeBlock(state, blockId, true);
+    if (parentId !== undefined && info.parent_id !== parentId || info.children.length && !containerTypes.has(info.type)) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار زیرشاخه بلاک معتبر نیست.');
+    }
+    seen.add(blockId); result.push(info);
+    for (const child of info.children) visit(child, blockId, depth + 1);
+  }
+  visit(id, undefined, 0);
+  return result;
 }
 
-export function deleteNativeRootBlock(state, id) {
-  const info = deletableNativeBlock(state, id);
-  const block = state.blocks.get(id);
-  const index = state.rootChildren.toArray().indexOf(id);
+function blockInput(info) {
+  return { type: info.type, ...(info.text === null ? {} : { text: info.text }),
+    ...(info.type === 'heading' ? { level: info.data.level } : {}),
+    ...(info.type === 'todo_list' ? { checked: info.data.checked } : {}) };
+}
+
+export function duplicateNativeRootBlock(state, id, includeChildren = false) {
+  const tree = includeChildren ? simpleNativeTree(state, id) : [simpleNativeBlock(state, id)];
+  const info = tree[0];
+  const result = insertNativeRootBlocks(state, [blockInput(info)], id, info.parent_id);
+  const rootCopy = result.block_ids[0], copies = new Map([[id, rootCopy]]);
+  state.blocks.get(rootCopy).set('data', JSON.stringify(info.data));
+  for (const child of tree.slice(1)) {
+    const parent = copies.get(child.parent_id);
+    const [copy] = appendNativeBlocks(state, [blockInput(child)], parent);
+    state.blocks.get(copy).set('data', JSON.stringify(child.data));
+    copies.set(child.id, copy);
+  }
+  return { block_id: rootCopy };
+}
+
+export function deleteNativeRootBlock(state, id, includeChildren = false) {
+  const info = deletableNativeBlock(state, id, includeChildren);
+  const tree = includeChildren && info.type !== 'file' ? simpleNativeTree(state, id) : [info];
   state.doc.transact(() => {
-    state.rootChildren.delete(index, 1);
-    if (block.has('external_id')) state.texts.delete(block.get('external_id'));
-    if (block.has('children')) state.children.delete(block.get('children'));
-    state.blocks.delete(id);
+    for (const item of tree.toReversed()) {
+      const block = state.blocks.get(item.id);
+      const children = childrenOf(state, item.parent_id), index = children.toArray().indexOf(item.id);
+      children.delete(index, 1);
+      if (block.has('external_id')) state.texts.delete(block.get('external_id'));
+      if (block.has('children')) state.children.delete(block.get('children'));
+      state.blocks.delete(item.id);
+    }
   }, 'hambaft-mcp');
   return info;
 }
 
-export function deletableNativeBlock(state, id) {
+export function deletableNativeBlock(state, id, includeChildren = false) {
   const info = describeNativeBlock(state, id);
+  if (includeChildren && info.type !== 'file') {
+    const tree = simpleNativeTree(state, id);
+    return { ...info, descendant_count: tree.length - 1 };
+  }
   if (info.type !== 'file') return simpleNativeBlock(state, id);
   const block = state.blocks.get(id);
   if (info.children.length || !state.rootChildren.toArray().includes(id) || block.get('children') !== id || block.has('external_id')) {

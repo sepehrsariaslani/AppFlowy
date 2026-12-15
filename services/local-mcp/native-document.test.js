@@ -40,6 +40,93 @@ function fixture() {
   return { doc, blocks, children, texts, cloud, writes: () => writes, deny: () => { writable = false; } };
 }
 
+test('creates nested blocks and moves, copies and deletes simple leaves with revision checks', async () => {
+  const f = fixture();
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const context = { cloud, token: 'test', workspaceId, pageId };
+  const revision = async () => {
+    const state = await readNativeDocument(context);
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  const insert = async (blocks, extra = {}) => executeExtended('insert_blocks', {
+    page_id: pageId, blocks, ...extra, expected_revision: await revision(), idempotency_key: 'nested-insert-1',
+  }, context);
+  try {
+    const [toggle, callout] = (await insert([{ type: 'toggle_list', text: 'عنوان' }, { type: 'callout', text: 'نکته' }])).block_ids;
+    const [first, second] = (await insert([{ type: 'paragraph', text: 'اول' }, { type: 'todo_list', text: 'دوم', checked: true }],
+      { parent_block_id: toggle })).block_ids;
+    assert.deepEqual(f.children.get(toggle).toArray(), [first, second]);
+    assert.equal(f.blocks.get(first).get('parent'), toggle);
+    assert.equal(JSON.parse(f.blocks.get(callout).get('data')).icon_type, 'icon');
+    const copy = await executeExtended('duplicate_block', { page_id: pageId, block_id: second,
+      expected_revision: await revision(), idempotency_key: 'nested-copy-1' }, context);
+    assert.deepEqual(f.children.get(toggle).toArray(), [first, second, copy.block_id]);
+    await executeExtended('move_block', { page_id: pageId, block_id: first, parent_block_id: callout,
+      expected_revision: await revision(), idempotency_key: 'nested-move-1' }, context);
+    assert.deepEqual(f.children.get(callout).toArray(), [first]);
+    assert.equal(f.blocks.get(first).get('parent'), callout);
+    await assert.rejects(executeExtended('move_block', { page_id: pageId, block_id: toggle, parent_block_id: toggle,
+      expected_revision: await revision(), idempotency_key: 'nested-cycle-1' }, context));
+    await assert.rejects(insert([{ type: 'paragraph', text: 'نامعتبر' }], { parent_block_id: first }),
+      (error) => error.code === 'UNSUPPORTED_CAPABILITY');
+    const stored = {};
+    const deleteContext = { ...context, userId: 'owner', store: { update: async (fn) => fn(stored) } };
+    const preview = await executeExtended('preview_changes', { operation: 'delete_block', page_id: pageId, block_id: copy.block_id }, deleteContext);
+    await executeExtended('delete_block', { preview_id: preview.preview_id, confirm: true, idempotency_key: 'nested-delete-1' }, deleteContext);
+    assert.equal(f.blocks.has(copy.block_id), false);
+    assert.deepEqual(f.children.get(toggle).toArray(), [second]);
+    await assert.rejects(executeExtended('preview_changes', { operation: 'delete_block', page_id: pageId, block_id: toggle }, deleteContext),
+      (error) => error.code === 'UNSUPPORTED_CAPABILITY');
+  } finally { f.doc.destroy(); }
+});
+
+test('copies and deletes explicitly selected plain subtrees and rejects cycles or rich content', async () => {
+  const f = fixture(), stored = {};
+  const cloud = async (path, token, options) => {
+    if (path.startsWith('/api/workspace?')) return [{ workspace_id: workspaceId, role: 'Owner' }];
+    if (path.includes('/folder?')) return { view_id: pageId, access_level: 50 };
+    return f.cloud(path, token, options);
+  };
+  const context = { cloud, token: 'test', workspaceId, pageId, userId: 'owner', store: { update: async (fn) => fn(stored) } };
+  const revision = async () => {
+    const state = await readNativeDocument(context);
+    try { return state.revision; } finally { state.doc.destroy(); }
+  };
+  const insert = async (blocks, extra = {}) => executeExtended('insert_blocks', {
+    page_id: pageId, blocks, ...extra, expected_revision: await revision(), idempotency_key: 'tree-insert-1',
+  }, context);
+  try {
+    const [root, destination] = (await insert([{ type: 'toggle_list', text: 'ریشه' }, { type: 'callout', text: 'مقصد' }])).block_ids;
+    const [nested] = (await insert([{ type: 'toggle_list', text: 'فرزند' }], { parent_block_id: root })).block_ids;
+    const [leaf] = (await insert([{ type: 'paragraph', text: 'متن' }], { parent_block_id: nested })).block_ids;
+    const move = async (parent_block_id) => executeExtended('move_block', { page_id: pageId, block_id: root,
+      parent_block_id, include_children: true, expected_revision: await revision(), idempotency_key: 'tree-move-1' }, context);
+    await assert.rejects(move(nested), (error) => error.code === 'VALIDATION_ERROR');
+    const copy = await executeExtended('duplicate_block', { page_id: pageId, block_id: root, include_children: true,
+      expected_revision: await revision(), idempotency_key: 'tree-copy-1' }, context);
+    const copyNested = f.children.get(copy.block_id).get(0);
+    const copyLeaf = f.children.get(copyNested).get(0);
+    assert.notEqual(copyNested, nested); assert.notEqual(copyLeaf, leaf);
+    assert.equal(f.texts.get(copyLeaf).toString(), 'متن');
+    await move(destination);
+    assert.deepEqual(f.children.get(destination).toArray(), [root]);
+    f.texts.get(copyLeaf).format(0, 1, { bold: true });
+    await assert.rejects(executeExtended('preview_changes', { operation: 'delete_block', page_id: pageId,
+      block_id: copy.block_id, include_children: true }, context), (error) => error.code === 'UNSUPPORTED_CAPABILITY');
+    f.texts.get(copyLeaf).format(0, 1, { bold: null });
+    const preview = await executeExtended('preview_changes', { operation: 'delete_block', page_id: pageId,
+      block_id: copy.block_id, include_children: true }, context);
+    assert.equal(preview.block.descendant_count, 2);
+    await executeExtended('delete_block', { preview_id: preview.preview_id, confirm: true, idempotency_key: 'tree-delete-1' }, context);
+    for (const id of [copy.block_id, copyNested, copyLeaf]) assert.equal(f.blocks.has(id), false);
+    assert.equal(f.blocks.has(leaf), true);
+  } finally { f.doc.destroy(); }
+});
+
 test('round-trips simple Persian Markdown and rejects unsupported formatting', async () => {
   const f = fixture();
   const ctx = { cloud: f.cloud, token: 'test', workspaceId, pageId };
