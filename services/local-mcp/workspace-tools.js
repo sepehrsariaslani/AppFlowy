@@ -3,7 +3,7 @@ import { isUuid } from './oauth.js';
 import { digest, filterSchema, queryGridView, queryRows, readRelationCells, sortSchema, ToolError } from './tool-query.js';
 import { applyNativeCells, readNativeRelationIds, readNativeRow, updateNativeRow } from './native-row.js';
 import { appendDocumentBlocks, readNativeDocument, updateDocumentBlock } from './native-document.js';
-import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
+import { addNativeField, changeRowOrders, configureNativeChart, configureNativeDashboard, deleteNativeSelectOption, describeNativeFields, describeNativeView, listDeletedRowIds, mutateNativeDatabase, newDashboardRow, readNativeChart, readNativeDashboard, readNativeDatabase, readNativeGridQuery, renameNativeField, renameNativeView, reorderNativeFields, selectOptionColors, setNativeSelectOptions, setNativeViewFilters, setNativeViewSorts, setNativeViewVisibility, updateNativeFieldOptions, updateRowOrders, validateNativeChartConfig, writeNativeDashboardFilters, writeNativeDashboardRows } from './native-database.js';
 import { validateFormula } from './formula-validator.js';
 
 const string = (maxLength = 256) => ({ type: 'string', minLength: 1, maxLength });
@@ -258,9 +258,10 @@ define('query_database', 'ردیف‌ها را با صفحه‌بندی، جست
   filters: filterSchema, sorts: sortSchema, include_relations: { type: 'boolean' },
 }, ['database_id']));
 define('preview_changes', 'انتقال یک یا چند صفحه به سطل زباله را بدون اعمال پیش‌نمایش می‌کند.', object({
-  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database_rows'] }, page_id: uuid,
+  operation: { type: 'string', enum: ['delete_page', 'delete_pages', 'delete_database_rows', 'delete_select_option'] }, page_id: uuid,
   page_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
   database_id: uuid, row_ids: { type: 'array', minItems: 1, maxItems: 20, items: uuid },
+  field_id: fieldId, option_id: fieldId,
 }, ['operation']));
 define('apply_changes', 'پیش‌نمایش معتبر را پس از تأیید صریح اعمال می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
@@ -269,6 +270,9 @@ define('delete_page', 'با پیش‌نمایش معتبر و تأیید صری�
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('delete_database_rows', 'ردیف‌های پیش‌نمایش‌شده را به سطل زباله پایگاه می‌برد.', write({
+  preview_id: string(128), confirm: { type: 'boolean' },
+}, ['preview_id', 'confirm']), 'delete', true);
+define('delete_select_option', 'گزینه انتخاب پیش‌نمایش‌شده را با تأیید صریح حذف می‌کند.', write({
   preview_id: string(128), confirm: { type: 'boolean' },
 }, ['preview_id', 'confirm']), 'delete', true);
 define('rollback_changes', 'انتقال ثبت‌شده صفحه به سطل زباله را با بازیابی جبران می‌کند.', write({
@@ -1490,6 +1494,26 @@ export async function executeExtended(name, args, context) {
     return result;
   }
   if (name === 'preview_changes') {
+    if (args.operation === 'delete_select_option') {
+      if (!args.database_id || !args.field_id || !args.option_id || args.page_id || args.page_ids || args.row_ids) {
+        throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش گزینه معتبر نیستند.');
+      }
+      await databaseAccess(cloud, token, base, args.database_id, true);
+      const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId: args.database_id });
+      let revision, option;
+      try { revision = state.revision; option = deleteNativeSelectOption(state, args.field_id, args.option_id); }
+      finally { state.doc.destroy(); }
+      const previewId = randomUUID();
+      await store.update((storeState) => {
+        storeState.previews ??= {};
+        for (const [id, item] of Object.entries(storeState.previews)) if (item.expires < Date.now()) delete storeState.previews[id];
+        storeState.previews[previewId] = { userId, workspaceId, operation: args.operation, databaseId: args.database_id,
+          fieldId: args.field_id, optionId: args.option_id, revision, expires: Date.now() + 300000 };
+      });
+      return { preview_id: previewId, operation: args.operation, option: { id: option.id, name: option.name },
+        expires_in: 300, requires_confirmation: true, irreversible: true };
+    }
+    if (args.field_id || args.option_id) throw new ToolError('VALIDATION_ERROR', 'پارامترهای پیش‌نمایش معتبر نیستند.');
     if (args.operation === 'delete_database_rows') {
       if (!args.database_id || !args.row_ids || args.page_id || args.page_ids || new Set(args.row_ids).size !== args.row_ids.length) {
         throw new ToolError('VALIDATION_ERROR', 'شناسه‌های پیش‌نمایش ردیف معتبر نیستند.');
@@ -1524,7 +1548,7 @@ export async function executeExtended(name, args, context) {
     });
     return { preview_id: previewId, operation: args.operation, pages: pages.map(({ id, name }) => ({ id, name })), expires_in: 300, requires_confirmation: true };
   }
-  if (name === 'apply_changes' || name === 'delete_page' || name === 'delete_database_rows') {
+  if (name === 'apply_changes' || name === 'delete_page' || name === 'delete_database_rows' || name === 'delete_select_option') {
     if (args.confirm !== true) throw new ToolError('VALIDATION_ERROR', 'تأیید صریح عملیات لازم است.');
     const preview = await store.update((state) => {
       const item = state.previews?.[args.preview_id];
@@ -1534,6 +1558,13 @@ export async function executeExtended(name, args, context) {
       item.used = true;
       return item;
     });
+    if (preview.operation === 'delete_select_option' && ['apply_changes', 'delete_select_option'].includes(name)) {
+      await databaseAccess(cloud, token, base, preview.databaseId, true);
+      const revision = await mutateNativeDatabase({ cloud, token, workspaceId, databaseId: preview.databaseId },
+        preview.revision, (state) => deleteNativeSelectOption(state, preview.fieldId, preview.optionId));
+      return { deleted: true, database_id: preview.databaseId, field_id: preview.fieldId, option_id: preview.optionId, revision };
+    }
+    if (name === 'delete_select_option') throw new ToolError('VALIDATION_ERROR', 'پیش‌نمایش حذف گزینه لازم است.');
     if (preview.operation === 'delete_database_rows' && name !== 'delete_page') {
       await databaseAccess(cloud, token, base, preview.databaseId, true);
       const revision = await updateRowOrders({ cloud, token, workspaceId, databaseId: preview.databaseId }, preview.rowIds, true, preview.revision);
@@ -1629,6 +1660,9 @@ export async function runAudited(name, args, context, execute) {
     const page = args.parent_id ?? args.page_id ?? args.view_id;
     if (page) await assertPageWritable(cloud, token, base, page);
     const inverse = previous.result?.inverse;
+    if (previous.result?.database_id && ['apply_changes', 'delete_select_option'].includes(name)) {
+      await databaseAccess(cloud, token, base, previous.result.database_id, true);
+    }
     if (inverse?.database_id) await databaseAccess(cloud, token, base, inverse.database_id, true);
     // Deleted pages cannot be checked with the normal page permission endpoint.
     // Keep their stored metadata private until they are restored.

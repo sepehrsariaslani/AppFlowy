@@ -174,6 +174,62 @@ export function setNativeSelectOptions(state, fieldId, requested) {
   return next;
 }
 
+// Match the web editor: remove the option and its group/filter references.
+// Existing row cells retain their IDs, which the editor ignores when absent.
+export function deleteNativeSelectOption(state, fieldId, optionId) {
+  const field = state.database.get('fields')?.get(fieldId);
+  const type = field instanceof Y.Map && Number(field.get('ty'));
+  if (![3, 4].includes(type)) throw new ToolError('INVALID_FIELD_TYPE', 'فیلد باید انتخاب تکی یا چندگانه باشد.');
+  const option = field.get('type_option')?.get?.(String(type));
+  if (!(option instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'تنظیمات فیلد انتخاب معتبر نیست.');
+  let content;
+  try { content = JSON.parse(option.get('content')); } catch { /* rejected below */ }
+  if (!Array.isArray(content?.options)) throw new ToolError('VERSION_CONFLICT', 'گزینه‌های انتخاب معتبر نیستند.');
+  const matches = content.options.filter((item) => item?.id === optionId);
+  if (matches.length !== 1) throw new ToolError('RESOURCE_NOT_FOUND', 'گزینه انتخاب پیدا نشد یا شناسه آن تکراری است.');
+  const changes = [];
+  function visitFilter(node, depth) {
+    if (depth > 20 || !(node instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'ساختار فیلترهای نما معتبر نیست.');
+    if (node.get('field_id') === fieldId) {
+      const value = node.get('content');
+      if (value !== undefined && typeof value !== 'string') throw new ToolError('VERSION_CONFLICT', 'مقدار فیلتر نما معتبر نیست.');
+      if (typeof value === 'string') {
+        const ids = value.split(',');
+        if (ids.includes(optionId)) changes.push(() => node.set('content', ids.filter((id) => id !== optionId).join(',')));
+      }
+    }
+    const children = node.get('children');
+    if (children !== undefined) {
+      if (!(children instanceof Y.Array)) throw new ToolError('VERSION_CONFLICT', 'گروه فیلتر نما معتبر نیست.');
+      for (const child of children.toArray()) visitFilter(child, depth + 1);
+    }
+  }
+  for (const view of state.database.get('views').values()) {
+    if (!(view instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'ساختار نما معتبر نیست.');
+    const groups = view.get('groups'), filters = view.get('filters');
+    if (groups !== undefined && !(groups instanceof Y.Array) || filters !== undefined && !(filters instanceof Y.Array)) {
+      throw new ToolError('VERSION_CONFLICT', 'تنظیمات نما معتبر نیست.');
+    }
+    for (const group of groups?.toArray() ?? []) {
+      if (!(group instanceof Y.Map)) throw new ToolError('VERSION_CONFLICT', 'ساختار گروه نما معتبر نیست.');
+      if (group.get('field_id') !== fieldId) continue;
+      const columns = group.get('groups');
+      if (!(columns instanceof Y.Array)) throw new ToolError('VERSION_CONFLICT', 'ستون‌های گروه معتبر نیستند.');
+      for (let i = columns.length - 1; i >= 0; i--) {
+        const column = columns.get(i);
+        const id = column instanceof Y.Map ? column.get('id') : column?.id;
+        if (id === optionId) changes.push(() => columns.delete(i, 1));
+      }
+    }
+    for (const filter of filters?.toArray() ?? []) visitFilter(filter, 0);
+  }
+  updateNativeFieldOptions(state, fieldId, type, {
+    content: JSON.stringify({ ...content, options: content.options.filter((item) => item.id !== optionId) }),
+  });
+  state.doc.transact(() => { for (const change of changes) change(); }, 'hambaft-mcp');
+  return matches[0];
+}
+
 export function reorderNativeFields(state, ids) {
   const fields = state.database.get('fields');
   if (!(fields instanceof Y.Map) || new Set(ids).size !== ids.length || fields.size !== ids.length ||

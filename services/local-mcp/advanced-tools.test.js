@@ -392,6 +392,30 @@ test('adds and renames select options without deleting IDs and updates group col
   await assert.rejects(executeExtended('set_database_select_options', { ...args, expected_revision: await revision(),
     options: [{ id: 'open', name: 'در انتظار' }] }, f.context), (e) => e.code === 'VALIDATION_ERROR');
   await assert.rejects(executeExtended('set_database_select_options', args, f.context), (e) => e.code === 'VERSION_CONFLICT');
+  const filters = new Y.Array(), groupFilter = new Y.Map(), children = new Y.Array(), leaf = new Y.Map();
+  data.get('views').get(view).set('filters', filters);
+  filters.push([groupFilter]); groupFilter.set('filter_type', 0); groupFilter.set('children', children);
+  children.push([leaf]); leaf.set('filter_type', 2); leaf.set('field_id', 'status'); leaf.set('content', 'open,other');
+  const storage = {};
+  const context = { ...f.context, store: { update: async (fn) => fn(storage) } };
+  const writes = f.writes();
+  const preview = await executeExtended('preview_changes', { operation: 'delete_select_option',
+    database_id: db, field_id: 'status', option_id: 'open' }, context);
+  assert.equal(preview.option.name, 'در انتظار'); assert.equal(f.writes(), writes);
+  await assert.rejects(executeExtended('delete_select_option', { preview_id: preview.preview_id, confirm: false,
+    idempotency_key: 'delete-option-no' }, context), (e) => e.code === 'VALIDATION_ERROR');
+  await executeExtended('delete_select_option', { preview_id: preview.preview_id, confirm: true,
+    idempotency_key: 'delete-option-yes' }, context);
+  const after = await readNativeDatabase(native);
+  try {
+    const stored = JSON.parse(describeNativeFields(after).find((f) => f.id === 'status').options.content);
+    assert.deepEqual(stored.options.map((o) => o.id), [result.options[1].id]);
+    const v = after.database.get('views').get(view);
+    assert.deepEqual(v.get('groups').get(0).get('groups').toArray().map((c) => c.get('id')), [result.options[1].id]);
+    assert.equal(v.get('filters').get(0).get('children').get(0).get('content'), 'other');
+  } finally { after.doc.destroy(); }
+  await assert.rejects(executeExtended('delete_select_option', { preview_id: preview.preview_id, confirm: true,
+    idempotency_key: 'delete-option-again' }, context), (e) => e.code === 'VERSION_CONFLICT');
 });
 
 test('stores dashboard filters with per-source fields, versions and select option names', async (t) => {
