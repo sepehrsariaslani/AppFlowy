@@ -351,6 +351,8 @@ describe('GridSprintOverview', () => {
     search.focus();
     fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
     expect((search as HTMLInputElement).value).toBe('پكيج ١٢');
+    fireEvent.keyDown(search, { key: 'Escape', keyCode: 229 });
+    expect((search as HTMLInputElement).value).toBe('پكيج ١٢');
     fireEvent.keyDown(search, { key: 'Escape' });
     expect((search as HTMLInputElement).value).toBe('');
     expect(document.activeElement).toBe(search);
@@ -547,6 +549,8 @@ describe('GridSprintOverview', () => {
 
     fireEvent.change(search, { target: { value: 'نسخه ١٢' } });
     fireEvent.keyDown(search, { key: 'Escape', isComposing: true });
+    expect((search as HTMLInputElement).value).toBe('نسخه ١٢');
+    fireEvent.keyDown(search, { key: 'Escape', keyCode: 229 });
     expect((search as HTMLInputElement).value).toBe('نسخه ١٢');
     fireEvent.keyDown(search, { key: 'Escape' });
     expect((search as HTMLInputElement).value).toBe('');

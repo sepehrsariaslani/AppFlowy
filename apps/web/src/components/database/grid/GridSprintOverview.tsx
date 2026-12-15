@@ -280,7 +280,7 @@ function SprintOverviewEntry({ heading, rows, onOpen, visibleCompletion, liveDon
                     setLimit(TASK_PAGE_SIZE);
                   }}
                   onKeyDown={(event) => {
-                    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !taskQuery) return;
+                    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !taskQuery) return;
                     event.preventDefault();
                     event.stopPropagation();
                     clearTaskQuery();
@@ -577,7 +577,7 @@ function ScopedSprintOverview({ summary, planningIds, liveDoneField, navigateToR
             <Input ref={searchInput} id={searchId} type='search' dir='auto' maxLength={120} value={query}
               className='h-8 min-w-0 flex-1' onChange={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
-                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || !query) return;
+                if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || !query) return;
                 event.preventDefault();
                 event.stopPropagation();
                 setQuery('');
