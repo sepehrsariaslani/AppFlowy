@@ -73,6 +73,13 @@ function fixture() {
   return {api,box,get rpc(){return rpc;},get record(){return record;},get reply(){return reply;},
     get thread(){return thread;},get turn(){return turn;},set mode(v){mode=v;}};
 }
+test('a configured but missing Codex executable disables the connection',async()=>{
+  const api=makeCodex({pool:{},store:{},vault:vault(randomBytes(32).toString('base64')),
+    env:{AGENTS_CHATGPT_CODEX_BIN:'/missing/codex'},checkBinary:async()=>{throw new Error('missing executable');}});
+  assert.equal(await api.allowed(p),false);
+  await assert.rejects(api.start(p),{code:'codex_unavailable'});
+  await api.close();
+});
 async function connected(f) {
   const login=await f.api.start(p);
   assert.deepEqual(Object.keys(login).sort(),['id','userCode','verificationUrl']);

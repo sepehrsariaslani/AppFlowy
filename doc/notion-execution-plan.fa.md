@@ -10,11 +10,11 @@
 ## رفع خطای فهرست مدل گفتگوی وب — ۲۰۲۶-۱۲-۱۷
 
 - `services/agents/runtime.js` پاسخ استاندارد `GET /v1/models` با آرایهٔ `data` و قالب قدیمی `models` را می‌خواند؛ شناسهٔ مدل در پاسخ استاندارد از `id` گرفته می‌شود. شناسه‌های تکراری/نامعتبر نادیده گرفته می‌شوند و قالب نامعتبر خطای مشخص می‌دهد. خطای توکن ۴۰۱ به راهنمای اتصال دوباره و محدودیت ۴۲۹ به پیام سقف مصرف نگاشت می‌شود.
-- آزمون رگرسیون در `services/agents/runtime.test.js` قالب استاندارد، سازگاری قالب قدیمی، دادهٔ خراب، توکن نامعتبر و محدودیت نرخ را می‌سنجد. `node --test services/agents/runtime.test.js`: ۵/۵؛ `npm test --prefix services/agents`: ۵۶ موفق، ۱ آزمون integration به‌دلیل تنظیم‌نبودن `AGENTS_TEST_DATABASE_URL` رد شد.
-- مرجع قالب پاسخ: [مستند رسمی فهرست مدل‌های OpenAI](https://developers.openai.com/api/reference/resources/models/methods/list). آزمون زنده با حساب ChatGPT کاربر/مرورگر واردشده انجام نشده است؛ نتیجهٔ واقعی provider هنوز پذیرش می‌خواهد.
-- فایل‌های این اصلاح: `services/agents/runtime.js`, `services/agents/runtime.test.js`, این برنامه و `doc/notion-feature-parity-roadmap.fa.md`.
-- سرویس Agents در پیش‌نمایش محلی به‌تنهایی بازسازی شد؛ صفحهٔ وب ۱۸۰۸۷ و health سرویس هر دو ۲۰۰ دادند و درخواست بدون نشست به `/models` با ۴۰۱ رد شد. پورت قبلی ۱۸۰۸۶ دست‌نخورده ماند.
-- گام بعد: پذیرش با نشست واردشده و حساب مجاز برای مشاهدهٔ فهرست مدل و ارسال چند پیام؛ تا آن زمان پاسخ زندهٔ provider تأییدشده نیست.
+- آزمون‌های `services/agents/runtime.test.js` هر دو قالب فهرست، دادهٔ خراب، ۴۰۱ و ۴۲۹ را می‌سنجند؛ `services/agents/codex.test.js` نیز نبودن باینری Codex را می‌سنجد. آزمون هدفمند ۱۰/۱۰ و کل سرویس Agents برابر ۵۷ موفق، ۱ integration ردشده به‌علت نبود `AGENTS_TEST_DATABASE_URL`.
+- تشخیص اتصال فعال نشان داد `authMode=codex` است؛ endpoint وب مدل‌ها از Codex CLI می‌خواند، نه `/v1/models`. تصویر قبلی با Dockerfile پایه ساخته شده بود و باینری لازم را نداشت؛ بنابراین Codex مدل‌ها را unavailable اعلام می‌کرد و UI علت را به پیام عمومی تبدیل می‌کرد.
+- باینری رسمی Codex CLI نسخهٔ ۰٫۱۷۸٫۰ برای Linux ARM64 با SHA-256 انتشار تطبیق داده شد و فقط سرویس Agents پیش‌نمایش بازسازی شد. آزمون مستقیمِ فقط‌خواندنی از مسیر اتصال واقعی، ۱۳ مدل را برگرداند. endpoint مدل بدون نشست همچنان ۴۰۱ می‌دهد. صفحهٔ ۱۸۰۸۷ و health سرویس ۲۰۰ هستند؛ ۱۸۰۸۶ دست‌نخورده است.
+- health check در `services/agents/compose-service.yml` حالا اگر Codex مسیر اجرایی تنظیم‌شده اما مفقود باشد سرویس را ناسالم علامت می‌زند. تغییرها در `services/agents/{runtime.js,runtime.test.js,codex.test.js,compose-service.yml}` و این برنامه/نقشهٔ راه‌اند.
+- مرجع قالب OAuth مستقیم: [فهرست مدل‌های OpenAI](https://developers.openai.com/api/reference/resources/models/methods/list)؛ مرجع باینری: [انتشار رسمی Codex CLI ۰٫۱۷۸٫۰](https://github.com/openai/codex/releases/tag/rust-v0.178.0). گام بعد فقط بازخوانی صفحهٔ واردشده و تأیید نمایش انتخاب‌گر مدل در مرورگر است؛ ابزار مرورگر فعلاً در دسترس نبود.
 
 ## جلسه‌ها و Notetaker وب با مدل‌های محلی
 
