@@ -360,13 +360,15 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   const [saved, setSaved] = useState<Agent>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const defaultToolsInitialized = useRef(false);
 
   useEffect(() => { if (existing.value) { setDraft(existing.value.data); setSaved(existing.value); } }, [existing.value]);
-  useEffect(() => {
-    if (id !== 'new' || !draft.workspaceAccess || !status.value?.tools?.length) return;
-    setDraft(current => current.tools.length ? current : { ...current, tools: status.value!.tools.map(tool => tool.name) });
-  }, [id,status.value,draft.workspaceAccess]);
   const change = <K extends keyof AgentData>(key: K, value: AgentData[K]) => setDraft(d => ({ ...d, [key]: value }));
+  useEffect(() => {
+    if (id !== 'new' || !status.value || defaultToolsInitialized.current) return;
+    defaultToolsInitialized.current = true;
+    if (draft.workspaceAccess) setDraft(current => ({ ...current, tools: status.value?.tools?.map(tool => tool.name) ?? [] }));
+  }, [id,status.value,draft.workspaceAccess]);
   const save = async () => {
     setBusy(true); setError(false);
     try {
@@ -879,7 +881,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
   return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root dir={i18n.dir()} className='flex h-[calc(100dvh-7rem)] min-h-[20rem] flex-col bg-background-primary text-text-primary'>
     <header className='flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-primary px-4 py-3 md:px-6'>
       <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
-      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
+      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
     </header>
     {id && <div className='flex shrink-0 flex-wrap justify-end gap-1 px-4 pt-2 md:px-6'>
       <Button variant='ghost' size='sm' onClick={() => void rename()}>{t('agentStudio.rename')}</Button>

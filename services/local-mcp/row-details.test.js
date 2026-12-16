@@ -137,12 +137,15 @@ test('registers subtable operations and shares validated view settings with the 
   price.set('type_option', new Y.Map());
   fields.set('price', price);
   f.database.get('views').get(view).get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  // Older web views may not have a field-settings map until the first edit.
+  f.database.get('views').get(view).delete('field_settings');
   const initial = await revision(f.native);
   await executeExtended('create_database_field', { database_id: db, name: 'تسک‌ها', type: 'subtable',
     relation_field_id: 'rel', expected_revision: initial, idempotency_key: 'subtable-alias-1' }, f.context);
   let current = await revision(f.native);
   let result = await executeExtended('set_subtable_columns', { database_id: db, view_id: view, field_id: 'rel',
     columns: ['title', 'price'], expected_revision: current, idempotency_key: 'columns-1' }, f.context);
+  assert.ok(f.database.get('views').get(view).get('field_settings') instanceof Y.Map);
   current = result.revision;
   result = await executeExtended('set_subtable_filters', { database_id: db, view_id: view, field_id: 'rel',
     filters: { range: { id: 'price', minimum: 10, maximum: null, emptyOnly: false } },

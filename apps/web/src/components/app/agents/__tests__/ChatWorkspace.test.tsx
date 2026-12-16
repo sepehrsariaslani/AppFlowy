@@ -169,6 +169,7 @@ it('uses the saved personal default model for a new chat', async () => {
       data:{ name:'Agent preferences', dailyRequests:100, monthlyRequests:1000, defaultModel:'model-2' } }]);
     return Promise.resolve({});
   });
+  window.localStorage.setItem('hambaft-agent-model:v1:workspace:', 'model-1');
   render(<AgentStudio />);
 
   await screen.findByRole('option', { name:'Model 2' });

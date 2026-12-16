@@ -5,10 +5,11 @@ import { useSearchParams } from 'react-router-dom';
 
 import { newNotetakerPage } from '@/application/integrations/meeting-page';
 import { checkLocalMeetingASR, readLocalMeetingASRConfig } from '@/application/integrations/local-meeting-asr';
-import { Role, SpacePermission, View, ViewLayout } from '@/application/types';
+import { Role, SpaceVisibility, View, ViewLayout } from '@/application/types';
 import { useAppOperations, useAppOutline, useCurrentWorkspaceId, useLoadViewChildren, useLoadedViewIds, useToView, useUserWorkspaceInfo } from '@/components/app/app.hooks';
 import { Button } from '@/components/ui/button';
 import { MeetingSettingsDialog } from '@/components/app/meetings/MeetingSettingsDialog';
+import { defaultSpacePermissionSettings } from '@/components/app/view-actions/spaceVisibilityOptions';
 
 const MEETINGS_SPACE_ICON = '🎙️';
 
@@ -101,7 +102,11 @@ export function MeetingsPage() {
         const created = await createSpaceWithInitialPage!({
           name: t('meetings.spaceName'),
           space_icon: MEETINGS_SPACE_ICON,
-          space_permission: SpacePermission.Private,
+          space_icon_color: '',
+          // Use the structured permission API so the creator is recorded as
+          // an owner. The legacy atomic endpoint only stores the binary
+          // private flag and can leave the initial page without a writable ACL.
+          permission: defaultSpacePermissionSettings(SpaceVisibility.Private),
           initial_page: page,
         });
         viewId = created.page.view_id;

@@ -67,8 +67,11 @@ export function readSubtableSettings(state, viewId, fieldId) {
 
 export function writeSubtableSettings(state, viewId, fieldId, value) {
   const view = state.database.get('views')?.get(viewId);
-  const fields = view?.get?.('field_settings');
-  if (!(view instanceof Y.Map) || !(fields instanceof Y.Map)) fail('ساختار نمای زیرجدول معتبر نیست.');
+  if (!(view instanceof Y.Map)) fail('ساختار نمای زیرجدول معتبر نیست.');
+  let fields = view.get('field_settings');
+  // The web creates this map lazily for views without field settings.
+  if (fields === undefined) { fields = new Y.Map(); view.set('field_settings', fields); }
+  if (!(fields instanceof Y.Map)) fail('ساختار نمای زیرجدول معتبر نیست.');
   let setting = fields.get(fieldId);
   if (setting === undefined) { setting = new Y.Map(); fields.set(fieldId, setting); }
   if (!(setting instanceof Y.Map)) fail('تنظیم فیلد نما معتبر نیست.');
