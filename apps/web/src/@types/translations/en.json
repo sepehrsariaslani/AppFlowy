@@ -6444,6 +6444,7 @@
   },
   "workspaceChat": {
     "nav": "Messages",
+    "guestUnavailable": "Workspace messaging is for owners and members. Ask the workspace owner to add you as a member.",
     "title": "Workspace messages",
     "subtitle": "Direct conversations with members of this workspace",
     "searchConversations": "Search conversations",

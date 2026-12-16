@@ -16,6 +16,13 @@
 - بررسی این نوبت: آزمون خودکار و مرورگر اجرا نشدند؛ `git diff --check` پس از تکمیل تغییرها اجرا می‌شود. اتصال نشست واردشده و ذخیرهٔ یادداشت Cloud هنوز تأیید نشده است.
 - گام بعد: وب را از commit تازه بارگذاری کنید، `/` بزنید، Notetaker را وارد کنید و در تنظیمات بلاک سرویس محلی/توکن را تست و ذخیره کنید؛ سپس ضبط و ذخیرهٔ رونوشت را بپذیرید.
 
+## دسترسی پیام‌رسان از نوار کناری سراسری — ۲۰۲۶-۱۲-۱۷
+
+- دکمهٔ «پیام‌ها» به نوار کناری سراسری وب منتقل شد تا از صفحهٔ چت‌های Agent هم قابل دسترسی باشد؛ در Outline تکرار نمی‌شود. مالک و عضو به مسیر `/app/{workspaceId}?workspaceChat=1` می‌روند. Guest همان مورد را غیرفعال می‌بیند و راهنمای فارسی/انگلیسی دریافت می‌کند؛ مجوز backend تغییر نکرده است.
+- فایل‌ها: `apps/web/src/components/app/{SideBar.tsx,outline/Outline.tsx}`, `apps/web/src/components/app/workspace-chat/{WorkspaceChatNavButton.tsx,__tests__/WorkspaceChatNavButton.test.tsx}`, `apps/web/src/@types/translations/{fa,en}.json` و دو نقشهٔ راه.
+- بررسی‌ها: Jest هدفمند ۳/۳، `i18n:fa:check` برابر ۱/۱، `git diff --check` موفق. ESLint فایل‌های هدف صفر خطا و ۷ هشدار موجود React/import دارد. دستور `corepack pnpm --dir apps/web exec vite build --outDir /private/tmp/AppFlowy-workspace-chat-navbar-build` پس از بیش از ۱۳ دقیقه بدون خروجی نهایی متوقف شد؛ build تأیید نشده است.
+- گام بعد: پیش‌نمایش جدا را با نشست Owner/Member و Guest بررسی کنید؛ انتشار backend و migration/grant دیتابیس برای محیط واقعی همچنان پذیرش می‌خواهد.
+
 ## حذف نوار تب صفحات از وب — ۲۰۲۶-۱۲-۱۷
 
 - نوار سراسری `WorkspacePageTabs` از `MainLayout` و `MobileMainLayout` حذف شد؛ صفحات همچنان از مسیرهای عادی برنامه و Sidebar باز می‌شوند. تب‌های داخلی پایگاه‌ها تغییر نکردند.

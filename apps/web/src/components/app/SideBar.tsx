@@ -2,15 +2,16 @@ import React, { lazy, Suspense } from 'react';
 
 import { Role, UIVariant } from '@/application/types';
 import { OutlineDrawer } from '@/components/_shared/outline';
+import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
 import { useUserWorkspaceInfo } from '@/components/app/app.hooks';
+import { CalendarNavButton } from '@/components/app/calendar/CalendarNavButton';
+import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
+import { MeetingsNavButton } from '@/components/app/meetings/MeetingsNavButton';
+import { SidebarRecents } from '@/components/app/SidebarRecents';
 import NewPage from '@/components/app/view-actions/NewPage';
+import { WorkspaceChatNavButton } from '@/components/app/workspace-chat/WorkspaceChatNavButton';
 import { Workspaces } from '@/components/app/workspaces';
 import { NotificationBell } from '@/components/notifications';
-import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
-import { CalendarNavButton } from '@/components/app/calendar/CalendarNavButton';
-import { MeetingsNavButton } from '@/components/app/meetings/MeetingsNavButton';
-import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
-import { SidebarRecents } from '@/components/app/SidebarRecents';
 
 import Outline from 'src/components/app/outline/Outline';
 import { Search } from 'src/components/app/search';
@@ -53,6 +54,7 @@ function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWi
       onScroll={handleOnScroll}
     >
       <div className={'flex w-full flex-1 flex-col gap-1'}>
+        <WorkspaceChatNavButton onNavigate={() => toggleOpenDrawer(false)} />
         <AgentSidebar />
         {!area && <>
         <div
