@@ -22,6 +22,7 @@ describe('related subtable view settings', () => {
     doc.getMap(YjsEditorKey.data_section).set('view', view);
 
     const settings = {
+      columns: ['title', 'due-date'],
       sort: { id: 'due-date', direction: 'ascending' as const },
       showTotals: true as const,
       range: { id: 'estimate', minimum: 2, maximum: null, emptyOnly: false },
@@ -51,6 +52,9 @@ describe('related subtable view settings', () => {
 
   it('ignores malformed and unsafe persisted settings', () => {
     expect(parseRelatedSubtableViewSettings('{')).toEqual({});
+    expect(parseRelatedSubtableViewSettings(JSON.stringify({ version: 1, columns: ['a', 'a'] }))).toEqual({});
+    expect(parseRelatedSubtableViewSettings(JSON.stringify({ version: 1, columns: ['a', 'b'] })))
+      .toEqual({ columns: ['a', 'b'] });
     expect(
       parseRelatedSubtableViewSettings(JSON.stringify({ version: 2, sort: { id: 'name', direction: 'ascending' } }))
     ).toEqual({});

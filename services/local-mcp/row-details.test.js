@@ -4,7 +4,7 @@ import * as Y from 'yjs';
 import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
 import { mutateNativeDatabase, readNativeDatabase } from './native-database.js';
 import { parseSimpleMarkdown, appendNativeBlocks, readNativeRichText } from './native-document.js';
-import { describeRowFields, markNativeSubtable, validateRowLayout } from './row-details.js';
+import { describeRowFields, markNativeSubtable, validateRowLayout, projectSubtableRows } from './row-details.js';
 import { executeExtended } from './workspace-tools.js';
 
 const ws = '12345678-1234-4234-8234-123456789abc';
@@ -126,4 +126,69 @@ test('operation status is restricted to the current user and workspace', async (
   assert.equal((await executeExtended('list_failed_operations', {}, f.context)).operations.length, 1);
   await assert.rejects(executeExtended('get_operation_status', { operation_id: id }, { ...f.context, userId: 'other' }),
     (e) => e.code === 'RESOURCE_NOT_FOUND');
+});
+
+test('registers subtable operations and shares validated view settings with the web', async (t) => {
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const fields = f.database.get('fields');
+  fields.get('title').set('is_primary', true);
+  const price = new Y.Map();
+  for (const [k, v] of Object.entries({ id: 'price', name: 'قیمت', ty: 1, is_primary: false })) price.set(k, v);
+  price.set('type_option', new Y.Map());
+  fields.set('price', price);
+  f.database.get('views').get(view).get('field_orders').push([{ id: 'title' }, { id: 'price' }]);
+  const initial = await revision(f.native);
+  await executeExtended('create_database_field', { database_id: db, name: 'تسک‌ها', type: 'subtable',
+    relation_field_id: 'rel', expected_revision: initial, idempotency_key: 'subtable-alias-1' }, f.context);
+  let current = await revision(f.native);
+  let result = await executeExtended('set_subtable_columns', { database_id: db, view_id: view, field_id: 'rel',
+    columns: ['title', 'price'], expected_revision: current, idempotency_key: 'columns-1' }, f.context);
+  current = result.revision;
+  result = await executeExtended('set_subtable_filters', { database_id: db, view_id: view, field_id: 'rel',
+    filters: { range: { id: 'price', minimum: 10, maximum: null, emptyOnly: false } },
+    expected_revision: current, idempotency_key: 'filters-1' }, f.context);
+  current = result.revision;
+  result = await executeExtended('set_subtable_sorts', { database_id: db, view_id: view, field_id: 'rel',
+    sorts: [{ id: 'price', direction: 'descending' }], expected_revision: current, idempotency_key: 'sorts-001' }, f.context);
+  const read = await executeExtended('get_subtable_field', { database_id: db, view_id: view, field_id: 'rel' }, f.context);
+  assert.deepEqual(read.settings, result.settings);
+  assert.equal(read.settings.sort.direction, 'descending');
+  const stored = JSON.parse(f.database.get('views').get(view).get('field_settings').get('rel')
+    .get('hambaftRelatedSubtableViewSettingsV1'));
+  assert.deepEqual(stored, result.settings);
+  await assert.rejects(executeExtended('set_subtable_columns', { database_id: db, view_id: view, field_id: 'rel',
+    columns: ['missing'], expected_revision: result.revision, idempotency_key: 'columns-invalid' }, f.context),
+    (e) => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(executeExtended('set_subtable_sorts', { database_id: db, view_id: view, field_id: 'rel',
+    sorts: [], expected_revision: initial, idempotency_key: 'sorts-stale' }, f.context), (e) => e.code === 'VERSION_CONFLICT');
+});
+
+test('projects numeric filters and sorts without modifying source cells', () => {
+  const doc = new Y.Doc(), root = doc.getMap('rows');
+  const entries = [3, 12, 8, 20].map((value, i) => {
+    const cells = new Y.Map(), cell = new Y.Map();
+    cell.set('field_type', 1); cell.set('data', String(value)); cells.set('price', cell);
+    root.set(String(i), cells);
+    return { row: { id: String(i) }, cells };
+  });
+  try {
+    assert.deepEqual(projectSubtableRows(entries, [{ id: 'price', type: 1 }], {
+      range: { id: 'price', minimum: 8, maximum: 15, emptyOnly: false },
+      sort: { id: 'price', direction: 'descending' },
+    }).map((r) => r.id), ['1', '2']);
+    assert.equal(root.get('0').get('price').get('data'), '3');
+  } finally { doc.destroy(); }
+});
+
+test('advertises subtable tools in capabilities and management profiles', async (t) => {
+  const { MANAGEMENT_TOOLS } = await import('./tool-profiles.js');
+  const f = fixture(); t.after(() => f.doc.destroy());
+  const capabilities = await executeExtended('get_capabilities', {}, f.context);
+  for (const name of ['create_subtable_field', 'get_subtable_field', 'update_subtable_field',
+    'set_subtable_columns', 'set_subtable_filters', 'set_subtable_sorts', 'query_subtable_rows',
+    'create_subtable_row', 'update_subtable_row', 'unlink_subtable_row', 'get_row_detail_layout',
+    'set_row_detail_layout', 'repair_self_relation']) {
+    assert.ok(capabilities.tools.some((tool) => tool.name === name), name);
+    assert.ok(MANAGEMENT_TOOLS.includes(name), name);
+  }
 });

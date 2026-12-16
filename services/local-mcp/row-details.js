@@ -1,6 +1,5 @@
 import * as Y from 'yjs';
-import { randomUUID } from 'node:crypto';
-import { describeNativeFields, mutateNativeDatabase, readNativeDatabase } from './native-database.js';
+import { describeNativeFields, mutateNativeDatabase, readNativeDatabase, renameNativeField } from './native-database.js';
 import { readNativeRow, readNativeRelationIds, readNativeScalarValues } from './native-row.js';
 import { digest, ToolError } from './tool-query.js';
 
@@ -52,6 +51,145 @@ export function markNativeSubtable(state, fieldId) {
   field.set(marker, target.options.database_id);
 }
 
+// The web editor stores these settings on the source view, per Relation.
+export function readSubtableSettings(state, viewId, fieldId) {
+  const view = state.database.get('views')?.get(viewId);
+  if (!(view instanceof Y.Map)) fail('نمای زیرجدول متعلق به پایگاه نیست.');
+  const setting = view.get('field_settings')?.get?.(fieldId);
+  if (setting !== undefined && !(setting instanceof Y.Map)) fail('تنظیم فیلد نما معتبر نیست.');
+  const raw = setting?.get(settingsKey);
+  if (raw === undefined) return { version: 1 };
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { fail('تنظیم ذخیره‌شده زیرجدول معتبر نیست.'); }
+  if (!record(parsed) || parsed.version !== 1) fail('نسخه تنظیم زیرجدول پشتیبانی نمی‌شود.');
+  return parsed;
+}
+
+export function writeSubtableSettings(state, viewId, fieldId, value) {
+  const view = state.database.get('views')?.get(viewId);
+  const fields = view?.get?.('field_settings');
+  if (!(view instanceof Y.Map) || !(fields instanceof Y.Map)) fail('ساختار نمای زیرجدول معتبر نیست.');
+  let setting = fields.get(fieldId);
+  if (setting === undefined) { setting = new Y.Map(); fields.set(fieldId, setting); }
+  if (!(setting instanceof Y.Map)) fail('تنظیم فیلد نما معتبر نیست.');
+  if (Object.keys(value).length === 1) setting.delete(settingsKey);
+  else setting.set(settingsKey, JSON.stringify(value));
+}
+
+const displayable = new Set([0, 1, 2, 3, 4, 5, 6, 10, 16, 19]);
+function targetColumns(state, preferredViewId) {
+  const fields = describeNativeFields(state);
+  const primary = fields.find((field) => field.is_primary);
+  const views = state.database.get('views');
+  const named = views?.get(preferredViewId);
+  const grids = [...(views?.values() ?? [])].filter((v) => v instanceof Y.Map &&
+    !v.get('is_inline') && Number(v.get('layout')) === 0);
+  const view = named instanceof Y.Map && !named.get('is_inline') ? named : grids.length === 1 ? grids[0] : undefined;
+  const orders = view?.get('field_orders')?.toArray?.() ?? [];
+  const settings = view?.get('field_settings');
+  const ids = new Set([primary?.id, ...orders.filter(({ id }) =>
+    Number(settings?.get(id)?.get?.('visibility')) !== 2).map(({ id }) => id)]);
+  const byId = new Map(fields.map((f) => [f.id, f]));
+  return [...new Set([primary?.id, ...orders.map(({ id }) => id)])].map((id) => byId.get(id))
+    .filter((f) => f && ids.has(f.id) && (f.is_primary || displayable.has(f.type)));
+}
+
+export function validateSubtableSettings(settings, columns) {
+  const byId = new Map(columns.map((field) => [field.id, field]));
+  const selected = settings.columns ?? columns.slice(0, 5).map((field) => field.id);
+  if (!Array.isArray(selected) || selected.length < 1 || selected.length > 20 ||
+      new Set(selected).size !== selected.length || selected.some((id) => !byId.has(id))) fail('ستون‌های زیرجدول معتبر نیستند.');
+  const primary = columns.find((field) => field.is_primary);
+  if (primary && selected[0] !== primary.id) fail('ستون اصلی باید نخستین ستون زیرجدول باشد.');
+  const types = { sort: [0, 1, 2, 3], range: [1], checkbox: [5], date: [2], select: [3, 4] };
+  for (const [key, allowed] of Object.entries(types)) {
+    if (!settings[key]) continue;
+    const value = settings[key];
+    if (!selected.includes(value.id) || !allowed.includes(byId.get(value.id)?.type)) fail('نوع ستون تنظیم زیرجدول معتبر نیست.');
+  }
+  const range = settings.range;
+  if (range && (!range.emptyOnly && range.minimum === null && range.maximum === null ||
+      range.minimum !== null && range.maximum !== null && range.minimum > range.maximum ||
+      range.emptyOnly && (range.minimum !== null || range.maximum !== null))) fail('بازه عددی معتبر نیست.');
+  const date = settings.date;
+  if (date?.presence === 'between' && (!(date.from || date.to) ||
+      date.start == null && date.end == null || date.start != null && date.end != null && date.start >= date.end)) {
+    fail('بازه تاریخ معتبر نیست.');
+  }
+  if (settings.sort && !['ascending', 'descending'].includes(settings.sort.direction)) fail('مرتب‌سازی معتبر نیست.');
+  return settings;
+}
+
+// Decode only the cell types supported by the web's saved subtable projection.
+export function projectSubtableRows(entries, fields, settings) {
+  const byId = new Map(fields.map((f) => [f.id, f]));
+  const raw = (cells, id) => {
+    const cell = cells?.get(id);
+    if (!cell) return undefined;
+    if (!(cell instanceof Y.Map) || Number(cell.get('field_type')) !== byId.get(id)?.type) {
+      throw new ToolError('VERSION_CONFLICT', 'نوع سلول زیرجدول تغییر کرده است.');
+    }
+    return cell.get('data');
+  };
+  const numeric = (value) => {
+    if (value == null || typeof value === 'string' && !value.trim()) return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+  const checkbox = (value) => {
+    if (value == null) return 'unknown';
+    const v = String(value).trim().toLowerCase();
+    if (['true', 'yes', '1', 'checked', 'x', '[x]', 'on'].includes(v)) return 'checked';
+    if (['false', 'no', '0', 'unchecked', 'off', '[ ]'].includes(v)) return 'unchecked';
+    return 'unknown';
+  };
+  const date = (value) => {
+    if (value == null || typeof value === 'string' && !value.trim()) return { presence: 'missing' };
+    if (!/^-?\d+$/u.test(String(value).trim())) return { presence: 'invalid' };
+    const seconds = Number(value);
+    return Number.isSafeInteger(seconds) && Math.abs(seconds) <= 8640000000000
+      ? { presence: 'recorded', ms: seconds * 1000 } : { presence: 'invalid' };
+  };
+  const matched = entries.filter(({ cells }) => {
+    if (settings.checkbox && checkbox(raw(cells, settings.checkbox.id)) !== settings.checkbox.state) return false;
+    if (settings.select && !String(raw(cells, settings.select.id) ?? '').split(',').includes(settings.select.optionId)) return false;
+    if (settings.date) {
+      const d = date(raw(cells, settings.date.id)), f = settings.date;
+      if (f.presence === 'between') {
+        if (d.presence !== 'recorded' || f.start != null && d.ms < f.start || f.end != null && d.ms >= f.end) return false;
+      } else if (d.presence !== f.presence) return false;
+    }
+    if (settings.range) {
+      const f = settings.range, value = numeric(raw(cells, f.id));
+      const stored = raw(cells, f.id);
+      const empty = stored == null || typeof stored === 'string' && !stored.trim();
+      if (f.emptyOnly ? !empty : value === null || f.minimum != null && value < f.minimum || f.maximum != null && value > f.maximum) return false;
+    }
+    return true;
+  });
+  if (!settings.sort) return matched.map(({ row }) => row);
+  const { id, direction } = settings.sort, field = byId.get(id);
+  let options = field?.options?.options;
+  if (!Array.isArray(options) && typeof field?.options?.content === 'string') {
+    try { options = JSON.parse(field.options.content).options; } catch { /* Invalid option metadata is rejected below. */ }
+  }
+  const ranks = new Map((Array.isArray(options) ? options : []).map((o, i) => [o.id, i]));
+  if (field?.type === 3 && !ranks.size) throw new ToolError('UNSUPPORTED_CAPABILITY', 'ترتیب گزینه‌های فیلد قابل خواندن نیست.');
+  const key = (cells) => {
+    const v = raw(cells, id);
+    if (field.type === 1) return numeric(v);
+    if (field.type === 2) return date(v).ms ?? null;
+    if (field.type === 3) return ranks.get(v) ?? null;
+    return typeof v === 'string' && v.trim() ? v.trim().normalize('NFKC').replace(/ي/g, 'ی').replace(/ك/g, 'ک') : null;
+  };
+  const collator = new Intl.Collator('fa', { numeric: true, sensitivity: 'base' });
+  return matched.map((entry) => ({ ...entry, key: key(entry.cells) })).sort((a, b) => {
+    if (a.key === null || b.key === null) return a.key === b.key ? 0 : a.key === null ? 1 : -1;
+    const order = typeof a.key === 'number' && typeof b.key === 'number' ? a.key - b.key : collator.compare(String(a.key), String(b.key));
+    return direction === 'ascending' ? order : -order;
+  }).map(({ row }) => row);
+}
+
 export async function rowDetailsTool(name, args, context, helpers) {
   const { cloud, token, workspaceId, userId } = context;
   const { databaseAccess, executeExtended, assertPageWritable, pageInfo } = helpers;
@@ -70,25 +208,36 @@ export async function rowDetailsTool(name, args, context, helpers) {
       if (!args.name?.trim() || !args.target_database_id) fail('نام و پایگاه مقصد زیرجدول لازم است.');
       const created = await executeExtended('create_relation_field', { database_id: args.database_id,
         target_database_id: args.target_database_id, name: args.name, two_way: true,
-        ...(args.reciprocal_name ? { reciprocal_name: args.reciprocal_name } : {}),
+        ...(args.reciprocal_name ? { reciprocal_name: args.reciprocal_name } :
+          args.database_id === args.target_database_id ? { reciprocal_name: args.name + ' (معکوس)' } : {}),
+        ...(args.hierarchical ? { hierarchical: true } : {}),
         expected_revision: expected, idempotency_key: 'subtable-field-' + digest(args.idempotency_key) }, context);
       id = created.field_id;
       expected = created.revision;
     }
     const field = fields.find((f) => f.id === id);
+    if (args.hierarchical && (args.relation_field_id || args.field_id)) {
+      fail('برای بازسازی سلسله‌مراتب ارتباط موجود از repair_self_relation استفاده کنید.');
+    }
     // A newly created relation was not in the original schema snapshot.
-    const targetId = field?.options?.database_id ?? (id && !field ? args.target_database_id : undefined);
+    const targetId = field?.options?.database_id ?? (name === 'create_subtable_field' && !args.relation_field_id && !args.field_id ? args.target_database_id : undefined);
     if ((field && field.type !== 10) || !targetId) fail('فیلد ارتباط معتبر لازم است.');
     await databaseAccess(cloud, token, base, targetId);
-    if (name === 'get_subtable_field') return { database_id: args.database_id, field_id: id,
-      name: field.name, target_database_id: field.options.database_id, enabled: field.subtable, revision };
+    if (name === 'get_subtable_field') {
+      let settings;
+      if (args.view_id) {
+        const current = await readNativeDatabase(native);
+        try { settings = readSubtableSettings(current, args.view_id, id); } finally { current.doc.destroy(); }
+      }
+      return { database_id: args.database_id, field_id: id, name: field.name,
+        target_database_id: field.options.database_id, enabled: field.subtable, revision, ...(settings ? { settings } : {}) };
+    }
     if (args.target_database_id && args.target_database_id !== targetId) fail('پایگاه مقصد با ارتباط یکسان نیست.');
-    const { renameNativeField } = await import('./native-database.js');
     let next;
     try {
       next = await mutateNativeDatabase(native, expected, (current) => {
         markNativeSubtable(current, id);
-        if (args.name !== undefined && field) renameNativeField(current, id, args.name);
+        if (name === 'update_subtable_field' && args.name !== undefined && field) renameNativeField(current, id, args.name);
       });
     } catch (error) {
       if (!field) throw new ToolError('PARTIAL_FAILURE', 'ارتباط ساخته شد اما نمایش زیرجدول تأیید نشد.', false,
@@ -96,6 +245,42 @@ export async function rowDetailsTool(name, args, context, helpers) {
       throw error;
     }
     return { database_id: args.database_id, field_id: id, target_database_id: targetId, revision: next };
+  }
+
+  if (['set_subtable_columns', 'set_subtable_filters', 'set_subtable_sorts'].includes(name)) {
+    const field = fields.find((f) => f.id === args.field_id);
+    if (field?.type !== 10 || !field.subtable) fail('فیلد زیرجدول معتبر لازم است.');
+    const targetId = field.options.database_id;
+    await assertPageWritable(cloud, token, base, args.view_id);
+    await databaseAccess(cloud, token, base, targetId);
+    const permission = await cloud(base + '/collab/' + targetId + '/permission?collab_type=1', token);
+    const target = await readNativeDatabase({ cloud, token, workspaceId, databaseId: targetId });
+    let columns;
+    try { columns = targetColumns(target, permission?.governing_view_id); } finally { target.doc.destroy(); }
+    let next;
+    const updatedRevision = await mutateNativeDatabase(native, args.expected_revision, (current) => {
+      const currentField = describeRowFields(current).find((f) => f.id === args.field_id);
+      if (!currentField?.subtable || currentField.options.database_id !== targetId) fail('ارتباط زیرجدول تغییر کرده است.');
+      next = readSubtableSettings(current, args.view_id, args.field_id);
+      if (name === 'set_subtable_columns') next.columns = args.columns;
+      if (name === 'set_subtable_sorts') {
+        if (args.sorts.length) next.sort = args.sorts[0]; else delete next.sort;
+      }
+      if (name === 'set_subtable_filters') {
+        for (const key of ['range', 'checkbox', 'date', 'select']) delete next[key];
+        Object.assign(next, args.filters);
+      }
+      validateSubtableSettings(next, columns);
+      writeSubtableSettings(current, args.view_id, args.field_id, next);
+    });
+    const saved = await readNativeDatabase(native);
+    try {
+      if (digest(readSubtableSettings(saved, args.view_id, args.field_id)) !== digest(next)) {
+        throw new ToolError('PARTIAL_FAILURE', 'ذخیره تنظیم زیرجدول تأیید نشد.', false, { view_id: args.view_id });
+      }
+    } finally { saved.doc.destroy(); }
+    return { database_id: args.database_id, view_id: args.view_id, field_id: args.field_id,
+      settings: next, revision: updatedRevision };
   }
 
   if (name.endsWith('_row') || name === 'query_subtable_rows') {
@@ -108,9 +293,53 @@ export async function rowDetailsTool(name, args, context, helpers) {
     try { linked = readNativeRelationIds(parent, args.field_id); parentRevision = parent.revision; }
     finally { parent.doc.destroy(); }
     if (name === 'query_subtable_rows') {
-      return executeExtended('list_related_rows', { database_id: args.database_id, row_id: args.row_id,
-        field_id: args.field_id, ...(args.offset !== undefined ? { offset: args.offset } : {}),
+      const baseArgs = { database_id: args.database_id, row_id: args.row_id, field_id: args.field_id };
+      if (!args.view_id) return executeExtended('list_related_rows', { ...baseArgs,
+        ...(args.offset !== undefined ? { offset: args.offset } : {}),
         ...(args.limit !== undefined ? { limit: args.limit } : {}) }, context);
+      const source = await readNativeDatabase(native);
+      let settings;
+      try { settings = readSubtableSettings(source, args.view_id, args.field_id); } finally { source.doc.destroy(); }
+      if (!settings.sort && !settings.range && !settings.checkbox && !settings.date && !settings.select) {
+        return { ...await executeExtended('list_related_rows', { ...baseArgs, offset: args.offset ?? 0, limit: args.limit ?? 50 }, context),
+          ...(settings.columns ? { columns: settings.columns } : {}) };
+      }
+      if (linked.length > 200) throw new ToolError('UNSUPPORTED_CAPABILITY', 'نمای فیلترشده زیرجدول حداکثر ۲۰۰ ردیف مرتبط را بررسی می‌کند.');
+      const targetState = await readNativeDatabase({ cloud, token, workspaceId, databaseId: target });
+      let targetFields;
+      try { targetFields = describeNativeFields(targetState); } finally { targetState.doc.destroy(); }
+      const entries = [];
+      for (let offset = 0; offset < linked.length; offset += 50) {
+        const page = await executeExtended('list_related_rows', { ...baseArgs, offset, limit: 50 }, context);
+        for (const row of page.rows) {
+          const doc = await readNativeRow({ ...native, databaseId: target, rowId: row.id });
+          try {
+            // Copy scalar values before destroying the Yjs document.
+            const cells = new Y.Map();
+            for (const [id, cell] of doc.row.get('cells').entries()) {
+              if (cell instanceof Y.Map) {
+                const copy = new Y.Map();
+                for (const key of ['field_type', 'data']) {
+                  const value = cell.get(key);
+                  if (value !== undefined && !(value instanceof Y.AbstractType)) copy.set(key, value);
+                }
+                cells.set(id, copy);
+              }
+            }
+            const holder = new Y.Doc(); holder.getMap('projection').set('cells', cells);
+            entries.push({ row, cells, holder });
+          } finally { doc.doc.destroy(); }
+        }
+        if (!page.next_offset) break;
+      }
+      try {
+        const rows = projectSubtableRows(entries, targetFields, settings);
+        const offset = args.offset ?? 0, limit = args.limit ?? 50;
+        if (offset > rows.length) fail('جایگاه صفحه‌بندی معتبر نیست.');
+        return { rows: rows.slice(offset, offset + limit), total: rows.length,
+          next_offset: offset + limit < rows.length ? offset + limit : null,
+          ...(settings.columns ? { columns: settings.columns } : {}) };
+      } finally { entries.forEach(({ holder }) => holder.destroy()); }
     }
     if (args.expected_revision !== parentRevision) throw new ToolError('VERSION_CONFLICT', 'نسخه ردیف والد تغییر کرده است.', false,
       { expected_revision: args.expected_revision, current_revision: parentRevision });

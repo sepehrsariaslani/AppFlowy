@@ -627,7 +627,7 @@ define('update_database', 'نام نمای اصلی یا پیوندی پایگا
 }, ['database_id', 'view_id', 'name', 'expected_revision']), 'write');
 define('get_database_field', 'مشخصات یک فیلد را می‌خواند.', object({ database_id: uuid, field_id: fieldId }, ['database_id', 'field_id']));
 define('create_database_field', 'فیلد از نوع پشتیبانی‌شده را به پایگاه داده می‌افزاید.', write({
-  database_id: uuid, name: string(200), type: fieldType, target_database_id: uuid, single_person: { type: 'boolean' }, expected_revision: revisionSchema,
+  database_id: uuid, name: string(200), type: { type: 'string', enum: [...Object.keys(fieldTypes), 'subtable'] }, target_database_id: uuid, relation_field_id: fieldId, single_person: { type: 'boolean' }, expected_revision: revisionSchema,
 }, ['database_id', 'name', 'type']), 'write');
 define('duplicate_database_field', 'فیلد ساده را با تنظیمات نما و در صورت درخواست مقدار ردیف‌ها کپی می‌کند.', write({
   database_id: uuid, field_id: fieldId, name: string(200), copy_values: { type: 'boolean' },
@@ -654,6 +654,10 @@ define('create_relation_field', 'فیلد ارتباط با پایگاه مقص�
   source_limit: { type: 'string', enum: ['unlimited', 'one'] },
   reciprocal_limit: { type: 'string', enum: ['unlimited', 'one'] },
 }, ['database_id', 'name', 'target_database_id', 'expected_revision']), 'write');
+define('repair_self_relation', 'ارتباط معکوس یک فیلد هم‌پایگاه را با بررسی ردیف‌های موجود بازسازی می‌کند.', write({
+  database_id: uuid, field_id: fieldId, reciprocal_name: string(200), hierarchical: { type: 'boolean' },
+  expected_revision: revisionSchema,
+}, ['database_id', 'field_id', 'reciprocal_name', 'expected_revision']), 'write');
 define('update_relation_field', 'سقف انتخاب ارتباط را پس از بررسی ردیف‌های موجود تغییر می‌دهد.', write({
   database_id: uuid, field_id: fieldId, source_limit: { type: 'string', enum: ['unlimited', 'one'] },
   expected_revision: revisionSchema,
@@ -904,14 +908,14 @@ define('set_row_detail_tabs', 'تب‌های مشخصات و زیرجدول‌ه
 for (const name of ['create_subtable_field', 'set_subtable_relation', 'update_subtable_field']) define(name,
   'نمای زیرجدول را روی یک فیلد ارتباط موجود فعال می‌کند.', write({ database_id: uuid,
     relation_field_id: fieldId, field_id: fieldId, target_database_id: uuid, name: string(200),
-    reciprocal_name: string(200),
+    reciprocal_name: string(200), hierarchical: { type: 'boolean' },
     expected_revision: revisionSchema,
   }, ['database_id', 'expected_revision']), 'write');
 define('get_subtable_field', 'تنظیم زیرجدول ارتباطی را می‌خواند.', object({
-  database_id: uuid, field_id: fieldId,
+  database_id: uuid, field_id: fieldId, view_id: uuid,
 }, ['database_id', 'field_id']));
 define('query_subtable_rows', 'فقط ردیف‌های مرتبط با ردیف جاری را می‌خواند.', object({
-  database_id: uuid, row_id: uuid, field_id: fieldId, offset: integer(0, 100000), limit: integer(1, 100),
+  database_id: uuid, row_id: uuid, field_id: fieldId, view_id: uuid, offset: integer(0, 100000), limit: integer(1, 100),
 }, ['database_id', 'row_id', 'field_id']));
 for (const name of ['create_subtable_row', 'update_subtable_row', 'link_subtable_row', 'unlink_subtable_row', 'delete_subtable_row']) {
   const props = { database_id: uuid, row_id: uuid, field_id: fieldId, expected_revision: revisionSchema };
@@ -923,6 +927,24 @@ for (const name of ['create_subtable_row', 'update_subtable_row', 'link_subtable
   define(name, 'ردیف زیرجدول را با حفظ ارتباط و کنترل نسخه مدیریت می‌کند.', write(props, required),
     name === 'delete_subtable_row' ? 'delete' : 'write', name === 'delete_subtable_row');
 }
+
+const subtableColumnIds = { type: 'array', minItems: 1, maxItems: 20, items: fieldId };
+const subtableFilters = object({
+  range: object({ id: fieldId, minimum: { type: ['number', 'null'] }, maximum: { type: ['number', 'null'] }, emptyOnly: { type: 'boolean' } }, ['id', 'minimum', 'maximum', 'emptyOnly']),
+  checkbox: object({ id: fieldId, state: { type: 'string', enum: ['checked', 'unchecked', 'unknown'] } }, ['id', 'state']),
+  date: object({ id: fieldId, presence: { type: 'string', enum: ['recorded', 'missing', 'invalid', 'between'] },
+    from: string(10), to: string(10), start: { type: ['number', 'null'] }, end: { type: ['number', 'null'] }, persian: { type: 'boolean' } }, ['id', 'presence']),
+  select: object({ id: fieldId, optionId: fieldId }, ['id', 'optionId']),
+});
+for (const [name, property, schema] of [
+  ['set_subtable_columns', 'columns', subtableColumnIds],
+  ['set_subtable_filters', 'filters', subtableFilters],
+  ['set_subtable_sorts', 'sorts', { type: 'array', maxItems: 1, items: object({
+    id: fieldId, direction: { type: 'string', enum: ['ascending', 'descending'] } }, ['id', 'direction']) }],
+]) define(name, 'تنظیم نمای زیرجدول را برای همه ردیف‌های این نما ذخیره می‌کند.', write({
+  database_id: uuid, view_id: uuid, field_id: fieldId, expected_revision: revisionSchema, [property]: schema,
+}, ['database_id', 'view_id', 'field_id', 'expected_revision', property]), 'write');
+
 export const extendedDefinitions = specs;
 const byName = new Map(specs.map((spec) => [spec.name, spec]));
 
@@ -930,6 +952,11 @@ export function validateSchema(schema, value, path = 'arguments', depth = 0) {
   const fail = () => { throw new ToolError('VALIDATION_ERROR', `مقدار ${path} معتبر نیست.`); };
   if (depth > 20) fail();
   if (!schema || !Object.keys(schema).length) return;
+  if (Array.isArray(schema.type)) {
+    if (value === null && schema.type.includes('null')) return;
+    if (typeof value !== 'number' || !schema.type.includes('number')) fail();
+    return validateSchema({ ...schema, type: 'number' }, value, path, depth + 1);
+  }
   if (schema.type === 'object') {
     if (!value || Array.isArray(value) || typeof value !== 'object') fail();
     if (Object.keys(value).length > (schema.maxProperties ?? 1000)) fail();
@@ -1515,7 +1542,7 @@ async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, f
     ...(args.hierarchical ? { hambaft_hierarchy_role: 'parent' } : {}),
   } };
   const reverse = { id: reciprocalId, name: reciprocalName, type: 10, options: {
-    database_id: sourceId, is_two_way: true, reciprocal_field_id: fieldId,
+    database_id: sourceId, is_two_way: true, reciprocal_field_id: fieldId, reciprocal_field_name: args.name,
     source_limit: args.reciprocal_limit === 'one' ? 1 : 0, target_limit: 0,
     ...(args.hierarchical ? { hambaft_hierarchy_role: 'children' } : {}),
   } };
@@ -2592,7 +2619,7 @@ export async function executeExtended(name, args, context) {
       governing_view_id: report.governing_view_id, view: report.views.find((v) => v.view_id === report.governing_view_id) ?? null,
       revision: report.revision } : report;
   }
-  if (['get_subtable_field', 'create_subtable_field', 'set_subtable_relation', 'update_subtable_field',
+  if (['set_subtable_columns', 'set_subtable_filters', 'set_subtable_sorts', 'get_subtable_field', 'create_subtable_field', 'set_subtable_relation', 'update_subtable_field',
     'query_subtable_rows', 'create_subtable_row', 'update_subtable_row', 'link_subtable_row',
     'unlink_subtable_row', 'delete_subtable_row', 'get_row_detail_layout', 'set_row_detail_layout',
     'reset_row_detail_layout', 'set_row_detail_width', 'set_row_property_pinned', 'set_row_property_order', 'set_row_detail_tabs'].includes(name)) {
@@ -4577,6 +4604,106 @@ export async function executeExtended(name, args, context) {
     }
     return { field_id: newId, name: fieldName, copied_row_ids: copied, revision };
   }
+  if (name === 'repair_self_relation') {
+    await databaseAccess(cloud, token, base, args.database_id, true);
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const state = await readNativeDatabase(native);
+    let forward, fields;
+    try {
+      requireRevision(state.revision, args.expected_revision);
+      fields = describeNativeFields(state);
+      forward = fields.find((field) => field.id === args.field_id);
+      if (forward?.type !== 10 || forward.options.database_id !== args.database_id) {
+        throw new ToolError('VALIDATION_ERROR', 'ارتباط باید به همین پایگاه اشاره کند.');
+      }
+      const existing = fields.find((field) => field.id === forward.options.reciprocal_field_id);
+      if (existing) {
+        if (existing.type !== 10 || existing.options.database_id !== args.database_id ||
+            existing.options.reciprocal_field_id !== forward.id || !existing.options.is_two_way || !forward.options.is_two_way) {
+          throw new ToolError('VERSION_CONFLICT', 'فیلد معکوس موجود ناسازگار است؛ آن را بررسی کنید.');
+        }
+        throw new ToolError('VALIDATION_ERROR', 'ارتباط معکوس از قبل معتبر است.');
+      }
+      if (!args.reciprocal_name.trim() || fields.some((field) => field.name === args.reciprocal_name)) {
+        throw new ToolError('VALIDATION_ERROR', 'نام فیلد معکوس باید تازه و غیرخالی باشد.');
+      }
+    } finally { state.doc.destroy(); }
+    const refs = await cloud(base + '/database/' + args.database_id + '/row', token);
+    if (!Array.isArray(refs) || refs.length > 50 || refs.some((r) => !isUuid(r.id)) ||
+        new Set(refs.map((r) => r.id)).size !== refs.length) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'بازسازی ارتباط حداکثر برای ۵۰ ردیف معتبر پشتیبانی می‌شود.');
+    }
+    const revisions = new Map(), links = new Map(), reverseLinks = new Map(refs.map((r) => [r.id, []]));
+    for (const ref of refs) {
+      const row = await readNativeRow({ ...native, rowId: ref.id, write: true });
+      try {
+        revisions.set(ref.id, row.revision);
+        const ids = readNativeRelationIds(row, forward.id);
+        if (ids.some((id) => !reverseLinks.has(id)) || args.hierarchical && (ids.length > 1 || ids.includes(ref.id))) {
+          throw new ToolError('VALIDATION_ERROR', 'ارتباط به ردیف نامعتبر یا چند والد اشاره می‌کند.');
+        }
+        links.set(ref.id, ids);
+        for (const id of ids) reverseLinks.get(id).push(ref.id);
+      } finally { row.doc.destroy(); }
+    }
+    if (args.hierarchical) {
+      for (const id of links.keys()) {
+        const seen = new Set(); let cursor = id;
+        while (cursor) {
+          if (seen.has(cursor)) throw new ToolError('VALIDATION_ERROR', 'سلسله‌مراتب دارای چرخه است.');
+          seen.add(cursor); cursor = links.get(cursor)?.[0];
+        }
+      }
+    }
+    const profile = await cloud('/api/user/profile', token);
+    if (profile?.uuid !== userId || !/^\d+$/.test(profile.uid_string ?? '')) {
+      throw new ToolError('PERMISSION_DENIED', 'شناسه نویسنده تغییر تأیید نشد.');
+    }
+    // Recheck every source row before changing the schema. Cloud does not
+    // provide a transaction spanning the database and row collabs.
+    for (const [id, expected] of revisions) {
+      const row = await readNativeRow({ ...native, rowId: id, write: true });
+      try { requireRevision(row.revision, expected, 'ارتباط ردیف هنگام بررسی تغییر کرده است.'); }
+      finally { row.doc.destroy(); }
+    }
+    const reciprocalId = randomBytes(6).toString('base64url');
+    const options = { database_id: args.database_id, is_two_way: true, reciprocal_field_id: forward.id,
+      reciprocal_field_name: forward.name, source_limit: 0, target_limit: 0,
+      ...(args.hierarchical ? { hambaft_hierarchy_role: 'children' } : {}) };
+    const revision = await mutateNativeDatabase(native, args.expected_revision, (current) => {
+      addNativeField(current, { id: reciprocalId, name: args.reciprocal_name, type: 10, options });
+      updateNativeFieldOptions(current, forward.id, 10, { is_two_way: true, reciprocal_field_id: reciprocalId,
+        reciprocal_field_name: args.reciprocal_name, source_limit: args.hierarchical ? 1 : Number(forward.options.source_limit ?? 0),
+        target_limit: 0, ...(args.hierarchical ? { hambaft_hierarchy_role: 'parent' } : {}) });
+    });
+    const confirmed = [];
+    try {
+      for (const [id, ids] of reverseLinks) {
+        if (!ids.length) continue;
+        await updateNativeRow({ ...native, rowId: id }, [{ id: reciprocalId, field_type: 'relation' }],
+          { [reciprocalId]: { row_ids: ids } }, revisions.get(id), profile.uid_string);
+        const row = await readNativeRow({ ...native, rowId: id });
+        try {
+          if (!isDeepStrictEqual(readNativeRelationIds(row, reciprocalId).sort(), [...ids].sort())) {
+            throw new ToolError('PARTIAL_FAILURE', 'سلول معکوس تأیید نشد.');
+          }
+        } finally { row.doc.destroy(); }
+        confirmed.push(id);
+      }
+      for (const [id, expected] of links) {
+        const row = await readNativeRow({ ...native, rowId: id });
+        try {
+          if (!isDeepStrictEqual(readNativeRelationIds(row, forward.id).sort(), [...expected].sort())) {
+            throw new ToolError('VERSION_CONFLICT', 'ارتباط اصلی هنگام بازسازی تغییر کرده است.');
+          }
+        } finally { row.doc.destroy(); }
+      }
+    } catch (error) {
+      throw new ToolError('PARTIAL_FAILURE', 'فیلد ساخته شد اما تکمیل همه ارتباط‌های معکوس تأیید نشد.', false,
+        { reciprocal_field_id: reciprocalId, confirmed_row_ids: confirmed, cause: error.code ?? 'UPSTREAM_ERROR' });
+    }
+    return { field_id: forward.id, reciprocal_field_id: reciprocalId, revision, confirmed_row_ids: confirmed };
+  }
   if (['create_relation_field', 'create_rollup_field', 'create_formula_field'].includes(name)) {
     await databaseAccess(cloud, token, base, args.database_id, true);
     const native = { cloud, token, workspaceId, databaseId: args.database_id };
@@ -5371,6 +5498,16 @@ export async function executeExtended(name, args, context) {
       return { database_id: args.database_id, revision };
     }
     if (name === 'query_database') return queryRows({ cloud, base, token, args, authorizeDatabase: databaseAccess });
+    if (name === 'create_database_field' && args.type === 'subtable') {
+      if (!args.expected_revision) throw new ToolError('VALIDATION_ERROR', 'نسخه ساختار برای زیرجدول لازم است.');
+      const result = await executeExtended('create_subtable_field', {
+        database_id: args.database_id, name: args.name, expected_revision: args.expected_revision,
+        idempotency_key: args.idempotency_key, ...(args.relation_field_id ? { relation_field_id: args.relation_field_id } : {}),
+        ...(args.target_database_id ? { target_database_id: args.target_database_id } : {}),
+      }, context);
+      return result;
+    }
+    if (name === 'create_database_field' && args.relation_field_id) throw new ToolError('VALIDATION_ERROR', 'شناسه ارتباط فقط برای زیرجدول معتبر است.');
     if (name === 'create_database_field') return { field_id: await createField(cloud, token, base, path, args, nativeDatabase) };
     if (name === 'create_database_row') {
       const { plans, schemaRevision } = await prepareRowCreations(context, args.database_id, [args.cells]);

@@ -20,6 +20,7 @@ export type RelatedSubtableDate = {
 export type RelatedSubtableSelect = { id: string; optionId: string };
 
 export interface RelatedSubtableViewSettings {
+  columns?: string[];
   sort?: RelatedSubtableSort;
   showTotals?: true;
   range?: RelatedSubtableRange;
@@ -57,6 +58,11 @@ export function parseRelatedSubtableViewSettings(value: unknown): RelatedSubtabl
   if (!isRecord(raw) || raw.version !== 1) return EMPTY_SETTINGS;
 
   const settings: RelatedSubtableViewSettings = {};
+
+  if (Array.isArray(raw.columns) && raw.columns.length > 0 && raw.columns.length <= 20 &&
+      raw.columns.every((id) => readId(id)) && new Set(raw.columns).size === raw.columns.length) {
+    settings.columns = raw.columns as string[];
+  }
 
   if (isRecord(raw.sort)) {
     const id = readId(raw.sort.id);

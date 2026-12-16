@@ -1652,3 +1652,29 @@ test('evaluates a formula over authorized relation titles and rejects denied tar
   };
   await assert.rejects(executeExtended('get_computed_field_value', args, f.context), (e) => e.code === 'PERMISSION_DENIED');
 });
+
+test('repairs a populated self relation and backfills the reciprocal field', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const a = '12345678-1234-4234-8234-123456789111';
+  const b = '12345678-1234-4234-8234-123456789222';
+  f.addRow(a, 'فرزند', '1'); f.addRow(b, 'والد', '2');
+  const native = { cloud: f.cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const revision = async () => { const s = await readNativeDatabase(native); try { return s.revision; } finally { s.doc.destroy(); } };
+  const relation = await executeExtended('create_relation_field', { database_id: db, name: 'والد',
+    target_database_id: db, expected_revision: await revision(), idempotency_key: 'self-forward-1' }, f.context);
+  const cells = f.rowDocs.get(a).getMap('data').get('data').get('cells');
+  const cell = new Y.Map(), ids = new Y.Array();
+  cell.set('field_type', 10); cell.set('data', ids); ids.push([b]); cells.set(relation.field_id, cell);
+  const result = await executeExtended('repair_self_relation', { database_id: db, field_id: relation.field_id,
+    reciprocal_name: 'زیرتسک‌ها', hierarchical: true, expected_revision: await revision(),
+    idempotency_key: 'self-repair-1' }, f.context);
+  const row = await readNativeRow({ ...native, rowId: b });
+  try { assert.deepEqual(readNativeRelationIds(row, result.reciprocal_field_id), [a]); }
+  finally { row.doc.destroy(); }
+  const state = await readNativeDatabase(native);
+  try {
+    const forward = describeNativeFields(state).find((field) => field.id === relation.field_id);
+    assert.equal(forward.options.reciprocal_field_id, result.reciprocal_field_id);
+    assert.equal(forward.options.source_limit, 1);
+  } finally { state.doc.destroy(); }
+});

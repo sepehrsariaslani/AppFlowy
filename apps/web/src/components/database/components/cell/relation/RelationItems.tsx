@@ -620,7 +620,7 @@ function RelationItemsForDatabase({
 
     const updateSubtableColumns = () => {
       if (!subtable) return;
-      const next = observedDatabase ? getRelatedSubtableColumns(observedDatabase, relatedViewId) : [];
+      const next = observedDatabase ? getRelatedSubtableColumns(observedDatabase, relatedViewId, savedViewSettings.columns) : [];
       setColumns((current) => current.length === next.length && current.every((column, index) =>
         column.field === next[index].field && column.id === next[index].id && column.name === next[index].name)
         ? current : next);
@@ -768,7 +768,7 @@ function RelationItemsForDatabase({
       cleanupFields?.();
       detachMembership();
     };
-  }, [databaseDoc, hasRelatedRows, relatedViewId, rowIds, subtable]);
+  }, [databaseDoc, hasRelatedRows, relatedViewId, rowIds, subtable, savedViewSettings.columns]);
 
   useEffect(() => {
     if (columns.length > 0 && subtableSort && !sortColumn) setSubtableSort(null);
@@ -819,6 +819,7 @@ function RelationItemsForDatabase({
 
   const draftViewSettings = useMemo((): RelatedSubtableViewSettings => {
     const settings: RelatedSubtableViewSettings = {};
+    if (savedViewSettings.columns) settings.columns = savedViewSettings.columns;
     if (sortColumn && subtableSort) settings.sort = subtableSort;
     if (showTotals) settings.showTotals = true;
     if (rangeColumn && range) settings.range = range;
@@ -838,7 +839,7 @@ function RelationItemsForDatabase({
     if (selectColumn && selectOptionId) settings.select = { id: selectColumn.id, optionId: selectOptionId };
     return settings;
   }, [activeDateBounds, checkColumn, checkState, dateColumn, datePresence, range, rangeColumn,
-    selectColumn, selectOptionId, showTotals, sortColumn, subtableSort]);
+    selectColumn, selectOptionId, showTotals, sortColumn, subtableSort, savedViewSettings.columns]);
   const draftViewSettingsJson = useMemo(() => serializeRelatedSubtableViewSettings(draftViewSettings), [draftViewSettings]);
   const savedViewSettingsJson = useMemo(() => serializeRelatedSubtableViewSettings(savedViewSettings), [savedViewSettings]);
   const viewSettingsChanged = draftViewSettingsJson !== savedViewSettingsJson;

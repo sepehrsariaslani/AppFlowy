@@ -15,7 +15,7 @@ const DISPLAYABLE = new Set<FieldType>([
   FieldType.Rollup,
 ]);
 
-export function getRelatedSubtableColumns(database: YDatabase, targetViewId: string | null): Array<{id: string; name: string; field: YDatabaseField}> {
+export function getRelatedSubtableColumns(database: YDatabase, targetViewId: string | null, selectedIds?: readonly string[]): Array<{id: string; name: string; field: YDatabaseField}> {
   const primary = getPrimaryFieldId(database);
   const fields = database.get(K.fields);
 
@@ -31,10 +31,12 @@ export function getRelatedSubtableColumns(database: YDatabase, targetViewId: str
   const columns = [...new Set(source?.get(K.field_orders)?.toArray().map(({ id }) => id) ?? [])]
     .filter((id) => id !== primary && Number(settings?.get(id)?.get(K.visibility)) !== FieldVisibility.AlwaysHidden);
 
-  return [primary, ...columns].flatMap((id) => {
+  const ordered = selectedIds ? [...new Set([primary, ...selectedIds.filter((id) => columns.includes(id))])] : [primary, ...columns];
+
+  return ordered.flatMap((id) => {
     const field = fields.get(id);
 
     return field && (id === primary || DISPLAYABLE.has(Number(field.get(K.type)))) ?
       [{id, name: field.get(K.name), field}] : [];
-  }).slice(0, 5);
+  }).slice(0, selectedIds ? 20 : 5);
 }

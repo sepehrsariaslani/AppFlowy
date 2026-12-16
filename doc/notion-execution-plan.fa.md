@@ -6040,3 +6040,11 @@ flutter build macos --debug
 - ساخت وب با Vite و `APPFLOWY_LOW_MEMORY_BUILD=true` سه بار به محدودیت حافظه خورد. سقف heap برابر ۲۲۰۰ مگابایت به خطای حافظه جاوااسکریپت رسید. تلاش با ۳۰۰۰ و سپس ۲۶۰۰ مگابایت توسط سیستم با کد ۱۳۷ متوقف شد. فایل خروجی تازه منتشر نشد.
 - محیط سرویس Google Client ID و Secret ندارد؛ ورود و ارسال واقعی تأیید نشده است. OAuth وب باید از Google Cloud با callback دقیق `https://app.hambaft.ir/agent-api/oauth/callback` پیکربندی شود. دسترسی `gmail.modify` محدود است و انتشار عمومی برنامه ممکن است به تأیید Google نیاز داشته باشد.
 - اقدام بعدی، ثبت Client ID و Secret در محیط امن سرور، ساخت وب روی runner دارای حافظهٔ کافی، انتشار فایل‌های استاتیک و سپس آزمون اتصال و ارسال با حساب مجاز است. P14.02 باز می‌ماند.
+
+
+## وب و MCP — تنظیم زیرجدول و جزئیات ردیف (۲۰۲۶-۱۲-۱۶)
+
+- نوع `subtable` در `create_database_field` به ارتباط موجود متصل می‌شود. `set_subtable_columns`، `set_subtable_filters` و `set_subtable_sorts` تنظیم نمای مبدأ را در همان فرادادهٔ وب ذخیره می‌کنند. انتخاب ستون در وب خوانده می‌شود و هنگام ذخیرهٔ سایر تنظیمات حفظ می‌شود. ابزارهای زیرجدول و چیدمان ردیف در فهرست قابلیت‌ها و پروفایل مدیریت ثبت‌اند. `repair_self_relation` جفت معکوس و پیوندهای ردیف موجود را با کنترل مجوز و نسخه بازسازی می‌کند.
+- فایل‌های کد `services/local-mcp/{workspace-tools.js,row-details.js,tool-profiles.js}` و `apps/web/src/application/database-yjs/related-subtable-view-settings.ts`، `apps/web/src/components/database/components/cell/relation/{related-subtable-columns.ts,RelationItems.tsx}`. آزمون‌ها در `services/local-mcp/{row-details.test.js,advanced-tools.test.js}` و `apps/web/src/application/database-yjs/__tests__/related-subtable-view-settings.test.ts` و راهنما در `services/local-mcp/README.fa.md`.
+- ۱۸۰ آزمون Node موفق؛ آزمون HTTP در `server.test.js` به‌علت منع بازکردن پورت محلی با EPERM متوقف شد. تبدیل نحوی TypeScript چهار فایل وب موفق بود. ساخت کامل وب، مرورگر واردشده و آزمون Cloud اجرا نشدند. تنظیمات برای همه ردیف‌های نمای انتخابی مشترک‌اند. پرس‌وجوی فیلترشده سقف ۲۰۰ ردیف و بازسازی رابطه سقف ۵۰ ردیف دارد. نوشتن چند سند Cloud اتمیک نیست.
+- گام بعد اجرای آزمون HTTP، ساخت وب و بررسی تعاملی با پایگاه آزمایشی در Cloud است. هیچ پایگاه کاربر تغییر نکرده است.
