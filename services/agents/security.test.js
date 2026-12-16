@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { vault, validateObject, Problem } from './security.js';
-import { actionHash, sse, matchSkills } from './runtime.js';
+import { actionHash, sse, matchSkills, scopeTool } from './runtime.js';
 import { toolCatalog, validateArgs, readDocument, executeTool } from './tools.js';
 import { providerConfig } from './oauth.js';
 import { allowedMcp } from './integrations.js';
@@ -33,6 +33,29 @@ test('agent settings preserve a bounded personal default model',()=>{
   assert.equal(settings.monthlyRequests,340);
   assert.equal(validateObject('settings',{name:'Agent preferences'}).defaultModel,'');
   assert.throws(()=>validateObject('settings',{name:'Agent preferences',defaultModel:'m'.repeat(101)}),Problem);
+});
+test('workspace-wide data tools require workspace access or an explicitly scoped object',()=>{
+  const workspaceId=randomUUID(),chatId=randomUUID(),databaseId=randomUUID();
+  const agent={data:{workspaceAccess:false,sources:[workspaceId,databaseId,chatId]}};
+  const pageTool=toolCatalog.find(t=>t.name==='create_page');
+  const databaseTool=toolCatalog.find(t=>t.name==='update_database_row');
+  const chatTool=toolCatalog.find(t=>t.name==='read_chat');
+
+  assert.throws(()=>scopeTool(toolCatalog.find(t=>t.name==='list_chats'),{offset:'0',limit:'50'},agent),e=>e.code==='source_denied');
+  assert.doesNotThrow(()=>scopeTool(pageTool,{parent_id:workspaceId,name:'New page',body:'Text'},agent));
+  assert.doesNotThrow(()=>scopeTool(databaseTool,{database_id:databaseId,row_id:randomUUID(),cells_json:'{}'},agent));
+  assert.doesNotThrow(()=>scopeTool(chatTool,{chat_id:chatId,offset:'0',limit:'40'},agent));
+  assert.doesNotThrow(()=>scopeTool(toolCatalog.find(t=>t.name==='list_chats'),{offset:'0',limit:'50'},
+    {data:{workspaceAccess:true,sources:[]}}));
+});
+test('database create and edit tools are approval-gated and accept native field IDs',()=>{
+  const tool=toolCatalog.find(t=>t.name==='update_database_field');
+  assert.equal(tool.write,true);
+  assert.doesNotThrow(()=>validateArgs(tool,{database_id:randomUUID(),field_id:'field_7a',changes_json:'{"name":"Title"}'}));
+  assert.throws(()=>validateArgs(tool,{database_id:randomUUID(),field_id:'../unsafe',changes_json:'{}'}),Problem);
+  for (const name of ['create_database','create_database_field','create_database_row','update_database_row','rename_chat']) {
+    assert.equal(toolCatalog.find(t=>t.name===name)?.write,true,name+' should require approval');
+  }
 });
 test('automatic skills match the task in Persian and English and remain bounded',()=>{
   const skills=['گزارش','Summary','Unrelated','Summary notes','Summary draft','Summary review'].map((name,i)=>({id:String(i),data:{name}}));

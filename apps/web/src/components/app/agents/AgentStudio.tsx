@@ -17,7 +17,7 @@ import { useAgentNav } from './navigation';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
 type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string };
-const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: false, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
+const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
 function useLoad<T>(workspace: string, path: string, revision = 0) {
@@ -77,11 +77,12 @@ function useOutlineSources() {
 export function AgentStudio() {
   const { workspace } = useAgentNav();
   const user = useCurrentUserOptional();
+  const userId = user?.uuid ?? user?.uid ?? '';
 
-  return <ScopedAgentStudio key={workspace + ':' + (user?.uuid ?? user?.uid ?? '')} />;
+  return <ScopedAgentStudio key={workspace + ':' + userId} userId={userId} />;
 }
 
-function ScopedAgentStudio() {
+function ScopedAgentStudio({ userId }: { userId: string }) {
   const { workspace, area, item, go } = useAgentNav();
   const { t } = useTranslation();
   const [revision, setRevision] = useState(0);
@@ -97,7 +98,7 @@ function ScopedAgentStudio() {
     </div>}
     <div className={area === 'chats' ? 'flex min-h-0 flex-1 flex-col' : undefined} key={workspace + ':' + area + ':' + (item || '')}>
       {area === 'agents' && (item ? <AgentEditor workspace={workspace} id={item} /> : <AgentDashboard workspace={workspace} revision={revision} />)}
-      {area === 'chats' && <ChatPanel workspace={workspace} id={item && item !== 'new' ? item : undefined} />}
+      {area === 'chats' && <ChatPanel workspace={workspace} userId={userId} id={item && item !== 'new' ? item : undefined} />}
       {area === 'skills' && <NamedEditor workspace={workspace} kind='skill' revision={revision} refresh={refresh} />}
       {area === 'triggers' && <TriggerEditor workspace={workspace} revision={revision} refresh={refresh} />}
       {area === 'connections' && <Connections workspace={workspace} revision={revision} refresh={refresh} />}
@@ -359,6 +360,10 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { if (existing.value) { setDraft(existing.value.data); setSaved(existing.value); } }, [existing.value]);
+  useEffect(() => {
+    if (id !== 'new' || !draft.workspaceAccess || !status.value?.tools?.length) return;
+    setDraft(current => current.tools.length ? current : { ...current, tools: status.value!.tools.map(tool => tool.name) });
+  }, [id,status.value,draft.workspaceAccess]);
   const change = <K extends keyof AgentData>(key: K, value: AgentData[K]) => setDraft(d => ({ ...d, [key]: value }));
   const save = async () => {
     setBusy(true); setError(false);
@@ -394,7 +399,11 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
       {draft.model && !models.value?.some(m => m.id === draft.model) && <option value={draft.model}>{draft.model}</option>}
       {models.value?.map(m => <option key={m.id} value={m.id}>{m.name}{m.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
     </select></Field>
-    <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => change('workspaceAccess',!draft.workspaceAccess)} />
+    <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => {
+      const enabled = !draft.workspaceAccess;
+      if (enabled) change('tools',[...new Set([...draft.tools,...(status.value?.tools ?? []).map(tool => tool.name)])]);
+      change('workspaceAccess',enabled);
+    }} />
     {!draft.workspaceAccess && <ToggleList title={t('agentStudio.sources')} items={sources} selected={draft.sources} onChange={v => change('sources',v)} />}
     {!draft.workspaceAccess && <div className='flex flex-wrap items-end gap-2'>
       <Field label={t('agentStudio.objectId')}><Input size='md' value={sourceId} onChange={e => setSourceId(e.target.value)} /></Field>
@@ -661,7 +670,7 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
   </details>;
 }
 
-function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
+function ChatPanel({ workspace, userId, id }: { workspace: string; userId: string; id?: string }) {
   const { t, i18n } = useTranslation();
   const { go } = useAgentNav();
   const [revision,setRevision] = useState(0);
@@ -674,7 +683,14 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const connected = Boolean(status.value?.activeChatgptId);
   const models = useLoad<Model[]>(workspace,connected ? 'models' : '',connectionRevision);
   const preferences = useLoad<Item<AgentSettings>[]>(workspace,'objects/settings',revision);
-  const [model,setModel] = useState('');
+  const modelPreferenceKey = 'hambaft-agent-model:v1:' + workspace + ':' + userId;
+  const modelSessionKey = modelPreferenceKey + ':session';
+  const [model,setModel] = useState(() => {
+    try { return window.sessionStorage.getItem(modelSessionKey) ?? window.localStorage.getItem(modelPreferenceKey) ?? ''; } catch { return ''; }
+  });
+  const [modelTouched,setModelTouched] = useState(() => {
+    try { return window.sessionStorage.getItem(modelSessionKey) !== null; } catch { return false; }
+  });
   const [effort,setEffort] = useState('');
   const [answers,setAnswers] = useState<Record<string,string>>({});
   const [attachments,setAttachments] = useState<ChatAttachment[]>([]);
@@ -692,15 +708,23 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const activeRun = runs.value?.find(r => ['queued','running','approval'].includes(r.status));
   const active = Boolean(activeRun);
   const agentChat = Boolean(chat.value?.data.agentId);
-  const chosenModel = models.value?.some(m => m.id === model) ? model : '';
+  const chosenModel = modelTouched && models.value?.some(m => m.id === model) ? model : '';
+  const cachedModel = !modelTouched && models.value?.some(m => m.id === model) ? model : '';
   const personalDefault = models.value?.some(m => m.id === preferences.value?.[0]?.data.defaultModel)
     ? preferences.value?.[0]?.data.defaultModel ?? '' : '';
   const agentDefault = agentChat && models.value?.some(m => m.id === agent.value?.data.model)
     ? agent.value?.data.model ?? '' : '';
-  const effectiveModel = chosenModel || agentDefault || personalDefault || (agentChat ? '' : models.value?.[0]?.id ?? '');
+  const effectiveModel = chosenModel || agentDefault || personalDefault || cachedModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
   const selectedModel = models.value?.find(m => m.id === effectiveModel);
   const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
   const canSend = Boolean(connected && selectedModel && (!id || chat.value) && (!agentId || agent.value) && !active && !busy && !readingFiles);
+  useEffect(() => {
+    try {
+      if (model) window.localStorage.setItem(modelPreferenceKey,model);
+      else window.localStorage.removeItem(modelPreferenceKey);
+      if (modelTouched) window.sessionStorage.setItem(modelSessionKey,model);
+    } catch { /* Model choice remains available for this mounted chat. */ }
+  }, [model,modelTouched,modelPreferenceKey,modelSessionKey]);
   const addFiles = async (files: File[]) => {
     if (!files.length) return;
     setReadingFiles(true); setFileError(false);
@@ -826,7 +850,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
     models:models.value,selectedModel,effectiveModel,selectedEffort,
     onAddFiles:files => void addFiles(files),
     onRemoveAttachment:index => setAttachments(old => old.filter((_,current) => current!==index)),
-    onModelChange:value => { setModel(value); setEffort(''); },
+    onModelChange:value => { setModel(value); setModelTouched(true); setEffort(''); },
     onEffortChange:setEffort,
     onStop:() => void stop(),
   };
@@ -834,7 +858,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root dir={i18n.dir()} className='flex h-[calc(100dvh-7rem)] min-h-[20rem] flex-col bg-background-primary text-text-primary'>
     <header className='flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-primary px-4 py-3 md:px-6'>
       <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
-      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
+      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
     </header>
     {id && <div className='flex shrink-0 flex-wrap justify-end gap-1 px-4 pt-2 md:px-6'>
       <Button variant='ghost' size='sm' onClick={() => void rename()}>{t('agentStudio.rename')}</Button>

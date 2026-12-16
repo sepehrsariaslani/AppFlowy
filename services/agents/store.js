@@ -20,6 +20,28 @@ export class Store {
   async list(p, kind) {
     return (await this.pool.query('SELECT id,version,data,created_at,updated_at FROM hambaft_agents.objects WHERE workspace_id=$1 AND owner_id=$2 AND kind=$3 ORDER BY updated_at DESC LIMIT 200', [p.workspace,p.user,kind])).rows;
   }
+  async chats(p,{offset=0,limit=50}={}) {
+    const total=Number((await this.pool.query(`SELECT count(*) AS total FROM hambaft_agents.objects
+      WHERE workspace_id=$1 AND owner_id=$2 AND kind='chat'`,[p.workspace,p.user])).rows[0].total);
+    const chats=(await this.pool.query(`SELECT id,data->>'name' AS name,data->>'agentId' AS agent_id,created_at,updated_at
+      FROM hambaft_agents.objects WHERE workspace_id=$1 AND owner_id=$2 AND kind='chat'
+      ORDER BY updated_at DESC,id DESC LIMIT $3 OFFSET $4`,[p.workspace,p.user,limit,offset])).rows;
+    return {chats,next_offset:offset+chats.length<total ? offset+chats.length : null};
+  }
+  async chatTranscript(p,id,{offset=0,limit=40}={}) {
+    const chat=await this.get(p,'chat',id);
+    const total=Number((await this.pool.query(`SELECT count(*) AS total FROM hambaft_agents.runs
+      WHERE workspace_id=$1 AND owner_id=$2 AND chat_id=$3`,[p.workspace,p.user,id])).rows[0].total);
+    const messages=(await this.pool.query(`SELECT id,status,created_at,data->>'prompt' AS prompt,data->>'result' AS response
+      FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND chat_id=$3
+      ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5`,[p.workspace,p.user,id,limit,offset])).rows.reverse();
+    return {id:chat.id,name:chat.data.name,agent_id:chat.data.agentId ?? null,messages,
+      next_offset:offset+messages.length<total ? offset+messages.length : null};
+  }
+  async renameChat(p,id,name) {
+    const current=await this.get(p,'chat',id);
+    return await this.save(p,'chat',{...current.data,name:textValue(name,160)},id,current.version);
+  }
   async get(p, kind, id) {
     requireId(id);
     const row = (await this.pool.query('SELECT id,version,data,created_at,updated_at FROM hambaft_agents.objects WHERE workspace_id=$1 AND owner_id=$2 AND kind=$3 AND id=$4', [p.workspace,p.user,kind,id])).rows[0];

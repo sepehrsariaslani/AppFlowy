@@ -74,6 +74,8 @@ it('uses the workspace direction for the Persian conversation', async () => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
   mockItem = null;
   mockArea = 'chats';
   mockApi.mockImplementation((_workspace: string, path: string) => {
@@ -222,6 +224,72 @@ it('creates a chat on first send using the connected account model', async () =>
   await waitFor(() => expect(mockGo).toHaveBeenCalledWith('chats','new-chat'));
   expect(mockSave).toHaveBeenCalledWith('workspace','chat',{ name:'Hello world' });
   expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',{ prompt:'Hello world', model:'model-1', effort:'' });
+});
+
+it('keeps the chosen model after the first message creates and opens a chat', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account', chatgptEnrollmentAvailable:false });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' },{ id:'two', name:'Two' }]);
+    if (path === 'objects/chat/new-chat') return Promise.resolve({ id:'new-chat', data:{ name:'گفتگو' } });
+    if (path === 'runs?chatId=new-chat') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  const view=render(<AgentStudio />);
+  const selector=await screen.findByRole('combobox',{name:'agentStudio.model'});
+
+  fireEvent.change(selector,{target:{value:'two'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'agentStudio.message'}),{target:{value:'پیام اول'}});
+  fireEvent.keyDown(screen.getByRole('textbox',{name:'agentStudio.message'}),{key:'Enter'});
+  await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    {prompt:'پیام اول',model:'two',effort:''}));
+
+  mockItem='new-chat';
+  view.rerender(<AgentStudio />);
+  const reopenedSelector=await screen.findByRole('combobox',{name:'agentStudio.model'});
+
+  expect((reopenedSelector as HTMLSelectElement).value).toBe('two');
+  fireEvent.change(screen.getByRole('textbox',{name:'agentStudio.message'}),{target:{value:'پیام دوم'}});
+  fireEvent.keyDown(screen.getByRole('textbox',{name:'agentStudio.message'}),{key:'Enter'});
+  await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    {prompt:'پیام دوم',model:'two',effort:''}));
+});
+
+it('gives a new agent workspace scope and selects the available built-in tools', async () => {
+  mockArea='agents';
+  mockItem='new';
+  const toolNames=['list_chats','read_chat','create_database','create_database_field','create_database_row','update_database_row'];
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path==='status') return Promise.resolve({...status,tools:toolNames.map(name=>({name}))});
+    if (path==='objects/skill') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  const workspaceAccess=await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
+  await waitFor(()=>expect((workspaceAccess as HTMLInputElement).checked).toBe(true));
+  for (const name of toolNames) {
+    expect((screen.getByRole('checkbox',{name:'agentStudio.tool.'+name}) as HTMLInputElement).checked).toBe(true);
+  }
+});
+
+it('preserves the access scope and selected tools of an existing agent', async () => {
+  mockArea='agents';
+  mockItem='agent-1';
+  const toolNames=['list_chats','read_chat','search_pages'];
+  const existing={id:'agent-1',data:{name:'Existing agent',description:'',instructions:'Review pages',model:'',skills:[],
+    connections:[],tools:['read_chat'],sources:[],workspaceAccess:true,autoSkills:false,memory:'',memoryEnabled:false,maxSteps:8}};
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path==='status') return Promise.resolve({...status,tools:toolNames.map(name=>({name}))});
+    if (path==='objects/agent/agent-1') return Promise.resolve(existing);
+    if (path==='objects/skill') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.read_chat'}) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.list_chats'}) as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.search_pages'}) as HTMLInputElement).checked).toBe(false);
 });
 
 it('sends the effort supported by the selected model and resets it when changing models', async () => {

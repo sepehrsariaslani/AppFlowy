@@ -166,8 +166,11 @@ test('Codex agent writes follow the existing approval and permission path',async
       return {rows:[],rowCount:1};
     },release(){}}; }
   };
-  const auth={async workspace(){return 'token';},async cloud(path,token,options) {
-    assert.equal(token,'token'); assert.equal(options.method,'POST'); writes++; return {view_id:page};
+  const auth={async workspace(){return 'token';},async cloud(path,token,options={}) {
+    assert.equal(token,'token');
+    if (path==='/api/workspace?include_role=true') return [{workspace_id:p.workspace,role:'Owner'}];
+    if (path.includes('/folder?root_view_id=')) return {view_id:page,access_level:50,is_locked:false};
+    assert.equal(options.method,'POST'); writes++; return {view_id:page};
   }};
   const codex={async isActive(){return true;},async turn(_,args) {
     assert.equal(args.effort,'medium');
