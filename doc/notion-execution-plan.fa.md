@@ -1,5 +1,11 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## حذف نوار تب صفحات از وب — ۲۰۲۶-۱۲-۱۷
+
+- نوار سراسری `WorkspacePageTabs` از `MainLayout` و `MobileMainLayout` حذف شد؛ صفحات همچنان از مسیرهای عادی برنامه و Sidebar باز می‌شوند. تب‌های داخلی پایگاه‌ها تغییر نکردند.
+- آزمون `MainLayout.errorRecovery.test.tsx` نبود نوار را در layout دسکتاپ و موبایل بررسی می‌کند. Jest هدفمند ۳/۳ موفق شد؛ ESLint هدفمند با ۰ خطا و ۲ هشدار import در `MobileMainLayout.tsx` پایان یافت. build وب با ۱۴٬۴۵۴ ماژول موفق شد و هشدارهای Browserslist، Tailwind، وابستگی‌های PDF و chunk size باقی‌اند. type-check با ۲۶۷ خطا در پروژه fail شد؛ در فایل‌های layout این تغییر خطایی ثبت نشد.
+- فایل‌ها: `apps/web/src/components/app/{MainLayout.tsx,MobileMainLayout.tsx,__tests__/MainLayout.errorRecovery.test.tsx}` و این برنامه و نقشهٔ راه. مرورگر واردشده برای بازبینی دیداری اجرا نشد؛ گام بعد در صورت نیاز refresh و QA دیداری وب است.
+
 ## اصلاح مجوز ساخت یادداشت خصوصی جلسه — ۲۰۲۶-۱۲-۱۷
 
 - ساخت نخستین فضای «جلسه‌ها» از endpoint ساخت ساختاریافتهٔ فضا و ACL خصوصی استفاده می‌کند؛ endpoint قدیمی اتمی فقط پرچم دودویی خصوصی را می‌فرستاد و مالکیت ساختاریافتهٔ سازنده را ثبت نمی‌کرد. مجوزی دور زده نمی‌شود.

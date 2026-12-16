@@ -14,7 +14,6 @@ import { GoogleCalendarIntegration } from '@/components/app/integrations/GoogleC
 import { getDrawerContentTransform } from '@/components/app/layout-direction';
 import Main from '@/components/app/Main';
 import SideBar from '@/components/app/SideBar';
-import { WorkspacePageTabs } from '@/components/app/tabs/WorkspacePageTabs';
 import { RowPeekLayout } from '@/components/database/row-peek/RowPeekLayout';
 import DeletedPageComponent from '@/components/error/PageHasBeenDeleted';
 import RecordNotFound from '@/components/error/RecordNotFound';
@@ -96,7 +95,6 @@ function MainLayoutContent() {
             }}
             openDrawer={drawerOpened}
           />
-          <WorkspacePageTabs />
           <ConnectBanner />
           <ClientCompatibilityBanner />
 

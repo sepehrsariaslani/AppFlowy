@@ -7,7 +7,9 @@ import type { ReactNode } from 'react';
 
 let mockViewId = 'broken-page';
 
-jest.mock('@/components/app/tabs/WorkspacePageTabs', () => ({ WorkspacePageTabs: () => null }));
+jest.mock('@/components/app/tabs/WorkspacePageTabs', () => ({
+  WorkspacePageTabs: () => <nav aria-label='pageTabs.label'>Page tabs</nav>,
+}));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'fa' } }),
 }));
@@ -62,6 +64,7 @@ it.each([
     const { rerender } = render(<Layout />);
 
     expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('navigation', { name: 'pageTabs.label' })).toBeNull();
     mockViewId = 'healthy-page';
     rerender(<Layout />);
     expect(await screen.findByText('Healthy page')).toBeTruthy();
