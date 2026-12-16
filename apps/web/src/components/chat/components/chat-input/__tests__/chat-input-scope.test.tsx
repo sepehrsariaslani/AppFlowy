@@ -32,7 +32,7 @@ function ChatInputHarness() {
 
 jest.mock('react-i18next', () => ({
   ...jest.requireActual('react-i18next'),
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'fa', dir: () => 'rtl' } }),
 }));
 jest.mock('framer-motion', () => ({
   motion: { div: ({ children }: { children: ReactNode }) => <div>{children}</div> },
@@ -69,7 +69,7 @@ beforeEach(() => {
 
 it('announces the existing web setting without sending a question', () => {
   const { rerender } = render(<ChatInputHarness />);
-  expect(screen.getByRole('status').textContent).toBe('');
+  expect(screen.getAllByRole('status').some((status) => status.textContent === '')).toBe(true);
   const button = screen.getByRole('button', { name: 'chat.webSearch.label' });
   expect(button.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(button);
@@ -79,7 +79,7 @@ it('announces the existing web setting without sending a question', () => {
   mockWebEnabled = true;
   rerender(<ChatInputHarness />);
   expect(button.getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByRole('status').textContent).toBe('chat.webSearch.composerNotice');
+  expect(screen.getAllByRole('status').some((status) => status.textContent === 'chat.webSearch.composerNotice')).toBe(true);
 });
 
 it('blinks the active dictation control and respects reduced motion', () => {

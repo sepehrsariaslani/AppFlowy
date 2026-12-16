@@ -38,7 +38,13 @@ describe('local meeting ASR helpers', () => {
 
   it('writes mono PCM16 WAV headers at the local service sample rate', async () => {
     const wav = pcm16MonoWav(new Int16Array([1, -1]));
-    const bytes = new DataView(await wav.arrayBuffer());
+    const buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(wav);
+    });
+    const bytes = new DataView(buffer);
     expect(bytes.getUint32(24, true)).toBe(16_000);
     expect(bytes.getUint32(40, true)).toBe(4);
     expect(wav.size).toBe(48);
