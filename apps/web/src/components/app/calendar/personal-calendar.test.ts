@@ -3,6 +3,7 @@ import { ViewLayout } from '@/application/types';
 import type { WorkspaceDatabaseWithViews } from '@/application/services/services.type';
 import {
   buildPersonalCalendarCandidates,
+  createJalaliEventDateRange,
   dayFlowDateToDate,
   PERSONAL_CALENDAR_METADATA_KEY,
   PERSONAL_CALENDAR_VIEW_TYPES,
@@ -29,6 +30,19 @@ describe('personal calendar sources', () => {
       .toBe(1765841400000);
     expect(toZonedDateTime).toHaveBeenCalledWith({ timeZone: 'Asia/Tehran', plainTime: '23:59' });
     expect(dayFlowDateToDate({}, 'Asia/Tehran')).toBeUndefined();
+  });
+
+  it('creates timed and all-day Jalali event timestamps in the selected timezone', () => {
+    const selectedDate = new Date('2026-04-01T12:00:00.000Z');
+
+    expect(createJalaliEventDateRange(selectedDate, '09:15', '10:45', false, 'UTC')).toEqual({
+      start: new Date('2026-04-01T09:15:00.000Z'),
+      end: new Date('2026-04-01T10:45:00.000Z'),
+    });
+    expect(createJalaliEventDateRange(selectedDate, '', '', true, 'UTC')).toEqual({
+      start: new Date('2026-04-01T00:00:00.000Z'),
+    });
+    expect(() => createJalaliEventDateRange(selectedDate, '11:00', '10:00', false, 'UTC')).toThrow();
   });
 
   it('keeps all five DayFlow calendar views available to desktop and mobile controls', () => {

@@ -1,3 +1,5 @@
+import { Temporal } from 'temporal-polyfill';
+
 import { SelectOptionColor } from '@/application/database-yjs/fields/select-option/select_option.type';
 import { getDatabaseContainerView } from '@/application/services/js-services/workspace-database-catalog';
 import type { WorkspaceDatabaseWithViews } from '@/application/services/services.type';
@@ -76,6 +78,38 @@ export function dayFlowDateToDate(value: unknown, timeZone: string, plainTime = 
   }
 
   return undefined;
+}
+
+export function createJalaliEventDateRange(
+  selectedDate: Date,
+  startTime: string,
+  endTime: string,
+  allDay: boolean,
+  timeZone: string
+): { start: Date; end?: Date } {
+  if (Number.isNaN(selectedDate.getTime())) throw new Error('Calendar event date is invalid');
+  const isValidTime = (time: string) => /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time);
+
+  if (!allDay && (!isValidTime(startTime) || !isValidTime(endTime))) {
+    throw new Error('Calendar event time is invalid');
+  }
+
+  const jalaliDate = Temporal.Instant.fromEpochMilliseconds(selectedDate.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+    .withCalendar('persian');
+  const toDate = (time: string) => new Date(Number(
+    jalaliDate.toZonedDateTime({ timeZone, plainTime: time }).toInstant().epochMilliseconds
+  ));
+  const start = toDate(allDay ? '00:00' : startTime);
+
+  if (allDay) return { start };
+
+  const end = toDate(endTime);
+
+  if (end <= start) throw new Error('Calendar event end must be after start');
+
+  return { start, end };
 }
 
 const DEFAULT_COLOR = SelectOptionColor.OptionColor9;

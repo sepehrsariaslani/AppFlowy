@@ -232,6 +232,11 @@
   padding: 6px 16px;
 }
 
+.workspace-calendar-target-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
 .workspace-calendar-import-target {
   min-width: 180px;
   max-width: 280px;
@@ -249,6 +254,77 @@
   border-bottom: 1px solid var(--border-primary);
   padding: 8px 16px;
   color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.workspace-calendar-create-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.workspace-calendar-create-fields {
+  display: flex;
+  max-height: min(65dvh, 560px);
+  flex-direction: column;
+  gap: 14px;
+  overflow: auto;
+  padding: 2px;
+}
+
+.workspace-calendar-create-date {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--border-primary);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.workspace-calendar-create-date-label {
+  margin-top: 4px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.workspace-calendar-create-date .workspace-calendar-mini-calendar {
+  border-top: 0;
+  padding: 0;
+}
+
+.workspace-calendar-create-all-day {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.workspace-calendar-create-all-day input {
+  accent-color: var(--fill-theme-thick);
+}
+
+.workspace-calendar-create-time-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.workspace-calendar-create-target {
+  border-radius: 6px;
+  background: var(--fill-content);
+  padding: 10px;
+}
+
+.workspace-calendar-create-target p {
+  margin-top: 4px;
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.workspace-calendar-create-error {
+  color: var(--text-error);
   font-size: 13px;
 }
 
@@ -424,6 +500,14 @@
   .workspace-calendar-import-target {
     min-width: min(100%, 200px);
     flex: 1 1 100%;
+  }
+
+  .workspace-calendar-target-label {
+    flex: 0 0 auto;
+  }
+
+  .workspace-calendar-create-time-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .workspace-calendar .df-calendar-wrapper {
