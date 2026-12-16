@@ -26,6 +26,14 @@ test('definitions default to restricted access and bound execution',()=>{
   assert.throws(()=>validateArgs(tool,{page_id:'../secret'}));
   assert.throws(()=>validateArgs(tool,{page_id:randomUUID(),extra:'x'}));
 });
+test('agent settings preserve a bounded personal default model',()=>{
+  const settings=validateObject('settings',{name:'Agent preferences',dailyRequests:12,monthlyRequests:340,defaultModel:'gpt-model'});
+  assert.equal(settings.defaultModel,'gpt-model');
+  assert.equal(settings.dailyRequests,12);
+  assert.equal(settings.monthlyRequests,340);
+  assert.equal(validateObject('settings',{name:'Agent preferences'}).defaultModel,'');
+  assert.throws(()=>validateObject('settings',{name:'Agent preferences',defaultModel:'m'.repeat(101)}),Problem);
+});
 test('automatic skills match the task in Persian and English and remain bounded',()=>{
   const skills=['گزارش','Summary','Unrelated','Summary notes','Summary draft','Summary review'].map((name,i)=>({id:String(i),data:{name}}));
   assert.equal(matchSkills(skills,'گزارش تهیه کن')[0].data.name,'گزارش');

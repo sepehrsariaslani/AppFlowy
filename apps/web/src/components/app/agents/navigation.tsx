@@ -13,14 +13,15 @@ import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { agentApi, type Agent, type Named } from './api';
 import { useAgentTranslation as useTranslation } from './i18n';
 
-export type Area = 'chats' | 'agents' | 'skills' | 'connections' | 'usage' | 'triggers' | 'mail';
+export type Area = 'chats' | 'agents' | 'skills' | 'connections' | 'triggers' | 'mail';
 export function useAgentNav() {
   const workspace = useCurrentWorkspaceId() ?? '';
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
   const requested = params.get('agents');
-  const area = requested && ['chats','agents','skills','connections','usage','triggers','mail'].includes(requested) ? requested as Area : null;
+  const area = requested === 'usage' ? 'connections'
+    : requested && ['chats','agents','skills','connections','triggers','mail'].includes(requested) ? requested as Area : null;
   const item = params.get('item');
   const go = useCallback((next?: Area, id?: string) => {
     const q = new URLSearchParams(location.search);
@@ -105,7 +106,7 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>)}
       {error && <p role='alert' className='px-2 text-xs text-text-error'>{t('agentStudio.unavailable')}</p>}
       <button onClick={() => open('connections')} className='mt-3 flex min-h-9 items-center gap-2 rounded-md px-2 text-start text-sm hover:bg-fill-content-hover'><Tune fontSize='small' />{t('agentStudio.settings')}</button>
-      {(['skills','triggers','usage'] as const).map(x => <button key={x} onClick={() => open(x)} className='min-h-9 rounded-md px-8 text-start text-sm text-text-secondary hover:bg-fill-content-hover'>{t('agentStudio.' + x)}</button>)}
+      {(['skills','triggers'] as const).map(x => <button key={x} onClick={() => open(x)} className='min-h-9 rounded-md px-8 text-start text-sm text-text-secondary hover:bg-fill-content-hover'>{t('agentStudio.' + x)}</button>)}
       </>}
     </>}
   </section>;

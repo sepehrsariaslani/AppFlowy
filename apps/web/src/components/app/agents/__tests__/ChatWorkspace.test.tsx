@@ -10,7 +10,7 @@ const mockSave = jest.fn();
 const mockGo = jest.fn();
 const mockStream = jest.fn();
 let mockItem: string | null = null;
-let mockArea: 'agents' | 'chats' = 'chats';
+let mockArea: 'agents' | 'chats' | 'connections' = 'chats';
 
 jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [] }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id:'user' }) }));
@@ -101,6 +101,48 @@ it('shows persisted agent runs with their real status and opens the owning chat'
   expect(runButton.textContent).toContain('approval');
   fireEvent.click(runButton);
   expect(mockGo).toHaveBeenCalledWith('chats', 'chat-1');
+});
+
+it('removes the usage tab and saves a personal default model without resetting workspace limits', async () => {
+  mockArea = 'connections';
+  const settings = { id:'settings-1', version:4, data:{ name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-1' } };
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'model-1', name:'Model 1' }, { id:'model-2', name:'Model 2' }]);
+    if (path === 'objects/settings') return Promise.resolve([settings]);
+    return Promise.resolve({});
+  });
+
+  render(<AgentStudio />);
+
+  const selector = await screen.findByRole('combobox', { name:'agentStudio.defaultModel' });
+  expect(screen.queryByRole('button', { name:'agentStudio.usage' })).toBeNull();
+  fireEvent.change(selector, { target:{ value:'model-2' } });
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.save' }));
+
+  await waitFor(() => expect(mockSave).toHaveBeenCalledWith('workspace','settings',{
+    name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-2',
+  },settings));
+});
+
+it('uses the saved personal default model for a new chat', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'model-1', name:'Model 1' }, { id:'model-2', name:'Model 2' }]);
+    if (path === 'objects/settings') return Promise.resolve([{ id:'settings-1', version:1,
+      data:{ name:'Agent preferences', dailyRequests:100, monthlyRequests:1000, defaultModel:'model-2' } }]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  await screen.findByRole('option', { name:'Model 2' });
+  expect((screen.getByRole('combobox', { name:'agentStudio.model' }) as HTMLSelectElement).value).toBe('model-2');
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' });
+
+  fireEvent.change(input, { target:{ value:'Use my default' } });
+  fireEvent.keyDown(input, { key:'Enter' });
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    { prompt:'Use my default', model:'model-2', effort:'' }));
 });
 
 it('opens the connection setup in place and links to the official ChatGPT site', async () => {

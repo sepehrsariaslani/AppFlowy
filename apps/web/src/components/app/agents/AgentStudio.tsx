@@ -16,6 +16,7 @@ import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
+type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string };
 const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: false, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
@@ -90,7 +91,7 @@ function ScopedAgentStudio() {
     {area !== 'chats' && <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
       <h1 className='text-2xl font-semibold text-text-primary'>{t('agentStudio.' + (area || 'agents'))}</h1>
       <div className='flex flex-wrap gap-1'>
-        {(['chats','agents','skills','connections','triggers','usage'] as const).map(x =>
+        {(['chats','agents','skills','connections','triggers'] as const).map(x =>
           <Button key={x} size='sm' variant={area === x ? 'outline' : 'ghost'} onClick={() => go(x)}>{t('agentStudio.' + x)}</Button>)}
       </div>
     </div>}
@@ -100,7 +101,6 @@ function ScopedAgentStudio() {
       {area === 'skills' && <NamedEditor workspace={workspace} kind='skill' revision={revision} refresh={refresh} />}
       {area === 'triggers' && <TriggerEditor workspace={workspace} revision={revision} refresh={refresh} />}
       {area === 'connections' && <Connections workspace={workspace} revision={revision} refresh={refresh} />}
-      {area === 'usage' && <Usage workspace={workspace} revision={revision} refresh={refresh} />}
     </div>
   </section>;
 }
@@ -673,6 +673,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const status = useLoad<Status>(workspace,'status',connectionRevision);
   const connected = Boolean(status.value?.activeChatgptId);
   const models = useLoad<Model[]>(workspace,connected ? 'models' : '',connectionRevision);
+  const preferences = useLoad<Item<AgentSettings>[]>(workspace,'objects/settings',revision);
   const [model,setModel] = useState('');
   const [effort,setEffort] = useState('');
   const [answers,setAnswers] = useState<Record<string,string>>({});
@@ -692,10 +693,14 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const active = Boolean(activeRun);
   const agentChat = Boolean(chat.value?.data.agentId);
   const chosenModel = models.value?.some(m => m.id === model) ? model : '';
-  const effectiveModel = chosenModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
-  const selectedModel = models.value?.find(m => m.id === (effectiveModel || agent.value?.data.model));
+  const personalDefault = models.value?.some(m => m.id === preferences.value?.[0]?.data.defaultModel)
+    ? preferences.value?.[0]?.data.defaultModel ?? '' : '';
+  const agentDefault = agentChat && models.value?.some(m => m.id === agent.value?.data.model)
+    ? agent.value?.data.model ?? '' : '';
+  const effectiveModel = chosenModel || agentDefault || personalDefault || (agentChat ? '' : models.value?.[0]?.id ?? '');
+  const selectedModel = models.value?.find(m => m.id === effectiveModel);
   const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
-  const canSend = Boolean(connected && selectedModel && (!id || chat.value) && !active && !busy && !readingFiles);
+  const canSend = Boolean(connected && selectedModel && (!id || chat.value) && (!agentId || agent.value) && !active && !busy && !readingFiles);
   const addFiles = async (files: File[]) => {
     if (!files.length) return;
     setReadingFiles(true); setFileError(false);
@@ -1081,6 +1086,69 @@ function CodexChatgptLogin({ workspace, onConnected }: { workspace: string; onCo
   </div>;
 }
 
+function DefaultModelPreference({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
+  const { t } = useTranslation();
+  const settings = useLoad<Item<AgentSettings>[]>(workspace,'objects/settings',revision);
+  const status = useLoad<Status>(workspace,'status',revision);
+  const connected = Boolean(status.value?.activeChatgptId);
+  const models = useLoad<Model[]>(workspace,connected ? 'models' : '',revision);
+  const [selected,setSelected] = useState('');
+  const [saving,setSaving] = useState(false);
+  const [saved,setSaved] = useState(false);
+  const [failed,setFailed] = useState(false);
+
+  useEffect(() => {
+    if (settings.value) setSelected(settings.value[0]?.data.defaultModel ?? '');
+  },[settings.value]);
+
+  const current = settings.value?.[0];
+  const currentModel = current?.data.defaultModel ?? '';
+  const save = async () => {
+    if (!settings.value || !models.value || (selected !== '' && !models.value.some(model => model.id === selected))) return;
+    setSaving(true); setFailed(false); setSaved(false);
+    try {
+      await saveItem(workspace,'settings',{
+        name:current?.data.name || t('agentStudio.preferences'),
+        dailyRequests:current?.data.dailyRequests ?? 100,
+        monthlyRequests:current?.data.monthlyRequests ?? 1000,
+        defaultModel:selected,
+      },current);
+      setSaved(true);
+      refresh();
+    } catch { setFailed(true); }
+    finally { setSaving(false); }
+  };
+
+  const modelAvailable = !selected || Boolean(models.value?.some(model => model.id === selected));
+
+  return <section className='flex flex-col gap-3 rounded-xl border border-border-primary bg-background-primary p-4'>
+    <div>
+      <h2 className='font-semibold text-text-primary'>{t('agentStudio.defaultModelTitle')}</h2>
+      <p className='mt-1 text-sm text-text-secondary'>{t('agentStudio.defaultModelDescription')}</p>
+    </div>
+    {status.value === undefined && !status.error ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.loading')}</p>
+      : !connected ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.defaultModelConnectHelp')}</p>
+        : models.error ? <ErrorMessage code='model_unavailable' />
+          : models.value === undefined ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.loadingModels')}</p>
+            : models.value.length === 0 ? <p className='text-sm text-text-secondary'>{t('agentStudio.noChatModels')}</p>
+            : <div className='flex flex-wrap items-end gap-3'>
+              <Field label={t('agentStudio.defaultModel')}>
+                <select className={fieldClass} aria-label={t('agentStudio.defaultModel')} value={selected}
+                  disabled={!settings.value || saving} onChange={event => { setSelected(event.target.value); setSaved(false); }}>
+                  <option value=''>{t('agentStudio.automaticModel')}</option>
+                  {!modelAvailable && <option value={selected}>{t('agentStudio.defaultModelUnavailable')}: {selected}</option>}
+                  {models.value.map(model => <option key={model.id} value={model.id}>{model.name}{model.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
+                </select>
+              </Field>
+              <Button disabled={!settings.value || saving || selected === currentModel || !modelAvailable}
+                onClick={() => void save()}>{saving ? t('agentStudio.saving') : t('agentStudio.save')}</Button>
+            </div>}
+    {settings.value === undefined && !settings.error && <p role='status' className='text-xs text-text-secondary'>{t('agentStudio.loading')}</p>}
+    {saved && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.defaultModelSaved')}</p>}
+    {(failed || settings.error || status.error) && <ErrorMessage />}
+  </section>;
+}
+
 function Connections({ workspace, revision, refresh, chatgptOnly = false }: { workspace: string; revision: number; refresh: () => void; chatgptOnly?: boolean }) {
   const { t } = useTranslation();
   const { value: status, error } = useLoad<Status>(workspace,'status',revision);
@@ -1155,6 +1223,7 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
   };
 
   return <div className='flex flex-col gap-4'>
+    {!chatgptOnly && <DefaultModelPreference workspace={workspace} revision={revision} refresh={refresh} />}
     {new URLSearchParams(window.location.search).get('connectionError') === '1' && <ErrorMessage />}
     {!chatgptOnly && <p className='text-sm text-text-secondary'>{t('agentStudio.connectionInfo')}</p>}
     {(['chatgpt','google','github'] as const).filter(provider => !chatgptOnly || (provider === 'chatgpt' && status?.chatgptAvailable)).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>
@@ -1284,30 +1353,4 @@ function TriggerActions({ workspace, trigger, refresh, revision }: { workspace: 
   return <><Button variant='outline' size='sm' disabled={!value} onClick={() => void toggle()}>{t(value?.enabled ? 'agentStudio.pause' : 'agentStudio.enable')}</Button>
     <Button variant='ghost' size='sm' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>
     {(failed || error || value?.error) && <ErrorMessage />}</>;
-}
-
-function Usage({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
-  const { t, i18n } = useTranslation();
-  const settings = useLoad<Item<{name:string;dailyRequests:number;monthlyRequests:number}>[]>(workspace,'objects/settings',revision);
-  const usage = useLoad<{day:string;requests:number;tokens:string}[]>(workspace,'usage',revision);
-  const [limit,setLimit] = useState(100);
-  const [monthly,setMonthly] = useState(1000);
-  const [failed,setFailed] = useState(false);
-
-  useEffect(() => { if (settings.value?.[0]) { setLimit(settings.value[0].data.dailyRequests); setMonthly(settings.value[0].data.monthlyRequests ?? 1000); } }, [settings.value]);
-  const save = async () => {
-    try { await saveItem(workspace,'settings',{name:t('agentStudio.usage'),dailyRequests:limit,monthlyRequests:monthly},settings.value?.[0]); refresh(); } catch { setFailed(true); }
-  };
-
-  return <div className='flex flex-col gap-3'>
-    <p className='text-sm text-text-secondary'>{t('agentStudio.usageInfo')}</p>
-    <Field label={t('agentStudio.dailyRequests')}><Input type='number' min={1} max={10000} size='md' value={limit} onChange={e => setLimit(Number(e.target.value))} /></Field>
-    <Field label={t('agentStudio.monthlyRequests')}><Input type='number' min={1} max={300000} size='md' value={monthly} onChange={e => setMonthly(Number(e.target.value))} /></Field>
-    <Button disabled={limit < 1 || limit > 10000 || monthly < 1 || monthly > 300000 || !settings.value} onClick={() => void save()}>{t('agentStudio.save')}</Button>
-    {usage.value?.map(row => <div key={row.day} className='border-b border-border-primary py-2 text-sm'>
-      {new Intl.DateTimeFormat(i18n.language.startsWith('fa') ? 'fa-IR-u-ca-persian' : 'en-US',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(row.day))} · {t('agentStudio.requests')}: {row.requests} · {t('agentStudio.tokens')}: {row.tokens}
-    </div>)}
-    {usage.value?.length === 0 && <p>{t('agentStudio.empty')}</p>}
-    {(failed || usage.error || settings.error) && <ErrorMessage />}
-  </div>;
 }
