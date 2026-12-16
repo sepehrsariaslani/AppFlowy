@@ -621,7 +621,7 @@ export const AIMeetingBlock = memo(
               {!hasSummary && !regenerate.draftMarkdown && summaryControl}
               {!hasSummary && previewDraftControl}
             </div>
-            {!readOnly && (regenerate.isAIEnabled || localASRReady) && meetingEnabled && workspaceId && viewId && (
+            {!readOnly && workspaceId && viewId && (
               <AIMeetingRecording
                 key={`${workspaceId}:${viewId}:${node.blockId}`}
                 workspaceId={workspaceId}

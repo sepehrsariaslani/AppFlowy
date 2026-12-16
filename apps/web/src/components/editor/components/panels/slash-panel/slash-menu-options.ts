@@ -1,4 +1,5 @@
 export enum SlashMenuGroupKey {
+  Suggested = 'suggested',
   AppFlowyAI = 'appflowyAI',
   BasicBlocks = 'basicBlocks',
   Media = 'media',
@@ -24,6 +25,7 @@ export interface SlashMenuFilterContext {
 }
 
 export const SLASH_MENU_GROUP_ORDER = [
+  SlashMenuGroupKey.Suggested,
   SlashMenuGroupKey.AppFlowyAI,
   SlashMenuGroupKey.BasicBlocks,
   SlashMenuGroupKey.Media,

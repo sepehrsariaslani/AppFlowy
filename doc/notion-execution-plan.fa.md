@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## نمایش Notetaker پیش از تنظیم مدل — ۲۰۲۶-۱۲-۱۷
+
+- گزینهٔ «Notetaker» همیشه در گروه «پیشنهادی» منوی `/` دیده می‌شود؛ تنظیم‌نبودن AI فضای کاری یا مدل محلی دیگر آن را پنهان نمی‌کند. بلاک بومی جلسه کنترل تنظیمات دارد و اگر مدل محلی هنوز وصل نشده باشد، شروع رونویسی پنجرهٔ تنظیم را باز می‌کند.
+- فایل‌ها: `apps/web/src/components/editor/components/panels/slash-panel/{SlashPanel.tsx,slash-menu-options.ts}`, `apps/web/src/components/editor/components/blocks/ai-meeting/AIMeetingBlock.tsx` و ترجمه‌های `en.json`/`fa.json`.
+- بررسی این نوبت: آزمون خودکار و مرورگر اجرا نشدند؛ `git diff --check` پس از تکمیل تغییرها اجرا می‌شود. اتصال نشست واردشده و ذخیرهٔ یادداشت Cloud هنوز تأیید نشده است.
+- گام بعد: وب را از commit تازه بارگذاری کنید، `/` بزنید، Notetaker را وارد کنید و در تنظیمات بلاک سرویس محلی/توکن را تست و ذخیره کنید؛ سپس ضبط و ذخیرهٔ رونوشت را بپذیرید.
+
 ## حذف نوار تب صفحات از وب — ۲۰۲۶-۱۲-۱۷
 
 - نوار سراسری `WorkspacePageTabs` از `MainLayout` و `MobileMainLayout` حذف شد؛ صفحات همچنان از مسیرهای عادی برنامه و Sidebar باز می‌شوند. تب‌های داخلی پایگاه‌ها تغییر نکردند.
@@ -24,7 +31,7 @@
 
 ## جلسه‌ها و Notetaker وب با مدل‌های محلی
 
-- نوار وب و موبایل «جلسه‌ها» و «یادداشت جلسهٔ جدید» دارد. صفحهٔ جلسه، یادداشت‌های سندی را از یک فضای خصوصی AppFlowy فهرست می‌کند؛ «Notetaker» و میانبر `/` یک `AIMeetingBlock` بومی با بخش‌های یادداشت، رونوشت و خلاصه می‌سازند. ضبط فقط پس از تأیید رضایت برای همان جلسه شروع می‌شود و انتخاب اعلام صوتی محدودیت شنیده‌شدن از همین دستگاه را توضیح می‌دهد.
+- نوار وب و موبایل «جلسه‌ها» و «یادداشت جلسهٔ جدید» دارد. صفحهٔ جلسه، یادداشت‌های سندی را از یک فضای خصوصی AppFlowy فهرست می‌کند؛ «Notetaker» در گروه پیشنهادی منوی `/` حتی پیش از تنظیم مدل دیده می‌شود و `AIMeetingBlock` بومی با بخش‌های یادداشت، رونوشت و خلاصه می‌سازد. بلاک امکان بازکردن تنظیمات محلی را دارد. ضبط فقط پس از تأیید رضایت برای همان جلسه شروع می‌شود.
 - سرویس مستقل `services/local-meeting-asr/` با توکن bearer و CORS مبدأهای صریح، مدل GGUF را با `transcribe-cli` اجرا می‌کند. مسیر مدل تکی یا پوشهٔ چندمدلی از متغیرهای محیطی تنظیم می‌شود؛ Settings مدل را آزمایش و انتخاب می‌کند. فایل‌های مدل وارد Git نمی‌شوند. صدای جلسه به قطعه‌های WAV محلی می‌رود؛ دیکتهٔ وب با FFmpeg روی همین رایانه به WAV تبدیل می‌شود. متن فقط در سند AppFlowy نوشته می‌شود. دیکتهٔ composer چت و Agent Studio نیز به همین سرویس مستقل منتقل شده است.
 - فایل‌های اصلی: `services/local-meeting-asr/`, `apps/web/src/application/integrations/{local-meeting-asr.ts,local-meeting-asr.test.ts,local-model-meeting-transcription.ts,meeting-page.ts,meeting-page.test.ts}`, `apps/web/src/components/app/meetings/`, `apps/web/src/components/editor/components/blocks/ai-meeting/{AIMeetingBlock.tsx,AIMeetingRecording.tsx}`, `apps/web/src/components/shared/LocalModelDictation.tsx`, `apps/web/src/components/app/{Main.tsx,SideBar.tsx}`, `apps/web/src/components/_shared/mobile-topbar/MobileFolder.tsx`, ترجمه‌های فارسی/انگلیسی و نقشهٔ راه.
 - محدودیت‌ها: این پیاده‌سازی رابط/سرویس مستقل از اپ دسکتاپ Handy است، اما برای GGUF از موتور متن‌باز `transcribe.cpp` استفاده می‌کند. سه مدل کاربر محلی در API قابل مشاهده‌اند و نمونهٔ مصنوعی انگلیسی با هر سه رونویسی شد؛ دقت فارسی، میکروفون/اشتراک صدای مرورگر، ایجاد سند در Cloud و QA تعاملی هنوز پذیرش نشده‌اند. خلاصه به AI فضای کاری وابسته است.

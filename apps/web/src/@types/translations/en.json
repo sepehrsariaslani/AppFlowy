@@ -2973,6 +2973,7 @@
     },
     "creating": "Creating...",
     "slashMenu": {
+      "group": { "suggested": "Suggested" },
       "board": {
     "collapseVisibleSubgroups": "Collapse visible subgroups",
     "expandVisibleSubgroups": "Expand visible subgroups",

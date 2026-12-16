@@ -101,7 +101,6 @@ import { notify } from '@/components/_shared/notify';
 import { calculateOptimalOrigins, Popover } from '@/components/_shared/popover';
 import PageIcon from '@/components/_shared/view-icon/PageIcon';
 import { useAIEnabled } from '@/components/app/app.hooks';
-import { useMeetingEnabled } from '@/components/app/hooks/useMeetingEnabled';
 import { useDashboardCreationGate } from '@/components/app/hooks/useDashboardCreationGate';
 import { useDatabaseViewCreation } from '@/components/app/hooks/useDatabaseViewCreation';
 import { AppOutlineContext } from '@/components/app/contexts/AppOutlineContext';
@@ -605,7 +604,6 @@ export function SlashPanel({
 
   const { askAIAnything, continueWriting } = useAIWriter();
   const aiEnabled = useAIEnabled();
-  const meetingEnabled = useMeetingEnabled();
 
   const loadDatabasesForPicker = useCallback(
     async (layout: ViewLayout) => {
@@ -922,6 +920,7 @@ export function SlashPanel({
 
   const groupLabels = useMemo<Record<SlashMenuGroupKey, string>>(
     () => ({
+      [SlashMenuGroupKey.Suggested]: t('document.slashMenu.group.suggested'),
       [SlashMenuGroupKey.AppFlowyAI]: t('document.slashMenu.group.appflowyAI', { defaultValue: `${t('appName')} AI` }),
       [SlashMenuGroupKey.BasicBlocks]: t('document.slashMenu.group.basicBlocks', { defaultValue: 'Basic blocks' }),
       [SlashMenuGroupKey.Media]: t('document.slashMenu.group.media', { defaultValue: 'Media' }),
@@ -939,26 +938,21 @@ export function SlashPanel({
     const isInsideAIMeeting = getIsInsideAIMeeting();
 
     const allOptions: SlashMenuOption[] = [
-      ...(aiEnabled || meetingEnabled
-        ? [
-            {
-              label: t('document.aiMeeting.import.notetaker'),
-              key: 'aiTranscript',
-              disabledReason: meetingEnabled ? undefined : t('document.aiMeeting.transcriptionUnavailable'),
-              icon: <TranscriptIcon />,
-              group: SlashMenuGroupKey.AppFlowyAI,
-              keywords: ['ai', 'notetaker', 'note taker', 'transcript', 'transcription', 'meeting', 'audio', 'video'],
-              onClick: () =>
-                turnInto(BlockType.AIMeetingBlock, {
-                  title: '',
-                  recording_state: 'idle',
-                  transcription_type: 'none',
-                  recording_provider: 'localModel',
-                  created_at: new Date().toISOString(),
-                } as AIMeetingBlockData),
-            },
-          ]
-        : []),
+      {
+        label: t('document.aiMeeting.import.notetaker'),
+        key: 'aiTranscript',
+        icon: <TranscriptIcon />,
+        group: SlashMenuGroupKey.Suggested,
+        keywords: ['ai', 'notetaker', 'note taker', 'transcript', 'transcription', 'meeting', 'audio', 'video'],
+        onClick: () =>
+          turnInto(BlockType.AIMeetingBlock, {
+            title: '',
+            recording_state: 'idle',
+            transcription_type: 'none',
+            recording_provider: 'localModel',
+            created_at: new Date().toISOString(),
+          } as AIMeetingBlockData),
+      },
       ...(aiEnabled
         ? [
             {
@@ -1947,7 +1941,6 @@ export function SlashPanel({
     chars,
     getBeforeContent,
     aiEnabled,
-    meetingEnabled,
     askAIAnything,
     continueWriting,
     turnInto,

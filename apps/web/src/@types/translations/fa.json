@@ -2415,6 +2415,7 @@
       "timeHintTextInTwentyFourHour": "13:00"
     },
     "slashMenu": {
+      "group": { "suggested": "پیشنهادی" },
       "board": {
     "collapseVisibleSubgroups": "جمع‌کردن زیرگروه‌های قابل‌مشاهده",
     "expandVisibleSubgroups": "بازکردن زیرگروه‌های قابل‌مشاهده",
