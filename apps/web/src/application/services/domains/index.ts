@@ -1,6 +1,7 @@
 export * as AuthService from './auth';
 export * as UserService from './user';
 export * as WorkspaceService from './workspace';
+export * as WorkspaceChatService from './workspace-chat';
 export * as ViewService from './view';
 export * as PageService from './page';
 export * as CollabService from './collab';

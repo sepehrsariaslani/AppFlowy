@@ -1,6 +1,8 @@
+import { MessagesSquare } from 'lucide-react';
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { Link, useLocation } from 'react-router-dom';
 
 import { APP_EVENTS } from '@/application/constants';
 import { Role, View, ViewLayout } from '@/application/types';
@@ -73,6 +75,7 @@ export function Outline({ width }: { width: number }) {
   const workspace = useCurrentWorkspaceId();
   const account = useUserWorkspaceInfo()?.userId;
   const expansionKey = outlineExpansionKey(account, workspace);
+
   // Remount all local state, popovers and requests on a workspace/account change.
   return <ScopedOutline key={JSON.stringify([account, workspace])} width={width} expansionKey={expansionKey} />;
 }
@@ -80,7 +83,9 @@ export function Outline({ width }: { width: number }) {
 function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: string }) {
   const outline = useAppOutline();
   const currentWorkspaceId = useCurrentWorkspaceId();
+  const location = useLocation();
   const lifetime = useRef(0);
+
   useLayoutEffect(() => {
     lifetime.current += 1;
     return () => { lifetime.current += 1; };
@@ -95,6 +100,11 @@ function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: s
   const selectedViewId = useSidebarSelectedViewId();
   const userWorkspaceInfo = useUserWorkspaceInfo();
   const canReorderSpaces = userWorkspaceInfo?.selectedWorkspace.role === Role.Owner;
+  const isWorkspaceChatOpen = Boolean(
+    currentWorkspaceId &&
+    location.pathname === `/app/${currentWorkspaceId}` &&
+    new URLSearchParams(location.search).get('workspaceChat') === '1'
+  );
   const spaceListRef = useRef<HTMLDivElement>(null);
   const [pageTreeScopeId] = useState(() => Symbol('sidebar-page-tree-scope'));
 
@@ -677,6 +687,19 @@ function ScopedOutline({ width, expansionKey }: { width: number; expansionKey: s
   return (
     <>
       <div ref={spaceListRef} className={'folder-views flex w-full flex-1 flex-col px-[8px] pb-[10px] pt-1'}>
+        {currentWorkspaceId && userWorkspaceInfo?.selectedWorkspace.role !== Role.Guest && (
+          <Link
+            to={{ pathname: `/app/${currentWorkspaceId}`, search: '?workspaceChat=1' }}
+            aria-current={isWorkspaceChatOpen ? 'page' : undefined}
+            className={[
+              'flex h-9 w-full items-center gap-2 rounded-md px-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick',
+              isWorkspaceChatOpen ? 'bg-fill-content-hover text-text-primary' : 'text-text-secondary hover:bg-fill-content-hover',
+            ].join(' ')}
+          >
+            <MessagesSquare className='h-4 w-4' aria-hidden='true' />
+            <span>{t('workspaceChat.nav')}</span>
+          </Link>
+        )}
         <Favorite />
         <ShareWithMe width={width - 20} onImportClick={handleImportClick} />
         {!outline || outline.length === 0 ? (
