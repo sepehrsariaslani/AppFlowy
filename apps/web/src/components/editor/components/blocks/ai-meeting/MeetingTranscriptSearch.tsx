@@ -186,7 +186,9 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
               timeFilter.start !== undefined && timeFilter.end !== undefined
                 ? <bdi dir='ltr' className='ms-2'>{formatTimestamp(timeFilter.start)} – {formatTimestamp(timeFilter.end)}</bdi>
                 : <span className='ms-2'>
-                  {t(timeFilter.start !== undefined ? 'document.aiMeeting.transcriptSearch.timeFrom' : 'document.aiMeeting.transcriptSearch.timeTo')}{' '}
+                  {timeFilter.start !== undefined
+                    ? t('document.aiMeeting.transcriptSearch.timeFrom')
+                    : t('document.aiMeeting.transcriptSearch.timeTo')}{' '}
                   <bdi dir='ltr'>{formatTimestamp(timeFilter.start ?? timeFilter.end ?? 0)}</bdi>
                 </span>
             )}
@@ -194,7 +196,9 @@ export function MeetingTranscriptSearch({ node, resolveSpeakerName, onJump, onDo
           <div className='mt-2 flex min-w-0 flex-wrap items-end gap-2'>
             {(['from', 'to'] as const).map((edge) => (
               <label key={edge} className='grid min-w-0 gap-1'>
-                {t('document.aiMeeting.transcriptSearch.' + (edge === 'from' ? 'timeFrom' : 'timeTo'))}
+                {edge === 'from'
+                  ? t('document.aiMeeting.transcriptSearch.timeFrom')
+                  : t('document.aiMeeting.transcriptSearch.timeTo')}
                 <Input ref={edge === 'from' ? timeFromInputRef : undefined} dir='ltr' placeholder='00:00' maxLength={9}
                   className='h-8 max-w-28' value={timeDraft[edge]} aria-invalid={timeError === 'both' || timeError === edge || undefined}
                   aria-describedby={timeError === 'both' || timeError === edge ? timeErrorId : undefined}

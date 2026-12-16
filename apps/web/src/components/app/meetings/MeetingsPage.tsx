@@ -95,10 +95,10 @@ export function MeetingsPage() {
       let viewId: string;
       if (meetingSpace) {
         const lastChild = meetingSpace.children?.[meetingSpace.children.length - 1];
-        const created = await addPage(meetingSpace.view_id, { ...page, prev_view_id: lastChild?.view_id });
+        const created = await addPage!(meetingSpace.view_id, { ...page, prev_view_id: lastChild?.view_id });
         viewId = created.view_id;
       } else {
-        const created = await createSpaceWithInitialPage({
+        const created = await createSpaceWithInitialPage!({
           name: t('meetings.spaceName'),
           space_icon: MEETINGS_SPACE_ICON,
           space_permission: SpacePermission.Private,

@@ -104,7 +104,8 @@ function citedBlockIds(nodes: Iterable<Node>) {
 
   for (const node of nodes) {
     for (const [leaf] of Node.texts(node)) {
-      const blockIds = leaf.reference?.blockIds;
+      const reference = leaf.reference;
+      const blockIds = typeof reference === 'object' && reference !== null ? reference.blockIds : undefined;
 
       if (!Array.isArray(blockIds)) continue;
       for (const id of blockIds) {

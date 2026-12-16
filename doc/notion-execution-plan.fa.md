@@ -6141,3 +6141,11 @@ flutter build macos --debug
 - بررسی‌ها: آزمون‌های AgentStudio و navigation برابر ۲۷/۲۷؛ آزمون‌های سرویس Agent برابر ۴۶ موفق و ۱ آزمون یکپارچهٔ پایگاه به دلیل تنظیم‌نبودن `AGENTS_TEST_DATABASE_URL` رد شد؛ `pnpm i18n:fa:check` موفق؛ `pnpm build` با ۱۱٬۱۴۳ ماژول موفق. `pnpm type-check` همچنان ۷۲ خطای موجود در فایل‌های دیگر دارد و خطایی از فایل‌های این تغییر نداد.
 - پذیرش دیداری با نشست واقعی، RTL/Peyda و تم روشن/تاریک هنوز باز است. پیش‌فرض مدل در تنظیمات مالک و workspace فعلی نگهداری می‌شود.
 - گام بعد: پذیرش مرورگر با حساب واردشده و بررسی انتخاب مدل پس از بارگذاری مجدد در تم روشن/تاریک؛ خطاهای type-check موجود جداگانه پیگیری شوند.
+
+
+## ادغام Meetings و Notetaker محلی وب — ۲۰۲۶-۱۲-۱۶
+
+- فایل‌های تکمیل‌شده: `apps/web/src/components/app/meetings/MeetingsPage.tsx`، `apps/web/src/components/shared/LocalModelDictation.tsx` و بخش‌های Meeting در `apps/web/src/components/editor/components/blocks/ai-meeting/`. رفع تایپ نیز در `ai-meeting.references.ts` و `MeetingTranscriptSearch.tsx` انجام شد.
+- بررسی نهایی: Jest هدفمند ۷ suite و ۹۳/۹۳ تست، آزمون پوشش ترجمهٔ فارسی ۱/۱، آزمون سرویس محلی Python برابر ۸/۸ و `vite build` موفق شد. build هشدار chunk بزرگ‌تر از ۱۶۰۰ kB دارد.
+- `tsc --noEmit --project tsconfig.web.json` هنوز ۶۸ خطا در فایل‌های دیگر پروژه دارد؛ در فایل‌های این قابلیت خطای TypeScript باقی نماند. آزمون مرورگر با نشست واقعی، میکروفون/صدای جلسه و اجرای GGUF کاربر هنوز انجام نشده؛ مدل GGUF داخل مخزن نیست.
+- گام بعد: تنظیم مسیر مدل واقعی در سرویس محلی و آزمودن Dictation و Meeting با مجوز میکروفون و اشتراک صدای جلسه در مرورگر واردشده.

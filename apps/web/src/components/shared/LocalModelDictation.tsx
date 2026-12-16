@@ -27,6 +27,20 @@ import {
 } from './local-dictation-utils';
 
 type DictationStatus = 'idle' | 'starting' | 'recording' | 'transcribing';
+type LocalDictationErrorKey =
+  | 'localDictation.errors.invalidAddress'
+  | 'localDictation.errors.tokenRequired'
+  | 'localDictation.errors.invalidToken'
+  | 'localDictation.errors.connectionFailed'
+  | 'localDictation.errors.asrUnavailable'
+  | 'localDictation.errors.recordingUnsupported'
+  | 'localDictation.errors.microphoneDenied'
+  | 'localDictation.errors.recordingFailed'
+  | 'localDictation.errors.emptyRecording'
+  | 'localDictation.errors.audioTooLarge'
+  | 'localDictation.errors.transcriptionFailed'
+  | 'localDictation.errors.emptyTranscript';
+type DictationStatusKey = 'localDictation.starting' | 'localDictation.recording' | 'localDictation.transcribing';
 type LocalModelDictationProps = {
   onTranscript: (text: string) => void;
   disabled?: boolean;
@@ -41,7 +55,7 @@ function getRecorderMimeType(): string | undefined {
   return MIME_TYPES.find((mimeType) => MediaRecorder.isTypeSupported?.(mimeType));
 }
 
-function statusMessageKey(status: DictationStatus): string {
+function statusMessageKey(status: DictationStatus): DictationStatusKey | '' {
   if (status === 'starting') return 'localDictation.starting';
   if (status === 'recording') return 'localDictation.recording';
   if (status === 'transcribing') return 'localDictation.transcribing';
@@ -58,7 +72,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
   const [models, setModels] = useState<{ id: string; name: string }[]>([]);
   const [connecting, setConnecting] = useState(false);
   const [status, setStatus] = useState<DictationStatus>('idle');
-  const [errorKey, setErrorKey] = useState('');
+  const [errorKey, setErrorKey] = useState<LocalDictationErrorKey | ''>('');
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -304,6 +318,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
   };
 
   const idle = status === 'idle';
+  const currentStatusKey = statusMessageKey(status);
   const recordLabel = t(idle ? 'localDictation.start' : status === 'starting' ? 'localDictation.starting'
     : status === 'recording' ? 'localDictation.stop' : 'localDictation.transcribing');
 
@@ -337,7 +352,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
         <Settings2 aria-hidden='true' size={18} />
       </Button>
       <span className='sr-only' role='status' aria-live='polite'>
-        {statusMessageKey(status) ? t(statusMessageKey(status)) : ''}
+        {currentStatusKey ? t(currentStatusKey) : ''}
       </span>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent dir={i18n.dir()} size='sm'>
