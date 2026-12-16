@@ -6032,3 +6032,11 @@ flutter build macos --debug
 - ابزار MCP محلی برای چند حساب Gmail، ورود OAuth با PKCE، ذخیره رمزگذاری‌شده، جست‌وجو، خواندن، پیش‌نویس، پاسخ و مدیریت پیام اضافه شد. راه‌اندازی در `doc/codex-gmail.fa.md` توضیح داده شده است.
 - فایل‌های `services/agents/{codex-gmail-store.js,codex-gmail-oauth.js,codex-gmail-mcp.js,codex-gmail.test.js,mailbox.js}` تغییر کردند. `node --test services/agents/codex-gmail.test.js` با چهار مورد موفق شد و ارتباط stdio را بررسی کرد.
 - حساب واقعی محلی هنوز متصل نیست. فایل OAuth گوگل روی میزبان وجود ندارد. MCP با نام gmail-local در تنظیمات سراسری Codex ثبت و با stdio بررسی شد. اقدام بعدی تنظیم فایل OAuth توسط مالک و تأیید جداگانه حساب‌ها در مرورگر است. نمایش صندوق خودکار در گفتگوی Codex در دسترس نیست و درخواست صندوق از ابزار انجام می‌شود.
+
+### ۲۰۲۶-۱۲-۱۶ | انتشار صندوق Gmail در سایت هم‌بافت
+
+- سرویس `hambaft_agents` با تصویر `hambaft/agents:2026-12-15-gmail-web-r1` روی پیکربندی Stage جایگزین و سالم شد. پیکربندی پیشین در `hambaft.stage.yml.before-gmail-web-20261215` نگه داشته شد. درخواست عمومی بدون نشست به `/agent-api/.../mail/accounts` پاسخ ۴۰۱ داد؛ این فقط کنترل نشست را تأیید می‌کند.
+- آزمون `node --test services/agents/mailbox.test.js services/agents/gmail-reply.test.js` با ۱۱ آزمون موفق شد. رابط چندحسابی هنوز در فایل‌های استاتیک سایت قرار نگرفته است.
+- ساخت وب با Vite و `APPFLOWY_LOW_MEMORY_BUILD=true` سه بار به محدودیت حافظه خورد. سقف heap برابر ۲۲۰۰ مگابایت به خطای حافظه جاوااسکریپت رسید. تلاش با ۳۰۰۰ و سپس ۲۶۰۰ مگابایت توسط سیستم با کد ۱۳۷ متوقف شد. فایل خروجی تازه منتشر نشد.
+- محیط سرویس Google Client ID و Secret ندارد؛ ورود و ارسال واقعی تأیید نشده است. OAuth وب باید از Google Cloud با callback دقیق `https://app.hambaft.ir/agent-api/oauth/callback` پیکربندی شود. دسترسی `gmail.modify` محدود است و انتشار عمومی برنامه ممکن است به تأیید Google نیاز داشته باشد.
+- اقدام بعدی، ثبت Client ID و Secret در محیط امن سرور، ساخت وب روی runner دارای حافظهٔ کافی، انتشار فایل‌های استاتیک و سپس آزمون اتصال و ارسال با حساب مجاز است. P14.02 باز می‌ماند.
