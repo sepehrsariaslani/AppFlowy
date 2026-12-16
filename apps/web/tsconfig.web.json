@@ -20,7 +20,9 @@
     "**/__tests__/**",
     ".storybook/**/*",
     "dist",
-    "coverage"
+    "coverage",
+    "src/components/app/agents/assistant-ui-elements/**/*",
+    "src/components/app/agents/utils/**/*"
   ],
   "references": [
     {

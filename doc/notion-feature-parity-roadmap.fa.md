@@ -4858,3 +4858,10 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - فایل‌های کد `services/local-mcp/{workspace-tools.js,row-details.js,tool-profiles.js}` و `apps/web/src/application/database-yjs/related-subtable-view-settings.ts`، `apps/web/src/components/database/components/cell/relation/{related-subtable-columns.ts,RelationItems.tsx}`. آزمون‌ها در `services/local-mcp/{row-details.test.js,advanced-tools.test.js}` و `apps/web/src/application/database-yjs/__tests__/related-subtable-view-settings.test.ts` و راهنما در `services/local-mcp/README.fa.md`.
 - ۱۸۰ آزمون Node موفق؛ آزمون HTTP در `server.test.js` به‌علت منع بازکردن پورت محلی با EPERM متوقف شد. تبدیل نحوی TypeScript چهار فایل وب موفق بود. ساخت کامل وب، مرورگر واردشده و آزمون Cloud اجرا نشدند. تنظیمات برای همه ردیف‌های نمای انتخابی مشترک‌اند. پرس‌وجوی فیلترشده سقف ۲۰۰ ردیف و بازسازی رابطه سقف ۵۰ ردیف دارد. نوشتن چند سند Cloud اتمیک نیست.
 - گام بعد اجرای آزمون HTTP، ساخت وب و بررسی تعاملی با پایگاه آزمایشی در Cloud است. هیچ پایگاه کاربر تغییر نکرده است.
+
+## آماده‌سازی کاتالوگ Elements از assistant-ui
+
+- رجیستری رسمی ۱۲۳ بستهٔ متمایز (پوشش ۱۲۸ صفحهٔ قابل افزودن از کاتالوگ ۱۵۱تایی) و ۱۷۷ فایل منبع/ابزار را در `apps/web/src/components/app/agents/assistant-ui-elements/` و `apps/web/src/components/app/agents/utils/` قرار داد؛ وابستگی‌ها در `apps/web/package.json` و `pnpm-lock.yaml` آمده‌اند.
+- این‌ها هنوز به `AgentStudio` متصل نشده‌اند؛ آن‌ها را با دادهٔ ساختگی به جای قابلیت واقعی ایجنت نمایش نده. ۲۳ مورد صفحهٔ نصب مستقل ندارند و چند گروه نیز قرارداد backend لازم دارند. TypeScript 4.9.5 اعلان‌های TS5 وابستگی‌ها را نمی‌خواند، پس منبع‌های استفاده‌نشده در `tsconfig.web.json` جدا شده‌اند. بررسی type-check همچنان ۷۱ خطای نامرتبط دارد.
+- Jest چت ۱۸/۱۸، سرویس ایجنت ۴۱ موفق و یک integration skip، parse نحوی esbuild برای ۱۷۷ فایل و build وب با ۱۱٬۱۱۶ ماژول موفق‌اند. مرورگر واقعی و QA تصویری این منابع بررسی نشده‌اند.
+- گام بعدی انتخاب عناصر قابل پشتیبانی، افزودن قرارداد API/رویداد لازم و ترجمهٔ فارسی/انگلیسی، سپس پذیرش RTL و تم روشن/تاریک است؛ تا آن زمان این کار آماده‌سازی منبع است و parity کامل محسوب نمی‌شود.
