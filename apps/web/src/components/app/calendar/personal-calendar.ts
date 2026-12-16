@@ -4,6 +4,9 @@ import type { WorkspaceDatabaseWithViews } from '@/application/services/services
 import { ViewLayout } from '@/application/types';
 
 export const PERSONAL_CALENDAR_METADATA_KEY = 'hambaft_personal_calendar_v1';
+export const PERSONAL_CALENDAR_VIEW_TYPES = ['day', 'week', 'month', 'agenda', 'year'] as const;
+
+export type PersonalCalendarViewType = (typeof PERSONAL_CALENDAR_VIEW_TYPES)[number];
 
 export interface PersonalCalendarSourcePreference {
   databaseId: string;

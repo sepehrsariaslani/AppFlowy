@@ -9,6 +9,7 @@ import {
   createTimezoneEvent,
   createWeekView,
   createYearView,
+  type CalendarSearchProps,
   type CalendarType,
   type Event as DayFlowEvent,
 } from '@dayflow/react';
@@ -35,17 +36,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { getErrorMessage } from '@/utils/errors';
-
 import {
   buildPersonalCalendarCandidates,
   PERSONAL_CALENDAR_METADATA_KEY,
+  PERSONAL_CALENDAR_VIEW_TYPES,
   readWorkspacePersonalCalendarPreferences,
   selectedPersonalCalendarSources,
   writeWorkspacePersonalCalendarPreferences,
   type PersonalCalendarCandidate,
   type PersonalCalendarPreferences,
   type PersonalCalendarSourcePreference,
+  type PersonalCalendarViewType,
 } from './personal-calendar';
 import './workspace-calendar.css';
 
@@ -147,6 +148,16 @@ function makeDayFlowEvent(
   return createTimezoneEvent({ id, title, start: event.start, end, timeZone, calendarId: source.databaseId, meta });
 }
 
+function normalizeCalendarSearchText(value: string) {
+  return value
+    .normalize('NFKC')
+    .replace(/[\u064B-\u065F\u0670]/g, '')
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .trim()
+    .toLocaleLowerCase();
+}
+
 function SourceColorPicker({
   source,
   disabled,
@@ -210,6 +221,7 @@ export function WorkspaceCalendar() {
   const [snapshots, setSnapshots] = useState<SourceSnapshots>({});
   const [loadedDocs, setLoadedDocs] = useState<Record<string, import('@/application/types').YDoc>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [selectedEvent, setSelectedEvent] = useState<DayFlowEvent | null>(null);
   const [saveError, setSaveError] = useState(false);
   const [saving, setSaving] = useState(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
@@ -226,6 +238,7 @@ export function WorkspaceCalendar() {
       setPreferences({ version: 1, sources: [] });
       return;
     }
+
     setPreferences(readWorkspacePersonalCalendarPreferences(currentUser?.metadata, workspaceId));
   }, [currentUser?.metadata, userScope, workspaceId]);
 
@@ -236,6 +249,7 @@ export function WorkspaceCalendar() {
     setCatalogError(false);
     setCatalogLoading(Boolean(workspaceId));
     if (!workspaceId) return () => { active = false; };
+
     setCatalogLoading(true);
     void ViewService.refreshWorkspaceDatabaseCatalog(workspaceId)
       .then((databases) => {
@@ -386,7 +400,7 @@ export function WorkspaceCalendar() {
     createWeekView({ label: t('personalCalendar.views.week'), startOfWeek: 6, gridDateDoubleClick: 'none' }),
     createMonthView({ label: t('personalCalendar.views.month'), startOfWeek: 6, gridDateDoubleClick: 'none' }),
     createAgendaView({ label: t('personalCalendar.views.agenda'), showEmptyDays: false, gridDateDoubleClick: 'none' }),
-    createYearView({ label: t('personalCalendar.views.year'), startOfWeek: 6 }),
+    createYearView({ label: t('personalCalendar.views.year'), mode: 'grid', showTimedEventsInYearView: true, startOfWeek: 6 }),
   ], [t]);
   const calendars = useMemo(() => visibleSources.map((source) => {
     const colors = makeCalendarColor(source);
@@ -417,14 +431,36 @@ export function WorkspaceCalendar() {
       void toView(meta.viewId, meta.rowId);
     }
   }, [toView]);
+  const onEventClick = useCallback((event: DayFlowEvent) => {
+    setSelectedEvent(event);
+  }, []);
+  const onSearchResultClick = useCallback<NonNullable<CalendarSearchProps['onResultClick']>>(({ event, closeSearch }) => {
+    setSelectedEvent(event);
+    closeSearch();
+  }, []);
+  const search = useMemo<CalendarSearchProps>(() => ({
+    emptyText: t('personalCalendar.searchEmpty'),
+    customSearch: ({ keyword, events }) => {
+      const query = normalizeCalendarSearchText(keyword);
+
+      if (!query) return [];
+      return events.filter((event) => {
+        const calendarName = visibleSources.find((source) => source.databaseId === event.calendarId)?.name ?? '';
+
+        return normalizeCalendarSearchText(`${event.title} ${calendarName}`).includes(query);
+      });
+    },
+    onResultClick: onSearchResultClick,
+    timeFormat: Number(currentUser?.metadata?.[MetadataKey.TimeFormat]) === 1 ? '24h' as const : '12h' as const,
+  }), [currentUser?.metadata, onSearchResultClick, t, visibleSources]);
   const appLanguage = i18n.resolvedLanguage ?? i18n.language;
   const isPersian = appLanguage.startsWith('fa');
   const config = useMemo(() => ({
     views,
     events: dayFlowEvents,
     calendars,
-    callbacks: { onEventClick: goToRecord },
-    defaultView: isSmall ? 'agenda' : 'week',
+    callbacks: { onEventClick },
+    defaultView: isSmall ? 'day' : 'week',
     switcherMode: 'buttons' as const,
     locale: isPersian ? 'fa-IR' : 'en-US',
     calendarSystem: 'jalali' as const,
@@ -438,13 +474,8 @@ export function WorkspaceCalendar() {
     useEventDetailPanel: false,
     useCalendarHeader: true,
     useViewHeader: true,
-  }), [calendars, currentUser?.metadata, dayFlowEvents, goToRecord, isPersian, isSmall, localizationPlugin, timeZone, views]);
+  }), [calendars, currentUser?.metadata, dayFlowEvents, isPersian, isSmall, localizationPlugin, onEventClick, timeZone, views]);
   const calendar = useCalendarApp(config);
-
-  useEffect(() => {
-    if (isSmall && calendar.currentView !== 'agenda') calendar.changeView('agenda');
-    if (!isSmall && calendar.currentView === 'agenda') calendar.changeView('week');
-  }, [calendar, isSmall]);
 
   const onSourceEvents = useCallback((databaseId: string, snapshot: CalendarDataSourceSnapshot) => {
     setSnapshots((current) => {
@@ -533,10 +564,77 @@ export function WorkspaceCalendar() {
               {candidates.length > 0 && <Button className='mt-4' onClick={() => setSettingsOpen(true)}>{t('personalCalendar.manageSources')}</Button>}
             </div>
           ) : (
-            <DayFlowCalendar calendar={calendar} />
+            <>
+              <nav className='workspace-calendar-view-picker' aria-label={t('personalCalendar.chooseView')} role='group'>
+                {PERSONAL_CALENDAR_VIEW_TYPES.map((view) => (
+                  <Button
+                    key={view}
+                    type='button'
+                    size='sm'
+                    variant={calendar.currentView === view ? 'outline' : 'ghost'}
+                    aria-pressed={calendar.currentView === view}
+                    onClick={() => calendar.changeView(view satisfies PersonalCalendarViewType)}
+                  >
+                    {t(`personalCalendar.views.${view}`)}
+                  </Button>
+                ))}
+              </nav>
+              <DayFlowCalendar calendar={calendar} search={search} />
+            </>
           )}
         </div>
       </div>
+
+      <Dialog open={selectedEvent !== null} onOpenChange={(open) => { if (!open) setSelectedEvent(null); }}>
+        {selectedEvent ? (() => {
+          const meta = selectedEvent.meta;
+          const databaseId = typeof meta?.databaseId === 'string' ? meta.databaseId : '';
+          const rowId = typeof meta?.rowId === 'string' ? meta.rowId : '';
+          const source = selectedSources.find((item) => item.databaseId === databaseId);
+          const record = snapshots[databaseId]?.events.find((item) => item.rowId === rowId);
+          const dateLocale = isPersian ? 'fa-IR-u-ca-persian' : 'en-US-u-ca-persian';
+          const dateOptions: Intl.DateTimeFormatOptions = record?.allDay
+            ? { dateStyle: 'full', timeZone }
+            : { dateStyle: 'full', timeStyle: 'short', timeZone };
+          const formatDate = (value: Date | undefined) => value && !Number.isNaN(value.getTime())
+            ? new Intl.DateTimeFormat(dateLocale, dateOptions).format(value)
+            : '';
+          const startText = formatDate(record?.start);
+          const endText = record?.isRange && record.end && record.end > (record.start ?? new Date(0))
+            ? formatDate(record.end)
+            : '';
+
+          return (
+            <DialogContent size='sm' dir={isPersian ? 'rtl' : 'ltr'} aria-describedby='personal-calendar-event-description'>
+              <DialogHeader>
+                <DialogTitle>{selectedEvent.title}</DialogTitle>
+                <DialogDescription id='personal-calendar-event-description'>
+                  {t('personalCalendar.eventDetailsDescription')}
+                </DialogDescription>
+              </DialogHeader>
+              <dl className='personal-calendar-event-details'>
+                <div>
+                  <dt>{t('personalCalendar.eventDate')}</dt>
+                  <dd>{startText || t('personalCalendar.eventDateUnavailable')}{endText ? ` – ${endText}` : ''}</dd>
+                </div>
+                <div>
+                  <dt>{t('personalCalendar.eventCalendar')}</dt>
+                  <dd className='flex min-w-0 items-center gap-2'>
+                    <span className='workspace-calendar-source-dot' style={{ backgroundColor: source ? boardColumnTint(source.color)?.label : undefined }} aria-hidden='true' />
+                    <span className='truncate'>{source?.name || t('personalCalendar.untitledDatabase')}</span>
+                  </dd>
+                </div>
+              </dl>
+              <DialogFooter>
+                <Button type='button' variant='outline' onClick={() => setSelectedEvent(null)}>{t('personalCalendar.done')}</Button>
+                <Button type='button' onClick={() => { setSelectedEvent(null); goToRecord(selectedEvent); }} disabled={!rowId || typeof meta?.viewId !== 'string'}>
+                  {t('personalCalendar.openDatabaseRow')}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          );
+        })() : null}
+      </Dialog>
 
       <div className='workspace-calendar-data-sources' aria-hidden='true'>
         {visibleSources.map((source) => {

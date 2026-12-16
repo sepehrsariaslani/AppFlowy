@@ -12,6 +12,11 @@
   --df-color-secondary: var(--text-secondary);
   --df-color-secondary-foreground: var(--background-primary);
   --df-color-ring: var(--border-theme-thick);
+  --df-heat-1: color-mix(in srgb, var(--fill-theme-thick) 10%, var(--background-primary));
+  --df-heat-2: color-mix(in srgb, var(--fill-theme-thick) 24%, var(--background-primary));
+  --df-heat-3: color-mix(in srgb, var(--fill-theme-thick) 42%, var(--background-primary));
+  --df-heat-4: color-mix(in srgb, var(--fill-theme-thick) 68%, var(--background-primary));
+  --df-heat-5: var(--fill-theme-thick);
 
   display: flex;
   min-height: 0;
@@ -84,6 +89,25 @@
   padding: 8px 12px 12px;
 }
 
+.workspace-calendar-view-picker {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  padding: 0 0 8px;
+  scrollbar-width: none;
+}
+
+.workspace-calendar-view-picker::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-calendar-view-picker button {
+  min-height: 40px;
+  flex: 0 0 auto;
+}
+
 .workspace-calendar-empty {
   display: flex;
   min-height: 360px;
@@ -121,13 +145,44 @@
 
 .workspace-calendar .df-calendar-container {
   flex: 1;
+  height: 100%;
+  --df-calendar-height: 100%;
   background: var(--background-primary);
   color: var(--text-primary);
 }
 
 .workspace-calendar .df-calendar-wrapper {
+  height: 100%;
   min-height: 420px;
   flex: 1;
+}
+
+.workspace-calendar .df-view-switcher {
+  display: none;
+}
+
+.personal-calendar-event-details {
+  display: grid;
+  gap: 14px;
+  margin: 4px 0 16px;
+}
+
+.personal-calendar-event-details > div {
+  display: grid;
+  gap: 4px;
+}
+
+.personal-calendar-event-details dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.personal-calendar-event-details dd {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  color: var(--text-primary);
+  font-size: 14px;
 }
 
 .workspace-calendar-source-options {
@@ -213,7 +268,22 @@
     padding: 6px 4px 10px;
   }
 
+  .workspace-calendar-view-picker {
+    margin-inline: -4px;
+    padding-inline: 4px;
+  }
+
+  .workspace-calendar-view-picker button {
+    min-height: 44px;
+    padding-inline: 12px;
+  }
+
   .workspace-calendar .df-calendar-wrapper {
+    min-height: 65dvh;
+    height: 65dvh;
+  }
+
+  .workspace-calendar .df-calendar-container {
     min-height: 65dvh;
   }
 }

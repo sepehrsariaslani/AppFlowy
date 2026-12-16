@@ -7,6 +7,9 @@
 - فایل‌های این بخش شامل `apps/web/src/components/app/calendar/`, مسیرهای ناوبری دسکتاپ/موبایل، `apps/web/src/components/database/Database.tsx`, ترجمه‌های فارسی و انگلیسی، وابستگی‌های pin‌شدهٔ DayFlow، و `apps/web/public/vendor/dayflow-calendar-3.8.1.css` به‌همراه مجوز MIT آن است.
 - آزمون helper تقویم ۳/۳ و `pnpm i18n:fa:check` با ۱/۱ موفق شدند. `pnpm build` با ۱۱٬۱۴۳ ماژول موفق شد؛ هشدارهای Browserslist، کلاس‌های Tailwind و اندازهٔ chunk باقی‌اند. `pnpm type-check` با ۷۲ خطا در ۲۶ فایل نامرتبط خارج شد؛ در فایل‌های تقویم و اتصال‌های آن خطایی ثبت نشد.
 - پذیرش مرورگر با نشست واقعی، مجوز چند دیتابیس، RTL دیداری، تم روشن/تاریک و QA موبایل هنوز انجام نشده است. گام بعدی بازبینی این مسیرها با نشست مجاز است؛ تا آن زمان پذیرش runtime باز می‌ماند.
+- تکمیل ناوبری تقویم DayFlow: انتخاب آشکار روز/هفته/ماه/برنامه/سال در موبایل و دسکتاپ، حفظ نمای انتخابی هنگام تغییر اندازهٔ صفحه، نمای سال شبکه‌ای، جست‌وجوی عنوان رویداد یا نام منبع، و جزئیات فقط‌خواندنی با مسیر بازکردن ردیف اصلی. پذیرش دیداری و runtime نشست‌دار همچنان باز است.
+- فایل‌های این تغییر: `apps/web/src/components/app/calendar/{WorkspaceCalendar.tsx,personal-calendar.ts,personal-calendar.test.ts,workspace-calendar.css}`، `apps/web/src/@types/translations/{en.json,fa.json}` و همین برنامه، نقشه راه و `notion-feature-inventory-326.fa.csv` هستند. بررسی‌ها: Jest تقویم ۴/۴، `pnpm i18n:fa:check`، ESLint هدفمند و `pnpm build` موفق؛ build با ۱۱٬۱۴۳ ماژول و هشدارهای شناخته‌شدهٔ Browserslist/Tailwind/chunk پایان یافت. `pnpm type-check` همچنان به خطاهای بخش‌های نامرتبط می‌رسد و در فایل تقویم خطایی گزارش نکرد.
+- مانع و اقدام بعدی: تغییر رویداد در تقویم تجمیعی و همگام‌سازی providerهای بیرونی هنوز پیاده نشده‌اند؛ QA دیداری با حساب واقعی، RTL و موبایل هم باز است. پس از تأیید نشست‌دار، می‌توان مجوز و مسیر نوشتن AppFlowy را برای ویرایش و ساخت رویداد بررسی کرد.
 
 ## تکمیل رابط گفتگوی وب با assistant-ui
 

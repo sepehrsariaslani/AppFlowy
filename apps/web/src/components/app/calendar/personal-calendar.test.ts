@@ -4,6 +4,7 @@ import type { WorkspaceDatabaseWithViews } from '@/application/services/services
 import {
   buildPersonalCalendarCandidates,
   PERSONAL_CALENDAR_METADATA_KEY,
+  PERSONAL_CALENDAR_VIEW_TYPES,
   readPersonalCalendarPreferences,
   readWorkspacePersonalCalendarPreferences,
   selectedPersonalCalendarSources,
@@ -18,6 +19,10 @@ function database(
 }
 
 describe('personal calendar sources', () => {
+  it('keeps all five DayFlow calendar views available to desktop and mobile controls', () => {
+    expect(PERSONAL_CALENDAR_VIEW_TYPES).toEqual(['day', 'week', 'month', 'agenda', 'year']);
+  });
+
   it('only offers real calendar tabs and prefers the independent view name', () => {
     const candidates = buildPersonalCalendarCandidates([
       database('db-1', [
