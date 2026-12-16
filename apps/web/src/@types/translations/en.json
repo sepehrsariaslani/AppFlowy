@@ -6364,5 +6364,35 @@
     "title": "Page titles only",
     "loadedPagesHint": "In loaded pages of the current workspace",
     "navigateHint": "to navigate results"
+  },
+  "handyDictation": {
+    "title": "Handy voice typing",
+    "description": "Record speech in AppFlowy and transcribe it with the Handy service running on this device.",
+    "apiAddress": "Handy local API address",
+    "apiToken": "API token",
+    "localOnly": "Use a loopback address on this device. Audio is sent to this local server. The token stays in this browser tab, and the ASR model configured in Handy is used.",
+    "connect": "Connect",
+    "connecting": "Connecting…",
+    "settings": "Handy dictation settings",
+    "start": "Start Handy dictation",
+    "starting": "Starting microphone…",
+    "stop": "Stop recording and transcribe",
+    "recording": "Recording…",
+    "transcribing": "Transcribing with Handy…",
+    "errors": {
+      "invalidAddress": "Enter an HTTP address for localhost, 127.0.0.1, or ::1 without a path.",
+      "tokenRequired": "Enter the Handy API token.",
+      "invalidToken": "The Handy API token was rejected.",
+      "connectionFailed": "Could not connect. Check that Handy is running, the token is correct, and this web origin is allowed in Handy CORS settings.",
+      "asrUnavailable": "Handy speech recognition is not ready. Check its local model configuration.",
+      "recordingUnsupported": "This browser does not support local audio recording.",
+      "microphoneDenied": "Allow microphone access in the browser, then try again.",
+      "recordingFailed": "Could not start or finish the recording.",
+      "emptyRecording": "No audio was recorded.",
+      "audioTooLarge": "This recording exceeds the Handy upload size limit.",
+      "transcriptionFailed": "Handy could not transcribe this recording.",
+      "emptyTranscript": "Handy returned no text for this recording."
+    }
   }
+
 }

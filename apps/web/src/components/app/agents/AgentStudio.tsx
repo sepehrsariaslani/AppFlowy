@@ -1,9 +1,11 @@
-import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, WebSpeechDictationAdapter, useExternalStoreRuntime, type AssistantRuntime, type SpeechSynthesisAdapter, type ThreadMessageLike } from '@assistant-ui/react';
-import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, Download, ExternalLink, Link2, Loader2, Mic, MicOff, MoreHorizontal, Paperclip, Pencil, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
+import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type SpeechSynthesisAdapter, type ThreadMessageLike } from '@assistant-ui/react';
+import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, Download, ExternalLink, Link2, Loader2, MoreHorizontal, Paperclip, Pencil, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode, type RefObject } from 'react';
 
 import { useAppOutline } from '@/components/app/app.hooks';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
+import { HandyDictation } from '@/components/shared/HandyDictation';
+import { transcriptInsertion } from '@/components/shared/handy-dictation-utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -326,7 +328,6 @@ type ChatComposerProps = {
   active: boolean;
   stopping: boolean;
   connected: boolean;
-  dictationSupported: boolean;
   agentChat: boolean;
   models?: Model[];
   selectedModel?: Model;
@@ -336,12 +337,13 @@ type ChatComposerProps = {
   onRemoveAttachment: (index: number) => void;
   onModelChange: (value: string) => void;
   onEffortChange: (value: string) => void;
+  onDictationText: (text: string) => void;
   onStop: () => void;
 };
 
 function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
-  dictationSupported, agentChat, models, selectedModel, effectiveModel, selectedEffort, onAddFiles,
-  onRemoveAttachment, onModelChange, onEffortChange, onStop }: ChatComposerProps) {
+  agentChat, models, selectedModel, effectiveModel, selectedEffort, onAddFiles,
+  onRemoveAttachment, onModelChange, onEffortChange, onDictationText, onStop }: ChatComposerProps) {
   const { t } = useTranslation();
   const [dragging,setDragging] = useState(false);
   const acceptDrop = (event: DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer.types).includes('Files');
@@ -400,17 +402,8 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
         </select> : null}
       </div>
       <div className='flex shrink-0 items-center gap-1'>
-        {dictationSupported ? <ComposerPrimitive.Dictate asChild>
-          <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-            aria-label={t('agentStudio.dictate')} title={t('agentStudio.dictate')}><Mic size={19} aria-hidden='true' /></Button>
-        </ComposerPrimitive.Dictate> : <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-          disabled aria-label={t('agentStudio.dictationUnavailable')} title={t('agentStudio.dictationUnavailable')}>
-          <Mic size={19} aria-hidden='true' />
-        </Button>}
-        <ComposerPrimitive.StopDictation asChild>
-          <Button type='button' variant='outline' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-            aria-label={t('agentStudio.dictate')} title={t('agentStudio.dictate')}><MicOff size={19} aria-hidden='true' /></Button>
-        </ComposerPrimitive.StopDictation>
+        <HandyDictation onTranscript={onDictationText} disabled={busy || active || readingFiles}
+          size='icon-xl' className='min-h-11 min-w-11 rounded-full' />
         {active ? <Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
           disabled={stopping} aria-label={t('agentStudio.stop')} title={t('agentStudio.stop')} onClick={onStop}>
           <Square size={16} aria-hidden='true' />
@@ -543,12 +536,10 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const composerRoot = useRef<HTMLDivElement>(null);
   const speechSupported = typeof window !== 'undefined' && typeof window.speechSynthesis?.speak === 'function'
     && typeof SpeechSynthesisUtterance !== 'undefined';
-  const dictationSupported = typeof window !== 'undefined' && WebSpeechDictationAdapter.isSupported();
   const speechLanguage = i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US';
   const speechAdapters = useMemo(() => ({
     ...(speechSupported ? {speech:createSpeechSynthesisAdapter(speechLanguage)} : {}),
-    ...(dictationSupported ? {dictation:new WebSpeechDictationAdapter({language:i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US',continuous:true,interimResults:true})} : {}),
-  }), [dictationSupported,i18n.language,speechLanguage,speechSupported]);
+  }), [speechLanguage,speechSupported]);
   const activeRun = runs.value?.find(r => ['queued','running','approval'].includes(r.status));
   const active = Boolean(activeRun);
   const agentChat = Boolean(chat.value?.data.agentId);
@@ -626,6 +617,21 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
     },
   });
 
+  const insertDictation = (transcript: string) => {
+    const composer = runtime.thread.composer;
+    const textarea = composerRoot.current?.querySelector('textarea');
+    const current = composer.getState().text;
+    const start = textarea?.selectionStart ?? current.length;
+    const end = textarea?.selectionEnd ?? start;
+    const insertion = transcriptInsertion(current, start, end, transcript);
+
+    composer.setText(insertion.text);
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(insertion.caret, insertion.caret);
+    });
+  };
+
   const suggest = (key: string) => {
     const composer = runtime.thread.composer;
     const current = composer.getState().text;
@@ -678,12 +684,13 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const hasMessages=Boolean(runs.value?.length);
   const loadingHistory=Boolean(id && !runs.value && !runs.error);
   const composerProps: ChatComposerProps = {
-    fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,dictationSupported,agentChat,
+    fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,agentChat,
     models:models.value,selectedModel,effectiveModel,selectedEffort,
     onAddFiles:files => void addFiles(files),
     onRemoveAttachment:index => setAttachments(old => old.filter((_,current) => current!==index)),
     onModelChange:value => { setModel(value); setEffort(''); },
     onEffortChange:setEffort,
+    onDictationText:insertDictation,
     onStop:() => void stop(),
   };
 

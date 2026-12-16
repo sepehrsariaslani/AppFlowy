@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## دیکتهٔ گفتار با Handy در نسخهٔ وب (مرحلهٔ اول)
+
+- دکمهٔ ضبط Handy به پیام‌نویس چت اصلی و Agent Studio وب اضافه شد. مرورگر فایل WebM/MP4/OGG را ضبط و فقط به API محلی loopback می‌فرستد؛ متن برگشتی با حفظ محل مکان‌نما درج می‌شود. نشانی و توکن در تنظیمات دیکته هستند و توکن در `sessionStorage` همین زبانه می‌ماند. برچسب‌ها و خطاها فارسی و انگلیسی‌اند.
+- فایل‌ها: `apps/web/src/components/shared/{HandyDictation.tsx,handy-dictation-utils.ts,__tests__/handy-dictation-utils.test.ts}`, `apps/web/src/components/chat/components/chat-input/index.tsx`, `apps/web/src/components/app/agents/AgentStudio.tsx`, `apps/web/src/@types/translations/{en.json,fa.json}`, `doc/handy-web-dictation.fa.md`, `doc/notion-execution-plan.fa.md`, `doc/notion-feature-parity-roadmap.fa.md`.
+- بررسی‌ها: ۱۴ assertion مستقیم برای اعتبارسنجی loopback، درج متن و پسوند فایل صوتی موفق شد؛ ۲۶ کلید ترجمهٔ فارسی/انگلیسی هم‌ساختارند؛ `git diff --check` موفق شد. Jest، type-check و build اجرا نشدند: وابستگی‌ها نصب نبودند و نصب frozen با `pnpm 10.34.1` به‌علت شرط `pnpm >=8 <9` در `services/cloud-legacy/email_template` رد شد. `pnpm i18n:fa:check` نیز روی اختلاف پیشین placeholder `mcp.setup.chatgpt.step4` (`@Hambaft`/`@هم‌بافت`) شکست خورد.
+- پذیرش واقعی باز است: API محلی Handy اکنون اجرا نیست؛ CORS پیش‌فرض آن مبدأ توسعهٔ وب `http://localhost:3000` را ندارد. API باید با مبدأ دقیق وب، توکن معتبر و ASR آماده اجرا شود و مرورگر اجازهٔ میکروفون/دسترسی محلی بدهد. مسیر `/v1/transcriptions` از مدل تنظیم‌شده برای خود API استفاده می‌کند و شناسهٔ مدل انتخابی UI دسکتاپ Handy را همگام نمی‌کند. گام بعد اجرای Jest و type-check/build در محیط سازگار با workspace، سپس بررسی مرورگر با API و مدل محلی واقعی است.
+
 ## تقویم شخصی چندمنبعی وب، با تاریخ جلالی
 
 - مسیر مستقل تقویم به نوار کناری دسکتاپ و فهرست موبایل اضافه شد. کاربر دیتابیس‌های دارای نمای Calendar را انتخاب می‌کند، هر منبع را جدا رنگ می‌زند و تنظیم‌ها در فرادادهٔ حساب، جدا برای هر workspace، ذخیره می‌شوند.
@@ -13,7 +20,7 @@
 
 ## تکمیل رابط گفتگوی وب با assistant-ui
 
-- `apps/web/src/components/app/agents/AgentStudio.tsx` اکنون چیدمان شروع و گفتگوی نزدیک به ChatGPT Clone دارد: نوشتار مرکزی و چسبان، پیشنهادها، پیوست با انتخاب/کشیدن/چسباندن فایل، انتخاب مدل و تلاش، دیکتهٔ فارسی در مرورگرهای پشتیبان، خواندن پاسخ، Markdown، کپی و خروجی Markdown، کپی پیوند خصوصی، بازخورد ثبت‌شده، تأیید ابزار و نمایش نتیجهٔ ابزار. RTL، Peyda و توکن‌های semantic برنامه حفظ شده‌اند. ارسال، تاریخچه و stream از `agentApi` و `streamRun` نشست‌محور می‌گذرند.
+- `apps/web/src/components/app/agents/AgentStudio.tsx` اکنون چیدمان شروع و گفتگوی نزدیک به ChatGPT Clone دارد: نوشتار مرکزی و چسبان، پیشنهادها، پیوست با انتخاب/کشیدن/چسباندن فایل، انتخاب مدل و تلاش، دیکته با API محلی Handy، خواندن پاسخ، Markdown، کپی و خروجی Markdown، کپی پیوند خصوصی، بازخورد ثبت‌شده، تأیید ابزار و نمایش نتیجهٔ ابزار. RTL، Peyda و توکن‌های semantic برنامه حفظ شده‌اند. ارسال، تاریخچه و stream از `agentApi` و `streamRun` نشست‌محور می‌گذرند.
 - `apps/web/src/components/app/agents/api.ts` و سرویس `services/agents/{server.js,store.js,runtime.js}` فیدبک مالک‌محور اجرا و رویداد نتیجهٔ ابزار را به API واقعی متصل می‌کنند. retry فقط برای اجرای failed/cancelled بدون نشانهٔ اجرای ابزار/اثر جانبی قبلی نمایش داده و پذیرفته می‌شود؛ اجراهای نوشتنیِ انجام‌شده دوباره اجرا نمی‌شوند. پوشش در `ChatWorkspace.test.tsx`، `store-feedback.test.js`، `store-retry.test.js` و `integration.test.js` است؛ `en.json` و `fa.json` برای رشته‌ها هم‌ساختارند.
 - بررسی‌ها: آزمون‌های Jest چت/Markdown با ۱۸ موفقیت؛ `npm test --prefix services/agents` با ۴۱ موفقیت و یک آزمون integration که به‌دلیل تنظیم‌نبودن `AGENTS_TEST_DATABASE_URL` اجرا نشد؛ `pnpm build` با ۱۱٬۱۱۶ ماژول موفق شد و هشدارهای موجود chunk/Tailwind/Browserslist را نگه داشت. `pnpm type-check` همچنان ۷۱ خطای موجود در ۲۵ فایل نامرتبط دارد؛ `pnpm i18n:fa:check` همچنان روی اختلاف قبلی `mcp.setup.chatgpt.step4` (`@Hambaft`/`@هم‌بافت`) می‌ایستد. تطبیق مستقل ۱۸۷ کلید AgentStudio در فارسی/انگلیسی موفق است.
 - پذیرش در مرورگر با نشست واردشده، تم روشن/تاریک، دیکتهٔ واقعی و اتصال پایگاه آزمایشی هنوز انجام نشده است. گام بعد: QA تعاملی با نشست مجاز و اجرای تست یکپارچه با پایگاه جداگانهٔ دارای پیشوند `hambaft_agents_test_`؛ کل مرحله تا آن زمان کامل/تأییدشده نیست.

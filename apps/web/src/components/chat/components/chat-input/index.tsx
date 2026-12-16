@@ -18,6 +18,8 @@ import { usePromptModal } from '@/components/chat/provider/prompt-modal-provider
 import { useResponseFormatContext } from '@/components/chat/provider/response-format-provider';
 import { ChatInputMode } from '@/components/chat/types';
 import { AiPrompt } from '@/components/chat/types/prompt';
+import { HandyDictation } from '@/components/shared/HandyDictation';
+import { transcriptInsertion } from '@/components/shared/handy-dictation-utils';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -98,6 +100,20 @@ export function ChatInput() {
     draftRevision.current++;
     setMessage(e.target.value);
     adjustHeight();
+  };
+
+  const handleDictatedTranscript = (transcript: string) => {
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? message.length;
+    const end = textarea?.selectionEnd ?? start;
+    const insertion = transcriptInsertion(message, start, end, transcript);
+
+    draftRevision.current++;
+    setMessage(insertion.text);
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(insertion.caret, insertion.caret);
+    });
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -240,6 +256,7 @@ export function ChatInput() {
             </Tooltip>
 
             <ModelSelector className={'h-7'} disabled={disabled || answerApplying} />
+            <HandyDictation onTranscript={handleDictatedTranscript} disabled={questionSending || answerApplying} />
 
             <Tooltip>
               <TooltipTrigger asChild>
