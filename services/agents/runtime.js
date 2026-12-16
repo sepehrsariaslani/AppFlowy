@@ -1,4 +1,5 @@
 import { hash, Problem } from './security.js';
+import { userContent } from './attachments.js';
 import { toolCatalog, validateArgs, executeTool } from './tools.js';
 
 export async function* sse(body) {
@@ -116,8 +117,14 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
       };
       if (!d.initialized) {
         const previous=(await pool.query(`SELECT data FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND chat_id=$3 AND status='completed' AND created_at<$4 ORDER BY created_at DESC LIMIT 20`,[p.workspace,p.user,row.chat_id,row.created_at])).rows.reverse();
-        d.history=previous.flatMap(r=>[{role:'user',content:r.data.prompt},{role:'assistant',content:r.data.result ?? ''}]);
-        d.history.push({role:'user',content:d.prompt}); d.initialized=true;
+        const turns=[...previous.map(r=>r.data),d];
+        let images=3;
+        const contents=turns.slice().reverse().map(turn=>{
+          const files=(turn.attachments ?? []).slice().reverse().filter(file=>!file.data || images-- > 0).reverse();
+          return userContent(turn.prompt,files);
+        }).reverse();
+        d.history=previous.flatMap((r,i)=>[{role:'user',content:contents[i]},{role:'assistant',content:r.data.result ?? ''}]);
+        d.history.push({role:'user',content:contents.at(-1)}); d.initialized=true;
       }
       const findTool=call=>!call.namespace || call.namespace==='hambast' ? ctx.tools.find(t=>t.name===call.name) : undefined;
       const processCalls=async()=>{

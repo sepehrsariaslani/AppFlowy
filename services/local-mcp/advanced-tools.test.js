@@ -397,6 +397,37 @@ test('rejects inaccessible and mismatched dashboard sources before creating anyt
   assert.equal(f.writes(), 0);
 });
 
+test('enforces one parent and rejects cycles in self-referential hierarchies', async (t) => {
+  const f = fixture(); t.after(f.close);
+  const a = '12345678-1234-4234-8234-123456789111', b = '12345678-1234-4234-8234-123456789222';
+  f.addRow(a, 'والد', 1); f.addRow(b, 'فرزند', 2);
+  const cloud = async (path, token, options) => {
+    const match = new URL(path, 'http://cloud').pathname.match(/\/database\/([^/]+)\/fields$/);
+    if (!match) return f.cloud(path, token, options);
+    const state = await readNativeDatabase({ cloud: f.cloud, token, workspaceId: ws, databaseId: match[1] });
+    try { return describeNativeFields(state).map((field) => ({ id: field.id, name: field.name,
+      field_type: ({ 0: 'RichText', 1: 'Number', 10: 'Relation' })[field.type], type_option: field.options })); }
+    finally { state.doc.destroy(); }
+  };
+  const context = { ...f.context, cloud }, native = { cloud, token: 'test', workspaceId: ws, databaseId: db };
+  const dbState = await readNativeDatabase(native), revision = dbState.revision; dbState.doc.destroy();
+  const relation = await executeExtended('create_relation_field', { database_id: db, target_database_id: db,
+    name: 'والد', reciprocal_name: 'فرزندان', two_way: true, hierarchical: true,
+    expected_revision: revision, idempotency_key: 'hierarchy-create-001' }, context);
+  const rowRevision = async (rowId) => {
+    const s = await readNativeRow({ ...native, rowId });
+    try { return s.revision; } finally { s.doc.destroy(); }
+  };
+  const update = async (rowId, fieldId, ids, key) => executeExtended('update_database_row', {
+    database_id: db, row_id: rowId, cells: { [fieldId]: ids }, expected_revision: await rowRevision(rowId), idempotency_key: key,
+  }, context);
+  await update(b, relation.field_id, [a], 'hierarchy-link-001');
+  const writes = f.writes();
+  await assert.rejects(update(a, relation.field_id, [b], 'hierarchy-cycle-001'), (e) => e.code === 'VALIDATION_ERROR');
+  await assert.rejects(update(a, relation.reciprocal_field_id, [a], 'hierarchy-self-001'), (e) => e.code === 'VALIDATION_ERROR');
+  assert.equal(f.writes(), writes);
+});
+
 test('creates reciprocal relations and mirrors single-row changes with permission checks', async (t) => {
   const f = fixture(); t.after(f.close);
   const sourceRow = '12345678-1234-4234-8234-123456789111';

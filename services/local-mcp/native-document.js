@@ -31,11 +31,56 @@ function decodeMarkdownText(text) {
 }
 
 // A deliberately bounded Markdown subset maps to the editor's simple blocks.
-export function parseSimpleMarkdown(markdown) {
+// Parse a bounded inline subset into the same Y.Text attributes used by the
+// editor. Unsupported syntax remains literal, and unsafe links are rejected.
+export function parseInlineMarkdown(input) {
+  const runs = [];
+  function emit(text, attributes) {
+    if (!text) return;
+    const previous = runs.at(-1);
+    if (previous && JSON.stringify(previous.attributes ?? {}) === JSON.stringify(attributes)) previous.text += text;
+    else runs.push({ text, ...(Object.keys(attributes).length ? { attributes } : {}) });
+  }
+  function parse(text, attributes = {}, depth = 0) {
+    if (depth > 4) throw new ToolError('LIMIT_EXCEEDED', 'قالب‌بندی متن بیش از حد تو در تو است.');
+    let plain = '';
+    const flush = () => { emit(plain, attributes); plain = ''; };
+    for (let i = 0; i < text.length;) {
+      if (text[i] === '\\' && i + 1 < text.length && markdownPunctuation.test(text[i + 1])) {
+        plain += text[i + 1]; i += 2; continue;
+      }
+      const link = text.slice(i).match(/^\[([^\]\n]+)\]\(([^\s()]+)\)/);
+      if (link) {
+        if (!validRichAttributes({ href: link[2] })) throw new ToolError('VALIDATION_ERROR', 'پیوند Markdown معتبر نیست.');
+        flush(); parse(link[1], { ...attributes, href: link[2] }, depth + 1); i += link[0].length; continue;
+      }
+      const mark = [['**', 'bold'], ['__', 'bold'], ['~~', 'strikethrough'], ['`', 'code'], ['*', 'italic'], ['_', 'italic']]
+        .find(([delimiter]) => text.startsWith(delimiter, i) && text.indexOf(delimiter, i + delimiter.length) > i + delimiter.length);
+      if (mark) {
+        const [delimiter, attribute] = mark, end = text.indexOf(delimiter, i + delimiter.length);
+        flush();
+        const inner = text.slice(i + delimiter.length, end), next = { ...attributes, [attribute]: true };
+        if (attribute === 'code') emit(inner, next); else parse(inner, next, depth + 1);
+        i = end + delimiter.length; continue;
+      }
+      plain += text[i++];
+    }
+    flush();
+  }
+  parse(input);
+  return runs;
+}
+
+export function parseSimpleMarkdown(markdown, { inline = false } = {}) {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n'), blocks = [];
   let paragraph = [];
+  const block = (type, text, extra = {}) => {
+    if (!inline || type === 'code') return { type, ...extra, text: decodeMarkdownText(text) };
+    const runs = parseInlineMarkdown(text);
+    return { type, ...extra, text: runs.map((r) => r.text).join(''), runs };
+  };
   const flush = () => {
-    if (paragraph.length) { blocks.push({ type: 'paragraph', text: decodeMarkdownText(paragraph.join('\n')) }); paragraph = []; }
+    if (paragraph.length) { blocks.push(block('paragraph', paragraph.join('\n'))); paragraph = []; }
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -53,20 +98,20 @@ export function parseSimpleMarkdown(markdown) {
     }
     let match;
     if ((match = line.match(/^(#{1,3})\s+(.+)$/))) {
-      flush(); blocks.push({ type: 'heading', level: match[1].length, text: decodeMarkdownText(match[2]) });
+      flush(); blocks.push(block('heading', match[2], { level: match[1].length }));
     } else if (/^(---+|\*\*\*+|___+)$/.test(line)) {
       flush(); blocks.push({ type: 'divider' });
     } else if ((match = line.match(/^[-*] \[([ xX])\] (.*)$/))) {
-      flush(); blocks.push({ type: 'todo_list', checked: match[1].toLowerCase() === 'x', text: decodeMarkdownText(match[2]) });
+      flush(); blocks.push(block('todo_list', match[2], { checked: match[1].toLowerCase() === 'x' }));
     } else if ((match = line.match(/^[-*+] (.*)$/))) {
-      flush(); blocks.push({ type: 'bulleted_list', text: decodeMarkdownText(match[1]) });
+      flush(); blocks.push(block('bulleted_list', match[1]));
     } else if ((match = line.match(/^\d+\. (.*)$/))) {
-      flush(); blocks.push({ type: 'numbered_list', text: decodeMarkdownText(match[1]) });
+      flush(); blocks.push(block('numbered_list', match[1]));
     } else if (line.startsWith('> ')) {
       flush();
       const quote = [line.slice(2)];
       while (i + 1 < lines.length && lines[i + 1].startsWith('> ')) quote.push(lines[++i].slice(2));
-      blocks.push({ type: 'quote', text: decodeMarkdownText(quote.join('\n')) });
+      blocks.push(block('quote', quote.join('\n')));
     } else paragraph.push(line);
   }
   flush();
@@ -312,6 +357,12 @@ export function validateNativeBlocks(blocks) {
         block.formula !== undefined && block.type !== 'math_equation') {
       throw new ToolError('VALIDATION_ERROR', 'تنظیمات بلاک با نوع آن سازگار نیست.');
     }
+    if (block.runs !== undefined && (!textTypes.has(block.type) || block.type === 'code' ||
+        !Array.isArray(block.runs) || block.runs.length > 1000 ||
+        block.runs.some((run) => !run || typeof run.text !== 'string' || !validRichAttributes(run.attributes ?? {})) ||
+        block.runs.map((run) => run.text).join('') !== block.text)) {
+      throw new ToolError('VALIDATION_ERROR', 'قالب‌بندی متن بلاک معتبر نیست.');
+    }
     if (block.type === 'math_equation') validateEquation(block.formula);
   }
 }
@@ -352,7 +403,10 @@ export function appendNativeBlocks(state, blocks, parentId = state.rootId) {
         entry.set('external_type', 'text');
         const text = new Y.Text();
         state.texts.set(id, text);
-        if (block.text) text.insert(0, block.text);
+        if (block.runs) text.applyDelta(block.runs.filter((run) => run.text.length).map((run) => ({
+          insert: run.text, attributes: run.attributes ?? {},
+        })), { sanitize: false });
+        else if (block.text) text.insert(0, block.text);
       }
       children.push([id]);
       ids.push(id);

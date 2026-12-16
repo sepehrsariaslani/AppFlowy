@@ -1,3 +1,5 @@
+import { inspectDatabaseIntegrity, restoreDatabaseView } from './database-integrity.js';
+import { rowDetailsTool } from './row-details.js';
 import { requireRevision } from './native-revision.js';
 import { normalizeFormulaInput } from './formula-input.js';
 import { readNativeFormulaValues } from './native-formula-values.js';
@@ -542,6 +544,13 @@ define('resume_mcp_operation', 'عملیات ناقص ساخت داشبورد ی
   operation_id: { type: 'string', pattern: '^[a-f0-9]{64}$' }, expected_revision: revisionSchema,
   target_expected_revision: revisionSchema,
 }, ['operation_id', 'expected_revision']), 'write');
+const operationIdSchema = { type: 'string', pattern: '^[a-f0-9]{64}$' };
+for (const name of ['get_operation_status', 'get_operation_result', 'reconcile_operation']) define(name,
+  'وضعیت عملیات همین کاربر را در فضای کاری بررسی می‌کند.', object({ operation_id: operationIdSchema }, ['operation_id']));
+define('list_failed_operations', 'عملیات ناموفق یا نامشخص همین کاربر را فهرست می‌کند.', object({ limit: integer(1, 100) }));
+define('resume_operation', 'عملیات ناقص قابل بازیابی را با نسخه‌های جاری ادامه می‌دهد.', write({
+  operation_id: operationIdSchema, expected_revision: revisionSchema, target_expected_revision: revisionSchema,
+}, ['operation_id', 'expected_revision']), 'write');
 define('get_dashboard', 'چیدمان و شناسه ویجت‌های داشبورد را می‌خواند.', object({
   database_id: uuid, view_id: uuid,
 }, ['database_id', 'view_id']));
@@ -641,6 +650,7 @@ const rollupConditionSchema = { type: 'array', minItems: 1, maxItems: 100, items
 define('create_relation_field', 'فیلد ارتباط با پایگاه مقصد می‌سازد. ارتباط دوطرفه به مجوز ویرایش هر دو پایگاه نیاز دارد.', write({
   database_id: uuid, name: string(200), target_database_id: uuid, expected_revision: revisionSchema,
   two_way: { type: 'boolean' }, reciprocal_name: string(200),
+  hierarchical: { type: 'boolean' },
   source_limit: { type: 'string', enum: ['unlimited', 'one'] },
   reciprocal_limit: { type: 'string', enum: ['unlimited', 'one'] },
 }, ['database_id', 'name', 'target_database_id', 'expected_revision']), 'write');
@@ -676,6 +686,14 @@ define('reorder_database_fields', 'ترتیب فیلدها را در همه نم
 define('create_database_row', 'ردیف جدید با مقادیر کلیدخورده بر اساس شناسه فیلد می‌سازد.', write({
   database_id: uuid, cells: { type: 'object', maxProperties: 100 },
 }, ['database_id', 'cells']), 'write');
+define('get_supported_cell_formats', 'قالب مقادیر قابل نوشتن و نوع‌های فقط‌خواندنی را برمی‌گرداند.', object({}));
+for (const name of ['validate_database_row', 'preview_create_database_row']) define(name,
+  'مقادیر ردیف را با ساختار و مجوزهای پایگاه بررسی می‌کند و چیزی نمی‌نویسد.', object({
+    database_id: uuid, cells: { type: 'object', maxProperties: 100 },
+  }, ['database_id', 'cells']));
+define('validate_cell_value', 'مقدار یک سلول را با نوع فیلد بررسی می‌کند.', object({
+  database_id: uuid, field_id: fieldId, value: {},
+}, ['database_id', 'field_id', 'value']));
 define('duplicate_database_row', 'ردیف ساده و بدون سند داخلی را با کنترل نسخه رونوشت می‌کند. فیلدهای ناسازگار رد می‌شوند.', write({
   database_id: uuid, row_id: uuid, expected_revision: revisionSchema, expected_database_revision: revisionSchema,
 }, ['database_id', 'row_id', 'expected_revision', 'expected_database_revision']), 'write');
@@ -848,6 +866,63 @@ define('rollback_changes', 'عملیات دارای نسخه بازگشت را �
 define('list_activity_logs', 'فراداده تغییرات ثبت‌شده همین کاربر در فضای کاری را می‌خواند.', object({ limit: integer(1, 100) }));
 define('list_trash', 'صفحات قابل مشاهده در سطل زباله فضای کاری را می‌خواند.', object({}));
 
+// Row detail and related subtables use the same metadata as the web editor.
+const rowLayoutSchema = object({
+  version: { type: 'integer', enum: [1] }, structure: { type: 'string', enum: ['simple', 'tabbed'] },
+  pinned: { type: 'array', maxItems: 15, items: fieldId }, details: { type: 'array', maxItems: 200, items: fieldId },
+  groups: { type: 'array', maxItems: 50, items: object({ id: fieldId, name: string(64),
+    fields: { type: 'array', maxItems: 200, items: fieldId } }, ['id', 'name', 'fields']) },
+  linked_databases: { type: 'array', maxItems: 200, items: fieldId },
+  discussions: { type: 'boolean' }, full_width: { type: 'boolean' },
+}, ['version', 'structure', 'pinned', 'details', 'groups', 'linked_databases', 'discussions', 'full_width']);
+define('check_database_integrity', 'هویت نماهای پایگاه، محفظه و ردیف‌های سطل را بررسی می‌کند.', object({ database_id: uuid }, ['database_id']));
+define('get_database_primary_view', 'نمای حاکم و وضعیت دسترسی آن را می‌خواند.', object({ database_id: uuid }, ['database_id']));
+for (const name of ['restore_database_view', 'repair_database_integrity']) define(name,
+  'نمای تأییدشده در سطل زباله پایگاه را پس از تهیه نسخه پشتیبان بازیابی می‌کند.', write({
+    database_id: uuid, view_id: uuid, expected_revision: revisionSchema, confirm: { type: 'boolean' },
+  }, ['database_id', 'view_id', 'expected_revision', 'confirm']), 'write');
+define('get_row_detail_layout', 'چیدمان مشترک صفحه جزئیات ردیف‌ها را می‌خواند.', object({
+  database_id: uuid, view_id: uuid,
+}, ['database_id']));
+define('set_row_detail_layout', 'چیدمان مشترک جزئیات ردیف‌ها را در فراداده نمای مالک ذخیره می‌کند.', write({
+  database_id: uuid, view_id: uuid, layout: rowLayoutSchema, expected_revision: revisionSchema,
+}, ['database_id', 'layout', 'expected_revision']), 'write');
+define('reset_row_detail_layout', 'چیدمان جزئیات را به پیش‌فرض برمی‌گرداند.', write({
+  database_id: uuid, view_id: uuid, expected_revision: revisionSchema,
+}, ['database_id', 'expected_revision']), 'write');
+define('set_row_detail_width', 'عرض صفحه جزئیات را تنظیم می‌کند.', write({
+  database_id: uuid, view_id: uuid, width: { type: 'string', enum: ['normal', 'full'] }, expected_revision: revisionSchema,
+}, ['database_id', 'width', 'expected_revision']), 'write');
+for (const name of ['set_row_property_pinned', 'set_row_property_order']) define(name,
+  'ترتیب مشخصات صفحه جزئیات را تنظیم می‌کند.', write({ database_id: uuid, view_id: uuid,
+    field_ids: { type: 'array', maxItems: 15, items: fieldId }, expected_revision: revisionSchema,
+  }, ['database_id', 'field_ids', 'expected_revision']), 'write');
+define('set_row_detail_tabs', 'تب‌های مشخصات و زیرجدول‌های جزئیات را تنظیم می‌کند.', write({
+  database_id: uuid, view_id: uuid, groups: rowLayoutSchema.properties.groups,
+  linked_databases: rowLayoutSchema.properties.linked_databases, expected_revision: revisionSchema,
+}, ['database_id', 'groups', 'linked_databases', 'expected_revision']), 'write');
+for (const name of ['create_subtable_field', 'set_subtable_relation', 'update_subtable_field']) define(name,
+  'نمای زیرجدول را روی یک فیلد ارتباط موجود فعال می‌کند.', write({ database_id: uuid,
+    relation_field_id: fieldId, field_id: fieldId, target_database_id: uuid, name: string(200),
+    reciprocal_name: string(200),
+    expected_revision: revisionSchema,
+  }, ['database_id', 'expected_revision']), 'write');
+define('get_subtable_field', 'تنظیم زیرجدول ارتباطی را می‌خواند.', object({
+  database_id: uuid, field_id: fieldId,
+}, ['database_id', 'field_id']));
+define('query_subtable_rows', 'فقط ردیف‌های مرتبط با ردیف جاری را می‌خواند.', object({
+  database_id: uuid, row_id: uuid, field_id: fieldId, offset: integer(0, 100000), limit: integer(1, 100),
+}, ['database_id', 'row_id', 'field_id']));
+for (const name of ['create_subtable_row', 'update_subtable_row', 'link_subtable_row', 'unlink_subtable_row', 'delete_subtable_row']) {
+  const props = { database_id: uuid, row_id: uuid, field_id: fieldId, expected_revision: revisionSchema };
+  const required = ['database_id', 'row_id', 'field_id', 'expected_revision'];
+  if (name === 'create_subtable_row' || name === 'update_subtable_row') { props.cells = { type: 'object', maxProperties: 100 }; required.push('cells'); }
+  if (name !== 'create_subtable_row') { props.target_row_id = uuid; required.push('target_row_id'); }
+  if (name === 'update_subtable_row') { props.target_expected_revision = revisionSchema; required.push('target_expected_revision'); }
+  if (name === 'delete_subtable_row') { props.confirm = { type: 'boolean' }; required.push('confirm'); }
+  define(name, 'ردیف زیرجدول را با حفظ ارتباط و کنترل نسخه مدیریت می‌کند.', write(props, required),
+    name === 'delete_subtable_row' ? 'delete' : 'write', name === 'delete_subtable_row');
+}
 export const extendedDefinitions = specs;
 const byName = new Map(specs.map((spec) => [spec.name, spec]));
 
@@ -1148,11 +1223,35 @@ async function updateRowWithReciprocal(context, fields, cells, expectedRevision,
     }
     reciprocalLimit = Number(reverse.options.source_limit ?? 0);
   } finally { target.doc.destroy(); }
+  if (option.hambaft_hierarchy_role) {
+    if (targetId !== databaseId || !['parent', 'children'].includes(option.hambaft_hierarchy_role)) {
+      throw new ToolError('VERSION_CONFLICT', 'ساختار سلسله‌مراتب معتبر نیست.');
+    }
+    const parentField = option.hambaft_hierarchy_role === 'parent' ? field.id : reciprocalId;
+    const proposed = cells[field.id].row_ids;
+    if (proposed.includes(rowId)) throw new ToolError('VALIDATION_ERROR', 'ردیف نمی‌تواند به خودش متصل شود.');
+    // Walk the proposed parent's ancestors before either side is written.
+    const forbidden = new Set(option.hambaft_hierarchy_role === 'parent' ? [rowId] : proposed);
+    let cursor = option.hambaft_hierarchy_role === 'parent' ? proposed[0] : rowId;
+    const seen = new Set();
+    while (cursor) {
+      if (forbidden.has(cursor) || seen.has(cursor)) throw new ToolError('VALIDATION_ERROR', 'این ارتباط چرخه ایجاد می‌کند.');
+      if (seen.size >= 100) throw new ToolError('LIMIT_EXCEEDED', 'بررسی سلسله‌مراتب تا ۱۰۰ ردیف پشتیبانی می‌شود.');
+      seen.add(cursor);
+      const ancestor = await readNativeRow({ ...context, rowId: cursor });
+      try {
+        const parents = readNativeRelationIds(ancestor, parentField);
+        if (parents.length > 1) throw new ToolError('VERSION_CONFLICT', 'ردیف بیش از یک والد دارد.');
+        cursor = parents[0];
+      } finally { ancestor.doc.destroy(); }
+    }
+  }
   const source = await readNativeRow({ ...context, write: true });
-  let previous;
+  let previous, sourceSnapshot;
   try {
     if (source.revision !== expectedRevision) throw new ToolError('VERSION_CONFLICT', 'ردیف پس از خواندن تغییر کرده است.');
     previous = readNativeRelationIds(source, field.id);
+    sourceSnapshot = snapshotNativeCells(source, Object.keys(cells));
     applyNativeCells(source, fields, cells, actorUid);
   } finally { source.doc.destroy(); }
   const next = cells[field.id].row_ids;
@@ -1180,24 +1279,46 @@ async function updateRowWithReciprocal(context, fields, cells, expectedRevision,
       if (ids.length > 100) throw new ToolError('VALIDATION_ERROR', 'تعداد ارتباط‌های مقصد بیش از حد مجاز است.');
       if (ids.length === old.length && ids.every((value, index) => value === old[index])) continue;
       const values = { [reciprocalId]: { row_ids: ids } };
+      const snapshot = snapshotNativeCells(row, [reciprocalId]);
       applyNativeCells(row, reverseFields, values, actorUid);
-      updates.push({ context: targetContext, revision: row.revision, values });
+      updates.push({ context: targetContext, revision: row.revision, values,
+        snapshot });
     } finally { row.doc.destroy(); }
   }
-  const confirmed = [];
-  let sourceConfirmed = false, currentId = rowId;
+  const confirmed = [], applied = [];
+  let sourceConfirmed = false, currentId = rowId, sourceAfter;
   try {
-    await updateNativeRow(context, fields, cells, expectedRevision, actorUid);
+    sourceAfter = await updateNativeRow(context, fields, cells, expectedRevision, actorUid);
     sourceConfirmed = true;
     for (const item of updates) {
       currentId = item.context.rowId;
-      await updateNativeRow(item.context, reverseFields, item.values, item.revision, actorUid);
+      const saved = await updateNativeRow(item.context, reverseFields, item.values, item.revision, actorUid);
+      applied.push({ ...item, after: saved.revision });
       confirmed.push(currentId);
     }
   } catch (error) {
+    // Compensate only writes whose returned revision is still current. An
+    // uncertain write is never repeated or overwritten automatically.
+    const restored = [], restoreFailed = [];
+    const definitive = error instanceof ToolError && ['VERSION_CONFLICT', 'PERMISSION_DENIED',
+      'VALIDATION_ERROR', 'RESOURCE_NOT_FOUND'].includes(error.code);
+    for (const item of definitive ? [...applied].reverse() : []) {
+      try {
+        await restoreNativeCells(item.context, [reciprocalId], item.snapshot, item.after, actorUid);
+        restored.push(item.context.rowId);
+      } catch { restoreFailed.push(item.context.rowId); }
+    }
+    let sourceRestored = false;
+    if (sourceConfirmed && definitive) {
+      try {
+        await restoreNativeCells(context, Object.keys(cells), sourceSnapshot, sourceAfter.revision, actorUid);
+        sourceRestored = true;
+      } catch { /* Preserve concurrent changes for reconciliation. */ }
+    }
     throw new ToolError('PARTIAL_FAILURE', 'نتیجه همگام‌سازی ارتباط دوطرفه کامل تأیید نشد. ردیف‌ها را بررسی کنید.', false,
       { source_row_id: rowId, source_confirmed: sourceConfirmed, target_database_id: targetId,
-        confirmed_target_rows: confirmed, uncertain_row_id: currentId, cause: error.code ?? 'UPSTREAM_ERROR' });
+        confirmed_target_rows: confirmed, uncertain_row_id: currentId, cause: error.code ?? 'UPSTREAM_ERROR',
+        rollback: { attempted: definitive, source_restored: sourceRestored, restored_target_rows: restored, failed_target_rows: restoreFailed } });
   }
   return { row_id: rowId, accepted: true, reciprocal_row_ids: confirmed };
 }
@@ -1390,11 +1511,13 @@ async function createTwoWayRelation({ cloud, token, workspaceId, base }, args, f
   }
   const forward = { id: fieldId, name: args.name, type: 10, options: {
     database_id: targetId, is_two_way: true, reciprocal_field_id: reciprocalId,
-    reciprocal_field_name: reciprocalName, source_limit: args.source_limit === 'one' ? 1 : 0, target_limit: 0,
+    reciprocal_field_name: reciprocalName, source_limit: args.source_limit === 'one' || args.hierarchical ? 1 : 0, target_limit: 0,
+    ...(args.hierarchical ? { hambaft_hierarchy_role: 'parent' } : {}),
   } };
   const reverse = { id: reciprocalId, name: reciprocalName, type: 10, options: {
     database_id: sourceId, is_two_way: true, reciprocal_field_id: fieldId,
     source_limit: args.reciprocal_limit === 'one' ? 1 : 0, target_limit: 0,
+    ...(args.hierarchical ? { hambaft_hierarchy_role: 'children' } : {}),
   } };
   const check = async (context, definitions, revision) => {
     const state = await readNativeDatabase(context);
@@ -2380,6 +2503,101 @@ export async function executeExtended(name, args, context) {
   const base = '/api/workspace/' + workspaceId;
   const workspace = await workspaceInfo(cloud, token, workspaceId);
   const request = (path, method, body) => cloud(path, token, { method, ...(body === undefined ? {} : { body }) });
+  if (name === 'get_supported_cell_formats') return {
+    keys: 'database_field_id',
+    formats: {
+      text: 'string', number: 'finite number', checkbox: 'boolean', url: 'http(s) URL',
+      select: 'option name or {id}', multi_select: 'array of option names or {id}',
+      date: 'YYYY-MM-DD, ISO 8601, or {start,end?,include_time?}',
+      person: 'array of workspace user UUIDs', relation: 'array of row UUIDs or {row_ids: [...]}',
+      checklist: '{options: [{id,name,color}], selected_option_ids: [...]}',
+    },
+    readonly: ['created_time', 'last_edited_time', 'created_by', 'last_edited_by', 'formula', 'rollup'],
+    notes: ['مقادیر ارتباط دوطرفه به مجوز ویرایش پایگاه مقصد نیاز دارند.', 'شناسه گزینه‌ها از اسکیمای پایگاه خوانده می‌شود.'],
+  };
+  if (['validate_database_row', 'preview_create_database_row', 'validate_cell_value'].includes(name)) {
+    const preview = name === 'preview_create_database_row';
+    await databaseAccess(cloud, token, base, args.database_id, preview);
+    const input = name === 'validate_cell_value' ? { [args.field_id]: args.value } : args.cells;
+    const native = { cloud, token, workspaceId, databaseId: args.database_id };
+    const fields = await hydrateRelationFields(native, await cloud(base + '/database/' + args.database_id + '/fields', token), [input]);
+    const normalized = await validateCells(cloud, token, base, fields, input, true);
+    if (preview) await prepareRowCreations(context, args.database_id, [input]);
+    const state = await readNativeDatabase(native);
+    try { return { valid: true, normalized_cells: normalized, revision: state.revision, writes: false }; }
+    finally { state.doc.destroy(); }
+  }
+  if (name === 'resume_operation') return executeExtended('resume_mcp_operation', args, context);
+  if (['get_operation_status', 'get_operation_result', 'list_failed_operations', 'reconcile_operation'].includes(name)) {
+    if (!store) throw new ToolError('UNSUPPORTED_CAPABILITY', 'تاریخچه عملیات در دسترس نیست.');
+    const publicStatus = (id, op) => ({ operation_id: id, operation: op.name,
+      status: op.status === 'complete' ? 'succeeded' : op.status === 'pending' ? 'pending' : op.status,
+      started_at: op.started, ...(op.finished ? { finished_at: op.finished } : {}),
+      ...(op.error_code ? { error_code: op.error_code } : {}),
+      ...(typeof op.error_details?.stage === 'string' ? { stage: op.error_details.stage } : {}) });
+    if (name === 'list_failed_operations') return store.read((state) => ({
+      operations: Object.entries(state.operations ?? {}).filter(([, op]) => op.userId === userId &&
+        op.workspaceId === workspaceId && ['failed', 'unknown'].includes(op.status))
+        .sort((a, b) => b[1].started - a[1].started).slice(0, args.limit ?? 50).map(([id, op]) => publicStatus(id, op)),
+    }));
+    const op = await store.read((state) => state.operations?.[args.operation_id]);
+    if (!op || op.userId !== userId || op.workspaceId !== workspaceId) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات پیدا نشد.');
+    const status = publicStatus(args.operation_id, op);
+    if (name === 'get_operation_status') return status;
+    const detail = op.error_details ?? {};
+    if (name === 'reconcile_operation') {
+      if (op.name !== 'create_relation_field' || !detail.forward || !detail.reverse) {
+        return { ...status, reconciliation: 'manual_review_required' };
+      }
+      const sourceId = detail.source_database_id, targetId = detail.target_database_id;
+      if (!isUuid(sourceId) || !isUuid(targetId)) throw new ToolError('VERSION_CONFLICT', 'فراداده عملیات معتبر نیست.');
+      const sides = [];
+      for (const [databaseId, definition] of [[sourceId, detail.forward], [targetId, detail.reverse]]) {
+        await databaseAccess(cloud, token, base, databaseId);
+        const state = await readNativeDatabase({ cloud, token, workspaceId, databaseId });
+        try {
+          const field = describeNativeFields(state).find((f) => f.id === definition.id);
+          const matches = !!field && field.type === definition.type && field.name === definition.name &&
+            Object.entries(definition.options).every(([key, value]) => field.options[key] === value);
+          sides.push({ database_id: databaseId, field_id: definition.id, revision: state.revision,
+            state: !field ? 'missing' : matches ? 'matching' : 'conflicting' });
+        } finally { state.doc.destroy(); }
+      }
+      return { ...status, sides, reconciliation: sides.some((s) => s.state === 'conflicting') ? 'conflict' :
+        sides.every((s) => s.state === 'matching') ? 'applied' : 'incomplete' };
+    }
+    if (op.status !== 'complete') return { ...status, result: null };
+    const result = op.result ?? {};
+    const db = result.database_id ?? op.resourceRefs?.database_id;
+    if (!isUuid(db) || !['create_database_row', 'update_database_row', 'create_relation_field',
+      'create_database_view', 'create_dashboard'].includes(op.name)) {
+      throw new ToolError('UNSUPPORTED_CAPABILITY', 'بازخوانی نتیجه کامل این عملیات پشتیبانی نمی‌شود.');
+    }
+    await databaseAccess(cloud, token, base, db);
+    const target = result.target_database_id ?? op.resourceRefs?.target_database_id;
+    if (isUuid(target)) await databaseAccess(cloud, token, base, target);
+    if (isUuid(result.view_id)) await pageInfo(cloud, token, base, result.view_id);
+    if (isUuid(result.row_id)) {
+      const row = await readNativeRow({ cloud, token, workspaceId, databaseId: db, rowId: result.row_id });
+      row.doc.destroy();
+    }
+    const allowed = ['database_id', 'target_database_id', 'view_id', 'row_id', 'field_id', 'reciprocal_field_id', 'revision'];
+    return { ...status, result: Object.fromEntries(allowed.filter((key) => typeof result[key] === 'string').map((key) => [key, result[key]])) };
+  }
+  if (['check_database_integrity', 'get_database_primary_view', 'restore_database_view', 'repair_database_integrity'].includes(name)) {
+    const native = { cloud, token, workspaceId, databaseId: args.database_id, store, userId };
+    if (name === 'restore_database_view' || name === 'repair_database_integrity') return restoreDatabaseView(native, args);
+    const report = await inspectDatabaseIntegrity(native);
+    return name === 'get_database_primary_view' ? { database_id: args.database_id,
+      governing_view_id: report.governing_view_id, view: report.views.find((v) => v.view_id === report.governing_view_id) ?? null,
+      revision: report.revision } : report;
+  }
+  if (['get_subtable_field', 'create_subtable_field', 'set_subtable_relation', 'update_subtable_field',
+    'query_subtable_rows', 'create_subtable_row', 'update_subtable_row', 'link_subtable_row',
+    'unlink_subtable_row', 'delete_subtable_row', 'get_row_detail_layout', 'set_row_detail_layout',
+    'reset_row_detail_layout', 'set_row_detail_width', 'set_row_property_pinned', 'set_row_property_order', 'set_row_detail_tabs'].includes(name)) {
+    return rowDetailsTool(name, args, context, { databaseAccess, executeExtended, assertPageWritable, pageInfo });
+  }
   if (name === 'get_capabilities') return {
     schema_version: '1.0', tools: [
       { name: 'list_databases', scope: 'read', destructive: false },
@@ -4372,6 +4590,11 @@ export async function executeExtended(name, args, context) {
     if (name === 'create_relation_field' && (args.reciprocal_name || args.reciprocal_limit) && !args.two_way) {
       throw new ToolError('VALIDATION_ERROR', 'نام یا محدودیت معکوس به ارتباط دوطرفه نیاز دارد.');
     }
+    if (name === 'create_relation_field' && args.hierarchical &&
+        (!args.two_way || args.database_id !== args.target_database_id ||
+         args.source_limit === 'unlimited' || args.reciprocal_limit === 'one')) {
+      throw new ToolError('VALIDATION_ERROR', 'سلسله‌مراتب به ارتباط دوطرفه همین پایگاه با یک والد نیاز دارد.');
+    }
     if (name === 'create_relation_field' && args.two_way) {
       return createTwoWayRelation({ cloud, token, workspaceId, base }, args, randomBytes(6).toString('base64url'));
     }
@@ -4890,7 +5113,7 @@ export async function executeExtended(name, args, context) {
   }
   if (name === 'append_markdown') {
     return appendDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id },
-      parseSimpleMarkdown(args.markdown), args.expected_revision);
+      parseSimpleMarkdown(args.markdown, { inline: true }), args.expected_revision);
   }
   if (name === 'append_blocks') {
     return appendDocumentBlocks({ cloud, token, workspaceId, pageId: args.page_id }, args.blocks, args.expected_revision);
@@ -5517,7 +5740,7 @@ export async function executeExtended(name, args, context) {
       });
       await request(safePagePath(base, preview.viewId) + '/move-to-trash', 'POST');
       try {
-        const revision = await mutateNativeDatabase(native, preview.revision, (state) => removeNativeLinkedView(state, preview.viewId));
+        const revision = await mutateNativeDatabase({ ...native, allowedRemovedViewId: preview.viewId }, preview.revision, (state) => removeNativeLinkedView(state, preview.viewId));
         return { deleted: true, view_id: preview.viewId,
           inverse: { operation: 'restore_view', database_id: preview.databaseId, view_id: preview.viewId, revision } };
       } catch (error) {
@@ -5818,9 +6041,12 @@ export async function runAudited(name, args, context, execute) {
     if (existing) {
       if (existing.fingerprint !== fingerprint) throw new ToolError('VERSION_CONFLICT', 'کلید تکراری با درخواست دیگری استفاده شده است.');
       if (existing.status === 'complete') return { result: existing.result };
-      throw new ToolError('VERSION_CONFLICT', 'نتیجه عملیات قبلی نامشخص است؛ تاریخچه را بررسی کنید.');
+      throw new ToolError('VERSION_CONFLICT', 'نتیجه عملیات قبلی نامشخص است؛ تاریخچه را بررسی کنید.', false,
+        { operation_id: operationId, status: existing.status });
     }
-    state.operations[operationId] = { userId, workspaceId, name, fingerprint, status: 'pending', started: Date.now() };
+    const resourceRefs = Object.fromEntries(['database_id', 'target_database_id', 'page_id', 'view_id', 'row_id', 'parent_id']
+      .filter((key) => isUuid(args[key])).map((key) => [key, args[key]]));
+    state.operations[operationId] = { userId, workspaceId, name, fingerprint, resourceRefs, status: 'pending', started: Date.now() };
     return null;
   });
   if (previous) {
@@ -5836,7 +6062,7 @@ export async function runAudited(name, args, context, execute) {
       throw new ToolError('PERMISSION_DENIED', 'مجوز حذف برای بازخوانی عملیات کافی نیست.');
     }
     if (['update_template', 'delete_template'].includes(name)) await assertPageWritable(cloud, token, base, args.template_id);
-    if (name === 'resume_mcp_operation') {
+    if (name === 'resume_mcp_operation' || name === 'resume_operation') {
       const original = await store.read((state) => state.operations?.[args.operation_id]);
       if (!original || original.userId !== userId || original.workspaceId !== workspaceId) throw new ToolError('RESOURCE_NOT_FOUND', 'عملیات پیدا نشد.');
       if (previous.result.database_id) await databaseAccess(cloud, token, base, previous.result.database_id, true);
@@ -5933,7 +6159,7 @@ export async function runAudited(name, args, context, execute) {
       ...(error instanceof ToolError ? { error_code: error.code, error_details: error.details } : {}),
       finished: Date.now(),
     }));
-    if (error instanceof ToolError && error.code === 'PARTIAL_FAILURE') {
+    if (error instanceof ToolError) {
       error.details = { ...error.details, operation_id: operationId };
     }
     throw error;

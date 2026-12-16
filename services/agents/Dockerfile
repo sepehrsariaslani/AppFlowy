@@ -8,7 +8,7 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/gmail-reply.js services/agents/mailbox.js \
      services/agents/chatgpt.js services/agents/chatgpt-connect.mjs services/agents/codex.js \
      services/agents/oauth.js services/agents/runtime.js services/agents/scheduler.js \
-     services/agents/security.js services/agents/server.js services/agents/store.js \
+     services/agents/security.js services/agents/attachments.js services/agents/server.js services/agents/store.js \
      services/agents/tools.js services/agents/schema.sql ./
 COPY services/local-mcp/oauth.js /app/services/local-mcp/oauth.js
 USER node

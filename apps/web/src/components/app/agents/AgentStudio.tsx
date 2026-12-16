@@ -1,5 +1,5 @@
 import { AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { ArrowUp, ExternalLink, Link2, MessageSquare } from 'lucide-react';
+import { ArrowUp, ExternalLink, Link2, MessageSquare, Paperclip, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useAppOutline } from '@/components/app/app.hooks';
@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
-import { AgentError, agentApi, type Agent, type AgentData, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
+import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
+import { readChatAttachment } from './attachments';
 import { useAgentTranslation as useTranslation } from './i18n';
 import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
@@ -129,6 +130,43 @@ function ErrorMessage({ code }: { code?: string }) {
   const { t } = useTranslation();
 
   return <p role='alert' className='text-sm text-text-error'>{code ? t('agentStudio.error.' + code,{defaultValue:t('agentStudio.unavailable')}) : t('agentStudio.unavailable')}</p>;
+}
+
+function CopyMessage({ text }: { text: string }) {
+  const { t } = useTranslation();
+  const [state,setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setState('copied'); }
+    catch { setState('failed'); }
+  };
+
+  return <span className='inline-flex items-center gap-1'>
+    <Button variant='ghost' size='sm' onClick={() => void copy()}>{t('agentStudio.copyMessage')}</Button>
+    {state !== 'idle' && <span role='status' className='text-xs text-text-secondary'>{t(state === 'copied' ? 'agentStudio.messageCopied' : 'agentStudio.copyFailed')}</span>}
+  </span>;
+}
+
+function UserMessage({ text, attachments, canFork, onFork }: { text: string; attachments?: AttachmentInfo[]; canFork: boolean; onFork: (text: string) => Promise<boolean> }) {
+  const { t } = useTranslation();
+  const [editing,setEditing] = useState(false);
+  const [draft,setDraft] = useState(text);
+
+  return <div className='flex max-w-[90%] flex-col items-end gap-1 self-end'>
+    {editing ? <div className='w-full rounded-xl border border-border-primary p-3'>
+      <textarea aria-label={t('agentStudio.editMessage')} dir='auto' rows={4} value={draft} onChange={e => setDraft(e.target.value)} className={fieldClass} />
+      <div className='flex flex-wrap gap-2'>
+        <Button size='sm' disabled={!canFork || !draft.trim()} onClick={() => void onFork(draft).then(ok => { if (ok) setEditing(false); })}>{t('agentStudio.saveAsBranch')}</Button>
+        <Button size='sm' variant='ghost' onClick={() => { setDraft(text); setEditing(false); }}>{t('agentStudio.cancelEdit')}</Button>
+      </div>
+    </div> : <>
+      <p dir='auto' className='rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{text}</p>
+      {attachments?.map((file,i) => <span key={i} dir='auto' className='rounded-md bg-fill-content px-2 py-1 text-xs text-text-secondary'><Paperclip size={12} className='inline' /> {file.name}</span>)}
+      <div className='flex flex-wrap items-center gap-1'><CopyMessage text={text} />
+        {canFork && <Button size='sm' variant='ghost' onClick={() => { setDraft(text); setEditing(true); }}>{t('agentStudio.editMessage')}</Button>}
+      </div>
+    </>}
+  </div>;
 }
 
 function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
@@ -257,6 +295,10 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const [model,setModel] = useState('');
   const [effort,setEffort] = useState('');
   const [answers,setAnswers] = useState<Record<string,string>>({});
+  const [attachments,setAttachments] = useState<ChatAttachment[]>([]);
+  const [readingFiles,setReadingFiles] = useState(false);
+  const [fileError,setFileError] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
   const [createdId,setCreatedId] = useState<string>();
@@ -290,7 +332,20 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const effectiveModel = chosenModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
   const selectedModel = models.value?.find(m => m.id === (effectiveModel || agent.value?.data.model));
   const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
-  const canSend = Boolean(connected && selectedModel && (!id || chat.value) && !active && !busy);
+  const canSend = Boolean(connected && selectedModel && (!id || chat.value) && !active && !busy && !readingFiles);
+  const addFiles = async (files: File[]) => {
+    if (!files.length) return;
+    setReadingFiles(true); setFileError(false);
+    try {
+      if (attachments.length + files.length > 4) throw new Error('invalid_attachment');
+      const added = await Promise.all(files.map(readChatAttachment));
+      const all = [...attachments,...added];
+
+      if (all.filter(f => f.data).length > 3 || all.reduce((n,f) => n + (f.text?.trim().length ?? 0),0) > 40000) throw new Error('invalid_attachment');
+      setAttachments(all);
+    } catch { setFileError(true); }
+    finally { setReadingFiles(false); }
+  };
   const send = async (prompt: string) => {
     if (!prompt.trim() || !canSend) return false;
     setBusy(true); setError('');
@@ -303,12 +358,28 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
         chatId = created.id; setCreatedId(chatId);
       }
 
-      await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort});
+      await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort,...(attachments.length ? {attachments} : {})});
+      setAttachments([]); setFileError(false);
       follow.current = true;
       if (!id) go('chats',chatId);
       else { setRevision(x => x+1); scrollToEnd(); }
       return true;
     } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); return false; } finally { setBusy(false); }
+  };
+  const fork = async (runId: string, prompt: string) => {
+    if (!id || !connected || !selectedModel || busy || !prompt.trim()) return false;
+    if (agentChat && !window.confirm(t('agentStudio.confirmAgentBranch'))) return false;
+    setBusy(true); setError('');
+    try {
+      const suffix = ' · ' + t('agentStudio.branchSuffix');
+      const title = Array.from(chat.value?.data.name || t('agentStudio.newChat')).slice(0,160 - suffix.length).join('') + suffix;
+      const result = await agentApi<{id:string}>(workspace,'chats/' + id + '/fork','POST',
+        { runId, prompt, name:title, model:effectiveModel, effort:selectedEffort });
+
+      notifyAgentsChanged(workspace); go('chats',result.id);
+      return true;
+    } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); return false; }
+    finally { setBusy(false); }
   };
   const recordAnswer = useCallback((runId: string, text: string) => {
     setAnswers(old => old[runId] === text ? old : { ...old, [runId]:text });
@@ -363,9 +434,12 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
         const run = runById.get(message.role === 'user' ? message.id.slice(5) : message.id);
 
         if (!run) return null;
-        if (message.role === 'user') return <p dir='auto' className='max-w-[90%] self-end rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{run.prompt}</p>;
+        if (message.role === 'user') return <UserMessage key={run.id} text={run.prompt ?? ''} attachments={run.attachments}
+          canFork={run.status === 'completed' && connected && Boolean(selectedModel) && !busy}
+          onFork={text => fork(run.id,text)} />;
         return <RunView workspace={workspace} run={run} onAnswer={recordAnswer}
-          onChange={() => setRevision(x => x+1)} onProgress={scrollToEnd} />;
+          onChange={() => setRevision(x => x+1)} onProgress={scrollToEnd}
+          onFork={run.status === 'completed' && run.prompt && connected && selectedModel && !busy ? () => void fork(run.id,run.prompt!) : undefined} />;
       }}</ThreadPrimitive.Messages>
     </div>
     <div className='sticky bottom-0 z-10 bg-background-primary pb-4 pt-2'>
@@ -376,8 +450,16 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
       <ComposerPrimitive.Root className='rounded-xl border border-border-primary bg-background-primary p-3 shadow-sm focus-within:border-border-theme-thick'>
         <ComposerPrimitive.Input aria-label={t('agentStudio.message')} placeholder={t('agentStudio.chatPlaceholder')} minRows={3} maxRows={12} dir='auto'
           className='w-full resize-y bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary' />
+        {attachments.length > 0 && <div className='mb-2 flex flex-wrap gap-2'>{attachments.map((file,i) => <span key={i} dir='auto' className='flex items-center gap-1 rounded-md bg-fill-content px-2 text-xs text-text-secondary'>
+          {file.name}<button type='button' aria-label={t('agentStudio.removeAttachment')} onClick={() => setAttachments(old => old.filter((_,index) => index !== i))} className='min-h-9 min-w-9'><X size={14} className='mx-auto' /></button>
+        </span>)}</div>}
+        {fileError && <p role='alert' className='mb-2 text-sm text-text-error'>{t('agentStudio.invalidAttachment')}</p>}
+        <input ref={fileInput} type='file' multiple hidden accept='image/png,image/jpeg,image/webp,.txt,.md,.markdown,.csv,.json,.log'
+          onChange={e => { const files = Array.from(e.target.files ?? []); e.target.value = ''; void addFiles(files); }} />
         <div className='flex flex-wrap items-center justify-between gap-2'>
           <div className='flex min-w-0 flex-wrap items-center gap-2'>
+          <Button type='button' variant='ghost' size='sm' disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')}
+            title={t('agentStudio.attachmentHelp')} onClick={() => fileInput.current?.click()}><Paperclip size={16} aria-hidden='true' /></Button>
           {connected && models.value?.length ? <select aria-label={t('agentStudio.model')}
             className='min-h-9 min-w-0 max-w-full rounded-md bg-fill-content px-2 py-1 text-sm text-text-secondary'
             value={effectiveModel} onChange={e => { setModel(e.target.value); setEffort(''); }}>
@@ -403,7 +485,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   </ThreadPrimitive.Root></AssistantRuntimeProvider>;
 }
 
-function RunView({ workspace, run, onChange, onProgress, onAnswer }: { workspace: string; run: Run; onChange: () => void; onProgress: () => void; onAnswer: (id: string, text: string) => void }) {
+function RunView({ workspace, run, onChange, onProgress, onAnswer, onFork }: { workspace: string; run: Run; onChange: () => void; onProgress: () => void; onAnswer: (id: string, text: string) => void; onFork?: () => void }) {
   const { t } = useTranslation();
   const [events,setEvents] = useState<RunEvent[]>([]);
   const [error,setError] = useState(false);
@@ -441,13 +523,17 @@ function RunView({ workspace, run, onChange, onProgress, onAnswer }: { workspace
     catch { setError(true); }
   };
 
-  const answer = events.filter(e => e.type === 'delta').map(e => e.text).join('');
+  const answer = events.filter(e => e.type === 'delta').map(e => e.text).join('') || events.find(e => e.type === 'completed')?.text || '';
 
   return <article className='flex flex-col gap-4'>
     {!run.prompt && events.filter(e => e.type === 'user').map((e,i) => <p key={i} dir='auto' className='max-w-[90%] self-end rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{e.text}</p>)}
     {answer && <div className='flex items-start gap-3'>
       <span className='mt-1 shrink-0 rounded-lg bg-fill-content p-2 text-icon-primary'><MessageSquare size={17} aria-hidden='true' /></span>
       <div className='min-w-0 flex-1'><MessageMarkdown text={answer} /></div>
+    </div>}
+    {answer && run.status === 'completed' && <div className='flex flex-wrap items-center gap-1'>
+      <CopyMessage text={answer} />
+      {onFork && <Button size='sm' variant='ghost' onClick={onFork}>{t('agentStudio.regenerate')}</Button>}
     </div>}
     {events.filter(e => e.type === 'tool').map((e,i) => <p key={i} className='text-xs text-text-secondary'>{t('agentStudio.toolCall') + ' ' + (e.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply') : e.name?.startsWith('ext_') ? e.name : t('agentStudio.tool.' + e.name))}</p>)}
     {approval && !decided && run.status === 'approval' && <div className='rounded-md border border-border-primary p-3'>

@@ -79,8 +79,16 @@ export async function mutateNativeDatabase(context, expectedRevision, mutate) {
     const state = await readNativeDatabase(context);
     try {
       requireRevision(state.revision, expectedRevision, 'پایگاه داده پس از پیش‌نمایش تغییر کرده است.');
+      const originalViews = new Map([...state.database.get('views').entries()].map(([id, view]) =>
+        [id, view instanceof Y.Map ? view.get('id') : null]));
       const before = Y.encodeStateVector(state.doc);
       await mutate(state);
+      const views = state.database.get('views');
+      if (!(views instanceof Y.Map) || [...originalViews].some(([id, identity]) =>
+        id !== context.allowedRemovedViewId && (!(views.get(id) instanceof Y.Map) || views.get(id).get('id') !== identity))) {
+        throw new ToolError('VERSION_CONFLICT', 'تغییر ساختار یکی از نماهای موجود را حذف می‌کند. عملیات متوقف شد.');
+      }
+      const expectedViews = [...views.keys()];
       const afterRevision = nativeRevision(state.doc);
       const update = Y.encodeStateAsUpdate(state.doc, before);
       const current = await readNativeDatabase(context);
@@ -90,6 +98,15 @@ export async function mutateNativeDatabase(context, expectedRevision, mutate) {
       await context.cloud('/api/workspace/v1/' + context.workspaceId + '/collab/' + context.databaseId + '/web-update', context.token, {
         method: 'POST', body: { collab_type: 1, doc_state: Array.from(update) },
       });
+      if (context.verifyViews !== false) {
+        const saved = await readNativeDatabase(context);
+        try {
+          const actual = saved.database.get('views');
+          const missing = expectedViews.filter((id) => !actual.has(id));
+          if (missing.length) throw new ToolError('PARTIAL_FAILURE', 'پس از نوشتن، وجود همه نماها تأیید نشد.', false,
+            { database_id: context.databaseId, missing_view_ids: missing, stage: 'verify_views' });
+        } finally { saved.doc.destroy(); }
+      }
       return afterRevision;
     } finally { state.doc.destroy(); }
   });

@@ -13,7 +13,9 @@ export type Named = Item<{ name: string; description?: string; instructions?: st
 export type Connection = Item<{ name: string; provider: string; tools?: string[] }>;
 export type Trigger = Item<{ name: string; agentId: string; type: 'interval' | 'change'; minutes?: number; objectId?: string; objectType?: string; prompt: string }>;
 export type Status = { chatgptAvailable: boolean; chatgptCodexAvailable: boolean; chatgptImportAvailable: boolean; chatgptEnrollmentAvailable: boolean; activeChatgptId: string | null; googleAvailable: boolean; githubAvailable: boolean; connections: Connection[]; mcpServers: string[]; tools: { name: string; write: boolean }[] };
-export type Run = { id: string; chat_id: string; status: string; prompt?: string };
+export type AttachmentInfo = { name: string; mediaType: string };
+export type ChatAttachment = AttachmentInfo & { text?: string; data?: string };
+export type Run = { id: string; chat_id: string; status: string; prompt?: string; attachments?: AttachmentInfo[] };
 export type RunEvent = { type: string; text?: string; name?: string; args?: Record<string, unknown>; digest?: string; description?: string; code?: string; approved?: boolean };
 export class AgentError extends Error {
   constructor(public code: string) { super(code); }

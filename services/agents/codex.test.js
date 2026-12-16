@@ -118,6 +118,10 @@ test('Codex streams text and returns tool requests for Hambaft approval',async()
   assert.equal(f.thread.dynamicTools[0].tools[0].name,'read_page');
   assert.equal(f.turn.effort,'medium');
   assert.equal(f.turn.sandboxPolicy,undefined);
+  await f.api.turn(p,{...opts,history:[{role:'user',content:[{type:'input_text',text:'Describe'},
+    {type:'input_image',image_url:'data:image/png;base64,abc='}]}]});
+  assert.deepEqual(f.turn.input.at(-1),{type:'image',url:'data:image/png;base64,abc='});
+  assert.ok(!f.turn.input[0].text.includes('abc='));
   f.mode='tool';
   const result=await f.api.turn(p,opts);
   assert.equal(result.call.name,'read_page');

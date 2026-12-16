@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Problem, requireId, validateObject } from './security.js';
+import { Problem, requireId, textValue, validateObject } from './security.js';
 
 export class Store {
   constructor(pool) { this.pool = pool; }
@@ -41,7 +41,7 @@ export class Store {
     const result = await this.pool.query('DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind=$4', [id,p.workspace,p.user,kind]);
     if (!result.rowCount) throw new Problem(404,'not_found');
   }
-  async createRun(p, { chatId, agentId, prompt, model, effort, triggerId, occurrence }) {
+  async createRun(p, { chatId, agentId, prompt, model, effort, attachments=[], triggerId, occurrence }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -50,7 +50,7 @@ export class Store {
         if (!inserted.rowCount) { await client.query('ROLLBACK'); return null; }
       }
       const id = randomUUID();
-      const data = { principal: p, prompt, model, ...(effort ? { effort } : {}), history: [], steps: 0, triggerId: triggerId ?? null };
+      const data = { principal: p, prompt, model, ...(effort ? { effort } : {}), ...(attachments.length ? {attachments} : {}), history: [], steps: 0, triggerId: triggerId ?? null };
       await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)", [id,p.workspace,p.user,chatId,agentId ?? null,data]);
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)', [id,{type:'user',text:prompt}]);
       await client.query('COMMIT');
@@ -67,9 +67,39 @@ export class Store {
     if (!r) throw new Problem(404,'not_found');
     return r;
   }
+  async forkChat(p,chatId,runId,{prompt,model,effort,name}) {
+    requireId(chatId); requireId(runId);
+    const client=await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const source=(await client.query("SELECT data FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind='chat' FOR SHARE",[chatId,p.workspace,p.user])).rows[0];
+      const target=(await client.query("SELECT created_at::text AS created_at,data FROM hambaft_agents.runs WHERE id=$1 AND chat_id=$2 AND workspace_id=$3 AND owner_id=$4 AND status='completed'",[runId,chatId,p.workspace,p.user])).rows[0];
+      if (!source || !target) throw new Problem(404,'not_found');
+      const chat=randomUUID(), run=randomUUID(), agentId=source.data.agentId ?? null;
+      const title=textValue(name || source.data.name,160);
+      await client.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'chat',$4)",[chat,p.workspace,p.user,{name:title,agentId}]);
+      // Copy completed text into the new chat without replaying any tools.
+      const previous=(await client.query(`SELECT data,created_at FROM hambaft_agents.runs
+        WHERE chat_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed'
+        AND (created_at,id)<($4::timestamptz,$5::uuid) ORDER BY created_at DESC,id DESC LIMIT 200`,[chatId,p.workspace,p.user,target.created_at,runId])).rows.reverse();
+      for (const old of previous) {
+        const id=randomUUID(), data={principal:p,prompt:old.data.prompt,result:old.data.result ?? '',...(old.data.attachments?.length ? {attachments:old.data.attachments} : {}),history:[],steps:0};
+        await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data,created_at) VALUES($1,$2,$3,$4,$5,'completed',$6,$7)",[id,p.workspace,p.user,chat,agentId,data,old.created_at]);
+        await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2),($1,$3),($1,$4)',[id,{type:'user',text:data.prompt},{type:'delta',text:data.result},{type:'completed'}]);
+      }
+      const data={principal:p,prompt,model,...(effort ? {effort} : {}),...(target.data?.attachments?.length ? {attachments:target.data.attachments} : {}),history:[],steps:0,triggerId:null};
+      await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)",[run,p.workspace,p.user,chat,agentId,data]);
+      await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)',[run,{type:'user',text:prompt}]);
+      await client.query('COMMIT');
+      return {id:chat,runId:run};
+    } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
+  }
   async runs(p,chatId) {
     if (chatId) requireId(chatId);
-    return (await this.pool.query("SELECT id,chat_id,agent_id,status,created_at,updated_at,data->>'prompt' AS prompt FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3) ORDER BY created_at DESC LIMIT 200",[p.workspace,p.user,chatId ?? null])).rows;
+    return (await this.pool.query(`SELECT id,chat_id,agent_id,status,created_at,updated_at,data->>'prompt' AS prompt,
+      (SELECT coalesce(jsonb_agg(jsonb_build_object('name',a->>'name','mediaType',a->>'mediaType')),'[]'::jsonb)
+       FROM jsonb_array_elements(coalesce(data->'attachments','[]'::jsonb)) a) AS attachments
+      FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3) ORDER BY created_at DESC LIMIT 200`,[p.workspace,p.user,chatId ?? null])).rows;
   }
   async events(p,id,after) {
     await this.run(p,id);

@@ -276,7 +276,15 @@ export function makeCodex({pool,store,vault,env,createRpc=(dir)=>new CodexRpc(en
           tools:tools.map(t=>({type:'function',name:t.name,description:t.description,inputSchema:t.parameters}))}] : []
       });
       const threadId=thread.thread.id;
-      const transcript=history.filter(x=>['user','assistant','function_call','function_call_output','message'].includes(x.role ?? x.type));
+      const images=[];
+      const transcript=history.filter(x=>['user','assistant','function_call','function_call_output','message'].includes(x.role ?? x.type)).map((item,index)=>{
+        if (item.role!=='user' || !Array.isArray(item.content)) return item;
+        const content=item.content.map(part=>{
+          if (part.type==='input_image') { images.push({index,url:part.image_url}); return '[image attached to message '+index+']'; }
+          return part.text ?? '';
+        }).join('\n');
+        return {...item,content};
+      });
       const input=JSON.stringify(transcript);
       if (input.length>2_000_000) throw new Problem(413,'history_too_large');
       let text='',writes=Promise.resolve(),settled=false,resolve,reject;
@@ -316,7 +324,8 @@ export function makeCodex({pool,store,vault,env,createRpc=(dir)=>new CodexRpc(en
       try {
         await rpc.request('turn/start',{threadId,model,approvalPolicy:'never',
           ...(effort ? {effort} : {}),
-          input:[{type:'text',text:'Conversation transcript as JSON. Continue the conversation.\n'+input}]});
+          input:[{type:'text',text:'Conversation transcript as JSON. Continue the conversation.\n'+input},
+            ...images.flatMap(image=>[{type:'text',text:'Image from conversation message '+image.index},{type:'image',url:image.url}])]});
         const result=await done;
         await writes;
         return result;

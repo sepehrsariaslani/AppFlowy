@@ -12,6 +12,7 @@ import { Problem, vault, requireId, textValue } from './security.js';
 import { toolCatalog } from './tools.js';
 import { chatgptVmAccess, enrollChatgptVm, importChatgpt, selfHostedChatgpt } from './chatgpt.js';
 import { makeCodex } from './codex.js';
+import { validateAttachments } from './attachments.js';
 
 const kinds=['agent','skill','chat','connection','trigger','settings'];
 const terminal=['completed','failed','cancelled','uncertain','approval'];
@@ -168,8 +169,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           return json(res,200,row ?? {enabled:false});
         }
       }
-      if (resource==='chats' && id && action==='run' && req.method==='POST') {
-        const chat=await store.get(p,'chat',id), input=await body(req);
+      if (resource==='chats' && id && ['run','fork'].includes(action) && req.method==='POST') {
+        const chat=await store.get(p,'chat',id), input=await body(req,9*1024*1024);
         const prompt=textValue(input.prompt,20000);
         if (!prompt) throw new Problem(400,'invalid_text');
         const agentId=chat.data.agentId;
@@ -180,7 +181,11 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           const selected=(await runtime.models(p)).find(m=>m.id===(model || agent?.data.model));
           if (!selected?.supportedEfforts?.includes(effort)) throw new Problem(400,'invalid_effort');
         }
-        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model,effort}));
+        if (action==='fork') {
+          const name=textValue(input.name ?? '',160);
+          return json(res,201,await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,name}));
+        }
+        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model,effort,attachments:validateAttachments(input.attachments)}));
       }
       if (resource==='runs') {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));

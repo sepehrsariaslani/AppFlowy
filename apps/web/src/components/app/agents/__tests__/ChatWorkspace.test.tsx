@@ -179,3 +179,44 @@ it('keeps the message when sending fails', async () => {
   await waitFor(() => expect(input.value).toBe('پیام من'));
   expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST', expect.anything());
 });
+
+it('edits a completed message into a separate conversation', async () => {
+  mockItem = 'chat-1';
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    if (path === 'objects/chat/chat-1') return Promise.resolve({ id:'chat-1', data:{ name:'گفتگو' } });
+    if (path === 'runs?chatId=chat-1') return Promise.resolve([{ id:'run-1', status:'completed', prompt:'سلام' }]);
+    if (path === 'chats/chat-1/fork') return Promise.resolve({ id:'branch-1' });
+    return Promise.resolve({});
+  });
+  mockStream.mockResolvedValue(undefined);
+  render(<AgentStudio />);
+  const edit = await screen.findByRole('button', { name:'agentStudio.editMessage' });
+
+  fireEvent.click(edit);
+  fireEvent.change(screen.getByRole('textbox', { name:'agentStudio.editMessage' }), { target:{ value:'سلام دوباره' } });
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.saveAsBranch' }));
+  await waitFor(() => expect(mockGo).toHaveBeenCalledWith('chats','branch-1'));
+  expect(mockApi).toHaveBeenCalledWith('workspace','chats/chat-1/fork','POST',
+    expect.objectContaining({ runId:'run-1', prompt:'سلام دوباره', model:'one' }));
+});
+
+it('sends an attached text file with the message', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    return Promise.resolve({});
+  });
+  const { container } = render(<AgentStudio />);
+
+  await screen.findByRole('option', { name:'One' });
+  const file = new File(['متن فایل'],'notes.txt',{type:'text/plain'});
+  fireEvent.change(container.querySelector('input[type=file]')!, { target:{ files:[file] } });
+  expect(await screen.findByText('notes.txt')).toBeTruthy();
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' });
+  fireEvent.change(input, { target:{ value:'خلاصه کن' } });
+  fireEvent.keyDown(input, { key:'Enter' });
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    expect.objectContaining({ prompt:'خلاصه کن', attachments:[{name:'notes.txt',mediaType:'text/plain',text:'متن فایل'}] })));
+});
