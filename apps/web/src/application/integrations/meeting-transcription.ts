@@ -8,10 +8,25 @@ export type TranscriptionState = 'starting' | 'recording' | 'stopping' | 'idle';
 
 export class MeetingRecordingError extends Error {
   constructor(
-    public readonly code: 'unsupported' | 'noSharedAudio' | 'alreadyRecording' | 'connectionFailed' | 'quotaExceeded'
+    public readonly code:
+      | 'unsupported'
+      | 'noSharedAudio'
+      | 'alreadyRecording'
+      | 'connectionFailed'
+      | 'quotaExceeded'
+      | 'localServiceUnavailable'
+      | 'localInferenceFailed'
   ) {
     super(code);
   }
+}
+
+export interface MeetingTranscriptionCallbacks {
+  onState: (state: TranscriptionState) => void;
+  onPartial: (text: string) => void;
+  onTranscript: (text: string, turnOrder?: number) => void;
+  onError: (error: unknown) => void;
+  onPendingDuration: (seconds: number) => void;
 }
 
 /** Own the capture tracks, audio graph, socket and quota reporting as one session. */
@@ -36,13 +51,7 @@ export class MeetingTranscription {
 
   constructor(
     private readonly workspaceId: string,
-    private readonly callbacks: {
-      onState: (state: TranscriptionState) => void;
-      onPartial: (text: string) => void;
-      onTranscript: (text: string, turnOrder?: number) => void;
-      onError: (error: unknown) => void;
-      onPendingDuration: (seconds: number) => void;
-    }
+    private readonly callbacks: MeetingTranscriptionCallbacks
   ) {}
 
   async start(source: MeetingAudioSource, pendingDuration = 0) {

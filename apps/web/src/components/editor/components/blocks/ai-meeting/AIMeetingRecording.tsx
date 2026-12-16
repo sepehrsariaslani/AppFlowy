@@ -1,3 +1,4 @@
+import { Settings2, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element } from 'slate';
@@ -9,8 +10,18 @@ import {
   MeetingAudioSource,
   MeetingRecordingError,
   MeetingTranscription,
+  MeetingTranscriptionCallbacks,
   TranscriptionState,
 } from '@/application/integrations/meeting-transcription';
+import {
+  readLocalMeetingASRConfig,
+  readMeetingConsentMode,
+  readMeetingTranscriptionProvider,
+  saveMeetingConsentMode,
+  type MeetingConsentMode,
+  type MeetingTranscriptionProvider,
+} from '@/application/integrations/local-meeting-asr';
+import { LocalModelMeetingTranscription } from '@/application/integrations/local-model-meeting-transcription';
 import { YjsEditor } from '@/application/slate-yjs';
 import { slateContentInsertToYData } from '@/application/slate-yjs/utils/convert';
 import {
@@ -24,6 +35,7 @@ import { AIMeetingBlockData, BlockType, SubscriptionPlan, YjsEditorKey } from '@
 import { useSubscriptionPlan } from '@/components/app/hooks/useSubscriptionPlan';
 import { useEditorContext } from '@/components/editor/EditorContext';
 import { Button } from '@/components/ui/button';
+import { MeetingSettingsDialog } from '@/components/app/meetings/MeetingSettingsDialog';
 import { getErrorMessage, isAPIErrorCode } from '@/utils/errors';
 
 export function AIMeetingRecording({
@@ -33,7 +45,6 @@ export function AIMeetingRecording({
   transcriptBlockId,
   pendingDuration = 0,
   onFinished,
-  hideStartButton = false,
 }: {
   workspaceId: string;
   viewId: string;
@@ -41,12 +52,11 @@ export function AIMeetingRecording({
   transcriptBlockId?: string;
   pendingDuration?: number;
   onFinished: () => void;
-  hideStartButton?: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { getSubscriptions } = useEditorContext();
   const editor = useSlateStatic() as YjsEditor;
-  const session = useRef<MeetingTranscription>();
+  const session = useRef<MeetingTranscription | LocalModelMeetingTranscription>();
   const attemptRef = useRef(0);
   const mounted = useRef(true);
   const finished = useRef(onFinished);
@@ -55,6 +65,11 @@ export function AIMeetingRecording({
   const [partial, setPartial] = useState('');
   const [error, setError] = useState('');
   const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [provider, setProvider] = useState<MeetingTranscriptionProvider>(readMeetingTranscriptionProvider);
+  const [consentMode, setConsentMode] = useState<MeetingConsentMode>(readMeetingConsentMode);
+  const [consentConfirmed, setConsentConfirmed] = useState(false);
+  const announcementPlayed = useRef(false);
   const getMeetingSubscriptions = useCallback(async () => {
     const subscriptions = await getSubscriptions?.();
 
@@ -102,7 +117,15 @@ export function AIMeetingRecording({
   }, [state]);
 
   const start = async (source: MeetingAudioSource) => {
-    if (session.current || !transcriptBlockId) return;
+    if (session.current || !transcriptBlockId || !consentConfirmed) return;
+    const localConfig = provider === 'local' ? readLocalMeetingASRConfig() : null;
+
+    if (provider === 'local' && !localConfig) {
+      setChoosing(false);
+      setError(t('document.aiMeeting.recordingErrors.localServiceUnavailable'));
+      setSettingsOpen(true);
+      return;
+    }
     const attempt = ++attemptRef.current;
     const isCurrent = () => attemptRef.current === attempt;
     let hasTranscript = false;
@@ -138,15 +161,30 @@ export function AIMeetingRecording({
       );
     };
 
-    const recording = new MeetingTranscription(workspaceId, {
+    const callbacks: MeetingTranscriptionCallbacks = {
       onState: (next) => {
         if (!isCurrent()) return;
         if (next === 'recording' || next === 'idle' || next === 'stopping')
-          updateMeeting({ recording_state: next === 'recording' ? 'recording' : 'idle', auto_start_recording: false });
+          updateMeeting({
+            recording_state: next === 'recording' ? 'recording' : 'idle',
+            auto_start_recording: false,
+            transcription_type: provider === 'local' ? 'localModel' : 'workspaceAI',
+            recording_provider: provider === 'local' ? 'localModel' : 'workspaceAI',
+          });
         if (!mounted.current) return;
         setState(next);
+        if (next === 'recording' && consentMode === 'announcement' && !announcementPlayed.current) {
+          announcementPlayed.current = true;
+          if (typeof window.speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
+            const notice = new SpeechSynthesisUtterance(t('meetings.consentAnnouncement'));
+            notice.lang = i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US';
+            window.speechSynthesis.speak(notice);
+          }
+        }
         if (next === 'idle') {
           session.current = undefined;
+          setConsentConfirmed(false);
+          announcementPlayed.current = false;
           if (hasTranscript)
             setTimeout(() => {
               if (mounted.current && isCurrent()) finished.current();
@@ -197,11 +235,16 @@ export function AIMeetingRecording({
       onPendingDuration: (seconds) => {
         updateMeeting({ pending_billing_duration: seconds });
       },
-    });
+    };
+
+    const recording = provider === 'local'
+      ? new LocalModelMeetingTranscription(localConfig!, callbacks)
+      : new MeetingTranscription(workspaceId, callbacks);
 
     session.current = recording;
     try {
-      await recording.start(source, pendingDuration);
+      if (recording instanceof LocalModelMeetingTranscription) await recording.start(source);
+      else await recording.start(source, pendingDuration);
     } catch (failure) {
       // A cancelled permission/token request may settle after another start.
       if (!isCurrent()) return;
@@ -211,26 +254,51 @@ export function AIMeetingRecording({
     }
   };
 
-  if (hideStartButton && state === 'idle' && !choosing && !error && !partial) return null;
-
   return (
     <div className='mt-3 flex flex-col gap-2 text-sm' contentEditable={false}>
-      {state === 'idle' ? (!hideStartButton && (
-        <Button
-          className='self-start'
-          variant='outline'
-          disabled={!transcriptBlockId}
-          onClick={() => setChoosing((current) => !current)}
-        >
-          {t('document.aiMeeting.startTranscribing')}
-        </Button>
-      )) : (
+      {state === 'idle' ? (
+        <div className='flex flex-wrap items-center gap-2'>
+          <Button
+            className='self-start'
+            disabled={!transcriptBlockId || !consentConfirmed}
+            onClick={() => setChoosing((current) => !current)}
+          >
+            {t('document.aiMeeting.startTranscribing')}
+          </Button>
+          <Button type='button' variant='ghost' size='icon' aria-label={t('meetings.settings.open')} title={t('meetings.settings.open')}
+            onClick={() => setSettingsOpen(true)}>
+            <Settings2 className='h-4 w-4' aria-hidden='true' />
+          </Button>
+        </div>
+      ) : (
         <div className='flex items-center gap-3'>
           <span role='status'>{t(`document.aiMeeting.recordingState.${state}`)}</span>
           <Button variant='outline' disabled={state === 'stopping'} onClick={() => void session.current?.stop()}>
             {t('document.aiMeeting.stopTranscribing')}
           </Button>
         </div>
+      )}
+      {state === 'idle' && (
+        <section className='rounded-lg border border-border-primary bg-surface-container-layer-01 p-3' aria-labelledby={`${blockId}-consent-title`}>
+          <h3 id={`${blockId}-consent-title`} className='text-sm font-semibold text-text-primary'>{t('meetings.consentTitle')}</h3>
+          <p className='mt-1 text-sm leading-6 text-text-secondary'>{t('meetings.consentDescription')}</p>
+          <p className='mt-1 text-xs leading-5 text-text-secondary'>{t('meetings.workspaceSummaryNotice')}</p>
+          <div className='mt-3 flex flex-wrap gap-2'>
+            <Button type='button' size='sm' variant={consentMode === 'manual' ? 'default' : 'outline'} aria-pressed={consentMode === 'manual'}
+              onClick={() => { setConsentMode('manual'); saveMeetingConsentMode('manual'); }}>
+              {t('meetings.consentManual')}
+            </Button>
+            <Button type='button' size='sm' variant={consentMode === 'announcement' ? 'default' : 'outline'} aria-pressed={consentMode === 'announcement'}
+              onClick={() => { setConsentMode('announcement'); saveMeetingConsentMode('announcement'); }}>
+              <Volume2 className='me-1 h-4 w-4' aria-hidden='true' />{t('meetings.consentAnnouncementChoice')}
+            </Button>
+          </div>
+          {consentMode === 'announcement' && <p className='mt-2 text-xs leading-5 text-text-secondary'>{t('meetings.announcementCaveat')}</p>}
+          <label className='mt-3 flex cursor-pointer items-start gap-2 text-sm text-text-secondary'>
+            <input type='checkbox' className='mt-1 accent-current' checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} />
+            <span>{t('meetings.consentConfirmation')}</span>
+          </label>
+        </section>
       )}
       {choosing && (
         <div className='rounded-lg border border-border-primary p-3'>
@@ -256,6 +324,14 @@ export function AIMeetingRecording({
           {quotaMessage}
         </p>
       )}
+      <MeetingSettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        onSaved={() => {
+          setProvider(readMeetingTranscriptionProvider());
+          setError('');
+        }}
+      />
     </div>
   );
 }

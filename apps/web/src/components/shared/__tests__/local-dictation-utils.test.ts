@@ -1,28 +1,28 @@
 import {
   audioFileExtension,
-  normalizeHandyApiOrigin,
   transcriptInsertion,
-} from '../handy-dictation-utils';
+} from '../local-dictation-utils';
+import { normalizeLocalMeetingASROrigin } from '@/application/integrations/local-meeting-asr';
 
-describe('Handy dictation URL validation', () => {
+describe('local model dictation URL validation', () => {
   it('accepts only local HTTP origins and removes a trailing slash', () => {
-    expect(normalizeHandyApiOrigin('http://localhost:8765/')).toBe('http://localhost:8765');
-    expect(normalizeHandyApiOrigin('http://127.0.0.1:8765')).toBe('http://127.0.0.1:8765');
-    expect(normalizeHandyApiOrigin('http://[::1]:8765')).toBe('http://[::1]:8765');
+    expect(normalizeLocalMeetingASROrigin('http://localhost:8766/')).toBe('http://localhost:8766');
+    expect(normalizeLocalMeetingASROrigin('http://127.0.0.1:8766')).toBe('http://127.0.0.1:8766');
+    expect(normalizeLocalMeetingASROrigin('http://[::1]:8766')).toBe('http://[::1]:8766');
   });
 
   it.each([
     'https://example.com',
-    'http://example.com:8765',
-    'https://localhost:8765',
-    'http://localhost:8765/api',
+    'http://example.com:8766',
+    'https://localhost:8766',
+    'http://localhost:8766/api',
     'http://user:secret@localhost:8765',
   ])('rejects a non-loopback or non-origin URL: %s', (value) => {
-    expect(() => normalizeHandyApiOrigin(value)).toThrow('invalid-address');
+    expect(() => normalizeLocalMeetingASROrigin(value)).toThrow('invalid-address');
   });
 });
 
-describe('Handy transcript insertion', () => {
+describe('local transcript insertion', () => {
   it('replaces the selected text and returns the caret after the transcript', () => {
     expect(transcriptInsertion('hello world', 6, 11, 'سلام')).toEqual({ text: 'hello سلام', caret: 10 });
   });
@@ -36,7 +36,7 @@ describe('Handy transcript insertion', () => {
   });
 });
 
-describe('Handy audio file extension', () => {
+describe('local audio file extension', () => {
   it.each([
     ['audio/webm;codecs=opus', 'webm'],
     ['audio/mp4', 'mp4'],

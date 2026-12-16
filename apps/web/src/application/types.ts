@@ -239,6 +239,8 @@ export interface AIMeetingBlockData extends BlockData {
   transcript_id?: string;
   transcript_language?: string;
   transcription_type?: string;
+  /** Source selected for the last recording: local GGUF or workspace AI. */
+  recording_provider?: 'localModel' | 'workspaceAI';
   youtube_caption_source?: { video_id: string; language: string; is_auto_generated: boolean };
   created_at?: string | number;
   last_modified?: string | number;

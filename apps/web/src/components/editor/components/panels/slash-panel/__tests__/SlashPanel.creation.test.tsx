@@ -11,6 +11,7 @@ import { SlashPanel } from '../SlashPanel';
 
 let mockAction: DatabaseViewCreationAction;
 let mockSearch = '';
+let mockMeetingEnabled = false;
 const mockRemoveContent = jest.fn();
 const mockClosePanel = jest.fn();
 const mockAddPage = jest.fn();
@@ -49,6 +50,7 @@ jest.mock('slate-react', () => ({
   },
 }));
 jest.mock('@/components/app/app.hooks', () => ({ useAIEnabled: () => false }));
+jest.mock('@/components/app/hooks/useMeetingEnabled', () => ({ useMeetingEnabled: () => mockMeetingEnabled }));
 jest.mock('@/components/chat', () => ({ useAIWriter: () => ({}) }));
 jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn() } }));
 jest.mock('@/components/_shared/popover', () => ({
@@ -143,6 +145,7 @@ describe('slash database view admission', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockSearch = '';
+    mockMeetingEnabled = false;
     mockEditor.selection = null;
     mockAction = { type: 'upgrade', requiresPro: true, reason: 'Requires Pro' };
     mockAddPage.mockResolvedValue({ view_id: 'created', database_id: 'database' });
@@ -422,5 +425,23 @@ describe('inline equation slash lifecycle in Strict Mode', () => {
     unmount();
     expect(Editor.rangeRefs(mockEditor).size).toBe(0);
     expect(mockFocus).not.toHaveBeenCalled();
+  });
+});
+
+describe('slash Notetaker availability', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSearch = '';
+    mockMeetingEnabled = true;
+    mockEditor.selection = null;
+  });
+
+  it('offers Notetaker when local transcription is enabled without workspace AI', () => {
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+
+    const notetaker = screen.getByTestId('slash-menu-aiTranscript');
+
+    expect(notetaker.getAttribute('aria-disabled')).not.toBe('true');
+    expect(screen.queryByTestId('slash-menu-askAIAnything')).toBeNull();
   });
 });

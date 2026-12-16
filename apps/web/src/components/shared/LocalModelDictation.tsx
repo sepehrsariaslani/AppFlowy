@@ -12,38 +12,29 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+  checkLocalMeetingASR,
+  DEFAULT_LOCAL_MEETING_ASR_ORIGIN,
+  normalizeLocalMeetingASROrigin,
+  readLocalMeetingASRConfig,
+  saveLocalMeetingASRConfig,
+  type LocalMeetingASRConfig,
+} from '@/application/integrations/local-meeting-asr';
 
 import {
   audioFileExtension,
-  DEFAULT_HANDY_API_ORIGIN,
-  MAX_HANDY_AUDIO_BYTES,
-  normalizeHandyApiOrigin,
-} from './handy-dictation-utils';
+  MAX_LOCAL_ASR_AUDIO_BYTES,
+} from './local-dictation-utils';
 
-type HandyConfig = { origin: string; token: string };
 type DictationStatus = 'idle' | 'starting' | 'recording' | 'transcribing';
-type HandyDictationProps = {
+type LocalModelDictationProps = {
   onTranscript: (text: string) => void;
   disabled?: boolean;
   size?: 'icon' | 'icon-xl';
   className?: string;
 };
 
-const CONFIG_ORIGIN_KEY = 'appflowy.handy.origin';
-const CONFIG_TOKEN_KEY = 'appflowy.handy.token';
 const MIME_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
-
-function readConfig(): HandyConfig | null {
-  try {
-    const origin = sessionStorage.getItem(CONFIG_ORIGIN_KEY);
-    const token = sessionStorage.getItem(CONFIG_TOKEN_KEY);
-
-    if (!origin || !token) return null;
-    return { origin: normalizeHandyApiOrigin(origin), token };
-  } catch {
-    return null;
-  }
-}
 
 function getRecorderMimeType(): string | undefined {
   if (typeof MediaRecorder === 'undefined') return undefined;
@@ -51,18 +42,20 @@ function getRecorderMimeType(): string | undefined {
 }
 
 function statusMessageKey(status: DictationStatus): string {
-  if (status === 'starting') return 'handyDictation.starting';
-  if (status === 'recording') return 'handyDictation.recording';
-  if (status === 'transcribing') return 'handyDictation.transcribing';
+  if (status === 'starting') return 'localDictation.starting';
+  if (status === 'recording') return 'localDictation.recording';
+  if (status === 'transcribing') return 'localDictation.transcribing';
   return '';
 }
 
-export function HandyDictation({ onTranscript, disabled = false, size = 'icon', className = '' }: HandyDictationProps) {
+export function LocalModelDictation({ onTranscript, disabled = false, size = 'icon', className = '' }: LocalModelDictationProps) {
   const { t, i18n } = useTranslation();
-  const [config, setConfig] = useState<HandyConfig | null>(readConfig);
+  const [config, setConfig] = useState<LocalMeetingASRConfig | null>(readLocalMeetingASRConfig);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [originInput, setOriginInput] = useState(config?.origin ?? DEFAULT_HANDY_API_ORIGIN);
+  const [originInput, setOriginInput] = useState(config?.origin ?? DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
   const [tokenInput, setTokenInput] = useState(config?.token ?? '');
+  const [modelInput, setModelInput] = useState(config?.modelId ?? '');
+  const [models, setModels] = useState<{ id: string; name: string }[]>([]);
   const [connecting, setConnecting] = useState(false);
   const [status, setStatus] = useState<DictationStatus>('idle');
   const [errorKey, setErrorKey] = useState('');
@@ -95,8 +88,10 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
   }, [errorKey, settingsOpen, t]);
 
   const openSettings = () => {
-    setOriginInput(config?.origin ?? DEFAULT_HANDY_API_ORIGIN);
+    setOriginInput(config?.origin ?? DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
     setTokenInput(config?.token ?? '');
+    setModelInput(config?.modelId ?? '');
+    setModels([]);
     setErrorKey('');
     setSettingsOpen(true);
   };
@@ -106,16 +101,16 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
     let origin: string;
 
     try {
-      origin = normalizeHandyApiOrigin(originInput);
+      origin = normalizeLocalMeetingASROrigin(originInput);
     } catch {
-      setErrorKey('handyDictation.errors.invalidAddress');
+      setErrorKey('localDictation.errors.invalidAddress');
       return;
     }
 
     const token = tokenInput.trim();
 
-    if (!token) {
-      setErrorKey('handyDictation.errors.tokenRequired');
+    if (token.length < 24) {
+      setErrorKey('localDictation.errors.tokenRequired');
       return;
     }
 
@@ -124,40 +119,23 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
     const timeout = window.setTimeout(() => controller.abort(), 8000);
 
     try {
-      const response = await fetch(`${origin}/v1/capabilities`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal: controller.signal,
-      });
-
       if (disposedRef.current) return;
-      if (response.status === 401) {
-        setErrorKey('handyDictation.errors.invalidToken');
-        return;
-      }
-      if (!response.ok) {
-        setErrorKey('handyDictation.errors.connectionFailed');
-        return;
-      }
-
-      const body = (await response.json()) as { processing?: { asr?: boolean } };
-
+      const status = await checkLocalMeetingASR({ origin, token, modelId: modelInput }, controller.signal);
       if (disposedRef.current) return;
-      if (body.processing?.asr !== true) {
-        setErrorKey('handyDictation.errors.asrUnavailable');
-        return;
-      }
-
-      const nextConfig = { origin, token };
+      const nextConfig = saveLocalMeetingASRConfig({ origin, token, modelId: status.modelId });
       setConfig(nextConfig);
-      try {
-        sessionStorage.setItem(CONFIG_ORIGIN_KEY, origin);
-        sessionStorage.setItem(CONFIG_TOKEN_KEY, token);
-      } catch {
-        // Keep this connection available in memory if this browser blocks session storage.
-      }
+      setModels(status.models);
+      setModelInput(status.modelId);
       setSettingsOpen(false);
-    } catch {
-      if (!disposedRef.current) setErrorKey('handyDictation.errors.connectionFailed');
+    } catch (failure) {
+      if (!disposedRef.current) {
+        const code = failure instanceof Error ? failure.message : '';
+        setErrorKey(code === 'invalid-token'
+          ? 'localDictation.errors.invalidToken'
+          : code === 'model-unavailable'
+            ? 'localDictation.errors.asrUnavailable'
+            : 'localDictation.errors.connectionFailed');
+      }
     } finally {
       window.clearTimeout(timeout);
       if (!disposedRef.current) setConnecting(false);
@@ -167,23 +145,24 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
   const transcribe = async (blob: Blob, mimeType: string) => {
     if (!config) {
       setStatus('idle');
-      setErrorKey('handyDictation.errors.connectionFailed');
+      setErrorKey('localDictation.errors.connectionFailed');
       return;
     }
     if (blob.size === 0) {
       setStatus('idle');
-      setErrorKey('handyDictation.errors.emptyRecording');
+      setErrorKey('localDictation.errors.emptyRecording');
       return;
     }
-    if (blob.size > MAX_HANDY_AUDIO_BYTES) {
+    if (blob.size > MAX_LOCAL_ASR_AUDIO_BYTES) {
       setStatus('idle');
-      setErrorKey('handyDictation.errors.audioTooLarge');
+      setErrorKey('localDictation.errors.audioTooLarge');
       return;
     }
 
     const form = new FormData();
     form.append('audio', blob, `appflowy-dictation.${audioFileExtension(mimeType)}`);
     form.append('language', i18n.language.startsWith('fa') ? 'fa' : 'en');
+    if (config.modelId) form.append('model', config.modelId);
     const controller = new AbortController();
 
     transcriptionAbortRef.current = controller;
@@ -197,16 +176,16 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
       });
 
       if (response.status === 401) {
-        if (!disposedRef.current) setErrorKey('handyDictation.errors.invalidToken');
+        if (!disposedRef.current) setErrorKey('localDictation.errors.invalidToken');
         return;
       }
       if (response.status === 503) {
-        if (!disposedRef.current) setErrorKey('handyDictation.errors.asrUnavailable');
+        if (!disposedRef.current) setErrorKey('localDictation.errors.asrUnavailable');
         return;
       }
       if (!response.ok) {
         if (!disposedRef.current) {
-          setErrorKey(response.status === 413 ? 'handyDictation.errors.audioTooLarge' : 'handyDictation.errors.transcriptionFailed');
+          setErrorKey(response.status === 413 ? 'localDictation.errors.audioTooLarge' : 'localDictation.errors.transcriptionFailed');
         }
         return;
       }
@@ -217,13 +196,13 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
         : typeof body.raw_text === 'string' ? body.raw_text : '';
 
       if (!transcript.trim()) {
-        if (!disposedRef.current) setErrorKey('handyDictation.errors.emptyTranscript');
+        if (!disposedRef.current) setErrorKey('localDictation.errors.emptyTranscript');
         return;
       }
 
       if (!disposedRef.current) onTranscript(transcript);
     } catch {
-      if (!disposedRef.current) setErrorKey('handyDictation.errors.transcriptionFailed');
+      if (!disposedRef.current) setErrorKey('localDictation.errors.transcriptionFailed');
     } finally {
       if (transcriptionAbortRef.current === controller) transcriptionAbortRef.current = null;
       if (!disposedRef.current) setStatus('idle');
@@ -238,7 +217,7 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      setErrorKey('handyDictation.errors.recordingUnsupported');
+      setErrorKey('localDictation.errors.recordingUnsupported');
       return;
     }
 
@@ -262,7 +241,7 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
       recorder.ondataavailable = (event) => {
         if (!event.data.size) return;
         chunkBytesRef.current += event.data.size;
-        if (chunkBytesRef.current > MAX_HANDY_AUDIO_BYTES) {
+        if (chunkBytesRef.current > MAX_LOCAL_ASR_AUDIO_BYTES) {
           tooLargeRef.current = true;
           if (recorder.state === 'recording') recorder.stop();
         } else {
@@ -277,7 +256,7 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
         chunksRef.current = [];
         chunkBytesRef.current = 0;
         setStatus('idle');
-        setErrorKey('handyDictation.errors.recordingFailed');
+        setErrorKey('localDictation.errors.recordingFailed');
       };
       recorder.onstop = () => {
         stream.getTracks().forEach((track) => track.stop());
@@ -292,7 +271,7 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
           tooLargeRef.current = false;
           if (!disposedRef.current) {
             setStatus('idle');
-            setErrorKey('handyDictation.errors.audioTooLarge');
+            setErrorKey('localDictation.errors.audioTooLarge');
           }
           return;
         }
@@ -306,8 +285,8 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
       if (!disposedRef.current) {
         setStatus('idle');
         setErrorKey(error instanceof DOMException && error.name === 'NotAllowedError'
-          ? 'handyDictation.errors.microphoneDenied'
-          : 'handyDictation.errors.recordingFailed');
+          ? 'localDictation.errors.microphoneDenied'
+          : 'localDictation.errors.recordingFailed');
       }
     }
   };
@@ -325,8 +304,8 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
   };
 
   const idle = status === 'idle';
-  const recordLabel = t(idle ? 'handyDictation.start' : status === 'starting' ? 'handyDictation.starting'
-    : status === 'recording' ? 'handyDictation.stop' : 'handyDictation.transcribing');
+  const recordLabel = t(idle ? 'localDictation.start' : status === 'starting' ? 'localDictation.starting'
+    : status === 'recording' ? 'localDictation.stop' : 'localDictation.transcribing');
 
   return (
     <div className='flex items-center gap-1'>
@@ -351,8 +330,8 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
         size={size}
         className={className}
         disabled={status !== 'idle' || connecting}
-        aria-label={t('handyDictation.settings')}
-        title={t('handyDictation.settings')}
+        aria-label={t('localDictation.settings')}
+        title={t('localDictation.settings')}
         onClick={openSettings}
       >
         <Settings2 aria-hidden='true' size={18} />
@@ -363,26 +342,35 @@ export function HandyDictation({ onTranscript, disabled = false, size = 'icon', 
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent dir={i18n.dir()} size='sm'>
           <DialogHeader>
-            <DialogTitle>{t('handyDictation.title')}</DialogTitle>
-            <DialogDescription>{t('handyDictation.description')}</DialogDescription>
+            <DialogTitle>{t('localDictation.title')}</DialogTitle>
+            <DialogDescription>{t('localDictation.description')}</DialogDescription>
           </DialogHeader>
           <div className='grid gap-3 py-2'>
-            <label htmlFor='handy-api-origin' className='grid gap-1 text-sm text-text-primary'>
-              {t('handyDictation.apiAddress')}
-              <Input id='handy-api-origin' dir='ltr' autoComplete='url' value={originInput}
-                onChange={(event) => setOriginInput(event.target.value)} placeholder={DEFAULT_HANDY_API_ORIGIN} />
+            <label htmlFor='local-asr-origin' className='grid gap-1 text-sm text-text-primary'>
+              {t('localDictation.apiAddress')}
+              <Input id='local-asr-origin' dir='ltr' autoComplete='url' value={originInput}
+                onChange={(event) => setOriginInput(event.target.value)} placeholder={DEFAULT_LOCAL_MEETING_ASR_ORIGIN} />
             </label>
-            <label htmlFor='handy-api-token' className='grid gap-1 text-sm text-text-primary'>
-              {t('handyDictation.apiToken')}
-              <Input id='handy-api-token' dir='ltr' type='password' autoComplete='off' value={tokenInput}
+            <label htmlFor='local-asr-token' className='grid gap-1 text-sm text-text-primary'>
+              {t('localDictation.apiToken')}
+              <Input id='local-asr-token' dir='ltr' type='password' autoComplete='off' value={tokenInput}
                 onChange={(event) => setTokenInput(event.target.value)} />
             </label>
-            <p className='text-xs text-text-secondary'>{t('handyDictation.localOnly')}</p>
+            {models.length > 1 && (
+              <label htmlFor='local-asr-model' className='grid gap-1 text-sm text-text-primary'>
+                {t('localDictation.model')}
+                <select id='local-asr-model' className='h-10 rounded-md border border-border-primary bg-bg-body px-3 text-text-primary'
+                  value={modelInput} onChange={(event) => setModelInput(event.target.value)}>
+                  {models.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
+                </select>
+              </label>
+            )}
+            <p className='text-xs text-text-secondary'>{t('localDictation.localOnly')}</p>
             {errorKey && <p role='alert' className='text-sm text-text-error'>{t(errorKey)}</p>}
           </div>
           <div className='flex justify-end'>
             <Button type='button' disabled={connecting} loading={connecting} onClick={() => void connect()}>
-              {t(connecting ? 'handyDictation.connecting' : 'handyDictation.connect')}
+              {t(connecting ? 'localDictation.connecting' : 'localDictation.connect')}
             </Button>
           </div>
         </DialogContent>

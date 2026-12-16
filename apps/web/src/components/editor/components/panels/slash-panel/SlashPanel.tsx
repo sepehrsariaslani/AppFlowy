@@ -939,23 +939,28 @@ export function SlashPanel({
     const isInsideAIMeeting = getIsInsideAIMeeting();
 
     const allOptions: SlashMenuOption[] = [
-      ...(aiEnabled
+      ...(aiEnabled || meetingEnabled
         ? [
             {
-              label: t('document.aiMeeting.import.title'),
+              label: t('document.aiMeeting.import.notetaker'),
               key: 'aiTranscript',
               disabledReason: meetingEnabled ? undefined : t('document.aiMeeting.transcriptionUnavailable'),
               icon: <TranscriptIcon />,
               group: SlashMenuGroupKey.AppFlowyAI,
-              keywords: ['ai', 'transcript', 'transcription', 'meeting', 'audio', 'video'],
+              keywords: ['ai', 'notetaker', 'note taker', 'transcript', 'transcription', 'meeting', 'audio', 'video'],
               onClick: () =>
                 turnInto(BlockType.AIMeetingBlock, {
                   title: '',
                   recording_state: 'idle',
                   transcription_type: 'none',
+                  recording_provider: 'localModel',
                   created_at: new Date().toISOString(),
                 } as AIMeetingBlockData),
             },
+          ]
+        : []),
+      ...(aiEnabled
+        ? [
             {
               label: t('document.slashMenu.name.askAIAnything'),
               key: 'askAIAnything',

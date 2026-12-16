@@ -15,6 +15,7 @@ import { ReactComponent as NotesIcon } from '@/assets/icons/ai_notes.svg';
 import { ReactComponent as SummaryIcon } from '@/assets/icons/ai_summary_tab.svg';
 import { AIMeetingNode, EditorElementProps } from '@/components/editor/editor.type';
 import { useMeetingEnabled } from '@/components/app/hooks/useMeetingEnabled';
+import { readLocalMeetingASRConfig } from '@/application/integrations/local-meeting-asr';
 import { useEditorContext } from '@/components/editor/EditorContext';
 import { Button } from '@/components/ui/button';
 import { useAppLocale } from '@/i18n/useAppLocale';
@@ -129,6 +130,7 @@ export const AIMeetingBlock = memo(
       const editor = useSlateStatic() as YjsEditor;
       const slateReadOnly = useReadOnly();
       const meetingEnabled = useMeetingEnabled();
+      const localASRReady = Boolean(readLocalMeetingASRConfig());
       const readOnly = slateReadOnly || editor.isElementReadOnly(node as unknown as Element);
       const data = node.data ?? {};
       const { workspaceId, viewId } = useEditorContext();
@@ -619,7 +621,7 @@ export const AIMeetingBlock = memo(
               {!hasSummary && !regenerate.draftMarkdown && summaryControl}
               {!hasSummary && previewDraftControl}
             </div>
-            {!readOnly && regenerate.isAIEnabled && meetingEnabled && workspaceId && viewId && (
+            {!readOnly && (regenerate.isAIEnabled || localASRReady) && meetingEnabled && workspaceId && viewId && (
               <AIMeetingRecording
                 key={`${workspaceId}:${viewId}:${node.blockId}`}
                 workspaceId={workspaceId}
@@ -627,7 +629,6 @@ export const AIMeetingBlock = memo(
                 blockId={node.blockId}
                 transcriptBlockId={(sectionNodes.transcriptNode as { blockId?: string } | undefined)?.blockId}
                 pendingDuration={data.pending_billing_duration}
-                hideStartButton
                 onFinished={() => {
                   void regenerate.handleTranscriptReady();
                 }}
@@ -705,7 +706,7 @@ export const AIMeetingBlock = memo(
             {workspaceId && !data.youtube_caption_source && (showWelcome || activeTabKey === 'transcript') && (
               <AIMeetingLanguageBanner key={workspaceId} workspaceId={workspaceId} />
             )}
-            {showWelcome && !readOnly && !regenerate.isAIEnabled && (
+            {showWelcome && !readOnly && !regenerate.isAIEnabled && !localASRReady && (
               <AIMeetingErrorBanner message={t('document.aiMeeting.import.aiDisabled')} />
             )}
             {!importer.errorDismissed && (importer.error || importer.quotaExceeded) && importer.errorCode !== 'fileTooLarge' && (

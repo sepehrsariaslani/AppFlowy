@@ -170,13 +170,13 @@ describe('Flutter transcript block integration', () => {
     expect((screen.getByRole('button', { name: translations.document.aiMeeting.import.pasteUrl })).disabled).toBe(true);
   });
 
-  it('renders the two import actions and hides live meeting creation', () => {
+  it('renders import actions and the meeting recording control', () => {
     renderBlock();
     expect(screen.getByRole('button', { name: 'Transcribe audio file' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Paste YouTube URL' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start transcribing' })).toBeNull();
     expect(screen.getByPlaceholderText('AI transcript')).toBeTruthy();
-    expect(mockRecording).toHaveBeenCalledWith(expect.objectContaining({ hideStartButton: true }));
+    expect(mockRecording).toHaveBeenCalledWith(expect.objectContaining({ transcriptBlockId: expect.any(String) }));
   });
 
   it('persists a custom title on Enter and keeps an empty title as the placeholder', () => {

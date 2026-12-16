@@ -50,6 +50,39 @@ export function calendarMeetingPage(event: CalendarEvent, title: string, attende
   };
 }
 
+/** A native AppFlowy document containing the same editable AI meeting datatype used by calendar notes. */
+export function newNotetakerPage(title: string, date = new Date()): CreatePagePayload {
+  return {
+    layout: ViewLayout.Document,
+    name: title,
+    page_data: {
+      type: 'page',
+      children: [
+        {
+          type: BlockType.AIMeetingBlock,
+          data: {
+            title,
+            date: date.toISOString(),
+            recording_state: 'idle',
+            transcription_type: 'localModel',
+            created_at: date.toISOString(),
+            meeting_source: 'appflowy_web',
+            show_notes_directly: true,
+          },
+          children: [
+            { type: BlockType.AIMeetingSummaryBlock, children: [] },
+            {
+              type: BlockType.AIMeetingNotesBlock,
+              children: [{ type: BlockType.Paragraph, data: { delta: [{ insert: '' }] }, children: [] }],
+            },
+            { type: BlockType.AIMeetingTranscriptionBlock, children: [] },
+          ],
+        },
+      ],
+    },
+  };
+}
+
 export async function createCalendarMeetingPage(
   operations: Pick<AppOperationsContextType, 'addPage' | 'createSpaceWithInitialPage'>,
   privateSpaceId: string | undefined,

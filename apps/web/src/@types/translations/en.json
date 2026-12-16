@@ -2745,6 +2745,7 @@
       "transcriptionUnavailable": "Meeting transcription is unavailable. Contact your workspace administrator to enable AssemblyAI.",
       "import": {
         "title": "AI transcript",
+        "notetaker": "Notetaker",
         "welcome": "Get organized, share-ready notes from every meeting",
         "upload": "Transcribe audio file",
         "pasteUrl": "Paste YouTube URL",
@@ -2961,7 +2962,9 @@
         "noSharedAudio": "The selected source has no audio. Select the meeting tab and enable Share audio.",
         "alreadyRecording": "Another meeting is already being transcribed. Stop it before starting a new one.",
         "connectionFailed": "The transcription connection failed. Check your connection and try again.",
-        "quotaExceeded": "You have no transcription time remaining."
+        "quotaExceeded": "You have no transcription time remaining.",
+        "localServiceUnavailable": "The local model service is not ready. Check its address, token, and model settings.",
+        "localInferenceFailed": "The local model could not transcribe this audio chunk. Stop and try again."
       }
     },
     "date": {
@@ -6451,33 +6454,82 @@
     "attachmentUploadFailed": "Could not upload the attachment. Try again.",
     "attachmentDownloadFailed": "Could not download the attachment. Check conversation access."
   },
-  "handyDictation": {
-    "title": "Handy voice typing",
-    "description": "Record speech in AppFlowy and transcribe it with the Handy service running on this device.",
-    "apiAddress": "Handy local API address",
+  "meetings": {
+    "nav": "Meetings",
+    "subtitle": "Meeting notes and transcripts saved in your private workspace space.",
+    "spaceName": "Meetings",
+    "defaultTitle": "New meeting",
+    "newNote": "New meeting note",
+    "creating": "Creating…",
+    "upcomingEvents": "Upcoming events",
+    "noUpcomingEvents": "No upcoming events are connected yet.",
+    "notes": "Meeting Notes",
+    "emptyNotes": "Your meeting notes will appear here.",
+    "loadFailed": "Could not load meeting notes. Refresh the page and try again.",
+    "createFailed": "Could not create a private meeting note. Check your workspace access and try again.",
+    "localModelReady": "Local model is connected. Meeting audio stays on this device while it is transcribed.",
+    "configureLocalModel": "Set up the local transcription model",
+    "consentTitle": "Before you start",
+    "consentDescription": "Let everyone know before recording and make sure you have their consent.",
+    "workspaceSummaryNotice": "If workspace AI is enabled, AppFlowy may send the transcript text to that service to create a summary.",
+    "consentManual": "I’ll get consent myself",
+    "consentAnnouncementChoice": "Play an audio notice",
+    "consentAnnouncement": "This meeting is being transcribed. Please let us know if you do not consent.",
+    "consentConfirmation": "I confirm everyone whose audio is being transcribed has given consent.",
+    "announcementCaveat": "The notice plays from this device only. Make sure your meeting app can transmit it and confirm everyone heard it before recording.",
+    "settings": {
+      "open": "Meeting settings",
+      "title": "Meeting settings",
+      "description": "Choose how meeting audio is transcribed. Local mode keeps audio on this device; summaries still use workspace AI when enabled.",
+      "transcriptionSource": "Transcription source",
+      "localModel": "Local model on this device",
+      "workspaceAI": "Workspace AI service",
+      "localAddress": "Local service address",
+      "localToken": "Local service token",
+      "model": "Local model",
+      "localOnly": "Use an HTTP loopback address on this device. Audio is sent only to this service and is not uploaded. The transcript is saved in your AppFlowy page; summary generation can use workspace AI. The token stays in this browser tab.",
+      "testConnection": "Check local service",
+      "checking": "Checking…",
+      "connectedModel": "Configured · {{model}}",
+      "saving": "Saving…",
+      "save": "Save settings",
+      "errors": {
+        "invalid-address": "Enter an HTTP loopback address such as http://127.0.0.1:8766.",
+        "token-required": "Enter a local service token with at least 24 characters.",
+        "invalid-token": "The local service rejected this token.",
+        "connection-failed": "Could not connect to the local service. Check that it is running and allows this web origin.",
+        "model-unavailable": "The local service is running, but no supported model is ready."
+      }
+    }
+  },
+  "localDictation": {
+    "title": "Local model voice typing",
+    "description": "Record speech in AppFlowy and transcribe it with the local model service on this device.",
+    "apiAddress": "Local model service address",
     "apiToken": "API token",
-    "localOnly": "Use a loopback address on this device. Audio is sent to this local server. The token stays in this browser tab, and the ASR model configured in Handy is used.",
+    "model": "Model",
+    "localOnly": "Use a loopback address on this device. Audio is sent to this local service. The token stays in this browser tab.",
     "connect": "Connect",
     "connecting": "Connecting…",
-    "settings": "Handy dictation settings",
-    "start": "Start Handy dictation",
+    "settings": "Local model dictation settings",
+    "start": "Start local model dictation",
     "starting": "Starting microphone…",
     "stop": "Stop recording and transcribe",
     "recording": "Recording…",
-    "transcribing": "Transcribing with Handy…",
+    "transcribing": "Transcribing with the local model…",
     "errors": {
       "invalidAddress": "Enter an HTTP address for localhost, 127.0.0.1, or ::1 without a path.",
-      "tokenRequired": "Enter the Handy API token.",
-      "invalidToken": "The Handy API token was rejected.",
-      "connectionFailed": "Could not connect. Check that Handy is running, the token is correct, and this web origin is allowed in Handy CORS settings.",
-      "asrUnavailable": "Handy speech recognition is not ready. Check its local model configuration.",
+      "tokenRequired": "Enter the local service token.",
+      "invalidToken": "The local service rejected this token.",
+      "connectionFailed": "Could not connect. Check that the local service is running, the token is correct, and this web origin is allowed.",
+      "asrUnavailable": "Local speech recognition is not ready. Check the model configuration.",
       "recordingUnsupported": "This browser does not support local audio recording.",
       "microphoneDenied": "Allow microphone access in the browser, then try again.",
       "recordingFailed": "Could not start or finish the recording.",
       "emptyRecording": "No audio was recorded.",
-      "audioTooLarge": "This recording exceeds the Handy upload size limit.",
-      "transcriptionFailed": "Handy could not transcribe this recording.",
-      "emptyTranscript": "Handy returned no text for this recording."
+      "audioTooLarge": "This recording exceeds the local upload size limit.",
+      "transcriptionFailed": "The local model could not transcribe this recording.",
+      "emptyTranscript": "The local model returned no text for this recording."
     }
   }
 

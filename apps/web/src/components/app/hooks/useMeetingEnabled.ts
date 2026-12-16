@@ -1,8 +1,11 @@
 import { useServerInfoState } from './useServerInfo';
+import { readLocalMeetingASRConfig, readMeetingTranscriptionProvider } from '@/application/integrations/local-meeting-asr';
 
-/** Meetings require an explicit server opt-in as well as server-backed AI. */
+/** Meetings can use a configured local ASR engine or the workspace AI service. */
 export function useMeetingEnabled(): boolean {
   const { info } = useServerInfoState();
 
-  return info?.enable_meeting === true && info.ai_enabled !== false;
+  const localProviderReady = readMeetingTranscriptionProvider() === 'local' && Boolean(readLocalMeetingASRConfig());
+
+  return localProviderReady || (info?.enable_meeting === true && info.ai_enabled !== false);
 }

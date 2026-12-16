@@ -1,0 +1,151 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import {
+  checkLocalMeetingASR,
+  DEFAULT_LOCAL_MEETING_ASR_ORIGIN,
+  readLocalMeetingASRConfig,
+  readMeetingTranscriptionProvider,
+  saveLocalMeetingASRConfig,
+  saveMeetingTranscriptionProvider,
+  type LocalASRModel,
+  type MeetingTranscriptionProvider,
+} from '@/application/integrations/local-meeting-asr';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+
+export function MeetingSettingsDialog({
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSaved?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [provider, setProvider] = useState<MeetingTranscriptionProvider>(readMeetingTranscriptionProvider);
+  const [origin, setOrigin] = useState(DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
+  const [token, setToken] = useState('');
+  const [modelId, setModelId] = useState('');
+  const [modelName, setModelName] = useState('');
+  const [models, setModels] = useState<LocalASRModel[]>([]);
+  const [checking, setChecking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!open) return;
+    const config = readLocalMeetingASRConfig();
+    setProvider(readMeetingTranscriptionProvider());
+    setOrigin(config?.origin ?? DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
+    setToken(config?.token ?? '');
+    setModelId(config?.modelId ?? '');
+    setModelName('');
+    setModels([]);
+    setError('');
+  }, [open]);
+
+  const check = async () => {
+    setChecking(true);
+    setError('');
+    try {
+      const status = await checkLocalMeetingASR({ origin, token, modelId });
+      setModels(status.models);
+      setModelId(status.modelId);
+      setModelName(status.modelName);
+    } catch (failure) {
+      setModelName('');
+      const code = failure instanceof Error ? failure.message : 'connection-failed';
+      setError(t(`meetings.settings.errors.${code}`, { defaultValue: t('meetings.settings.errors.connection-failed') }));
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      if (provider === 'local') {
+        const status = await checkLocalMeetingASR({ origin, token, modelId });
+        saveLocalMeetingASRConfig({ origin, token, modelId: status.modelId });
+        setModels(status.models);
+        setModelId(status.modelId);
+        setModelName(status.modelName);
+      }
+      saveMeetingTranscriptionProvider(provider);
+      onOpenChange(false);
+      onSaved?.();
+    } catch (failure) {
+      const code = failure instanceof Error ? failure.message : 'connection-failed';
+      setError(t(`meetings.settings.errors.${code}`, { defaultValue: t('meetings.settings.errors.connection-failed') }));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className='max-w-lg'>
+        <DialogHeader>
+          <DialogTitle>{t('meetings.settings.title')}</DialogTitle>
+          <DialogDescription>{t('meetings.settings.description')}</DialogDescription>
+        </DialogHeader>
+        <fieldset className='flex flex-col gap-2'>
+          <legend className='mb-2 text-sm font-medium text-text-primary'>{t('meetings.settings.transcriptionSource')}</legend>
+          <Button type='button' variant={provider === 'local' ? 'default' : 'outline'} aria-pressed={provider === 'local'}
+            onClick={() => { setProvider('local'); setError(''); }}>
+            {t('meetings.settings.localModel')}
+          </Button>
+          <Button type='button' variant={provider === 'workspace' ? 'default' : 'outline'} aria-pressed={provider === 'workspace'}
+            onClick={() => { setProvider('workspace'); setError(''); }}>
+            {t('meetings.settings.workspaceAI')}
+          </Button>
+        </fieldset>
+        {provider === 'local' && (
+          <div className='flex flex-col gap-3 rounded-lg border border-border-primary p-3'>
+            <label className='flex flex-col gap-1 text-sm text-text-secondary'>
+              {t('meetings.settings.localAddress')}
+              <Input value={origin} onChange={(event) => { setOrigin(event.target.value); setModelName(''); }} placeholder={DEFAULT_LOCAL_MEETING_ASR_ORIGIN} dir='ltr' />
+            </label>
+            <label className='flex flex-col gap-1 text-sm text-text-secondary'>
+              {t('meetings.settings.localToken')}
+              <Input value={token} onChange={(event) => { setToken(event.target.value); setModelName(''); }} type='password' autoComplete='off' dir='ltr' />
+            </label>
+            {models.length > 1 && (
+              <label className='flex flex-col gap-1 text-sm text-text-secondary'>
+                {t('meetings.settings.model')}
+                <select className='h-10 rounded-md border border-border-primary bg-bg-body px-3 text-text-primary'
+                  value={modelId} onChange={(event) => { setModelId(event.target.value); setModelName(''); }}>
+                  {models.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </label>
+            )}
+            <p className='text-xs leading-5 text-text-secondary'>{t('meetings.settings.localOnly')}</p>
+            <div className='flex flex-wrap items-center gap-2'>
+              <Button type='button' variant='outline' disabled={checking || saving || !token.trim()} onClick={() => void check()}>
+                {checking ? t('meetings.settings.checking') : t('meetings.settings.testConnection')}
+              </Button>
+              {modelName && <span role='status' className='text-xs text-text-success'>{t('meetings.settings.connectedModel', { model: modelName })}</span>}
+            </div>
+          </div>
+        )}
+        {error && <p role='alert' className='text-sm text-text-error'>{error}</p>}
+        <div className='flex justify-end gap-2'>
+          <Button type='button' variant='outline' disabled={saving} onClick={() => onOpenChange(false)}>{t('button.cancel')}</Button>
+          <Button type='button' disabled={saving || (provider === 'local' && (!token.trim() || !modelName))} onClick={() => void save()}>
+            {saving ? t('meetings.settings.saving') : t('meetings.settings.save')}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

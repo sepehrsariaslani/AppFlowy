@@ -18,6 +18,13 @@ node_modules
 **/.proto_cache
 **/.cache
 **/.DS_Store
+services/local-meeting-asr/.cache/
+services/local-meeting-asr/.venv/
+services/local-meeting-asr/models/
+services/local-meeting-asr/.models/
+services/local-meeting-asr/.env
+services/local-meeting-asr/.env.local
+services/local-meeting-asr/**/__pycache__/
 
 **/resources/proto
 
