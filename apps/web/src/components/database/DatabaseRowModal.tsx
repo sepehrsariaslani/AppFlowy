@@ -11,6 +11,7 @@ import { ReactComponent as MoreIcon } from '@/assets/icons/more.svg';
 import { AFScroller } from '@/components/_shared/scroller';
 import { useDatabaseRestoreNotice } from '@/components/app/DatabaseRestoreNotice';
 import { DatabaseRow } from '@/components/database/DatabaseRow';
+import DatabaseRowPrintAction from '@/components/database/print/DatabaseRowPrintAction';
 import { RowPeekBannerActionsProvider } from '@/components/database/row-peek/RowPeekBannerActions';
 import { RowPeekHeader } from '@/components/database/row-peek/RowPeekHeader';
 import { useRowPeekLayout } from '@/components/database/row-peek/RowPeekLayout';
@@ -182,6 +183,7 @@ function DatabaseRowModal({
               prepare={prepare}
               shareUrl={rowUrl?.toString()}
             >
+              <DatabaseRowPrintAction key={rowId} prepare={prepare} rowId={rowId} />
               {!readOnly ? (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

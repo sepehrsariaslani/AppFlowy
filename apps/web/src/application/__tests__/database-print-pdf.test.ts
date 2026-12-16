@@ -1,0 +1,36 @@
+jest.mock('@pdfme/generator', () => ({ generate: jest.fn(async () => new Uint8Array([37, 80, 68, 70, 45])) }));
+jest.mock('@pdfme/schemas', () => ({
+  barcodes: { qrcode: {}, code128: {} },
+  ellipse: {},
+  image: {},
+  line: {},
+  rectangle: {},
+  text: {},
+}));
+jest.mock('@/application/peyda-print-font', () => ({
+  loadPeydaPrintFont: async () => new Uint8Array([1, 2, 3]),
+}));
+
+import { generate } from '@pdfme/generator';
+import { createDefaultDatabasePrintTemplate } from '@/application/database-print-templates';
+import { generateDatabaseRowPdf } from '@/application/database-print-pdf';
+import { FieldType } from '@/application/database-yjs/database.type';
+
+describe('database row PDF adapter', () => {
+  it('passes bound row values and the Persian font to pdfme', async () => {
+    const template = createDefaultDatabasePrintTemplate([
+      { id: 'title', name: 'عنوان', type: FieldType.RichText },
+    ]);
+    const pdf = await generateDatabaseRowPdf(template, { title: 'فاکتور شماره ۱۲' });
+
+    expect(Array.from(pdf)).toEqual([37, 80, 68, 70, 45]);
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+      template,
+      inputs: [{ af_field_title: 'فاکتور شماره ۱۲' }],
+      options: expect.objectContaining({
+        lang: 'ar',
+        font: expect.objectContaining({ Peyda: { data: expect.any(Uint8Array), fallback: true } }),
+      }),
+    }));
+  });
+});
