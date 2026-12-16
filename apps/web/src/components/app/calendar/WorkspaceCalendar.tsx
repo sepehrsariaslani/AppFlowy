@@ -1,9 +1,12 @@
 import { createDragPlugin } from '@dayflow/plugin-drag';
+import { createKeyboardShortcutsPlugin } from '@dayflow/plugin-keyboard-shortcuts';
 import { createLocalizationPlugin, fa } from '@dayflow/plugin-localization';
 import {
   createAgendaView,
   createAllDayEvent,
   createDayView,
+  downloadICS,
+  importICSFile,
   createMonthView,
   createTimezoneEvent,
   createWeekView,
@@ -15,12 +18,21 @@ import {
 } from '@dayflow/react';
 import { DayFlowCalendar, useCalendarApp } from '@dayflow/react';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
+import ChevronLeftOutlined from '@mui/icons-material/ChevronLeftOutlined';
+import ChevronRightOutlined from '@mui/icons-material/ChevronRightOutlined';
+import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
+import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import TodayOutlined from '@mui/icons-material/TodayOutlined';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Temporal } from 'temporal-polyfill';
 
 import { boardColumnTint, BOARD_COLUMN_BASE_COLORS } from '@/application/database-yjs/board-column-color';
+import {
+  parseCalendarEventMetadata,
+  serializeCalendarEventMetadata,
+} from '@/application/database-yjs/calendar-event-metadata';
 import { SelectOptionColor } from '@/application/database-yjs/fields/select-option/select_option.type';
 import { AccessService, UserService, ViewService } from '@/application/services/domains';
 import { Types, UIVariant } from '@/application/types';
@@ -141,17 +153,31 @@ function makeDayFlowEvent(
   if (!event.start || Number.isNaN(event.start.getTime())) return undefined;
   const id = `${source.databaseId}:${event.rowId}`;
   const title = event.title.trim() || untitled;
-  const meta = { databaseId: source.databaseId, viewId: source.viewId, rowId: event.rowId, isRange: event.isRange };
+  const recurrence = event.recurring && event.recurrenceRule
+    ? { recurring: true, recurrenceRule: event.recurrenceRule }
+    : {};
+  const meta = {
+    databaseId: source.databaseId,
+    viewId: source.viewId,
+    rowId: event.rowId,
+    isRange: event.isRange,
+    ...(event.location ? { location: event.location } : {}),
+    ...(event.categories ? { categories: event.categories } : {}),
+    ...(event.originalUid ? { originalUid: event.originalUid } : {}),
+    ...recurrence,
+  };
+  const description = event.description || undefined;
+  const conference = event.conference;
 
   if (event.allDay) {
     const end = event.isRange && event.end && event.end >= event.start ? event.end : event.start;
 
-    return createAllDayEvent({ id, title, start: event.start, end, calendarId: source.databaseId, meta });
+    return createAllDayEvent({ id, title, start: event.start, end, calendarId: source.databaseId, meta, description, conference });
   }
 
   const end = event.end && event.end > event.start ? event.end : new Date(event.start.getTime() + 30 * 60 * 1000);
 
-  return createTimezoneEvent({ id, title, start: event.start, end, timeZone, calendarId: source.databaseId, meta });
+  return createTimezoneEvent({ id, title, start: event.start, end, timeZone, calendarId: source.databaseId, meta, description, conference });
 }
 
 function normalizeCalendarSearchText(value: string) {
@@ -162,6 +188,123 @@ function normalizeCalendarSearchText(value: string) {
     .replace(/ك/g, 'ک')
     .trim()
     .toLocaleLowerCase();
+}
+
+function jalaliDateInZone(date: Date, timeZone: string) {
+  return Temporal.Instant.fromEpochMilliseconds(date.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+    .withCalendar('persian');
+}
+
+function jalaliDateToDate(date: Temporal.PlainDate, timeZone: string) {
+  return new Date(Number(date.toZonedDateTime({ timeZone, plainTime: '12:00' }).toInstant().epochMilliseconds));
+}
+
+function PersonalCalendarMiniMonth({
+  visibleMonth,
+  selectedDate,
+  events,
+  eventColors,
+  locale,
+  timeZone,
+  onMonthChange,
+  onDateSelect,
+}: {
+  visibleMonth: Date;
+  selectedDate: Date;
+  events: DayFlowEvent[];
+  eventColors: Record<string, string>;
+  locale: string;
+  timeZone: string;
+  onMonthChange: (date: Date) => void;
+  onDateSelect: (date: Date) => void;
+}) {
+  const { t } = useTranslation();
+  const monthStart = useMemo(
+    () => jalaliDateInZone(visibleMonth, timeZone).with({ day: 1 }),
+    [timeZone, visibleMonth]
+  );
+  const selectedKey = jalaliDateInZone(selectedDate, timeZone).toString();
+  const todayKey = Temporal.Now.zonedDateTimeISO(timeZone).toPlainDate().withCalendar('persian').toString();
+  const leadingDays = (monthStart.dayOfWeek - 6 + 7) % 7;
+  const cellCount = Math.ceil((leadingDays + monthStart.daysInMonth) / 7) * 7;
+  const dates = Array.from({ length: cellCount }, (_, index) => monthStart.add({ days: index - leadingDays }));
+  const eventsByDate = new Map<string, DayFlowEvent[]>();
+
+  events.forEach((event) => {
+    const eventDate = dayFlowDateToDate(event.start, timeZone);
+
+    if (!eventDate) return;
+    const key = jalaliDateInZone(eventDate, timeZone).toString();
+
+    eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), event]);
+  });
+
+  const weekStart = new Date(Date.UTC(2025, 2, 22, 12));
+  const weekdayLabels = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+
+    date.setUTCDate(date.getUTCDate() + index);
+    return new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' }).format(date);
+  });
+  const monthLabel = monthStart.toLocaleString(locale, { month: 'long', year: 'numeric' });
+  const rtl = locale.startsWith('fa');
+
+  const changeMonth = (amount: number) => {
+    onMonthChange(jalaliDateToDate(monthStart.add({ months: amount }), timeZone));
+  };
+
+  return (
+    <section className='workspace-calendar-mini-calendar' aria-label={t('personalCalendar.miniCalendar')}>
+      <header className='workspace-calendar-mini-heading'>
+        <h3 className='truncate text-sm font-semibold text-text-primary'>{monthLabel}</h3>
+        <div className='flex shrink-0 items-center'>
+          <button type='button' aria-label={t('personalCalendar.previousMonth')} onClick={() => changeMonth(-1)}>
+            {rtl ? <ChevronRightOutlined fontSize='small' aria-hidden='true' /> : <ChevronLeftOutlined fontSize='small' aria-hidden='true' />}
+          </button>
+          <button type='button' aria-label={t('personalCalendar.nextMonth')} onClick={() => changeMonth(1)}>
+            {rtl ? <ChevronLeftOutlined fontSize='small' aria-hidden='true' /> : <ChevronRightOutlined fontSize='small' aria-hidden='true' />}
+          </button>
+        </div>
+      </header>
+      <div className='workspace-calendar-mini-grid workspace-calendar-mini-weekdays' aria-hidden='true'>
+        {weekdayLabels.map((weekday, index) => <span key={`${weekday}-${index}`}>{weekday}</span>)}
+      </div>
+      <div className='workspace-calendar-mini-grid'>
+        {dates.map((date) => {
+          const key = date.toString();
+          const onCurrentMonth = date.month === monthStart.month && date.year === monthStart.year;
+          const dayEvents = eventsByDate.get(key) ?? [];
+
+          return (
+            <button
+              key={key}
+              type='button'
+              className='workspace-calendar-mini-day'
+              data-current-month={onCurrentMonth}
+              data-selected={key === selectedKey}
+              aria-current={key === todayKey ? 'date' : undefined}
+              aria-label={date.toLocaleString(locale, { dateStyle: 'full' })}
+              aria-pressed={key === selectedKey}
+              onClick={() => onDateSelect(jalaliDateToDate(date, timeZone))}
+            >
+              <span>{new Intl.NumberFormat(locale).format(date.day)}</span>
+              {dayEvents.length > 0 ? (
+                <span className='workspace-calendar-mini-dots' aria-hidden='true'>
+                  {dayEvents.slice(0, 3).map((event) => {
+                    const calendarId = event.calendarId ?? '';
+
+                    return <i key={event.id} style={{ backgroundColor: eventColors[calendarId] }} />;
+                  })}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
 }
 
 function SourceColorPicker({
@@ -229,6 +372,11 @@ export function WorkspaceCalendar() {
   const [loadedDocs, setLoadedDocs] = useState<Record<string, import('@/application/types').YDoc>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<DayFlowEvent | null>(null);
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState(() => new Date());
+  const [miniCalendarMonth, setMiniCalendarMonth] = useState(() => new Date());
+  const [importTargetId, setImportTargetId] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importStatus, setImportStatus] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
   const [writeError, setWriteError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -236,6 +384,8 @@ export function WorkspaceCalendar() {
   const userRef = useRef(currentUser);
   const sourceActionsRef = useRef<SourceActions>({});
   const calendarRef = useRef<ReturnType<typeof useCalendarApp> | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const draftEventSourcesRef = useRef<Record<string, { databaseId: string; viewId: string; rowId: string; isRange: boolean }>>({});
 
   useEffect(() => {
     userRef.current = currentUser;
@@ -427,6 +577,10 @@ export function WorkspaceCalendar() {
       source: t('personalCalendar.databaseSource'),
     } satisfies CalendarType;
   }), [sourceCanWrite, t, visibleSources]);
+  const calendarColors = useMemo(
+    () => Object.fromEntries(calendars.map((calendar) => [calendar.id, calendar.colors.lineColor])),
+    [calendars]
+  );
   const dayFlowEvents = useMemo(() => visibleSources.flatMap((source) => {
     const snapshot = snapshots[source.databaseId];
 
@@ -445,6 +599,21 @@ export function WorkspaceCalendar() {
   }, [toView]);
   const onEventClick = useCallback((event: DayFlowEvent) => {
     setSelectedEvent(event);
+    const date = dayFlowDateToDate(event.start, timeZone);
+
+    if (date) {
+      setSelectedCalendarDate(date);
+      setMiniCalendarMonth(date);
+    }
+  }, [timeZone]);
+  const onCalendarDateChange = useCallback((date: Date) => {
+    setSelectedCalendarDate(date);
+    setMiniCalendarMonth(date);
+  }, []);
+  const selectMiniCalendarDate = useCallback((date: Date) => {
+    setSelectedCalendarDate(date);
+    calendarRef.current?.app.setCurrentDate(date);
+    calendarRef.current?.app.selectDate(date);
   }, []);
   const onSourceActions = useCallback((databaseId: string, actions: CalendarDataSourceActions | undefined) => {
     if (actions) sourceActionsRef.current = { ...sourceActionsRef.current, [databaseId]: actions };
@@ -499,6 +668,131 @@ export function WorkspaceCalendar() {
       }, false);
     }
   }, [requireWritableSource, timeZone]);
+  const persistEventUpdate = useCallback(async (updated: DayFlowEvent) => {
+    const masterId = updated._recurrenceMasterId;
+    const sourceEvent = masterId
+      ? dayFlowEvents.find((item) => item.id === masterId)
+      : dayFlowEvents.find((item) => item.id === updated.id);
+    const occurrenceBefore = masterId
+      ? calendarRef.current?.app.getAllEvents().find((item) => item.id === updated.id)
+        ?? (selectedEvent?.id === updated.id ? selectedEvent : undefined)
+      : sourceEvent;
+    const draftSource = draftEventSourcesRef.current[updated.id];
+    const baseEvent = sourceEvent ?? occurrenceBefore ?? (draftSource
+      ? { ...updated, meta: { ...updated.meta, ...draftSource } }
+      : updated);
+    const databaseId = typeof baseEvent.meta?.databaseId === 'string' ? baseEvent.meta.databaseId : baseEvent.calendarId;
+    const rowId = baseEvent.meta?.rowId;
+
+    try {
+      if (!databaseId || typeof rowId !== 'string' || !rowId) throw new Error('Calendar event source is unavailable');
+      const actions = await requireWritableSource(databaseId);
+      const eventMetadata = parseCalendarEventMetadata({
+        description: updated.description ?? '',
+        recurring: updated.meta?.recurring,
+        recurrenceRule: updated.meta?.recurrenceRule,
+        location: updated.meta?.location,
+        categories: updated.meta?.categories,
+        originalUid: updated.meta?.originalUid,
+        conference: updated.conference,
+      });
+      const serializedMetadata = serializeCalendarEventMetadata(eventMetadata);
+
+      if (!masterId) {
+        const start = dayFlowDateToDate(updated.start, timeZone);
+        const end = dayFlowDateToDate(updated.end, timeZone, updated.allDay ? '23:59' : '00:00');
+
+        if (!start) throw new Error('Calendar event start date is unavailable');
+        const allDay = updated.allDay === true;
+        const isRange = baseEvent.meta?.isRange !== false;
+        const storedEnd = isRange && end && end > start ? end : undefined;
+
+        await actions.updateEventTime(
+          rowId,
+          dateToUnixTimestamp(start),
+          storedEnd ? dateToUnixTimestamp(storedEnd) : undefined,
+          allDay
+        );
+      } else if (occurrenceBefore && sourceEvent) {
+        const oldStart = dayFlowDateToDate(occurrenceBefore.start, timeZone);
+        const newStart = dayFlowDateToDate(updated.start, timeZone);
+        const masterStart = dayFlowDateToDate(sourceEvent.start, timeZone);
+        const masterEnd = dayFlowDateToDate(sourceEvent.end, timeZone, updated.allDay ? '23:59' : '00:00');
+
+        if (!oldStart || !newStart || !masterStart) throw new Error('Calendar event start date is unavailable');
+        let shiftedStart = new Date(masterStart);
+        let shiftedEnd = masterEnd ? new Date(masterEnd) : undefined;
+
+        if (updated.allDay) {
+          const calendarDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+          const dayOffset = Math.round((calendarDay(newStart) - calendarDay(oldStart)) / 86_400_000);
+
+          shiftedStart.setDate(shiftedStart.getDate() + dayOffset);
+          shiftedEnd?.setDate(shiftedEnd.getDate() + dayOffset);
+        } else {
+          const timeOffset = newStart.getTime() - oldStart.getTime();
+
+          shiftedStart = new Date(shiftedStart.getTime() + timeOffset);
+          if (shiftedEnd) shiftedEnd = new Date(shiftedEnd.getTime() + timeOffset);
+        }
+
+        await actions.updateEventTime(
+          rowId,
+          dateToUnixTimestamp(shiftedStart),
+          sourceEvent.meta?.isRange !== false && shiftedEnd && shiftedEnd > shiftedStart
+            ? dateToUnixTimestamp(shiftedEnd)
+            : undefined,
+          updated.allDay === true
+        );
+      }
+
+      const contentActions = await requireWritableSource(databaseId);
+
+      await contentActions.updateEventContent(rowId, updated.title.trim(), serializedMetadata);
+      setWriteError(false);
+    } catch {
+      setWriteError(true);
+      const original = calendarRef.current?.app.getAllEvents().find((item) => item.id === updated.id)
+        ?? dayFlowEvents.find((item) => item.id === updated.id)
+        ?? (selectedEvent?.id === updated.id ? selectedEvent : undefined);
+
+      if (original) {
+        await calendarRef.current?.updateEvent(updated.id, {
+          title: original.title,
+          description: original.description,
+          start: original.start,
+          end: original.end,
+          allDay: original.allDay,
+          meta: original.meta,
+        }, false, 'remote');
+      }
+    }
+  }, [dayFlowEvents, requireWritableSource, selectedEvent, timeZone]);
+  const persistEventDelete = useCallback(async (eventId: string) => {
+    const event = calendarRef.current?.app.getAllEvents().find((item) => item.id === eventId)
+      ?? dayFlowEvents.find((item) => item.id === eventId)
+      ?? (selectedEvent?.id === eventId ? selectedEvent : undefined);
+    const draftSource = draftEventSourcesRef.current[eventId];
+    const sourceEvent = event?._recurrenceMasterId
+      ? dayFlowEvents.find((item) => item.id === event._recurrenceMasterId) ?? event
+      : event;
+    const sourceMeta = sourceEvent?.meta ?? draftSource;
+    const databaseId = typeof sourceMeta?.databaseId === 'string' ? sourceMeta.databaseId : sourceEvent?.calendarId;
+    const rowId = sourceMeta?.rowId;
+
+    try {
+      if (!databaseId || typeof rowId !== 'string' || !rowId) throw new Error('Calendar event source is unavailable');
+      const actions = await requireWritableSource(databaseId);
+
+      await actions.deleteEvent(rowId);
+      delete draftEventSourcesRef.current[eventId];
+      setSelectedEvent(null);
+      setWriteError(false);
+    } catch {
+      setWriteError(true);
+      if (event) await calendarRef.current?.updateEvent(event.id, event, false, 'remote');
+    }
+  }, [dayFlowEvents, requireWritableSource, selectedEvent]);
   const createAppFlowyEvent = useCallback(async (event: DayFlowEvent) => {
     const databaseId = event.calendarId ?? visibleSources.find((source) => sourceCanWrite[source.databaseId])?.databaseId;
 
@@ -514,25 +808,56 @@ export function WorkspaceCalendar() {
         ? String(event.start).slice(0, 10) !== String(event.end).slice(0, 10)
         : end > start));
       const storedEnd = hasRange ? end : undefined;
+      const title = event.title.trim() || t('personalCalendar.untitled');
+      const metadata = serializeCalendarEventMetadata(parseCalendarEventMetadata({
+        description: event.description ?? '',
+        recurring: event.meta?.recurring,
+        recurrenceRule: event.meta?.recurrenceRule,
+        location: event.meta?.location,
+        categories: event.meta?.categories,
+        originalUid: event.meta?.originalUid,
+        conference: event.conference,
+      }));
       const rowId = await actions.createEvent({
         startTimestamp: dateToUnixTimestamp(start),
         endTimestamp: storedEnd ? dateToUnixTimestamp(storedEnd) : undefined,
         includeTime: !allDay,
-        title: event.title.trim() || t('personalCalendar.untitled'),
+        title,
       });
 
-      await calendarRef.current?.deleteEvent(event.id);
+      if (metadata) {
+        const contentActions = await requireWritableSource(databaseId);
+
+        await contentActions.updateEventContent(rowId, title, metadata);
+      }
+
       if (!rowId) throw new Error('Calendar event was not created');
+      draftEventSourcesRef.current[event.id] = {
+        databaseId,
+        viewId: visibleSources.find((source) => source.databaseId === databaseId)?.viewId ?? '',
+        rowId,
+        isRange: hasRange,
+      };
+      calendarRef.current?.app.applyEventsChanges({ delete: [event.id] }, false, 'remote');
       setWriteError(false);
     } catch {
       setWriteError(true);
-      await calendarRef.current?.deleteEvent(event.id);
+      calendarRef.current?.app.applyEventsChanges({ delete: [event.id] }, false, 'remote');
     }
   }, [requireWritableSource, sourceCanWrite, t, timeZone, visibleSources]);
   const onSearchResultClick = useCallback<NonNullable<CalendarSearchProps['onResultClick']>>(({ event, closeSearch }) => {
     setSelectedEvent(event);
+    const date = dayFlowDateToDate(event.start, timeZone);
+
+    if (date) {
+      setSelectedCalendarDate(date);
+      setMiniCalendarMonth(date);
+      calendarRef.current?.app.setCurrentDate(date);
+    }
+
+    calendarRef.current?.app.selectEvent(event.id);
     closeSearch();
-  }, []);
+  }, [timeZone]);
   const search = useMemo<CalendarSearchProps>(() => ({
     emptyText: t('personalCalendar.searchEmpty'),
     customSearch: ({ keyword, events }) => {
@@ -550,7 +875,107 @@ export function WorkspaceCalendar() {
   }), [currentUser?.metadata, onSearchResultClick, t, visibleSources]);
   const appLanguage = i18n.resolvedLanguage ?? i18n.language;
   const isPersian = appLanguage.startsWith('fa');
-  const hasWritableVisibleSource = visibleSources.some((source) => sourceCanWrite[source.databaseId] === true);
+  const writableVisibleSources = useMemo(
+    () => visibleSources.filter((source) => sourceCanWrite[source.databaseId] === true),
+    [sourceCanWrite, visibleSources]
+  );
+  const writableSourceSignature = writableVisibleSources.map((source) => source.databaseId).join('|');
+  const hasWritableVisibleSource = writableVisibleSources.length > 0;
+
+  useEffect(() => {
+    setImportTargetId((current) => writableVisibleSources.some((source) => source.databaseId === current)
+      ? current
+      : writableVisibleSources[0]?.databaseId ?? '');
+  }, [writableSourceSignature, writableVisibleSources]);
+
+  const onImportFile = useCallback(async (inputEvent: ChangeEvent<HTMLInputElement>) => {
+    const file = inputEvent.currentTarget.files?.[0];
+
+    if (!file) return;
+    inputEvent.currentTarget.value = '';
+    setImporting(true);
+    setImportStatus(null);
+    let importedCount = 0;
+    let failedCount = 0;
+
+    try {
+      if (!importTargetId) throw new Error('No writable calendar is selected');
+      const result = await importICSFile(file, { calendarId: importTargetId, defaultTimeZone: timeZone });
+
+      if (result.events.length > 500) {
+        setImportStatus(t('personalCalendar.importLimit'));
+        return;
+      }
+
+      failedCount = result.errors.length;
+
+      for (const importedEvent of result.events) {
+        try {
+          const allDay = importedEvent.allDay === true;
+          const start = dayFlowDateToDate(importedEvent.start, timeZone);
+          const end = dayFlowDateToDate(importedEvent.end, timeZone, allDay ? '23:59' : '00:00');
+          const metadataValue = parseCalendarEventMetadata({
+            description: importedEvent.description ?? '',
+            recurring: importedEvent.meta?.recurring,
+            recurrenceRule: importedEvent.meta?.recurrenceRule,
+            location: importedEvent.meta?.location,
+            categories: importedEvent.meta?.categories,
+            originalUid: importedEvent.meta?.originalUid,
+            conference: importedEvent.conference,
+          });
+
+          if (importedEvent.meta?.recurring === true && !metadataValue.recurring) {
+            throw new Error('Unsupported calendar recurrence rule');
+          }
+
+          if (!start) throw new Error('Calendar event start date is unavailable');
+
+          const sameAllDay = allDay && end
+            && new Intl.DateTimeFormat('en-CA', { timeZone }).format(start) === new Intl.DateTimeFormat('en-CA', { timeZone }).format(end);
+          const hasRange = Boolean(end && (allDay ? !sameAllDay : end > start));
+          const metadata = serializeCalendarEventMetadata(metadataValue);
+          const actions = await requireWritableSource(importTargetId);
+          const title = importedEvent.title.trim() || t('personalCalendar.untitled');
+          const rowId = await actions.createEvent({
+            startTimestamp: dateToUnixTimestamp(start),
+            endTimestamp: hasRange && end ? dateToUnixTimestamp(end) : undefined,
+            includeTime: !allDay,
+            title,
+          });
+
+          if (metadata) {
+            const contentActions = await requireWritableSource(importTargetId);
+
+            await contentActions.updateEventContent(rowId, title, metadata);
+          }
+
+          importedCount += 1;
+        } catch {
+          failedCount += 1;
+        }
+      }
+
+      if (importedCount && failedCount) {
+        setImportStatus(t('personalCalendar.importPartial', { imported: importedCount, failed: failedCount }));
+      } else if (importedCount) {
+        setImportStatus(t('personalCalendar.importSuccess', { count: importedCount }));
+      } else {
+        setImportStatus(t('personalCalendar.importFailed'));
+      }
+    } catch {
+      setImportStatus(t('personalCalendar.importFailed'));
+    } finally {
+      setImporting(false);
+    }
+  }, [importTargetId, requireWritableSource, t, timeZone]);
+
+  const exportCalendar = useCallback(() => {
+    downloadICS(dayFlowEvents, {
+      calendarName: t('personalCalendar.title'),
+      filename: t('personalCalendar.exportFilename'),
+      includeTimezone: true,
+    });
+  }, [dayFlowEvents, t]);
   const dragPlugin = useMemo(() => createDragPlugin({
     enableDrag: true,
     enableResize: true,
@@ -559,11 +984,18 @@ export function WorkspaceCalendar() {
     onEventDrop: persistEventTime,
     onEventResize: persistEventTime,
   }), [persistEventTime]);
+  const keyboardShortcutsPlugin = useMemo(() => createKeyboardShortcutsPlugin(), []);
   const config = useMemo(() => ({
     views,
     events: dayFlowEvents,
     calendars,
-    callbacks: { onEventClick, onEventCreate: createAppFlowyEvent },
+    callbacks: {
+      onEventClick,
+      onEventCreate: createAppFlowyEvent,
+      onEventUpdate: persistEventUpdate,
+      onEventDelete: persistEventDelete,
+      onDateChange: onCalendarDateChange,
+    },
     defaultCalendar: visibleSources.find((source) => sourceCanWrite[source.databaseId])?.databaseId,
     defaultView: isSmall ? 'day' : 'week',
     switcherMode: 'buttons' as const,
@@ -572,14 +1004,14 @@ export function WorkspaceCalendar() {
     timeZone,
     timeFormat: Number(currentUser?.metadata?.[MetadataKey.TimeFormat]) === 1 ? '24h' as const : '12h' as const,
     theme: { mode: 'auto' as const },
-    plugins: [localizationPlugin, dragPlugin],
+    plugins: [localizationPlugin, dragPlugin, keyboardShortcutsPlugin],
     readOnly: false,
     eventDetailTrigger: 'click' as const,
-    useEventDetailDialog: false,
+    useEventDetailDialog: true,
     useEventDetailPanel: false,
     useCalendarHeader: true,
     useViewHeader: true,
-  }), [calendars, createAppFlowyEvent, currentUser?.metadata, dayFlowEvents, dragPlugin, isPersian, isSmall, localizationPlugin, onEventClick, sourceCanWrite, timeZone, views, visibleSources]);
+  }), [calendars, createAppFlowyEvent, currentUser?.metadata, dayFlowEvents, dragPlugin, isPersian, isSmall, keyboardShortcutsPlugin, localizationPlugin, onCalendarDateChange, onEventClick, persistEventDelete, persistEventUpdate, sourceCanWrite, timeZone, views, visibleSources]);
   const calendar = useCalendarApp(config);
 
   calendarRef.current = calendar;
@@ -635,10 +1067,53 @@ export function WorkspaceCalendar() {
         </div>
       </header>
 
+      <div className='workspace-calendar-transfer'>
+        <label className='sr-only' htmlFor='personal-calendar-import-target'>{t('personalCalendar.importTarget')}</label>
+        <select
+          id='personal-calendar-import-target'
+          className='workspace-calendar-import-target'
+          value={importTargetId}
+          disabled={importing || writableVisibleSources.length === 0}
+          onChange={(event) => setImportTargetId(event.target.value)}
+        >
+          {writableVisibleSources.map((source) => (
+            <option key={source.databaseId} value={source.databaseId}>{source.name || t('personalCalendar.untitledDatabase')}</option>
+          ))}
+        </select>
+        <input
+          ref={importInputRef}
+          className='hidden'
+          type='file'
+          accept='.ics,text/calendar'
+          aria-label={t('personalCalendar.importCalendar')}
+          onChange={(event) => void onImportFile(event)}
+        />
+        <Button type='button' variant='outline' size='sm' disabled={!importTargetId || importing} onClick={() => importInputRef.current?.click()}>
+          <FileUploadOutlined fontSize='small' aria-hidden='true' />
+          {t('personalCalendar.importCalendar')}
+        </Button>
+        <Button type='button' variant='outline' size='sm' disabled={dayFlowEvents.length === 0} onClick={exportCalendar}>
+          <FileDownloadOutlined fontSize='small' aria-hidden='true' />
+          {t('personalCalendar.exportCalendar')}
+        </Button>
+      </div>
+
       {catalogError && <p className='workspace-calendar-notice' role='alert'>{t('personalCalendar.catalogError')}</p>}
       {saveError && <p className='workspace-calendar-notice' role='alert'>{t('personalCalendar.saveError')}</p>}
       {writeError && <p className='workspace-calendar-notice' role='alert'>{t('personalCalendar.writeError')}</p>}
+      {importStatus && <p className='workspace-calendar-import-status' role={importStatus === t('personalCalendar.importFailed') ? 'alert' : 'status'}>{importStatus}</p>}
       {statusMessages.map((message) => <p key={message} className='workspace-calendar-notice' role='alert'>{message}</p>)}
+      {selectedEvent ? (
+        <div className='workspace-calendar-selected-event' role='status'>
+          <span className='min-w-0 flex-1 truncate text-sm text-text-primary'>{selectedEvent.title}</span>
+          <Button type='button' variant='outline' size='sm' onClick={() => goToRecord(selectedEvent)}>
+            {t('personalCalendar.openDatabaseRow')}
+          </Button>
+          <Button type='button' variant='ghost' size='sm' onClick={() => setSelectedEvent(null)}>
+            {t('personalCalendar.done')}
+          </Button>
+        </div>
+      ) : null}
 
       <div className='workspace-calendar-layout'>
         <aside className='workspace-calendar-sources' aria-label={t('personalCalendar.selectedSources')}>
@@ -669,6 +1144,16 @@ export function WorkspaceCalendar() {
               </div>
             );
           })}
+          <PersonalCalendarMiniMonth
+            visibleMonth={miniCalendarMonth}
+            selectedDate={selectedCalendarDate}
+            events={dayFlowEvents}
+            eventColors={calendarColors}
+            locale={isPersian ? 'fa-IR-u-ca-persian' : 'en-US-u-ca-persian'}
+            timeZone={timeZone}
+            onMonthChange={setMiniCalendarMonth}
+            onDateSelect={selectMiniCalendarDate}
+          />
           {selectedSources.length > 0 ? (
             <p className='px-3 pb-3 pt-1 text-xs text-text-tertiary'>{t('personalCalendar.eventsAreReadOnly')}</p>
           ) : null}
@@ -705,57 +1190,6 @@ export function WorkspaceCalendar() {
           )}
         </div>
       </div>
-
-      <Dialog open={selectedEvent !== null} onOpenChange={(open) => { if (!open) setSelectedEvent(null); }}>
-        {selectedEvent ? (() => {
-          const meta = selectedEvent.meta;
-          const databaseId = typeof meta?.databaseId === 'string' ? meta.databaseId : '';
-          const rowId = typeof meta?.rowId === 'string' ? meta.rowId : '';
-          const source = selectedSources.find((item) => item.databaseId === databaseId);
-          const record = snapshots[databaseId]?.events.find((item) => item.rowId === rowId);
-          const dateLocale = isPersian ? 'fa-IR-u-ca-persian' : 'en-US-u-ca-persian';
-          const dateOptions: Intl.DateTimeFormatOptions = record?.allDay
-            ? { dateStyle: 'full', timeZone }
-            : { dateStyle: 'full', timeStyle: 'short', timeZone };
-          const formatDate = (value: Date | undefined) => value && !Number.isNaN(value.getTime())
-            ? new Intl.DateTimeFormat(dateLocale, dateOptions).format(value)
-            : '';
-          const startText = formatDate(record?.start);
-          const endText = record?.isRange && record.end && record.end > (record.start ?? new Date(0))
-            ? formatDate(record.end)
-            : '';
-
-          return (
-            <DialogContent size='sm' dir={isPersian ? 'rtl' : 'ltr'} aria-describedby='personal-calendar-event-description'>
-              <DialogHeader>
-                <DialogTitle>{selectedEvent.title}</DialogTitle>
-                <DialogDescription id='personal-calendar-event-description'>
-                  {t('personalCalendar.eventDetailsDescription')}
-                </DialogDescription>
-              </DialogHeader>
-              <dl className='personal-calendar-event-details'>
-                <div>
-                  <dt>{t('personalCalendar.eventDate')}</dt>
-                  <dd>{startText || t('personalCalendar.eventDateUnavailable')}{endText ? ` – ${endText}` : ''}</dd>
-                </div>
-                <div>
-                  <dt>{t('personalCalendar.eventCalendar')}</dt>
-                  <dd className='flex min-w-0 items-center gap-2'>
-                    <span className='workspace-calendar-source-dot' style={{ backgroundColor: source ? boardColumnTint(source.color)?.label : undefined }} aria-hidden='true' />
-                    <span className='truncate'>{source?.name || t('personalCalendar.untitledDatabase')}</span>
-                  </dd>
-                </div>
-              </dl>
-              <DialogFooter>
-                <Button type='button' variant='outline' onClick={() => setSelectedEvent(null)}>{t('personalCalendar.done')}</Button>
-                <Button type='button' onClick={() => { setSelectedEvent(null); goToRecord(selectedEvent); }} disabled={!rowId || typeof meta?.viewId !== 'string'}>
-                  {t('personalCalendar.openDatabaseRow')}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          );
-        })() : null}
-      </Dialog>
 
       <div className='workspace-calendar-data-sources' aria-hidden='true'>
         {visibleSources.map((source) => {

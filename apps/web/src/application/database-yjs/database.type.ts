@@ -201,6 +201,7 @@ export enum RowMetaKey {
   IconId = 'icon_id',
   CoverId = 'cover_id',
   IsDocumentEmpty = 'is_document_empty',
+  CalendarEventData = 'calendar_event_data',
 }
 
 export interface RowMeta {

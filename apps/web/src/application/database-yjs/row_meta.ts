@@ -50,6 +50,7 @@ export function getMetaIdMap(rowId: string) {
     map.set(RowMetaKey.CoverId, parser(RowMetaKey.CoverId));
     map.set(RowMetaKey.DocumentId, parser(RowMetaKey.DocumentId));
     map.set(RowMetaKey.IsDocumentEmpty, parser(RowMetaKey.IsDocumentEmpty));
+    map.set(RowMetaKey.CalendarEventData, parser(RowMetaKey.CalendarEventData));
     metaIdMapFromRowIdMap.set(rowId, map);
     return map;
   }

@@ -20,6 +20,7 @@ import { subscribeRowDocRelease } from '@/application/database-blob/row-doc-rete
 import { BOARD_GROUPABLE_FIELD_TYPES, resolveDefaultBoardGroup } from '@/application/database-yjs/board-default-group';
 import { readBoardGroupCalculation } from '@/application/database-yjs/board-group-calculation';
 import { isUngroupedColumnHidden, resolveBoardColumnVisibility } from '@/application/database-yjs/board-visibility';
+import { parseCalendarEventMetadata, type CalendarEventMetadata } from '@/application/database-yjs/calendar-event-metadata';
 import { createCalendarLayoutStore } from '@/application/database-yjs/calendar-layout';
 import { parseYDatabaseCellToCell } from '@/application/database-yjs/cell.parse';
 import { DateTimeCell, FormulaCell, RollupCell, TextCell } from '@/application/database-yjs/cell.type';
@@ -138,7 +139,7 @@ import { retainRollupSource } from '@/application/database-yjs/rollup/source-syn
 import { captureRowDocRevision, hasRowDocRevision, RowDocRevision } from '@/application/database-yjs/row-doc-revision';
 import { getInlineViewRowOrders, materializeVisibleRowOrders } from '@/application/database-yjs/row-order-visibility';
 import { usePublishRowOrders } from '@/application/database-yjs/row-orders-store';
-import { getMetaJSON, getRowKey } from '@/application/database-yjs/row_meta';
+import { getMetaIdMap, getMetaJSON, getRowKey } from '@/application/database-yjs/row_meta';
 import { subscribeSharedYjsDeep } from '@/application/database-yjs/shared-yjs-observer';
 import { sortBy } from '@/application/database-yjs/sort';
 import { createTimelineLayoutStore } from '@/application/database-yjs/timeline-layout';
@@ -182,6 +183,7 @@ import {
   Filter,
   FilterType,
   RowMeta,
+  RowMetaKey,
   RollupDisplayMode,
   SortCondition,
 } from './database.type';
@@ -4700,6 +4702,13 @@ export interface CalendarEvent {
   allDay: boolean;
   rowId: string;
   isRange?: boolean;
+  description?: string;
+  recurring?: boolean;
+  recurrenceRule?: string;
+  location?: string;
+  categories?: string[];
+  originalUid?: string;
+  conference?: CalendarEventMetadata['conference'];
 }
 
 export function useCalendarEventsSelector() {
@@ -4909,6 +4918,10 @@ export function useDateFieldEventsSelector(fieldId: string) {
 
         if (!databaseRow) return;
 
+        const rowMeta = rowSharedRoot.get(YjsEditorKey.meta) as YMap<unknown> | undefined;
+        const calendarMetadataId = getMetaIdMap(row.id).get(RowMetaKey.CalendarEventData);
+        const calendarMetadata = parseCalendarEventMetadata(calendarMetadataId ? rowMeta?.get(calendarMetadataId) : undefined);
+
         const rowCreatedTime = databaseRow.get(YjsDatabaseKey.created_at).toString();
         const rowLastEditedTime = databaseRow.get(YjsDatabaseKey.last_modified).toString();
 
@@ -4940,6 +4953,13 @@ export function useDateFieldEventsSelector(fieldId: string) {
             id: `${row.id}`,
             start: fieldType === FieldType.CreatedTime ? getDate(rowCreatedTime) : getDate(rowLastEditedTime),
             title,
+            description: calendarMetadata.description,
+            recurring: calendarMetadata.recurring,
+            recurrenceRule: calendarMetadata.recurrenceRule,
+            location: calendarMetadata.location,
+            categories: calendarMetadata.categories,
+            originalUid: calendarMetadata.originalUid,
+            conference: calendarMetadata.conference,
             allDay,
             rowId: row.id,
           });
@@ -4953,6 +4973,13 @@ export function useDateFieldEventsSelector(fieldId: string) {
                 ? getDate(value.endTimestamp)
                 : dayjs(getDate(value.data)).add(30, 'minute').toDate(),
             title,
+            description: calendarMetadata.description,
+            recurring: calendarMetadata.recurring,
+            recurrenceRule: calendarMetadata.recurrenceRule,
+            location: calendarMetadata.location,
+            categories: calendarMetadata.categories,
+            originalUid: calendarMetadata.originalUid,
+            conference: calendarMetadata.conference,
             allDay,
             rowId: row.id,
           });

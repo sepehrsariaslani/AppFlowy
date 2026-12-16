@@ -28,6 +28,7 @@ import {
   useDatabaseView,
   useDatabaseViewId,
   useDocGuid,
+  useReadOnly,
   useRowMap,
   useSharedRoot,
 } from '@/application/database-yjs/context';
@@ -1187,4 +1188,44 @@ export function useUpdateRowMetaDispatch(rowId: string) {
     },
     [actorUid, databaseDoc, rowId]
   );
+}
+
+/** Update calendar-only metadata on any row, preserving database history and attribution. */
+export function useUpdateCalendarEventMetaDispatch() {
+  const { databaseDoc, ensureRow } = useDatabaseContext();
+  const rowMap = useRowMap();
+  const readOnly = useReadOnly();
+  const currentUser = useCurrentUserOptional();
+  const actorUid = resolveUserAttributionUid(currentUser);
+
+  return useCallback(async (rowId: string, value?: string) => {
+    if (readOnly || isDatabaseHistoryDocumentImmutable(databaseDoc)) {
+      throw new Error('Calendar database is read-only');
+    }
+
+    let rowDoc = rowMap?.[rowId];
+
+    if (!rowDoc && ensureRow) rowDoc = (await ensureRow(rowId)) ?? undefined;
+    if (!rowDoc) throw new Error(`Calendar row is unavailable: ${rowId}`);
+
+    const rowSharedRoot = rowDoc.getMap(YjsEditorKey.data_section) as YSharedRoot;
+    const existingMeta = rowSharedRoot.get(YjsEditorKey.meta) as Y.Map<unknown> | undefined;
+    const meta = existingMeta ?? new Y.Map<unknown>();
+
+    const keyId = getMetaIdMap(rowId).get(RowMetaKey.CalendarEventData);
+
+    if (!keyId) throw new Error('Calendar event metadata key is unavailable');
+    if (existingMeta?.get(keyId) === value) return;
+
+    registerDatabaseHistoryRowDoc(databaseDoc, rowId, rowDoc);
+    runDatabaseRowAction(rowDoc, { type: 'row.update-meta', rowId, policy: 'skip' }, () => {
+      if (!existingMeta) rowSharedRoot.set(YjsEditorKey.meta, meta);
+      if (value === undefined) meta?.delete(keyId);
+      else meta?.set(keyId, value);
+
+      const row = rowSharedRoot.get(YjsEditorKey.database_row);
+
+      if (row) touchRowAttribution(row, actorUid);
+    });
+  }, [actorUid, databaseDoc, ensureRow, readOnly, rowMap]);
 }

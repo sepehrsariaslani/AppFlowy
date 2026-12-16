@@ -91,6 +91,9 @@ importers:
       '@dayflow/plugin-drag':
         specifier: 1.6.2
         version: 1.6.2(@dayflow/core@3.8.1)
+      '@dayflow/plugin-keyboard-shortcuts':
+        specifier: 1.6.2
+        version: 1.6.2(@dayflow/core@3.8.1)
       '@dayflow/plugin-localization':
         specifier: 1.7.0
         version: 1.7.0(@dayflow/core@3.8.1)
@@ -502,6 +505,9 @@ importers:
       tailwind-merge:
         specifier: ^3.0.2
         version: 3.3.0
+      temporal-polyfill:
+        specifier: 0.3.2
+        version: 0.3.2
       ts-results:
         specifier: ^3.3.0
         version: 3.3.0
@@ -1970,6 +1976,11 @@ packages:
     resolution: {integrity: sha512-ieRLVU5IMUdVU/roM6EcO8audIbzUyxNCfk9Kc87PKSF/jkBGc4h1Mas/hdulixwYfbRsce9HRFVNLZIOYfpNg==}
     peerDependencies:
       '@dayflow/core': ^3.7.3
+
+  '@dayflow/plugin-keyboard-shortcuts@1.6.2':
+    resolution: {integrity: sha512-6yfHlWpE9UK0BwOyco4fyYkot88U69hllGR14YyHZU9Kc66GLKHlZNYgfIAH4r/+bzpdLo6JBFMBjUExQv6vPw==}
+    peerDependencies:
+      '@dayflow/core': ^3.7.6
 
   '@dayflow/plugin-localization@1.7.0':
     resolution: {integrity: sha512-udfAx7RtWXeAKIzd84Q1rgyJwOm+MxYNI7lEphaNpfS99OE24RT0onUVZdzNJMNDosrvdKPJZadm+gxtisLYbg==}
@@ -11916,6 +11927,10 @@ snapshots:
       temporal-polyfill: 0.3.2
     transitivePeerDependencies:
       - preact-render-to-string
+
+  '@dayflow/plugin-keyboard-shortcuts@1.6.2(@dayflow/core@3.8.1)':
+    dependencies:
+      '@dayflow/core': 3.8.1
 
   '@dayflow/plugin-localization@1.7.0(@dayflow/core@3.8.1)':
     dependencies:

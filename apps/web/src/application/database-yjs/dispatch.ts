@@ -2286,6 +2286,7 @@ export {
   useNewRowDispatch,
   useSoftDeleteRowsDispatch,
   useTrashAwareDeleteRowsDispatch,
+  useUpdateCalendarEventMetaDispatch,
   useUpdateRowMetaDispatch,
 } from './dispatch/row';
 

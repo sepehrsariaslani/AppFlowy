@@ -28,7 +28,13 @@ import {
   DatabaseRowPeekSource} from '@/application/database-yjs/context';
 import { dashboardLoadStats, isDashboardLoadStatsRecording } from '@/application/database-yjs/dashboard-load-stats';
 import type { DashboardExtraFilter } from '@/application/database-yjs/dashboard.type';
-import { useCreateCalendarEvent, useUpdateStartEndTimeCell } from '@/application/database-yjs/dispatch';
+import {
+  useCreateCalendarEvent,
+  useTrashAwareDeleteRowsDispatch,
+  useUpdateCalendarEventMetaDispatch,
+  useUpdateStartEndTimeCell,
+} from '@/application/database-yjs/dispatch';
+import { useUpdateAnyCellDispatch } from '@/application/database-yjs/dispatch/cell';
 import { combineFilters, hasEffectiveFilters } from '@/application/database-yjs/filter';
 import { registerDatabaseHistoryRowDoc, registerDatabaseHistoryRowDocs } from '@/application/database-yjs/history';
 import { shareCanonicalRowDoc } from '@/application/database-yjs/hooks/useBackgroundRowDocLoader';
@@ -42,6 +48,7 @@ import {
   type CalendarEvent,
   useCalendarLayoutSetting,
   useCalendarEventsSelector,
+  usePrimaryFieldId,
   RowOrdersLoadReporterContext,
 } from '@/application/database-yjs/selector';
 import { getOverlayTarget, observeOverlayConditions } from '@/application/database-yjs/view-conditions-overlay';
@@ -120,6 +127,8 @@ export interface CalendarDataSourceActions {
   canWrite: boolean;
   createEvent: (input: { startTimestamp: string; endTimestamp?: string; includeTime: boolean; title: string }) => Promise<string>;
   updateEventTime: (rowId: string, startTimestamp: string, endTimestamp: string | undefined, isAllDay: boolean) => Promise<void>;
+  updateEventContent: (rowId: string, title: string, metadata?: string) => Promise<void>;
+  deleteEvent: (rowId: string) => Promise<void>;
 }
 
 function CalendarDataSourceObserver({
@@ -134,8 +143,12 @@ function CalendarDataSourceObserver({
   const { events, loading } = useCalendarEventsSelector();
   const readOnly = useReadOnly();
   const calendarSetting = useCalendarLayoutSetting();
+  const primaryFieldId = usePrimaryFieldId();
   const createCalendarEvent = useCreateCalendarEvent();
   const updateEventTime = useUpdateStartEndTimeCell();
+  const updateAnyCell = useUpdateAnyCellDispatch();
+  const updateEventMeta = useUpdateCalendarEventMetaDispatch();
+  const deleteRows = useTrashAwareDeleteRowsDispatch();
 
   useEffect(() => {
     onChange?.({ events, loading });
@@ -155,12 +168,25 @@ function CalendarDataSourceObserver({
 
         return updateEventTime(rowId, calendarSetting.fieldId, startTimestamp, endTimestamp, isAllDay);
       },
+      updateEventContent: async (rowId, title, metadata) => {
+        if (!canWrite || !primaryFieldId) throw new Error('Calendar database is read-only');
+
+        const status = await updateAnyCell(rowId, primaryFieldId, title);
+
+        if (status !== 'written' && status !== 'noop') throw new Error('Calendar event title could not be saved');
+        await updateEventMeta(rowId, metadata);
+      },
+      deleteEvent: async (rowId) => {
+        if (!canWrite) throw new Error('Calendar database is read-only');
+
+        await deleteRows([rowId]);
+      },
     };
 
     if (!databaseId) return undefined;
     onActions?.(databaseId, actions);
     return () => onActions?.(databaseId, undefined);
-  }, [calendarSetting.fieldId, createCalendarEvent, databaseId, onActions, readOnly, updateEventTime]);
+  }, [calendarSetting.fieldId, createCalendarEvent, databaseId, deleteRows, onActions, primaryFieldId, readOnly, updateAnyCell, updateEventMeta, updateEventTime]);
 
   return null;
 }
