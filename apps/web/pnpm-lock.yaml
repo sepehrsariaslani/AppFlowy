@@ -88,6 +88,9 @@ importers:
       '@dayflow/core':
         specifier: 3.8.1
         version: 3.8.1
+      '@dayflow/plugin-drag':
+        specifier: 1.6.2
+        version: 1.6.2(@dayflow/core@3.8.1)
       '@dayflow/plugin-localization':
         specifier: 1.7.0
         version: 1.7.0(@dayflow/core@3.8.1)
@@ -1962,6 +1965,11 @@ packages:
 
   '@dayflow/core@3.8.1':
     resolution: {integrity: sha512-GMzpPMfTyMy2872/QjlGvNl4p9UdDfKQtF1McFxBuUjeOTrmNOokTXizX8M7I4nqdNU0mk8JMtMLuigUVQaXEw==}
+
+  '@dayflow/plugin-drag@1.6.2':
+    resolution: {integrity: sha512-ieRLVU5IMUdVU/roM6EcO8audIbzUyxNCfk9Kc87PKSF/jkBGc4h1Mas/hdulixwYfbRsce9HRFVNLZIOYfpNg==}
+    peerDependencies:
+      '@dayflow/core': ^3.7.3
 
   '@dayflow/plugin-localization@1.7.0':
     resolution: {integrity: sha512-udfAx7RtWXeAKIzd84Q1rgyJwOm+MxYNI7lEphaNpfS99OE24RT0onUVZdzNJMNDosrvdKPJZadm+gxtisLYbg==}
@@ -11898,6 +11906,14 @@ snapshots:
       preact: 10.29.8
       temporal-polyfill: 0.3.2
       tslib: 2.8.1
+    transitivePeerDependencies:
+      - preact-render-to-string
+
+  '@dayflow/plugin-drag@1.6.2(@dayflow/core@3.8.1)':
+    dependencies:
+      '@dayflow/core': 3.8.1
+      preact: 10.29.8
+      temporal-polyfill: 0.3.2
     transitivePeerDependencies:
       - preact-render-to-string
 

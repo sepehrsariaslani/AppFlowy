@@ -18,6 +18,7 @@ import { hasRowConditionData } from '@/application/database-yjs/condition-value-
 import {
   DatabaseExtraFiltersContext,
   DatabaseViewOverlayContext,
+  useReadOnly,
   type DatabaseLocalSubtableContext,
   type NavigateToRowOptions,
   type RowPassState,
@@ -27,6 +28,7 @@ import {
   DatabaseRowPeekSource} from '@/application/database-yjs/context';
 import { dashboardLoadStats, isDashboardLoadStatsRecording } from '@/application/database-yjs/dashboard-load-stats';
 import type { DashboardExtraFilter } from '@/application/database-yjs/dashboard.type';
+import { useCreateCalendarEvent, useUpdateStartEndTimeCell } from '@/application/database-yjs/dispatch';
 import { combineFilters, hasEffectiveFilters } from '@/application/database-yjs/filter';
 import { registerDatabaseHistoryRowDoc, registerDatabaseHistoryRowDocs } from '@/application/database-yjs/history';
 import { shareCanonicalRowDoc } from '@/application/database-yjs/hooks/useBackgroundRowDocLoader';
@@ -38,6 +40,7 @@ import {
   type RowOrdersLoadReport,
   type RowOrdersLoadReporter,
   type CalendarEvent,
+  useCalendarLayoutSetting,
   useCalendarEventsSelector,
   RowOrdersLoadReporterContext,
 } from '@/application/database-yjs/selector';
@@ -113,12 +116,51 @@ export interface CalendarDataSourceSnapshot {
   loading: boolean;
 }
 
-function CalendarDataSourceObserver({ onChange }: { onChange?: (snapshot: CalendarDataSourceSnapshot) => void }) {
+export interface CalendarDataSourceActions {
+  canWrite: boolean;
+  createEvent: (input: { startTimestamp: string; endTimestamp?: string; includeTime: boolean; title: string }) => Promise<string>;
+  updateEventTime: (rowId: string, startTimestamp: string, endTimestamp: string | undefined, isAllDay: boolean) => Promise<void>;
+}
+
+function CalendarDataSourceObserver({
+  onChange,
+  onActions,
+  databaseId,
+}: {
+  onChange?: (snapshot: CalendarDataSourceSnapshot) => void;
+  onActions?: (databaseId: string, actions: CalendarDataSourceActions | undefined) => void;
+  databaseId?: string;
+}) {
   const { events, loading } = useCalendarEventsSelector();
+  const readOnly = useReadOnly();
+  const calendarSetting = useCalendarLayoutSetting();
+  const createCalendarEvent = useCreateCalendarEvent();
+  const updateEventTime = useUpdateStartEndTimeCell();
 
   useEffect(() => {
     onChange?.({ events, loading });
   }, [events, loading, onChange]);
+
+  useEffect(() => {
+    const canWrite = !readOnly;
+    const actions: CalendarDataSourceActions = {
+      canWrite,
+      createEvent: ({ startTimestamp, endTimestamp, includeTime, title }) => {
+        if (!canWrite) throw new Error('Calendar database is read-only');
+
+        return createCalendarEvent({ startTimestamp, endTimestamp, includeTime, title });
+      },
+      updateEventTime: (rowId, startTimestamp, endTimestamp, isAllDay) => {
+        if (!canWrite || !calendarSetting.fieldId) throw new Error('Calendar database is read-only');
+
+        return updateEventTime(rowId, calendarSetting.fieldId, startTimestamp, endTimestamp, isAllDay);
+      },
+    };
+
+    if (!databaseId) return undefined;
+    onActions?.(databaseId, actions);
+    return () => onActions?.(databaseId, undefined);
+  }, [calendarSetting.fieldId, createCalendarEvent, databaseId, onActions, readOnly, updateEventTime]);
 
   return null;
 }
@@ -562,6 +604,10 @@ export interface Database2Props {
   calendarDataSourceOnly?: boolean;
   /** Reports the selected Calendar layout's real row events to a workspace calendar host. */
   onCalendarEvents?: (snapshot: CalendarDataSourceSnapshot) => void;
+  /** Exposes permission-scoped native create and date-update actions to a workspace calendar host. */
+  onCalendarActions?: (databaseId: string, actions: CalendarDataSourceActions | undefined) => void;
+  /** Source database ID for a standalone personal calendar data observer. */
+  calendarDataSourceId?: string;
 }
 
 function Database(props: Database2Props) {
@@ -2560,7 +2606,11 @@ function Database(props: Database2Props) {
                   )}
                 >
                   {props.calendarDataSourceOnly ? (
-                    <CalendarDataSourceObserver onChange={props.onCalendarEvents} />
+                    <CalendarDataSourceObserver
+                      onChange={props.onCalendarEvents}
+                      onActions={props.onCalendarActions}
+                      databaseId={props.calendarDataSourceId}
+                    />
                   ) : (
                     <DatabaseViews
                       visibleViewIds={visibleViewIds}

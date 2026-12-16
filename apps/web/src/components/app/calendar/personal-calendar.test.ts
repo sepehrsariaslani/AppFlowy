@@ -3,6 +3,7 @@ import { ViewLayout } from '@/application/types';
 import type { WorkspaceDatabaseWithViews } from '@/application/services/services.type';
 import {
   buildPersonalCalendarCandidates,
+  dayFlowDateToDate,
   PERSONAL_CALENDAR_METADATA_KEY,
   PERSONAL_CALENDAR_VIEW_TYPES,
   readPersonalCalendarPreferences,
@@ -19,6 +20,17 @@ function database(
 }
 
 describe('personal calendar sources', () => {
+  it('converts DayFlow temporal values with the selected timezone and all-day boundary', () => {
+    expect(dayFlowDateToDate({ epochMilliseconds: 1765841400000 }, 'Asia/Tehran')?.getTime()).toBe(1765841400000);
+
+    const toZonedDateTime = jest.fn(() => ({ epochMilliseconds: 1765841400000 }));
+
+    expect(dayFlowDateToDate({ year: 2026, month: 12, day: 16, toZonedDateTime }, 'Asia/Tehran', '23:59')?.getTime())
+      .toBe(1765841400000);
+    expect(toZonedDateTime).toHaveBeenCalledWith({ timeZone: 'Asia/Tehran', plainTime: '23:59' });
+    expect(dayFlowDateToDate({}, 'Asia/Tehran')).toBeUndefined();
+  });
+
   it('keeps all five DayFlow calendar views available to desktop and mobile controls', () => {
     expect(PERSONAL_CALENDAR_VIEW_TYPES).toEqual(['day', 'week', 'month', 'agenda', 'year']);
   });

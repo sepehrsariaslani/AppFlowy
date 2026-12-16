@@ -1,6 +1,5 @@
-import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
-import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
-import TodayOutlined from '@mui/icons-material/TodayOutlined';
+import { createDragPlugin } from '@dayflow/plugin-drag';
+import { createLocalizationPlugin, fa } from '@dayflow/plugin-localization';
 import {
   createAgendaView,
   createAllDayEvent,
@@ -11,22 +10,25 @@ import {
   createYearView,
   type CalendarSearchProps,
   type CalendarType,
+  type DragService,
   type Event as DayFlowEvent,
 } from '@dayflow/react';
 import { DayFlowCalendar, useCalendarApp } from '@dayflow/react';
-import { createLocalizationPlugin, fa } from '@dayflow/plugin-localization';
+import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
+import TodayOutlined from '@mui/icons-material/TodayOutlined';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { AccessService, UserService, ViewService } from '@/application/services/domains';
 import { boardColumnTint, BOARD_COLUMN_BASE_COLORS } from '@/application/database-yjs/board-column-color';
 import { SelectOptionColor } from '@/application/database-yjs/fields/select-option/select_option.type';
-import { MetadataKey } from '@/application/user-metadata';
+import { AccessService, UserService, ViewService } from '@/application/services/domains';
 import { Types, UIVariant } from '@/application/types';
+import { MetadataKey } from '@/application/user-metadata';
 import { useAppOperations, useCurrentWorkspaceId, useScheduleDeferredCleanup, useToView } from '@/components/app/app.hooks';
-import { useAppConfig } from '@/components/main/app.hooks';
 import { Database } from '@/components/database';
-import type { CalendarDataSourceSnapshot } from '@/components/database/Database';
+import type { CalendarDataSourceActions, CalendarDataSourceSnapshot } from '@/components/database/Database';
+import { useAppConfig } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -36,8 +38,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { dateToUnixTimestamp } from '@/utils/time';
+
 import {
   buildPersonalCalendarCandidates,
+  dayFlowDateToDate,
   PERSONAL_CALENDAR_METADATA_KEY,
   PERSONAL_CALENDAR_VIEW_TYPES,
   readWorkspacePersonalCalendarPreferences,
@@ -52,6 +57,7 @@ import './workspace-calendar.css';
 
 type SourceStatus = 'loading' | 'ready' | 'denied' | 'error';
 type SourceSnapshots = Record<string, CalendarDataSourceSnapshot>;
+type SourceActions = Record<string, CalendarDataSourceActions>;
 
 const COLOR_KEYS: Record<SelectOptionColor, string> = {
   [SelectOptionColor.OptionColor1]: 'purple',
@@ -135,7 +141,7 @@ function makeDayFlowEvent(
   if (!event.start || Number.isNaN(event.start.getTime())) return undefined;
   const id = `${source.databaseId}:${event.rowId}`;
   const title = event.title.trim() || untitled;
-  const meta = { databaseId: source.databaseId, viewId: source.viewId, rowId: event.rowId };
+  const meta = { databaseId: source.databaseId, viewId: source.viewId, rowId: event.rowId, isRange: event.isRange };
 
   if (event.allDay) {
     const end = event.isRange && event.end && event.end >= event.start ? event.end : event.start;
@@ -218,14 +224,18 @@ export function WorkspaceCalendar() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState(false);
   const [sourceStatuses, setSourceStatuses] = useState<Record<string, SourceStatus>>({});
+  const [sourceCanWrite, setSourceCanWrite] = useState<Record<string, boolean>>({});
   const [snapshots, setSnapshots] = useState<SourceSnapshots>({});
   const [loadedDocs, setLoadedDocs] = useState<Record<string, import('@/application/types').YDoc>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<DayFlowEvent | null>(null);
   const [saveError, setSaveError] = useState(false);
+  const [writeError, setWriteError] = useState(false);
   const [saving, setSaving] = useState(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const userRef = useRef(currentUser);
+  const sourceActionsRef = useRef<SourceActions>({});
+  const calendarRef = useRef<ReturnType<typeof useCalendarApp> | null>(null);
 
   useEffect(() => {
     userRef.current = currentUser;
@@ -352,6 +362,7 @@ export function WorkspaceCalendar() {
 
     setSnapshots({});
     setSourceStatuses(Object.fromEntries(sourcesToLoad.map((source) => [source.databaseId, 'loading' as const])));
+    setSourceCanWrite(Object.fromEntries(sourcesToLoad.map((source) => [source.databaseId, false])));
 
     if (!workspaceId || !sourcesToLoad.length) return undefined;
 
@@ -366,6 +377,7 @@ export function WorkspaceCalendar() {
             return;
           }
 
+          setSourceCanWrite((current) => ({ ...current, [source.databaseId]: permission.can_write === true }));
           const doc = await loadView(source.viewId, false, false, { databaseId: source.databaseId });
 
           if (!active) return;
@@ -411,10 +423,10 @@ export function WorkspaceCalendar() {
       colors,
       darkColors: colors,
       isVisible: true,
-      readOnly: true,
+      readOnly: sourceCanWrite[source.databaseId] !== true,
       source: t('personalCalendar.databaseSource'),
     } satisfies CalendarType;
-  }), [t, visibleSources]);
+  }), [sourceCanWrite, t, visibleSources]);
   const dayFlowEvents = useMemo(() => visibleSources.flatMap((source) => {
     const snapshot = snapshots[source.databaseId];
 
@@ -434,6 +446,89 @@ export function WorkspaceCalendar() {
   const onEventClick = useCallback((event: DayFlowEvent) => {
     setSelectedEvent(event);
   }, []);
+  const onSourceActions = useCallback((databaseId: string, actions: CalendarDataSourceActions | undefined) => {
+    if (actions) sourceActionsRef.current = { ...sourceActionsRef.current, [databaseId]: actions };
+    else {
+      const { [databaseId]: _removed, ...remaining } = sourceActionsRef.current;
+
+      sourceActionsRef.current = remaining;
+    }
+  }, []);
+  const requireWritableSource = useCallback(async (databaseId: string) => {
+    const actions = sourceActionsRef.current[databaseId];
+
+    if (!workspaceId || !actions?.canWrite) throw new Error('Calendar database is read-only');
+
+    const permission = await AccessService.getObjectPermission(workspaceId, databaseId, Types.Database);
+
+    if (!permission.can_write) {
+      setSourceCanWrite((current) => ({ ...current, [databaseId]: false }));
+      throw new Error('Calendar database is read-only');
+    }
+
+    return actions;
+  }, [workspaceId]);
+  const persistEventTime = useCallback(async (updated: DayFlowEvent, original: DayFlowEvent) => {
+    const databaseId = typeof updated.meta?.databaseId === 'string' ? updated.meta.databaseId : updated.calendarId;
+    const rowId = updated.meta?.rowId;
+
+    try {
+      if (!databaseId || typeof rowId !== 'string' || !rowId) throw new Error('Calendar event source is unavailable');
+      const actions = await requireWritableSource(databaseId);
+      const start = dayFlowDateToDate(updated.start, timeZone);
+      const end = dayFlowDateToDate(updated.end, timeZone, updated.allDay ? '23:59' : '00:00');
+
+      if (!start) throw new Error('Calendar event start date is unavailable');
+      const allDay = updated.allDay === true;
+      const isRange = original.meta?.isRange !== false;
+      const storedEnd = isRange && end && end > start ? end : undefined;
+
+      await actions.updateEventTime(
+        rowId,
+        dateToUnixTimestamp(start),
+        storedEnd ? dateToUnixTimestamp(storedEnd) : undefined,
+        allDay
+      );
+      setWriteError(false);
+    } catch {
+      setWriteError(true);
+      await calendarRef.current?.updateEvent(updated.id, {
+        start: original.start,
+        end: original.end,
+        allDay: original.allDay,
+      }, false);
+    }
+  }, [requireWritableSource, timeZone]);
+  const createAppFlowyEvent = useCallback(async (event: DayFlowEvent) => {
+    const databaseId = event.calendarId ?? visibleSources.find((source) => sourceCanWrite[source.databaseId])?.databaseId;
+
+    try {
+      if (!databaseId) throw new Error('No writable calendar is selected');
+      const actions = await requireWritableSource(databaseId);
+      const allDay = event.allDay === true;
+      const start = dayFlowDateToDate(event.start, timeZone);
+      const end = dayFlowDateToDate(event.end, timeZone, allDay ? '23:59' : '00:00');
+
+      if (!start) throw new Error('Calendar event start date is unavailable');
+      const hasRange = Boolean(end && (allDay
+        ? String(event.start).slice(0, 10) !== String(event.end).slice(0, 10)
+        : end > start));
+      const storedEnd = hasRange ? end : undefined;
+      const rowId = await actions.createEvent({
+        startTimestamp: dateToUnixTimestamp(start),
+        endTimestamp: storedEnd ? dateToUnixTimestamp(storedEnd) : undefined,
+        includeTime: !allDay,
+        title: event.title.trim() || t('personalCalendar.untitled'),
+      });
+
+      await calendarRef.current?.deleteEvent(event.id);
+      if (!rowId) throw new Error('Calendar event was not created');
+      setWriteError(false);
+    } catch {
+      setWriteError(true);
+      await calendarRef.current?.deleteEvent(event.id);
+    }
+  }, [requireWritableSource, sourceCanWrite, t, timeZone, visibleSources]);
   const onSearchResultClick = useCallback<NonNullable<CalendarSearchProps['onResultClick']>>(({ event, closeSearch }) => {
     setSelectedEvent(event);
     closeSearch();
@@ -455,11 +550,21 @@ export function WorkspaceCalendar() {
   }), [currentUser?.metadata, onSearchResultClick, t, visibleSources]);
   const appLanguage = i18n.resolvedLanguage ?? i18n.language;
   const isPersian = appLanguage.startsWith('fa');
+  const hasWritableVisibleSource = visibleSources.some((source) => sourceCanWrite[source.databaseId] === true);
+  const dragPlugin = useMemo(() => createDragPlugin({
+    enableDrag: true,
+    enableResize: true,
+    enableCreate: true,
+    enableAllDayCreate: true,
+    onEventDrop: persistEventTime,
+    onEventResize: persistEventTime,
+  }), [persistEventTime]);
   const config = useMemo(() => ({
     views,
     events: dayFlowEvents,
     calendars,
-    callbacks: { onEventClick },
+    callbacks: { onEventClick, onEventCreate: createAppFlowyEvent },
+    defaultCalendar: visibleSources.find((source) => sourceCanWrite[source.databaseId])?.databaseId,
     defaultView: isSmall ? 'day' : 'week',
     switcherMode: 'buttons' as const,
     locale: isPersian ? 'fa-IR' : 'en-US',
@@ -467,15 +572,30 @@ export function WorkspaceCalendar() {
     timeZone,
     timeFormat: Number(currentUser?.metadata?.[MetadataKey.TimeFormat]) === 1 ? '24h' as const : '12h' as const,
     theme: { mode: 'auto' as const },
-    plugins: [localizationPlugin],
-    readOnly: { draggable: false, viewable: true },
+    plugins: [localizationPlugin, dragPlugin],
+    readOnly: false,
     eventDetailTrigger: 'click' as const,
     useEventDetailDialog: false,
     useEventDetailPanel: false,
     useCalendarHeader: true,
     useViewHeader: true,
-  }), [calendars, currentUser?.metadata, dayFlowEvents, isPersian, isSmall, localizationPlugin, onEventClick, timeZone, views]);
+  }), [calendars, createAppFlowyEvent, currentUser?.metadata, dayFlowEvents, dragPlugin, isPersian, isSmall, localizationPlugin, onEventClick, sourceCanWrite, timeZone, views, visibleSources]);
   const calendar = useCalendarApp(config);
+
+  calendarRef.current = calendar;
+
+  useEffect(() => {
+    const dragService = calendar.app.getPlugin<DragService>('drag');
+
+    dragService?.updateConfig({
+      enableDrag: hasWritableVisibleSource,
+      enableResize: hasWritableVisibleSource,
+      enableCreate: hasWritableVisibleSource,
+      enableAllDayCreate: hasWritableVisibleSource,
+      onEventDrop: persistEventTime,
+      onEventResize: persistEventTime,
+    });
+  }, [calendar.app, hasWritableVisibleSource, persistEventTime]);
 
   const onSourceEvents = useCallback((databaseId: string, snapshot: CalendarDataSourceSnapshot) => {
     setSnapshots((current) => {
@@ -517,6 +637,7 @@ export function WorkspaceCalendar() {
 
       {catalogError && <p className='workspace-calendar-notice' role='alert'>{t('personalCalendar.catalogError')}</p>}
       {saveError && <p className='workspace-calendar-notice' role='alert'>{t('personalCalendar.saveError')}</p>}
+      {writeError && <p className='workspace-calendar-notice' role='alert'>{t('personalCalendar.writeError')}</p>}
       {statusMessages.map((message) => <p key={message} className='workspace-calendar-notice' role='alert'>{message}</p>)}
 
       <div className='workspace-calendar-layout'>
@@ -649,8 +770,8 @@ export function WorkspaceCalendar() {
               databasePageId={source.viewId}
               activeViewId={source.viewId}
               databaseName={source.name}
-              readOnly
-              canWrite={false}
+              readOnly={sourceCanWrite[source.databaseId] !== true}
+              canWrite={sourceCanWrite[source.databaseId] === true}
               loadReadOnlyRows
               createRow={createRow}
               bindViewSync={bindViewSync}
@@ -658,6 +779,8 @@ export function WorkspaceCalendar() {
               variant={UIVariant.App}
               calendarDataSourceOnly
               onCalendarEvents={(snapshot) => onSourceEvents(source.databaseId, snapshot)}
+              onCalendarActions={onSourceActions}
+              calendarDataSourceId={source.databaseId}
               onChangeView={() => undefined}
             />
           );

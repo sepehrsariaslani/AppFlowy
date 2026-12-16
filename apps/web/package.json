@@ -92,6 +92,7 @@
     "@atlaskit/primitives": "^5.5.3",
     "@base-ui/react": "^1.9.0",
     "@dayflow/core": "3.8.1",
+    "@dayflow/plugin-drag": "1.6.2",
     "@dayflow/plugin-localization": "1.7.0",
     "@dayflow/react": "3.8.1",
     "@emoji-mart/data": "^1.1.2",

@@ -31,6 +31,53 @@ export interface PersonalCalendarMetadata {
   workspaces: Record<string, PersonalCalendarPreferences>;
 }
 
+type CalendarTemporalLike = {
+  epochMilliseconds?: number;
+  hour?: number;
+  minute?: number;
+  year?: number;
+  month?: number;
+  day?: number;
+  toZonedDateTime?: (
+    timeZoneOrOptions: string | { timeZone: string; plainTime: string }
+  ) => { epochMilliseconds: number };
+};
+
+export function dayFlowDateToDate(value: unknown, timeZone: string, plainTime = '00:00'): Date | undefined {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value;
+  if (!value || typeof value !== 'object') return undefined;
+
+  const temporal = value as CalendarTemporalLike;
+
+  if (typeof temporal.epochMilliseconds === 'number') {
+    const date = new Date(temporal.epochMilliseconds);
+
+    return Number.isNaN(date.getTime()) ? undefined : date;
+  }
+
+  if (temporal.toZonedDateTime) {
+    try {
+      const zoned = typeof temporal.hour === 'number'
+        ? temporal.toZonedDateTime(timeZone)
+        : temporal.toZonedDateTime({ timeZone, plainTime });
+      const date = new Date(zoned.epochMilliseconds);
+
+      return Number.isNaN(date.getTime()) ? undefined : date;
+    } catch {
+      return undefined;
+    }
+  }
+
+  if (typeof temporal.year === 'number' && typeof temporal.month === 'number' && typeof temporal.day === 'number') {
+    const [hour, minute] = plainTime.split(':').map(Number);
+    const date = new Date(temporal.year, temporal.month - 1, temporal.day, temporal.hour ?? hour, temporal.minute ?? minute);
+
+    return Number.isNaN(date.getTime()) ? undefined : date;
+  }
+
+  return undefined;
+}
+
 const DEFAULT_COLOR = SelectOptionColor.OptionColor9;
 const VALID_COLORS = new Set<string>(Object.values(SelectOptionColor));
 

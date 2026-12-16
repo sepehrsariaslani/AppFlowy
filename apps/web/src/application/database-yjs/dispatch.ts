@@ -29,6 +29,7 @@ import {
   useRowMap,
   useSharedRoot,
 } from '@/application/database-yjs/context';
+import { createDefaultDatabaseView } from '@/application/database-yjs/creation/create-default-view';
 import { initializeDashboardLayoutSetting, updateDashboardLayoutSetting } from '@/application/database-yjs/dashboard-layout';
 import {
   convertViewToDashboard,
@@ -42,7 +43,6 @@ import {
   DatabaseViewDocDeps,
   deleteDatabaseViewInDoc,
 } from '@/application/database-yjs/database-view-doc-ops';
-import { createDefaultDatabaseView } from '@/application/database-yjs/creation/create-default-view';
 import {
   AITranslateLanguage,
   CalculationType,
@@ -54,6 +54,7 @@ import {
   RollupDisplayMode,
   SortCondition,
 } from '@/application/database-yjs/database.type';
+import type { NewRowCellsData } from '@/application/database-yjs/dispatch/new-row-cells';
 import { deleteReciprocalRelationField } from '@/application/database-yjs/dispatch/relation';
 import { useNewRowDispatch } from '@/application/database-yjs/dispatch/row';
 import {
@@ -71,11 +72,11 @@ import {
   SelectTypeOption,
 } from '@/application/database-yjs/fields';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
-import { generateOptionId, getColorByOption } from '@/application/database-yjs/fields/select-option/utils';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { parseRollupTypeOption } from '@/application/database-yjs/fields/rollup/parse';
 import { RollupShowAsType } from '@/application/database-yjs/fields/rollup/rollup.type';
 import { createRollupField } from '@/application/database-yjs/fields/rollup/utils';
+import { generateOptionId, getColorByOption } from '@/application/database-yjs/fields/select-option/utils';
 import { checkExistingCellWrite, shouldSkipBulkRewrite } from '@/application/database-yjs/fields/text/rich-text-guard';
 import { notifyRichTextNewer } from '@/application/database-yjs/fields/text/rich-text-notice';
 import { createDateTimeField } from '@/application/database-yjs/fields/text/utils';
@@ -2201,10 +2202,12 @@ export function useCreateCalendarEvent() {
       startTimestamp,
       endTimestamp,
       includeTime,
+      title,
     }: {
       startTimestamp: string;
       endTimestamp?: string;
       includeTime?: boolean;
+      title?: string;
     }) => {
       if (!currentView) {
         throw new Error('Current view not found');
@@ -2245,18 +2248,27 @@ export function useCreateCalendarEvent() {
         throw new Error(`Field ID not found`);
       }
 
+      const database = sharedRoot.get(YjsEditorKey.database) as YDatabase | undefined;
+      const fields = database?.get(YjsDatabaseKey.fields);
+      const primaryFieldId = Array.from(fields?.entries() ?? []).find(([, field]) => field.get(YjsDatabaseKey.is_primary))?.[0];
+      const cellsData: NewRowCellsData = {
+        [finalFieldId]: {
+          data: startTimestamp,
+          endTimestamp,
+          isRange: !!endTimestamp,
+          includeTime,
+        },
+      };
+
+      if (title?.trim() && primaryFieldId) cellsData[primaryFieldId] = title.trim();
+
       const rowId = await newRowDispatch({
         tailing: true,
-        cellsData: {
-          [finalFieldId]: {
-            data: startTimestamp,
-            endTimestamp,
-            isRange: !!endTimestamp,
-            includeTime,
-          },
-        },
+        cellsData,
         historyGroup,
       });
+
+      if (!rowId) throw new Error('Calendar event row was not created');
 
       return rowId;
     },

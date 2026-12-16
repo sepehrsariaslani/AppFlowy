@@ -486,7 +486,7 @@ export function useUpdateStartEndTimeCell() {
       isAllDay?: boolean,
       historyOptions?: CellHistoryOptions
     ) => {
-      void updateCells([{ rowId, fieldId, startTimestamp, endTimestamp, isAllDay }], historyOptions);
+      return updateCells([{ rowId, fieldId, startTimestamp, endTimestamp, isAllDay }], historyOptions);
     },
     [updateCells]
   );
