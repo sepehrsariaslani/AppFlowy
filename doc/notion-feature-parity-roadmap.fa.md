@@ -4865,3 +4865,12 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 - این‌ها هنوز به `AgentStudio` متصل نشده‌اند؛ آن‌ها را با دادهٔ ساختگی به جای قابلیت واقعی ایجنت نمایش نده. ۲۳ مورد صفحهٔ نصب مستقل ندارند و چند گروه نیز قرارداد backend لازم دارند. TypeScript 4.9.5 اعلان‌های TS5 وابستگی‌ها را نمی‌خواند، پس منبع‌های استفاده‌نشده در `tsconfig.web.json` جدا شده‌اند. بررسی type-check همچنان ۷۱ خطای نامرتبط دارد.
 - Jest چت ۱۸/۱۸، سرویس ایجنت ۴۱ موفق و یک integration skip، parse نحوی esbuild برای ۱۷۷ فایل و build وب با ۱۱٬۱۱۶ ماژول موفق‌اند. مرورگر واقعی و QA تصویری این منابع بررسی نشده‌اند.
 - گام بعدی انتخاب عناصر قابل پشتیبانی، افزودن قرارداد API/رویداد لازم و ترجمهٔ فارسی/انگلیسی، سپس پذیرش RTL و تم روشن/تاریک است؛ تا آن زمان این کار آماده‌سازی منبع است و parity کامل محسوب نمی‌شود.
+
+## تکمیل اتصال assistant-ui در چت عادی و فضای ایجنت
+
+- runtime واقعی `@assistant-ui/react` اکنون در چت عادی و AgentStudio فعال است. تاریخچه و stream چت عادی به مدل thread پل می‌خورند و composer، فهرست پیام، دیکته، خواندن با صدا و اکشن‌ها به رفتارهای موجود وصل‌اند. renderer بومی AppFlowy برای citation و منبع حفظ شده است.
+- داشبورد AgentStudio وضعیت اتصال/مدل، مصرف API، اجرای واقعی اخیر، نتیجهٔ ابزار، تأیید و خطای اجرا را از API و eventهای نشست‌محور می‌خواند. هیچ درخت زیرایجنت، trace یا خروجی مولد ساختگی اضافه نشده است.
+- فایل‌های اصلی: `apps/web/src/components/chat/{chat/main.tsx,assistant-ui-bridge.ts,assistant-ui-adapters.ts,components/chat-input/index.tsx,components/chat-messages/index.tsx,components/chat/components/chat-messages/message-actions.tsx,components/chat-messages/read-aloud-button.tsx,provider/messages-handler-provider.tsx,provider/messages-provider.tsx}` و `apps/web/src/components/app/agents/{AgentStudio.tsx,api.ts,__tests__/ChatWorkspace.test.tsx}` به‌همراه compat type و ترجمه‌های فارسی/انگلیسی.
+- پذیرش ایستا: Jest چت/ایجنت ۳۵۳/۳۵۳، پوشش ساختاری ترجمه ۱/۱، build وب ۱۱٬۱۴۳ ماژول. type-check کل پروژه همچنان ۷۱ خطا در ۲۵ فایل نامرتبط دارد؛ فایل‌های تغییرکردهٔ این گام خطای TypeScript ندارند.
+- parity کاتالوگ همه‌عناصر یا QA دیداری نشست‌دار تأیید نشده است. traceهای کامل، زیرایجنت و Generative UI به قرارداد backend نیاز دارند.
+- گام بعد: QA واردشدهٔ RTL/Peyda در تم روشن و تاریک و تکمیل موردبه‌مورد عناصر قابل پشتیبانی از API.

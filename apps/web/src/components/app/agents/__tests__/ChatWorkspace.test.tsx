@@ -2,19 +2,21 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 
 import { mockResizeObserver } from '@/__mocks__/resizeObserver';
 
-import { AgentStudio, createSpeechSynthesisAdapter } from '../AgentStudio';
+import { AgentStudio } from '../AgentStudio';
+import { createSpeechSynthesisAdapter } from '@/components/chat/assistant-ui-adapters';
 
 const mockApi = jest.fn();
 const mockSave = jest.fn();
 const mockGo = jest.fn();
 const mockStream = jest.fn();
 let mockItem: string | null = null;
+let mockArea: 'agents' | 'chats' = 'chats';
 
 jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [] }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id:'user' }) }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n:{ language:'fa', dir:()=>'rtl' } }) }));
 jest.mock('../navigation', () => ({
-  useAgentNav: () => ({ workspace:'workspace', area:'chats', item:mockItem, go:mockGo }),
+  useAgentNav: () => ({ workspace:'workspace', area:mockArea, item:mockItem, go:mockGo }),
 }));
 jest.mock('../api', () => ({
   AgentError: class AgentError extends Error {},
@@ -73,12 +75,32 @@ it('uses the workspace direction for the Persian conversation', async () => {
 beforeEach(() => {
   jest.clearAllMocks();
   mockItem = null;
+  mockArea = 'chats';
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path === 'status') return Promise.resolve(status);
     return Promise.resolve({});
   });
   mockSave.mockResolvedValue({ id:'new-chat' });
   mockStream.mockResolvedValue(undefined);
+});
+
+it('shows persisted agent runs with their real status and opens the owning chat', async () => {
+  mockArea = 'agents';
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve(status);
+    if (path === 'objects/agent') return Promise.resolve([{ id:'agent-1', data:{ name:'پژوهشگر', description:'', skills:[], tools:[], connections:[], sources:[], maxSteps:8, memoryEnabled:false } }]);
+    if (path === 'runs') return Promise.resolve([{ id:'run-1', chat_id:'chat-1', agent_id:'agent-1', status:'approval', prompt:'بررسی قراردادها', created_at:'2026-12-16T08:30:00Z' }]);
+    if (path === 'objects/skill' || path === 'usage' || path === 'objects/settings') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+
+  render(<AgentStudio />);
+
+  expect(await screen.findByText('بررسی قراردادها')).toBeTruthy();
+  const runButton = screen.getByRole('button', { name:/بررسی قراردادها/ });
+  expect(runButton.textContent).toContain('approval');
+  fireEvent.click(runButton);
+  expect(mockGo).toHaveBeenCalledWith('chats', 'chat-1');
 });
 
 it('opens the connection setup in place and links to the official ChatGPT site', async () => {

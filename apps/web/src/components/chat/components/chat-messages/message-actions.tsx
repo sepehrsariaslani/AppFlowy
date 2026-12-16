@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 
 import AddMessageTo from '../chat-messages/add-message-to';
 import Regenerations from '../chat-messages/regenerations';
+import { ReadAloudButton } from '../chat-messages/read-aloud-button';
 
 import { copyRichChatAnswer, copyPlainChatAnswer } from './answer-clipboard';
 
@@ -105,6 +106,7 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
           <CopyIcon aria-hidden='true' className='h-4 w-4 text-icon-secondary' />
           {t('chat.button.copyAnswerText')}
         </Button>
+        {message?.content.trim() && <ReadAloudButton text={message.content} />}
         <AddMessageTo id={id} mobile />
         </div>
       )}
@@ -142,6 +144,7 @@ export function MessageActions({ id, isHovered }: { id: number; isHovered: boole
               </TooltipContent>
             </Tooltip>
             <Regenerations id={id} sideOffset={isLast ? 4 : 8} />
+            {message.content.trim() && <ReadAloudButton text={message.content} />}
             <AddMessageTo id={id} />
           </>
         )}

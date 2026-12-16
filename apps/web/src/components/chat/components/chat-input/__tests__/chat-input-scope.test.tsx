@@ -1,11 +1,31 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AssistantRuntimeProvider, useExternalStoreRuntime } from '@assistant-ui/react';
 import type { ReactNode } from 'react';
+
+import { getAssistantMessageText } from '@/components/chat/assistant-ui-bridge';
 
 import { ChatInput } from '../index';
 
 const mockSubmitQuestion = jest.fn().mockResolvedValue(undefined);
 const mockUpdateChatSettings = jest.fn().mockResolvedValue(undefined);
 let mockWebEnabled = false;
+
+function ChatInputHarness() {
+  const runtime = useExternalStoreRuntime({
+    messages: [],
+    onNew: async (message) => {
+      const text = getAssistantMessageText(message);
+
+      try {
+        await mockSubmitQuestion(text);
+      } catch {
+        if (!runtime.thread.composer.getState().text) runtime.thread.composer.setText(text);
+      }
+    },
+  });
+
+  return <AssistantRuntimeProvider runtime={runtime}><ChatInput runtime={runtime} /></AssistantRuntimeProvider>;
+}
 
 jest.mock('react-i18next', () => ({
   ...jest.requireActual('react-i18next'),
@@ -45,7 +65,7 @@ beforeEach(() => {
 });
 
 it('announces the existing web setting without sending a question', () => {
-  const { rerender } = render(<ChatInput />);
+  const { rerender } = render(<ChatInputHarness />);
   expect(screen.getByRole('status').textContent).toBe('');
   const button = screen.getByRole('button', { name: 'chat.webSearch.label' });
   expect(button.getAttribute('aria-pressed')).toBe('false');
@@ -54,13 +74,13 @@ it('announces the existing web setting without sending a question', () => {
   expect(mockSubmitQuestion).not.toHaveBeenCalled();
 
   mockWebEnabled = true;
-  rerender(<ChatInput />);
+  rerender(<ChatInputHarness />);
   expect(button.getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('status').textContent).toBe('chat.webSearch.composerNotice');
 });
 
 it('does not send when Enter confirms an input-method choice', async () => {
-  render(<ChatInput />);
+  render(<ChatInputHarness />);
   const input = screen.getByPlaceholderText('chat.input.placeholder') as HTMLTextAreaElement;
   fireEvent.change(input, { target: { value: 'کارهای امروز' } });
   fireEvent.compositionStart(input);
@@ -77,7 +97,7 @@ it('does not send when Enter confirms an input-method choice', async () => {
 
 it('keeps a failed draft and clears it only after an explicit successful retry', async () => {
   mockSubmitQuestion.mockRejectedValueOnce(new Error('Could not send'));
-  render(<ChatInput />);
+  render(<ChatInputHarness />);
   const input = screen.getByPlaceholderText('chat.input.placeholder') as HTMLTextAreaElement;
   fireEvent.change(input, { target: { value: 'پیش‌نویس امروز' } });
 
@@ -93,7 +113,7 @@ it('keeps a failed draft and clears it only after an explicit successful retry',
 it('does not erase a newer edit when a previous question is accepted', async () => {
   let accept!: () => void;
   mockSubmitQuestion.mockReturnValueOnce(new Promise<void>((resolve) => { accept = resolve; }));
-  render(<ChatInput />);
+  render(<ChatInputHarness />);
   const input = screen.getByPlaceholderText('chat.input.placeholder') as HTMLTextAreaElement;
   fireEvent.change(input, { target: { value: 'Previous draft' } });
   fireEvent.keyDown(input, { key: 'Enter' });

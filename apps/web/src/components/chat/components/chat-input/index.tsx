@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ComposerPrimitive, type AssistantRuntime } from '@assistant-ui/react';
+import { Mic, MicOff } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
 
 import { ReactComponent as StopIcon } from '@/assets/icons/ai_stop_answering.svg';
 import { ReactComponent as EarthIcon } from '@/assets/icons/earth.svg';
@@ -11,12 +12,12 @@ import { ReactComponent as ImageTextIcon } from '@/assets/icons/text_image.svg';
 import { useChatContext } from '@/components/chat/chat/context';
 import { FormatGroup } from '@/components/chat/components/ui/format-group';
 import LoadingDots from '@/components/chat/components/ui/loading-dots';
-import { Textarea } from '@/components/chat/components/ui/textarea';
 import { MESSAGE_VARIANTS } from '@/components/chat/lib/animations';
 import { useMessagesHandlerContext } from '@/components/chat/provider/messages-handler-provider';
 import { usePromptModal } from '@/components/chat/provider/prompt-modal-provider';
 import { useResponseFormatContext } from '@/components/chat/provider/response-format-provider';
 import { ChatInputMode } from '@/components/chat/types';
+import { canUseWebSpeechDictation } from '@/components/chat/assistant-ui-adapters';
 import { AiPrompt } from '@/components/chat/types/prompt';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -27,18 +28,19 @@ import { RelatedViews } from './related-views';
 
 const MAX_HEIGHT = 200;
 
-export function ChatInput() {
+export function ChatInput({ runtime }: { runtime: AssistantRuntime }) {
   const { t } = useTranslation();
   const [focused, setFocused] = useState(false);
-  const [message, setMessage] = useState('');
+  const subscribeToComposer = useCallback((listener: () => void) => runtime.thread.composer.subscribe(listener), [runtime]);
+  const readComposerText = useCallback(() => runtime.thread.composer.getState().text, [runtime]);
+  const message = useSyncExternalStore(subscribeToComposer, readComposerText, () => '');
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const draftRevision = useRef(0);
-  const composing = useRef(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const isComposing = useRef(false);
+  const ignoreNextEnter = useRef(false);
 
   const {
-    submitQuestion,
     cancelAnswerStream,
     answerApplying,
     questionSending,
@@ -51,20 +53,18 @@ export function ChatInput() {
   const { chatId, workspaceId } = useChatContext();
 
   const webSearchEnabled = chatSettings?.web_search_enabled ?? false;
+  const dictationSupported = canUseWebSpeechDictation();
 
   const handleToggleWebSearch = useCallback(() => {
     void updateChatSettings({ web_search_enabled: !webSearchEnabled });
   }, [webSearchEnabled, updateChatSettings]);
 
-  const disabled = questionSending || ragScopeState.status !== 'ready';
+  const disabled = questionSending || answerApplying || ragScopeState.status !== 'ready';
   const showWebNotice = webSearchEnabled && ragScopeState.status === 'ready';
 
   useLayoutEffect(() => {
-    setMessage('');
-    return () => {
-      draftRevision.current++;
-    };
-  }, [chatId, workspaceId]);
+    runtime.thread.composer.setText('');
+  }, [chatId, workspaceId, runtime]);
 
   const adjustHeight = useCallback(() => {
     const textarea = textareaRef.current;
@@ -94,41 +94,19 @@ export function ChatInput() {
     adjustHeight();
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    draftRevision.current++;
-    setMessage(e.target.value);
-    adjustHeight();
-  };
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Do not turn the IME's confirmation Enter into a send action.
+    const imeEnter = event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 || event.keyCode === 229;
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    // Enter can confirm the current input-method choice rather than send it.
-    if (composing.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      void handleSubmit();
-    }
-  };
-
-  const handleSubmit = async () => {
-    if (!message.trim()) {
-      toast.error(`${t('chat.errors.emptyMessage')}`);
+    if (isComposing.current || imeEnter || ignoreNextEnter.current) {
+      ignoreNextEnter.current = false;
+      event.preventDefault();
+      event.stopPropagation();
       return;
     }
-
-    if (disabled || answerApplying) {
-      toast.error(`${t('chat.errors.wait')}`);
-      return;
-    }
-
-    const revision = draftRevision.current;
-
-    try {
-      await submitQuestion(message);
-      if (revision !== draftRevision.current) return;
-      setMessage('');
-      updateCurrentPromptId(null);
-    } catch {
-      // The provider reports the failure. Keep the draft available for a manual retry.
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      runtime.thread.composer.send();
     }
   };
 
@@ -155,10 +133,9 @@ export function ChatInput() {
     (prompt: AiPrompt) => {
       updateCurrentPromptId(prompt.id);
       setResponseMode(ChatInputMode.Auto);
-      draftRevision.current++;
-      setMessage(prompt.content);
+      runtime.thread.composer.setText(prompt.content);
     },
-    [setResponseMode, updateCurrentPromptId]
+    [runtime, setResponseMode, updateCurrentPromptId]
   );
 
   return (
@@ -169,7 +146,7 @@ export function ChatInput() {
       exit='hidden'
       className={'w-full'}
     >
-      <div
+      <ComposerPrimitive.Root
         ref={containerRef}
         className={`relative flex flex-col justify-between gap-1 border ${
           focused ? 'border-primary ring-1 ring-ring' : 'ring-0'
@@ -193,24 +170,24 @@ export function ChatInput() {
             outputLayout={responseFormat.output_layout}
           />
         )}
-        <Textarea
+        <ComposerPrimitive.Input
           autoFocus
-          value={message}
-          onChange={handleChange}
           onInput={handleInput}
           onKeyDown={handleKeyDown}
-          onCompositionStart={() => { composing.current = true; }}
-          onCompositionEnd={() => { composing.current = false; }}
+          onCompositionStart={() => { isComposing.current = true; }}
+          onCompositionEnd={() => { isComposing.current = false; ignoreNextEnter.current = true; }}
           ref={textareaRef}
           onFocus={() => {
             setFocused(true);
           }}
           placeholder={t('chat.input.placeholder')}
           onBlur={() => {
-            composing.current = false;
             setFocused(false);
           }}
-          rows={1}
+          minRows={1}
+          maxRows={7}
+          submitMode='none'
+          data-testid='chat-input-textarea'
           className={
             'h-full min-h-[32px] w-full resize-none !border-none !px-1.5 !py-1 !text-sm caret-primary !shadow-none !outline-none !ring-0'
           }
@@ -296,30 +273,52 @@ export function ChatInput() {
 
           <div className={'flex items-center gap-2'}>
             <RelatedViews />
+            {dictationSupported ? <>
+              <ComposerPrimitive.Dictate asChild>
+                <Button type='button' variant='ghost' size='icon' className='min-h-11 min-w-11'
+                  aria-label={t('chat.input.dictate')} title={t('chat.input.dictate')}>
+                  <Mic aria-hidden='true' className='h-5 w-5' />
+                </Button>
+              </ComposerPrimitive.Dictate>
+              <ComposerPrimitive.StopDictation asChild>
+                <Button type='button' variant='ghost' size='icon' className='min-h-11 min-w-11'
+                  aria-label={t('chat.input.stopDictation')} title={t('chat.input.stopDictation')}>
+                  <MicOff aria-hidden='true' className='h-5 w-5' />
+                </Button>
+              </ComposerPrimitive.StopDictation>
+            </> : <Button type='button' variant='ghost' size='icon' className='min-h-11 min-w-11'
+              disabled aria-label={t('chat.input.dictationUnavailable')} title={t('chat.input.dictationUnavailable')}>
+              <Mic aria-hidden='true' className='h-5 w-5' />
+            </Button>}
             {answerApplying ? (
               <Button
                 onClick={cancelAnswerStream}
                 size={'icon'}
                 variant={'link'}
                 className={'p-0 text-fill-theme-thick'}
+                aria-label={t('chat.input.button.stop')}
+                title={t('chat.input.button.stop')}
               >
                 <StopIcon className='h-7 w-7' />
               </Button>
             ) : (
-              <Button
-                onClick={handleSubmit}
-                size={'icon'}
-                variant={'link'}
-                className={'p-0 text-fill-theme-thick'}
-                disabled={!message.trim() || disabled}
-                data-testid='chat-input-send'
-              >
-                {questionSending ? <LoadingDots /> : <SendIcon className='h-7 w-7' />}
-              </Button>
+              <ComposerPrimitive.Send asChild>
+                <Button
+                  size={'icon'}
+                  variant={'link'}
+                  className={'p-0 text-fill-theme-thick'}
+                  disabled={!message.trim() || disabled}
+                  aria-label={t('chat.input.button.send')}
+                  title={t('chat.input.button.send')}
+                  data-testid='chat-input-send'
+                >
+                  {questionSending ? <LoadingDots /> : <SendIcon className='h-7 w-7' />}
+                </Button>
+              </ComposerPrimitive.Send>
             )}
           </div>
         </div>
-      </div>
+      </ComposerPrimitive.Root>
       <p role='status' className={showWebNotice ? 'mt-1 px-2 text-xs text-text-secondary' : 'sr-only'}>
         {showWebNotice ? t('chat.webSearch.composerNotice') : ''}
       </p>

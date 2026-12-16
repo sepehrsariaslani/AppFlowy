@@ -1,6 +1,8 @@
 // Code: Chat main component
 import { AnimatePresence, motion } from 'framer-motion';
 import { useCallback, useMemo, useRef } from 'react';
+import { AssistantRuntimeProvider, ThreadPrimitive, useExternalStoreRuntime } from '@assistant-ui/react';
+import { useTranslation } from 'react-i18next';
 
 import { ChatInput } from '@/components/chat/components/chat-input';
 import { ChatMessages } from '@/components/chat/components/chat-messages';
@@ -11,8 +13,8 @@ import {
   MessagesHandlerProvider,
   useMessagesHandlerContext,
 } from '@/components/chat/provider/messages-handler-provider';
-import { ChatMessagesProvider } from '@/components/chat/provider/messages-provider';
-import { PromptModalProvider } from '@/components/chat/provider/prompt-modal-provider';
+import { ChatMessagesProvider, useChatMessagesContext } from '@/components/chat/provider/messages-provider';
+import { PromptModalProvider, usePromptModal } from '@/components/chat/provider/prompt-modal-provider';
 import { ResponseFormatProvider } from '@/components/chat/provider/response-format-provider';
 import { SelectionModeProvider } from '@/components/chat/provider/selection-mode-provider';
 import { SuggestionsProvider } from '@/components/chat/provider/suggestions-provider';
@@ -21,12 +23,39 @@ import { ChatProps, User } from '@/components/chat/types';
 import { cn } from '@/lib/utils';
 
 import { ChatContext, useChatContext } from './context';
+import { getAssistantMessageText, toAssistantThreadMessages } from '@/components/chat/assistant-ui-bridge';
+import { createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 
 // Component to bridge ModelSelector with MessagesHandler
 function ChatContentWithModelSync({ currentUser, selectionMode }: { currentUser?: User; selectionMode?: boolean }) {
-  const { chatSettings, selectedModelName, setSelectedModelName, updateChatSettings } = useMessagesHandlerContext();
+  const { i18n } = useTranslation();
+  const { chatSettings, selectedModelName, setSelectedModelName, updateChatSettings, submitQuestion,
+    questionSending, answerApplying, ragScopeState } = useMessagesHandlerContext();
+  const { messageIds, messageRevision, getMessage } = useChatMessagesContext();
+  const { updateCurrentPromptId } = usePromptModal();
   const { requestInstance, chatId } = useChatContext();
+  const speechLanguage = i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US';
+  const speechAdapters = useMemo(() => createAssistantSpeechAdapters(speechLanguage), [speechLanguage]);
   const savedModelRef = useRef<string>();
+
+  const runtime = useExternalStoreRuntime({
+    messages: useMemo(() => toAssistantThreadMessages(messageIds, getMessage), [messageIds, messageRevision, getMessage]),
+    convertMessage: (message) => message,
+    isRunning: answerApplying,
+    isSendDisabled: questionSending || answerApplying || ragScopeState.status !== 'ready',
+    adapters: speechAdapters,
+    onNew: async (message) => {
+      const text = getAssistantMessageText(message);
+
+      if (!text.trim()) return;
+      try {
+        await submitQuestion(text);
+        updateCurrentPromptId(null);
+      } catch {
+        if (!runtime.thread.composer.getState().text) runtime.thread.composer.setText(text);
+      }
+    },
+  });
 
   savedModelRef.current = chatSettings?.metadata?.ai_model as string | undefined;
   const modelRequestInstance = useMemo(
@@ -54,14 +83,18 @@ function ChatContentWithModelSync({ currentUser, selectionMode }: { currentUser?
   );
 
   return (
-    <ModelSelectorContext.Provider value={modelSelectorValue}>
-      <div className={'relative flex h-full w-full flex-col'}>
-        <ChatMessages currentUser={currentUser} />
-        <motion.div layout className={cn('relative flex w-full justify-center pb-6 max-sm:hidden')}>
-          <AnimatePresence mode='wait'>{!selectionMode && <ChatInput />}</AnimatePresence>
-        </motion.div>
-      </div>
-    </ModelSelectorContext.Provider>
+    <AssistantRuntimeProvider runtime={runtime}>
+      <ThreadPrimitive.Root dir={i18n.dir()} className='relative flex h-full w-full flex-col bg-background-primary text-text-primary'>
+        <ModelSelectorContext.Provider value={modelSelectorValue}>
+          <div className={'relative flex h-full w-full flex-col'}>
+            <ChatMessages currentUser={currentUser} />
+            <motion.div layout className={cn('relative flex w-full justify-center pb-6 max-sm:hidden')}>
+              <AnimatePresence mode='wait'>{!selectionMode && <ChatInput runtime={runtime} />}</AnimatePresence>
+            </motion.div>
+          </div>
+        </ModelSelectorContext.Provider>
+      </ThreadPrimitive.Root>
+    </AssistantRuntimeProvider>
   );
 }
 
