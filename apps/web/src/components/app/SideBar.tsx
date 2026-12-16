@@ -7,6 +7,7 @@ import NewPage from '@/components/app/view-actions/NewPage';
 import { Workspaces } from '@/components/app/workspaces';
 import { NotificationBell } from '@/components/notifications';
 import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
+import { CalendarNavButton } from '@/components/app/calendar/CalendarNavButton';
 import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
 import { SidebarRecents } from '@/components/app/SidebarRecents';
 
@@ -57,6 +58,7 @@ function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWi
           className={'sticky top-12 z-[1] mx-1 flex-col items-center justify-around gap-2 bg-surface-container-layer-00'}
         >
           <Search />
+          <CalendarNavButton />
           <LibraryNavButton />
           {role === Role.Guest ? null : (
             <div

@@ -7,6 +7,7 @@ import { AFScroller } from '@/components/_shared/scroller';
 import { ViewTab, ViewTabs } from '@/components/_shared/tabs/ViewTabs';
 import { useAppOutline, useAppViewId, useToView } from '@/components/app/app.hooks';
 import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
+import { CalendarNavButton } from '@/components/app/calendar/CalendarNavButton';
 import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
 import MobileFavorite from '@/components/app/favorite/MobileFavorite';
 import MobileRecent from '@/components/app/recent/MobileRecent';
@@ -39,6 +40,7 @@ function MobileFolder({ onClose }: { onClose: () => void }) {
           <MobileMore onClose={onClose} />
         </div>
         <AgentSidebar onNavigate={onClose} />
+        {!area && <CalendarNavButton onNavigate={onClose} />}
         {!area && <LibraryNavButton onNavigate={onClose} />}
         {!area && <ViewTabs
           value={selectedTab}

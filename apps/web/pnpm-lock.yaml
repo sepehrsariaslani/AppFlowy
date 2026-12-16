@@ -85,6 +85,15 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@18.3.21)(date-fns@4.1.0)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@dayflow/core':
+        specifier: 3.8.1
+        version: 3.8.1
+      '@dayflow/plugin-localization':
+        specifier: 1.7.0
+        version: 1.7.0(@dayflow/core@3.8.1)
+      '@dayflow/react':
+        specifier: 3.8.1
+        version: 3.8.1(@dayflow/core@3.8.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@emoji-mart/data':
         specifier: ^1.1.2
         version: 1.2.1
@@ -1947,6 +1956,35 @@ packages:
 
   '@cucumber/tag-expressions@6.2.0':
     resolution: {integrity: sha512-KIF0eLcafHbWOuSDWFw0lMmgJOLdDRWjEL1kfXEWrqHmx2119HxVAr35WuEd9z542d3Yyg+XNqSr+81rIKqEdg==}
+
+  '@dayflow/blossom-color-picker@2.5.1':
+    resolution: {integrity: sha512-75+vdZ2Sl559zUaxr2EMi3CDGYtki5bOm4WF/5BDqz2MJxG+0BJYzMOQUiy5gtgCekleB0Ig7VwnMEZtp/u8lg==}
+
+  '@dayflow/core@3.8.1':
+    resolution: {integrity: sha512-GMzpPMfTyMy2872/QjlGvNl4p9UdDfKQtF1McFxBuUjeOTrmNOokTXizX8M7I4nqdNU0mk8JMtMLuigUVQaXEw==}
+
+  '@dayflow/plugin-localization@1.7.0':
+    resolution: {integrity: sha512-udfAx7RtWXeAKIzd84Q1rgyJwOm+MxYNI7lEphaNpfS99OE24RT0onUVZdzNJMNDosrvdKPJZadm+gxtisLYbg==}
+    peerDependencies:
+      '@dayflow/core': ^3.8.0
+
+  '@dayflow/react@3.8.1':
+    resolution: {integrity: sha512-4k+ztYdScYzqWe3u9/1uUSl0e5HhHbfB+QHsgOiwnVXnfqB6ehXqfgUS8z4U5b1UmvHvXDA3lV3YH36vs/rqCA==}
+    peerDependencies:
+      '@dayflow/core': ^3.8.1
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+
+  '@dayflow/ui-context-menu@1.3.0':
+    resolution: {integrity: sha512-wLCqODZ4wm0yb1fOzL743hIaF2rwS8ZQGyWNk7NbjE3Lu5TV6jklw7wo2CpnxnYMe0iKBpViypeN5GR2I+eTAg==}
+    peerDependencies:
+      preact: '>=10.5'
+
+  '@dayflow/ui-range-picker@1.2.2':
+    resolution: {integrity: sha512-g0b076s/uuYT8yEwK1HrUJpfFB2giyRxDC9/3T3jMuBN0FYR+0WGFwS2ijLw1GN2TKKEvUwhsW1tk491aBnspg==}
+    peerDependencies:
+      preact: '>=10.5'
+      temporal-polyfill: '>=0.2'
 
   '@emnapi/core@1.4.3':
     resolution: {integrity: sha512-4m62DuCE07lw01soJwPiBGC0nAww0Q+RY70VZ+n49yDIO13yyinhbWCeNnaob0lakDtWQzSdtNWzJeOJt2ma+g==}
@@ -8369,6 +8407,14 @@ packages:
   preact@10.12.1:
     resolution: {integrity: sha512-l8386ixSsBdbreOAkqtrwqHwdvR35ID8c3rKPa8lCWuO86dBi32QWHV4vfsZK1utLLFMvw+Z5Ad4XLkZzchscg==}
 
+  preact@10.29.8:
+    resolution: {integrity: sha512-ej2aVZ+vZ8WO7tvlQWRM9N63A0KzF9q4mWJfDUHgYaIofWY9hu74QdnQrjoPMmZi2/nZ5gN0bJCQF49xQqx09Q==}
+    peerDependencies:
+      preact-render-to-string: '>=5'
+    peerDependenciesMeta:
+      preact-render-to-string:
+        optional: true
+
   prefix-style@2.0.1:
     resolution: {integrity: sha512-gdr1MBNVT0drzTq95CbSNdsrBDoHGlb2aDJP/FoY+1e+jSDPOb1Cv554gH2MGiSr2WTcXi/zu+NaFzfcHQkfBQ==}
 
@@ -9467,6 +9513,12 @@ packages:
   tapable@2.3.0:
     resolution: {integrity: sha512-g9ljZiwki/LfxmQADO3dEY1CbpmXT5Hm2fJ+QaGKwSXUylMybePR7/67YW7jOrrvjEgL1Fmz5kzyAjWVWLlucg==}
     engines: {node: '>=6'}
+
+  temporal-polyfill@0.3.2:
+    resolution: {integrity: sha512-TzHthD/heRK947GNiSu3Y5gSPpeUDH34+LESnfsq8bqpFhsB79HFBX8+Z834IVX68P3EUyRPZK5bL/1fh437Eg==}
+
+  temporal-spec@0.3.1:
+    resolution: {integrity: sha512-B4TUhezh9knfSIMwt7RVggApDRJZo73uZdj8AacL2mZ8RP5KtLianh2MXxL06GN9ESYiIsiuoLQhgVfwe55Yhw==}
 
   terser-webpack-plugin@5.3.16:
     resolution: {integrity: sha512-h9oBFCWrq78NyWWVcSwZarJkZ01c2AyGrzs1crmHZO3QUg9D61Wu4NPjBy69n7JqylFF5y+CsUZYmYEIZ3mR+Q==}
@@ -11835,6 +11887,38 @@ snapshots:
       lodash.sortby: 4.7.0
 
   '@cucumber/tag-expressions@6.2.0': {}
+
+  '@dayflow/blossom-color-picker@2.5.1': {}
+
+  '@dayflow/core@3.8.1':
+    dependencies:
+      '@dayflow/blossom-color-picker': 2.5.1
+      '@dayflow/ui-context-menu': 1.3.0(preact@10.29.8)
+      '@dayflow/ui-range-picker': 1.2.2(preact@10.29.8)(temporal-polyfill@0.3.2)
+      preact: 10.29.8
+      temporal-polyfill: 0.3.2
+      tslib: 2.8.1
+    transitivePeerDependencies:
+      - preact-render-to-string
+
+  '@dayflow/plugin-localization@1.7.0(@dayflow/core@3.8.1)':
+    dependencies:
+      '@dayflow/core': 3.8.1
+
+  '@dayflow/react@3.8.1(@dayflow/core@3.8.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
+    dependencies:
+      '@dayflow/core': 3.8.1
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
+
+  '@dayflow/ui-context-menu@1.3.0(preact@10.29.8)':
+    dependencies:
+      preact: 10.29.8
+
+  '@dayflow/ui-range-picker@1.2.2(preact@10.29.8)(temporal-polyfill@0.3.2)':
+    dependencies:
+      preact: 10.29.8
+      temporal-polyfill: 0.3.2
 
   '@emnapi/core@1.4.3':
     dependencies:
@@ -19108,6 +19192,8 @@ snapshots:
 
   preact@10.12.1: {}
 
+  preact@10.29.8: {}
+
   prefix-style@2.0.1: {}
 
   prelude-ls@1.1.2: {}
@@ -20435,6 +20521,12 @@ snapshots:
 
   tapable@2.3.0:
     optional: true
+
+  temporal-polyfill@0.3.2:
+    dependencies:
+      temporal-spec: 0.3.1
+
+  temporal-spec@0.3.1: {}
 
   terser-webpack-plugin@5.3.16(esbuild@0.25.12)(webpack@5.99.8(esbuild@0.25.12)):
     dependencies:

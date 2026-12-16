@@ -37,6 +37,8 @@ import { getRowKey } from '@/application/database-yjs/row_meta';
 import {
   type RowOrdersLoadReport,
   type RowOrdersLoadReporter,
+  type CalendarEvent,
+  useCalendarEventsSelector,
   RowOrdersLoadReporterContext,
 } from '@/application/database-yjs/selector';
 import { getOverlayTarget, observeOverlayConditions } from '@/application/database-yjs/view-conditions-overlay';
@@ -105,6 +107,21 @@ const DERIVED_RESULT_GRACE_MS = 1000;
  * failed; no `complete` follows it.
  */
 export type DatabaseLoadState = 'first-data' | 'complete' | 'failed';
+
+export interface CalendarDataSourceSnapshot {
+  events: CalendarEvent[];
+  loading: boolean;
+}
+
+function CalendarDataSourceObserver({ onChange }: { onChange?: (snapshot: CalendarDataSourceSnapshot) => void }) {
+  const { events, loading } = useCalendarEventsSelector();
+
+  useEffect(() => {
+    onChange?.({ events, loading });
+  }, [events, loading, onChange]);
+
+  return null;
+}
 
 /** What a view needs from the blob walk: nothing, the rows changed since the last one, or every row. */
 type RowDataNeed = 'none' | 'delta' | 'full';
@@ -541,6 +558,10 @@ export interface Database2Props {
   scheduleDeferredCleanup?: (objectId: string, delayMs?: number) => void;
   /** Reports the load of this database's rows and of its active view; see `DatabaseLoadState`. */
   onLoadStateChange?: (state: DatabaseLoadState) => void;
+  /** Mount a database's native calendar selector without rendering its view UI. */
+  calendarDataSourceOnly?: boolean;
+  /** Reports the selected Calendar layout's real row events to a workspace calendar host. */
+  onCalendarEvents?: (snapshot: CalendarDataSourceSnapshot) => void;
 }
 
 function Database(props: Database2Props) {
@@ -2538,19 +2559,23 @@ function Database(props: Database2Props) {
                       : 'overflow-visible'
                   )}
                 >
-                  <DatabaseViews
-                    visibleViewIds={visibleViewIds}
-                    databasePageId={databasePageId}
-                    viewName={databaseName}
-                    onChangeView={onChangeView}
-                    onViewAdded={onViewAdded}
-                    activeViewId={activeViewId}
-                    fixedHeight={embeddedHeight}
-                    compactSubtable={props.compactSubtable}
-                    onViewIdsChanged={onViewIdsChanged}
-                    onReorderViews={onReorderViews}
-                    onSearchActiveChange={setSearchActive}
-                  />
+                  {props.calendarDataSourceOnly ? (
+                    <CalendarDataSourceObserver onChange={props.onCalendarEvents} />
+                  ) : (
+                    <DatabaseViews
+                      visibleViewIds={visibleViewIds}
+                      databasePageId={databasePageId}
+                      viewName={databaseName}
+                      onChangeView={onChangeView}
+                      onViewAdded={onViewAdded}
+                      activeViewId={activeViewId}
+                      fixedHeight={embeddedHeight}
+                      compactSubtable={props.compactSubtable}
+                      onViewIdsChanged={onViewIdsChanged}
+                      onReorderViews={onReorderViews}
+                      onSearchActiveChange={setSearchActive}
+                    />
+                  )}
                 </div>
               )}
             </DatabaseContextProvider>
