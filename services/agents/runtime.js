@@ -40,6 +40,27 @@ export function scopeTool(tool,args,agent) {
     if (!agent?.data.workspaceAccess && !agent?.data.sources.includes(id)) throw new Problem(403,'source_denied');
   }
 }
+function parseModelCatalog(data) {
+  const rows=Array.isArray(data?.data) ? data.data : Array.isArray(data?.models) ? data.models : null;
+  if (!rows) throw new Problem(502,'model_unavailable');
+  const models=[];
+  const seen=new Set();
+  for (const model of rows) {
+    const legacy=Array.isArray(data?.models) && !Array.isArray(data?.data);
+    const id=legacy ? model?.slug : model?.id;
+    if (typeof id!=='string' || !id.trim() || seen.has(id)) continue;
+    if (legacy && model.visibility!=='list') continue;
+    seen.add(id);
+    const label=legacy ? model.display_name : (model.display_name ?? model.displayName);
+    models.push({id,name:typeof label==='string' && label.trim() ? label : id});
+  }
+  return models;
+}
+function upstreamProblem(status) {
+  if (status===401) return new Problem(401,'provider_reconnect');
+  if (status===429) return new Problem(429,'budget_exhausted');
+  return new Problem(502,'model_unavailable');
+}
 export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=fetch}) {
   async function chatAccount(p) {
     const id=await store.activeChatgpt(p);
@@ -57,9 +78,10 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
     if (await codex?.isActive(p)) return await codex.models(p);
     const {token}=await chatAccount(p);
     const r=await fetchImpl('https://api.openai.com/v1/models',{headers:{authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(20000)});
-    if (!r.ok) throw new Problem(502,'model_unavailable');
-    const data=await r.json();
-    return (data.models ?? []).filter(m=>m.visibility==='list').map(m=>({id:m.slug,name:m.display_name}));
+    if (!r.ok) throw upstreamProblem(r.status);
+    let data;
+    try { data=await r.json(); } catch { throw new Problem(502,'model_unavailable'); }
+    return parseModelCatalog(data);
   }
   async function reserve(p) {
     const settings=(await store.list(p,'settings'))[0]?.data;
@@ -199,7 +221,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
           headers:{authorization:'Bearer '+token,'content-type':'application/json'},
           body:JSON.stringify({model,...(d.effort ? {reasoning:{effort:d.effort}} : {}),store:false,stream:true,include:['reasoning.encrypted_content'],instructions:ctx.instructions,input:d.history,tools,parallel_tool_calls:false})
         });
-        if (!response.ok) throw new Problem(response.status===429 ? 429 : 502,response.status===429 ? 'budget_exhausted' : 'model_unavailable');
+        if (!response.ok) throw upstreamProblem(response.status);
         let completed, outputText='';
         for await (const e of sse(response.body)) {
           if (e.type==='response.output_text.delta') {
@@ -208,7 +230,11 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
             await event({type:'delta',text:e.delta});
           }
           if (e.type==='response.completed') completed=e.response;
-          if (['response.failed','response.incomplete','error'].includes(e.type)) throw new Problem(502,e.response?.error?.code?.includes('usage_limit') ? 'budget_exhausted' : 'model_unavailable');
+          if (['response.failed','response.incomplete','error'].includes(e.type)) {
+            const code=typeof e.response?.error?.code==='string' ? e.response.error.code : '';
+            throw new Problem(code.includes('usage_limit') ? 429 : 502,
+              code.includes('usage_limit') ? 'budget_exhausted' : /auth|token|credential|api_key/i.test(code) ? 'provider_reconnect' : 'model_unavailable');
+          }
         }
         if (!completed || completed.status!=='completed' || !Array.isArray(completed.output)) throw new Problem(502,'invalid_stream');
         d.steps++;
