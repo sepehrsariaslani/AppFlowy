@@ -19,6 +19,8 @@ import { useResponseFormatContext } from '@/components/chat/provider/response-fo
 import { ChatInputMode } from '@/components/chat/types';
 import { canUseWebSpeechDictation } from '@/components/chat/assistant-ui-adapters';
 import { AiPrompt } from '@/components/chat/types/prompt';
+import { HandyDictation } from '@/components/shared/HandyDictation';
+import { transcriptInsertion } from '@/components/shared/handy-dictation-utils';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
@@ -92,6 +94,21 @@ export function ChatInput({ runtime }: { runtime: AssistantRuntime }) {
 
   const handleInput = () => {
     adjustHeight();
+  };
+
+  const handleHandyTranscript = (transcript: string) => {
+    const textarea = textareaRef.current;
+    const current = runtime.thread.composer.getState().text;
+    const start = textarea?.selectionStart ?? current.length;
+    const end = textarea?.selectionEnd ?? start;
+    const insertion = transcriptInsertion(current, start, end, transcript);
+
+    runtime.thread.composer.setText(insertion.text);
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(insertion.caret, insertion.caret);
+      adjustHeight();
+    });
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -290,6 +307,8 @@ export function ChatInput({ runtime }: { runtime: AssistantRuntime }) {
               disabled aria-label={t('chat.input.dictationUnavailable')} title={t('chat.input.dictationUnavailable')}>
               <Mic aria-hidden='true' className='h-5 w-5' />
             </Button>}
+            <HandyDictation onTranscript={handleHandyTranscript} disabled={questionSending || answerApplying}
+              size='icon' className='min-h-11 min-w-11' />
             {answerApplying ? (
               <Button
                 onClick={cancelAnswerStream}

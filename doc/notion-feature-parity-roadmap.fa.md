@@ -1,5 +1,12 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## دیکتهٔ محلی Handy در نسخهٔ وب
+
+- گزینهٔ دیکتهٔ محلی Handy در کنار دیکتهٔ مرورگری، در composer چت اصلی و Agent Studio وب است. ضبط با `MediaRecorder` انجام می‌شود و متن از API محلی Handy در محل مکان‌نما درج می‌شود. نشانی API فقط loopback را می‌پذیرد؛ توکن در `sessionStorage` زبانه می‌ماند. ترجمه و خطاها برای فارسی و انگلیسی افزوده شده‌اند.
+- کد در `apps/web/src/components/shared/HandyDictation.tsx` و helper آن است؛ راهنمای راه‌اندازی در `doc/handy-web-dictation.fa.md` است. آزمون helper به اعتبارسنجی نشانی، درج انتخاب‌شده و نوع فایل می‌پردازد.
+- این مرحله فقط با API محلی Handy کار می‌کند. API باید روشن، ASR آن آماده و مبدأ دقیق وب در CORS مجاز باشد. endpoint فعلی شناسهٔ مدل انتخابی UI دسکتاپ Handy را نمی‌گیرد و از مدل تنظیم‌شده در سرویس استفاده می‌کند. آزمون مرورگر با میکروفون و سرویس واقعی انجام نشده است؛ وابستگی‌های وب نیز به‌دلیل ناسازگاری نسخهٔ pnpm در workspace نصب نشدند.
+- اقدام بعدی: آزمون‌ها و ساخت را در محیط سازگار با workspace اجرا کنید و اتصال مرورگر به Handy را با مدل واقعی محلی بپذیرید.
+
 ## تقویم شخصی چندمنبعی وب
 
 - صفحهٔ مستقل DayFlow در ناوبری دسکتاپ و وب موبایل است. کاربر دیتابیس‌های Calendar را به‌عنوان منبع انتخاب می‌کند و رنگ و نمایش هرکدام را جداگانه تنظیم می‌کند؛ ترجیحات per-account و per-workspace ذخیره می‌شوند.
@@ -17,7 +24,7 @@
 
 ## رابط گفتگوی وب با assistant-ui
 
-- رابط تازه با سرنخ‌های ChatGPT Clone ساخته شد: صفحهٔ خوشامدگویی، composer چسبان، انتخاب مدل و تلاش، فایل با paste/drop و preview، توقف، گفتار به نوشتار فارسی در صورت پشتیبانی مرورگر، Markdown، کنش‌های پاسخ (کپی، امتیاز، خواندن با صدا، خروجی Markdown و کپی پیوند)، تأیید و نتیجهٔ ابزار. از API واقعی تاریخچه، stream و ابزارهای محدودشدهٔ فعلی AppFlowy استفاده می‌کند؛ امکاناتی که backend ندارد به‌صورت mock اضافه نشده‌اند.
+- رابط تازه با سرنخ‌های ChatGPT Clone ساخته شد: صفحهٔ خوشامدگویی، composer چسبان، انتخاب مدل و تلاش، فایل با paste/drop و preview، توقف، دیکتهٔ مرورگری و دیکتهٔ گفتار با API محلی Handy، Markdown، کنش‌های پاسخ (کپی، امتیاز، خواندن با صدا، خروجی Markdown و کپی پیوند)، تأیید و نتیجهٔ ابزار. از API واقعی تاریخچه، stream و ابزارهای محدودشدهٔ فعلی AppFlowy استفاده می‌کند؛ امکاناتی که backend ندارد به‌صورت mock اضافه نشده‌اند.
 - بازخورد پاسخ به همان اجرای کامل و مالک‌محور ذخیره می‌شود؛ retry فقط برای اجرای ناموفق/لغوشده‌ای مجاز است که history آن نشانهٔ اجرای ابزار یا اثر جانبی نداشته باشد، و این guard در UI و سرور اعمال می‌شود. فایل‌های کد: `apps/web/src/components/app/agents/AgentStudio.tsx`, `api.ts`, `__tests__/ChatWorkspace.test.tsx`, `src/@types/assistant-ui-compat.d.ts`, `src/@types/translations/{en,fa}.json`, `services/agents/{server.js,store.js,runtime.js}` و آزمون‌های `integration.test.js`, `store-feedback.test.js`, `store-retry.test.js`.
 - وضعیت بررسی: Jest هدفمند ۱۸/۱۸ و سرویس Agent ۴۱ موفق، ۱ آزمون integration به‌دلیل نبود پایگاه اختصاصی اجرا نشد؛ build وب ۱۱٬۱۱۶ ماژول موفق. Type-check کل پروژه خطاهای نامرتبط دارد و بررسی کامل locale به اختلاف قدیمی placeholder در `mcp.setup.chatgpt.step4` می‌رسد؛ ۱۸۷ کلید AgentStudio در `fa.json` و `en.json` یکسان‌اند. نشست واقعی، نمای روشن/تاریک و صدای مرورگر تأیید نشده‌اند؛ گام بعدی QA با نشست واردشده و پایگاه آزمایشی اختصاصی است.
 
@@ -35,7 +42,7 @@
 ## ادغام رابط چت با assistant-ui
 
 - اجزای نوشتن و نمایش گفتگو از `@assistant-ui/react` استفاده می‌کنند و به اجرای واقعی ایجنت، تاریخچه، تأیید ابزار و انتخاب مدل متصل‌اند. متن پیام در خطای ارسال حفظ می‌شود. رنگ‌ها، ترجمه و جهت متن از رابط موجود استفاده می‌کنند.
-- دیکته از API تشخیص گفتار مرورگر در `WebSpeechDictationAdapter` استفاده می‌کند و با زبان فارسی تنظیم شده است؛ این قابلیت از حساب ChatGPT استفاده نمی‌کند و محل پردازش صدا به پیاده‌سازی مرورگر/سیستم‌عامل وابسته است. هنگام دیکته، نشانگر میکروفون در چت معمولی و AgentStudio چشمک می‌زند و تنظیم کاهش حرکت انیمیشن را غیرفعال می‌کند.
+- دیکتهٔ مرورگری از `WebSpeechDictationAdapter` با زبان فارسی استفاده می‌کند و مسیر Handy به API محلی متصل است؛ هنگام دیکتهٔ مرورگری نشانگر میکروفون در چت معمولی و AgentStudio چشمک می‌زند و تنظیم کاهش حرکت انیمیشن را غیرفعال می‌کند.
 - فایل‌های اصلاح: `apps/web/src/components/chat/components/chat-input/{index.tsx,__tests__/chat-input-scope.test.tsx}` و `apps/web/src/components/app/agents/{AgentStudio.tsx,__tests__/ChatWorkspace.test.tsx}`. Jest هدفمند ۲۷/۲۷، آزمون پوشش ترجمهٔ فارسی ۱/۱ و build با ۱۱٬۱۲۲ ماژول موفق شدند. TypeScript کامل ۷۱ خطای نامرتبط دارد؛ ESLint هدفمند ۴۰ مشکل در چهار فایل دارد که همگی در خطوط قبلی هستند. پذیرش واقعی میکروفون/provider مرورگر باز است؛ گام بعد QA با میکروفون مجاز در مرورگر پشتیبانی‌شده است.
 - فایل‌های تغییر یافته `apps/web/{package.json,pnpm-lock.yaml,jest.config.cjs,scripts/jest-esm-transform.cjs,scripts/jest-web-streams.cjs,src/@types/assistant-ui-compat.d.ts,src/components/app/agents/AgentStudio.tsx,src/components/app/agents/api.ts,src/components/app/agents/__tests__/ChatWorkspace.test.tsx}` و `services/agents/store.js` هستند. واسط نوع محدود تا ارتقای TypeScript پروژه لازم است.
 - آزمون چت با هفت مورد و `npm test --prefix services/agents` با ۱۸ مورد موفق و یک آزمون پایگاه آزمایشی ردشده پایان یافت. بررسی نوع کامل نشد. ساخت وب به علت کمبود حافظه متوقف شد و با سقف حافظه کمتر دوباره در حال اجراست. نسخه تازه سرویس ایجنت روی سایت سالم است، اما رابط جدید هنوز منتشر نشده و آزمون با نشست کاربر انجام نشده است.

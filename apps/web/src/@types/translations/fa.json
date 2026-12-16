@@ -6465,6 +6465,35 @@
     "attachmentLimit": "در هر پیام حداکثر {{count}} پیوست می‌توان افزود.",
     "attachmentUploadFailed": "بارگذاری پیوست انجام نشد. دوباره تلاش کنید.",
     "attachmentDownloadFailed": "دریافت پیوست انجام نشد. دسترسی گفتگو را بررسی کنید."
+  },
+  "handyDictation": {
+    "title": "تایپ صوتی Handy",
+    "description": "در AppFlowy صدا را ضبط کنید و با سرویس Handy روی همین دستگاه به متن تبدیل کنید.",
+    "apiAddress": "نشانی API محلی Handy",
+    "apiToken": "توکن API",
+    "localOnly": "نشانی باید به localhost، 127.0.0.1 یا ::1 روی همین دستگاه اشاره کند. صدا به همین سرور محلی فرستاده می‌شود. توکن تا پایان این زبانه در نشست مرورگر می‌ماند و از مدل گفتارِ تنظیم‌شده در Handy استفاده می‌شود.",
+    "connect": "اتصال",
+    "connecting": "در حال اتصال…",
+    "settings": "تنظیمات دیکتهٔ Handy",
+    "start": "شروع دیکته با Handy",
+    "starting": "در حال آماده‌سازی میکروفون…",
+    "stop": "توقف ضبط و تبدیل به متن",
+    "recording": "در حال ضبط…",
+    "transcribing": "Handy در حال تبدیل صدا به متن است…",
+    "errors": {
+      "invalidAddress": "نشانی HTTP برای localhost، 127.0.0.1 یا ::1 وارد کنید؛ نشانی نباید مسیر اضافه داشته باشد.",
+      "tokenRequired": "توکن API Handy را وارد کنید.",
+      "invalidToken": "توکن API Handy پذیرفته نشد.",
+      "connectionFailed": "اتصال برقرار نشد. روشن‌بودن Handy، درستی توکن و مجازبودن مبدأ وب در تنظیمات CORS Handy را بررسی کنید.",
+      "asrUnavailable": "سامانهٔ تشخیص گفتار Handy آماده نیست. تنظیم مدل محلی را بررسی کنید.",
+      "recordingUnsupported": "این مرورگر از ضبط محلی صدا پشتیبانی نمی‌کند.",
+      "microphoneDenied": "اجازهٔ دسترسی میکروفون را در مرورگر بدهید و دوباره تلاش کنید.",
+      "recordingFailed": "ضبط صدا شروع یا کامل نشد.",
+      "emptyRecording": "صدایی ضبط نشد.",
+      "audioTooLarge": "حجم این ضبط از محدودیت بارگذاری Handy بیشتر است.",
+      "transcriptionFailed": "Handy نتوانست این صدا را به متن تبدیل کند.",
+      "emptyTranscript": "Handy برای این ضبط متنی برنگرداند."
+    }
   }
 
 }

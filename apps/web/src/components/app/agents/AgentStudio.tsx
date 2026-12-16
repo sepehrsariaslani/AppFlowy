@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent,
 
 import { useAppOutline } from '@/components/app/app.hooks';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
+import { HandyDictation } from '@/components/shared/HandyDictation';
+import { transcriptInsertion } from '@/components/shared/handy-dictation-utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -483,12 +485,13 @@ type ChatComposerProps = {
   onRemoveAttachment: (index: number) => void;
   onModelChange: (value: string) => void;
   onEffortChange: (value: string) => void;
+  onDictationText: (text: string) => void;
   onStop: () => void;
 };
 
 function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
   dictationSupported, agentChat, models, selectedModel, effectiveModel, selectedEffort, onAddFiles,
-  onRemoveAttachment, onModelChange, onEffortChange, onStop }: ChatComposerProps) {
+  onRemoveAttachment, onModelChange, onEffortChange, onDictationText, onStop }: ChatComposerProps) {
   const { t } = useTranslation();
   const [dragging,setDragging] = useState(false);
   const acceptDrop = (event: DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer.types).includes('Files');
@@ -558,6 +561,8 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
           <Button type='button' variant='outline' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
             aria-label={t('chat.input.stopDictation')} title={t('chat.input.stopDictation')}><MicOff size={19} aria-hidden='true' className='animate-pulse motion-reduce:animate-none' /></Button>
         </ComposerPrimitive.StopDictation>
+        <HandyDictation onTranscript={onDictationText} disabled={busy || active || readingFiles}
+          size='icon-xl' className='min-h-11 min-w-11 rounded-full' />
         {active ? <Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
           disabled={stopping} aria-label={t('agentStudio.stop')} title={t('agentStudio.stop')} onClick={onStop}>
           <Square size={16} aria-hidden='true' />
@@ -794,6 +799,21 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     },
   });
 
+  const insertDictation = (transcript: string) => {
+    const composer = runtime.thread.composer;
+    const textarea = composerRoot.current?.querySelector('textarea');
+    const current = composer.getState().text;
+    const start = textarea?.selectionStart ?? current.length;
+    const end = textarea?.selectionEnd ?? start;
+    const insertion = transcriptInsertion(current, start, end, transcript);
+
+    composer.setText(insertion.text);
+    requestAnimationFrame(() => {
+      textarea?.focus();
+      textarea?.setSelectionRange(insertion.caret, insertion.caret);
+    });
+  };
+
   const suggest = (key: string) => {
     const composer = runtime.thread.composer;
     const current = composer.getState().text;
@@ -852,6 +872,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     onRemoveAttachment:index => setAttachments(old => old.filter((_,current) => current!==index)),
     onModelChange:value => { setModel(value); setModelTouched(true); setEffort(''); },
     onEffortChange:setEffort,
+    onDictationText:insertDictation,
     onStop:() => void stop(),
   };
 
