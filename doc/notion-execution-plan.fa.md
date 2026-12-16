@@ -9,6 +9,22 @@
 - بررسی‌ها: Jest هدفمند ۱۰/۱۰، pnpm i18n:fa:check با ۱/۱، ESLint هدفمند موفق و pnpm build با ۱۱٬۱۵۸ ماژول موفق شد. build هشدارهای Browserslist، Tailwind، chunk و dynamic import را دارد. pnpm type-check با ۷۱ خطای کل پروژه ناموفق است؛ فایل‌های تقویم و اتصال‌های metadata/selector/Database خطایی ندادند.
 - همگام‌سازی Google/Outlook/CalDAV، مدل Task و وضعیت/مسئول/برد، مدیریت کامل گروه و ساخت/ادغام/حذف تقویم در Sidebar DayFlow، و قابلیت‌های PRO مثل resource timeline/booking/print وصل نشده‌اند. نمای وب موبایل پیاده است؛ QA واقعی با نشست، مجوز چند دیتابیس، RTL دیداری، تم روشن/تاریک و گوشی هنوز باز است.
 
+## بررسی مجوز و شکاف رابط Stream Chat React
+
+- نتیجهٔ بررسی شاخهٔ `master` در ۲۰۲۶-۱۲-۱۶ در [گزارش مجوز و شکاف رابط وب](stream-chat-react-web-audit.fa.md) ثبت شده است. مخزن فقط یک `LICENSE` در ریشه دارد؛ برای کد و اجزای `stream-chat-react` استثنای جداگانهٔ هر کامپوننت پیدا نشد.
+- کد، CSS، asset یا وابستگی `stream-chat-react` از آن مخزن وارد AppFlowy نشده است. الگوهای عمومی رابط را می‌توان با اجزای اصیل AppFlowy ساخت؛ کپی یا مشتق‌سازی از پیاده‌سازی Stream در این مخزن انجام نمی‌شود.
+- مرحلهٔ رابط و یک backend اصلی Node/PostgreSQL در `services/agents` پیاده‌سازی شده است؛ هیچ فایل Rust، کد یا دارایی Stream وارد نشده است. وضعیت انتشار و پذیرش محیط واقعی پایین ثبت شده است.
+- گام بعد: انتشار سرویس Node و اجرای migration و grant جدول‌های پیام‌رسان، سپس پذیرش با پایگاه آزمایشی جدا و دو عضو واقعی یک workspace؛ رابط از polling استفاده می‌کند و هنوز رویداد WebSocket ندارد.
+
+## پیام‌رسان وب workspace (پیاده‌سازی وب و backend، پذیرش محیط واقعی باز، ۲۰۲۶-۱۲-۱۶)
+
+- صفحهٔ `WorkspaceChatPage` از مسیر `/app/{workspaceId}?workspaceChat=1` و پیوند «پیام‌ها» در نوار کناری باز می‌شود. UI واکنش‌گرا و RTL با فونت و توکن‌های موجود، گفتگوی مستقیم و گروهی، اعضای مجاز workspace، تاریخچهٔ صفحه‌بندی‌شده، رشته و واکنش، ویرایش/حذف، رسید خواندن، نشانگر تایپ و افزودن/دریافت حداکثر پنج فایلِ هرکدام تا ۵ مگابایت دارد. متن‌ها در fa/en هستند.
+- سرویس `/agent-api/w/{workspaceId}/messaging` در Node نشست GoTrue و عضویت Owner/Member را در هر درخواست می‌سنجد؛ ایجاد گفتگو، ارسال، خواندن، ویرایش، حذف، واکنش، رشته، جست‌وجو و پیوست در PostgreSQL نگهداری می‌شوند. ایجاد گفتگو عضو را دوباره از Cloud بررسی می‌کند؛ بارگیری و دانلود پیام به شرکت‌کننده و workspace محدود است. نوع فایل بر پایهٔ محتوای آن تعیین می‌شود و پیوست به نشست و عضویت گفتگو محدود است.
+- فایل‌های رابط: `apps/web/src/components/app/workspace-chat/{WorkspaceChatPage.tsx,__tests__/WorkspaceChatPage.test.tsx}`, `apps/web/src/application/services/{domains/workspace-chat.ts,js-services/http/workspace-chat-api.ts,js-services/http/__tests__/workspace-chat-api.test.ts}`, `apps/web/src/@types/translations/{fa,en}.json`. مسیر صفحه و نوار کناری در `Main.tsx` و `outline/Outline.tsx` هستند. backend و مستندات: `services/agents/{Dockerfile,README.fa.md,integration.test.js,messaging.js,messaging.test.js,schema.sql,server.js}`.
+- بررسی محلی پس از همگام‌سازی با `origin/main`: Jest هدفمند ۴/۴، آزمون‌های سرویس Agent ۵۱ موفق از ۵۲ و یک integration ردشده به‌علت نبود `AGENTS_TEST_DATABASE_URL`، `pnpm run i18n:fa:check` و ESLint فایل‌های چت موفق‌اند. ساخت Vite با ۱۱٬۱۲۲ ماژول موفق شد؛ هشدارهای موجود Browserslist، Tailwind، import پویا/ایستا و chunk بزرگ باقی ماند. `git diff --check` موفق است. `pnpm run type-check` کامل شکست می‌خورد؛ خطایی از فایل‌های پیام‌رسان ندارد و خطاها در بخش‌های دیگر پروژه‌اند.
+- پذیرش واقعی باز است: migration و grant نقش runtime اجرا نشده‌اند، سرویس Node روی Cloud منتشر نشده، اتصال با دو نشست کاربر و UI در مرورگر/تم روشن و تیره بررسی نشده است. رابط برای تازگی از polling استفاده می‌کند؛ WebSocket، حضور کامل، مدیریت اعضای گروه و برخی قابلیت‌های پیشرفتهٔ Stream در این پیاده‌سازی نیستند. هیچ کد یا asset دارای مجوز Stream کپی نشده است.
+- گام بعد: انتشار backend، اجرای migration/grant، تست integration با پایگاه آزمایشی جدا و QA مرورگر با دو عضو همان workspace.
+
 ## تکمیل رابط گفتگوی وب با assistant-ui
 
 - `apps/web/src/components/app/agents/AgentStudio.tsx` اکنون چیدمان شروع و گفتگوی نزدیک به ChatGPT Clone دارد: نوشتار مرکزی و چسبان، پیشنهادها، پیوست با انتخاب/کشیدن/چسباندن فایل، انتخاب مدل و تلاش، دیکتهٔ فارسی در مرورگرهای پشتیبان، خواندن پاسخ، Markdown، کپی و خروجی Markdown، کپی پیوند خصوصی، بازخورد ثبت‌شده، تأیید ابزار و نمایش نتیجهٔ ابزار. RTL، Peyda و توکن‌های semantic برنامه حفظ شده‌اند. ارسال، تاریخچه و stream از `agentApi` و `streamRun` نشست‌محور می‌گذرند.
@@ -33,6 +49,13 @@
 - آزمون `node --test services/local-mcp/row-details.test.js` با ۸ موفقیت پایان یافت. آزمون کامل MCP با `node --test --test-concurrency=1` در پوشه سرویس، ۱۸۱ موفقیت داشت و آزمون OAuth به دلیل منع باز کردن پورت محلی با `EPERM` اجرا نشد.
 - سه مجموعه آزمون وب `related-subtables`، `RowRelatedSubtables.native` و `RelatedSubtableSetup` با ۱۷ موفقیت پایان یافتند. پذیرش در مرورگر با حساب و Cloud واقعی هنوز بررسی نشده است.
 - اقدام بعدی اجرای پذیرش در فضای مجاز و بررسی انتشار است. تغییرات هم‌زمان چت در این گام دست‌نخورده ماندند.
+
+- انتخاب مدل در مرورگر و با کلید جدا برای workspace و حساب ذخیره می‌شود؛ پس از ساخت چت با پیام نخست، انتخاب مدل برای پیام بعدی حفظ می‌شود. آزمون‌های رگرسیون این مسیر، پیش‌فرض ایجنت تازه و حفظ تنظیم ایجنت موجود را پوشش می‌دهند.
+- ایجنت می‌تواند چت‌های AgentStudio همان حساب را صفحه‌بندی و بخواند یا نامشان را تغییر دهد. برای منابع مجاز، ابزارهای صفحه ساخت/خواندن/افزودن متن/تغییر نام و ابزارهای پایگاه ساخت جدول، خواندن schema و ردیف، افزودن و ویرایش فیلد و ردیف را دارد. ایجنت تازه با دسترسی workspace و ابزارهای داخلی پشتیبانی‌شده شروع می‌شود؛ تنظیم ایجنت‌های قبلی حفظ و ابزارها قابل خاموش‌کردن‌اند.
+- درخواست‌های Cloud با نشست کاربر انجام می‌شوند و کنترل دسترسی AppFlowy، قفل و نسخهٔ جاری پایگاه از مسیرهای MCP حفظ می‌شوند. هر ابزار نوشتنی نیازمند تأیید کاربر است. چت‌ها به مالک همان حساب محدودند؛ متن پیام ثبت‌شده قابل بازنویسی نیست و ابزار حذف اضافه نشده است.
+- فایل‌ها: `apps/web/src/components/app/agents/{AgentStudio.tsx,__tests__/ChatWorkspace.test.tsx}`, `apps/web/src/@types/translations/{en,fa}.json`, `services/agents/{tools.js,store.js,runtime.js,security.test.js,codex.test.js,store-chats.test.js,package.json,package-lock.json,Dockerfile}`.
+- بررسی‌ها روی پایهٔ `origin/main`: Jest چت/ایجنت ۲۱/۲۱، سرویس ایجنت ۴۶ موفق و یک آزمون integration به‌دلیل نبود `AGENTS_TEST_DATABASE_URL` رد شد، `pnpm i18n:fa:check` و `git diff --check` موفق؛ build وب با ۱۱٬۱۲۲ ماژول و build/import image سرویس Docker موفق شدند. پیش‌نمایش تازه روی پورت ۱۸۰۸۷ صفحه را با ۲۰۰، Agent API بدون نشست را با ۴۰۱ و سلامت سرویس را با ۲۰۰ پاسخ داد؛ پیش‌نمایش ۱۸۰۸۶ دست‌نخورده ماند. هشدارهای شناخته‌شدهٔ Browserslist، Tailwind، dynamic import و اندازهٔ chunk باقی‌اند.
+- پذیرش ساخت/ویرایش با نشست واقعی Cloud و پایگاه مجاز انجام نشده است. گام بعد آزمودن خواندن چت پیشین، ساخت صفحه/جدول و ویرایش یک ردیف در فضای آزمایشی مجاز است؛ تا آن زمان همگام‌سازی runtime تأیید زنده ندارد.
 
 ## ادغام رابط چت با assistant-ui
 
@@ -6090,3 +6113,22 @@ flutter build macos --debug
 - برای اینکه فایل‌های استفاده‌نشدهٔ رجیستری با declarationهای TypeScript 5 وابستگی‌ها اسکن TypeScript 4.9.5 وب‌اپ را مختل نکنند، دو پوشهٔ منبع تا زمان ادغام از `tsconfig.web.json` خارج شدند. `pnpm type-check` به ۷۱ خطای موجود در ۲۵ فایل دیگر می‌رسد و هنوز موفق نیست. این منبع‌ها را باید هنگام انتخاب و واردکردن به رابط، با compiler و API واقعی بررسی کرد.
 - بررسی‌ها: Jest چت/Markdown برابر ۱۸/۱۸؛ `npm test --prefix services/agents` برابر ۴۱ موفق و یک آزمون integration به‌دلیل تنظیم‌نبودن `AGENTS_TEST_DATABASE_URL` رد شد؛ esbuild نحو ۱۷۷ فایل را parse کرد؛ `pnpm build` با ۱۱٬۱۱۶ ماژول موفق شد و هشدارهای Tailwind/Browserslist/chunk باقی‌اند. QA دیداری فارسی/RTL، Peyda، تم روشن/تاریک و مرورگر واردشده برای این کاتالوگ انجام نشده است.
 - گام بعد: برای هر عنصر منتخب، قرارداد داده/رویداد مجاز ایجنت را مشخص کن، برچسب فارسی و انگلیسی و توکن‌های AppFlowy را اعمال کن، سپس همان عنصر را به چت واقعی وصل و در تم‌ها و RTL بازبینی کن. پوشش کل کاتالوگ هنوز تکمیل یا تأییدشده نیست.
+
+## اتصال runtime assistant-ui به چت عادی و فضای ایجنت
+
+- چت عادی از تاریخچه و تغییرات لحظه‌ای AppFlowy به `useExternalStoreRuntime` پل می‌زند. `ThreadPrimitive.Messages` پیام‌ها را از runtime می‌گیرد و renderer اصلی AppFlowy برای منبع‌ها، citation و کنش‌های موجود حفظ می‌شود. composer از primitiveهای `assistant-ui` استفاده می‌کند و خطای ارسال متن را در composer نگه می‌دارد.
+- داشبورد ایجنت فهرست ایجنت، مدل/اتصال، مصرف درخواست و توکن، و اجرای اخیر را از API مالک‌محور موجود می‌خواند. وضعیت اجرا، نتیجه/خطای ابزار، تأیید و مصرف توکن از eventهای واقعی اجرا می‌آیند؛ بازکردن چت ایجنت از اجرای کار جداست. گفتار به نوشتار و خواندن پاسخ در دو نوع چت از adapter مشترک استفاده می‌کنند.
+- فایل‌های این گام: `apps/web/src/components/chat/{chat/main.tsx,assistant-ui-bridge.ts,assistant-ui-adapters.ts,components/chat-input/index.tsx,components/chat-messages/index.tsx,components/chat-messages/read-aloud-button.tsx,components/chat/components/chat-messages/message-actions.tsx,provider/messages-handler-provider.tsx,provider/messages-provider.tsx}`، `apps/web/src/components/app/agents/{AgentStudio.tsx,api.ts,__tests__/ChatWorkspace.test.tsx}`، `apps/web/src/@types/{assistant-ui-compat.d.ts,translations/en.json,translations/fa.json}` و آزمون‌های `assistant-ui-bridge.test.ts` و `chat-input-scope.test.tsx`.
+- بررسی‌ها: ۴۱ suite و ۳۵۳ آزمون چت/ایجنت موفق؛ `pnpm i18n:fa:check` موفق؛ `pnpm build` با ۱۱٬۱۴۳ ماژول موفق. هشدارهای Browserslist، کلاس‌های مبهم Tailwind و chunk بزرگ باقی‌اند. `pnpm type-check` با ۷۱ خطا در ۲۵ فایل نامرتبط پایان یافت؛ هیچ خطایی به فایل‌های این گام مربوط نیست.
+- هنوز همهٔ نمونه‌های کاتالوگ Elements به‌عنوان قابلیت محصول وصل نشده‌اند. بخش‌هایی مانند زیرایجنت، trace کامل، اجرای کد و Generative UI در سرویس فعلی قرارداد/دادهٔ واقعی ندارند و mock نشده‌اند. پذیرش دیداری مرورگر با نشست واقعی، RTL و تم روشن/تاریک نیز باز است.
+- اقدام بعدی: QA چت عادی و ایجنت در مرورگر واردشده با فارسی، Peyda و هر دو تم؛ سپس فقط عناصر دیگری را وصل کن که backend برایشان قرارداد واقعی دارد.
+
+## حذف تب مصرف و افزودن مدل پیش‌فرض شخصی ایجنت
+
+- تب و صفحهٔ مستقل «مصرف» از نوارهای AgentStudio و مسیر صفحه حذف شد. پیوند قدیمی `?agents=usage` به تنظیمات اتصال هدایت می‌شود. خلاصهٔ درخواست‌ها و توکن‌ها در داشبورد ایجنت باقی است.
+- در تنظیمات اتصال، انتخاب مدل پیش‌فرض اضافه شد. مقدار در شیء تنظیمات مالک‌محور همان workspace ذخیره می‌شود؛ سهمیه‌های درخواست روزانه و ماهانه هنگام ذخیره حفظ می‌شوند. چت عادی و چت ایجنتِ بدون مدل اختصاصی از این انتخاب استفاده می‌کنند. مدل تنظیم‌شده برای ایجنت و انتخاب دستی مدل در خود گفتگو اولویت دارند.
+- `services/agents/security.js` مقدار `defaultModel` را با سقف ۱۰۰ نویسه اعتبارسنجی می‌کند. مسیر مالک‌محور فعلی `objects/settings` برای ذخیره به کار می‌رود و مهاجرت پایگاه داده لازم نیست.
+- فایل‌های این گام: `apps/web/src/components/app/agents/{AgentStudio.tsx,navigation.tsx,__tests__/ChatWorkspace.test.tsx,__tests__/navigation.test.tsx}`، `apps/web/src/@types/translations/{en,fa}.json` و `services/agents/{security.js,security.test.js}`.
+- بررسی‌ها: آزمون‌های AgentStudio و navigation برابر ۲۷/۲۷؛ آزمون‌های سرویس Agent برابر ۴۶ موفق و ۱ آزمون یکپارچهٔ پایگاه به دلیل تنظیم‌نبودن `AGENTS_TEST_DATABASE_URL` رد شد؛ `pnpm i18n:fa:check` موفق؛ `pnpm build` با ۱۱٬۱۴۳ ماژول موفق. `pnpm type-check` همچنان ۷۲ خطای موجود در فایل‌های دیگر دارد و خطایی از فایل‌های این تغییر نداد.
+- پذیرش دیداری با نشست واقعی، RTL/Peyda و تم روشن/تاریک هنوز باز است. پیش‌فرض مدل در تنظیمات مالک و workspace فعلی نگهداری می‌شود.
+- گام بعد: پذیرش مرورگر با حساب واردشده و بررسی انتخاب مدل پس از بارگذاری مجدد در تم روشن/تاریک؛ خطاهای type-check موجود جداگانه پیگیری شوند.

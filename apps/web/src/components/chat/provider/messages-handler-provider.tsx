@@ -468,6 +468,10 @@ function useMessagesHandler() {
         onMessage?.(message, done);
         if (!isCurrent()) return;
 
+        // Keep the assistant-ui thread projection in sync while the legacy
+        // message renderer continues to own AppFlowy editor behavior.
+        if (answerId && !done) saveMessageContent(answerId, message, metadata);
+
         if (done) {
           stream.completed = true;
           if (message) {
@@ -550,6 +554,7 @@ function useMessagesHandler() {
       getMessage,
       setResponseFormatWithId,
       saveAnswer,
+      saveMessageContent,
       startFetchSuggestions,
       removeAssistantMessage,
       requestInstance,

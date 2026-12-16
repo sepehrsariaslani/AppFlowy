@@ -1,13 +1,22 @@
+import { randomUUID } from 'node:crypto';
 import { Problem, requireId, textValue } from './security.js';
+import { databaseAccess, executeExtended } from '../local-mcp/workspace-tools.js';
 
 const string = {type:'string'};
 const schema = properties => ({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const definitions = [
   ['search_pages','Search accessible pages.',{query:string},false],
   ['list_databases','List accessible workspace databases.',{},false],
+  ['list_chats','List chats belonging to the signed-in user in this workspace. Use decimal string offset and limit to page through every chat.',{offset:string,limit:string},false],
+  ['read_chat','Read messages from one of the signed-in user’s workspace chats. Use decimal string offset and limit to page through the full history.',{chat_id:string,offset:string,limit:string},false],
+  ['rename_chat','Rename one of the signed-in user’s workspace chats.',{chat_id:string,name:string},true],
   ['database_fields','Read database fields.',{database_id:string},false],
   ['query_database','Read up to 100 database rows.',{database_id:string},false],
+  ['create_database','Create a table in an editable page. fields_json is a JSON array of initial fields; pass [] for the default schema.',{parent_id:string,name:string,fields_json:string},true],
+  ['create_database_field','Add a supported field to a database. field_json is a JSON object with name and type.',{database_id:string,field_json:string},true],
+  ['update_database_field','Rename a database field or edit its supported computed settings. changes_json is a JSON object.',{database_id:string,field_id:string,changes_json:string},true],
   ['create_database_row','Create a database row. Cells are a JSON object encoded as a string.',{database_id:string,cells_json:string},true],
+  ['update_database_row','Edit cells on an existing row. Cells are a JSON object encoded as a string.',{database_id:string,row_id:string,cells_json:string},true],
   ['read_page','Read an accessible page.',{page_id:string},false],
   ['create_page','Create a page under a parent with text content.',{parent_id:string,name:string,body:string},true],
   ['append_text','Append paragraphs to a page.',{page_id:string,body:string},true],
@@ -19,7 +28,10 @@ export function validateArgs(tool,args) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Problem(400,'invalid_arguments');
   const keys=Object.keys(tool.parameters.properties);
   if (Object.keys(args).length!==keys.length || keys.some(k=>typeof args[k]!=='string' || args[k].length>20000)) throw new Problem(400,'invalid_arguments');
-  for (const k of keys) if (k.endsWith('_id')) requireId(args[k]);
+  for (const k of keys) {
+    if (['database_id','page_id','parent_id','chat_id','row_id','target_database_id'].includes(k)) requireId(args[k]);
+    if (k==='field_id' && !/^[A-Za-z0-9_-]{1,128}$/.test(args[k])) throw new Problem(400,'invalid_arguments');
+  }
   return args;
 }
 export async function readDocument(auth,base,id,token) {
@@ -36,6 +48,23 @@ export async function executeTool(name,args,p,auth,store) {
   validateArgs(tool,args);
   const token=await auth.workspace(p), base='/api/workspace/'+p.workspace;
   const call=(path,options)=>auth.cloud(base+path,token,options);
+  const extended=async(operation,values)=>{
+    const workspaceToken=await auth.workspace(p);
+    return await executeExtended(operation,values,{cloud:auth.cloud,token:workspaceToken,workspaceId:p.workspace,userId:p.user});
+  };
+  const parseJson=(value,expected)=>{
+    let parsed;
+    try { parsed=JSON.parse(value); } catch { throw new Problem(400,'invalid_arguments'); }
+    if (!parsed || typeof parsed!=='object' || (expected==='object' && Array.isArray(parsed)) ||
+        (expected==='array' && !Array.isArray(parsed))) throw new Problem(400,'invalid_arguments');
+    return parsed;
+  };
+  const pageArgs=(offset,limit)=>{
+    if (!/^\d{1,8}$/.test(offset) || !/^\d{1,3}$/.test(limit)) throw new Problem(400,'invalid_arguments');
+    const start=Number(offset), size=Number(limit);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(size) || size<1 || size>100) throw new Problem(400,'invalid_arguments');
+    return {offset:start,limit:size};
+  };
   if (name==='search_pages') {
     // Search names in the permission-filtered folder without invoking a
     // separate embedding provider or generating additional model charges.
@@ -48,27 +77,55 @@ export async function executeTool(name,args,p,auth,store) {
     visit(Array.isArray(folder) ? folder : folder?.children ?? folder?.outline);
     return found.slice(0,100);
   }
-  if (name==='list_databases') return await call('/database');
-  if (name==='database_fields') return await call('/database/'+args.database_id+'/fields');
-  if (name==='query_database') {
-    const refs=await call('/database/'+args.database_id+'/row');
-    if (!Array.isArray(refs)) throw new Problem(502,'cloud_unavailable');
-    const ids=refs.slice(0,100).map(r=>r.id).filter(x=>typeof x==='string');
-    if (!ids.length) return {rows:[],truncated:false};
-    const q=new URLSearchParams({ids:ids.join(','),with_doc:'false'});
-    return {rows:await call('/database/'+args.database_id+'/row/detail?'+q),truncated:refs.length>ids.length};
+  if (name==='list_databases') {
+    const databases=await call('/database');
+    if (!Array.isArray(databases)) throw new Problem(502,'cloud_unavailable');
+    const accessible=[];
+    for (let offset=0;offset<databases.length;offset+=4) {
+      const batch=await Promise.all(databases.slice(offset,offset+4).map(async database=>{
+        try { await databaseAccess(auth.cloud,token,base,database.id); return database; }
+        catch (error) { if (error.status===403 || error.status===404 || error.code==='PERMISSION_DENIED') return null; throw error; }
+      }));
+      accessible.push(...batch.filter(Boolean));
+    }
+    return accessible;
+  }
+  if (name==='list_chats') return await store.chats(p,pageArgs(args.offset,args.limit));
+  if (name==='read_chat') return await store.chatTranscript(p,args.chat_id,pageArgs(args.offset,args.limit));
+  if (name==='rename_chat') return await store.renameChat(p,args.chat_id,textValue(args.name,160));
+  if (name==='database_fields') return await extended('get_database_schema',{database_id:args.database_id});
+  if (name==='query_database') return await extended('query_database',{database_id:args.database_id,limit:100});
+  if (name==='create_database') {
+    const fields=args.fields_json.trim() ? parseJson(args.fields_json,'array') : [];
+    return await extended('create_database',{parent_id:args.parent_id,name:textValue(args.name,160),fields,idempotency_key:randomUUID()});
+  }
+  if (name==='create_database_field') {
+    const field=parseJson(args.field_json,'object');
+    const current=await extended('get_database_schema',{database_id:args.database_id,include_revision:true});
+    return await extended('create_database_field',{...field,database_id:args.database_id,expected_revision:current.revision,idempotency_key:randomUUID()});
+  }
+  if (name==='update_database_field') {
+    const changes=parseJson(args.changes_json,'object');
+    const current=await extended('get_database_schema',{database_id:args.database_id,include_revision:true});
+    return await extended('update_database_field',{...changes,database_id:args.database_id,field_id:args.field_id,
+      expected_revision:current.revision,idempotency_key:randomUUID()});
   }
   if (name==='create_database_row') {
-    let cells;
-    try { cells=JSON.parse(args.cells_json); } catch { throw new Problem(400,'invalid_arguments'); }
-    if (!cells || Array.isArray(cells) || typeof cells!=='object') throw new Problem(400,'invalid_arguments');
-    const fields=await call('/database/'+args.database_id+'/fields');
-    const byId=new Map(fields.map(f=>[f.id,f]));
-    for (const id of Object.keys(cells)) if (!byId.has(id) || /relation|formula|rollup|created.?time|last.?edited/i.test(String(byId.get(id).field_type))) throw new Problem(400,'invalid_arguments');
-    return await call('/database/'+args.database_id+'/row',{method:'POST',body:{cells,document:null}});
+    const cells=parseJson(args.cells_json,'object');
+    return await extended('create_database_row',{database_id:args.database_id,cells,idempotency_key:randomUUID()});
   }
-  if (name==='read_page') return await readDocument(auth,base,args.page_id,token);
-  if (name==='create_page') return await call('/page-view',{method:'POST',body:{parent_view_id:args.parent_id,layout:0,name:textValue(args.name,160),page_data:{type:'page',children:paragraphs(args.body)}}});
+  if (name==='update_database_row') {
+    const cells=parseJson(args.cells_json,'object');
+    const current=await extended('get_database_row',{database_id:args.database_id,row_id:args.row_id,include_revision:true});
+    return await extended('update_database_row',{database_id:args.database_id,row_id:args.row_id,cells,
+      expected_revision:current.revision,idempotency_key:randomUUID()});
+  }
+  if (name==='read_page') {
+    await extended('get_page',{page_id:args.page_id});
+    return await readDocument(auth,base,args.page_id,token);
+  }
+  if (name==='create_page') return await extended('create_page',{parent_id:args.parent_id,name:textValue(args.name,160),
+    page_data:{type:'page',children:paragraphs(args.body)},idempotency_key:randomUUID()});
   if (name==='append_text') return await call('/page-view/'+args.page_id+'/append-block',{method:'POST',body:{blocks:paragraphs(args.body)}});
   if (name==='rename_page') return await call('/page-view/'+args.page_id+'/update-name',{method:'POST',body:{name:textValue(args.name,160)}});
   if (name==='propose_skill') return await store.save(p,'skill',{name:args.name,instructions:args.instructions});

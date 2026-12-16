@@ -53,6 +53,11 @@ export function validateObject(kind, data) {
     return { name, agentId: data.agentId, type: data.type, minutes: data.minutes, objectId: data.objectId,
       objectType: data.objectType === 'database' ? 'database' : 'document', prompt: textValue(data.prompt ?? '', 4000), enabled: data.enabled === true };
   }
-  if (kind === 'settings') return { name, dailyRequests: Math.min(10000, Math.max(1, Number.isInteger(data.dailyRequests) ? data.dailyRequests : 100)), monthlyRequests: Math.min(300000, Math.max(1, Number.isInteger(data.monthlyRequests) ? data.monthlyRequests : 1000)) };
+  if (kind === 'settings') return {
+    name,
+    dailyRequests: Math.min(10000, Math.max(1, Number.isInteger(data.dailyRequests) ? data.dailyRequests : 100)),
+    monthlyRequests: Math.min(300000, Math.max(1, Number.isInteger(data.monthlyRequests) ? data.monthlyRequests : 1000)),
+    defaultModel: textValue(data.defaultModel ?? '', 100),
+  };
   throw new Problem(400, 'invalid_kind');
 }

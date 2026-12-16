@@ -1,4 +1,5 @@
 import { motion } from 'framer-motion';
+import { ThreadPrimitive } from '@assistant-ui/react';
 import { ArrowDown } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import InfiniteScroll from 'react-infinite-scroll-component';
@@ -108,65 +109,70 @@ export function ChatMessages({ currentUser }: {
     <div
       className="relative w-full flex-1 overflow-hidden"
     >
-      <motion.div
-        layout
-        transition={ANIMATION_PRESETS.SPRING_GENTLE}
-        id="messages-scroller"
-        ref={scrollContainerRef}
-        style={{ flexDirection: 'column-reverse' }}
-        className={cn(
-          "flex px-1 relative pt-8 appflowy-scrollbar overflow-x-hidden gap-4 h-full w-full overflow-auto",
-          selectionMode ? 'pb-9' : 'pb-2',
-        )}
-      >
-        <InfiniteScroll
-          dataLength={messageIds.length}
-          next={loadMoreMessages}
-          hasMore={hasMore}
-          loader={<LoadingIndicator />}
-          inverse={true}
-          scrollableTarget="messages-scroller"
-          style={{ display: 'flex', flexDirection: 'column-reverse' }}
-          className="flex flex-col-reverse"
-          scrollThreshold="200px"
+      <motion.div layout transition={ANIMATION_PRESETS.SPRING_GENTLE} className="relative w-full flex-1 overflow-hidden">
+        <ThreadPrimitive.Viewport
+          id="messages-scroller"
+          ref={scrollContainerRef}
+          style={{ flexDirection: 'column-reverse' }}
+          className={cn(
+            "flex px-1 relative pt-8 appflowy-scrollbar overflow-x-hidden gap-4 h-full w-full overflow-auto",
+            selectionMode ? 'pb-9' : 'pb-2',
+          )}
         >
-          {messageIds.map((id) => (
-            <div
-              onMouseMove={() => setHoveredId(id)}
-              key={id}
-              className={'overflow-x-hidden'}
-            >
-              <Message
-                id={id}
-                isHovered={hoveredId === id}
-                fetchMember={fetchMember}
-              />
-            </div>
+          <InfiniteScroll
+            dataLength={messageIds.length}
+            next={loadMoreMessages}
+            hasMore={hasMore}
+            loader={<LoadingIndicator />}
+            inverse={true}
+            scrollableTarget="messages-scroller"
+            style={{ display: 'flex', flexDirection: 'column-reverse' }}
+            className="flex flex-col-reverse"
+            scrollThreshold="200px"
+          >
+            <ThreadPrimitive.Messages>
+              {({ message }) => {
+                const id = Number(message.id);
 
-          ))}
+                if (!Number.isSafeInteger(id)) return null;
 
-        </InfiniteScroll>
-        {messageIds.length === 0 && !isLoading &&
-          <div className={'absolute top-0 left-0 w-full h-full'}>
-            <EmptyMessages currentUser={currentUser} />
-          </div>}
-
+                return (
+                  <div
+                    onMouseMove={() => setHoveredId(id)}
+                    key={message.id}
+                    className={'overflow-x-hidden'}
+                  >
+                    <Message
+                      id={id}
+                      isHovered={hoveredId === id}
+                      fetchMember={fetchMember}
+                    />
+                  </div>
+                );
+              }}
+            </ThreadPrimitive.Messages>
+          </InfiniteScroll>
+          {messageIds.length === 0 && !isLoading &&
+            <div className={'absolute top-0 left-0 w-full h-full'}>
+              <EmptyMessages currentUser={currentUser} />
+            </div>}
+        </ThreadPrimitive.Viewport>
       </motion.div>
       {showScrollButton && (
         <div className={cn(
           'absolute left-1/2 transform -translate-x-1/2',
           selectionMode ? 'bottom-12' : 'bottom-6',
         )}>
-          <Button
-            variant={'outline'}
-            size={'icon'}
-            onClick={() => {
-              scrollToBottom();
-            }}
-            className="w-8 h-8 rounded-full shadow-menu bg-surface-primary hover:bg-surface-primary-hover"
-          >
-            <ArrowDown size={24} />
-          </Button>
+          <ThreadPrimitive.ScrollToBottom asChild>
+            <Button
+              variant={'outline'}
+              size={'icon'}
+              onClick={() => scrollToBottom()}
+              className="w-8 h-8 rounded-full shadow-menu bg-surface-primary hover:bg-surface-primary-hover"
+            >
+              <ArrowDown size={24} />
+            </Button>
+          </ThreadPrimitive.ScrollToBottom>
         </div>
 
       )}

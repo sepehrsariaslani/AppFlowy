@@ -1,11 +1,34 @@
+import { AssistantRuntimeProvider, useExternalStoreRuntime } from '@assistant-ui/react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+
+import { createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
+import { getAssistantMessageText } from '@/components/chat/assistant-ui-bridge';
 
 import { ChatInput } from '../index';
 
 const mockSubmitQuestion = jest.fn().mockResolvedValue(undefined);
 const mockUpdateChatSettings = jest.fn().mockResolvedValue(undefined);
 let mockWebEnabled = false;
+
+function ChatInputHarness() {
+  const adapters = useMemo(() => createAssistantSpeechAdapters('fa-IR'), []);
+  const runtime = useExternalStoreRuntime({
+    messages: [],
+    adapters,
+    onNew: async (message) => {
+      const text = getAssistantMessageText(message);
+
+      try {
+        await mockSubmitQuestion(text);
+      } catch {
+        if (!runtime.thread.composer.getState().text) runtime.thread.composer.setText(text);
+      }
+    },
+  });
+
+  return <AssistantRuntimeProvider runtime={runtime}><ChatInput runtime={runtime} /></AssistantRuntimeProvider>;
+}
 
 jest.mock('react-i18next', () => ({
   ...jest.requireActual('react-i18next'),
@@ -45,7 +68,7 @@ beforeEach(() => {
 });
 
 it('announces the existing web setting without sending a question', () => {
-  const { rerender } = render(<ChatInput />);
+  const { rerender } = render(<ChatInputHarness />);
   expect(screen.getByRole('status').textContent).toBe('');
   const button = screen.getByRole('button', { name: 'chat.webSearch.label' });
   expect(button.getAttribute('aria-pressed')).toBe('false');
@@ -54,13 +77,47 @@ it('announces the existing web setting without sending a question', () => {
   expect(mockSubmitQuestion).not.toHaveBeenCalled();
 
   mockWebEnabled = true;
-  rerender(<ChatInput />);
+  rerender(<ChatInputHarness />);
   expect(button.getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('status').textContent).toBe('chat.webSearch.composerNotice');
 });
 
+it('blinks the active dictation control and respects reduced motion', () => {
+  class MockSpeechRecognition extends EventTarget {
+    lang = '';
+    continuous = false;
+    interimResults = false;
+
+    start() { this.dispatchEvent(new Event('start')); }
+    stop() { this.dispatchEvent(new Event('end')); }
+    abort() { this.dispatchEvent(new Event('end')); }
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'SpeechRecognition');
+
+  Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: MockSpeechRecognition });
+
+  try {
+    render(<ChatInputHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'chat.input.dictate' }));
+
+    const stopButton = screen.getByRole('button', { name: 'chat.input.stopDictation' });
+    const icon = stopButton.querySelector('svg');
+
+    expect(icon?.classList.contains('animate-pulse')).toBe(true);
+
+    expect(icon?.classList.contains('motion-reduce:animate-none')).toBe(true);
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(window, 'SpeechRecognition', descriptor);
+    } else {
+      Reflect.deleteProperty(window, 'SpeechRecognition');
+    }
+  }
+});
+
 it('does not send when Enter confirms an input-method choice', async () => {
-  render(<ChatInput />);
+  render(<ChatInputHarness />);
   const input = screen.getByPlaceholderText('chat.input.placeholder') as HTMLTextAreaElement;
   fireEvent.change(input, { target: { value: 'کارهای امروز' } });
   fireEvent.compositionStart(input);
@@ -77,7 +134,7 @@ it('does not send when Enter confirms an input-method choice', async () => {
 
 it('keeps a failed draft and clears it only after an explicit successful retry', async () => {
   mockSubmitQuestion.mockRejectedValueOnce(new Error('Could not send'));
-  render(<ChatInput />);
+  render(<ChatInputHarness />);
   const input = screen.getByPlaceholderText('chat.input.placeholder') as HTMLTextAreaElement;
   fireEvent.change(input, { target: { value: 'پیش‌نویس امروز' } });
 
@@ -93,7 +150,7 @@ it('keeps a failed draft and clears it only after an explicit successful retry',
 it('does not erase a newer edit when a previous question is accepted', async () => {
   let accept!: () => void;
   mockSubmitQuestion.mockReturnValueOnce(new Promise<void>((resolve) => { accept = resolve; }));
-  render(<ChatInput />);
+  render(<ChatInputHarness />);
   const input = screen.getByPlaceholderText('chat.input.placeholder') as HTMLTextAreaElement;
   fireEvent.change(input, { target: { value: 'Previous draft' } });
   fireEvent.keyDown(input, { key: 'Enter' });

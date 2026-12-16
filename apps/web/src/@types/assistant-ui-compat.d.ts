@@ -4,13 +4,19 @@ import type {
   ButtonHTMLAttributes,
   ComponentType,
   HTMLAttributes,
+  Ref,
   ReactNode,
   TextareaHTMLAttributes,
 } from 'react';
 
 export type ThreadMessageLike = { id?: string; role: 'user' | 'assistant' | 'system'; content: string };
 export type AssistantRuntime = {
-  thread: { composer: { getState(): { text: string }; setText(text: string): void } };
+  thread: { composer: {
+    getState(): { text: string };
+    setText(text: string): void;
+    send(): void;
+    subscribe(callback: () => void): () => void;
+  } };
 };
 export type SpeechSynthesisAdapter = {
   speak(text: string): {
@@ -38,15 +44,16 @@ export function useExternalStoreRuntime(options: {
 }): AssistantRuntime;
 
 export const AssistantRuntimeProvider: ComponentType<{ runtime: AssistantRuntime; children?: ReactNode }>;
+type RefDivProps = HTMLAttributes<HTMLDivElement> & { ref?: Ref<HTMLDivElement> };
 export const ThreadPrimitive: {
-  Root: ComponentType<HTMLAttributes<HTMLDivElement>>;
-  Viewport: ComponentType<HTMLAttributes<HTMLDivElement> & { autoScroll?: boolean }>;
+  Root: ComponentType<RefDivProps>;
+  Viewport: ComponentType<RefDivProps & { autoScroll?: boolean }>;
   ScrollToBottom: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean }>;
   Messages: ComponentType<{ children: (props: { message: { id: string; role: 'user' | 'assistant' | 'system' } }) => ReactNode }>;
 };
 export const ComposerPrimitive: {
-  Root: ComponentType<HTMLAttributes<HTMLDivElement>>;
-  Input: ComponentType<TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows?: number; maxRows?: number }>;
+  Root: ComponentType<RefDivProps>;
+  Input: ComponentType<TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows?: number; maxRows?: number; submitMode?: 'enter' | 'ctrlEnter' | 'none'; ref?: Ref<HTMLTextAreaElement> }>;
   Send: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
   Dictate: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
   StopDictation: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;

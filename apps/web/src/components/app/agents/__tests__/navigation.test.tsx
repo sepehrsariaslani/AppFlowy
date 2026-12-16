@@ -52,6 +52,14 @@ it('opens the new chat composer without creating an empty chat', async () => {
   expect(mockNavigate).toHaveBeenCalledWith('/app/workspace?agents=chats&item=new');
   expect(mockSave).not.toHaveBeenCalled();
 });
+it('removes the usage tab and maps old usage links to settings', () => {
+  mockParams = new URLSearchParams('agents=usage');
+  mockApi.mockImplementation(() => new Promise(() => {}));
+  render(<AgentSidebar />);
+
+  expect(screen.queryByRole('button', { name:'agentStudio.usage' })).toBeNull();
+  expect(screen.getByRole('button', { name:'agentStudio.settings' })).toBeTruthy();
+});
 it('shows chats and agents in separate groups and opens the agent editor from chats', async () => {
   mockParams = new URLSearchParams('agents=chats');
   mockApi.mockImplementation((_workspace: string, path: string) => Promise.resolve(

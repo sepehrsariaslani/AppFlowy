@@ -4,6 +4,7 @@ export * from './gotrue';
 export * from './auth-api';
 export * from './user-api';
 export * from './workspace-api';
+export * from './workspace-chat-api';
 export * from './view-api';
 export * from './page-api';
 export * from './collab-api';

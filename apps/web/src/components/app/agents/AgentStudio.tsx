@@ -1,4 +1,4 @@
-import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, WebSpeechDictationAdapter, useExternalStoreRuntime, type AssistantRuntime, type SpeechSynthesisAdapter, type ThreadMessageLike } from '@assistant-ui/react';
+import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, Download, ExternalLink, Link2, Loader2, Mic, MicOff, MoreHorizontal, Paperclip, Pencil, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode, type RefObject } from 'react';
 
@@ -9,46 +9,15 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from '@/components/ui/input';
 
 import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
+import { canUseWebSpeechDictation, createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 import { readChatAttachment } from './attachments';
 import { useAgentTranslation as useTranslation } from './i18n';
 import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
-export function createSpeechSynthesisAdapter(language: string): SpeechSynthesisAdapter {
-  return { speak(text) {
-    const utterance = new SpeechSynthesisUtterance(text);
-    const listeners = new Set<() => void>();
-    let status: ReturnType<SpeechSynthesisAdapter['speak']>['status'] = { type:'starting' };
-    const notify = () => listeners.forEach(listener => listener());
-    const finish = (reason: 'finished' | 'cancelled' | 'error', error?: unknown) => {
-      if (status.type === 'ended') return;
-      status = { type:'ended', reason, ...(error === undefined ? {} : { error }) };
-      notify();
-    };
-
-    utterance.lang=language;
-    utterance.addEventListener('start', () => { if (status.type !== 'ended') { status={type:'running'}; notify(); } });
-    utterance.addEventListener('end', () => finish('finished'));
-    utterance.addEventListener('error', event => finish('error',(event as SpeechSynthesisErrorEvent).error));
-    window.speechSynthesis.speak(utterance);
-    return {
-      get status() { return status; },
-      cancel() { if (status.type !== 'ended') { window.speechSynthesis.cancel(); finish('cancelled'); } },
-      subscribe(callback) {
-        if (status.type === 'ended') {
-          let cancelled=false;
-          queueMicrotask(() => { if (!cancelled) callback(); });
-          return () => { cancelled=true; };
-        }
-        listeners.add(callback);
-        return () => { listeners.delete(callback); };
-      },
-    };
-  } };
-}
-
-const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: false, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
+type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string };
+const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
 function useLoad<T>(workspace: string, path: string, revision = 0) {
@@ -108,11 +77,12 @@ function useOutlineSources() {
 export function AgentStudio() {
   const { workspace } = useAgentNav();
   const user = useCurrentUserOptional();
+  const userId = user?.uuid ?? user?.uid ?? '';
 
-  return <ScopedAgentStudio key={workspace + ':' + (user?.uuid ?? user?.uid ?? '')} />;
+  return <ScopedAgentStudio key={workspace + ':' + userId} userId={userId} />;
 }
 
-function ScopedAgentStudio() {
+function ScopedAgentStudio({ userId }: { userId: string }) {
   const { workspace, area, item, go } = useAgentNav();
   const { t } = useTranslation();
   const [revision, setRevision] = useState(0);
@@ -122,17 +92,16 @@ function ScopedAgentStudio() {
     {area !== 'chats' && <div className='mb-6 flex flex-wrap items-center justify-between gap-2'>
       <h1 className='text-2xl font-semibold text-text-primary'>{t('agentStudio.' + (area || 'agents'))}</h1>
       <div className='flex flex-wrap gap-1'>
-        {(['chats','agents','skills','connections','triggers','usage'] as const).map(x =>
+        {(['chats','agents','skills','connections','triggers'] as const).map(x =>
           <Button key={x} size='sm' variant={area === x ? 'outline' : 'ghost'} onClick={() => go(x)}>{t('agentStudio.' + x)}</Button>)}
       </div>
     </div>}
     <div className={area === 'chats' ? 'flex min-h-0 flex-1 flex-col' : undefined} key={workspace + ':' + area + ':' + (item || '')}>
-      {area === 'agents' && (item ? <AgentEditor workspace={workspace} id={item} /> : <ItemList workspace={workspace} kind='agent' area='agents' revision={revision} />)}
-      {area === 'chats' && <ChatPanel workspace={workspace} id={item && item !== 'new' ? item : undefined} />}
+      {area === 'agents' && (item ? <AgentEditor workspace={workspace} id={item} /> : <AgentDashboard workspace={workspace} revision={revision} />)}
+      {area === 'chats' && <ChatPanel workspace={workspace} userId={userId} id={item && item !== 'new' ? item : undefined} />}
       {area === 'skills' && <NamedEditor workspace={workspace} kind='skill' revision={revision} refresh={refresh} />}
       {area === 'triggers' && <TriggerEditor workspace={workspace} revision={revision} refresh={refresh} />}
       {area === 'connections' && <Connections workspace={workspace} revision={revision} refresh={refresh} />}
-      {area === 'usage' && <Usage workspace={workspace} revision={revision} refresh={refresh} />}
     </div>
   </section>;
 }
@@ -156,6 +125,176 @@ function ItemList({ workspace, kind, area, revision }: { workspace: string; kind
     {(error || failed) && <ErrorMessage />}
     {value?.map(x => <Button key={x.id} variant='ghost' onClick={() => go(area,x.id)}>{x.data.name}</Button>)}
     {value?.length === 0 && <p className='text-text-secondary'>{t('agentStudio.empty')}</p>}
+  </div>;
+}
+
+type UsageRow = { day: string; requests: number; tokens: string | number };
+const RUN_STATUS_KEYS = ['queued', 'running', 'approval', 'completed', 'failed', 'cancelled', 'uncertain'] as const;
+type RunStatusKey = typeof RUN_STATUS_KEYS[number] | 'unknown';
+
+function getRunStatusKey(status: string): RunStatusKey {
+  return RUN_STATUS_KEYS.includes(status as typeof RUN_STATUS_KEYS[number]) ? status as typeof RUN_STATUS_KEYS[number] : 'unknown';
+}
+
+function AgentDashboard({ workspace, revision }: { workspace: string; revision: number }) {
+  const { t, i18n } = useTranslation();
+  const { go } = useAgentNav();
+  const agents = useLoad<Agent[]>(workspace, 'objects/agent', revision);
+  const runs = useLoad<Run[]>(workspace, 'runs', revision);
+  const status = useLoad<Status>(workspace, 'status', revision);
+  const skills = useLoad<Named[]>(workspace, 'objects/skill', revision);
+  const usage = useLoad<UsageRow[]>(workspace, 'usage', revision);
+  const settings = useLoad<Item<{ dailyRequests?: number; monthlyRequests?: number }>[]>(workspace, 'objects/settings', revision);
+  const [runError, setRunError] = useState(false);
+  const [startingAgentId, setStartingAgentId] = useState<string>();
+  const connected = Boolean(status.value?.activeChatgptId);
+  const models = useLoad<Model[]>(workspace, connected ? 'models' : '', revision);
+  const [query, setQuery] = useState('');
+
+  const dateParts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(new Date()).reduce<Record<string, string>>((result, part) => {
+      if (part.type !== 'literal') result[part.type] = part.value;
+      return result;
+    }, {});
+  const today = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+  const month = today.slice(0, 7);
+  const todayUsage = usage.value?.find(row => String(row.day).slice(0, 10) === today);
+  const monthUsage = usage.value?.filter(row => String(row.day).slice(0, 7) === month) ?? [];
+  const monthlyRequests = monthUsage.reduce((total, row) => total + Number(row.requests || 0), 0);
+  const monthlyTokens = monthUsage.reduce((total, row) => total + Number(row.tokens || 0), 0);
+  const dailyLimit = settings.value?.[0]?.data.dailyRequests ?? 100;
+  const monthlyLimit = settings.value?.[0]?.data.monthlyRequests ?? 1000;
+  const normalize = (value: string) => value.toLocaleLowerCase(i18n.language).trim();
+  const filteredAgents = (agents.value ?? []).filter(agent => normalize(agent.data.name + ' ' + agent.data.description).includes(normalize(query)));
+  const recentRuns = (runs.value ?? []).filter(run => Boolean(run.agent_id)).slice(0, 5);
+  const formatDate = (value: string) => new Intl.DateTimeFormat(i18n.language.startsWith('fa') ? 'fa-IR-u-ca-persian' : 'en-US', {
+    dateStyle: 'medium', timeZone: 'Asia/Tehran',
+  }).format(new Date(value));
+
+  const openAgentChat = async (agent: Agent) => {
+    if (startingAgentId) return;
+    setRunError(false);
+    setStartingAgentId(agent.id);
+    try {
+      const chat = await saveItem(workspace, 'chat', { name: agent.data.name, agentId: agent.id });
+
+      go('chats', chat.id);
+    } catch {
+      setRunError(true);
+    } finally {
+      setStartingAgentId(undefined);
+    }
+  };
+
+  return <div className='flex flex-col gap-6'>
+    <header className='flex flex-wrap items-end justify-between gap-3'>
+      <div>
+        <h2 className='text-xl font-semibold text-text-primary'>{t('agentStudio.dashboard.title')}</h2>
+        <p className='mt-1 max-w-2xl text-sm text-text-secondary'>{t('agentStudio.dashboard.description')}</p>
+      </div>
+      <div className='flex flex-wrap gap-2'>
+        <Button variant='outline' onClick={() => go('chats', 'new')}>{t('agentStudio.newChat')}</Button>
+        <Button onClick={() => go('agents', 'new')}>{t('agentStudio.newAgent')}</Button>
+      </div>
+    </header>
+
+    <div className='grid grid-cols-2 gap-3 lg:grid-cols-4'>
+      <DashboardMetric label={t('agentStudio.dashboard.agents')} value={agents.value?.length ?? '—'} />
+      <DashboardMetric label={t('agentStudio.dashboard.connections')} value={status.value?.connections?.length ?? '—'} />
+      <DashboardMetric label={t('agentStudio.dashboard.requestsToday')} value={usage.value ? `${todayUsage?.requests ?? 0} / ${dailyLimit}` : `— / ${dailyLimit}`} />
+      <DashboardMetric label={t('agentStudio.dashboard.tokensThisMonth')} value={usage.value ? `${monthlyTokens.toLocaleString(i18n.language)} · ${monthlyRequests}/${monthlyLimit}` : `— · —/${monthlyLimit}`} />
+    </div>
+
+    {status.value && !connected && <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border-primary bg-background-primary p-4'>
+      <p className='text-sm text-text-secondary'>{t('agentStudio.dashboard.connectionRequired')}</p>
+      <Button variant='outline' size='sm' onClick={() => go('connections')}>{t('agentStudio.connections')}</Button>
+    </div>}
+
+    <div className='flex flex-wrap items-center justify-between gap-3'>
+      <h3 className='text-base font-semibold text-text-primary'>{t('agentStudio.dashboard.agents')}</h3>
+      <Input size='md' className='w-full sm:max-w-xs' aria-label={t('agentStudio.dashboard.search')}
+        placeholder={t('agentStudio.dashboard.search')} value={query} onChange={event => setQuery(event.target.value)} />
+    </div>
+
+    {(agents.error || runs.error || status.error || skills.error || usage.error || settings.error || models.error || runError) && <ErrorMessage />}
+    {agents.value === undefined && !agents.error && <p role='status' className='flex items-center gap-2 text-sm text-text-secondary'>
+      <Loader2 className='animate-spin motion-reduce:animate-none' size={16} aria-hidden='true' />{t('agentStudio.dashboard.loading')}
+    </p>}
+    <div className='grid grid-cols-1 gap-3 lg:grid-cols-2'>
+      {filteredAgents.map(agent => {
+        const canRun = connected && (agent.data.model
+          ? Boolean(models.value?.some(model => model.id === agent.data.model))
+          : Boolean(models.value?.length));
+        const agentSkills = agent.data.skills.map(id => skills.value?.find(skill => skill.id === id)?.data.name).filter(Boolean);
+        const state = canRun ? 'ready' : !connected ? 'connectionRequired' : 'modelRequired';
+
+        return <article key={agent.id} className='flex min-w-0 flex-col gap-4 rounded-xl border border-border-primary bg-background-primary p-4'>
+          <div className='flex flex-wrap items-start justify-between gap-3'>
+            <div className='min-w-0'>
+              <h4 dir='auto' className='truncate text-base font-semibold text-text-primary'>{agent.data.name}</h4>
+              <p dir='auto' className='mt-1 line-clamp-2 min-h-10 text-sm leading-5 text-text-secondary'>{agent.data.description || t('agentStudio.dashboard.noDescription')}</p>
+            </div>
+            <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs ${canRun ? 'border-border-primary text-text-secondary' : 'border-border-primary text-text-tertiary'}`}>
+              {t('agentStudio.dashboard.' + state)}
+            </span>
+          </div>
+          <div className='flex flex-wrap gap-2 text-xs text-text-secondary'>
+            <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.model')}: {agent.data.model || t('agentStudio.agentDefaultModel')}</span>
+            <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.skills')}: {agent.data.skills.length}</span>
+            <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.tools')}: {agent.data.tools.length}</span>
+            <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.integrations')}: {agent.data.connections.length}</span>
+            <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.sources')}: {agent.data.sources.length}</span>
+            <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.maxSteps')}: {agent.data.maxSteps}</span>
+            {agent.data.memoryEnabled && <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.memoryEnabled')}</span>}
+          </div>
+          {agentSkills.length > 0 && <p className='truncate text-xs text-text-tertiary' title={agentSkills.join(' · ')}>{agentSkills.join(' · ')}</p>}
+          <div className='mt-auto flex flex-wrap gap-2 border-t border-border-primary pt-3'>
+            <Button size='sm' disabled={!canRun || Boolean(startingAgentId)} onClick={() => void openAgentChat(agent)}>
+              {startingAgentId === agent.id ? t('agentStudio.dashboard.openingChat') : t('agentStudio.dashboard.openChat')}
+            </Button>
+            <Button size='sm' variant='ghost' onClick={() => go('agents', agent.id)}>{t('agentStudio.dashboard.configure')}</Button>
+          </div>
+        </article>;
+      })}
+    </div>
+    {agents.value?.length === 0 && <div className='rounded-xl border border-dashed border-border-primary p-6 text-center'>
+      <p className='text-sm text-text-secondary'>{t('agentStudio.dashboard.empty')}</p>
+      <Button className='mt-3' onClick={() => go('agents', 'new')}>{t('agentStudio.newAgent')}</Button>
+    </div>}
+    {filteredAgents.length === 0 && agents.value && agents.value.length > 0 && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.dashboard.noMatches')}</p>}
+
+    <section className='rounded-xl border border-border-primary bg-background-primary p-4'>
+      <div className='mb-3 flex items-center justify-between gap-3'>
+        <h3 className='font-semibold text-text-primary'>{t('agentStudio.dashboard.recentRuns')}</h3>
+        <Button variant='ghost' size='sm' onClick={() => go('chats')}>{t('agentStudio.chats')}</Button>
+      </div>
+      {runs.value === undefined && !runs.error ? <p role='status' className='flex items-center gap-2 text-sm text-text-secondary'>
+        <Loader2 className='animate-spin motion-reduce:animate-none' size={16} aria-hidden='true' />{t('agentStudio.dashboard.loading')}
+      </p> : recentRuns.length ? <ul className='divide-y divide-border-primary'>
+        {recentRuns.map(run => {
+          const agentName = agents.value?.find(agent => agent.id === run.agent_id)?.data.name ?? t('agentStudio.dashboard.unknownAgent');
+          const statusKey = getRunStatusKey(run.status);
+
+          return <li key={run.id}>
+          <button type='button' className='flex min-h-14 w-full items-center justify-between gap-3 py-2 text-start hover:bg-fill-content-hover'
+            onClick={() => go('chats', run.chat_id)}>
+            <span className='min-w-0'>
+              <span className='block truncate text-sm text-text-primary'>{run.prompt || t('agentStudio.dashboard.untitledRun')}</span>
+              <span className='mt-0.5 block truncate text-xs text-text-tertiary'>{agentName} · {t('agentStudio.dashboard.status.' + statusKey)}</span>
+            </span>
+            {run.created_at && <span className='shrink-0 text-xs text-text-tertiary'>{formatDate(run.created_at)}</span>}
+          </button>
+        </li>;
+        })}
+      </ul> : <p className='text-sm text-text-secondary'>{t('agentStudio.dashboard.noRuns')}</p>}
+    </section>
+  </div>;
+}
+
+function DashboardMetric({ label, value }: { label: string; value: ReactNode }) {
+  return <div className='min-w-0 rounded-xl border border-border-primary bg-background-primary p-3'>
+    <p className='text-xs text-text-secondary'>{label}</p>
+    <p className='mt-1 truncate text-lg font-semibold tabular-nums text-text-primary' title={String(value)}>{value}</p>
   </div>;
 }
 
@@ -221,6 +360,10 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { if (existing.value) { setDraft(existing.value.data); setSaved(existing.value); } }, [existing.value]);
+  useEffect(() => {
+    if (id !== 'new' || !draft.workspaceAccess || !status.value?.tools?.length) return;
+    setDraft(current => current.tools.length ? current : { ...current, tools: status.value!.tools.map(tool => tool.name) });
+  }, [id,status.value,draft.workspaceAccess]);
   const change = <K extends keyof AgentData>(key: K, value: AgentData[K]) => setDraft(d => ({ ...d, [key]: value }));
   const save = async () => {
     setBusy(true); setError(false);
@@ -256,7 +399,11 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
       {draft.model && !models.value?.some(m => m.id === draft.model) && <option value={draft.model}>{draft.model}</option>}
       {models.value?.map(m => <option key={m.id} value={m.id}>{m.name}{m.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
     </select></Field>
-    <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => change('workspaceAccess',!draft.workspaceAccess)} />
+    <Check label={t('agentStudio.workspaceAccess')} checked={draft.workspaceAccess} onChange={() => {
+      const enabled = !draft.workspaceAccess;
+      if (enabled) change('tools',[...new Set([...draft.tools,...(status.value?.tools ?? []).map(tool => tool.name)])]);
+      change('workspaceAccess',enabled);
+    }} />
     {!draft.workspaceAccess && <ToggleList title={t('agentStudio.sources')} items={sources} selected={draft.sources} onChange={v => change('sources',v)} />}
     {!draft.workspaceAccess && <div className='flex flex-wrap items-end gap-2'>
       <Field label={t('agentStudio.objectId')}><Input size='md' value={sourceId} onChange={e => setSourceId(e.target.value)} /></Field>
@@ -409,7 +556,7 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
         </Button>}
         <ComposerPrimitive.StopDictation asChild>
           <Button type='button' variant='outline' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-            aria-label={t('agentStudio.dictate')} title={t('agentStudio.dictate')}><MicOff size={19} aria-hidden='true' /></Button>
+            aria-label={t('chat.input.stopDictation')} title={t('chat.input.stopDictation')}><MicOff size={19} aria-hidden='true' className='animate-pulse motion-reduce:animate-none' /></Button>
         </ComposerPrimitive.StopDictation>
         {active ? <Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
           disabled={stopping} aria-label={t('agentStudio.stop')} title={t('agentStudio.stop')} onClick={onStop}>
@@ -496,16 +643,22 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
     : event.name?.startsWith('ext_') ? event.description || event.name
     : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')});
   let resultText=result?.result ?? '';
+  let failed=false;
 
   if (resultText) {
-    try { resultText=JSON.stringify(JSON.parse(resultText),null,2); } catch {}
+    try {
+      const parsed=JSON.parse(resultText) as { error?: unknown };
+
+      failed=Boolean(parsed && typeof parsed === 'object' && parsed.error);
+      resultText=JSON.stringify(parsed,null,2);
+    } catch {}
   }
 
   return <details className='overflow-hidden rounded-xl border border-border-primary bg-fill-content'>
     <summary className='flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm text-text-primary'>
       <span className='flex min-w-0 items-center gap-2'><Sparkles size={16} className='shrink-0 text-icon-primary' aria-hidden='true' />
         <span className='truncate'>{name}</span></span>
-      <span className='shrink-0 text-xs text-text-secondary'>{t(completed ? 'agentStudio.toolCompleted' : 'agentStudio.toolRunning')}</span>
+      <span className='shrink-0 text-xs text-text-secondary'>{t(failed ? 'agentStudio.toolFailed' : completed ? 'agentStudio.toolCompleted' : 'agentStudio.toolRunning')}</span>
     </summary>
     <div className='border-t border-border-primary px-3 py-2'>
       {event.args && <><p className='mb-1 text-xs font-medium text-text-secondary'>{t('agentStudio.toolArguments')}</p>
@@ -517,7 +670,7 @@ function ToolActivity({ event, result, completed }: { event: RunEvent; result?: 
   </details>;
 }
 
-function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
+function ChatPanel({ workspace, userId, id }: { workspace: string; userId: string; id?: string }) {
   const { t, i18n } = useTranslation();
   const { go } = useAgentNav();
   const [revision,setRevision] = useState(0);
@@ -529,7 +682,15 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const status = useLoad<Status>(workspace,'status',connectionRevision);
   const connected = Boolean(status.value?.activeChatgptId);
   const models = useLoad<Model[]>(workspace,connected ? 'models' : '',connectionRevision);
-  const [model,setModel] = useState('');
+  const preferences = useLoad<Item<AgentSettings>[]>(workspace,'objects/settings',revision);
+  const modelPreferenceKey = 'hambaft-agent-model:v1:' + workspace + ':' + userId;
+  const modelSessionKey = modelPreferenceKey + ':session';
+  const [model,setModel] = useState(() => {
+    try { return window.sessionStorage.getItem(modelSessionKey) ?? window.localStorage.getItem(modelPreferenceKey) ?? ''; } catch { return ''; }
+  });
+  const [modelTouched,setModelTouched] = useState(() => {
+    try { return window.sessionStorage.getItem(modelSessionKey) !== null; } catch { return false; }
+  });
   const [effort,setEffort] = useState('');
   const [answers,setAnswers] = useState<Record<string,string>>({});
   const [attachments,setAttachments] = useState<ChatAttachment[]>([]);
@@ -541,22 +702,29 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const [stopping,setStopping] = useState(false);
   const [createdId,setCreatedId] = useState<string>();
   const composerRoot = useRef<HTMLDivElement>(null);
-  const speechSupported = typeof window !== 'undefined' && typeof window.speechSynthesis?.speak === 'function'
-    && typeof SpeechSynthesisUtterance !== 'undefined';
-  const dictationSupported = typeof window !== 'undefined' && WebSpeechDictationAdapter.isSupported();
+  const dictationSupported = canUseWebSpeechDictation();
   const speechLanguage = i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US';
-  const speechAdapters = useMemo(() => ({
-    ...(speechSupported ? {speech:createSpeechSynthesisAdapter(speechLanguage)} : {}),
-    ...(dictationSupported ? {dictation:new WebSpeechDictationAdapter({language:i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US',continuous:true,interimResults:true})} : {}),
-  }), [dictationSupported,i18n.language,speechLanguage,speechSupported]);
+  const speechAdapters = useMemo(() => createAssistantSpeechAdapters(speechLanguage), [speechLanguage]);
   const activeRun = runs.value?.find(r => ['queued','running','approval'].includes(r.status));
   const active = Boolean(activeRun);
   const agentChat = Boolean(chat.value?.data.agentId);
-  const chosenModel = models.value?.some(m => m.id === model) ? model : '';
-  const effectiveModel = chosenModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
-  const selectedModel = models.value?.find(m => m.id === (effectiveModel || agent.value?.data.model));
+  const chosenModel = modelTouched && models.value?.some(m => m.id === model) ? model : '';
+  const cachedModel = !modelTouched && models.value?.some(m => m.id === model) ? model : '';
+  const personalDefault = models.value?.some(m => m.id === preferences.value?.[0]?.data.defaultModel)
+    ? preferences.value?.[0]?.data.defaultModel ?? '' : '';
+  const agentDefault = agentChat && models.value?.some(m => m.id === agent.value?.data.model)
+    ? agent.value?.data.model ?? '' : '';
+  const effectiveModel = chosenModel || agentDefault || personalDefault || cachedModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
+  const selectedModel = models.value?.find(m => m.id === effectiveModel);
   const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
-  const canSend = Boolean(connected && selectedModel && (!id || chat.value) && !active && !busy && !readingFiles);
+  const canSend = Boolean(connected && selectedModel && (!id || chat.value) && (!agentId || agent.value) && !active && !busy && !readingFiles);
+  useEffect(() => {
+    try {
+      if (model) window.localStorage.setItem(modelPreferenceKey,model);
+      else window.localStorage.removeItem(modelPreferenceKey);
+      if (modelTouched) window.sessionStorage.setItem(modelSessionKey,model);
+    } catch { /* Model choice remains available for this mounted chat. */ }
+  }, [model,modelTouched,modelPreferenceKey,modelSessionKey]);
   const addFiles = async (files: File[]) => {
     if (!files.length) return;
     setReadingFiles(true); setFileError(false);
@@ -682,7 +850,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
     models:models.value,selectedModel,effectiveModel,selectedEffort,
     onAddFiles:files => void addFiles(files),
     onRemoveAttachment:index => setAttachments(old => old.filter((_,current) => current!==index)),
-    onModelChange:value => { setModel(value); setEffort(''); },
+    onModelChange:value => { setModel(value); setModelTouched(true); setEffort(''); },
     onEffortChange:setEffort,
     onStop:() => void stop(),
   };
@@ -690,7 +858,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root dir={i18n.dir()} className='flex h-[calc(100dvh-7rem)] min-h-[20rem] flex-col bg-background-primary text-text-primary'>
     <header className='flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-primary px-4 py-3 md:px-6'>
       <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
-      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
+      <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
     </header>
     {id && <div className='flex shrink-0 flex-wrap justify-end gap-1 px-4 pt-2 md:px-6'>
       <Button variant='ghost' size='sm' onClick={() => void rename()}>{t('agentStudio.rename')}</Button>
@@ -763,7 +931,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
   onFork?: () => void;
   onRetry?: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [events,setEvents] = useState<RunEvent[]>([]);
   const [error,setError] = useState(false);
   const [deciding,setDeciding] = useState(false);
@@ -808,6 +976,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
   };
 
   const answer = events.filter(e => e.type === 'delta').map(e => e.text).join('') || events.find(e => e.type === 'completed')?.text || '';
+  const tokensUsed = events.reduce((total, event) => total + (event.type === 'usage' ? Number(event.tokens) || 0 : 0), 0);
   const toolEvents=events.flatMap((event,index) => event.type==='tool' ? [{
     event,
     result:events.slice(index+1).find(next=>next.type==='tool_result' && next.name===event.name),
@@ -817,6 +986,7 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
   return <article className='flex flex-col gap-4'>
     {!run.prompt && events.filter(e => e.type === 'user').map((event,index) => <p key={index} dir='auto' className='max-w-[85%] self-end rounded-[22px] bg-fill-theme-thick px-4 py-2.5 leading-6 text-text-on-fill whitespace-pre-wrap sm:max-w-[70%]'>{event.text}</p>)}
     {toolEvents.map(({event,result},index) => <ToolActivity key={index} event={event} result={result} completed={Boolean(result) || run.status==='completed'} />)}
+    {tokensUsed > 0 && <p className='text-xs text-text-tertiary'>{t('agentStudio.tokens')}: {tokensUsed.toLocaleString(i18n.language)}</p>}
     {answer && <div className='min-w-0 text-text-primary'><MessageMarkdown text={answer} /></div>}
     {!answer && ['queued','running'].includes(run.status) && !pendingApproval && <p role='status' className='flex items-center gap-2 text-sm text-text-secondary'>
       <Loader2 className='animate-spin' size={17} aria-hidden='true' />{t('agentStudio.thinking')}
@@ -940,6 +1110,69 @@ function CodexChatgptLogin({ workspace, onConnected }: { workspace: string; onCo
   </div>;
 }
 
+function DefaultModelPreference({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
+  const { t } = useTranslation();
+  const settings = useLoad<Item<AgentSettings>[]>(workspace,'objects/settings',revision);
+  const status = useLoad<Status>(workspace,'status',revision);
+  const connected = Boolean(status.value?.activeChatgptId);
+  const models = useLoad<Model[]>(workspace,connected ? 'models' : '',revision);
+  const [selected,setSelected] = useState('');
+  const [saving,setSaving] = useState(false);
+  const [saved,setSaved] = useState(false);
+  const [failed,setFailed] = useState(false);
+
+  useEffect(() => {
+    if (settings.value) setSelected(settings.value[0]?.data.defaultModel ?? '');
+  },[settings.value]);
+
+  const current = settings.value?.[0];
+  const currentModel = current?.data.defaultModel ?? '';
+  const save = async () => {
+    if (!settings.value || !models.value || (selected !== '' && !models.value.some(model => model.id === selected))) return;
+    setSaving(true); setFailed(false); setSaved(false);
+    try {
+      await saveItem(workspace,'settings',{
+        name:current?.data.name || t('agentStudio.preferences'),
+        dailyRequests:current?.data.dailyRequests ?? 100,
+        monthlyRequests:current?.data.monthlyRequests ?? 1000,
+        defaultModel:selected,
+      },current);
+      setSaved(true);
+      refresh();
+    } catch { setFailed(true); }
+    finally { setSaving(false); }
+  };
+
+  const modelAvailable = !selected || Boolean(models.value?.some(model => model.id === selected));
+
+  return <section className='flex flex-col gap-3 rounded-xl border border-border-primary bg-background-primary p-4'>
+    <div>
+      <h2 className='font-semibold text-text-primary'>{t('agentStudio.defaultModelTitle')}</h2>
+      <p className='mt-1 text-sm text-text-secondary'>{t('agentStudio.defaultModelDescription')}</p>
+    </div>
+    {status.value === undefined && !status.error ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.loading')}</p>
+      : !connected ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.defaultModelConnectHelp')}</p>
+        : models.error ? <ErrorMessage code='model_unavailable' />
+          : models.value === undefined ? <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.loadingModels')}</p>
+            : models.value.length === 0 ? <p className='text-sm text-text-secondary'>{t('agentStudio.noChatModels')}</p>
+            : <div className='flex flex-wrap items-end gap-3'>
+              <Field label={t('agentStudio.defaultModel')}>
+                <select className={fieldClass} aria-label={t('agentStudio.defaultModel')} value={selected}
+                  disabled={!settings.value || saving} onChange={event => { setSelected(event.target.value); setSaved(false); }}>
+                  <option value=''>{t('agentStudio.automaticModel')}</option>
+                  {!modelAvailable && <option value={selected}>{t('agentStudio.defaultModelUnavailable')}: {selected}</option>}
+                  {models.value.map(model => <option key={model.id} value={model.id}>{model.name}{model.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
+                </select>
+              </Field>
+              <Button disabled={!settings.value || saving || selected === currentModel || !modelAvailable}
+                onClick={() => void save()}>{saving ? t('agentStudio.saving') : t('agentStudio.save')}</Button>
+            </div>}
+    {settings.value === undefined && !settings.error && <p role='status' className='text-xs text-text-secondary'>{t('agentStudio.loading')}</p>}
+    {saved && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.defaultModelSaved')}</p>}
+    {(failed || settings.error || status.error) && <ErrorMessage />}
+  </section>;
+}
+
 function Connections({ workspace, revision, refresh, chatgptOnly = false }: { workspace: string; revision: number; refresh: () => void; chatgptOnly?: boolean }) {
   const { t } = useTranslation();
   const { value: status, error } = useLoad<Status>(workspace,'status',revision);
@@ -1014,6 +1247,7 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
   };
 
   return <div className='flex flex-col gap-4'>
+    {!chatgptOnly && <DefaultModelPreference workspace={workspace} revision={revision} refresh={refresh} />}
     {new URLSearchParams(window.location.search).get('connectionError') === '1' && <ErrorMessage />}
     {!chatgptOnly && <p className='text-sm text-text-secondary'>{t('agentStudio.connectionInfo')}</p>}
     {(['chatgpt','google','github'] as const).filter(provider => !chatgptOnly || (provider === 'chatgpt' && status?.chatgptAvailable)).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>
@@ -1143,30 +1377,4 @@ function TriggerActions({ workspace, trigger, refresh, revision }: { workspace: 
   return <><Button variant='outline' size='sm' disabled={!value} onClick={() => void toggle()}>{t(value?.enabled ? 'agentStudio.pause' : 'agentStudio.enable')}</Button>
     <Button variant='ghost' size='sm' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>
     {(failed || error || value?.error) && <ErrorMessage />}</>;
-}
-
-function Usage({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
-  const { t, i18n } = useTranslation();
-  const settings = useLoad<Item<{name:string;dailyRequests:number;monthlyRequests:number}>[]>(workspace,'objects/settings',revision);
-  const usage = useLoad<{day:string;requests:number;tokens:string}[]>(workspace,'usage',revision);
-  const [limit,setLimit] = useState(100);
-  const [monthly,setMonthly] = useState(1000);
-  const [failed,setFailed] = useState(false);
-
-  useEffect(() => { if (settings.value?.[0]) { setLimit(settings.value[0].data.dailyRequests); setMonthly(settings.value[0].data.monthlyRequests ?? 1000); } }, [settings.value]);
-  const save = async () => {
-    try { await saveItem(workspace,'settings',{name:t('agentStudio.usage'),dailyRequests:limit,monthlyRequests:monthly},settings.value?.[0]); refresh(); } catch { setFailed(true); }
-  };
-
-  return <div className='flex flex-col gap-3'>
-    <p className='text-sm text-text-secondary'>{t('agentStudio.usageInfo')}</p>
-    <Field label={t('agentStudio.dailyRequests')}><Input type='number' min={1} max={10000} size='md' value={limit} onChange={e => setLimit(Number(e.target.value))} /></Field>
-    <Field label={t('agentStudio.monthlyRequests')}><Input type='number' min={1} max={300000} size='md' value={monthly} onChange={e => setMonthly(Number(e.target.value))} /></Field>
-    <Button disabled={limit < 1 || limit > 10000 || monthly < 1 || monthly > 300000 || !settings.value} onClick={() => void save()}>{t('agentStudio.save')}</Button>
-    {usage.value?.map(row => <div key={row.day} className='border-b border-border-primary py-2 text-sm'>
-      {new Intl.DateTimeFormat(i18n.language.startsWith('fa') ? 'fa-IR-u-ca-persian' : 'en-US',{dateStyle:'medium',timeZone:'UTC'}).format(new Date(row.day))} · {t('agentStudio.requests')}: {row.requests} · {t('agentStudio.tokens')}: {row.tokens}
-    </div>)}
-    {usage.value?.length === 0 && <p>{t('agentStudio.empty')}</p>}
-    {(failed || usage.error || settings.error) && <ErrorMessage />}
-  </div>;
 }

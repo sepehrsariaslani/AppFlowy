@@ -5,6 +5,7 @@ import { ChatMessage, ChatMessageMetadata } from '@/components/chat/types';
 
 export interface ChatMessagesContextTypes {
   messageIds: number[];
+  messageRevision: number;
   getMessage: (id: number) => ChatMessage | undefined;
   addMessages: (messages: ChatMessage[]) => void;
   removeMessages: (ids: number[]) => ChatMessage[];
@@ -30,6 +31,7 @@ export const ChatMessagesProvider = ({ children }: { children: ReactNode }) => {
     chatId,
   } = useChatContext();
   const [messageIds, setMessageIds] = useState<number[]>([]);
+  const [messageRevision, setMessageRevision] = useState(0);
   const messagesRef = useRef<ChatMessage[]>([]);
   // Client-only association for transient assistant entries, never server metadata.
   const streamingQuestions = useRef(new WeakMap<ChatMessage, number>());
@@ -85,6 +87,7 @@ export const ChatMessagesProvider = ({ children }: { children: ReactNode }) => {
       if(message) {
         message.content = content;
         message.meta_data = [...metadata];
+        setMessageRevision((revision) => revision + 1);
       }
     },
     []
@@ -92,6 +95,7 @@ export const ChatMessagesProvider = ({ children }: { children: ReactNode }) => {
   const contextValue = useMemo(
     () => ({
       messageIds,
+      messageRevision,
       getMessage,
       addMessages,
       removeMessages,
@@ -99,7 +103,7 @@ export const ChatMessagesProvider = ({ children }: { children: ReactNode }) => {
       getStreamingQuestionId,
       saveMessageContent,
     }),
-    [messageIds, getMessage, addMessages, removeMessages, insertMessage, getStreamingQuestionId, saveMessageContent]
+    [messageIds, messageRevision, getMessage, addMessages, removeMessages, insertMessage, getStreamingQuestionId, saveMessageContent]
   );
 
   return (

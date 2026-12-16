@@ -1,20 +1,22 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { mockResizeObserver } from '@/__mocks__/resizeObserver';
+import { createSpeechSynthesisAdapter } from '@/components/chat/assistant-ui-adapters';
 
-import { AgentStudio, createSpeechSynthesisAdapter } from '../AgentStudio';
+import { AgentStudio } from '../AgentStudio';
 
 const mockApi = jest.fn();
 const mockSave = jest.fn();
 const mockGo = jest.fn();
 const mockStream = jest.fn();
 let mockItem: string | null = null;
+let mockArea: 'agents' | 'chats' | 'connections' = 'chats';
 
 jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [] }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id:'user' }) }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n:{ language:'fa', dir:()=>'rtl' } }) }));
 jest.mock('../navigation', () => ({
-  useAgentNav: () => ({ workspace:'workspace', area:'chats', item:mockItem, go:mockGo }),
+  useAgentNav: () => ({ workspace:'workspace', area:mockArea, item:mockItem, go:mockGo }),
 }));
 jest.mock('../api', () => ({
   AgentError: class AgentError extends Error {},
@@ -70,15 +72,113 @@ it('uses the workspace direction for the Persian conversation', async () => {
   expect(heading.closest('[dir="rtl"]')).toBeTruthy();
 });
 
+it('blinks the agent dictation control while speech recognition is active', async () => {
+  class MockSpeechRecognition extends EventTarget {
+    lang = '';
+    continuous = false;
+    interimResults = false;
+
+    start() { this.dispatchEvent(new Event('start')); }
+    stop() { this.dispatchEvent(new Event('end')); }
+    abort() { this.dispatchEvent(new Event('end')); }
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'SpeechRecognition');
+
+  Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: MockSpeechRecognition });
+
+  try {
+    render(<AgentStudio />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'agentStudio.dictate' }));
+
+    const stopButton = await screen.findByRole('button', { name: 'chat.input.stopDictation' });
+    const icon = stopButton.querySelector('svg');
+
+    expect(icon?.classList.contains('animate-pulse')).toBe(true);
+
+    expect(icon?.classList.contains('motion-reduce:animate-none')).toBe(true);
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(window, 'SpeechRecognition', descriptor);
+    } else {
+      Reflect.deleteProperty(window, 'SpeechRecognition');
+    }
+  }
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
+  window.localStorage.clear();
+  window.sessionStorage.clear();
   mockItem = null;
+  mockArea = 'chats';
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path === 'status') return Promise.resolve(status);
     return Promise.resolve({});
   });
   mockSave.mockResolvedValue({ id:'new-chat' });
   mockStream.mockResolvedValue(undefined);
+});
+
+it('shows persisted agent runs with their real status and opens the owning chat', async () => {
+  mockArea = 'agents';
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve(status);
+    if (path === 'objects/agent') return Promise.resolve([{ id:'agent-1', data:{ name:'پژوهشگر', description:'', skills:[], tools:[], connections:[], sources:[], maxSteps:8, memoryEnabled:false } }]);
+    if (path === 'runs') return Promise.resolve([{ id:'run-1', chat_id:'chat-1', agent_id:'agent-1', status:'approval', prompt:'بررسی قراردادها', created_at:'2026-12-16T08:30:00Z' }]);
+    if (path === 'objects/skill' || path === 'usage' || path === 'objects/settings') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+
+  render(<AgentStudio />);
+
+  expect(await screen.findByText('بررسی قراردادها')).toBeTruthy();
+  const runButton = screen.getByRole('button', { name:/بررسی قراردادها/ });
+  expect(runButton.textContent).toContain('approval');
+  fireEvent.click(runButton);
+  expect(mockGo).toHaveBeenCalledWith('chats', 'chat-1');
+});
+
+it('removes the usage tab and saves a personal default model without resetting workspace limits', async () => {
+  mockArea = 'connections';
+  const settings = { id:'settings-1', version:4, data:{ name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-1' } };
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'model-1', name:'Model 1' }, { id:'model-2', name:'Model 2' }]);
+    if (path === 'objects/settings') return Promise.resolve([settings]);
+    return Promise.resolve({});
+  });
+
+  render(<AgentStudio />);
+
+  const selector = await screen.findByRole('combobox', { name:'agentStudio.defaultModel' });
+  expect(screen.queryByRole('button', { name:'agentStudio.usage' })).toBeNull();
+  fireEvent.change(selector, { target:{ value:'model-2' } });
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.save' }));
+
+  await waitFor(() => expect(mockSave).toHaveBeenCalledWith('workspace','settings',{
+    name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-2',
+  },settings));
+});
+
+it('uses the saved personal default model for a new chat', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'model-1', name:'Model 1' }, { id:'model-2', name:'Model 2' }]);
+    if (path === 'objects/settings') return Promise.resolve([{ id:'settings-1', version:1,
+      data:{ name:'Agent preferences', dailyRequests:100, monthlyRequests:1000, defaultModel:'model-2' } }]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  await screen.findByRole('option', { name:'Model 2' });
+  expect((screen.getByRole('combobox', { name:'agentStudio.model' }) as HTMLSelectElement).value).toBe('model-2');
+  const input = screen.getByRole('textbox', { name:'agentStudio.message' });
+
+  fireEvent.change(input, { target:{ value:'Use my default' } });
+  fireEvent.keyDown(input, { key:'Enter' });
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    { prompt:'Use my default', model:'model-2', effort:'' }));
 });
 
 it('opens the connection setup in place and links to the official ChatGPT site', async () => {
@@ -158,6 +258,72 @@ it('creates a chat on first send using the connected account model', async () =>
   await waitFor(() => expect(mockGo).toHaveBeenCalledWith('chats','new-chat'));
   expect(mockSave).toHaveBeenCalledWith('workspace','chat',{ name:'Hello world' });
   expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',{ prompt:'Hello world', model:'model-1', effort:'' });
+});
+
+it('keeps the chosen model after the first message creates and opens a chat', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account', chatgptEnrollmentAvailable:false });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' },{ id:'two', name:'Two' }]);
+    if (path === 'objects/chat/new-chat') return Promise.resolve({ id:'new-chat', data:{ name:'گفتگو' } });
+    if (path === 'runs?chatId=new-chat') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  const view=render(<AgentStudio />);
+  const selector=await screen.findByRole('combobox',{name:'agentStudio.model'});
+
+  fireEvent.change(selector,{target:{value:'two'}});
+  fireEvent.change(screen.getByRole('textbox',{name:'agentStudio.message'}),{target:{value:'پیام اول'}});
+  fireEvent.keyDown(screen.getByRole('textbox',{name:'agentStudio.message'}),{key:'Enter'});
+  await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    {prompt:'پیام اول',model:'two',effort:''}));
+
+  mockItem='new-chat';
+  view.rerender(<AgentStudio />);
+  const reopenedSelector=await screen.findByRole('combobox',{name:'agentStudio.model'});
+
+  expect((reopenedSelector as HTMLSelectElement).value).toBe('two');
+  fireEvent.change(screen.getByRole('textbox',{name:'agentStudio.message'}),{target:{value:'پیام دوم'}});
+  fireEvent.keyDown(screen.getByRole('textbox',{name:'agentStudio.message'}),{key:'Enter'});
+  await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    {prompt:'پیام دوم',model:'two',effort:''}));
+});
+
+it('gives a new agent workspace scope and selects the available built-in tools', async () => {
+  mockArea='agents';
+  mockItem='new';
+  const toolNames=['list_chats','read_chat','create_database','create_database_field','create_database_row','update_database_row'];
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path==='status') return Promise.resolve({...status,tools:toolNames.map(name=>({name}))});
+    if (path==='objects/skill') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  const workspaceAccess=await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
+  await waitFor(()=>expect((workspaceAccess as HTMLInputElement).checked).toBe(true));
+  for (const name of toolNames) {
+    expect((screen.getByRole('checkbox',{name:'agentStudio.tool.'+name}) as HTMLInputElement).checked).toBe(true);
+  }
+});
+
+it('preserves the access scope and selected tools of an existing agent', async () => {
+  mockArea='agents';
+  mockItem='agent-1';
+  const toolNames=['list_chats','read_chat','search_pages'];
+  const existing={id:'agent-1',data:{name:'Existing agent',description:'',instructions:'Review pages',model:'',skills:[],
+    connections:[],tools:['read_chat'],sources:[],workspaceAccess:true,autoSkills:false,memory:'',memoryEnabled:false,maxSteps:8}};
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path==='status') return Promise.resolve({...status,tools:toolNames.map(name=>({name}))});
+    if (path==='objects/agent/agent-1') return Promise.resolve(existing);
+    if (path==='objects/skill') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.read_chat'}) as HTMLInputElement).checked).toBe(true);
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.list_chats'}) as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByRole('checkbox',{name:'agentStudio.tool.search_pages'}) as HTMLInputElement).checked).toBe(false);
 });
 
 it('sends the effort supported by the selected model and resets it when changing models', async () => {
