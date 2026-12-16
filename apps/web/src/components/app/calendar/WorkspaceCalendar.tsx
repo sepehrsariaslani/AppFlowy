@@ -17,6 +17,7 @@ import {
   type Event as DayFlowEvent,
 } from '@dayflow/react';
 import { DayFlowCalendar, useCalendarApp } from '@dayflow/react';
+import AddOutlined from '@mui/icons-material/AddOutlined';
 import CalendarMonthOutlined from '@mui/icons-material/CalendarMonthOutlined';
 import ChevronLeftOutlined from '@mui/icons-material/ChevronLeftOutlined';
 import ChevronRightOutlined from '@mui/icons-material/ChevronRightOutlined';
@@ -24,7 +25,7 @@ import FileDownloadOutlined from '@mui/icons-material/FileDownloadOutlined';
 import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import TodayOutlined from '@mui/icons-material/TodayOutlined';
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Temporal } from 'temporal-polyfill';
 
@@ -50,10 +51,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { dateToUnixTimestamp } from '@/utils/time';
 
 import {
   buildPersonalCalendarCandidates,
+  createJalaliEventDateRange,
   dayFlowDateToDate,
   PERSONAL_CALENDAR_METADATA_KEY,
   PERSONAL_CALENDAR_VIEW_TYPES,
@@ -368,6 +372,7 @@ export function WorkspaceCalendar() {
   const [catalogError, setCatalogError] = useState(false);
   const [sourceStatuses, setSourceStatuses] = useState<Record<string, SourceStatus>>({});
   const [sourceCanWrite, setSourceCanWrite] = useState<Record<string, boolean>>({});
+  const [sourceActionsReady, setSourceActionsReady] = useState<Record<string, boolean>>({});
   const [snapshots, setSnapshots] = useState<SourceSnapshots>({});
   const [loadedDocs, setLoadedDocs] = useState<Record<string, import('@/application/types').YDoc>>({});
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -377,6 +382,14 @@ export function WorkspaceCalendar() {
   const [importTargetId, setImportTargetId] = useState('');
   const [importing, setImporting] = useState(false);
   const [importStatus, setImportStatus] = useState<string | null>(null);
+  const [createEventOpen, setCreateEventOpen] = useState(false);
+  const [creatingEvent, setCreatingEvent] = useState(false);
+  const [createEventTitle, setCreateEventTitle] = useState('');
+  const [createEventStartTime, setCreateEventStartTime] = useState('09:00');
+  const [createEventEndTime, setCreateEventEndTime] = useState('10:00');
+  const [createEventAllDay, setCreateEventAllDay] = useState(false);
+  const [createEventError, setCreateEventError] = useState<string | null>(null);
+  const [createEventStatus, setCreateEventStatus] = useState<string | null>(null);
   const [saveError, setSaveError] = useState(false);
   const [writeError, setWriteError] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -385,6 +398,7 @@ export function WorkspaceCalendar() {
   const sourceActionsRef = useRef<SourceActions>({});
   const calendarRef = useRef<ReturnType<typeof useCalendarApp> | null>(null);
   const importInputRef = useRef<HTMLInputElement | null>(null);
+  const createEventInFlightRef = useRef(false);
   const draftEventSourcesRef = useRef<Record<string, { databaseId: string; viewId: string; rowId: string; isRange: boolean }>>({});
 
   useEffect(() => {
@@ -513,6 +527,7 @@ export function WorkspaceCalendar() {
     setSnapshots({});
     setSourceStatuses(Object.fromEntries(sourcesToLoad.map((source) => [source.databaseId, 'loading' as const])));
     setSourceCanWrite(Object.fromEntries(sourcesToLoad.map((source) => [source.databaseId, false])));
+    setSourceActionsReady(Object.fromEntries(sourcesToLoad.map((source) => [source.databaseId, false])));
 
     if (!workspaceId || !sourcesToLoad.length) return undefined;
 
@@ -622,6 +637,8 @@ export function WorkspaceCalendar() {
 
       sourceActionsRef.current = remaining;
     }
+
+    setSourceActionsReady((current) => ({ ...current, [databaseId]: Boolean(actions) }));
   }, []);
   const requireWritableSource = useCallback(async (databaseId: string) => {
     const actions = sourceActionsRef.current[databaseId];
@@ -888,6 +905,74 @@ export function WorkspaceCalendar() {
       : writableVisibleSources[0]?.databaseId ?? '');
   }, [writableSourceSignature, writableVisibleSources]);
 
+  const selectedDateLabel = new Intl.DateTimeFormat(
+    isPersian ? 'fa-IR-u-ca-persian' : 'en-US-u-ca-persian',
+    { dateStyle: 'full', timeZone }
+  ).format(selectedCalendarDate);
+  const openCreateEventDialog = () => {
+    setCreateEventError(null);
+    setCreateEventStatus(null);
+    setCreateEventTitle('');
+    setCreateEventAllDay(false);
+    setCreateEventStartTime('09:00');
+    setCreateEventEndTime('10:00');
+    setCreateEventOpen(true);
+  };
+
+  const onCreateEvent = useCallback(async (submitEvent: FormEvent<HTMLFormElement>) => {
+    submitEvent.preventDefault();
+    if (createEventInFlightRef.current) return;
+    setCreateEventError(null);
+    setCreateEventStatus(null);
+
+    const title = createEventTitle.trim();
+
+    if (!title) {
+      setCreateEventError(t('personalCalendar.eventTitleRequired'));
+      return;
+    }
+
+    if (!importTargetId) {
+      setCreateEventError(t('personalCalendar.noWritableCalendar'));
+      return;
+    }
+
+    createEventInFlightRef.current = true;
+    setCreatingEvent(true);
+
+    try {
+      const { start, end } = createJalaliEventDateRange(
+        selectedCalendarDate,
+        createEventStartTime,
+        createEventEndTime,
+        createEventAllDay,
+        timeZone
+      );
+      const actions = await requireWritableSource(importTargetId);
+      const rowId = await actions.createEvent({
+        startTimestamp: dateToUnixTimestamp(start),
+        endTimestamp: end ? dateToUnixTimestamp(end) : undefined,
+        includeTime: !createEventAllDay,
+        title,
+      });
+
+      if (!rowId) throw new Error('Calendar event row was not created');
+      setCreateEventOpen(false);
+      setCreateEventStatus(t('personalCalendar.eventCreated', { title }));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+
+      setCreateEventError(message === 'Calendar event end must be after start'
+        ? t('personalCalendar.endBeforeStart')
+        : message === 'Calendar event time is invalid'
+          ? t('personalCalendar.invalidEventTime')
+          : t('personalCalendar.createEventFailed'));
+    } finally {
+      createEventInFlightRef.current = false;
+      setCreatingEvent(false);
+    }
+  }, [createEventAllDay, createEventEndTime, createEventStartTime, createEventTitle, importTargetId, requireWritableSource, selectedCalendarDate, t, timeZone]);
+
   const onImportFile = useCallback(async (inputEvent: ChangeEvent<HTMLInputElement>) => {
     const file = inputEvent.currentTarget.files?.[0];
 
@@ -1068,7 +1153,16 @@ export function WorkspaceCalendar() {
       </header>
 
       <div className='workspace-calendar-transfer'>
-        <label className='sr-only' htmlFor='personal-calendar-import-target'>{t('personalCalendar.importTarget')}</label>
+        <Button
+          type='button'
+          size='sm'
+          disabled={!importTargetId || sourceStatuses[importTargetId] !== 'ready' || !sourceActionsReady[importTargetId] || creatingEvent}
+          onClick={openCreateEventDialog}
+        >
+          <AddOutlined fontSize='small' aria-hidden='true' />
+          {t('personalCalendar.addEvent')}
+        </Button>
+        <label className='workspace-calendar-target-label' htmlFor='personal-calendar-import-target'>{t('personalCalendar.targetDatabase')}</label>
         <select
           id='personal-calendar-import-target'
           className='workspace-calendar-import-target'
@@ -1088,7 +1182,7 @@ export function WorkspaceCalendar() {
           aria-label={t('personalCalendar.importCalendar')}
           onChange={(event) => void onImportFile(event)}
         />
-        <Button type='button' variant='outline' size='sm' disabled={!importTargetId || importing} onClick={() => importInputRef.current?.click()}>
+        <Button type='button' variant='outline' size='sm' disabled={!importTargetId || !sourceActionsReady[importTargetId] || importing} onClick={() => importInputRef.current?.click()}>
           <FileUploadOutlined fontSize='small' aria-hidden='true' />
           {t('personalCalendar.importCalendar')}
         </Button>
@@ -1102,6 +1196,7 @@ export function WorkspaceCalendar() {
       {saveError && <p className='workspace-calendar-notice' role='alert'>{t('personalCalendar.saveError')}</p>}
       {writeError && <p className='workspace-calendar-notice' role='alert'>{t('personalCalendar.writeError')}</p>}
       {importStatus && <p className='workspace-calendar-import-status' role={importStatus === t('personalCalendar.importFailed') ? 'alert' : 'status'}>{importStatus}</p>}
+      {createEventStatus && <p className='workspace-calendar-import-status' role='status'>{createEventStatus}</p>}
       {statusMessages.map((message) => <p key={message} className='workspace-calendar-notice' role='alert'>{message}</p>)}
       {selectedEvent ? (
         <div className='workspace-calendar-selected-event' role='status'>
@@ -1260,6 +1355,105 @@ export function WorkspaceCalendar() {
           <DialogFooter>
             <Button type='button' variant='outline' disabled={saving} onClick={() => setSettingsOpen(false)}>{t('personalCalendar.done')}</Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={createEventOpen} onOpenChange={setCreateEventOpen}>
+        <DialogContent size='md' dir={isPersian ? 'rtl' : 'ltr'} aria-describedby='personal-calendar-create-description'>
+          <form className='workspace-calendar-create-form' onSubmit={(event) => void onCreateEvent(event)}>
+            <DialogHeader>
+              <DialogTitle>{t('personalCalendar.addEvent')}</DialogTitle>
+              <DialogDescription id='personal-calendar-create-description'>{t('personalCalendar.createEventDescription')}</DialogDescription>
+            </DialogHeader>
+            <div className='workspace-calendar-create-fields'>
+              <div>
+                <Label htmlFor='personal-calendar-create-title'>{t('personalCalendar.eventTitle')}</Label>
+                <Input
+                  id='personal-calendar-create-title'
+                  autoFocus
+                  required
+                  maxLength={512}
+                  value={createEventTitle}
+                  onChange={(event) => setCreateEventTitle(event.target.value)}
+                  placeholder={t('personalCalendar.eventTitlePlaceholder')}
+                />
+              </div>
+              <div className='workspace-calendar-create-date'>
+                <div>
+                  <Label>{t('personalCalendar.eventDate')}</Label>
+                  <p className='workspace-calendar-create-date-label'>{selectedDateLabel}</p>
+                </div>
+                <PersonalCalendarMiniMonth
+                  visibleMonth={miniCalendarMonth}
+                  selectedDate={selectedCalendarDate}
+                  events={dayFlowEvents}
+                  eventColors={calendarColors}
+                  locale={isPersian ? 'fa-IR-u-ca-persian' : 'en-US-u-ca-persian'}
+                  timeZone={timeZone}
+                  onMonthChange={setMiniCalendarMonth}
+                  onDateSelect={selectMiniCalendarDate}
+                />
+              </div>
+              <label className='workspace-calendar-create-all-day'>
+                <input
+                  type='checkbox'
+                  checked={createEventAllDay}
+                  onChange={(event) => setCreateEventAllDay(event.target.checked)}
+                />
+                <span>{t('personalCalendar.allDay')}</span>
+              </label>
+              {!createEventAllDay ? (
+                <div className='workspace-calendar-create-time-grid'>
+                  <div>
+                    <Label htmlFor='personal-calendar-create-start'>{t('personalCalendar.startTime')}</Label>
+                    <Input
+                      id='personal-calendar-create-start'
+                      required
+                      type='time'
+                      value={createEventStartTime}
+                      onChange={(event) => setCreateEventStartTime(event.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor='personal-calendar-create-end'>{t('personalCalendar.endTime')}</Label>
+                    <Input
+                      id='personal-calendar-create-end'
+                      required
+                      type='time'
+                      value={createEventEndTime}
+                      onChange={(event) => setCreateEventEndTime(event.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <div className='workspace-calendar-create-target'>
+                <Label htmlFor='personal-calendar-create-target'>{t('personalCalendar.targetDatabase')}</Label>
+                <select
+                  id='personal-calendar-create-target'
+                  className='workspace-calendar-import-target mt-2 w-full max-w-none'
+                  value={importTargetId}
+                  disabled={creatingEvent || !sourceActionsReady[importTargetId] || writableVisibleSources.length === 0}
+                  onChange={(event) => {
+                    setImportTargetId(event.target.value);
+                    setCreateEventError(null);
+                  }}
+                >
+                  {writableVisibleSources.map((source) => (
+                    <option key={source.databaseId} value={source.databaseId}>{source.name || t('personalCalendar.untitledDatabase')}</option>
+                  ))}
+                </select>
+              </div>
+              {createEventError ? <p className='workspace-calendar-create-error' role='alert'>{createEventError}</p> : null}
+            </div>
+            <DialogFooter>
+              <Button type='button' variant='outline' disabled={creatingEvent} onClick={() => setCreateEventOpen(false)}>
+                {t('personalCalendar.cancel')}
+              </Button>
+              <Button type='submit' disabled={!importTargetId || !sourceActionsReady[importTargetId] || creatingEvent}>
+                {creatingEvent ? t('personalCalendar.creatingEvent') : t('personalCalendar.saveEvent')}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </section>
