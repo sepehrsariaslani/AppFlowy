@@ -85,3 +85,76 @@ CREATE TABLE IF NOT EXISTS hambaft_agents.chatgpt_vm_owner (
   owner_id uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS hambaft_agents.message_conversations (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  kind text NOT NULL CHECK (kind IN ('direct','group')),
+  name text,
+  direct_key text,
+  created_by uuid NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((kind='direct' AND direct_key IS NOT NULL AND name IS NULL) OR
+         (kind='group' AND direct_key IS NULL AND name IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS message_direct_conversation
+  ON hambaft_agents.message_conversations(workspace_id,direct_key) WHERE kind='direct';
+CREATE INDEX IF NOT EXISTS message_conversation_workspace
+  ON hambaft_agents.message_conversations(workspace_id,updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS hambaft_agents.message_participants (
+  conversation_id uuid NOT NULL REFERENCES hambaft_agents.message_conversations(id) ON DELETE CASCADE,
+  workspace_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  role text NOT NULL CHECK (role IN ('owner','member')),
+  display_name text NOT NULL DEFAULT '',
+  avatar_url text,
+  joined_at timestamptz NOT NULL DEFAULT now(),
+  read_at timestamptz NOT NULL DEFAULT now(),
+  typing_until timestamptz,
+  PRIMARY KEY(conversation_id,user_id)
+);
+CREATE INDEX IF NOT EXISTS message_participant_inbox
+  ON hambaft_agents.message_participants(workspace_id,user_id,conversation_id);
+
+CREATE TABLE IF NOT EXISTS hambaft_agents.messages (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  conversation_id uuid NOT NULL REFERENCES hambaft_agents.message_conversations(id) ON DELETE CASCADE,
+  sender_id uuid NOT NULL,
+  parent_message_id uuid REFERENCES hambaft_agents.messages(id) ON DELETE SET NULL,
+  content text NOT NULL CHECK (length(content) <= 4000),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  edited_at timestamptz,
+  deleted_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS message_history
+  ON hambaft_agents.messages(workspace_id,conversation_id,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS message_threads
+  ON hambaft_agents.messages(conversation_id,parent_message_id,created_at,id);
+
+CREATE TABLE IF NOT EXISTS hambaft_agents.message_reactions (
+  message_id uuid NOT NULL REFERENCES hambaft_agents.messages(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL,
+  emoji text NOT NULL CHECK (length(emoji) <= 16),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(message_id,user_id,emoji)
+);
+
+CREATE TABLE IF NOT EXISTS hambaft_agents.message_attachments (
+  id uuid PRIMARY KEY,
+  workspace_id uuid NOT NULL,
+  conversation_id uuid NOT NULL REFERENCES hambaft_agents.message_conversations(id) ON DELETE CASCADE,
+  uploaded_by uuid NOT NULL,
+  message_id uuid REFERENCES hambaft_agents.messages(id) ON DELETE CASCADE,
+  name text NOT NULL CHECK (length(name) <= 128),
+  mime_type text NOT NULL,
+  size integer NOT NULL CHECK (size > 0 AND size <= 5242880),
+  content bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS message_attachment_message
+  ON hambaft_agents.message_attachments(workspace_id,conversation_id,message_id);
+CREATE INDEX IF NOT EXISTS message_attachment_orphans
+  ON hambaft_agents.message_attachments(created_at) WHERE message_id IS NULL;

@@ -6,6 +6,7 @@ import { makeAuth } from './auth.js';
 import { makeOAuth, providerConfig } from './oauth.js';
 import { makeIntegrations, allowedMcp } from './integrations.js';
 import { makeMailbox } from './mailbox.js';
+import { makeMessaging } from './messaging.js';
 import { makeRuntime } from './runtime.js';
 import { makeScheduler } from './scheduler.js';
 import { Problem, vault, requireId, textValue } from './security.js';
@@ -40,6 +41,9 @@ function json(res,status,data,headers={}) {
 function cookie(req,name) {
   return (req.headers.cookie ?? '').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
 }
+function encodedFilename(name) {
+  return encodeURIComponent(name).replace(/[!'()*]/g,character=>'%'+character.charCodeAt(0).toString(16).toUpperCase());
+}
 export function createAgentServer({pool,env,fetchImpl=fetch}) {
   const box=vault(env.AGENTS_VAULT_KEY);
   if (!env.APPFLOWY_GOTRUE_JWT_SECRET || !env.APPFLOWY_CLOUD_BASE_URL || !env.AGENTS_PUBLIC_ORIGIN) throw new Error('Missing agent configuration');
@@ -49,6 +53,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
   const codex=makeCodex({pool,store,vault:box,env});
   const integrations=makeIntegrations({pool,store,vault:box,oauth,env,fetchImpl});
   const mailbox=makeMailbox({oauth,fetchImpl});
+  const messaging=makeMessaging({pool,auth});
   const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl});
   const scheduler=makeScheduler({pool,store,auth,runtime});
   const secure=origin.startsWith('https:');
@@ -84,6 +89,48 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
       if (parts[0]!=='agent-api' || parts[1]!=='w' || !parts[2]) throw new Problem(404,'not_found');
       const p=await auth.authenticate(req.headers.authorization,parts[2]);
       const [, , ,resource, id, action] = parts;
+      if (resource==='messaging') {
+        const route=parts.slice(4);
+        if (route[0]==='conversations' && route.length===1 && req.method==='GET')
+          return json(res,200,await messaging.listConversations(p));
+        if (route[0]==='conversations' && route.length===1 && req.method==='POST')
+          return json(res,201,await messaging.createDirect(p,(await body(req)).recipient_uid));
+        if (route[0]==='groups' && route.length===1 && req.method==='POST')
+          return json(res,201,await messaging.createGroup(p,await body(req)));
+        if (route[0]==='messages' && route[1]==='search' && route.length===2 && req.method==='GET')
+          return json(res,200,await messaging.searchMessages(p,url.searchParams.get('q') ?? ''));
+        if (route[0]==='conversations' && route[1] && route[2]==='messages' && route.length===3 && req.method==='GET')
+          return json(res,200,await messaging.pageMessages(p,route[1],{
+            before_id:url.searchParams.get('before_id') ?? undefined,
+            parent_message_id:url.searchParams.get('parent_message_id') ?? undefined,
+          }));
+        if (route[0]==='conversations' && route[1] && route[2]==='messages' && route.length===3 && req.method==='POST')
+          return json(res,201,await messaging.sendMessage(p,route[1],await body(req)));
+        if (route[0]==='conversations' && route[1] && route[2]==='messages' && route[3] && route.length===4 && req.method==='PATCH')
+          return json(res,200,await messaging.editMessage(p,route[1],route[3],await body(req)));
+        if (route[0]==='conversations' && route[1] && route[2]==='messages' && route[3] && route.length===4 && req.method==='DELETE')
+          return json(res,200,await messaging.deleteMessage(p,route[1],route[3]));
+        if (route[0]==='conversations' && route[1] && route[2]==='read' && route.length===3 && req.method==='POST')
+          return json(res,200,await messaging.markRead(p,route[1]));
+        if (route[0]==='conversations' && route[1] && route[2]==='typing' && route.length===3 && req.method==='POST')
+          return json(res,200,await messaging.setTyping(p,route[1],(await body(req)).typing));
+        if (route[0]==='conversations' && route[1] && route[2]==='attachments' && route.length===3 && req.method==='POST')
+          return json(res,201,await messaging.uploadAttachment(p,route[1],await body(req,8*1024*1024)));
+        if (route[0]==='conversations' && route[1] && route[2]==='attachments' && route[3] && route.length===4 && req.method==='GET') {
+          const file=await messaging.getAttachment(p,route[1],route[3]);
+          res.writeHead(200,{
+            'content-type':file.mime_type,
+            'content-length':file.size,
+            'content-disposition':`${file.inline ? 'inline' : 'attachment'}; filename="attachment"; filename*=UTF-8''${encodedFilename(file.name)}`,
+            'cache-control':'private, no-store',
+            'x-content-type-options':'nosniff',
+          });
+          res.end(file.content);
+          return;
+        }
+        if (route[0]==='conversations' && route[1] && route[2]==='messages' && route[3] && route[4]==='reactions' && route.length===5 && ['POST','DELETE'].includes(req.method))
+          return json(res,200,await messaging.react(p,route[1],route[3],(await body(req)).emoji,req.method==='DELETE'));
+      }
       if (resource==='mail' && id==='accounts' && req.method==='GET') {
         let available=false;
         try { providerConfig('google-mail',env); available=true; } catch {}

@@ -24,6 +24,26 @@ AGENTS_DATABASE_URL="$MIGRATION_DATABASE_URL" npm run migrate --prefix services/
 
 ۴. برای Google و GitHub شناسه و secret برنامهٔ OAuth را در متغیرهای `AGENTS_GOOGLE_CLIENT_ID`، `AGENTS_GOOGLE_CLIENT_SECRET`، `AGENTS_GITHUB_CLIENT_ID` و `AGENTS_GITHUB_CLIENT_SECRET` قرار دهید. نشانی بازگشت دقیق `AGENTS_PUBLIC_ORIGIN/agent-api/oauth/callback` است. مجوزهای درخواستی Google شامل Gmail و Drive هستند و ممکن است بررسی برنامه لازم باشد. مجوز `repo` در GitHub گسترده است. پیش از اتصال، دامنهٔ رضایت را بررسی کنید.
 
+## پیام‌رسان workspace
+
+مسیر `/agent-api/w/{workspaceId}/messaging/` نشست معتبر GoTrue و عضویت Owner/Member در همان workspace را در هر درخواست بررسی می‌کند. ساخت گفتگوی مستقیم یا گروهی، پیام متنی، پاسخ رشته‌ای، واکنش، رسید خواندن، وضعیت تایپ و جست‌وجوی پیام در PostgreSQL همان سرویس نگهداری می‌شوند؛ هر خواندن و نوشتن با workspace و عضویت شرکت‌کننده محدود است. UI وب برای تازه‌سازی از polling استفاده می‌کند.
+
+پس از اجرای migration، نقش runtime را برای جدول‌های تازه نیز مجاز کنید؛ نام نقش را با نام واقعی سرویس جایگزین کنید:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  hambaft_agents.message_conversations,
+  hambaft_agents.message_participants,
+  hambaft_agents.messages,
+  hambaft_agents.message_reactions,
+  hambaft_agents.message_attachments
+TO hambaft_agents_runtime;
+```
+
+پیوست‌های پیام حداکثر ۵ مگابایت‌اند و به‌صورت خصوصی در PostgreSQL نگهداری می‌شوند؛ دانلود هم نشست و عضویت شرکت‌کننده را بررسی می‌کند. فایل‌های بدون پیام پس از یک روز با بارگذاری بعدی پاک‌سازی می‌شوند.
+
+آزمون‌های مستقل قواعد پیام‌رسان با `node --test services/agents/messaging.test.js` اجرا می‌شوند. آزمون انتهابه‌انتها با نشست و PostgreSQL مجزا از طریق `AGENTS_TEST_DATABASE_URL` انجام می‌شود؛ از پایگاه واقعی یا دارای دادهٔ کاربر برای آزمون استفاده نکنید.
+
 ## اتصال اشتراک ChatGPT
 
 مستندات رسمی [استفاده از اشتراک](https://developers.openai.com/siwc/token-sharing-open-source) و [انتقال به ماشین خودمیزبان](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms) جریان برنامهٔ متن‌باز روی ماشین خودمیزبان را شرح می‌دهند. حالت شخصی هم‌بافت برای یک کاربر فعال می‌شود و اجازهٔ ثبت حساب سایر کاربران را نمی‌دهد. عرضهٔ اشتراک به کاربران یک سرویس میزبانی‌شدهٔ عمومی به تأیید OpenAI نیاز دارد.

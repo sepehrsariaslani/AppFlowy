@@ -52,9 +52,9 @@ test('private agent, approval, execution, persistence and revoked session', {ski
       client.release();
     }
   });
-  const user=randomUUID(),session=randomUUID(),workspace=randomUUID(),other=randomUUID(),otherSession=randomUUID(),page=randomUUID(),connection=randomUUID();
-  await pool.query('INSERT INTO auth.users(id,email) VALUES($1,$2),($3,$4)',[user,'test@example.com',other,'other@example.com']);
-  await pool.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2),($3,$4)',[session,user,otherSession,other]);
+  const user=randomUUID(),session=randomUUID(),workspace=randomUUID(),other=randomUUID(),otherSession=randomUUID(),teammate=randomUUID(),teammateSession=randomUUID(),page=randomUUID(),connection=randomUUID();
+  await pool.query('INSERT INTO auth.users(id,email) VALUES($1,$2),($3,$4),($5,$6)',[user,'test@example.com',other,'other@example.com',teammate,'teammate@example.com']);
+  await pool.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2),($3,$4),($5,$6)',[session,user,otherSession,other,teammateSession,teammate]);
   const secret='test-gotrue-secret',key=randomBytes(32).toString('base64');
   const box=vault(key);
   await pool.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'connection',$4)",
@@ -72,6 +72,11 @@ test('private agent, approval, execution, persistence and revoked session', {ski
     if (u.hostname==='api.github.com' && u.pathname==='/user') return Response.json({login:'test-github'});
     if (u.hostname==='cloud') {
       if (u.pathname==='/api/workspace') return Response.json({code:0,data:[{workspace_id:workspace,role:2}]});
+      if (u.pathname==='/api/workspace/'+workspace+'/member') return Response.json({code:0,data:[
+        {uid:user,name:'Current user',role:1},
+        {uid:other,name:'Peer',role:2,avatar_url:'https://example.test/peer.png'},
+        {uid:teammate,name:'Teammate',role:2},
+      ]});
       if (u.pathname.endsWith('/page-view') && init.method==='POST') { mutations++; return Response.json({code:0,data:{view_id:randomUUID()}}); }
       if (u.pathname.endsWith('/json')) return Response.json({code:0,data:{collab:{text:documentText}}});
       if (u.pathname.includes('/page-view/')) return Response.json({code:0,data:{view:{view_id:page}}});
@@ -94,6 +99,7 @@ test('private agent, approval, execution, persistence and revoked session', {ski
   const base='http://127.0.0.1:'+app.server.address().port+'/agent-api/w/'+workspace+'/';
   const token=signGoTrueToken({userId:user,sessionId:session,email:'test@example.com',secret});
   const otherToken=signGoTrueToken({userId:other,sessionId:otherSession,email:'other@example.com',secret});
+  const teammateToken=signGoTrueToken({userId:teammate,sessionId:teammateSession,email:'teammate@example.com',secret});
   const req=async(path,method='GET',data,access=token)=>fetch(base+path,{method,headers:{authorization:'Bearer '+access,'content-type':'application/json'},...(data ? {body:JSON.stringify(data)} : {})});
   const api=async(...args)=>{ const r=await req(...args); assert.ok(r.ok,await r.clone().text()); return r.json(); };
   const wait=async(id,status)=>{
@@ -102,6 +108,47 @@ test('private agent, approval, execution, persistence and revoked session', {ski
   };
   try {
     assert.equal((await fetch('http://127.0.0.1:'+app.server.address().port+'/health')).status,200);
+    const direct=await api('messaging/conversations','POST',{recipient_uid:other});
+    assert.ok(direct.conversation_id);
+    assert.deepEqual(await api('messaging/conversations','POST',{recipient_uid:user},otherToken),direct);
+    const sent=await api('messaging/conversations/'+direct.conversation_id+'/messages','POST',{content:'سلام از پیام‌رسان workspace'});
+    assert.equal(sent.is_mine,true);
+    assert.equal(sent.content,'سلام از پیام‌رسان workspace');
+    const uploaded=await api('messaging/conversations/'+direct.conversation_id+'/attachments','POST',{
+      name:'گزارش.txt',mime_type:'text/plain',data_base64:Buffer.from('گزارش').toString('base64'),
+    });
+    assert.equal(uploaded.size,Buffer.byteLength('گزارش'));
+    const attached=await api('messaging/conversations/'+direct.conversation_id+'/messages','POST',{
+      content:'',attachment_ids:[uploaded.attachment_id],
+    });
+    assert.equal(attached.attachments[0].name,'گزارش.txt');
+    const attachmentResponse=await req('messaging/conversations/'+direct.conversation_id+'/attachments/'+uploaded.attachment_id,'GET',undefined,otherToken);
+    assert.equal(attachmentResponse.status,200);
+    assert.equal(attachmentResponse.headers.get('content-type'),'text/plain');
+    assert.equal(await attachmentResponse.text(),'گزارش');
+    assert.equal((await req('messaging/conversations/'+direct.conversation_id+'/attachments/'+uploaded.attachment_id,'GET',undefined,teammateToken)).status,404);
+    const received=await api('messaging/conversations/'+direct.conversation_id+'/messages','GET',undefined,otherToken);
+    const receivedText=received.messages.find(message=>message.message_id===sent.message_id);
+    const receivedFile=received.messages.find(message=>message.message_id===attached.message_id);
+    assert.equal(receivedText.is_mine,false);
+    assert.equal(receivedText.sender.name,'Current user');
+    assert.equal(receivedFile.attachments[0].attachment_id,uploaded.attachment_id);
+    await api('messaging/conversations/'+direct.conversation_id+'/read','POST',{},otherToken);
+    assert.equal((await api('messaging/conversations'))[0].unread_count,0);
+    const reply=await api('messaging/conversations/'+direct.conversation_id+'/messages','POST',{
+      content:'پاسخ رشته‌ای',parent_message_id:sent.message_id,
+    },otherToken);
+    assert.equal(reply.parent_message_id,sent.message_id);
+    assert.equal((await api('messaging/conversations/'+direct.conversation_id+'/messages?parent_message_id='+sent.message_id)).messages[0].content,'پاسخ رشته‌ای');
+    const reacted=await api('messaging/conversations/'+direct.conversation_id+'/messages/'+sent.message_id+'/reactions','POST',{emoji:'👍'},otherToken);
+    assert.deepEqual(reacted.reactions,[{emoji:'👍',count:1,reacted_by_me:false}]);
+    assert.equal((await api('messaging/messages/search?q='+encodeURIComponent('پیام‌رسان')))[0].message_id,sent.message_id);
+    assert.equal((await req('messaging/conversations/'+direct.conversation_id+'/messages','GET',undefined,teammateToken)).status,404);
+    const group=await api('messaging/groups','POST',{name:'گروه آزمایشی',member_ids:[other,teammate]});
+    const groupRow=(await api('messaging/conversations')).find(item=>item.conversation_id===group.conversation_id);
+    assert.equal(groupRow.kind,'group');
+    assert.equal(groupRow.title,'گروه آزمایشی');
+    assert.equal(groupRow.member_count,3);
     const connector=await fetch('http://127.0.0.1:'+app.server.address().port+'/agent-api/chatgpt/connector');
     assert.equal(connector.status,200);
     const script=await connector.text();
