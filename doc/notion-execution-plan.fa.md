@@ -1,5 +1,14 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## رابط وب پیام‌رسان workspace (مرحلهٔ رابط، اتصال Cloud باز، ۲۰۲۶-۱۲-۱۶)
+
+- صفحهٔ `WorkspaceChatPage` از مسیر `/app/{workspaceId}?workspaceChat=1` و پیوند «پیام‌ها» در نوار کناری باز می‌شود. چیدمان دوپنلی و واکنش‌گرا، جست‌وجوی گفتگو و عضو، انتخاب مخاطب، تاریخچهٔ صفحه‌بندی‌شده، کادر نوشتن، رسید خواندن، وضعیت تایپ، ویرایش و حذف پیام پیاده‌سازی شده‌اند. جهت، رشته‌ها و تاریخ فارسی/انگلیسی از i18n و اجزای فعلی، توکن‌های semantic و فونت برنامه استفاده می‌کنند.
+- فهرست مخاطب به API موجود اعضای workspace و پروفایل نشست متصل است؛ خود کاربر، مهمان‌ها، دعوت‌های معلق و ردیف بدون شناسه حذف می‌شوند. بارگیری با نشست واقعی هنوز QA نشده و دادهٔ آزمایشی به رابط محصول اضافه نشده است.
+- فایل‌های وب: `apps/web/src/components/app/workspace-chat/{WorkspaceChatPage.tsx,__tests__/WorkspaceChatPage.test.tsx}`, `apps/web/src/components/app/Main.tsx`, `apps/web/src/components/app/outline/Outline.tsx`, `apps/web/src/application/services/{domains/workspace-chat.ts,domains/index.ts,js-services/http/workspace-chat-api.ts,js-services/http/index.ts,js-services/http/__tests__/workspace-chat-api.test.ts}` و ترجمه‌های `apps/web/src/@types/translations/{fa,en}.json`.
+- وضعیت: Jest هدفمند ۲/۲ و `pnpm run build` با ۱۱٬۱۱۹ ماژول موفق‌اند. ESLint هدفمند با ۰ خطا و ۳ هشدار قدیمی import در `Outline.tsx` پایان یافت. تطبیق ۴۳ کلید `workspaceChat` و `git diff --check` موفق‌اند. `pnpm run type-check` پس از اصلاح خطاهای این رابط، ۷۱ خطای موجود در ۲۵ فایل دیگر دارد و در فایل‌های پیام‌رسان خطایی گزارش نکرد. `pnpm run i18n:fa:check` همچنان روی اختلاف موجود `mcp.setup.chatgpt.step4` (`@Hambaft`/`@هم‌بافت`) می‌ایستد.
+- این مرحله فقط رابط وب است. APIهای گفت‌وگو و پیام هنوز در Cloud موجود نیستند؛ اتصال فهرست اعضا به API حاضر است اما نشست واقعی QA نشده، و شروع گفت‌وگو/خواندن/ارسال تا پشتیبانی Cloud کار نمی‌کند. هیچ فایل Rust یا migration در این تغییر نیست و پذیرش end-to-end باز است.
+- گام بعد: بازبینی تعاملی همین رابط در نسخهٔ وب با نشست مجاز؛ سپس در مرحله‌ای جدا، قرارداد و پشتیبانی Cloud برای گفتگو/پیام/رسید خواندن/typing و پذیرش دو کاربر همان workspace.
+
 ## تکمیل رابط گفتگوی وب با assistant-ui
 
 - `apps/web/src/components/app/agents/AgentStudio.tsx` اکنون چیدمان شروع و گفتگوی نزدیک به ChatGPT Clone دارد: نوشتار مرکزی و چسبان، پیشنهادها، پیوست با انتخاب/کشیدن/چسباندن فایل، انتخاب مدل و تلاش، دیکتهٔ فارسی در مرورگرهای پشتیبان، خواندن پاسخ، Markdown، کپی و خروجی Markdown، کپی پیوند خصوصی، بازخورد ثبت‌شده، تأیید ابزار و نمایش نتیجهٔ ابزار. RTL، Peyda و توکن‌های semantic برنامه حفظ شده‌اند. ارسال، تاریخچه و stream از `agentApi` و `streamRun` نشست‌محور می‌گذرند.
