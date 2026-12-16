@@ -556,7 +556,7 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
         </Button>}
         <ComposerPrimitive.StopDictation asChild>
           <Button type='button' variant='outline' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
-            aria-label={t('chat.input.stopDictation')} title={t('chat.input.stopDictation')}><MicOff size={19} aria-hidden='true' /></Button>
+            aria-label={t('chat.input.stopDictation')} title={t('chat.input.stopDictation')}><MicOff size={19} aria-hidden='true' className='animate-pulse motion-reduce:animate-none' /></Button>
         </ComposerPrimitive.StopDictation>
         {active ? <Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
           disabled={stopping} aria-label={t('agentStudio.stop')} title={t('agentStudio.stop')} onClick={onStop}>

@@ -283,7 +283,7 @@ export function ChatInput({ runtime }: { runtime: AssistantRuntime }) {
               <ComposerPrimitive.StopDictation asChild>
                 <Button type='button' variant='ghost' size='icon' className='min-h-11 min-w-11'
                   aria-label={t('chat.input.stopDictation')} title={t('chat.input.stopDictation')}>
-                  <MicOff aria-hidden='true' className='h-5 w-5' />
+                  <MicOff aria-hidden='true' className='h-5 w-5 animate-pulse motion-reduce:animate-none' />
                 </Button>
               </ComposerPrimitive.StopDictation>
             </> : <Button type='button' variant='ghost' size='icon' className='min-h-11 min-w-11'

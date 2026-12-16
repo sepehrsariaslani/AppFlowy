@@ -1,9 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 import { mockResizeObserver } from '@/__mocks__/resizeObserver';
+import { createSpeechSynthesisAdapter } from '@/components/chat/assistant-ui-adapters';
 
 import { AgentStudio } from '../AgentStudio';
-import { createSpeechSynthesisAdapter } from '@/components/chat/assistant-ui-adapters';
 
 const mockApi = jest.fn();
 const mockSave = jest.fn();
@@ -70,6 +70,40 @@ it('uses the workspace direction for the Persian conversation', async () => {
 
   const heading=await screen.findByRole('heading',{name:'agentStudio.chatWelcome'});
   expect(heading.closest('[dir="rtl"]')).toBeTruthy();
+});
+
+it('blinks the agent dictation control while speech recognition is active', async () => {
+  class MockSpeechRecognition extends EventTarget {
+    lang = '';
+    continuous = false;
+    interimResults = false;
+
+    start() { this.dispatchEvent(new Event('start')); }
+    stop() { this.dispatchEvent(new Event('end')); }
+    abort() { this.dispatchEvent(new Event('end')); }
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'SpeechRecognition');
+
+  Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: MockSpeechRecognition });
+
+  try {
+    render(<AgentStudio />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'agentStudio.dictate' }));
+
+    const stopButton = await screen.findByRole('button', { name: 'chat.input.stopDictation' });
+    const icon = stopButton.querySelector('svg');
+
+    expect(icon?.classList.contains('animate-pulse')).toBe(true);
+
+    expect(icon?.classList.contains('motion-reduce:animate-none')).toBe(true);
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(window, 'SpeechRecognition', descriptor);
+    } else {
+      Reflect.deleteProperty(window, 'SpeechRecognition');
+    }
+  }
 });
 
 beforeEach(() => {

@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AssistantRuntimeProvider, useExternalStoreRuntime } from '@assistant-ui/react';
-import type { ReactNode } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useMemo, type ReactNode } from 'react';
 
+import { createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 import { getAssistantMessageText } from '@/components/chat/assistant-ui-bridge';
 
 import { ChatInput } from '../index';
@@ -11,8 +12,10 @@ const mockUpdateChatSettings = jest.fn().mockResolvedValue(undefined);
 let mockWebEnabled = false;
 
 function ChatInputHarness() {
+  const adapters = useMemo(() => createAssistantSpeechAdapters('fa-IR'), []);
   const runtime = useExternalStoreRuntime({
     messages: [],
+    adapters,
     onNew: async (message) => {
       const text = getAssistantMessageText(message);
 
@@ -77,6 +80,40 @@ it('announces the existing web setting without sending a question', () => {
   rerender(<ChatInputHarness />);
   expect(button.getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('status').textContent).toBe('chat.webSearch.composerNotice');
+});
+
+it('blinks the active dictation control and respects reduced motion', () => {
+  class MockSpeechRecognition extends EventTarget {
+    lang = '';
+    continuous = false;
+    interimResults = false;
+
+    start() { this.dispatchEvent(new Event('start')); }
+    stop() { this.dispatchEvent(new Event('end')); }
+    abort() { this.dispatchEvent(new Event('end')); }
+  }
+  const descriptor = Object.getOwnPropertyDescriptor(window, 'SpeechRecognition');
+
+  Object.defineProperty(window, 'SpeechRecognition', { configurable: true, value: MockSpeechRecognition });
+
+  try {
+    render(<ChatInputHarness />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'chat.input.dictate' }));
+
+    const stopButton = screen.getByRole('button', { name: 'chat.input.stopDictation' });
+    const icon = stopButton.querySelector('svg');
+
+    expect(icon?.classList.contains('animate-pulse')).toBe(true);
+
+    expect(icon?.classList.contains('motion-reduce:animate-none')).toBe(true);
+  } finally {
+    if (descriptor) {
+      Object.defineProperty(window, 'SpeechRecognition', descriptor);
+    } else {
+      Reflect.deleteProperty(window, 'SpeechRecognition');
+    }
+  }
 });
 
 it('does not send when Enter confirms an input-method choice', async () => {
