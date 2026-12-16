@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
+import { mockResizeObserver } from '@/__mocks__/resizeObserver';
+
 import { AgentStudio } from '../AgentStudio';
 
 const mockApi = jest.fn();
@@ -26,6 +28,8 @@ const status = {
   activeChatgptId:null, connections:[], chatgptAvailable:false, chatgptImportAvailable:false,
   chatgptEnrollmentAvailable:true, googleAvailable:false, githubAvailable:false, mcpServers:[], tools:[],
 };
+
+mockResizeObserver();
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -219,4 +223,53 @@ it('sends an attached text file with the message', async () => {
   fireEvent.keyDown(input, { key:'Enter' });
   await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
     expect.objectContaining({ prompt:'خلاصه کن', attachments:[{name:'notes.txt',mediaType:'text/plain',text:'متن فایل'}] })));
+});
+
+it('previews and sends an image attachment to the connected agent', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    return Promise.resolve({});
+  });
+  const { container } = render(<AgentStudio />);
+
+  await screen.findByRole('option', { name:'One' });
+  const image = new File([new Uint8Array([0x89,0x50,0x4e,0x47])], 'chart.png', { type:'image/png' });
+
+  fireEvent.change(container.querySelector('input[type=file]')!, { target:{ files:[image] } });
+  await waitFor(() => expect(container.querySelector('img')?.getAttribute('src')).toMatch(/^data:image\/png;base64,/));
+  fireEvent.change(screen.getByRole('textbox', { name:'agentStudio.message' }), { target:{ value:'Describe this chart' } });
+  fireEvent.keyDown(screen.getByRole('textbox', { name:'agentStudio.message' }), { key:'Enter' });
+
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    expect.objectContaining({ prompt:'Describe this chart', attachments:[expect.objectContaining({ name:'chart.png', mediaType:'image/png', data:expect.any(String) })] })));
+});
+
+it('fills the composer from a suggestion without sending it', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  const suggestion = await screen.findByRole('button', { name:'agentStudio.suggestion.summary' });
+
+  fireEvent.click(suggestion);
+  expect((screen.getByRole('textbox', { name:'agentStudio.message' }) as HTMLTextAreaElement).value)
+    .toBe('agentStudio.suggestion.summary');
+  expect(mockSave).not.toHaveBeenCalled();
+});
+
+it('stops the active run from the composer', async () => {
+  mockItem = 'chat-1';
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    if (path === 'objects/chat/chat-1') return Promise.resolve({ id:'chat-1', data:{ name:'گفتگو' } });
+    if (path === 'runs?chatId=chat-1') return Promise.resolve([{ id:'run-1', status:'running', prompt:'سلام' }]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  fireEvent.click(await screen.findByRole('button', { name:'agentStudio.stop' }));
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','runs/run-1/cancel','POST',{}));
 });

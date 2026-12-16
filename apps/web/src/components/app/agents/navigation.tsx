@@ -66,7 +66,7 @@ export function AgentSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
     window.addEventListener('hambaft-agents-changed', listener);
     return () => { live = false; window.clearInterval(timer); window.removeEventListener('hambaft-agents-changed', listener); };
-  }, [workspace, area, user?.id]);
+  }, [workspace, area, user?.uuid, user?.uid]);
   const open = (next?: Area, id?: string) => { go(next, id); onNavigate?.(); };
 
   return <section className='flex w-full flex-col gap-1 px-2 py-2'>

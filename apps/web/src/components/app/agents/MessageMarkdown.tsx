@@ -5,6 +5,8 @@ import { unified } from 'unified';
 
 import type { Nodes } from 'mdast';
 
+import { ChatCodeBlock } from './ChatCodeBlock';
+
 const parser = unified().use(remarkParse).use(remarkGfm);
 
 function safeUrl(value: string) {
@@ -46,7 +48,7 @@ export function MessageMarkdown({ text }: { text: string }) {
       case 'break': return <br />;
       case 'thematicBreak': return <hr className='my-4 border-border-primary' />;
       case 'inlineCode': return <code dir='ltr' className='rounded-sm bg-fill-content px-1 text-sm'>{node.value}</code>;
-      case 'code': return <pre dir='ltr' className='my-3 overflow-x-auto rounded-md border border-border-primary bg-fill-content p-3 text-sm'><code>{node.value}</code></pre>;
+      case 'code': return <ChatCodeBlock text={node.value} language={node.lang} />;
       case 'blockquote': return <blockquote className='my-3 border-s-2 border-border-primary ps-4 text-text-secondary'>{children(node.children)}</blockquote>;
       case 'list': return node.ordered
         ? <ol start={node.start ?? undefined} className='my-2 list-decimal ps-6'>{children(node.children)}</ol>

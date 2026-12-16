@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## تکمیل رابط گفتگوی وب با assistant-ui
+
+- در `AgentStudio.tsx` گفت‌وگو به viewport مستقل assistant-ui، پیمایش به آخرین پیام، پیشنهادهای قابل ویرایش، توقف اجرا و پیش‌نمایش تصویر وصل است. پاسخ زنده و عملیات ارسال همچنان از API نشست‌محور `agentApi` و `streamRun` عبور می‌کنند. `MessageMarkdown.tsx` و `ChatCodeBlock.tsx` متن Markdown را امن نمایش می‌دهند و کپی کد را با متن اصلی انجام می‌دهند. ترجمهٔ فارسی و انگلیسی ۱۵۸ کلید همسان دارند.
+- بستهٔ `@assistant-ui/react` در lockfile و نصب محلی موجود است. چون اعلان‌های نوع آن از نحو TypeScript 5 استفاده می‌کنند و وب روی TypeScript 4.9.5 می‌ماند، `tsconfig.web.json` به shim محدود `assistant-ui-compat.d.ts` وصل شده است؛ build و Jest بستهٔ واقعی را resolve می‌کنند. در `ChatWorkspace.test.tsx` برای jsdom از helper مشترک ResizeObserver استفاده شده است.
+- `pnpm exec jest src/components/app/agents/__tests__/ChatWorkspace.test.tsx src/components/app/agents/__tests__/MessageMarkdown.test.tsx --no-coverage --runInBand --silent`: ۱۵ تست موفق. `pnpm build`: ساخت Vite با ۱۱٬۱۱۶ ماژول موفق؛ هشدارهای قبلی اندازهٔ chunk و Tailwind باقی‌اند. `pnpm type-check`: ۷۱ خطا در ۲۵ فایل خارج از رابط ایجنت؛ هیچ‌کدام از فایل‌های چت بررسی‌شده گزارش نشد. `pnpm i18n:fa:check`: به‌علت ناهماهنگی قدیمی `mcp.setup.chatgpt.step4` بین `@Hambaft` و `@هم‌بافت` ناموفق است.
+- بررسی مرورگر با نشست واقعی، رفتار دیداری RTL/روشن/تاریک و ارسال زنده به ایجنت هنوز تأیید نشده است. اقدام بعدی پذیرش همین موارد در نشست مجاز و رسیدگی جداگانه به خطاهای نوع و ترجمهٔ موجود در پروژه است.
+
 ## ادغام رابط چت با assistant-ui
 
 - اجزای نوشتن و نمایش گفتگو از `@assistant-ui/react` استفاده می‌کنند و به اجرای واقعی ایجنت، تاریخچه، تأیید ابزار و انتخاب مدل متصل‌اند. متن پیام در خطای ارسال حفظ می‌شود. رنگ‌ها، ترجمه و جهت متن از رابط موجود استفاده می‌کنند.

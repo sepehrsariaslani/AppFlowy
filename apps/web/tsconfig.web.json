@@ -1,5 +1,16 @@
 {
   "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@assistant-ui/react": [
+        "src/@types/assistant-ui-compat.d.ts"
+      ],
+      "@/*": ["src/*"],
+      "src/*": ["src/*"],
+      "$client-services": ["src/application/services/js-services"],
+      "$icons/*": ["../resources/flowy-flowy_icons/*"]
+    }
+  },
   "exclude": [
     "node_modules",
     "**/*.test.ts",
