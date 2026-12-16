@@ -12,12 +12,28 @@ export type ThreadMessageLike = { id?: string; role: 'user' | 'assistant' | 'sys
 export type AssistantRuntime = {
   thread: { composer: { getState(): { text: string }; setText(text: string): void } };
 };
+export type SpeechSynthesisAdapter = {
+  speak(text: string): {
+    status: { type: 'starting' | 'running' } | { type: 'ended'; reason: 'finished' | 'cancelled' | 'error'; error?: unknown };
+    cancel(): void;
+    subscribe(callback: () => void): () => void;
+  };
+};
+
+export class WebSpeechDictationAdapter {
+  constructor(options?: { language?: string; continuous?: boolean; interimResults?: boolean });
+  static isSupported(): boolean;
+}
 
 export function useExternalStoreRuntime(options: {
   messages: ThreadMessageLike[];
   convertMessage(message: ThreadMessageLike): ThreadMessageLike;
   isRunning: boolean;
   isSendDisabled: boolean;
+  adapters?: {
+    speech?: SpeechSynthesisAdapter;
+    dictation?: WebSpeechDictationAdapter;
+  };
   onNew(message: { content: readonly ({ type: 'text'; text: string } | { type: 'image'; image: string })[] }): Promise<void>;
 }): AssistantRuntime;
 
@@ -31,5 +47,19 @@ export const ThreadPrimitive: {
 export const ComposerPrimitive: {
   Root: ComponentType<HTMLAttributes<HTMLDivElement>>;
   Input: ComponentType<TextareaHTMLAttributes<HTMLTextAreaElement> & { minRows?: number; maxRows?: number }>;
-  Send: ComponentType<{ asChild?: boolean; children?: ReactNode }>;
+  Send: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
+  Dictate: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
+  StopDictation: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
+};
+export const ActionBarPrimitive: {
+  Root: ComponentType<HTMLAttributes<HTMLDivElement> & { asChild?: boolean; hideWhenRunning?: boolean }>;
+  Speak: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
+  StopSpeaking: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
+  ExportMarkdown: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
+};
+export const ActionBarMorePrimitive: {
+  Root: ComponentType<HTMLAttributes<HTMLDivElement>>;
+  Trigger: ComponentType<ButtonHTMLAttributes<HTMLButtonElement> & { asChild?: boolean; children?: ReactNode }>;
+  Content: ComponentType<HTMLAttributes<HTMLDivElement> & { side?: 'top' | 'right' | 'bottom' | 'left'; align?: 'start' | 'center' | 'end'; sideOffset?: number }>;
+  Item: ComponentType<HTMLAttributes<HTMLDivElement>>;
 };

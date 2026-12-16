@@ -1,6 +1,6 @@
-import { AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
-import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, ExternalLink, Link2, Paperclip, Pencil, RotateCcw, Sparkles, Square, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, WebSpeechDictationAdapter, useExternalStoreRuntime, type AssistantRuntime, type SpeechSynthesisAdapter, type ThreadMessageLike } from '@assistant-ui/react';
+import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, Download, ExternalLink, Link2, Loader2, Mic, MicOff, MoreHorizontal, Paperclip, Pencil, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode, type RefObject } from 'react';
 
 import { useAppOutline } from '@/components/app/app.hooks';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
@@ -15,6 +15,39 @@ import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
+export function createSpeechSynthesisAdapter(language: string): SpeechSynthesisAdapter {
+  return { speak(text) {
+    const utterance = new SpeechSynthesisUtterance(text);
+    const listeners = new Set<() => void>();
+    let status: ReturnType<SpeechSynthesisAdapter['speak']>['status'] = { type:'starting' };
+    const notify = () => listeners.forEach(listener => listener());
+    const finish = (reason: 'finished' | 'cancelled' | 'error', error?: unknown) => {
+      if (status.type === 'ended') return;
+      status = { type:'ended', reason, ...(error === undefined ? {} : { error }) };
+      notify();
+    };
+
+    utterance.lang=language;
+    utterance.addEventListener('start', () => { if (status.type !== 'ended') { status={type:'running'}; notify(); } });
+    utterance.addEventListener('end', () => finish('finished'));
+    utterance.addEventListener('error', event => finish('error',(event as SpeechSynthesisErrorEvent).error));
+    window.speechSynthesis.speak(utterance);
+    return {
+      get status() { return status; },
+      cancel() { if (status.type !== 'ended') { window.speechSynthesis.cancel(); finish('cancelled'); } },
+      subscribe(callback) {
+        if (status.type === 'ended') {
+          let cancelled=false;
+          queueMicrotask(() => { if (!cancelled) callback(); });
+          return () => { cancelled=true; };
+        }
+        listeners.add(callback);
+        return () => { listeners.delete(callback); };
+      },
+    };
+  } };
+}
+
 const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: false, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
@@ -154,7 +187,7 @@ function UserMessage({ text, attachments, canFork, onFork }: { text: string; att
   const [editing,setEditing] = useState(false);
   const [draft,setDraft] = useState(text);
 
-  return <div className='flex max-w-[90%] flex-col items-end gap-1 self-end'>
+  return <div className='group flex max-w-[85%] flex-col items-end gap-1 self-end sm:max-w-[70%]'>
     {editing ? <div className='w-full rounded-xl border border-border-primary p-3'>
       <textarea aria-label={t('agentStudio.editMessage')} dir='auto' rows={4} value={draft} onChange={e => setDraft(e.target.value)} className={fieldClass} />
       <div className='flex flex-wrap gap-2'>
@@ -162,9 +195,10 @@ function UserMessage({ text, attachments, canFork, onFork }: { text: string; att
         <Button size='sm' variant='ghost' onClick={() => { setDraft(text); setEditing(false); }}>{t('agentStudio.cancelEdit')}</Button>
       </div>
     </div> : <>
-      <p dir='auto' className='rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{text}</p>
-      {attachments?.map((file,i) => <span key={i} dir='auto' className='rounded-md bg-fill-content px-2 py-1 text-xs text-text-secondary'><Paperclip size={12} className='inline' /> {file.name}</span>)}
-      <div className='flex flex-wrap items-center gap-1'><CopyMessage text={text} />
+      <p dir='auto' className='rounded-[22px] bg-fill-theme-thick px-4 py-2.5 leading-6 text-text-on-fill whitespace-pre-wrap'>{text}</p>
+      {attachments?.map((file,i) => <span key={i} dir='auto' className='flex min-h-9 items-center gap-1 rounded-xl border border-border-primary bg-background-primary px-2 py-1 text-xs text-text-secondary'><Paperclip size={12} aria-hidden='true' /> {file.name}</span>)}
+      <div className='flex flex-wrap items-center gap-1 opacity-70 transition-opacity group-hover:opacity-100 focus-within:opacity-100'>
+        <CopyMessage text={text} />
         {canFork && <Button size='icon-lg' variant='ghost' aria-label={t('agentStudio.editMessage')} title={t('agentStudio.editMessage')}
           onClick={() => { setDraft(text); setEditing(true); }}><Pencil size={16} aria-hidden='true' /></Button>}
       </div>
@@ -283,8 +317,208 @@ function ChatGptControls({ workspace, connected, onChanged }: { workspace: strin
   </div>;
 }
 
-function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
+type ChatComposerProps = {
+  fileInput: RefObject<HTMLInputElement>;
+  attachments: ChatAttachment[];
+  fileError: boolean;
+  readingFiles: boolean;
+  busy: boolean;
+  active: boolean;
+  stopping: boolean;
+  connected: boolean;
+  dictationSupported: boolean;
+  agentChat: boolean;
+  models?: Model[];
+  selectedModel?: Model;
+  effectiveModel: string;
+  selectedEffort: string;
+  onAddFiles: (files: File[]) => void;
+  onRemoveAttachment: (index: number) => void;
+  onModelChange: (value: string) => void;
+  onEffortChange: (value: string) => void;
+  onStop: () => void;
+};
+
+function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
+  dictationSupported, agentChat, models, selectedModel, effectiveModel, selectedEffort, onAddFiles,
+  onRemoveAttachment, onModelChange, onEffortChange, onStop }: ChatComposerProps) {
   const { t } = useTranslation();
+  const [dragging,setDragging] = useState(false);
+  const acceptDrop = (event: DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer.types).includes('Files');
+  const pasteFiles = (event: ClipboardEvent<HTMLDivElement>) => {
+    const files=Array.from(event.clipboardData.files);
+
+    if (files.length) { event.preventDefault(); onAddFiles(files); }
+  };
+
+  return <ComposerPrimitive.Root aria-busy={readingFiles || busy} onPaste={pasteFiles}
+    onDragEnter={event => { if (acceptDrop(event)) { event.preventDefault(); setDragging(true); } }}
+    onDragOver={event => { if (acceptDrop(event)) event.preventDefault(); }}
+    onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+    onDrop={event => {
+      const files=Array.from(event.dataTransfer.files);
+
+      if (files.length) { event.preventDefault(); onAddFiles(files); }
+      setDragging(false);
+    }}
+    className='relative rounded-[28px] border border-border-primary bg-background-primary shadow-sm transition-colors focus-within:border-border-theme-thick'>
+    <ComposerPrimitive.Input aria-label={t('agentStudio.message')} placeholder={t('agentStudio.chatPlaceholder')}
+      minRows={1} maxRows={8} dir='auto' className='min-h-14 w-full resize-none bg-transparent px-5 pt-4 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
+    {attachments.length > 0 && <div className='flex flex-wrap gap-2 px-4 pb-2'>
+      {attachments.map((file,index) => <span key={index} dir='auto' className='flex min-h-11 items-center gap-2 rounded-xl border border-border-primary bg-fill-content px-2 text-xs text-text-secondary'>
+        {file.data && <img alt='' src={'data:' + file.mediaType + ';base64,' + file.data} className='my-1 h-9 w-9 rounded-lg object-cover' />}
+        <span className='max-w-40 truncate'>{file.name}</span>
+        <Button type='button' variant='ghost' size='icon' aria-label={t('agentStudio.removeAttachment')}
+          onClick={() => onRemoveAttachment(index)}><X size={14} aria-hidden='true' /></Button>
+      </span>)}
+    </div>}
+    {fileError && <p role='alert' className='px-5 pb-2 text-sm text-text-error'>{t('agentStudio.invalidAttachment')}</p>}
+    <input ref={fileInput} type='file' multiple hidden accept='image/png,image/jpeg,image/webp,.txt,.md,.markdown,.csv,.json,.log'
+      onChange={event => {
+        const files=Array.from(event.target.files ?? []);
+
+        event.target.value=''; onAddFiles(files);
+      }} />
+    <div className='flex flex-wrap items-center justify-between gap-2 px-3 pb-3'>
+      <div className='flex min-w-0 flex-wrap items-center gap-2'>
+        <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
+          disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')} title={t('agentStudio.attachmentHelp')}
+          onClick={() => fileInput.current?.click()}><Paperclip size={19} aria-hidden='true' /></Button>
+        {connected && models?.length ? <select aria-label={t('agentStudio.model')} disabled={busy || active}
+          className='min-h-10 max-w-full rounded-full bg-fill-content px-3 text-sm text-text-secondary disabled:opacity-60'
+          value={effectiveModel} onChange={event => onModelChange(event.target.value)}>
+          {agentChat && <option value=''>{t('agentStudio.agentDefaultModel')}</option>}
+          {models.map(model => <option key={model.id} value={model.id}>{model.name}{model.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
+        </select> : <span role='status' className='max-w-44 truncate text-xs text-text-secondary'>
+          {t(!connected ? 'agentStudio.connectChatgpt' : models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
+        </span>}
+        {selectedModel?.supportedEfforts?.length ? <select aria-label={t('agentStudio.effort')} disabled={busy || active}
+          className='min-h-10 max-w-full rounded-full bg-fill-content px-3 text-sm text-text-secondary disabled:opacity-60'
+          value={selectedEffort} onChange={event => onEffortChange(event.target.value)}>
+          <option value=''>{t('agentStudio.defaultEffort')}</option>
+          {selectedModel.supportedEfforts.map(level => <option key={level} value={level}>{t('agentStudio.effortLevels.' + level,{defaultValue:level})}</option>)}
+        </select> : null}
+      </div>
+      <div className='flex shrink-0 items-center gap-1'>
+        {dictationSupported ? <ComposerPrimitive.Dictate asChild>
+          <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
+            aria-label={t('agentStudio.dictate')} title={t('agentStudio.dictate')}><Mic size={19} aria-hidden='true' /></Button>
+        </ComposerPrimitive.Dictate> : <Button type='button' variant='ghost' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
+          disabled aria-label={t('agentStudio.dictationUnavailable')} title={t('agentStudio.dictationUnavailable')}>
+          <Mic size={19} aria-hidden='true' />
+        </Button>}
+        <ComposerPrimitive.StopDictation asChild>
+          <Button type='button' variant='outline' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
+            aria-label={t('agentStudio.dictate')} title={t('agentStudio.dictate')}><MicOff size={19} aria-hidden='true' /></Button>
+        </ComposerPrimitive.StopDictation>
+        {active ? <Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
+          disabled={stopping} aria-label={t('agentStudio.stop')} title={t('agentStudio.stop')} onClick={onStop}>
+          <Square size={16} aria-hidden='true' />
+        </Button> : <ComposerPrimitive.Send asChild><Button type='button' size='icon-xl' className='min-h-11 min-w-11 rounded-full'
+          disabled={!connected || !selectedModel || busy || readingFiles} aria-label={t('agentStudio.send')} title={t('agentStudio.send')}>
+          <ArrowUp size={19} aria-hidden='true' />
+        </Button></ComposerPrimitive.Send>}
+      </div>
+    </div>
+    {dragging && <div aria-live='polite' className='pointer-events-none absolute inset-1 z-10 flex items-center justify-center rounded-[24px] border-2 border-dashed border-border-theme-thick bg-background-primary/90 text-sm font-medium text-text-primary'>
+      {t('agentStudio.dropFiles')}
+    </div>}
+  </ComposerPrimitive.Root>;
+}
+
+function AssistantActions({ run, text, onFeedback, onShare, onFork, onRetry }: {
+  run: Run;
+  text: string;
+  onFeedback: (id: string, value: 'positive' | 'negative' | null) => Promise<boolean>;
+  onShare: () => Promise<boolean>;
+  onFork?: () => void;
+  onRetry?: () => void;
+}) {
+  const { t } = useTranslation();
+  const [status,setStatus] = useState('');
+  const vote = async (value: 'positive' | 'negative') => {
+    const saved=await onFeedback(run.id,run.feedback===value ? null : value);
+
+    setStatus(saved ? 'agentStudio.feedbackSaved' : 'agentStudio.feedbackFailed');
+  };
+  const share = async () => {
+    setStatus(await onShare() ? 'agentStudio.chatLinkCopied' : 'agentStudio.feedbackFailed');
+  };
+  const actionClass='min-h-11 min-w-11 rounded-xl p-2 text-icon-primary';
+
+  return <div className='flex flex-wrap items-center gap-1'>
+    <ActionBarPrimitive.Root hideWhenRunning className='flex flex-wrap items-center gap-0.5'>
+      <CopyMessage text={text} />
+      <Button type='button' variant='ghost' size='icon-lg' className={`${actionClass} ${run.feedback==='positive' ? 'bg-fill-content-hover text-text-action' : ''}`}
+        aria-label={t('agentStudio.feedbackPositive')} aria-pressed={run.feedback==='positive'} title={t('agentStudio.feedbackPositive')}
+        onClick={() => void vote('positive')}><ThumbsUp size={18} aria-hidden='true' /></Button>
+      <Button type='button' variant='ghost' size='icon-lg' className={`${actionClass} ${run.feedback==='negative' ? 'bg-fill-content-hover text-text-action' : ''}`}
+        aria-label={t('agentStudio.feedbackNegative')} aria-pressed={run.feedback==='negative'} title={t('agentStudio.feedbackNegative')}
+        onClick={() => void vote('negative')}><ThumbsDown size={18} aria-hidden='true' /></Button>
+      <ActionBarPrimitive.Speak asChild>
+        <Button type='button' variant='ghost' size='icon-lg' className={actionClass} aria-label={t('agentStudio.readAloud')} title={t('agentStudio.readAloud')}>
+          <Volume2 size={18} aria-hidden='true' />
+        </Button>
+      </ActionBarPrimitive.Speak>
+      <ActionBarPrimitive.StopSpeaking asChild>
+        <Button type='button' variant='ghost' size='icon-lg' className={actionClass} aria-label={t('agentStudio.stopReading')} title={t('agentStudio.stopReading')}>
+          <Square size={15} aria-hidden='true' />
+        </Button>
+      </ActionBarPrimitive.StopSpeaking>
+      <Button type='button' variant='ghost' size='icon-lg' className={actionClass} aria-label={t('agentStudio.copyChatLink')}
+        title={t('agentStudio.copyChatLink')} onClick={() => void share()}><Share2 size={18} aria-hidden='true' /></Button>
+      {onFork && <Button type='button' variant='ghost' size='icon-lg' className={actionClass} aria-label={t('agentStudio.regenerate')}
+        title={t('agentStudio.regenerate')} onClick={onFork}><RotateCcw size={17} aria-hidden='true' /></Button>}
+      {onRetry && <Button type='button' variant='ghost' size='icon-lg' className={actionClass} aria-label={t('agentStudio.retryRun')}
+        title={t('agentStudio.retryRun')} onClick={onRetry}><RotateCcw size={17} aria-hidden='true' /></Button>}
+      <ActionBarMorePrimitive.Root>
+        <ActionBarMorePrimitive.Trigger asChild>
+          <button type='button' className='flex min-h-11 min-w-11 items-center justify-center rounded-xl text-icon-primary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
+            aria-label={t('agentStudio.moreActions')} title={t('agentStudio.moreActions')}><MoreHorizontal size={19} aria-hidden='true' /></button>
+        </ActionBarMorePrimitive.Trigger>
+        <ActionBarMorePrimitive.Content side='bottom' align='end' sideOffset={6}
+          className='z-50 min-w-48 rounded-xl border border-border-primary bg-background-primary p-1 shadow-lg'>
+          <ActionBarPrimitive.ExportMarkdown asChild>
+            <ActionBarMorePrimitive.Item className='flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-3 text-start text-sm text-text-primary outline-none hover:bg-fill-content-hover'>
+              <Download size={17} aria-hidden='true' />{t('agentStudio.exportMarkdown')}
+            </ActionBarMorePrimitive.Item>
+          </ActionBarPrimitive.ExportMarkdown>
+        </ActionBarMorePrimitive.Content>
+      </ActionBarMorePrimitive.Root>
+    </ActionBarPrimitive.Root>
+    {status && <span role='status' className='text-xs text-text-secondary'>{t(status)}</span>}
+  </div>;
+}
+
+function ToolActivity({ event, result, completed }: { event: RunEvent; result?: RunEvent; completed: boolean }) {
+  const { t } = useTranslation();
+  const name=event.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply')
+    : event.name?.startsWith('ext_') ? event.description || event.name
+    : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')});
+  let resultText=result?.result ?? '';
+
+  if (resultText) {
+    try { resultText=JSON.stringify(JSON.parse(resultText),null,2); } catch {}
+  }
+
+  return <details className='overflow-hidden rounded-xl border border-border-primary bg-fill-content'>
+    <summary className='flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-3 text-sm text-text-primary'>
+      <span className='flex min-w-0 items-center gap-2'><Sparkles size={16} className='shrink-0 text-icon-primary' aria-hidden='true' />
+        <span className='truncate'>{name}</span></span>
+      <span className='shrink-0 text-xs text-text-secondary'>{t(completed ? 'agentStudio.toolCompleted' : 'agentStudio.toolRunning')}</span>
+    </summary>
+    <div className='border-t border-border-primary px-3 py-2'>
+      {event.args && <><p className='mb-1 text-xs font-medium text-text-secondary'>{t('agentStudio.toolArguments')}</p>
+        <pre dir='ltr' className='max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs text-text-primary'>{JSON.stringify(event.args,null,2)}</pre></>}
+      {resultText && <><p className='mb-1 mt-3 text-xs font-medium text-text-secondary'>{t('agentStudio.toolResult')}</p>
+        <pre dir='ltr' className='max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-text-primary'>{resultText}</pre>
+        {result?.truncated && <p className='mt-2 text-xs text-text-secondary'>{t('agentStudio.toolResultTruncated')}</p>}</>}
+    </div>
+  </details>;
+}
+
+function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
+  const { t, i18n } = useTranslation();
   const { go } = useAgentNav();
   const [revision,setRevision] = useState(0);
   const [connectionRevision,setConnectionRevision] = useState(0);
@@ -307,6 +541,14 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   const [stopping,setStopping] = useState(false);
   const [createdId,setCreatedId] = useState<string>();
   const composerRoot = useRef<HTMLDivElement>(null);
+  const speechSupported = typeof window !== 'undefined' && typeof window.speechSynthesis?.speak === 'function'
+    && typeof SpeechSynthesisUtterance !== 'undefined';
+  const dictationSupported = typeof window !== 'undefined' && WebSpeechDictationAdapter.isSupported();
+  const speechLanguage = i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US';
+  const speechAdapters = useMemo(() => ({
+    ...(speechSupported ? {speech:createSpeechSynthesisAdapter(speechLanguage)} : {}),
+    ...(dictationSupported ? {dictation:new WebSpeechDictationAdapter({language:i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US',continuous:true,interimResults:true})} : {}),
+  }), [dictationSupported,i18n.language,speechLanguage,speechSupported]);
   const activeRun = runs.value?.find(r => ['queued','running','approval'].includes(r.status));
   const active = Boolean(activeRun);
   const agentChat = Boolean(chat.value?.data.agentId);
@@ -376,6 +618,7 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
   ]), [orderedRuns, answers]);
   const runtime: AssistantRuntime = useExternalStoreRuntime({
     messages, convertMessage:message => message, isRunning:Boolean(active), isSendDisabled:!canSend,
+    adapters:speechAdapters,
     onNew:async message => {
       const text = message.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n');
 
@@ -399,6 +642,24 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
     finally { setStopping(false); }
   };
 
+  const submitFeedback = async (runId: string, feedback: 'positive' | 'negative' | null) => {
+    try { await agentApi(workspace,'runs/' + runId + '/feedback','POST',{feedback}); setRevision(x => x+1); return true; }
+    catch (e) { setError(e instanceof AgentError ? e.code : 'feedback_failed'); return false; }
+  };
+
+  const copyChatLink = async () => {
+    try { await navigator.clipboard.writeText(window.location.href); return true; }
+    catch { return false; }
+  };
+
+  const retryRun = async (run: Run) => {
+    if (!connected || !selectedModel || busy) return;
+    setBusy(true); setError('');
+    try { await agentApi(workspace,'runs/' + run.id + '/retry','POST',{model:effectiveModel,effort:selectedEffort}); setRevision(x => x+1); }
+    catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
+    finally { setBusy(false); }
+  };
+
   const rename = async () => {
     if (!chat.value || !id) return;
     const name = window.prompt(t('agentStudio.name'),chat.value.data.name);
@@ -414,7 +675,19 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
     catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
   };
 
-  return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root className='flex h-[calc(100dvh-7rem)] min-h-[20rem] flex-col text-text-primary'>
+  const hasMessages=Boolean(runs.value?.length);
+  const loadingHistory=Boolean(id && !runs.value && !runs.error);
+  const composerProps: ChatComposerProps = {
+    fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,dictationSupported,agentChat,
+    models:models.value,selectedModel,effectiveModel,selectedEffort,
+    onAddFiles:files => void addFiles(files),
+    onRemoveAttachment:index => setAttachments(old => old.filter((_,current) => current!==index)),
+    onModelChange:value => { setModel(value); setEffort(''); },
+    onEffortChange:setEffort,
+    onStop:() => void stop(),
+  };
+
+  return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root dir={i18n.dir()} className='flex h-[calc(100dvh-7rem)] min-h-[20rem] flex-col bg-background-primary text-text-primary'>
     <header className='flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-primary px-4 py-3 md:px-6'>
       <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
       <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
@@ -424,93 +697,76 @@ function ChatPanel({ workspace, id }: { workspace: string; id?: string }) {
       <Button variant='ghost' size='sm' onClick={() => void remove()}>{t('agentStudio.delete')}</Button>
       {chat.value?.data.agentId && <Button variant='ghost' size='sm' onClick={() => go('agents',chat.value?.data.agentId)}>{t('agentStudio.editAgent')}</Button>}
     </div>}
-    <div className='relative flex min-h-0 flex-1 flex-col'>
-    <ThreadPrimitive.Viewport autoScroll className='flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain'>
-    <div className='mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-8'>
-      {(!id || runs.value?.length === 0) && <div className='flex flex-1 flex-col items-center justify-center gap-3 py-12 text-center'>
-        <span className='rounded-xl bg-fill-content p-3 text-icon-primary'><Sparkles size={24} aria-hidden='true' /></span>
-        <h2 className='text-xl font-semibold text-text-primary'>{t('agentStudio.chatWelcome')}</h2>
-        <p className='max-w-md text-sm leading-6 text-text-secondary'>{t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
-        {connected && <div className='mt-3 grid w-full max-w-xl grid-cols-1 gap-2 sm:grid-cols-3'>
+    {hasMessages ? <>
+      <div className='relative flex min-h-0 flex-1 flex-col'>
+        <ThreadPrimitive.Viewport autoScroll className='flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain'>
+          <div className='mx-auto flex min-h-full w-full max-w-3xl flex-col gap-6 px-4 py-6 md:px-8'>
+            <ThreadPrimitive.Messages>{({ message }) => {
+              const run = runById.get(message.role === 'user' ? message.id.slice(5) : message.id);
+
+              if (!run) return null;
+              if (message.role === 'user') return <UserMessage key={run.id} text={run.prompt ?? ''} attachments={run.attachments}
+                canFork={run.status === 'completed' && connected && Boolean(selectedModel) && !busy}
+                onFork={text => fork(run.id,text)} />;
+              return <RunView key={run.id} workspace={workspace} run={run} onAnswer={recordAnswer}
+                onChange={() => setRevision(x => x+1)} onFeedback={submitFeedback} onShare={copyChatLink}
+                onFork={run.status === 'completed' && run.prompt && connected && selectedModel && !busy ? () => void fork(run.id,run.prompt!) : undefined}
+                onRetry={run.retryable && connected && selectedModel && !busy ? () => void retryRun(run) : undefined} />;
+            }}</ThreadPrimitive.Messages>
+          </div>
+          <div className='pointer-events-none sticky bottom-3 z-10 h-0'>
+            <ThreadPrimitive.ScrollToBottom asChild><Button type='button' variant='outline' size='icon'
+              aria-label={t('agentStudio.scrollToLatest')} title={t('agentStudio.scrollToLatest')}
+              className='pointer-events-auto absolute bottom-0 start-1/2 -translate-x-1/2 rounded-full bg-background-primary shadow-sm disabled:invisible rtl:translate-x-1/2'>
+              <ArrowDown size={18} aria-hidden='true' />
+            </Button></ThreadPrimitive.ScrollToBottom>
+          </div>
+        </ThreadPrimitive.Viewport>
+      </div>
+      <div ref={composerRoot} className='mx-auto w-full max-w-3xl shrink-0 bg-background-primary px-4 pb-2 pt-2 md:px-8'>
+        {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mb-2 flex items-center justify-between gap-2'>
+          <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} />
+          <Button variant='ghost' size='sm' onClick={() => { setError(''); setRevision(x => x+1); setConnectionRevision(x => x+1); }}>{t('agentStudio.retry')}</Button>
+        </div>}
+        <ChatComposer {...composerProps} />
+        <p className='px-2 pt-2 text-center text-xs text-text-tertiary'>{t('agentStudio.chatDisclaimer')}</p>
+      </div>
+    </> : loadingHistory ? <div role='status' aria-live='polite' className='flex min-h-0 flex-1 items-center justify-center gap-2 text-sm text-text-secondary'>
+      <Loader2 className='animate-spin' size={18} aria-hidden='true' />{t('agentStudio.loadingChat')}
+    </div> : <div className='flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-4 py-8'>
+      <div ref={composerRoot} className='mx-auto flex w-full max-w-3xl flex-col items-center'>
+        <h2 className='mb-3 text-center text-2xl font-semibold text-text-primary md:text-3xl'>{t('agentStudio.chatWelcome')}</h2>
+        <p className='mb-5 max-w-md text-center text-sm leading-6 text-text-secondary'>{t(connected ? 'agentStudio.chatReady' : 'agentStudio.chatConnectHelp')}</p>
+        {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mb-3 flex w-full items-center justify-between gap-2'>
+          <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} />
+          <Button variant='ghost' size='sm' onClick={() => { setError(''); setRevision(x => x+1); setConnectionRevision(x => x+1); }}>{t('agentStudio.retry')}</Button>
+        </div>}
+        <div className='w-full'><ChatComposer {...composerProps} /></div>
+        {connected && <div className='mt-4 grid w-full grid-cols-1 gap-2 sm:grid-cols-3'>
           {(['summary','draft','plan'] as const).map(key => <button key={key} type='button'
-            className='rounded-xl border border-border-primary px-3 py-3 text-start text-sm text-text-secondary hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
+            className='min-h-11 rounded-xl border border-border-primary px-3 py-2 text-start text-sm text-text-secondary transition-colors hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick'
             onClick={() => suggest('agentStudio.suggestion.' + key)}>{t('agentStudio.suggestion.' + key)}</button>)}
         </div>}
-      </div>}
-      <ThreadPrimitive.Messages>{({ message }) => {
-        const run = runById.get(message.role === 'user' ? message.id.slice(5) : message.id);
-
-        if (!run) return null;
-        if (message.role === 'user') return <UserMessage key={run.id} text={run.prompt ?? ''} attachments={run.attachments}
-          canFork={run.status === 'completed' && connected && Boolean(selectedModel) && !busy}
-          onFork={text => fork(run.id,text)} />;
-        return <RunView workspace={workspace} run={run} onAnswer={recordAnswer}
-          onChange={() => setRevision(x => x+1)}
-          onFork={run.status === 'completed' && run.prompt && connected && selectedModel && !busy ? () => void fork(run.id,run.prompt!) : undefined} />;
-      }}</ThreadPrimitive.Messages>
-    </div>
-    <div className='pointer-events-none sticky bottom-3 z-10 h-0'>
-    <ThreadPrimitive.ScrollToBottom asChild><Button type='button' variant='outline' size='icon'
-      aria-label={t('agentStudio.scrollToLatest')} title={t('agentStudio.scrollToLatest')}
-      className='pointer-events-auto absolute bottom-0 start-1/2 -translate-x-1/2 rounded-full bg-background-primary shadow-sm disabled:invisible rtl:translate-x-1/2'>
-      <ArrowDown size={18} aria-hidden='true' />
-    </Button></ThreadPrimitive.ScrollToBottom>
-    </div>
-    </ThreadPrimitive.Viewport>
-    </div>
-    <div ref={composerRoot} className='mx-auto w-full max-w-3xl shrink-0 bg-background-primary px-4 pb-4 pt-2 md:px-8'>
-      {(error || runs.error || chat.error || agent.error || status.error || models.error) && <div className='mb-2 flex items-center justify-between gap-2'>
-        <ErrorMessage code={error || (models.error ? 'model_unavailable' : undefined)} /><Button variant='ghost' size='sm' onClick={() => { setError(''); setRevision(x => x+1); setConnectionRevision(x => x+1); }}>{t('agentStudio.retry')}</Button>
-      </div>}
-      {connected && models.value?.length === 0 && <p role='status' className='mb-2 text-sm text-text-secondary'>{t('agentStudio.noChatModels')}</p>}
-      <ComposerPrimitive.Root className='rounded-2xl border border-border-primary bg-background-primary p-3 shadow-sm focus-within:border-border-theme-thick'>
-        <ComposerPrimitive.Input aria-label={t('agentStudio.message')} placeholder={t('agentStudio.chatPlaceholder')} minRows={3} maxRows={12} dir='auto'
-          className='min-h-16 w-full resize-none bg-transparent text-base text-text-primary outline-none placeholder:text-text-tertiary' />
-        {attachments.length > 0 && <div className='mb-2 flex flex-wrap gap-2'>{attachments.map((file,i) => <span key={i} dir='auto' className='flex items-center gap-1 rounded-md bg-fill-content px-2 text-xs text-text-secondary'>
-          {file.data && <img alt='' src={'data:' + file.mediaType + ';base64,' + file.data} className='my-1 h-10 w-10 rounded-md object-cover' />}
-          <span className='max-w-40 truncate'>{file.name}</span><button type='button' aria-label={t('agentStudio.removeAttachment')} onClick={() => setAttachments(old => old.filter((_,index) => index !== i))} className='min-h-9 min-w-9'><X size={14} className='mx-auto' /></button>
-        </span>)}</div>}
-        {fileError && <p role='alert' className='mb-2 text-sm text-text-error'>{t('agentStudio.invalidAttachment')}</p>}
-        <input ref={fileInput} type='file' multiple hidden accept='image/png,image/jpeg,image/webp,.txt,.md,.markdown,.csv,.json,.log'
-          onChange={e => {
-            const files = Array.from(e.target.files ?? []);
-
-            e.target.value = ''; void addFiles(files);
-          }} />
-        <div className='flex flex-wrap items-center justify-between gap-2'>
-          <div className='flex min-w-0 flex-wrap items-center gap-2'>
-          <Button type='button' variant='ghost' size='sm' disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')}
-            title={t('agentStudio.attachmentHelp')} onClick={() => fileInput.current?.click()}><Paperclip size={16} aria-hidden='true' /></Button>
-          {connected && models.value?.length ? <select aria-label={t('agentStudio.model')}
-            className='min-h-9 min-w-0 max-w-full rounded-md bg-fill-content px-2 py-1 text-sm text-text-secondary'
-            value={effectiveModel} onChange={e => { setModel(e.target.value); setEffort(''); }}>
-            {agentChat && <option value=''>{t('agentStudio.agentDefaultModel')}</option>}
-            {models.value.map(m => <option key={m.id} value={m.id}>{m.name}{m.hidden ? ' · '+t('agentStudio.additionalModel') : ''}</option>)}
-          </select> : <span role='status' className='text-xs text-text-secondary'>{t(connected && !models.error && !models.value ? 'agentStudio.loadingModels' : connected ? 'agentStudio.model' : 'agentStudio.connectChatgpt')}</span>}
-          {selectedModel?.supportedEfforts?.length ? <select aria-label={t('agentStudio.effort')}
-            className='min-h-9 rounded-md bg-fill-content px-2 py-1 text-sm text-text-secondary' value={selectedEffort}
-            onChange={e => setEffort(e.target.value)}>
-            <option value=''>{t('agentStudio.defaultEffort')}</option>
-            {selectedModel.supportedEfforts.map(level => <option key={level} value={level}>
-              {t('agentStudio.effortLevels.' + level,{defaultValue:level})}
-            </option>)}
-          </select> : null}
-          </div>
-          {active ? <Button type='button' size='icon-xl' disabled={stopping} aria-label={t('agentStudio.stop')} onClick={() => void stop()}>
-            <Square size={16} aria-hidden='true' />
-          </Button> : <ComposerPrimitive.Send asChild><Button size='icon-xl' aria-label={t('agentStudio.send')}>
-            <ArrowUp size={19} aria-hidden='true' />
-          </Button></ComposerPrimitive.Send>}
-        </div>
-      </ComposerPrimitive.Root>
-    </div>
+        <p className='pt-4 text-center text-xs text-text-tertiary'>{t('agentStudio.chatDisclaimer')}</p>
+      </div>
+    </div>}
   </ThreadPrimitive.Root></AssistantRuntimeProvider>;
 }
 
-function RunView({ workspace, run, onChange, onAnswer, onFork }: { workspace: string; run: Run; onChange: () => void; onAnswer: (id: string, text: string) => void; onFork?: () => void }) {
+function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFork, onRetry }: {
+  workspace: string;
+  run: Run;
+  onChange: () => void;
+  onAnswer: (id: string, text: string) => void;
+  onFeedback: (id: string, value: 'positive' | 'negative' | null) => Promise<boolean>;
+  onShare: () => Promise<boolean>;
+  onFork?: () => void;
+  onRetry?: () => void;
+}) {
   const { t } = useTranslation();
   const [events,setEvents] = useState<RunEvent[]>([]);
   const [error,setError] = useState(false);
+  const [deciding,setDeciding] = useState(false);
   const [revision,setRevision] = useState(0);
 
   useEffect(() => {
@@ -534,34 +790,54 @@ function RunView({ workspace, run, onChange, onAnswer, onFork }: { workspace: st
     // The parent callback only refreshes the run list.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace,run.id,revision,onAnswer]);
-  const approval = events.filter(e => e.type === 'approval').at(-1);
-  const decided = events.some((e,i) => e.type === 'decision' && i > events.lastIndexOf(approval!));
-  const decide = async (approved: boolean) => {
-    try { await agentApi(workspace,'runs/' + run.id + '/approval','POST',{digest:approval?.digest,approved}); setRevision(x => x+1); }
+  const approvalItems=events.flatMap((event,index) => {
+    if (event.type!=='approval') return [];
+    const nextApproval=events.findIndex((next,nextIndex)=>nextIndex>index && next.type==='approval');
+    const following=events.slice(index+1,nextApproval<0 ? undefined : nextApproval);
+    const decision=following.find(next=>next.type==='decision');
+    const latestApproval=events.map(next=>next.type).lastIndexOf('approval');
+
+    return [{event,decision,interactive:!decision && run.status==='approval' && index===latestApproval}];
+  });
+  const decide = async (approval: RunEvent, approved: boolean) => {
+    if (deciding) return;
+    setDeciding(true);
+    try { await agentApi(workspace,'runs/' + run.id + '/approval','POST',{digest:approval.digest,approved}); setRevision(x => x+1); }
     catch { setError(true); }
+    finally { setDeciding(false); }
   };
 
   const answer = events.filter(e => e.type === 'delta').map(e => e.text).join('') || events.find(e => e.type === 'completed')?.text || '';
+  const toolEvents=events.flatMap((event,index) => event.type==='tool' ? [{
+    event,
+    result:events.slice(index+1).find(next=>next.type==='tool_result' && next.name===event.name),
+  }] : []);
+  const pendingApproval=approvalItems.some(item=>item.interactive);
 
   return <article className='flex flex-col gap-4'>
-    {!run.prompt && events.filter(e => e.type === 'user').map((e,i) => <p key={i} dir='auto' className='max-w-[90%] self-end rounded-xl bg-fill-content px-4 py-3 whitespace-pre-wrap text-text-primary'>{e.text}</p>)}
-    {answer && <div className='flex items-start gap-3'>
-      <span className='mt-1 shrink-0 rounded-lg bg-fill-content p-2 text-icon-primary'><Sparkles size={17} aria-hidden='true' /></span>
-      <div className='min-w-0 flex-1'><MessageMarkdown text={answer} /></div>
-    </div>}
-    {answer && run.status === 'completed' && <div className='flex flex-wrap items-center gap-1'>
-      <CopyMessage text={answer} />
-      {onFork && <Button size='icon-lg' variant='ghost' aria-label={t('agentStudio.regenerate')} title={t('agentStudio.regenerate')}
-        onClick={onFork}><RotateCcw size={16} aria-hidden='true' /></Button>}
-    </div>}
-    {events.filter(e => e.type === 'tool').map((e,i) => <p key={i} className='text-xs text-text-secondary'>{t('agentStudio.toolCall') + ' ' + (e.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply') : e.name?.startsWith('ext_') ? e.name : t('agentStudio.tool.' + e.name))}</p>)}
-    {approval && !decided && run.status === 'approval' && <div className='rounded-md border border-border-primary p-3'>
-      <p className='font-medium'>{t('agentStudio.approval')}</p>
-      <p className='text-sm text-text-secondary' dir='auto'>{approval.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply') : approval.name?.startsWith('ext_') ? approval.description : t('agentStudio.tool.' + approval.name)}</p>
-      <pre dir='auto' className='overflow-auto whitespace-pre-wrap text-xs'>{JSON.stringify(approval.args,null,2)}</pre>
-      <div className='flex gap-2'><Button onClick={() => void decide(true)}>{t('agentStudio.approve')}</Button>
-        <Button variant='outline' onClick={() => void decide(false)}>{t('agentStudio.reject')}</Button></div>
-    </div>}
+    {!run.prompt && events.filter(e => e.type === 'user').map((event,index) => <p key={index} dir='auto' className='max-w-[85%] self-end rounded-[22px] bg-fill-theme-thick px-4 py-2.5 leading-6 text-text-on-fill whitespace-pre-wrap sm:max-w-[70%]'>{event.text}</p>)}
+    {toolEvents.map(({event,result},index) => <ToolActivity key={index} event={event} result={result} completed={Boolean(result) || run.status==='completed'} />)}
+    {answer && <div className='min-w-0 text-text-primary'><MessageMarkdown text={answer} /></div>}
+    {!answer && ['queued','running'].includes(run.status) && !pendingApproval && <p role='status' className='flex items-center gap-2 text-sm text-text-secondary'>
+      <Loader2 className='animate-spin' size={17} aria-hidden='true' />{t('agentStudio.thinking')}
+    </p>}
+    {approvalItems.map(({event,decision,interactive},index) => <div key={index} className='rounded-xl border border-border-primary bg-background-primary p-3'>
+      <p className='font-medium text-text-primary'>{decision ? t(decision.approved ? 'agentStudio.toolApproved' : 'agentStudio.toolRejected') : t('agentStudio.approval')}</p>
+      <p className='mt-1 text-sm text-text-secondary' dir='auto'>{event.name?.match(/^ext_\d+_gmail_reply$/) ? t('agentStudio.tool.gmail_reply')
+        : event.name?.startsWith('ext_') ? event.description : t('agentStudio.tool.' + (event.name ?? ''),{defaultValue:event.name ?? t('agentStudio.toolCall')})}</p>
+      <details className='mt-2'>
+        <summary className='min-h-9 cursor-pointer text-sm text-text-secondary'>{t('agentStudio.toolArguments')}</summary>
+        <pre dir='ltr' className='max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-content p-2 text-xs text-text-primary'>{JSON.stringify(event.args,null,2)}</pre>
+      </details>
+      {interactive && <div className='mt-3 flex flex-wrap gap-2'>
+        <Button disabled={deciding} onClick={() => void decide(event,true)}>{t('agentStudio.approve')}</Button>
+        <Button variant='outline' disabled={deciding} onClick={() => void decide(event,false)}>{t('agentStudio.reject')}</Button>
+      </div>}
+    </div>)}
+    {answer && run.status === 'completed' && <AssistantActions run={run} text={answer} onFeedback={onFeedback} onShare={onShare} onFork={onFork} />}
+    {!answer && onRetry && <Button variant='outline' size='sm' className='self-start' onClick={onRetry}>
+      <RotateCcw size={15} aria-hidden='true' />{t('agentStudio.retryRun')}
+    </Button>}
     {events.filter(e => e.type === 'error').map((e,i) => <p role='alert' key={i} className='text-sm text-text-error'>{t('agentStudio.error.' + e.code,{defaultValue:t('agentStudio.unavailable')})}</p>)}
     {error && <><ErrorMessage /><Button variant='outline' onClick={() => setRevision(x => x+1)}>{t('agentStudio.retry')}</Button></>}
   </article>;

@@ -191,6 +191,25 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));
         const run=await store.run(p,id);
         if (!action && req.method==='GET') return json(res,200,{id:run.id,status:run.status,chatId:run.chat_id});
+        if (action==='retry' && req.method==='POST') {
+          if (!['failed','cancelled'].includes(run.status)) throw new Problem(409,'retry_unavailable');
+          const input=await body(req);
+          await store.get(p,'chat',run.chat_id);
+          const agent=run.agent_id ? await store.get(p,'agent',run.agent_id) : null;
+          await runtime.ensureChatAccount(p);
+          const model=textValue(input.model ?? run.data.model ?? '',100);
+          const effort=textValue(input.effort ?? run.data.effort ?? '',30);
+          const selected=(await runtime.models(p)).find(item=>item.id===(model || agent?.data.model));
+          if (!selected) throw new Problem(400,'model_required');
+          if (effort && !selected.supportedEfforts?.includes(effort)) throw new Problem(400,'invalid_effort');
+          return json(res,201,await store.retryRun(p,id,{model,effort}));
+        }
+        if (action==='feedback' && req.method==='POST') {
+          const input=await body(req);
+          if (input.feedback!==null && !['positive','negative'].includes(input.feedback)) throw new Problem(400,'invalid_feedback');
+          if (run.status!=='completed') throw new Problem(409,'feedback_unavailable');
+          return json(res,200,await store.setFeedback(p,id,input.feedback));
+        }
         if (action==='events' && req.method==='GET') {
           let cursor=url.searchParams.get('after') ?? '0';
           // Fetch-based SSE supports bearer authentication and reconnect cursors.

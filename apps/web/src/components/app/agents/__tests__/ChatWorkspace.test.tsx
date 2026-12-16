@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 
 import { mockResizeObserver } from '@/__mocks__/resizeObserver';
 
-import { AgentStudio } from '../AgentStudio';
+import { AgentStudio, createSpeechSynthesisAdapter } from '../AgentStudio';
 
 const mockApi = jest.fn();
 const mockSave = jest.fn();
@@ -12,7 +12,7 @@ let mockItem: string | null = null;
 
 jest.mock('@/components/app/app.hooks', () => ({ useAppOutline: () => [] }));
 jest.mock('@/components/main/app.hooks', () => ({ useCurrentUserOptional: () => ({ id:'user' }) }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n:{ language:'fa', dir:()=>'rtl' } }) }));
 jest.mock('../navigation', () => ({
   useAgentNav: () => ({ workspace:'workspace', area:'chats', item:mockItem, go:mockGo }),
 }));
@@ -30,6 +30,45 @@ const status = {
 };
 
 mockResizeObserver();
+
+it('speaks with the selected language and reports speech status', () => {
+  let spoken: EventTarget & { lang: string; text: string } | undefined;
+  class MockUtterance extends EventTarget {
+    lang='';
+    constructor(public text: string) { super(); }
+  }
+  const synthesis={speak:jest.fn((utterance: MockUtterance) => { spoken=utterance; }),cancel:jest.fn()};
+  const speechDescriptor=Object.getOwnPropertyDescriptor(window,'speechSynthesis');
+  const utteranceDescriptor=Object.getOwnPropertyDescriptor(globalThis,'SpeechSynthesisUtterance');
+
+  Object.defineProperty(window,'speechSynthesis',{configurable:true,value:synthesis});
+  Object.defineProperty(globalThis,'SpeechSynthesisUtterance',{configurable:true,value:MockUtterance});
+  try {
+    const session=createSpeechSynthesisAdapter('fa-IR').speak('سلام');
+    const changed=jest.fn();
+
+    expect(spoken?.lang).toBe('fa-IR');
+    expect(spoken?.text).toBe('سلام');
+    session.subscribe(changed);
+    spoken?.dispatchEvent(new Event('start'));
+    expect(session.status).toEqual({type:'running'});
+    spoken?.dispatchEvent(new Event('end'));
+    expect(session.status).toEqual({type:'ended',reason:'finished'});
+    expect(changed).toHaveBeenCalledTimes(2);
+  } finally {
+    if (speechDescriptor) Object.defineProperty(window,'speechSynthesis',speechDescriptor);
+    else Reflect.deleteProperty(window,'speechSynthesis');
+    if (utteranceDescriptor) Object.defineProperty(globalThis,'SpeechSynthesisUtterance',utteranceDescriptor);
+    else Reflect.deleteProperty(globalThis,'SpeechSynthesisUtterance');
+  }
+});
+
+it('uses the workspace direction for the Persian conversation', async () => {
+  render(<AgentStudio />);
+
+  const heading=await screen.findByRole('heading',{name:'agentStudio.chatWelcome'});
+  expect(heading.closest('[dir="rtl"]')).toBeTruthy();
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -164,6 +203,31 @@ it('shows existing messages and streams an answer through the conversation', asy
 
   expect(await screen.findByText('درود')).toBeTruthy();
   expect(screen.getAllByText('سلام')).toHaveLength(1);
+});
+
+it('shows assistant actions and persists feedback for the completed run', async () => {
+  mockItem = 'chat-1';
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });
+    if (path === 'models') return Promise.resolve([{ id:'one', name:'One' }]);
+    if (path === 'objects/chat/chat-1') return Promise.resolve({ id:'chat-1', data:{ name:'گفتگو' } });
+    if (path === 'runs?chatId=chat-1') return Promise.resolve([{ id:'run-1', status:'completed', prompt:'سلام' }]);
+    return Promise.resolve({});
+  });
+  mockStream.mockImplementation((_workspace, _id, _signal, receive) => {
+    receive({ type:'tool', name:'search_pages', args:{ query:'برنامه' } });
+    receive({ type:'tool_result', name:'search_pages', result:'{"count":1}' });
+    receive({ type:'delta', text:'درود' });
+    receive({ type:'completed' });
+    return Promise.resolve();
+  });
+  render(<AgentStudio />);
+
+  expect(await screen.findByText('درود')).toBeTruthy();
+  fireEvent.click(screen.getByText('agentStudio.toolCompleted'));
+  expect(screen.getByText('agentStudio.toolResult')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name:'agentStudio.feedbackPositive' }));
+  await waitFor(() => expect(mockApi).toHaveBeenCalledWith('workspace','runs/run-1/feedback','POST',{ feedback:'positive' }));
 });
 
 it('keeps the message when sending fails', async () => {

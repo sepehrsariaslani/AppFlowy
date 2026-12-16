@@ -97,9 +97,39 @@ export class Store {
   async runs(p,chatId) {
     if (chatId) requireId(chatId);
     return (await this.pool.query(`SELECT id,chat_id,agent_id,status,created_at,updated_at,data->>'prompt' AS prompt,
+      data->>'feedback' AS feedback,
+      (status IN ('failed','cancelled') AND coalesce(data->>'sideEffects','false')<>'true'
+       AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(data->'history','[]'::jsonb)) history_item(value)
+         WHERE history_item.value->>'type'='function_call_output')) AS retryable,
       (SELECT coalesce(jsonb_agg(jsonb_build_object('name',a->>'name','mediaType',a->>'mediaType')),'[]'::jsonb)
        FROM jsonb_array_elements(coalesce(data->'attachments','[]'::jsonb)) a) AS attachments
       FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND ($3::uuid IS NULL OR chat_id=$3) ORDER BY created_at DESC LIMIT 200`,[p.workspace,p.user,chatId ?? null])).rows;
+  }
+  async setFeedback(p,id,feedback) {
+    requireId(id);
+    const query=feedback===null
+      ? "UPDATE hambaft_agents.runs SET data=data-'feedback',updated_at=now() WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed' RETURNING id,data->>'feedback' AS feedback"
+      : "UPDATE hambaft_agents.runs SET data=jsonb_set(data,'{feedback}',to_jsonb($1::text),true),updated_at=now() WHERE id=$2 AND workspace_id=$3 AND owner_id=$4 AND status='completed' RETURNING id,data->>'feedback' AS feedback";
+    const params=feedback===null ? [id,p.workspace,p.user] : [feedback,id,p.workspace,p.user];
+    const row=(await this.pool.query(query,params)).rows[0];
+
+    if (!row) {
+      await this.run(p,id);
+      throw new Problem(409,'feedback_unavailable');
+    }
+
+    return row;
+  }
+  async retryRun(p,id,{model,effort}) {
+    const original=await this.run(p,id);
+
+    if (!['failed','cancelled'].includes(original.status)) throw new Problem(409,'retry_unavailable');
+    if (!original.data?.prompt) throw new Problem(409,'retry_unavailable');
+    const hasToolOutput=Array.isArray(original.data.history) && original.data.history.some(item=>item.type==='function_call_output');
+    if (original.data.sideEffects===true || hasToolOutput)
+      throw new Problem(409,'retry_unavailable');
+    return this.createRun(p,{chatId:original.chat_id,agentId:original.agent_id,prompt:original.data.prompt,
+      model,effort,attachments:original.data.attachments ?? []});
   }
   async events(p,id,after) {
     await this.run(p,id);

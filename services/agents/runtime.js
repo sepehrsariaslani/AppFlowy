@@ -147,10 +147,16 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
           else {
             await event({type:'tool',name:tool.name,args});
             if (!(await store.active(id))) throw new Problem(409,'cancelled');
-            try { result=await perform(tool,args,p,agent); }
+            try {
+              result=await perform(tool,args,p,agent);
+              if (tool.write) d.sideEffects=true;
+              const serialized=JSON.stringify(result ?? null);
+              await event({type:'tool_result',name:tool.name,args,result:serialized.slice(0,12000),...(serialized.length>12000 ? {truncated:true} : {})});
+            }
             catch (e) {
               if (tool.write) throw new Problem(502,'action_uncertain');
               result={error:e.code ?? 'tool_failed'};
+              await event({type:'tool_result',name:tool.name,args,result:JSON.stringify(result)});
             }
           }
           d.history.push({type:'function_call_output',call_id:call.call_id,output:JSON.stringify(result).slice(0,100000)});

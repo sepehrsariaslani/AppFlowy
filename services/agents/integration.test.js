@@ -153,8 +153,25 @@ test('private agent, approval, execution, persistence and revoked session', {ski
     assert.equal((await req('runs/'+run.id+'/approval','POST',{approved:true,digest:'wrong'})).status,409);
     await api('runs/'+run.id+'/approval','POST',{approved:true,digest:approval.digest});
     await wait(run.id,'completed');
+    const completedStream=await (await req('runs/'+run.id+'/events')).text();
+    assert.ok(completedStream.split('\n').filter(line=>line.startsWith('data: ')).map(line=>JSON.parse(line.slice(6))).some(event=>event.type==='tool_result'));
     assert.equal(mutations,1); assert.equal(modelCalls,2);
     assert.equal((await api('usage'))[0].requests,2);
+    assert.deepEqual(await api('runs/'+run.id+'/feedback','POST',{feedback:'positive'}),{id:run.id,feedback:'positive'});
+    assert.equal((await api('runs?chatId='+chat.id)).find(item=>item.id===run.id).feedback,'positive');
+    assert.equal((await req('runs/'+run.id+'/feedback','POST',{feedback:'negative'},otherToken)).status,404);
+    assert.equal((await req('runs/'+run.id+'/feedback','POST',{feedback:'invalid'})).status,400);
+    await api('runs/'+run.id+'/feedback','POST',{feedback:null});
+    await pool.query("UPDATE hambaft_agents.runs SET status='failed' WHERE id=$1",[run.id]);
+    assert.equal((await api('runs?chatId='+chat.id)).find(item=>item.id===run.id).retryable,false);
+    assert.equal((await req('runs/'+run.id+'/retry','POST',{model:'test-model',effort:''})).status,409);
+    const retrySource=randomUUID();
+    await pool.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'failed',$6)",
+      [retrySource,workspace,user,chat.id,agent.id,{principal:{workspace,user},prompt:'Retry safely',model:'test-model',history:[],steps:0}]);
+    const retried=await api('runs/'+retrySource+'/retry','POST',{model:'test-model',effort:''});
+    assert.ok(retried.id); assert.equal(retried.status,'queued');
+    assert.equal((await req('runs/'+retrySource+'/retry','POST',{model:'test-model',effort:''},otherToken)).status,404);
+    await api('runs/'+retried.id+'/cancel','POST',{});
     const trigger=await api('objects/trigger','POST',{name:'Daily',agentId:agent.id,type:'interval',minutes:60,prompt:'Review'});
     await api('schedules/'+trigger.id,'POST',{enabled:true,confirm:true});
     const triggered=async triggerId=>{
