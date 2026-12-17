@@ -10,6 +10,7 @@ jest.mock('@pdfme/schemas', () => ({
 }));
 jest.mock('@/application/peyda-print-font', () => ({
   loadPeydaPrintFont: async () => new Uint8Array([1, 2, 3]),
+  loadPeydaPrintWeights: async () => ({ medium: new Uint8Array([4]), semibold: new Uint8Array([5]), bold: new Uint8Array([6]) }),
 }));
 
 import { generate } from '@pdfme/generator';
@@ -31,7 +32,12 @@ describe('database row PDF adapter', () => {
       plugins: expect.objectContaining({ table: { marker: 'table-plugin' } }),
       options: expect.objectContaining({
         lang: 'ar',
-        font: expect.objectContaining({ Peyda: { data: expect.any(Uint8Array), fallback: true } }),
+        font: expect.objectContaining({
+          Peyda: { data: expect.any(Uint8Array), fallback: true },
+          'Peyda Medium': { data: expect.any(Uint8Array) },
+          'Peyda SemiBold': { data: expect.any(Uint8Array) },
+          'Peyda Bold': { data: expect.any(Uint8Array) },
+        }),
       }),
     }));
   });

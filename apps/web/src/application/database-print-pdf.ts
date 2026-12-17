@@ -2,7 +2,7 @@ import { generate } from '@pdfme/generator';
 import { barcodes, ellipse, image, line, rectangle, table, text } from '@pdfme/schemas';
 
 import { buildDatabasePrintInput } from '@/application/database-print-templates';
-import { loadPeydaPrintFont } from '@/application/peyda-print-font';
+import { loadPeydaPrintFont, loadPeydaPrintWeights } from '@/application/peyda-print-font';
 
 import type { Font, Template } from '@pdfme/common';
 
@@ -20,12 +20,15 @@ function printPlugins() {
 }
 
 export async function generateDatabaseRowPdf(template: Template, fieldValues: Record<string, string>): Promise<Uint8Array> {
-  const peyda = await loadPeydaPrintFont();
+  const [peyda, weights] = await Promise.all([loadPeydaPrintFont(), loadPeydaPrintWeights()]);
   const font: Font = {
     Peyda: { data: peyda, fallback: true },
     // pdfme's Text plugin defaults to Roboto. The alias keeps that default
     // readable for Persian content while the designer is open.
     Roboto: { data: peyda },
+    'Peyda Medium': { data: weights.medium },
+    'Peyda SemiBold': { data: weights.semibold },
+    'Peyda Bold': { data: weights.bold },
   };
 
   return generate({

@@ -61,6 +61,20 @@ body {
   gap: 8px;
 }
 
+.print-editor-arrange-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.print-editor-anchor-grid {
+  display: grid;
+  width: max-content;
+  grid-template-columns: repeat(3, 32px);
+  direction: ltr;
+  gap: 4px;
+}
+
 .print-editor-source-scroll {
   display: flex;
   min-height: 0;

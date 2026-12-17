@@ -17,14 +17,16 @@ import {
   Text,
   TextArea,
   TextInput,
+  TreeList,
   VStack,
 } from '@astryxdesign/core';
 import { Theme } from '@astryxdesign/core/theme';
-import { neutralTheme } from '@astryxdesign/theme-neutral/built';
-import { Barcode, Circle, Copy, FilePlus2, Image, Minus, MoveHorizontal, QrCode, Save, Square, Table2, Trash2, Type, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDown, ArrowUp, Barcode, Circle, Copy, FilePlus2, Image, Minus, MoveHorizontal, QrCode, Save, Space, Square, Table2, Trash2, Type, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { createPrintDesignerOptions, type PrintDesignerThemeTokens } from './designer-options';
+import { FigmaLTheme } from './figmal-theme';
+import { alignBoxes, anchorBoxes, canFitPage, reorderLayers, type AlignAction } from './geometry';
 
 import type { PrintEditorLabels, PrintFieldSource, PrintSourceCatalog, PrintSubtableSource } from './contracts';
 import type { Schema, Template } from '@pdfme/common';
@@ -68,7 +70,7 @@ type DesignerHandle = {
   onChangeSelection: (callback: (selection: DesignerSelection) => void) => void;
   updateTemplate: (template: Template, options?: { page?: number }) => void;
   selectSchemas: (
-    target: { pageIndex?: number; schemaIndex?: number; name?: string },
+    target: { pageIndex?: number; schemaIndex?: number; name?: string } | { pageIndex?: number; name?: string }[],
     options?: { pageIndex?: number }
   ) => void;
   getPageCursor: () => number;
@@ -212,6 +214,9 @@ export default function CanvasEditorPage() {
   const [editorLabels, setEditorLabels] = useState<PrintEditorLabels | null>(null);
   const [catalog, setCatalog] = useState<PrintSourceCatalog>({ fields: [], subtables: [], loading: false });
   const [selectedSchema, setSelectedSchema] = useState<DesignerSelectedSchema | null>(null);
+  const [selection, setSelection] = useState<DesignerSelectedSchema[]>([]);
+  const [pageSize, setPageSize] = useState<{ width: number; height: number } | null>(null);
+  const [templateState, setTemplateState] = useState<Template | null>(null);
   const [subtableSelections, setSubtableSelections] = useState<Record<string, string[]>>({});
   const [pageInfo, setPageInfo] = useState({ currentPage: 0, totalPages: 1 });
   const [imageFile, setImageFile] = useState<File | File[] | null>(null);
@@ -280,9 +285,13 @@ export default function CanvasEditorPage() {
       }
 
       setChrome(message.chrome);
+      setTemplateState(message.template);
       setEditorLabels(message.editorLabels);
       setCatalog(message.catalog);
       setSelectedSchema(null);
+      setSelection([]);
+      setPageSize(typeof message.template.basePdf === 'object' && 'width' in message.template.basePdf
+        ? { width: message.template.basePdf.width, height: message.template.basePdf.height } : null);
       setSubtableSelections(Object.fromEntries(message.catalog.subtables.map((source) => [
         source.relationFieldId,
         source.fields.map((field) => field.id),
@@ -297,14 +306,17 @@ export default function CanvasEditorPage() {
 
       void (async () => {
         try {
-          const [ui, schemas, fontResponse] = await Promise.all([
+          const [ui, schemas, ...fontResponses] = await Promise.all([
             import('@pdfme/ui'),
             import('@pdfme/schemas'),
             fetch('/fonts/peyda/Peyda-Regular.ttf', { credentials: 'same-origin' }),
+            fetch('/fonts/peyda/Peyda-Medium.ttf', { credentials: 'same-origin' }),
+            fetch('/fonts/peyda/Peyda-SemiBold.ttf', { credentials: 'same-origin' }),
+            fetch('/fonts/peyda/Peyda-Bold.ttf', { credentials: 'same-origin' }),
           ]);
 
-          if (!fontResponse.ok) throw new Error('font load failed');
-          const fontData = await fontResponse.arrayBuffer();
+          if (fontResponses.some((response) => !response.ok)) throw new Error('font load failed');
+          const [fontData, medium, semibold, bold] = await Promise.all(fontResponses.map((response) => response.arrayBuffer()));
 
           if (disposed || currentGeneration !== generation || !hostRef.current) return;
 
@@ -328,7 +340,7 @@ export default function CanvasEditorPage() {
             domContainer: hostRef.current,
             template: message.template,
             plugins,
-            options: createPrintDesignerOptions(fontData, message.theme, message.language, message.labels),
+            options: createPrintDesignerOptions(fontData, message.theme, message.language, message.labels, { medium, semibold, bold }),
           });
 
           if (disposed || currentGeneration !== generation) {
@@ -337,7 +349,9 @@ export default function CanvasEditorPage() {
           }
 
           designerRef.current = designer;
+          designer.onChangeTemplate(setTemplateState);
           designer.onChangeSelection((selection) => {
+            setSelection(selection.schemas);
             setSelectedSchema(selection.schemas.at(-1) ?? null);
           });
           designer.onPageChange(setPageInfo);
@@ -388,10 +402,12 @@ export default function CanvasEditorPage() {
     const schemas = template.schemas.map((page) => [...page]);
     const currentPage = schemas[pageIndex] ?? [];
     const maxY = currentPage.reduce((maximum, item) => Math.max(maximum, item.position.y + item.height + 5), 18);
-    const itemHeight = Math.max(12, schema.height || 12);
+    const pageWidth = pageSize?.width ?? 210;
+    const pageHeight = pageSize?.height ?? 297;
+    const itemHeight = Math.min(Math.max(1, schema.height || 12), pageHeight - 28);
     let targetPage = pageIndex;
 
-    if (maxY + itemHeight > 276) {
+    if (maxY + itemHeight > pageHeight - 12) {
       if (schemas.length >= 32) return;
       targetPage = pageIndex + 1;
       schemas.splice(targetPage, 0, []);
@@ -401,11 +417,16 @@ export default function CanvasEditorPage() {
     const added = {
       ...schema,
       name: schema.name || randomSchemaName(schema.type),
-      position: { x: schema.position.x || 14, y: targetPage === pageIndex ? maxY : 20 },
+      width: Math.min(schema.width, Math.max(1, pageWidth - 28)),
+      height: itemHeight,
+      position: { x: 14, y: targetPage === pageIndex ? maxY : 14 },
     };
 
     if (labelSchema) {
-      targetSchemas.push({ ...labelSchema, position: { x: 150, y: added.position.y } });
+      const labelWidth = Math.min(labelSchema.width, (pageWidth - 28) / 3);
+
+      targetSchemas.push({ ...labelSchema, width: labelWidth, position: { x: pageWidth - 14 - labelWidth, y: added.position.y } });
+      added.width = Math.max(1, pageWidth - 32 - labelWidth);
       added.position = { x: 14, y: added.position.y };
     }
 
@@ -553,6 +574,65 @@ export default function CanvasEditorPage() {
     designer.updateTemplate(template, { page: page - 1 });
   };
 
+  const applyPositions = (kind: AlignAction | 'anchor', horizontal?: 'left' | 'center' | 'right', vertical?: 'top' | 'middle' | 'bottom') => {
+    const designer = designerRef.current;
+    const selected = designer?.getSelection().schemas ?? [];
+
+    if (!designer || !pageSize || !selected.length || selected.some((item) => item.schema.rotate)) return;
+    const boxes = selected.map(({ schema }) => ({ ...schema.position, width: schema.width, height: schema.height }));
+    const next = kind === 'anchor' && horizontal && vertical
+      ? anchorBoxes(boxes, pageSize, horizontal, vertical)
+      : alignBoxes(boxes, pageSize, kind as AlignAction);
+    const template = designer.getTemplate();
+    const page = selected[0].pageIndex;
+
+    selected.forEach((item, index) => {
+      const schema = template.schemas[page]?.[item.schemaIndex];
+
+      if (schema) schema.position = { x: Math.round(next[index].x * 100) / 100, y: Math.round(next[index].y * 100) / 100 };
+    });
+    designer.updateTemplate(template, { page });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (designerRef.current === designer) designer.selectSchemas(selected.map((item) => ({ name: item.name, pageIndex: page })), { pageIndex: page });
+    }));
+  };
+
+  const changePageSize = (width: number, height: number) => {
+    const designer = designerRef.current;
+    const template = designer?.getTemplate();
+
+    if (!designer || !template || typeof template.basePdf !== 'object' || !('width' in template.basePdf) || !editorLabels) return;
+    const boxes = template.schemas.flat().map((schema) => ({ ...schema.position, width: schema.width, height: schema.height }));
+
+    const padding = template.basePdf.padding;
+    const rotated = template.schemas.flat().some((schema) => Boolean(schema.rotate));
+
+    if (!canFitPage(boxes, width, height) || width <= padding[1] + padding[3] || height <= padding[0] + padding[2] ||
+      (rotated && (width < template.basePdf.width || height < template.basePdf.height))) {
+      window.alert(editorLabels.pageSizeInvalid);
+      return;
+    }
+
+    const page = designer.getPageCursor();
+
+    designer.updateTemplate({ ...template, basePdf: { ...template.basePdf, width, height } }, { page });
+    setPageSize({ width, height });
+  };
+
+  const moveLayer = (schemaName: string, delta: number) => {
+    const designer = designerRef.current;
+    const template = designer?.getTemplate();
+    const pageIndex = designer?.getPageCursor() ?? 0;
+    const page = template?.schemas[pageIndex];
+    const from = page?.findIndex((schema) => schema.name === schemaName) ?? -1;
+    const to = from + delta;
+
+    if (!designer || !template || !page || from < 0 || to < 0 || to >= page.length) return;
+    template.schemas[pageIndex] = reorderLayers(page, schemaName, delta);
+    designer.updateTemplate(template, { page: pageIndex });
+    selectAfterRender(designer, pageIndex, schemaName);
+  };
+
   const renderFieldSource = (source: PrintFieldSource) => (
     <Button
       key={source.id}
@@ -565,7 +645,7 @@ export default function CanvasEditorPage() {
   const pageNumber = new Intl.NumberFormat(language === 'fa' ? 'fa-IR' : 'en-US', { useGrouping: false });
 
   return (
-    <Theme theme={neutralTheme} mode={mode}>
+    <Theme theme={FigmaLTheme} mode={mode}>
       <main className='canvas-editor-app' dir={language === 'fa' ? 'rtl' : 'ltr'} lang={language}>
         {chrome ? (
           <Layout
@@ -634,6 +714,23 @@ export default function CanvasEditorPage() {
                         ))}
                       </div>
                       <div className='print-editor-source-scroll'>
+                        <Card padding={3} variant='transparent'>
+                          <VStack align='stretch' gap={2}>
+                            <Heading level={4}>{editorLabels?.layers}</Heading>
+                            {(templateState?.schemas[pageInfo.currentPage]?.length ?? 0) === 0 ? <Text size='sm'>{editorLabels?.noLayers}</Text> : (
+                              <TreeList density='compact' variant='noGuides' aria-label={editorLabels?.layers} items={(templateState?.schemas[pageInfo.currentPage] ?? []).map((schema, index, page) => ({
+                                id: schema.name,
+                                label: schema.type === 'text' && schema.content ? schema.content.slice(0, 40) : ({ image: editorLabels?.addImage, table: editorLabels?.addTable, qrcode: editorLabels?.addQrCode, code128: editorLabels?.addBarcode, rectangle: editorLabels?.addRectangle, ellipse: editorLabels?.addEllipse, line: editorLabels?.addLine } as Record<string, string | undefined>)[schema.type] || editorLabels?.addText,
+                                isSelected: selection.some((item) => item.name === schema.name),
+                                onClick: () => designerRef.current?.selectSchemas({ pageIndex: pageInfo.currentPage, name: schema.name }, { pageIndex: pageInfo.currentPage }),
+                                endContent: <HStack gap={0}>
+                                  <Button isIconOnly size='sm' icon={<ArrowUp size={14} />} label={editorLabels?.layerForward || ''} isDisabled={index === page.length - 1} onClick={(event) => { event.stopPropagation(); moveLayer(schema.name, 1); }} />
+                                  <Button isIconOnly size='sm' icon={<ArrowDown size={14} />} label={editorLabels?.layerBackward || ''} isDisabled={index === 0} onClick={(event) => { event.stopPropagation(); moveLayer(schema.name, -1); }} />
+                                </HStack>,
+                              })).reverse()} />
+                            )}
+                          </VStack>
+                        </Card>
                         <Card padding={3} variant='transparent'>
                           <VStack align='stretch' gap={2}>
                             <Heading level={4}>{editorLabels?.rowFields}</Heading>
@@ -783,6 +880,48 @@ export default function CanvasEditorPage() {
                   {editorLabels ? (
                     <Card className='print-editor-properties-panel' height='100%' padding={3} variant='muted'>
                       <VStack align='stretch' gap={3}>
+                        <Heading level={3}>{editorLabels.pageSettings}</Heading>
+                        {pageSize ? <>
+                          <Selector label={editorLabels.pagePreset} value='custom' onChange={(value) => {
+                            const presets: Record<string, [number, number]> = { a4: [210, 297], a3: [297, 420], a5: [148, 210], letter: [215.9, 279.4] };
+                            const preset = presets[value];
+
+                            if (preset) changePageSize(preset[0], preset[1]);
+                          }} options={[
+                            { value: 'custom', label: editorLabels.pageCustom }, { value: 'a4', label: 'A4' },
+                            { value: 'a3', label: 'A3' }, { value: 'a5', label: 'A5' }, { value: 'letter', label: 'Letter' },
+                          ]} />
+                          <HStack gap={2}>
+                            <Button label={editorLabels.portrait} size='sm' variant='secondary' onClick={() => changePageSize(Math.min(pageSize.width, pageSize.height), Math.max(pageSize.width, pageSize.height))} />
+                            <Button label={editorLabels.landscape} size='sm' variant='secondary' onClick={() => changePageSize(Math.max(pageSize.width, pageSize.height), Math.min(pageSize.width, pageSize.height))} />
+                          </HStack>
+                          <NumberInput label={editorLabels.pageWidth} min={40} max={2000} value={pageSize.width} onChange={(value) => changePageSize(value, pageSize.height)} />
+                          <NumberInput label={editorLabels.pageHeight} min={40} max={2000} value={pageSize.height} onChange={(value) => changePageSize(pageSize.width, value)} />
+                        </> : <Text size='sm'>{editorLabels.pageSizeUnavailable}</Text>}
+                        <Heading level={3}>{editorLabels.arrange}</Heading>
+                        <Text size='sm' color='secondary'>{editorLabels.arrangeHelp}</Text>
+                        <div className='print-editor-arrange-tools'>
+                          {([
+                            ['left', editorLabels.alignLeft, AlignStartVertical], ['center', editorLabels.alignCenter, AlignCenterVertical], ['right', editorLabels.alignRight, AlignEndVertical],
+                            ['top', editorLabels.alignTop, AlignStartHorizontal], ['middle', editorLabels.alignMiddle, AlignCenterHorizontal], ['bottom', editorLabels.alignBottom, AlignEndHorizontal],
+                            ['distributeX', editorLabels.distributeHorizontal, Space], ['distributeY', editorLabels.distributeVertical, Space],
+                          ] as const).map(([action, label, Icon]) => (
+                            <Button key={action} icon={<Icon size={16} style={action === 'distributeY' ? { transform: 'rotate(90deg)' } : undefined} />} label={label} tooltip={label} isIconOnly size='sm' variant='secondary'
+                              isDisabled={!pageSize || selection.length < (action.startsWith('distribute') ? 3 : 1) || selection.some((item) => Boolean(item.schema.rotate))}
+                              onClick={() => applyPositions(action)} />
+                          ))}
+                        </div>
+                        <Text size='sm'>{editorLabels.anchor}</Text>
+                        <div className='print-editor-anchor-grid'>
+                          {(['top', 'middle', 'bottom'] as const).flatMap((vertical) => (['left', 'center', 'right'] as const).map((horizontal) => {
+                            const label = `${editorLabels.anchor}: ${{ left: editorLabels.alignLeft, center: editorLabels.alignCenter, right: editorLabels.alignRight }[horizontal]} · ${{ top: editorLabels.alignTop, middle: editorLabels.alignMiddle, bottom: editorLabels.alignBottom }[vertical]}`;
+
+                            return <Button key={`${vertical}-${horizontal}`} label={label} tooltip={label} size='sm' variant='secondary'
+                              isDisabled={!pageSize || !selection.length || selection.some((item) => Boolean(item.schema.rotate))}
+                              onClick={() => applyPositions('anchor', horizontal, vertical)}>•</Button>;
+                          }))}
+                        </div>
+                        {selection.some((item) => Boolean(item.schema.rotate)) ? <Text size='sm'>{editorLabels.rotatedArrangeUnavailable}</Text> : null}
                         <Heading level={3}>{editorLabels.properties}</Heading>
                         {!selectedSchema ? <Text color='secondary' size='sm'>{editorLabels.selectElement}</Text> : <>
                         <Text size='sm'>{({ text: editorLabels.addText, image: editorLabels.addImage, qrcode: editorLabels.addQrCode, code128: editorLabels.addBarcode, line: editorLabels.addLine, rectangle: editorLabels.addRectangle, ellipse: editorLabels.addEllipse, table: editorLabels.addTable } as Record<string, string>)[selectedSchema.schema.type] || editorLabels.properties}</Text>
@@ -826,6 +965,11 @@ export default function CanvasEditorPage() {
                         ) : null}
                         {selectedSchema.schema.type === 'text' ? (
                           <>
+                            <Selector label={editorLabels.font} value={String(selectedSchema.schema.fontName || 'Peyda')} onChange={(fontName) => updateSelectedSchema({ fontName })} options={[
+                              { value: 'Peyda', label: editorLabels.fontRegular }, { value: 'Peyda Medium', label: editorLabels.fontMedium },
+                              { value: 'Peyda SemiBold', label: editorLabels.fontSemiBold }, { value: 'Peyda Bold', label: editorLabels.fontBold },
+                              { value: 'Roboto', label: editorLabels.fontLegacy },
+                            ]} />
                             <Selector label={editorLabels.alignment} value={String(selectedSchema.schema.alignment || 'right')} onChange={(alignment) => updateSelectedSchema({ alignment })} options={[
                               { value: 'right', label: editorLabels.alignRight }, { value: 'center', label: editorLabels.alignCenter }, { value: 'left', label: editorLabels.alignLeft },
                             ]} />
