@@ -177,6 +177,26 @@
   padding: 8px 12px 12px;
 }
 
+/* DayFlow's own day-view panel repeats the Jalali month already shown in our
+   workspace sidebar. Keep the workspace calendar's single right-side preview. */
+.workspace-calendar-canvas .df-right-panel {
+  display: none;
+}
+
+/* Make timeline divisions readable while keeping light/dark theme tokens. */
+.workspace-calendar-canvas .df-calendar-container .df-time-grid-row,
+.workspace-calendar-canvas .df-calendar-container .df-time-grid-boundary {
+  border-top-color: var(--border-primary-hover, var(--border-primary));
+}
+
+.workspace-calendar-canvas .df-calendar-container .df-time-grid-cell {
+  border-right-color: var(--border-primary-hover, var(--border-primary));
+}
+
+.workspace-calendar-canvas .df-calendar-container .df-time-grid-row[data-half-hour-lines='true']::after {
+  border-top-color: var(--border-primary-hover, var(--border-primary));
+}
+
 .workspace-calendar-view-picker {
   display: flex;
   min-width: 0;
