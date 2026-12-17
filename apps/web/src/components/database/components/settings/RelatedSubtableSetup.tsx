@@ -1,7 +1,7 @@
 import { nanoid } from 'nanoid';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { v5 as uuidv5 } from 'uuid';
+import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import * as Y from 'yjs';
 
 import { FieldType, useDatabase, useDatabaseContext } from '@/application/database-yjs';
@@ -16,15 +16,18 @@ import { RelationLimit } from '@/application/database-yjs/fields/relation/relati
 import { createRelationField, setRelationTypeOptionValues } from '@/application/database-yjs/fields/relation/utils';
 import { getTypeOptions } from '@/application/database-yjs/fields/type_option';
 import { runDatabaseAction } from '@/application/database-yjs/history';
-import { assertLineItemOwner, markRelatedSubtable, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { readInvalidPendingSubtableCreationKeys, readPendingSubtableCreations, removeInvalidPendingSubtableCreation, removePendingSubtableCreation, writePendingSubtableCreation, type PendingSubtableCreation } from '@/application/database-yjs/pending-subtable-creation';
+import { assertLineItemOwner, assertLineItemProduct, markRelatedSubtable, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
 import { initialDatabaseRow } from '@/application/database-yjs/row';
 import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
 import { generateRowMeta, getRowKey } from '@/application/database-yjs/row_meta';
+import { invalidateWorkspaceDatabaseCatalog } from '@/application/services/domains/view';
 import { AccessLevel, ViewLayout, type YDatabase, type YDatabaseField, type YDatabaseFieldSettings, type YDatabaseRow, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
-import { isDatabaseContainer } from '@/application/view-utils';
+import { getDatabaseIdFromExtra, isDatabaseContainer } from '@/application/view-utils';
 import { loadRelationDatabaseCandidates, type RelationDatabaseCandidate } from '@/components/database/components/property/relation/relationDatabaseCandidates';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -85,11 +88,25 @@ export default function RelatedSubtableSetup({
   const [productDatabaseId, setProductDatabaseId] = useState(initialProductDatabaseId || '');
   const [error, setError] = useState('');
   const [issued, setIssued] = useState<Destination | 'unconfirmed'>();
+  const [activePendingId, setActivePendingId] = useState<string>();
+  const [pendingToForget, setPendingToForget] = useState<PendingSubtableCreation>();
+  const [invalidPendingToForget, setInvalidPendingToForget] = useState<string>();
+  const [pendingCreations, setPendingCreations] = useState(() => readPendingSubtableCreations(database));
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const pendingFieldIds = useRef(new Map<string, string>());
 
   const workspaceId = context.workspaceId;
+
+  useEffect(() => {
+    if (!database) return;
+    const update = () => setPendingCreations(readPendingSubtableCreations(database));
+
+    update();
+    database.observe(update);
+    return () => database.unobserve(update);
+  }, [database]);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,7 +118,7 @@ export default function RelatedSubtableSetup({
       if (!cancelled) setChoices({ state: 'error' });
     });
     return () => { cancelled = true; };
-  }, [workspaceId]);
+  }, [workspaceId, catalogRevision]);
 
   const sourceId = database?.get(K.id) ?? context.databaseDoc.guid;
   const items = choices.state === 'loaded' ? choices.items.filter((item) => item.databaseId !== sourceId) : [];
@@ -120,7 +137,9 @@ export default function RelatedSubtableSetup({
   }, [database, sourceId]);
   const selectedProductRelation = productRelations.find((field) => field.id === productFieldId);
   const productDatabase = items.find((item) => item.databaseId === productDatabaseId);
-  const disabled = busy || issued === 'unconfirmed' || (!issued && (mode === 'new' ? !name.trim() :
+  const relevantPending = pendingCreations.filter((item) => item.replaceFieldId === replaceFieldId);
+  const invalidPendingKeys = readInvalidPendingSubtableCreationKeys(database);
+  const disabled = busy || invalidPendingKeys.length > 0 || issued === 'unconfirmed' || (!issued && relevantPending.length > 0) || (!issued && (mode === 'new' ? !name.trim() :
     mode === 'line-items' ? !name.trim() || !productDatabaseId || Boolean(replaceFieldId && productDatabaseId !== initialProductDatabaseId) || (!selectedProductRelation && !productDatabase) : !target));
 
   useEffect(() => {
@@ -134,12 +153,99 @@ export default function RelatedSubtableSetup({
     }
   }, [initialProductDatabaseId, productFieldId, productDatabaseId, productRelations]);
 
+  function resumePending(pending: PendingSubtableCreation) {
+    if (busyRef.current) return;
+    const matches = items.filter((item) => item.displayView.view_id === pending.requestViewId || item.viewId === pending.requestViewId);
+    const destination = pending.destinationDatabaseId && pending.destinationViewId
+      ? { id: pending.destinationDatabaseId, viewId: pending.destinationViewId, name: pending.name }
+      : matches.length === 1 ? { id: matches[0].databaseId, viewId: matches[0].viewId, name: pending.name } : undefined;
+
+    if (!destination) {
+      setError(String(t('relatedSubtables.pendingNotFound')));
+      return;
+    }
+
+    setMode(pending.mode);
+    setName(pending.name);
+    setProductDatabaseId(pending.productDatabaseId);
+    setProductFieldId(pending.productFieldId);
+    setActivePendingId(pending.requestViewId);
+    setIssued(destination);
+    setError('');
+  }
+
+  async function forgetPending(pending: PendingSubtableCreation) {
+    if (busyRef.current || !context.loadViewMeta || !database) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const source = await context.loadViewMeta(context.databasePageId, undefined, { authoritative: true });
+      const current = latest.current;
+      const saved = readPendingSubtableCreations(database).find((item) => item.requestViewId === pending.requestViewId);
+
+      if (!mounted.current || current.database !== database || current.context.databaseDoc !== context.databaseDoc ||
+          current.context.workspaceId !== workspaceId || current.context.databasePageId !== context.databasePageId ||
+          current.context.activeViewId !== context.activeViewId ||
+          current.context.canWrite !== true || current.context.readOnly || current.context.dataSource?.type === 'history' ||
+          !source || source.view_id !== context.databasePageId || source.is_locked ||
+          (source.workspace_id && source.workspace_id !== workspaceId) ||
+          (source.access_level ?? AccessLevel.ReadOnly) < AccessLevel.ReadAndWrite ||
+          !saved || JSON.stringify(saved) !== JSON.stringify(pending)) throw new Error('Pending setup changed');
+
+      runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.creation.forget', policy: 'skip' }, () => {
+        removePendingSubtableCreation(database, pending.requestViewId);
+      });
+      if (activePendingId === pending.requestViewId) {
+        setActivePendingId(undefined);
+        setIssued(undefined);
+      }
+    } catch {
+      if (mounted.current) setError(String(t('relatedSubtables.setupFailed')));
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  async function forgetInvalidPending(key: string) {
+    if (busyRef.current || !context.loadViewMeta || !database) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const source = await context.loadViewMeta(context.databasePageId, undefined, { authoritative: true });
+      const current = latest.current;
+
+      if (!mounted.current || current.database !== database || current.context.databaseDoc !== context.databaseDoc ||
+          current.context.workspaceId !== workspaceId || current.context.databasePageId !== context.databasePageId ||
+          current.context.activeViewId !== context.activeViewId || current.context.canWrite !== true ||
+          current.context.readOnly || current.context.dataSource?.type === 'history' || !source ||
+          source.view_id !== context.databasePageId || source.is_locked ||
+          (source.workspace_id && source.workspace_id !== workspaceId) ||
+          (source.access_level ?? AccessLevel.ReadOnly) < AccessLevel.ReadAndWrite) throw new Error('Pending setup changed');
+
+      let removed = false;
+
+      runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.creation.forget-invalid', policy: 'skip' }, () => {
+        removed = removeInvalidPendingSubtableCreation(database, key);
+      });
+      if (!removed) throw new Error('Pending setup changed');
+    } catch {
+      if (mounted.current) setError(String(t('relatedSubtables.setupFailed')));
+    } finally {
+      busyRef.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
   async function submit() {
     if (busyRef.current || disabled || !context.loadViewMeta || !database) return;
     busyRef.current = true;
     setBusy(true);
     setError('');
     let createdId = issued && typeof issued !== 'string' ? issued : undefined;
+    let pendingRequestViewId = activePendingId;
     let newRequest = false;
 
     const assertCurrent = () => {
@@ -151,6 +257,21 @@ export default function RelatedSubtableSetup({
         current.context.canWrite !== true || current.context.readOnly || current.context.dataSource?.type === 'history') {
         throw new Error('source changed');
       }
+
+      if (readInvalidPendingSubtableCreationKeys(database).length > 0) {
+        throw new Error('Pending subtable metadata is invalid');
+      }
+
+      if (pendingRequestViewId) {
+        const pending = readPendingSubtableCreations(database).find((item) => item.requestViewId === pendingRequestViewId);
+
+        if (!pending || pending.mode !== mode || pending.replaceFieldId !== replaceFieldId ||
+            (mode === 'line-items' && (pending.productDatabaseId !== productDatabaseId || pending.productFieldId !== productFieldId)) ||
+            (createdId && pending.destinationDatabaseId &&
+              (pending.destinationDatabaseId !== createdId.id || pending.destinationViewId !== createdId.viewId))) {
+          throw new Error('Pending subtable setup changed');
+        }
+      }
     };
 
     const getSource = async () => {
@@ -158,6 +279,7 @@ export default function RelatedSubtableSetup({
 
       assertCurrent();
       if (!view || view.view_id !== context.databasePageId || view.is_locked ||
+          (view.workspace_id && view.workspace_id !== workspaceId) ||
           (view.access_level !== undefined && view.access_level < AccessLevel.ReadAndWrite)) {
         throw new Error('source not writable');
       }
@@ -197,10 +319,54 @@ export default function RelatedSubtableSetup({
       const legacyBeforeMigration = replaceFieldId
         ? database.get(K.fields)?.get(replaceFieldId) as YDatabaseField | undefined
         : undefined;
+
+      if (mode === 'line-items' && productFieldId) {
+        const productField = database.get(K.fields)?.get(productFieldId) as YDatabaseField | undefined;
+
+        if (!productField || Number(productField.get(K.type)) !== FieldType.Relation ||
+            parseRelationTypeOption(productField).database_id !== productDatabaseId) {
+          throw new Error('Product relation changed before setup');
+        }
+      }
+
+      if (replaceFieldId && (!legacyBeforeMigration || Number(legacyBeforeMigration.get(K.type)) !== FieldType.Relation ||
+          parseRelationTypeOption(legacyBeforeMigration).database_id !== productDatabaseId)) {
+        throw new Error('Original product relation changed before conversion');
+      }
+
       const pendingMigrationTarget = (legacyBeforeMigration as Y.Map<unknown> | undefined)
         ?.get(RELATED_SUBTABLE_PENDING_MIGRATION_KEY);
 
       if (createdId) {
+        if (pendingRequestViewId) {
+          const pending = readPendingSubtableCreations(database).find((item) => item.requestViewId === pendingRequestViewId);
+
+          if (!pending || pending.mode !== mode || pending.replaceFieldId !== replaceFieldId ||
+              (mode === 'line-items' && (pending.productDatabaseId !== productDatabaseId || pending.productFieldId !== productFieldId)) ||
+              (pending.destinationDatabaseId && (pending.destinationDatabaseId !== createdId.id || pending.destinationViewId !== createdId.viewId))) {
+            throw new Error('Pending subtable setup changed');
+          }
+
+          const recoveredView = await context.loadViewMeta(pending.requestViewId, undefined, { authoritative: true });
+
+          assertCurrent();
+          if (!recoveredView || recoveredView.view_id !== pending.requestViewId ||
+              recoveredView.parent_view_id !== pending.parentViewId || recoveredView.is_locked ||
+              (recoveredView.workspace_id && recoveredView.workspace_id !== workspaceId) ||
+              (recoveredView.access_level ?? AccessLevel.ReadOnly) < AccessLevel.ReadAndWrite ||
+              getDatabaseIdFromExtra(recoveredView) !== createdId.id) {
+            throw new Error('Pending subtable identity is not confirmed');
+          }
+
+          if (!pending.destinationDatabaseId) {
+            runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.creation.confirm', policy: 'skip' }, () => {
+              writePendingSubtableCreation(database, {
+                ...pending, destinationDatabaseId: createdId!.id, destinationViewId: createdId!.viewId,
+              });
+            });
+          }
+        }
+
         destination = createdId;
       } else if (mode === 'line-items' && replaceFieldId &&
         typeof pendingMigrationTarget === 'string') {
@@ -226,21 +392,49 @@ export default function RelatedSubtableSetup({
         }
 
         if (!parent || parent.view_id !== parentId || isDatabaseContainer(parent) || parent.is_locked ||
+            (parent.workspace_id && parent.workspace_id !== workspaceId) ||
             (parent.access_level !== undefined && parent.access_level < AccessLevel.ReadAndWrite)) {
           throw new Error('parent not writable');
         }
 
+        if (readPendingSubtableCreations(database).some((item) => item.replaceFieldId === replaceFieldId)) {
+          throw new Error('Pending subtable setup must be resolved first');
+        }
+
+        const requestViewId = uuidv4();
+        const pending: PendingSubtableCreation = {
+          version: 1,
+          requestViewId,
+          parentViewId: parent.view_id,
+          mode,
+          name: name.trim(),
+          productDatabaseId,
+          productFieldId,
+          replaceFieldId,
+        };
+
+        runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.creation.reserve', policy: 'skip' }, () => {
+          writePendingSubtableCreation(database, pending);
+        });
+        pendingRequestViewId = requestViewId;
+        if (mounted.current) setActivePendingId(requestViewId);
         newRequest = true;
         const result = await context.addPage(parent.view_id, {
           layout: ViewLayout.Grid,
           name: name.trim(),
           initial_row_count: 0,
+          view_id: requestViewId,
         });
 
         if (!result.database_id || !result.view_id) throw new Error('creation not confirmed');
         createdId = { id: result.database_id, name: name.trim(), viewId: result.view_id };
-        if (mounted.current) setIssued(createdId);
         assertCurrent();
+        runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.creation.confirm', policy: 'skip' }, () => {
+          writePendingSubtableCreation(database, {
+            ...pending, destinationDatabaseId: result.database_id!, destinationViewId: result.view_id,
+          });
+        });
+        if (mounted.current) setIssued(createdId);
         destination = createdId;
       } else {
         if (!target || !context.loadView) throw new Error('target missing');
@@ -310,9 +504,9 @@ export default function RelatedSubtableSetup({
           }
 
           const schemaIds = {
-            product: uuidv5(`${destination.id}:${selectedProductRelation?.id ?? productDatabaseId}:product`, uuidv5.URL),
-            quantity: uuidv5(`${destination.id}:${selectedProductRelation?.id ?? productDatabaseId}:quantity`, uuidv5.URL),
-            unitPrice: uuidv5(`${destination.id}:${selectedProductRelation?.id ?? productDatabaseId}:unit-price`, uuidv5.URL),
+            product: uuidv5(`${destination.id}:${productFieldId || productDatabaseId}:product`, uuidv5.URL),
+            quantity: uuidv5(`${destination.id}:${productFieldId || productDatabaseId}:quantity`, uuidv5.URL),
+            unitPrice: uuidv5(`${destination.id}:${productFieldId || productDatabaseId}:unit-price`, uuidv5.URL),
           };
 
           runDatabaseAction(targetDatabase.doc, {
@@ -354,17 +548,20 @@ export default function RelatedSubtableSetup({
       const pendingMetadataKey = `hambaftPendingSubtable:${uuidv5(pendingKey, uuidv5.URL)}`;
       const databaseMetadata = database as Y.Map<unknown>;
       const persistedPendingId = databaseMetadata.get(pendingMetadataKey);
-      let fieldId = typeof persistedPendingId === 'string' ? persistedPendingId : pendingFieldIds.current.get(pendingKey);
+      const savedFieldId = typeof persistedPendingId === 'string' ? persistedPendingId : pendingFieldIds.current.get(pendingKey);
+      const fieldId = savedFieldId || (replaceFieldId && mode === 'line-items'
+        ? uuidv5(`${sourceId}:${replaceFieldId}:${destination.id}:subtable`, uuidv5.URL)
+        : pendingRequestViewId
+          ? uuidv5(`${sourceId}:${pendingRequestViewId}:subtable`, uuidv5.URL)
+          : nanoid(6));
 
-      if (!fieldId) {
-        fieldId = replaceFieldId && mode === 'line-items'
-          ? uuidv5(`${sourceId}:${replaceFieldId}:${destination.id}:subtable`, uuidv5.URL)
-          : nanoid(6);
+      if (!savedFieldId) {
         pendingFieldIds.current.set(pendingKey, fieldId);
         runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.reserve', policy: 'skip' }, () => {
           databaseMetadata.set(pendingMetadataKey, fieldId);
         });
       }
+
       let subtableField = fields.get(fieldId) as YDatabaseField | undefined;
 
       if (subtableField && (Number(subtableField.get(K.type)) !== FieldType.Relation ||
@@ -511,8 +708,9 @@ export default function RelatedSubtableSetup({
             for (const productRowId of productIds) {
               if (!liveProductRowIds?.has(productRowId)) throw new Error('A linked product row is unavailable');
               const childRowId = uuidv5(`${sourceId}:${replaceFieldId}:${destination.id}:${ownerRowId}:${productRowId}`, uuidv5.URL);
+              let mustVerifyExisting = childRowIds.has(childRowId);
 
-              if (!childRowIds.has(childRowId)) {
+              if (!mustVerifyExisting) {
                 const rowDoc = new Y.Doc({ guid: childRowId }) as YDoc;
 
                 try {
@@ -552,6 +750,7 @@ export default function RelatedSubtableSetup({
 
                     if (!refreshedIds?.includes(childRowId)) throw createError;
                     refreshedIds.forEach((id) => childRowIds.add(id));
+                    mustVerifyExisting = true;
                   } finally {
                     if (refreshed.binding) context.scheduleDeferredCleanup?.(refreshed.doc.guid);
                   }
@@ -560,7 +759,9 @@ export default function RelatedSubtableSetup({
                 }
 
                 childRowIds.add(childRowId);
-              } else {
+              }
+
+              if (mustVerifyExisting) {
                 if (!subtableReciprocalFieldId || !context.createRow) throw new Error('Invoice row could not be linked to its child row');
                 const openedRowDoc = await context.createRow(getRowKey(child.doc.guid, childRowId));
 
@@ -577,7 +778,9 @@ export default function RelatedSubtableSetup({
                 }
 
                 const currentOwners = getRelationRowIdsFromCell(childCells.get(subtableReciprocalFieldId));
+                const currentProducts = getRelationRowIdsFromCell(childCells.get(schemaIds.product));
 
+                assertLineItemProduct(currentProducts, productRowId);
                 assertLineItemOwner(currentOwners, ownerRowId);
                 if (!currentOwners.includes(ownerRowId)) {
                   const result = setRelationCellRowIds(childRowDoc, subtableReciprocalFieldId, [ownerRowId], actorUid);
@@ -626,6 +829,7 @@ export default function RelatedSubtableSetup({
 
       runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.finish', policy: 'skip' }, () => {
         if (databaseMetadata.get(pendingMetadataKey) === fieldId) databaseMetadata.delete(pendingMetadataKey);
+        if (pendingRequestViewId) removePendingSubtableCreation(database, pendingRequestViewId);
       });
       onClose();
     } catch (error) {
@@ -633,6 +837,8 @@ export default function RelatedSubtableSetup({
         if (newRequest && !createdId) setIssued('unconfirmed');
         const errorKey = (error as Error)?.message === 'subtable-target-not-writable'
           ? 'relatedSubtables.targetNotWritable'
+          : (error as Error)?.message === 'Pending subtable identity is not confirmed'
+            ? 'relatedSubtables.pendingIdentityMismatch'
           : createdId ? 'relatedSubtables.attachFailed'
             : newRequest ? 'relatedSubtables.createUnconfirmed' : 'relatedSubtables.setupFailed';
 
@@ -651,6 +857,40 @@ export default function RelatedSubtableSetup({
           <DialogTitle>{t('relatedSubtables.add')}</DialogTitle>
           <DialogDescription>{t(mode === 'line-items' ? 'relatedSubtables.lineItemsAbout' : 'relatedSubtables.about')}</DialogDescription>
         </DialogHeader>
+        {invalidPendingKeys.length > 0 && (
+          <section aria-label={String(t('relatedSubtables.pendingCorruptTitle'))} className='flex flex-col gap-2 rounded border border-border-primary p-3'>
+            <p role='alert' className='text-sm text-text-secondary'>{t('relatedSubtables.pendingCorruptAbout')}</p>
+            {invalidPendingKeys.map((key) => (
+              <Button key={key} type='button' size='sm' variant='outline' disabled={busy}
+                onClick={() => setInvalidPendingToForget(key)}>{t('relatedSubtables.pendingForgetInvalid')}</Button>
+            ))}
+          </section>
+        )}
+        {relevantPending.length > 0 && (
+          <section aria-label={String(t('relatedSubtables.pendingTitle'))} className='flex flex-col gap-2 rounded border border-border-primary p-3'>
+            <p className='text-sm font-medium'>{t('relatedSubtables.pendingTitle')}</p>
+            <p className='text-sm text-text-secondary'>{t('relatedSubtables.pendingAbout')}</p>
+            <ul className='flex flex-col gap-3'>
+              {relevantPending.map((pending) => (
+                <li key={pending.requestViewId} className='flex flex-wrap items-center gap-2'>
+                  <span className='min-w-0 flex-1 break-words'><bdi>{pending.name}</bdi></span>
+                  <Button type='button' size='sm' variant='outline' disabled={busy || (!pending.destinationDatabaseId && choices.state !== 'loaded')}
+                    onClick={() => resumePending(pending)}>{t('relatedSubtables.pendingResume')}</Button>
+                  <Button type='button' size='sm' variant='outline' disabled={busy}
+                    onClick={() => setPendingToForget(pending)}>{t('relatedSubtables.pendingForget')}</Button>
+                </li>
+              ))}
+            </ul>
+            {relevantPending.some((pending) => !pending.destinationDatabaseId) && (
+              <Button type='button' size='sm' variant='outline' disabled={busy || choices.state === 'loading'}
+                onClick={() => {
+                  invalidateWorkspaceDatabaseCatalog(workspaceId);
+                  setChoices({ state: 'loading' });
+                  setCatalogRevision((revision) => revision + 1);
+                }}>{t('relatedSubtables.pendingRefresh')}</Button>
+            )}
+          </section>
+        )}
         {!issued && (
           <fieldset disabled={busy} className='flex min-w-0 flex-col gap-3'>
             <legend className='sr-only'>{t('relatedSubtables.destination')}</legend>
@@ -711,6 +951,25 @@ export default function RelatedSubtableSetup({
           <Button type='button' variant='outline' disabled={busy} onClick={onClose}>{t('button.cancel')}</Button>
           <Button type='button' disabled={disabled} onClick={() => void submit()}>{t(busy ? 'loading' : 'relatedSubtables.add')}</Button>
         </DialogFooter>
+        <AlertDialog open={Boolean(pendingToForget || invalidPendingToForget)} onOpenChange={(open) => {
+          if (!open) { setPendingToForget(undefined); setInvalidPendingToForget(undefined); }
+        }}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t('relatedSubtables.pendingForgetTitle')}</AlertDialogTitle>
+              <AlertDialogDescription>{t('relatedSubtables.pendingForgetWarning')}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t('button.cancel')}</AlertDialogCancel>
+              <AlertDialogAction onClick={() => {
+                if (pendingToForget) void forgetPending(pendingToForget);
+                else if (invalidPendingToForget) void forgetInvalidPending(invalidPendingToForget);
+              }}>
+                {t('relatedSubtables.pendingForget')}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

@@ -1,13 +1,14 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
+import { readPendingSubtableCreations, removePendingSubtableCreation, writePendingSubtableCreation } from '@/application/database-yjs/pending-subtable-creation';
 import { getRelatedSubtableSnapshot, isRelatedSubtableLineItems, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
-import { AccessLevel, ViewLayout, type YDatabase, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
+import { AccessLevel, ViewLayout, type YDatabase, type YDatabaseField, type YDatabaseRow, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 
 import RelatedSubtableSetup from '../RelatedSubtableSetup';
 
@@ -58,11 +59,16 @@ function fixture(
   const target = database('expense');
 
   seed?.(source);
+  let defaultRequestViewId = '';
   const loadViewMeta = jest.fn(async (id: string) => ({
-    view_id: id, parent_view_id: 'folder', access_level: AccessLevel.ReadAndWrite, layout: ViewLayout.Document, extra: null,
+    view_id: id, parent_view_id: 'folder', access_level: AccessLevel.ReadAndWrite, layout: ViewLayout.Document,
+    extra: id === defaultRequestViewId ? { database_id: 'created' } : null,
   }));
   const loadView = jest.fn(async () => target.doc);
-  const addPage = jest.fn(async () => ({ database_id: 'created', view_id: 'created-view' }));
+  const addPage = jest.fn(async (_parentId: string, payload: { view_id: string }) => {
+    defaultRequestViewId = payload.view_id;
+    return { database_id: 'created', view_id: 'created-view' };
+  });
 
   mockDatabase = source.data;
   mockContext = {
@@ -74,8 +80,9 @@ function fixture(
   });
   const onClose = jest.fn();
 
-  render(<RelatedSubtableSetup onClose={onClose} {...setupOptions} />);
-  return { source, target, loadViewMeta, loadView, addPage, onClose };
+  const rendered = render(<RelatedSubtableSetup onClose={onClose} {...setupOptions} />);
+
+  return { source, target, loadViewMeta, loadView, addPage, onClose, unmount: rendered.unmount };
 }
 
 function chooseTarget() {
@@ -118,11 +125,227 @@ it('creates the named table once through the existing folder endpoint, then atta
   await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
   expect(f.addPage).toHaveBeenCalledTimes(1);
   expect(f.addPage).toHaveBeenCalledWith('folder', {
-    name: 'سفارش‌ها', layout: ViewLayout.Grid, initial_row_count: 0,
+    name: 'سفارش‌ها', layout: ViewLayout.Grid, initial_row_count: 0, view_id: expect.any(String),
   });
   const [id] = JSON.parse(getRelatedSubtableSnapshot(f.source.data)) as string[];
 
   expect(readRelatedSubtable(f.source.data.get(K.fields).get(id))).toBe('created');
+});
+
+it('resumes a confirmed table after closing and reloading without creating a second table', async () => {
+  const child = database('created');
+  let requestedViewId = '';
+  let authoritativeDatabaseId = 'different';
+  const addPage = jest.fn(async (_parent: string, payload: { view_id: string }) => {
+    requestedViewId = payload.view_id;
+    return { database_id: 'created', view_id: 'created-view' };
+  });
+  const loadViewMeta = jest.fn(async (id: string) => ({
+    view_id: id, parent_view_id: 'folder', workspace_id: 'ws', access_level: AccessLevel.ReadAndWrite,
+    layout: ViewLayout.Document, extra: id === requestedViewId ? { database_id: authoritativeDatabaseId } : null,
+  }));
+  const loadView = jest.fn().mockRejectedValueOnce(new Error('temporary target failure')).mockResolvedValue(child.doc);
+  const f = fixture({ addPage, loadView, loadViewMeta });
+
+  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.targetNotWritable');
+  expect(readPendingSubtableCreations(f.source.data)).toHaveLength(1);
+  f.unmount();
+
+  const restored = new Y.Doc();
+
+  Y.applyUpdate(restored, Y.encodeStateAsUpdate(f.source.doc));
+  mockDatabase = restored.getMap(E.data_section).get(E.database) as YDatabase;
+  mockContext = { ...mockContext, databaseDoc: restored };
+  const onClose = jest.fn();
+
+  render(<RelatedSubtableSetup onClose={onClose} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'relatedSubtables.pendingResume' }));
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.pendingIdentityMismatch');
+  expect(JSON.parse(getRelatedSubtableSnapshot(mockDatabase))).toEqual([]);
+  expect(addPage).toHaveBeenCalledTimes(1);
+  authoritativeDatabaseId = 'created';
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(addPage).toHaveBeenCalledTimes(1);
+  expect(readPendingSubtableCreations(mockDatabase)).toEqual([]);
+  expect(JSON.parse(getRelatedSubtableSnapshot(mockDatabase))).toHaveLength(1);
+});
+
+it('recovers an unconfirmed response only through the exact requested view, never a matching name', async () => {
+  mockCandidates.mockClear();
+  const child = database('created');
+  let requestedViewId = '';
+  const addPage = jest.fn(async (_parent: string, payload: { view_id: string }) => {
+    requestedViewId = payload.view_id;
+    throw new Error('connection lost after request');
+  });
+  const loadViewMeta = jest.fn(async (id: string) => ({
+    view_id: id, parent_view_id: 'folder', workspace_id: 'ws', access_level: AccessLevel.ReadAndWrite,
+    layout: ViewLayout.Document, extra: id === requestedViewId ? { database_id: 'created' } : null,
+  }));
+  const f = fixture({ addPage, loadView: jest.fn(async () => child.doc), loadViewMeta });
+
+  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.createUnconfirmed');
+  expect(readPendingSubtableCreations(f.source.data)[0]?.requestViewId).toBe(requestedViewId);
+  f.unmount();
+
+  const restored = new Y.Doc();
+
+  Y.applyUpdate(restored, Y.encodeStateAsUpdate(f.source.doc));
+  mockDatabase = restored.getMap(E.data_section).get(E.database) as YDatabase;
+  mockContext = { ...mockContext, databaseDoc: restored };
+  mockCandidates.mockResolvedValue({ candidates: [
+    { databaseId: 'other', viewId: 'other-view', displayView: { view_id: 'other-container', name: 'سفارش‌ها' }, path: ['سفارش‌ها'] },
+  ] });
+  const onClose = jest.fn();
+
+  render(<RelatedSubtableSetup onClose={onClose} />);
+  await screen.findByRole('option', { name: 'سفارش‌ها' });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingResume' }));
+  expect(screen.getByRole('alert').textContent).toBe('relatedSubtables.pendingNotFound');
+  expect(addPage).toHaveBeenCalledTimes(1);
+
+  mockCandidates.mockResolvedValue({ candidates: [
+    { databaseId: 'created', viewId: 'created-view', displayView: { view_id: requestedViewId, name: 'سفارش‌ها' }, path: ['سفارش‌ها'] },
+  ] });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingRefresh' }));
+  await waitFor(() => expect(mockCandidates).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect((screen.getByRole('button', { name: 'relatedSubtables.pendingResume' })).disabled).toBe(false));
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingResume' }));
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(addPage).toHaveBeenCalledTimes(1);
+  expect(readPendingSubtableCreations(mockDatabase)).toEqual([]);
+});
+
+it('resumes a product-relation conversion after reload using the original child database', async () => {
+  const child = database('created');
+  const products = database('products');
+  let failProductsOnce = true;
+  const f = fixture({
+    getViewIdFromDatabaseId: jest.fn(async (id: string) => `${id}-view`),
+    loadView: jest.fn(async (_id: string, _a: unknown, _b: unknown, options?: { databaseId?: string }) => {
+      if (options?.databaseId === 'products' && failProductsOnce) {
+        failProductsOnce = false;
+        throw new Error('temporary product load failure');
+      }
+
+      return options?.databaseId === 'products' ? products.doc : child.doc;
+    }),
+  }, { initialProductDatabaseId: 'products', initialName: 'کالا', replaceFieldId: 'product-link' }, (source) => {
+    source.fields.set('product-link', createRelationField('product-link', { database_id: 'products', name: 'کالا' }));
+  });
+
+  fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.attachFailed');
+  expect(readPendingSubtableCreations(f.source.data)).toHaveLength(1);
+  f.unmount();
+
+  const restored = new Y.Doc();
+
+  Y.applyUpdate(restored, Y.encodeStateAsUpdate(f.source.doc));
+  mockDatabase = restored.getMap(E.data_section).get(E.database) as YDatabase;
+  mockContext = { ...mockContext, databaseDoc: restored };
+  const onClose = jest.fn();
+
+  render(<RelatedSubtableSetup onClose={onClose} initialProductDatabaseId='products' initialName='کالا' replaceFieldId='product-link' />);
+  fireEvent.click(await screen.findByRole('button', { name: 'relatedSubtables.pendingResume' }));
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  expect(f.addPage).toHaveBeenCalledTimes(1);
+  expect(readPendingSubtableCreations(mockDatabase)).toEqual([]);
+  const [relationId] = JSON.parse(getRelatedSubtableSnapshot(mockDatabase)) as string[];
+
+  expect(readRelatedSubtable(mockDatabase.get(K.fields).get(relationId))).toBe('created');
+  expect(isRelatedSubtableLineItems(mockDatabase.get(K.fields).get(relationId))).toBe(true);
+});
+
+it('does not reattach or recreate a pending record removed while the request is in flight', async () => {
+  const child = database('created');
+  let resolveCreate!: (result: { database_id: string; view_id: string }) => void;
+  const addPage = jest.fn(() => new Promise<{ database_id: string; view_id: string }>((resolve) => { resolveCreate = resolve; }));
+  const f = fixture({ addPage, loadView: jest.fn(async () => child.doc) });
+
+  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await waitFor(() => expect(readPendingSubtableCreations(f.source.data)).toHaveLength(1));
+  const requestViewId = readPendingSubtableCreations(f.source.data)[0].requestViewId;
+
+  act(() => removePendingSubtableCreation(f.source.data, requestViewId));
+  await act(async () => resolveCreate({ database_id: 'created', view_id: 'created-view' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.attachFailed');
+  expect(readPendingSubtableCreations(f.source.data)).toEqual([]);
+  expect(f.source.fields.size).toBe(0);
+  expect(child.fields.size).toBe(0);
+  expect(addPage).toHaveBeenCalledTimes(1);
+});
+
+it('asks before forgetting recovery metadata and rechecks write permission', async () => {
+  let allowed = false;
+  const loadViewMeta = jest.fn(async (id: string) => ({
+    view_id: id, parent_view_id: 'folder', workspace_id: 'ws',
+    access_level: allowed ? AccessLevel.ReadAndWrite : AccessLevel.ReadOnly,
+    layout: ViewLayout.Document, extra: null,
+  }));
+  const f = fixture({ loadViewMeta }, {}, (source) => {
+    writePendingSubtableCreation(source.data, {
+      version: 1, requestViewId: 'request-1', parentViewId: 'folder', mode: 'new', name: 'سفارش',
+      productDatabaseId: '', productFieldId: '',
+    });
+  });
+
+  fireEvent.click(await screen.findByRole('button', { name: 'relatedSubtables.pendingForget' }));
+  let confirmation = screen.getByRole('alertdialog');
+
+  expect(within(confirmation).getByText('relatedSubtables.pendingForgetWarning')).toBeTruthy();
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'button.cancel' }));
+  expect(readPendingSubtableCreations(f.source.data)).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingForget' }));
+  confirmation = screen.getByRole('alertdialog');
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'relatedSubtables.pendingForget' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.setupFailed');
+  expect(readPendingSubtableCreations(f.source.data)).toHaveLength(1);
+  expect(f.addPage).not.toHaveBeenCalled();
+
+  allowed = true;
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingForget' }));
+  confirmation = screen.getByRole('alertdialog');
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'relatedSubtables.pendingForget' }));
+  await waitFor(() => expect(readPendingSubtableCreations(f.source.data)).toEqual([]));
+  expect(f.source.fields.size).toBe(0);
+  expect(f.addPage).not.toHaveBeenCalled();
+});
+
+it('blocks creation for unreadable recovery data and does not erase it if another editor repairs it', async () => {
+  const f = fixture({}, {}, (source) => {
+    (source.data as Y.Map<unknown>).set('hambaftPendingSubtableCreationV1:request-1', '{');
+  });
+
+  expect(screen.getByText('relatedSubtables.pendingCorruptAbout')).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش' } });
+  expect((screen.getByRole('button', { name: 'relatedSubtables.add' })).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingForgetInvalid' }));
+  const confirmation = screen.getByRole('alertdialog');
+
+  act(() => writePendingSubtableCreation(f.source.data, {
+    version: 1, requestViewId: 'request-1', parentViewId: 'folder', mode: 'new', name: 'سفارش',
+    productDatabaseId: '', productFieldId: '',
+  }));
+  fireEvent.click(within(confirmation).getByRole('button', { name: 'relatedSubtables.pendingForget' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.setupFailed');
+  expect(readPendingSubtableCreations(f.source.data)).toHaveLength(1);
+  expect(f.addPage).not.toHaveBeenCalled();
 });
 
 it('creates an independent child table whose rows relate to products instead of reusing product rows', async () => {
@@ -158,7 +381,7 @@ it('creates an independent child table whose rows relate to products instead of 
   const childProductField = childProductFieldId ? child.fields.get(childProductFieldId) : undefined;
 
   expect(f.addPage).toHaveBeenCalledWith('folder', {
-    name: 'اقلام فاکتور', layout: ViewLayout.Grid, initial_row_count: 0,
+    name: 'اقلام فاکتور', layout: ViewLayout.Grid, initial_row_count: 0, view_id: expect.any(String),
   });
   expect(readRelatedSubtable(relationField)).toBe('created');
   expect(f.source.fields.get('product-link')).toBe(previous);
@@ -198,6 +421,20 @@ it('requires edit access to the destination before creating either side of the r
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.targetNotWritable');
   expect(f.source.fields.size).toBe(0);
   expect(f.target.fields.size).toBe(0);
+});
+
+it('does not create a child database when the selected product relation was retargeted', async () => {
+  const f = fixture({}, { initialProductDatabaseId: 'products', initialName: 'کالا' }, (source) => {
+    source.fields.set('product-link', createRelationField('product-link', { database_id: 'products', name: 'کالا' }));
+  });
+  const relation = f.source.fields.get('product-link') as YDatabaseField;
+  const option = relation.get(K.type_option)?.get(String(FieldType.Relation)) as Y.Map<unknown>;
+
+  option.set(K.database_id, 'different-products');
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.setupFailed');
+  expect(f.addPage).not.toHaveBeenCalled();
+  expect(readPendingSubtableCreations(f.source.data)).toEqual([]);
 });
 
 it('does not attach a table if a loader returns a different database identity', async () => {
@@ -326,4 +563,75 @@ it('migrates existing product links into independent rows and hides the old fiel
   expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get(newRelationId)?.get(K.visibility))
     .toBe(FieldVisibility.AlwaysHidden);
   expect(f.source.fields.get('product-link')?.get('hambaftRelatedSubtablePendingMigrationV1')).toBeUndefined();
+});
+
+it.each([true, false])('checks the product of an ambiguously created line item (matching=%s)', async (matchingProduct) => {
+  const child = database('created');
+  const childView = new Y.Map();
+
+  childView.set(K.row_orders, new Y.Array<{ id: string; height: number }>());
+  child.data.get(K.views)?.set('created-view', childView);
+  const products = database('products');
+
+  products.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([{ id: 'product-1', height: 0 }]);
+  const invoice = new Y.Doc({ guid: 'invoice-1' });
+  const invoiceRow = new Y.Map();
+  const invoiceCells = new Y.Map();
+  const oldRelation = new Y.Map();
+  const productIds = new Y.Array<string>();
+
+  productIds.push(['product-1']);
+  oldRelation.set(K.field_type, FieldType.Relation);
+  oldRelation.set(K.data, productIds);
+  invoiceCells.set('product-link', oldRelation);
+  invoiceRow.set(K.id, 'invoice-1');
+  invoiceRow.set(K.database_id, 'source');
+  invoiceRow.set(K.cells, invoiceCells);
+  invoice.getMap(E.data_section).set(E.database_row, invoiceRow);
+  const remoteRows = new Map<string, Y.Doc>();
+  const createRow = jest.fn(async (key: string) => remoteRows.get(key) ?? new Y.Doc());
+  const f = fixture({
+    rowMap: { 'invoice-1': invoice }, createRow,
+    getViewIdFromDatabaseId: jest.fn(async (id: string) => `${id}-view`),
+    loadView: jest.fn(async (_id: string, _a: unknown, _b: unknown, options?: { databaseId?: string }) =>
+      options?.databaseId === 'products' ? products.doc : child.doc),
+  }, { initialProductDatabaseId: 'products', initialName: 'کالا', replaceFieldId: 'product-link' }, (source) => {
+    source.fields.set('product-link', createRelationField('product-link', { database_id: 'products', name: 'کالا' }));
+    source.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([{ id: 'invoice-1', height: 0 }]);
+  });
+
+  mockCreateCloudRow.mockReset().mockImplementationOnce(async (intent) => {
+    const remote = new Y.Doc();
+
+    Y.applyUpdate(remote, Y.encodeStateAsUpdate(intent.rowDoc));
+    if (!matchingProduct) {
+      const productFieldId = Array.from(child.fields.keys()).find((id) =>
+        Number(child.fields.get(id)?.get(K.type)) === FieldType.Relation &&
+        parseRelationTypeOption(child.fields.get(id)).database_id === 'products');
+      const childRow = remote.getMap(E.data_section).get(E.database_row) as YDatabaseRow;
+      const data = childRow.get(K.cells).get(productFieldId!)?.get(K.data) as Y.Array<string>;
+
+      data.delete(0, data.length);
+      data.push(['other-product']);
+    }
+
+    remoteRows.set(intent.rowKey, remote);
+    childView.get(K.row_orders).push([{ id: intent.rowId, height: 0 }]);
+    throw new Error('response lost after server commit');
+  });
+
+  fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
+  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  if (matchingProduct) {
+    await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
+  } else {
+    expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.attachFailed');
+    expect(f.onClose).not.toHaveBeenCalled();
+    const newRelationId = Array.from(f.source.fields.keys()).find((id) => id !== 'product-link');
+
+    expect(getRelationRowIdsFromCell(invoiceCells.get(newRelationId))).toEqual([]);
+    expect(f.source.fields.get('product-link')?.get('hambaftRelatedSubtablePendingMigrationV1')).toBe('created');
+  }
+
+  expect(mockCreateCloudRow).toHaveBeenCalledTimes(1);
 });

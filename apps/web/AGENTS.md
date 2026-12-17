@@ -11,6 +11,19 @@ This is a regression checklist and record of user expectations, not a claim that
 - Astryx is the primary component system for new React Web work, not only a visual reference. Map its tokens to AppFlowy's semantic light/dark palette and Peyda typography where the product shell supplies them. Preserve Persian translations, Jalali dates, RTL geometry, and current accessibility/mobile behavior. AppFlowy editor/database behavior remains in AppFlowy-owned components; replace presentation incrementally after compatibility review.
 - Follow [the Persian adoption notes](../../doc/astryx-adoption.fa.md) for checkout, version and integration details. Flutter/native continues using `appflowy_ui` and its existing tokens.
 
+### Existing Astryx components and templates
+
+Use the pinned Core catalog before adding a React component that overlaps one of these existing building blocks. The names below are representative; the upstream catalog and CLI are authoritative for the complete list and current APIs.
+
+- **Layout and navigation:** `AppShell`, `Layout`, `Section`, `Grid`, `Stack`, `HStack`, `VStack`, `TopNav`, `SideNav`, `NavMenu`, `NavItem`, `Breadcrumbs`, `MobileNav`.
+- **Actions and status:** `Button`, `IconButton`, `ButtonGroup`, `ToggleButton`, `Badge`, `Banner`, `Indicator`, `StatusDot`, `ProgressBar`, `Spinner`, `Skeleton`, `Toast`, `EmptyState`.
+- **Forms and inputs:** `Field`, `FieldStatus`, `FormLayout`, `InputGroup`, `TextInput`, `TextArea`, `NumberInput`, `DateInput`, `DateRangeInput`, `DateTimeInput`, `TimeInput`, `FileInput`, `CheckboxInput`, `CheckboxList`, `RadioList`, `Switch`, `Slider`, `Selector`, `MultiSelector`, `Typeahead`.
+- **Menus and overlays:** `Dialog`, `AlertDialog`, `Drawer`, `BottomSheet`, `Popover`, `HoverCard`, `ContextMenu`, `DropdownMenu`, `MoreMenu`, `CommandPalette`, `Tooltip`, `InfoTip`, `Lightbox`.
+- **Content and data:** `Card`, `ClickableCard`, `SelectableCard`, `Avatar`, `AvatarGroup`, `Table`, `TreeList`, `List`, `MetadataList`, `Text`, `Markdown`, `CodeBlock`, `Calendar`, `Pagination`, `Resizable`, `Toolbar`, `Token`, `Tokenizer`, `TransferList`.
+- **Templates:** inspect page and block templates with `pnpm dlx @astryxdesign/cli@0.7.27 template --list`; review a component and its related block templates with `pnpm dlx @astryxdesign/cli@0.7.27 component <Name>`. When a template fits, generate it first (for example, `pnpm dlx @astryxdesign/cli@0.7.27 template canvas-editor ./src/app/canvas-editor`) and adapt it to AppFlowy's existing shell and behavior instead of rebuilding its layout from scratch.
+
+The catalog lives in `vendor/astryx/packages/core`; Neutral theme sources live in `vendor/astryx/packages/themes/neutral`. Do not add a duplicate component library or copy a demo as a finished feature. Keep the React 18 main app boundary and the isolated React 19 print-editor bundle described above.
+
 ## Required workflow for every document-embed task
 
 1. Read this entire file before planning or changing a document embed, media block, caption, upload picker, block menu, or shared editor control. Re-read the relevant sections before final verification.

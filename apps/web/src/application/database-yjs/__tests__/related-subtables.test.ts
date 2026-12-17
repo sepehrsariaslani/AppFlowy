@@ -1,10 +1,11 @@
 import * as Y from 'yjs';
 
-import { FieldType } from '../database.type';
 import type { YDatabaseField } from '@/application/types';
 
+import { FieldType } from '../database.type';
 import {
   assertLineItemOwner,
+  assertLineItemProduct,
   filterRelatedSubtableIds,
   isRelatedSubtableLineItems,
   markRelatedSubtableLineItems,
@@ -21,6 +22,14 @@ it('allows retrying a line item only for its existing parent', () => {
   expect(() => assertLineItemOwner(['invoice-2'], 'invoice-1')).toThrow();
   expect(() => assertLineItemOwner(['invoice-1', 'invoice-2'], 'invoice-1')).toThrow();
   expect(() => assertLineItemOwner([], '')).toThrow();
+});
+
+it('allows a recovered line item only when it contains exactly the expected product', () => {
+  expect(() => assertLineItemProduct(['product-1'], 'product-1')).not.toThrow();
+  expect(() => assertLineItemProduct([], 'product-1')).toThrow();
+  expect(() => assertLineItemProduct(['product-2'], 'product-1')).toThrow();
+  expect(() => assertLineItemProduct(['product-1', 'product-2'], 'product-1')).toThrow();
+  expect(() => assertLineItemProduct(['product-1'], '')).toThrow();
 });
 
 describe('filterRelatedSubtableIds', () => {
@@ -77,6 +86,7 @@ describe('related subtable local columns', () => {
   it('keeps values scoped to a related row and local field', () => {
     const doc = new Y.Doc();
     const relationCell = new Y.Map<unknown>();
+
     doc.getMap('root').set('relation', relationCell);
     const first = relatedSubtableValueKey('product:1', 'local:quantity');
     const second = relatedSubtableValueKey('product:2', 'local:quantity');

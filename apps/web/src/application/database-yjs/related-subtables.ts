@@ -137,6 +137,13 @@ export function assertLineItemOwner(currentOwnerIds: readonly string[], ownerRow
   }
 }
 
+/** A resumed migration must never attach an existing row for a different product. */
+export function assertLineItemProduct(currentProductIds: readonly string[], productRowId: string): void {
+  if (!productRowId || currentProductIds.length !== 1 || currentProductIds[0] !== productRowId) {
+    throw new Error('Independent line item belongs to a different product');
+  }
+}
+
 /** Limit related subtable rendering to the fields assigned to a row-page tab. */
 export function filterRelatedSubtableIds(available: string[], selected?: readonly string[]): string[] {
   const allowed = selected === undefined ? undefined : new Set(selected);

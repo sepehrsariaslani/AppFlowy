@@ -3,13 +3,14 @@
 ## Handoff فعال — پیش‌نمایش کنسول مدیریت از سورس موجود (۲۰۲۶-۱۲-۱۷)
 
 - انتخاب کاربر: کنسول `services/cloud-legacy/admin_frontend` مرجع پنل وب هم‌بافت است. پنل فارسی و RTL است، `lang=fa` و `dir=rtl` را برای ورود و داشبورد می‌گذارد و چهار وزن Peyda را از assets محلی می‌خواند.
-- پورت محلی ۱۸۰۸۶ اکنون image `hambaft/admin_frontend:local-source-fa` را از همین monorepo اجرا می‌کند. مسیر `/console` به `/console/web/login` می‌رود و پاسخ ۲۰۰ شامل `lang=fa`، `dir=rtl`، متن ورود فارسی و CSS پایهٔ Peyda است؛ خود CSS و فایل TTF محلی نیز هر دو ۲۰۰ برمی‌گردند. داشبورد محافظت‌شده و ورود واقعی هنوز بررسی نشده‌اند.
+- پورت محلی ۱۸۰۸۶ اکنون `services/cloud-legacy/admin_frontend` را اجرا می‌کند: یک رابط وب با سرور Rust/Axum و قالب‌های Askama/HTMX، نه اپ Next.js. مسیر `/console` به `/console/web/login` می‌رود؛ HTML فارسی/RTL، CSS پایه و فایل TTF محلی Peyda همگی ۲۰۰ می‌دهند. در `apps/web/src/app` مسیر پنل مدیریت Next.js پیدا نشد.
 - فایل‌های این گام: `AGENTS.md`، `frontend/resources/translations/{fa.json,en-US.json}`، `services/cloud-legacy/admin_frontend/{Dockerfile.monorepo,Dockerfile.monorepo.dockerignore,README.md,assets,src,templates,tests/console_render/main.rs}`، این برنامه، `doc/notion-feature-parity-roadmap.fa.md` و `AppFlowy-Web-Preview-Cloud/docker-compose.override.yml` خارج از checkout.
 - فارسی‌سازی شروع شد: پوسته‌های ورود، داشبورد و صفحهٔ کاربر `lang=fa` و `dir=rtl` دارند. مسیر انتقال، callback ورود، بازکردن/بارگیری برنامه و بازگشت از پرداخت هم به پوستهٔ فارسی منتقل شدند؛ کلیدهای تازه در هر دو فایل locale ثبت شده‌اند. تعریف چهار وزن Peyda به `assets/base.css` منتقل شد تا صفحهٔ ورود نیز فونت محلی را بار کند.
 - بررسی‌ها: قالب‌های Askama با fixture مصنوعی ۳۷/۳۷ و اعلان‌های JavaScript فارسی ۷/۷ پاس شدند؛ هر دو JSON معتبرند، `git diff --check` و `rustfmt --check` روی سه فایل Rust پاس شدند. Compose config نیز با فایل‌های واقعی preview و project name درست معتبر است. Docker build از monorepo با `PROFILE=debug` موفق شد و همان کامپایل، وابستگی `axum-extra v0.9.6` را ساخت؛ آزمون کامل `cargo test --lib --offline` هنوز به‌خاطر نبودن آن در cache میزبان اجرا نشده است. `cargo fmt` سراسری روی فایل fixture با تورفتگی ۴ فاصله اختلاف قالب‌بندی می‌دهد.
 - پیش‌نمایش محلی: فقط کانتینر `admin_frontend` با image سورس جدید جایگزین شد؛ ۲۸ کانتینر دیگر دست‌نخورده ماندند. Compose هنگام اجرای با project name اشتباه یک شبکهٔ خالی ساخت و به‌علت subnet هم‌پوشان متوقف شد؛ شبکهٔ خالی حذف شد و سرویس با project `appflowy-web-preview` بالا آمد. Compose هشدار orphan برای سرویس فعال ایجنت داد، ولی آن کانتینر حذف یا متوقف نشد.
+- ناسازگاری runtime: کانتینر Cloud پیش‌نمایش image پین‌شدهٔ `appflowyinc/appflowy_cloud:0.22.3` را اجرا می‌کند؛ سورس فعلی monorepo در `services/cloud-legacy/src/api/admin.rs` مسیرهای import/workspace/guest و در `src/api/hambaft_commerce.rs` مسیر مالی را ثبت می‌کند. لاگ اجرای preview برای commerce و imports پاسخ upstream 404 و برای workspaces/guests خطای قالب پاسخ نشان می‌دهد؛ handlerهای Rust آن‌ها را به 502 تبدیل می‌کنند. دعوت کاربر 500 داده و در همان بازه لاگ‌ها `no session_id cookie` و `UserUnAuthorized: User not found` دارند؛ شناسهٔ درخواست برای پیوند قطعی موجود نیست.
 - دیسک: شش worktree تمیز و ادغام‌شده حذف شد؛ دو worktree فعال (پیش‌نمایش ۱۸۰۸۸ و فرایند `esbuild`) حفظ شدند. خوانش‌های اخیر فضای آزاد را بین ۷٫۳ تا ۸٫۵ GiB از ۴۶۰ GiB نشان دادند (۹۹٪ پر). Docker.raw حدود ۴۲ GiB مصرف فیزیکی دارد. `docker system df` نشان داد ۷۳ image، ۵۸ container، ۳۶ volume و ۸٫۹۷ GiB build cache وجود دارد؛ ۱۵٫۱۶ GiB image و کل build cache reclaimable اعلام شده‌اند، اما prune نشده‌اند. snapshot محلی Time Machine پیدا نشد.
-- گام بعد: کاربر می‌تواند `http://appflowy.localhost:18086/console` را باز کند و با نشست مجاز خودش وارد شود. مرورگر این اجرا فقط پاسخ HTML صفحهٔ ورود را تأیید کرد؛ ورود واقعی، داشبورد محافظت‌شده و خطاهای درخواست‌های پس از ورود هنوز بررسی نشده‌اند. پیش از buildهای دیگر باید فضای دیسک را آزاد کرد.
+- گام بعد: اگر مرجع همان `admin_frontend` است، برای رفع 502 باید Cloud محلی با سورس همین monorepo هم‌نسخه شود؛ این کار به build و تعویض کانتینر Cloud روی دیتابیس preview نیاز دارد. به‌علت ۷٫۳ GiB فضای آزاد، این build/تعویض انجام نشد؛ پیش از آن باید فضای کافی و اثر راه‌اندازی Cloud روی دیتابیس بررسی شود. اگر منظور Next.js است، در `apps/web` کنسول مدیریت موجود نیست و ساخت آن کار جداگانه‌ای خواهد بود.
 
 ## زمینهٔ آغازین مشترک برای مدل‌ها — ۲۰۲۶-۱۲-۱۷
 
@@ -68,8 +69,16 @@
 - نوار ابزار قالب، عنوان و راهنما، نام، ذخیره/لغو و پیام‌های بارگذاری/خطا اکنون داخل iframe ایزوله با `Layout`, `LayoutHeader`, `LayoutContent`, `HStack`, `VStack`, `Heading`, `InfoTip`, `TextInput`, `ButtonGroup`, `Button`, `Banner` و `Card` از Astryx ساخته می‌شوند. والد React 18 فقط Dialog و پل پیام origin/source-checked را نگه می‌دارد و ذخیرهٔ شخصی را انجام می‌دهد.
 - stylesheet طراح، stage مطلق pdfme را در RTL نسبت به viewport وسط‌چین می‌کند و `marginLeft` فیزیکی کتابخانه را خنثی می‌کند؛ مقدار مختصات drag کتابخانه دست‌نخورده است. برچسب‌های تازه‌ای اضافه نشدند و متن‌های پوسته از کلیدهای فارسی/انگلیسی موجود می‌آیند.
 - فایل‌ها: `apps/web/src/app/canvas-editor/{page.tsx,src/styles.css}`، `apps/web/src/components/database/print/{DatabasePrintTemplatesDialog.tsx,__tests__/DatabasePrintTemplatesDialog.fullScreen.test.tsx}`، `apps/web/AGENTS.md` و این دو نقشه.
-- بررسی: Jest هدفمند ۴/۴، type-check مستقل iframe، ESLint محدود، پوشش ترجمهٔ فارسی ۲/۲ و `git diff --check` موفق‌اند. build نهایی `corepack pnpm --dir apps/web build` موفق شد (۶٬۶۹۵ ماژول iframe، ۱۴٬۴۴۲ وب). type-check کامل وب همچنان با ۶۸ خطای نامرتبط موجود در بخش‌هایی مانند Yjs، Mail و grid رد می‌شود. هشدارهای شناخته‌شدهٔ Tailwind، Browserslist، importهای Node در `clawpdf` و chunkهای بزرگ دیده شدند. مرورگر واردشده و پذیرش دیداری/چاپ فیزیکی اجرا نشده‌اند.
+- بررسی: Jest هدفمند ۴/۴، type-check مستقل iframe، ESLint محدود، پوشش ترجمهٔ فارسی ۲/۲ و `git diff --check` موفق‌اند. build نهایی `corepack pnpm --dir apps/web build` موفق شد (۶٬۶۹۵ ماژول iframe، ۱۴٬۴۴۲ وب). type-check کامل وب همچنان با خطاهای نامرتبط موجود در بخش‌هایی مانند Yjs، Mail و grid رد می‌شود. هشدارهای شناخته‌شدهٔ Tailwind، Browserslist، importهای Node در `clawpdf` و chunkهای بزرگ دیده شدند. مرورگر واردشده و پذیرش دیداری/چاپ فیزیکی اجرا نشده‌اند.
 - گام بعد: در preview واردشده، سربرگ Astryx، جای صفحه در RTL و drag/resize را در اندازهٔ دسکتاپ و موبایل بپذیرید و سپس PDF فارسی را بازبینی کنید.
+
+
+### فارسی‌سازی کنترل‌های ویرایشگر pdfme — ۲۰۲۶-۱۲-۱۷
+
+- pdfme نسخهٔ ۶٫۲٫۸ زبان `fa` ندارد؛ برای حفظ جهت راست‌به‌چپ، locale داخلی `ar` می‌ماند و هر ۱۲۶ برچسب رابط با دیکشنری فارسی/انگلیسی برنامه از `UIOptions.labels` جایگزین می‌شود. زبان بر اساس locale برنامه به iframe فرستاده می‌شود و payload آن اعتبارسنجی می‌شود. متن PDF همچنان با Peyda است.
+- فایل‌ها: `apps/web/src/components/database/print/DatabasePrintTemplatesDialog.tsx` و آزمون `__tests__/DatabasePrintTemplatesDialog.fullScreen.test.tsx`، `apps/web/src/app/canvas-editor/{page.tsx,designer-options.ts,__tests__/designer-options.test.ts}`، ترجمه‌های `apps/web/src/@types/translations/{fa,en}.json`، این برنامه و نقشهٔ راه.
+- بررسی: Jest هدفمند ۴/۴، پوشش ترجمهٔ فارسی ۲/۲، type-check مستقل iframe و ESLint هدفمند موفق؛ build وب با ۵۶۸۳ ماژول iframe و ۱۴۴۴۲ ماژول اصلی موفق شد. type-check کامل وب ۶۸ diagnostic در بخش‌های دیگر دارد و در فایل‌های این اصلاح diagnostic ثبت نکرد. هشدارهای build برای Tailwind، Browserslist، importهای Node در وابستگی PDF و chunkهای بزرگ باقی‌اند. مرورگر واردشده و پذیرش دیداری/چاپگر در این نوبت انجام نشد.
+- گام بعد: در preview واردشده، ابزارها، پنل فیلدها و پیام‌های خطای طراح را در زبان فارسی و انگلیسی، جهت RTL، قلم Peyda و خروجی PDF بپذیرید.
 
 ## دسترسی مستقیم به تغییر تم در پایین نوار کناری وب — ۲۰۲۶-۱۲-۱۷
 
@@ -111,14 +120,6 @@
 - فایل‌ها: `apps/web/src/components/database/print/DatabasePrintTemplatesDialog.tsx`، `apps/web/src/application/database-print-templates.ts` و آزمون‌هایشان، `apps/web/src/app/canvas-editor/{page.tsx,designer-options.ts,src/styles.css,__tests__/designer-options.test.ts}`، `apps/web/docker/{nginx-ssr.conf,entrypoint.test.cjs}` و این برنامه/نقشهٔ راه. صفحه از Layout و Card قالب موجود Astryx استفاده می‌کند.
 - بررسی: build وب موفق؛ Jest هدفمند ۴ مجموعه و ۷/۷، آزمون Docker/Nginx برابر ۵/۵، پوشش ترجمهٔ فارسی ۲/۲، ESLint محدود و `git diff --check` موفق‌اند. `nginx -t` موفق شد؛ HTML طراح (۴۴۳ بایت)، JS، CSS و قلم Peyda از Docker پاسخ ۲۰۰ دادند و `/console` با دنبال‌کردن تغییرمسیر پاسخ ۲۰۰ داد. type-check وب همچنان ۶۸ diagnostic نامرتبط دارد و در فایل‌های این اصلاح diagnostic ندارد. کنترل‌های pdfme به‌دلیل نبود locale فارسی به عربی‌اند؛ نشست مرورگر واردشده، موبایل و چاپگر واقعی هنوز پذیرفته نشده‌اند.
 - گام بعد: در preview واردشده، از تنظیمات نمای دیتابیس قالب بسازید، پنل فیلدها را باز/بسته کنید و PDF فارسی را در دسکتاپ و موبایل بررسی کنید.
-
-
-### فارسی‌سازی کنترل‌های ویرایشگر pdfme — ۲۰۲۶-۱۲-۱۷
-
-- pdfme نسخهٔ ۶٫۲٫۸ زبان `fa` ندارد؛ برای حفظ جهت راست‌به‌چپ، locale داخلی `ar` می‌ماند و هر ۱۲۶ برچسب رابط با دیکشنری فارسی/انگلیسی برنامه از `UIOptions.labels` جایگزین می‌شود. زبان بر اساس locale برنامه به iframe فرستاده می‌شود و payload آن اعتبارسنجی می‌شود. متن PDF همچنان با Peyda است.
-- فایل‌ها: `apps/web/src/components/database/print/DatabasePrintTemplatesDialog.tsx` و آزمون `__tests__/DatabasePrintTemplatesDialog.fullScreen.test.tsx`، `apps/web/src/app/canvas-editor/{page.tsx,designer-options.ts,__tests__/designer-options.test.ts}`، ترجمه‌های `apps/web/src/@types/translations/{fa,en}.json`، این برنامه و نقشهٔ راه.
-- بررسی: Jest هدفمند ۴/۴، پوشش ترجمهٔ فارسی ۲/۲، type-check مستقل iframe و ESLint هدفمند موفق؛ build وب با ۵۶۸۳ ماژول iframe و ۱۴۴۴۲ ماژول اصلی موفق شد. type-check کامل وب ۶۸ diagnostic در بخش‌های دیگر دارد و در فایل‌های این اصلاح diagnostic ثبت نکرد. هشدارهای build برای Tailwind، Browserslist، importهای Node در وابستگی PDF و chunkهای بزرگ باقی‌اند. مرورگر واردشده و پذیرش دیداری/چاپگر در این نوبت انجام نشد.
-- گام بعد: در preview واردشده، ابزارها، پنل فیلدها و پیام‌های خطای طراح را در زبان فارسی و انگلیسی، جهت RTL، قلم Peyda و خروجی PDF بپذیرید.
 
 ## نمایش Notetaker پیش از تنظیم مدل — ۲۰۲۶-۱۲-۱۷
 
