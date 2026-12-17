@@ -47,7 +47,7 @@ export function validateObject(kind, data) {
   }
   if (kind === 'skill') return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? '') };
   if (kind === 'chat') return { name, agentId: uuid(data.agentId) ? data.agentId : null,
-    workspaceAccess: data.workspaceAccess === true, approvalMode };
+    workspaceAccess: data.workspaceAccess !== false, approvalMode };
   if (kind === 'trigger') {
     if (!uuid(data.agentId) || !['interval','change'].includes(data.type)) throw new Problem(400,'invalid_trigger');
     if (data.type === 'interval' && (!Number.isInteger(data.minutes) || data.minutes < 15 || data.minutes > 525600)) throw new Problem(400,'invalid_interval');
@@ -60,6 +60,7 @@ export function validateObject(kind, data) {
     dailyRequests: Math.min(10000, Math.max(1, Number.isInteger(data.dailyRequests) ? data.dailyRequests : 100)),
     monthlyRequests: Math.min(300000, Math.max(1, Number.isInteger(data.monthlyRequests) ? data.monthlyRequests : 1000)),
     defaultModel: textValue(data.defaultModel ?? '', 100),
+    workspaceContext: textValue(data.workspaceContext ?? '', 8000),
   };
   throw new Problem(400, 'invalid_kind');
 }

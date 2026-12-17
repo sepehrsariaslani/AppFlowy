@@ -154,11 +154,52 @@ it('removes the usage tab and saves a personal default model without resetting w
   const selector = await screen.findByRole('combobox', { name:'agentStudio.defaultModel' });
   expect(screen.queryByRole('button', { name:'agentStudio.usage' })).toBeNull();
   fireEvent.change(selector, { target:{ value:'model-2' } });
-  fireEvent.click(screen.getByRole('button', { name:'agentStudio.save' }));
+  fireEvent.click(within(screen.getByRole('heading',{name:'agentStudio.defaultModelTitle'}).closest('section')!)
+    .getByRole('button',{name:'agentStudio.save'}));
 
   await waitFor(() => expect(mockSave).toHaveBeenCalledWith('workspace','settings',{
-    name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-2',
+    name:'Agent preferences', dailyRequests:25, monthlyRequests:500, defaultModel:'model-2', workspaceContext:'',
   },settings));
+});
+
+it('saves one shared workspace description for every model, chat, and agent', async () => {
+  mockArea='connections';
+  const settings={id:'settings-1',version:3,data:{name:'Agent preferences',dailyRequests:30,monthlyRequests:600,
+    defaultModel:'model-1',workspaceContext:'پروژه‌های شرکت را پیگیری می‌کنیم.'}};
+  mockApi.mockImplementation((_workspace: string,path: string) => {
+    if (path==='status') return Promise.resolve(status);
+    if (path==='objects/settings') return Promise.resolve([settings]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  const context=await screen.findByRole('textbox',{name:'agentStudio.workspaceContextLabel'});
+  fireEvent.change(context,{target:{value:'تسک‌های تیم طراحی در جدول کارها هستند.'}});
+  fireEvent.click(screen.getByRole('button',{name:'agentStudio.save'}));
+
+  await waitFor(()=>expect(mockSave).toHaveBeenCalledWith('workspace','settings',{
+    name:'Agent preferences',dailyRequests:30,monthlyRequests:600,defaultModel:'model-1',
+    workspaceContext:'تسک‌های تیم طراحی در جدول کارها هستند.',
+  },settings));
+});
+
+it('creates the first shared workspace context before any preference record exists', async () => {
+  mockArea='connections';
+  mockApi.mockImplementation((_workspace: string,path: string) => {
+    if (path==='status') return Promise.resolve(status);
+    if (path==='objects/settings') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  fireEvent.change(await screen.findByRole('textbox',{name:'agentStudio.workspaceContextLabel'}),
+    {target:{value:'این workspace برای مدیریت تسک‌های روزانه است.'}});
+  fireEvent.click(screen.getByRole('button',{name:'agentStudio.save'}));
+
+  await waitFor(()=>expect(mockSave).toHaveBeenCalledWith('workspace','settings',{
+    name:'agentStudio.preferences',dailyRequests:100,monthlyRequests:1000,defaultModel:'',
+    workspaceContext:'این workspace برای مدیریت تسک‌های روزانه است.',
+  },undefined));
 });
 
 it('uses the saved personal default model for a new chat', async () => {

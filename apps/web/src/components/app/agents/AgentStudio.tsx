@@ -18,7 +18,7 @@ import { MessageMarkdown } from './MessageMarkdown';
 import { useAgentNav } from './navigation';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
-type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string };
+type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string; workspaceContext?: string };
 const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, approvalMode: 'ask', autoSkills: false, memory: '', memoryEnabled: false };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
@@ -1027,7 +1027,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
   };
 
   const openAccessSettings = () => {
-    setWorkspaceAccessDraft(chat.value?.data.workspaceAccess === true);
+    setWorkspaceAccessDraft(chat.value?.data.workspaceAccess !== false);
     setApprovalModeDraft(chat.value?.data.approvalMode ?? 'ask');
     setAccessOpen(true);
   };
@@ -1396,6 +1396,7 @@ function DefaultModelPreference({ workspace, revision, refresh }: { workspace: s
         dailyRequests:current?.data.dailyRequests ?? 100,
         monthlyRequests:current?.data.monthlyRequests ?? 1000,
         defaultModel:selected,
+        workspaceContext:current?.data.workspaceContext ?? '',
       },current);
       setSaved(true);
       refresh();
@@ -1430,6 +1431,54 @@ function DefaultModelPreference({ workspace, revision, refresh }: { workspace: s
     {settings.value === undefined && !settings.error && <p role='status' className='text-xs text-text-secondary'>{t('agentStudio.loading')}</p>}
     {saved && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.defaultModelSaved')}</p>}
     {(failed || settings.error || status.error) && <ErrorMessage />}
+  </section>;
+}
+
+function WorkspaceContextPreference({ workspace, revision, refresh }: { workspace: string; revision: number; refresh: () => void }) {
+  const { t } = useTranslation();
+  const settings = useLoad<Item<AgentSettings>[]>(workspace,'objects/settings',revision);
+  const current=settings.value?.[0];
+  const [context,setContext]=useState('');
+  const [saving,setSaving]=useState(false);
+  const [saved,setSaved]=useState(false);
+  const [failed,setFailed]=useState(false);
+
+  useEffect(() => {
+    if (settings.value) setContext(current?.data.workspaceContext ?? '');
+  },[settings.value,current?.data.workspaceContext]);
+
+  const save=async()=>{
+    if (!settings.value || saving) return;
+    setSaving(true); setFailed(false); setSaved(false);
+    try {
+      await saveItem(workspace,'settings',{
+        name:current?.data.name || t('agentStudio.preferences'),
+        dailyRequests:current?.data.dailyRequests ?? 100,
+        monthlyRequests:current?.data.monthlyRequests ?? 1000,
+        defaultModel:current?.data.defaultModel ?? '',
+        workspaceContext:context,
+      },current);
+      setSaved(true); refresh();
+    } catch { setFailed(true); }
+    finally { setSaving(false); }
+  };
+
+  return <section className='flex flex-col gap-3 rounded-xl border border-border-primary bg-background-primary p-4'>
+    <div>
+      <h2 className='font-semibold text-text-primary'>{t('agentStudio.workspaceContextTitle')}</h2>
+      <p className='mt-1 text-sm text-text-secondary'>{t('agentStudio.workspaceContextDescription')}</p>
+    </div>
+    <Field label={t('agentStudio.workspaceContextLabel')}>
+      <textarea className={fieldClass} rows={5} dir='auto' maxLength={8000} value={context}
+        placeholder={t('agentStudio.workspaceContextPlaceholder')} disabled={!settings.value || saving}
+        onChange={event => { setContext(event.target.value); setSaved(false); }} />
+    </Field>
+    <div className='flex flex-wrap items-center gap-3'>
+      <Button disabled={!settings.value || saving || context===(current?.data.workspaceContext ?? '')}
+        onClick={() => void save()}>{saving ? t('agentStudio.saving') : t('agentStudio.save')}</Button>
+      {saved && <p role='status' className='text-sm text-text-secondary'>{t('agentStudio.workspaceContextSaved')}</p>}
+    </div>
+    {(failed || settings.error) && <ErrorMessage />}
   </section>;
 }
 
@@ -1507,7 +1556,10 @@ function Connections({ workspace, revision, refresh, chatgptOnly = false }: { wo
   };
 
   return <div className='flex flex-col gap-4'>
-    {!chatgptOnly && <DefaultModelPreference workspace={workspace} revision={revision} refresh={refresh} />}
+    {!chatgptOnly && <>
+      <WorkspaceContextPreference workspace={workspace} revision={revision} refresh={refresh} />
+      <DefaultModelPreference workspace={workspace} revision={revision} refresh={refresh} />
+    </>}
     {new URLSearchParams(window.location.search).get('connectionError') === '1' && <ErrorMessage />}
     {!chatgptOnly && <p className='text-sm text-text-secondary'>{t('agentStudio.connectionInfo')}</p>}
     {(['chatgpt','google','github'] as const).filter(provider => !chatgptOnly || (provider === 'chatgpt' && status?.chatgptAvailable)).map(provider => <div key={provider} className='flex flex-wrap items-center justify-between gap-2 rounded-md border border-border-primary p-3'>

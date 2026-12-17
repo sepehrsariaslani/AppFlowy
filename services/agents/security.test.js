@@ -25,7 +25,8 @@ test('agent definitions default to restricted access and discard obsolete step l
   assert.equal(agent.autoSkills,false);
   assert.deepEqual(agent.tools,[]); assert.throws(()=>validateObject('agent',{name:''}),Problem);
   assert.equal(validateObject('agent',{name:'Always',approvalMode:'always'}).approvalMode,'always');
-  assert.deepEqual(validateObject('chat',{name:'Chat'}),{name:'Chat',agentId:null,workspaceAccess:false,approvalMode:'ask'});
+  assert.deepEqual(validateObject('chat',{name:'Chat'}),{name:'Chat',agentId:null,workspaceAccess:true,approvalMode:'ask'});
+  assert.equal(validateObject('chat',{name:'Restricted',workspaceAccess:false}).workspaceAccess,false);
   assert.equal(validateObject('chat',{name:'Chat',workspaceAccess:true,approvalMode:'run'}).approvalMode,'run');
   const tool=toolCatalog.find(t=>t.name==='read_page');
   assert.throws(()=>validateArgs(tool,{page_id:'../secret'}));
@@ -36,13 +37,16 @@ test('automatic chat titles are clean, bounded, and keep the model language',()=
   assert.equal(Array.from(normalizeChatTitle('عنوان: '+'الف'.repeat(100))).length,72);
   assert.equal(normalizeChatTitle({}), '');
 });
-test('agent settings preserve a bounded personal default model',()=>{
-  const settings=validateObject('settings',{name:'Agent preferences',dailyRequests:12,monthlyRequests:340,defaultModel:'gpt-model'});
+test('agent settings preserve bounded model and shared workspace context preferences',()=>{
+  const settings=validateObject('settings',{name:'Agent preferences',dailyRequests:12,monthlyRequests:340,defaultModel:'gpt-model',workspaceContext:'Team task workflow'});
   assert.equal(settings.defaultModel,'gpt-model');
+  assert.equal(settings.workspaceContext,'Team task workflow');
   assert.equal(settings.dailyRequests,12);
   assert.equal(settings.monthlyRequests,340);
   assert.equal(validateObject('settings',{name:'Agent preferences'}).defaultModel,'');
+  assert.equal(validateObject('settings',{name:'Agent preferences'}).workspaceContext,'');
   assert.throws(()=>validateObject('settings',{name:'Agent preferences',defaultModel:'m'.repeat(101)}),Problem);
+  assert.throws(()=>validateObject('settings',{name:'Agent preferences',workspaceContext:'c'.repeat(8001)}),Problem);
 });
 test('workspace-wide data tools require workspace access or an explicitly scoped object',()=>{
   const workspaceId=randomUUID(),chatId=randomUUID(),databaseId=randomUUID();

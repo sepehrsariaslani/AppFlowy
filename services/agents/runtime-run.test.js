@@ -34,7 +34,7 @@ test('completes the answer and saves a model-generated title for a new chat',asy
   const pool=makePool(),events=[],savedTitles=[],requests=[];
   const store={
     async activeChatgpt(){return 'connection-id';},
-    async list(){return [];},
+    async list(_principal,kind){return kind==='settings' ? [{data:{workspaceContext:'تیم ما وظایف محصول را در جدول کارها پیگیری می‌کند.'}}] : [];},
     async active(){return true;},
     async event(_id,event){events.push(event);},
     async transition(_id,_from,status){events.push({type:'transition',status});return true;},
@@ -61,6 +61,9 @@ test('completes the answer and saves a model-generated title for a new chat',asy
   assert.equal(requests[1].model,'selected-model');
   assert.equal(requests[1].store,false);
   assert.equal(requests[1].stream,false);
+  assert.match(requests[0].instructions,/هم‌بافت/);
+  assert.match(requests[0].instructions,/مدیریت کارها/);
+  assert.match(requests[0].instructions,/تیم ما وظایف محصول/);
   assert.equal(requests[1].input[0].content[0].text,prompt);
   assert.deepEqual(savedTitles,[{title,candidates:[prompt]}]);
   assert.deepEqual(events.filter(event=>event.type==='usage').map(event=>event.tokens),[12,7]);

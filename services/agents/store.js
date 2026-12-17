@@ -117,7 +117,8 @@ export class Store {
       const chat=randomUUID(), run=randomUUID(), agentId=source.data.agentId ?? null;
       const title=textValue(name || source.data.name,160);
       await client.query("INSERT INTO hambaft_agents.objects(id,workspace_id,owner_id,kind,data) VALUES($1,$2,$3,'chat',$4)",[chat,p.workspace,p.user,
-        {name:title,agentId,workspaceAccess:source.data.workspaceAccess===true,approvalMode:['ask','run','always'].includes(source.data.approvalMode) ? source.data.approvalMode : 'ask'}]);
+        {name:title,agentId,workspaceAccess:workspaceAccess!==false,
+          approvalMode:['ask','run','always'].includes(source.data.approvalMode) ? source.data.approvalMode : 'ask'}]);
       // Copy completed text into the new chat without replaying any tools.
       const previous=(await client.query(`SELECT data,created_at FROM hambaft_agents.runs
         WHERE chat_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed'

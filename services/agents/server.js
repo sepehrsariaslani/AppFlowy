@@ -232,7 +232,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         if (!prompt) throw new Problem(400,'invalid_text');
         const agentId=chat.data.agentId;
         const agent=agentId ? await store.get(p,'agent',agentId) : null;
-        const workspaceAccess=agent ? agent.data.workspaceAccess===true : chat.data.workspaceAccess===true;
+        const workspaceAccess=agent ? agent.data.workspaceAccess===true : chat.data.workspaceAccess!==false;
         const approvalMode=agent?.data.approvalMode ?? chat.data.approvalMode ?? 'ask';
         await runtime.ensureChatAccount(p);
         const model=textValue(input.model ?? '',100), effort=textValue(input.effort ?? '',30);
@@ -267,7 +267,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           const selected=(await runtime.models(p)).find(item=>item.id===(model || agent?.data.model));
           if (!selected) throw new Problem(400,'model_required');
           if (effort && !selected.supportedEfforts?.includes(effort)) throw new Problem(400,'invalid_effort');
-          const workspaceAccess=agent ? agent.data.workspaceAccess===true : chat.data.workspaceAccess===true;
+          const workspaceAccess=agent ? agent.data.workspaceAccess===true : chat.data.workspaceAccess!==false;
           const approvalMode=agent?.data.approvalMode ?? chat.data.approvalMode ?? 'ask';
           return json(res,201,await store.retryRun(p,id,{model,effort,mode,skillIds,workspaceAccess,approvalMode}));
         }
