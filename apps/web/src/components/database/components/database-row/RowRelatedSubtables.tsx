@@ -13,7 +13,7 @@ import { runDatabaseAction, runDatabaseRowAction } from '@/application/database-
 import {
   filterRelatedSubtableIds,
   getRelatedSubtableSnapshot,
-  isRelatedSubtableLineItems,
+  isRelatedSubtableIndependent,
   readRelatedSubtable,
   readRelatedSubtableFields,
   readRelatedSubtableValue,
@@ -44,7 +44,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
   const { canWrite: ownerCanWrite, readOnly, getViewIdFromDatabaseId, loadView, loadViewMeta, workspaceId, bindViewSync, scheduleDeferredCleanup, rowMap, ensureRow, navigateToView } = context;
   const { field } = useFieldSelector(fieldId);
   const targetDatabaseId = readRelatedSubtable(field);
-  const lineItems = isRelatedSubtableLineItems(field);
+  const independentRows = isRelatedSubtableIndependent(field);
   const cell = useCellSelector({ rowId, fieldId }) as RelationCell | undefined;
   const relationData = cell?.data;
   const [rowIds, setRowIds] = useState(() => relationRowIds(cell));
@@ -298,9 +298,9 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
     const sourceDatabase = context.databaseDoc?.getMap(E.data_section).get(E.database) as YDatabase | undefined;
     const databaseId = sourceDatabase?.get(K.id);
 
-    if (!lineItems || !relationOption?.is_two_way || !relationOption.reciprocal_field_id || !databaseId) return undefined;
+    if (!independentRows || !relationOption?.is_two_way || !relationOption.reciprocal_field_id || !databaseId) return undefined;
     return { rowId, databaseId, relationFieldId: relationOption.reciprocal_field_id, reciprocalFieldId: fieldId };
-  }, [context.databaseDoc, fieldId, lineItems, relationOption?.is_two_way, relationOption?.reciprocal_field_id, rowId]);
+  }, [context.databaseDoc, fieldId, independentRows, relationOption?.is_two_way, relationOption?.reciprocal_field_id, rowId]);
 
   if (!targetDatabaseId) return null;
 
@@ -316,7 +316,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
       </h3>
       {targetIsCurrent && selectedViewId ? (
         <>
-          {canWrite && !lineItems && (
+          {canWrite && !independentRows && (
             <div className='relative mb-3 w-fit'>
               <Button type='button' size='sm' variant='outline' onClick={() => setAdding(true)}>
                 {t('relatedSubtables.addRow')}
@@ -335,7 +335,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
             onRowCreated={canWrite ? onRowCreated : undefined}
             childRowOwner={canWrite ? childRowOwner : undefined}
             localSubtable={localSubtable}
-            compactSubtable={lineItems}
+            compactSubtable={independentRows}
             readOnly={!canWrite}
             canWrite={canWrite}
             canShare={false}

@@ -7,7 +7,9 @@ import {
   assertLineItemOwner,
   assertLineItemProduct,
   filterRelatedSubtableIds,
+  isRelatedSubtableIndependent,
   isRelatedSubtableLineItems,
+  markRelatedSubtableIndependent,
   markRelatedSubtableLineItems,
   RELATED_SUBTABLE_FIELDS_KEY,
   readRelatedSubtableFields,
@@ -15,6 +17,21 @@ import {
   relatedSubtableValueKey,
   writeRelatedSubtableField,
 } from '../related-subtables';
+
+it('treats generic independent child tables and older line-item tables as independent rows', () => {
+  const doc = new Y.Doc();
+  const field = new Y.Map() as YDatabaseField;
+
+  doc.getMap('root').set('field', field);
+  markRelatedSubtableIndependent(field);
+  expect(isRelatedSubtableIndependent(field)).toBe(true);
+  expect(isRelatedSubtableLineItems(field)).toBe(false);
+
+  markRelatedSubtableLineItems(field);
+  expect(isRelatedSubtableIndependent(field)).toBe(true);
+  expect(isRelatedSubtableLineItems(field)).toBe(true);
+  doc.destroy();
+});
 
 it('allows retrying a line item only for its existing parent', () => {
   expect(() => assertLineItemOwner([], 'invoice-1')).not.toThrow();

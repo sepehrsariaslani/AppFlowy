@@ -24,7 +24,7 @@ jest.mock('@/application/database-yjs', () => ({
 }));
 jest.mock('@/application/database-yjs/related-subtables', () => ({
   getRelatedSubtableSnapshot: jest.fn(),
-  isRelatedSubtableLineItems: () => mockLineItems,
+  isRelatedSubtableIndependent: () => mockLineItems,
   readRelatedSubtable: () => 'target-database',
   readRelatedSubtableFields: () => [],
   readRelatedSubtableValue: () => '',

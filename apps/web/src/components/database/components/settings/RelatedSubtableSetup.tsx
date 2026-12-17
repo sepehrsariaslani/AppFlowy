@@ -17,7 +17,7 @@ import { createRelationField, setRelationTypeOptionValues } from '@/application/
 import { getTypeOptions } from '@/application/database-yjs/fields/type_option';
 import { runDatabaseAction } from '@/application/database-yjs/history';
 import { readInvalidPendingSubtableCreationKeys, readPendingSubtableCreations, removeInvalidPendingSubtableCreation, removePendingSubtableCreation, writePendingSubtableCreation, type PendingSubtableCreation } from '@/application/database-yjs/pending-subtable-creation';
-import { assertLineItemOwner, assertLineItemProduct, markRelatedSubtable, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { assertLineItemOwner, assertLineItemProduct, markRelatedSubtable, markRelatedSubtableIndependent, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
 import { initialDatabaseRow } from '@/application/database-yjs/row';
 import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
@@ -81,9 +81,13 @@ export default function RelatedSubtableSetup({
     return () => { mounted.current = false; };
   }, []);
   const [choices, setChoices] = useState<Choices>({ state: 'loading' });
-  const [mode, setMode] = useState<'existing' | 'new' | 'line-items'>(initialProductDatabaseId ? 'line-items' : 'existing');
+  const [mode, setMode] = useState<'existing' | 'new' | 'line-items'>(
+    replaceFieldId ? 'line-items' : initialProductDatabaseId ? 'new' : 'existing'
+  );
   const [selected, setSelected] = useState('');
-  const [name, setName] = useState(initialName ? `${initialName} — ${t('relatedSubtables.lineItemsSuffix')}` : '');
+  const [name, setName] = useState(initialName
+    ? `${initialName} — ${t(replaceFieldId ? 'relatedSubtables.lineItemsSuffix' : 'relatedSubtables.independentSuffix')}`
+    : '');
   const [productFieldId, setProductFieldId] = useState('');
   const [productDatabaseId, setProductDatabaseId] = useState(initialProductDatabaseId || '');
   const [error, setError] = useState('');
@@ -139,8 +143,9 @@ export default function RelatedSubtableSetup({
   const productDatabase = items.find((item) => item.databaseId === productDatabaseId);
   const relevantPending = pendingCreations.filter((item) => item.replaceFieldId === replaceFieldId);
   const invalidPendingKeys = readInvalidPendingSubtableCreationKeys(database);
-  const disabled = busy || invalidPendingKeys.length > 0 || issued === 'unconfirmed' || (!issued && relevantPending.length > 0) || (!issued && (mode === 'new' ? !name.trim() :
-    mode === 'line-items' ? !name.trim() || !productDatabaseId || Boolean(replaceFieldId && productDatabaseId !== initialProductDatabaseId) || (!selectedProductRelation && !productDatabase) : !target));
+  const disabled = busy || invalidPendingKeys.length > 0 || issued === 'unconfirmed' ||
+    (!issued && !activePendingId && (relevantPending.length > 0 || (mode === 'new' ? !name.trim() :
+      mode === 'line-items' ? !name.trim() || !productDatabaseId || Boolean(replaceFieldId && productDatabaseId !== initialProductDatabaseId) || (!selectedProductRelation && !productDatabase) : !target)));
 
   useEffect(() => {
     if (initialProductDatabaseId && !productFieldId && productDatabaseId === initialProductDatabaseId) {
@@ -155,15 +160,9 @@ export default function RelatedSubtableSetup({
 
   function resumePending(pending: PendingSubtableCreation) {
     if (busyRef.current) return;
-    const matches = items.filter((item) => item.displayView.view_id === pending.requestViewId || item.viewId === pending.requestViewId);
     const destination = pending.destinationDatabaseId && pending.destinationViewId
       ? { id: pending.destinationDatabaseId, viewId: pending.destinationViewId, name: pending.name }
-      : matches.length === 1 ? { id: matches[0].databaseId, viewId: matches[0].viewId, name: pending.name } : undefined;
-
-    if (!destination) {
-      setError(String(t('relatedSubtables.pendingNotFound')));
-      return;
-    }
+      : undefined;
 
     setMode(pending.mode);
     setName(pending.name);
@@ -401,8 +400,16 @@ export default function RelatedSubtableSetup({
           throw new Error('Pending subtable setup must be resolved first');
         }
 
-        const requestViewId = uuidv4();
-        const pending: PendingSubtableCreation = {
+        const savedPending = pendingRequestViewId
+          ? readPendingSubtableCreations(database).find((item) => item.requestViewId === pendingRequestViewId)
+          : undefined;
+        if (savedPending && (savedPending.parentViewId !== parent.view_id || savedPending.mode !== mode ||
+            savedPending.name !== name.trim() || savedPending.replaceFieldId !== replaceFieldId ||
+            (mode === 'line-items' && (savedPending.productDatabaseId !== productDatabaseId || savedPending.productFieldId !== productFieldId)))) {
+          throw new Error('Pending subtable setup no longer matches the saved request');
+        }
+        const requestViewId = savedPending?.requestViewId ?? uuidv4();
+        const pending: PendingSubtableCreation = savedPending ?? {
           version: 1,
           requestViewId,
           parentViewId: parent.view_id,
@@ -413,9 +420,11 @@ export default function RelatedSubtableSetup({
           replaceFieldId,
         };
 
-        runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.creation.reserve', policy: 'skip' }, () => {
-          writePendingSubtableCreation(database, pending);
-        });
+        if (!savedPending) {
+          runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.creation.reserve', policy: 'skip' }, () => {
+            writePendingSubtableCreation(database, pending);
+          });
+        }
         pendingRequestViewId = requestViewId;
         if (mounted.current) setActivePendingId(requestViewId);
         newRequest = true;
@@ -677,6 +686,10 @@ export default function RelatedSubtableSetup({
           markRelatedSubtableLineItems(lineItemField);
           hideLineItemRelationFromViews(database, fieldId);
         });
+      } else if (mode === 'new' && lineItemField) {
+        runDatabaseAction(context.databaseDoc, { type: 'relation.subtable-independent.enable', fieldId, policy: 'skip' }, () => {
+          markRelatedSubtableIndependent(lineItemField);
+        });
       }
 
       if (legacyField && replaceFieldId && mode === 'line-items') {
@@ -833,6 +846,7 @@ export default function RelatedSubtableSetup({
       });
       onClose();
     } catch (error) {
+      console.error('RelatedSubtableSetup submit failed', (error as Error)?.message, error);
       if (mounted.current) {
         if (newRequest && !createdId) setIssued('unconfirmed');
         const errorKey = (error as Error)?.message === 'subtable-target-not-writable'
@@ -855,7 +869,8 @@ export default function RelatedSubtableSetup({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t('relatedSubtables.add')}</DialogTitle>
-          <DialogDescription>{t(mode === 'line-items' ? 'relatedSubtables.lineItemsAbout' : 'relatedSubtables.about')}</DialogDescription>
+          <DialogDescription>{t(mode === 'line-items' ? 'relatedSubtables.lineItemsAbout'
+            : mode === 'new' ? 'relatedSubtables.independentAbout' : 'relatedSubtables.about')}</DialogDescription>
         </DialogHeader>
         {invalidPendingKeys.length > 0 && (
           <section aria-label={String(t('relatedSubtables.pendingCorruptTitle'))} className='flex flex-col gap-2 rounded border border-border-primary p-3'>
@@ -874,7 +889,7 @@ export default function RelatedSubtableSetup({
               {relevantPending.map((pending) => (
                 <li key={pending.requestViewId} className='flex flex-wrap items-center gap-2'>
                   <span className='min-w-0 flex-1 break-words'><bdi>{pending.name}</bdi></span>
-                  <Button type='button' size='sm' variant='outline' disabled={busy || (!pending.destinationDatabaseId && choices.state !== 'loaded')}
+                  <Button type='button' size='sm' variant='outline' disabled={busy}
                     onClick={() => resumePending(pending)}>{t('relatedSubtables.pendingResume')}</Button>
                   <Button type='button' size='sm' variant='outline' disabled={busy}
                     onClick={() => setPendingToForget(pending)}>{t('relatedSubtables.pendingForget')}</Button>
@@ -892,7 +907,7 @@ export default function RelatedSubtableSetup({
           </section>
         )}
         {!issued && (
-          <fieldset disabled={busy} className='flex min-w-0 flex-col gap-3'>
+          <fieldset disabled={busy || Boolean(activePendingId)} className='flex min-w-0 flex-col gap-3'>
             <legend className='sr-only'>{t('relatedSubtables.destination')}</legend>
             <label className='flex items-center gap-2'>
               <input type='radio' name='related-subtable-mode' checked={mode === 'existing'} onChange={() => setMode('existing')} />
@@ -912,12 +927,12 @@ export default function RelatedSubtableSetup({
               <>
                 <label className='flex items-center gap-2'>
                   <input type='radio' name='related-subtable-mode' checked={mode === 'new'} onChange={() => setMode('new')} />
-                  {t('relatedSubtables.new')}
+                  {t('relatedSubtables.createIndependent')}
                 </label>
                 <label className='flex items-center gap-2'>
                   <input type='radio' name='related-subtable-mode' checked={mode === 'line-items'}
                     onChange={() => setMode('line-items')} />
-                  {t('relatedSubtables.createLineItems')}
+                  {t('relatedSubtables.createInvoiceItems')}
                 </label>
               </>
             )}

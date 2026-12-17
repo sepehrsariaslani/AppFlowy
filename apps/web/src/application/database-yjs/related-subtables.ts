@@ -7,6 +7,7 @@ import { YjsDatabaseKey as K } from '@/application/types';
 
 export const RELATED_SUBTABLE_KEY = 'hambaftRelatedSubtableV1';
 export const RELATED_SUBTABLE_LINE_ITEMS_KEY = 'hambaftRelatedSubtableLineItemsV1';
+export const RELATED_SUBTABLE_INDEPENDENT_KEY = 'hambaftRelatedSubtableIndependentV1';
 export const RELATED_SUBTABLE_SOURCE_FIELD_KEY = 'hambaftRelatedSubtableSourceFieldV1';
 export const RELATED_SUBTABLE_PENDING_MIGRATION_KEY = 'hambaftRelatedSubtablePendingMigrationV1';
 export const RELATED_SUBTABLE_FIELDS_KEY = 'hambaftRelatedSubtableFieldsV1';
@@ -101,10 +102,24 @@ export function markRelatedSubtable(field: YDatabaseField, target: string) {
 /** Mark a relation as an independent line-item table; rows are created in that table, not re-linked. */
 export function markRelatedSubtableLineItems(field: YDatabaseField) {
   (field as Y.Map<unknown>).set(RELATED_SUBTABLE_LINE_ITEMS_KEY, 'v1');
+  (field as Y.Map<unknown>).set(RELATED_SUBTABLE_INDEPENDENT_KEY, 'v1');
 }
 
 export function isRelatedSubtableLineItems(field?: YDatabaseField): boolean {
   return (field as Y.Map<unknown> | undefined)?.get(RELATED_SUBTABLE_LINE_ITEMS_KEY) === 'v1';
+}
+
+/** Independent child tables create rows in their own database and bind each row to its owner. */
+export function markRelatedSubtableIndependent(field: YDatabaseField) {
+  (field as Y.Map<unknown>).set(RELATED_SUBTABLE_INDEPENDENT_KEY, 'v1');
+}
+
+/** The line-item marker remains readable for databases created by earlier releases. */
+export function isRelatedSubtableIndependent(field?: YDatabaseField): boolean {
+  const metadata = field as Y.Map<unknown> | undefined;
+
+  return metadata?.get(RELATED_SUBTABLE_INDEPENDENT_KEY) === 'v1' ||
+    metadata?.get(RELATED_SUBTABLE_LINE_ITEMS_KEY) === 'v1';
 }
 
 /** Turning the presentation off deliberately leaves field settings and data alone. */

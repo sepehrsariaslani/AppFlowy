@@ -6,7 +6,7 @@ import { parseRelationTypeOption } from '@/application/database-yjs/fields/relat
 import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { readPendingSubtableCreations, removePendingSubtableCreation, writePendingSubtableCreation } from '@/application/database-yjs/pending-subtable-creation';
-import { getRelatedSubtableSnapshot, isRelatedSubtableLineItems, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
+import { getRelatedSubtableSnapshot, isRelatedSubtableIndependent, isRelatedSubtableLineItems, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import { AccessLevel, ViewLayout, type YDatabase, type YDatabaseField, type YDatabaseRow, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 
@@ -119,7 +119,7 @@ it('creates the named table once through the existing folder endpoint, then atta
     loadView: jest.fn(async () => child.doc),
   });
 
-  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.click(screen.getByLabelText('relatedSubtables.createIndependent'));
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
   await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
@@ -130,6 +130,8 @@ it('creates the named table once through the existing folder endpoint, then atta
   const [id] = JSON.parse(getRelatedSubtableSnapshot(f.source.data)) as string[];
 
   expect(readRelatedSubtable(f.source.data.get(K.fields).get(id))).toBe('created');
+  expect(isRelatedSubtableIndependent(f.source.fields.get(id))).toBe(true);
+  expect(isRelatedSubtableLineItems(f.source.fields.get(id))).toBe(false);
 });
 
 it('resumes a confirmed table after closing and reloading without creating a second table', async () => {
@@ -147,7 +149,7 @@ it('resumes a confirmed table after closing and reloading without creating a sec
   const loadView = jest.fn().mockRejectedValueOnce(new Error('temporary target failure')).mockResolvedValue(child.doc);
   const f = fixture({ addPage, loadView, loadViewMeta });
 
-  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.click(screen.getByLabelText('relatedSubtables.createIndependent'));
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.targetNotWritable');
@@ -175,13 +177,20 @@ it('resumes a confirmed table after closing and reloading without creating a sec
   expect(JSON.parse(getRelatedSubtableSnapshot(mockDatabase))).toHaveLength(1);
 });
 
-it('recovers an unconfirmed response only through the exact requested view, never a matching name', async () => {
+it('resumes an unconfirmed creation by replaying the same request ID without waiting for the catalog', async () => {
   mockCandidates.mockClear();
   const child = database('created');
   let requestedViewId = '';
+  const requestViewIds: string[] = [];
+  let loseFirstResponse = true;
   const addPage = jest.fn(async (_parent: string, payload: { view_id: string }) => {
     requestedViewId = payload.view_id;
-    throw new Error('connection lost after request');
+    requestViewIds.push(payload.view_id);
+    if (loseFirstResponse) {
+      loseFirstResponse = false;
+      throw new Error('connection lost after request');
+    }
+    return { database_id: 'created', view_id: 'created-view' };
   });
   const loadViewMeta = jest.fn(async (id: string) => ({
     view_id: id, parent_view_id: 'folder', workspace_id: 'ws', access_level: AccessLevel.ReadAndWrite,
@@ -189,7 +198,7 @@ it('recovers an unconfirmed response only through the exact requested view, neve
   }));
   const f = fixture({ addPage, loadView: jest.fn(async () => child.doc), loadViewMeta });
 
-  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.click(screen.getByLabelText('relatedSubtables.createIndependent'));
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.createUnconfirmed');
@@ -207,21 +216,14 @@ it('recovers an unconfirmed response only through the exact requested view, neve
   const onClose = jest.fn();
 
   render(<RelatedSubtableSetup onClose={onClose} />);
-  await screen.findByRole('option', { name: 'سفارش‌ها' });
-  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingResume' }));
-  expect(screen.getByRole('alert').textContent).toBe('relatedSubtables.pendingNotFound');
-  expect(addPage).toHaveBeenCalledTimes(1);
-
-  mockCandidates.mockResolvedValue({ candidates: [
-    { databaseId: 'created', viewId: 'created-view', displayView: { view_id: requestedViewId, name: 'سفارش‌ها' }, path: ['سفارش‌ها'] },
-  ] });
-  fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingRefresh' }));
-  await waitFor(() => expect(mockCandidates).toHaveBeenCalledTimes(3));
-  await waitFor(() => expect((screen.getByRole('button', { name: 'relatedSubtables.pendingResume' })).disabled).toBe(false));
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingResume' }));
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  console.log('UNCONFIRMED RECOVERY ERROR', screen.queryByRole('alert')?.textContent, 'ADD DISABLED', (screen.getByRole('button', { name: 'relatedSubtables.add' }) as HTMLButtonElement).disabled);
   await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
-  expect(addPage).toHaveBeenCalledTimes(1);
+  expect(addPage).toHaveBeenCalledTimes(2);
+  expect(requestViewIds).toEqual([requestedViewId, requestedViewId]);
+  expect(mockCandidates).toHaveBeenCalledTimes(2);
   expect(readPendingSubtableCreations(mockDatabase)).toEqual([]);
 });
 
@@ -274,7 +276,7 @@ it('does not reattach or recreate a pending record removed while the request is 
   const addPage = jest.fn(() => new Promise<{ database_id: string; view_id: string }>((resolve) => { resolveCreate = resolve; }));
   const f = fixture({ addPage, loadView: jest.fn(async () => child.doc) });
 
-  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.click(screen.getByLabelText('relatedSubtables.createIndependent'));
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
   await waitFor(() => expect(readPendingSubtableCreations(f.source.data)).toHaveLength(1));
@@ -332,7 +334,7 @@ it('blocks creation for unreadable recovery data and does not erase it if anothe
   });
 
   expect(screen.getByText('relatedSubtables.pendingCorruptAbout')).toBeTruthy();
-  fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
+  fireEvent.click(screen.getByLabelText('relatedSubtables.createIndependent'));
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش' } });
   expect((screen.getByRole('button', { name: 'relatedSubtables.add' })).disabled).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.pendingForgetInvalid' }));
@@ -431,6 +433,7 @@ it('does not create a child database when the selected product relation was reta
   const option = relation.get(K.type_option)?.get(String(FieldType.Relation)) as Y.Map<unknown>;
 
   option.set(K.database_id, 'different-products');
+  fireEvent.click(screen.getByLabelText('relatedSubtables.createInvoiceItems'));
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.setupFailed');
   expect(f.addPage).not.toHaveBeenCalled();

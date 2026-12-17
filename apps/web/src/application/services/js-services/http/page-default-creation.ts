@@ -8,6 +8,7 @@ import {
   AtomicCreationPendingError,
   captureAtomicCreationOwner,
   findPendingAtomicCreation,
+  listPendingAtomicCreations,
   CreateDefaultDatabasePageRequest,
   CreateDefaultDocumentPageRequest,
   parseAtomicCreationRequest,
@@ -131,6 +132,29 @@ export async function createDefaultPage(
 
       if (saved.parent_view_id !== parentViewId || saved.view_id !== payload.view_id) {
         throw new AtomicCreationPendingError(pending, new Error('Saved initial page belongs to another parent'));
+      }
+
+      return recoverDefaultPage(owner, pending, activation);
+    }
+  }
+
+  // Database creation stores the selected primary view as its journal target.
+  // Embedded databases select a generated primary-view ID, so a retry only
+  // knows the stable container ID supplied by the caller. Find that exact
+  // saved request and recover its original recipe before considering a new one.
+  if (isDatabaseLayout(payload.layout) && payload.view_id) {
+    const pending = (await listPendingAtomicCreations(owner)).find((candidate) => {
+      if (candidate.kind !== 'database') return false;
+
+      return parseAtomicCreationRequest(candidate).container_id === payload.view_id;
+    });
+
+    if (pending?.kind === 'database') {
+      const saved = parseAtomicCreationRequest(pending);
+
+      if (saved.parent_view_id !== parentViewId || saved.container_id !== payload.view_id ||
+          saved.database.layout !== DATABASE_LAYOUTS[payload.layout]?.layout) {
+        throw new AtomicCreationPendingError(pending, new Error('Saved database belongs to another parent or layout'));
       }
 
       return recoverDefaultPage(owner, pending, activation);

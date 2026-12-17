@@ -1,16 +1,16 @@
 import {
   assertAtomicCreationAvailable, atomicRead, AtomicCreationOwner, AtomicCreationPendingError,
   AtomicCreationRecord, captureAtomicCreationOwner, findPendingAtomicCreation, recoverAtomicCreation,
-  runAtomicCreation,
+  listPendingAtomicCreations, runAtomicCreation,
 } from '@/application/atomic-creation';
-import { ViewLayout } from '@/application/types';
+import { DatabaseViewLayout, ViewLayout } from '@/application/types';
 
 import { verifyCreatedPage } from '../created-page-hydration';
 import { createDefaultPage } from '../page-default-creation';
 
 jest.mock('@/application/atomic-creation', () => ({
   assertAtomicCreationAvailable: jest.fn(), atomicRead: jest.fn(), captureAtomicCreationOwner: jest.fn(),
-  findPendingAtomicCreation: jest.fn(), recoverAtomicCreation: jest.fn(), runAtomicCreation: jest.fn(),
+  findPendingAtomicCreation: jest.fn(), listPendingAtomicCreations: jest.fn(), recoverAtomicCreation: jest.fn(), runAtomicCreation: jest.fn(),
   parseAtomicCreationRequest: (record: { requestJson: string }) => JSON.parse(record.requestJson),
   AtomicCreationPendingError: class extends Error {},
 }));
@@ -26,8 +26,49 @@ const record: AtomicCreationRecord<'document'> = { id: 'journal', serverUrl: 'se
 beforeEach(() => {
   jest.resetAllMocks();
   jest.mocked(captureAtomicCreationOwner).mockReturnValue(owner);
+  jest.mocked(listPendingAtomicCreations).mockResolvedValue([]);
   jest.mocked(verifyCreatedPage).mockResolvedValue({ view_id: 'stable-page' });
   jest.mocked(recoverAtomicCreation).mockImplementation(async (options) => options.hydrate({} as never, owner));
+});
+
+it('recovers a pending embedded database by its stable container ID', async () => {
+  const databaseRequest = {
+    schema_version: 'v1' as const,
+    request_id: 'database-request',
+    parent_view_id: 'folder',
+    name: 'Orders — Subtable',
+    position: { kind: 'start' as const },
+    container_id: 'stable-container',
+    database: {
+      database_id: 'created-database',
+      view_id: 'generated-primary-view',
+      name: 'Grid',
+      layout: DatabaseViewLayout.Grid,
+      embedded: true,
+      responses_view_id: null,
+      initial_row_ids: [],
+      timezone_id: null,
+    },
+  };
+  const pending: AtomicCreationRecord<'database'> = {
+    id: 'database-journal', serverUrl: 'server', userId: 'user', workspaceId: 'workspace',
+    kind: 'database', logicalTarget: 'generated-primary-view', requestId: 'database-request',
+    requestJson: JSON.stringify(databaseRequest), state: 'pending', createdAt: 2,
+  };
+  jest.mocked(listPendingAtomicCreations).mockResolvedValue([pending]);
+  jest.mocked(verifyCreatedPage).mockResolvedValue({ view_id: 'generated-primary-view', database_id: 'created-database' });
+
+  await expect(createDefaultPage('workspace', 'folder', {
+    layout: ViewLayout.Grid, name: 'Orders — Subtable', view_id: 'stable-container', initial_row_count: 0,
+  })).resolves.toEqual({ view_id: 'generated-primary-view', database_id: 'created-database' });
+
+  expect(jest.mocked(recoverAtomicCreation).mock.calls[0][0].record).toBe(pending);
+  expect(verifyCreatedPage).toHaveBeenCalledWith(owner, {
+    kind: 'database', request: databaseRequest, selectedViewId: 'generated-primary-view',
+  });
+  expect(assertAtomicCreationAvailable).not.toHaveBeenCalled();
+  expect(atomicRead).not.toHaveBeenCalled();
+  expect(runAtomicCreation).not.toHaveBeenCalled();
 });
 
 it.each(['pending', 'committed'] as const)('resumes a stable initial Document at the saved %s stage without changing its recipe', async (state) => {
