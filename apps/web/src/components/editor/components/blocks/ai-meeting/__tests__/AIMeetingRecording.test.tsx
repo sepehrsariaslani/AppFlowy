@@ -1,6 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-import { MEETING_TRANSCRIPTION_PROVIDER_KEY } from '@/application/integrations/local-meeting-asr';
+import {
+  LOCAL_MEETING_ASR_MODEL_KEY,
+  LOCAL_MEETING_ASR_ORIGIN_KEY,
+  LOCAL_MEETING_ASR_TOKEN_KEY,
+  MEETING_TRANSCRIPTION_PROVIDER_KEY,
+} from '@/application/integrations/local-meeting-asr';
 import { MeetingTranscription } from '@/application/integrations/meeting-transcription';
 import { getMeetingStreamingToken, reportMeetingDuration } from '@/application/services/js-services/http/meeting-api';
 import { SubscriptionInterval, SubscriptionPlan } from '@/application/types';
@@ -10,6 +15,10 @@ import { AIMeetingRecording } from '../AIMeetingRecording';
 const mockEditor = { sharedRoot: {} };
 const mockTranslate = (key: string, options?: { defaultValue?: string }) => options?.defaultValue ?? key;
 const mockGetSubscriptions = jest.fn();
+const mockLocalModelConstructed = jest.fn();
+const mockLocalModelStart = jest.fn().mockResolvedValue(undefined);
+const mockLocalModelStop = jest.fn().mockResolvedValue(undefined);
+let mockLocale = 'en';
 let mockHosted = true;
 let workspaceSequence = 0;
 let mockMeetingData: Record<string, unknown>;
@@ -21,7 +30,25 @@ jest.mock('@/components/app/hooks/useServerInfo', () => ({
 }));
 
 jest.mock('slate-react', () => ({ useSlateStatic: () => mockEditor }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockTranslate }) }));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: mockTranslate,
+    i18n: { language: mockLocale, resolvedLanguage: mockLocale },
+  }),
+}));
+jest.mock('@/application/integrations/local-model-meeting-transcription', () => ({
+  LocalModelMeetingTranscription: class {
+    constructor(...args: unknown[]) {
+      mockLocalModelConstructed(...args);
+    }
+    start(...args: unknown[]) {
+      return mockLocalModelStart(...args);
+    }
+    stop(...args: unknown[]) {
+      return mockLocalModelStop(...args);
+    }
+  },
+}));
 jest.mock('@/components/editor/EditorContext', () => ({
   useEditorContext: () => ({ getSubscriptions: mockGetSubscriptions }),
 }));
@@ -77,6 +104,9 @@ describe('AI meeting recording attempts', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockLocale = 'en';
+    mockLocalModelStart.mockResolvedValue(undefined);
+    mockLocalModelStop.mockResolvedValue(undefined);
     localStorage.clear();
     sessionStorage.clear();
     localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'workspace');
@@ -126,6 +156,7 @@ describe('AI meeting recording attempts', () => {
   }
 
   it('shows the local model setup action when the local service is not configured', () => {
+    mockLocale = 'fa-IR';
     localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'local');
     mount();
 
@@ -135,6 +166,24 @@ describe('AI meeting recording attempts', () => {
     fireEvent.click(within(setup).getByRole('button', { name: 'meetings.settings.open' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(screen.getByLabelText('meetings.settings.localToken')).toBeTruthy();
+    expect(screen.getByLabelText('meetings.settings.language').value).toBe('fa');
+  });
+
+  it('forces Persian for local meeting transcription when the AppFlowy language is Persian', async () => {
+    mockLocale = 'fa-IR';
+    localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'local');
+    localStorage.setItem(LOCAL_MEETING_ASR_ORIGIN_KEY, 'http://127.0.0.1:8766');
+    localStorage.setItem(LOCAL_MEETING_ASR_MODEL_KEY, 'whisper.gguf');
+    sessionStorage.setItem(LOCAL_MEETING_ASR_TOKEN_KEY, 'a-valid-local-token-with-more-than-24');
+
+    mount();
+    await start();
+
+    expect(mockLocalModelConstructed).toHaveBeenCalledWith(
+      expect.objectContaining({ modelId: 'whisper.gguf' }),
+      expect.any(Object),
+      'fa'
+    );
   });
 
   async function start() {

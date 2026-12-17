@@ -5,10 +5,13 @@ import {
   checkLocalMeetingASR,
   DEFAULT_LOCAL_MEETING_ASR_ORIGIN,
   readLocalMeetingASRConfig,
+  readLocalMeetingASRLanguage,
   readMeetingTranscriptionProvider,
   saveLocalMeetingASRConfig,
+  saveLocalMeetingASRLanguage,
   saveMeetingTranscriptionProvider,
   type LocalASRModel,
+  type LocalMeetingASRLanguage,
   type MeetingTranscriptionProvider,
 } from '@/application/integrations/local-meeting-asr';
 import { Button } from '@/components/ui/button';
@@ -30,11 +33,15 @@ export function MeetingSettingsDialog({
   onOpenChange: (open: boolean) => void;
   onSaved?: () => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const interfaceLanguage = i18n.resolvedLanguage ?? i18n.language;
   const [provider, setProvider] = useState<MeetingTranscriptionProvider>(readMeetingTranscriptionProvider);
   const [origin, setOrigin] = useState(DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
   const [token, setToken] = useState('');
   const [modelId, setModelId] = useState('');
+  const [language, setLanguage] = useState<LocalMeetingASRLanguage>(() =>
+    readLocalMeetingASRLanguage(interfaceLanguage)
+  );
   const [modelName, setModelName] = useState('');
   const [models, setModels] = useState<LocalASRModel[]>([]);
   const [checking, setChecking] = useState(false);
@@ -48,10 +55,11 @@ export function MeetingSettingsDialog({
     setOrigin(config?.origin ?? DEFAULT_LOCAL_MEETING_ASR_ORIGIN);
     setToken(config?.token ?? '');
     setModelId(config?.modelId ?? '');
+    setLanguage(readLocalMeetingASRLanguage(interfaceLanguage));
     setModelName('');
     setModels([]);
     setError('');
-  }, [open]);
+  }, [interfaceLanguage, open]);
 
   const check = async () => {
     setChecking(true);
@@ -77,6 +85,7 @@ export function MeetingSettingsDialog({
       if (provider === 'local') {
         const status = await checkLocalMeetingASR({ origin, token, modelId });
         saveLocalMeetingASRConfig({ origin, token, modelId: status.modelId });
+        saveLocalMeetingASRLanguage(language);
         setModels(status.models);
         setModelId(status.modelId);
         setModelName(status.modelName);
@@ -129,6 +138,14 @@ export function MeetingSettingsDialog({
                 </select>
               </label>
             )}
+            <label className='flex flex-col gap-1 text-sm text-text-secondary'>
+              {t('meetings.settings.language')}
+              <select className='h-10 rounded-md border border-border-primary bg-bg-body px-3 text-text-primary'
+                value={language} onChange={(event) => setLanguage(event.target.value as LocalMeetingASRLanguage)}>
+                <option value='auto'>{t('meetings.settings.languageAuto')}</option>
+                <option value='fa'>{t('meetings.settings.languagePersian')}</option>
+              </select>
+            </label>
             <p className='text-xs leading-5 text-text-secondary'>{t('meetings.settings.localOnly')}</p>
             <div className='flex flex-wrap items-center gap-2'>
               <Button type='button' variant='outline' disabled={checking || saving || !token.trim()} onClick={() => void check()}>

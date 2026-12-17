@@ -2,14 +2,36 @@ export const DEFAULT_LOCAL_MEETING_ASR_ORIGIN = 'http://127.0.0.1:8766';
 export const LOCAL_MEETING_ASR_ORIGIN_KEY = 'appflowy.meetings.localAsr.origin';
 export const LOCAL_MEETING_ASR_TOKEN_KEY = 'appflowy.meetings.localAsr.token';
 export const LOCAL_MEETING_ASR_MODEL_KEY = 'appflowy.meetings.localAsr.model';
+export const LOCAL_MEETING_ASR_LANGUAGE_KEY = 'appflowy.meetings.localAsr.language';
 export const MEETING_TRANSCRIPTION_PROVIDER_KEY = 'appflowy.meetings.transcriptionProvider';
 export const MEETING_CONSENT_MODE_KEY = 'appflowy.meetings.consentMode';
 
 export type MeetingTranscriptionProvider = 'local' | 'workspace';
 export type MeetingConsentMode = 'manual' | 'announcement';
+export type LocalMeetingASRLanguage = 'auto' | 'fa';
 export type LocalASRModel = { id: string; name: string };
 export type LocalMeetingASRConfig = { origin: string; token: string; modelId?: string };
 export type LocalMeetingASRStatus = { modelId: string; modelName: string; models: LocalASRModel[] };
+
+export function readLocalMeetingASRLanguage(locale?: string): LocalMeetingASRLanguage {
+  try {
+    const saved = window.localStorage.getItem(LOCAL_MEETING_ASR_LANGUAGE_KEY);
+
+    if (saved === 'auto' || saved === 'fa') return saved;
+  } catch {
+    // Use the current interface language when browser storage is unavailable.
+  }
+
+  return /^fa(?:[-_]|$)/i.test(locale ?? '') ? 'fa' : 'auto';
+}
+
+export function saveLocalMeetingASRLanguage(language: LocalMeetingASRLanguage) {
+  try {
+    window.localStorage.setItem(LOCAL_MEETING_ASR_LANGUAGE_KEY, language);
+  } catch {
+    // The active interface language remains the fallback for this session.
+  }
+}
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 

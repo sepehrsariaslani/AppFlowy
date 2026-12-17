@@ -7,6 +7,7 @@ import { useSlateStatic } from 'slate-react';
 import { ERROR_CODE } from '@/application/constants';
 import {
   readLocalMeetingASRConfig,
+  readLocalMeetingASRLanguage,
   readMeetingConsentMode,
   readMeetingTranscriptionProvider,
   saveMeetingConsentMode,
@@ -247,7 +248,11 @@ export function AIMeetingRecording({
     };
 
     const recording = provider === 'local'
-      ? new LocalModelMeetingTranscription(localConfig!, callbacks)
+      ? new LocalModelMeetingTranscription(
+        localConfig!,
+        callbacks,
+        readLocalMeetingASRLanguage(i18n.resolvedLanguage ?? i18n.language) === 'fa' ? 'fa' : undefined
+      )
       : new MeetingTranscription(workspaceId, callbacks);
 
     session.current = recording;

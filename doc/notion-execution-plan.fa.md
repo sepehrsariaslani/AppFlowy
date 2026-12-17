@@ -27,6 +27,8 @@
 - فایل‌ها: `services/local-meeting-asr/appflowy_asr/{app.py,runtime.py,admin.html}`, `services/local-meeting-asr/{run-local.sh,setup-macos.sh,README.fa.md,tests/test_admin.py,tests/test_runtime.py}`, ترجمه‌های `apps/web/src/@types/translations/{fa,en}.json` و این برنامه/نقشهٔ راه.
 - بررسی‌ها: آزمون سرویس محلی ۱۶/۱۶، `compileall`، `bash -n`، بررسی JavaScript پنل، پوشش ترجمهٔ فارسی ۱/۱ و `git diff --check` موفق شدند. اجرای ایزولهٔ سرویس از فایل تنظیمات موجود روی پورت ۸۷۶۷ پاسخ ۲۰۰ برای `/health` و `/admin` داد و API محافظت‌شده هر سه مدل را خواند؛ پورت آزمایشی پس از بررسی بسته شد.
 - محدودیت و گام بعد: مرورگر واردشده، جای‌گذاری توکن در تنظیمات Meetings، ضبط واقعی میکروفون و ذخیرهٔ رونوشت در فضای ابری در این نوبت پذیرفته نشدند. پنل را از `http://127.0.0.1:8766/admin` باز کنید، با نام کاربری `admin` و توکن موجود وارد شوید، مدل‌ها/پیش‌فرض را ذخیره و از دکمهٔ کپی برای تنظیم اتصال Meetings استفاده کنید؛ سپس ضبط را در جلسهٔ واقعی بپذیرید.
+- پیگیری زبان فارسی Meetings وب (۲۰۲۶-۱۲-۱۷): تنظیم قابل‌ذخیرهٔ «تشخیص خودکار/فارسی» به تنظیمات مدل محلی اضافه شد؛ زبان رابط فارسی به‌طور پیش‌فرض `fa` را انتخاب می‌کند و ضبط Meeting این hint را برای مدل محلی می‌فرستد. فایل‌ها: `apps/web/src/application/integrations/local-meeting-asr.ts`، `apps/web/src/components/app/meetings/MeetingSettingsDialog.tsx`، `apps/web/src/components/editor/components/blocks/ai-meeting/AIMeetingRecording.tsx` و ترجمه‌های وب.
+- بررسی این پیگیری: Jest هدفمند ۱۸/۱۸ و پوشش ترجمهٔ فارسی ۲/۲ پاس؛ سرویس زنده قبلاً Whisper را مدل پیش‌فرض و سه مدل نصب‌شده را گزارش کرده بود. ضبط واقعی و اجرای GGUF در مرورگر هنوز پذیرفته نشده است؛ گام بعد، انتخاب Whisper و پذیرش یک ضبط فارسی در مرورگر واردشده است.
 
 ## دسترسی فضای کاری برای چت و ایجنت — ۲۰۲۶-۱۲-۱۷
 

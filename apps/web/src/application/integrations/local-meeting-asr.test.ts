@@ -2,8 +2,11 @@ import {
   checkLocalMeetingASR,
   deduplicateMeetingChunk,
   limitMeetingTranscriptContext,
+  LOCAL_MEETING_ASR_LANGUAGE_KEY,
   normalizeLocalMeetingASROrigin,
   pcm16MonoWav,
+  readLocalMeetingASRLanguage,
+  saveLocalMeetingASRLanguage,
 } from './local-meeting-asr';
 
 describe('local meeting ASR helpers', () => {
@@ -11,6 +14,17 @@ describe('local meeting ASR helpers', () => {
     expect(normalizeLocalMeetingASROrigin('http://127.0.0.1:8766/')).toBe('http://127.0.0.1:8766');
     expect(() => normalizeLocalMeetingASROrigin('https://example.com')).toThrow('invalid-address');
     expect(() => normalizeLocalMeetingASROrigin('http://192.168.1.8:8766')).toThrow('invalid-address');
+  });
+
+  it('defaults Persian UI to Persian transcription and persists an explicit language choice', () => {
+    localStorage.removeItem(LOCAL_MEETING_ASR_LANGUAGE_KEY);
+    expect(readLocalMeetingASRLanguage('fa-IR')).toBe('fa');
+    expect(readLocalMeetingASRLanguage('en-US')).toBe('auto');
+
+    saveLocalMeetingASRLanguage('auto');
+    expect(readLocalMeetingASRLanguage('fa')).toBe('auto');
+    saveLocalMeetingASRLanguage('fa');
+    expect(readLocalMeetingASRLanguage('en')).toBe('fa');
   });
 
   it('uses the requested model from the local service model list', async () => {
