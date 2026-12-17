@@ -11,7 +11,7 @@ const p={workspace:randomUUID(),user:randomUUID()};
 const credentials={tokens:{access_token:'access',refresh_token:'refresh'}};
 function fixture() {
   const box=vault(randomBytes(32).toString('base64'));
-  let record,active,rpc,mode='text',reply,thread,turn;
+  let record,active,rpc,mode='text',reply,thread,turn,goalStart,goalSettings;
   const pool={
     async query(sql,args) {
       if (sql.includes('chatgpt_vm_owner')) return {rows:[{owner_id:p.user}]};
@@ -49,6 +49,15 @@ function fixture() {
           supportedReasoningEfforts:[{reasoningEffort:'low'},{reasoningEffort:'medium'}]},
           {id:'hidden',hidden:true}],nextCursor:'next'};
       if (method==='thread/start') { thread=params; return {thread:{id:'thread'}}; }
+      if (method==='thread/settings/update') { goalSettings=params; return {}; }
+      if (method==='thread/goal/set') {
+        goalStart=params;
+        setImmediate(()=>{
+          this.emit('notification',{method:'item/agentMessage/delta',params:{threadId:'thread',delta:'Goal done'}});
+          this.emit('notification',{method:'thread/goal/updated',params:{threadId:'thread',turnId:'turn',goal:{threadId:'thread',objective:params.objective,status:'complete',tokensUsed:12}}});
+        });
+        return {goal:{threadId:'thread',objective:params.objective,status:'active'}};
+      }
       if (method==='turn/start') {
         turn=params;
         setImmediate(()=>{
@@ -71,7 +80,7 @@ function fixture() {
     AGENTS_CHATGPT_SELF_HOSTED_VM:'true',AGENTS_CHATGPT_HOST_ID:'urn:uuid:'+randomUUID()},
     createRpc:dir=>new FakeRpc(dir),checkBinary:async()=>{}});
   return {api,box,get rpc(){return rpc;},get record(){return record;},get reply(){return reply;},
-    get thread(){return thread;},get turn(){return turn;},set mode(v){mode=v;}};
+    get thread(){return thread;},get turn(){return turn;},get goalStart(){return goalStart;},get goalSettings(){return goalSettings;},set mode(v){mode=v;}};
 }
 test('a configured but missing Codex executable disables the connection',async()=>{
   const api=makeCodex({pool:{},store:{},vault:vault(randomBytes(32).toString('base64')),
@@ -125,6 +134,8 @@ test('Codex streams text and returns tool requests for Hambaft approval',async()
   assert.equal(f.thread.dynamicTools[0].tools[0].name,'read_page');
   assert.equal(f.turn.effort,'medium');
   assert.equal(f.turn.sandboxPolicy,undefined);
+  await f.api.turn(p,{...opts,mode:'plan'});
+  assert.deepEqual(f.turn.collaborationMode,{mode:'plan',settings:{model:'m1',reasoning_effort:'medium',developer_instructions:null}});
   await f.api.turn(p,{...opts,history:[{role:'user',content:[{type:'input_text',text:'Describe'},
     {type:'input_image',image_url:'data:image/png;base64,abc='}]}]});
   assert.deepEqual(f.turn.input.at(-1),{type:'image',url:'data:image/png;base64,abc='});
@@ -136,6 +147,21 @@ test('Codex streams text and returns tool requests for Hambaft approval',async()
   assert.equal(f.reply.value.result.success,false);
 });
 
+test('Plan uses Codex collaboration mode and Goal uses the native bounded goal API',async()=>{
+  const f=fixture(); await connected(f);
+  const deltas=[];
+  const result=await f.api.turn(p,{model:'m1',effort:'high',mode:'goal',objective:'Finish the task',instructions:'Answer safely',
+    history:[{role:'user',content:'Finish the task'}],tools:[],signal:new AbortController().signal,onDelta:async d=>deltas.push(d)});
+  assert.deepEqual(result,{text:'Goal done',goal:{threadId:'thread',objective:'Finish the task',status:'complete',tokensUsed:12}});
+  assert.equal(f.thread.ephemeral,false);
+  assert.deepEqual(f.goalSettings,{threadId:'thread',model:'m1',effort:'high'});
+  assert.equal(f.goalStart.origin,'user');
+  assert.equal(f.goalStart.objective,'Finish the task');
+  assert.equal(f.goalStart.status,'active');
+  assert.equal(f.goalStart.tokenBudget,20000);
+  assert.deepEqual(deltas,['Goal done']);
+});
+
 test('active Codex connections are checked without requesting legacy OAuth credentials',async()=>{
   const {makeRuntime}=await import('./runtime.js');
   let active=true,allowed=true,legacy=0;
@@ -144,12 +170,45 @@ test('active Codex connections are checked without requesting legacy OAuth crede
     codex:{async isActive(){return active;},async allowed(){return allowed;}}});
   await runtime.ensureChatAccount(p);
   assert.equal(legacy,0);
+  await runtime.ensureCodexMode(p,'plan');
   allowed=false;
   await assert.rejects(runtime.ensureChatAccount(p),{code:'codex_unavailable'});
   assert.equal(legacy,0);
   active=false;
+  await assert.rejects(runtime.ensureCodexMode(p,'goal'),{code:'codex_mode_required'});
   await runtime.ensureChatAccount(p);
   assert.equal(legacy,1);
+});
+
+test('@ skill references are resolved in owner scope and added to Codex instructions',async()=>{
+  const {makeRuntime}=await import('./runtime.js');
+  const skillId=randomUUID(), runId=randomUUID();
+  const skill={id:skillId,version:2,data:{name:'Research',instructions:'Cite trusted sources.'}};
+  let final;
+  const store={
+    async get(_,kind,id) { assert.equal(kind,'skill'); assert.equal(id,skillId); return skill; },
+    async list() { return []; },
+    async active() { return true; },
+    async event() {},
+    async transition(_,from,to,data) { if (to==='completed') final=data; return true; },
+  };
+  const pool={
+    async query() { return {rows:[]}; },
+    async connect() { return {async query(sql) {
+      if (sql.includes('coalesce(sum')) return {rows:[{n:0}]};
+      return {rows:[],rowCount:1};
+    },release(){}}; },
+  };
+  const runtime=makeRuntime({pool,store,auth:{async workspace(){return 'token';}},codex:{
+    async isActive(){return true;},
+    async turn(_,args) { assert.match(args.instructions,/Cite trusted sources/); return {text:'Done'}; },
+  },integrations:{async catalog(){return [];}}});
+  const row={id:runId,chat_id:randomUUID(),created_at:new Date(),agent_id:null,
+    data:{principal:p,prompt:'Research this',model:'m1',skillIds:[skillId],history:[],steps:0}};
+
+  await runtime.run(row);
+  assert.equal(final.result,'Done');
+  assert.deepEqual(final.skillVersions,[[skillId,2]]);
 });
 
 test('Codex agent writes follow the existing approval and permission path',async()=>{
@@ -181,6 +240,7 @@ test('Codex agent writes follow the existing approval and permission path',async
   }};
   const codex={async isActive(){return true;},async turn(_,args) {
     assert.equal(args.effort,'medium');
+    assert.equal(args.mode,'goal');
     turns++;
     if (turns===1) return {text:'',call:{type:'function_call',name:'create_page',call_id:'call',
       arguments:JSON.stringify({parent_id:page,name:'New',body:'Text'})}};
@@ -189,7 +249,7 @@ test('Codex agent writes follow the existing approval and permission path',async
   }};
   const runtime=makeRuntime({pool,store,auth,codex,integrations:{async catalog(){return [];}}});
   const row={id:runId,agent_id:agentId,chat_id:randomUUID(),created_at:new Date(),
-    data:{principal:p,prompt:'Create',model:'m1',effort:'medium',history:[],steps:0}};
+    data:{principal:p,prompt:'Create',model:'m1',effort:'medium',mode:'goal',history:[],steps:0}};
   await runtime.run(row);
   assert.equal(writes,0);
   assert.equal(transitions.at(-1).to,'approval');

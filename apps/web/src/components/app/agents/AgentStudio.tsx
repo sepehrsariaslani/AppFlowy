@@ -1,6 +1,6 @@
 import { ActionBarMorePrimitive, ActionBarPrimitive, AssistantRuntimeProvider, ComposerPrimitive, ThreadPrimitive, useExternalStoreRuntime, type AssistantRuntime, type ThreadMessageLike } from '@assistant-ui/react';
 import { ArrowDown, ArrowUp, Check as CheckIcon, Copy, Download, ExternalLink, Link2, Loader2, Mic, MicOff, MoreHorizontal, Paperclip, Pencil, RotateCcw, Share2, Sparkles, Square, ThumbsDown, ThumbsUp, Volume2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import { useAppOutline } from '@/components/app/app.hooks';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
@@ -483,24 +483,105 @@ type ChatComposerProps = {
   selectedModel?: Model;
   effectiveModel: string;
   selectedEffort: string;
+  mode: ChatMode;
+  skills: Named[];
+  selectedSkills: Named[];
   onAddFiles: (files: File[]) => void;
   onRemoveAttachment: (index: number) => void;
   onModelChange: (value: string) => void;
   onEffortChange: (value: string) => void;
+  onModeChange: (value: ChatMode) => void;
+  onSkillsChange: (value: Named[]) => void;
+  onReplaceText: (value: string, cursor: number) => void;
   onDictationText: (text: string) => void;
   onStop: () => void;
 };
 
+type ChatMode = 'default' | 'plan' | 'goal';
+type ComposerMenu = { kind: 'command' | 'mention'; query: string; start: number; end: number };
+type ComposerOption = { id: string; label: string; description: string; skill?: Named };
+
 function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, active, stopping, connected,
-  dictationSupported, agentChat, models, selectedModel, effectiveModel, selectedEffort, onAddFiles,
-  onRemoveAttachment, onModelChange, onEffortChange, onDictationText, onStop }: ChatComposerProps) {
+  dictationSupported, agentChat, models, selectedModel, effectiveModel, selectedEffort, mode, skills, selectedSkills,
+  onAddFiles, onRemoveAttachment, onModelChange, onEffortChange, onModeChange, onSkillsChange, onReplaceText,
+  onDictationText, onStop }: ChatComposerProps) {
   const { t } = useTranslation();
   const [dragging,setDragging] = useState(false);
+  const [draft,setDraft] = useState('');
+  const [menu,setMenu] = useState<ComposerMenu | null>(null);
+  const [activeOption,setActiveOption] = useState(0);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const modelPickerRef = useRef<HTMLSelectElement>(null);
+  const effortPickerRef = useRef<HTMLSelectElement>(null);
   const acceptDrop = (event: DragEvent<HTMLDivElement>) => Array.from(event.dataTransfer.types).includes('Files');
   const pasteFiles = (event: ClipboardEvent<HTMLDivElement>) => {
     const files=Array.from(event.clipboardData.files);
 
     if (files.length) { event.preventDefault(); onAddFiles(files); }
+  };
+
+  const options = useMemo<ComposerOption[]>(() => {
+    if (!menu) return [];
+    if (menu.kind === 'command') {
+      const commands: { id: ChatMode | 'model' | 'effort'; label: string; description: string }[] = [
+        { id:'plan',label:t('agentStudio.commandPlan'),description:t('agentStudio.commandPlanHelp') },
+        { id:'goal',label:t('agentStudio.commandGoal'),description:t('agentStudio.commandGoalHelp') },
+        { id:'model',label:t('agentStudio.commandModel'),description:t('agentStudio.commandModelHelp') },
+        { id:'effort',label:t('agentStudio.commandEffort'),description:t('agentStudio.commandEffortHelp') },
+        { id:'default',label:t('agentStudio.commandDefault'),description:t('agentStudio.commandDefaultHelp') },
+      ];
+
+      return commands.filter(item => ('/' + item.id).startsWith('/' + menu.query.toLocaleLowerCase()))
+        .map(item => ({id:item.id,label:item.label,description:item.description}));
+    }
+
+    const query = menu.query.toLocaleLowerCase();
+    const files: ComposerOption[] = [{ id:'file', label:t('agentStudio.mentionFile'), description:t('agentStudio.mentionFileHelp') }];
+
+    const skillOptions=skills.filter(skill => !selectedSkills.some(selected => selected.id === skill.id) &&
+      (skill.data.name + ' ' + (skill.data.description ?? '')).toLocaleLowerCase().includes(query))
+      .map(skill => ({id:skill.id,label:skill.data.name,description:skill.data.description ?? t('agentStudio.mentionSkillHelp'),skill}));
+
+    return [...files,...skillOptions];
+  },[menu,skills,selectedSkills,t]);
+
+  const updateMenu = (value: string, cursor: number) => {
+    const prefix = value.slice(0,cursor);
+    const match = /(?:^|\s)([@/])([^\s]*)$/.exec(prefix);
+
+    if (!match) { setMenu(null); return; }
+
+    const token = match[1] + match[2];
+    const start = cursor - token.length;
+
+    setMenu({kind:match[1] === '/' ? 'command' : 'mention',query:match[2],start,end:cursor});
+    setActiveOption(0);
+  };
+
+  const chooseOption = (index: number) => {
+    if (!menu || !options[index]) return;
+
+    const option = options[index];
+    const value = inputRef.current?.value ?? draft;
+    const next = value.slice(0,menu.start) + value.slice(menu.end);
+    const cursor = menu.start;
+
+    setDraft(next); onReplaceText(next,cursor); setMenu(null);
+    if (menu.kind === 'command') {
+      if (option.id==='model') requestAnimationFrame(()=>modelPickerRef.current?.focus());
+      else if (option.id==='effort') requestAnimationFrame(()=>effortPickerRef.current?.focus());
+      else onModeChange(option.id as ChatMode);
+    }
+    else if (option.id === 'file') fileInput.current?.click();
+    else if (option.skill) onSkillsChange([...selectedSkills,option.skill]);
+  };
+
+  const onComposerKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (!menu || !options.length) return;
+    if (event.key === 'ArrowDown') { event.preventDefault(); setActiveOption(value => (value + 1) % options.length); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); setActiveOption(value => (value + options.length - 1) % options.length); }
+    else if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); chooseOption(activeOption); }
+    else if (event.key === 'Escape') { event.preventDefault(); setMenu(null); }
   };
 
   return <ComposerPrimitive.Root aria-busy={readingFiles || busy} onPaste={pasteFiles}
@@ -511,11 +592,37 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
       const files=Array.from(event.dataTransfer.files);
 
       if (files.length) { event.preventDefault(); onAddFiles(files); }
+
       setDragging(false);
     }}
     className='relative rounded-[28px] border border-border-primary bg-background-primary shadow-sm transition-colors focus-within:border-border-theme-thick'>
-    <ComposerPrimitive.Input aria-label={t('agentStudio.message')} placeholder={t('agentStudio.chatPlaceholder')}
-      minRows={1} maxRows={8} dir='auto' className='min-h-14 w-full resize-none bg-transparent px-5 pt-4 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
+    <ComposerPrimitive.Input ref={inputRef} aria-label={t('agentStudio.message')} aria-haspopup='listbox'
+      aria-expanded={Boolean(menu && options.length)} aria-controls={menu && options.length ? 'agent-composer-suggestions' : undefined}
+      placeholder={t('agentStudio.chatPlaceholder')}
+      onChange={event => { setDraft(event.currentTarget.value); updateMenu(event.currentTarget.value,event.currentTarget.selectionStart); }}
+      onKeyDown={onComposerKeyDown} minRows={1} maxRows={8} dir='auto'
+      className='min-h-14 w-full resize-none bg-transparent px-5 pt-4 text-base text-text-primary outline-none placeholder:text-text-tertiary' />
+    {menu && options.length > 0 && <div id='agent-composer-suggestions' role='listbox' aria-label={t(menu.kind === 'command' ? 'agentStudio.commandMenu' : 'agentStudio.mentionMenu')}
+      className='absolute inset-x-3 top-14 z-20 max-h-56 overflow-y-auto rounded-xl border border-border-primary bg-background-primary p-1 shadow-lg'>
+      {options.map((option,index) => <button key={option.id} type='button' role='option' aria-selected={activeOption === index}
+        className={`flex min-h-12 w-full flex-col items-start justify-center rounded-lg px-3 py-2 text-start ${activeOption === index ? 'bg-fill-content-hover' : ''}`}
+        onMouseDown={event => event.preventDefault()} onClick={() => chooseOption(index)}>
+        <span className='text-sm font-medium text-text-primary'>{menu.kind === 'command' ? '/' + option.id + ' · ' + option.label : option.label}</span>
+        <span className='text-xs text-text-secondary'>{option.description}</span>
+      </button>)}
+    </div>}
+    {(mode !== 'default' || selectedSkills.length > 0) && <div className='flex flex-wrap gap-2 px-4 pb-2'>
+      {mode !== 'default' && <span className='flex min-h-9 items-center gap-2 rounded-full bg-fill-content px-3 text-xs text-text-secondary'>
+        {t(mode === 'plan' ? 'agentStudio.modePlan' : 'agentStudio.modeGoal')}
+        <button type='button' className='rounded-full p-1 text-text-secondary hover:bg-fill-content-hover' aria-label={t('agentStudio.clearMode')}
+          onClick={() => onModeChange('default')}><X size={12} aria-hidden='true' /></button>
+      </span>}
+      {selectedSkills.map(skill => <span key={skill.id} className='flex min-h-9 items-center gap-2 rounded-full bg-fill-content px-3 text-xs text-text-secondary'>
+        <span>{skill.data.name}</span><button type='button' className='rounded-full p-1 hover:bg-fill-content-hover'
+          aria-label={t('agentStudio.removeSkill')} onClick={() => onSkillsChange(selectedSkills.filter(item => item.id !== skill.id))}>
+          <X size={12} aria-hidden='true' /></button>
+      </span>)}
+    </div>}
     {attachments.length > 0 && <div className='flex flex-wrap gap-2 px-4 pb-2'>
       {attachments.map((file,index) => <span key={index} dir='auto' className='flex min-h-11 items-center gap-2 rounded-xl border border-border-primary bg-fill-content px-2 text-xs text-text-secondary'>
         {file.data && <img alt='' src={'data:' + file.mediaType + ';base64,' + file.data} className='my-1 h-9 w-9 rounded-lg object-cover' />}
@@ -537,6 +644,7 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
           disabled={readingFiles || busy} aria-label={t('agentStudio.addAttachment')} title={t('agentStudio.attachmentHelp')}
           onClick={() => fileInput.current?.click()}><Paperclip size={19} aria-hidden='true' /></Button>
         {connected && models?.length ? <select aria-label={t('agentStudio.model')} disabled={busy || active}
+          ref={modelPickerRef}
           className='min-h-10 max-w-full rounded-full bg-fill-content px-3 text-sm text-text-secondary disabled:opacity-60'
           value={effectiveModel} onChange={event => onModelChange(event.target.value)}>
           {agentChat && <option value=''>{t('agentStudio.agentDefaultModel')}</option>}
@@ -545,11 +653,13 @@ function ChatComposer({ fileInput, attachments, fileError, readingFiles, busy, a
           {t(!connected ? 'agentStudio.connectChatgpt' : models ? 'agentStudio.noChatModels' : 'agentStudio.loadingModels')}
         </span>}
         {selectedModel?.supportedEfforts?.length ? <select aria-label={t('agentStudio.effort')} disabled={busy || active}
+          ref={effortPickerRef}
           className='min-h-10 max-w-full rounded-full bg-fill-content px-3 text-sm text-text-secondary disabled:opacity-60'
           value={selectedEffort} onChange={event => onEffortChange(event.target.value)}>
           <option value=''>{t('agentStudio.defaultEffort')}</option>
           {selectedModel.supportedEfforts.map(level => <option key={level} value={level}>{t('agentStudio.effortLevels.' + level,{defaultValue:level})}</option>)}
         </select> : null}
+        <span className='hidden text-xs text-text-tertiary sm:inline'>{t('agentStudio.composerShortcuts')}</span>
       </div>
       <div className='flex shrink-0 items-center gap-1'>
         {dictationSupported ? <ComposerPrimitive.Dictate asChild>
@@ -690,8 +800,11 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
   const connected = Boolean(status.value?.activeChatgptId);
   const models = useLoad<Model[]>(workspace,connected ? 'models' : '',connectionRevision);
   const preferences = useLoad<Item<AgentSettings>[]>(workspace,'objects/settings',revision);
+  const skills = useLoad<Named[]>(workspace,'objects/skill',revision);
   const modelPreferenceKey = 'hambaft-agent-model:v1:' + workspace + ':' + userId;
   const modelSessionKey = modelPreferenceKey + ':session';
+  const modeStorageKey = 'hambaft-agent-chat-mode:v1:' + workspace + ':' + userId + ':' + (id || 'new');
+  const skillStorageKey = 'hambaft-agent-chat-skills:v1:' + workspace + ':' + userId + ':' + (id || 'new');
   const [model,setModel] = useState(() => {
     try { return window.sessionStorage.getItem(modelSessionKey) ?? window.localStorage.getItem(modelPreferenceKey) ?? ''; } catch { return ''; }
   });
@@ -699,6 +812,20 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     try { return window.sessionStorage.getItem(modelSessionKey) !== null; } catch { return false; }
   });
   const [effort,setEffort] = useState('');
+  const [chatMode,setChatMode] = useState<ChatMode>(() => {
+    try {
+      const saved=window.localStorage.getItem(modeStorageKey);
+
+      return saved==='plan' || saved==='goal' ? saved : 'default';
+    } catch { return 'default'; }
+  });
+  const [selectedSkillIds,setSelectedSkillIds] = useState<string[]>(() => {
+    try {
+      const saved=JSON.parse(window.localStorage.getItem(skillStorageKey) ?? '[]');
+
+      return Array.isArray(saved) ? saved.filter((value): value is string => typeof value==='string').slice(0,5) : [];
+    } catch { return []; }
+  });
   const [answers,setAnswers] = useState<Record<string,string>>({});
   const [attachments,setAttachments] = useState<ChatAttachment[]>([]);
   const [readingFiles,setReadingFiles] = useState(false);
@@ -723,8 +850,11 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     ? agent.value?.data.model ?? '' : '';
   const effectiveModel = chosenModel || agentDefault || personalDefault || cachedModel || (agentChat ? '' : models.value?.[0]?.id ?? '');
   const selectedModel = models.value?.find(m => m.id === effectiveModel);
+  const availableSkills = Array.isArray(skills.value) ? skills.value : [];
+  const selectedSkills = availableSkills.filter(skill => selectedSkillIds.includes(skill.id));
   const selectedEffort = selectedModel?.supportedEfforts?.includes(effort) ? effort : '';
   const canSend = Boolean(connected && selectedModel && (!id || chat.value) && (!agentId || agent.value) && !active && !busy && !readingFiles);
+
   useEffect(() => {
     try {
       if (model) window.localStorage.setItem(modelPreferenceKey,model);
@@ -732,6 +862,23 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
       if (modelTouched) window.sessionStorage.setItem(modelSessionKey,model);
     } catch { /* Model choice remains available for this mounted chat. */ }
   }, [model,modelTouched,modelPreferenceKey,modelSessionKey]);
+  useEffect(() => {
+    try {
+      if (chatMode==='default') window.localStorage.removeItem(modeStorageKey);
+      else window.localStorage.setItem(modeStorageKey,chatMode);
+      window.localStorage.setItem(skillStorageKey,JSON.stringify(selectedSkillIds.slice(0,5)));
+    } catch { /* Composer mode and mentions remain available for this mounted chat. */ }
+  },[chatMode,selectedSkillIds,modeStorageKey,skillStorageKey]);
+  const changeChatMode = (value: ChatMode) => {
+    if (busy || active) return;
+    setChatMode(value);
+  };
+
+  const changeSelectedSkills = (value: Named[]) => {
+    if (busy || active) return;
+    setSelectedSkillIds([...new Set(value.map(skill => skill.id))].slice(0,5));
+  };
+
   const addFiles = async (files: File[]) => {
     if (!files.length) return;
     setReadingFiles(true); setFileError(false);
@@ -758,7 +905,16 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
         chatId = created.id; setCreatedId(chatId);
       }
 
-      await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort,...(attachments.length ? {attachments} : {})});
+      await agentApi(workspace,'chats/' + chatId + '/run','POST',{prompt,model:effectiveModel,effort:selectedEffort,
+        ...(chatMode!=='default' ? {mode:chatMode} : {}),...(selectedSkillIds.length ? {skillIds:selectedSkillIds} : {}),
+        ...(attachments.length ? {attachments} : {})});
+      if (!id && chatId) {
+        try {
+          if (chatMode!=='default') window.localStorage.setItem('hambaft-agent-chat-mode:v1:' + workspace + ':' + userId + ':' + chatId,chatMode);
+          if (selectedSkillIds.length) window.localStorage.setItem('hambaft-agent-chat-skills:v1:' + workspace + ':' + userId + ':' + chatId,JSON.stringify(selectedSkillIds));
+        } catch { /* The submitted run already contains its mode and skill references. */ }
+      }
+
       setAttachments([]); setFileError(false);
       if (!id) go('chats',chatId);
       else setRevision(x => x+1);
@@ -774,7 +930,13 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
       const suffix = ' · ' + t('agentStudio.branchSuffix');
       const title = Array.from(chat.value?.data.name || t('agentStudio.newChat')).slice(0,160 - suffix.length).join('') + suffix;
       const result = await agentApi<{id:string}>(workspace,'chats/' + id + '/fork','POST',
-        { runId, prompt, name:title, model:effectiveModel, effort:selectedEffort });
+        { runId, prompt, name:title, model:effectiveModel, effort:selectedEffort,
+          ...(chatMode!=='default' ? {mode:chatMode} : {}),...(selectedSkillIds.length ? {skillIds:selectedSkillIds} : {}) });
+
+      try {
+        if (chatMode!=='default') window.localStorage.setItem('hambaft-agent-chat-mode:v1:' + workspace + ':' + userId + ':' + result.id,chatMode);
+        if (selectedSkillIds.length) window.localStorage.setItem('hambaft-agent-chat-skills:v1:' + workspace + ':' + userId + ':' + result.id,JSON.stringify(selectedSkillIds));
+      } catch { /* The fork run already contains its mode and skill references. */ }
 
       notifyAgentsChanged(workspace); go('chats',result.id);
       return true;
@@ -824,6 +986,15 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     composerRoot.current?.querySelector('textarea')?.focus();
   };
 
+  const replaceComposerText = (text: string,cursor: number) => {
+    runtime.thread.composer.setText(text);
+    requestAnimationFrame(() => {
+      const textarea=composerRoot.current?.querySelector('textarea');
+
+      textarea?.focus(); textarea?.setSelectionRange(cursor,cursor);
+    });
+  };
+
   const stop = async () => {
     if (!activeRun || stopping) return;
     setStopping(true); setError('');
@@ -845,7 +1016,8 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
   const retryRun = async (run: Run) => {
     if (!connected || !selectedModel || busy) return;
     setBusy(true); setError('');
-    try { await agentApi(workspace,'runs/' + run.id + '/retry','POST',{model:effectiveModel,effort:selectedEffort}); setRevision(x => x+1); }
+    try { await agentApi(workspace,'runs/' + run.id + '/retry','POST',{model:effectiveModel,effort:selectedEffort,
+      ...(chatMode!=='default' ? {mode:chatMode} : {}),...(selectedSkillIds.length ? {skillIds:selectedSkillIds} : {})}); setRevision(x => x+1); }
     catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
     finally { setBusy(false); }
   };
@@ -869,11 +1041,15 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
   const loadingHistory=Boolean(id && !runs.value && !runs.error);
   const composerProps: ChatComposerProps = {
     fileInput,attachments,fileError,readingFiles,busy,active,stopping,connected,dictationSupported,agentChat,
+    mode:chatMode,skills:availableSkills,selectedSkills,
     models:models.value,selectedModel,effectiveModel,selectedEffort,
     onAddFiles:files => void addFiles(files),
     onRemoveAttachment:index => setAttachments(old => old.filter((_,current) => current!==index)),
     onModelChange:value => { setModel(value); setModelTouched(true); setEffort(''); },
     onEffortChange:setEffort,
+    onModeChange:changeChatMode,
+    onSkillsChange:changeSelectedSkills,
+    onReplaceText:replaceComposerText,
     onDictationText:insertDictation,
     onStop:() => void stop(),
   };

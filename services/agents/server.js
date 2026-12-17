@@ -44,6 +44,16 @@ function cookie(req,name) {
 function encodedFilename(name) {
   return encodeURIComponent(name).replace(/[!'()*]/g,character=>'%'+character.charCodeAt(0).toString(16).toUpperCase());
 }
+function parseChatMode(value) {
+  const mode=value ?? 'default';
+  if (!['default','plan','goal'].includes(mode)) throw new Problem(400,'invalid_mode');
+  return mode;
+}
+function parseSkillIds(value) {
+  if (value===undefined) return [];
+  if (!Array.isArray(value) || value.length>5) throw new Problem(400,'invalid_skill');
+  return [...new Set(value.map(requireId))];
+}
 export function createAgentServer({pool,env,fetchImpl=fetch}) {
   const box=vault(env.AGENTS_VAULT_KEY);
   if (!env.APPFLOWY_GOTRUE_JWT_SECRET || !env.APPFLOWY_CLOUD_BASE_URL || !env.AGENTS_PUBLIC_ORIGIN) throw new Error('Missing agent configuration');
@@ -224,15 +234,17 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         const agent=agentId ? await store.get(p,'agent',agentId) : null;
         await runtime.ensureChatAccount(p);
         const model=textValue(input.model ?? '',100), effort=textValue(input.effort ?? '',30);
+        const mode=parseChatMode(input.mode), skillIds=parseSkillIds(input.skillIds);
+        await runtime.ensureCodexMode(p,mode);
         if (effort) {
           const selected=(await runtime.models(p)).find(m=>m.id===(model || agent?.data.model));
           if (!selected?.supportedEfforts?.includes(effort)) throw new Problem(400,'invalid_effort');
         }
         if (action==='fork') {
           const name=textValue(input.name ?? '',160);
-          return json(res,201,await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,name}));
+          return json(res,201,await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,mode,skillIds,name}));
         }
-        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model,effort,attachments:validateAttachments(input.attachments)}));
+        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model,effort,mode,skillIds,attachments:validateAttachments(input.attachments)}));
       }
       if (resource==='runs') {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));
@@ -246,10 +258,13 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           await runtime.ensureChatAccount(p);
           const model=textValue(input.model ?? run.data.model ?? '',100);
           const effort=textValue(input.effort ?? run.data.effort ?? '',30);
+          const mode=parseChatMode(input.mode ?? run.data.mode ?? 'default');
+          const skillIds=parseSkillIds(input.skillIds ?? run.data.skillIds ?? []);
+          await runtime.ensureCodexMode(p,mode);
           const selected=(await runtime.models(p)).find(item=>item.id===(model || agent?.data.model));
           if (!selected) throw new Problem(400,'model_required');
           if (effort && !selected.supportedEfforts?.includes(effort)) throw new Problem(400,'invalid_effort');
-          return json(res,201,await store.retryRun(p,id,{model,effort}));
+          return json(res,201,await store.retryRun(p,id,{model,effort,mode,skillIds}));
         }
         if (action==='feedback' && req.method==='POST') {
           const input=await body(req);

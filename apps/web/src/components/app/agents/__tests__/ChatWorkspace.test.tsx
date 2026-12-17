@@ -261,6 +261,50 @@ it('creates a chat on first send using the connected account model', async () =>
   expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',{ prompt:'Hello world', model:'model-1', effort:'' });
 });
 
+it('opens slash commands, switches to Codex Plan mode, and sends that mode with the task', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account', chatgptEnrollmentAvailable:false });
+    if (path === 'models') return Promise.resolve([{ id:'model-1', name:'Model 1' }]);
+    if (path === 'objects/skill') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  const input=screen.getByRole('textbox',{name:'agentStudio.message'});
+
+  await screen.findByRole('option',{name:'Model 1'});
+  fireEvent.change(input,{target:{value:'/pl'}});
+  expect(await screen.findByRole('listbox',{name:'agentStudio.commandMenu'})).toBeTruthy();
+  fireEvent.keyDown(input,{key:'Enter'});
+  expect(await screen.findByText('agentStudio.modePlan')).toBeTruthy();
+  fireEvent.change(input,{target:{value:'/model'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole('combobox',{name:'agentStudio.model'})));
+  fireEvent.change(input,{target:{value:'Plan this task'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    {prompt:'Plan this task',model:'model-1',effort:'',mode:'plan'}));
+});
+
+it('lets the @ menu attach a saved skill to the next Codex request', async () => {
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account', chatgptEnrollmentAvailable:false });
+    if (path === 'models') return Promise.resolve([{ id:'model-1', name:'Model 1' }]);
+    if (path === 'objects/skill') return Promise.resolve([{id:'skill-1',version:1,data:{name:'Research',description:'Use sources'}}]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+  const input=screen.getByRole('textbox',{name:'agentStudio.message'});
+
+  await screen.findByRole('option',{name:'Model 1'});
+  fireEvent.change(input,{target:{value:'@Res'}});
+  fireEvent.click(await screen.findByRole('option',{name:'Research Use sources'}));
+  expect(await screen.findByText('Research')).toBeTruthy();
+  fireEvent.change(input,{target:{value:'Use this skill'}});
+  fireEvent.keyDown(input,{key:'Enter'});
+  await waitFor(()=>expect(mockApi).toHaveBeenCalledWith('workspace','chats/new-chat/run','POST',
+    {prompt:'Use this skill',model:'model-1',effort:'',skillIds:['skill-1']}));
+});
+
 it('keeps the chosen model after the first message creates and opens a chat', async () => {
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account', chatgptEnrollmentAvailable:false });

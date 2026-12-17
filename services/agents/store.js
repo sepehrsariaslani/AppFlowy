@@ -63,7 +63,7 @@ export class Store {
     const result = await this.pool.query('DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind=$4', [id,p.workspace,p.user,kind]);
     if (!result.rowCount) throw new Problem(404,'not_found');
   }
-  async createRun(p, { chatId, agentId, prompt, model, effort, attachments=[], triggerId, occurrence }) {
+  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -72,7 +72,7 @@ export class Store {
         if (!inserted.rowCount) { await client.query('ROLLBACK'); return null; }
       }
       const id = randomUUID();
-      const data = { principal: p, prompt, model, ...(effort ? { effort } : {}), ...(attachments.length ? {attachments} : {}), history: [], steps: 0, triggerId: triggerId ?? null };
+      const data = { principal: p, prompt, model, mode, ...(effort ? { effort } : {}), ...(skillIds.length ? {skillIds} : {}), ...(attachments.length ? {attachments} : {}), history: [], steps: 0, triggerId: triggerId ?? null };
       await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)", [id,p.workspace,p.user,chatId,agentId ?? null,data]);
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)', [id,{type:'user',text:prompt}]);
       await client.query('COMMIT');
@@ -89,7 +89,7 @@ export class Store {
     if (!r) throw new Problem(404,'not_found');
     return r;
   }
-  async forkChat(p,chatId,runId,{prompt,model,effort,name}) {
+  async forkChat(p,chatId,runId,{prompt,model,effort,mode='default',skillIds=[],name}) {
     requireId(chatId); requireId(runId);
     const client=await this.pool.connect();
     try {
@@ -109,7 +109,7 @@ export class Store {
         await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data,created_at) VALUES($1,$2,$3,$4,$5,'completed',$6,$7)",[id,p.workspace,p.user,chat,agentId,data,old.created_at]);
         await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2),($1,$3),($1,$4)',[id,{type:'user',text:data.prompt},{type:'delta',text:data.result},{type:'completed'}]);
       }
-      const data={principal:p,prompt,model,...(effort ? {effort} : {}),...(target.data?.attachments?.length ? {attachments:target.data.attachments} : {}),history:[],steps:0,triggerId:null};
+      const data={principal:p,prompt,model,mode,...(effort ? {effort} : {}),...(skillIds.length ? {skillIds} : {}),...(target.data?.attachments?.length ? {attachments:target.data.attachments} : {}),history:[],steps:0,triggerId:null};
       await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)",[run,p.workspace,p.user,chat,agentId,data]);
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)',[run,{type:'user',text:prompt}]);
       await client.query('COMMIT');
@@ -142,7 +142,7 @@ export class Store {
 
     return row;
   }
-  async retryRun(p,id,{model,effort}) {
+  async retryRun(p,id,{model,effort,mode,skillIds}) {
     const original=await this.run(p,id);
 
     if (!['failed','cancelled'].includes(original.status)) throw new Problem(409,'retry_unavailable');
@@ -151,7 +151,7 @@ export class Store {
     if (original.data.sideEffects===true || hasToolOutput)
       throw new Problem(409,'retry_unavailable');
     return this.createRun(p,{chatId:original.chat_id,agentId:original.agent_id,prompt:original.data.prompt,
-      model,effort,attachments:original.data.attachments ?? []});
+      model,effort,mode:mode ?? original.data.mode ?? 'default',skillIds:skillIds ?? original.data.skillIds ?? [],attachments:original.data.attachments ?? []});
   }
   async events(p,id,after) {
     await this.run(p,id);
