@@ -1,5 +1,14 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## مرجع Astryx برای وب و بازطراحی قالب چاپ — ۲۰۲۶-۱۲-۱۷
+
+- مخزن کامل Astryx در `apps/web/vendor/astryx` مرجع اصلی طراحی React Web است؛ محتوای کامل کامپوننت‌ها، themeها، مستندات و CLI به‌صورت submodule pin شده است. این کار Flutter/Rust را تغییر نمی‌دهد.
+- قالب `canvas-editor` در مسیر `apps/web/src/app/canvas-editor` تولید و برای طراح واقعی `pdfme` بازطراحی شد. برای سازگاری، این صفحه داخل iframe هم‌مبدأ با React 19 و Astryx Core/Neutral اجرا می‌شود؛ برنامهٔ اصلی React 18 می‌ماند. پیام‌ها origin و source را بررسی می‌کنند. والد همچنان مالک scope قالب، storage، نام و ذخیره است.
+- فایل‌ها: `apps/web/src/app/canvas-editor/{package.json,pnpm-lock.yaml,page.tsx,src/main.tsx,src/styles.css,index.html,vite.config.ts,tsconfig.json}`؛ `apps/web/src/components/database/print/DatabasePrintTemplatesDialog.tsx`؛ `apps/web/src/application/database-print-template-bridge.ts` و آزمون آن؛ `apps/web/{package.json,tsconfig.web.json,vite.config.ts,.gitignore,AGENTS.md}`؛ `AGENTS.md`؛ `doc/astryx-adoption.fa.md` و این دو نقشه.
+- `pnpm run build` وابستگی editor را از lockfile نصب و خروجی static editor و build وب را با موفقیت ساخت؛ `pnpm run typecheck` و ESLint فایل‌های تغییرکرده موفق شدند؛ Jest آزمون bridge برابر ۲/۲ و `git diff --check` موفق شدند. type-check اصلی وب هنوز ۶۸ diagnostic موجود در فایل‌های نامرتبط دارد و در فایل‌های این تغییر diagnostic ندارد.
+- preview تولیدی مسیر HTML، CSS، JS و فونت Peyda را با HTTP 200 سرو کرد. پذیرش دیداری/تعاملی در مرورگر واردشده و چاپ فیزیکی باز است؛ دانلود Chrome for Testing برای smoke test از این محیط با HTTP 403 در دسترس نبود. حجم worker/chunkهای طراح چاپ نیز بالاست و باید در مرورگر واقعی سنجیده شود.
+- گام بعد: در workspace واردشده، ساخت/ویرایش/ذخیرهٔ قالب و تغییر تم روشن/تاریک را از منوی تنظیمات Database بپذیرید، سپس PDF نهایی فارسی را بازبینی کنید. مهاجرت سایر صفحه‌های وب به Astryx تدریجی است و upgrade سراسری React 19 انجام نشده است.
+
 ## نمایش گزینهٔ قالب چاپ در تنظیمات نمای فهرست و سایر نماها — ۲۰۲۶-۱۲-۱۷
 
 - علت دیده‌نشدن گزینه در تصویر کاربر این بود که منوی قالب چاپ فقط در `GridSettings` قرار داشت؛ نمای «فهرست» از `ListSettings` استفاده می‌کند. منوی مشترک اکنون در تنظیمات Grid، List، Board، Calendar، Chart، Feed، Timeline، Gallery و Form نمایش داده می‌شود. Dashboard چون نمای ردیف‌های دیتابیس نیست، گزینه ندارد.

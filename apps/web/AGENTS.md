@@ -7,8 +7,8 @@ This is a regression checklist and record of user expectations, not a claim that
 ## React Web design system — Astryx (2026-12-17)
 
 - The pinned upstream checkout is `vendor/astryx` (MIT, commit `445c3d8351580c72e106ee52d18b75f4cd286421`). Treat its component catalog and patterns as the primary design reference for new React Web work; the complete upstream repository, component source, themes and CLI are available there.
-- AppFlowy Web currently uses React 18.2. Astryx Core 0.7.27 requires React and ReactDOM 19 or later, so do not import it into the running app until the React upgrade and build compatibility are established. Continue using existing AppFlowy components for runtime UI during that stage.
-- The eventual AppFlowy theme must map Astryx tokens to the existing semantic light/dark palette and Peyda typography. Preserve Persian translations, Jalali dates, RTL geometry, and current accessibility/mobile behavior. AppFlowy editor/database behavior remains in AppFlowy-owned components; replace presentation incrementally after compatibility review.
+- The main AppFlowy Web app remains on React 18.2. Astryx Core 0.7.27 requires React and ReactDOM 19 or later; keep it out of the main bundle unless that app is upgraded and its peer compatibility is established. The print-template editor is an isolated same-origin iframe with its own React 19 bundle, and is the current runtime adoption.
+- Astryx is the primary design reference for new React Web work. Map its tokens to AppFlowy's semantic light/dark palette and Peyda typography where the product shell supplies them. Preserve Persian translations, Jalali dates, RTL geometry, and current accessibility/mobile behavior. AppFlowy editor/database behavior remains in AppFlowy-owned components; replace presentation incrementally after compatibility review.
 - Follow [the Persian adoption notes](../../doc/astryx-adoption.fa.md) for checkout, version and integration details. Flutter/native continues using `appflowy_ui` and its existing tokens.
 
 ## Required workflow for every document-embed task

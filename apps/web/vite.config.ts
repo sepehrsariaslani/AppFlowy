@@ -43,6 +43,7 @@ function namespaceRedirectPlugin() {
         '/after-payment',
         '/as-template',
         '/accept-invitation',
+        '/astryx-print-editor',
         '/404',
       ];
 
