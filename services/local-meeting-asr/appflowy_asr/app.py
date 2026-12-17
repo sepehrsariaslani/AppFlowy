@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import base64
 import hmac
+import json
 import os
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
 
 from .runtime import (
     ASRFailure,
@@ -17,8 +22,15 @@ from .runtime import (
     available_models,
     is_ready,
     load_config,
+    load_model_policy,
+    save_model_policy,
     transcribe,
 )
+
+
+class ModelPolicyUpdate(BaseModel):
+    enabled_models: list[str]
+    default_model: str
 
 
 def create_app(config: RuntimeConfig | None = None) -> FastAPI:
@@ -41,24 +53,92 @@ def create_app(config: RuntimeConfig | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    admin_user = os.environ.get("APPFLOWY_ASR_ADMIN_USER", "admin")
+    admin_password = os.environ.get("APPFLOWY_ASR_ADMIN_PASSWORD", runtime.token)
 
     def authorize(authorization: str | None = Header(default=None)) -> None:
         expected = f"Bearer {runtime.token}"
         if not authorization or not hmac.compare_digest(authorization, expected):
             raise HTTPException(status_code=401, detail="Invalid local ASR token")
 
+    def authorize_admin(authorization: str | None = Header(default=None)) -> None:
+        try:
+            scheme, encoded = (authorization or "").split(" ", 1)
+            if scheme.lower() != "basic":
+                raise ValueError("unsupported auth scheme")
+            decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+            username, password = decoded.split(":", 1)
+        except (ValueError, UnicodeDecodeError):
+            raise HTTPException(
+                status_code=401,
+                detail="Admin sign-in required",
+                headers={"WWW-Authenticate": "Basic realm=\"AppFlowy ASR Admin\""},
+            ) from None
+        if not hmac.compare_digest(username, admin_user) or not hmac.compare_digest(password, admin_password):
+            raise HTTPException(
+                status_code=401,
+                detail="Invalid admin credentials",
+                headers={"WWW-Authenticate": "Basic realm=\"AppFlowy ASR Admin\""},
+            )
+
     @app.get("/health")
     def health():
         return {"status": "ok"}
 
+    @app.get("/admin", response_class=HTMLResponse)
+    def admin_console():
+        page = Path(__file__).with_name("admin.html")
+        translations_root = Path(__file__).resolve().parents[3] / "apps" / "web" / "src" / "@types" / "translations"
+        try:
+            markup = page.read_text(encoding="utf-8")
+            translations = {
+                language: json.loads((translations_root / f"{language}.json").read_text(encoding="utf-8"))["localAsrAdmin"]
+                for language in ("fa", "en")
+            }
+            encoded_translations = json.dumps(translations, ensure_ascii=False).replace("</", "<\\/")
+            return HTMLResponse(markup.replace("__ADMIN_TRANSLATIONS__", encoded_translations))
+        except OSError:
+            raise HTTPException(status_code=503, detail="Admin console assets are unavailable") from None
+        except (KeyError, json.JSONDecodeError):
+            raise HTTPException(status_code=503, detail="Admin console translations are unavailable") from None
+
+    @app.get("/admin/api/models", dependencies=[Depends(authorize_admin)])
+    def admin_models():
+        available = available_models(runtime)
+        policy = load_model_policy(runtime)
+        enabled = set(policy["enabled_models"])
+        return {
+            "models": [
+                {"id": model_id, "name": path.stem, "enabled": model_id in enabled}
+                for model_id, path in available
+            ],
+            "enabled_models": policy["enabled_models"],
+            "default_model": policy["default_model"],
+        }
+
+    @app.get("/admin/api/token", dependencies=[Depends(authorize_admin)])
+    def admin_token():
+        return {"token": runtime.token}
+
+    @app.put("/admin/api/models", dependencies=[Depends(authorize_admin)])
+    def update_admin_models(request: ModelPolicyUpdate):
+        try:
+            return save_model_policy(runtime, request.enabled_models, request.default_model)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from None
+
     @app.get("/v1/capabilities", dependencies=[Depends(authorize)])
     def capabilities():
-        ready = is_ready(runtime)
-        models = available_models(runtime) if ready else []
+        policy = load_model_policy(runtime)
+        models_by_id = dict(available_models(runtime))
+        models = [(model_id, models_by_id[model_id]) for model_id in policy["enabled_models"] if model_id in models_by_id]
+        ready = is_ready(runtime) and bool(models)
+        default_model = policy["default_model"] if ready else ""
+        default_path = models_by_id.get(default_model)
         return {
             "processing": {"asr": ready},
-            "model": models[0][1].name if models else None,
-            "model_id": models[0][0] if models else None,
+            "model": default_path.stem if default_path else None,
+            "model_id": default_model if default_path else None,
             "models": [{"id": model_id, "name": path.stem} for model_id, path in models],
         }
 
@@ -83,7 +163,13 @@ def create_app(config: RuntimeConfig | None = None) -> FastAPI:
         finally:
             await audio.close()
         try:
-            return transcribe(bytes(payload), language, runtime, suffix, model)
+            policy = load_model_policy(runtime)
+            selected_model = model or policy["default_model"]
+            if selected_model not in policy["enabled_models"]:
+                raise HTTPException(status_code=422, detail="The selected local model is not enabled by the administrator")
+            return transcribe(bytes(payload), language, runtime, suffix, selected_model)
+        except HTTPException:
+            raise
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from None
         except ASRUnavailable:

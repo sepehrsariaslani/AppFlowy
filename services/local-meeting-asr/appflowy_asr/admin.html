@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="title">مدیریت مدل‌های رونویسی</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #f5f6f8; color: #24262a; }
+    main { width: min(820px, calc(100% - 32px)); margin: 48px auto; }
+    h1 { margin: 0 0 8px; font-size: 26px; }
+    p { line-height: 1.8; }
+    .card { padding: 24px; border: 1px solid #dfe2e7; border-radius: 16px; background: #fff; box-shadow: 0 4px 18px #131c2b0d; }
+    .stack { display: grid; gap: 14px; }
+    label { display: grid; gap: 7px; font-size: 14px; }
+    input, select { min-height: 42px; box-sizing: border-box; padding: 8px 11px; border: 1px solid #c8cdd5; border-radius: 9px; background: #fff; color: inherit; font: inherit; }
+    button { min-height: 40px; padding: 8px 14px; border: 1px solid #b6beca; border-radius: 9px; background: #fff; color: inherit; cursor: pointer; font: inherit; }
+    button.primary { border-color: #2276d2; background: #2276d2; color: #fff; }
+    button:disabled { opacity: .55; cursor: wait; }
+    .muted { color: #626b78; font-size: 13px; }
+    .status { min-height: 24px; color: #b42318; font-size: 14px; }
+    .status.ok { color: #16803c; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+    .model-list { display: grid; gap: 8px; margin: 16px 0; }
+    .model { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid #e1e4e9; border-radius: 10px; overflow-wrap: anywhere; }
+    .model input { min-height: auto; width: 18px; height: 18px; }
+    .model small { display: block; color: #69727e; direction: ltr; text-align: right; }
+    [hidden] { display: none !important; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #17191c; color: #edf0f4; }
+      .card { background: #22252a; border-color: #3a3f47; }
+      input, select, button { background: #292d33; border-color: #4a515c; color: inherit; }
+      button.primary { background: #287bd3; border-color: #287bd3; }
+      .model { border-color: #3a3f47; }
+      .muted, .model small { color: #abb2bd; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 data-i18n="title">مدیریت مدل‌های رونویسی</h1>
+    <p class="muted" data-i18n="intro">مدل‌های GGUF نصب‌شده را برای کاربران فعال کنید و مدل پیش‌فرض جلسه‌ها را تعیین کنید.</p>
+    <section id="login" class="card">
+      <form id="login-form" class="stack">
+        <label><span data-i18n="username">نام کاربری</span><input id="username" autocomplete="username" value="admin" required></label>
+        <label><span data-i18n="password">گذرواژه</span><input id="password" type="password" autocomplete="current-password" required></label>
+        <p class="muted" data-i18n="loginHint">گذرواژهٔ پیش‌فرض همان توکن API سرویس محلی است. پس از ورود، توکن API را برای اتصال AppFlowy کپی کنید.</p>
+        <button class="primary" type="submit" data-i18n="login">ورود و خواندن فهرست مدل‌ها</button>
+        <div id="login-status" class="status" role="status" aria-live="polite"></div>
+      </form>
+    </section>
+    <section id="settings" class="card" hidden>
+      <p data-i18n="settingsIntro">مدل‌های فعال در انتخاب‌گر جلسهٔ کاربران دیده می‌شوند. مدل پیش‌فرض برای رونویسی بدون انتخاب مدل استفاده می‌شود.</p>
+      <div class="toolbar">
+        <button id="copy-token" type="button" data-i18n="copyToken">کپی توکن برای اتصال AppFlowy</button>
+        <button id="refresh" type="button" data-i18n="refresh">بازخوانی فهرست</button>
+        <button id="sign-out" type="button" data-i18n="signOut">خروج</button>
+      </div>
+      <div id="model-list" class="model-list"></div>
+      <label><span data-i18n="defaultModel">مدل پیش‌فرض کاربران</span><select id="default-model"></select></label>
+      <div class="toolbar"><button id="save" class="primary" type="button" data-i18n="save">ذخیرهٔ تنظیمات</button></div>
+      <div id="status" class="status" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+  <script>window.__APPFLOWY_ASR_ADMIN_MESSAGES__ = __ADMIN_TRANSLATIONS__;</script>
+  <script>
+    (() => {
+      const translations = window.__APPFLOWY_ASR_ADMIN_MESSAGES__;
+      const locale = navigator.language.toLowerCase().startsWith('en') ? 'en' : 'fa';
+      const t = (key, values = {}) => Object.entries(values).reduce(
+        (message, [name, value]) => message.replaceAll(`{{${name}}}`, String(value)),
+        translations[locale][key],
+      );
+      document.documentElement.lang = locale;
+      document.documentElement.dir = locale === 'fa' ? 'rtl' : 'ltr';
+      document.title = t('title');
+      document.querySelectorAll('[data-i18n]').forEach((element) => {
+        element.textContent = t(element.dataset.i18n);
+      });
+      const login = document.getElementById('login');
+      const settings = document.getElementById('settings');
+      const form = document.getElementById('login-form');
+      const username = document.getElementById('username');
+      const password = document.getElementById('password');
+      const loginStatus = document.getElementById('login-status');
+      const modelList = document.getElementById('model-list');
+      const defaultModel = document.getElementById('default-model');
+      const status = document.getElementById('status');
+      let credentials = null;
+      let models = [];
+
+      const setStatus = (element, message, ok = false) => {
+        element.textContent = message;
+        element.classList.toggle('ok', ok);
+      };
+      const setLoginStatus = (message, ok = false) => {
+        setStatus(loginStatus, message, ok);
+      };
+      const setSettingsStatus = (message, ok = false) => {
+        setStatus(status, message, ok);
+      };
+      const authHeader = () => {
+        const bytes = new TextEncoder().encode(`${credentials.username}:${credentials.password}`);
+        return `Basic ${btoa(String.fromCharCode(...bytes))}`;
+      };
+
+      async function loadModels() {
+        setSettingsStatus(t('loadingModels'));
+        const response = await fetch('/admin/api/models', { headers: { Authorization: authHeader() } });
+        if (response.status === 401) throw new Error(t('invalidCredentials'));
+        if (!response.ok) throw new Error(t('loadFailed'));
+        const data = await response.json();
+        models = data.models;
+        modelList.replaceChildren();
+        defaultModel.replaceChildren();
+
+        if (!models.length) {
+          throw new Error(t('noModels'));
+        }
+
+        for (const model of models) {
+          const label = document.createElement('label');
+          label.className = 'model';
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.value = model.id;
+          checkbox.checked = data.enabled_models.includes(model.id);
+          checkbox.addEventListener('change', () => updateDefaultOptions(defaultModel.value));
+          const text = document.createElement('span');
+          text.textContent = model.name;
+          const id = document.createElement('small');
+          id.textContent = model.id;
+          text.append(id);
+          label.append(checkbox, text);
+          modelList.append(label);
+        }
+        updateDefaultOptions(data.default_model);
+        setSettingsStatus(t('modelsFound', { count: models.length }), true);
+      }
+
+      function updateDefaultOptions(selectedId) {
+        const previous = selectedId || defaultModel.value;
+        const enabled = [...modelList.querySelectorAll('input:checked')].map((input) => input.value);
+        defaultModel.replaceChildren();
+        for (const id of enabled) {
+          const model = models.find((item) => item.id === id);
+          if (!model) continue;
+          const option = document.createElement('option');
+          option.value = id;
+          option.textContent = model.name;
+          defaultModel.append(option);
+        }
+        if (enabled.includes(previous)) defaultModel.value = previous;
+      }
+
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        setLoginStatus(t('connecting'));
+        credentials = { username: username.value.trim(), password: password.value };
+        try {
+          await loadModels();
+          login.hidden = true;
+          settings.hidden = false;
+        } catch (error) {
+          credentials = null;
+          setLoginStatus(error.message);
+        }
+      });
+
+      document.getElementById('refresh').addEventListener('click', () => loadModels().catch((error) => setSettingsStatus(error.message)));
+      document.getElementById('sign-out').addEventListener('click', () => {
+        credentials = null;
+        password.value = '';
+        settings.hidden = true;
+        login.hidden = false;
+      });
+      document.getElementById('copy-token').addEventListener('click', async () => {
+        try {
+          const response = await fetch('/admin/api/token', { headers: { Authorization: authHeader() } });
+          if (!response.ok) throw new Error(t('tokenFetchFailed'));
+          const data = await response.json();
+          await navigator.clipboard.writeText(data.token);
+          setSettingsStatus('توکن کپی شد؛ آن را در تنظیمات جلسهٔ AppFlowy جای‌گذاری کن.', true);
+        } catch {
+          setSettingsStatus(t('copyFailed'));
+        }
+      });
+      document.getElementById('save').addEventListener('click', async () => {
+        const enabledModels = [...modelList.querySelectorAll('input:checked')].map((input) => input.value);
+        if (!enabledModels.length) {
+          setSettingsStatus(t('atLeastOne'));
+          return;
+        }
+        try {
+          const response = await fetch('/admin/api/models', {
+            method: 'PUT',
+            headers: { Authorization: authHeader(), 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled_models: enabledModels, default_model: defaultModel.value }),
+          });
+          if (!response.ok) {
+            setSettingsStatus(t('saveFailed'));
+            return;
+          }
+          setSettingsStatus(t('saveSuccess'), true);
+        } catch {
+          setSettingsStatus(t('serviceUnavailable'));
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

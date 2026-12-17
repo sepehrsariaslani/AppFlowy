@@ -12,6 +12,8 @@ from appflowy_asr.runtime import (
     RuntimeConfig,
     SAMPLE_RATE,
     available_models,
+    load_model_policy,
+    save_model_policy,
     transcribe,
     validate_pcm_wav,
 )
@@ -73,6 +75,38 @@ class LocalInferenceTests(unittest.TestCase):
         config = RuntimeConfig("secret" * 5, directory, self.cli, model_directory=directory)
 
         self.assertEqual([model_id for model_id, _ in available_models(config)], ["a.gguf", "nested/b.GGUF"])
+
+    def test_model_policy_defaults_to_every_installed_model(self):
+        directory = self.root / "models"
+        directory.mkdir()
+        (directory / "a.gguf").write_bytes(b"a")
+        (directory / "b.gguf").write_bytes(b"b")
+        config = RuntimeConfig("secret" * 5, directory, self.cli, model_directory=directory,
+                               admin_settings_path=self.root / "admin-settings.json")
+
+        self.assertEqual(load_model_policy(config), {"enabled_models": ["a.gguf", "b.gguf"], "default_model": "a.gguf"})
+
+    def test_model_policy_persists_allowed_models_and_default(self):
+        directory = self.root / "models"
+        directory.mkdir()
+        for model in ("a.gguf", "b.gguf"):
+            (directory / model).write_bytes(b"model")
+        settings_path = self.root / "admin-settings.json"
+        config = RuntimeConfig("secret" * 5, directory, self.cli, model_directory=directory,
+                               admin_settings_path=settings_path)
+
+        saved = save_model_policy(config, ["b.gguf"], "b.gguf")
+
+        self.assertEqual(saved, {"enabled_models": ["b.gguf"], "default_model": "b.gguf"})
+        self.assertEqual(load_model_policy(config), saved)
+        self.assertEqual(settings_path.stat().st_mode & 0o777, 0o600)
+
+    def test_model_policy_rejects_empty_or_unavailable_selection(self):
+        config = RuntimeConfig("secret" * 5, self.model, self.cli, admin_settings_path=self.root / "admin.json")
+
+        for enabled, default in [([], "model.gguf"), (["missing.gguf"], "missing.gguf"), (["model.gguf"], "missing.gguf")]:
+            with self.subTest(enabled=enabled, default=default), self.assertRaises(ValueError):
+                save_model_policy(config, enabled, default)
 
     def test_uses_jsonl_text_and_returns_clean_and_raw_text(self):
         output = '\n'.join([

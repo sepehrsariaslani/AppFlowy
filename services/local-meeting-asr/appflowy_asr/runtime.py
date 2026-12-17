@@ -7,10 +7,12 @@ import io
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import wave
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
@@ -26,6 +28,7 @@ class RuntimeConfig:
     compute_backend: str = "auto"
     model_directory: Path | None = None
     ffmpeg_path: str = "ffmpeg"
+    admin_settings_path: Path | None = None
 
 
 class ASRUnavailable(RuntimeError):
@@ -49,6 +52,11 @@ def load_config() -> RuntimeConfig:
             "and set APPFLOWY_ASR_TRANSCRIBE_CLI_PATH"
         )
     model_path = Path(model or model_directory).expanduser().resolve()
+    if sys.platform == "darwin":
+        default_settings_path = Path.home() / "Library" / "Application Support" / "AppFlowy" / "local-meeting-asr" / "admin-settings.json"
+    else:
+        config_home = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")).expanduser()
+        default_settings_path = config_home / "appflowy" / "local-meeting-asr" / "admin-settings.json"
     return RuntimeConfig(
         token=token,
         model_path=model_path,
@@ -56,6 +64,7 @@ def load_config() -> RuntimeConfig:
         compute_backend=os.environ.get("APPFLOWY_ASR_COMPUTE_BACKEND", "auto"),
         model_directory=Path(model_directory).expanduser().resolve() if model_directory else None,
         ffmpeg_path=os.environ.get("APPFLOWY_ASR_FFMPEG_PATH", "ffmpeg"),
+        admin_settings_path=Path(os.environ.get("APPFLOWY_ASR_ADMIN_SETTINGS_PATH", default_settings_path)).expanduser().resolve(),
     )
 
 
@@ -86,6 +95,62 @@ def is_ready(config: RuntimeConfig) -> bool:
         and config.transcribe_cli_path.is_file()
         and os.access(config.transcribe_cli_path, os.X_OK)
     )
+
+
+def load_model_policy(config: RuntimeConfig) -> dict[str, Any]:
+    """Return the admin-selected user model allowlist and default model."""
+    model_ids = [model_id for model_id, _ in available_models(config)]
+    if not model_ids:
+        return {"enabled_models": [], "default_model": ""}
+
+    path = config.admin_settings_path
+    stored: dict[str, Any] = {}
+    if path is not None:
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                stored = loaded
+        except (OSError, json.JSONDecodeError):
+            pass
+
+    raw_enabled = stored.get("enabled_models")
+    enabled_models = [model_id for model_id in raw_enabled if isinstance(model_id, str) and model_id in model_ids] \
+        if isinstance(raw_enabled, list) else model_ids
+    if not enabled_models:
+        enabled_models = model_ids
+    default_model = stored.get("default_model")
+    if not isinstance(default_model, str) or default_model not in enabled_models:
+        default_model = enabled_models[0]
+    return {"enabled_models": enabled_models, "default_model": default_model}
+
+
+def save_model_policy(config: RuntimeConfig, enabled_models: list[str], default_model: str) -> dict[str, Any]:
+    available = {model_id for model_id, _ in available_models(config)}
+    unique_enabled = list(dict.fromkeys(enabled_models))
+    if not unique_enabled or any(model_id not in available for model_id in unique_enabled):
+        raise ValueError("Select at least one installed model")
+    if default_model not in unique_enabled:
+        raise ValueError("The default model must be enabled for users")
+    if config.admin_settings_path is None:
+        raise ValueError("Admin settings storage is not configured")
+
+    path = config.admin_settings_path
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=".admin-settings-", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as output:
+            json.dump({"enabled_models": unique_enabled, "default_model": default_model}, output, ensure_ascii=False)
+            output.write("\n")
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary_name, path)
+    except Exception:
+        try:
+            os.unlink(temporary_name)
+        except OSError:
+            pass
+        raise
+    return {"enabled_models": unique_enabled, "default_model": default_model}
 
 
 def validate_pcm_wav(payload: bytes) -> float:

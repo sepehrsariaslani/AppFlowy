@@ -6588,6 +6588,6 @@
       "transcriptionFailed": "The local model could not transcribe this recording.",
       "emptyTranscript": "The local model returned no text for this recording."
     }
-  }
-
+  },
+  "localAsrAdmin": {"title":"Manage transcription models","intro":"Enable installed GGUF models for users and choose the default meeting model.","username":"Username","password":"Password","loginHint":"The default password is the local service API token. If APPFLOWY_ASR_ADMIN_PASSWORD is set, use that password. After signing in, copy the API token for AppFlowy.","login":"Sign in and load models","settingsIntro":"Enabled models appear in users’ meeting settings. The default model is used when a transcription request does not specify one.","copyToken":"Copy token for AppFlowy","refresh":"Refresh list","signOut":"Sign out","defaultModel":"Default model for users","save":"Save settings","connecting":"Connecting to the local service…","loadingModels":"Loading models…","invalidCredentials":"The username or password is incorrect.","loadFailed":"Could not load the model list. Check the service.","noModels":"No GGUF files were found in the service model folder.","modelsFound":"Loaded {{count}} models from the GGUF folder.","tokenCopied":"Token copied. Paste it into AppFlowy meeting settings.","copyFailed":"Automatic copying failed. Check the browser clipboard permission.","tokenFetchFailed":"Could not get the token from the local service.","atLeastOne":"Enable at least one model for users.","saveFailed":"Could not save the settings.","saveSuccess":"Allowed models and the default model were saved.","serviceUnavailable":"The local service connection was lost. Check the service status."}
 }
