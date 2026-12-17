@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import DatabasePrintTemplatesDialog from '@/components/database/print/DatabasePrintTemplatesDialog';
 
@@ -47,7 +47,7 @@ describe('DatabasePrintTemplatesDialog editor layout', () => {
     expect(designer.className).not.toContain('min-h-[420px]');
   });
 
-  it('sends Persian labels and the selected app language to the isolated editor', () => {
+  it('sends Persian labels and the selected app language to the isolated editor', async () => {
     render(<DatabasePrintTemplatesDialog open onOpenChange={jest.fn()} />);
     fireEvent.click(screen.getByTestId('database-print-template-create'));
 
@@ -68,7 +68,42 @@ describe('DatabasePrintTemplatesDialog editor layout', () => {
       type: 'astryx-print-init',
       language: 'fa',
       labels: mockDesignerLabels,
+      chrome: expect.objectContaining({
+        title: 'databasePrint.editorTitle',
+        templateName: 'databasePrint.templateName',
+        saveTemplate: 'databasePrint.saveTemplate',
+        cancel: 'databasePrint.cancel',
+      }),
+      hostState: expect.objectContaining({
+        name: 'databasePrint.defaultTemplateName',
+        designerStatus: 'loading',
+      }),
     }), window.location.origin);
+
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: window.location.origin,
+        source: editorWindow,
+        data: { type: 'astryx-print-name-change', name: 'قالب فاکتور' },
+      }));
+    });
+
+    await waitFor(() => {
+      expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+        type: 'astryx-print-host-state',
+        hostState: expect.objectContaining({ name: 'قالب فاکتور' }),
+      }), window.location.origin);
+    });
+
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', {
+        origin: window.location.origin,
+        source: editorWindow,
+        data: { type: 'astryx-print-cancel' },
+      }));
+    });
+
+    await waitFor(() => expect(screen.queryByTestId('database-print-designer-frame')).toBeNull());
     postMessage.mockRestore();
   });
 });

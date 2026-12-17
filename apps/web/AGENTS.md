@@ -346,3 +346,8 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 - The external ChatGPT tab has its own conversation history. Personal self-hosted account connection still requires the existing consent and encrypted import flow.
 - Create a chat when the first message is submitted. Preserve drafts after errors, respect IME composition and Shift+Enter, and follow streaming output only while the reader is near the bottom.
 - Render model Markdown as safe React elements without raw HTML or remote image loads. Cover unsafe links and account setup with focused tests.
+
+## Print template editor shell and RTL canvas alignment (2026-12-17)
+
+- Keep the print editor shell inside its same-origin React 19 iframe and compose Astryx `Layout`, `LayoutHeader`, `LayoutContent`, `HStack`, `VStack`, `Heading`, `InfoTip`, `TextInput`, `ButtonGroup`, `Button`, `Banner`, and `Card`; the React 18 host owns template storage and the validated postMessage bridge.
+- pdfme positions its stage with a physical left margin. In RTL, center that stage within the designer viewport and reset the library margin in the isolated editor stylesheet; do not change pdfme's interaction coordinates or AppFlowy theme tokens.

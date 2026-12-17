@@ -63,6 +63,14 @@
 - preview تولیدی مسیر HTML، CSS، JS و فونت Peyda را با HTTP 200 سرو کرد. پذیرش دیداری/تعاملی در مرورگر واردشده و چاپ فیزیکی باز است؛ دانلود Chrome for Testing برای smoke test از این محیط با HTTP 403 در دسترس نبود. حجم worker/chunkهای طراح چاپ نیز بالاست و باید در مرورگر واقعی سنجیده شود.
 - گام بعد: در workspace واردشده، ساخت/ویرایش/ذخیرهٔ قالب و تغییر تم روشن/تاریک را از منوی تنظیمات Database بپذیرید، سپس PDF نهایی فارسی را بازبینی کنید. مهاجرت سایر صفحه‌های وب به Astryx تدریجی است و upgrade سراسری React 19 انجام نشده است.
 
+### تکمیل پوستهٔ Astryx و وسط‌چینی بوم چاپ — ۲۰۲۶-۱۲-۱۷
+
+- نوار ابزار قالب، عنوان و راهنما، نام، ذخیره/لغو و پیام‌های بارگذاری/خطا اکنون داخل iframe ایزوله با `Layout`, `LayoutHeader`, `LayoutContent`, `HStack`, `VStack`, `Heading`, `InfoTip`, `TextInput`, `ButtonGroup`, `Button`, `Banner` و `Card` از Astryx ساخته می‌شوند. والد React 18 فقط Dialog و پل پیام origin/source-checked را نگه می‌دارد و ذخیرهٔ شخصی را انجام می‌دهد.
+- stylesheet طراح، stage مطلق pdfme را در RTL نسبت به viewport وسط‌چین می‌کند و `marginLeft` فیزیکی کتابخانه را خنثی می‌کند؛ مقدار مختصات drag کتابخانه دست‌نخورده است. برچسب‌های تازه‌ای اضافه نشدند و متن‌های پوسته از کلیدهای فارسی/انگلیسی موجود می‌آیند.
+- فایل‌ها: `apps/web/src/app/canvas-editor/{page.tsx,src/styles.css}`، `apps/web/src/components/database/print/{DatabasePrintTemplatesDialog.tsx,__tests__/DatabasePrintTemplatesDialog.fullScreen.test.tsx}`، `apps/web/AGENTS.md` و این دو نقشه.
+- بررسی: Jest هدفمند ۴/۴، type-check مستقل iframe، ESLint محدود، پوشش ترجمهٔ فارسی ۲/۲ و `git diff --check` موفق‌اند. build نهایی `corepack pnpm --dir apps/web build` موفق شد (۶٬۶۹۵ ماژول iframe، ۱۴٬۴۴۲ وب). type-check کامل وب همچنان با ۶۸ خطای نامرتبط موجود در بخش‌هایی مانند Yjs، Mail و grid رد می‌شود. هشدارهای شناخته‌شدهٔ Tailwind، Browserslist، importهای Node در `clawpdf` و chunkهای بزرگ دیده شدند. مرورگر واردشده و پذیرش دیداری/چاپ فیزیکی اجرا نشده‌اند.
+- گام بعد: در preview واردشده، سربرگ Astryx، جای صفحه در RTL و drag/resize را در اندازهٔ دسکتاپ و موبایل بپذیرید و سپس PDF فارسی را بازبینی کنید.
+
 ## دسترسی مستقیم به تغییر تم در پایین نوار کناری وب — ۲۰۲۶-۱۲-۱۷
 
 - دکمهٔ ماه/خورشید در بخش ثابت پایینی نوار کناری قرار گرفت و حالت روشن/تاریک را با `ThemeModeContext` موجود عوض می‌کند؛ برچسب دسترس‌پذیر و راهنما از ترجمه‌های فعلی استفاده می‌کنند. کنترل برای Guest نیز دیده می‌شود؛ منوهای قبلی همچنان کار می‌کنند.

@@ -1,4 +1,4 @@
-import { ArrowRight, FilePlus2, FileText, Info, LoaderCircle, Printer, Save } from 'lucide-react';
+import { FilePlus2, FileText, Printer } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,7 +18,6 @@ import { YjsDatabaseKey } from '@/application/types';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 
 import type { Template } from '@pdfme/common';
 
@@ -39,6 +38,10 @@ export default function DatabasePrintTemplatesDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const translationRef = useRef({
+    t,
+    language: (i18n.resolvedLanguage || i18n.language).toLowerCase().startsWith('fa') ? 'fa' : 'en',
+  });
   const context = useDatabaseContext();
   const database = useDatabase();
   const currentUser = useCurrentUserOptional();
@@ -53,8 +56,10 @@ export default function DatabasePrintTemplatesDialog({
   const [error, setError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const hostStateRef = useRef({ designerStatus, isSaving, error, designerError });
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const editorRef = useRef<EditorState | null>(null);
+  const saveTemplateRef = useRef<(() => Promise<void>) | null>(null);
   const saveInFlightRef = useRef(false);
   const pendingTemplateRequestRef = useRef<{
     requestId: string;
@@ -64,6 +69,11 @@ export default function DatabasePrintTemplatesDialog({
   } | null>(null);
 
   editorRef.current = editor;
+  translationRef.current = {
+    t,
+    language: (i18n.resolvedLanguage || i18n.language).toLowerCase().startsWith('fa') ? 'fa' : 'en',
+  };
+  hostStateRef.current = { designerStatus, isSaving, error, designerError };
 
   const printableFields = useMemo(() => properties
     .filter((property) => property.visible && DATABASE_PRINTABLE_FIELD_TYPES.has(property.type))
@@ -85,7 +95,7 @@ export default function DatabasePrintTemplatesDialog({
       if (!isTrustedPrintEditorMessage(event, frame, window.location.origin) || !frame || !currentEditor) return;
       if (typeof event.data !== 'object' || event.data === null || !('type' in event.data)) return;
 
-      const message = event.data as { type: string; template?: unknown; requestId?: unknown };
+      const message = event.data as { type: string; template?: unknown; requestId?: unknown; name?: unknown };
 
       if (message.type === 'astryx-print-ready') {
         const computed = getComputedStyle(document.documentElement);
@@ -98,13 +108,45 @@ export default function DatabasePrintTemplatesDialog({
           ...(foreground ? { colorText: foreground } : {}),
         };
         const mode = document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light';
-        const language = (i18n.resolvedLanguage || i18n.language).toLowerCase().startsWith('fa') ? 'fa' : 'en';
-        const labels = t('databasePrint.designerLabels', { returnObjects: true }) as unknown as Record<string, string>;
+        const { t: translate, language } = translationRef.current;
+        const labels = translate('databasePrint.designerLabels', { returnObjects: true }) as unknown as Record<string, string>;
+        const chrome = {
+          title: translate('databasePrint.editorTitle'),
+          designerLanguageNotice: translate('databasePrint.designerLanguageNotice'),
+          fieldBindingNotice: translate('databasePrint.fieldBindingNotice'),
+          templateName: translate('databasePrint.templateName'),
+          saveTemplate: translate('databasePrint.saveTemplate'),
+          cancel: translate('databasePrint.cancel'),
+          loadingDesigner: translate('databasePrint.loadingDesigner'),
+        };
+        const hostState = { name: currentEditor.name, ...hostStateRef.current };
 
         frame.postMessage(
-          { type: 'astryx-print-init', template: currentEditor.template, theme, mode, language, labels },
+          { type: 'astryx-print-init', template: currentEditor.template, theme, mode, language, labels, chrome, hostState },
           window.location.origin,
         );
+        return;
+      }
+
+      if (message.type === 'astryx-print-host-state') {
+        const hostState = { name: editorRef.current?.name || '', ...hostStateRef.current };
+
+        frame.postMessage({ type: 'astryx-print-host-state', hostState }, window.location.origin);
+        return;
+      }
+
+      if (message.type === 'astryx-print-name-change' && typeof message.name === 'string' && message.name.length <= 120) {
+        setEditor((current) => current ? { ...current, name: message.name as string } : current);
+        return;
+      }
+
+      if (message.type === 'astryx-print-save') {
+        void saveTemplateRef.current?.();
+        return;
+      }
+
+      if (message.type === 'astryx-print-cancel') {
+        setEditor(null);
         return;
       }
 
@@ -116,7 +158,7 @@ export default function DatabasePrintTemplatesDialog({
 
       if (message.type === 'astryx-print-error') {
         setDesignerStatus('error');
-        setDesignerError(t('databasePrint.designerLoadFailed'));
+        setDesignerError(translationRef.current.t('databasePrint.designerLoadFailed'));
         return;
       }
 
@@ -143,7 +185,17 @@ export default function DatabasePrintTemplatesDialog({
         pendingTemplateRequestRef.current = null;
       }
     };
-  }, [i18n.language, i18n.resolvedLanguage, t]);
+  }, []);
+
+  useEffect(() => {
+    const frame = iframeRef.current?.contentWindow;
+
+    if (!frame || !editor) return;
+    frame.postMessage({
+      type: 'astryx-print-host-state',
+      hostState: { name: editor.name, designerStatus, isSaving, error, designerError },
+    }, window.location.origin);
+  }, [designerError, designerStatus, editor, error, isSaving]);
 
   const beginNewTemplate = () => {
     if (!storage || !storageKey) {
@@ -227,6 +279,8 @@ export default function DatabasePrintTemplatesDialog({
     }
   };
 
+  saveTemplateRef.current = saveTemplate;
+
   const deleteTemplate = (id: string) => {
     if (!storage || !storageKey) return;
     const next = templates.filter((item) => item.id !== id);
@@ -253,67 +307,18 @@ export default function DatabasePrintTemplatesDialog({
       >
         {editor ? (
           <>
-            <div className='grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-line-divider px-3 pe-14 py-2 sm:grid-cols-[minmax(0,1fr)_18rem_auto] sm:px-5 sm:pe-14'>
-              <div className='flex min-w-0 items-center gap-2'>
-                <DialogTitle className='shrink-0 truncate text-base'>{t('databasePrint.editorTitle')}</DialogTitle>
-                <span
-                  aria-label={t('databasePrint.designerLanguageNotice')}
-                  className='shrink-0 text-text-tertiary'
-                  role='note'
-                  title={t('databasePrint.designerLanguageNotice')}
-                >
-                  <Info aria-hidden='true' className='h-4 w-4' />
-                </span>
-              </div>
-              <DialogDescription className='sr-only'>{t('databasePrint.designerLanguageNotice')}</DialogDescription>
-              <Input
-                aria-label={t('databasePrint.templateName')}
-                className='col-span-full h-10 w-full min-w-0 sm:col-span-1'
-                data-testid='database-print-template-name'
-                maxLength={120}
-                onChange={(event) => setEditor((current) => current ? { ...current, name: event.target.value } : current)}
-                value={editor.name}
-              />
-              <div className='col-start-2 row-start-1 flex shrink-0 items-center gap-2 sm:col-start-auto sm:row-start-auto'>
-                <Button
-                  className='h-10 gap-2 px-3 sm:px-4'
-                  data-testid='database-print-template-save'
-                  disabled={designerStatus !== 'ready' || isSaving}
-                  onClick={saveTemplate}
-                  size='sm'
-                >
-                  {isSaving ? <LoaderCircle aria-hidden='true' className='h-4 w-4 animate-spin' /> : <Save aria-hidden='true' className='h-4 w-4' />}
-                  {t('databasePrint.saveTemplate')}
-                </Button>
-                <Button className='h-10 gap-2 px-3 sm:px-4' onClick={() => setEditor(null)} size='sm' variant='outline'>
-                  <ArrowRight aria-hidden='true' className='h-4 w-4' />
-                  {t('databasePrint.cancel')}
-                </Button>
-              </div>
-            </div>
-            <div className='flex shrink-0 items-start gap-2 border-b border-line-divider bg-surface-layer-01 px-3 py-2 text-xs text-text-secondary sm:items-center sm:px-5'>
-              <Info aria-hidden='true' className='mt-0.5 h-4 w-4 shrink-0 sm:mt-0' />
-              <p className='line-clamp-2 min-w-0' title={t('databasePrint.fieldBindingNotice')}>
-                {t('databasePrint.fieldBindingNotice')}
-              </p>
-            </div>
-            {error ? <p className='shrink-0 px-4 pt-2 text-sm text-text-error' role='alert'>{error}</p> : null}
-            {designerError ? <p className='shrink-0 px-4 pt-2 text-sm text-text-error' role='alert'>{designerError}</p> : null}
-            <div className='relative min-h-0 flex-1 bg-surface-layer-01'>
-              <iframe
-                ref={iframeRef}
-                key={`${editor.id || 'new'}:${editor.createdAt}`}
-                title={t('databasePrint.editorTitle')}
-                src='/astryx-print-editor/index.html'
-                className='h-full min-h-0 w-full overflow-hidden border-0 bg-surface-layer-01'
-                data-testid='database-print-designer-frame'
-              />
-              {designerStatus === 'loading' ? (
-                <div className='absolute inset-0 flex items-center justify-center bg-surface-primary/90 text-sm text-text-secondary'>
-                  {t('databasePrint.loadingDesigner')}
-                </div>
-              ) : null}
-            </div>
+            <DialogHeader className='sr-only'>
+              <DialogTitle>{t('databasePrint.editorTitle')}</DialogTitle>
+              <DialogDescription>{t('databasePrint.designerLanguageNotice')}</DialogDescription>
+            </DialogHeader>
+            <iframe
+              ref={iframeRef}
+              key={`${editor.id || 'new'}:${editor.createdAt}`}
+              title={t('databasePrint.editorTitle')}
+              src='/astryx-print-editor/index.html'
+              className='h-full min-h-0 w-full flex-1 overflow-hidden border-0 bg-surface-layer-01'
+              data-testid='database-print-designer-frame'
+            />
           </>
         ) : (
           <div className='flex min-h-0 flex-col'>

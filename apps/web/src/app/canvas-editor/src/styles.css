@@ -45,3 +45,11 @@ body {
   overflow: hidden;
   border-radius: 0;
 }
+
+/* pdfme positions its stage using a physical left margin; center that stage in RTL too. */
+.canvas-editor-app[dir='rtl'] .pdfme-designer-root > .pdfme-designer-background > [style*='position: absolute']:not(.pdfme-designer-left-sidebar) {
+  left: 50%;
+  right: auto;
+  margin-left: 0 !important;
+  transform: translateX(-50%);
+}
