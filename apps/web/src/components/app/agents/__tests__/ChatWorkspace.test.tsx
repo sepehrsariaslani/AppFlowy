@@ -372,6 +372,27 @@ it('preserves the access scope and selected tools of an existing agent', async (
   expect((screen.getByRole('checkbox',{name:'agentStudio.tool.search_pages'}) as HTMLInputElement).checked).toBe(false);
 });
 
+it('lets a chat grant workspace reading and choose a one-approval-per-run write policy', async () => {
+  mockItem='chat-1';
+  mockApi.mockImplementation((_workspace: string, path: string) => {
+    if (path==='status') return Promise.resolve(status);
+    if (path==='objects/chat/chat-1') return Promise.resolve({id:'chat-1',version:2,data:{name:'Chat',workspaceAccess:false,approvalMode:'ask'}});
+    if (path==='runs?chatId=chat-1') return Promise.resolve([]);
+    return Promise.resolve({});
+  });
+  render(<AgentStudio />);
+
+  fireEvent.click(await screen.findByRole('button',{name:'agentStudio.chatAccess'}));
+  const workspaceAccess=await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
+  fireEvent.click(workspaceAccess);
+  fireEvent.change(screen.getByRole('combobox',{name:'agentStudio.approvalMode'}),{target:{value:'run'}});
+  fireEvent.click(screen.getByRole('button',{name:'agentStudio.save'}));
+
+  await waitFor(()=>expect(mockSave).toHaveBeenCalledWith('workspace','chat',expect.objectContaining({
+    name:'Chat',workspaceAccess:true,approvalMode:'run',
+  }),expect.objectContaining({id:'chat-1',version:2})));
+});
+
 it('sends the effort supported by the selected model and resets it when changing models', async () => {
   mockApi.mockImplementation((_workspace: string, path: string) => {
     if (path === 'status') return Promise.resolve({ ...status, activeChatgptId:'account' });

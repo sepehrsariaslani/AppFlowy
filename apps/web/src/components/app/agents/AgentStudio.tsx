@@ -19,7 +19,7 @@ import { useAgentNav } from './navigation';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
 type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string };
-const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, autoSkills: false, memory: '', memoryEnabled: false };
+const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, approvalMode: 'ask', autoSkills: false, memory: '', memoryEnabled: false };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
 function useLoad<T>(workspace: string, path: string, revision = 0) {
@@ -364,7 +364,7 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   useEffect(() => {
     if (existing.value) {
       const data=existing.value.data;
-      setDraft({...data});
+      setDraft({...data,approvalMode:data.approvalMode ?? 'ask'});
       setSaved(existing.value);
     }
   }, [existing.value]);
@@ -413,6 +413,11 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
       if (enabled) change('tools',[...new Set([...draft.tools,...(status.value?.tools ?? []).map(tool => tool.name)])]);
       change('workspaceAccess',enabled);
     }} />
+    <Field label={t('agentStudio.approvalMode')}><select className={fieldClass} value={draft.approvalMode} onChange={e => change('approvalMode',e.target.value as AgentData['approvalMode'])}>
+      {(['ask','run','always'] as const).map(mode => <option key={mode} value={mode}>{t('agentStudio.permission.' + mode)}</option>)}
+    </select></Field>
+    <p className='text-sm text-text-secondary'>{t('agentStudio.approvalModeHelp')}</p>
+    <p className='text-sm text-text-secondary'>{t(draft.workspaceAccess ? 'agentStudio.workspaceAccessHelp' : 'agentStudio.sourceAccessHelp')}</p>
     {!draft.workspaceAccess && <ToggleList title={t('agentStudio.sources')} items={sources} selected={draft.sources} onChange={v => change('sources',v)} />}
     {!draft.workspaceAccess && <div className='flex flex-wrap items-end gap-2'>
       <Field label={t('agentStudio.objectId')}><Input size='md' value={sourceId} onChange={e => setSourceId(e.target.value)} /></Field>
@@ -839,6 +844,10 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
   const [busy,setBusy] = useState(false);
   const [stopping,setStopping] = useState(false);
   const [createdId,setCreatedId] = useState<string>();
+  const [accessOpen,setAccessOpen] = useState(false);
+  const [workspaceAccessDraft,setWorkspaceAccessDraft] = useState(false);
+  const [approvalModeDraft,setApprovalModeDraft] = useState<AgentData['approvalMode']>('ask');
+  const [accessBusy,setAccessBusy] = useState(false);
   const composerRoot = useRef<HTMLDivElement>(null);
   const dictationSupported = canUseWebSpeechDictation();
   const speechLanguage = i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US';
@@ -1017,6 +1026,31 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
     catch { return false; }
   };
 
+  const openAccessSettings = () => {
+    setWorkspaceAccessDraft(chat.value?.data.workspaceAccess === true);
+    setApprovalModeDraft(chat.value?.data.approvalMode ?? 'ask');
+    setAccessOpen(true);
+  };
+
+  const saveAccessSettings = async () => {
+    if (accessBusy || (id && !chat.value)) return;
+    setAccessBusy(true); setError('');
+    try {
+      const current=chat.value;
+      const result=await saveItem(workspace,'chat',{
+        ...(current?.data ?? {}),
+        name:current?.data.name || t('agentStudio.newChat'),
+        agentId:current?.data.agentId ?? null,
+        workspaceAccess:workspaceAccessDraft,
+        approvalMode:approvalModeDraft,
+      },current);
+      setAccessOpen(false);
+      if (!id) { setCreatedId(result.id); go('chats',result.id); }
+      else setRevision(value => value+1);
+    } catch (e) { setError(e instanceof AgentError ? e.code : 'unavailable'); }
+    finally { setAccessBusy(false); }
+  };
+
   const retryRun = async (run: Run) => {
     if (!connected || !selectedModel || busy) return;
     setBusy(true); setError('');
@@ -1061,6 +1095,27 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
   return <AssistantRuntimeProvider runtime={runtime}><ThreadPrimitive.Root dir={i18n.dir()} className='flex h-[calc(100dvh-7rem)] min-h-[20rem] flex-col bg-background-primary text-text-primary'>
     <header className='flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border-primary px-4 py-3 md:px-6'>
       <h1 className='min-w-0 flex-1 truncate text-base font-semibold text-text-primary' dir='auto'>{chat.value?.data.name || t('agentStudio.newChat')}</h1>
+      {!agentChat && <Dialog open={accessOpen} onOpenChange={setAccessOpen}>
+        <Button variant='outline' size='sm' disabled={Boolean(id && !chat.value)} onClick={openAccessSettings}>{t('agentStudio.chatAccess')}</Button>
+        <DialogContent dir={i18n.dir()}>
+          <DialogHeader>
+            <DialogTitle>{t('agentStudio.chatAccessTitle')}</DialogTitle>
+            <DialogDescription>{t('agentStudio.chatAccessDescription')}</DialogDescription>
+          </DialogHeader>
+          <div className='flex flex-col gap-3'>
+            <Check label={t('agentStudio.workspaceAccess')} checked={workspaceAccessDraft} onChange={() => setWorkspaceAccessDraft(value => !value)} />
+            {workspaceAccessDraft && <>
+              <p className='text-sm text-text-secondary'>{t('agentStudio.workspaceAccessHelp')}</p>
+              <Field label={t('agentStudio.approvalMode')}><select className={fieldClass} value={approvalModeDraft} onChange={e => setApprovalModeDraft(e.target.value as AgentData['approvalMode'])}>
+                {(['ask','run','always'] as const).map(mode => <option key={mode} value={mode}>{t('agentStudio.permission.' + mode)}</option>)}
+              </select></Field>
+              <p className='text-sm text-text-secondary'>{t('agentStudio.approvalModeHelp')}</p>
+            </>}
+            {error && <ErrorMessage />}
+            <Button disabled={accessBusy} onClick={() => void saveAccessSettings()}>{t(accessBusy ? 'agentStudio.saving' : 'agentStudio.save')}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>}
       <ChatGptControls workspace={workspace} connected={connected} onChanged={() => { setModel(''); setEffort(''); setError(''); setConnectionRevision(x => x+1); }} />
     </header>
     {id && <div className='flex shrink-0 flex-wrap justify-end gap-1 px-4 pt-2 md:px-6'>
@@ -1170,10 +1225,10 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
 
     return [{event,decision,interactive:!decision && run.status==='approval' && index===latestApproval}];
   });
-  const decide = async (approval: RunEvent, approved: boolean) => {
+  const decide = async (approval: RunEvent, approved: boolean, forRun=false) => {
     if (deciding) return;
     setDeciding(true);
-    try { await agentApi(workspace,'runs/' + run.id + '/approval','POST',{digest:approval.digest,approved}); setRevision(x => x+1); }
+    try { await agentApi(workspace,'runs/' + run.id + '/approval','POST',{digest:approval.digest,approved,...(forRun ? {forRun:true} : {})}); setRevision(x => x+1); }
     catch { setError(true); }
     finally { setDeciding(false); }
   };
@@ -1203,8 +1258,10 @@ function RunView({ workspace, run, onChange, onAnswer, onFeedback, onShare, onFo
         <pre dir='ltr' className='max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-fill-content p-2 text-xs text-text-primary'>{JSON.stringify(event.args,null,2)}</pre>
       </details>
       {interactive && <div className='mt-3 flex flex-wrap gap-2'>
+        {event.approvalMode === 'run' && <p className='w-full text-sm text-text-secondary'>{t('agentStudio.approvalRunHelp')}</p>}
         <Button disabled={deciding} onClick={() => void decide(event,true)}>{t('agentStudio.approve')}</Button>
-        <Button variant='outline' disabled={deciding} onClick={() => void decide(event,false)}>{t('agentStudio.reject')}</Button>
+        {event.approvalMode !== 'run' && <Button variant='outline' disabled={deciding} onClick={() => void decide(event,true,true)}>{t('agentStudio.approveRun')}</Button>}
+        <Button variant='ghost' disabled={deciding} onClick={() => void decide(event,false)}>{t('agentStudio.reject')}</Button>
       </div>}
     </div>)}
     {answer && run.status === 'completed' && <AssistantActions run={run} text={answer} onFeedback={onFeedback} onShare={onShare} onFork={onFork} />}

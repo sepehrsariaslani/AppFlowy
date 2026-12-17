@@ -20,9 +20,13 @@ test('vault authenticates ciphertext and binds it to account and connection',()=
 test('agent definitions default to restricted access and discard obsolete step limits',()=>{
   const agent=validateObject('agent',{name:' test ',instructions:'task',maxSteps:1000});
   assert.equal(agent.name,'test'); assert.equal(agent.workspaceAccess,false);
+  assert.equal(agent.approvalMode,'ask');
   assert.equal(Object.hasOwn(agent,'maxSteps'),false); assert.equal(Object.hasOwn(agent,'maxStepsVersion'),false);
   assert.equal(agent.autoSkills,false);
   assert.deepEqual(agent.tools,[]); assert.throws(()=>validateObject('agent',{name:''}),Problem);
+  assert.equal(validateObject('agent',{name:'Always',approvalMode:'always'}).approvalMode,'always');
+  assert.deepEqual(validateObject('chat',{name:'Chat'}),{name:'Chat',agentId:null,workspaceAccess:false,approvalMode:'ask'});
+  assert.equal(validateObject('chat',{name:'Chat',workspaceAccess:true,approvalMode:'run'}).approvalMode,'run');
   const tool=toolCatalog.find(t=>t.name==='read_page');
   assert.throws(()=>validateArgs(tool,{page_id:'../secret'}));
   assert.throws(()=>validateArgs(tool,{page_id:randomUUID(),extra:'x'}));
