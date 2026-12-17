@@ -67,7 +67,7 @@ type DesignerHandle = {
   onChangeSelection: (callback: (selection: DesignerSelection) => void) => void;
   updateTemplate: (template: Template, options?: { page?: number }) => void;
   selectSchemas: (
-    target: { pageIndex?: number; schemaIndex?: number },
+    target: { pageIndex?: number; schemaIndex?: number; name?: string },
     options?: { pageIndex?: number }
   ) => void;
   getPageCursor: () => number;
@@ -345,6 +345,14 @@ export default function CanvasEditorPage() {
     sendToHost({ type: 'astryx-print-name-change', name });
   };
 
+  const selectAfterRender = (designer: DesignerHandle, pageIndex: number, name: string) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (designerRef.current === designer) {
+        designer.selectSchemas({ pageIndex, name }, { pageIndex });
+      }
+    }));
+  };
+
   const addCanvasSchema = (schema: Schema) => {
     const designer = designerRef.current;
 
@@ -374,7 +382,7 @@ export default function CanvasEditorPage() {
     targetSchemas.push(added);
     schemas[targetPage] = targetSchemas;
     designer.updateTemplate({ ...template, schemas }, { page: targetPage });
-    designer.selectSchemas({ pageIndex: targetPage, schemaIndex: targetSchemas.length - 1 }, { pageIndex: targetPage });
+    selectAfterRender(designer, targetPage, added.name);
   };
 
   const addFieldSource = (source: PrintFieldSource) => {
@@ -429,7 +437,7 @@ export default function CanvasEditorPage() {
     if (!page?.[selected.schemaIndex]) return;
     page[selected.schemaIndex] = { ...page[selected.schemaIndex], ...patch };
     designer.updateTemplate(template, { page: selected.pageIndex });
-    designer.selectSchemas({ pageIndex: selected.pageIndex, schemaIndex: selected.schemaIndex }, { pageIndex: selected.pageIndex });
+    selectAfterRender(designer, selected.pageIndex, selected.name);
   };
 
   const removeSelectedSchema = () => {
