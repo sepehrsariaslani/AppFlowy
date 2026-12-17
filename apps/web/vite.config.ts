@@ -286,7 +286,7 @@ export default defineConfig(async ({ command, mode }) => {
     clearScreen: false,
     server: {
       host: '0.0.0.0', // Listen on all network interfaces (both IPv4 and IPv6)
-      port: parseInt(process.env.PORT ?? env.PORT ?? '3000', 10),
+      port: parseInt(process.env.PORT ?? env.PORT ?? '8003', 10),
       strictPort: true,
       watch: {
         ignored: ['node_modules'],
@@ -384,6 +384,11 @@ export default defineConfig(async ({ command, mode }) => {
           api: 'modern-compiler',
         },
       },
+    },
+    preview: {
+      host: '127.0.0.1',
+      port: parseInt(process.env.PORT ?? env.PORT ?? '8003', 10),
+      strictPort: true,
     },
   };
 });

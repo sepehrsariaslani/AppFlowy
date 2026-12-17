@@ -32,3 +32,9 @@
 - Scope remains the browser-facing web console. Rust changes are in scope only when they implement or serve this selected web UI; do not change Flutter/native clients.
 - Preserve existing Cloud authorization and API behavior. Keep the existing working admin console and its deployment; do not remove it or swap production until local web acceptance and an explicit deployment task.
 - Do not patch compiled Docker bundles. Build the local preview from `services/cloud-legacy/admin_frontend` and keep this direction and any operational blocker reflected in the execution plan and parity roadmap.
+
+## Local Mac web preview — port 8003
+- Use `http://127.0.0.1:8003` as the standard local preview for the main React web app in `apps/web`. The Vite dev server is the preferred mode so local source edits appear through HMR; `pnpm start` serves the latest built `dist` on the same port.
+- Keep Vite's `strictPort` enabled. If port 8003 is occupied, inspect the listener and its working directory before stopping anything; reuse the AppFlowy `apps/web` server when possible, and never silently move this preview to another port.
+- The Agent API remains on `127.0.0.1:8030` and is reached through the existing `/agent-api` proxy. Other independent services, including the admin console, keep their explicitly documented ports unless the user asks to consolidate them.
+- When completing local web work on this Mac, start or refresh the `apps/web` preview on port 8003 and report whether it is the live Vite dev server or a built preview.
