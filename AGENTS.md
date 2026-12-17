@@ -8,6 +8,12 @@
 5. Update the execution plan and existing roadmap in the same commit, recording exact files, checks run, blockers and next action. Use conventional commit type (feat/fix/style/test/docs etc.) with a concise Persian subject.
 6. User requests direct publication to main: use a normal fast-forward push only, never force-push; verify remote main. Respect branch protection and stop if a conflicting change cannot be reconciled.
 
+
+## Branch policy — `main` only
+- Use only the local `main` branch for AppFlowy implementation, checks and commits. Do not create or switch to feature branches or task worktrees.
+- Before work, fetch `origin` and fast-forward `main` from `origin/main`. Preserve and reconcile local edits on `main`; never discard them or force-push.
+- Push task-related commits directly to `origin/main` after checks, using a normal fast-forward push. Treat `upstream/*` as read-only references, not project work branches.
+
 ## Product invariants
 - Notion-inspired visual hierarchy, compact neutral workspace, consistent tokens, predictable interaction; preserve AppFlowy data model and upstream compatibility.
 - Preserve Persian locale, RTL, Peyda, Jalali dates and existing localization. User explicitly requires every new user-facing label, tooltip, menu, error and empty state to have Persian translation; add Persian and English keys in fa.json/en-US.json and use localization rather than hardcoded English. Preserve directional geometry and light/dark coverage.

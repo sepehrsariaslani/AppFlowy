@@ -6277,3 +6277,11 @@ flutter build macos --debug
 - بررسی نهایی: Jest هدفمند ۷ suite و ۹۳/۹۳ تست، آزمون پوشش ترجمهٔ فارسی ۱/۱، آزمون سرویس محلی Python برابر ۸/۸ و `vite build` موفق شد. build هشدار chunk بزرگ‌تر از ۱۶۰۰ kB دارد.
 - `tsc --noEmit --project tsconfig.web.json` هنوز ۶۸ خطا در فایل‌های دیگر پروژه دارد؛ در فایل‌های این قابلیت خطای TypeScript باقی نماند. آزمون مرورگر با نشست واقعی، میکروفون/صدای جلسه و اجرای GGUF کاربر هنوز انجام نشده؛ مدل GGUF داخل مخزن نیست.
 - گام بعد: تنظیم مسیر مدل واقعی در سرویس محلی و آزمودن Dictation و Meeting با مجوز میکروفون و اشتراک صدای جلسه در مرورگر واردشده.
+
+## پاک‌سازی شاخه‌ها و کار فقط روی main — ۲۰۲۶-۱۲-۱۷
+
+- پیش از پاک‌سازی، ۱۹ شاخهٔ محلی `codex/*` و ref رهگیری‌شدهٔ `origin/codex/web-fa-rtl` بررسی شدند؛ همهٔ tipها ancestor شاخهٔ `main` بودند و commit یکتایی باقی نمانده بود.
+- worktreeهای clean متصل به شاخه‌ها detach شدند تا شاخه‌ها حذف شوند؛ worktreeها و previewهای موجود دست‌نخورده ماندند. شاخه‌های تاریخی `upstream/*` حفظ شدند.
+- سیاست جدید در `AGENTS.md`: پیاده‌سازی، بررسی و commit فقط روی `main`؛ fetch و fast-forward از `origin/main` پیش از کار؛ push مستقیم و fast-forward به `origin/main`.
+- بررسی‌ها: ancestry همهٔ شاخه‌ها، `git fetch --prune origin`، `git ls-remote --heads origin` (فقط `main`)، clean بودن worktreeها و `git diff --check`. build لازم نبود؛ تغییر رفتاری برنامه‌ای انجام نشد.
+- گام بعد: برای هر کار تازه روی `main` بمانید و شاخهٔ task نسازید.
