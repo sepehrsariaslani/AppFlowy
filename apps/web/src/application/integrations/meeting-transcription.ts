@@ -23,10 +23,28 @@ export class MeetingRecordingError extends Error {
 
 export interface MeetingTranscriptionCallbacks {
   onState: (state: TranscriptionState) => void;
+  onAudioLevel?: (inputVolume: number) => void;
   onPartial: (text: string) => void;
   onTranscript: (text: string, turnOrder?: number) => void;
   onError: (error: unknown) => void;
   onPendingDuration: (seconds: number) => void;
+}
+
+/** Normalize PCM16 RMS into the 0–1 range used by the voice activity visualizer. */
+export function getPCM16InputLevel(data: ArrayBuffer) {
+  const samples = new Int16Array(data);
+
+  if (!samples.length) return 0;
+
+  let sumSquares = 0;
+
+  for (const sample of samples) {
+    const normalized = sample / 32768;
+
+    sumSquares += normalized * normalized;
+  }
+
+  return Math.min(1, Math.sqrt(sumSquares / samples.length) * 5);
 }
 
 /** Own the capture tracks, audio graph, socket and quota reporting as one session. */
@@ -113,6 +131,8 @@ export class MeetingTranscription {
       this.assertOpen();
       this.processor.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
         if (this.socket?.readyState === WebSocket.OPEN && !this.stopping) {
+          this.callbacks.onAudioLevel?.(getPCM16InputLevel(data));
+
           // Bound queued mono PCM16 audio to five seconds at the capture rate.
           if (this.socket.bufferedAmount > sampleRate * 2 * 5) {
             this.fail(new MeetingRecordingError('connectionFailed'));

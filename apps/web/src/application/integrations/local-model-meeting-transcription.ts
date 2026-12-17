@@ -1,4 +1,3 @@
-import { acquireTranscription, hasActiveTranscription, releaseTranscription } from './transcription-session';
 import {
   checkLocalMeetingASR,
   deduplicateMeetingChunk,
@@ -6,13 +5,14 @@ import {
   LocalMeetingASRConfig,
   pcm16MonoWav,
 } from './local-meeting-asr';
+import audioWorkletUrl from './meeting-audio-worklet?worker&url';
 import {
   MeetingAudioSource,
   MeetingRecordingError,
   MeetingTranscriptionCallbacks,
+  getPCM16InputLevel,
 } from './meeting-transcription';
-
-import audioWorkletUrl from './meeting-audio-worklet?worker&url';
+import { acquireTranscription, hasActiveTranscription, releaseTranscription } from './transcription-session';
 
 const SAMPLE_RATE = 16_000;
 const CHUNK_SECONDS = 20;
@@ -92,7 +92,10 @@ export class LocalModelMeetingTranscription {
         channelCountMode: 'explicit',
       });
       this.processor.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
-        if (!this.closed) this.acceptAudio(data);
+        if (!this.closed) {
+          this.callbacks.onAudioLevel?.(getPCM16InputLevel(data));
+          this.acceptAudio(data);
+        }
       };
 
       for (const stream of this.streams) {

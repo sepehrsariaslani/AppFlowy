@@ -2983,6 +2983,7 @@
       },
       "calendarReminder": "Your meeting is starting soon",
       "startTranscribing": "Start transcribing",
+      "selectAudioSource": "Choose audio source",
       "stopTranscribing": "Stop transcribing",
       "dismiss": "Dismiss",
       "attendees": "Attendees:",

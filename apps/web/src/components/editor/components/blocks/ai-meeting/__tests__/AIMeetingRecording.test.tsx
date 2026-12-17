@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Orb } from 'orb-ui';
 
 import {
   LOCAL_MEETING_ASR_MODEL_KEY,
@@ -30,6 +31,7 @@ jest.mock('@/components/app/hooks/useServerInfo', () => ({
 }));
 
 jest.mock('slate-react', () => ({ useSlateStatic: () => mockEditor }));
+jest.mock('orb-ui', () => ({ Orb: jest.fn(() => null) }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: mockTranslate,
@@ -186,13 +188,58 @@ describe('AI meeting recording attempts', () => {
     );
   });
 
-  async function start() {
-    const consent = screen.getByRole('checkbox');
+  it('starts microphone transcription directly from the primary button', async () => {
+    mount();
+    await start();
 
-    if (!(consent as HTMLInputElement).checked) fireEvent.click(consent);
-    fireEvent.click(screen.getByText('document.aiMeeting.startTranscribing'));
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status').textContent).toBe('document.aiMeeting.recordingState.recording');
+
+    await stop();
+  });
+
+  it('lets the source arrow start meeting-tab transcription', async () => {
+    localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'local');
+    localStorage.setItem(LOCAL_MEETING_ASR_ORIGIN_KEY, 'http://127.0.0.1:8766');
+    localStorage.setItem(LOCAL_MEETING_ASR_MODEL_KEY, 'whisper.gguf');
+    sessionStorage.setItem(LOCAL_MEETING_ASR_TOKEN_KEY, 'a-valid-local-token-with-more-than-24');
+
+    mount();
+    fireEvent.keyDown(screen.getByRole('button', { name: 'document.aiMeeting.selectAudioSource' }), { key: 'Enter', code: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'document.aiMeeting.meetingAudio' }));
+
+    await waitFor(() => expect(mockLocalModelStart).toHaveBeenCalledWith('meeting'));
+  });
+
+  it('shows the ORB UI with live input level while local transcription is recording', async () => {
+    localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'local');
+    localStorage.setItem(LOCAL_MEETING_ASR_ORIGIN_KEY, 'http://127.0.0.1:8766');
+    localStorage.setItem(LOCAL_MEETING_ASR_MODEL_KEY, 'whisper.gguf');
+    sessionStorage.setItem(LOCAL_MEETING_ASR_TOKEN_KEY, 'a-valid-local-token-with-more-than-24');
+
+    mount();
+    await start();
+
+    const callbacks = mockLocalModelConstructed.mock.calls[0][1] as {
+      onState: (state: 'starting' | 'recording' | 'stopping' | 'idle') => void;
+      onAudioLevel: (inputVolume: number) => void;
+    };
+
+    act(() => {
+      callbacks.onState('recording');
+      callbacks.onAudioLevel(0.625);
+    });
+
+    expect(jest.mocked(Orb).mock.lastCall?.[0]).toMatchObject({
+      signal: { state: 'listening', inputVolume: 0.625 },
+      theme: 'bars',
+      interactive: false,
+    });
+  });
+
+  async function start() {
     await act(async () => {
-      fireEvent.click(screen.getByText('document.aiMeeting.microphoneOnly'));
+      fireEvent.click(screen.getByText('document.aiMeeting.startTranscribing'));
       await flush();
     });
   }

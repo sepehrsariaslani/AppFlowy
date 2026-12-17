@@ -352,6 +352,9 @@ importers:
       numeral:
         specifier: ^2.0.6
         version: 2.0.6
+      orb-ui:
+        specifier: 0.10.0
+        version: 0.10.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       pdfjs-dist:
         specifier: 5.6.205
         version: 5.6.205
@@ -8752,6 +8755,16 @@ packages:
   optionator@0.9.4:
     resolution: {integrity: sha512-6IpQ7mKUxRcZNLIObR0hz7lxsapSSIYNZJwXPGeF0mTVqGKFIXj1DQcMoT22S3ROcLyY/rz0PWaWZ9ayWmad9g==}
     engines: {node: '>= 0.8.0'}
+
+  orb-ui@0.10.0:
+    resolution: {integrity: sha512-2y7ybcJsJnw1YXZOUhMgECZEX9vscLyjsJYLlQwih5F/TTrITd/W7qWEMKjv8M1z31q72KCd76ozTNxr5PjVkA==}
+    peerDependencies:
+      livekit-client: '>=2.20.0 <3'
+      react: '>=18.0.0'
+      react-dom: '>=18.0.0'
+    peerDependenciesMeta:
+      livekit-client:
+        optional: true
 
   overlap-area@1.1.0:
     resolution: {integrity: sha512-3dlJgJCaVeXH0/eZjYVJvQiLVVrPO4U1ZGqlATtx6QGO3b5eNM6+JgUKa7oStBTdYuGTk7gVoABCW6Tp+dhRdw==}
@@ -20294,6 +20307,11 @@ snapshots:
       mimic-fn: 2.1.0
 
   oniguruma-parser@0.12.2: {}
+
+  orb-ui@0.10.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+    dependencies:
+      react: 18.3.1
+      react-dom: 18.3.1(react@18.3.1)
 
   oniguruma-to-es@4.3.6:
     dependencies:

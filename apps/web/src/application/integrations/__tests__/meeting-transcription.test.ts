@@ -1,6 +1,6 @@
 import { getMeetingStreamingToken, reportMeetingDuration } from '@/application/services/js-services/http/meeting-api';
 
-import { MeetingTranscription } from '../meeting-transcription';
+import { getPCM16InputLevel, MeetingTranscription } from '../meeting-transcription';
 
 jest.mock('@/application/services/js-services/http/meeting-api', () => ({
   getMeetingStreamingToken: jest.fn(),
@@ -52,6 +52,7 @@ describe('browser meeting transcription resource lifecycle', () => {
   const disconnect = jest.fn();
   const callbacks = {
     onState: jest.fn(),
+    onAudioLevel: jest.fn(),
     onPartial: jest.fn(),
     onTranscript: jest.fn(),
     onError: jest.fn(),
@@ -118,6 +119,10 @@ describe('browser meeting transcription resource lifecycle', () => {
     await session.start('meeting');
     expect(getDisplayMedia).toHaveBeenCalledWith({ video: true, audio: true });
     expect(callbacks.onState).toHaveBeenLastCalledWith('recording');
+    const audioFrame = new Int16Array([4096, -4096]).buffer;
+
+    processorPort.onmessage?.({ data: audioFrame } as MessageEvent<ArrayBuffer>);
+    expect(callbacks.onAudioLevel).toHaveBeenCalledWith(getPCM16InputLevel(audioFrame));
     const socket = FakeSocket.last;
 
     socket.message({ type: 'Turn', turn_order: 0, transcript: 'Final words.', end_of_turn: true });

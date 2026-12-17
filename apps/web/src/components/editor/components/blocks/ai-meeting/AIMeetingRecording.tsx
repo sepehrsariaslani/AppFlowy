@@ -1,4 +1,4 @@
-import { Settings2, Volume2 } from 'lucide-react';
+import { ChevronDown, Settings2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element } from 'slate';
@@ -8,10 +8,7 @@ import { ERROR_CODE } from '@/application/constants';
 import {
   readLocalMeetingASRConfig,
   readLocalMeetingASRLanguage,
-  readMeetingConsentMode,
   readMeetingTranscriptionProvider,
-  saveMeetingConsentMode,
-  type MeetingConsentMode,
   type MeetingTranscriptionProvider,
 } from '@/application/integrations/local-meeting-asr';
 import { LocalModelMeetingTranscription } from '@/application/integrations/local-model-meeting-transcription';
@@ -34,9 +31,18 @@ import {
 } from '@/application/slate-yjs/utils/yjs';
 import { AIMeetingBlockData, BlockType, SubscriptionPlan, YjsEditorKey } from '@/application/types';
 import { useSubscriptionPlan } from '@/components/app/hooks/useSubscriptionPlan';
-import { useEditorContext } from '@/components/editor/EditorContext';
-import { Button } from '@/components/ui/button';
 import { MeetingSettingsDialog } from '@/components/app/meetings/MeetingSettingsDialog';
+import { useEditorContext } from '@/components/editor/EditorContext';
+import { VoiceActivityOrb } from '@/components/shared/VoiceActivityOrb';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { getErrorMessage, isAPIErrorCode } from '@/utils/errors';
 
 export function AIMeetingRecording({
@@ -67,9 +73,10 @@ export function AIMeetingRecording({
   const attemptRef = useRef(0);
   const mounted = useRef(true);
   const finished = useRef(onFinished);
-  const [choosing, setChoosing] = useState(false);
+  const [sourceMenuOpen, setSourceMenuOpen] = useState(false);
   const [state, setState] = useState<TranscriptionState>('idle');
   const [partial, setPartial] = useState('');
+  const [audioLevel, setAudioLevel] = useState(0);
   const [error, setError] = useState('');
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [internalSettingsOpen, setInternalSettingsOpen] = useState(false);
@@ -77,9 +84,6 @@ export function AIMeetingRecording({
   const setSettingsOpen = onSettingsOpenChange ?? setInternalSettingsOpen;
   const [provider, setProvider] = useState<MeetingTranscriptionProvider>(readMeetingTranscriptionProvider);
   const localASRReady = Boolean(readLocalMeetingASRConfig());
-  const [consentMode, setConsentMode] = useState<MeetingConsentMode>(readMeetingConsentMode);
-  const [consentConfirmed, setConsentConfirmed] = useState(false);
-  const announcementPlayed = useRef(false);
   const getMeetingSubscriptions = useCallback(async () => {
     const subscriptions = await getSubscriptions?.();
 
@@ -108,7 +112,7 @@ export function AIMeetingRecording({
   }, [onFinished]);
   useEffect(() => {
     mounted.current = true;
-    if (consumeMeetingStart(viewId)) setChoosing(true);
+    if (consumeMeetingStart(viewId)) setSourceMenuOpen(true);
     return () => {
       mounted.current = false;
       void session.current?.stop();
@@ -127,22 +131,24 @@ export function AIMeetingRecording({
   }, [state]);
 
   const start = async (source: MeetingAudioSource) => {
-    if (session.current || !transcriptBlockId || !consentConfirmed) return;
+    if (session.current || !transcriptBlockId) return;
     const localConfig = provider === 'local' ? readLocalMeetingASRConfig() : null;
 
     if (provider === 'local' && !localConfig) {
-      setChoosing(false);
+      setSourceMenuOpen(false);
       setError(t('document.aiMeeting.recordingErrors.localServiceUnavailable'));
       setSettingsOpen(true);
       return;
     }
+
     const attempt = ++attemptRef.current;
     const isCurrent = () => attemptRef.current === attempt;
     let hasTranscript = false;
 
     setError('');
     setQuotaExceeded(false);
-    setChoosing(false);
+    setSourceMenuOpen(false);
+    setAudioLevel(0);
     const transcriptTurns = new Map<number, string>();
     // Final socket messages may arrive after the React editor unmounts. Write
     // directly to its retained collab instead of depending on Slate selection.
@@ -183,18 +189,9 @@ export function AIMeetingRecording({
           });
         if (!mounted.current) return;
         setState(next);
-        if (next === 'recording' && consentMode === 'announcement' && !announcementPlayed.current) {
-          announcementPlayed.current = true;
-          if (typeof window.speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined') {
-            const notice = new SpeechSynthesisUtterance(t('meetings.consentAnnouncement'));
-            notice.lang = i18n.language.startsWith('fa') ? 'fa-IR' : 'en-US';
-            window.speechSynthesis.speak(notice);
-          }
-        }
+        if (next === 'idle') setAudioLevel(0);
         if (next === 'idle') {
           session.current = undefined;
-          setConsentConfirmed(false);
-          announcementPlayed.current = false;
           if (hasTranscript)
             setTimeout(() => {
               if (mounted.current && isCurrent()) finished.current();
@@ -203,6 +200,9 @@ export function AIMeetingRecording({
       },
       onPartial: (text) => {
         if (mounted.current && isCurrent()) setPartial(text);
+      },
+      onAudioLevel: (inputVolume) => {
+        if (mounted.current && isCurrent()) setAudioLevel(inputVolume);
       },
       onTranscript: (text, turnOrder) => {
         if (!isCurrent()) return;
@@ -274,19 +274,54 @@ export function AIMeetingRecording({
         <div className='flex flex-wrap items-center gap-2'>
           <Button
             className='self-start'
-            disabled={!transcriptBlockId || !consentConfirmed}
-            onClick={() => setChoosing((current) => !current)}
+            disabled={!transcriptBlockId}
+            onClick={() => void start('microphone')}
           >
             {t('document.aiMeeting.startTranscribing')}
           </Button>
+          <DropdownMenu open={sourceMenuOpen} onOpenChange={setSourceMenuOpen}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type='button'
+                variant='default'
+                size='icon'
+                aria-label={t('document.aiMeeting.selectAudioSource')}
+                title={t('document.aiMeeting.selectAudioSource')}
+                disabled={!transcriptBlockId}
+              >
+                <ChevronDown className='h-4 w-4' aria-hidden='true' />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align='end'>
+              <DropdownMenuLabel className='max-w-xs whitespace-normal text-xs font-normal leading-5 text-text-secondary'>
+                {t('document.aiMeeting.audioSourceHint')}
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => void start('meeting')}>
+                {t('document.aiMeeting.meetingAudio')}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void start('microphone')}>
+                {t('document.aiMeeting.microphoneOnly')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button type='button' variant='ghost' size='icon' aria-label={t('meetings.settings.open')} title={t('meetings.settings.open')}
             onClick={() => setSettingsOpen(true)}>
             <Settings2 className='h-4 w-4' aria-hidden='true' />
           </Button>
         </div>
       ) : (
-        <div className='flex items-center gap-3'>
-          <span role='status'>{t(`document.aiMeeting.recordingState.${state}`)}</span>
+        <div className='flex items-center gap-3 rounded-lg border border-border-primary bg-surface-container-layer-01 p-3'>
+          <VoiceActivityOrb
+            state={state === 'starting' ? 'connecting' : state === 'stopping' ? 'thinking' : 'listening'}
+            inputVolume={state === 'recording' ? audioLevel : 0}
+            size={64}
+            label={t(`document.aiMeeting.recordingState.${state}`)}
+          />
+          <div className='min-w-0 flex-1'>
+            <span role='status'>{t(`document.aiMeeting.recordingState.${state}`)}</span>
+            {partial && <p aria-live='polite' className='mt-1 truncate text-sm text-text-secondary'>{partial}</p>}
+          </div>
           <Button variant='outline' disabled={state === 'stopping'} onClick={() => void session.current?.stop()}>
             {t('document.aiMeeting.stopTranscribing')}
           </Button>
@@ -299,47 +334,6 @@ export function AIMeetingRecording({
             {t('meetings.settings.open')}
           </Button>
         </div>
-      )}
-      {state === 'idle' && (
-        <section className='rounded-lg border border-border-primary bg-surface-container-layer-01 p-3' aria-labelledby={`${blockId}-consent-title`}>
-          <h3 id={`${blockId}-consent-title`} className='text-sm font-semibold text-text-primary'>{t('meetings.consentTitle')}</h3>
-          <p className='mt-1 text-sm leading-6 text-text-secondary'>{t('meetings.consentDescription')}</p>
-          <p className='mt-1 text-xs leading-5 text-text-secondary'>{t('meetings.workspaceSummaryNotice')}</p>
-          <div className='mt-3 flex flex-wrap gap-2'>
-            <Button type='button' size='sm' variant={consentMode === 'manual' ? 'default' : 'outline'} aria-pressed={consentMode === 'manual'}
-              onClick={() => { setConsentMode('manual'); saveMeetingConsentMode('manual'); }}>
-              {t('meetings.consentManual')}
-            </Button>
-            <Button type='button' size='sm' variant={consentMode === 'announcement' ? 'default' : 'outline'} aria-pressed={consentMode === 'announcement'}
-              onClick={() => { setConsentMode('announcement'); saveMeetingConsentMode('announcement'); }}>
-              <Volume2 className='me-1 h-4 w-4' aria-hidden='true' />{t('meetings.consentAnnouncementChoice')}
-            </Button>
-          </div>
-          {consentMode === 'announcement' && <p className='mt-2 text-xs leading-5 text-text-secondary'>{t('meetings.announcementCaveat')}</p>}
-          <label className='mt-3 flex cursor-pointer items-start gap-2 text-sm text-text-secondary'>
-            <input type='checkbox' className='mt-1 accent-current' checked={consentConfirmed} onChange={(event) => setConsentConfirmed(event.target.checked)} />
-            <span>{t('meetings.consentConfirmation')}</span>
-          </label>
-        </section>
-      )}
-      {choosing && (
-        <div className='rounded-lg border border-border-primary p-3'>
-          <p className='mb-3 text-text-secondary'>{t('document.aiMeeting.audioSourceHint')}</p>
-          <div className='flex flex-wrap gap-2'>
-            <Button onClick={() => void start('meeting')}>{t('document.aiMeeting.meetingAudio')}</Button>
-            <Button variant='outline' onClick={() => void start('microphone')}>
-              {t('document.aiMeeting.microphoneOnly')}
-            </Button>
-            <Button variant='ghost' onClick={() => setChoosing(false)}>
-              {t('button.cancel')}
-            </Button>
-          </div>
-        </div>
-      )}
-      {partial && (
-        <p aria-live='polite' className='text-text-secondary'>
-          {partial}
-        </p>
       )}
       {error && (
         <p role='alert' className='text-text-error'>

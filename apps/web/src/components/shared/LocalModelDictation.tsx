@@ -1,8 +1,18 @@
 import { LoaderCircle, Mic, MicOff, Settings2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 
+import {
+  checkLocalMeetingASR,
+  DEFAULT_LOCAL_MEETING_ASR_ORIGIN,
+  normalizeLocalMeetingASROrigin,
+  readLocalMeetingASRConfig,
+  saveLocalMeetingASRConfig,
+  type LocalMeetingASRConfig,
+} from '@/application/integrations/local-meeting-asr';
+import { getFloat32InputLevel } from '@/application/integrations/voice-activity';
+import { VoiceActivityOrb } from '@/components/shared/VoiceActivityOrb';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,14 +22,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import {
-  checkLocalMeetingASR,
-  DEFAULT_LOCAL_MEETING_ASR_ORIGIN,
-  normalizeLocalMeetingASROrigin,
-  readLocalMeetingASRConfig,
-  saveLocalMeetingASRConfig,
-  type LocalMeetingASRConfig,
-} from '@/application/integrations/local-meeting-asr';
 
 import {
   audioFileExtension,
@@ -80,6 +82,57 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
   const tooLargeRef = useRef(false);
   const disposedRef = useRef(false);
   const transcriptionAbortRef = useRef<AbortController | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const meterFrameRef = useRef<number | null>(null);
+  const [audioLevel, setAudioLevel] = useState(0);
+
+  const stopAudioMeter = useCallback(() => {
+    if (meterFrameRef.current !== null) cancelAnimationFrame(meterFrameRef.current);
+    meterFrameRef.current = null;
+    const context = audioContextRef.current;
+
+    audioContextRef.current = null;
+    if (context && context.state !== 'closed') void context.close().catch(() => undefined);
+    if (!disposedRef.current) setAudioLevel(0);
+  }, []);
+
+  const startAudioMeter = useCallback((stream: MediaStream) => {
+    if (typeof AudioContext === 'undefined' || typeof requestAnimationFrame === 'undefined') return;
+
+    try {
+      const context = new AudioContext();
+      const analyser = context.createAnalyser();
+      const source = context.createMediaStreamSource(stream);
+      const silentOutput = context.createGain();
+      let lastUpdate = 0;
+
+      audioContextRef.current = context;
+      analyser.fftSize = 512;
+      const samples = new Float32Array(analyser.fftSize);
+
+      silentOutput.gain.value = 0;
+      source.connect(analyser);
+      analyser.connect(silentOutput);
+      silentOutput.connect(context.destination);
+
+      const update = (timestamp: number) => {
+        if (audioContextRef.current !== context || disposedRef.current) return;
+        analyser.getFloatTimeDomainData(samples);
+        if (timestamp - lastUpdate >= 50) {
+          lastUpdate = timestamp;
+          setAudioLevel(getFloat32InputLevel(samples));
+        }
+        meterFrameRef.current = requestAnimationFrame(update);
+      };
+
+      void context.resume().then(() => {
+        if (audioContextRef.current === context && !disposedRef.current)
+          meterFrameRef.current = requestAnimationFrame(update);
+      }).catch(() => undefined);
+    } catch {
+      stopAudioMeter();
+    }
+  }, [stopAudioMeter]);
 
   useEffect(() => {
     disposedRef.current = false;
@@ -93,9 +146,10 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
         recorder.stop();
       }
       transcriptionAbortRef.current?.abort();
+      stopAudioMeter();
       streamRef.current?.getTracks().forEach((track) => track.stop());
     };
-  }, []);
+  }, [stopAudioMeter]);
 
   useEffect(() => {
     if (errorKey && !settingsOpen) toast.error(t(errorKey));
@@ -252,6 +306,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
       tooLargeRef.current = false;
       streamRef.current = stream;
       recorderRef.current = recorder;
+      startAudioMeter(stream);
       recorder.ondataavailable = (event) => {
         if (!event.data.size) return;
         chunkBytesRef.current += event.data.size;
@@ -264,6 +319,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
       };
       recorder.onerror = () => {
         recorder.onstop = null;
+        stopAudioMeter();
         stream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         recorderRef.current = null;
@@ -273,6 +329,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
         setErrorKey('localDictation.errors.recordingFailed');
       };
       recorder.onstop = () => {
+        stopAudioMeter();
         stream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         recorderRef.current = null;
@@ -294,6 +351,7 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
       recorder.start(1000);
       setStatus('recording');
     } catch (error) {
+      stopAudioMeter();
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
       if (!disposedRef.current) {
@@ -339,6 +397,15 @@ export function LocalModelDictation({ onTranscript, disabled = false, size = 'ic
           : status === 'starting' || status === 'transcribing' ? <LoaderCircle aria-hidden='true' size={19} className='motion-safe:animate-spin' />
             : <Mic aria-hidden='true' size={19} />}
       </Button>
+      {status === 'recording' && (
+        <VoiceActivityOrb
+          state='listening'
+          inputVolume={audioLevel}
+          label={t('localDictation.recording')}
+          size={48}
+          className='shrink-0'
+        />
+      )}
       <Button
         type='button'
         variant='ghost'
