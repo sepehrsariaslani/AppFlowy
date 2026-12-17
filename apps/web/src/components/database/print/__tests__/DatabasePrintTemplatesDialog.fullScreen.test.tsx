@@ -24,6 +24,9 @@ describe('DatabasePrintTemplatesDialog editor layout', () => {
   it('uses the full viewport and gives the designer all remaining height', () => {
     render(<DatabasePrintTemplatesDialog open onOpenChange={jest.fn()} />);
 
+    expect(screen.getByText('databasePrint.settingsTitle')).toBeTruthy();
+    expect(screen.getByTestId('database-print-templates-dialog').className).toContain('sm:max-w-[900px]');
+
     fireEvent.click(screen.getByTestId('database-print-template-create'));
 
     const dialog = screen.getByTestId('database-print-templates-dialog');

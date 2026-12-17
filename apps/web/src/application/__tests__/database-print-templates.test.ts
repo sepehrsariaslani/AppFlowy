@@ -40,6 +40,32 @@ describe('database print templates', () => {
     expect(template.schemas.flat().map((schema) => schema.name)).not.toContain('af_field_relation');
   });
 
+  it('keeps row data bound when the designer uses readable schema names', () => {
+    const template = createDefaultDatabasePrintTemplate(
+      [{ id: 'title', name: 'Title', type: FieldType.RichText }],
+      {
+        pageName: (number) => `Page ${number}`,
+        labelName: (field) => `Label: ${field.name}`,
+        valueName: (field) => `Value: ${field.name}`,
+      }
+    );
+
+    expect(template.schemas.flat().map((schema) => schema.name)).toEqual([
+      'Page 1',
+      'Label: Title',
+      'Value: Title',
+    ]);
+    expect(buildDatabasePrintInput(template, { title: 'Invoice' })).toEqual({ 'Value: Title': 'Invoice' });
+
+    const key = databasePrintTemplatesStorageKey('workspace', 'user', 'database');
+    const localStorage = storage();
+    const item = { id: 'template', name: 'Invoice', template, createdAt: 1, updatedAt: 2 };
+
+    expect(writeDatabasePrintTemplates(localStorage, key, [item])).toBe(true);
+    expect(buildDatabasePrintInput(readDatabasePrintTemplates(localStorage, key)[0].template, { title: 'Invoice' }))
+      .toEqual({ 'Value: Title': 'Invoice' });
+  });
+
   it('round-trips saved templates and rejects malformed or oversized input', () => {
     const localStorage = storage();
     const key = databasePrintTemplatesStorageKey('workspace', 'user', 'database');

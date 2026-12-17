@@ -39,6 +39,12 @@ export interface DatabasePrintTemplateStorage {
   setItem: (key: string, value: string) => void;
 }
 
+export interface DatabasePrintTemplateSchemaNames {
+  pageName?: (pageNumber: number) => string;
+  labelName?: (field: DatabasePrintField) => string;
+  valueName?: (field: DatabasePrintField) => string;
+}
+
 export function getDatabasePrintTemplateStorage(): DatabasePrintTemplateStorage | null {
   try {
     return typeof window === 'undefined' ? null : window.localStorage;
@@ -176,7 +182,8 @@ function printableSchema(
   content: string,
   position: { x: number; y: number },
   size: { width: number; height: number },
-  fontSize: number
+  fontSize: number,
+  appflowyFieldId?: string
 ): Schema {
   return {
     name,
@@ -193,10 +200,14 @@ function printableSchema(
     characterSpacing: 0,
     fontColor: '#111111',
     backgroundColor: '',
+    ...(appflowyFieldId ? { appflowyFieldId } : {}),
   } as Schema;
 }
 
-export function createDefaultDatabasePrintTemplate(fields: DatabasePrintField[]): Template {
+export function createDefaultDatabasePrintTemplate(
+  fields: DatabasePrintField[],
+  schemaNames: DatabasePrintTemplateSchemaNames = {}
+): Template {
   const supportedFields = fields
     .filter((field) => DATABASE_PRINTABLE_FIELD_TYPES.has(field.type) && field.id.trim() !== '')
     .slice(0, 512);
@@ -211,7 +222,13 @@ export function createDefaultDatabasePrintTemplate(fields: DatabasePrintField[])
 
   const schemas = fieldPages.map((pageFields, pageIndex) => {
     const pageSchemas: Schema[] = [
-      printableSchema(`af_print_page_${pageIndex + 1}`, '', { x: 14, y: 10 }, { width: 182, height: 7 }, 10),
+      printableSchema(
+        schemaNames.pageName?.(pageIndex + 1) ?? `af_print_page_${pageIndex + 1}`,
+        '',
+        { x: 14, y: 10 },
+        { width: 182, height: 7 },
+        10
+      ),
     ];
 
     pageFields.forEach((field, index) => {
@@ -219,11 +236,23 @@ export function createDefaultDatabasePrintTemplate(fields: DatabasePrintField[])
       const row = Math.floor(index / 2);
       const x = column === 0 ? 108 : 14;
       const y = 24 + row * 32;
-      const key = `af_field_${field.id}`;
 
       pageSchemas.push(
-        printableSchema(`af_label_${field.id}`, field.name, { x, y }, { width: 88, height: 7 }, 9),
-        printableSchema(key, field.name, { x, y: y + 8 }, { width: 88, height: 20 }, 12)
+        printableSchema(
+          schemaNames.labelName?.(field) ?? `af_label_${field.id}`,
+          field.name,
+          { x, y },
+          { width: 88, height: 7 },
+          9
+        ),
+        printableSchema(
+          schemaNames.valueName?.(field) ?? `af_field_${field.id}`,
+          field.name,
+          { x, y: y + 8 },
+          { width: 88, height: 20 },
+          12,
+          field.id
+        )
       );
     });
 
@@ -240,7 +269,12 @@ export function buildDatabasePrintInput(template: Template, fieldValues: Record<
   const input: Record<string, string> = {};
 
   template.schemas.flat().forEach((schema) => {
-    const fieldId = schema.name.startsWith('af_field_') ? schema.name.slice('af_field_'.length) : undefined;
+    const linkedFieldId = (schema as Schema & { appflowyFieldId?: unknown }).appflowyFieldId;
+    const fieldId = typeof linkedFieldId === 'string'
+      ? linkedFieldId
+      : schema.name.startsWith('af_field_')
+        ? schema.name.slice('af_field_'.length)
+        : undefined;
 
     if (fieldId) input[schema.name] = fieldValues[fieldId] ?? '';
   });

@@ -43,5 +43,5 @@ body {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  border-radius: var(--radius-container, 10px);
+  border-radius: 0;
 }

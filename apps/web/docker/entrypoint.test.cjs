@@ -24,6 +24,24 @@ function runEntrypoint(indexHtml, urls) {
   fs.mkdirSync(binRoot);
   fs.writeFileSync(path.join(webRoot, 'index.html'), indexHtml);
   fs.writeFileSync(path.join(binRoot, 'nginx'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(
+    path.join(binRoot, 'sed'),
+    [
+      '#!/bin/sh',
+      'if [ "$1" = "-i" ]; then',
+      '  shift',
+      '  expression="$1"',
+      '  file="$2"',
+      '  temporary_file="${file}.tmp.$$"',
+      '  /usr/bin/sed "$expression" "$file" > "$temporary_file" || exit $?',
+      '  mv "$temporary_file" "$file"',
+      'else',
+      '  exec /usr/bin/sed "$@"',
+      'fi',
+      '',
+    ].join('\n'),
+    { mode: 0o755 }
+  );
 
   const result = spawnSync('sh', [entrypointPath], {
     encoding: 'utf8',
@@ -119,4 +137,13 @@ test('allows gzip compression for hashed static assets', () => {
   assert.match(nginxConfig, /gzip on;/);
   assert.match(nginxConfig, /gzip_vary on;/);
   assert.doesNotMatch(nginxConfig, /add_header Cache-Control "public, no-transform";/);
+});
+
+test('serves the isolated print designer and its Persian font from the SSR bundle', () => {
+  const nginxConfig = fs.readFileSync(path.join(__dirname, 'nginx-ssr.conf'), 'utf8');
+
+  assert.match(nginxConfig, /^user\s+www-data;/m);
+  assert.match(nginxConfig, /location = \/astryx-print-editor\/index\.html \{\s*root \/usr\/share\/nginx\/html;/);
+  assert.match(nginxConfig, /location \^~ \/astryx-print-editor\/assets\/ \{\s*root \/usr\/share\/nginx\/html;\s*try_files \$uri =404;/);
+  assert.match(nginxConfig, /location \^~ \/fonts\/ \{\s*root \/usr\/share\/nginx\/html;\s*try_files \$uri =404;/);
 });

@@ -5,18 +5,14 @@ import { Theme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
 import { useEffect, useRef, useState } from 'react';
 
-import type { Template } from '@pdfme/common';
+import { createPrintDesignerOptions, type PrintDesignerThemeTokens } from './designer-options';
 
-type ThemeTokens = {
-  colorPrimary?: string;
-  colorBgBase?: string;
-  colorText?: string;
-};
+import type { Template } from '@pdfme/common';
 
 type InitMessage = {
   type: 'astryx-print-init';
   template: Template;
-  theme: ThemeTokens;
+  theme: PrintDesignerThemeTokens;
   mode: 'light' | 'dark';
 };
 
@@ -97,15 +93,7 @@ export default function CanvasEditorPage() {
             domContainer: hostRef.current,
             template: message.template,
             plugins,
-            options: {
-              font: {
-                Peyda: { data: fontData, fallback: true },
-                Roboto: { data: fontData },
-              },
-              lang: 'ar',
-              sidebarOpen: true,
-              theme: { token: message.theme },
-            },
+            options: createPrintDesignerOptions(fontData, message.theme),
           });
 
           if (disposed || currentGeneration !== generation) {
@@ -136,8 +124,8 @@ export default function CanvasEditorPage() {
   return (
     <Theme theme={neutralTheme} mode={mode}>
       <main className='canvas-editor-app' dir='rtl' lang='fa'>
-        <Layout height='fill' padding={1}>
-          <Card height='100%' padding={0}>
+          <Layout height='fill' padding={0}>
+          <Card className='canvas-editor-card' height='100%' padding={0}>
             <div className='pdfme-designer-host' ref={hostRef} />
           </Card>
         </Layout>
