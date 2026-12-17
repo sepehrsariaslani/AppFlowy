@@ -12,6 +12,7 @@ import { FieldVisibility, RowMetaKey } from '@/application/database-yjs/database
 import { populateNewRowCells } from '@/application/database-yjs/dispatch/new-row-cells';
 import { addFieldToAllViews, getRelationRowIdsFromCell, setRelationCellRowIds } from '@/application/database-yjs/dispatch/relation';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
+import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField, setRelationTypeOptionValues } from '@/application/database-yjs/fields/relation/utils';
 import { getTypeOptions } from '@/application/database-yjs/fields/type_option';
 import { runDatabaseAction } from '@/application/database-yjs/history';
@@ -435,6 +436,7 @@ export default function RelatedSubtableSetup({
             is_two_way: true,
             reciprocal_field_id: fieldId,
             reciprocal_field_name: destination.name,
+            ...(mode === 'line-items' ? { source_limit: RelationLimit.OneOnly } : {}),
           });
           addFieldToAllViews(targetDatabase.database, reciprocalFieldId);
         });
@@ -459,6 +461,7 @@ export default function RelatedSubtableSetup({
             is_two_way: true,
             reciprocal_field_id: reciprocalFieldId,
             reciprocal_field_name: parentName,
+            ...(mode === 'line-items' ? { target_limit: RelationLimit.OneOnly } : {}),
           });
           markRelatedSubtable(currentField, destination.id);
           addFieldToAllViews(database, fieldId);

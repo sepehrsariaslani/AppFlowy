@@ -3,6 +3,7 @@ import * as Y from 'yjs';
 
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
+import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { getRelatedSubtableSnapshot, isRelatedSubtableLineItems, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
@@ -232,6 +233,11 @@ it('creates line items by selecting the products table without a parent product 
 
   expect(readRelatedSubtable(f.source.fields.get(fieldId))).toBe('created');
   expect(isRelatedSubtableLineItems(f.source.fields.get(fieldId))).toBe(true);
+  const ownerOption = parseRelationTypeOption(f.source.fields.get(fieldId));
+  const reciprocal = child.fields.get(ownerOption.reciprocal_field_id!);
+
+  expect(ownerOption.target_limit).toBe(RelationLimit.OneOnly);
+  expect(parseRelationTypeOption(reciprocal).source_limit).toBe(RelationLimit.OneOnly);
   expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get(fieldId)?.get(K.visibility))
     .toBe(FieldVisibility.AlwaysHidden);
 });
