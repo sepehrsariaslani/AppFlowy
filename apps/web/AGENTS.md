@@ -4,6 +4,13 @@ Last consolidated: 2026-11-02. Source: the user's callout, PDF Embed, File, Imag
 
 This is a regression checklist and record of user expectations, not a claim that every item is already implemented or verified. Newer explicit user instructions take precedence.
 
+## React Web design system — Astryx (2026-12-17)
+
+- The pinned upstream checkout is `vendor/astryx` (MIT, commit `445c3d8351580c72e106ee52d18b75f4cd286421`). Treat its component catalog and patterns as the primary design reference for new React Web work; the complete upstream repository, component source, themes and CLI are available there.
+- AppFlowy Web currently uses React 18.2. Astryx Core 0.7.27 requires React and ReactDOM 19 or later, so do not import it into the running app until the React upgrade and build compatibility are established. Continue using existing AppFlowy components for runtime UI during that stage.
+- The eventual AppFlowy theme must map Astryx tokens to the existing semantic light/dark palette and Peyda typography. Preserve Persian translations, Jalali dates, RTL geometry, and current accessibility/mobile behavior. AppFlowy editor/database behavior remains in AppFlowy-owned components; replace presentation incrementally after compatibility review.
+- Follow [the Persian adoption notes](../../doc/astryx-adoption.fa.md) for checkout, version and integration details. Flutter/native continues using `appflowy_ui` and its existing tokens.
+
 ## Required workflow for every document-embed task
 
 1. Read this entire file before planning or changing a document embed, media block, caption, upload picker, block menu, or shared editor control. Re-read the relevant sections before final verification.

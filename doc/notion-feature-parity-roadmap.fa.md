@@ -1,5 +1,13 @@
 # نقشهٔ راه هم‌ترازی قابلیت‌های AppFlowy با Notion
 
+## آماده‌سازی Astryx به‌عنوان مرجع طراحی وب — ۲۰۲۶-۱۲-۱۷
+
+- کل مخزن MIT شرکت Meta، با commit `445c3d8351580c72e106ee52d18b75f4cd286421`، در `apps/web/vendor/astryx` pin شد. منبع کامپوننت‌ها، themeها و CLI کنار برنامه در دسترس است و از این پس مرجع اصلی طراحی برای رابط React وب خواهد بود.
+- Runtime هنوز تغییر نکرده است: AppFlowy Web روی React 18.2 است و Astryx Core 0.7.27 به React/ReactDOM 19+ نیاز دارد. مهاجرت کامپوننت‌ها تا بررسی سازگاری React 19، ساخت theme متصل به tokenهای semantic/Peyda و پذیرش فارسی/RTL باز می‌ماند.
+- فایل‌ها: `.gitmodules`، `apps/web/vendor/astryx`، `AGENTS.md`، `apps/web/AGENTS.md`، `doc/astryx-adoption.fa.md` و برنامهٔ اجرا.
+- checkout کامل حدود ۴۶۱ مگابایت است. `git submodule status` با commit HEAD مخزن upstream تطبیق شد؛ build و آزمون اجرا نشدند. جزئیات در `doc/astryx-adoption.fa.md` است.
+- گام بعد پس از handoff فعال: بررسی React 19 در ورک‌تری جدا، سپس theme اختصاصی و مهاجرت تدریجی کامپوننت‌های عمومی؛ Flutter/native همچنان از `appflowy_ui` استفاده می‌کند.
+
 ## نمایش گزینهٔ قالب چاپ در تنظیمات نمای فهرست و سایر نماها — ۲۰۲۶-۱۲-۱۷
 
 - گزینهٔ «قالب‌های چاپ» حالا از منوی تنظیمات نمای List نیز در دسترس است و از hook مشترک در Grid، Board، Calendar، Chart، Feed، Timeline، Gallery و Form استفاده می‌کند. نمای Dashboard مستثنا است.

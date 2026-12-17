@@ -1,0 +1,4 @@
+[submodule "apps/web/vendor/astryx"]
+	path = apps/web/vendor/astryx
+	url = https://github.com/meta/astryx.git
+	shallow = true

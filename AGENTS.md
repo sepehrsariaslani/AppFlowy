@@ -11,7 +11,8 @@
 ## Product invariants
 - Notion-inspired visual hierarchy, compact neutral workspace, consistent tokens, predictable interaction; preserve AppFlowy data model and upstream compatibility.
 - Preserve Persian locale, RTL, Peyda, Jalali dates and existing localization. User explicitly requires every new user-facing label, tooltip, menu, error and empty state to have Persian translation; add Persian and English keys in fa.json/en-US.json and use localization rather than hardcoded English. Preserve directional geometry and light/dark coverage.
-- Use existing semantic theme tokens in Material, flowy_infra_ui and appflowy_ui; no arbitrary hardcoded palettes, no redundant component library. Keep custom themes, accessibility, mobile tap targets and text scaling working.
+- Use existing semantic theme tokens in Material, flowy_infra_ui and appflowy_ui; no arbitrary hardcoded palettes or redundant component libraries. For React Web, use the pinned Astryx source at `apps/web/vendor/astryx` as the primary component and design reference. Runtime adoption stays staged until React 19 compatibility and AppFlowy's Persian, Peyda, theme, accessibility and RTL requirements are handled. Keep Flutter/native on its existing design system.
+- Keep custom themes, accessibility, mobile tap targets and text scaling working.
 - Never bypass permission checks, locks, storage or sync. Public forms, agents, integrations and hosted/cloud features require explicit backend support, scoped authorization and failure handling.
 - Do not add fake features or remove working behavior to mimic appearance. For unavailable services, report the gap rather than presenting mocks as working.
 - A phase is verified only after the acceptance criteria in the execution plan pass. If local Flutter/Rust or platform builds are unavailable, leave verification open and document exact commands.

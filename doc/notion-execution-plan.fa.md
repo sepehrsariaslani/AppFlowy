@@ -14,6 +14,7 @@
 - فایل‌ها: `services/agents/{runtime.js,runtime-run.test.js,security.js,security.test.js}`، `apps/web/src/components/app/agents/{AgentStudio.tsx,api.ts,__tests__/ChatWorkspace.test.tsx}`، ترجمه‌های `fa.json`/`en.json` و این دو نقشه.
 - بررسی: سرویس Agents برابر ۶۶ موفق و یک آزمون DB ردشده به‌علت نبود `AGENTS_TEST_DATABASE_URL`؛ Jest چت ۲۴/۲۴؛ پوشش فارسی ۱/۱؛ TypeScript محدود به فایل‌های تغییر‌یافته بدون diagnostic؛ `git diff --check` موفق. Vite build همین HEAD با ۱۴٬۴۵۵ ماژول در ۱:۲۴ موفق شد؛ هشدارهای موجود chunk size، import و وابستگی PDF باقی‌اند. dev و production preview روی `18088` و `18089` پاسخ ۲۰۰ و HTML فارسی/RTL می‌دهند.
 - گام بعد: پذیرش اجرای بیش از ۵۰ گام با مدل واقعی و مرورگر واردشده؛ سهمیه‌های سرویس ممکن است پیش از پایان کار تمام شوند.
+- آماده‌سازی جداگانه طبق درخواست کاربر: مخزن Astryx در `apps/web/vendor/astryx` با commit `445c3d8351580c72e106ee52d18b75f4cd286421` pin شد. فایل‌ها: `.gitmodules`، `apps/web/vendor/astryx`، `AGENTS.md`، `apps/web/AGENTS.md`، `doc/astryx-adoption.fa.md` و این دو نقشه. آن را مرجع اصلی طراحی React Web می‌دانند. AppFlowy هنوز React 18.2 دارد و Astryx Core 0.7.27 به React 19+ نیاز دارد؛ بنابراین runtime، package manifests و UI تغییر نکردند. submodule status با HEAD upstream تطبیق داده شد؛ build و آزمون اجرا نشدند. پس از handoff فعال، ارتقای سازگار React و theme فارسی/RTL گام بعدی ادغام است.
 
 ## دسترسی مستقیم به تغییر تم در پایین نوار کناری وب — ۲۰۲۶-۱۲-۱۷
 
