@@ -16,7 +16,7 @@ import { RelationLimit } from '@/application/database-yjs/fields/relation/relati
 import { createRelationField, setRelationTypeOptionValues } from '@/application/database-yjs/fields/relation/utils';
 import { getTypeOptions } from '@/application/database-yjs/fields/type_option';
 import { runDatabaseAction } from '@/application/database-yjs/history';
-import { markRelatedSubtable, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
+import { assertLineItemOwner, markRelatedSubtable, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
 import { initialDatabaseRow } from '@/application/database-yjs/row';
 import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
@@ -578,8 +578,9 @@ export default function RelatedSubtableSetup({
 
                 const currentOwners = getRelationRowIdsFromCell(childCells.get(subtableReciprocalFieldId));
 
+                assertLineItemOwner(currentOwners, ownerRowId);
                 if (!currentOwners.includes(ownerRowId)) {
-                  const result = setRelationCellRowIds(childRowDoc, subtableReciprocalFieldId, [...currentOwners, ownerRowId], actorUid);
+                  const result = setRelationCellRowIds(childRowDoc, subtableReciprocalFieldId, [ownerRowId], actorUid);
 
                   if (result !== 'written' && result !== 'noop') throw new Error('Invoice row could not be linked to its child row');
                 }

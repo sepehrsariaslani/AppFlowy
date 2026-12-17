@@ -130,6 +130,13 @@ export function scopedSubtableRows(linked: string[], live: string[] | null): str
   return [...new Set(linked)].filter((id) => allowed.has(id));
 }
 
+/** An existing independent line item may be attached only to its own parent. */
+export function assertLineItemOwner(currentOwnerIds: readonly string[], ownerRowId: string): void {
+  if (!ownerRowId || currentOwnerIds.some((id) => id !== ownerRowId)) {
+    throw new Error('Independent line item belongs to a different parent');
+  }
+}
+
 /** Limit related subtable rendering to the fields assigned to a row-page tab. */
 export function filterRelatedSubtableIds(available: string[], selected?: readonly string[]): string[] {
   const allowed = selected === undefined ? undefined : new Set(selected);

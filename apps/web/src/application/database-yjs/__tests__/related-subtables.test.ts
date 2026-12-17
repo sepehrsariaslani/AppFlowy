@@ -4,6 +4,7 @@ import { FieldType } from '../database.type';
 import type { YDatabaseField } from '@/application/types';
 
 import {
+  assertLineItemOwner,
   filterRelatedSubtableIds,
   isRelatedSubtableLineItems,
   markRelatedSubtableLineItems,
@@ -13,6 +14,14 @@ import {
   relatedSubtableValueKey,
   writeRelatedSubtableField,
 } from '../related-subtables';
+
+it('allows retrying a line item only for its existing parent', () => {
+  expect(() => assertLineItemOwner([], 'invoice-1')).not.toThrow();
+  expect(() => assertLineItemOwner(['invoice-1'], 'invoice-1')).not.toThrow();
+  expect(() => assertLineItemOwner(['invoice-2'], 'invoice-1')).toThrow();
+  expect(() => assertLineItemOwner(['invoice-1', 'invoice-2'], 'invoice-1')).toThrow();
+  expect(() => assertLineItemOwner([], '')).toThrow();
+});
 
 describe('filterRelatedSubtableIds', () => {
   it('keeps every available relation field when no tab filter is supplied', () => {
