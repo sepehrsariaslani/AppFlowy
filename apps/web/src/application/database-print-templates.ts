@@ -18,12 +18,72 @@ export const DATABASE_PRINTABLE_FIELD_TYPES = new Set<FieldType>([
   FieldType.Checklist,
   FieldType.Summary,
   FieldType.Translate,
+  FieldType.Time,
+  FieldType.LastEditedTime,
+  FieldType.CreatedTime,
+  FieldType.Media,
+  FieldType.Person,
+  FieldType.Rollup,
+  FieldType.CreatedBy,
+  FieldType.LastEditedBy,
+  FieldType.Formula,
 ]);
 
 export interface DatabasePrintField {
   id: string;
   name: string;
   type: FieldType;
+}
+
+export interface DatabasePrintSubtableBindingColumn {
+  fieldId: string;
+  source: 'database' | 'local';
+}
+
+export interface DatabasePrintSubtableBinding {
+  relationFieldId: string;
+  columns: DatabasePrintSubtableBindingColumn[];
+}
+
+export function databasePrintFieldDescriptionKey(fieldId: string): string {
+  return `@field-description:${fieldId}`;
+}
+
+export function databasePrintDatabaseDescriptionKey(): string {
+  return '@database-description';
+}
+
+export function databasePrintRelatedFieldDescriptionKey(relationFieldId: string, fieldId: string): string {
+  return `@related-description:${relationFieldId}:${fieldId}`;
+}
+
+export function databasePrintSubtableInputKey(relationFieldId: string): string {
+  return `@subtable:${relationFieldId}`;
+}
+
+export function readDatabasePrintSubtableBinding(schema: Schema): DatabasePrintSubtableBinding | null {
+  const raw = (schema as Schema & { appflowySubtableBinding?: unknown }).appflowySubtableBinding;
+
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+  const candidate = raw as { relationFieldId?: unknown; columns?: unknown };
+
+  if (typeof candidate.relationFieldId !== 'string' || !candidate.relationFieldId || !Array.isArray(candidate.columns)) {
+    return null;
+  }
+
+  const columns = candidate.columns.flatMap<DatabasePrintSubtableBindingColumn>((column) => {
+    if (!column || typeof column !== 'object' || Array.isArray(column)) return [];
+    const item = column as { fieldId?: unknown; source?: unknown };
+
+    if (typeof item.fieldId !== 'string' || !item.fieldId) return [];
+    if (item.source === 'database') return [{ fieldId: item.fieldId, source: 'database' }];
+    if (item.source === 'local') return [{ fieldId: item.fieldId, source: 'local' }];
+
+    return [];
+  });
+
+  return columns.length > 0 ? { relationFieldId: candidate.relationFieldId, columns } : null;
 }
 
 export interface DatabasePrintTemplate {
@@ -269,6 +329,36 @@ export function buildDatabasePrintInput(template: Template, fieldValues: Record<
   const input: Record<string, string> = {};
 
   template.schemas.flat().forEach((schema) => {
+    const subtable = readDatabasePrintSubtableBinding(schema);
+
+    if (subtable) {
+      input[schema.name] = fieldValues[databasePrintSubtableInputKey(subtable.relationFieldId)] ?? '[]';
+      return;
+    }
+
+    const descriptionFieldId = (schema as Schema & { appflowyDescriptionFieldId?: unknown }).appflowyDescriptionFieldId;
+    const relatedDescription = (schema as Schema & { appflowyRelatedDescription?: unknown }).appflowyRelatedDescription;
+    const isDatabaseDescription = (schema as Schema & { appflowyDatabaseDescription?: unknown }).appflowyDatabaseDescription;
+
+    if (typeof descriptionFieldId === 'string') {
+      input[schema.name] = fieldValues[databasePrintFieldDescriptionKey(descriptionFieldId)] ?? '';
+      return;
+    }
+
+    if (relatedDescription && typeof relatedDescription === 'object' && !Array.isArray(relatedDescription)) {
+      const source = relatedDescription as { relationFieldId?: unknown; fieldId?: unknown };
+
+      if (typeof source.relationFieldId === 'string' && typeof source.fieldId === 'string') {
+        input[schema.name] = fieldValues[databasePrintRelatedFieldDescriptionKey(source.relationFieldId, source.fieldId)] ?? '';
+        return;
+      }
+    }
+
+    if (isDatabaseDescription === true) {
+      input[schema.name] = fieldValues[databasePrintDatabaseDescriptionKey()] ?? '';
+      return;
+    }
+
     const linkedFieldId = (schema as Schema & { appflowyFieldId?: unknown }).appflowyFieldId;
     const fieldId = typeof linkedFieldId === 'string'
       ? linkedFieldId

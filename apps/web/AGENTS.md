@@ -351,3 +351,9 @@ Use the relevant MCP frame and latest user screenshot; these links are reference
 
 - Keep the print editor shell inside its same-origin React 19 iframe and compose Astryx `Layout`, `LayoutHeader`, `LayoutContent`, `HStack`, `VStack`, `Heading`, `InfoTip`, `TextInput`, `ButtonGroup`, `Button`, `Banner`, and `Card`; the React 18 host owns template storage and the validated postMessage bridge.
 - pdfme positions its stage with a physical left margin. In RTL, center that stage within the designer viewport and reset the library margin in the isolated editor stylesheet; do not change pdfme's interaction coordinates or AppFlowy theme tokens.
+
+## چاپ فیلدهای اصلی و زیرجدول با پوسته Astryx (۲۰۲۶-۱۲-۱۷)
+
+- ویرایشگر چاپ React 19 باید در iframe هم‌مبدأ بماند؛ پنل منابع، تنظیمات اجزا، متن، صفحه و zoom را با Astryx بسازید. نوار کنترل پیش‌فرض pdfme پنهان است؛ pdfme بوم چیدمان و خروجی PDF را فراهم می‌کند.
+- از طرح Yjs همهٔ فیلدهای قابل‌چاپ را بخوانید، حتی اگر در view پنهان‌اند. توضیحات فیلد/دیتابیس و توضیحات زیرجدول منابع مستقل‌اند. ردیف‌های زیرجدول فقط پس از تأیید target database/view/workspace/access و تطبیق شناسهٔ row و عضویت زندهٔ Relation والد قابل‌چاپ‌اند؛ مقدار ستون محلی از همان سلول Relation والد خوانده می‌شود.
+- آزمون رگرسیون باید فیلد پنهان، توضیحات، ستون فرزند، مقدار محلی و کنارگذاشتن ردیف خارج از مجموعهٔ ردیف‌های زنده را بسنجد. آزمون وب ۸/۸، locale ۲/۲، type-check iframe، ESLint و build وب موفق؛ type-check سراسری همچنان ۶۸ diagnostic نامرتبط دارد. نشست مرورگر واردشده و چاپگر واقعی هنوز بررسی نشده‌اند.

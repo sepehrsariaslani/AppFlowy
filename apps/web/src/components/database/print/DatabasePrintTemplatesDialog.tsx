@@ -2,7 +2,9 @@ import { FilePlus2, FileText, Printer } from 'lucide-react';
 import { nanoid } from 'nanoid';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import * as Y from 'yjs';
 
+import type { PrintFieldSource, PrintSourceCatalog, PrintSubtableSource } from '@/app/canvas-editor/contracts';
 import { isTrustedPrintEditorMessage, readDatabasePrintTemplate } from '@/application/database-print-template-bridge';
 import {
   createDefaultDatabasePrintTemplate,
@@ -13,11 +15,14 @@ import {
   readDatabasePrintTemplates,
   writeDatabasePrintTemplates,
 } from '@/application/database-print-templates';
-import { useDatabase, useDatabaseContext, usePropertiesSelector } from '@/application/database-yjs';
-import { YjsDatabaseKey } from '@/application/types';
+import { FieldType, useDatabase, useDatabaseContext } from '@/application/database-yjs';
+import { readRelatedSubtable, readRelatedSubtableFields } from '@/application/database-yjs/related-subtables';
+import { AccessLevel, YjsDatabaseKey, YjsEditorKey } from '@/application/types';
+import type { YDatabase } from '@/application/types';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+
 
 import type { Template } from '@pdfme/common';
 
@@ -29,6 +34,24 @@ type EditorState = {
 };
 
 type DesignerStatus = 'loading' | 'ready' | 'error';
+
+function printablePropertyFields(database: ReturnType<typeof useDatabase>) {
+  const result: { id: string; name: string; type: FieldType }[] = [];
+
+  database?.get(YjsDatabaseKey.fields)?.forEach((field, id) => {
+    const type = Number(field.get(YjsDatabaseKey.type)) as FieldType;
+
+    if (DATABASE_PRINTABLE_FIELD_TYPES.has(type)) {
+      result.push({ id, name: String(field.get(YjsDatabaseKey.name) || id), type });
+    }
+  });
+
+  return result;
+}
+
+function readDescription(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
 
 export default function DatabasePrintTemplatesDialog({
   open,
@@ -45,7 +68,6 @@ export default function DatabasePrintTemplatesDialog({
   const context = useDatabaseContext();
   const database = useDatabase();
   const currentUser = useCurrentUserOptional();
-  const { properties } = usePropertiesSelector();
   const databaseId = database?.get(YjsDatabaseKey.id) || context.databasePageId;
   const storageKey = databasePrintTemplatesStorageKey(context.workspaceId, currentUser?.uid, databaseId);
   const storage = getDatabasePrintTemplateStorage();
@@ -56,8 +78,10 @@ export default function DatabasePrintTemplatesDialog({
   const [error, setError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [sourceCatalog, setSourceCatalog] = useState<PrintSourceCatalog>({ fields: [], subtables: [], loading: false });
   const hostStateRef = useRef({ designerStatus, isSaving, error, designerError });
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const sourceCatalogRef = useRef(sourceCatalog);
   const editorRef = useRef<EditorState | null>(null);
   const saveTemplateRef = useRef<(() => Promise<void>) | null>(null);
   const saveInFlightRef = useRef(false);
@@ -69,15 +93,132 @@ export default function DatabasePrintTemplatesDialog({
   } | null>(null);
 
   editorRef.current = editor;
+  sourceCatalogRef.current = sourceCatalog;
   translationRef.current = {
     t,
     language: (i18n.resolvedLanguage || i18n.language).toLowerCase().startsWith('fa') ? 'fa' : 'en',
   };
   hostStateRef.current = { designerStatus, isSaving, error, designerError };
 
-  const printableFields = useMemo(() => properties
-    .filter((property) => property.visible && DATABASE_PRINTABLE_FIELD_TYPES.has(property.type))
-    .map((property) => ({ id: property.id, name: property.name || property.id, type: property.type })), [properties]);
+  const printableFields = useMemo(() => printablePropertyFields(database), [database]);
+
+  useEffect(() => {
+    if (!open || !database) return;
+
+    let cancelled = false;
+    const fields: PrintFieldSource[] = [];
+    const related: { fieldId: string; targetId: string; name: string }[] = [];
+    const databaseDescription = readDescription((database as unknown as Y.Map<unknown>).get(YjsDatabaseKey.description));
+
+    if (databaseDescription) {
+      fields.push({ id: '$database', name: t('databasePrint.databaseDescription'), kind: 'database-description' });
+    }
+
+    database.get(YjsDatabaseKey.fields)?.forEach((field, fieldId) => {
+      const fieldType = Number(field.get(YjsDatabaseKey.type)) as FieldType;
+      const name = String(field.get(YjsDatabaseKey.name) || fieldId);
+      const description = readDescription((field as unknown as Y.Map<unknown>).get(YjsDatabaseKey.description));
+
+      if (DATABASE_PRINTABLE_FIELD_TYPES.has(fieldType)) {
+        fields.push({ id: fieldId, fieldId, name, kind: 'field' });
+      }
+
+      if (description) {
+        fields.push({ id: `description:${fieldId}`, fieldId, name, kind: 'field-description', group: name });
+      }
+
+      const targetId = readRelatedSubtable(field);
+
+      if (targetId) related.push({ fieldId, targetId, name });
+    });
+
+    setSourceCatalog({ fields, subtables: [], loading: related.length > 0 });
+
+    void Promise.all(related.map(async (relation) => {
+      if (!context.getViewIdFromDatabaseId || !context.loadView || !context.loadViewMeta) return null;
+
+      const baseViewId = await context.getViewIdFromDatabaseId(relation.targetId);
+
+      if (!baseViewId) return null;
+
+      const [targetDoc, viewMeta] = await Promise.all([
+        context.loadView(baseViewId, false, false, {
+          databaseId: relation.targetId,
+          databaseMetadataOnly: true,
+        }),
+        context.loadViewMeta(baseViewId, undefined, { authoritative: true }),
+      ]);
+      const targetDatabase = targetDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase | undefined;
+
+      if (!targetDatabase || targetDatabase.get(YjsDatabaseKey.id) !== relation.targetId ||
+        viewMeta?.view_id !== baseViewId ||
+        (viewMeta.workspace_id && viewMeta.workspace_id !== context.workspaceId) ||
+        (viewMeta.access_level ?? AccessLevel.ReadOnly) < AccessLevel.ReadOnly) return null;
+
+      const subtableFields: PrintSubtableSource['fields'] = [];
+      const targetFields = targetDatabase.get(YjsDatabaseKey.fields);
+
+      targetFields?.forEach((field, fieldId) => {
+        const type = Number(field.get(YjsDatabaseKey.type)) as FieldType;
+        const name = String(field.get(YjsDatabaseKey.name) || fieldId);
+
+        if (DATABASE_PRINTABLE_FIELD_TYPES.has(type)) {
+          subtableFields.push({ id: fieldId, name, source: 'database' });
+        }
+
+        const description = readDescription((field as unknown as Y.Map<unknown>).get(YjsDatabaseKey.description));
+
+        if (description) {
+          fields.push({
+            id: `related-description:${relation.fieldId}:${fieldId}`,
+            name: `${relation.name} · ${name}`,
+            kind: 'related-description',
+            relationFieldId: relation.fieldId,
+            fieldId,
+          });
+        }
+      });
+
+      const targetDescription = readDescription((targetDatabase as unknown as Y.Map<unknown>).get(YjsDatabaseKey.description));
+
+      if (targetDescription) {
+        fields.push({
+          id: `related-description:${relation.fieldId}:$database`,
+          name: `${relation.name} · ${t('databasePrint.databaseDescription')}`,
+          kind: 'related-description',
+          relationFieldId: relation.fieldId,
+          fieldId: '$database',
+        });
+      }
+
+      readRelatedSubtableFields(database.get(YjsDatabaseKey.fields)?.get(relation.fieldId)).forEach((localField) => {
+        subtableFields.push({ id: localField.id, name: localField.name, source: 'local' });
+      });
+
+      return {
+        relationFieldId: relation.fieldId,
+        name: relation.name,
+        targetName: String(viewMeta.name || relation.targetId),
+        fields: subtableFields,
+      } satisfies PrintSubtableSource;
+    })).then((loaded) => {
+      if (cancelled) return;
+      const subtables = loaded.filter((source): source is PrintSubtableSource => source !== null);
+      const warning = related.length > subtables.length ? t('databasePrint.subtableSourceUnavailable') : undefined;
+
+      setSourceCatalog({ fields, subtables, loading: false, ...(warning ? { warning } : {}) });
+    }).catch(() => {
+      if (cancelled) return;
+      setSourceCatalog({
+        fields,
+        subtables: [],
+        loading: false,
+        warning: t('databasePrint.subtableSourceUnavailable'),
+      });
+    });
+
+    return () => { cancelled = true; };
+  }, [context, database, open, t]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,6 +251,7 @@ export default function DatabasePrintTemplatesDialog({
         const mode = document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light';
         const { t: translate, language } = translationRef.current;
         const labels = translate('databasePrint.designerLabels', { returnObjects: true }) as unknown as Record<string, string>;
+        const editorLabels = translate('databasePrint.editorLabels', { returnObjects: true }) as unknown as Record<string, string>;
         const chrome = {
           title: translate('databasePrint.editorTitle'),
           designerLanguageNotice: translate('databasePrint.designerLanguageNotice'),
@@ -122,7 +264,18 @@ export default function DatabasePrintTemplatesDialog({
         const hostState = { name: currentEditor.name, ...hostStateRef.current };
 
         frame.postMessage(
-          { type: 'astryx-print-init', template: currentEditor.template, theme, mode, language, labels, chrome, hostState },
+          {
+            type: 'astryx-print-init',
+            template: currentEditor.template,
+            theme,
+            mode,
+            language,
+            labels,
+            editorLabels,
+            catalog: sourceCatalogRef.current,
+            chrome,
+            hostState,
+          },
           window.location.origin,
         );
         return;
@@ -196,6 +349,13 @@ export default function DatabasePrintTemplatesDialog({
       hostState: { name: editor.name, designerStatus, isSaving, error, designerError },
     }, window.location.origin);
   }, [designerError, designerStatus, editor, error, isSaving]);
+
+  useEffect(() => {
+    const frame = iframeRef.current?.contentWindow;
+
+    if (!frame || !editor) return;
+    frame.postMessage({ type: 'astryx-print-catalog', catalog: sourceCatalog }, window.location.origin);
+  }, [editor, sourceCatalog]);
 
   const beginNewTemplate = () => {
     if (!storage || !storageKey) {

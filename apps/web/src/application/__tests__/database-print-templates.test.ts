@@ -1,6 +1,10 @@
 import {
   buildDatabasePrintInput,
   createDefaultDatabasePrintTemplate,
+  databasePrintDatabaseDescriptionKey,
+  databasePrintFieldDescriptionKey,
+  databasePrintRelatedFieldDescriptionKey,
+  databasePrintSubtableInputKey,
   databasePrintTemplatesStorageKey,
   parseDatabasePrintTemplates,
   readDatabasePrintTemplates,
@@ -64,6 +68,52 @@ describe('database print templates', () => {
     expect(writeDatabasePrintTemplates(localStorage, key, [item])).toBe(true);
     expect(buildDatabasePrintInput(readDatabasePrintTemplates(localStorage, key)[0].template, { title: 'Invoice' }))
       .toEqual({ 'Value: Title': 'Invoice' });
+  });
+
+  it('binds descriptions and selected subtable columns to their current PDF inputs', () => {
+    const template = {
+      basePdf: { width: 210, height: 297, padding: [12, 12, 12, 12] },
+      schemas: [[
+        { name: 'field-description', type: 'text', position: { x: 10, y: 10 }, width: 50, height: 10, appflowyDescriptionFieldId: 'name' },
+        { name: 'database-description', type: 'text', position: { x: 10, y: 24 }, width: 50, height: 10, appflowyDatabaseDescription: true },
+        {
+          name: 'related-description',
+          type: 'text',
+          position: { x: 10, y: 38 },
+          width: 50,
+          height: 10,
+          appflowyRelatedDescription: { relationFieldId: 'items', fieldId: 'price' },
+        },
+        {
+          name: 'items-table',
+          type: 'table',
+          position: { x: 10, y: 52 },
+          width: 180,
+          height: 40,
+          content: '[]',
+          appflowySubtableBinding: {
+            relationFieldId: 'items',
+            columns: [
+              { fieldId: 'title', source: 'database' },
+              { fieldId: 'note', source: 'local' },
+            ],
+          },
+        },
+      ]],
+    } as unknown as import('@pdfme/common').Template;
+    const fieldValues = {
+      [databasePrintFieldDescriptionKey('name')]: 'Customer name',
+      [databasePrintDatabaseDescriptionKey()]: 'Orders database',
+      [databasePrintRelatedFieldDescriptionKey('items', 'price')]: 'Unit price',
+      [databasePrintSubtableInputKey('items')]: JSON.stringify([['Notebook', 'Priority']]),
+    };
+
+    expect(buildDatabasePrintInput(template, fieldValues)).toEqual({
+      'field-description': 'Customer name',
+      'database-description': 'Orders database',
+      'related-description': 'Unit price',
+      'items-table': '[["Notebook","Priority"]]',
+    });
   });
 
   it('round-trips saved templates and rejects malformed or oversized input', () => {

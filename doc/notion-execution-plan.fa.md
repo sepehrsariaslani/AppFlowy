@@ -6344,3 +6344,12 @@ flutter build macos --debug
 - بررسی: preview قبلی روی ۸۰۰۳ از همین `apps/web` بود و پاسخ ۲۰۰ می‌داد. آن را با Vite dev جایگزین کردم؛ ریشه، `lang=fa`، `dir=rtl`، `/@vite/client`، `/src/main.tsx` و dependency بهینه‌شدهٔ React همگی ۲۰۰ دادند. اجرای build کوچک و startup dev انجام شد؛ آزمون پروژه اجرا نشد.
 - محدودیت: هنگام startup اسکن وابستگی‌های Vite چند import حل‌نشده از CDN template و fixtureهای `vendor/astryx` گزارش کرد. صفحه در مرورگر واردشده و HMR پس از ویرایش واقعی بررسی نشدند.
 - گام بعد: در صورت خطای UI، محدودهٔ اسکن `vendor/astryx` را بررسی و سپس رابط را در نشست محلی بپذیرید؛ اگر پورت اشغال بود، پیش از توقف فرایند مسیر کاری listener را بررسی کنید.
+
+## گسترش قالب چاپ با Astryx و داده‌های زیرجدول — ۲۰۲۶-۱۲-۱۷
+
+- پوسته، فهرست فیلدها، اجزا، تنظیمات انتخاب‌شده و پیمایش/بزرگ‌نمایی صفحه در iframe React 19 با کامپوننت‌های Astryx ساخته شد؛ نوار کنترل pdfme پنهان است و pdfme فقط بوم چیدمان و موتور PDF را فراهم می‌کند. متن اجزای چاپ از تنظیمات Astryx قابل تغییر است.
+- کاتالوگ چاپ همهٔ فیلدهای قابل‌متن دیتابیس را، حتی فیلدهای پنهان، توضیحات فیلد و دیتابیس، توضیحات دیتابیس مقصد و ستون‌های دیتابیس/محلی زیرجدول عرضه می‌کند. زیرجدول فقط از ردیف‌های زنده و ثبت‌شده در Relation همان ردیف خوانده می‌شود و شناسه، دیتابیس، workspace و مجوز خواندن پیش از بارگیری تأیید می‌شوند.
+- فایل‌های این گام: `apps/web/src/app/canvas-editor/{page.tsx,contracts.ts,src/styles.css}`، `apps/web/src/application/{database-print-templates.ts,database-print-data.ts,__tests__/database-print-templates.test.ts,__tests__/database-print-data.test.ts}`، `apps/web/src/components/database/print/{DatabasePrintTemplatesDialog.tsx,DatabaseRowPrintAction.tsx}` و ترجمه‌های `fa.json` و `en.json`.
+- بررسی‌ها: آزمون‌های هدفمند ۸/۸، پوشش ترجمهٔ فارسی ۲/۲، type-check iframe و ESLint فایل‌های تغییرکرده موفق؛ type-check کل وب ۶۸ diagnostic نامرتبط دارد و فایل‌های این گام diagnostic ندارند. build تولیدی وب و ویرایشگر موفق شد؛ هشدارهای وابستگی‌های Node در clawpdf، chunk بزرگ، Browserslist و Tailwind باقی‌اند. `git diff --check` موفق است.
+- پذیرش مرورگر واردشده و چاپ فیزیکی انجام نشده است؛ Chrome for Testing اختصاصی در این محیط موجود نبود. ذخیرهٔ قالب همچنان محلی مرورگر/حساب/workspace/دیتابیس است.
+- گام بعد: در workspace آزمایشی واردشده، ساخت و ذخیرهٔ قالب فارسی با فیلد پنهان، توضیحات و زیرجدول چندردیفی را دیداری بررسی و PDF نهایی را بازبینی کنید.

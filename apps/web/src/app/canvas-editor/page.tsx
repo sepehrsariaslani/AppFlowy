@@ -10,6 +10,8 @@ import {
   Layout,
   LayoutContent,
   LayoutHeader,
+  NumberInput,
+  Text,
   TextInput,
   VStack,
 } from '@astryxdesign/core';
@@ -19,7 +21,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { createPrintDesignerOptions, type PrintDesignerThemeTokens } from './designer-options';
 
-import type { Template } from '@pdfme/common';
+import type { PrintEditorLabels, PrintFieldSource, PrintSourceCatalog, PrintSubtableSource } from './contracts';
+import type { Schema, Template } from '@pdfme/common';
+import type { DesignerSelectedSchema, DesignerSelection } from '@pdfme/ui';
 
 type EditorChrome = {
   title: string;
@@ -46,6 +50,8 @@ type InitMessage = {
   mode: 'light' | 'dark';
   language: 'fa' | 'en';
   labels: Record<string, string>;
+  editorLabels: PrintEditorLabels;
+  catalog: PrintSourceCatalog;
   chrome: EditorChrome;
   hostState: HostState;
 };
@@ -54,6 +60,16 @@ type DesignerHandle = {
   getTemplate: () => Template;
   destroy: () => void;
   onChangeTemplate: (callback: (next: Template) => void) => void;
+  onChangeSelection: (callback: (selection: DesignerSelection) => void) => void;
+  updateTemplate: (template: Template, options?: { page?: number }) => void;
+  selectSchemas: (
+    target: { pageIndex?: number; schemaIndex?: number },
+    options?: { pageIndex?: number }
+  ) => void;
+  getPageCursor: () => number;
+  getTotalPages: () => number;
+  onPageChange: (callback: (pageInfo: { currentPage: number; totalPages: number }) => void) => void;
+  getSelection: () => DesignerSelection;
 };
 
 function sendToHost(message: Record<string, unknown>) {
@@ -90,11 +106,76 @@ function isHostState(value: unknown): value is HostState {
     && typeof value.designerError === 'string';
 }
 
+function isPrintSourceCatalog(value: unknown): value is PrintSourceCatalog {
+  if (!isRecord(value) || !Array.isArray(value.fields) || !Array.isArray(value.subtables) || typeof value.loading !== 'boolean') {
+    return false;
+  }
+
+  return value.fields.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.name === 'string' &&
+    typeof item.kind === 'string') && value.subtables.every((item) => isRecord(item) &&
+    typeof item.relationFieldId === 'string' && typeof item.name === 'string' && typeof item.targetName === 'string' &&
+    Array.isArray(item.fields) && item.fields.every((field) => isRecord(field) && typeof field.id === 'string' &&
+      typeof field.name === 'string' && (field.source === 'database' || field.source === 'local')));
+}
+
+function isPrintEditorLabels(value: unknown): value is PrintEditorLabels {
+  return isRecord(value) && Object.values(value).length > 0 && Object.values(value).every((label) => typeof label === 'string');
+}
+
+function randomSchemaName(prefix: string): string {
+  return `${prefix}_${crypto.randomUUID().replaceAll('-', '')}`;
+}
+
+function triggerPdfmeControl(host: HTMLDivElement | null, selector: string) {
+  host?.querySelector<HTMLButtonElement>(selector)?.click();
+}
+
+function tableSchemaForSubtable(source: PrintSubtableSource, fields: PrintSubtableSource['fields']): Schema {
+  const columnWidth = fields.length ? 100 / fields.length : 100;
+
+  return {
+    name: randomSchemaName('af_subtable'),
+    type: 'table',
+    position: { x: 14, y: 30 },
+    width: 182,
+    height: 24,
+    content: JSON.stringify([fields.map((field) => field.name)]),
+    showHead: true,
+    repeatHead: true,
+    head: fields.map((field) => field.name),
+    headWidthPercentages: fields.map(() => columnWidth),
+    tableStyles: { borderColor: '#B9C1CA', borderWidth: 0.25 },
+    headStyles: {
+      fontName: 'Peyda', alignment: 'right', verticalAlignment: 'middle', fontSize: 9, lineHeight: 1.15,
+      characterSpacing: 0, fontColor: '#222222', backgroundColor: '#E8EDF2', borderColor: '#B9C1CA',
+      borderWidth: { top: 0, right: 0, bottom: 0, left: 0 }, padding: { top: 2, right: 2, bottom: 2, left: 2 },
+    },
+    bodyStyles: {
+      fontName: 'Peyda', alignment: 'right', verticalAlignment: 'middle', fontSize: 9, lineHeight: 1.15,
+      characterSpacing: 0, fontColor: '#222222', backgroundColor: '#FFFFFF', alternateBackgroundColor: '#F6F8FA',
+      borderColor: '#D5DBE1', borderWidth: { top: 0.15, right: 0.15, bottom: 0.15, left: 0.15 },
+      padding: { top: 2, right: 2, bottom: 2, left: 2 },
+    },
+    columnStyles: {},
+    appflowySubtableBinding: {
+      relationFieldId: source.relationFieldId,
+      columns: fields.map(({ id, source: fieldSource }) => ({ fieldId: id, source: fieldSource })),
+    },
+  } as Schema;
+}
+
 export default function CanvasEditorPage() {
   const hostRef = useRef<HTMLDivElement>(null);
   const designerRef = useRef<DesignerHandle | null>(null);
+  const schemaDefaultsRef = useRef<Record<string, Schema>>({});
   const [mode, setMode] = useState<'light' | 'dark'>('light');
+  const [language, setLanguage] = useState<'fa' | 'en'>('fa');
   const [chrome, setChrome] = useState<EditorChrome | null>(null);
+  const [editorLabels, setEditorLabels] = useState<PrintEditorLabels | null>(null);
+  const [catalog, setCatalog] = useState<PrintSourceCatalog>({ fields: [], subtables: [], loading: false });
+  const [selectedSchema, setSelectedSchema] = useState<DesignerSelectedSchema | null>(null);
+  const [subtableSelections, setSubtableSelections] = useState<Record<string, string[]>>({});
+  const [pageInfo, setPageInfo] = useState({ currentPage: 0, totalPages: 1 });
   const [hostState, setHostState] = useState<HostState>({
     name: '',
     designerStatus: 'loading',
@@ -126,6 +207,20 @@ export default function CanvasEditorPage() {
         return;
       }
 
+      if (event.data.type === 'astryx-print-catalog') {
+        const nextCatalog = isRecord(event.data) ? event.data.catalog : undefined;
+
+        if (isPrintSourceCatalog(nextCatalog)) {
+          setCatalog(nextCatalog);
+          setSubtableSelections((current) => Object.fromEntries(nextCatalog.subtables.map((source) => [
+            source.relationFieldId,
+            current[source.relationFieldId] ?? source.fields.map((field) => field.id),
+          ])));
+        }
+
+        return;
+      }
+
       if (event.data.type !== 'astryx-print-init') return;
 
       const message = event.data as unknown as InitMessage;
@@ -136,6 +231,8 @@ export default function CanvasEditorPage() {
         !isRecord(message.theme) ||
         (message.language !== 'fa' && message.language !== 'en') ||
         !isDesignerLabels(message.labels) ||
+        !isPrintEditorLabels(message.editorLabels) ||
+        !isPrintSourceCatalog(message.catalog) ||
         !isEditorChrome(message.chrome) ||
         !isHostState(message.hostState)
       ) {
@@ -144,8 +241,16 @@ export default function CanvasEditorPage() {
       }
 
       setChrome(message.chrome);
+      setEditorLabels(message.editorLabels);
+      setCatalog(message.catalog);
+      setSelectedSchema(null);
+      setSubtableSelections(Object.fromEntries(message.catalog.subtables.map((source) => [
+        source.relationFieldId,
+        source.fields.map((field) => field.id),
+      ])));
       setHostState(message.hostState);
       setMode(message.mode === 'dark' ? 'dark' : 'light');
+      setLanguage(message.language);
       const currentGeneration = ++generation;
 
       designerRef.current?.destroy();
@@ -173,6 +278,12 @@ export default function CanvasEditorPage() {
             rectangle: schemas.rectangle,
             ellipse: schemas.ellipse,
           };
+
+          schemaDefaultsRef.current = Object.fromEntries(Object.entries(plugins).flatMap(([type, plugin]) => {
+            const schema = plugin?.propPanel?.defaultSchema;
+
+            return schema ? [[type, schema as Schema]] : [];
+          }));
           const designer = new ui.Designer({
             domContainer: hostRef.current,
             template: message.template,
@@ -186,6 +297,11 @@ export default function CanvasEditorPage() {
           }
 
           designerRef.current = designer;
+          designer.onChangeSelection((selection) => {
+            setSelectedSchema(selection.schemas.at(-1) ?? null);
+          });
+          designer.onPageChange(setPageInfo);
+          setPageInfo({ currentPage: designer.getPageCursor(), totalPages: designer.getTotalPages() });
           setHostState((current) => ({ ...current, designerStatus: 'ready' }));
           sendToHost({ type: 'astryx-print-loaded' });
         } catch {
@@ -213,6 +329,149 @@ export default function CanvasEditorPage() {
     setHostState((current) => ({ ...current, name }));
     sendToHost({ type: 'astryx-print-name-change', name });
   };
+
+  const addCanvasSchema = (schema: Schema) => {
+    const designer = designerRef.current;
+
+    if (!designer) return;
+
+    const template = designer.getTemplate();
+    const pageIndex = designer.getPageCursor();
+    const schemas = template.schemas.map((page) => [...page]);
+    const currentPage = schemas[pageIndex] ?? [];
+    const maxY = currentPage.reduce((maximum, item) => Math.max(maximum, item.position.y + item.height + 5), 18);
+    const itemHeight = Math.max(12, schema.height || 12);
+    let targetPage = pageIndex;
+
+    if (maxY + itemHeight > 276) {
+      if (schemas.length >= 32) return;
+      targetPage = pageIndex + 1;
+      schemas.splice(targetPage, 0, []);
+    }
+
+    const targetSchemas = schemas[targetPage] ?? [];
+    const added = {
+      ...schema,
+      name: schema.name || randomSchemaName(schema.type),
+      position: { x: schema.position.x || 14, y: targetPage === pageIndex ? maxY : 20 },
+    };
+
+    targetSchemas.push(added);
+    schemas[targetPage] = targetSchemas;
+    designer.updateTemplate({ ...template, schemas }, { page: targetPage });
+    designer.selectSchemas({ pageIndex: targetPage, schemaIndex: targetSchemas.length - 1 }, { pageIndex: targetPage });
+  };
+
+  const addFieldSource = (source: PrintFieldSource) => {
+    const schema = schemaDefaultsRef.current.text;
+
+    if (!schema) return;
+
+    const boundSchema = {
+      ...schema,
+      name: randomSchemaName('af_field'),
+      content: source.name,
+      position: { ...schema.position },
+      width: 84,
+      height: 12,
+      fontName: 'Peyda',
+      fontSize: 12,
+      alignment: 'right',
+      verticalAlignment: 'middle',
+      ...(source.kind === 'field' && source.fieldId ? { appflowyFieldId: source.fieldId } : {}),
+      ...(source.kind === 'field-description' && source.fieldId ? { appflowyDescriptionFieldId: source.fieldId } : {}),
+      ...(source.kind === 'database-description' ? { appflowyDatabaseDescription: true } : {}),
+      ...(source.kind === 'related-description' && source.relationFieldId && source.fieldId
+        ? { appflowyRelatedDescription: { relationFieldId: source.relationFieldId, fieldId: source.fieldId } }
+        : {}),
+    } as Schema;
+
+    addCanvasSchema(boundSchema);
+  };
+
+  const addSubtable = (source: PrintSubtableSource) => {
+    const selected = subtableSelections[source.relationFieldId] ?? [];
+    const fields = source.fields.filter((field) => selected.includes(field.id));
+
+    if (fields.length > 0) addCanvasSchema(tableSchemaForSubtable(source, fields));
+  };
+
+  const addVisualComponent = (type: string) => {
+    const schema = schemaDefaultsRef.current[type];
+
+    if (schema) addCanvasSchema({ ...schema, name: randomSchemaName(`af_${type}`), position: { ...schema.position } });
+  };
+
+  const updateSelectedSchema = (patch: Partial<Schema>) => {
+    const designer = designerRef.current;
+    const selected = designer?.getSelection().schemas.at(-1);
+
+    if (!designer || !selected) return;
+
+    const template = designer.getTemplate();
+    const page = template.schemas[selected.pageIndex];
+
+    if (!page?.[selected.schemaIndex]) return;
+    page[selected.schemaIndex] = { ...page[selected.schemaIndex], ...patch };
+    designer.updateTemplate(template, { page: selected.pageIndex });
+    designer.selectSchemas({ pageIndex: selected.pageIndex, schemaIndex: selected.schemaIndex }, { pageIndex: selected.pageIndex });
+  };
+
+  const removeSelectedSchema = () => {
+    const designer = designerRef.current;
+    const selected = designer?.getSelection().schemas.at(-1);
+
+    if (!designer || !selected) return;
+
+    const template = designer.getTemplate();
+
+    template.schemas[selected.pageIndex] = template.schemas[selected.pageIndex]
+      .filter((_schema, index) => index !== selected.schemaIndex);
+    designer.updateTemplate(template, { page: selected.pageIndex });
+    setSelectedSchema(null);
+  };
+
+  const changePage = (delta: number) => {
+    const designer = designerRef.current;
+
+    if (!designer) return;
+    const page = Math.max(0, Math.min(designer.getTotalPages() - 1, designer.getPageCursor() + delta));
+
+    if (page !== designer.getPageCursor()) designer.updateTemplate(designer.getTemplate(), { page });
+  };
+
+  const addPage = () => {
+    const designer = designerRef.current;
+
+    if (!designer) return;
+    const template = designer.getTemplate();
+    const page = designer.getPageCursor() + 1;
+
+    template.schemas.splice(page, 0, []);
+    designer.updateTemplate(template, { page });
+  };
+
+  const removePage = () => {
+    const designer = designerRef.current;
+
+    if (!designer || designer.getTotalPages() < 2 || designer.getPageCursor() === 0) return;
+    const template = designer.getTemplate();
+    const page = designer.getPageCursor();
+
+    template.schemas.splice(page, 1);
+    designer.updateTemplate(template, { page: page - 1 });
+  };
+
+  const renderFieldSource = (source: PrintFieldSource) => (
+    <Button
+      key={source.id}
+      label={source.name}
+      onClick={() => addFieldSource(source)}
+      size='sm'
+      variant='secondary'
+    />
+  );
+  const pageNumber = new Intl.NumberFormat(language === 'fa' ? 'fa-IR' : 'en-US', { useGrouping: false });
 
   return (
     <Theme theme={neutralTheme} mode={mode}>
@@ -263,7 +522,93 @@ export default function CanvasEditorPage() {
             )}
             content={(
               <LayoutContent label={chrome.title} padding={0}>
-                <VStack height='100%' gap={0}>
+                <HStack className='canvas-editor-content' height='100%' gap={3} width='100%'>
+                  <Card className='print-editor-source-panel' height='100%' padding={3} variant='muted'>
+                    <VStack align='stretch' gap={3} height='100%'>
+                      <Heading level={3}>{editorLabels?.components}</Heading>
+                      <div className='print-editor-component-tools'>
+                        {[
+                          ['text', editorLabels?.addText],
+                          ['image', editorLabels?.addImage],
+                          ['qrcode', editorLabels?.addQrCode],
+                          ['code128', editorLabels?.addBarcode],
+                          ['line', editorLabels?.addLine],
+                          ['rectangle', editorLabels?.addRectangle],
+                          ['ellipse', editorLabels?.addEllipse],
+                        ].map(([type, label]) => (
+                          <Button key={type} label={String(label)} onClick={() => addVisualComponent(String(type))} size='sm' variant='secondary' />
+                        ))}
+                      </div>
+                      <div className='print-editor-source-scroll'>
+                        <Card padding={3} variant='transparent'>
+                          <VStack align='stretch' gap={2}>
+                            <Heading level={4}>{editorLabels?.rowFields}</Heading>
+                            {catalog.fields.filter((field) => field.kind === 'field').length > 0
+                              ? catalog.fields.filter((field) => field.kind === 'field').map(renderFieldSource)
+                              : <Text size='sm'>{editorLabels?.noFields}</Text>}
+                          </VStack>
+                        </Card>
+                        {catalog.fields.some((field) => field.kind !== 'field') ? (
+                          <Card padding={3} variant='transparent'>
+                            <VStack align='stretch' gap={2}>
+                              <Heading level={4}>{editorLabels?.descriptions}</Heading>
+                              {catalog.fields.filter((field) => field.kind !== 'field').map(renderFieldSource)}
+                            </VStack>
+                          </Card>
+                        ) : null}
+                        {catalog.subtables.length > 0 ? (
+                          <Card padding={3} variant='transparent'>
+                            <VStack align='stretch' gap={3}>
+                              <Heading level={4}>{editorLabels?.relatedTables}</Heading>
+                              {catalog.subtables.map((source) => (
+                                <Card key={source.relationFieldId} padding={3} variant='muted'>
+                                  <VStack align='stretch' gap={2}>
+                                    <Text weight='semibold'>{source.name}</Text>
+                                    <Text color='secondary' size='sm'>{source.targetName}</Text>
+                                    {source.fields.length > 0 ? source.fields.map((field) => {
+                                      const selected = subtableSelections[source.relationFieldId] ?? [];
+                                      const isSelected = selected.includes(field.id);
+
+                                      return (
+                                        <Button
+                                          key={`${source.relationFieldId}:${field.source}:${field.id}`}
+                                          label={`${isSelected ? '✓ ' : ''}${field.name}`}
+                                          onClick={() => setSubtableSelections((current) => {
+                                            const previous = current[source.relationFieldId] ?? [];
+                                            const next = isSelected
+                                              ? previous.filter((id) => id !== field.id)
+                                              : [...new Set([...previous, field.id])];
+
+                                            return { ...current, [source.relationFieldId]: next };
+                                          })}
+                                          size='sm'
+                                          variant={isSelected ? 'primary' : 'secondary'}
+                                        />
+                                      );
+                                    }) : <Text size='sm'>{editorLabels?.noSubtableFields}</Text>}
+                                    <Button
+                                      isDisabled={!(subtableSelections[source.relationFieldId] ?? []).length}
+                                      label={editorLabels?.addSubtable || ''}
+                                      onClick={() => addSubtable(source)}
+                                      size='sm'
+                                      variant='primary'
+                                    />
+                                  </VStack>
+                                </Card>
+                              ))}
+                            </VStack>
+                          </Card>
+                        ) : null}
+                        {catalog.loading ? (
+                          <Banner collapsible={false} container='section' status='info' title={editorLabels?.relatedFieldHelp || ''} />
+                        ) : null}
+                        {catalog.warning ? (
+                          <Banner collapsible={false} container='section' status='warning' title={catalog.warning} />
+                        ) : null}
+                      </div>
+                    </VStack>
+                  </Card>
+                  <VStack className='print-editor-workspace' gap={0} height='100%'>
                   {hostState.error || hostState.designerError ? (
                     <Banner
                       collapsible={false}
@@ -278,12 +623,110 @@ export default function CanvasEditorPage() {
                   ) : null}
                   <Card
                     className='pdfme-designer-host'
-                    height='100%'
                     padding={0}
                     ref={hostRef}
                     variant='transparent'
                   />
-                </VStack>
+                  {editorLabels ? (
+                    <Card className='print-editor-canvas-toolbar' padding={2} variant='muted'>
+                      <HStack align='center' gap={2} justify='center' width='100%' wrap='wrap'>
+                        <Button
+                          isDisabled={pageInfo.currentPage <= 0}
+                          label={editorLabels.previousPage}
+                          onClick={() => changePage(-1)}
+                          size='sm'
+                          variant='secondary'
+                        />
+                        <Text size='sm'>{`${pageNumber.format(pageInfo.currentPage + 1)} / ${pageNumber.format(pageInfo.totalPages)}`}</Text>
+                        <Button
+                          isDisabled={pageInfo.currentPage + 1 >= pageInfo.totalPages}
+                          label={editorLabels.nextPage}
+                          onClick={() => changePage(1)}
+                          size='sm'
+                          variant='secondary'
+                        />
+                        <Button
+                          label={editorLabels.zoomOut}
+                          onClick={() => triggerPdfmeControl(hostRef.current, '.pdfme-ui-zoom-out')}
+                          size='sm'
+                          variant='secondary'
+                        />
+                        <Button
+                          label={editorLabels.zoomIn}
+                          onClick={() => triggerPdfmeControl(hostRef.current, '.pdfme-ui-zoom-in')}
+                          size='sm'
+                          variant='secondary'
+                        />
+                        <Button
+                          label={editorLabels.fitPage}
+                          onClick={() => triggerPdfmeControl(hostRef.current, '.pdfme-ui-fit-height')}
+                          size='sm'
+                          variant='secondary'
+                        />
+                        <Button
+                          isDisabled={pageInfo.totalPages >= 32}
+                          label={editorLabels.addPage}
+                          onClick={addPage}
+                          size='sm'
+                          variant='primary'
+                        />
+                        <Button
+                          isDisabled={pageInfo.totalPages <= 1 || pageInfo.currentPage === 0}
+                          label={editorLabels.removePage}
+                          onClick={removePage}
+                          size='sm'
+                          variant='destructive'
+                        />
+                      </HStack>
+                    </Card>
+                  ) : null}
+                  </VStack>
+                  {selectedSchema && editorLabels ? (
+                    <Card className='print-editor-properties-panel' height='100%' padding={3} variant='muted'>
+                      <VStack align='stretch' gap={3}>
+                        <Heading level={3}>{editorLabels.properties}</Heading>
+                        <Text size='sm'>{selectedSchema.name}</Text>
+                        <NumberInput
+                          label={editorLabels.xPosition}
+                          onChange={(value) => updateSelectedSchema({ position: { ...selectedSchema.schema.position, x: value } })}
+                          value={selectedSchema.schema.position.x}
+                        />
+                        <NumberInput
+                          label={editorLabels.yPosition}
+                          onChange={(value) => updateSelectedSchema({ position: { ...selectedSchema.schema.position, y: value } })}
+                          value={selectedSchema.schema.position.y}
+                        />
+                        <NumberInput
+                          label={editorLabels.width}
+                          onChange={(value) => updateSelectedSchema({ width: value })}
+                          value={selectedSchema.schema.width}
+                        />
+                        <NumberInput
+                          label={editorLabels.height}
+                          onChange={(value) => updateSelectedSchema({ height: value })}
+                          value={selectedSchema.schema.height}
+                        />
+                        {typeof selectedSchema.schema.content === 'string' ? (
+                          <>
+                            <TextInput
+                              label={editorLabels.content}
+                              onChange={(content) => updateSelectedSchema({ content })}
+                              value={typeof selectedSchema.schema.content === 'string' ? selectedSchema.schema.content : ''}
+                            />
+                            {selectedSchema.schema.type === 'text' ? (
+                              <NumberInput
+                                label={editorLabels.fontSize}
+                                onChange={(value) => updateSelectedSchema({ fontSize: value })}
+                                value={typeof selectedSchema.schema.fontSize === 'number' ? selectedSchema.schema.fontSize : 12}
+                              />
+                            ) : null}
+                          </>
+                        ) : null}
+                        <Button label={editorLabels.deleteElement} onClick={removeSelectedSchema} variant='destructive' />
+                      </VStack>
+                    </Card>
+                  ) : null}
+                </HStack>
               </LayoutContent>
             )}
           />

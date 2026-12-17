@@ -2,8 +2,8 @@ import { Printer } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { buildDatabasePrintRowValues } from '@/application/database-print-data';
 import {
-  DATABASE_PRINTABLE_FIELD_TYPES,
   databasePrintTemplatesStorageKey,
   getDatabasePrintTemplateStorage,
   readDatabasePrintTemplates,
@@ -14,9 +14,6 @@ import {
   useDatabaseContextOptional,
   useRowDataSelector,
 } from '@/application/database-yjs';
-import { getCellDataText } from '@/application/database-yjs/cell.parse';
-import { FieldType } from '@/application/database-yjs/database.type';
-import { parseNumberTypeOptions, stringifyDesktopNumberValue } from '@/application/database-yjs/fields/number/parse';
 import { UIVariant, YjsDatabaseKey } from '@/application/types';
 import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Button } from '@/components/ui/button';
@@ -81,30 +78,17 @@ export default function DatabaseRowPrintAction({
         return;
       }
 
-      const currentCells = row.get(YjsDatabaseKey.cells);
-      const fields = database.get(YjsDatabaseKey.fields);
-      const fieldValues: Record<string, string> = {};
-
-      fields?.forEach((field, fieldId) => {
-        const fieldType = Number(field.get(YjsDatabaseKey.type)) as FieldType;
-
-        if (!DATABASE_PRINTABLE_FIELD_TYPES.has(fieldType)) return;
-        const cell = currentCells?.get(fieldId);
-        let value = cell ? getCellDataText(cell, field, currentUser) : '';
-
-        if (fieldType === FieldType.Number && cell) {
-          const number = cell.get(YjsDatabaseKey.data);
-
-          if (typeof number === 'number' || typeof number === 'string') {
-            value = stringifyDesktopNumberValue(number, parseNumberTypeOptions(field).format);
-          }
-        } else if (fieldType === FieldType.Checkbox) {
-          if (value === 'Yes') value = t('databasePrint.checkboxChecked');
-          if (value === 'No') value = t('databasePrint.checkboxUnchecked');
-        }
-
-        fieldValues[fieldId] = value;
-      });
+      const fieldValues = await buildDatabasePrintRowValues(
+        selectedTemplate.template,
+        database,
+        row,
+        context,
+        currentUser,
+        {
+          checked: t('databasePrint.checkboxChecked'),
+          unchecked: t('databasePrint.checkboxUnchecked'),
+        },
+      );
 
       const pdfModule = await import('@/application/database-print-pdf');
       const bytes = await pdfModule.generateDatabaseRowPdf(selectedTemplate.template, fieldValues);
