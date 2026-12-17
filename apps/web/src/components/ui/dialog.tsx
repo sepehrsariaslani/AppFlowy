@@ -1,8 +1,8 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cva } from 'class-variance-authority';
 import * as React from 'react';
-import { useTranslation } from 'react-i18next';
 import { forwardRef } from 'react';
+import { useTranslation } from 'react-i18next';
 
 import { ReactComponent as XIcon } from '@/assets/icons/close.svg';
 import { buttonVariants } from '@/components/ui/button';
@@ -98,6 +98,7 @@ function DialogContent({
   container,
   children,
   size,
+  fullScreen = false,
   showCloseButton = true,
   closeLabel,
   closeButtonClassName,
@@ -105,15 +106,24 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   container?: React.ComponentProps<typeof DialogPrimitive.Portal>['container'];
   size?: 'xs' | 'sm' | 'md' | 'lg';
+  fullScreen?: boolean;
   showCloseButton?: boolean;
   closeLabel?: string;
   closeButtonClassName?: string;
 }) {
   const { t } = useTranslation();
+
   return (
     <DialogPortal data-slot='dialog-portal' container={container}>
       <DialogOverlay />
-      <DialogPrimitive.Content data-slot='dialog-content' className={cn(dialogVariants({ size, className }))} {...props}>
+      <DialogPrimitive.Content
+        data-slot='dialog-content'
+        className={cn(
+          dialogVariants({ size, className }),
+          fullScreen && 'inset-0 left-0 top-0 right-0 bottom-0 h-auto w-auto !max-h-none max-w-none sm:max-w-none translate-x-0 translate-y-0 rounded-none border-0 p-0 shadow-none'
+        )}
+        {...props}
+      >
         {children}
         <DialogPrimitive.Close
           aria-label={closeLabel ?? t('button.close', { defaultValue: 'Close' })}

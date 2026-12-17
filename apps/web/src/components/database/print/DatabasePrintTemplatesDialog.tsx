@@ -235,53 +235,60 @@ export default function DatabasePrintTemplatesDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir='rtl'
-        className={editor
-          ? 'flex h-[min(94vh,1000px)] w-[min(96vw,1500px)] max-w-none flex-col gap-0 overflow-hidden p-0'
-          : 'max-h-[86vh] w-[min(94vw,760px)] overflow-y-auto'}
+        fullScreen={Boolean(editor)}
+        className={editor ? 'flex flex-col gap-0 overflow-hidden' : 'max-h-[86vh] w-[min(94vw,760px)] overflow-y-auto'}
         data-testid='database-print-templates-dialog'
       >
         {editor ? (
           <>
-            <div className='flex flex-wrap items-center justify-between gap-3 border-b border-line-divider px-5 py-3'>
-              <div className='min-w-0 flex-1'>
-                <DialogTitle>{t('databasePrint.editorTitle')}</DialogTitle>
-                <DialogDescription className='mt-1'>{t('databasePrint.designerLanguageNotice')}</DialogDescription>
+            <div className='grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 border-b border-line-divider px-4 pe-14 py-2 sm:grid-cols-[minmax(0,1fr)_14rem_auto] sm:px-5 sm:pe-14'>
+              <div className='flex min-w-0 items-center gap-2'>
+                <DialogTitle className='shrink-0 truncate text-base'>{t('databasePrint.editorTitle')}</DialogTitle>
+                <DialogDescription className='min-w-0 truncate text-xs text-text-secondary' title={t('databasePrint.designerLanguageNotice')}>
+                  {t('databasePrint.designerLanguageNotice')}
+                </DialogDescription>
               </div>
               <Input
                 aria-label={t('databasePrint.templateName')}
-                className='w-56'
+                className='col-span-full w-full min-w-0 sm:col-span-1 sm:w-56'
                 data-testid='database-print-template-name'
                 maxLength={120}
                 onChange={(event) => setEditor((current) => current ? { ...current, name: event.target.value } : current)}
                 value={editor.name}
               />
-              <Button
-                data-testid='database-print-template-save'
-                disabled={designerStatus !== 'ready' || isSaving}
-                onClick={saveTemplate}
-                size='sm'
-              >
-                {t('databasePrint.saveTemplate')}
-              </Button>
-              <Button onClick={() => setEditor(null)} size='sm' variant='outline'>
-                {t('databasePrint.cancel')}
-              </Button>
+              <div className='col-start-2 row-start-1 flex shrink-0 items-center gap-2 sm:col-start-auto sm:row-start-auto'>
+                <Button
+                  data-testid='database-print-template-save'
+                  disabled={designerStatus !== 'ready' || isSaving}
+                  onClick={saveTemplate}
+                  size='sm'
+                >
+                  {t('databasePrint.saveTemplate')}
+                </Button>
+                <Button onClick={() => setEditor(null)} size='sm' variant='outline'>
+                  {t('databasePrint.cancel')}
+                </Button>
+              </div>
             </div>
-            <p className='border-b border-line-divider bg-surface-layer-01 px-5 py-2 text-sm text-text-secondary'>
+            <p
+              className='shrink-0 line-clamp-2 border-b border-line-divider bg-surface-layer-01 px-3 py-1.5 text-sm text-text-secondary'
+              title={t('databasePrint.fieldBindingNotice')}
+            >
               {t('databasePrint.fieldBindingNotice')}
             </p>
             {error ? <p className='px-5 pt-2 text-sm text-text-error' role='alert'>{error}</p> : null}
             {designerError ? <p className='px-5 pt-2 text-sm text-text-error' role='alert'>{designerError}</p> : null}
-            <div className='relative min-h-0 flex-1 p-3'>
+            <div className='relative min-h-0 flex-1 p-2 sm:p-3'>
               <iframe
                 ref={iframeRef}
                 key={`${editor.id || 'new'}:${editor.createdAt}`}
                 title={t('databasePrint.editorTitle')}
                 src='/astryx-print-editor/index.html'
-                className='h-full min-h-[420px] w-full overflow-hidden rounded-md border-0'
+                className='h-full min-h-0 w-full overflow-hidden border-0'
+                data-testid='database-print-designer-frame'
               />
               {designerStatus === 'loading' ? (
-                <div className='absolute inset-3 flex items-center justify-center rounded-md bg-surface-primary/90 text-sm text-text-secondary'>
+                <div className='absolute inset-2 flex items-center justify-center bg-surface-primary/90 text-sm text-text-secondary sm:inset-3'>
                   {t('databasePrint.loadingDesigner')}
                 </div>
               ) : null}
