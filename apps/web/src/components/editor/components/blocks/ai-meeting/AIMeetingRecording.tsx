@@ -5,14 +5,6 @@ import { Element } from 'slate';
 import { useSlateStatic } from 'slate-react';
 
 import { ERROR_CODE } from '@/application/constants';
-import { consumeMeetingStart } from '@/application/integrations/meeting-start';
-import {
-  MeetingAudioSource,
-  MeetingRecordingError,
-  MeetingTranscription,
-  MeetingTranscriptionCallbacks,
-  TranscriptionState,
-} from '@/application/integrations/meeting-transcription';
 import {
   readLocalMeetingASRConfig,
   readMeetingConsentMode,
@@ -22,6 +14,14 @@ import {
   type MeetingTranscriptionProvider,
 } from '@/application/integrations/local-meeting-asr';
 import { LocalModelMeetingTranscription } from '@/application/integrations/local-model-meeting-transcription';
+import { consumeMeetingStart } from '@/application/integrations/meeting-start';
+import {
+  MeetingAudioSource,
+  MeetingRecordingError,
+  MeetingTranscription,
+  MeetingTranscriptionCallbacks,
+  TranscriptionState,
+} from '@/application/integrations/meeting-transcription';
 import { YjsEditor } from '@/application/slate-yjs';
 import { slateContentInsertToYData } from '@/application/slate-yjs/utils/convert';
 import {
@@ -44,6 +44,7 @@ export function AIMeetingRecording({
   blockId,
   transcriptBlockId,
   pendingDuration = 0,
+  onProviderChange,
   onFinished,
 }: {
   workspaceId: string;
@@ -51,6 +52,7 @@ export function AIMeetingRecording({
   blockId: string;
   transcriptBlockId?: string;
   pendingDuration?: number;
+  onProviderChange?: (provider: MeetingTranscriptionProvider) => void;
   onFinished: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -67,6 +69,7 @@ export function AIMeetingRecording({
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [provider, setProvider] = useState<MeetingTranscriptionProvider>(readMeetingTranscriptionProvider);
+  const localASRReady = Boolean(readLocalMeetingASRConfig());
   const [consentMode, setConsentMode] = useState<MeetingConsentMode>(readMeetingConsentMode);
   const [consentConfirmed, setConsentConfirmed] = useState(false);
   const announcementPlayed = useRef(false);
@@ -278,6 +281,14 @@ export function AIMeetingRecording({
           </Button>
         </div>
       )}
+      {state === 'idle' && provider === 'local' && !localASRReady && (
+        <div role='status' className='flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border-primary p-3'>
+          <p className='text-sm text-text-secondary'>{t('meetings.configureLocalModel')}</p>
+          <Button type='button' size='sm' variant='outline' onClick={() => setSettingsOpen(true)}>
+            {t('meetings.settings.open')}
+          </Button>
+        </div>
+      )}
       {state === 'idle' && (
         <section className='rounded-lg border border-border-primary bg-surface-container-layer-01 p-3' aria-labelledby={`${blockId}-consent-title`}>
           <h3 id={`${blockId}-consent-title`} className='text-sm font-semibold text-text-primary'>{t('meetings.consentTitle')}</h3>
@@ -328,7 +339,10 @@ export function AIMeetingRecording({
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         onSaved={() => {
-          setProvider(readMeetingTranscriptionProvider());
+          const nextProvider = readMeetingTranscriptionProvider();
+
+          setProvider(nextProvider);
+          onProviderChange?.(nextProvider);
           setError('');
         }}
       />

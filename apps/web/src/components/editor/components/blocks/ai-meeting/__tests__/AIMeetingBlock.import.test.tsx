@@ -1,8 +1,9 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Node } from 'slate';
 
 import translations from '@/@types/translations/en.json';
+import { MEETING_TRANSCRIPTION_PROVIDER_KEY } from '@/application/integrations/local-meeting-asr';
 import { AIMeetingBlockData, BlockType } from '@/application/types';
 import { AIMeetingNode } from '@/components/editor/editor.type';
 
@@ -25,6 +26,7 @@ jest.mock('@/components/app/hooks/useServerInfo', () => ({
 let mockReadOnly = false;
 let mockRegeneratingSummary = false;
 let mockPreprocessingSpeakers = false;
+let mockAIEnabled = true;
 let mockSummaryError: string | undefined;
 let mockWorkspaceId = 'workspace';
 let mockImporter: AIMeetingImportState;
@@ -35,7 +37,7 @@ const mockTranscriptReady = jest.fn();
 const mockCloseRegenerateMenu = jest.fn();
 const mockDismissSummaryError = jest.fn();
 const mockSetBlockData = jest.fn();
-const mockRecording = jest.fn(() => null);
+const mockRecording = jest.fn((..._args: unknown[]) => null);
 
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT }) }));
 jest.mock('slate-react', () => ({
@@ -59,7 +61,7 @@ jest.mock('../useAIMeetingImport', () => ({
 }));
 jest.mock('../useAIMeetingRegenerate', () => ({
   SUMMARY_LANGUAGE_OPTIONS: [],
-  useAIMeetingRegenerate: () => ({ isAIEnabled: true, isRegeneratingSummary: mockRegeneratingSummary, isPreprocessingSpeakers: mockPreprocessingSpeakers, summaryError: mockSummaryError, dismissSummaryError: mockDismissSummaryError, handleRegenerateSummary: mockGenerateSummary, handleCancelSummary: mockCancelSummary, handleTranscriptReady: mockTranscriptReady, handleRegenerateMenuClose: mockCloseRegenerateMenu }),
+  useAIMeetingRegenerate: () => ({ isAIEnabled: mockAIEnabled, isRegeneratingSummary: mockRegeneratingSummary, isPreprocessingSpeakers: mockPreprocessingSpeakers, summaryError: mockSummaryError, dismissSummaryError: mockDismissSummaryError, handleRegenerateSummary: mockGenerateSummary, handleCancelSummary: mockCancelSummary, handleTranscriptReady: mockTranscriptReady, handleRegenerateMenuClose: mockCloseRegenerateMenu }),
 }));
 jest.mock('../AIMeetingRecording', () => ({ AIMeetingRecording: (props: unknown) => mockRecording(props) }));
 jest.mock('../useAIMeetingClipboard', () => ({ useAIMeetingClipboard: () => ({ handleCopy: jest.fn() }) }));
@@ -88,7 +90,9 @@ function renderBlock(node = meeting()) {
 beforeEach(() => {
   jest.clearAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
   mockReadOnly = false;
+  mockAIEnabled = true;
   mockMeetingEnabled = true;
   mockRegeneratingSummary = false;
   mockPreprocessingSpeakers = false;
@@ -104,6 +108,33 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Flutter transcript block integration', () => {
+  it('does not tell users to ask an administrator when local transcription is selected', () => {
+    mockAIEnabled = false;
+    renderBlock();
+
+    expect(screen.queryByText(translations.document.aiMeeting.import.aiDisabled)).toBeNull();
+  });
+
+  it('keeps the workspace AI warning when workspace transcription is selected', () => {
+    localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'workspace');
+    mockAIEnabled = false;
+    renderBlock();
+
+    expect(screen.getByText(translations.document.aiMeeting.import.aiDisabled)).toBeTruthy();
+  });
+
+  it('updates the AI warning when the provider is changed in meeting settings', () => {
+    localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'workspace');
+    mockAIEnabled = false;
+    renderBlock();
+    expect(screen.getByText(translations.document.aiMeeting.import.aiDisabled)).toBeTruthy();
+
+    const recorderProps = mockRecording.mock.calls[0][0] as { onProviderChange: (provider: 'local' | 'workspace') => void };
+
+    act(() => recorderProps.onProviderChange('local'));
+    expect(screen.queryByText(translations.document.aiMeeting.import.aiDisabled)).toBeNull();
+  });
+
   it('shows the language support banner on the first insertion and remembers dismissal per workspace', () => {
     const first = renderBlock();
 
@@ -165,7 +196,7 @@ describe('Flutter transcript block integration', () => {
     renderBlock();
 
     expect(mockImportOptions).toEqual(expect.objectContaining({ enabled: false }));
-    expect(mockRecording).not.toHaveBeenCalled();
+    expect(mockRecording).toHaveBeenCalled();
     expect((screen.getByRole('button', { name: translations.document.aiMeeting.import.upload })).disabled).toBe(true);
     expect((screen.getByRole('button', { name: translations.document.aiMeeting.import.pasteUrl })).disabled).toBe(true);
   });

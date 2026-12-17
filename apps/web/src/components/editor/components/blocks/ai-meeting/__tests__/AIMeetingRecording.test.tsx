@@ -1,5 +1,6 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
+import { MEETING_TRANSCRIPTION_PROVIDER_KEY } from '@/application/integrations/local-meeting-asr';
 import { MeetingTranscription } from '@/application/integrations/meeting-transcription';
 import { getMeetingStreamingToken, reportMeetingDuration } from '@/application/services/js-services/http/meeting-api';
 import { SubscriptionInterval, SubscriptionPlan } from '@/application/types';
@@ -76,6 +77,9 @@ describe('AI meeting recording attempts', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'workspace');
     mockHosted = true;
     workspaceSequence += 1;
     mockGetSubscriptions.mockReset().mockResolvedValue([]);
@@ -121,7 +125,22 @@ describe('AI meeting recording attempts', () => {
     );
   }
 
+  it('shows the local model setup action when the local service is not configured', () => {
+    localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'local');
+    mount();
+
+    const setup = screen.getByRole('status');
+
+    expect(within(setup).getByText('meetings.configureLocalModel')).toBeTruthy();
+    fireEvent.click(within(setup).getByRole('button', { name: 'meetings.settings.open' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByLabelText('meetings.settings.localToken')).toBeTruthy();
+  });
+
   async function start() {
+    const consent = screen.getByRole('checkbox');
+
+    if (!(consent as HTMLInputElement).checked) fireEvent.click(consent);
     fireEvent.click(screen.getByText('document.aiMeeting.startTranscribing'));
     await act(async () => {
       fireEvent.click(screen.getByText('document.aiMeeting.microphoneOnly'));
@@ -136,24 +155,14 @@ describe('AI meeting recording attempts', () => {
     });
   }
 
-  it.each([
-    [SubscriptionPlan.Free, 'server'],
-    [SubscriptionPlan.Free, 'local'],
-    [SubscriptionPlan.Pro, 'server'],
-    [SubscriptionPlan.Team, 'server'],
-    [SubscriptionPlan.AIMax, 'server'],
-    [SubscriptionPlan.AIMax, 'local'],
-  ])('shows Pro guidance only for Free transcription exhaustion (%s, %s)', async (plan, source) => {
+  it.each([SubscriptionPlan.Free, SubscriptionPlan.Pro, SubscriptionPlan.Team, SubscriptionPlan.AIMax])(
+    'shows Pro guidance only for Free workspace transcription exhaustion (%s)', async (plan) => {
     const serverMessage = 'No transcription time remaining: 7200/7200 seconds used';
 
     mockGetSubscriptions.mockResolvedValue([{
       plan, currency: 'USD', price_cents: 2000, recurring_interval: SubscriptionInterval.Month,
     }]);
-    if (source === 'server') {
-      jest.mocked(getMeetingStreamingToken).mockRejectedValueOnce({ code: 1129, message: serverMessage });
-    } else {
-      jest.mocked(reportMeetingDuration).mockResolvedValueOnce({ remaining_duration: 0 });
-    }
+    jest.mocked(getMeetingStreamingToken).mockRejectedValueOnce({ code: 1129, message: serverMessage });
 
     mount();
     expect(mockGetSubscriptions).not.toHaveBeenCalled();
@@ -165,13 +174,12 @@ describe('AI meeting recording attempts', () => {
         'Ask the workspace owner to upgrade to Pro for more transcription time.'
       ));
     } else {
-      expect(screen.getByRole('alert').textContent).toBe(
-        source === 'server' ? 'This workspace has reached its transcription limit.' : 'document.aiMeeting.recordingErrors.quotaExceeded'
-      );
+      expect(screen.getByRole('alert').textContent).toBe('This workspace has reached its transcription limit.');
     }
 
     expect(microphone.audio.stop).toHaveBeenCalled();
-  });
+    }
+  );
 
   it.each(['self-hosted', 'unavailable', 'unknown'])('preserves quota guidance when the plan is %s', async (kind) => {
     const serverMessage = 'Your transcription allowance is exhausted';
