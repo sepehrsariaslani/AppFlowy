@@ -27,7 +27,7 @@ describe('database row PDF adapter', () => {
     expect(Array.from(pdf)).toEqual([37, 80, 68, 70, 45]);
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({
       template,
-      inputs: [{ af_field_title: 'فاکتور شماره ۱۲' }],
+      inputs: [{ af_print_page_1: '', af_label_title: 'عنوان', af_field_title: 'فاکتور شماره ۱۲' }],
       plugins: expect.objectContaining({ table: { marker: 'table-plugin' } }),
       options: expect.objectContaining({
         lang: 'ar',

@@ -40,7 +40,7 @@ describe('database print templates', () => {
     const input = buildDatabasePrintInput(template, { title: 'Invoice', count: '12', relation: 'ignored' });
 
     expect(template.schemas).toHaveLength(1);
-    expect(input).toEqual({ af_field_title: 'Invoice', af_field_count: '12' });
+    expect(input).toEqual({ af_print_page_1: '', af_label_title: 'Title', af_field_title: 'Invoice', af_label_count: 'Count', af_field_count: '12' });
     expect(template.schemas.flat().map((schema) => schema.name)).not.toContain('af_field_relation');
   });
 
@@ -59,7 +59,7 @@ describe('database print templates', () => {
       'Label: Title',
       'Value: Title',
     ]);
-    expect(buildDatabasePrintInput(template, { title: 'Invoice' })).toEqual({ 'Value: Title': 'Invoice' });
+    expect(buildDatabasePrintInput(template, { title: 'Invoice' })).toEqual({ 'Page 1': '', 'Label: Title': 'Title', 'Value: Title': 'Invoice' });
 
     const key = databasePrintTemplatesStorageKey('workspace', 'user', 'database');
     const localStorage = storage();
@@ -67,7 +67,7 @@ describe('database print templates', () => {
 
     expect(writeDatabasePrintTemplates(localStorage, key, [item])).toBe(true);
     expect(buildDatabasePrintInput(readDatabasePrintTemplates(localStorage, key)[0].template, { title: 'Invoice' }))
-      .toEqual({ 'Value: Title': 'Invoice' });
+      .toEqual({ 'Page 1': '', 'Label: Title': 'Title', 'Value: Title': 'Invoice' });
   });
 
   it('binds descriptions and selected subtable columns to their current PDF inputs', () => {
@@ -113,6 +113,21 @@ describe('database print templates', () => {
       'database-description': 'Orders database',
       'related-description': 'Unit price',
       'items-table': '[["Notebook","Priority"]]',
+    });
+  });
+
+  it('includes static text and manual table content without replacing bound row values', () => {
+    const template = {
+      basePdf: { width: 210, height: 297, padding: [12, 12, 12, 12] },
+      schemas: [[
+        { name: 'label', type: 'text', position: { x: 10, y: 10 }, width: 40, height: 10, content: 'نوع:' },
+        { name: 'value', type: 'text', position: { x: 55, y: 10 }, width: 40, height: 10, content: 'نوع', appflowyFieldId: 'type' },
+        { name: 'manual', type: 'table', position: { x: 10, y: 30 }, width: 100, height: 30, content: '[["الف","۱۲"]]' },
+      ]],
+    } as unknown as import('@pdfme/common').Template;
+
+    expect(buildDatabasePrintInput(template, { type: 'مشتری' })).toEqual({
+      label: 'نوع:', value: 'مشتری', manual: '[["الف","۱۲"]]',
     });
   });
 

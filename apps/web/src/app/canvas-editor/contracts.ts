@@ -61,6 +61,14 @@ export interface PrintEditorLabels {
   height: string;
   deleteElement: string;
   addText: string;
+  addTable: string;
+  tableHeaders: string;
+  tableHeadersHelp: string;
+  boundHeadersHelp: string;
+  tableRows: string;
+  tableRowsHelp: string;
+  tableRepeatHead: string;
+  boundTableHelp: string;
   addImage: string;
   addQrCode: string;
   addBarcode: string;

@@ -21,7 +21,7 @@ import {
 } from '@astryxdesign/core';
 import { Theme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
-import { Barcode, Circle, Copy, FilePlus2, Image, Minus, MoveHorizontal, QrCode, Save, Square, Trash2, Type, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { Barcode, Circle, Copy, FilePlus2, Image, Minus, MoveHorizontal, QrCode, Save, Square, Table2, Trash2, Type, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { createPrintDesignerOptions, type PrintDesignerThemeTokens } from './designer-options';
@@ -143,6 +143,29 @@ function ColorInput({ label, value, onChange }: { label: string; value: string; 
     setDraft(next);
     if (/^#[0-9a-f]{6}$/i.test(next)) onChange(next);
   }} />;
+}
+
+function TableTextInput({ label, description, value, onCommit }: {
+  label: string; description: string; value: string; onCommit: (value: string) => boolean | void;
+}) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => { setDraft(value); }, [value]);
+  return <TextArea label={label} description={description} value={draft} onChange={setDraft} onBlur={() => {
+    if (onCommit(draft) === false) setDraft(value);
+  }} />;
+}
+
+function parseTableRows(content: unknown): string[][] {
+  try {
+    const rows: unknown = JSON.parse(typeof content === 'string' ? content : '[]');
+
+    return Array.isArray(rows) ? rows.filter(Array.isArray).map((row) => row.map(String)) : [];
+  } catch { return []; }
+}
+
+function normalizeTableRows(rows: string[][], columns: number): string[][] {
+  return rows.map((row) => Array.from({ length: columns }, (_, index) => row[index] ?? ''));
 }
 
 function tableSchemaForSubtable(source: PrintSubtableSource, fields: PrintSubtableSource['fields']): Schema {
@@ -355,7 +378,7 @@ export default function CanvasEditorPage() {
     }));
   };
 
-  const addCanvasSchema = (schema: Schema) => {
+  const addCanvasSchema = (schema: Schema, labelSchema?: Schema) => {
     const designer = designerRef.current;
 
     if (!designer) return;
@@ -380,6 +403,11 @@ export default function CanvasEditorPage() {
       name: schema.name || randomSchemaName(schema.type),
       position: { x: schema.position.x || 14, y: targetPage === pageIndex ? maxY : 20 },
     };
+
+    if (labelSchema) {
+      targetSchemas.push({ ...labelSchema, position: { x: 150, y: added.position.y } });
+      added.position = { x: 14, y: added.position.y };
+    }
 
     targetSchemas.push(added);
     schemas[targetPage] = targetSchemas;
@@ -411,7 +439,20 @@ export default function CanvasEditorPage() {
         : {}),
     } as Schema;
 
-    addCanvasSchema(boundSchema);
+    const labelSchema = {
+      ...schema,
+      name: randomSchemaName('af_label'),
+      content: `${source.name}:`,
+      width: 46,
+      height: 12,
+      fontName: 'Peyda',
+      fontSize: 11,
+      alignment: 'right',
+      verticalAlignment: 'middle',
+      position: { x: 150, y: 0 },
+    } as Schema;
+
+    addCanvasSchema({ ...boundSchema, width: 130 }, labelSchema);
   };
 
   const addSubtable = (source: PrintSubtableSource) => {
@@ -581,6 +622,7 @@ export default function CanvasEditorPage() {
                       <div className='print-editor-component-tools'>
                         {[
                           { type: 'text', label: editorLabels?.addText, icon: Type },
+                          { type: 'table', label: editorLabels?.addTable, icon: Table2 },
                           { type: 'image', label: editorLabels?.addImage, icon: Image },
                           { type: 'qrcode', label: editorLabels?.addQrCode, icon: QrCode },
                           { type: 'code128', label: editorLabels?.addBarcode, icon: Barcode },
@@ -743,7 +785,7 @@ export default function CanvasEditorPage() {
                       <VStack align='stretch' gap={3}>
                         <Heading level={3}>{editorLabels.properties}</Heading>
                         {!selectedSchema ? <Text color='secondary' size='sm'>{editorLabels.selectElement}</Text> : <>
-                        <Text size='sm'>{({ text: editorLabels.addText, image: editorLabels.addImage, qrcode: editorLabels.addQrCode, code128: editorLabels.addBarcode, line: editorLabels.addLine, rectangle: editorLabels.addRectangle, ellipse: editorLabels.addEllipse, table: editorLabels.relatedTables } as Record<string, string>)[selectedSchema.schema.type] || editorLabels.properties}</Text>
+                        <Text size='sm'>{({ text: editorLabels.addText, image: editorLabels.addImage, qrcode: editorLabels.addQrCode, code128: editorLabels.addBarcode, line: editorLabels.addLine, rectangle: editorLabels.addRectangle, ellipse: editorLabels.addEllipse, table: editorLabels.addTable } as Record<string, string>)[selectedSchema.schema.type] || editorLabels.properties}</Text>
                         <NumberInput
                           label={editorLabels.xPosition}
                           onChange={(value) => updateSelectedSchema({ position: { ...selectedSchema.schema.position, x: value } })}
@@ -792,6 +834,44 @@ export default function CanvasEditorPage() {
                             ]} />
                             <ColorInput label={editorLabels.textColor} value={String(selectedSchema.schema.fontColor || '#111111')} onChange={(fontColor) => updateSelectedSchema({ fontColor })} />
                             <Switch label={editorLabels.underline} value={selectedSchema.schema.underline === true} onChange={(underline) => updateSelectedSchema({ underline })} />
+                          </>
+                        ) : null}
+                        {selectedSchema.schema.type === 'table' ? (
+                          <>
+                            <TableTextInput
+                              key={`${selectedSchema.name}:head`}
+                              label={editorLabels.tableHeaders}
+                              description={selectedSchema.schema.appflowySubtableBinding ? editorLabels.boundHeadersHelp : editorLabels.tableHeadersHelp}
+                              value={Array.isArray(selectedSchema.schema.head) ? selectedSchema.schema.head.join(' | ') : ''}
+                              onCommit={(value) => {
+                                const oldHead = Array.isArray(selectedSchema.schema.head) ? selectedSchema.schema.head : [];
+                                const head = value.split('|').map((item) => item.trim());
+
+                                if (selectedSchema.schema.appflowySubtableBinding && head.length !== oldHead.length) return false;
+                                updateSelectedSchema({
+                                  head,
+                                  headWidthPercentages: head.map(() => 100 / head.length),
+                                  ...(!selectedSchema.schema.appflowySubtableBinding
+                                    ? { content: JSON.stringify(normalizeTableRows(parseTableRows(selectedSchema.schema.content), head.length)) }
+                                    : {}),
+                                });
+                              }}
+                            />
+                            {!selectedSchema.schema.appflowySubtableBinding ? (
+                              <TableTextInput
+                                key={`${selectedSchema.name}:rows`}
+                                label={editorLabels.tableRows}
+                                description={editorLabels.tableRowsHelp}
+                                value={parseTableRows(selectedSchema.schema.content).map((row) => row.join(' | ')).join('\n')}
+                                onCommit={(value) => {
+                                  const columns = Array.isArray(selectedSchema.schema.head) ? selectedSchema.schema.head.length : 1;
+                                  const rows = value ? value.split('\n').map((row) => row.split('|').map((item) => item.trim())) : [];
+
+                                  updateSelectedSchema({ content: JSON.stringify(normalizeTableRows(rows, columns)) });
+                                }}
+                              />
+                            ) : <Text size='sm' color='secondary'>{editorLabels.boundTableHelp}</Text>}
+                            <Switch label={editorLabels.tableRepeatHead} value={selectedSchema.schema.repeatHead === true} onChange={(repeatHead) => updateSelectedSchema({ repeatHead })} />
                           </>
                         ) : null}
                         {['text', 'rectangle', 'ellipse', 'line', 'qrcode', 'code128'].includes(selectedSchema.schema.type) ? (

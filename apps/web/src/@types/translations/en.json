@@ -152,6 +152,14 @@
       "schemas.list.outdentItem": "Outdent item"
     },
     "editorLabels": {
+      "addTable": "Manual table",
+      "tableHeaders": "Column headings",
+      "tableHeadersHelp": "Separate column headings with |. Changes apply when leaving the field.",
+      "boundHeadersHelp": "Separate headings with |; the number of linked columns stays fixed.",
+      "tableRows": "Table rows",
+      "tableRowsHelp": "Use one line per row and separate cells with |. Changes apply when leaving the field.",
+      "tableRepeatHead": "Repeat heading on following pages",
+      "boundTableHelp": "Rows are filled from the related subtable when printing.",
       "selectElement": "Select an element on the page to edit its settings.",
       "removePageConfirm": "Delete this page and all of its elements?",
       "content": "Content",

@@ -367,7 +367,11 @@ export function buildDatabasePrintInput(template: Template, fieldValues: Record<
         ? schema.name.slice('af_field_'.length)
         : undefined;
 
-    if (fieldId) input[schema.name] = fieldValues[fieldId] ?? '';
+    if (fieldId) {
+      input[schema.name] = fieldValues[fieldId] ?? '';
+    } else if (!schema.readOnly && typeof schema.content === 'string') {
+      input[schema.name] = schema.content;
+    }
   });
 
   return input;
