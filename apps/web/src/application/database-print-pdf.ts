@@ -1,5 +1,5 @@
 import { generate } from '@pdfme/generator';
-import { barcodes, ellipse, image, line, rectangle, text } from '@pdfme/schemas';
+import { barcodes, ellipse, image, line, rectangle, table, text } from '@pdfme/schemas';
 
 import { buildDatabasePrintInput } from '@/application/database-print-templates';
 import { loadPeydaPrintFont } from '@/application/peyda-print-font';
@@ -9,6 +9,7 @@ import type { Font, Template } from '@pdfme/common';
 function printPlugins() {
   return {
     text,
+    table,
     image,
     qrcode: barcodes.qrcode,
     code128: barcodes.code128,

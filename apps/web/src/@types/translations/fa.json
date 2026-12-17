@@ -152,6 +152,8 @@
       "schemas.list.outdentItem": "کاهش تورفتگی"
     },
     "editorLabels": {
+      "selectElement": "یک جزء را روی برگه انتخاب کنید تا تنظیمات آن را ببینید.",
+      "removePageConfirm": "این صفحه و همهٔ اجزای آن حذف شود؟",
       "content": "محتوا",
       "uploadImage": "انتخاب تصویر PNG یا JPEG (حداکثر ۱ مگابایت)",
       "alignment": "تراز افقی",
@@ -174,7 +176,7 @@
       "noFields": "فیلد قابل چاپی در این دیتابیس نیست.",
       "noSubtableFields": "فیلد قابل چاپی برای این زیرجدول نیست.",
       "addSubtable": "افزودن جدول به برگه",
-      "addPage": "افزودن صفحه",
+      "addPage": "شکست صفحه و افزودن برگه",
       "removePage": "حذف صفحه",
       "previousPage": "صفحهٔ قبلی",
       "nextPage": "صفحهٔ بعدی",

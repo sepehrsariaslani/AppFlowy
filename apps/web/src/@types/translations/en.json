@@ -152,6 +152,8 @@
       "schemas.list.outdentItem": "Outdent item"
     },
     "editorLabels": {
+      "selectElement": "Select an element on the page to edit its settings.",
+      "removePageConfirm": "Delete this page and all of its elements?",
       "content": "Content",
       "uploadImage": "Choose a PNG or JPEG image (up to 1 MB)",
       "alignment": "Horizontal alignment",
@@ -174,7 +176,7 @@
       "noFields": "This database has no printable fields.",
       "noSubtableFields": "This subtable has no printable fields.",
       "addSubtable": "Add table to page",
-      "addPage": "Add page",
+      "addPage": "Insert page break",
       "removePage": "Remove page",
       "previousPage": "Previous page",
       "nextPage": "Next page",

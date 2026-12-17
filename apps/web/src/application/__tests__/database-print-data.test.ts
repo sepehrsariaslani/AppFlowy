@@ -117,6 +117,9 @@ describe('database print row data', () => {
             { fieldId: 'local-note', source: 'local' },
           ],
         },
+      }, {
+        name: 'notes-table', type: 'table', position: { x: 10, y: 60 }, width: 180, height: 40, content: '[]',
+        appflowySubtableBinding: { relationFieldId: 'items', columns: [{ fieldId: 'local-note', source: 'local' }] },
       }]],
     } as unknown as Template;
     const values = await buildDatabasePrintRowValues(template, source as never, sourceRow as never, {
@@ -135,11 +138,14 @@ describe('database print row data', () => {
     expect(values.title).toBe('Order 42');
     expect(values[databasePrintFieldDescriptionKey('title')]).toBe('Customer facing title');
     expect(values[databasePrintDatabaseDescriptionKey()]).toBe('Orders and fulfillment');
-    expect(values[databasePrintSubtableInputKey('items')]).toBe(JSON.stringify([
+    expect(values[databasePrintSubtableInputKey('items', 'items-table')]).toBe(JSON.stringify([
       ['Notebook', 'note-child-live-1'],
       ['Pen', 'note-child-live-2'],
     ]));
-    expect(loadRowDocument.mock.calls.map(([rowId]) => rowId)).toEqual(['child-live-1', 'child-live-2']);
+    expect(values[databasePrintSubtableInputKey('items', 'notes-table')]).toBe(JSON.stringify([
+      ['note-child-live-1'], ['note-child-live-2'],
+    ]));
+    expect(loadRowDocument.mock.calls.map(([rowId]) => rowId)).toEqual(['child-live-1', 'child-live-2', 'child-live-1', 'child-live-2']);
     expect(loadRowDocument).not.toHaveBeenCalledWith('child-not-live', expect.anything());
     expect(relationField).toBeDefined();
     expect(titleField).toBeDefined();

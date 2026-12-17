@@ -132,17 +132,20 @@ async function loadBoundSubtableRows(
   checkboxLabels: { checked: string; unchecked: string },
   fieldValues: Record<string, string>
 ): Promise<void> {
-  const bindings = template.schemas.flatMap((page) => page.map(readDatabasePrintSubtableBinding))
-    .filter((binding): binding is NonNullable<typeof binding> => binding !== null);
+  const bindings = template.schemas.flat().flatMap((schema) => {
+    const binding = readDatabasePrintSubtableBinding(schema);
+
+    return binding ? [{ binding, schemaName: schema.name }] : [];
+  });
   const fields = sourceDatabase.get(K.fields);
   const sourceCells = sourceRow.get(K.cells);
 
-  for (const binding of bindings) {
+  for (const { binding, schemaName } of bindings) {
     const relationField = fields?.get(binding.relationFieldId);
     const targetDatabaseId = readRelatedSubtable(relationField);
 
     if (!relationField || !targetDatabaseId) {
-      fieldValues[databasePrintSubtableInputKey(binding.relationFieldId)] = '[]';
+      fieldValues[databasePrintSubtableInputKey(binding.relationFieldId, schemaName)] = '[]';
       continue;
     }
 
@@ -154,7 +157,7 @@ async function loadBoundSubtableRows(
     const linkedRowIds = getRelationRowIdsFromCell(parentCell);
 
     if (linkedRowIds.length === 0) {
-      fieldValues[databasePrintSubtableInputKey(binding.relationFieldId)] = '[]';
+      fieldValues[databasePrintSubtableInputKey(binding.relationFieldId, schemaName)] = '[]';
       continue;
     }
 
@@ -234,7 +237,7 @@ async function loadBoundSubtableRows(
       }
     });
 
-    fieldValues[databasePrintSubtableInputKey(binding.relationFieldId)] = JSON.stringify(rows);
+    fieldValues[databasePrintSubtableInputKey(binding.relationFieldId, schemaName)] = JSON.stringify(rows);
   }
 }
 

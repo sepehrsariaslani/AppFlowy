@@ -57,8 +57,8 @@ export function databasePrintRelatedFieldDescriptionKey(relationFieldId: string,
   return `@related-description:${relationFieldId}:${fieldId}`;
 }
 
-export function databasePrintSubtableInputKey(relationFieldId: string): string {
-  return `@subtable:${relationFieldId}`;
+export function databasePrintSubtableInputKey(relationFieldId: string, schemaName?: string): string {
+  return schemaName ? `@subtable:${JSON.stringify([relationFieldId, schemaName])}` : `@subtable:${relationFieldId}`;
 }
 
 export function readDatabasePrintSubtableBinding(schema: Schema): DatabasePrintSubtableBinding | null {
@@ -332,7 +332,8 @@ export function buildDatabasePrintInput(template: Template, fieldValues: Record<
     const subtable = readDatabasePrintSubtableBinding(schema);
 
     if (subtable) {
-      input[schema.name] = fieldValues[databasePrintSubtableInputKey(subtable.relationFieldId)] ?? '[]';
+      input[schema.name] = fieldValues[databasePrintSubtableInputKey(subtable.relationFieldId, schema.name)]
+        ?? fieldValues[databasePrintSubtableInputKey(subtable.relationFieldId)] ?? '[]';
       return;
     }
 

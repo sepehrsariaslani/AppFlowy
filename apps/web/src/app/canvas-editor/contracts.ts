@@ -37,6 +37,7 @@ export interface PrintEditorLabels {
   addSubtable: string;
   addPage: string;
   removePage: string;
+  removePageConfirm: string;
   previousPage: string;
   nextPage: string;
   zoomIn: string;

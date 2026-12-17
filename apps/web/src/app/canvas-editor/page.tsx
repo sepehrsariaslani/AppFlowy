@@ -21,6 +21,7 @@ import {
 } from '@astryxdesign/core';
 import { Theme } from '@astryxdesign/core/theme';
 import { neutralTheme } from '@astryxdesign/theme-neutral/built';
+import { Barcode, Circle, Copy, FilePlus2, Image, Minus, MoveHorizontal, QrCode, Save, Square, Trash2, Type, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { createPrintDesignerOptions, type PrintDesignerThemeTokens } from './designer-options';
@@ -285,7 +286,8 @@ export default function CanvasEditorPage() {
           if (disposed || currentGeneration !== generation || !hostRef.current) return;
 
           const plugins = {
-            ...schemas.builtInPlugins,
+            text: schemas.text,
+            table: schemas.table,
             image: schemas.image,
             qrcode: schemas.barcodes.qrcode,
             code128: schemas.barcodes.code128,
@@ -501,7 +503,8 @@ export default function CanvasEditorPage() {
   const removePage = () => {
     const designer = designerRef.current;
 
-    if (!designer || designer.getTotalPages() < 2 || designer.getPageCursor() === 0) return;
+    if (!designer || designer.getTotalPages() < 2 || designer.getPageCursor() === 0 || !editorLabels ||
+      !window.confirm(editorLabels.removePageConfirm)) return;
     const template = designer.getTemplate();
     const page = designer.getPageCursor();
 
@@ -545,11 +548,13 @@ export default function CanvasEditorPage() {
                     />
                     <ButtonGroup label={chrome.title} size='md'>
                       <Button
+                        icon={<X size={16} />}
                         label={chrome.cancel}
                         onClick={() => sendToHost({ type: 'astryx-print-cancel' })}
                         variant='secondary'
                       />
                       <Button
+                        icon={<Save size={16} />}
                         isDisabled={hostState.designerStatus !== 'ready' || hostState.isSaving}
                         isLoading={hostState.isSaving}
                         label={chrome.saveTemplate}
@@ -575,15 +580,15 @@ export default function CanvasEditorPage() {
                       <Heading level={3}>{editorLabels?.components}</Heading>
                       <div className='print-editor-component-tools'>
                         {[
-                          ['text', editorLabels?.addText],
-                          ['image', editorLabels?.addImage],
-                          ['qrcode', editorLabels?.addQrCode],
-                          ['code128', editorLabels?.addBarcode],
-                          ['line', editorLabels?.addLine],
-                          ['rectangle', editorLabels?.addRectangle],
-                          ['ellipse', editorLabels?.addEllipse],
-                        ].map(([type, label]) => (
-                          <Button key={type} label={String(label)} onClick={() => addVisualComponent(String(type))} size='sm' variant='secondary' />
+                          { type: 'text', label: editorLabels?.addText, icon: Type },
+                          { type: 'image', label: editorLabels?.addImage, icon: Image },
+                          { type: 'qrcode', label: editorLabels?.addQrCode, icon: QrCode },
+                          { type: 'code128', label: editorLabels?.addBarcode, icon: Barcode },
+                          { type: 'line', label: editorLabels?.addLine, icon: Minus },
+                          { type: 'rectangle', label: editorLabels?.addRectangle, icon: Square },
+                          { type: 'ellipse', label: editorLabels?.addEllipse, icon: Circle },
+                        ].map(({ type, label, icon: ToolIcon }) => (
+                          <Button key={type} icon={<ToolIcon size={16} />} label={label || ''} onClick={() => addVisualComponent(type)} size='sm' variant='secondary' />
                         ))}
                       </div>
                       <div className='print-editor-source-scroll'>
@@ -693,24 +698,28 @@ export default function CanvasEditorPage() {
                           variant='secondary'
                         />
                         <Button
+                          icon={<ZoomOut size={16} />}
                           label={editorLabels.zoomOut}
                           onClick={() => triggerPdfmeControl(hostRef.current, '.pdfme-ui-zoom-out')}
                           size='sm'
                           variant='secondary'
                         />
                         <Button
+                          icon={<ZoomIn size={16} />}
                           label={editorLabels.zoomIn}
                           onClick={() => triggerPdfmeControl(hostRef.current, '.pdfme-ui-zoom-in')}
                           size='sm'
                           variant='secondary'
                         />
                         <Button
+                          icon={<MoveHorizontal size={16} />}
                           label={editorLabels.fitPage}
                           onClick={() => triggerPdfmeControl(hostRef.current, '.pdfme-ui-fit-height')}
                           size='sm'
                           variant='secondary'
                         />
                         <Button
+                          icon={<FilePlus2 size={16} />}
                           isDisabled={pageInfo.totalPages >= 32}
                           label={editorLabels.addPage}
                           onClick={addPage}
@@ -718,6 +727,7 @@ export default function CanvasEditorPage() {
                           variant='primary'
                         />
                         <Button
+                          icon={<Trash2 size={16} />}
                           isDisabled={pageInfo.totalPages <= 1 || pageInfo.currentPage === 0}
                           label={editorLabels.removePage}
                           onClick={removePage}
@@ -728,11 +738,12 @@ export default function CanvasEditorPage() {
                     </Card>
                   ) : null}
                   </VStack>
-                  {selectedSchema && editorLabels ? (
+                  {editorLabels ? (
                     <Card className='print-editor-properties-panel' height='100%' padding={3} variant='muted'>
                       <VStack align='stretch' gap={3}>
                         <Heading level={3}>{editorLabels.properties}</Heading>
-                        <Text size='sm'>{selectedSchema.name}</Text>
+                        {!selectedSchema ? <Text color='secondary' size='sm'>{editorLabels.selectElement}</Text> : <>
+                        <Text size='sm'>{({ text: editorLabels.addText, image: editorLabels.addImage, qrcode: editorLabels.addQrCode, code128: editorLabels.addBarcode, line: editorLabels.addLine, rectangle: editorLabels.addRectangle, ellipse: editorLabels.addEllipse, table: editorLabels.relatedTables } as Record<string, string>)[selectedSchema.schema.type] || editorLabels.properties}</Text>
                         <NumberInput
                           label={editorLabels.xPosition}
                           onChange={(value) => updateSelectedSchema({ position: { ...selectedSchema.schema.position, x: value } })}
@@ -789,8 +800,9 @@ export default function CanvasEditorPage() {
                           }} />
                         ) : null}
                         <NumberInput label={editorLabels.rotation} min={0} max={360} value={selectedSchema.schema.rotate || 0} onChange={(rotate) => updateSelectedSchema({ rotate })} />
-                        <Button label={editorLabels.duplicate} onClick={duplicateSelectedSchema} variant='secondary' />
-                        <Button label={editorLabels.deleteElement} onClick={removeSelectedSchema} variant='destructive' />
+                        <Button icon={<Copy size={16} />} label={editorLabels.duplicate} onClick={duplicateSelectedSchema} variant='secondary' />
+                        <Button icon={<Trash2 size={16} />} label={editorLabels.deleteElement} onClick={removeSelectedSchema} variant='destructive' />
+                        </>}
                       </VStack>
                     </Card>
                   ) : null}

@@ -5,6 +5,7 @@ jest.mock('@pdfme/schemas', () => ({
   image: {},
   line: {},
   rectangle: {},
+  table: { marker: 'table-plugin' },
   text: {},
 }));
 jest.mock('@/application/peyda-print-font', () => ({
@@ -27,6 +28,7 @@ describe('database row PDF adapter', () => {
     expect(generate).toHaveBeenCalledWith(expect.objectContaining({
       template,
       inputs: [{ af_field_title: 'فاکتور شماره ۱۲' }],
+      plugins: expect.objectContaining({ table: { marker: 'table-plugin' } }),
       options: expect.objectContaining({
         lang: 'ar',
         font: expect.objectContaining({ Peyda: { data: expect.any(Uint8Array), fallback: true } }),
