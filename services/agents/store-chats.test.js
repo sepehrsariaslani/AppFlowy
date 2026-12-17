@@ -74,3 +74,18 @@ test('marks only a first interactive run for automatic title generation',async()
     assert.equal(inserted.autoTitle,expected);
   }
 });
+
+test('stores the owner-selected workspace scope and approval policy with each run',async()=>{
+  let inserted;
+  const client={async query(sql,params){
+    if (sql.startsWith('SELECT 1 FROM hambaft_agents.runs')) return {rows:[],rowCount:0};
+    if (sql.startsWith('INSERT INTO hambaft_agents.runs')) inserted=params[5];
+    return {rows:[],rowCount:1};
+  },release(){}};
+  const store=new Store({async connect(){return client;}});
+
+  await store.createRun(principal,{chatId:chat,prompt:'بررسی جدول‌ها',model:'model',workspaceAccess:true,approvalMode:'run'});
+
+  assert.equal(inserted.workspaceAccess,true);
+  assert.equal(inserted.approvalMode,'run');
+});

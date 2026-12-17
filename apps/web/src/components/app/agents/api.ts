@@ -5,18 +5,18 @@ export type Kind = 'agent' | 'skill' | 'chat' | 'connection' | 'trigger' | 'sett
 export type AgentData = {
   name: string; description: string; instructions: string; model: string;
   skills: string[]; connections: string[]; tools: string[]; sources: string[];
-  workspaceAccess: boolean; autoSkills: boolean; memory: string; memoryEnabled: boolean;
+  workspaceAccess: boolean; approvalMode: 'ask' | 'run' | 'always'; autoSkills: boolean; memory: string; memoryEnabled: boolean;
 };
 export type Item<T = Record<string, unknown>> = { id: string; version: number; data: T; updated_at: string };
 export type Agent = Item<AgentData>;
-export type Named = Item<{ name: string; description?: string; instructions?: string; agentId?: string }>;
+export type Named = Item<{ name: string; description?: string; instructions?: string; agentId?: string; workspaceAccess?: boolean; approvalMode?: 'ask' | 'run' | 'always' }>;
 export type Connection = Item<{ name: string; provider: string; tools?: string[] }>;
 export type Trigger = Item<{ name: string; agentId: string; type: 'interval' | 'change'; minutes?: number; objectId?: string; objectType?: string; prompt: string }>;
 export type Status = { chatgptAvailable: boolean; chatgptCodexAvailable: boolean; chatgptImportAvailable: boolean; chatgptEnrollmentAvailable: boolean; activeChatgptId: string | null; googleAvailable: boolean; githubAvailable: boolean; connections: Connection[]; mcpServers: string[]; tools: { name: string; write: boolean }[] };
 export type AttachmentInfo = { name: string; mediaType: string };
 export type ChatAttachment = AttachmentInfo & { text?: string; data?: string };
 export type Run = { id: string; chat_id: string; agent_id?: string | null; status: string; prompt?: string; created_at?: string; updated_at?: string; attachments?: AttachmentInfo[]; feedback?: 'positive' | 'negative' | null; retryable?: boolean };
-export type RunEvent = { type: string; text?: string; name?: string; args?: Record<string, unknown>; result?: string; tokens?: number; truncated?: boolean; digest?: string; description?: string; code?: string; approved?: boolean };
+export type RunEvent = { type: string; text?: string; name?: string; args?: Record<string, unknown>; result?: string; tokens?: number; truncated?: boolean; digest?: string; description?: string; code?: string; approved?: boolean; approvalMode?: 'ask' | 'run' | 'always' };
 export class AgentError extends Error {
   constructor(public code: string) { super(code); }
 }

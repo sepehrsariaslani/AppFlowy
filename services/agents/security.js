@@ -36,16 +36,18 @@ export function validateObject(kind, data) {
   if (!data || Array.isArray(data) || typeof data !== 'object') throw new Problem(400, 'invalid_data');
   const name = textValue(data.name, 160);
   if (!name) throw new Problem(400, 'name_required');
+  const approvalMode = ['ask','run','always'].includes(data.approvalMode) ? data.approvalMode : 'ask';
   if (kind === 'agent') {
     const ids = v => Array.isArray(v) && v.length <= 100 && v.every(uuid) ? [...new Set(v)] : [];
     const tools = Array.isArray(data.tools) ? data.tools.filter(x => typeof x === 'string' && /^[a-z0-9_]{1,64}$/.test(x)).slice(0,100) : [];
     return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? ''),
       model: textValue(data.model ?? '', 100), skills: ids(data.skills), connections: ids(data.connections),
-      tools: [...new Set(tools)], sources: ids(data.sources), workspaceAccess: data.workspaceAccess === true, autoSkills: data.autoSkills === true, memory: textValue(data.memory ?? ''),
+      tools: [...new Set(tools)], sources: ids(data.sources), workspaceAccess: data.workspaceAccess === true, approvalMode, autoSkills: data.autoSkills === true, memory: textValue(data.memory ?? ''),
       memoryEnabled: data.memoryEnabled === true };
   }
   if (kind === 'skill') return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? '') };
-  if (kind === 'chat') return { name, agentId: uuid(data.agentId) ? data.agentId : null };
+  if (kind === 'chat') return { name, agentId: uuid(data.agentId) ? data.agentId : null,
+    workspaceAccess: data.workspaceAccess === true, approvalMode };
   if (kind === 'trigger') {
     if (!uuid(data.agentId) || !['interval','change'].includes(data.type)) throw new Problem(400,'invalid_trigger');
     if (data.type === 'interval' && (!Number.isInteger(data.minutes) || data.minutes < 15 || data.minutes > 525600)) throw new Problem(400,'invalid_interval');

@@ -157,3 +157,68 @@ test('agent runs continue beyond the former 50-step cap until the model finishes
   assert.ok(events.some(event=>event.type==='completed' && event.text===answer));
   assert.ok(!events.some(event=>event.type==='error' && event.code==='step_limit'));
 });
+
+test('a chat with workspace access can read and edit allowed workspace data, with a one-run write grant',async()=>{
+  const pool=makePool(),events=[],transitions=[],writes=[],chatId='00000000-0000-4000-8000-000000000033';
+  const store={
+    async list(){return [];},
+    async active(){return true;},
+    async event(_id,event){events.push(event);},
+    async transition(_id,_from,status,data){transitions.push({status,data:structuredClone(data)});return true;},
+    async renameChat(_principal,id,name){writes.push({id,name});return {id,name};},
+  };
+  let turns=0;
+  const runtime=makeRuntime({
+    pool,store,auth:{async workspace(){return 'workspace-token';}},oauth:{},integrations:{async catalog(){return []; }},
+    codex:{async isActive(){return true;},async turn(_principal,args){
+      assert.ok(args.tools.some(tool=>tool.name==='read_chat'));
+      assert.ok(args.tools.some(tool=>tool.name==='database_fields'));
+      turns++;
+      if (turns<=2) return {call:{type:'function_call',name:'rename_chat',call_id:'call-'+turns,
+        arguments:JSON.stringify({chat_id:chatId,name:'Updated '+turns})}};
+      return {text:answer};
+    }},
+  });
+  const row={id:'run-id',chat_id:chatId,agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt,model:'selected-model',workspaceAccess:true,approvalMode:'ask',history:[],steps:0,
+  }};
+
+  await runtime.run(row);
+  const approval=transitions.at(-1);
+  assert.equal(approval.status,'approval');
+  assert.equal(approval.data.pending.name,'rename_chat');
+  assert.equal(writes.length,0);
+
+  await runtime.run({...row,data:{...approval.data,decision:{digest:approval.data.pending.digest,approved:true,forRun:true}}});
+  assert.deepEqual(writes.map(write=>write.name),['Updated 1','Updated 2']);
+  assert.equal(transitions.at(-1).status,'completed');
+  assert.ok(events.some(event=>event.type==='completed' && event.text===answer));
+});
+
+test('always-allow mode skips approval while preserving the workspace tool scope',async()=>{
+  const pool=makePool(),transitions=[],writes=[];
+  const store={
+    async list(){return [];},
+    async active(){return true;},
+    async event(){},
+    async transition(_id,_from,status){transitions.push(status);return true;},
+    async renameChat(_principal,id,name){writes.push({id,name});return {id,name};},
+  };
+  const chatId='00000000-0000-4000-8000-000000000034';
+  const runtime=makeRuntime({
+    pool,store,auth:{async workspace(){return 'workspace-token';}},oauth:{},integrations:{async catalog(){return []; }},
+    codex:{async isActive(){return true;},async turn(){
+      if (!writes.length) return {call:{type:'function_call',name:'rename_chat',call_id:'call',
+        arguments:JSON.stringify({chat_id:chatId,name:'Allowed'})}};
+      return {text:answer};
+    }},
+  });
+
+  await runtime.run({id:'run-id',chat_id:chatId,agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt,model:'selected-model',workspaceAccess:true,approvalMode:'always',history:[],steps:0,
+  }});
+
+  assert.deepEqual(writes,[{id:chatId,name:'Allowed'}]);
+  assert.ok(!transitions.includes('approval'));
+  assert.equal(transitions.at(-1),'completed');
+});

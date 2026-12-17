@@ -232,6 +232,8 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         if (!prompt) throw new Problem(400,'invalid_text');
         const agentId=chat.data.agentId;
         const agent=agentId ? await store.get(p,'agent',agentId) : null;
+        const workspaceAccess=agent ? agent.data.workspaceAccess===true : chat.data.workspaceAccess===true;
+        const approvalMode=agent?.data.approvalMode ?? chat.data.approvalMode ?? 'ask';
         await runtime.ensureChatAccount(p);
         const model=textValue(input.model ?? '',100), effort=textValue(input.effort ?? '',30);
         const mode=parseChatMode(input.mode), skillIds=parseSkillIds(input.skillIds);
@@ -242,9 +244,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         }
         if (action==='fork') {
           const name=textValue(input.name ?? '',160);
-          return json(res,201,await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,mode,skillIds,name}));
+          return json(res,201,await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,mode,skillIds,name,workspaceAccess,approvalMode}));
         }
-        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model,effort,mode,skillIds,attachments:validateAttachments(input.attachments)}));
+        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model,effort,mode,skillIds,attachments:validateAttachments(input.attachments),workspaceAccess,approvalMode}));
       }
       if (resource==='runs') {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));
@@ -255,6 +257,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           const input=await body(req);
           await store.get(p,'chat',run.chat_id);
           const agent=run.agent_id ? await store.get(p,'agent',run.agent_id) : null;
+          const chat=await store.get(p,'chat',run.chat_id);
           await runtime.ensureChatAccount(p);
           const model=textValue(input.model ?? run.data.model ?? '',100);
           const effort=textValue(input.effort ?? run.data.effort ?? '',30);
@@ -264,7 +267,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           const selected=(await runtime.models(p)).find(item=>item.id===(model || agent?.data.model));
           if (!selected) throw new Problem(400,'model_required');
           if (effort && !selected.supportedEfforts?.includes(effort)) throw new Problem(400,'invalid_effort');
-          return json(res,201,await store.retryRun(p,id,{model,effort,mode,skillIds}));
+          const workspaceAccess=agent ? agent.data.workspaceAccess===true : chat.data.workspaceAccess===true;
+          const approvalMode=agent?.data.approvalMode ?? chat.data.approvalMode ?? 'ask';
+          return json(res,201,await store.retryRun(p,id,{model,effort,mode,skillIds,workspaceAccess,approvalMode}));
         }
         if (action==='feedback' && req.method==='POST') {
           const input=await body(req);
@@ -295,8 +300,10 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         }
         if (action==='approval' && req.method==='POST') {
           const input=await body(req);
-          if (run.status!=='approval' || !run.data.pending || input.digest!==run.data.pending.digest || typeof input.approved!=='boolean') throw new Problem(409,'approval_changed');
-          const data={...run.data,decision:{digest:input.digest,approved:input.approved}};
+          if (run.status!=='approval' || !run.data.pending || input.digest!==run.data.pending.digest || typeof input.approved!=='boolean' ||
+              (input.forRun!==undefined && typeof input.forRun!=='boolean') || (!input.approved && input.forRun===true)) throw new Problem(409,'approval_changed');
+          const forRun=input.approved && (input.forRun===true || run.data.pending.approvalMode==='run');
+          const data={...run.data,decision:{digest:input.digest,approved:input.approved,forRun}};
           if (!(await store.transition(id,['approval'],'queued',data))) throw new Problem(409,'approval_changed');
           await store.event(id,{type:'decision',approved:input.approved});
           return json(res,200,{ok:true});
