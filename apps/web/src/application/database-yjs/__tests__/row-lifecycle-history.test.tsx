@@ -9,6 +9,8 @@ import {
   useNewRowDispatch,
   useReorderRowDispatch,
 } from '@/application/database-yjs/dispatch';
+import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
+import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { useDatabaseHistory } from '@/application/database-yjs/history';
 import { generateRowMeta, getRowKey } from '@/application/database-yjs/row_meta';
 import { readTimelineLayoutSetting, updateTimelineLayoutSetting } from '@/application/database-yjs/timeline-layout';
@@ -135,7 +137,7 @@ function createFixture(rowIds: string[] = [firstRowId, secondRowId, thirdRowId])
   return { createdRows, databaseDoc, rowMap, rowOrders };
 }
 
-function createWrapper(fixture: Fixture) {
+function createWrapper(fixture: Fixture, overrides: Partial<DatabaseContextState> = {}) {
   const contextValue: DatabaseContextState = {
     activeViewId: viewId,
     createRow: async (rowKey: string) => {
@@ -149,6 +151,7 @@ function createWrapper(fixture: Fixture) {
     readOnly: false,
     rowMap: fixture.rowMap,
     workspaceId: 'workspace-id',
+    ...overrides,
   };
 
   return ({ children }: { children: ReactNode }) => (
@@ -185,6 +188,47 @@ function getCellData(rowDoc: YDoc) {
 }
 
 describe('row lifecycle production hooks use database history', () => {
+  it('seeds the line item owner in the row before Cloud creation', async () => {
+    const fixture = createFixture([]);
+    const database = fixture.databaseDoc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const relationId = 'invoice-relation';
+
+    database.get(YjsDatabaseKey.fields).set(relationId, createRelationField(relationId, {
+      database_id: 'invoices', is_two_way: true, reciprocal_field_id: 'items', source_limit: RelationLimit.OneOnly,
+    }));
+    const owner = { rowId: 'invoice-1', databaseId: 'invoices', relationFieldId: relationId, reciprocalFieldId: 'items' };
+    let preparedOwners: unknown;
+
+    jest.mocked(createCloudRow).mockImplementationOnce(async (intent) => {
+      const { prepareDefaultRowRequest } = jest.requireActual('../creation/create-row') as typeof import('../creation/create-row');
+      const request = prepareDefaultRowRequest(intent, 'request-id');
+
+      preparedOwners = request.cells[relationId]?.[YjsDatabaseKey.data];
+      throw new Error('simulated network failure');
+    });
+    const { result } = renderHook(useNewRowDispatch, { wrapper: createWrapper(fixture, { childRowOwner: owner }) });
+
+    await act(async () => { await expect(result.current({})).rejects.toThrow('simulated network failure'); });
+    expect(preparedOwners).toEqual(['invoice-1']);
+    expect(getRowOrderIds(fixture)).toEqual([]);
+  });
+
+  it('refuses to create an independent row when its owner relation changed', async () => {
+    const fixture = createFixture([]);
+    const database = fixture.databaseDoc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase;
+    const relationId = 'invoice-relation';
+
+    database.get(YjsDatabaseKey.fields).set(relationId, createRelationField(relationId, {
+      database_id: 'different-invoices', is_two_way: true, reciprocal_field_id: 'items', source_limit: RelationLimit.OneOnly,
+    }));
+    const owner = { rowId: 'invoice-1', databaseId: 'invoices', relationFieldId: relationId, reciprocalFieldId: 'items' };
+    const { result } = renderHook(useNewRowDispatch, { wrapper: createWrapper(fixture, { childRowOwner: owner }) });
+
+    jest.mocked(createCloudRow).mockClear();
+    await act(async () => { await expect(result.current({})).rejects.toThrow('owner relation is no longer valid'); });
+    expect(createCloudRow).not.toHaveBeenCalled();
+    expect(getRowOrderIds(fixture)).toEqual([]);
+  });
   it('does not remove an unrelated row when deleting an absent row', () => {
     const fixture = createFixture([firstRowId, secondRowId]);
     const { result } = renderHook(useRowLifecycleHistory, { wrapper: createWrapper(fixture) });

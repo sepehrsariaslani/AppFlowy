@@ -6448,3 +6448,8 @@ flutter build macos --debug
 ## جلوگیری از انتقال ردیف با والد متفاوت — ۲۰۲۶-۱۲-۱۸
 
 - بازیابی اقلام موجود اگر ردیف قبلاً به فاکتور دیگری وصل باشد یا بیش از یک والد داشته باشد، بدون تغییر پیوند متوقف می‌شود. فایل‌ها: `related-subtables.ts` و آزمون آن، `RelatedSubtableSetup.tsx`. دو suite تنظیم و زیرجدول ۱۶/۱۶ موفق؛ build و push طبق درخواست کاربر اجرا نشدند. انتقال و خطای قابل‌بررسی در Cloud واقعی، تضمین اتمی و حذف/بازیابی آبشاری هنوز باز است.
+
+## ثبت والد در درخواست ساخت ردیف اقلام — ۲۰۲۶-۱۲-۱۸
+
+- برای زیرجدول اقلام با Relation دوطرفهٔ معتبر و محدودیت یک والد، شناسهٔ والد قبل از انتشار در سلول Relation ردیف فرزند قرار می‌گیرد و سپس همگام‌سازی برگشتی اجرا می‌شود. تعویض مالک یا schema در حین عملیات ساخت را متوقف می‌کند؛ زمینهٔ والد به دیتابیس جاسازی‌شده یا peek دیگر منتقل نمی‌شود. فایل‌ها: `apps/web/src/application/database-yjs/{context.ts,dispatch/row.ts,__tests__/row-lifecycle-history.test.tsx}`، `apps/web/src/components/database/{Database.tsx,components/database-row/RowRelatedSubtables.tsx,components/database-row/__tests__/RowRelatedSubtables.native.test.tsx}` و `apps/web/src/components/editor/components/blocks/database/components/DatabaseContent.tsx`. سه suite شامل درخواست Cloud و ساخت/نمایش ردیف ۳۶/۳۶ موفق؛ type-check سراسری با ۶۹ خطای موجود در فایل‌های دیگر ناموفق، در فایل‌های اجرای این تغییر diagnostic ثبت نشد؛ ESLint بدون خطا با چهار هشدار import موجود. build و push مطابق درخواست کاربر اجرا نشدند.
+- محدودیت: ثبت سلول فرزند در درخواست به معنای تراکنش اتمی بین والد و فرزند در Cloud نیست؛ پیوند برگشتی پس از ساخت انجام می‌شود. رابطه‌های قدیمی فاقد محدودیت یک والد نیازمند انتقال ایمن و Cloud و مرورگر واقعی هنوز بررسی نشده‌اند. گام بعد: قرارداد server برای تراکنش و بازیابی، و مهاجرت انتخابی داده‌های قدیمی.

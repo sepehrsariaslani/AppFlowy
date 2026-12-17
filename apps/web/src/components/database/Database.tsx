@@ -497,6 +497,7 @@ export interface Database2Props {
   rowIdScope?: { rowIds: readonly RowId[]; scopeKey: string };
   /** Optional follow-up for row creation in a scoped database. */
   onRowCreated?: (rowId: RowId) => void | Promise<void>;
+  childRowOwner?: DatabaseContextState['childRowOwner'];
   /** Columns whose schema and values belong to the owning Relation, not this database. */
   localSubtable?: DatabaseLocalSubtableContext;
   /** Show a single compact Grid for an independent line-item subtable. */
@@ -2429,6 +2430,7 @@ function Database(props: Database2Props) {
       rowOrdersStore,
       rowIdScope: props.rowIdScope,
       onRowCreated: props.onRowCreated,
+      childRowOwner: props.childRowOwner,
       localSubtable: props.localSubtable,
       readOnly,
       canComment,
@@ -2489,6 +2491,7 @@ function Database(props: Database2Props) {
       rowOrdersStore,
       props.rowIdScope,
       props.onRowCreated,
+      props.childRowOwner,
       props.localSubtable,
       readOnly,
       canComment,
@@ -2578,6 +2581,7 @@ function Database(props: Database2Props) {
             peekRowDocFromSeed: modalState.databaseDoc ? undefined : peekRowDocFromSeed,
             bindRowSync: modalState.databaseDoc ? undefined : bindRowSync,
             localSubtable: undefined,
+            childRowOwner: undefined,
             isDatabaseRowPage: false,
             navigateToRow: handleNavigateInPeek,
             openRowInHostPeek: handleOpenRow,

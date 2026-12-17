@@ -294,6 +294,14 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
     scopeKey: JSON.stringify([rowId, fieldId, targetDatabaseId, rowIds]),
   }), [fieldId, rowId, rowIds, targetDatabaseId]);
 
+  const childRowOwner = useMemo(() => {
+    const sourceDatabase = context.databaseDoc?.getMap(E.data_section).get(E.database) as YDatabase | undefined;
+    const databaseId = sourceDatabase?.get(K.id);
+
+    if (!lineItems || !relationOption?.is_two_way || !relationOption.reciprocal_field_id || !databaseId) return undefined;
+    return { rowId, databaseId, relationFieldId: relationOption.reciprocal_field_id, reciprocalFieldId: fieldId };
+  }, [context.databaseDoc, fieldId, lineItems, relationOption?.is_two_way, relationOption?.reciprocal_field_id, rowId]);
+
   if (!targetDatabaseId) return null;
 
   const targetIsCurrent = loadedTarget?.databaseId === targetDatabaseId;
@@ -325,6 +333,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
             databaseName={loadedTarget.name}
             rowIdScope={scope}
             onRowCreated={canWrite ? onRowCreated : undefined}
+            childRowOwner={canWrite ? childRowOwner : undefined}
             localSubtable={localSubtable}
             compactSubtable={lineItems}
             readOnly={!canWrite}

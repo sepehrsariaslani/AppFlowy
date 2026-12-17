@@ -36,6 +36,8 @@ import { CommittedRowActivationError, createCloudRow } from '@/application/datab
 import { FieldType, isAttributionFieldType, RowMetaKey } from '@/application/database-yjs/database.type';
 import { useEffectiveViewFilters } from '@/application/database-yjs/effective-conditions';
 import { createCheckboxCell } from '@/application/database-yjs/fields/checkbox/utils';
+import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
+import { RelationLimit } from '@/application/database-yjs/fields/relation/relation.type';
 import { createSelectOptionCell } from '@/application/database-yjs/fields/select-option/utils';
 import { CellWriteIntent, checkExistingCellWrite } from '@/application/database-yjs/fields/text/rich-text-guard';
 import { notifyRichTextNewer } from '@/application/database-yjs/fields/text/rich-text-notice';
@@ -92,7 +94,7 @@ import { useCurrentUserOptional } from '@/components/main/app.hooks';
 import { Log } from '@/utils/log';
 
 import { populateNewRowCells, NewRowCellsData } from './new-row-cells';
-import { applyRelationReciprocalInserts } from './relation';
+import { applyRelationReciprocalInserts, setRelationCellRowIds } from './relation';
 import { removeRowsFromDatabase, softDeleteRowsInDatabase } from './row-lifecycle';
 import { executeOperationWithAllViews } from './utils';
 
@@ -587,6 +589,7 @@ export function useNewRowDispatch() {
     bindViewSync,
     loadRowDocument,
     onRowCreated,
+    childRowOwner,
     workspaceId,
     readOnly,
     canWrite,
@@ -594,10 +597,10 @@ export function useNewRowDispatch() {
   const rowMap = useRowMap();
   const currentUser = useCurrentUserOptional();
   const actorUid = resolveUserAttributionUid(currentUser);
-  const ownerRef = useRef({ databaseDoc, viewId, workspaceId, readOnly, canWrite });
+  const ownerRef = useRef({ databaseDoc, viewId, workspaceId, readOnly, canWrite, childRowOwner });
   const mountedRef = useRef(true);
 
-  ownerRef.current = { databaseDoc, viewId, workspaceId, readOnly, canWrite };
+  ownerRef.current = { databaseDoc, viewId, workspaceId, readOnly, canWrite, childRowOwner };
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -645,11 +648,26 @@ export function useNewRowDispatch() {
           current.workspaceId !== workspaceId ||
           current.readOnly ||
           current.canWrite === false ||
+          current.childRowOwner?.rowId !== childRowOwner?.rowId ||
+          current.childRowOwner?.databaseId !== childRowOwner?.databaseId ||
+          current.childRowOwner?.relationFieldId !== childRowOwner?.relationFieldId ||
+          current.childRowOwner?.reciprocalFieldId !== childRowOwner?.reciprocalFieldId ||
           databaseDoc.version !== version ||
           databaseDoc.databaseRestoreId !== restoreId ||
           isDatabaseHistoryDocumentImmutable(databaseDoc)
         ) {
           throw new Error('This database is no longer writable.');
+        }
+
+        if (childRowOwner) {
+          const field = database.get(YjsDatabaseKey.fields)?.get(childRowOwner.relationFieldId);
+          const option = field && Number(field.get(YjsDatabaseKey.type)) === FieldType.Relation
+            ? parseRelationTypeOption(field) : undefined;
+
+          if (!childRowOwner.rowId || !option?.is_two_way || option.database_id !== childRowOwner.databaseId ||
+              option.reciprocal_field_id !== childRowOwner.reciprocalFieldId || option.source_limit !== RelationLimit.OneOnly) {
+            throw new Error('The child row owner relation is no longer valid.');
+          }
         }
       };
 
@@ -756,6 +774,13 @@ export function useNewRowDispatch() {
 
           shouldOpenRowModal = prefill.shouldOpenRowModal;
           prefill.relationPrefills.forEach((ids, fieldId) => relationPrefills.set(fieldId, ids));
+
+          if (childRowOwner) {
+            const status = setRelationCellRowIds(rowDoc, childRowOwner.relationFieldId, [childRowOwner.rowId], actorUid, RelationLimit.OneOnly);
+
+            if (status !== 'written' && status !== 'noop') throw new Error('The child row owner could not be stored.');
+            relationPrefills.set(childRowOwner.relationFieldId, [childRowOwner.rowId]);
+          }
 
           const newMeta = generateRowMeta(rowId, {
             [RowMetaKey.IsDocumentEmpty]: selectedTemplate?.isDocumentEmpty ?? true,
@@ -895,6 +920,7 @@ export function useNewRowDispatch() {
       loadViewMeta,
       loadRowDocument,
       onRowCreated,
+      childRowOwner,
       navigateToRow,
       rowMap,
       workspaceId,

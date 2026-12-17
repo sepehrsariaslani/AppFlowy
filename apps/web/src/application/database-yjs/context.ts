@@ -15,6 +15,7 @@ import {
   DatabaseRelations,
   DateFormat,
   DuplicatePageOperationOptions,
+  FieldId,
   GenerateAISummaryRowPayload,
   GenerateAITranslateRowPayload,
   LoadDatabasePrompts,
@@ -100,6 +101,8 @@ export interface DatabaseContextState {
   rowIdScope?: { rowIds: readonly RowId[]; scopeKey: string };
   /** Called after this database creates a row, so scoped embeds can attach it to their owner. */
   onRowCreated?: (rowId: RowId) => void | Promise<void>;
+  /** Seed the owner relation before a new independent subtable row is published. */
+  childRowOwner?: { rowId: RowId; databaseId: string; relationFieldId: FieldId; reciprocalFieldId: FieldId };
   /** Per-parent custom columns for a related subtable; these never enter the target database schema. */
   localSubtable?: DatabaseLocalSubtableContext;
   /** Mounted view orders shared with row peeks in this database component. */
