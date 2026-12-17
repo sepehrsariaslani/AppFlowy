@@ -61,6 +61,7 @@ export function ensureChildTableSchema(
   const existingProduct = fields.get(ids.product) as YDatabaseField | undefined;
   const existingQuantity = fields.get(ids.quantity) as YDatabaseField | undefined;
   const existingUnitPrice = fields.get(ids.unitPrice) as YDatabaseField | undefined;
+  const initializeLayout = !existingProduct && !existingQuantity && !existingUnitPrice;
 
   if (existingProduct) requireExistingField(existingProduct, ids.product, FieldType.Relation, productDatabaseId);
   if (existingQuantity) requireExistingField(existingQuantity, ids.quantity, FieldType.Number);
@@ -83,7 +84,7 @@ export function ensureChildTableSchema(
     const orders = view.get(K.field_orders);
     let settings = view.get(K.field_settings);
 
-    if (orders instanceof Y.Array) {
+    if (initializeLayout && orders instanceof Y.Array) {
       const current = orders.toArray();
       const wanted = new Set(Object.values(ids));
       const next = [
@@ -97,12 +98,12 @@ export function ensureChildTableSchema(
       orders.insert(0, next);
     }
 
-    if (primaryId && !(settings instanceof Y.Map)) {
+    if (initializeLayout && primaryId && !(settings instanceof Y.Map)) {
       settings = new Y.Map() as YDatabaseFieldSettings;
       view.set(K.field_settings, settings);
     }
 
-    if (primaryId && settings instanceof Y.Map) {
+    if (initializeLayout && primaryId && settings instanceof Y.Map) {
       let setting = settings.get(primaryId) as YDatabaseFieldSetting | undefined;
 
       if (!setting) {

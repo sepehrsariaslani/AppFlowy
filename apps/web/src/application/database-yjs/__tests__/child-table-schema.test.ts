@@ -71,6 +71,21 @@ it('is safe to retry after an interrupted schema setup without duplicating field
   ]);
 });
 
+it('preserves a user-customized column order and visibility on retry', () => {
+  const f = fixture();
+
+  f.doc.transact(() => ensureChildTableSchema(f.database, 'products', ids, labels));
+  f.doc.transact(() => {
+    f.orders.delete(0, f.orders.length);
+    f.orders.insert(0, [ids.unitPrice, ids.product, 'primary', ids.quantity].map((id) => ({ id })));
+    f.settings.get('primary')?.set(K.visibility, FieldVisibility.AlwaysShown);
+    ensureChildTableSchema(f.database, 'products', ids, labels);
+  });
+
+  expect(f.orders.toArray().map(({ id }) => id)).toEqual([ids.unitPrice, ids.product, 'primary', ids.quantity]);
+  expect(f.settings.get('primary')?.get(K.visibility)).toBe(FieldVisibility.AlwaysShown);
+});
+
 it('refuses to reuse a stable field id for a different product database', () => {
   const f = fixture();
   f.fields.set(ids.product, createRelationField(ids.product, { database_id: 'other-products' }));
