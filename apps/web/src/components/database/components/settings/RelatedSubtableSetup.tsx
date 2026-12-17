@@ -19,6 +19,7 @@ import { runDatabaseAction } from '@/application/database-yjs/history';
 import { markRelatedSubtable, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
 import { initialDatabaseRow } from '@/application/database-yjs/row';
+import { waitForDatabaseRowHydration } from '@/application/database-yjs/row.hydration';
 import { generateRowMeta, getRowKey } from '@/application/database-yjs/row_meta';
 import { AccessLevel, ViewLayout, type YDatabase, type YDatabaseField, type YDatabaseFieldSettings, type YDatabaseRow, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 import { isDatabaseContainer } from '@/application/view-utils';
@@ -561,7 +562,13 @@ export default function RelatedSubtableSetup({
                 childRowIds.add(childRowId);
               } else {
                 if (!subtableReciprocalFieldId || !context.createRow) throw new Error('Invoice row could not be linked to its child row');
-                const childRowDoc = await context.createRow(getRowKey(child.doc.guid, childRowId));
+                const openedRowDoc = await context.createRow(getRowKey(child.doc.guid, childRowId));
+
+                assertCurrent();
+                const childRowDoc = await waitForDatabaseRowHydration(openedRowDoc);
+
+                assertCurrent();
+                if (!childRowDoc) throw new Error('Child row could not be loaded for migration');
                 const childRow = childRowDoc.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
                 const childCells = childRow?.get(K.cells);
 
