@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 
@@ -111,6 +111,8 @@ export function AIMeetingErrorBanner({
   upgradePending = false,
   onDismiss,
   dismissLabel,
+  onAction,
+  actionLabel,
 }: {
   message: string;
   onRetry?: () => void;
@@ -118,6 +120,8 @@ export function AIMeetingErrorBanner({
   upgradePending?: boolean;
   onDismiss?: () => void;
   dismissLabel?: string;
+  onAction?: () => void;
+  actionLabel?: ReactNode;
 }) {
   const { t } = useTranslation();
 
@@ -130,18 +134,22 @@ export function AIMeetingErrorBanner({
       <ErrorIcon className='h-5 w-5 shrink-0 text-icon-error-thick' aria-hidden='true' />
       <p className='min-w-0 flex-1 break-words'>
         {message}
-        {(onUpgrade || onRetry) && (
+        {(onUpgrade || onRetry || onAction) && (
           <>
             {' '}
             {t('document.aiMeeting.import.clickTo')}{' '}
             <button
               type='button'
               className='font-bold underline underline-offset-2 disabled:cursor-wait disabled:opacity-50'
-              onClick={onUpgrade ?? onRetry}
+              onClick={onUpgrade ?? onRetry ?? onAction}
               disabled={Boolean(onUpgrade && upgradePending)}
               aria-busy={onUpgrade ? upgradePending : undefined}
             >
-              {t(onUpgrade ? 'document.aiMeeting.import.upgrade' : 'document.aiMeeting.import.retry')}
+              {onUpgrade
+                ? t('document.aiMeeting.import.upgrade')
+                : onRetry
+                  ? t('document.aiMeeting.import.retry')
+                  : actionLabel ?? t('document.aiMeeting.import.retry')}
               {onUpgrade && upgradePending && (
                 <img src={ProgressIcon} alt='' className='ml-1 inline-block h-3.5 w-3.5 animate-spin align-text-bottom motion-reduce:animate-none' />
               )}

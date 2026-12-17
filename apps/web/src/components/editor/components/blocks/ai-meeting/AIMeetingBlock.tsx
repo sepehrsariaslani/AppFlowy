@@ -132,6 +132,7 @@ export const AIMeetingBlock = memo(
       const meetingEnabled = useMeetingEnabled();
       const localASRReady = Boolean(readLocalMeetingASRConfig());
       const [transcriptionProvider, setTranscriptionProvider] = useState(readMeetingTranscriptionProvider);
+      const [meetingSettingsOpen, setMeetingSettingsOpen] = useState(false);
       const readOnly = slateReadOnly || editor.isElementReadOnly(node as unknown as Element);
       const data = node.data ?? {};
       const { workspaceId, viewId } = useEditorContext();
@@ -630,6 +631,8 @@ export const AIMeetingBlock = memo(
                 blockId={node.blockId}
                 transcriptBlockId={(sectionNodes.transcriptNode as { blockId?: string } | undefined)?.blockId}
                 pendingDuration={data.pending_billing_duration}
+                settingsOpen={meetingSettingsOpen}
+                onSettingsOpenChange={setMeetingSettingsOpen}
                 onProviderChange={setTranscriptionProvider}
                 onFinished={() => {
                   void regenerate.handleTranscriptReady();
@@ -709,7 +712,11 @@ export const AIMeetingBlock = memo(
               <AIMeetingLanguageBanner key={workspaceId} workspaceId={workspaceId} />
             )}
             {showWelcome && !readOnly && !regenerate.isAIEnabled && !localASRReady && transcriptionProvider === 'workspace' && (
-              <AIMeetingErrorBanner message={t('document.aiMeeting.import.aiDisabled')} />
+              <AIMeetingErrorBanner
+                message={t('document.aiMeeting.import.aiDisabled')}
+                actionLabel={t('meetings.settings.open')}
+                onAction={() => setMeetingSettingsOpen(true)}
+              />
             )}
             {!importer.errorDismissed && (importer.error || importer.quotaExceeded) && importer.errorCode !== 'fileTooLarge' && (
               <AIMeetingErrorBanner

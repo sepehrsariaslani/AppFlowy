@@ -120,19 +120,31 @@ describe('Flutter transcript block integration', () => {
     mockAIEnabled = false;
     renderBlock();
 
-    expect(screen.getByText(translations.document.aiMeeting.import.aiDisabled)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(translations.document.aiMeeting.import.aiDisabled);
   });
 
   it('updates the AI warning when the provider is changed in meeting settings', () => {
     localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'workspace');
     mockAIEnabled = false;
     renderBlock();
-    expect(screen.getByText(translations.document.aiMeeting.import.aiDisabled)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain(translations.document.aiMeeting.import.aiDisabled);
 
     const recorderProps = mockRecording.mock.calls[0][0] as { onProviderChange: (provider: 'local' | 'workspace') => void };
 
     act(() => recorderProps.onProviderChange('local'));
     expect(screen.queryByText(translations.document.aiMeeting.import.aiDisabled)).toBeNull();
+  });
+
+  it('opens meeting settings from the workspace AI disabled warning', () => {
+    localStorage.setItem(MEETING_TRANSCRIPTION_PROVIDER_KEY, 'workspace');
+    mockAIEnabled = false;
+    renderBlock();
+
+    fireEvent.click(screen.getByRole('button', { name: translations.meetings.settings.open }));
+
+    const recorderProps = mockRecording.mock.calls[mockRecording.mock.calls.length - 1][0] as { settingsOpen: boolean };
+
+    expect(recorderProps.settingsOpen).toBe(true);
   });
 
   it('shows the language support banner on the first insertion and remembers dismissal per workspace', () => {

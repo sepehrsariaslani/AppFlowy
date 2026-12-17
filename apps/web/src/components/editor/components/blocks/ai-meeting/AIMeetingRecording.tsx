@@ -44,6 +44,8 @@ export function AIMeetingRecording({
   blockId,
   transcriptBlockId,
   pendingDuration = 0,
+  settingsOpen: controlledSettingsOpen,
+  onSettingsOpenChange,
   onProviderChange,
   onFinished,
 }: {
@@ -52,6 +54,8 @@ export function AIMeetingRecording({
   blockId: string;
   transcriptBlockId?: string;
   pendingDuration?: number;
+  settingsOpen?: boolean;
+  onSettingsOpenChange?: (open: boolean) => void;
   onProviderChange?: (provider: MeetingTranscriptionProvider) => void;
   onFinished: () => void;
 }) {
@@ -67,7 +71,9 @@ export function AIMeetingRecording({
   const [partial, setPartial] = useState('');
   const [error, setError] = useState('');
   const [quotaExceeded, setQuotaExceeded] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [internalSettingsOpen, setInternalSettingsOpen] = useState(false);
+  const settingsOpen = controlledSettingsOpen ?? internalSettingsOpen;
+  const setSettingsOpen = onSettingsOpenChange ?? setInternalSettingsOpen;
   const [provider, setProvider] = useState<MeetingTranscriptionProvider>(readMeetingTranscriptionProvider);
   const localASRReady = Boolean(readLocalMeetingASRConfig());
   const [consentMode, setConsentMode] = useState<MeetingConsentMode>(readMeetingConsentMode);
