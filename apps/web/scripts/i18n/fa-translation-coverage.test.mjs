@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const english = JSON.parse(readFileSync(new URL('../../src/@types/translations/en.json', import.meta.url), 'utf8'));
 const persian = JSON.parse(readFileSync(new URL('../../src/@types/translations/fa.json', import.meta.url), 'utf8'));
+const agentStudioSource = readFileSync(new URL('../../src/components/app/agents/AgentStudio.tsx', import.meta.url), 'utf8');
 
 // Old Persian-only keys retained from earlier locale versions; none are used in source code.
 const legacyPersianOnlyKeys = new Set([
@@ -119,4 +120,14 @@ test('Persian locale covers English keys and preserves placeholders', () => {
   const englishPaths = new Set(leafPaths(english));
   const persianOnlyPaths = leafPaths(persian).filter((path) => !englishPaths.has(path)).sort();
   assert.deepEqual(persianOnlyPaths, [...legacyPersianOnlyKeys].sort(), 'unexpected Persian-only keys');
+});
+
+test('AgentStudio direct localization keys exist in English and Persian', () => {
+  const keys = [...agentStudioSource.matchAll(/t\(['"]agentStudio\.([A-Za-z0-9_]+)['"]\)/g)]
+    .map(([, key]) => key);
+  assert.ok(keys.length > 0, 'expected to find AgentStudio localization keys');
+  for (const key of new Set(keys)) {
+    assert.ok(Object.hasOwn(english.agentStudio, key), `agentStudio.${key}: missing English key`);
+    assert.ok(Object.hasOwn(persian.agentStudio, key), `agentStudio.${key}: missing Persian key`);
+  }
 });
