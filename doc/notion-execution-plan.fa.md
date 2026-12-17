@@ -6398,3 +6398,9 @@ flutter build macos --debug
 - پنل لایهٔ برگه با Astryx TreeList و انتخاب، جلو/عقب بردن ترتیب واقعی schema اضافه شد. قلم متن چهار وزن واقعی Peyda دارد و فایل هر وزن در Designer و مولد PDF بارگیری می‌شود؛ Roboto قبلی همچنان به Peyda عادی نگاشت می‌شود.
 - فایل‌های این گام: `apps/web/src/app/canvas-editor/{figmal-theme.ts,page.tsx,designer-options.ts,contracts.ts}`، `apps/web/src/application/{peyda-print-font.ts,database-print-pdf.ts,__tests__/database-print-pdf.test.ts}` و ترجمه‌های فارسی/انگلیسی. آزمون هندسه و چاپ، پوشش ترجمه، type-check iframe و build وب اجرا شدند؛ پذیرش دیداری، لایه‌ها و خروجی PDF در مرورگر واردشده باز است.
 - گام بعد: در نشست واقعی، ظاهر دو تم، جلو/عقب بردن لایه‌های هم‌پوشان، همهٔ وزن‌های قلم در PDF و قابلیت‌های تراز و اندازهٔ صفحه را بررسی کنید.
+
+## تطبیق وزن‌های رابط با تم FigmaL — ۲۰۲۶-۱۲-۱۷
+
+- بازبینی فایل ارسالی نشان داد تم FigmaL در `apps/web/src/app/canvas-editor/figmal-theme.ts` به کامپوننت `Theme` ویرایشگر چاپ وصل است. تفاوت‌ها به قلم فارسی Peyda و حذف توکن‌های داخلی ناسازگار با نسخهٔ Astryx محدود هستند.
+- `apps/web/src/app/canvas-editor/src/styles.css` اکنون چهار وزن واقعی Peyda را برای متن رابط بارگیری می‌کند؛ پیش‌تر فقط وزن عادی ثبت شده بود. type-check، آزمون‌های هندسه و تنظیمات و build iframe اجرا شدند. بررسی دیداری صفحهٔ نمونه و تم‌های واقعی مرورگر واردشده همچنان باز است.
+- گام بعد: بازکردن مجدد طراح در حالت روشن و تاریک و مقایسهٔ دیداری، سپس پذیرش ابزارها و خروجی PDF در محیط واقعی.
