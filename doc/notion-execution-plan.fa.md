@@ -6364,3 +6364,9 @@ flutter build macos --debug
 - بوم pdfme جهت فیزیکی چپ‌به‌راست مستقل دارد و عرض نوارهای پنهان صفر است؛ رابط فارسی پیرامون آن RTL می‌ماند. انتخاب جزء تازه یا به‌روزشده پس از رندر بوم از شناسهٔ نام آن انجام می‌شود.
 - فایل‌ها: `apps/web/src/app/canvas-editor/{designer-options.ts,page.tsx,src/styles.css,__tests__/designer-options.test.ts}`. آزمون هدفمند ۴/۴، type-check iframe، ESLint، build iframe و `git diff --check` موفق؛ `http://127.0.0.1:8003/astryx-print-editor/index.html` فایل ویرایشگر ساخته‌شده را ارائه می‌دهد.
 - Chrome for Testing مستقل در محیط یافت نشد؛ پذیرش دیداری وسط‌بودن و drag/resize و ویرایش در مرورگر واردشده هنوز باز است. گام بعد: بازکردن مجدد طراح در صفحهٔ واقعی و بررسی موقعیت و ویرایش در RTL و هر دو تم.
+
+## رفع خطای بارگذاری طراح چاپ — ۲۰۲۶-۱۲-۱۷
+
+- علت: گزینه‌های `leftSidebarWidth` و `rightSidebarWidth` در pdfme فقط مقدار مثبت می‌پذیرند؛ مقدار صفر در اصلاح قبل باعث رد اعتبارسنجی و توقف Designer می‌شد. مقدار هر دو به ۱ پیکسل تغییر کرد و پنل‌ها همچنان با CSS پنهان هستند.
+- فایل‌ها: `apps/web/src/app/canvas-editor/designer-options.ts` و `__tests__/designer-options.test.ts`. `checkUIOptions` واقعی pdfme پذیرش مقدار ۱ و رد صفر را تأیید کرد؛ Jest هدفمند ۴/۴، type-check و build iframe موفق‌اند. بررسی ورود و تعامل در مرورگر واقعی هنوز انجام نشده است.
+- گام بعد: تازه‌سازی کامل مرورگر و بازکردن طراح از تنظیمات دیتابیس؛ سپس پذیرش موقعیت، انتخاب و drag/resize.

@@ -20,8 +20,8 @@ describe('print designer options', () => {
       lang: 'ar',
       labels,
       sidebarOpen: false,
-      leftSidebarWidth: 0,
-      rightSidebarWidth: 0,
+      leftSidebarWidth: 1,
+      rightSidebarWidth: 1,
       theme: { token: theme },
     });
   });

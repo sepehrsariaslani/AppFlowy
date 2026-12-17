@@ -22,8 +22,8 @@ export function createPrintDesignerOptions(
     lang: language === 'fa' ? 'ar' : 'en',
     labels,
     sidebarOpen: false,
-    leftSidebarWidth: 0,
-    rightSidebarWidth: 0,
+    leftSidebarWidth: 1,
+    rightSidebarWidth: 1,
     theme: { token: theme },
   };
 }
