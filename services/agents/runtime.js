@@ -1,4 +1,4 @@
-import { DEFAULT_AGENT_STEPS, MAX_AGENT_STEPS, hash, Problem } from './security.js';
+import { hash, Problem } from './security.js';
 import { userContent } from './attachments.js';
 import { toolCatalog, validateArgs, executeTool } from './tools.js';
 
@@ -68,12 +68,6 @@ export function normalizeChatTitle(value) {
   const title=value.normalize('NFC').replace(/[\r\n\t]+/g,' ').replace(/\s{2,}/g,' ').trim()
     .replace(/^(?:title|عنوان)\s*[:：]\s*/i,'').replace(/^["'“”‘’«»]+|["'“”‘’«»]+$/g,'').trim();
   return Array.from(title).slice(0,72).join('');
-}
-export function getAgentStepLimit(agent) {
-  const data=agent?.data ?? {};
-  const legacyDefault=data.maxStepsVersion !== 2 && (!Number.isInteger(data.maxSteps) || data.maxSteps === 8);
-  const configured=legacyDefault ? DEFAULT_AGENT_STEPS : data.maxSteps ?? DEFAULT_AGENT_STEPS;
-  return Math.min(MAX_AGENT_STEPS,Math.max(1,Number.isInteger(configured) ? configured : DEFAULT_AGENT_STEPS));
 }
 function upstreamProblem(status) {
   if (status===401) return new Problem(401,'provider_reconnect');
@@ -255,8 +249,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
       if (!(await processCalls())) return;
       const model=d.model || agent?.data.model;
       if (!model) throw new Problem(400,'model_required');
-      const limit=getAgentStepLimit(agent);
-      while (d.steps<limit) {
+      while (true) {
         if (!(await store.active(id))) throw new Problem(409,'cancelled');
         await checkVersion();
         await auth.workspace(p);
@@ -316,7 +309,6 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
         }
         if (!(await processCalls())) return;
       }
-      throw new Problem(429,'step_limit');
     } catch (e) {
       const code=e instanceof Problem ? e.code : 'run_failed';
       const status=code==='action_uncertain' ? 'uncertain' : 'failed';

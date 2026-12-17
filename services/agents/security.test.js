@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { DEFAULT_AGENT_STEPS, MAX_AGENT_STEPS, vault, validateObject, Problem } from './security.js';
-import { actionHash, getAgentStepLimit, normalizeChatTitle, sse, matchSkills, scopeTool } from './runtime.js';
+import { vault, validateObject, Problem } from './security.js';
+import { actionHash, normalizeChatTitle, sse, matchSkills, scopeTool } from './runtime.js';
 import { toolCatalog, validateArgs, readDocument, executeTool } from './tools.js';
 import { providerConfig } from './oauth.js';
 import { allowedMcp } from './integrations.js';
@@ -17,17 +17,11 @@ test('vault authenticates ciphertext and binds it to account and connection',()=
   assert.throws(()=>box.open(encrypted.slice(0,-4),'owner:connection'));
   assert.throws(()=>vault('short'));
 });
-test('definitions default to restricted access and bound execution',()=>{
+test('agent definitions default to restricted access and discard obsolete step limits',()=>{
   const agent=validateObject('agent',{name:' test ',instructions:'task',maxSteps:1000});
-  assert.equal(agent.name,'test'); assert.equal(agent.workspaceAccess,false); assert.equal(agent.maxSteps,MAX_AGENT_STEPS);
+  assert.equal(agent.name,'test'); assert.equal(agent.workspaceAccess,false);
+  assert.equal(Object.hasOwn(agent,'maxSteps'),false); assert.equal(Object.hasOwn(agent,'maxStepsVersion'),false);
   assert.equal(agent.autoSkills,false);
-  assert.equal(validateObject('agent',{name:'Default steps'}).maxSteps,DEFAULT_AGENT_STEPS);
-  assert.equal(validateObject('agent',{name:'Legacy default',maxSteps:8}).maxSteps,DEFAULT_AGENT_STEPS);
-  assert.equal(validateObject('agent',{name:'Explicit limit',maxSteps:8,maxStepsVersion:2}).maxSteps,8);
-  assert.equal(validateObject('agent',{name:'Low steps',maxSteps:0}).maxSteps,1);
-  assert.equal(getAgentStepLimit(null),DEFAULT_AGENT_STEPS);
-  assert.equal(getAgentStepLimit({data:{maxSteps:8}}),DEFAULT_AGENT_STEPS);
-  assert.equal(getAgentStepLimit({data:{maxSteps:8,maxStepsVersion:2}}),8);
   assert.deepEqual(agent.tools,[]); assert.throws(()=>validateObject('agent',{name:''}),Problem);
   const tool=toolCatalog.find(t=>t.name==='read_page');
   assert.throws(()=>validateArgs(tool,{page_id:'../secret'}));

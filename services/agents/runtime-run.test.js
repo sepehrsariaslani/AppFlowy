@@ -119,3 +119,41 @@ test('uses the connected Codex account to name a chat without calling the Respon
   assert.deepEqual(turns[1].history,[{role:'user',content:prompt}]);
   assert.ok(events.some(event=>event.type==='completed' && event.text===answer));
 });
+
+test('agent runs continue beyond the former 50-step cap until the model finishes',async()=>{
+  const pool=makePool(),events=[];
+  const agent={id:'agent-id',version:1,data:{
+    name:'Long task',instructions:'Continue until done.',model:'selected-model',skills:[],connections:[],tools:['list_chats'],
+    sources:[],workspaceAccess:true,autoSkills:false,memory:'',memoryEnabled:false,maxSteps:1,maxStepsVersion:2,
+  }};
+  const store={
+    async get(_principal,kind){return kind==='agent' ? agent : null;},
+    async list(){return [];},
+    async active(){return true;},
+    async event(_id,event){events.push(event);},
+    async transition(_id,_from,status){events.push({type:'transition',status});return true;},
+    async chats(){return [];},
+  };
+  let turns=0;
+  const runtime=makeRuntime({
+    pool,store,auth:{async workspace(){return 'workspace-token';}},oauth:{},
+    codex:{
+      async isActive(){return true;},
+      async turn(){
+        turns++;
+        if (turns<=55) return {call:{type:'function_call',namespace:'hambast',name:'list_chats',
+          arguments:JSON.stringify({offset:'0',limit:'1'}),call_id:'call-'+turns}};
+        return {text:answer};
+      },
+    },
+    integrations:{async catalog(){return []; }},
+  });
+
+  await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:'agent-id',created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt,model:'selected-model',history:[],steps:0,
+  }});
+
+  assert.equal(turns,56);
+  assert.ok(events.some(event=>event.type==='completed' && event.text===answer));
+  assert.ok(!events.some(event=>event.type==='error' && event.code==='step_limit'));
+});
