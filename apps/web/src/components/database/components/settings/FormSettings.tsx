@@ -1,5 +1,5 @@
-
 import { DatabaseViewLayout } from '@/application/types';
+import { useRelatedSubtableMenu } from '@/components/database/components/settings/useRelatedSubtableMenu';
 import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 /** Flutter's Form settings expose Layout, without row properties or grouping. */
 export default function FormSettings({ children }: { children: ReactNode }) {
   const printTemplates = useDatabasePrintTemplatesMenu();
+  const subtable = useRelatedSubtableMenu();
 
   return (
     <>
@@ -21,10 +22,12 @@ export default function FormSettings({ children }: { children: ReactNode }) {
           <DropdownMenuGroup>
             <Layout currentLayout={DatabaseViewLayout.Form} />
             {printTemplates.menuItem}
+            {subtable.menuItem}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
       {printTemplates.dialog}
+      {subtable.dialog}
     </>
   );
 }

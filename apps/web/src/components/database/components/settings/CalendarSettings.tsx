@@ -4,6 +4,7 @@ import { DatabaseViewLayout } from '@/application/types';
 import CalendarLayoutSettings from '@/components/database/components/settings/CalendarLayoutSettings';
 import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
+import { useRelatedSubtableMenu } from '@/components/database/components/settings/useRelatedSubtableMenu';
 import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
@@ -25,6 +26,7 @@ export function CalendarSettingsItems() {
 
 function CalendarSettings({ children }: { children: React.ReactNode }) {
   const printTemplates = useDatabasePrintTemplatesMenu();
+  const subtable = useRelatedSubtableMenu();
 
   return (
     <>
@@ -41,10 +43,12 @@ function CalendarSettings({ children }: { children: React.ReactNode }) {
           <DropdownMenuGroup>
             <CalendarSettingsItems />
             {printTemplates.menuItem}
+            {subtable.menuItem}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
       {printTemplates.dialog}
+      {subtable.dialog}
     </>
   );
 }

@@ -6416,3 +6416,9 @@ flutter build macos --debug
 - کتابخانه تصاویر شخصی PNG/JPEG به هر دیتابیس در حساب و فضای کاری همان مرورگر محدود است؛ حداکثر ۸ تصویر، ۵۰۰ کیلوبایت برای هر تصویر و ۲٫۵ مگابایت داده ذخیره‌شده در مجموع. تصاویر افزوده‌شده در قالب جاسازی می‌شوند. ذخیره‌سازی محلی است و همگام‌سازی ابری ندارد.
 - فایل‌ها: `apps/web/src/app/canvas-editor/{page.tsx,contracts.ts,print-assets.ts,src/styles.css,__tests__/print-assets.test.ts}`، `apps/web/src/components/database/print/DatabasePrintTemplatesDialog.tsx`، ترجمه‌های وب و `apps/web/scripts/database-print-pagination.test.mjs`.
 - بررسی‌ها: آزمون واحد دارایی‌ها، بررسی ترجمه فارسی، TypeScript ویرایشگر و ESLint؛ آزمون تولید PDF شامل جدول رنگی، شکل، تصویر جاسازی‌شده و ادامه جدول در صفحه بعد. بررسی بصری در نشست واقعی احراز هویت‌شده و چاپ فیزیکی باز است.
+
+## زیرجدول — دسترسی تنظیمات در همهٔ نماها (در حال انجام، ۲۰۲۶-۱۲-۱۷)
+
+- فرمان افزودن زیرجدول در تنظیمات Grid، Board، Calendar، Chart، List، Feed، Timeline، Gallery، Form و Dashboard از یک مسیر مشترک و با کنترل مجوز و حالت تاریخچه/انتشار عرضه می‌شود.
+- فایل‌ها: `apps/web/src/components/database/components/settings/{useRelatedSubtableMenu.tsx,*Settings.tsx,__tests__/useRelatedSubtableMenu.test.tsx}`. آزمون منو ۸/۸، چهار suite تنظیم و دامنه ۲۵/۲۵، و آزمون دامنهٔ تدریجی ۲۱/۲۱ پاس شدند. ESLint بدون خطا با شش هشدار موجود import؛ CLI مستندات DropdownMenu به‌علت نصب‌نشدن Core از registry شکست خورد. پیش‌نمایش Vite در ۸۰۰۳ فعال است.
+- باز: ساخت زیرجدول عادی هنوز Relation یک‌طرفه در والد می‌سازد و ستون برگشتی والد در جدول فرزند ندارد؛ همگام‌سازی دوطرفه، پذیرش داده‌های موجود، بررسی ردیف‌های اضافی در مرورگر واردشده و Cloud و پوشش سناریوی فاکتور باقی است. این مرحله کامل نیست. گام بعد: پیاده‌سازی و آزمون رابطهٔ دوطرفه با حفظ دسترسی، همگام‌سازی و داده‌های موجود.

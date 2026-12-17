@@ -5,6 +5,7 @@ import { DatabaseViewLayout } from '@/application/types';
 import { ReactComponent as IconsIcon } from '@/assets/icons/emoji.svg';
 import { ReactComponent as ShowIcon } from '@/assets/icons/show.svg';
 import Layout from '@/components/database/components/settings/Layout';
+import { useRelatedSubtableMenu } from '@/components/database/components/settings/useRelatedSubtableMenu';
 import { DASHBOARD_MENU_ITEM_CLASS, DASHBOARD_OVERLAY_CLASS } from '@/components/database/dashboard/dashboard-ui';
 import {
   DropdownMenu,
@@ -75,12 +76,14 @@ function DashboardSettings({
   wrapTrigger?: (trigger: ReactElement) => ReactElement;
 }) {
   const { t } = useTranslation();
+  const subtable = useRelatedSubtableMenu();
   const readOnly = useReadOnly();
   const { showWidgetTitles, showIconsInHeading } = useDashboardDisplaySettings();
   const updateSetting = useUpdateDashboardSetting();
   const trigger = <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>;
 
   return (
+    <>
     <DropdownMenu>
       {wrapTrigger ? wrapTrigger(trigger) : trigger}
       <DropdownMenuContent
@@ -93,6 +96,7 @@ function DashboardSettings({
         <DropdownMenuLabel>{t('dashboard.settings.name', { defaultValue: 'Dashboard settings' })}</DropdownMenuLabel>
         <DropdownMenuGroup>
           <Layout currentLayout={DatabaseViewLayout.Dashboard} />
+          {subtable.menuItem}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
@@ -115,6 +119,8 @@ function DashboardSettings({
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
+    {subtable.dialog}
+    </>
   );
 }
 

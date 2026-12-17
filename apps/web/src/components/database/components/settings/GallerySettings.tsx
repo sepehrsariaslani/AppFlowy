@@ -8,6 +8,7 @@ import GalleryLayoutSettings, {
 import GallerySettingGroup from '@/components/database/components/settings/GallerySettingGroup';
 import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
+import { useRelatedSubtableMenu } from '@/components/database/components/settings/useRelatedSubtableMenu';
 import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
@@ -36,6 +37,7 @@ export function GallerySettingsItems() {
 export function GallerySettings({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const printTemplates = useDatabasePrintTemplatesMenu();
+  const subtable = useRelatedSubtableMenu();
   const settingsLabel = t('settings.title');
   const trigger = Children.only(children);
 
@@ -58,10 +60,12 @@ export function GallerySettings({ children }: { children: ReactNode }) {
         <DropdownMenuGroup>
           <GallerySettingsItems />
           {printTemplates.menuItem}
+            {subtable.menuItem}
         </DropdownMenuGroup>
       </DropdownMenuContent>
       </DropdownMenu>
       {printTemplates.dialog}
+      {subtable.dialog}
     </>
   );
 }

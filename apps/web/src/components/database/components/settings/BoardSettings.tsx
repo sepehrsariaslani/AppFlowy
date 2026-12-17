@@ -8,6 +8,7 @@ import { ReactComponent as PaletteIcon } from '@/assets/icons/palette.svg';
 import BoardSettingGroup from '@/components/database/components/settings/BoardSettingGroup';
 import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
+import { useRelatedSubtableMenu } from '@/components/database/components/settings/useRelatedSubtableMenu';
 import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
@@ -69,6 +70,7 @@ export function BoardSettingsItems() {
 
 function BoardSettings({ children }: { children: React.ReactNode }) {
   const printTemplates = useDatabasePrintTemplatesMenu();
+  const subtable = useRelatedSubtableMenu();
 
   return (
     <>
@@ -85,10 +87,12 @@ function BoardSettings({ children }: { children: React.ReactNode }) {
           <DropdownMenuGroup>
             <BoardSettingsItems />
             {printTemplates.menuItem}
+            {subtable.menuItem}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
       {printTemplates.dialog}
+      {subtable.dialog}
     </>
   );
 }

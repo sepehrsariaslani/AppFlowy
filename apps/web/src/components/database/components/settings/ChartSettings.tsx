@@ -8,6 +8,7 @@ import { useSubmenuPointerGuard } from '@/components/_shared/hooks/useSubmenuPoi
 import { ChartSettingsPanel } from '@/components/database/chart/settings/ChartSettingsPanel';
 import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
+import { useRelatedSubtableMenu } from '@/components/database/components/settings/useRelatedSubtableMenu';
 import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
@@ -68,6 +69,7 @@ function ChartSettingsSubMenu() {
 
 function ChartSettings({ children }: { children: React.ReactNode }) {
   const printTemplates = useDatabasePrintTemplatesMenu();
+  const subtable = useRelatedSubtableMenu();
 
   return (
     <>
@@ -86,10 +88,12 @@ function ChartSettings({ children }: { children: React.ReactNode }) {
             <Layout currentLayout={DatabaseViewLayout.Chart} />
             <ChartSettingsSubMenu />
             {printTemplates.menuItem}
+            {subtable.menuItem}
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
       {printTemplates.dialog}
+      {subtable.dialog}
     </>
   );
 }
