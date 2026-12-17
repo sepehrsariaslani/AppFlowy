@@ -67,4 +67,18 @@ export interface PrintEditorLabels {
   addRectangle: string;
   addEllipse: string;
   relatedFieldHelp: string;
+  uploadImage: string;
+  alignment: string;
+  verticalAlignment: string;
+  alignRight: string;
+  alignCenter: string;
+  alignLeft: string;
+  alignTop: string;
+  alignMiddle: string;
+  alignBottom: string;
+  textColor: string;
+  elementColor: string;
+  underline: string;
+  rotation: string;
+  duplicate: string;
 }

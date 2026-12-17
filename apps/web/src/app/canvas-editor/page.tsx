@@ -4,6 +4,7 @@ import {
   Button,
   ButtonGroup,
   Card,
+  FileInput,
   Heading,
   HStack,
   InfoTip,
@@ -11,7 +12,10 @@ import {
   LayoutContent,
   LayoutHeader,
   NumberInput,
+  Selector,
+  Switch,
   Text,
+  TextArea,
   TextInput,
   VStack,
 } from '@astryxdesign/core';
@@ -130,6 +134,16 @@ function triggerPdfmeControl(host: HTMLDivElement | null, selector: string) {
   host?.querySelector<HTMLButtonElement>(selector)?.click();
 }
 
+function ColorInput({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => { setDraft(value); }, [value]);
+  return <TextInput label={label} value={draft} onChange={(next) => {
+    setDraft(next);
+    if (/^#[0-9a-f]{6}$/i.test(next)) onChange(next);
+  }} />;
+}
+
 function tableSchemaForSubtable(source: PrintSubtableSource, fields: PrintSubtableSource['fields']): Schema {
   const columnWidth = fields.length ? 100 / fields.length : 100;
 
@@ -176,6 +190,7 @@ export default function CanvasEditorPage() {
   const [selectedSchema, setSelectedSchema] = useState<DesignerSelectedSchema | null>(null);
   const [subtableSelections, setSubtableSelections] = useState<Record<string, string[]>>({});
   const [pageInfo, setPageInfo] = useState({ currentPage: 0, totalPages: 1 });
+  const [imageFile, setImageFile] = useState<File | File[] | null>(null);
   const [hostState, setHostState] = useState<HostState>({
     name: '',
     designerStatus: 'loading',
@@ -431,6 +446,30 @@ export default function CanvasEditorPage() {
     setSelectedSchema(null);
   };
 
+  const duplicateSelectedSchema = () => {
+    const selected = designerRef.current?.getSelection().schemas.at(-1);
+
+    if (!selected) return;
+    addCanvasSchema({ ...selected.schema, name: randomSchemaName('af_copy'), position: { ...selected.schema.position } });
+  };
+
+  const uploadImage = (files: File | File[] | null) => {
+    setImageFile(files);
+    const file = Array.isArray(files) ? files[0] : files;
+    const selectedName = designerRef.current?.getSelection().schemas.at(-1)?.name;
+
+    if (!file || !selectedName || !['image/png', 'image/jpeg'].includes(file.type) || file.size > 1_000_000) return;
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      if (designerRef.current?.getSelection().schemas.at(-1)?.name === selectedName && typeof reader.result === 'string') {
+        updateSelectedSchema({ content: reader.result });
+      }
+    };
+
+    reader.readAsDataURL(file);
+  };
+
   const changePage = (delta: number) => {
     const designer = designerRef.current;
 
@@ -475,7 +514,7 @@ export default function CanvasEditorPage() {
 
   return (
     <Theme theme={neutralTheme} mode={mode}>
-      <main className='canvas-editor-app' dir='rtl' lang='fa'>
+      <main className='canvas-editor-app' dir={language === 'fa' ? 'rtl' : 'ltr'} lang={language}>
         {chrome ? (
           <Layout
             height='fill'
@@ -706,9 +745,11 @@ export default function CanvasEditorPage() {
                           onChange={(value) => updateSelectedSchema({ height: value })}
                           value={selectedSchema.schema.height}
                         />
-                        {typeof selectedSchema.schema.content === 'string' ? (
+                        {selectedSchema.schema.type === 'image' ? (
+                          <FileInput accept='image/png,image/jpeg' label={editorLabels.uploadImage} maxSize={1000000} onChange={uploadImage} value={imageFile} />
+                        ) : selectedSchema.schema.type !== 'table' && typeof selectedSchema.schema.content === 'string' ? (
                           <>
-                            <TextInput
+                            <TextArea
                               label={editorLabels.content}
                               onChange={(content) => updateSelectedSchema({ content })}
                               value={typeof selectedSchema.schema.content === 'string' ? selectedSchema.schema.content : ''}
@@ -722,6 +763,25 @@ export default function CanvasEditorPage() {
                             ) : null}
                           </>
                         ) : null}
+                        {selectedSchema.schema.type === 'text' ? (
+                          <>
+                            <Selector label={editorLabels.alignment} value={String(selectedSchema.schema.alignment || 'right')} onChange={(alignment) => updateSelectedSchema({ alignment })} options={[
+                              { value: 'right', label: editorLabels.alignRight }, { value: 'center', label: editorLabels.alignCenter }, { value: 'left', label: editorLabels.alignLeft },
+                            ]} />
+                            <Selector label={editorLabels.verticalAlignment} value={String(selectedSchema.schema.verticalAlignment || 'middle')} onChange={(verticalAlignment) => updateSelectedSchema({ verticalAlignment })} options={[
+                              { value: 'top', label: editorLabels.alignTop }, { value: 'middle', label: editorLabels.alignMiddle }, { value: 'bottom', label: editorLabels.alignBottom },
+                            ]} />
+                            <ColorInput label={editorLabels.textColor} value={String(selectedSchema.schema.fontColor || '#111111')} onChange={(fontColor) => updateSelectedSchema({ fontColor })} />
+                            <Switch label={editorLabels.underline} value={selectedSchema.schema.underline === true} onChange={(underline) => updateSelectedSchema({ underline })} />
+                          </>
+                        ) : null}
+                        {['text', 'rectangle', 'ellipse', 'line', 'qrcode', 'code128'].includes(selectedSchema.schema.type) ? (
+                          <ColorInput label={editorLabels.elementColor} value={String(selectedSchema.schema.type === 'text' ? (selectedSchema.schema.backgroundColor || '') : (selectedSchema.schema.color || selectedSchema.schema.barColor || '#111111'))} onChange={(color) => {
+                            updateSelectedSchema(selectedSchema.schema.type === 'text' ? { backgroundColor: color } : ['qrcode', 'code128'].includes(selectedSchema.schema.type) ? { barColor: color } : { color });
+                          }} />
+                        ) : null}
+                        <NumberInput label={editorLabels.rotation} min={0} max={360} value={selectedSchema.schema.rotate || 0} onChange={(rotate) => updateSelectedSchema({ rotate })} />
+                        <Button label={editorLabels.duplicate} onClick={duplicateSelectedSchema} variant='secondary' />
                         <Button label={editorLabels.deleteElement} onClick={removeSelectedSchema} variant='destructive' />
                       </VStack>
                     </Card>
