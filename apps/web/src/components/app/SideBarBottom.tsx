@@ -1,17 +1,22 @@
 import { IconButton, Tooltip } from '@mui/material';
+import { useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 
 import { ReactComponent as TrashIcon } from '@/assets/icons/delete.svg';
+import { ReactComponent as MoonIcon } from '@/assets/icons/moon.svg';
+import { ReactComponent as SunIcon } from '@/assets/icons/sun.svg';
 import { ReactComponent as TemplateIcon } from '@/assets/icons/template.svg';
 import { useIsOfficialHosted } from '@/components/app/hooks/useServerInfo';
-import { QuickNote } from '@/components/quick-note';
 import { SidebarUpdates } from '@/components/app/SidebarUpdates';
+import { ThemeModeContext } from '@/components/main/useAppThemeMode';
+import { QuickNote } from '@/components/quick-note';
 import { getConfigValue } from '@/utils/runtime-config';
 
 function SideBarBottom({ showWorkspaceActions = true }: { showWorkspaceActions?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { isDark, setDark } = useContext(ThemeModeContext) || {};
   const isOfficial = useIsOfficialHosted();
   const configuredWebsiteUrl = getConfigValue('APPFLOWY_WEBSITE_URL', 'https://hambaft.ir');
   const websiteOrigin = (() => {
@@ -28,11 +33,22 @@ function SideBarBottom({ showWorkspaceActions = true }: { showWorkspaceActions?:
     websiteHost !== 'appflowy.io' &&
     !websiteHost.endsWith('.appflowy.io');
   const templateGalleryUrl = `${websiteOrigin}/templates`;
+  const themeActionLabel = isDark ? t('settings.appearance.themeMode.light') : t('settings.appearance.themeMode.dark');
 
   return (
     <div className={'sticky bottom-0 bg-surface-container-layer-00 px-4'}>
       <div className={'flex items-center  justify-around gap-1 border-t border-border-primary py-4'}>
         <SidebarUpdates />
+        <Tooltip title={themeActionLabel}>
+          <IconButton
+            data-testid='sidebar-theme-toggle'
+            aria-label={themeActionLabel}
+            size={'small'}
+            onClick={() => setDark?.(!isDark)}
+          >
+            {isDark ? <SunIcon /> : <MoonIcon />}
+          </IconButton>
+        </Tooltip>
         {showWorkspaceActions && (isOfficial || usesHambaftWebsite) && (
           <Tooltip title={t('template.label')}>
             <IconButton
