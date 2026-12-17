@@ -27,6 +27,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPrintDesignerOptions, type PrintDesignerThemeTokens } from './designer-options';
 import { FigmaLTheme } from './figmal-theme';
 import { alignBoxes, anchorBoxes, canFitPage, reorderLayers, toggleLayerSelection, type AlignAction } from './geometry';
+import { PRINT_ASSET_FILE_LIMIT, PRINT_ASSET_LIMIT, readPrintAssets, writePrintAssets, type PrintAsset } from './print-assets';
 
 import type { PrintEditorLabels, PrintFieldSource, PrintSourceCatalog, PrintSubtableSource } from './contracts';
 import type { Schema, Template } from '@pdfme/common';
@@ -59,6 +60,7 @@ type InitMessage = {
   language: 'fa' | 'en';
   labels: Record<string, string>;
   editorLabels: PrintEditorLabels;
+  assetStorageKey: string | null;
   catalog: PrintSourceCatalog;
   chrome: EditorChrome;
   hostState: HostState;
@@ -142,10 +144,10 @@ function ColorInput({ label, value, onChange }: { label: string; value: string; 
   const [draft, setDraft] = useState(value);
 
   useEffect(() => { setDraft(value); }, [value]);
-  return <TextInput label={label} value={draft} onChange={(next) => {
+  return <div className='print-editor-color-control'><TextInput label={label} value={draft} onChange={(next) => {
     setDraft(next);
     if (/^#[0-9a-f]{6}$/i.test(next)) onChange(next);
-  }} />;
+  }} /><input type='color' aria-label={label} value={/^#[0-9a-f]{6}$/i.test(draft) ? draft : '#ffffff'} onChange={(event) => { setDraft(event.target.value); onChange(event.target.value); }} /></div>;
 }
 
 function TableTextInput({ label, description, value, onCommit }: {
@@ -232,6 +234,13 @@ export default function CanvasEditorPage() {
   const [subtableSelections, setSubtableSelections] = useState<Record<string, string[]>>({});
   const [pageInfo, setPageInfo] = useState({ currentPage: 0, totalPages: 1 });
   const [imageFile, setImageFile] = useState<File | File[] | null>(null);
+  const [assetFile, setAssetFile] = useState<File | File[] | null>(null);
+  const [assetKey, setAssetKey] = useState<string | null>(null);
+  const [assets, setAssets] = useState<PrintAsset[]>([]);
+  const assetsRef = useRef<PrintAsset[]>([]);
+  const [assetError, setAssetError] = useState(false);
+
+  assetsRef.current = assets;
   const [hostState, setHostState] = useState<HostState>({
     name: '',
     designerStatus: 'loading',
@@ -297,6 +306,10 @@ export default function CanvasEditorPage() {
       }
 
       setChrome(message.chrome);
+      setAssetKey(typeof message.assetStorageKey === 'string' ? message.assetStorageKey : null);
+      try { setAssets(typeof message.assetStorageKey === 'string' ? readPrintAssets(window.localStorage, message.assetStorageKey) : []); } catch { setAssets([]); }
+
+      setAssetError(false);
       setTemplateState(message.template);
       setEditorLabels(message.editorLabels);
       setCatalog(message.catalog);
@@ -554,6 +567,52 @@ export default function CanvasEditorPage() {
     reader.readAsDataURL(file);
   };
 
+  const saveAsset = (files: File | File[] | null) => {
+    setAssetFile(files);
+    const file = Array.isArray(files) ? files[0] : files;
+
+    if (!file) return;
+    if (!assetKey || assets.length >= PRINT_ASSET_LIMIT || file.size > PRINT_ASSET_FILE_LIMIT || !['image/png', 'image/jpeg'].includes(file.type)) {
+      setAssetError(true);
+      return;
+    }
+
+    const reader = new FileReader();
+
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') { setAssetError(true); return; }
+
+      const next = [...assetsRef.current, { id: randomSchemaName('asset'), name: file.name.slice(0, 120), data: reader.result }];
+
+      try {
+        if (!writePrintAssets(window.localStorage, assetKey, next)) { setAssetError(true); return; }
+
+        assetsRef.current = next;
+
+        setAssets(next);
+        setAssetError(false);
+        setAssetFile(null);
+      } catch { setAssetError(true); }
+    };
+
+    reader.onerror = () => setAssetError(true);
+    reader.readAsDataURL(file);
+  };
+
+  const removeAsset = (id: string) => {
+    if (!assetKey) return;
+    const next = assets.filter((asset) => asset.id !== id);
+
+    try {
+      if (!writePrintAssets(window.localStorage, assetKey, next)) { setAssetError(true); return; }
+
+      assetsRef.current = next;
+
+      setAssets(next);
+      setAssetError(false);
+    } catch { setAssetError(true); }
+  };
+
   const changePage = (delta: number) => {
     const designer = designerRef.current;
 
@@ -726,6 +785,25 @@ export default function CanvasEditorPage() {
                         ))}
                       </div>
                       <div className='print-editor-source-scroll'>
+                        <Card padding={3} variant='transparent'>
+                          <VStack align='stretch' gap={2}>
+                            <Heading level={4}>{editorLabels?.assets}</Heading>
+                            <Text size='sm' color='secondary'>{editorLabels?.assetsHelp}</Text>
+                            <FileInput label={editorLabels?.addAsset || ''} accept='image/png,image/jpeg' maxSize={PRINT_ASSET_FILE_LIMIT} value={assetFile} onChange={saveAsset} isDisabled={!assetKey || assets.length >= PRINT_ASSET_LIMIT} />
+                            {assetError ? <Banner status='error' container='section' collapsible={false} title={editorLabels?.assetError || ''} /> : null}
+                            {assets.map((asset) => (
+                              <HStack key={asset.id} align='center' gap={2}>
+                                <img className='print-editor-asset-thumb' src={asset.data} alt='' />
+                                <Button label={asset.name} size='sm' variant='secondary' onClick={() => {
+                                  const schema = schemaDefaultsRef.current.image;
+
+                                  if (schema) addCanvasSchema({ ...schema, name: randomSchemaName('af_image'), content: asset.data, position: { ...schema.position } });
+                                }} />
+                                <Button isIconOnly size='sm' variant='secondary' icon={<Trash2 size={16} />} label={`${editorLabels?.removeAsset || ''}: ${asset.name}`} onClick={() => removeAsset(asset.id)} />
+                              </HStack>
+                            ))}
+                          </VStack>
+                        </Card>
                         <Card padding={3} variant='transparent'>
                           <VStack align='stretch' gap={2}>
                             <Heading level={4}>{editorLabels?.layers}</Heading>
@@ -1044,6 +1122,27 @@ export default function CanvasEditorPage() {
                               />
                             ) : <Text size='sm' color='secondary'>{editorLabels.boundTableHelp}</Text>}
                             <Switch label={editorLabels.tableRepeatHead} value={selectedSchema.schema.repeatHead === true} onChange={(repeatHead) => updateSelectedSchema({ repeatHead })} />
+                            {([
+                              ['headStyles', 'fontColor', editorLabels.tableHeadTextColor, '#ffffff'],
+                              ['headStyles', 'backgroundColor', editorLabels.tableHeadBackgroundColor, '#2980ba'],
+                              ['bodyStyles', 'fontColor', editorLabels.tableBodyTextColor, '#000000'],
+                              ['bodyStyles', 'backgroundColor', editorLabels.tableBodyBackgroundColor, '#ffffff'],
+                              ['bodyStyles', 'alternateBackgroundColor', editorLabels.tableAlternateColor, '#f5f5f5'],
+                              ['headStyles', 'borderColor', editorLabels.tableHeadBorderColor, '#000000'],
+                              ['bodyStyles', 'borderColor', editorLabels.tableCellBorderColor, '#888888'],
+                              ['tableStyles', 'borderColor', editorLabels.tableBorderColor, '#000000'],
+                            ] as const).map(([group, property, label, fallback]) => {
+                              const style = isRecord(selectedSchema.schema[group]) ? selectedSchema.schema[group] : {};
+
+                              return <ColorInput key={`${selectedSchema.name}:${group}:${property}`} label={label} value={typeof style[property] === 'string' ? String(style[property]) : fallback} onChange={(value) => updateSelectedSchema({ [group]: { ...style, [property]: value } })} />;
+                            })}
+                            <NumberInput label={editorLabels.tableBorderWidth} min={0} max={20} step={0.1} value={isRecord(selectedSchema.schema.tableStyles) && typeof selectedSchema.schema.tableStyles.borderWidth === 'number' ? selectedSchema.schema.tableStyles.borderWidth : 0} onChange={(borderWidth) => updateSelectedSchema({ tableStyles: { ...(isRecord(selectedSchema.schema.tableStyles) ? selectedSchema.schema.tableStyles : {}), borderWidth } })} />
+                            {(['headStyles', 'bodyStyles'] as const).map((group) => {
+                              const style = isRecord(selectedSchema.schema[group]) ? selectedSchema.schema[group] : {};
+                              const width = isRecord(style.borderWidth) && typeof style.borderWidth.top === 'number' ? style.borderWidth.top : 0;
+
+                              return <NumberInput key={group} label={group === 'headStyles' ? editorLabels.tableHeadBorderWidth : editorLabels.tableCellBorderWidth} min={0} max={20} step={0.1} value={width} onChange={(borderWidth) => updateSelectedSchema({ [group]: { ...style, borderWidth: { top: borderWidth, right: borderWidth, bottom: borderWidth, left: borderWidth } } })} />;
+                            })}
                           </>
                         ) : null}
                         {['text', 'rectangle', 'ellipse', 'line', 'qrcode', 'code128'].includes(selectedSchema.schema.type) ? (
@@ -1051,6 +1150,11 @@ export default function CanvasEditorPage() {
                             updateSelectedSchema(selectedSchema.schema.type === 'text' ? { backgroundColor: color } : ['qrcode', 'code128'].includes(selectedSchema.schema.type) ? { barColor: color } : { color });
                           }} />
                         ) : null}
+                        {['rectangle', 'ellipse'].includes(selectedSchema.schema.type) ? <>
+                          <ColorInput label={editorLabels.shapeBorderColor} value={String(selectedSchema.schema.borderColor || '#000000')} onChange={(borderColor) => updateSelectedSchema({ borderColor })} />
+                          <NumberInput label={editorLabels.shapeBorderWidth} min={0} max={20} step={0.1} value={typeof selectedSchema.schema.borderWidth === 'number' ? selectedSchema.schema.borderWidth : 0} onChange={(borderWidth) => updateSelectedSchema({ borderWidth })} />
+                        </> : null}
+                        {['qrcode', 'code128'].includes(selectedSchema.schema.type) ? <ColorInput label={editorLabels.codeBackgroundColor} value={String(selectedSchema.schema.backgroundColor || '#ffffff')} onChange={(backgroundColor) => updateSelectedSchema({ backgroundColor })} /> : null}
                         <NumberInput label={editorLabels.rotation} min={0} max={360} value={selectedSchema.schema.rotate || 0} onChange={(rotate) => updateSelectedSchema({ rotate })} />
                         <Button icon={<Copy size={16} />} label={editorLabels.duplicate} onClick={duplicateSelectedSchema} variant='secondary' />
                         <Button icon={<Trash2 size={16} />} label={editorLabels.deleteElement} onClick={removeSelectedSchema} variant='destructive' />

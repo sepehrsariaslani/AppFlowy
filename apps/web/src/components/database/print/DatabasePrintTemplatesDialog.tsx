@@ -70,6 +70,9 @@ export default function DatabasePrintTemplatesDialog({
   const currentUser = useCurrentUserOptional();
   const databaseId = database?.get(YjsDatabaseKey.id) || context.databasePageId;
   const storageKey = databasePrintTemplatesStorageKey(context.workspaceId, currentUser?.uid, databaseId);
+  const assetStorageKeyRef = useRef<string | null>(null);
+
+  assetStorageKeyRef.current = storageKey ? `${storageKey}:assets` : null;
   const storage = getDatabasePrintTemplateStorage();
   const [templates, setTemplates] = useState<ReturnType<typeof readDatabasePrintTemplates>>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -272,6 +275,7 @@ export default function DatabasePrintTemplatesDialog({
             language,
             labels,
             editorLabels,
+            assetStorageKey: assetStorageKeyRef.current,
             catalog: sourceCatalogRef.current,
             chrome,
             hostState,

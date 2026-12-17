@@ -118,4 +118,23 @@ export interface PrintEditorLabels {
   fontSemiBold: string;
   fontBold: string;
   fontLegacy: string;
+  assets: string;
+  assetsHelp: string;
+  addAsset: string;
+  removeAsset: string;
+  assetError: string;
+  tableHeadTextColor: string;
+  tableHeadBackgroundColor: string;
+  tableBodyTextColor: string;
+  tableBodyBackgroundColor: string;
+  tableAlternateColor: string;
+  tableBorderColor: string;
+  tableHeadBorderColor: string;
+  tableCellBorderColor: string;
+  tableBorderWidth: string;
+  tableHeadBorderWidth: string;
+  tableCellBorderWidth: string;
+  shapeBorderColor: string;
+  shapeBorderWidth: string;
+  codeBackgroundColor: string;
 }
