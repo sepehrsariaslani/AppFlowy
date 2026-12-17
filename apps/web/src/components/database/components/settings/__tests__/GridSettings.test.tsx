@@ -5,6 +5,24 @@ import GridSettings from '@/components/database/components/settings/GridSettings
 
 import type { ReactNode } from 'react';
 
+const mockDatabaseContext = {
+  workspaceId: 'workspace',
+  databasePageId: 'database',
+  canWrite: false,
+  readOnly: true,
+  isDashboardWidget: false,
+  isDocumentBlock: false,
+};
+
+jest.mock('@/application/database-yjs', () => ({
+  useDatabaseContext: () => mockDatabaseContext,
+  useDatabaseContextOptional: () => mockDatabaseContext,
+}));
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
 jest.mock('@/components/database/components/settings/Properties', () => ({
   __esModule: true,
   default: () => <span>properties</span>,
@@ -26,6 +44,9 @@ jest.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuGroup: ({ children }: { children: ReactNode }) => (
     <div data-testid='grid-settings-actions'>{children}</div>
   ),
+  DropdownMenuItem: ({ children, onSelect, ...props }: { children: ReactNode; onSelect?: () => void }) => (
+    <button onClick={onSelect} {...props}>{children}</button>
+  ),
   DropdownMenuTrigger: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
@@ -39,7 +60,8 @@ describe('GridSettings', () => {
 
     const actions = screen.getByTestId('grid-settings-actions');
 
-    expect(actions.textContent).toBe('propertieslayoutgroup');
+    expect(actions.textContent).toBe('propertieslayoutgroupdatabasePrint.settingsAction');
     expect(actions.querySelector('[data-layout]')?.getAttribute('data-layout')).toBe(String(DatabaseViewLayout.Grid));
+    expect(screen.getByTestId('database-print-templates-settings')).toBeTruthy();
   });
 });

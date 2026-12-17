@@ -5,6 +5,7 @@ import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
 import TimelineLayoutSettings from '@/components/database/components/settings/TimelineLayoutSettings';
 import TimelineSettingGroup from '@/components/database/components/settings/TimelineSettingGroup';
+import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,22 +26,28 @@ export function TimelineSettingsItems() {
 }
 
 function TimelineSettings({ children }: { children: React.ReactNode }) {
+  const printTemplates = useDatabasePrintTemplatesMenu();
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <div className={'h-7 w-7'}>{children}</div>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        onCloseAutoFocus={(e) => e.preventDefault()}
-        side={'bottom'}
-        align={'end'}
-        className={'!min-w-[120px]'}
-      >
-        <DropdownMenuGroup>
-          <TimelineSettingsItems />
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <div className={'h-7 w-7'}>{children}</div>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          side={'bottom'}
+          align={'end'}
+          className={'!min-w-[120px]'}
+        >
+          <DropdownMenuGroup>
+            <TimelineSettingsItems />
+            {printTemplates.menuItem}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {printTemplates.dialog}
+    </>
   );
 }
 

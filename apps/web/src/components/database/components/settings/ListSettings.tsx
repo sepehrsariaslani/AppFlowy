@@ -1,8 +1,9 @@
 import { DatabaseViewLayout } from '@/application/types';
 import Layout from '@/components/database/components/settings/Layout';
-import ListSettingGroup from '@/components/database/components/settings/ListSettingGroup';
-import ListLayoutSettings from '@/components/database/components/settings/ListLayoutSettings';
 import ListKeyboardProperties from '@/components/database/components/settings/ListKeyboardProperties';
+import ListLayoutSettings from '@/components/database/components/settings/ListLayoutSettings';
+import ListSettingGroup from '@/components/database/components/settings/ListSettingGroup';
+import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,22 +27,28 @@ export function ListSettingsItems() {
 }
 
 function ListSettings({ children }: { children: ReactNode }) {
+  const printTemplates = useDatabasePrintTemplatesMenu();
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <div className='h-7 w-7'>{children}</div>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align='end'
-        className='!min-w-[120px]'
-        onCloseAutoFocus={(event) => event.preventDefault()}
-        side='bottom'
-      >
-        <DropdownMenuGroup>
-          <ListSettingsItems />
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <div className='h-7 w-7'>{children}</div>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align='end'
+          className='!min-w-[120px]'
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          side='bottom'
+        >
+          <DropdownMenuGroup>
+            <ListSettingsItems />
+            {printTemplates.menuItem}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {printTemplates.dialog}
+    </>
   );
 }
 

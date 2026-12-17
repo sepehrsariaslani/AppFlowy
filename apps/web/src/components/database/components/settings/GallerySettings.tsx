@@ -8,6 +8,7 @@ import GalleryLayoutSettings, {
 import GallerySettingGroup from '@/components/database/components/settings/GallerySettingGroup';
 import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
+import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -34,11 +35,13 @@ export function GallerySettingsItems() {
 
 export function GallerySettings({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
+  const printTemplates = useDatabasePrintTemplatesMenu();
   const settingsLabel = t('settings.title');
   const trigger = Children.only(children);
 
   return (
-    <DropdownMenu>
+    <>
+      <DropdownMenu>
       <Tooltip>
         <TooltipTrigger asChild>
           <DropdownMenuTrigger aria-label={settingsLabel} asChild>
@@ -54,9 +57,12 @@ export function GallerySettings({ children }: { children: ReactNode }) {
       >
         <DropdownMenuGroup>
           <GallerySettingsItems />
+          {printTemplates.menuItem}
         </DropdownMenuGroup>
       </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenu>
+      {printTemplates.dialog}
+    </>
   );
 }
 

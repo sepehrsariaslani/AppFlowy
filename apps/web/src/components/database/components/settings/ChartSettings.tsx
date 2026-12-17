@@ -8,6 +8,7 @@ import { useSubmenuPointerGuard } from '@/components/_shared/hooks/useSubmenuPoi
 import { ChartSettingsPanel } from '@/components/database/chart/settings/ChartSettingsPanel';
 import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
+import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -66,24 +67,30 @@ function ChartSettingsSubMenu() {
 }
 
 function ChartSettings({ children }: { children: React.ReactNode }) {
+  const printTemplates = useDatabasePrintTemplatesMenu();
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <div className={'h-7 w-7'}>{children}</div>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        onCloseAutoFocus={(e) => e.preventDefault()}
-        side={'bottom'}
-        align={'end'}
-        className={'!min-w-[120px]'}
-      >
-        <DropdownMenuGroup>
-          <Properties />
-          <Layout currentLayout={DatabaseViewLayout.Chart} />
-          <ChartSettingsSubMenu />
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <div className={'h-7 w-7'}>{children}</div>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          side={'bottom'}
+          align={'end'}
+          className={'!min-w-[120px]'}
+        >
+          <DropdownMenuGroup>
+            <Properties />
+            <Layout currentLayout={DatabaseViewLayout.Chart} />
+            <ChartSettingsSubMenu />
+            {printTemplates.menuItem}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {printTemplates.dialog}
+    </>
   );
 }
 

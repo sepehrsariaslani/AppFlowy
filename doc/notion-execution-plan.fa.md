@@ -1,5 +1,12 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## نمایش گزینهٔ قالب چاپ در تنظیمات نمای فهرست و سایر نماها — ۲۰۲۶-۱۲-۱۷
+
+- علت دیده‌نشدن گزینه در تصویر کاربر این بود که منوی قالب چاپ فقط در `GridSettings` قرار داشت؛ نمای «فهرست» از `ListSettings` استفاده می‌کند. منوی مشترک اکنون در تنظیمات Grid، List، Board، Calendar، Chart، Feed، Timeline، Gallery و Form نمایش داده می‌شود. Dashboard چون نمای ردیف‌های دیتابیس نیست، گزینه ندارد.
+- فایل‌ها: `apps/web/src/components/database/print/useDatabasePrintTemplatesMenu.tsx`؛ تنظیمات `BoardSettings.tsx`، `CalendarSettings.tsx`، `ChartSettings.tsx`، `FeedSettings.tsx`، `FormSettings.tsx`، `GallerySettings.tsx`، `GridSettings.tsx`، `ListSettings.tsx` و `TimelineSettings.tsx`؛ آزمون‌های `__tests__/ListSettings.printTemplates.test.tsx` و `__tests__/GridSettings.test.tsx`؛ این برنامه و `doc/notion-feature-parity-roadmap.fa.md`.
+- بررسی: Jest هدفمند ۴ مجموعه و ۷/۷ آزمون موفق؛ پوشش فارسی ۱/۱؛ ESLint بدون خطا و با ۶ هشدار import موجود؛ `git diff --check` موفق؛ Vite build با ۱۴٬۴۵۶ ماژول موفق شد. type-check وب به ۶۸ خطای فایل‌های دیگر رسید و در فایل‌های تنظیمات/منوی چاپ/آزمون‌ها diagnostic نداشت. هشدارهای شناخته‌شدهٔ build دربارهٔ Browserslist، Tailwind، وابستگی PDF و اندازهٔ chunk باقی‌اند.
+- گام بعد: گزینهٔ «قالب‌های چاپ» را از منوی تنظیمات نمای فهرست باز کنید و در مرورگر واردشده ساخت قالب و نمایش PDF را از نظر دیداری بپذیرید؛ این پذیرش تعاملی در این نوبت انجام نشده است.
+
 ## حذف سقف تعداد گام‌های اجرای ایجنت — ۲۰۲۶-۱۲-۱۷
 
 - حلقهٔ runtime دیگر بر اساس `maxSteps` متوقف نمی‌شود؛ مقدارهای قدیمی ۸/۲۰/۵۰ در تنظیمات ذخیره‌شده نادیده گرفته می‌شوند و با ذخیرهٔ بعدی از سند ایجنت حذف خواهند شد. کنترل عددی و نشانگر سقف از ویرایشگر و داشبورد برداشته شدند. متن `step_limit` فقط برای نمایش اجرای قدیمی اصلاح شد.

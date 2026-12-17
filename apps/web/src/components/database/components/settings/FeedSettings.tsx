@@ -2,6 +2,7 @@ import { usePrimaryFieldId } from '@/application/database-yjs';
 import { DatabaseViewLayout } from '@/application/types';
 import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
+import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -24,23 +25,29 @@ export function FeedSettingsItems() {
 }
 
 function FeedSettings({ children }: { children: ReactNode }) {
+  const printTemplates = useDatabasePrintTemplatesMenu();
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <div className='h-7 w-7'>{children}</div>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align='end'
-        className='!min-w-[120px]'
-        data-testid='feed-settings-menu'
-        onCloseAutoFocus={(event) => event.preventDefault()}
-        side='bottom'
-      >
-        <DropdownMenuGroup>
-          <FeedSettingsItems />
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <div className='h-7 w-7'>{children}</div>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align='end'
+          className='!min-w-[120px]'
+          data-testid='feed-settings-menu'
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          side='bottom'
+        >
+          <DropdownMenuGroup>
+            <FeedSettingsItems />
+            {printTemplates.menuItem}
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {printTemplates.dialog}
+    </>
   );
 }
 

@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useDatabaseContext } from '@/application/database-yjs';
-import { DatabaseViewLayout, UIVariant } from '@/application/types';
+import { DatabaseViewLayout } from '@/application/types';
 import GridSettingGroup from '@/components/database/components/settings/GridSettingGroup';
 import Layout from '@/components/database/components/settings/Layout';
 import Properties from '@/components/database/components/settings/Properties';
-import DatabasePrintTemplatesDialog from '@/components/database/print/DatabasePrintTemplatesDialog';
+import { useDatabasePrintTemplatesMenu } from '@/components/database/print/useDatabasePrintTemplatesMenu';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,12 +35,10 @@ export function GridSettingsItems() {
 
 function GridSettings({ children }: { children: ReactNode }) {
   const [adding, setAdding] = useState(false);
-  const [printTemplatesOpen, setPrintTemplatesOpen] = useState(false);
   const { t } = useTranslation();
   const context = useDatabaseContext();
+  const printTemplates = useDatabasePrintTemplatesMenu();
   const canConfigure = context.canWrite === true && !context.readOnly && Boolean(context.loadViewMeta) &&
-    !context.isDashboardWidget && !context.isDocumentBlock && context.dataSource?.type !== 'history';
-  const canManagePrintTemplates = Boolean(context.databasePageId) && context.variant !== UIVariant.Publish &&
     !context.isDashboardWidget && !context.isDocumentBlock && context.dataSource?.type !== 'history';
 
   return (
@@ -57,17 +55,13 @@ function GridSettings({ children }: { children: ReactNode }) {
       >
         <DropdownMenuGroup>
           <GridSettingsItems />
-          {canManagePrintTemplates && (
-            <DropdownMenuItem data-testid='database-print-templates-settings' onSelect={() => setPrintTemplatesOpen(true)}>
-              {t('databasePrint.settingsAction')}
-            </DropdownMenuItem>
-          )}
+          {printTemplates.menuItem}
           {canConfigure && <DropdownMenuItem onSelect={() => setAdding(true)}>{t('relatedSubtables.add')}</DropdownMenuItem>}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
     {adding && <RelatedSubtableSetup onClose={() => setAdding(false)} />}
-    {printTemplatesOpen && <DatabasePrintTemplatesDialog open={printTemplatesOpen} onOpenChange={setPrintTemplatesOpen} />}
+    {printTemplates.dialog}
     </>
   );
 }
