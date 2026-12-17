@@ -14,6 +14,8 @@ type InitMessage = {
   template: Template;
   theme: PrintDesignerThemeTokens;
   mode: 'light' | 'dark';
+  language: 'fa' | 'en';
+  labels: Record<string, string>;
 };
 
 type DesignerHandle = {
@@ -30,6 +32,10 @@ function sendToHost(message: Record<string, unknown>) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
+}
+
+function isDesignerLabels(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every((label) => typeof label === 'string');
 }
 
 export default function CanvasEditorPage() {
@@ -59,7 +65,16 @@ export default function CanvasEditorPage() {
 
       const message = event.data as unknown as InitMessage;
 
-      if (!message.template || !isRecord(message.template) || !isRecord(message.theme)) return;
+      if (
+        !message.template ||
+        !isRecord(message.template) ||
+        !isRecord(message.theme) ||
+        (message.language !== 'fa' && message.language !== 'en') ||
+        !isDesignerLabels(message.labels)
+      ) {
+        sendToHost({ type: 'astryx-print-error' });
+        return;
+      }
 
       setMode(message.mode === 'dark' ? 'dark' : 'light');
       const currentGeneration = ++generation;
@@ -76,7 +91,7 @@ export default function CanvasEditorPage() {
           ]);
 
           if (!fontResponse.ok) throw new Error('font load failed');
-          const fontData = new Uint8Array(await fontResponse.arrayBuffer());
+          const fontData = await fontResponse.arrayBuffer();
 
           if (disposed || currentGeneration !== generation || !hostRef.current) return;
 
@@ -93,7 +108,7 @@ export default function CanvasEditorPage() {
             domContainer: hostRef.current,
             template: message.template,
             plugins,
-            options: createPrintDesignerOptions(fontData, message.theme),
+            options: createPrintDesignerOptions(fontData, message.theme, message.language, message.labels),
           });
 
           if (disposed || currentGeneration !== generation) {

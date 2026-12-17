@@ -2,6 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import DatabasePrintTemplatesDialog from '@/components/database/print/DatabasePrintTemplatesDialog';
 
+const mockDesignerLabels = { cancel: 'لغو', 'schemas.color': 'رنگ' };
+
 jest.mock('@/application/database-yjs', () => ({
   useDatabaseContext: () => ({ workspaceId: 'workspace', databasePageId: 'database' }),
   useDatabase: () => undefined,
@@ -13,7 +15,10 @@ jest.mock('@/components/main/app.hooks', () => ({
 }));
 
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key }),
+  useTranslation: () => ({
+    t: (key: string) => key === 'databasePrint.designerLabels' ? mockDesignerLabels : key,
+    i18n: { language: 'fa-IR', resolvedLanguage: 'fa-IR' },
+  }),
 }));
 
 describe('DatabasePrintTemplatesDialog editor layout', () => {
@@ -40,5 +45,30 @@ describe('DatabasePrintTemplatesDialog editor layout', () => {
     expect(dialog.className).not.toContain('sm:max-w-lg');
     expect(designer.className).toContain('min-h-0');
     expect(designer.className).not.toContain('min-h-[420px]');
+  });
+
+  it('sends Persian labels and the selected app language to the isolated editor', () => {
+    render(<DatabasePrintTemplatesDialog open onOpenChange={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('database-print-template-create'));
+
+    const frame = screen.getByTestId('database-print-designer-frame');
+
+    if (!(frame instanceof HTMLIFrameElement) || !frame.contentWindow) throw new Error('Editor iframe is missing');
+
+    const editorWindow = frame.contentWindow;
+    const postMessage = jest.spyOn(editorWindow, 'postMessage').mockImplementation(() => undefined);
+
+    window.dispatchEvent(new MessageEvent('message', {
+      origin: window.location.origin,
+      source: editorWindow,
+      data: { type: 'astryx-print-ready' },
+    }));
+
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'astryx-print-init',
+      language: 'fa',
+      labels: mockDesignerLabels,
+    }), window.location.origin);
+    postMessage.mockRestore();
   });
 });

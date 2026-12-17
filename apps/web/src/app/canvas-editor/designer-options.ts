@@ -6,13 +6,21 @@ export type PrintDesignerThemeTokens = {
   colorText?: string;
 };
 
-export function createPrintDesignerOptions(fontData: Uint8Array, theme: PrintDesignerThemeTokens): UIOptions {
+export function createPrintDesignerOptions(
+  fontData: ArrayBuffer,
+  theme: PrintDesignerThemeTokens,
+  language: 'fa' | 'en',
+  labels: Record<string, string>,
+): UIOptions {
   return {
     font: {
       Peyda: { data: fontData, fallback: true },
       Roboto: { data: fontData },
     },
-    lang: 'ar',
+    // pdfme has no Persian locale yet. Arabic keeps the editor's RTL layout;
+    // the complete dictionary is supplied through labels in the selected language.
+    lang: language === 'fa' ? 'ar' : 'en',
+    labels,
     sidebarOpen: false,
     theme: { token: theme },
   };

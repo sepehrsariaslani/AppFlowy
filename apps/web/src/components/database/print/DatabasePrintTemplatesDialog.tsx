@@ -38,7 +38,7 @@ export default function DatabasePrintTemplatesDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const context = useDatabaseContext();
   const database = useDatabase();
   const currentUser = useCurrentUserOptional();
@@ -98,8 +98,13 @@ export default function DatabasePrintTemplatesDialog({
           ...(foreground ? { colorText: foreground } : {}),
         };
         const mode = document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light';
+        const language = (i18n.resolvedLanguage || i18n.language).toLowerCase().startsWith('fa') ? 'fa' : 'en';
+        const labels = t('databasePrint.designerLabels', { returnObjects: true }) as unknown as Record<string, string>;
 
-        frame.postMessage({ type: 'astryx-print-init', template: currentEditor.template, theme, mode }, window.location.origin);
+        frame.postMessage(
+          { type: 'astryx-print-init', template: currentEditor.template, theme, mode, language, labels },
+          window.location.origin,
+        );
         return;
       }
 
@@ -138,7 +143,7 @@ export default function DatabasePrintTemplatesDialog({
         pendingTemplateRequestRef.current = null;
       }
     };
-  }, [t]);
+  }, [i18n.language, i18n.resolvedLanguage, t]);
 
   const beginNewTemplate = () => {
     if (!storage || !storageKey) {
