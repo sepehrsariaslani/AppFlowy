@@ -1,5 +1,9 @@
 # Admin Frontend
 
+## Docker build from the AppFlowy monorepo
+
+Use the repository root as the build context with `admin_frontend/Dockerfile.monorepo`. This keeps the Rust workspace under `services/cloud-legacy` and makes the Persian and English translation JSON files under `frontend/resources/translations` available to the compile-time includes.
+
 ## Partial Local Environment
 
 - Go to source root folder of `AppFlowy-Cloud`

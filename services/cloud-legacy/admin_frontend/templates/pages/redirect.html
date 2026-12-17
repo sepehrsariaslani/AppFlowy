@@ -1,11 +1,15 @@
-<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8">
-    <meta http-equiv="refresh" content="0;url={{ redirect_url|escape }}">
-    <title>Redirecting...</title>
-  </head>
-  <body>
-    <p>If you are not redirected, <a href="{{ redirect_url|escape }}">click here</a>.</p>
-  </body>
-</html>
+<!-- prettier-ignore -->
+{% extends "layouts/base.html" %}
+
+<!-- prettier-ignore -->
+{% block title %}{{ web_console.redirect_title|escape }}{% endblock %}
+{% block page_language %}fa{% endblock %}
+{% block page_direction %}rtl{% endblock %}
+
+<!-- prettier-ignore -->
+{% block content %}
+<main class="web-redirect-page">
+  <p role="status">{{ web_console.redirect_body|escape }}</p>
+  <a href="{{ redirect_url|escape }}">{{ web_console.redirect_link|escape }}</a>
+</main>
+{% endblock %}

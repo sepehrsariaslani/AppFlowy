@@ -1,5 +1,16 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## Handoff فعال — پیش‌نمایش کنسول مدیریت از سورس موجود (۲۰۲۶-۱۲-۱۷)
+
+- انتخاب کاربر: کنسول `services/cloud-legacy/admin_frontend` مرجع پنل وب هم‌بافت است. پنل فارسی و RTL است، `lang=fa` و `dir=rtl` را برای ورود و داشبورد می‌گذارد و چهار وزن Peyda را از assets محلی می‌خواند.
+- پورت محلی ۱۸۰۸۶ اکنون image `hambaft/admin_frontend:local-source-fa` را از همین monorepo اجرا می‌کند. مسیر `/console` به `/console/web/login` می‌رود و پاسخ ۲۰۰ شامل `lang=fa`، `dir=rtl`، متن ورود فارسی و CSS پایهٔ Peyda است؛ خود CSS و فایل TTF محلی نیز هر دو ۲۰۰ برمی‌گردند. داشبورد محافظت‌شده و ورود واقعی هنوز بررسی نشده‌اند.
+- فایل‌های این گام: `AGENTS.md`، `frontend/resources/translations/{fa.json,en-US.json}`، `services/cloud-legacy/admin_frontend/{Dockerfile.monorepo,Dockerfile.monorepo.dockerignore,README.md,assets,src,templates,tests/console_render/main.rs}`، این برنامه، `doc/notion-feature-parity-roadmap.fa.md` و `AppFlowy-Web-Preview-Cloud/docker-compose.override.yml` خارج از checkout.
+- فارسی‌سازی شروع شد: پوسته‌های ورود، داشبورد و صفحهٔ کاربر `lang=fa` و `dir=rtl` دارند. مسیر انتقال، callback ورود، بازکردن/بارگیری برنامه و بازگشت از پرداخت هم به پوستهٔ فارسی منتقل شدند؛ کلیدهای تازه در هر دو فایل locale ثبت شده‌اند. تعریف چهار وزن Peyda به `assets/base.css` منتقل شد تا صفحهٔ ورود نیز فونت محلی را بار کند.
+- بررسی‌ها: قالب‌های Askama با fixture مصنوعی ۳۷/۳۷ و اعلان‌های JavaScript فارسی ۷/۷ پاس شدند؛ هر دو JSON معتبرند، `git diff --check` و `rustfmt --check` روی سه فایل Rust پاس شدند. Compose config نیز با فایل‌های واقعی preview و project name درست معتبر است. Docker build از monorepo با `PROFILE=debug` موفق شد و همان کامپایل، وابستگی `axum-extra v0.9.6` را ساخت؛ آزمون کامل `cargo test --lib --offline` هنوز به‌خاطر نبودن آن در cache میزبان اجرا نشده است. `cargo fmt` سراسری روی فایل fixture با تورفتگی ۴ فاصله اختلاف قالب‌بندی می‌دهد.
+- پیش‌نمایش محلی: فقط کانتینر `admin_frontend` با image سورس جدید جایگزین شد؛ ۲۸ کانتینر دیگر دست‌نخورده ماندند. Compose هنگام اجرای با project name اشتباه یک شبکهٔ خالی ساخت و به‌علت subnet هم‌پوشان متوقف شد؛ شبکهٔ خالی حذف شد و سرویس با project `appflowy-web-preview` بالا آمد. Compose هشدار orphan برای سرویس فعال ایجنت داد، ولی آن کانتینر حذف یا متوقف نشد.
+- دیسک: شش worktree تمیز و ادغام‌شده حذف شد؛ دو worktree فعال (پیش‌نمایش ۱۸۰۸۸ و فرایند `esbuild`) حفظ شدند. خوانش‌های اخیر فضای آزاد را بین ۷٫۳ تا ۸٫۵ GiB از ۴۶۰ GiB نشان دادند (۹۹٪ پر). Docker.raw حدود ۴۲ GiB مصرف فیزیکی دارد. `docker system df` نشان داد ۷۳ image، ۵۸ container، ۳۶ volume و ۸٫۹۷ GiB build cache وجود دارد؛ ۱۵٫۱۶ GiB image و کل build cache reclaimable اعلام شده‌اند، اما prune نشده‌اند. snapshot محلی Time Machine پیدا نشد.
+- گام بعد: کاربر می‌تواند `http://appflowy.localhost:18086/console` را باز کند و با نشست مجاز خودش وارد شود. مرورگر این اجرا فقط پاسخ HTML صفحهٔ ورود را تأیید کرد؛ ورود واقعی، داشبورد محافظت‌شده و خطاهای درخواست‌های پس از ورود هنوز بررسی نشده‌اند. پیش از buildهای دیگر باید فضای دیسک را آزاد کرد.
+
 ## زمینهٔ آغازین مشترک برای مدل‌ها — ۲۰۲۶-۱۲-۱۷
 
 - دستور پایهٔ فارسی به همهٔ اجرای چت، ایجنت و trigger افزوده شد: مدل می‌داند داخل هم‌بافت/AppFlowy و برای مدیریت کارها، پروژه‌ها، صفحه‌ها و پایگاه‌های کاربر است؛ پیش از تغییر، ساختار موجود را بررسی می‌کند و وضعیت/اولویت/schema را حدس نمی‌زند. این دستور برای OAuth ChatGPT و Codex مشترک است.

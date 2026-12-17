@@ -1,10 +1,17 @@
-<html>
-  <head>
-    <title>AppFlowy - Redirecting</title>
-  </head>
-  <body>
-    <script type="text/javascript">
-      window.location.replace(`appflowy-flutter://payment-success/${window.location.search}`);
-    </script>
-  </body>
-</html>
+<!-- prettier-ignore -->
+{% extends "layouts/base.html" %}
+
+<!-- prettier-ignore -->
+{% block title %}{{ web_console.payment_return_title|escape }}{% endblock %}
+{% block page_language %}fa{% endblock %}
+{% block page_direction %}rtl{% endblock %}
+
+<!-- prettier-ignore -->
+{% block content %}
+<main class="web-redirect-page">
+  <p role="status">{{ web_console.payment_return_title|escape }}</p>
+</main>
+<script type="text/javascript">
+  window.location.replace(`appflowy-flutter://payment-success/${window.location.search}`);
+</script>
+{% endblock %}

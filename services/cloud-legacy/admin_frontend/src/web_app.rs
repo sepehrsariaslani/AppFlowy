@@ -86,16 +86,34 @@ fn component_router() -> Router<AppState> {
     .route("/admin/sso/:sso_provider_id", get(admin_sso_detail_handler))
 }
 
-async fn open_appflowy_or_download_handler() -> Result<Html<String>, WebAppError> {
-  render_template(templates::OpenAppFlowyOrDownload {})
+async fn open_appflowy_or_download_handler(
+  State(state): State<AppState>,
+) -> Result<Html<String>, WebAppError> {
+  let web_console = crate::i18n::web_console_labels();
+  render_template(templates::OpenAppFlowyOrDownload {
+    path_prefix: &state.config.path_prefix,
+    web_console: &web_console,
+  })
 }
 
-async fn login_callback_handler() -> Result<Html<String>, WebAppError> {
-  render_template(templates::LoginCallback {})
+async fn login_callback_handler(
+  State(state): State<AppState>,
+) -> Result<Html<String>, WebAppError> {
+  let web_console = crate::i18n::web_console_labels();
+  render_template(templates::LoginCallback {
+    path_prefix: &state.config.path_prefix,
+    web_console: &web_console,
+  })
 }
 
-async fn payment_success_handler() -> Result<Html<String>, WebAppError> {
-  render_template(templates::PaymentSuccessRedirect {})
+async fn payment_success_handler(
+  State(state): State<AppState>,
+) -> Result<Html<String>, WebAppError> {
+  let web_console = crate::i18n::web_console_labels();
+  render_template(templates::PaymentSuccessRedirect {
+    path_prefix: &state.config.path_prefix,
+    web_console: &web_console,
+  })
 }
 
 #[derive(serde::Deserialize)]
@@ -164,7 +182,12 @@ async fn login_callback_query_handler(
               query.workspace_member_count.unwrap_or_default()
             );
 
-            let expired_html = render_template(templates::Redirect { redirect_url })?;
+            let web_console = crate::i18n::web_console_labels();
+            let expired_html = render_template(templates::Redirect {
+              redirect_url,
+              path_prefix: &state.config.path_prefix,
+              web_console: &web_console,
+            })?;
             return Ok(expired_html.into_response());
           },
           None => {
@@ -219,7 +242,11 @@ async fn login_callback_query_handler(
             .iter()
             .find(|w| w.invite_id.to_string() == invite_id);
           if found.is_some() {
-            let open_or_dl_html = render_template(templates::OpenAppFlowyOrDownload {})?;
+            let web_console = crate::i18n::web_console_labels();
+            let open_or_dl_html = render_template(templates::OpenAppFlowyOrDownload {
+              path_prefix: &state.config.path_prefix,
+              web_console: &web_console,
+            })?;
             return Ok((jar, open_or_dl_html).into_response());
           }
         }
@@ -240,17 +267,31 @@ async fn login_callback_query_handler(
             query.user_icon.unwrap_or_default(),
             query.workspace_member_count.unwrap_or_default()
           );
-          let redirect_html = render_template(templates::Redirect { redirect_url })?;
+          let web_console = crate::i18n::web_console_labels();
+          let redirect_html = render_template(templates::Redirect {
+            redirect_url,
+            path_prefix: &state.config.path_prefix,
+            web_console: &web_console,
+          })?;
           return Ok(redirect_html.into_response());
         };
-        let open_or_dl_html = render_template(templates::OpenAppFlowyOrDownload {})?;
+        let web_console = crate::i18n::web_console_labels();
+        let open_or_dl_html = render_template(templates::OpenAppFlowyOrDownload {
+          path_prefix: &state.config.path_prefix,
+          web_console: &web_console,
+        })?;
         Ok((jar, open_or_dl_html).into_response())
       },
     },
     None => match query.redirect_to {
       Some(redirect_url) => match urlencoding::decode(&redirect_url).map(String::from) {
         Ok(redirect_url) => {
-          let redirect_html = render_template(templates::Redirect { redirect_url })?;
+          let web_console = crate::i18n::web_console_labels();
+          let redirect_html = render_template(templates::Redirect {
+            redirect_url,
+            path_prefix: &state.config.path_prefix,
+            web_console: &web_console,
+          })?;
           Ok((jar, redirect_html).into_response())
         },
         Err(err) => {

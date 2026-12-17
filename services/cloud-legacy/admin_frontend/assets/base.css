@@ -1,4 +1,37 @@
+@font-face {
+  font-family: "Peyda";
+  src: url("./fonts/peyda/Peyda-Regular.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Peyda";
+  src: url("./fonts/peyda/Peyda-Medium.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Peyda";
+  src: url("./fonts/peyda/Peyda-SemiBold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Peyda";
+  src: url("./fonts/peyda/Peyda-Bold.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
 :root {
+  --app-font-family: "Peyda", "Inter", system-ui, sans-serif;
   --af-background: #1a202c;
   --line-divider: #384967;
   --af-purple: #9327ff;
@@ -13,9 +46,17 @@
 }
 
 body {
-  font-family: sans-serif;
+  font-family: var(--app-font-family);
   background-color: var(--af-background);
   color: #e2e9f2;
+}
+
+.web-redirect-page {
+  max-width: 42rem;
+  margin: max(10vh, 2rem) auto;
+  padding: 1.5rem;
+  line-height: 1.8;
+  text-align: center;
 }
 
 .button {

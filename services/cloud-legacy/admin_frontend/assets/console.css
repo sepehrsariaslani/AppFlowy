@@ -1,39 +1,6 @@
 /* Hambaft admin console tokens mirror the AppFlowy web light/dark theme. */
-@font-face {
-  font-family: "Peyda";
-  src: url("./fonts/peyda/Peyda-Regular.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Peyda";
-  src: url("./fonts/peyda/Peyda-Medium.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Peyda";
-  src: url("./fonts/peyda/Peyda-SemiBold.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Peyda";
-  src: url("./fonts/peyda/Peyda-Bold.ttf") format("truetype");
-  font-style: normal;
-  font-weight: 700;
-  font-display: swap;
-}
-
 :root {
   color-scheme: light;
-  --app-font-family: "Peyda", "Inter", system-ui, sans-serif;
   --console-background: #ffffff;
   --console-surface: #ffffff;
   --console-surface-hover: #f8faff;

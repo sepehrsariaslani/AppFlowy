@@ -1,3 +1,16 @@
+<!-- prettier-ignore -->
+{% extends "layouts/base.html" %}
+
+<!-- prettier-ignore -->
+{% block title %}{{ web_console.login_callback_title|escape }}{% endblock %}
+{% block page_language %}fa{% endblock %}
+{% block page_direction %}rtl{% endblock %}
+
+<!-- prettier-ignore -->
+{% block content %}
+<main class="web-redirect-page" role="status" aria-live="polite">
+  <p>{{ web_console.login_callback_title|escape }}</p>
+</main>
 <script>
   window.onload = function () {
     const current_url = window.location.href;
@@ -17,3 +30,4 @@
     }
   };
 </script>
+{% endblock %}

@@ -33,6 +33,14 @@ mod tests {
         logout: &'static str,
         open_app: &'static str,
         download_app: &'static str,
+        redirect_title: &'static str,
+        redirect_body: &'static str,
+        redirect_link: &'static str,
+        open_app_title: &'static str,
+        open_app_fallback: &'static str,
+        download_app_fallback: &'static str,
+        login_callback_title: &'static str,
+        payment_return_title: &'static str,
     }
 
     static WEB_CONSOLE_LABELS: WebConsoleFixture = WebConsoleFixture {
@@ -48,6 +56,14 @@ mod tests {
         logout: "خروج",
         open_app: "باز کردن هم‌بافت",
         download_app: "بارگیری هم‌بافت",
+        redirect_title: "در حال انتقال…",
+        redirect_body: "اگر به‌طور خودکار منتقل نشدید، از پیوند زیر ادامه دهید.",
+        redirect_link: "ادامه",
+        open_app_title: "در حال باز کردن هم‌بافت",
+        open_app_fallback: "اگر برنامه باز نشد، این پیوند را برای بازکردن انتخاب کنید.",
+        download_app_fallback: "اگر هم‌بافت نصب نیست، نسخهٔ برنامه را دریافت کنید.",
+        login_callback_title: "در حال تکمیل ورود…",
+        payment_return_title: "در حال بازگشت به هم‌بافت…",
     };
 
     struct DashboardMetricFixture {
@@ -132,6 +148,35 @@ mod tests {
         oauth_providers: &'a [&'a str],
         redirect_to: Option<&'a str>,
         oauth_redirect_to: &'a str,
+    }
+
+    #[derive(Template)]
+    #[template(path = "pages/redirect.html")]
+    struct RedirectFixture<'a> {
+        redirect_url: &'a str,
+        path_prefix: &'a str,
+        web_console: &'a WebConsoleFixture,
+    }
+
+    #[derive(Template)]
+    #[template(path = "pages/open_appflowy_or_download.html")]
+    struct OpenAppFlowyOrDownloadFixture<'a> {
+        path_prefix: &'a str,
+        web_console: &'a WebConsoleFixture,
+    }
+
+    #[derive(Template)]
+    #[template(path = "pages/payment_success_redirect.html")]
+    struct PaymentSuccessRedirectFixture<'a> {
+        path_prefix: &'a str,
+        web_console: &'a WebConsoleFixture,
+    }
+
+    #[derive(Template)]
+    #[template(path = "pages/login_callback.html")]
+    struct LoginCallbackFixture<'a> {
+        path_prefix: &'a str,
+        web_console: &'a WebConsoleFixture,
     }
 
     struct HealthCheckFixture {
@@ -1903,7 +1948,7 @@ mod tests {
         assert!(!html.contains("<form"));
         assert!(!html.contains("hx-"));
 
-        let css = include_str!("../../assets/base.css");
+        let css = include_str!("../assets/base.css");
         assert!(css.contains(".console-profile-fa,\nhtml:lang(fa) .console-profile-en {\n  display: none;"));
         assert!(css.contains("html:lang(fa) .console-profile-fa {\n  display: inline;"));
     }
@@ -1963,18 +2008,21 @@ mod tests {
 
     #[test]
     fn console_styles_are_scoped_and_have_directional_layout_and_focus() {
-        let css = include_str!("../../assets/console.css");
+        let css = include_str!("../assets/console.css");
+        let base_css = include_str!("../assets/base.css");
         assert!(css.contains("border-inline-end"));
         assert!(css.contains("text-align: start"));
         assert!(css.contains(":focus-visible"));
         assert!(css.contains("@media (max-width: 760px)"));
         assert!(css.contains("@media (max-width: 480px)"));
         assert!(css.contains("flex-direction: column"));
-        assert_eq!(css.matches("@font-face").count(), 4);
-        assert!(css.contains("./fonts/peyda/Peyda-Regular.ttf"));
-        assert!(css.contains("./fonts/peyda/Peyda-Medium.ttf"));
-        assert!(css.contains("./fonts/peyda/Peyda-SemiBold.ttf"));
-        assert!(css.contains("./fonts/peyda/Peyda-Bold.ttf"));
+        assert_eq!(base_css.matches("@font-face").count(), 4);
+        assert!(base_css.contains("./fonts/peyda/Peyda-Regular.ttf"));
+        assert!(base_css.contains("./fonts/peyda/Peyda-Medium.ttf"));
+        assert!(base_css.contains("./fonts/peyda/Peyda-SemiBold.ttf"));
+        assert!(base_css.contains("./fonts/peyda/Peyda-Bold.ttf"));
+        assert!(base_css.contains("font-family: var(--app-font-family)"));
+        assert!(!css.contains("@font-face"));
         assert!(css.contains("--console-background: #ffffff"));
         assert!(css.contains("--console-background: #21232a"));
         assert!(css.contains("prefers-color-scheme: dark"));
@@ -1999,5 +2047,55 @@ mod tests {
         assert!(html.contains("حذف حساب"));
         assert!(!html.contains("appflowy.io/download"));
         assert!(!html.contains("console.css"));
+    }
+
+    #[test]
+    fn redirect_and_app_return_pages_use_persian_rtl_copy_and_shared_font_assets() {
+        let redirect = RedirectFixture {
+            redirect_url: "/console/web/home?first=1&second=2",
+            path_prefix: "/console",
+            web_console: &WEB_CONSOLE_LABELS,
+        }
+        .render()
+        .unwrap();
+        assert!(redirect.contains(r#"<html lang="fa" dir="rtl">"#));
+        assert!(redirect.contains("در حال انتقال…"));
+        assert!(redirect.contains("اگر به‌طور خودکار منتقل نشدید"));
+        assert!(redirect.contains(r#"href="/console/web/home?first=1&amp;second=2"#));
+        assert!(redirect.contains(r#"href="/console/assets/base.css""#));
+        assert!(!redirect.contains("Redirecting"));
+
+        let open_app = OpenAppFlowyOrDownloadFixture {
+            path_prefix: "/console",
+            web_console: &WEB_CONSOLE_LABELS,
+        }
+        .render()
+        .unwrap();
+        assert!(open_app.contains(r#"<html lang="fa" dir="rtl">"#));
+        assert!(open_app.contains("اگر برنامه باز نشد"));
+        assert!(open_app.contains("بارگیری هم‌بافت"));
+        assert!(open_app.contains("id=\"open-appflowy\""));
+        assert!(open_app.contains("id=\"download-link\""));
+        assert!(!open_app.contains("Opening Hambaft"));
+
+        let payment_return = PaymentSuccessRedirectFixture {
+            path_prefix: "/console",
+            web_console: &WEB_CONSOLE_LABELS,
+        }
+        .render()
+        .unwrap();
+        assert!(payment_return.contains(r#"<html lang="fa" dir="rtl">"#));
+        assert!(payment_return.contains("در حال بازگشت به هم‌بافت…"));
+        assert!(payment_return.contains("appflowy-flutter://payment-success/"));
+
+        let login_callback = LoginCallbackFixture {
+            path_prefix: "/console",
+            web_console: &WEB_CONSOLE_LABELS,
+        }
+        .render()
+        .unwrap();
+        assert!(login_callback.contains(r#"<html lang="fa" dir="rtl">"#));
+        assert!(login_callback.contains("در حال تکمیل ورود…"));
+        assert!(login_callback.contains("/login-callback-query"));
     }
 }

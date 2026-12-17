@@ -14,21 +14,32 @@ use crate::{
 
 #[derive(Template)]
 #[template(path = "pages/redirect.html")]
-pub struct Redirect {
+pub struct Redirect<'a> {
   pub redirect_url: String,
+  pub path_prefix: &'a str,
+  pub web_console: &'a WebConsoleLabels,
 }
 
 #[derive(Template)]
 #[template(path = "pages/open_appflowy_or_download.html")]
-pub struct OpenAppFlowyOrDownload {}
+pub struct OpenAppFlowyOrDownload<'a> {
+  pub path_prefix: &'a str,
+  pub web_console: &'a WebConsoleLabels,
+}
 
 #[derive(Template)]
 #[template(path = "pages/login_callback.html")]
-pub struct LoginCallback {}
+pub struct LoginCallback<'a> {
+  pub path_prefix: &'a str,
+  pub web_console: &'a WebConsoleLabels,
+}
 
 #[derive(Template)]
 #[template(path = "pages/payment_success_redirect.html")]
-pub struct PaymentSuccessRedirect {}
+pub struct PaymentSuccessRedirect<'a> {
+  pub path_prefix: &'a str,
+  pub web_console: &'a WebConsoleLabels,
+}
 
 #[derive(Template)]
 #[template(path = "components/user_usage.html")]
