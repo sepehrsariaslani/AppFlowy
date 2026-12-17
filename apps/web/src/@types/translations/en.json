@@ -153,6 +153,9 @@
     },
     "editorLabels": {
       "layers": "Page layers",
+      "layerPage": "Page",
+      "layerName": "Layer name",
+      "layerNamePlaceholder": "Custom layer name",
       "noLayers": "This page has no elements yet.",
       "layerForward": "Bring layer forward",
       "layerBackward": "Send layer backward",

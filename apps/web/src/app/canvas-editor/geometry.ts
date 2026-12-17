@@ -59,3 +59,8 @@ export function reorderLayers<T extends { name: string }>(layers: T[], name: str
   result.splice(target, 0, layer);
   return result;
 }
+
+export function toggleLayerSelection(names: string[], name: string, additive: boolean): string[] {
+  if (!additive) return [name];
+  return names.includes(name) ? names.filter((item) => item !== name) : [...names, name];
+}

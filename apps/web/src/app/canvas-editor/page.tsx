@@ -21,16 +21,17 @@ import {
   VStack,
 } from '@astryxdesign/core';
 import { Theme } from '@astryxdesign/core/theme';
-import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDown, ArrowUp, Barcode, Circle, Copy, FilePlus2, Image, Minus, MoveHorizontal, QrCode, Save, Space, Square, Table2, Trash2, Type, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDown, ArrowUp, Barcode, Circle, Copy, FilePlus2, Image, Layers, Minus, MoveHorizontal, QrCode, Save, Space, Square, Table2, Trash2, Type, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { createPrintDesignerOptions, type PrintDesignerThemeTokens } from './designer-options';
 import { FigmaLTheme } from './figmal-theme';
-import { alignBoxes, anchorBoxes, canFitPage, reorderLayers, type AlignAction } from './geometry';
+import { alignBoxes, anchorBoxes, canFitPage, reorderLayers, toggleLayerSelection, type AlignAction } from './geometry';
 
 import type { PrintEditorLabels, PrintFieldSource, PrintSourceCatalog, PrintSubtableSource } from './contracts';
 import type { Schema, Template } from '@pdfme/common';
 import type { DesignerSelectedSchema, DesignerSelection } from '@pdfme/ui';
+import type { MouseEvent } from 'react';
 
 type EditorChrome = {
   title: string;
@@ -155,6 +156,17 @@ function TableTextInput({ label, description, value, onCommit }: {
   useEffect(() => { setDraft(value); }, [value]);
   return <TextArea label={label} description={description} value={draft} onChange={setDraft} onBlur={() => {
     if (onCommit(draft) === false) setDraft(value);
+  }} />;
+}
+
+function LayerNameInput({ label, placeholder, value, onCommit }: {
+  label: string; placeholder: string; value: string; onCommit: (name: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => { setDraft(value); }, [value]);
+  return <TextInput label={label} placeholder={placeholder} value={draft} onChange={(name) => setDraft(name.slice(0, 120))} onBlur={() => {
+    if (draft !== value) onCommit(draft);
   }} />;
 }
 
@@ -718,16 +730,31 @@ export default function CanvasEditorPage() {
                           <VStack align='stretch' gap={2}>
                             <Heading level={4}>{editorLabels?.layers}</Heading>
                             {(templateState?.schemas[pageInfo.currentPage]?.length ?? 0) === 0 ? <Text size='sm'>{editorLabels?.noLayers}</Text> : (
-                              <TreeList density='compact' variant='noGuides' aria-label={editorLabels?.layers} items={(templateState?.schemas[pageInfo.currentPage] ?? []).map((schema, index, page) => ({
+                              <TreeList density='compact' variant='lineGuides' aria-label={editorLabels?.layers} items={[{
+                                id: `page-${pageInfo.currentPage}`,
+                                label: `${editorLabels?.layerPage || ''} ${pageNumber.format(pageInfo.currentPage + 1)}`,
+                                isExpanded: true,
+                                startContent: <Layers size={16} aria-hidden />,
+                                children: (templateState?.schemas[pageInfo.currentPage] ?? []).map((schema, index, page) => ({
                                 id: schema.name,
-                                label: schema.type === 'text' && schema.content ? schema.content.slice(0, 40) : ({ image: editorLabels?.addImage, table: editorLabels?.addTable, qrcode: editorLabels?.addQrCode, code128: editorLabels?.addBarcode, rectangle: editorLabels?.addRectangle, ellipse: editorLabels?.addEllipse, line: editorLabels?.addLine } as Record<string, string | undefined>)[schema.type] || editorLabels?.addText,
+                                label: typeof schema.appflowyLayerLabel === 'string' && schema.appflowyLayerLabel.trim() ? schema.appflowyLayerLabel : schema.type === 'text' && schema.content ? schema.content.slice(0, 40) : ({ image: editorLabels?.addImage, table: editorLabels?.addTable, qrcode: editorLabels?.addQrCode, code128: editorLabels?.addBarcode, rectangle: editorLabels?.addRectangle, ellipse: editorLabels?.addEllipse, line: editorLabels?.addLine } as Record<string, string | undefined>)[schema.type] || editorLabels?.addText,
+                                startContent: (() => {
+                                  const Icon = ({ text: Type, image: Image, table: Table2, qrcode: QrCode, code128: Barcode, rectangle: Square, ellipse: Circle, line: Minus } as Record<string, typeof Type>)[schema.type] || Layers;
+
+                                  return <Icon size={16} aria-hidden />;
+                                })(),
                                 isSelected: selection.some((item) => item.name === schema.name),
-                                onClick: () => designerRef.current?.selectSchemas({ pageIndex: pageInfo.currentPage, name: schema.name }, { pageIndex: pageInfo.currentPage }),
+                                onClick: (event: MouseEvent) => {
+                                  const names = toggleLayerSelection(selection.map((item) => item.name), schema.name, event.shiftKey);
+
+                                  designerRef.current?.selectSchemas(names.map((name) => ({ pageIndex: pageInfo.currentPage, name })), { pageIndex: pageInfo.currentPage });
+                                },
                                 endContent: <HStack gap={0}>
                                   <Button isIconOnly size='sm' icon={<ArrowUp size={14} />} label={editorLabels?.layerForward || ''} isDisabled={index === page.length - 1} onClick={(event) => { event.stopPropagation(); moveLayer(schema.name, 1); }} />
                                   <Button isIconOnly size='sm' icon={<ArrowDown size={14} />} label={editorLabels?.layerBackward || ''} isDisabled={index === 0} onClick={(event) => { event.stopPropagation(); moveLayer(schema.name, -1); }} />
                                 </HStack>,
-                              })).reverse()} />
+                              })).reverse(),
+                              }]} />
                             )}
                           </VStack>
                         </Card>
@@ -925,6 +952,7 @@ export default function CanvasEditorPage() {
                         <Heading level={3}>{editorLabels.properties}</Heading>
                         {!selectedSchema ? <Text color='secondary' size='sm'>{editorLabels.selectElement}</Text> : <>
                         <Text size='sm'>{({ text: editorLabels.addText, image: editorLabels.addImage, qrcode: editorLabels.addQrCode, code128: editorLabels.addBarcode, line: editorLabels.addLine, rectangle: editorLabels.addRectangle, ellipse: editorLabels.addEllipse, table: editorLabels.addTable } as Record<string, string>)[selectedSchema.schema.type] || editorLabels.properties}</Text>
+                        <LayerNameInput key={selectedSchema.name} label={editorLabels.layerName} value={typeof selectedSchema.schema.appflowyLayerLabel === 'string' ? selectedSchema.schema.appflowyLayerLabel : ''} placeholder={editorLabels.layerNamePlaceholder} onCommit={(appflowyLayerLabel) => updateSelectedSchema({ appflowyLayerLabel })} />
                         <NumberInput
                           label={editorLabels.xPosition}
                           onChange={(value) => updateSelectedSchema({ position: { ...selectedSchema.schema.position, x: value } })}

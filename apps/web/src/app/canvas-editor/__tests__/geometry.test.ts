@@ -1,4 +1,4 @@
-import { alignBoxes, anchorBoxes, canFitPage, reorderLayers } from '../geometry';
+import { alignBoxes, anchorBoxes, canFitPage, reorderLayers, toggleLayerSelection } from '../geometry';
 
 describe('print layout geometry', () => {
   const page = { width: 210, height: 297 };
@@ -39,5 +39,11 @@ describe('print layout geometry', () => {
     expect(reorderLayers(layers, 'first', 1)).toEqual([layers[1], layers[0]]);
     expect(reorderLayers(layers, 'first', -1)).toEqual(layers);
     expect(layers[0].field).toBe('a');
+  });
+
+  it('supports selecting and deselecting layers with Shift', () => {
+    expect(toggleLayerSelection(['a'], 'b', true)).toEqual(['a', 'b']);
+    expect(toggleLayerSelection(['a', 'b'], 'a', true)).toEqual(['b']);
+    expect(toggleLayerSelection(['a', 'b'], 'c', false)).toEqual(['c']);
   });
 });

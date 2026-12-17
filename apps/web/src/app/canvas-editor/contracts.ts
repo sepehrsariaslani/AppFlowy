@@ -109,6 +109,9 @@ export interface PrintEditorLabels {
   noLayers: string;
   layerForward: string;
   layerBackward: string;
+  layerPage: string;
+  layerName: string;
+  layerNamePlaceholder: string;
   font: string;
   fontRegular: string;
   fontMedium: string;

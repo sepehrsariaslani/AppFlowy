@@ -131,6 +131,22 @@ describe('database print templates', () => {
     });
   });
 
+  it('preserves a custom layer label and its field binding after saving', () => {
+    const template = createDefaultDatabasePrintTemplate([{ id: 'type', name: 'نوع', type: FieldType.RichText }]);
+    const value = template.schemas[0].find((item) => item.name === 'af_field_type');
+
+    if (!value) throw new Error('Missing field');
+    value.appflowyLayerLabel = 'وضعیت مشتری';
+    const key = databasePrintTemplatesStorageKey('workspace', 'user', 'database');
+    const localStorage = storage();
+
+    expect(writeDatabasePrintTemplates(localStorage, key, [{ id: 't', name: 'T', template, createdAt: 1, updatedAt: 1 }])).toBe(true);
+    const saved = readDatabasePrintTemplates(localStorage, key)[0].template;
+
+    expect(saved.schemas[0].find((item) => item.name === 'af_field_type')?.appflowyLayerLabel).toBe('وضعیت مشتری');
+    expect(buildDatabasePrintInput(saved, { type: 'فعال' }).af_field_type).toBe('فعال');
+  });
+
   it('round-trips saved templates and rejects malformed or oversized input', () => {
     const localStorage = storage();
     const key = databasePrintTemplatesStorageKey('workspace', 'user', 'database');

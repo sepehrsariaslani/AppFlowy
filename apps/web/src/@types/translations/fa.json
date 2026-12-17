@@ -153,6 +153,9 @@
     },
     "editorLabels": {
       "layers": "لایه‌های این برگه",
+      "layerPage": "برگه",
+      "layerName": "نام لایه",
+      "layerNamePlaceholder": "نام دلخواه لایه",
       "noLayers": "هنوز جزئی در این برگه نیست.",
       "layerForward": "آوردن لایه به جلو",
       "layerBackward": "بردن لایه به عقب",
