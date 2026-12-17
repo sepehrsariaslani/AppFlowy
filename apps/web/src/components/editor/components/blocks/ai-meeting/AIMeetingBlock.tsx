@@ -238,7 +238,9 @@ export const AIMeetingBlock = memo(
           void regenerate.handleTranscriptReady();
         },
       });
+      const showNotesDirectly = data.show_notes_directly === true;
       const showWelcome =
+        !showNotesDirectly &&
         !importer.busy &&
         !regenerate.isRegeneratingSummary &&
         !data.transcript_id &&
@@ -250,19 +252,20 @@ export const AIMeetingBlock = memo(
         return TAB_DEFS.filter((tab) => {
           if (tab.key === 'summary') {
             return Boolean(sectionNodes.summaryNode) &&
-              (hasSummary || regenerate.isRegeneratingSummary || (hasSource && !importer.busy && !readOnly));
+              (showNotesDirectly || hasSummary || regenerate.isRegeneratingSummary || (hasSource && !importer.busy && !readOnly));
           }
 
           if (tab.key === 'transcript') {
-            return Boolean(sectionNodes.transcriptNode) && (hasTranscript || importer.busy || Boolean(data.transcript_id));
+            return Boolean(sectionNodes.transcriptNode) &&
+              (showNotesDirectly || hasTranscript || importer.busy || Boolean(data.transcript_id));
           }
 
           return Boolean(sectionNodes.notesNode);
         });
-      }, [sectionNodes, importer.busy, data.transcript_id, regenerate.isRegeneratingSummary, hasSummary, hasTranscript, hasSource, readOnly]);
+      }, [sectionNodes, importer.busy, data.transcript_id, regenerate.isRegeneratingSummary, hasSummary, hasTranscript, hasSource, readOnly, showNotesDirectly]);
 
-      // Flutter's `show_notes_directly` only skips its welcome screen; it never hides these tabs.
-      const showTabs = !showWelcome && availableTabs.length > 1;
+      // Meeting pages and slash-inserted Notetakers open directly in the same notes-first tabbed editor.
+      const showTabs = showNotesDirectly || (!showWelcome && availableTabs.length > 1);
       const fallbackTab = availableTabs[0] ?? TAB_DEFS[1];
       // `selected_tab_index` is a position in Flutter's tabs. As in Flutter, work running or pending
       // here counts toward the tab it fills: summary generation or its error keeps Summary, and an
@@ -277,7 +280,10 @@ export const AIMeetingBlock = memo(
       // Like Flutter, an index outside its tabs selects the first tab.
       const storedTab = flutterTabs[storedIndex] ?? flutterTabs[0];
       const storedTabIndex = availableTabs.findIndex((tab) => tab.key === storedTab);
-      const selectedIndex = readOnly || storedTabIndex < 0 ? 0 : storedTabIndex;
+      const notesIndex = availableTabs.findIndex((tab) => tab.key === 'notes');
+      const selectedIndex = readOnly
+        ? (showNotesDirectly && notesIndex >= 0 ? notesIndex : 0)
+        : storedTabIndex < 0 ? 0 : storedTabIndex;
       // Start on the resolved tab: syncing only in the effect would paint the first tab for a frame.
       const [activeIndex, setActiveIndex] = useState(selectedIndex);
 

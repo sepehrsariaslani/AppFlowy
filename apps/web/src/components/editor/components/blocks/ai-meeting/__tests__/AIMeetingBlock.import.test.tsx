@@ -108,6 +108,16 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Flutter transcript block integration', () => {
+  it('opens a fresh Notetaker directly on Notes with all three tabs visible', () => {
+    const { container } = renderBlock(meeting({ show_notes_directly: true }));
+
+    expect(screen.getByRole('button', { name: 'Summary' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Notes' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Transcript' })).toBeTruthy();
+    expect(screen.queryByText(translations.document.aiMeeting.import.welcome)).toBeNull();
+    expect(container.querySelector('.ai-meeting-content')?.classList.contains('hidden')).toBe(false);
+  });
+
   it('does not tell users to ask an administrator when local transcription is selected', () => {
     mockAIEnabled = false;
     renderBlock();

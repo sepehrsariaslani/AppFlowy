@@ -10,7 +10,15 @@ describe('native Notetaker page builder', () => {
 
     expect(page.layout).toBe(ViewLayout.Document);
     expect(meeting.type).toBe(BlockType.AIMeetingBlock);
-    expect(meeting.data).toMatchObject({ title: 'New meeting', transcription_type: 'localModel', meeting_source: 'appflowy_web' });
+    expect(meeting.data).toMatchObject({
+      title: 'New meeting',
+      date: '2026-12-16T08:00:00.000Z',
+      created_at: '2026-12-16T08:00:00.000Z',
+      recording_state: 'idle',
+      transcription_type: 'localModel',
+      meeting_source: 'appflowy_web',
+      show_notes_directly: true,
+    });
     expect(meeting.children.map((child) => child.type)).toEqual([
       BlockType.AIMeetingSummaryBlock,
       BlockType.AIMeetingNotesBlock,

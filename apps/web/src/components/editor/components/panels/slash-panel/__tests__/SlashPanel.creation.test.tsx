@@ -3,7 +3,8 @@ import { ReactNode, StrictMode } from 'react';
 import { createEditor, Editor } from 'slate';
 
 import type { WorkspaceDatabaseWithViews } from '@/application/services/services.type';
-import { ViewLayout } from '@/application/types';
+import { CustomEditor } from '@/application/slate-yjs/command';
+import { BlockType, ViewLayout } from '@/application/types';
 import { notify } from '@/components/_shared/notify';
 import { DatabaseViewCreationAction } from '@/components/app/hooks/useDatabaseViewCreation';
 
@@ -23,6 +24,7 @@ const mockCreateLinkedView = jest.fn();
 let mockBlockEntry: unknown;
 const mockCapturedBlockIds: string[] = [];
 const mockPlaceBlock = jest.fn();
+const mockInitializeMeetingSections = jest.fn();
 const mockCheckCreation = jest.fn();
 const mockCreationOptions = jest.fn();
 const mockTranslate = (key: string) => key;
@@ -51,6 +53,9 @@ jest.mock('slate-react', () => ({
 }));
 jest.mock('@/components/app/app.hooks', () => ({ useAIEnabled: () => false }));
 jest.mock('@/components/app/hooks/useMeetingEnabled', () => ({ useMeetingEnabled: () => mockMeetingEnabled }));
+jest.mock('@/components/editor/components/blocks/ai-meeting/ai-meeting.import', () => ({
+  initializeMeetingSections: (...args: unknown[]) => mockInitializeMeetingSections(...args),
+}));
 jest.mock('@/components/chat', () => ({ useAIWriter: () => ({}) }));
 jest.mock('@/components/_shared/notify', () => ({ notify: { error: jest.fn() } }));
 jest.mock('@/components/_shared/popover', () => ({
@@ -434,6 +439,12 @@ describe('slash Notetaker availability', () => {
     mockSearch = '';
     mockMeetingEnabled = true;
     mockEditor.selection = null;
+    mockInitializeMeetingSections.mockReset();
+  });
+
+  afterEach(() => {
+    mockBlockEntry = undefined;
+    jest.restoreAllMocks();
   });
 
   it('offers Notetaker when local transcription is enabled without workspace AI', () => {
@@ -443,5 +454,30 @@ describe('slash Notetaker availability', () => {
 
     expect(notetaker.getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.queryByTestId('slash-menu-askAIAnything')).toBeNull();
+  });
+
+  it('inserts the same notes-first Notetaker data used by the Meetings page', () => {
+    mockBlockEntry = [{ blockId: 'slash-block', type: BlockType.Paragraph, children: [{ text: '/' }] }, [0]];
+    const readText = jest.spyOn(CustomEditor, 'getBlockTextContent').mockReturnValue('');
+    const turnToBlock = jest.spyOn(CustomEditor, 'turnToBlock').mockReturnValue('meeting-block');
+
+    render(<SlashPanel setEmojiPosition={jest.fn()} />);
+    fireEvent.click(screen.getByTestId('slash-menu-aiTranscript'));
+
+    expect(readText).toHaveBeenCalled();
+    expect(turnToBlock).toHaveBeenCalledWith(
+      mockEditor,
+      'slash-block',
+      BlockType.AIMeetingBlock,
+      expect.objectContaining({
+        title: 'meetings.defaultTitle',
+        recording_state: 'idle',
+        transcription_type: 'localModel',
+        meeting_source: 'appflowy_web',
+        show_notes_directly: true,
+        date: expect.any(String),
+      })
+    );
+    expect(mockInitializeMeetingSections).toHaveBeenCalledWith(mockEditor, 'meeting-block');
   });
 });

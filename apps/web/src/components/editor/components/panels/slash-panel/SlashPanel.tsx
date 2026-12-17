@@ -17,6 +17,7 @@ import { Editor, Element, RangeRef, Transforms } from 'slate';
 import { ReactEditor, useSlateStatic } from 'slate-react';
 
 import { isDatabaseBlockType } from '@/application/database-block';
+import { newNotetakerBlockData } from '@/application/integrations/meeting-page';
 import { createDatabaseDashboardPageViaGrid } from '@/application/database-yjs/dashboard-page';
 import { createLinkedDatabaseViewForLayout } from '@/application/database-yjs/linked-view-creation';
 import { createLinkedDefaultDatabaseView } from '@/application/database-yjs/creation/create-linked-default-view';
@@ -33,7 +34,6 @@ import {
 import { getBlockIndex, getParent } from '@/application/slate-yjs/utils/yjs';
 import {
   AlignType,
-  AIMeetingBlockData,
   AudioBlockData,
   AudioUrlType,
   BlockData,
@@ -944,14 +944,7 @@ export function SlashPanel({
         icon: <TranscriptIcon />,
         group: SlashMenuGroupKey.Suggested,
         keywords: ['ai', 'notetaker', 'note taker', 'transcript', 'transcription', 'meeting', 'audio', 'video'],
-        onClick: () =>
-          turnInto(BlockType.AIMeetingBlock, {
-            title: '',
-            recording_state: 'idle',
-            transcription_type: 'none',
-            recording_provider: 'localModel',
-            created_at: new Date().toISOString(),
-          } as AIMeetingBlockData),
+        onClick: () => turnInto(BlockType.AIMeetingBlock, newNotetakerBlockData(t('meetings.defaultTitle'))),
       },
       ...(aiEnabled
         ? [

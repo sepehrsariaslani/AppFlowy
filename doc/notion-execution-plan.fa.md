@@ -115,9 +115,10 @@
 ## نمایش Notetaker پیش از تنظیم مدل — ۲۰۲۶-۱۲-۱۷
 
 - گزینهٔ «Notetaker» همیشه در گروه «پیشنهادی» منوی `/` دیده می‌شود؛ تنظیم‌نبودن AI فضای کاری یا مدل محلی دیگر آن را پنهان نمی‌کند. بلاک بومی جلسه کنترل تنظیمات دارد و اگر مدل محلی هنوز وصل نشده باشد، شروع رونویسی پنجرهٔ تنظیم را باز می‌کند.
-- فایل‌ها: `apps/web/src/components/editor/components/panels/slash-panel/{SlashPanel.tsx,slash-menu-options.ts}`, `apps/web/src/components/editor/components/blocks/ai-meeting/AIMeetingBlock.tsx` و ترجمه‌های `en.json`/`fa.json`.
-- بررسی این نوبت: آزمون خودکار و مرورگر اجرا نشدند؛ `git diff --check` پس از تکمیل تغییرها اجرا می‌شود. اتصال نشست واردشده و ذخیرهٔ یادداشت Cloud هنوز تأیید نشده است.
-- گام بعد: وب را از commit تازه بارگذاری کنید، `/` بزنید، Notetaker را وارد کنید و در تنظیمات بلاک سرویس محلی/توکن را تست و ذخیره کنید؛ سپس ضبط و ذخیرهٔ رونوشت را بپذیرید.
+- درج از `/` اکنون همان دادهٔ آغازین صفحهٔ «جلسهٔ جدید» را می‌سازد. `show_notes_directly` واقعاً صفحهٔ خوشامد را رد می‌کند؛ خلاصه، یادداشت و رونوشت دیده می‌شوند و یادداشت‌ها انتخاب نخست هستند، حتی پیش از ضبط.
+- فایل‌ها: `apps/web/src/application/integrations/meeting-page.ts`، `apps/web/src/components/editor/components/panels/slash-panel/SlashPanel.tsx`، `apps/web/src/components/editor/components/blocks/ai-meeting/AIMeetingBlock.tsx` و آزمون‌های `meeting-page.test.ts`، `SlashPanel.creation.test.tsx` و `AIMeetingBlock.import.test.tsx`.
+- بررسی این نوبت: Jest هدفمند ۳ مجموعه و ۵۵/۵۵، پوشش ترجمهٔ فارسی ۲/۲ و دریافت ماژول تغییرکرده از Vite روی پورت ۸۰۰۳ موفق شدند. type-check کامل ۶۸ خطای خارج از فایل‌های این اصلاح دارد. ESLint عادی در `AIMeetingBlock.tsx` ۱۳ تخلف `padding-line-between-statements` گزارش کرد؛ اجرای دوبارهٔ lint فایل‌های تغییرکرده با خاموش‌کردن همین قاعده موفق شد. build به‌دلیل ۵٫۲ GiB فضای آزاد اجرا نشد؛ مرورگر واردشده/ضبط میکروفون هم اجرا نشدند و نشست کاربر و ذخیرهٔ Cloud هنوز تأیید نشده‌اند.
+- گام بعد: در workspace واردشده، از `/` یک Notetaker تازه درج کنید، بازماندن تب‌های فارسی و تمرکز اولیه روی یادداشت‌ها را بررسی کنید؛ سپس تنظیم سرویس محلی، ضبط و ذخیرهٔ رونوشت را با میکروفون واقعی بپذیرید.
 
 ## دسترسی پیام‌رسان از نوار کناری سراسری — ۲۰۲۶-۱۲-۱۷
 

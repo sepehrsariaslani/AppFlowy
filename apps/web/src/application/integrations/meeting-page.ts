@@ -1,5 +1,5 @@
 import { CalendarEvent } from '@/application/integrations/google-calendar';
-import { BlockType, CreatePagePayload, SpacePermission, ViewLayout } from '@/application/types';
+import { AIMeetingBlockData, BlockType, CreatePagePayload, SpacePermission, ViewLayout } from '@/application/types';
 import { AppOperationsContextType } from '@/components/app/contexts/AppOperationsContext';
 
 export function calendarMeetingPage(event: CalendarEvent, title: string, attendeesLabel: string): CreatePagePayload {
@@ -50,6 +50,19 @@ export function calendarMeetingPage(event: CalendarEvent, title: string, attende
   };
 }
 
+/** Shared defaults for a new, editable Notetaker block in a document. */
+export function newNotetakerBlockData(title: string, date = new Date()): AIMeetingBlockData {
+  return {
+    title,
+    date: date.toISOString(),
+    recording_state: 'idle',
+    transcription_type: 'localModel',
+    created_at: date.toISOString(),
+    meeting_source: 'appflowy_web',
+    show_notes_directly: true,
+  };
+}
+
 /** A native AppFlowy document containing the same editable AI meeting datatype used by calendar notes. */
 export function newNotetakerPage(title: string, date = new Date()): CreatePagePayload {
   return {
@@ -60,15 +73,7 @@ export function newNotetakerPage(title: string, date = new Date()): CreatePagePa
       children: [
         {
           type: BlockType.AIMeetingBlock,
-          data: {
-            title,
-            date: date.toISOString(),
-            recording_state: 'idle',
-            transcription_type: 'localModel',
-            created_at: date.toISOString(),
-            meeting_source: 'appflowy_web',
-            show_notes_directly: true,
-          },
+          data: newNotetakerBlockData(title, date),
           children: [
             { type: BlockType.AIMeetingSummaryBlock, children: [] },
             {

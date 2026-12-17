@@ -5046,8 +5046,9 @@ Notion Mail در [۲۲ سپتامبر ۲۰۲۶ تعطیل شد](https://www.noti
 ## نمایش و تنظیم Notetaker از منوی `/` — ۲۰۲۶-۱۲-۱۷
 
 - گزینهٔ Notetaker دیگر به فعال‌بودن AI فضای کاری یا ذخیره‌شدن توکن محلی وابسته نیست و در گروه «پیشنهادی» نمایش داده می‌شود. بلاک جلسه کنترل تنظیمات دارد؛ اگر سرویس محلی آماده نباشد، شروع رونویسی پنجرهٔ تنظیم را باز می‌کند.
-- فایل‌ها: `apps/web/src/components/editor/components/panels/slash-panel/{SlashPanel.tsx,slash-menu-options.ts}`, `apps/web/src/components/editor/components/blocks/ai-meeting/AIMeetingBlock.tsx`, ترجمه‌های `en.json`/`fa.json` و همین برنامه/نقشهٔ راه.
-- آزمون خودکار و مرورگر در این نوبت اجرا نشدند. گام بعد: پس از بارگذاری نسخهٔ جدید، `/` → Notetaker، تست اتصال محلی، و ضبط/ذخیرهٔ رونوشت را با نشست واقعی بپذیرید.
+- درج Notetaker از `/` اکنون از همان داده‌های صفحهٔ «جلسهٔ جدید» استفاده می‌کند. در حالت خالی، پرچم `show_notes_directly` صفحهٔ خوشامد را رد می‌کند؛ هر سه تب حاضرند و «یادداشت‌ها» انتخاب می‌شود.
+- فایل‌ها: `apps/web/src/application/integrations/meeting-page.ts`، `apps/web/src/components/editor/components/panels/slash-panel/SlashPanel.tsx` و `apps/web/src/components/editor/components/blocks/ai-meeting/AIMeetingBlock.tsx`؛ آزمون رگرسیون در `meeting-page.test.ts`، `SlashPanel.creation.test.tsx` و `AIMeetingBlock.import.test.tsx`.
+- Jest هدفمند ۳ مجموعه و ۵۵/۵۵، پوشش ترجمهٔ فارسی ۲/۲ و دریافت ماژول تغییرکرده از Vite پورت ۸۰۰۳ موفق شدند. type-check وب ۶۸ خطای خارج از فایل‌های اصلاح دارد؛ lint نیز با خاموش‌کردن قاعدهٔ قالب‌بندی قدیمی موفق شد. به‌علت ۵٫۲ GiB فضای آزاد build اجرا نشد. مرورگر واردشده، ضبط واقعی میکروفون و ذخیرهٔ Cloud هنوز بررسی نشده‌اند؛ گام بعد، پذیرش همین مسیر با نشست واقعی است.
 
 ## پنل مدیر برای مدل‌های GGUF نصب‌شدهٔ Notetaker
 
