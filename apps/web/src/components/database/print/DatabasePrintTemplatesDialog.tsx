@@ -2,6 +2,7 @@ import { nanoid } from 'nanoid';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { isTrustedPrintEditorMessage, readDatabasePrintTemplate } from '@/application/database-print-template-bridge';
 import {
   createDefaultDatabasePrintTemplate,
   DATABASE_PRINTABLE_FIELD_TYPES,
@@ -20,10 +21,6 @@ import { Input } from '@/components/ui/input';
 
 import type { Template } from '@pdfme/common';
 
-type DesignerHandle = {
-  getTemplate: () => Template;
-};
-
 type EditorState = {
   id: string | null;
   name: string;
@@ -32,92 +29,6 @@ type EditorState = {
 };
 
 type DesignerStatus = 'loading' | 'ready' | 'error';
-
-function PdfmeDesignerCanvas({
-  template,
-  onReady,
-  onChange,
-  onStatus,
-}: {
-  template: Template;
-  onReady: (designer: DesignerHandle) => void;
-  onChange: (template: Template) => void;
-  onStatus: (status: DesignerStatus) => void;
-}) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const onReadyRef = useRef(onReady);
-  const onChangeRef = useRef(onChange);
-  const onStatusRef = useRef(onStatus);
-
-  onReadyRef.current = onReady;
-  onChangeRef.current = onChange;
-  onStatusRef.current = onStatus;
-
-  useEffect(() => {
-    let cancelled = false;
-    let designer: (DesignerHandle & { destroy: () => void; onChangeTemplate: (callback: (next: Template) => void) => void }) | undefined;
-
-    onStatusRef.current('loading');
-
-    void Promise.all([
-      import('@pdfme/ui'),
-      import('@pdfme/schemas'),
-      import('@/application/peyda-print-font'),
-    ]).then(async ([ui, schemas, fontModule]) => {
-      const fontData = await fontModule.loadPeydaPrintFont();
-
-      if (cancelled || !containerRef.current) return;
-
-      const font = {
-        Peyda: { data: fontData, fallback: true },
-        Roboto: { data: fontData },
-      };
-      const plugins = {
-        ...schemas.builtInPlugins,
-        image: schemas.image,
-        qrcode: schemas.barcodes.qrcode,
-        code128: schemas.barcodes.code128,
-        line: schemas.line,
-        rectangle: schemas.rectangle,
-        ellipse: schemas.ellipse,
-      };
-      const computed = getComputedStyle(document.documentElement);
-      const primary = computed.getPropertyValue('--primary').trim();
-      const surface = computed.getPropertyValue('--bg-body').trim();
-      const foreground = computed.getPropertyValue('--text-primary').trim();
-      const themeToken = {
-        ...(primary ? { colorPrimary: primary.includes(' ') ? `hsl(${primary})` : primary } : {}),
-        ...(surface ? { colorBgBase: surface } : {}),
-        ...(foreground ? { colorText: foreground } : {}),
-      };
-
-      designer = new ui.Designer({
-        domContainer: containerRef.current,
-        template,
-        plugins,
-        options: { font, lang: 'ar', theme: { token: themeToken }, sidebarOpen: true },
-      });
-      designer.onChangeTemplate((next) => onChangeRef.current(next));
-
-      if (cancelled) {
-        designer.destroy();
-        return;
-      }
-
-      onReadyRef.current(designer);
-      onStatusRef.current('ready');
-    }).catch(() => {
-      if (!cancelled) onStatusRef.current('error');
-    });
-
-    return () => {
-      cancelled = true;
-      designer?.destroy();
-    };
-  }, [template]);
-
-  return <div ref={containerRef} className='h-full min-h-[420px] w-full overflow-hidden rounded-md' dir='rtl' lang='fa' />;
-}
 
 export default function DatabasePrintTemplatesDialog({
   open,
@@ -140,8 +51,18 @@ export default function DatabasePrintTemplatesDialog({
   const [designerError, setDesignerError] = useState('');
   const [error, setError] = useState('');
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
-  const designerRef = useRef<DesignerHandle | null>(null);
-  const changedTemplateRef = useRef<Template | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const editorRef = useRef<EditorState | null>(null);
+  const saveInFlightRef = useRef(false);
+  const pendingTemplateRequestRef = useRef<{
+    requestId: string;
+    resolve: (template: Template) => void;
+    reject: () => void;
+    timeoutId: number;
+  } | null>(null);
+
+  editorRef.current = editor;
 
   const printableFields = useMemo(() => properties
     .filter((property) => property.visible && DATABASE_PRINTABLE_FIELD_TYPES.has(property.type))
@@ -155,6 +76,69 @@ export default function DatabasePrintTemplatesDialog({
     setDeleteConfirmId(null);
   }, [open, storage, storageKey]);
 
+  useEffect(() => {
+    const handleEditorMessage = (event: MessageEvent<unknown>) => {
+      const frame = iframeRef.current?.contentWindow;
+      const currentEditor = editorRef.current;
+
+      if (!isTrustedPrintEditorMessage(event, frame, window.location.origin) || !frame || !currentEditor) return;
+      if (typeof event.data !== 'object' || event.data === null || !('type' in event.data)) return;
+
+      const message = event.data as { type: string; template?: unknown; requestId?: unknown };
+
+      if (message.type === 'astryx-print-ready') {
+        const computed = getComputedStyle(document.documentElement);
+        const primary = computed.getPropertyValue('--primary').trim();
+        const surface = computed.getPropertyValue('--bg-body').trim();
+        const foreground = computed.getPropertyValue('--text-primary').trim();
+        const theme = {
+          ...(primary ? { colorPrimary: primary.includes(' ') ? `hsl(${primary})` : primary } : {}),
+          ...(surface ? { colorBgBase: surface } : {}),
+          ...(foreground ? { colorText: foreground } : {}),
+        };
+        const mode = document.documentElement.getAttribute('data-dark-mode') === 'true' ? 'dark' : 'light';
+
+        frame.postMessage({ type: 'astryx-print-init', template: currentEditor.template, theme, mode }, window.location.origin);
+        return;
+      }
+
+      if (message.type === 'astryx-print-loaded') {
+        setDesignerStatus('ready');
+        setDesignerError('');
+        return;
+      }
+
+      if (message.type === 'astryx-print-error') {
+        setDesignerStatus('error');
+        setDesignerError(t('databasePrint.designerLoadFailed'));
+        return;
+      }
+
+      if (message.type === 'astryx-print-current-template' && typeof message.requestId === 'string') {
+        const template = readDatabasePrintTemplate(message.template);
+        const pending = pendingTemplateRequestRef.current;
+
+        if (!template || !pending || pending.requestId !== message.requestId) return;
+        window.clearTimeout(pending.timeoutId);
+        pendingTemplateRequestRef.current = null;
+        pending.resolve(template);
+      }
+    };
+
+    window.addEventListener('message', handleEditorMessage);
+
+    return () => {
+      window.removeEventListener('message', handleEditorMessage);
+      const pending = pendingTemplateRequestRef.current;
+
+      if (pending) {
+        window.clearTimeout(pending.timeoutId);
+        pending.reject();
+        pendingTemplateRequestRef.current = null;
+      }
+    };
+  }, [t]);
+
   const beginNewTemplate = () => {
     if (!storage || !storageKey) {
       setError(t('databasePrint.personalStorageUnavailable'));
@@ -164,23 +148,19 @@ export default function DatabasePrintTemplatesDialog({
     const now = Date.now();
     const template = createDefaultDatabasePrintTemplate(printableFields);
 
-    changedTemplateRef.current = template;
-    designerRef.current = null;
     setDesignerStatus('loading');
     setDesignerError('');
     setEditor({ id: null, name: t('databasePrint.defaultTemplateName'), template, createdAt: now });
   };
 
   const beginEditTemplate = (item: (typeof templates)[number]) => {
-    changedTemplateRef.current = item.template;
-    designerRef.current = null;
     setDesignerStatus('loading');
     setDesignerError('');
     setEditor({ id: item.id, name: item.name, template: item.template, createdAt: item.createdAt });
   };
 
-  const saveTemplate = () => {
-    if (!storage || !storageKey || !editor || !designerRef.current) return;
+  const saveTemplate = async () => {
+    if (!storage || !storageKey || !editor || designerStatus !== 'ready' || saveInFlightRef.current) return;
 
     const name = editor.name.trim();
 
@@ -189,29 +169,52 @@ export default function DatabasePrintTemplatesDialog({
       return;
     }
 
-    const template = designerRef.current.getTemplate() || changedTemplateRef.current || editor.template;
-    const now = Date.now();
-    const id = editor.id || nanoid();
-    const previous = templates.find((item) => item.id === id);
-    const nextItem = {
-      id,
-      name,
-      template,
-      createdAt: previous?.createdAt || editor.createdAt,
-      updatedAt: now,
-    };
-    const next = previous
-      ? templates.map((item) => item.id === id ? nextItem : item)
-      : [...templates, nextItem];
+    const frame = iframeRef.current?.contentWindow;
 
-    if (!writeDatabasePrintTemplates(storage, storageKey, next)) {
+    if (!frame) return;
+
+    saveInFlightRef.current = true;
+    setIsSaving(true);
+
+    try {
+      const requestId = nanoid();
+      const template = await new Promise<Template>((resolve, reject) => {
+        const timeoutId = window.setTimeout(() => {
+          pendingTemplateRequestRef.current = null;
+          reject();
+        }, 2000);
+
+        pendingTemplateRequestRef.current = { requestId, resolve, reject, timeoutId };
+        frame.postMessage({ type: 'astryx-print-get-template', requestId }, window.location.origin);
+      });
+      const now = Date.now();
+      const id = editor.id || nanoid();
+      const previous = templates.find((item) => item.id === id);
+      const nextItem = {
+        id,
+        name,
+        template,
+        createdAt: previous?.createdAt || editor.createdAt,
+        updatedAt: now,
+      };
+      const next = previous
+        ? templates.map((item) => item.id === id ? nextItem : item)
+        : [...templates, nextItem];
+
+      if (!writeDatabasePrintTemplates(storage, storageKey, next)) {
+        setError(t('databasePrint.saveFailed'));
+        return;
+      }
+
+      setTemplates(next);
+      setEditor(null);
+      setError('');
+    } catch {
       setError(t('databasePrint.saveFailed'));
-      return;
+    } finally {
+      saveInFlightRef.current = false;
+      setIsSaving(false);
     }
-
-    setTemplates(next);
-    setEditor(null);
-    setError('');
   };
 
   const deleteTemplate = (id: string) => {
@@ -226,10 +229,6 @@ export default function DatabasePrintTemplatesDialog({
     setTemplates(next);
     setDeleteConfirmId(null);
     setError('');
-  };
-
-  const onEditorTemplateChange = (next: Template) => {
-    changedTemplateRef.current = next;
   };
 
   return (
@@ -258,7 +257,7 @@ export default function DatabasePrintTemplatesDialog({
               />
               <Button
                 data-testid='database-print-template-save'
-                disabled={designerStatus !== 'ready'}
+                disabled={designerStatus !== 'ready' || isSaving}
                 onClick={saveTemplate}
                 size='sm'
               >
@@ -274,16 +273,12 @@ export default function DatabasePrintTemplatesDialog({
             {error ? <p className='px-5 pt-2 text-sm text-text-error' role='alert'>{error}</p> : null}
             {designerError ? <p className='px-5 pt-2 text-sm text-text-error' role='alert'>{designerError}</p> : null}
             <div className='relative min-h-0 flex-1 p-3'>
-              <PdfmeDesignerCanvas
+              <iframe
+                ref={iframeRef}
                 key={`${editor.id || 'new'}:${editor.createdAt}`}
-                onChange={onEditorTemplateChange}
-                onReady={(designer) => { designerRef.current = designer; }}
-                onStatus={(status) => {
-                  setDesignerStatus(status);
-                  if (status === 'error') setDesignerError(t('databasePrint.designerLoadFailed'));
-                  if (status === 'ready') setDesignerError('');
-                }}
-                template={editor.template}
+                title={t('databasePrint.editorTitle')}
+                src='/astryx-print-editor/index.html'
+                className='h-full min-h-[420px] w-full overflow-hidden rounded-md border-0'
               />
               {designerStatus === 'loading' ? (
                 <div className='absolute inset-3 flex items-center justify-center rounded-md bg-surface-primary/90 text-sm text-text-secondary'>

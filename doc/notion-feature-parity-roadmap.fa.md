@@ -10,10 +10,11 @@
 ## آماده‌سازی Astryx به‌عنوان مرجع طراحی وب — ۲۰۲۶-۱۲-۱۷
 
 - کل مخزن MIT شرکت Meta، با commit `445c3d8351580c72e106ee52d18b75f4cd286421`، در `apps/web/vendor/astryx` pin شد. منبع کامپوننت‌ها، themeها و CLI کنار برنامه در دسترس است و از این پس مرجع اصلی طراحی برای رابط React وب خواهد بود.
-- Runtime هنوز تغییر نکرده است: AppFlowy Web روی React 18.2 است و Astryx Core 0.7.27 به React/ReactDOM 19+ نیاز دارد. مهاجرت کامپوننت‌ها تا بررسی سازگاری React 19، ساخت theme متصل به tokenهای semantic/Peyda و پذیرش فارسی/RTL باز می‌ماند.
-- فایل‌ها: `.gitmodules`، `apps/web/vendor/astryx`، `AGENTS.md`، `apps/web/AGENTS.md`، `doc/astryx-adoption.fa.md` و برنامهٔ اجرا.
-- checkout کامل حدود ۴۶۱ مگابایت است. `git submodule status` با commit HEAD مخزن upstream تطبیق شد؛ build و آزمون اجرا نشدند. جزئیات در `doc/astryx-adoption.fa.md` است.
-- گام بعد پس از handoff فعال: بررسی React 19 در ورک‌تری جدا، سپس theme اختصاصی و مهاجرت تدریجی کامپوننت‌های عمومی؛ Flutter/native همچنان از `appflowy_ui` استفاده می‌کند.
+- از این پس برای هر feature/کامپوننت جدید وب، کاتالوگ Astryx بررسی و کامپوننت موجود در پیاده‌سازی compose می‌شود؛ کامپوننت اختصاصی فقط برای شکافی که Astryx پوشش نمی‌دهد ساخته می‌شود. دستورهای CLI و محدودیت React 18/runtime ایزوله در هر دو `AGENTS.md` ثبت شده‌اند.
+- UI اصلی AppFlowy در بازهٔ وابستگی React/ReactDOM `^18.2.0` می‌ماند؛ طراح چاپ در iframe جدا با React 19، Core و theme-neutral Astryx کار می‌کند. خروجی واقعی pdfme، فونت Peyda و theme روشن/تاریک از والد به آن داده می‌شود و قالب برای ذخیره با پیام محدودشده برمی‌گردد. CLI قالب `canvas-editor` را در worktree اجرا و سپس برای این رفتار بازطراحی کردیم.
+- فایل‌های ادغام runtime: `apps/web/src/app/canvas-editor/`، `apps/web/src/components/database/print/DatabasePrintTemplatesDialog.tsx`، bridge و آزمونش، پیکربندی build/dev و این برنامه/نقشه. جزئیات checkout و نصب در `doc/astryx-adoption.fa.md` است.
+- بررسی ادغام روی پایهٔ `origin/main` در `e3133d268e`: نصب frozen و build کامل وب (editor ایزوله + Vite اصلی) موفق؛ typecheck editor، ESLint فایل‌های منبع تغییرکرده، Jest bridge برابر ۲/۲ و `git diff --check` موفق. type-check اصلی وب با ۶۸ diagnostic در فایل‌های نامرتبط شکست خورد و فایل‌های این ادغام diagnostic نداشتند. خروجی build هشدار chunkهای بزرگ، importهای `node:*` در `clawpdf`، Tailwind و Browserslist داشت.
+- پذیرش مرورگر و چاپ فیزیکی هنوز انجام نشده است؛ نصب Chrome for Testing به‌علت پاسخ HTTP 403 شکست خورد. گام بعد از handoff فعال: پذیرش قالب واقعی در workspace و مرورگر واردشده، سپس مهاجرت تدریجی UI عمومی و بررسی ارتقای React اصلی. Flutter/native همچنان از `appflowy_ui` استفاده می‌کند.
 
 ## دسترسی فضای کاری و رضایت نوشتن در چت و ایجنت — ۲۰۲۶-۱۲-۱۷
 

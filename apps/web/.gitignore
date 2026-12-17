@@ -13,6 +13,7 @@ lerna-debug.log*
 
 node_modules
 dist/**
+public/astryx-print-editor/
 deploy/dist/**
 dist-ssr
 *.local
