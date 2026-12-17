@@ -20,6 +20,10 @@ jest.mock('../navigation', () => ({
 }));
 jest.mock('../api', () => ({
   AgentError: class AgentError extends Error {},
+  DEFAULT_AGENT_STEPS:32,
+  MAX_AGENT_STEPS:50,
+  getAgentMaxSteps:(data: { maxSteps: number; maxStepsVersion?: 2 }) =>
+    Math.min(50,Math.max(1,data.maxStepsVersion !== 2 && data.maxSteps === 8 ? 32 : data.maxSteps ?? 32)),
   agentApi: (...args: unknown[]) => mockApi(...args),
   saveItem: (...args: unknown[]) => mockSave(...args),
   streamRun: (...args: unknown[]) => mockStream(...args),
@@ -366,6 +370,9 @@ it('preserves the access scope and selected tools of an existing agent', async (
   render(<AgentStudio />);
 
   await screen.findByRole('checkbox',{name:'agentStudio.workspaceAccess'});
+  const maxSteps=await screen.findByRole('spinbutton',{name:'agentStudio.maxSteps'});
+  expect((maxSteps as HTMLInputElement).value).toBe('32');
+  expect(maxSteps.getAttribute('max')).toBe('50');
   expect((screen.getByRole('checkbox',{name:'agentStudio.tool.read_chat'}) as HTMLInputElement).checked).toBe(true);
   expect((screen.getByRole('checkbox',{name:'agentStudio.tool.list_chats'}) as HTMLInputElement).checked).toBe(false);
   expect((screen.getByRole('checkbox',{name:'agentStudio.tool.search_pages'}) as HTMLInputElement).checked).toBe(false);

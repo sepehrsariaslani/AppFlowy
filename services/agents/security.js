@@ -1,5 +1,8 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
+export const DEFAULT_AGENT_STEPS = 32;
+export const MAX_AGENT_STEPS = 50;
+
 export class Problem extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
 }
@@ -39,10 +42,12 @@ export function validateObject(kind, data) {
   if (kind === 'agent') {
     const ids = v => Array.isArray(v) && v.length <= 100 && v.every(uuid) ? [...new Set(v)] : [];
     const tools = Array.isArray(data.tools) ? data.tools.filter(x => typeof x === 'string' && /^[a-z0-9_]{1,64}$/.test(x)).slice(0,100) : [];
+    const legacyDefaultSteps = data.maxStepsVersion !== 2 && (!Number.isInteger(data.maxSteps) || data.maxSteps === 8);
+    const maxSteps = legacyDefaultSteps ? DEFAULT_AGENT_STEPS : Math.min(MAX_AGENT_STEPS, Math.max(1, Number.isInteger(data.maxSteps) ? data.maxSteps : DEFAULT_AGENT_STEPS));
     return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? ''),
       model: textValue(data.model ?? '', 100), skills: ids(data.skills), connections: ids(data.connections),
       tools: [...new Set(tools)], sources: ids(data.sources), workspaceAccess: data.workspaceAccess === true, autoSkills: data.autoSkills === true, memory: textValue(data.memory ?? ''),
-      memoryEnabled: data.memoryEnabled === true, maxSteps: Math.min(20, Math.max(1, Number.isInteger(data.maxSteps) ? data.maxSteps : 8)) };
+      memoryEnabled: data.memoryEnabled === true, maxSteps, maxStepsVersion: 2 };
   }
   if (kind === 'skill') return { name, description: textValue(data.description ?? '', 2000), instructions: textValue(data.instructions ?? '') };
   if (kind === 'chat') return { name, agentId: uuid(data.agentId) ? data.agentId : null };

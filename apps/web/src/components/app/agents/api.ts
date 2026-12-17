@@ -5,8 +5,14 @@ export type Kind = 'agent' | 'skill' | 'chat' | 'connection' | 'trigger' | 'sett
 export type AgentData = {
   name: string; description: string; instructions: string; model: string;
   skills: string[]; connections: string[]; tools: string[]; sources: string[];
-  workspaceAccess: boolean; autoSkills: boolean; memory: string; memoryEnabled: boolean; maxSteps: number;
+  workspaceAccess: boolean; autoSkills: boolean; memory: string; memoryEnabled: boolean; maxSteps: number; maxStepsVersion?: 2;
 };
+export const DEFAULT_AGENT_STEPS = 32;
+export const MAX_AGENT_STEPS = 50;
+export function getAgentMaxSteps(data: Pick<AgentData,'maxSteps'|'maxStepsVersion'>): number {
+  const legacyDefault=data.maxStepsVersion !== 2 && data.maxSteps === 8;
+  return Math.min(MAX_AGENT_STEPS,Math.max(1,legacyDefault ? DEFAULT_AGENT_STEPS : data.maxSteps ?? DEFAULT_AGENT_STEPS));
+}
 export type Item<T = Record<string, unknown>> = { id: string; version: number; data: T; updated_at: string };
 export type Agent = Item<AgentData>;
 export type Named = Item<{ name: string; description?: string; instructions?: string; agentId?: string }>;

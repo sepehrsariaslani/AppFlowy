@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { vault, validateObject, Problem } from './security.js';
-import { actionHash, sse, matchSkills, scopeTool } from './runtime.js';
+import { DEFAULT_AGENT_STEPS, MAX_AGENT_STEPS, vault, validateObject, Problem } from './security.js';
+import { actionHash, getAgentStepLimit, normalizeChatTitle, sse, matchSkills, scopeTool } from './runtime.js';
 import { toolCatalog, validateArgs, readDocument, executeTool } from './tools.js';
 import { providerConfig } from './oauth.js';
 import { allowedMcp } from './integrations.js';
@@ -19,12 +19,24 @@ test('vault authenticates ciphertext and binds it to account and connection',()=
 });
 test('definitions default to restricted access and bound execution',()=>{
   const agent=validateObject('agent',{name:' test ',instructions:'task',maxSteps:1000});
-  assert.equal(agent.name,'test'); assert.equal(agent.workspaceAccess,false); assert.equal(agent.maxSteps,20);
+  assert.equal(agent.name,'test'); assert.equal(agent.workspaceAccess,false); assert.equal(agent.maxSteps,MAX_AGENT_STEPS);
   assert.equal(agent.autoSkills,false);
+  assert.equal(validateObject('agent',{name:'Default steps'}).maxSteps,DEFAULT_AGENT_STEPS);
+  assert.equal(validateObject('agent',{name:'Legacy default',maxSteps:8}).maxSteps,DEFAULT_AGENT_STEPS);
+  assert.equal(validateObject('agent',{name:'Explicit limit',maxSteps:8,maxStepsVersion:2}).maxSteps,8);
+  assert.equal(validateObject('agent',{name:'Low steps',maxSteps:0}).maxSteps,1);
+  assert.equal(getAgentStepLimit(null),DEFAULT_AGENT_STEPS);
+  assert.equal(getAgentStepLimit({data:{maxSteps:8}}),DEFAULT_AGENT_STEPS);
+  assert.equal(getAgentStepLimit({data:{maxSteps:8,maxStepsVersion:2}}),8);
   assert.deepEqual(agent.tools,[]); assert.throws(()=>validateObject('agent',{name:''}),Problem);
   const tool=toolCatalog.find(t=>t.name==='read_page');
   assert.throws(()=>validateArgs(tool,{page_id:'../secret'}));
   assert.throws(()=>validateArgs(tool,{page_id:randomUUID(),extra:'x'}));
+});
+test('automatic chat titles are clean, bounded, and keep the model language',()=>{
+  assert.equal(normalizeChatTitle('  عنوان: «برنامه‌ریزی سفر به شیراز»\n'), 'برنامه‌ریزی سفر به شیراز');
+  assert.equal(Array.from(normalizeChatTitle('عنوان: '+'الف'.repeat(100))).length,72);
+  assert.equal(normalizeChatTitle({}), '');
 });
 test('agent settings preserve a bounded personal default model',()=>{
   const settings=validateObject('settings',{name:'Agent preferences',dailyRequests:12,monthlyRequests:340,defaultModel:'gpt-model'});

@@ -1,0 +1,121 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeRuntime } from './runtime.js';
+
+const principal={workspace:'00000000-0000-4000-8000-000000000001',user:'00000000-0000-4000-8000-000000000002'};
+const prompt='برای سفر سه‌روزه به شیراز برنامه‌ریزی کن';
+const answer='یک برنامهٔ سه‌روزه با بازدید از حافظیه و باغ ارم.';
+const title='سفر سه‌روزه به شیراز';
+
+function streamedAnswer() {
+  const events=[
+    {type:'response.output_text.delta',delta:answer},
+    {type:'response.completed',response:{status:'completed',output:[],usage:{total_tokens:12}}},
+  ];
+  return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''));
+}
+
+function makePool() {
+  const sql=[];
+  const client={async query(statement){
+    sql.push(statement);
+    if (statement.startsWith('SELECT coalesce(sum(requests)')) return {rows:[{n:'0'}]};
+    if (statement.startsWith('INSERT INTO hambaft_agents.usage_days')) return {rows:[{requests:1}],rowCount:1};
+    return {rows:[],rowCount:1};
+  },release(){}};
+  return {sql,async connect(){return client;},async query(statement){
+    sql.push(statement);
+    if (statement.startsWith('SELECT data FROM hambaft_agents.runs')) return {rows:[]};
+    return {rows:[],rowCount:1};
+  }};
+}
+
+test('completes the answer and saves a model-generated title for a new chat',async()=>{
+  const pool=makePool(),events=[],savedTitles=[],requests=[];
+  const store={
+    async activeChatgpt(){return 'connection-id';},
+    async list(){return [];},
+    async active(){return true;},
+    async event(_id,event){events.push(event);},
+    async transition(_id,_from,status){events.push({type:'transition',status});return true;},
+    async autoTitle(_principal,_runId,value){savedTitles.push(value);return true;},
+  };
+  const runtime=makeRuntime({
+    pool,store,auth:{async workspace(){}},oauth:{async credentials(){return {token:'access-token'};}},
+    codex:{async isActive(){return false;}},integrations:{},
+    fetchImpl:async(_url,init)=>{
+      const request=JSON.parse(init.body);
+      requests.push(request);
+      return request.stream ? streamedAnswer() : Response.json({
+        output:[{content:[{type:'output_text',text:title}]}],usage:{total_tokens:7},
+      });
+    },
+  });
+
+  await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt,model:'selected-model',history:[],steps:0,autoTitle:true,
+  }});
+
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].model,'selected-model');
+  assert.equal(requests[1].model,'selected-model');
+  assert.equal(requests[1].store,false);
+  assert.equal(requests[1].stream,false);
+  assert.equal(requests[1].input[0].content[0].text,prompt);
+  assert.deepEqual(savedTitles,[{title,candidates:[prompt]}]);
+  assert.deepEqual(events.filter(event=>event.type==='usage').map(event=>event.tokens),[12,7]);
+  assert.deepEqual(events.filter(event=>['title','completed','transition'].includes(event.type)).map(event=>event.type),[
+    'title','transition','completed',
+  ]);
+  assert.ok(pool.sql.some(statement=>statement.includes('tokens=tokens+$3')));
+});
+
+test('title generation failures never discard the completed assistant answer',async()=>{
+  const pool=makePool(),events=[];
+  const store={
+    async activeChatgpt(){return 'connection-id';},async list(){return [];},async active(){return true;},
+    async event(_id,event){events.push(event);},async transition(_id,_from,status){events.push({type:'transition',status});return true;},
+    async autoTitle(){throw new Error('must not save a title after generation fails');},
+  };
+  const warn=console.warn;
+  console.warn=()=>{};
+  try {
+    const runtime=makeRuntime({
+      pool,store,auth:{async workspace(){}},oauth:{async credentials(){return {token:'access-token'};}},
+      codex:{async isActive(){return false;}},integrations:{},
+      fetchImpl:async(_url,init)=>JSON.parse(init.body).stream ? streamedAnswer() : new Response('',{status:503}),
+    });
+    await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+      principal,prompt,model:'selected-model',history:[],steps:0,autoTitle:true,
+    }});
+  } finally { console.warn=warn; }
+  assert.ok(events.some(event=>event.type==='transition' && event.status==='completed'));
+  assert.ok(events.some(event=>event.type==='completed' && event.text===answer));
+});
+
+test('uses the connected Codex account to name a chat without calling the Responses API',async()=>{
+  const pool=makePool(),events=[],turns=[];
+  const store={
+    async list(){return [];},async active(){return true;},
+    async event(_id,event){events.push(event);},async transition(_id,_from,status){events.push({type:'transition',status});return true;},
+    async autoTitle(){return true;},
+  };
+  const runtime=makeRuntime({
+    pool,store,auth:{async workspace(){}},oauth:{async credentials(){throw new Error('OAuth credentials should not be requested');}},
+    codex:{async isActive(){return true;},async turn(_principal,input){
+      turns.push(input);
+      return {text:input.instructions.includes('Create a concise') ? title : answer};
+    }},integrations:{},
+    fetchImpl:async()=>{throw new Error('Responses API should not be called for Codex sessions');},
+  });
+
+  await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt,model:'selected-model',history:[],steps:0,autoTitle:true,
+  }});
+
+  assert.equal(turns.length,2);
+  assert.equal(turns[1].model,'selected-model');
+  assert.deepEqual(turns[1].tools,[]);
+  assert.deepEqual(turns[1].history,[{role:'user',content:prompt}]);
+  assert.ok(events.some(event=>event.type==='completed' && event.text===answer));
+});

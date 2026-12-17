@@ -42,6 +42,19 @@ export class Store {
     const current=await this.get(p,'chat',id);
     return await this.save(p,'chat',{...current.data,name:textValue(name,160)},id,current.version);
   }
+  async autoTitle(p,runId,{title,candidates=[]}) {
+    requireId(runId);
+    const name=textValue(title,72);
+    const safeCandidates=[...new Set(candidates.filter(value=>typeof value==='string' && value.trim()).map(value=>value.trim()))];
+    if (!name || !safeCandidates.length) return false;
+    const updated=await this.pool.query(`UPDATE hambaft_agents.objects AS chat
+      SET data=jsonb_set(chat.data,'{name}',to_jsonb($1::text),true),version=version+1,updated_at=now()
+      WHERE chat.id=(SELECT r.chat_id FROM hambaft_agents.runs r
+        WHERE r.id=$2 AND r.workspace_id=$3 AND r.owner_id=$4 AND r.status='running' AND r.data->>'autoTitle'='true')
+        AND chat.workspace_id=$3 AND chat.owner_id=$4 AND chat.kind='chat'
+        AND chat.data->>'name'=ANY($5::text[]) RETURNING chat.id`,[name,runId,p.workspace,p.user,safeCandidates]);
+    return Boolean(updated.rowCount);
+  }
   async get(p, kind, id) {
     requireId(id);
     const row = (await this.pool.query('SELECT id,version,data,created_at,updated_at FROM hambaft_agents.objects WHERE workspace_id=$1 AND owner_id=$2 AND kind=$3 AND id=$4', [p.workspace,p.user,kind,id])).rows[0];
@@ -63,7 +76,7 @@ export class Store {
     const result = await this.pool.query('DELETE FROM hambaft_agents.objects WHERE id=$1 AND workspace_id=$2 AND owner_id=$3 AND kind=$4', [id,p.workspace,p.user,kind]);
     if (!result.rowCount) throw new Problem(404,'not_found');
   }
-  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence }) {
+  async createRun(p, { chatId, agentId, prompt, model, effort, mode='default', skillIds=[], attachments=[], triggerId, occurrence, autoTitle }) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
@@ -71,8 +84,10 @@ export class Store {
         const inserted = await client.query('INSERT INTO hambaft_agents.firings VALUES($1,$2) ON CONFLICT DO NOTHING', [triggerId,occurrence]);
         if (!inserted.rowCount) { await client.query('ROLLBACK'); return null; }
       }
+      const priorRuns=await client.query('SELECT 1 FROM hambaft_agents.runs WHERE workspace_id=$1 AND owner_id=$2 AND chat_id=$3 LIMIT 1',[p.workspace,p.user,chatId]);
       const id = randomUUID();
-      const data = { principal: p, prompt, model, mode, ...(effort ? { effort } : {}), ...(skillIds.length ? {skillIds} : {}), ...(attachments.length ? {attachments} : {}), history: [], steps: 0, triggerId: triggerId ?? null };
+      const data = { principal: p, prompt, model, mode, ...(effort ? { effort } : {}), ...(skillIds.length ? {skillIds} : {}), ...(attachments.length ? {attachments} : {}), history: [], steps: 0,
+        triggerId: triggerId ?? null, autoTitle: autoTitle ?? (!triggerId && !priorRuns.rowCount) };
       await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)", [id,p.workspace,p.user,chatId,agentId ?? null,data]);
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)', [id,{type:'user',text:prompt}]);
       await client.query('COMMIT');
@@ -109,7 +124,7 @@ export class Store {
         await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data,created_at) VALUES($1,$2,$3,$4,$5,'completed',$6,$7)",[id,p.workspace,p.user,chat,agentId,data,old.created_at]);
         await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2),($1,$3),($1,$4)',[id,{type:'user',text:data.prompt},{type:'delta',text:data.result},{type:'completed'}]);
       }
-      const data={principal:p,prompt,model,mode,...(effort ? {effort} : {}),...(skillIds.length ? {skillIds} : {}),...(target.data?.attachments?.length ? {attachments:target.data.attachments} : {}),history:[],steps:0,triggerId:null};
+      const data={principal:p,prompt,model,mode,...(effort ? {effort} : {}),...(skillIds.length ? {skillIds} : {}),...(target.data?.attachments?.length ? {attachments:target.data.attachments} : {}),history:[],steps:0,triggerId:null,autoTitle:false};
       await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data) VALUES($1,$2,$3,$4,$5,'queued',$6)",[run,p.workspace,p.user,chat,agentId,data]);
       await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2)',[run,{type:'user',text:prompt}]);
       await client.query('COMMIT');
@@ -151,7 +166,7 @@ export class Store {
     if (original.data.sideEffects===true || hasToolOutput)
       throw new Problem(409,'retry_unavailable');
     return this.createRun(p,{chatId:original.chat_id,agentId:original.agent_id,prompt:original.data.prompt,
-      model,effort,mode:mode ?? original.data.mode ?? 'default',skillIds:skillIds ?? original.data.skillIds ?? [],attachments:original.data.attachments ?? []});
+      model,effort,mode:mode ?? original.data.mode ?? 'default',skillIds:skillIds ?? original.data.skillIds ?? [],attachments:original.data.attachments ?? [],autoTitle:original.data.autoTitle===true});
   }
   async events(p,id,after) {
     await this.run(p,id);

@@ -42,3 +42,35 @@ test('reads a bounded chat transcript using owner and workspace scope',async()=>
   assert.deepEqual(calls.map(([,params])=>params),[[workspace,user,'chat',chat],[workspace,user,chat],[workspace,user,chat,40,0]]);
   assert.match(calls[2][0],/LIMIT \$4 OFFSET \$5/);
 });
+
+test('auto title only replaces a pending first chat title still owned by this member',async()=>{
+  const calls=[];
+  const store=new Store({async query(sql,params){
+    calls.push([sql,params]);
+    return {rowCount:1,rows:[{id:chat}]};
+  }});
+
+  assert.equal(await store.autoTitle(principal,'00000000-0000-4000-8000-000000000004',{
+    title:'برنامه‌ریزی سفر به شیراز',candidates:['سلام، سفر را برنامه‌ریزی کن','پژوهشگر'],
+  }),true);
+  assert.match(calls[0][0],/r\.workspace_id=\$3 AND r\.owner_id=\$4 AND r\.status='running'/);
+  assert.match(calls[0][0],/r\.data->>'autoTitle'='true'/);
+  assert.match(calls[0][0],/chat\.data->>'name'=ANY\(\$5::text\[\]\)/);
+  assert.deepEqual(calls[0][1],['برنامه‌ریزی سفر به شیراز','00000000-0000-4000-8000-000000000004',workspace,user,
+    ['سلام، سفر را برنامه‌ریزی کن','پژوهشگر']]);
+});
+
+test('marks only a first interactive run for automatic title generation',async()=>{
+  for (const [hasPriorRun,expected] of [[false,true],[true,false]]) {
+    let inserted;
+    const client={async query(sql,params){
+      if (sql.startsWith('SELECT 1 FROM hambaft_agents.runs')) return {rows:hasPriorRun ? [{'?column?':1}] : [],rowCount:Number(hasPriorRun)};
+      if (sql.startsWith('INSERT INTO hambaft_agents.runs')) inserted=params[5];
+      return {rows:[],rowCount:1};
+    },release(){}};
+    const store=new Store({async connect(){return client;}});
+
+    await store.createRun(principal,{chatId:chat,prompt:'درخواست نخست',model:'model'});
+    assert.equal(inserted.autoTitle,expected);
+  }
+});

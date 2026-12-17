@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
-import { AgentError, agentApi, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
+import { AgentError, agentApi, DEFAULT_AGENT_STEPS, getAgentMaxSteps, MAX_AGENT_STEPS, type Agent, type AgentData, type AttachmentInfo, type ChatAttachment, type Connection, type Item, type Named, type Run, type RunEvent, type Status, type Trigger, notifyAgentsChanged, saveItem, streamRun } from './api';
 import { canUseWebSpeechDictation, createAssistantSpeechAdapters } from '@/components/chat/assistant-ui-adapters';
 import { readChatAttachment } from './attachments';
 import { useAgentTranslation as useTranslation } from './i18n';
@@ -19,7 +19,7 @@ import { useAgentNav } from './navigation';
 
 type Model = { id: string; name: string; hidden?: boolean; supportedEfforts?: string[]; defaultEffort?: string };
 type AgentSettings = { name: string; dailyRequests?: number; monthlyRequests?: number; defaultModel?: string };
-const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: 8 };
+const blank: AgentData = { name: '', description: '', instructions: '', model: '', skills: [], connections: [], tools: [], sources: [], workspaceAccess: true, autoSkills: false, memory: '', memoryEnabled: false, maxSteps: DEFAULT_AGENT_STEPS, maxStepsVersion: 2 };
 const fieldClass = 'min-h-10 w-full rounded-md border border-border-primary bg-background-primary px-3 py-2 text-sm text-text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-border-theme-thick';
 
 function useLoad<T>(workspace: string, path: string, revision = 0) {
@@ -246,7 +246,7 @@ function AgentDashboard({ workspace, revision }: { workspace: string; revision: 
             <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.tools')}: {agent.data.tools.length}</span>
             <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.integrations')}: {agent.data.connections.length}</span>
             <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.sources')}: {agent.data.sources.length}</span>
-            <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.maxSteps')}: {agent.data.maxSteps}</span>
+            <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.maxSteps')}: {getAgentMaxSteps(agent.data)}</span>
             {agent.data.memoryEnabled && <span className='rounded-md bg-fill-content px-2 py-1'>{t('agentStudio.dashboard.memoryEnabled')}</span>}
           </div>
           {agentSkills.length > 0 && <p className='truncate text-xs text-text-tertiary' title={agentSkills.join(' · ')}>{agentSkills.join(' · ')}</p>}
@@ -362,7 +362,13 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
   const [busy, setBusy] = useState(false);
   const defaultToolsInitialized = useRef(false);
 
-  useEffect(() => { if (existing.value) { setDraft(existing.value.data); setSaved(existing.value); } }, [existing.value]);
+  useEffect(() => {
+    if (existing.value) {
+      const data=existing.value.data;
+      setDraft({...data,maxSteps:getAgentMaxSteps(data),maxStepsVersion:2});
+      setSaved(existing.value);
+    }
+  }, [existing.value]);
   const change = <K extends keyof AgentData>(key: K, value: AgentData[K]) => setDraft(d => ({ ...d, [key]: value }));
   useEffect(() => {
     if (id !== 'new' || !status.value || defaultToolsInitialized.current) return;
@@ -424,7 +430,7 @@ function AgentEditor({ workspace, id }: { workspace: string; id: string }) {
       selected={draft.connections} onChange={v => change('connections',v)} />
     <Check label={t('agentStudio.memoryEnabled')} checked={draft.memoryEnabled} onChange={() => change('memoryEnabled',!draft.memoryEnabled)} />
     {draft.memoryEnabled && <Field label={t('agentStudio.memory')}><textarea className={fieldClass} rows={3} value={draft.memory} onChange={e => change('memory',e.target.value)} /></Field>}
-    <Field label={t('agentStudio.maxSteps')}><Input type='number' size='md' min={1} max={20} value={draft.maxSteps} onChange={e => change('maxSteps',Number(e.target.value))} /></Field>
+    <Field label={t('agentStudio.maxSteps')}><Input type='number' size='md' min={1} max={MAX_AGENT_STEPS} value={draft.maxSteps} onChange={e => change('maxSteps',Number(e.target.value))} /></Field>
     {(error || status.error || skills.error) && <ErrorMessage />}
     <div className='flex flex-wrap gap-2'>
       <Button disabled={busy || !draft.name.trim() || !draft.instructions.trim()} onClick={() => void save()}>{t('agentStudio.save')}</Button>
@@ -1076,7 +1082,7 @@ function ChatPanel({ workspace, userId, id }: { workspace: string; userId: strin
                 canFork={run.status === 'completed' && connected && Boolean(selectedModel) && !busy}
                 onFork={text => fork(run.id,text)} />;
               return <RunView key={run.id} workspace={workspace} run={run} onAnswer={recordAnswer}
-                onChange={() => setRevision(x => x+1)} onFeedback={submitFeedback} onShare={copyChatLink}
+                onChange={() => { setRevision(x => x+1); notifyAgentsChanged(workspace); }} onFeedback={submitFeedback} onShare={copyChatLink}
                 onFork={run.status === 'completed' && run.prompt && connected && selectedModel && !busy ? () => void fork(run.id,run.prompt!) : undefined}
                 onRetry={run.retryable && connected && selectedModel && !busy ? () => void retryRun(run) : undefined} />;
             }}</ThreadPrimitive.Messages>
