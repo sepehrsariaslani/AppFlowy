@@ -28,7 +28,8 @@ export function getRelatedSubtableColumns(database: YDatabase, targetViewId: str
   // do not guess a projection that may include intentionally hidden fields.
   const source = named && !named.get(K.is_inline) ? named : visibleGrids.length === 1 ? visibleGrids[0] : undefined;
   const settings = source?.get(K.field_settings);
-  const columns = [...new Set(source?.get(K.field_orders)?.toArray().map(({ id }) => id) ?? [])]
+  const fieldOrders = source?.get(K.field_orders)?.toArray() as Array<{ id: string }> | undefined;
+  const columns = [...new Set<string>((fieldOrders ?? []).map(({ id }) => id))]
     .filter((id) => id !== primary && Number(settings?.get(id)?.get(K.visibility)) !== FieldVisibility.AlwaysHidden);
 
   const ordered = selectedIds ? [...new Set([primary, ...selectedIds.filter((id) => columns.includes(id))])] : [primary, ...columns];

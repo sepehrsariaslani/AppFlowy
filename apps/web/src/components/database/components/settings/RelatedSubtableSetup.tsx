@@ -12,7 +12,8 @@ import { FieldVisibility, RowMetaKey } from '@/application/database-yjs/database
 import { populateNewRowCells } from '@/application/database-yjs/dispatch/new-row-cells';
 import { addFieldToAllViews, getRelationRowIdsFromCell, setRelationCellRowIds } from '@/application/database-yjs/dispatch/relation';
 import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
-import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
+import { createRelationField, setRelationTypeOptionValues } from '@/application/database-yjs/fields/relation/utils';
+import { getTypeOptions } from '@/application/database-yjs/fields/type_option';
 import { runDatabaseAction } from '@/application/database-yjs/history';
 import { markRelatedSubtable, markRelatedSubtableLineItems, RELATED_SUBTABLE_PENDING_MIGRATION_KEY, RELATED_SUBTABLE_SOURCE_FIELD_KEY, unmarkRelatedSubtable } from '@/application/database-yjs/related-subtables';
 import { getLiveDatabaseRowIds } from '@/application/database-yjs/relation/row-orders';
@@ -84,6 +85,7 @@ export default function RelatedSubtableSetup({
   const [issued, setIssued] = useState<Destination | 'unconfirmed'>();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const pendingFieldIds = useRef(new Map<string, string>());
 
   const workspaceId = context.workspaceId;
 
@@ -240,15 +242,22 @@ export default function RelatedSubtableSetup({
         destination = createdId;
       } else {
         if (!target || !context.loadView) throw new Error('target missing');
-        const targetDoc = await context.loadView(target.viewId, false, false, {
+        const [targetDoc, targetView] = await Promise.all([
+          context.loadView(target.viewId, false, false, {
           databaseId: target.databaseId, databaseMetadataOnly: true,
-        });
+          }),
+          context.loadViewMeta?.(target.viewId, undefined, { authoritative: true }),
+        ]);
 
         assertCurrent();
         const loaded = targetDoc?.getMap(E.data_section).get(E.database) as YDatabase | undefined;
 
-        if (loaded?.get(K.id) !== target.databaseId) {
-          throw new Error('target not readable');
+        if (loaded?.get(K.id) !== target.databaseId) throw new Error('target database identity changed');
+
+        if (targetView?.view_id !== target.viewId || targetView.is_locked ||
+            (targetView.workspace_id && targetView.workspace_id !== workspaceId) ||
+            (targetView.access_level ?? AccessLevel.ReadOnly) < AccessLevel.ReadAndWrite) {
+          throw new Error('subtable-target-not-writable');
         }
 
         destination = { id: target.databaseId, name: target.displayView.name || t('relatedSubtables.title'), viewId: target.viewId };
@@ -274,6 +283,7 @@ export default function RelatedSubtableSetup({
       }
 
       let lineItemSchemaIds: { product: string; quantity: string; unitPrice: string } | undefined;
+      let subtableReciprocalFieldId: string | undefined;
       let liveProductRowIds: Set<string> | undefined;
 
       if (mode === 'line-items') {
@@ -338,9 +348,21 @@ export default function RelatedSubtableSetup({
         throw new Error('Original product relation changed before conversion');
       }
 
-      const fieldId = replaceFieldId && mode === 'line-items'
-        ? uuidv5(`${sourceId}:${replaceFieldId}:${destination.id}:subtable`, uuidv5.URL)
-        : nanoid(6);
+      const pendingKey = JSON.stringify([sourceId, destination.id, mode, replaceFieldId]);
+      const pendingMetadataKey = `hambaftPendingSubtable:${uuidv5(pendingKey, uuidv5.URL)}`;
+      const databaseMetadata = database as Y.Map<unknown>;
+      const persistedPendingId = databaseMetadata.get(pendingMetadataKey);
+      let fieldId = typeof persistedPendingId === 'string' ? persistedPendingId : pendingFieldIds.current.get(pendingKey);
+
+      if (!fieldId) {
+        fieldId = replaceFieldId && mode === 'line-items'
+          ? uuidv5(`${sourceId}:${replaceFieldId}:${destination.id}:subtable`, uuidv5.URL)
+          : nanoid(6);
+        pendingFieldIds.current.set(pendingKey, fieldId);
+        runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.reserve', policy: 'skip' }, () => {
+          databaseMetadata.set(pendingMetadataKey, fieldId);
+        });
+      }
       let subtableField = fields.get(fieldId) as YDatabaseField | undefined;
 
       if (subtableField && (Number(subtableField.get(K.type)) !== FieldType.Relation ||
@@ -349,24 +371,109 @@ export default function RelatedSubtableSetup({
         throw new Error('Subtable relation identity conflicts with the saved schema');
       }
 
-      if (!subtableField) {
-        subtableField = createRelationField(fieldId, { name: destination.name, database_id: destination.id });
-        if (replaceFieldId && mode === 'line-items') {
-          (subtableField as Y.Map<unknown>).set(RELATED_SUBTABLE_SOURCE_FIELD_KEY, replaceFieldId);
-        }
+      let targetDatabase: Awaited<ReturnType<typeof loadDatabase>>;
 
-        const fieldToAdd = subtableField;
-
-        runDatabaseAction(context.databaseDoc, { type: 'relation.create-field', fieldId, policy: 'skip' }, () => {
-          fields.set(fieldId, fieldToAdd);
-          markRelatedSubtable(fieldToAdd, destination.id);
-          addFieldToAllViews(database, fieldId);
-        });
+      try {
+        targetDatabase = await loadDatabase(destination.id, destination.viewId, true);
+      } catch {
+        throw new Error('subtable-target-not-writable');
       }
 
-      if (mode === 'line-items' && subtableField) {
+      try {
+        const targetFields = targetDatabase.database.get(K.fields);
+        const reciprocalFieldId = uuidv5(`${destination.id}:${sourceId}:${fieldId}:subtable-reciprocal`, uuidv5.URL);
+
+        subtableReciprocalFieldId = reciprocalFieldId;
+        const parentName = host.name || sourceId;
+        const reciprocalField = targetFields?.get(reciprocalFieldId) as YDatabaseField | undefined;
+
+        if (reciprocalField && (Number(reciprocalField.get(K.type)) !== FieldType.Relation ||
+            parseRelationTypeOption(reciprocalField).database_id !== sourceId ||
+            parseRelationTypeOption(reciprocalField).reciprocal_field_id !== fieldId)) {
+          throw new Error('Reciprocal subtable relation identity conflicts with the saved schema');
+        }
+
+        const ownerRelation = subtableField ?? createRelationField(fieldId, {
+          name: destination.name,
+          database_id: destination.id,
+          is_two_way: true,
+          reciprocal_field_id: reciprocalFieldId,
+          reciprocal_field_name: parentName,
+        });
+
+        if (!targetFields) throw new Error('Relation schema is unavailable');
+
+        if (replaceFieldId && mode === 'line-items') {
+          (ownerRelation as Y.Map<unknown>).set(RELATED_SUBTABLE_SOURCE_FIELD_KEY, replaceFieldId);
+        }
+
+        const childRelation = reciprocalField ?? createRelationField(reciprocalFieldId, {
+          name: parentName,
+          database_id: sourceId,
+          is_two_way: true,
+          reciprocal_field_id: fieldId,
+          reciprocal_field_name: destination.name,
+        });
+
+        runDatabaseAction(targetDatabase.doc, {
+          type: 'relation.create-reciprocal-field',
+          fieldId: reciprocalFieldId,
+          policy: 'skip',
+        }, () => {
+          let current = targetFields.get(reciprocalFieldId) as YDatabaseField | undefined;
+
+          if (!current) {
+            targetFields.set(reciprocalFieldId, childRelation);
+            current = childRelation;
+          }
+
+          const currentOptions = getTypeOptions(current, FieldType.Relation);
+
+          if (!currentOptions) throw new Error('Reciprocal relation schema is unavailable');
+          setRelationTypeOptionValues(currentOptions, {
+            ...parseRelationTypeOption(current),
+            is_two_way: true,
+            reciprocal_field_id: fieldId,
+            reciprocal_field_name: destination.name,
+          });
+          addFieldToAllViews(targetDatabase.database, reciprocalFieldId);
+        });
+
+        runDatabaseAction(context.databaseDoc, {
+          type: subtableField ? 'relation.subtable-link.configure' : 'relation.create-field',
+          fieldId,
+          policy: 'skip',
+        }, () => {
+          const current = fields.get(fieldId);
+
+          if (!current) {
+            fields.set(fieldId, ownerRelation);
+          }
+
+          const currentField = fields.get(fieldId) as YDatabaseField | undefined;
+          const currentOptions = getTypeOptions(currentField, FieldType.Relation);
+
+          if (!currentField || !currentOptions) throw new Error('Relation schema is unavailable');
+          setRelationTypeOptionValues(currentOptions, {
+            ...parseRelationTypeOption(currentField),
+            is_two_way: true,
+            reciprocal_field_id: reciprocalFieldId,
+            reciprocal_field_name: parentName,
+          });
+          markRelatedSubtable(currentField, destination.id);
+          addFieldToAllViews(database, fieldId);
+        });
+
+        subtableField = ownerRelation;
+      } finally {
+        if (targetDatabase.binding) context.scheduleDeferredCleanup?.(targetDatabase.doc.guid);
+      }
+
+      const lineItemField = subtableField;
+
+      if (mode === 'line-items' && lineItemField) {
         runDatabaseAction(context.databaseDoc, { type: 'relation.subtable-line-items.enable', fieldId, policy: 'skip' }, () => {
-          markRelatedSubtableLineItems(subtableField);
+          markRelatedSubtableLineItems(lineItemField);
           hideLineItemRelationFromViews(database, fieldId);
         });
       }
@@ -410,6 +517,11 @@ export default function RelatedSubtableSetup({
                     const row = rowDoc.getMap(E.data_section).get(E.database_row) as YDatabaseRow;
 
                     populateNewRowCells({ row, database: child.database, cellsData: { [schemaIds.product]: productRowId } });
+                    if (!subtableReciprocalFieldId ||
+                        setRelationCellRowIds(rowDoc, subtableReciprocalFieldId, [ownerRowId], actorUid) !== 'written') {
+                      throw new Error('Invoice row could not be linked to its child row');
+                    }
+
                     const meta = rowDoc.getMap(E.data_section).get(E.meta) as Y.Map<unknown>;
 
                     Object.entries(generateRowMeta(childRowId, { [RowMetaKey.IsDocumentEmpty]: true })).forEach(([key, value]) => {
@@ -444,6 +556,23 @@ export default function RelatedSubtableSetup({
                 }
 
                 childRowIds.add(childRowId);
+              } else {
+                if (!subtableReciprocalFieldId || !context.createRow) throw new Error('Invoice row could not be linked to its child row');
+                const childRowDoc = await context.createRow(getRowKey(child.doc.guid, childRowId));
+                const childRow = childRowDoc.getMap(E.data_section).get(E.database_row) as YDatabaseRow | undefined;
+                const childCells = childRow?.get(K.cells);
+
+                if (childRow?.get(K.id) !== childRowId || childRow?.get(K.database_id) !== destination.id || !childCells) {
+                  throw new Error('Child row could not be loaded for migration');
+                }
+
+                const currentOwners = getRelationRowIdsFromCell(childCells.get(subtableReciprocalFieldId));
+
+                if (!currentOwners.includes(ownerRowId)) {
+                  const result = setRelationCellRowIds(childRowDoc, subtableReciprocalFieldId, [...currentOwners, ownerRowId], actorUid);
+
+                  if (result !== 'written' && result !== 'noop') throw new Error('Invoice row could not be linked to its child row');
+                }
               }
 
               const currentChildren = getRelationRowIdsFromCell(ownerCells.get(fieldId));
@@ -484,12 +613,19 @@ export default function RelatedSubtableSetup({
         });
       }
 
+      runDatabaseAction(context.databaseDoc, { type: 'relation.subtable.finish', policy: 'skip' }, () => {
+        if (databaseMetadata.get(pendingMetadataKey) === fieldId) databaseMetadata.delete(pendingMetadataKey);
+      });
       onClose();
-    } catch {
+    } catch (error) {
       if (mounted.current) {
         if (newRequest && !createdId) setIssued('unconfirmed');
-        setError(String(t(createdId ? 'relatedSubtables.attachFailed'
-          : newRequest ? 'relatedSubtables.createUnconfirmed' : 'relatedSubtables.setupFailed')));
+        const errorKey = (error as Error)?.message === 'subtable-target-not-writable'
+          ? 'relatedSubtables.targetNotWritable'
+          : createdId ? 'relatedSubtables.attachFailed'
+            : newRequest ? 'relatedSubtables.createUnconfirmed' : 'relatedSubtables.setupFailed';
+
+        setError(String(t(errorKey)));
       }
     } finally {
       busyRef.current = false;

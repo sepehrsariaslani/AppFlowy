@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import { FieldType, FieldVisibility } from '@/application/database-yjs/database.type';
+import { parseRelationTypeOption } from '@/application/database-yjs/fields/relation/parse';
 import { createRelationField } from '@/application/database-yjs/fields/relation/utils';
 import { getRelatedSubtableSnapshot, isRelatedSubtableLineItems, readRelatedSubtable, scopedSubtableRows } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
@@ -92,13 +93,23 @@ it('configures one real Yjs Relation for an existing database across all rows wi
   expect(readRelatedSubtable(f.source.data.get(K.fields).get(id))).toBe('expense');
   expect(f.source.order.toArray()).toEqual([{ id }]);
   expect(f.addPage).not.toHaveBeenCalled();
-  expect(f.target.fields.size).toBe(0);
+  const parentRelation = f.source.fields.get(id);
+  const reciprocalId = parseRelationTypeOption(parentRelation).reciprocal_field_id;
+
+  expect(parseRelationTypeOption(parentRelation).is_two_way).toBe(true);
+  expect(f.target.fields.size).toBe(1);
+  expect(parseRelationTypeOption(f.target.fields.get(reciprocalId!)).reciprocal_field_id).toBe(id);
+  expect(parseRelationTypeOption(f.target.fields.get(reciprocalId!)).is_two_way).toBe(true);
+  expect(f.target.order.toArray()).toContainEqual({ id: reciprocalId });
   expect(scopedSubtableRows(['one', 'missing', 'one'], ['one', 'other-project'])).toEqual(['one']);
   expect(scopedSubtableRows(['one'], null)).toEqual([]);
 });
 
 it('creates the named table once through the existing folder endpoint, then attaches it', async () => {
-  const f = fixture();
+  const child = database('created');
+  const f = fixture({
+    loadView: jest.fn(async () => child.doc),
+  });
 
   fireEvent.click(screen.getByLabelText('relatedSubtables.new'));
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
@@ -170,6 +181,24 @@ it('fails closed without adding a field if write access is gone at submission', 
   expect(f.source.fields.size).toBe(0);
 });
 
+it('requires edit access to the destination before creating either side of the relation', async () => {
+  const f = fixture({
+    loadViewMeta: jest.fn(async (id: string) => ({
+      view_id: id,
+      parent_view_id: 'folder',
+      access_level: id === 'expense-view' ? AccessLevel.ReadOnly : AccessLevel.ReadAndWrite,
+      layout: ViewLayout.Document,
+      extra: null,
+    })),
+  });
+
+  expect(await screen.findByRole('option', { name: 'هزینه‌ها' })).toBeTruthy();
+  chooseTarget();
+  expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.targetNotWritable');
+  expect(f.source.fields.size).toBe(0);
+  expect(f.target.fields.size).toBe(0);
+});
+
 it('does not attach a table if a loader returns a different database identity', async () => {
   const wrong = database('wrong');
   const f = fixture({ loadView: jest.fn(async () => wrong.doc) });
@@ -230,7 +259,8 @@ it('migrates existing product links into independent rows and hides the old fiel
   row.set(K.database_id, 'source');
   row.set(K.cells, cells);
   sourceRowDoc.getMap(E.data_section).set(E.database_row, row);
-  const registerCreated = jest.fn(async () => new Y.Doc());
+  const createdRows = new Map<string, Y.Doc>();
+  const registerCreated = jest.fn(async (rowKey: string) => createdRows.get(rowKey) ?? new Y.Doc());
   const f = fixture({
     rowMap: { 'invoice-1': sourceRowDoc },
     createRow: registerCreated,
@@ -242,10 +272,18 @@ it('migrates existing product links into independent rows and hides the old fiel
     source.order.push([{ id: 'product-link' }]);
     source.data.get(K.views)?.get('grid')?.get(K.row_orders)?.push([{ id: 'invoice-1', height: 0 }]);
   });
-  const addTargetRow = async (intent: { rowId: string; sourceViewId: string; registerRow: () => Promise<Y.Doc>; databaseDoc: Y.Doc }) => {
+  const addTargetRow = async (intent: {
+    rowId: string;
+    rowKey: string;
+    rowDoc: Y.Doc;
+    sourceViewId: string;
+    registerRow: () => Promise<Y.Doc>;
+    databaseDoc: Y.Doc;
+  }) => {
     const targetDatabase = intent.databaseDoc.getMap(E.data_section).get(E.database) as YDatabase;
 
     targetDatabase.get(K.views)?.get(intent.sourceViewId)?.get(K.row_orders)?.push([{ id: intent.rowId, height: 0 }]);
+    createdRows.set(intent.rowKey, intent.rowDoc);
     await intent.registerRow();
   };
 
@@ -270,9 +308,11 @@ it('migrates existing product links into independent rows and hides the old fiel
   const childProductFieldId = Array.from(child.fields.keys()).find((id) => Number(child.fields.get(id)?.get(K.type)) === FieldType.Relation);
   const childRowDoc = mockCreateCloudRow.mock.calls[1][0].rowDoc as Y.Doc;
   const childRow = childRowDoc.getMap(E.data_section).get(E.database_row) as Y.Map<unknown>;
+  const reciprocalId = parseRelationTypeOption(f.source.fields.get(newRelationId)).reciprocal_field_id;
 
   expect(migratedIds).toEqual([childRowId]);
   expect(getRelationRowIdsFromCell((childRow.get(K.cells) as Y.Map<unknown>).get(childProductFieldId))).toEqual(['product-1']);
+  expect(getRelationRowIdsFromCell((childRow.get(K.cells) as Y.Map<unknown>).get(reciprocalId))).toEqual(['invoice-1']);
   expect(getRelationRowIdsFromCell(cells.get('product-link'))).toEqual(['product-1']);
   expect(child.data.get(K.views)?.get('created-view')?.get(K.row_orders)?.toArray()).toEqual([{ id: childRowId, height: 0 }]);
   expect(f.source.data.get(K.views)?.get('grid')?.get(K.field_settings)?.get('product-link')?.get(K.visibility))
