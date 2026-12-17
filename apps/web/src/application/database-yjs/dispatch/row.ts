@@ -366,7 +366,7 @@ export function useDeleteRowDispatch() {
 
           const sourceIndex = rowArray.findIndex((row) => row.id === rowId);
 
-          rows.delete(sourceIndex);
+          if (sourceIndex !== -1) rows.delete(sourceIndex);
         },
         'deleteRowDispatch'
       );

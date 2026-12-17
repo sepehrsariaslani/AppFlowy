@@ -185,6 +185,14 @@ function getCellData(rowDoc: YDoc) {
 }
 
 describe('row lifecycle production hooks use database history', () => {
+  it('does not remove an unrelated row when deleting an absent row', () => {
+    const fixture = createFixture([firstRowId, secondRowId]);
+    const { result } = renderHook(useRowLifecycleHistory, { wrapper: createWrapper(fixture) });
+
+    act(() => result.current.deleteRow('missing-row'));
+    expect(getRowOrderIds(fixture)).toEqual([firstRowId, secondRowId]);
+  });
+
   it('creates a row and undoes and redoes its insertion', async () => {
     const fixture = createFixture([firstRowId, secondRowId]);
     const { result } = renderHook(useRowLifecycleHistory, { wrapper: createWrapper(fixture) });
