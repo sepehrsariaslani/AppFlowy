@@ -5,14 +5,14 @@ import { databaseAccess, executeExtended } from '../local-mcp/workspace-tools.js
 const string = {type:'string'};
 const schema = properties => ({type:'object',properties,required:Object.keys(properties),additionalProperties:false});
 const definitions = [
-  ['search_pages','Search accessible pages.',{query:string},false],
-  ['list_databases','List accessible workspace databases.',{},false],
+  ['search_pages','Search accessible page titles. Use an empty query to list accessible page names and IDs when choosing a parent for a new page or database.',{query:string},false],
+  ['list_databases','List accessible workspace databases with their IDs. Read the fields of a selected database before editing it.',{},false],
   ['list_chats','List chats belonging to the signed-in user in this workspace. Use decimal string offset and limit to page through every chat.',{offset:string,limit:string},false],
   ['read_chat','Read messages from one of the signed-in user’s workspace chats. Use decimal string offset and limit to page through the full history.',{chat_id:string,offset:string,limit:string},false],
   ['rename_chat','Rename one of the signed-in user’s workspace chats.',{chat_id:string,name:string},true],
   ['database_fields','Read database fields.',{database_id:string},false],
   ['query_database','Read up to 100 database rows.',{database_id:string},false],
-  ['create_database','Create a table in an editable page. fields_json is a JSON array of initial fields; pass [] for the default schema.',{parent_id:string,name:string,fields_json:string},true],
+  ['create_database','Create a table inside an editable page. parent_id must be an accessible page ID, found with search_pages when the user has not named a page. fields_json is a JSON array of initial fields; pass [] for the default schema.',{parent_id:string,name:string,fields_json:string},true],
   ['create_database_field','Add a supported field to a database. field_json is a JSON object with name and type.',{database_id:string,field_json:string},true],
   ['update_database_field','Rename a database field or edit its supported computed settings. changes_json is a JSON object.',{database_id:string,field_id:string,changes_json:string},true],
   ['create_database_row','Create a database row. Cells are a JSON object encoded as a string.',{database_id:string,cells_json:string},true],

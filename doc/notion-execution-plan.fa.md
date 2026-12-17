@@ -6292,3 +6292,11 @@ flutter build macos --debug
 - سیاست جدید در `AGENTS.md`: پیاده‌سازی، بررسی و commit فقط روی `main`؛ fetch و fast-forward از `origin/main` پیش از کار؛ push مستقیم و fast-forward به `origin/main`.
 - بررسی‌ها: ancestry همهٔ شاخه‌ها، `git fetch --prune origin`، `git ls-remote --heads origin` (فقط `main`)، clean بودن worktreeها و `git diff --check`. build لازم نبود؛ تغییر رفتاری برنامه‌ای انجام نشد.
 - گام بعد: برای هر کار تازه روی `main` بمانید و شاخهٔ task نسازید.
+
+## رفع نرفتن درخواست‌های پایگاه به ابزارهای workspace — ۲۰۲۶-۱۲-۱۷
+
+- بررسی تصویر و سورس نشان داد API محلی روی پورت ۸۰۳۰ از image قدیمی `hambaft/agents:local-codex` اجرا می‌شد؛ checksum فایل‌های `runtime.js` و `tools.js` داخل کانتینر با سورس هم‌خوان نبود. کاتالوگ فعلی ابزار `create_database` داشت، اما دستور پایه فقط توصیه می‌کرد ابزارها را بررسی کند و استفاده از ابزار برای درخواست صریح را الزامی نمی‌کرد.
+- مسیر OAuth نیز ابزارها را با قالب namespace مخصوص Codex به Responses API می‌فرستاد. اکنون هر ابزار به شکل function مستقل فرستاده می‌شود؛ راهنمای ایجنت برای اقدام صریح، جست‌وجوی صفحه با query خالی، خواندن schema و رعایت تأیید نوشتن روشن‌تر شد.
+- فایل‌ها: `services/agents/{runtime.js,tools.js,runtime-run.test.js}` و این برنامه/نقشهٔ راه.
+- بررسی: `npm test --prefix services/agents` برابر ۷۰ موفق و یک آزمون DB ردشده به‌علت نبود `AGENTS_TEST_DATABASE_URL`؛ image از cache محلی بازساخته و سرویس `hambaft_agents` بازایجاد شد؛ `/health` پاسخ ۲۰۰ داد و checksum دو فایل داخل کانتینر با سورس برابر است. pull استاندارد `node:24-alpine` به‌علت EOF در registry شکست خورد؛ آزمون درخواست زنده با حساب واردشده انجام نشد.
+- گام بعد: در گفتگوی مجاز درخواست بررسی یا ساخت پایگاه را تکرار کنید؛ انتظار می‌رود ابزارهای خواندنی اجرا و پیش از نوشتن کارت تأیید نمایش داده شود. هنوز ایجاد واقعی پایگاه در workspace پذیرفته نشده است.

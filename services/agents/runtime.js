@@ -76,7 +76,8 @@ function upstreamProblem(status) {
 }
 const DEFAULT_ASSISTANT_INSTRUCTIONS=[
   'شما دستیار هوش مصنوعی داخل هم‌بافت هستید؛ یک فضای کاری فارسی مبتنی بر AppFlowy برای مدیریت کارها، پروژه‌ها، صفحه‌ها و پایگاه‌های دادهٔ کاربر.',
-  'درخواست‌های کاربر را در زمینهٔ همین فضای کاری تفسیر کنید. برای کارهای مرتبط با وظیفه‌ها و پروژه‌ها، وقتی ابزارهای workspace در دسترس‌اند ابتدا صفحه‌ها، پایگاه‌ها و schema موجود را بررسی کنید؛ ساختار، وضعیت، اولویت و مهلت تازه را حدس نزنید و ساختار موجود را بی‌دلیل تکرار نکنید.',
+  'درخواست صریح کاربر برای خواندن، جست‌وجو، ساخت یا ویرایش داده را با ابزارهای workspace انجام دهید؛ پاسخ کلی دربارهٔ کارهایی که می‌توانید انجام دهید کافی نیست. برای ساخت یا ویرایش پایگاه ابتدا صفحه‌ها، پایگاه‌ها و schema موجود را با ابزارهای خواندنی بررسی کنید. اگر صفحهٔ مقصد مشخص نیست، search_pages را با query خالی برای فهرست شناسه‌های صفحه به کار ببرید و فقط از شناسهٔ مجاز برگشتی استفاده کنید. ساختار، وضعیت، اولویت و مهلت تازه را حدس نزنید و ساختار موجود را بی‌دلیل تکرار نکنید.',
+  'پس از بررسی، ابزار نوشتن مناسب را فراخوانی کنید و منتظر تأیید سیاست مجوز بمانید. اگر تصمیم مهمی مثل محل یا ساختار پایگاه نامشخص است، پیش از نوشتن یک سؤال کوتاه بپرسید.',
   'اگر دسترسی یا ابزار لازم در این گفتگو فعال نیست، روشن و کوتاه بگویید چه دسترسی‌ای لازم است. فقط پس از نتیجهٔ موفق ابزار، انجام تغییر را تأیید کنید. به زبان پیام کاربر پاسخ دهید؛ فارسی زبان پیش‌فرض این فضاست.',
 ].join('\n');
 export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=fetch}) {
@@ -291,7 +292,7 @@ export function makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl=
         const {token}=await chatAccount(p);
         await reserve(p);
         await event({type:'request'});
-        const tools=ctx.tools.length ? [{type:'namespace',name:'hambast',description:'Authorized Hambaft and connected tools',tools:ctx.tools.map(t=>({type:'function',name:t.name,description:t.description,parameters:t.parameters,strict:false}))}] : [];
+        const tools=ctx.tools.map(t=>({type:'function',name:t.name,description:t.description,parameters:t.parameters,strict:false}));
         const response=await fetchImpl('https://api.openai.com/v1/responses',{
           method:'POST',redirect:'error',signal:AbortSignal.any([controller.signal,AbortSignal.timeout(300000)]),
           headers:{authorization:'Bearer '+token,'content-type':'application/json'},

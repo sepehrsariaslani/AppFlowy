@@ -15,6 +15,11 @@ function streamedAnswer() {
   return new Response(events.map(event=>'data: '+JSON.stringify(event)+'\n\n').join(''));
 }
 
+function streamedFunctionCall(name,args,callId='function-call-id') {
+  return new Response('data: '+JSON.stringify({type:'response.completed',response:{status:'completed',
+    output:[{type:'function_call',name,arguments:JSON.stringify(args),call_id:callId}],usage:{total_tokens:4}}})+'\n\n');
+}
+
 function makePool() {
   const sql=[];
   const client={async query(statement){
@@ -71,6 +76,40 @@ test('completes the answer and saves a model-generated title for a new chat',asy
     'title','transition','completed',
   ]);
   assert.ok(pool.sql.some(statement=>statement.includes('tokens=tokens+$3')));
+});
+
+test('OAuth Responses requests expose workspace tools as callable functions and execute read calls',async()=>{
+  const pool=makePool(),events=[],requests=[],cloudCalls=[];
+  const store={
+    async activeChatgpt(){return 'connection-id';},async list(){return [];},async active(){return true;},
+    async event(_id,event){events.push(event);},async transition(_id,_from,status){events.push({type:'transition',status});return true;},
+  };
+  const runtime=makeRuntime({
+    pool,store,auth:{async workspace(){return 'workspace-token';},async cloud(path){cloudCalls.push(path);return []; }},
+    oauth:{async credentials(){return {token:'access-token'};}},
+    codex:{async isActive(){return false;}},integrations:{},
+    fetchImpl:async(_url,init)=>{
+      const request=JSON.parse(init.body); requests.push(request);
+      if (request.stream && requests.length===1) return streamedFunctionCall('list_databases',{});
+      if (request.stream) return streamedAnswer();
+      throw new Error('chat title generation should be disabled in this test');
+    },
+  });
+
+  await runtime.run({id:'run-id',chat_id:'chat-id',agent_id:null,created_at:'2026-12-17T10:00:00Z',data:{
+    principal,prompt:'پایگاه‌های کاری موجود را بررسی کن',model:'selected-model',workspaceAccess:true,history:[],steps:0,
+  }});
+
+  const tools=requests[0].tools;
+  assert.ok(tools.some(tool=>tool.name==='create_database'));
+  assert.ok(tools.some(tool=>tool.name==='search_pages'));
+  assert.ok(tools.every(tool=>tool.type==='function' && !Array.isArray(tool.tools)));
+  assert.match(requests[0].instructions,/پاسخ کلی دربارهٔ کارهایی که می‌توانید انجام دهید کافی نیست/);
+  assert.deepEqual(cloudCalls,['/api/workspace/'+principal.workspace+'/database']);
+  assert.ok(events.some(event=>event.type==='tool' && event.name==='list_databases'));
+  assert.ok(events.some(event=>event.type==='tool_result' && event.name==='list_databases'));
+  assert.ok(requests[1].input.some(item=>item.type==='function_call_output' && item.call_id==='function-call-id'));
+  assert.ok(events.some(event=>event.type==='completed' && event.text===answer));
 });
 
 test('title generation failures never discard the completed assistant answer',async()=>{
