@@ -3,6 +3,7 @@
 ## آماده‌سازی Astryx به‌عنوان مرجع طراحی وب — ۲۰۲۶-۱۲-۱۷
 
 - کل مخزن MIT شرکت Meta، با commit `445c3d8351580c72e106ee52d18b75f4cd286421`، در `apps/web/vendor/astryx` pin شد. منبع کامپوننت‌ها، themeها و CLI کنار برنامه در دسترس است و از این پس مرجع اصلی طراحی برای رابط React وب خواهد بود.
+- از این پس برای هر feature/کامپوننت جدید وب، کاتالوگ Astryx بررسی و کامپوننت موجود در پیاده‌سازی compose می‌شود؛ کامپوننت اختصاصی فقط برای شکافی که Astryx پوشش نمی‌دهد ساخته می‌شود. دستورهای CLI و محدودیت React 18/runtime ایزوله در هر دو `AGENTS.md` ثبت شده‌اند.
 - UI اصلی AppFlowy روی React 18.3.1 می‌ماند؛ طراح چاپ در iframe جدا با React 19، Core و theme-neutral Astryx کار می‌کند. خروجی واقعی pdfme، فونت Peyda و theme روشن/تاریک از والد به آن داده می‌شود و قالب برای ذخیره با پیام محدودشده برمی‌گردد. CLI قالب `canvas-editor` را در worktree اجرا و سپس برای این رفتار بازطراحی کردیم.
 - فایل‌های ادغام runtime: `apps/web/src/app/canvas-editor/`، `apps/web/src/components/database/print/DatabasePrintTemplatesDialog.tsx`، bridge و آزمونش، پیکربندی build/dev و این برنامه/نقشه. جزئیات checkout و نصب در `doc/astryx-adoption.fa.md` است.
 - بررسی: build کامل وب موفق؛ typecheck زیرپروژهٔ Astryx و ESLint فایل‌های تغییرکرده موفق؛ Jest bridge برابر ۲/۲؛ preview با HTTP 200 برای HTML/CSS/JS/فونت؛ diff check موفق. type-check اصلی وب با ۶۸ خطای فایل‌های موجود شکست خورد و فایل‌های این تغییر diagnostic نداشتند.
