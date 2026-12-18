@@ -457,10 +457,13 @@ async function executeTool(name, args, session, config, cloudApi) {
   throw new HttpError(404, 'method_not_found', 'method_not_found');
 }
 
-function accessSession(state, accessToken) {
+async function accessSession(store, accessToken) {
   const hash = sha256(accessToken);
+  const candidates = typeof store.sessionsByAccessHash === 'function'
+    ? await store.sessionsByAccessHash(hash)
+    : await store.read((state) => Object.values(state.sessions).filter((session) => session.access_hash === hash));
   const now = Date.now();
-  return Object.values(state.sessions).find((session) => session.access_hash === hash && activeSession(session, now) && session.access_expires_at > now);
+  return candidates.find((session) => session.access_hash === hash && activeSession(session, now) && session.access_expires_at > now);
 }
 
 function authChallenge(config, path = MCP_PATH) {
@@ -986,7 +989,7 @@ export function createLocalMcpServer({ config, store, fetchImpl = fetch }) {
             } });
             return;
           }
-          const session = await store.read((state) => accessSession(state, bearer));
+          const session = await accessSession(store, bearer);
           if (!session || session.resource !== resourceForPath(config.origin, url.pathname)) {
             sendJson(res, 401, { error: 'invalid_token' }, { 'www-authenticate': authChallenge(config, url.pathname) });
             return;

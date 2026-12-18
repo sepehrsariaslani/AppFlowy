@@ -10,11 +10,18 @@ const EMPTY_STATE = () => ({
   requests: [],
 });
 
+function sameSessionHashes(previous, next) {
+  const ids = Object.keys(next);
+  return ids.length === Object.keys(previous).length && ids.every((id) =>
+    Object.hasOwn(previous, id) && previous[id]?.access_hash === next[id]?.access_hash);
+}
+
 /** Durable, single-instance storage. Credentials are represented only by hashes. */
 export class JsonStore {
   #path;
   #state = EMPTY_STATE();
   #queue = Promise.resolve();
+  #sessionIndex;
 
   constructor(path) {
     this.#path = path;
@@ -32,6 +39,7 @@ export class JsonStore {
       if (error?.code !== 'ENOENT') throw error;
       await this.#persist(this.#state);
     }
+    this.#sessionIndex = undefined;
     return this;
   }
 
@@ -40,12 +48,32 @@ export class JsonStore {
     return select(structuredClone(this.#state));
   }
 
+  // Index IDs only. Resolve the current session on every lookup so expiry,
+  // rotation and revocation are checked against the latest committed state.
+  async sessionsByAccessHash(hash) {
+    await this.#queue;
+    if (!this.#sessionIndex) {
+      this.#sessionIndex = new Map();
+      for (const [id, session] of Object.entries(this.#state.sessions)) {
+        if (typeof session?.access_hash !== 'string') continue;
+        const ids = this.#sessionIndex.get(session.access_hash);
+        if (ids) ids.push(id);
+        else this.#sessionIndex.set(session.access_hash, [id]);
+      }
+    }
+    const sessions = (this.#sessionIndex.get(hash) ?? [])
+      .map((id) => this.#state.sessions[id]).filter((session) => session?.access_hash === hash);
+    return structuredClone(sessions);
+  }
+
   async update(mutator) {
     const operation = this.#queue.then(async () => {
       const next = structuredClone(this.#state);
       const result = await mutator(next);
+      const invalidateSessions = this.#sessionIndex && !sameSessionHashes(this.#state.sessions, next.sessions);
       await this.#persist(next);
       this.#state = next;
+      if (invalidateSessions) this.#sessionIndex = undefined;
       return result;
     });
     this.#queue = operation.catch(() => {});
