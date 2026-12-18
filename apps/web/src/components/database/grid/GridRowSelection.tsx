@@ -42,7 +42,7 @@ export function GridSelectionSummary() {
   const selection = useContext(GridRowSelectionContext);
   const { t } = useTranslation();
   const { rows } = useGridContext();
-  const { canWrite, dataSource } = useDatabaseContext();
+  const { canWrite, dataSource, rowIdScope } = useDatabaseContext();
   const readOnly = useReadOnly() || canWrite === false || dataSource?.type === 'history';
   const deleteRows = useTrashAwareDeleteRowsDispatch();
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -76,7 +76,7 @@ export function GridSelectionSummary() {
     }
   };
 
-  if (!selection || (!count && (!visibleIds.length || readOnly))) return null;
+  if (rowIdScope || !selection || (!count && (!visibleIds.length || readOnly))) return null;
   const overBulkLimit = count > GRID_BULK_EDIT_MAX_ROWS;
   const allVisibleSelected = visibleIds.length === 0 || visibleIds.every(selection.has);
   return (

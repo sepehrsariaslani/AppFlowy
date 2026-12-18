@@ -76,6 +76,30 @@ describe('useTrashAwareDeleteRowsDispatch', () => {
     jest.clearAllMocks();
   });
 
+  it('refuses to delete shared or unverified scoped rows', async () => {
+    const { contextValue, rowId, rowOrders } = createFixture();
+    const validate = jest.fn().mockResolvedValue(undefined);
+    const scoped: DatabaseContextState = {
+      ...contextValue, canWrite: true,
+      rowIdScope: { rowIds: [rowId], scopeKey: 'scope' },
+      relatedSubtableRowActions: { mode: 'linked' as const, validate, unlink: jest.fn() },
+    };
+    const { result, rerender, unmount } = renderHook(() => useTrashAwareDeleteRowsDispatch(), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <DatabaseContext.Provider value={scoped}>{children}</DatabaseContext.Provider>
+      ),
+    });
+
+    await expect(result.current([rowId])).rejects.toThrow('Shared rows can only be unlinked');
+    expect(validate).not.toHaveBeenCalled();
+    expect(rowOrders.toJSON()).toEqual([{ id: rowId, height: 36 }]);
+    scoped.relatedSubtableRowActions = undefined;
+    rerender();
+    await expect(result.current([rowId])).rejects.toThrow('Related table is unavailable');
+    expect(rowOrders.toJSON()).toEqual([{ id: rowId, height: 36 }]);
+    unmount();
+  });
+
   it('uses the database document GUID when the database id field is missing', async () => {
     const { contextValue, rowId, rowOrders } = createFixture();
     const { result } = renderHook(() => useTrashAwareDeleteRowsDispatch(), {

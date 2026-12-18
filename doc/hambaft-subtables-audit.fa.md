@@ -1,5 +1,55 @@
 # ارزیابی زیرجدول هم‌بافت
 
+## عملیات عمومی ردیف در وب — ۲۰۲۶-۱۲-۱۸
+
+- در `RelatedSubtableSetup.tsx` جدول مستقل با نام دلخواه پیش‌فرض شد و الگوی فاکتور اختیاری ماند. ترجمه‌های `fa.json` و `en.json` به‌روز شدند.
+- `useRelatedSubtableRowActions.ts` و `validate-subtable-row.ts` مجوز، قفل، عضویت و مالکیت برگشتی را بررسی می‌کنند. `dispatch/row.ts` حذف ردیف مستقل را به مسیر موجود زباله‌دان وصل می‌کند. پیوند مشترک از مسیر تغییر رابطه برداشته می‌شود.
+- `RelatedSubtableGrid.tsx`، `RelationItems.tsx`، `RowRelatedSubtables.tsx`، `Database.tsx`، `DatabaseRowModal.tsx`، `RowPeekHeader.tsx`، کنترل‌های Grid، فهرست، برد، گالری، Feed و `DeleteRowConfirm.tsx` رفتار و تأیید را به زمینهٔ جدول مرتبط متصل می‌کنند. آزمون‌های ردیف، دسترسی، رابط و تنظیم جدول در پوشه‌های `__tests__` اضافه یا به‌روز شدند.
+- حذف و بازیابی آبشاری و مالکیت اتمی سمت سرور در این گام پیاده نشده‌اند. برای تأیید رفتار واقعی، آزمون چندحسابی و قطع ارتباط لازم است. عملیات حذف از رفتار موجود ردیف و زباله‌دان استفاده می‌کند.
+
+- بررسی نوع TypeScript برای ۲۱ فایل تولیدی بدون خطا پایان یافت. آزمون پوشش ترجمهٔ فارسی و `git diff --check` موفق بودند.
+- آزمون مجوز، مالکیت، حذف و رابط در اجرای اولیه ۷ مجموعه از ۹ مجموعه را گذراند. پس از اصلاح شبیه‌سازی چاپ و زمان انتظار، تنظیم جدول، جزئیات ردیف و شبکهٔ زیرجدول ۲۵ از ۲۵ موفق بودند. آزمون تأیید حذف مشترک نیز موفق بود.
+- اجرای کامل آزمون نمایش رابطه ۲۷ از ۲۹ موفق بود. دو آزمون زیر بار هم‌زمان در انتظار رابط پایان نیافتند. اجرای جداگانهٔ آن‌ها در حال بررسی است. بررسی سبک کل فایل‌های قدیمی خطاهای قبلی قالب‌بندی دارد. نتیجهٔ فایل‌های تازه جداگانه ثبت می‌شود.
+- ساخت وب از خروجی مستقل سورس `main` در حال اجراست. پیش‌نمایش و انتشار پس از پایان بررسی ثبت می‌شوند.
+
+### فایل‌های این گام
+
+- `apps/web/src/@types/translations/en.json`
+- `apps/web/src/@types/translations/fa.json`
+- `apps/web/src/application/database-yjs/__tests__/useTrashAwareDeleteRowsDispatch.test.tsx`
+- `apps/web/src/application/database-yjs/context.ts`
+- `apps/web/src/application/database-yjs/dispatch/row.ts`
+- `apps/web/src/application/database-yjs/relation/__tests__/useRelatedSubtableRowActions.test.tsx`
+- `apps/web/src/application/database-yjs/relation/__tests__/validate-subtable-row.test.ts`
+- `apps/web/src/application/database-yjs/relation/useRelatedSubtableRowActions.ts`
+- `apps/web/src/application/database-yjs/relation/validate-subtable-row.ts`
+- `apps/web/src/components/database/Database.tsx`
+- `apps/web/src/components/database/DatabaseRowModal.tsx`
+- `apps/web/src/components/database/__tests__/DatabaseRowModal.readonly.test.tsx`
+- `apps/web/src/components/database/components/board/card/CardToolbar.tsx`
+- `apps/web/src/components/database/components/cell/relation/RelatedSubtableGrid.tsx`
+- `apps/web/src/components/database/components/cell/relation/RelatedSubtableRemoveDialog.tsx`
+- `apps/web/src/components/database/components/cell/relation/RelationItems.tsx`
+- `apps/web/src/components/database/components/cell/relation/__tests__/RelatedSubtableGrid.test.tsx`
+- `apps/web/src/components/database/components/database-row/DeleteRowConfirm.tsx`
+- `apps/web/src/components/database/components/database-row/RowPeekHeader.tsx`
+- `apps/web/src/components/database/components/database-row/RowRelatedSubtables.tsx`
+- `apps/web/src/components/database/components/database-row/__tests__/DeleteRowConfirm.related.test.tsx`
+- `apps/web/src/components/database/components/database-row/__tests__/RowRelatedSubtables.native.test.tsx`
+- `apps/web/src/components/database/components/grid/controls/HoverControls.hooks.ts`
+- `apps/web/src/components/database/components/grid/controls/HoverControls.tsx`
+- `apps/web/src/components/database/components/grid/controls/__tests__/HoverControls.lazy.test.tsx`
+- `apps/web/src/components/database/components/grid/grid-row/GridVirtualRow.tsx`
+- `apps/web/src/components/database/components/settings/RelatedSubtableSetup.tsx`
+- `apps/web/src/components/database/components/settings/__tests__/RelatedSubtableSetup.test.tsx`
+- `apps/web/src/components/database/feed/FeedCardActions.tsx`
+- `apps/web/src/components/database/gallery/GalleryCardToolbar.tsx`
+- `apps/web/src/components/database/grid/GridRowSelection.tsx`
+- `apps/web/src/components/database/list/ListRowActions.tsx`
+- `doc/hambaft-subtables-audit.fa.md`
+- `doc/notion-execution-plan.fa.md`
+- `doc/notion-feature-parity-roadmap.fa.md`
+
 ## بررسی نسخهٔ وب فاکتور — ۲۰۲۶-۱۲-۱۸
 
 - چهار مجموعهٔ Jest فاکتور و تنظیم زیرجدول، ۳۱ آزمون موفق داشتند. آزمون نهایی چاپ و جمع ۴/۴ و آزمون نگاشت در رابط ۱/۱ موفق بودند. آزمون‌ها با `--forceExit` بسته شدند و Jest دربارهٔ منابع باز هشدار داد.

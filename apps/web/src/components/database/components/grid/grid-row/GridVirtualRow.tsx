@@ -59,11 +59,11 @@ function GridVirtualRow({
   const { isGrouped } = useGridContext();
   const subItemDisplay = useContext(GridSubItemDisplayContext);
   // Flattening is visual only: it must not unlock an otherwise disabled row reorder.
-  const disableReorder = isGrouped || rowData.subItem !== undefined || Boolean(subItemDisplay?.flat);
+  const { isDashboardWidget, rowIdScope } = useDatabaseContext();
+  const disableReorder = isGrouped || rowData.subItem !== undefined || Boolean(subItemDisplay?.flat) || Boolean(rowIdScope);
   const { setHoverRowKey } = useGridInteractionActions();
   const hasActiveCell = useIsGridRowActive(rowKey);
   const readOnly = useReadOnly();
-  const { isDashboardWidget } = useDatabaseContext();
   const innerRef = useRef<HTMLDivElement>(null);
   const dragHandleRef = useRef<HTMLDivElement | null>(null);
   // A stable ref callback keeps the memoized hover controls from re-rendering with the row.
@@ -196,7 +196,7 @@ function GridVirtualRow({
         className={cn('relative flex')}
       >
         <div className='flex shrink-0 items-center' style={{ width: `${before}px` }}>
-          {isRegularRow && !isDashboardWidget && before >= 24 && <GridRowCheckbox rowId={rowId} />}
+          {isRegularRow && !isDashboardWidget && !rowIdScope && before >= 24 && <GridRowCheckbox rowId={rowId} />}
           {isRegularRow && !readOnly && (
             <HoverControls
               compact={before - (!isDashboardWidget && before >= 24 ? 24 : 0) < HOVER_CONTROLS_WIDTH}

@@ -460,10 +460,19 @@ export function useTrashAwareDeleteRowsDispatch() {
   const database = useDatabase();
   const sharedRoot = useSharedRoot();
   const context = useDatabaseContext();
-  const { rowMap, ensureRow, workspaceId, activeViewId, databasePageId, databaseDoc } = context;
+  const { rowMap, ensureRow, workspaceId, activeViewId, databasePageId, databaseDoc, relatedSubtableRowActions, rowIdScope } = context;
+  const currentContext = useRef(context);
+
+  currentContext.current = context;
 
   return useCallback(
     async (rowIds: string[]) => {
+      if (rowIdScope && !relatedSubtableRowActions) throw new Error('Related table is unavailable');
+      if (relatedSubtableRowActions) {
+        if (relatedSubtableRowActions.mode !== 'owned') throw new Error('Shared rows can only be unlinked');
+        await relatedSubtableRowActions.validate(rowIds);
+      }
+
       const databaseId = (database?.get(YjsDatabaseKey.id) as string | undefined) || databaseDoc.guid;
       const databaseViewId = activeViewId || databasePageId;
       const softTargets: { rowId: string; documentId: string; title: string }[] = [];
@@ -521,6 +530,21 @@ export function useTrashAwareDeleteRowsDispatch() {
       const softRowIds = new Set(softTargets.map((target) => target.rowId));
       const hardTargets = hardCandidates.map(({ rowId }) => rowId).filter((rowId) => !softRowIds.has(rowId));
 
+      if (relatedSubtableRowActions) {
+        if (currentContext.current.databaseDoc !== databaseDoc ||
+            currentContext.current.relatedSubtableRowActions !== relatedSubtableRowActions ||
+            currentContext.current.readOnly || currentContext.current.canWrite !== true) {
+          throw new Error('Related table is no longer writable');
+        }
+
+        await relatedSubtableRowActions.validate(rowIds);
+        if (currentContext.current.databaseDoc !== databaseDoc ||
+            currentContext.current.relatedSubtableRowActions !== relatedSubtableRowActions ||
+            currentContext.current.readOnly || currentContext.current.canWrite !== true) {
+          throw new Error('Related table is no longer writable');
+        }
+      }
+
       if (softTargets.length > 0) {
         softDeleteRowsInDatabase(
           sharedRoot,
@@ -566,7 +590,7 @@ export function useTrashAwareDeleteRowsDispatch() {
         removeRowsFromDatabase(sharedRoot, database, hardTargets);
       }
     },
-    [activeViewId, database, databaseDoc.guid, databasePageId, ensureRow, rowMap, sharedRoot, workspaceId]
+    [activeViewId, database, databaseDoc, databasePageId, ensureRow, relatedSubtableRowActions, rowIdScope, rowMap, sharedRoot, workspaceId]
   );
 }
 

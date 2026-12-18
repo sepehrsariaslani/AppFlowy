@@ -11,6 +11,7 @@ import { ReactComponent as CloseIcon } from '@/assets/icons/double_arrow_right.s
 import { ReactComponent as DuplicateIcon } from '@/assets/icons/duplicate.svg';
 import { ReactComponent as ExpandIcon } from '@/assets/icons/full_screen.svg';
 import { ReactComponent as MoreIcon } from '@/assets/icons/more.svg';
+import { RelatedSubtableRemoveDialog } from '@/components/database/components/cell/relation/RelatedSubtableRemoveDialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -28,6 +29,8 @@ function RowActionsMenu({ rowId, onClose }: { rowId: string; onClose: () => void
   const duplicateRow = useDuplicateRowDispatch();
   const deleteRows = useTrashAwareDeleteRowsDispatch();
   const [duplicateLoading, setDuplicateLoading] = useState(false);
+  const [removingRelatedRow, setRemovingRelatedRow] = useState(false);
+  const relatedActions = useDatabaseContextOptional()?.relatedSubtableRowActions;
 
   return (
     <DropdownMenu>
@@ -45,7 +48,7 @@ function RowActionsMenu({ rowId, onClose }: { rowId: string; onClose: () => void
       </Tooltip>
       <DropdownMenuContent className={' w-fit min-w-fit'}>
         <DropdownMenuGroup>
-          <DropdownMenuItem
+          {!relatedActions && <DropdownMenuItem
             data-testid='row-detail-duplicate'
             onSelect={async () => {
               if (duplicateLoading) return;
@@ -64,11 +67,16 @@ function RowActionsMenu({ rowId, onClose }: { rowId: string; onClose: () => void
             {duplicateLoading ? <Progress variant={'primary'} /> : <DuplicateIcon className={'h-5 w-5'} />}
 
             {t('grid.row.duplicate')}
-          </DropdownMenuItem>
+          </DropdownMenuItem>}
           <DropdownMenuItem
             variant={'destructive'}
             data-testid='row-detail-delete'
             onSelect={() => {
+              if (relatedActions) {
+                setRemovingRelatedRow(true);
+                return;
+              }
+
               void deleteRows([rowId]).catch((e: Error) => {
                 toast.error(e.message);
               });
@@ -76,10 +84,14 @@ function RowActionsMenu({ rowId, onClose }: { rowId: string; onClose: () => void
             }}
           >
             <DeleteIcon className={'h-5 w-5'} />
-            {t('grid.row.delete')}
+            {t(relatedActions
+              ? relatedActions.mode === 'owned' ? 'relatedSubtables.deleteRow' : 'relatedSubtables.unlinkRow'
+              : 'grid.row.delete')}
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
+      {removingRelatedRow && relatedActions && <RelatedSubtableRemoveDialog rowId={rowId} actions={relatedActions}
+        onClose={() => setRemovingRelatedRow(false)} onRemoved={onClose} />}
     </DropdownMenu>
   );
 }

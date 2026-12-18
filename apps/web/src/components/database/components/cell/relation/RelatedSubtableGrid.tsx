@@ -1,10 +1,12 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { DatabaseContext, type DatabaseContextState } from '@/application/database-yjs/context';
+import { DatabaseContext, type DatabaseContextState, type RelatedSubtableRowActions } from '@/application/database-yjs/context';
 import type { SubtableMoveDirection } from '@/application/database-yjs/relation/move-subtable-row';
+import { useRelatedSubtableRowActions } from '@/application/database-yjs/relation/useRelatedSubtableRowActions';
 import type { YDatabaseField, YDoc } from '@/application/types';
 import RowPropertyCell from '@/components/database/components/database-row/RowPropertyCell';
+import { RelatedSubtableRemoveDialog } from './RelatedSubtableRemoveDialog';
 
 type RelatedSubtableColumn = { id: string; name: string; field: YDatabaseField };
 
@@ -19,10 +21,27 @@ interface RelatedSubtableGridProps {
   onMoveRow?: (rowId: string, direction: SubtableMoveDirection) => void | Promise<void>;
   movingRow?: boolean;
   renderReadOnlyCell: (rowId: string, rowDoc: YDoc, column: RelatedSubtableColumn) => ReactNode;
-  onOpenRow?: (rowId: string) => void;
+  onOpenRow?: (rowId: string, actions?: RelatedSubtableRowActions) => void;
+  sourceRowId?: string;
+  sourceFieldId?: string;
 }
 
-export default function RelatedSubtableGrid({
+export default function RelatedSubtableGrid(props: RelatedSubtableGridProps) {
+  if (!props.sourceRowId || !props.sourceFieldId) return <RelatedSubtableGridContent {...props} />;
+  return <DatabaseContext.Provider value={props.context}>
+    <RelatedSubtableGridWithActions {...props} />
+  </DatabaseContext.Provider>;
+}
+
+function RelatedSubtableGridWithActions(props: RelatedSubtableGridProps) {
+  const actions = useRelatedSubtableRowActions(
+    props.context, props.sourceRowId, props.sourceFieldId!, props.databaseDoc, props.viewId
+  );
+
+  return <RelatedSubtableGridContent {...props} rowActions={actions} />;
+}
+
+function RelatedSubtableGridContent({
   context,
   databaseDoc,
   viewId,
@@ -34,8 +53,10 @@ export default function RelatedSubtableGrid({
   movingRow,
   renderReadOnlyCell,
   onOpenRow,
-}: RelatedSubtableGridProps) {
+  rowActions,
+}: RelatedSubtableGridProps & { rowActions?: RelatedSubtableRowActions }) {
   const { t } = useTranslation();
+  const [removingRow, setRemovingRow] = useState<string>();
   const cellContext = useMemo<DatabaseContextState>(
     () => ({
       ...context,
@@ -45,6 +66,11 @@ export default function RelatedSubtableGrid({
       rowMap: rows,
       readOnly: !canWrite,
       canWrite,
+      relatedSubtableRowActions: rowActions,
+      rowIdScope: undefined,
+      childRowOwner: undefined,
+      localSubtable: undefined,
+      ensureRow: async (id) => rows[id],
       // The parent view's ordering and template state must not leak into cells
       // that belong to this related database.
       rowOrdersStore: undefined,
@@ -52,7 +78,7 @@ export default function RelatedSubtableGrid({
       templateEditingRowId: undefined,
       isDashboardWidget: false,
     }),
-    [canWrite, context, databaseDoc, rows, viewId]
+    [canWrite, context, databaseDoc, rowActions, rows, viewId]
   );
 
   return (
@@ -75,18 +101,23 @@ export default function RelatedSubtableGrid({
                         : index === 0 && onOpenRow
                           ? <button type='button' className='text-start underline focus-visible:outline focus-visible:outline-2'
                               title={t('relatedSubtables.openRow')}
-                              onClick={() => onOpenRow(rowId)}>{readOnlyValue}</button>
+                              onClick={() => rowActions ? onOpenRow(rowId, rowActions) : onOpenRow(rowId)}>{readOnlyValue}</button>
                           : readOnlyValue}
                     </div>
                     {canWrite && index === 0 && onOpenRow && (
                       <button
                         type='button'
-                        className='shrink-0 rounded px-2 py-1 text-text-action hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2'
-                        aria-label={t('relatedSubtables.openRow')}
-                        title={t('relatedSubtables.openRow')}
-                        onClick={() => onOpenRow(rowId)}
+                        className='min-h-11 shrink-0 rounded px-2 text-text-action hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 sm:min-h-8'
+                        onClick={() => rowActions ? onOpenRow(rowId, rowActions) : onOpenRow(rowId)}
                       >
-                        <span aria-hidden='true'>↗</span>
+                        {t('relatedSubtables.editRow')}
+                      </button>
+                    )}
+                    {canWrite && index === 0 && rowActions && (
+                      <button type='button'
+                        className='min-h-11 shrink-0 rounded px-2 text-text-error hover:bg-fill-content-hover focus-visible:outline focus-visible:outline-2 sm:min-h-8'
+                        onClick={() => setRemovingRow(rowId)}>
+                        {t(rowActions.mode === 'owned' ? 'relatedSubtables.deleteRow' : 'relatedSubtables.unlinkRow')}
                       </button>
                     )}
                     {canWrite && index === 0 && onMoveRow && (
@@ -111,6 +142,8 @@ export default function RelatedSubtableGrid({
           );
         })}
       </tbody>
+      {removingRow && rowActions && canWrite && <RelatedSubtableRemoveDialog
+        rowId={removingRow} actions={rowActions} onClose={() => setRemovingRow(undefined)} />}
     </DatabaseContext.Provider>
   );
 }

@@ -1,9 +1,11 @@
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { useSortsSelector } from '@/application/database-yjs';
+import { useDatabaseContext, useSortsSelector } from '@/application/database-yjs';
 import { ReactComponent as DragIcon } from '@/assets/icons/drag.svg';
+import { ReactComponent as MoreIcon } from '@/assets/icons/more.svg';
 import { ReactComponent as AddIcon } from '@/assets/icons/plus.svg';
+import { RelatedSubtableRemoveDialog } from '@/components/database/components/cell/relation/RelatedSubtableRemoveDialog';
 import DeleteRowConfirm from '@/components/database/components/database-row/DeleteRowConfirm';
 import {
   useHoverControlsActions,
@@ -14,7 +16,7 @@ import RowMenu from '@/components/database/components/grid/controls/RowMenu';
 import { ItemState } from '@/components/database/components/grid/drag-and-drop/GridDragContext';
 import ClearSortingConfirm from '@/components/database/components/sorts/ClearSortingConfirm';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipContent, TooltipShortcut, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
@@ -83,7 +85,8 @@ function HoverControlsImpl({
   dragHandleRef?: (node: HTMLDivElement | null) => void;
   state: ItemState;
 }) {
-  const { ref } = useHoverControlsDisplay(rowKey);
+  const { relatedSubtableRowActions, navigateToRow } = useDatabaseContext();
+  const { ref } = useHoverControlsDisplay(rowKey, Boolean(relatedSubtableRowActions));
 
   // The controls outlive the menu and its sorting confirmation. Atomic row
   // creation must keep its owner mounted until the server commits.
@@ -132,7 +135,7 @@ function HoverControlsImpl({
           compact ? 'pt-1.5' : 'py-1.5'
         )}
       >
-        {compact ? null : (
+        {compact || relatedSubtableRowActions ? null : (
           <Tooltip disableHoverableContent>
             <TooltipTrigger asChild>
               <Button
@@ -192,7 +195,9 @@ function HoverControlsImpl({
                   >
                     {/* Firefox will not start an ancestor's native drag from a button. */}
                     <div role='button' tabIndex={0}>
-                      <DragIcon aria-hidden='true' className='h-5 w-5' />
+                      {relatedSubtableRowActions
+                        ? <MoreIcon aria-hidden='true' className='h-5 w-5' />
+                        : <DragIcon aria-hidden='true' className='h-5 w-5' />}
                     </div>
                   </Button>
                 </DropdownMenuTrigger>
@@ -204,7 +209,17 @@ function HoverControlsImpl({
               )}
             </Tooltip>
             {/* Mounted only while open: the menu has no exit animation (W8). */}
-            {menuOpen && (
+            {menuOpen && relatedSubtableRowActions && (
+              <DropdownMenuContent side='right'>
+                {navigateToRow && <DropdownMenuItem onSelect={() => { navigateToRow(rowId); closeMenu(); }}>
+                  {t('relatedSubtables.editRow')}
+                </DropdownMenuItem>}
+                <DropdownMenuItem variant='destructive' onSelect={() => { openDeleteConfirm(); closeMenu(); }}>
+                  {t(relatedSubtableRowActions.mode === 'owned' ? 'relatedSubtables.deleteRow' : 'relatedSubtables.unlinkRow')}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            )}
+            {menuOpen && !relatedSubtableRowActions && (
               <RowMenu
                 actions={actions}
                 onClose={closeMenu}
@@ -226,7 +241,11 @@ function HoverControlsImpl({
           }}
         />
       )}
-      {deleteConfirmMounted && (
+      {deleteConfirmOpen && relatedSubtableRowActions && (
+        <RelatedSubtableRemoveDialog rowId={rowId} actions={relatedSubtableRowActions}
+          onClose={() => setDeleteConfirmOpen(false)} />
+      )}
+      {deleteConfirmMounted && !relatedSubtableRowActions && (
         <DeleteRowConfirm
           open={deleteConfirmOpen}
           onClose={() => {

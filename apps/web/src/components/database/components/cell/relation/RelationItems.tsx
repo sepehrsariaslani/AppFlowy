@@ -1402,6 +1402,8 @@ function RelationItemsForDatabase({
               rowIds={ordered}
               columns={columns}
               canWrite={canEditRelatedRows}
+              sourceRowId={sourceRowId}
+              sourceFieldId={fieldId}
               onMoveRow={canMoveRows ? moveRow : undefined}
               movingRow={movingRow}
               renderReadOnlyCell={(_rowId, rowDoc, column) =>
@@ -1411,7 +1413,11 @@ function RelationItemsForDatabase({
                     emptyLabel={column.id === columns[0]?.id ? t('relatedSubtables.untitledRow') : undefined} />
               }
               onOpenRow={navigateToRow
-                ? (id) => navigateToRow(id, relatedViewId !== viewId ? relatedViewId : undefined)
+                ? (id, actions) => actions ? navigateToRow(id, relatedViewId !== viewId ? relatedViewId : undefined, {
+                    relatedSubtableRowActions: actions,
+                    permissions: { readOnly: !canEditRelatedRows, canWrite: canEditRelatedRows,
+                      canComment: canEditRelatedRows && Boolean(context.canComment), canShare: false },
+                  }) : navigateToRow(id, relatedViewId !== viewId ? relatedViewId : undefined)
                 : undefined}
             />
           ) : (

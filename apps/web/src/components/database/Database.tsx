@@ -495,12 +495,13 @@ export interface Database2Props {
   initialRowMap?: Record<RowId, YDoc>;
   /** Limit a nested database to rows linked from its owning record. */
   rowIdScope?: { rowIds: readonly RowId[]; scopeKey: string };
+  relatedSubtableRowActions?: DatabaseContextState['relatedSubtableRowActions'];
   /** Optional follow-up for row creation in a scoped database. */
   onRowCreated?: (rowId: RowId) => void | Promise<void>;
   childRowOwner?: DatabaseContextState['childRowOwner'];
   /** Columns whose schema and values belong to the owning Relation, not this database. */
   localSubtable?: DatabaseLocalSubtableContext;
-  /** Show a single compact Grid for an independent line-item subtable. */
+  /** Show a single compact grid for an independent related table. */
   compactSubtable?: boolean;
   readOnly?: boolean;
   /** Authenticated read-only embeds still need row data for filters and sorts. */
@@ -2164,10 +2165,13 @@ function Database(props: Database2Props) {
 
   const handleOpenRow = useCallback(
     async (rowId: string, viewId?: string, permissions?: DatabaseRowPermissions, source?: DatabaseRowPeekSource, options?: NavigateToRowOptions) => {
-      const peekSource = source ?? {
+      const basePeekSource = source ?? {
         rowOrdersSource: rowOrdersStore.get(doc, viewId || activeViewId),
         permissionSource: !viewId || viewId === activeViewId ? props.embeddedPermissionSource : undefined,
       };
+      const peekSource = options?.relatedSubtableRowActions
+        ? { ...basePeekSource, relatedSubtableRowActions: options.relatedSubtableRowActions }
+        : basePeekSource;
 
       if (openRowInHostPeek) {
         openRowInHostPeek(
@@ -2327,7 +2331,7 @@ function Database(props: Database2Props) {
       return handleOpenRow(
         rowId,
         viewId || modalState.viewId || undefined,
-        permissions,
+        options?.permissions ?? permissions,
         !viewId || viewId === modalState.viewId ? modalState.source : undefined,
         options
       );
@@ -2420,7 +2424,7 @@ function Database(props: Database2Props) {
 
   const handleNavigateToRow = useCallback(
     (rowId: string, viewId?: string, options?: NavigateToRowOptions) =>
-      handleOpenRow(rowId, viewId, undefined, undefined, options),
+      handleOpenRow(rowId, viewId, options?.permissions, undefined, options),
     [handleOpenRow]
   );
 
@@ -2429,6 +2433,7 @@ function Database(props: Database2Props) {
     () => ({
       rowOrdersStore,
       rowIdScope: props.rowIdScope,
+      relatedSubtableRowActions: props.relatedSubtableRowActions,
       onRowCreated: props.onRowCreated,
       childRowOwner: props.childRowOwner,
       localSubtable: props.localSubtable,
@@ -2490,6 +2495,7 @@ function Database(props: Database2Props) {
     [
       rowOrdersStore,
       props.rowIdScope,
+      props.relatedSubtableRowActions,
       props.onRowCreated,
       props.childRowOwner,
       props.localSubtable,
@@ -2564,6 +2570,11 @@ function Database(props: Database2Props) {
 
   usePublishMountedDatabase(mainContextValue, databaseName, props.shareResources);
 
+  const modalDatabase = modalState.databaseDoc?.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase | undefined;
+  const currentDatabase = doc.getMap(YjsEditorKey.data_section).get(YjsEditorKey.database) as YDatabase | undefined;
+  const opensAnotherDatabase = Boolean(modalState.databaseDoc && modalState.databaseDoc !== doc &&
+    (!modalDatabase?.get(YjsDatabaseKey.id) || modalDatabase.get(YjsDatabaseKey.id) !== currentDatabase?.get(YjsDatabaseKey.id)));
+
   // Memoize modal context value separately - only compute when modal is open
   const modalContextValue = useMemo(
     () =>
@@ -2571,6 +2582,9 @@ function Database(props: Database2Props) {
         ? {
             ...sharedContextProps,
             ...modalState.permissions,
+            relatedSubtableRowActions: modalState.source?.relatedSubtableRowActions ??
+              (opensAnotherDatabase ? undefined : sharedContextProps.relatedSubtableRowActions),
+            rowIdScope: opensAnotherDatabase ? undefined : sharedContextProps.rowIdScope,
             rowOrdersSource: modalState.source?.rowOrdersSource,
             databaseDoc: modalState.databaseDoc || doc,
             databasePageId: modalState.databaseDoc ? modalState.viewId || databasePageId : databasePageId,
@@ -2595,6 +2609,7 @@ function Database(props: Database2Props) {
       modalState.rowMap,
       modalState.permissions,
       modalState.source,
+      opensAnotherDatabase,
       sharedContextProps,
       doc,
       databasePageId,

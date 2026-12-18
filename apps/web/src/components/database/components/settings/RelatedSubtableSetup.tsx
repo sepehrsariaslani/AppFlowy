@@ -84,7 +84,7 @@ export default function RelatedSubtableSetup({
   }, []);
   const [choices, setChoices] = useState<Choices>({ state: 'loading' });
   const [mode, setMode] = useState<'existing' | 'new' | 'line-items'>(
-    replaceFieldId ? 'line-items' : initialProductDatabaseId ? 'new' : 'existing'
+    replaceFieldId ? 'line-items' : context.addPage ? 'new' : 'existing'
   );
   const [selected, setSelected] = useState('');
   const [name, setName] = useState(initialName
@@ -1127,6 +1127,10 @@ export default function RelatedSubtableSetup({
         {!issued && (
           <fieldset disabled={busy || Boolean(activePendingId)} className='flex min-w-0 flex-col gap-3'>
             <legend className='sr-only'>{t('relatedSubtables.destination')}</legend>
+            {context.addPage && !replaceFieldId && <label className='flex items-center gap-2'>
+              <input type='radio' name='related-subtable-mode' checked={mode === 'new'} onChange={() => setMode('new')} />
+              {t('relatedSubtables.createIndependent')}
+            </label>}
             {!replaceFieldId && <label className='flex items-center gap-2'>
               <input type='radio' name='related-subtable-mode' checked={mode === 'existing'} onChange={() => setMode('existing')} />
               {t('relatedSubtables.existing')}
@@ -1141,19 +1145,11 @@ export default function RelatedSubtableSetup({
                 </option>)}
               </select>
             )}
-            {context.addPage && !replaceFieldId && (
-              <>
-                <label className='flex items-center gap-2'>
-                  <input type='radio' name='related-subtable-mode' checked={mode === 'new'} onChange={() => setMode('new')} />
-                  {t('relatedSubtables.createIndependent')}
-                </label>
-                <label className='flex items-center gap-2'>
-                  <input type='radio' name='related-subtable-mode' checked={mode === 'line-items'}
-                    onChange={() => setMode('line-items')} />
-                  {t('relatedSubtables.createInvoiceItems')}
-                </label>
-              </>
-            )}
+            {context.addPage && !replaceFieldId && <label className='flex items-center gap-2'>
+              <input type='radio' name='related-subtable-mode' checked={mode === 'line-items'}
+                onChange={() => setMode('line-items')} />
+              {t('relatedSubtables.createInvoiceItems')}
+            </label>}
             {mode === 'line-items' && (
               <label className='flex flex-col gap-1'>
                 <span>{t('relatedSubtables.productDatabase')}</span>

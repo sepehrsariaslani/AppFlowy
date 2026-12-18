@@ -96,6 +96,7 @@ function FeedCardActionControls({
   currentUid,
 }: FeedCardActionsProps & { canReact: boolean; currentUid: string | null }) {
   const { t } = useTranslation();
+  const { relatedSubtableRowActions } = useDatabaseContext();
   const duplicateRow = useDuplicateRowDispatch();
   const toggleReaction = useToggleRowReactionDispatch(rowId);
   const copyLink = useCopyFeedRowLink(rowId);
@@ -197,17 +198,17 @@ function FeedCardActionControls({
                     {t('shareAction.copyLink')}
                   </DropdownMenuItem>
                 ) : null}
-                <DropdownMenuItem data-testid='feed-row-duplicate' onSelect={() => void duplicateRow(rowId)}>
+                {!relatedSubtableRowActions && <DropdownMenuItem data-testid='feed-row-duplicate' onSelect={() => void duplicateRow(rowId)}>
                   <DuplicateIcon aria-hidden='true' />
                   {t('grid.row.duplicate')}
-                </DropdownMenuItem>
+                </DropdownMenuItem>}
                 <DropdownMenuItem
                   data-testid='feed-row-delete'
                   onSelect={() => setDeleteOpen(true)}
                   variant='destructive'
                 >
                   <DeleteIcon aria-hidden='true' />
-                  {t('grid.row.delete')}
+                  {t(relatedSubtableRowActions?.mode === 'linked' ? 'relatedSubtables.unlinkRow' : 'grid.row.delete')}
                 </DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>

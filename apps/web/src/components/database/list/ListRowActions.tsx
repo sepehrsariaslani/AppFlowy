@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useDatabaseFields, useDatabaseView } from '@/application/database-yjs';
 import type { Row } from '@/application/database-yjs';
+import { useDatabaseContextOptional } from '@/application/database-yjs/context';
 import { useDuplicateRowDispatch, useNewRowDispatch } from '@/application/database-yjs/dispatch';
 import { getGroupRowCellsData } from '@/application/database-yjs/group-row';
 import { ReactComponent as UpIcon } from '@/assets/icons/arrow_up.svg';
@@ -63,6 +64,7 @@ export function RowActionsMenu({
   rowId: string;
 }) {
   const { t } = useTranslation();
+  const relatedActions = useDatabaseContextOptional()?.relatedSubtableRowActions;
   const [loadingAction, setLoadingAction] = useState<'above' | 'below' | 'duplicate' | null>(null);
   const { pending, run: runCreation } = useRowCreationAction();
   const run = useCallback(
@@ -122,14 +124,14 @@ export function RowActionsMenu({
       },
       {
         testId: 'row-menu-delete',
-        label: t('grid.row.delete'),
+        label: t(relatedActions?.mode === 'linked' ? 'relatedSubtables.unlinkRow' : 'grid.row.delete'),
         icon: DeleteIcon,
         loading: false,
         run: () => setDeleteOpen(true),
         destructive: true,
       },
-    ],
-    [addAbove, addBelow, duplicate, loadingAction, run, runAfterSortCheck, t]
+    ].filter((action) => !relatedActions || action.testId !== 'row-menu-duplicate'),
+    [addAbove, addBelow, duplicate, loadingAction, relatedActions, run, runAfterSortCheck, t]
   );
 
   return (

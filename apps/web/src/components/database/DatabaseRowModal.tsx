@@ -11,6 +11,7 @@ import { ReactComponent as MoreIcon } from '@/assets/icons/more.svg';
 import { AFScroller } from '@/components/_shared/scroller';
 import { useDatabaseRestoreNotice } from '@/components/app/DatabaseRestoreNotice';
 import { DatabaseRow } from '@/components/database/DatabaseRow';
+import { RelatedSubtableRemoveDialog } from '@/components/database/components/cell/relation/RelatedSubtableRemoveDialog';
 import DatabaseRowPrintAction from '@/components/database/print/DatabaseRowPrintAction';
 import { RowPeekBannerActionsProvider } from '@/components/database/row-peek/RowPeekBannerActions';
 import { RowPeekHeader } from '@/components/database/row-peek/RowPeekHeader';
@@ -58,6 +59,7 @@ function DatabaseRowModal({
   const duplicateRow = useDuplicateRowDispatch();
   const deleteRows = useTrashAwareDeleteRowsDispatch();
   const [duplicateLoading, setDuplicateLoading] = useState(false);
+  const [removingRelatedRow, setRemovingRelatedRow] = useState(false);
   const duplicatePending = useRef(false);
   const [selectedMode, setMode] = useState<RowPeekMode>();
   const sourceLayout = Number(view?.get(YjsDatabaseKey.layout));
@@ -199,7 +201,7 @@ function DatabaseRowModal({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align='end' className='row-peek-menu w-60 rounded-xl'>
                     <DropdownMenuGroup>
-                      <DropdownMenuItem
+                      {!context?.relatedSubtableRowActions && <DropdownMenuItem
                         data-testid='row-detail-duplicate'
                         disabled={duplicateLoading}
                         onSelect={async () => {
@@ -220,7 +222,7 @@ function DatabaseRowModal({
                       >
                         {duplicateLoading ? <Progress variant='primary' /> : <DuplicateIcon className='h-5 w-5' />}
                         {t('grid.row.duplicate')}
-                      </DropdownMenuItem>
+                      </DropdownMenuItem>}
                       <DropdownMenuItem
                         variant='destructive'
                         data-testid='row-detail-delete'
@@ -229,6 +231,11 @@ function DatabaseRowModal({
                           // prevent the user's explicit request to discard its row.
                           await prepare();
                           if (currentRow.current !== rowId) return;
+                          if (context?.relatedSubtableRowActions) {
+                            setRemovingRelatedRow(true);
+                            return;
+                          }
+
                           try {
                             await deleteRows([rowId]);
                             if (currentRow.current === rowId) closeImmediately();
@@ -238,13 +245,19 @@ function DatabaseRowModal({
                         }}
                       >
                         <DeleteIcon className='h-5 w-5' />
-                        {t('grid.row.delete')}
+                        {t(context?.relatedSubtableRowActions
+                          ? context.relatedSubtableRowActions.mode === 'owned' ? 'relatedSubtables.deleteRow' : 'relatedSubtables.unlinkRow'
+                          : 'grid.row.delete')}
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : null}
             </RowPeekHeader>
+            {removingRelatedRow && context?.relatedSubtableRowActions && (
+              <RelatedSubtableRemoveDialog rowId={rowId} actions={context.relatedSubtableRowActions}
+                onClose={() => setRemovingRelatedRow(false)} onRemoved={closeImmediately} />
+            )}
             {/* Each row starts at the top; the surrounding shell persists across rows. */}
             <AFScroller key={rowId} overflowXHidden className='appflowy-scroll-container w-full flex-1'>
               <DatabaseRow rowId={rowId} />

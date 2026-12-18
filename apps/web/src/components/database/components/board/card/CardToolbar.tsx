@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { useDatabaseContextOptional } from '@/application/database-yjs/context';
 import { useDuplicateRowDispatch } from '@/application/database-yjs/dispatch';
 import { ReactComponent as DeleteIcon } from '@/assets/icons/delete.svg';
 import { ReactComponent as DuplicateIcon } from '@/assets/icons/duplicate.svg';
@@ -20,6 +21,7 @@ import { cn } from '@/lib/utils';
 
 function CardToolbar({ onEdit, visible, rowId }: { rowId: string; visible: boolean; onEdit: () => void }) {
   const { t } = useTranslation();
+  const relatedActions = useDatabaseContextOptional()?.relatedSubtableRowActions;
   const onDuplicate = useDuplicateRowDispatch();
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
@@ -78,7 +80,7 @@ function CardToolbar({ onEdit, visible, rowId }: { rowId: string; visible: boole
           }}
           side={'right'}
         >
-          <DropdownMenuGroup>
+          {!relatedActions && <DropdownMenuGroup>
             <DropdownMenuItem
               onSelect={() => {
                 void onDuplicate(rowId);
@@ -87,7 +89,7 @@ function CardToolbar({ onEdit, visible, rowId }: { rowId: string; visible: boole
               <DuplicateIcon />
               {t('button.duplicate')}
             </DropdownMenuItem>
-          </DropdownMenuGroup>
+          </DropdownMenuGroup>}
           <DropdownMenuGroup>
             <DropdownMenuItem
               onSelect={() => {
@@ -96,7 +98,7 @@ function CardToolbar({ onEdit, visible, rowId }: { rowId: string; visible: boole
               variant={'destructive'}
             >
               <DeleteIcon />
-              {t('button.delete')}
+              {t(relatedActions?.mode === 'linked' ? 'relatedSubtables.unlinkRow' : 'button.delete')}
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>

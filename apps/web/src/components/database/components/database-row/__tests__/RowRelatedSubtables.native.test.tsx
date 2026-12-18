@@ -40,6 +40,9 @@ jest.mock('@/application/database-yjs/dispatch/relation', () => ({
     return data?.toArray?.() ?? [];
   },
 }));
+jest.mock('@/application/database-yjs/relation/useRelatedSubtableRowActions', () => ({
+  useRelatedSubtableRowActions: () => ({ mode: mockLineItems ? 'owned' : 'linked', validate: jest.fn(), unlink: jest.fn() }),
+}));
 jest.mock('@/application/database-yjs/fields/relation/parse', () => ({ parseRelationTypeOption: () => mockRelationOption }));
 jest.mock('@/components/database', () => ({ Database: (props: unknown) => mockDatabase(props as never) }));
 jest.mock('@/components/database/components/cell/relation/RelationCellMenu', () => () => null);

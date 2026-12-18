@@ -23,6 +23,7 @@ jest.mock('@/application/database-yjs/dispatch', () => ({
 jest.mock('@/components/database/DatabaseRow', () => ({
   DatabaseRow: ({ rowId }: { rowId: string }) => <div data-testid={`database-row-${rowId}`} />,
 }));
+jest.mock('@/components/database/print/DatabaseRowPrintAction', () => () => null);
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),

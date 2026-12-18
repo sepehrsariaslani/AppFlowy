@@ -49,6 +49,8 @@ export interface NavigateToRowOptions {
   source?: 'drilldown';
   /** Explicit view preference; normal read-only and mobile guards still apply. */
   openPagesIn?: 'side_peek' | 'center_peek' | 'full_page';
+  permissions?: DatabaseRowPermissions;
+  relatedSubtableRowActions?: RelatedSubtableRowActions;
 }
 
 export interface DatabaseLocalSubtableField {
@@ -67,6 +69,12 @@ export interface DatabaseLocalSubtableContext {
   updateField: (fieldId: string, name: string) => void;
   getValue: (rowId: string, fieldId: string) => string;
   updateValue: (rowId: string, fieldId: string, value: string) => Promise<void>;
+}
+
+export interface RelatedSubtableRowActions {
+  mode: 'owned' | 'linked';
+  validate: (rowIds: string[]) => Promise<void>;
+  unlink: (rowId: string) => Promise<void>;
 }
 
 export interface DatabaseContextState {
@@ -99,6 +107,8 @@ export interface DatabaseContextState {
   rowMap: Record<RowId, YDoc> | null;
   /** Optional membership boundary for a database rendered inside a related subtable. */
   rowIdScope?: { rowIds: readonly RowId[]; scopeKey: string };
+  /** Removal in a scoped table must check the owning row and both databases. */
+  relatedSubtableRowActions?: RelatedSubtableRowActions;
   /** Called after this database creates a row, so scoped embeds can attach it to their owner. */
   onRowCreated?: (rowId: RowId) => void | Promise<void>;
   /** Seed the owner relation before a new independent subtable row is published. */
@@ -233,6 +243,7 @@ export interface DatabaseContextState {
 
 export interface DatabaseRowPeekSource {
   rowOrdersSource?: RowOrdersSource;
+  relatedSubtableRowActions?: RelatedSubtableRowActions;
   permissionSource?: {
     sourceViewId: string;
     sourceDatabaseId?: string;

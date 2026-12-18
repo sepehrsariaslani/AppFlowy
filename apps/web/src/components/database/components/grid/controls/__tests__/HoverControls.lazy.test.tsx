@@ -34,6 +34,7 @@ jest.mock('react-i18next', () => ({
 
 jest.mock('@/application/database-yjs', () => ({
   useDatabaseViewLayout: () => 0,
+  useDatabaseContext: () => ({}),
   useReadOnly: () => false,
   useRowData: () => undefined,
   useSortsSelector: () => mockSorts,

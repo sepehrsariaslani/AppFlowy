@@ -2,9 +2,11 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { useDatabaseViewLayout } from '@/application/database-yjs';
+import { useDatabaseContextOptional } from '@/application/database-yjs/context';
 import { useTrashAwareDeleteRowsDispatch } from '@/application/database-yjs/dispatch';
 import { DatabaseViewLayout } from '@/application/types';
 import { ConfirmModal } from '@/components/_shared/modal/ConfirmModal';
+import { RelatedSubtableRemoveDialog } from '@/components/database/components/cell/relation/RelatedSubtableRemoveDialog';
 import { Log } from '@/utils/log';
 
 interface DeleteRowConfirmProps {
@@ -20,8 +22,17 @@ interface DeleteRowConfirmProps {
  */
 export function DeleteRowConfirm(props: DeleteRowConfirmProps) {
   const [opened, setOpened] = useState(props.open);
+  const actions = useDatabaseContextOptional()?.relatedSubtableRowActions;
 
   if (props.open && !opened) setOpened(true);
+
+  if (actions && props.open && props.rowIds.length === 1) {
+    return <RelatedSubtableRemoveDialog rowId={props.rowIds[0]} actions={actions}
+      onClose={props.onClose} onRemoved={props.onDeleted} />;
+  }
+  // Shared links must be removed individually through the owner.
+
+  if (actions?.mode === 'linked') return null;
 
   return opened ? <DeleteRowConfirmModal {...props} /> : null;
 }

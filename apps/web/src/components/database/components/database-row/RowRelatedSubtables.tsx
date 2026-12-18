@@ -21,6 +21,7 @@ import {
   writeRelatedSubtableField,
 } from '@/application/database-yjs/related-subtables';
 import { getRelationRowIdsFromCell, normalizeRelationRowIds } from '@/application/database-yjs/relation/cell';
+import { useRelatedSubtableRowActions } from '@/application/database-yjs/relation/useRelatedSubtableRowActions';
 import { AccessLevel, type YDatabase, type YDatabaseCell, type YDoc, YjsDatabaseKey as K, YjsEditorKey as E } from '@/application/types';
 import { Database } from '@/components/database';
 import RelationCellMenu from '@/components/database/components/cell/relation/RelationCellMenu';
@@ -302,11 +303,15 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
     return { rowId, databaseId, relationFieldId: relationOption.reciprocal_field_id, reciprocalFieldId: fieldId };
   }, [context.databaseDoc, fieldId, independentRows, relationOption?.is_two_way, relationOption?.reciprocal_field_id, rowId]);
 
-  if (!targetDatabaseId) return null;
-
   const targetIsCurrent = loadedTarget?.databaseId === targetDatabaseId;
   const selectedViewId = targetIsCurrent && activeViewId ? activeViewId : loadedTarget?.baseViewId ?? '';
-  const canWrite = Boolean(targetIsCurrent && loadedTarget?.canWrite && writableViewId === selectedViewId);
+  const rowActions = useRelatedSubtableRowActions(
+    context, rowId, fieldId, targetIsCurrent ? loadedTarget?.databaseDoc : undefined, selectedViewId
+  );
+
+  if (!targetDatabaseId) return null;
+
+  const canWrite = Boolean(targetIsCurrent && loadedTarget?.canWrite && writableViewId === selectedViewId && rowActions);
 
   return (
     <section aria-labelledby={labelId} className='my-6 min-w-0'
@@ -314,7 +319,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
       <h3 id={labelId} className='mb-3 break-words text-base font-semibold'>
         <bdi>{field?.get(K.name) || t('relatedSubtables.title')}</bdi>
       </h3>
-      {targetIsCurrent && selectedViewId ? (
+      {targetIsCurrent && loadedTarget && selectedViewId ? (
         <>
           {canWrite && !independentRows && (
             <div className='relative mb-3 w-fit'>
@@ -332,6 +337,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
             activeViewId={selectedViewId}
             databaseName={loadedTarget.name}
             rowIdScope={scope}
+            relatedSubtableRowActions={rowActions}
             onRowCreated={canWrite ? onRowCreated : undefined}
             childRowOwner={canWrite ? childRowOwner : undefined}
             localSubtable={localSubtable}
@@ -348,6 +354,7 @@ function RelatedSubtableSection({ rowId, fieldId }: { rowId: string; fieldId: st
             onChangeView={(viewId) => { setWritableViewId(''); setActiveViewId(viewId); }}
             onViewAdded={(viewId) => { setWritableViewId(''); setActiveViewId(viewId); }}
             onOpenRowPage={(childRowId) => navigateToView?.(loadedTarget.baseViewId, childRowId)}
+            openRowInHostPeek={undefined}
           />
         </>
       ) : loading ? (

@@ -84,7 +84,7 @@ export function GalleryCardToolbar({
 }) {
   const { t } = useTranslation();
   const duplicateRow = useDuplicateRowDispatch();
-  const { activeViewId, databasePageId, variant, workspaceId } = useDatabaseContext();
+  const { activeViewId, databasePageId, relatedSubtableRowActions, variant, workspaceId } = useDatabaseContext();
   const [menuOpen, setMenuOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const rowIds = useMemo(() => [rowId], [rowId]);
@@ -183,10 +183,10 @@ export function GalleryCardToolbar({
                       {t('shareAction.copyLink')}
                     </DropdownMenuItem>
                   ) : null}
-                  <DropdownMenuItem data-testid='gallery-row-duplicate' onSelect={() => void duplicateRow(rowId)}>
+                  {!relatedSubtableRowActions && <DropdownMenuItem data-testid='gallery-row-duplicate' onSelect={() => void duplicateRow(rowId)}>
                     <DuplicateIcon aria-hidden='true' />
                     {t('button.duplicate')}
-                  </DropdownMenuItem>
+                  </DropdownMenuItem>}
                   {/* Primary at rest like the Figma menu; the error color marks it only while highlighted. */}
                   <DropdownMenuItem
                     className='hover:text-text-error focus:text-text-error hover:[&_svg]:text-text-error focus:[&_svg]:text-text-error'
@@ -194,7 +194,7 @@ export function GalleryCardToolbar({
                     onSelect={() => setDeleteOpen(true)}
                   >
                     <DeleteIcon aria-hidden='true' />
-                    {t('button.delete')}
+                    {t(relatedSubtableRowActions?.mode === 'linked' ? 'relatedSubtables.unlinkRow' : 'button.delete')}
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuContent>

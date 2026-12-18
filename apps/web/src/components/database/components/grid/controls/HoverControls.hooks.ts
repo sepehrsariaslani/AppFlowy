@@ -6,7 +6,7 @@ import { getGridGroupCellsData } from '@/components/database/components/grid/gri
 import { useGridContext, useIsGridRowHovered } from '@/components/database/grid/useGridContext';
 import { useRowCreationAction } from '@/components/database/hooks/useRowCreationAction';
 
-export function useHoverControlsDisplay(rowKey: string) {
+export function useHoverControlsDisplay(rowKey: string, alwaysVisible = false) {
   const ref = useRef<HTMLDivElement>(null);
   const isHover = useIsGridRowHovered(rowKey);
 
@@ -33,12 +33,12 @@ export function useHoverControlsDisplay(rowKey: string) {
   }, []);
 
   useEffect(() => {
-    if (isHover) {
+    if (isHover || alwaysVisible) {
       handleMouseMove();
     } else {
       handleMouseLeave();
     }
-  }, [handleMouseLeave, handleMouseMove, isHover]);
+  }, [alwaysVisible, handleMouseLeave, handleMouseMove, isHover]);
 
   return {
     ref,

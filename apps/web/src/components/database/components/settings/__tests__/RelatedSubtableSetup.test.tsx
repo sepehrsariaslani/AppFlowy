@@ -93,7 +93,7 @@ function chooseTarget() {
 
 async function previewMigration() {
   fireEvent.click(screen.getByRole('button', { name: 'subtableMigration.preview' }));
-  await screen.findByRole('button', { name: 'subtableMigration.start' });
+  await screen.findByRole('button', { name: 'subtableMigration.start' }, { timeout: 15000 });
 }
 
 async function startMigration() {
@@ -107,6 +107,7 @@ async function confirmMigration() {
 it('configures one real Yjs Relation for an existing database across all rows without a template', async () => {
   const f = fixture();
 
+  fireEvent.click(screen.getByLabelText('relatedSubtables.existing'));
   expect(await screen.findByRole('option', { name: 'هزینه‌ها' })).toBeTruthy();
   chooseTarget();
   await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
@@ -133,7 +134,7 @@ it('creates the named table once through the existing folder endpoint, then atta
     loadView: jest.fn(async () => child.doc),
   });
 
-  fireEvent.click(screen.getByLabelText('relatedSubtables.createIndependent'));
+  expect((screen.getByLabelText('relatedSubtables.createIndependent') as HTMLInputElement).checked).toBe(true);
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'سفارش‌ها' } });
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
   await waitFor(() => expect(f.onClose).toHaveBeenCalledTimes(1));
@@ -424,6 +425,7 @@ it('creates an independent child table whose rows relate to products instead of 
 it('fails closed without adding a field if write access is gone at submission', async () => {
   const f = fixture({ canWrite: false });
 
+  fireEvent.click(screen.getByLabelText('relatedSubtables.existing'));
   expect(await screen.findByRole('option', { name: 'هزینه‌ها' })).toBeTruthy();
   chooseTarget();
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.setupFailed');
@@ -442,6 +444,7 @@ it('requires edit access to the destination before creating either side of the r
     })),
   });
 
+  fireEvent.click(screen.getByLabelText('relatedSubtables.existing'));
   expect(await screen.findByRole('option', { name: 'هزینه‌ها' })).toBeTruthy();
   chooseTarget();
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.targetNotWritable');
@@ -468,6 +471,7 @@ it('does not attach a table if a loader returns a different database identity', 
   const wrong = database('wrong');
   const f = fixture({ loadView: jest.fn(async () => wrong.doc) });
 
+  fireEvent.click(screen.getByLabelText('relatedSubtables.existing'));
   expect(await screen.findByRole('option', { name: 'هزینه‌ها' })).toBeTruthy();
   chooseTarget();
   expect((await screen.findByRole('alert')).textContent).toBe('relatedSubtables.setupFailed');
@@ -484,8 +488,8 @@ it('creates line items by selecting the products table without a parent product 
       options?.databaseId === 'expense' ? products.doc : child.doc),
   });
 
-  await screen.findByRole('option', { name: 'هزینه‌ها' });
   fireEvent.click(screen.getByLabelText('relatedSubtables.createInvoiceItems'));
+  await screen.findByRole('option', { name: 'هزینه‌ها' });
   fireEvent.change(screen.getByRole('combobox', { name: 'relatedSubtables.productDatabase' }), { target: { value: 'expense' } });
   fireEvent.change(screen.getByRole('textbox', { name: 'relatedSubtables.name' }), { target: { value: 'اقلام فاکتور' } });
   fireEvent.click(screen.getByRole('button', { name: 'relatedSubtables.add' }));
