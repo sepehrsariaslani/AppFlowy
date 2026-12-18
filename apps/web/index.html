@@ -87,10 +87,6 @@
             name="twitter:image"
             content="https://hambaft.ir/hambaft-share"
     />
-    <link
-            href="https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap"
-            rel="stylesheet"
-    >
 </head>
 <body id="body">
 <div id="root"></div>
@@ -129,6 +125,15 @@
       body.setAttribute('data-browser', 'unknown');
     }
   });
+
+  // Emoji are optional. Keep the external stylesheet off the initial render path.
+  window.addEventListener('load', () => {
+    const emojiFont = document.createElement('link');
+
+    emojiFont.rel = 'stylesheet';
+    emojiFont.href = 'https://fonts.googleapis.com/css2?family=Noto+Color+Emoji&display=swap';
+    document.head.appendChild(emojiFont);
+  }, { once: true });
 </script>
 
 
