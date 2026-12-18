@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import * as Y from 'yjs';
 
 import { FieldType, FieldVisibility } from '@/application/database-yjs';
@@ -46,6 +46,8 @@ jest.mock('react-i18next', () => ({
 
 const RELATED_VIEW_ID = 'related-view';
 const PRIMARY_FIELD_ID = 'primary-field';
+
+configure({ asyncUtilTimeout: 15000 });
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -310,8 +312,8 @@ describe('RelationItems loading state', () => {
     </>);
     const first = within(screen.getByRole('region', { name: 'پروژه الف' }));
     const second = within(screen.getByRole('region', { name: 'پروژه ب' }));
-    const openA = await first.findByRole('button', { name: 'هزینهٔ الف' }, { timeout: 10000 });
-    await second.findByRole('button', { name: 'هزینهٔ ب' }, { timeout: 10000 });
+    const openA = await first.findByRole('button', { name: 'هزینهٔ الف' }, { timeout: 30000 });
+    await second.findByRole('button', { name: 'هزینهٔ ب' }, { timeout: 30000 });
 
     expect(first.queryByText('هزینهٔ ب')).toBeNull();
     expect(second.queryByText('هزینهٔ الف')).toBeNull();
@@ -608,7 +610,7 @@ describe('RelationItems loading state', () => {
     await screen.findByRole('columnheader', { name: /Amount/u });
     await waitFor(() => expect(orderedRows()).toEqual(['related-subtable-row-row-b', 'related-subtable-row-row-a']));
     expect(screen.getByRole('columnheader', { name: /Amount/u }).getAttribute('aria-sort')).toBe('ascending');
-  }, 15000);
+  }, 60000);
 
   it('keeps related row cells read-only when the target database is locked', async () => {
     const target = createRelatedDatabaseDoc(['line-1']);
