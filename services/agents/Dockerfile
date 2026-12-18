@@ -10,7 +10,7 @@ COPY services/agents/auth.js services/agents/integrations.js services/agents/mig
      services/agents/chatgpt.js services/agents/chatgpt-connect.mjs services/agents/codex.js \
      services/agents/oauth.js services/agents/runtime.js services/agents/scheduler.js \
      services/agents/security.js services/agents/attachments.js services/agents/messaging.js services/agents/server.js services/agents/store.js \
-     services/agents/tools.js services/agents/schema.sql ./
+     services/agents/tools.js services/agents/worker.js services/agents/schema.sql ./
 COPY services/local-mcp/*.js /app/services/local-mcp/
 USER node
 EXPOSE 8030

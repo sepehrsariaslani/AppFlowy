@@ -37,8 +37,10 @@ export function validateArgs(tool,args) {
 export async function readDocument(auth,base,id,token) {
   // The page endpoint checks folder access and the collab endpoint checks
   // document access using the same user's credentials.
-  const page=await auth.cloud(base+'/page-view/'+id,token);
-  const document=await auth.cloud('/api/workspace/v1/'+base.split('/').pop()+'/collab/'+id+'/json?collab_type=0',token);
+  const [page,document]=await Promise.all([
+    auth.cloud(base+'/page-view/'+id,token),
+    auth.cloud('/api/workspace/v1/'+base.split('/').pop()+'/collab/'+id+'/json?collab_type=0',token),
+  ]);
   return {view:page.view,collab:document.collab};
 }
 const paragraphs=body=>body.split('\n').map(line=>({type:'paragraph',data:{delta:[{insert:line}]}}));

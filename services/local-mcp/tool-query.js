@@ -316,6 +316,7 @@ export function digest(value) {
 }
 
 const normalize = (value) => String(value ?? '').normalize('NFKC').replace(/ي/g, 'ی').replace(/ك/g, 'ک').toLocaleLowerCase('fa');
+const compareText = new Intl.Collator('fa', { numeric: true }).compare;
 const operators = ['equals', 'not_equals', 'contains', 'not_contains', 'is_empty', 'is_not_empty', 'gt', 'gte', 'lt', 'lte'];
 
 export const filterSchema = {
@@ -368,12 +369,47 @@ function comparable(value, field) {
   return value;
 }
 
-function compare(a, b) {
+const comparisonText=value=>normalize(typeof value === 'object' ? JSON.stringify(value) : value);
+
+function compare(a, b, left, right) {
   if (empty(a) || empty(b)) return empty(a) && empty(b) ? 0 : empty(a) ? -1 : 1;
   if (typeof a === 'number' && typeof b === 'number') return Math.sign(a - b);
   if (typeof a === 'boolean' && typeof b === 'boolean') return Number(a) - Number(b);
-  return normalize(typeof a === 'object' ? JSON.stringify(a) : a)
-    .localeCompare(normalize(typeof b === 'object' ? JSON.stringify(b) : b), 'fa', { numeric: true });
+  return compareText(left ? (left.text ??= comparisonText(a)) : comparisonText(a),
+    right ? (right.text ??= comparisonText(b)) : comparisonText(b));
+}
+
+async function readRowBatches(cloud, path, ids, token) {
+  const rows=[];
+  for (let i=0;i<ids.length;i+=400) {
+    const chunks=[];
+    for (let j=i;j<Math.min(i+400,ids.length);j+=100) chunks.push(ids.slice(j,j+100));
+    const batches=await Promise.all(chunks.map(chunk=>cloud(path+'/row/detail?'+new URLSearchParams({ids:chunk.join(','),with_doc:'false'}),token)));
+    for (const batch of batches) {
+      if (!Array.isArray(batch)) throw new ToolError('UPSTREAM_ERROR', 'جزئیات ردیف معتبر نیست.', true);
+      rows.push(...batch);
+    }
+  }
+  return rows;
+}
+
+function sortRows(rows, sorts, fields, keys, breakTiesById=false) {
+  const plan=sorts.map(sort=>({...sort,field:fields.get(sort.field_id),key:keys.get(sort.field_id)}));
+  const values=new WeakMap();
+  const value=(row,i)=>{
+    let cached=values.get(row);
+    if (!cached) { cached=[]; values.set(row,cached); }
+    if (!(i in cached)) cached[i]={value:comparable(row.cells?.[plan[i].key],plan[i].field)};
+    return cached[i];
+  };
+  return rows.sort((a,b)=>{
+    for (let i=0;i<plan.length;i++) {
+      const left=value(a,i), right=value(b,i);
+      const n=compare(left.value,right.value,left,right);
+      if (n) return plan[i].direction==='asc' ? n : -n;
+    }
+    return breakTiesById ? a.id.localeCompare(b.id) : 0;
+  });
 }
 
 export async function readRelationCells({ cloud, base, token, databaseId, fields, rows, authorizeDatabase }) {
@@ -455,8 +491,9 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
   const [refs, fields] = await Promise.all([cloud(path + '/row', token), cloud(path + '/fields', token)]);
   if (!Array.isArray(refs) || !Array.isArray(fields)) throw new ToolError('UPSTREAM_ERROR', 'پاسخ پایگاه داده معتبر نیست.', true);
   const keys = cellKeys(fields);
+  const fieldById = new Map(fields.map(field=>[field.id,field]));
   for (const item of [...(filters?.conditions ?? []), ...sorts]) {
-    const field = fields.find((f) => f.id === item.field_id);
+    const field = fieldById.get(item.field_id);
     if (!field) throw new ToolError('VALIDATION_ERROR', 'شناسه فیلد در پایگاه داده وجود ندارد.', false, { field_id: item.field_id });
     if (/relation|rollup|formula/i.test(field.field_type)) {
       throw new ToolError('UNSUPPORTED_CAPABILITY', 'فیلتر و مرتب‌سازی این نوع فیلد در API فعلی پشتیبانی نمی‌شود.');
@@ -484,13 +521,7 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
     offset = decoded.offset;
   }
   const selected = advanced ? ids : ids.slice(offset, offset + limit);
-  const rows = [];
-  for (let i = 0; i < selected.length; i += 100) {
-    const params = new URLSearchParams({ ids: selected.slice(i, i + 100).join(','), with_doc: 'false' });
-    const batch = await cloud(path + '/row/detail?' + params, token);
-    if (!Array.isArray(batch)) throw new ToolError('UPSTREAM_ERROR', 'جزئیات ردیف معتبر نیست.', true);
-    rows.push(...batch);
-  }
+  const rows = await readRowBatches(cloud,path,selected,token);
   const byId = new Map(rows.map((r) => [r.id, r]));
   if (selected.some((id) => !byId.has(id))) throw new ToolError('VERSION_CONFLICT', 'برخی ردیف‌ها هنگام خواندن تغییر کردند؛ دوباره تلاش کنید.', true);
   let ordered = selected.map((id) => byId.get(id));
@@ -500,21 +531,16 @@ export async function queryRows({ cloud, base, token, args, authorizeDatabase })
       throw new ToolError('VERSION_CONFLICT', 'داده‌های جست‌وجو تغییر کرده‌اند؛ جست‌وجو را از ابتدا اجرا کنید.');
     }
   }
-  if (search) ordered = ordered.filter((r) => Object.values(r.cells ?? {}).some((v) =>
-    normalize(typeof v === 'object' ? JSON.stringify(v) : v).includes(normalize(search))));
+  if (search) {
+    const needle=normalize(search);
+    ordered = ordered.filter((r) => Object.values(r.cells ?? {}).some((v) =>
+      normalize(typeof v === 'object' ? JSON.stringify(v) : v).includes(needle)));
+  }
   if (filters?.conditions?.length) ordered = ordered.filter((r) => {
-    const checks = filters.conditions.map((c) => matches(r.cells?.[keys.get(c.field_id)], c, fields.find((f) => f.id === c.field_id)));
+    const checks = filters.conditions.map((c) => matches(r.cells?.[keys.get(c.field_id)], c, fieldById.get(c.field_id)));
     return filters.operator === 'and' ? checks.every(Boolean) : checks.some(Boolean);
   });
-  if (sorts.length) ordered.sort((a, b) => {
-    for (const sort of sorts) {
-      const key = keys.get(sort.field_id);
-      const field = fields.find((f) => f.id === sort.field_id);
-      const n = compare(comparable(a.cells?.[key], field), comparable(b.cells?.[key], field));
-      if (n) return sort.direction === 'asc' ? n : -n;
-    }
-    return a.id.localeCompare(b.id);
-  });
+  if (sorts.length) sortRows(ordered,sorts,fieldById,keys,true);
   let result = advanced ? ordered.slice(offset, offset + limit) : ordered;
   if (include_relations) result = await readRelationCells({
     cloud, base, token, databaseId: id, fields, rows: result, authorizeDatabase,
@@ -539,11 +565,13 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
   const path = `${base}/database/${databaseId}`;
   const rawFields = await cloud(path + '/fields', token);
   if (!Array.isArray(rawFields)) throw new ToolError('UPSTREAM_ERROR', 'ساختار فیلدها معتبر نیست.', true);
+  const nativeRelations=new Map(nativeFields.filter(field=>field.type===10).map(field=>[field.id,field]));
   const fields = rawFields.map((field) => {
-    const native = nativeFields.find((item) => item.id === field.id && item.type === 10);
+    const native = nativeRelations.get(field.id);
     return native ? { ...field, field_type: 'Relation', type_option: native.options } : field;
   });
   const keys = cellKeys(fields);
+  const fieldById = new Map(fields.map(field=>[field.id,field]));
   const filter = compileStoredViewFilters(view.filters, fields, keys, args.time_zone, now);
   const relationIds = new Set();
   let relative = false;
@@ -559,7 +587,7 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
     throw new ToolError('LIMIT_EXCEEDED', 'فیلتر ارتباط تا ۲۰۰ ردیف نما پشتیبانی می‌شود.');
   }
   const sorts = (view.sorts ?? []).map((s) => ({ field_id: s.field_id, direction: Number(s.condition) === 0 ? 'asc' : Number(s.condition) === 1 ? 'desc' : null }));
-  if (sorts.some((s) => !s.direction || !keys.has(s.field_id) || /relation|formula|rollup/i.test(fields.find((f) => f.id === s.field_id)?.field_type))) {
+  if (sorts.some((s) => !s.direction || !keys.has(s.field_id) || /relation|formula|rollup/i.test(fieldById.get(s.field_id)?.field_type))) {
     throw new ToolError('UNSUPPORTED_CAPABILITY', 'مرتب‌سازی ذخیره‌شده این نما پشتیبانی نمی‌شود.');
   }
   const advanced = Boolean(sorts.length || view.filters.length);
@@ -575,12 +603,7 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
     offset = cursor.offset;
   }
   const selected = advanced ? ids : ids.slice(offset, offset + limit);
-  const rows = [];
-  for (let i = 0; i < selected.length; i += 100) {
-    const batch = await cloud(path + '/row/detail?' + new URLSearchParams({ ids: selected.slice(i, i + 100).join(','), with_doc: 'false' }), token);
-    if (!Array.isArray(batch)) throw new ToolError('UPSTREAM_ERROR', 'جزئیات ردیف معتبر نیست.', true);
-    rows.push(...batch);
-  }
+  const rows = await readRowBatches(cloud,path,selected,token);
   const byId = new Map(rows.map((r) => [r.id, r]));
   if (selected.some((id) => !byId.has(id))) throw new ToolError('VERSION_CONFLICT', 'ردیف‌های نما هنگام خواندن تغییر کردند.', true);
   let ordered = selected.map((id) => byId.get(id));
@@ -592,17 +615,7 @@ export async function queryGridView({ cloud, base, token, databaseId, view, args
       sorts.length ? ordered.map((r) => sorts.map((s) => r.cells?.[keys.get(s.field_id)])) : undefined });
   if (cursor && cursor.signature !== signature) throw new ToolError('VERSION_CONFLICT', 'نما تغییر کرده است؛ از ابتدا بخوانید.');
   if (view.filters.length) ordered = ordered.filter(filter);
-  if (sorts.length) {
-    ordered.sort((a, b) => {
-      for (const sort of sorts) {
-        const field = fields.find((f) => f.id === sort.field_id);
-        const key = keys.get(sort.field_id);
-        const n = compare(comparable(a.cells?.[key], field), comparable(b.cells?.[key], field));
-        if (n) return sort.direction === 'asc' ? n : -n;
-      }
-      return 0;
-    });
-  }
+  if (sorts.length) sortRows(ordered,sorts,fieldById,keys);
   const total = advanced ? ordered.length : ids.length;
   if (offset > total) throw new ToolError('VERSION_CONFLICT', 'جایگاه صفحه‌بندی نما معتبر نیست.');
   if (advanced) ordered = ordered.slice(offset, offset + limit);

@@ -123,11 +123,29 @@ export class Store {
       const previous=(await client.query(`SELECT data,created_at FROM hambaft_agents.runs
         WHERE chat_id=$1 AND workspace_id=$2 AND owner_id=$3 AND status='completed'
         AND (created_at,id)<($4::timestamptz,$5::uuid) ORDER BY created_at DESC,id DESC LIMIT 200`,[chatId,p.workspace,p.user,target.created_at,runId])).rows.reverse();
+      let batch=[], batchSize=0;
+      const flush=async()=>{
+        if (!batch.length) return;
+        const runValues=[],runParams=[],eventValues=[],eventParams=[];
+        for (const {id,data,createdAt} of batch) {
+          const r=runParams.length, e=eventParams.length;
+          runValues.push(`($${r+1},$${r+2},$${r+3},$${r+4},$${r+5},'completed',$${r+6},$${r+7})`);
+          runParams.push(id,p.workspace,p.user,chat,agentId,data,createdAt);
+          eventValues.push(`($${e+1},$${e+2}),($${e+1},$${e+3}),($${e+1},$${e+4})`);
+          eventParams.push(id,{type:'user',text:data.prompt},{type:'delta',text:data.result},{type:'completed'});
+        }
+        await client.query('INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data,created_at) VALUES'+runValues.join(','),runParams);
+        await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES'+eventValues.join(','),eventParams);
+        batch=[]; batchSize=0;
+      };
       for (const old of previous) {
-        const id=randomUUID(), data={principal:p,prompt:old.data.prompt,result:old.data.result ?? '',...(old.data.attachments?.length ? {attachments:old.data.attachments} : {}),history:[],steps:0};
-        await client.query("INSERT INTO hambaft_agents.runs(id,workspace_id,owner_id,chat_id,agent_id,status,data,created_at) VALUES($1,$2,$3,$4,$5,'completed',$6,$7)",[id,p.workspace,p.user,chat,agentId,data,old.created_at]);
-        await client.query('INSERT INTO hambaft_agents.events(run_id,data) VALUES($1,$2),($1,$3),($1,$4)',[id,{type:'user',text:data.prompt},{type:'delta',text:data.result},{type:'completed'}]);
+        const data={principal:p,prompt:old.data.prompt,result:old.data.result ?? '',...(old.data.attachments?.length ? {attachments:old.data.attachments} : {}),history:[],steps:0};
+        const size=JSON.stringify(data).length;
+        // Bound the query payload when a history contains image attachments.
+        if (batch.length && batchSize+size>8*1024*1024) await flush();
+        batch.push({id:randomUUID(),data,createdAt:old.created_at}); batchSize+=size;
       }
+      await flush();
       const data={principal:p,prompt,model,mode,...(effort ? {effort} : {}),...(skillIds.length ? {skillIds} : {}),...(target.data?.attachments?.length ? {attachments:target.data.attachments} : {}),
         ...(workspaceAccess===undefined ? {} : {workspaceAccess:workspaceAccess===true}),
         ...(approvalMode ? {approvalMode:['ask','run','always'].includes(approvalMode) ? approvalMode : 'ask'} : {}),

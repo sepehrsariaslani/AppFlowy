@@ -833,7 +833,7 @@ function createPredicate(conditions: ((row: Row) => boolean)[]) {
   };
 }
 
-function createSelectOptionFilterContext(field: YDatabaseField, content: string): SelectOptionFilterContext {
+export function createSelectOptionFilterContext(field: YDatabaseField, content: string): SelectOptionFilterContext {
   const typeOption = parseSelectOptionTypeOptions(field);
   const optionIdByValue = new Map<string, string>();
 
@@ -876,7 +876,7 @@ function getSelectedOptionIds(data: unknown, context: SelectOptionFilterContext)
     .filter((item): item is string => Boolean(item));
 }
 
-function selectOptionFilterCheckWithContext(data: unknown, condition: number, context: SelectOptionFilterContext) {
+export function selectOptionFilterCheckWithContext(data: unknown, condition: number, context: SelectOptionFilterContext) {
   const selectedIds = getSelectedOptionIds(data, context);
 
   if (SelectOptionFilterCondition.OptionIsEmpty === condition) {

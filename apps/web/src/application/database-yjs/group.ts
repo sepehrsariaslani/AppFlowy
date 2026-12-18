@@ -10,7 +10,11 @@ import {
   SelectOptionFilterCondition,
 } from '@/application/database-yjs/fields';
 import { parseCheckboxValue } from '@/application/database-yjs/fields/text/utils';
-import { checkboxFilterCheck, selectOptionFilterCheck } from '@/application/database-yjs/filter';
+import {
+  checkboxFilterCheck,
+  createSelectOptionFilterContext,
+  selectOptionFilterCheckWithContext,
+} from '@/application/database-yjs/filter';
 import { createNumberGroupingPolicy, getNumberGroupLabel } from '@/application/database-yjs/number-grouping';
 import { getRelationRowIdsFromCell } from '@/application/database-yjs/relation/cell';
 import type { Row } from '@/application/database-yjs/selector';
@@ -643,9 +647,16 @@ export function groupBySelectOption(
     ? (Number(filter?.get(YjsDatabaseKey.condition)) as SelectOptionFilterCondition)
     : undefined;
   const filterContent = filter?.get(YjsDatabaseKey.content) ?? '';
+  const filterContext = filter ? createSelectOptionFilterContext(field, filterContent) : null;
+  const optionIds = new Map<string, string>();
 
-  const shouldIncludeEmptyGroup = filter
-    ? selectOptionFilterCheck(field, '', filterContent, filterCondition as SelectOptionFilterCondition)
+  for (const option of typeOption.options) {
+    if (!optionIds.has(option.id)) optionIds.set(option.id, option.id);
+    if (!optionIds.has(option.name)) optionIds.set(option.name, option.id);
+  }
+
+  const shouldIncludeEmptyGroup = filterContext
+    ? selectOptionFilterCheckWithContext('', filterCondition as SelectOptionFilterCondition, filterContext)
     : true;
 
   if (shouldIncludeEmptyGroup) {
@@ -659,8 +670,8 @@ export function groupBySelectOption(
       return;
     }
 
-    if (filter) {
-      if (!selectOptionFilterCheck(field, groupName, filterContent, filterCondition as SelectOptionFilterCondition)) {
+    if (filterContext) {
+      if (!selectOptionFilterCheckWithContext(groupName, filterCondition as SelectOptionFilterCondition, filterContext)) {
         result.delete(groupName);
         return;
       }
@@ -684,7 +695,7 @@ export function groupBySelectOption(
         cellData
           .split(',')
           .map((v) => v.trim())
-          .map((idOrName) => typeOption.options.find((opt) => opt.id === idOrName || opt.name === idOrName)?.id)
+          .map((idOrName) => optionIds.get(idOrName))
           .filter((id): id is string => Boolean(id)) ?? [];
     }
 
@@ -701,8 +712,7 @@ export function groupBySelectOption(
     }
 
     selectedIds.forEach((id) => {
-      const option = typeOption.options.find((option) => option?.id === id);
-      const groupName = option?.id ?? fieldId;
+      const groupName = id;
 
       if (!result.has(groupName)) {
         return;

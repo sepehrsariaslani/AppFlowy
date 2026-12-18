@@ -9,6 +9,7 @@ import { makeMailbox } from './mailbox.js';
 import { makeMessaging } from './messaging.js';
 import { makeRuntime } from './runtime.js';
 import { makeScheduler } from './scheduler.js';
+import { makeWorker } from './worker.js';
 import { Problem, vault, requireId, textValue } from './security.js';
 import { toolCatalog } from './tools.js';
 import { chatgptVmAccess, enrollChatgptVm, importChatgpt, selfHostedChatgpt } from './chatgpt.js';
@@ -66,6 +67,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
   const messaging=makeMessaging({pool,auth});
   const runtime=makeRuntime({pool,store,auth,oauth,integrations,codex,fetchImpl});
   const scheduler=makeScheduler({pool,store,auth,runtime});
+  const worker=makeWorker({store,runtime,scheduler});
   const secure=origin.startsWith('https:');
   const cookieName=secure ? '__Host-hambaft-agent-oauth' : 'hambaft-agent-oauth';
   const cookieFlags='; Path=/; HttpOnly; SameSite=Lax'+(secure ? '; Secure' : '');
@@ -244,9 +246,13 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
         }
         if (action==='fork') {
           const name=textValue(input.name ?? '',160);
-          return json(res,201,await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,mode,skillIds,name,workspaceAccess,approvalMode}));
+          const result=await store.forkChat(p,id,requireId(input.runId),{prompt,model,effort,mode,skillIds,name,workspaceAccess,approvalMode});
+          worker.wake();
+          return json(res,201,result);
         }
-        return json(res,201,await store.createRun(p,{chatId:id,agentId,prompt,model,effort,mode,skillIds,attachments:validateAttachments(input.attachments),workspaceAccess,approvalMode}));
+        const result=await store.createRun(p,{chatId:id,agentId,prompt,model,effort,mode,skillIds,attachments:validateAttachments(input.attachments),workspaceAccess,approvalMode});
+        worker.wake();
+        return json(res,201,result);
       }
       if (resource==='runs') {
         if (!id && req.method==='GET') return json(res,200,await store.runs(p,url.searchParams.get('chatId')));
@@ -269,7 +275,9 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           if (effort && !selected.supportedEfforts?.includes(effort)) throw new Problem(400,'invalid_effort');
           const workspaceAccess=agent ? agent.data.workspaceAccess===true : chat.data.workspaceAccess!==false;
           const approvalMode=agent?.data.approvalMode ?? chat.data.approvalMode ?? 'ask';
-          return json(res,201,await store.retryRun(p,id,{model,effort,mode,skillIds,workspaceAccess,approvalMode}));
+          const result=await store.retryRun(p,id,{model,effort,mode,skillIds,workspaceAccess,approvalMode});
+          worker.wake();
+          return json(res,201,result);
         }
         if (action==='feedback' && req.method==='POST') {
           const input=await body(req);
@@ -306,6 +314,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
           const data={...run.data,decision:{digest:input.digest,approved:input.approved,forRun}};
           if (!(await store.transition(id,['approval'],'queued',data))) throw new Problem(409,'approval_changed');
           await store.event(id,{type:'decision',approved:input.approved});
+          worker.wake();
           return json(res,200,{ok:true});
         }
       }
@@ -315,21 +324,7 @@ export function createAgentServer({pool,env,fetchImpl=fetch}) {
       json(res,e instanceof Problem ? e.status : 500,{error:e instanceof Problem ? e.code : 'internal_error'});
     }
   });
-  let working=false, scheduling=false, timer;
-  function startWorker() {
-    timer=setInterval(async()=>{
-      if (!scheduling) {
-        scheduling=true;
-        scheduler.tick().catch(()=>{}).finally(()=>{scheduling=false;});
-      }
-      if (working) return;
-      working=true;
-      try { const row=await store.claim(); if (row) await runtime.run(row); }
-      catch { /* transient database failure is retried on the next tick */ }
-      finally { working=false; }
-    },1000);
-  }
-  return {server,startWorker,stopWorker:()=>clearInterval(timer),closeCodex:()=>codex.close()};
+  return {server,startWorker:worker.start,stopWorker:worker.stop,closeCodex:()=>codex.close()};
 }
 if (process.argv[1] && new URL(import.meta.url).pathname===process.argv[1]) {
   const env=process.env;
@@ -338,7 +333,7 @@ if (process.argv[1] && new URL(import.meta.url).pathname===process.argv[1]) {
   const app=createAgentServer({pool,env});
   app.server.listen(Number(env.PORT ?? 8030),'0.0.0.0',()=>app.startWorker());
   for (const signal of ['SIGTERM','SIGINT']) process.on(signal,()=>{
-    app.stopWorker();
-    void app.closeCodex().finally(()=>app.server.close(()=>pool.end()));
+    const stopped=app.stopWorker(), closed=new Promise(resolve=>app.server.close(resolve));
+    void Promise.all([stopped,closed]).then(()=>app.closeCodex()).finally(()=>pool.end());
   });
 }
