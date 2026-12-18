@@ -39,6 +39,14 @@ use tokio_stream::StreamExt;
 use tokio_util::io::StreamReader;
 use tracing::{error, event, info, instrument, trace};
 
+// Personal explorer objects are served only through the owner-checked explorer API.
+fn check_legacy_path(parts: &[&str]) -> Result<()> {
+  if parts.iter().any(|part| part.contains("hambaft-explorer-")) {
+    return Err(AppResponseError::from(AppError::NotEnoughPermissions).into());
+  }
+  Ok(())
+}
+
 pub fn file_storage_scope() -> Scope {
   web::scope("/api/file_storage")
     .service(
@@ -95,6 +103,7 @@ async fn create_upload(
   req: web::Json<CreateUploadRequest>,
 ) -> Result<JsonAppResponse<CreateUploadResponse>> {
   let req = req.into_inner();
+  check_legacy_path(&[&req.parent_dir, &req.file_id])?;
   if req.parent_dir.is_empty() {
     return Err(AppError::InvalidRequest("parent_dir is empty".to_string()).into());
   }
@@ -141,6 +150,7 @@ async fn upload_part_handler(
   mut payload: Payload,
 ) -> Result<JsonAppResponse<UploadPartResponse>> {
   let path_params = path.into_inner();
+  check_legacy_path(&[&path_params.parent_dir, &path_params.file_id])?;
   trace!(
     "upload part: workspace_id: {}, parent_dir: {}, file_id: {}, upload_id: {}, part_num: {}",
     path_params.workspace_id,
@@ -200,6 +210,7 @@ async fn complete_upload_handler(
   req: web::Json<CompleteUploadRequest>,
 ) -> Result<JsonAppResponse<()>> {
   let req = req.into_inner();
+  check_legacy_path(&[&req.parent_dir, &req.file_id])?;
   let uid = state.user_cache.get_user_uid(&user_uuid).await?;
   let workspace_id = workspace_id.into_inner();
   state
@@ -231,6 +242,7 @@ async fn put_blob_handler(
   payload: Payload,
 ) -> Result<JsonAppResponse<()>> {
   let path = path.into_inner();
+  check_legacy_path(&[&path.file_id])?;
   let uid = state.user_cache.get_user_uid(&user_uuid).await?;
   let workspace_id = path.workspace_id;
   state
@@ -305,6 +317,7 @@ async fn delete_blob_handler(
   path: web::Path<BlobPathV0>,
 ) -> Result<JsonAppResponse<()>> {
   let path = path.into_inner();
+  check_legacy_path(&[&path.file_id])?;
   let workspace_id = path.workspace_id;
   let uid = state.user_cache.get_user_uid(&user_uuid).await?;
   state
@@ -327,6 +340,7 @@ async fn get_blob_v1_handler(
   req: HttpRequest,
 ) -> Result<HttpResponse<BoxBody>> {
   let path = path.into_inner();
+  check_legacy_path(&[&path.parent_dir, &path.file_id])?;
   get_blob_by_object_key(state, &path, req).await
 }
 
@@ -337,6 +351,7 @@ async fn delete_blob_v1_handler(
   path: web::Path<BlobPathV1>,
 ) -> Result<JsonAppResponse<()>> {
   let path = path.into_inner();
+  check_legacy_path(&[&path.parent_dir, &path.file_id])?;
   let workspace_id = path.workspace_id;
   let uid = state.user_cache.get_user_uid(&user_uuid).await?;
   state
@@ -449,6 +464,7 @@ async fn get_blob_handler(
   req: HttpRequest,
 ) -> Result<HttpResponse<BoxBody>> {
   let blob_path = path.into_inner();
+  check_legacy_path(&[&blob_path.file_id])?;
   get_blob_by_object_key(state, &blob_path, req).await
 }
 
@@ -458,6 +474,7 @@ async fn get_blob_metadata_handler(
   path: web::Path<BlobPathV0>,
 ) -> Result<JsonAppResponse<BlobMetadata>> {
   let path = path.into_inner();
+  check_legacy_path(&[&path.file_id])?;
 
   // Get the metadata
   let metadata = state
@@ -482,6 +499,7 @@ async fn get_blob_metadata_v1_handler(
   path: web::Path<BlobPathV1>,
 ) -> Result<JsonAppResponse<BlobMetadata>> {
   let path = path.into_inner();
+  check_legacy_path(&[&path.parent_dir, &path.file_id])?;
 
   // Get the metadata
   let metadata = state
@@ -517,13 +535,17 @@ async fn get_workspace_usage_handler(
 // TODO(nathan): implement pagination
 #[instrument(level = "debug", skip(state), err)]
 async fn get_all_workspace_blob_metadata_handler(
+  user_uuid: UserUuid,
   state: Data<AppState>,
   workspace_id: web::Path<Uuid>,
 ) -> Result<JsonAppResponse<RepeatedBlobMetaData>> {
+  let uid = state.user_cache.get_user_uid(&user_uuid).await?;
+  state.workspace_access_control.enforce_action(&uid, &workspace_id, Action::Read).await?;
   let metas = get_all_workspace_blob_metadata(&state.pg_pool, &workspace_id)
     .await
     .map_err(AppResponseError::from)?
     .into_iter()
+    .filter(|meta| !meta.file_id.contains("hambaft-explorer-"))
     .map(|meta| BlobMetadata {
       workspace_id: meta.workspace_id,
       file_id: meta.file_id,
@@ -555,6 +577,7 @@ async fn put_blob_handler_v1(
   payload: Payload,
 ) -> Result<JsonAppResponse<PutFileResponse>> {
   let path = path.into_inner();
+  check_legacy_path(&[&path.parent_dir])?;
   let uid = state.user_cache.get_user_uid(&user_uuid).await?;
   state
     .workspace_access_control

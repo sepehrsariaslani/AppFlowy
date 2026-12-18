@@ -1,23 +1,31 @@
+import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined';
 import { IconButton, Menu, MenuItem, OutlinedInput } from '@mui/material';
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Element } from 'slate';
 import { useReadOnly, useSlateStatic } from 'slate-react';
 
+import { Role } from '@/application/types';
 import { YjsEditor } from '@/application/slate-yjs';
 import { CustomEditor } from '@/application/slate-yjs/command';
 import { ReactComponent as DeleteIcon } from '@/assets/icons/delete.svg';
 import { ReactComponent as EditIcon } from '@/assets/icons/edit.svg';
 import { ReactComponent as MoreIcon } from '@/assets/icons/more.svg';
 import { ReactComponent as DownloadIcon } from '@/assets/icons/save_as.svg';
+import { notify } from '@/components/_shared/notify';
+import { useUserWorkspaceInfoOptional } from '@/components/app/app.hooks';
+import { copyAttachmentToExplorer } from '@/components/app/file-explorer/copyAttachment';
 import { NormalModal } from '@/components/_shared/modal';
 import { FileNode } from '@/components/editor/editor.type';
 import { downloadFile } from '@/utils/download';
+import { isAppFlowyFileStorageUrl } from '@/utils/file-storage-url';
 
-function FileToolbar({ node }: { node: FileNode }) {
+function FileToolbar({ node, workspaceId }: { node: FileNode; workspaceId?: string }) {
   const editor = useSlateStatic() as YjsEditor;
   const readOnly = useReadOnly() || editor.isElementReadOnly(node as unknown as Element);
   const { t } = useTranslation();
+  const workspaceInfo = useUserWorkspaceInfoOptional();
+  const [savingCopy, setSavingCopy] = useState(false);
   const url = node.data.url || '';
   const name = node.data.name || '';
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
@@ -32,6 +40,17 @@ function FileToolbar({ node }: { node: FileNode }) {
     if (!url) return;
 
     void downloadFile(url, name);
+  };
+
+  const onSaveCopy = async () => {
+    if (!workspaceId || !url || savingCopy) return;
+    setSavingCopy(true);
+    try {
+      await copyAttachmentToExplorer(workspaceId, url, name || t('fileExplorer.file'));
+      notify.success(t('fileExplorer.copySaved'));
+    } catch (error) {
+      notify.error(t(error instanceof RangeError ? 'fileExplorer.tooLarge' : 'fileExplorer.failed'));
+    } finally { setSavingCopy(false); }
   };
 
   const onUpdateName = () => {
@@ -69,6 +88,14 @@ function FileToolbar({ node }: { node: FileNode }) {
           <DownloadIcon className='mr-2 h-5 w-5' />
           {t('button.download')}
         </MenuItem>
+        {workspaceId && workspaceInfo && workspaceInfo.selectedWorkspace.role !== Role.Guest &&
+          isAppFlowyFileStorageUrl(url) && <MenuItem disabled={savingCopy} onClick={() => {
+            setAnchor(null);
+            void onSaveCopy();
+          }}>
+            <ContentCopyOutlined className='me-2 h-5 w-5' />
+            {t('fileExplorer.saveCopy')}
+          </MenuItem>}
         {!readOnly && [
           <MenuItem
             key='rename'

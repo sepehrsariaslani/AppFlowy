@@ -6,6 +6,7 @@ pub mod data_import;
 pub mod file_storage;
 pub mod guest;
 pub mod hambaft_commerce;
+pub mod hambaft_file_explorer;
 pub mod invite_code;
 pub mod metrics;
 pub mod search;

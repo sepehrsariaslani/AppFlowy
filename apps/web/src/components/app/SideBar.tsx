@@ -5,6 +5,7 @@ import { OutlineDrawer } from '@/components/_shared/outline';
 import { AgentSidebar, useAgentNav } from '@/components/app/agents/navigation';
 import { useUserWorkspaceInfo } from '@/components/app/app.hooks';
 import { CalendarNavButton } from '@/components/app/calendar/CalendarNavButton';
+import { FileExplorerNavButton } from '@/components/app/file-explorer/FileExplorerPage';
 import { LibraryNavButton } from '@/components/app/library/LibraryNavButton';
 import { MeetingsNavButton } from '@/components/app/meetings/MeetingsNavButton';
 import { SidebarRecents } from '@/components/app/SidebarRecents';
@@ -64,6 +65,7 @@ function SideBar({ drawerWidth, drawerOpened, toggleOpenDrawer, onResizeDrawerWi
           <MeetingsNavButton />
           <CalendarNavButton />
           <LibraryNavButton />
+          <FileExplorerNavButton />
           {role === Role.Guest ? null : (
             <div
               style={{

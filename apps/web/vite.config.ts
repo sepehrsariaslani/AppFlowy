@@ -10,6 +10,7 @@ import { viteStaticCopy } from 'vite-plugin-static-copy';
 import { VITE_DEDUPED_DEPENDENCIES, VITE_OPTIMIZED_DEPENDENCIES } from './vite.dependencies';
 import { getViteCacheDir } from './vite.cache';
 import compatibilityPolicy from './src/application/compatibility/web-server-compatibility.json';
+import { fileExplorerDevPlugin } from './vite.file-explorer';
 
 const resourcesPath = path.resolve(__dirname, '../resources');
 const isDev = process.env.NODE_ENV ? process.env.NODE_ENV === 'development' : true;
@@ -44,6 +45,7 @@ function namespaceRedirectPlugin() {
         '/as-template',
         '/accept-invitation',
         '/astryx-print-editor',
+        '/astryx-file-explorer',
         '/404',
       ];
 
@@ -224,6 +226,7 @@ export default defineConfig(async ({ command, mode }) => {
         src: path.resolve(__dirname, `node_modules/pdfjs-dist/${directory}`), dest: 'pdfjs',
       })) }),
       react(),
+      isDev ? fileExplorerDevPlugin(__dirname) : undefined,
       isDev ? namespaceRedirectPlugin() : undefined,
       isDev ? linkPreviewApiPlugin() : undefined,
       svgr({

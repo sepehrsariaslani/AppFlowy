@@ -9,7 +9,7 @@ use database_entity::file_dto::{
   CompleteUploadRequest, CreateUploadRequest, CreateUploadResponse, UploadPartData,
   UploadPartResponse,
 };
-use sqlx::PgPool;
+use sqlx::{PgPool, Postgres, Transaction};
 
 use tracing::{info, instrument, warn};
 use uuid::Uuid;
@@ -120,6 +120,42 @@ where
       file_size,
     )
     .await?;
+    Ok(())
+  }
+
+  /// Store a newly allocated object using the caller's transaction for its metadata.
+  pub async fn put_new_blob_in_transaction<K: BlobKey>(
+    &self,
+    key: K,
+    stream: ByteStream,
+    file_type: &str,
+    file_size: usize,
+    tx: &mut Transaction<'_, Postgres>,
+  ) -> Result<(), AppError> {
+    sqlx::query(
+      "INSERT INTO af_blob_metadata (workspace_id, file_id, file_type, file_size) VALUES ($1,$2,$3,$4)",
+    )
+    .bind(key.workspace_id())
+    .bind(key.blob_metadata_key())
+    .bind(file_type)
+    .bind(file_size as i64)
+    .execute(&mut **tx)
+    .await?;
+    self
+      .client
+      .put_blob(&key.object_key(), stream, Some(file_type))
+      .await?;
+    Ok(())
+  }
+
+  /// Delete an object and its metadata using the caller's transaction.
+  pub async fn delete_blob_in_transaction(
+    &self,
+    key: impl BlobKey,
+    tx: &mut Transaction<'_, Postgres>,
+  ) -> Result<(), AppError> {
+    self.client.delete_blob(&key.object_key()).await?;
+    delete_blob_metadata(tx, key.workspace_id(), &key.blob_metadata_key()).await?;
     Ok(())
   }
 

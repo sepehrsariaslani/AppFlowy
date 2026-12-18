@@ -59,6 +59,7 @@ use crate::api::data_import::data_import_scope;
 use crate::api::file_storage::file_storage_scope;
 use crate::api::guest::sharing_scope;
 use crate::api::hambaft_commerce::{admin_commerce_scope, hambaft_commerce_public_scope};
+use crate::api::hambaft_file_explorer::file_explorer_scope;
 use crate::api::invite_code::invite_code_scope;
 use crate::api::metrics::metrics_scope;
 use crate::api::search::search_scope;
@@ -163,6 +164,7 @@ pub async fn run_actix_server(
       .service(collab_scope())
       .service(ws_scope())
       .service(file_storage_scope())
+      .service(file_explorer_scope())
       .service(chat_scope())
       .service(ai_completion_scope())
       .service(metrics_scope())

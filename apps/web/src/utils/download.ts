@@ -98,7 +98,7 @@ export async function openFileUrl(url: string, target = '_blank', filename?: str
   }
 }
 
-async function fetchFile(url: string): Promise<Response> {
+export async function fetchFile(url: string): Promise<Response> {
   if (!isAppFlowyAuthenticatedFileUrl(url)) return fetch(url);
 
   const token = getTokenParsed();

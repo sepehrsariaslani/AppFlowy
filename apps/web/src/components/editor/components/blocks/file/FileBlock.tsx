@@ -175,6 +175,7 @@ export const FileBlock = memo(
             ))}
           {url && (
             <FileToolbar
+              workspaceId={workspaceId}
               node={{
                 ...node,
                 data: {

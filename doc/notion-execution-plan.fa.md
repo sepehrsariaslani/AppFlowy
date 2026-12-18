@@ -1,5 +1,57 @@
 # برنامهٔ اجرایی تکامل AppFlowy به تجربهٔ Notion
 
+## مدیریت فایل‌های شخصی وب — ۲۰۲۶-۱۲-۱۹
+
+- فایل‌اکسپلورر از نوار کناری فضای کاری باز می‌شود. نمای ستونی، شبکه، فهرست و گالری، جست‌وجو، مرتب‌سازی، گروه‌بندی، پوشه، بارگذاری، پیش‌نمایش، دانلود، علاقه‌مندی، برچسب، انتقال، تغییر نام، سطل زباله و بازیابی به دادهٔ واقعی متصل‌اند. از منوی فایل پیوست نیز می‌توان یک نسخه در فایل‌های شخصی ذخیره کرد.
+- داده بر اساس فضای کاری و کاربر محدود می‌شود. مجوز فضای کاری در Cloud بررسی می‌شود و مسیرهای قدیمی ذخیره‌سازی به فضای نام خصوصی دسترسی ندارند. سقف هر فایل ۲۵ مگابایت دودویی است. رابط Astryx با React 19 جدا اجرا می‌شود و ترجمهٔ فارسی و انگلیسی، جهت متن و قلم Peyda را حفظ می‌کند.
+- فایل‌های این گام عبارت‌اند از
+  - `apps/web/.gitignore`
+  - `apps/web/package.json`
+  - `apps/web/playwright.file-explorer.config.ts`
+  - `apps/web/playwright/file-explorer/explorer.spec.ts`
+  - `apps/web/playwright/file-explorer/vite-host.config.ts`
+  - `apps/web/src/@types/translations/en.json`
+  - `apps/web/src/@types/translations/fa.json`
+  - `apps/web/src/app/file-explorer/__tests__/contracts.test.ts`
+  - `apps/web/src/app/file-explorer/__tests__/navigation.test.ts`
+  - `apps/web/src/app/file-explorer/contracts.ts`
+  - `apps/web/src/app/file-explorer/index.html`
+  - `apps/web/src/app/file-explorer/package.json`
+  - `apps/web/src/app/file-explorer/pnpm-lock.yaml`
+  - `apps/web/src/app/file-explorer/src/Explorer.tsx`
+  - `apps/web/src/app/file-explorer/src/main.tsx`
+  - `apps/web/src/app/file-explorer/src/navigation.ts`
+  - `apps/web/src/app/file-explorer/src/rpc.ts`
+  - `apps/web/src/app/file-explorer/src/styles.css`
+  - `apps/web/src/app/file-explorer/tsconfig.json`
+  - `apps/web/src/app/file-explorer/vite.config.ts`
+  - `apps/web/src/app/file-explorer/vite.shared.ts`
+  - `apps/web/src/components/app/Main.tsx`
+  - `apps/web/src/components/app/SideBar.tsx`
+  - `apps/web/src/components/app/agents/navigation.tsx`
+  - `apps/web/src/components/app/file-explorer/FileExplorerPage.tsx`
+  - `apps/web/src/components/app/file-explorer/copyAttachment.test.ts`
+  - `apps/web/src/components/app/file-explorer/copyAttachment.ts`
+  - `apps/web/src/components/app/file-explorer/fileExplorerApi.ts`
+  - `apps/web/src/components/editor/components/blocks/file/FileBlock.tsx`
+  - `apps/web/src/components/editor/components/blocks/file/FileToolbar.tsx`
+  - `apps/web/src/utils/download.ts`
+  - `apps/web/vite.config.ts`
+  - `apps/web/vite.file-explorer.ts`
+  - `doc/notion-execution-plan.fa.md`
+  - `doc/notion-feature-parity-roadmap.fa.md`
+  - `services/cloud-legacy/libs/database/src/file/file_storage.rs`
+  - `services/cloud-legacy/migrations/20261218010000_hambaft_file_explorer.sql`
+  - `services/cloud-legacy/src/api/file_storage.rs`
+  - `services/cloud-legacy/src/api/hambaft_file_explorer.rs`
+  - `services/cloud-legacy/src/api/mod.rs`
+  - `services/cloud-legacy/src/application.rs`
+  - `services/cloud-legacy/tests/file_test/hambaft_explorer.rs`
+  - `services/cloud-legacy/tests/file_test/mod.rs`
+- بررسی‌ها شامل نصب قفل‌شدهٔ آفلاین، بررسی نوع و ساخت بستهٔ مستقل، چهار مجموعهٔ Jest با ۱۲ آزمون و آزمون‌های مرورگر برای جریان فایل و نمایش فارسی بود. قالب‌بندی Rust بررسی شد. آزمون مرورگر از میزبان Vite و پل دادهٔ آزمایشی استفاده می‌کند.
+- کامپایل کامل Cloud در `cargo check --offline --locked --bin appflowy_cloud` هنگام ساخت وابستگی‌ها به‌علت فشار شدید حافظه و هم‌زمانی ساخت‌های دیگر متوقف شد. آزمون یکپارچهٔ Cloud و S3 و اجرای مهاجرت انجام نشده‌اند. این گام از نظر Cloud پذیرفته نشده است.
+- گام بعد پس از آزادشدن منابع، اجرای `cargo check --offline --locked --bin appflowy_cloud` و سپس `cargo test --locked --test main file_test::hambaft_explorer::personal_files_are_scoped_and_can_be_restored_and_deleted -- --exact` با Cloud، PostgreSQL و S3 آزمایشی هم‌نسخه است. پس از مهاجرت در محیط آزمایشی، ورود دو حساب و بارگذاری و بازیابی را در وب بررسی کنید. انتشار کد به‌تنهایی Cloud را مستقر نمی‌کند.
+
 ## کاهش پردازش و خواندن تکراری فیلترهای MCP — ۲۰۲۶-۱۲-۱۸
 
 - مقدارهای ثابت فیلتر تاریخ، عدد و متن یک بار برای هر پرس‌وجو آماده می‌شوند. روز محلی تاریخ‌های تکراری در همان پرس‌وجو با سقف ۲۰۴۸ مقدار نگهداری می‌شود.

@@ -26,7 +26,7 @@ export function useAgentNav() {
   const go = useCallback((next?: Area, id?: string) => {
     const q = new URLSearchParams(location.search);
 
-    for (const key of ['agents','item','connectionError','library','calendar']) q.delete(key);
+    for (const key of ['agents','item','connectionError','library','calendar','files','file']) q.delete(key);
     if (next) q.set('agents', next);
     if (id) q.set('item', id);
     const query = q.toString();
