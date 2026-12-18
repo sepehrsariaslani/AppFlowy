@@ -1,13 +1,19 @@
+import { lazy } from 'react';
 import { Route, Routes } from 'react-router-dom';
 
 import AppWorkspaceRedirect from '@/components/app/AppWorkspaceRedirect';
 import { AuthLayout } from '@/components/app/AuthLayout';
-import { ApproveConversion } from '@/components/app/landing-pages/ApproveConversion';
-import ApproveRequestPage from '@/components/app/landing-pages/ApproveRequestPage';
-import { AsGuest } from '@/components/app/landing-pages/AsGuest';
-import InviteCode from '@/components/app/landing-pages/InviteCode';
 import AppPage from '@/pages/AppPage';
-import TrashPage from '@/pages/TrashPage';
+
+const TrashPage = lazy(() => import('@/pages/TrashPage'));
+const InviteCode = lazy(() => import('@/components/app/landing-pages/InviteCode'));
+const ApproveRequestPage = lazy(() => import('@/components/app/landing-pages/ApproveRequestPage'));
+const ApproveConversion = lazy(() =>
+  import('@/components/app/landing-pages/ApproveConversion').then((module) => ({ default: module.ApproveConversion }))
+);
+const AsGuest = lazy(() =>
+  import('@/components/app/landing-pages/AsGuest').then((module) => ({ default: module.AsGuest }))
+);
 
 function AppRouter() {
   return (
